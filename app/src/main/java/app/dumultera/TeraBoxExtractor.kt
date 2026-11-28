@@ -1,0 +1,255 @@
+package app.dumultera
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.IOException
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+/** Satu file hasil parse. [path] sudah termasuk struktur folder, mis. "/Album/foto1.jpg". */
+data class RemoteFile(
+    val path: String,
+    val name: String,
+    val size: Long,
+    val dlink: String,
+    val directLink: String,
+)
+
+data class ShareInfo(
+    val title: String,
+    val files: List<RemoteFile>,
+)
+
+/**
+ * Port dari TeraBoxExtractor.java (versi sederhana, tanpa thumbs/stream/proxy).
+ * Cookie bersifat opsional: kalau link publik bisa diproses tanpa cookie, biarkan kosong.
+ * Kalau TeraBox menolak, isi lewat [cookieProvider] (mis. hasil login WebView).
+ *
+ * Catatan: ini scraping endpoint tidak resmi, bisa berubah kapan saja.
+ */
+class TeraBoxExtractor(
+    private val cookieProvider: () -> String = { "" },
+) {
+
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    private val noRedirectClient: OkHttpClient = client.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
+    // ---------- API publik ----------
+
+    suspend fun getData(inputUrl: String): ShareInfo = withContext(Dispatchers.IO) {
+        val url = inputUrl.trim()
+        require(isValidTeraBoxUrl(url)) { "Bukan link TeraBox yang valid" }
+
+        // 1) ikuti redirect manual (terasharefile.com -> terabox.app -> dm.terabox.app)
+        val redirected = followRedirects(url, 0)
+        val finalUrl = if (redirected != url) {
+            redirected
+        } else {
+            val surl = extractSurl(url) ?: throw IOException("Tidak bisa ambil surl dari link")
+            "https://dm.1024tera.com/sharing/link?surl=$surl&clearCache=1"
+        }
+
+        // 2) fetch dengan retry + exponential backoff (3x, 2s)
+        var last: Exception? = null
+        for (attempt in 1..3) {
+            try {
+                return@withContext fetchData(finalUrl)
+            } catch (e: Exception) {
+                last = e
+                if (attempt < 3) Thread.sleep(2000L * (1L shl (attempt - 1)))
+            }
+        }
+        throw IOException("Gagal setelah 3 percobaan: ${last?.message}", last)
+    }
+
+    // ---------- internal ----------
+
+    private fun fetchData(url: String): ShareInfo {
+        val cookie = cookieProvider()
+
+        // halaman HTML -> ambil token
+        val pageReq = Request.Builder().url(url)
+            .header("User-Agent", UA_PAGE)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .apply { if (cookie.isNotEmpty()) header("Cookie", cookie) }
+            .build()
+
+        val html: String
+        val landedUrl: String
+        client.newCall(pageReq).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("Gagal buka halaman: HTTP ${r.code}")
+            html = r.body?.string().orEmpty()
+            landedUrl = r.request.url.toString()
+        }
+
+        val logid = findBetween(html, "dp-logid=", "&")
+        val jsToken = findBetween(html, "fn%28%22", "%22%29")
+        val shorturl = extractSurl(landedUrl)
+        if (shorturl == null || jsToken == null) {
+            throw IOException("Gagal ambil token (shorturl/jsToken). Mungkin perlu login cookie.")
+        }
+
+        // daftar root
+        val rootUrl = "https://dm.1024tera.com/share/list?app_id=250528&web=1&channel=dubox" +
+            "&clienttype=0&jsToken=$jsToken&dp-logid=${logid.orEmpty()}&by=name&order=asc" +
+            "&site_referer=&shorturl=$shorturl&root=1"
+        val root = getJson(rootUrl, referer = url, cookie = cookie)
+        val errno = root.optInt("errno", -1)
+        if (errno != 0) throw IOException("API error: errno=$errno")
+
+        val title = root.optString("title", "")
+        val files = mutableListOf<RemoteFile>()
+        collect(root.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, files)
+        return ShareInfo(title = title, files = files)
+    }
+
+    /** Telusuri item; folder dibuka rekursif, file dikumpulkan lengkap dengan path-nya. */
+    private fun collect(
+        items: org.json.JSONArray,
+        shorturl: String,
+        jsToken: String,
+        logid: String?,
+        cookie: String,
+        out: MutableList<RemoteFile>,
+    ) {
+        for (i in 0 until items.length()) {
+            val node = items.optJSONObject(i) ?: continue
+            val path = node.optString("path", "")
+
+            if (node.optString("isdir", "0") == "1") {
+                try {
+                    val dirUrl = "https://dm.1024tera.com/share/list?app_id=250528&web=1&channel=dubox" +
+                        "&clienttype=0&jsToken=$jsToken&dp-logid=${logid.orEmpty()}&by=name&order=asc" +
+                        "&site_referer=https%3A%2F%2Fwww.1024tera.com%2F&shorturl=$shorturl" +
+                        "&dir=${URLEncoder.encode(path, "UTF-8")}&root=0"
+                    val resp = getJson(dirUrl, referer = null, cookie = cookie)
+                    if (resp.optInt("errno", -1) == 0) {
+                        collect(resp.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, out)
+                    }
+                } catch (_: Exception) {
+                    // satu folder gagal jangan menggagalkan semuanya
+                }
+                continue
+            }
+
+            val dlink = node.optString("dlink", "")
+            if (dlink.isEmpty()) continue
+            out += RemoteFile(
+                path = path,
+                name = node.optString("server_filename", path.substringAfterLast('/')),
+                size = node.optString("size", "0").toLongOrNull() ?: 0L,
+                dlink = dlink,
+                directLink = resolveDirectLink(dlink, cookie),
+            )
+        }
+    }
+
+    /** HEAD tanpa auto-redirect -> ambil header Location (link CDN bertanda tangan). */
+    private fun resolveDirectLink(dlink: String, cookie: String): String = try {
+        val req = Request.Builder().url(dlink).head()
+            .header("User-Agent", UA_API)
+            .apply { if (cookie.isNotEmpty()) header("Cookie", cookie) }
+            .build()
+        noRedirectClient.newCall(req).execute().use { r ->
+            r.header("Location")?.takeIf { it.isNotEmpty() } ?: dlink
+        }
+    } catch (_: Exception) {
+        dlink
+    }
+
+    private fun followRedirects(url: String, depth: Int): String {
+        if (depth >= 5) return url
+        return try {
+            val cookie = cookieProvider()
+            val req = Request.Builder().url(url)
+                .header("User-Agent", UA_PAGE)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .apply { if (cookie.isNotEmpty()) header("Cookie", cookie) }
+                .build()
+            noRedirectClient.newCall(req).execute().use { r ->
+                val loc = r.header("Location")
+                if (r.isRedirect && !loc.isNullOrEmpty()) {
+                    // Location bisa relatif
+                    val next = r.request.url.resolve(loc)?.toString() ?: loc
+                    followRedirects(next, depth + 1)
+                } else url
+            }
+        } catch (_: Exception) {
+            url
+        }
+    }
+
+    private fun getJson(url: String, referer: String?, cookie: String): JSONObject {
+        val req = Request.Builder().url(url)
+            .header("User-Agent", UA_API)
+            .header("Accept", "application/json, text/plain, */*")
+            .apply {
+                if (referer != null) header("Referer", referer)
+                if (cookie.isNotEmpty()) header("Cookie", cookie)
+            }
+            .build()
+        client.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            return JSONObject(r.body?.string().orEmpty())
+        }
+    }
+
+    // ---------- util (port dari StringUtils / UrlValidator) ----------
+
+    companion object {
+        private const val UA_PAGE =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/138.0.0.0 Safari/537.36"
+        private const val UA_API = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+
+        private val HOSTS = listOf(
+            "mirrobox.com", "nephobox.com", "freeterabox.com", "1024tera.com", "4funbox.co",
+            "4funbox.com", "terabox.app", "terabox.com", "1024tera.co", "momerybox.com",
+            "teraboxapp.com", "tibibox.com", "teraboxlink.com", "terasharelink.com",
+            "terafileshare.com", "teraboxshare.com", "terabox.club", "teraboxurl.com",
+            "terasharefile.com", "terabox.fun", "gibibox.com", "terabox1024.com",
+        )
+
+        fun isValidTeraBoxUrl(url: String): Boolean =
+            url.isNotBlank() && HOSTS.any { url.contains(it, ignoreCase = true) }
+
+        fun findBetween(data: String, first: String, last: String): String? {
+            val s = data.indexOf(first)
+            if (s == -1) return null
+            val start = s + first.length
+            val e = data.indexOf(last, start)
+            return if (e == -1) null else data.substring(start, e)
+        }
+
+        private val QUERY_SURL = Regex("[?&]surl=([A-Za-z0-9_-]+)")
+        private val PATH_SURL = Regex("/s/([A-Za-z0-9_-]+)")
+        private val BARE = Regex("([A-Za-z0-9_-]+)")
+
+        fun extractSurl(input: String): String? {
+            var url = input
+            if (url.startsWith("1")) url = url.substring(1)
+
+            QUERY_SURL.find(url)?.let { return it.groupValues[1] }
+
+            PATH_SURL.find(url)?.let { return it.groupValues[1].removePrefix("1") }
+
+            BARE.find(url)?.let { return it.groupValues[1].removePrefix("1") }
+            return null
+        }
+    }
+}
+
+private fun JSONObject.optJSONArrayOrEmpty(name: String): org.json.JSONArray =
+    optJSONArray(name) ?: org.json.JSONArray()
