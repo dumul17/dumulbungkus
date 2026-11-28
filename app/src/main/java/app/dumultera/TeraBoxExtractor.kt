@@ -21,7 +21,20 @@ data class RemoteFile(
 data class ShareInfo(
     val title: String,
     val files: List<RemoteFile>,
+    val debug: String = "",
 )
+
+/** Dilempar kalau share berhasil dibaca tapi tidak ada file yang bisa diunduh. */
+class NoFilesException(message: String) : IOException(message)
+
+/** Catatan diagnosa untuk membantu cari tahu kenapa daftar file kosong. */
+private class Stats {
+    var items = 0
+    var dirs = 0
+    var noDlink = 0
+    var firstKeys = ""
+    val dirErrors = mutableListOf<String>()
+}
 
 /**
  * Port dari TeraBoxExtractor.java (versi sederhana, tanpa thumbs/stream/proxy).
@@ -65,7 +78,13 @@ class TeraBoxExtractor(
         var last: Exception? = null
         for (attempt in 1..3) {
             try {
-                return@withContext fetchData(finalUrl)
+                val info = fetchData(finalUrl)
+                if (info.files.isEmpty()) {
+                    throw NoFilesException("Tidak ada file yang bisa diunduh. ${info.debug}")
+                }
+                return@withContext info
+            } catch (e: NoFilesException) {
+                throw e // jangan diulang, hasilnya akan sama
             } catch (e: Exception) {
                 last = e
                 if (attempt < 3) Thread.sleep(2000L * (1L shl (attempt - 1)))
@@ -111,8 +130,12 @@ class TeraBoxExtractor(
 
         val title = root.optString("title", "")
         val files = mutableListOf<RemoteFile>()
-        collect(root.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, files)
-        return ShareInfo(title = title, files = files)
+        val stats = Stats()
+        collect(root.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, files, stats)
+
+        val debug = "[item=${stats.items}, folder=${stats.dirs}, tanpa dlink=${stats.noDlink}, " +
+            "field=${stats.firstKeys}, error folder=${stats.dirErrors}, cookie=${cookie.isNotEmpty()}]"
+        return ShareInfo(title = title, files = files, debug = debug)
     }
 
     /** Telusuri item; folder dibuka rekursif, file dikumpulkan lengkap dengan path-nya. */
@@ -123,29 +146,42 @@ class TeraBoxExtractor(
         logid: String?,
         cookie: String,
         out: MutableList<RemoteFile>,
+        stats: Stats,
     ) {
         for (i in 0 until items.length()) {
             val node = items.optJSONObject(i) ?: continue
             val path = node.optString("path", "")
+            stats.items++
+            if (stats.firstKeys.isEmpty()) {
+                stats.firstKeys = node.keys().asSequence().joinToString(",")
+            }
 
             if (node.optString("isdir", "0") == "1") {
+                stats.dirs++
                 try {
                     val dirUrl = "https://dm.1024tera.com/share/list?app_id=250528&web=1&channel=dubox" +
                         "&clienttype=0&jsToken=$jsToken&dp-logid=${logid.orEmpty()}&by=name&order=asc" +
                         "&site_referer=https%3A%2F%2Fwww.1024tera.com%2F&shorturl=$shorturl" +
                         "&dir=${URLEncoder.encode(path, "UTF-8")}&root=0"
                     val resp = getJson(dirUrl, referer = null, cookie = cookie)
-                    if (resp.optInt("errno", -1) == 0) {
-                        collect(resp.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, out)
+                    val errno = resp.optInt("errno", -1)
+                    if (errno == 0) {
+                        collect(resp.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, out, stats)
+                    } else {
+                        stats.dirErrors += "errno=$errno"
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     // satu folder gagal jangan menggagalkan semuanya
+                    stats.dirErrors += (e.message ?: "error")
                 }
                 continue
             }
 
             val dlink = node.optString("dlink", "")
-            if (dlink.isEmpty()) continue
+            if (dlink.isEmpty()) {
+                stats.noDlink++
+                continue
+            }
             out += RemoteFile(
                 path = path,
                 name = node.optString("server_filename", path.substringAfterLast('/')),
