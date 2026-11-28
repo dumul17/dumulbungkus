@@ -1,5 +1,6 @@
 package app.dumultera
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -12,19 +13,27 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Layar TES sementara: paste link -> tampilkan daftar file hasil parse.
+ * Layar TES sementara: login TeraBox, paste link, tampilkan daftar file hasil parse.
  * UI dibuat lewat kode, jadi nggak perlu mengubah file layout XML.
  */
 class MainActivity : AppCompatActivity() {
 
     private val scope = MainScope()
-    private val extractor = TeraBoxExtractor()
+    private val extractor = TeraBoxExtractor { CookieStore.load(this) }
+    private lateinit var status: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val pad = (16 * resources.displayMetrics.density).toInt()
 
+        status = TextView(this).apply { textSize = 14f }
+        val loginButton = Button(this).apply {
+            text = "Login TeraBox"
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, LoginActivity::class.java))
+            }
+        }
         val input = EditText(this).apply {
             hint = "Paste link TeraBox"
             setSingleLine()
@@ -39,6 +48,8 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
             fitsSystemWindows = true
+            addView(status)
+            addView(loginButton)
             addView(input)
             addView(button)
             addView(ScrollView(this@MainActivity).apply { addView(output) })
@@ -70,6 +81,15 @@ class MainActivity : AppCompatActivity() {
                 }
                 button.isEnabled = true
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        status.text = if (CookieStore.load(this).isNotEmpty()) {
+            "Login: tersimpan"
+        } else {
+            "Login: belum"
         }
     }
 
