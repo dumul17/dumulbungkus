@@ -28,15 +28,17 @@ class MainActivity : AppCompatActivity() {
         val pad = (16 * resources.displayMetrics.density).toInt()
 
         status = TextView(this).apply { textSize = 14f }
-        val loginButton = Button(this).apply {
-            text = "Login TeraBox"
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, LoginActivity::class.java))
-            }
-        }
         val input = EditText(this).apply {
             hint = "Paste link TeraBox"
             setSingleLine()
+        }
+        val loginButton = Button(this).apply {
+            text = "Login TeraBox"
+            setOnClickListener {
+                val intent = Intent(this@MainActivity, LoginActivity::class.java)
+                    .putExtra("url", input.text.toString().trim())
+                startActivity(intent)
+            }
         }
         val button = Button(this).apply { text = "Cek" }
         val output = TextView(this).apply {

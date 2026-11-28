@@ -34,6 +34,12 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private var failedOnce = false
 
+    private companion object {
+        const val DESKTOP_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/138.0.0.0 Safari/537.36"
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,8 +47,13 @@ class LoginActivity : AppCompatActivity() {
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            // hilangkan penanda "wv" supaya dikenali sebagai browser biasa
-            settings.userAgentString = settings.userAgentString.replace("; wv", "")
+            // pakai tampilan desktop supaya tombol Log in terlihat (versi mobile menyembunyikannya)
+            settings.userAgentString = DESKTOP_UA
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
             webViewClient = WebViewClient()
         }
         CookieManager.getInstance().apply {
@@ -70,7 +81,11 @@ class LoginActivity : AppCompatActivity() {
         }
         setContentView(root)
 
-        web.loadUrl("https://www.terabox.com/")
+        // buka link TeraBox yang dikirim dari layar utama (halaman share punya tombol Log in),
+        // kalau kosong buka halaman utama yang akan meminta login
+        val startUrl = intent.getStringExtra("url")?.takeIf { it.startsWith("http") }
+            ?: "https://www.terabox.com/main"
+        web.loadUrl(startUrl)
     }
 
     private fun saveCookies() {
