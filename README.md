@@ -15,7 +15,7 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 
 - Daftar berupa pohon folder yang bisa dilipat, dengan checkbox untuk file dan folder (status "sebagian" untuk folder yang isinya baru dicentang sebagian) dan **Pilih semua**
 - Thumbnail foto/video di daftar (kalau disediakan TeraBox)
-- Kolom cari (nama file atau nama folder): daftar jadi hasil cari saja, dan **Pilih semua** bekerja pada hasil itu
+- Kolom cari (nama file atau nama folder): daftar jadi hasil cari saja. Folder yang namanya cocok tampil sebagai baris sendiri (bisa dicentang sekaligus), disusul file yang cocok; **Pilih semua** bekerja pada file hasil itu
 - Pilih cepat per jenis (Video, Foto, Audio, Dokumen, dikenali dari ekstensi): ketuk untuk mencentang semua file sejenis yang terlihat, ketuk lagi untuk melepas; pilihan lain tidak berubah
 - Jumlah dan total ukuran file terpilih tampil di tombol Download
 

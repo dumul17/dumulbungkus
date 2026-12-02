@@ -21,6 +21,8 @@ data class Row(
     val thumb: String = "",
     /** Folder induk; dipakai di hasil cari supaya file bernama sama bisa dibedakan. */
     val sub: String = "",
+    /** Baris ini bagian dari hasil cari (daftar datar): folder tidak bisa dibuka-tutup, ketuk = centang. */
+    val inSearch: Boolean = false,
 )
 
 class FileNode(val file: RemoteFile, val name: String, val depth: Int)
@@ -83,12 +85,43 @@ class FileTree private constructor(
         }
     }
 
-    /** Hasil cari sebagai daftar datar (tanpa folder), urutannya seperti di pohon. */
-    fun search(query: String, selected: Set<String>): List<Row> =
-        matching(query).map { (fn, folder) ->
-            val check = if (fn.file.path in selected) CHECK_ALL else CHECK_NONE
-            Row("f:${fn.file.path}", fn.file.path, 0, fn.name, false, false, check, fn.file.size, 1, fn.file.thumb, folder)
+    /** Folder yang namanya (bukan seluruh path-nya) memuat [query], urutannya seperti di pohon. */
+    fun matchingFolders(query: String): List<FolderNode> {
+        val q = query.trim()
+        val out = ArrayList<FolderNode>()
+        if (q.isNotEmpty()) collectFolders(root, q, out)
+        return out
+    }
+
+    private fun collectFolders(node: FolderNode, q: String, out: MutableList<FolderNode>) {
+        for (fo in node.folders.values) {
+            if (fo.name.contains(q, ignoreCase = true)) out += fo
+            collectFolders(fo, q, out)
         }
+    }
+
+    /**
+     * Hasil cari sebagai daftar datar: folder yang cocok dulu (bisa dicentang sekaligus),
+     * lalu file yang cocok, urutannya seperti di pohon.
+     */
+    fun search(query: String, selected: Set<String>): List<Row> {
+        val out = ArrayList<Row>()
+        for (fo in matchingFolders(query)) {
+            val sel = fo.allFiles.count { it.path in selected }
+            val check = when {
+                sel == 0 -> CHECK_NONE
+                sel == fo.allFiles.size -> CHECK_ALL
+                else -> CHECK_SOME
+            }
+            val parent = fo.path.trimStart('/').substringBeforeLast('/', "")
+            out += Row("d:${fo.path}", fo.path, 0, fo.name, true, false, check, fo.totalSize, fo.allFiles.size, "", parent, true)
+        }
+        for ((fn, folder) in matching(query)) {
+            val check = if (fn.file.path in selected) CHECK_ALL else CHECK_NONE
+            out += Row("f:${fn.file.path}", fn.file.path, 0, fn.name, false, false, check, fn.file.size, 1, fn.file.thumb, folder, true)
+        }
+        return out
+    }
 
     companion object {
         fun build(info: ShareInfo): FileTree {

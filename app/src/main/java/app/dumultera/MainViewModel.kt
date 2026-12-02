@@ -97,7 +97,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onRowClick(row: Row) {
-        if (row.isFolder) toggleExpand(row.key) else toggleFile(row.key)
+        when {
+            !row.isFolder -> toggleFile(row.key)
+            row.inSearch -> toggleFolder(row.key) // hasil cari datar: tidak ada buka-tutup, ketuk = centang
+            else -> toggleExpand(row.key)
+        }
     }
 
     fun toggleAll() {
