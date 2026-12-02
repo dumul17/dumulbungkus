@@ -9,6 +9,10 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 - Folder dibaca rekursif, struktur folder tetap dipertahankan di dalam zip
 - Unduh semua file langsung ke satu `.zip` (streaming, tanpa file sementara, tanpa kompresi)
 - Pilih sendiri nama dan lokasi simpan zip
+- Unduhan jalan di foreground service: tetap hidup walau app ditutup atau layar mati, progres tampil di notifikasi (ada tombol Batal)
+- Tiap file dicoba ulang sampai 3x; kalau putus di tengah jalan dilanjutkan dari byte terakhir (Range)
+- Link CDN di-resolve saat file mau diunduh, jadi tidak sempat kedaluwarsa
+- Pesan error dalam bahasa yang mudah dipahami, detail teknis tetap ada di bawahnya
 - Bisa dibatalkan; zip yang belum selesai otomatis dihapus
 - File yang gagal dicatat di `_gagal.txt` di dalam zip
 
@@ -38,7 +42,7 @@ gradle assembleDebug
 ## Teknologi
 
 - Kotlin, minSdk 24, target SDK 34
-- OkHttp, Kotlin Coroutines, AppCompat
+- OkHttp, Kotlin Coroutines, AppCompat, Material 3, ViewModel + StateFlow
 
 ## Catatan
 

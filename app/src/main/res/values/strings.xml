@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DumulTera</string>
+
+    <!-- layar utama -->
+    <string name="login_ok">● Login tersimpan</string>
+    <string name="login_no">○ Belum login</string>
+    <string name="btn_login">Login TeraBox</string>
+    <string name="step1">① Link TeraBox</string>
+    <string name="link_hint">Tempel link share TeraBox</string>
+    <string name="btn_paste">Tempel</string>
+    <string name="btn_check">Cek</string>
+    <string name="step3">② Hasil</string>
+    <string name="btn_download">③ Download (.zip)</string>
+    <string name="btn_cancel">Batal</string>
+    <string name="paste_empty">Clipboard kosong</string>
+    <string name="err_empty_link">Isi link dulu</string>
+    <string name="summary_fmt">%1$d file · %2$s</string>
+    <string name="more_files">… dan %1$d file lainnya</string>
+    <string name="untitled">Tanpa judul</string>
+
+    <!-- progres -->
+    <string name="progress_prepare">Menyiapkan…</string>
+    <string name="progress_title">Mengunduh %1$d/%2$d</string>
+    <string name="progress_file_detail">File ini: %1$d%% · %2$s / %3$s</string>
+    <string name="progress_overall">Total: %1$d%% · %2$s / %3$s</string>
+
+    <!-- pesan hasil -->
+    <string name="msg_done">Selesai ✓ %1$d file masuk ke zip.</string>
+    <string name="msg_done_failed">Selesai, tapi %1$d file gagal (daftarnya ada di _gagal.txt dalam zip).</string>
+    <string name="msg_cancelled">Dibatalkan. File zip yang belum selesai dihapus.</string>
+
+    <!-- error ramah -->
+    <string name="err_network">Koneksi internet bermasalah. Cek sinyal lalu coba lagi.</string>
+    <string name="err_no_files">Tidak ada file yang bisa diunduh. Kalau link ini privat, login dulu.</string>
+    <string name="err_api">TeraBox menolak permintaan (kode %1$s). Coba login ulang.</string>
+    <string name="err_token">Gagal membaca halaman share. Login dulu, lalu coba lagi.</string>
+    <string name="err_auth">Akses ditolak. Login mungkin sudah kedaluwarsa, coba login ulang.</string>
+    <string name="err_cannot_write">Tidak bisa menulis ke lokasi yang dipilih</string>
+    <string name="err_generic">Terjadi masalah. Coba lagi sebentar lagi.</string>
+    <string name="detail_fmt">Detail teknis: %1$s</string>
+
+    <!-- notifikasi -->
+    <string name="ch_progress">Progres unduhan</string>
+    <string name="ch_done">Unduhan selesai</string>
+    <string name="notif_title">DumulTera mengunduh</string>
+    <string name="notif_preparing">Menyiapkan…</string>
+    <string name="notif_progress">%1$d/%2$d file · %3$d%%</string>
+    <string name="notif_done_title">Unduhan selesai</string>
+    <string name="notif_failed_title">Unduhan gagal</string>
+    <string name="notif_done_text">%1$d file masuk ke zip.</string>
+    <string name="notif_done_text_failed">%1$d file masuk, %2$d gagal.</string>
+</resources>

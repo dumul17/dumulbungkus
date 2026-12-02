@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.DumulTera" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#B4C5FF</item>
+        <item name="colorOnPrimary">#002A78</item>
+        <item name="colorPrimaryContainer">#1B43B2</item>
+        <item name="colorOnPrimaryContainer">#DCE2FF</item>
+    </style>
+</resources>

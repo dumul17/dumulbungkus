@@ -15,7 +15,6 @@ data class RemoteFile(
     val name: String,
     val size: Long,
     val dlink: String,
-    val directLink: String,
 )
 
 data class ShareInfo(
@@ -187,22 +186,8 @@ class TeraBoxExtractor(
                 name = node.optString("server_filename", path.substringAfterLast('/')),
                 size = node.optString("size", "0").toLongOrNull() ?: 0L,
                 dlink = dlink,
-                directLink = resolveDirectLink(dlink, cookie),
             )
         }
-    }
-
-    /** HEAD tanpa auto-redirect -> ambil header Location (link CDN bertanda tangan). */
-    private fun resolveDirectLink(dlink: String, cookie: String): String = try {
-        val req = Request.Builder().url(dlink).head()
-            .header("User-Agent", UA_API)
-            .apply { if (cookie.isNotEmpty()) header("Cookie", cookie) }
-            .build()
-        noRedirectClient.newCall(req).execute().use { r ->
-            r.header("Location")?.takeIf { it.isNotEmpty() } ?: dlink
-        }
-    } catch (_: Exception) {
-        dlink
     }
 
     private fun followRedirects(url: String, depth: Int): String {
