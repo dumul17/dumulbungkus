@@ -170,7 +170,7 @@ class WebFetchActivity : AppCompatActivity() {
                 "Token halaman tidak ketemu."
             else -> "Gagal: ${o.optString("error")}"
         }
-        val detail = listOf("resp", "hook", "frames", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
+        val detail = listOf("resp", "hook", "frames", "state", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
             .filter { o.has(it) && o.optString(it).isNotEmpty() }
             .joinToString("\n") { "$it = ${o.optString(it)}" }
         status.text = head + "\n\n" + detail
@@ -235,13 +235,17 @@ private const val HOOK = """
     try { return new URL(u, location.href).href; } catch (e) { return String(u); }
   }
   function recAll(m, u, st) {
-    if (window.__tbAll.length < 60) window.__tbAll.push(String(m) + ' ' + mk(u) + ' [' + st + ']');
+    try {
+      var q = new URL(u, location.href);
+      if (q.host.indexOf('tera') < 0) return;
+      if (window.__tbAll.length < 150) window.__tbAll.push(String(m) + ' ' + q.pathname + ' [' + st + ']');
+    } catch (e) {}
   }
   function rec(u, b) {
     window.__tbCalls.push({ url: mk(u), body: String(b) });
   }
   function hit(u, b) {
-    return u.indexOf('/share/list') >= 0 || b.indexOf('server_filename') >= 0;
+    return u.indexOf('/share/list') >= 0 || b.indexOf('server_filename') >= 0 || b.indexOf('"fs_id"') >= 0 || b.indexOf('"isdir"') >= 0;
   }
   var oOpen = XMLHttpRequest.prototype.open, oSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (m, u) {
@@ -297,11 +301,13 @@ private const val SCRIPT = """
       frames: String(document.querySelectorAll('iframe').length)
     };
     if (calls.length === 0) {
-      info.all = (window.__tbAll || []).slice(0, 25).map(function (x) { return mask(x).substring(0, 110); }).join(' | ');
+      info.all = (window.__tbAll || []).join(' | ');
+      info.state = ['locals', 'yunData', '__NUXT__', '__INITIAL_STATE__', '__NEXT_DATA__'].filter(function (k) { return window[k]; }).join(',');
       try {
         info.perf = performance.getEntriesByType('resource')
           .filter(function (e) { return e.initiatorType === 'xmlhttprequest' || e.initiatorType === 'fetch'; })
-          .slice(0, 25).map(function (e) { return mask(e.name).substring(0, 110); }).join(' | ');
+          .filter(function (e) { return e.name.indexOf('tera') >= 0; })
+          .map(function (e) { return e.name.split('?')[0].replace(/^https?:[/][/][^/]+/, ''); }).join(' | ');
       } catch (e) {}
     }
 
