@@ -14,6 +14,7 @@ data class CheckUi(
     val info: ShareInfo? = null,
     val error: String? = null,
     val detail: String? = null,
+    val needsWeb: Boolean = false, // TeraBox minta verifikasi: ambil daftar file lewat halaman web
 )
 
 /** Daftar baris yang terlihat + ringkasan pilihan. */
@@ -54,9 +55,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 val f = ErrorMessages.from(getApplication<Application>(), e)
-                CheckUi(error = f.message, detail = f.detail)
+                CheckUi(error = f.message, detail = f.detail, needsWeb = e is VerifyException)
             }
         }
+    }
+
+    /** Hasil dari layar web (WebFetchActivity): tampilkan seperti hasil Cek biasa. */
+    fun useWebInfo(info: ShareInfo) {
+        clearTree()
+        setInfo(info)
+        _check.value = CheckUi(info = info)
     }
 
     // ---------- pilihan file ----------
