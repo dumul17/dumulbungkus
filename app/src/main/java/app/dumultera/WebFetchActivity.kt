@@ -170,7 +170,7 @@ class WebFetchActivity : AppCompatActivity() {
                 "Token halaman tidak ketemu."
             else -> "Gagal: ${o.optString("error")}"
         }
-        val detail = listOf("resp", "hook", "frames", "state", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
+        val detail = listOf("resp", "hook", "frames", "state", "synth", "stateKeys", "stateList", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
             .filter { o.has(it) && o.optString(it).isNotEmpty() }
             .joinToString("\n") { "$it = ${o.optString(it)}" }
         status.text = head + "\n\n" + detail
@@ -311,12 +311,61 @@ private const val SCRIPT = """
       } catch (e) {}
     }
 
+    // halaman ini tidak memanggil share/list (daftar ditanam di __INITIAL_STATE__): panggil sendiri dari dalam halaman
+    if (calls.length === 0) {
+      try {
+        var tok = '';
+        var ents = performance.getEntriesByType('resource');
+        for (var q = 0; q < ents.length && !tok; q++) {
+          var m1 = /[?&]jsToken=([^&]+)/.exec(ents[q].name);
+          if (m1 && ents[q].name.indexOf('tera') >= 0) tok = m1[1];
+        }
+        var surl = new URL(location.href).searchParams.get('surl') || '';
+        info.synth = 'tok=' + (tok ? 'ok' : 'none') + ' surl=' + surl.length;
+        var cands = [surl.substring(1), surl];
+        for (var c = 0; c < cands.length && calls.length === 0; c++) {
+          if (!cands[c]) continue;
+          var su = new URL('/share/list', location.origin);
+          var sp = su.searchParams;
+          sp.set('app_id', '250528'); sp.set('web', '1'); sp.set('channel', 'dubox'); sp.set('clienttype', '0');
+          if (tok) sp.set('jsToken', tok);
+          sp.set('page', '1'); sp.set('num', '20'); sp.set('by', 'name'); sp.set('order', 'asc');
+          sp.set('shorturl', cands[c]); sp.set('root', '1');
+          var rr = await fetch(su.href, { credentials: 'include', headers: { 'Accept': 'application/json, text/plain, */*' } });
+          var tt = await rr.text();
+          info.synth += ' | ' + c + ':' + rr.status + ':' + tt.substring(0, 80);
+          if (/"errno"\s*:\s*0/.test(tt)) calls = [{ url: su.href, body: tt }];
+        }
+      } catch (e) { info.synth = (info.synth || '') + ' err ' + e; }
+    }
+
     var rootCall = null;
     for (var i = 0; i < calls.length; i++) {
       var cu = new URL(calls[i].url);
       if (!cu.searchParams.has('dir') || cu.searchParams.get('root') === '1') { rootCall = calls[i]; break; }
     }
-    if (!rootCall) { info.error = 'nocall'; send(info); return; }
+    if (!rootCall) {
+      try {
+        var st = window.__INITIAL_STATE__;
+        info.stateKeys = Object.keys(st).slice(0, 25).join(',');
+        var found = null;
+        (function dig(o, pth, d) {
+          if (found || !o || typeof o !== 'object' || d > 6) return;
+          if (Array.isArray(o)) {
+            if (o.length && o[0] && typeof o[0] === 'object' && (o[0].fs_id || o[0].server_filename || o[0].filename)) {
+              found = { p: pth, n: o.length, k: Object.keys(o[0]).slice(0, 20).join(','), dl: String(!!o[0].dlink) };
+              return;
+            }
+            for (var z = 0; z < Math.min(o.length, 3); z++) dig(o[z], pth + '[' + z + ']', d + 1);
+            return;
+          }
+          var ks = Object.keys(o);
+          for (var y = 0; y < ks.length && !found; y++) dig(o[ks[y]], pth + '.' + ks[y], d + 1);
+        })(st, 'st', 0);
+        if (found) info.stateList = found.p + ' n=' + found.n + ' dlink=' + found.dl + ' keys=' + found.k;
+      } catch (e) {}
+      info.error = 'nocall'; send(info); return;
+    }
 
     var rootJson;
     try { rootJson = JSON.parse(rootCall.body); } catch (e) { info.error = 'badjson'; info.resp = rootCall.body.substring(0, 200); send(info); return; }
