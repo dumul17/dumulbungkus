@@ -248,7 +248,8 @@ class TeraBoxExtractor(
         private const val UA_PAGE =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/138.0.0.0 Safari/537.36"
-        private const val UA_API = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        // sama persis dengan UA halaman dan WebView login: verifikasi TeraBox bisa terikat ke UA
+        private const val UA_API = UA_PAGE
 
         private val HOSTS = listOf(
             "mirrobox.com", "nephobox.com", "freeterabox.com", "1024tera.com", "4funbox.co",
