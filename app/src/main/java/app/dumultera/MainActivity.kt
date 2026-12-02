@@ -69,6 +69,15 @@ class MainActivity : AppCompatActivity() {
     private var pendingName: String = "terabox.zip"
     private var lastClipStamp = 0L
     private var lastOfferedLink: String? = null
+    private var lastWebHandled: CheckUi? = null
+
+    /** Cadangan saat TeraBox minta verifikasi: daftar file diambil lewat halaman web. */
+    private val webFetch = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { r ->
+        val info = WebFetchHub.take()
+        if (r.resultCode == RESULT_OK && info != null) vm.useWebInfo(info)
+    }
 
     /** Pemilih lokasi simpan: user menentukan nama dan folder file .zip. */
     private val pickZip = registerForActivityResult(
@@ -276,6 +285,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun render(c: CheckUi, d: DownloadUi, t: TreeUi) {
         val running = d is DownloadUi.Running
+
+        // sekali per hasil Cek: buka halaman web untuk melewati verifikasi TeraBox
+        if (c.needsWeb && c !== lastWebHandled) {
+            lastWebHandled = c
+            val raw = linkInput.text.toString().trim()
+            val url = if (raw.startsWith("http", ignoreCase = true)) raw else "https://$raw"
+            webFetch.launch(Intent(this, WebFetchActivity::class.java).putExtra("url", url))
+        }
 
         checkBusy.show(c.loading)
         btnCheck.isEnabled = !c.loading && !running
