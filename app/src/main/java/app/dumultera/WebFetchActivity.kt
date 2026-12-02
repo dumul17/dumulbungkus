@@ -170,11 +170,18 @@ class WebFetchActivity : AppCompatActivity() {
                 "Token halaman tidak ketemu."
             else -> "Gagal: ${o.optString("error")}"
         }
-        val detail = listOf("resp", "hook", "calls", "dirErrors", "title", "text", "msg", "page")
+        val detail = listOf("resp", "hook", "frames", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
             .filter { o.has(it) && o.optString(it).isNotEmpty() }
             .joinToString("\n") { "$it = ${o.optString(it)}" }
         status.text = head + "\n\n" + detail
         status.textSize = 11f
+        status.maxLines = 14
+        status.movementMethod = android.text.method.ScrollingMovementMethod()
+        // salin otomatis supaya gampang ditempel ke chat (sensor surl/token dulu)
+        try {
+            (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                .setPrimaryClip(android.content.ClipData.newPlainText("debug", status.text))
+        } catch (_: Exception) {}
     }
 
     /** Simpan cookie terbaru dari WebView supaya unduhan (OkHttp) ikut memakainya. */
@@ -217,34 +224,54 @@ class WebFetchActivity : AppCompatActivity() {
     }
 }
 
-/** Dipasang sebelum skrip halaman jalan: merekam setiap panggilan /share/list milik halaman beserta balasannya. */
+/** Dipasang sebelum skrip halaman jalan: merekam semua XHR/fetch halaman; yang berisi daftar file disimpan beserta balasannya. */
 private const val HOOK = """
 (function () {
   if (window.__tbHook) return;
   window.__tbHook = true;
   window.__tbCalls = [];
+  window.__tbAll = [];
+  function mk(u) {
+    try { return new URL(u, location.href).href; } catch (e) { return String(u); }
+  }
+  function recAll(m, u, st) {
+    if (window.__tbAll.length < 60) window.__tbAll.push(String(m) + ' ' + mk(u) + ' [' + st + ']');
+  }
   function rec(u, b) {
-    try { window.__tbCalls.push({ url: new URL(u, location.href).href, body: String(b) }); } catch (e) {}
+    window.__tbCalls.push({ url: mk(u), body: String(b) });
+  }
+  function hit(u, b) {
+    return u.indexOf('/share/list') >= 0 || b.indexOf('server_filename') >= 0;
   }
   var oOpen = XMLHttpRequest.prototype.open, oSend = XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.open = function (m, u) { this.__u = String(u); return oOpen.apply(this, arguments); };
+  XMLHttpRequest.prototype.open = function (m, u) {
+    this.__u = String(u);
+    this.__m = String(m);
+    return oOpen.apply(this, arguments);
+  };
   XMLHttpRequest.prototype.send = function () {
     var x = this;
-    x.addEventListener('load', function () {
-      if ((x.__u || '').indexOf('/share/list') < 0) return;
+    x.addEventListener('loadend', function () {
+      var u = x.__u || '';
+      recAll(x.__m, u, x.status);
       var b = '';
-      try { b = (x.responseType === '' || x.responseType === 'text') ? x.responseText : JSON.stringify(x.response); } catch (e) {}
-      rec(x.__u, b);
+      try { b = (x.responseType === '' || x.responseType === 'text') ? x.responseText : ''; } catch (e) {}
+      if (hit(u, b)) rec(u, b);
     });
     return oSend.apply(this, arguments);
   };
   var oFetch = window.fetch;
   window.fetch = function (input, init) {
     var u = (typeof input === 'string') ? input : ((input && input.url) || '');
+    var m = (init && init.method) || (input && input.method) || 'GET';
     var p = oFetch.apply(this, arguments);
-    if (u.indexOf('/share/list') >= 0) {
-      p.then(function (r) { r.clone().text().then(function (t) { rec(u, t); }); });
-    }
+    p.then(function (r) {
+      recAll(m, u, r.status);
+      var ct = '';
+      try { ct = r.headers.get('content-type') || ''; } catch (e) {}
+      if (ct.indexOf('json') < 0 && ct.indexOf('text') < 0) return;
+      r.clone().text().then(function (t) { if (hit(u, t)) rec(u, t); }, function () {});
+    }, function () { recAll(m, u, 'err'); });
     return p;
   };
 })();
@@ -258,7 +285,7 @@ private const val SCRIPT = """
   try {
     var calls = window.__tbCalls || [];
     var waited = 0;
-    while (waited < 10000 && !calls.some(function (c) { return c.url.indexOf('/share/list') >= 0; })) {
+    while (waited < 10000 && calls.length === 0) {
       await new Promise(function (r) { setTimeout(r, 200); });
       waited += 200;
       calls = window.__tbCalls || [];
@@ -266,8 +293,17 @@ private const val SCRIPT = """
     var info = {
       page: location.href, title: document.title, hook: String(!!window.__tbHook),
       text: (document.body ? document.body.innerText : '').substring(0, 100),
-      calls: calls.map(function (c) { return mask(c.url) + ' => ' + c.body.substring(0, 80); }).join('\n')
+      calls: calls.map(function (c) { return mask(c.url) + ' => ' + c.body.substring(0, 80); }).join('\n'),
+      frames: String(document.querySelectorAll('iframe').length)
     };
+    if (calls.length === 0) {
+      info.all = (window.__tbAll || []).slice(0, 25).map(function (x) { return mask(x).substring(0, 110); }).join(' | ');
+      try {
+        info.perf = performance.getEntriesByType('resource')
+          .filter(function (e) { return e.initiatorType === 'xmlhttprequest' || e.initiatorType === 'fetch'; })
+          .slice(0, 25).map(function (e) { return mask(e.name).substring(0, 110); }).join(' | ');
+      } catch (e) {}
+    }
 
     var rootCall = null;
     for (var i = 0; i < calls.length; i++) {
