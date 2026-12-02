@@ -100,6 +100,7 @@ class WebFetchActivity : AppCompatActivity() {
             button.visibility = View.GONE
             return
         }
+        CookieStore.restoreToWebView(this) // cookie sesi hilang setelah app dimatikan: kembalikan dulu
         // tangkap panggilan share/list milik halaman sendiri (sebelum skrip halaman jalan)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web, HOOK, setOf("*"))
