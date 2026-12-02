@@ -170,7 +170,7 @@ class WebFetchActivity : AppCompatActivity() {
                 "Token halaman tidak ketemu."
             else -> "Gagal: ${o.optString("error")}"
         }
-        val detail = listOf("resp", "hook", "frames", "state", "synth", "stats", "rootKeys", "sui", "ids", "login", "dl", "stateKeys", "stateList", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
+        val detail = listOf("resp", "hook", "frames", "state", "synth", "stats", "stateKeys", "stateList", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
             .filter { o.has(it) && o.optString(it).isNotEmpty() }
             .joinToString("\n") { "$it = ${o.optString(it)}" }
         status.text = head + "\n\n" + detail
@@ -396,14 +396,11 @@ private const val SCRIPT = """
 
     var files = [];
     var dirErrors = [];
-    var stats = { items: 0, dirs: 0, nodl: 0, keys: '', fid: '', seen: {}, dup: 0 };
+    var stats = { items: 0, dirs: 0, nodl: 0 };
     async function walk(items) {
       for (var k = 0; k < items.length; k++) {
         var n = items[k];
         stats.items++;
-        if (!stats.fid && String(n.isdir) !== '1') stats.fid = String(n.fs_id);
-        if (String(n.isdir) !== '1') { if (stats.seen[n.fs_id]) stats.dup++; else stats.seen[n.fs_id] = 1; }
-        if (!stats.keys) stats.keys = Object.keys(n).slice(0, 25).join(',');
         if (String(n.isdir) === '1') {
           stats.dirs++;
           var u = new URL(rootUrl.href);
@@ -427,62 +424,8 @@ private const val SCRIPT = """
     }
     await walk(await pageAll(rootUrl, rootJson));
     if (files.length === 0) { info.error = 'nofiles'; info.dirErrors = dirErrors.join(' | ');
-      info.stats = 'item=' + stats.items + ', folder=' + stats.dirs + ', tanpa dlink=' + stats.nodl + ', duplikat=' + stats.dup + ', field=' + stats.keys;
-      try {
-        info.rootKeys = Object.keys(rootJson).join(',');
-        var stt = window.__INITIAL_STATE__ || {};
-        var sj = {};
-        try {
-          var s2 = new URL(location.href).searchParams.get('surl') || '';
-          var iu = new URL('/api/shorturlinfo', location.origin);
-          var ip = iu.searchParams;
-          ip.set('app_id', '250528'); ip.set('web', '1'); ip.set('channel', 'dubox'); ip.set('clienttype', '0');
-          if (tok) ip.set('jsToken', tok);
-          ip.set('shorturl', s2); ip.set('root', '1');
-          var ir = await fetch(iu.href, { credentials: 'include', headers: { 'Accept': 'application/json, text/plain, */*' } });
-          sj = await ir.json();
-          info.sui = ir.status + ': ' + Object.keys(sj).join(',');
-        } catch (e) { info.sui = 'err ' + e; }
-        var fk = function (o, names, pth, d) {
-          if (!o || typeof o !== 'object' || d > 6) return null;
-          var ks = Object.keys(o);
-          for (var a = 0; a < ks.length; a++) {
-            if (names.indexOf(ks[a]) >= 0 && (typeof o[ks[a]] === 'string' || typeof o[ks[a]] === 'number')) return { p: pth + '.' + ks[a], v: String(o[ks[a]]) };
-          }
-          for (var b = 0; b < ks.length && b < 40; b++) {
-            if (ks[b] === 'list') continue;
-            var r = fk(o[ks[b]], names, pth + '.' + ks[b], d + 1);
-            if (r) return r;
-          }
-          return null;
-        };
-        var pick = function (names) { return fk(rootJson, names, 'r', 0) || fk(sj, names, 'j', 0) || fk(stt, names, 's', 0); };
-        var ids = { shareid: pick(['shareid', 'share_id']), uk: pick(['uk', 'share_uk']), sign: pick(['sign']), timestamp: pick(['timestamp']), primaryid: pick(['primaryid']) };
-        info.ids = Object.keys(ids).map(function (k) { return k + '=' + (ids[k] ? ids[k].p + '(' + ids[k].v.length + ')' : 'none'); }).join(' ');
-        if (!ids.primaryid && ids.shareid) ids.primaryid = { p: 'shareid', v: ids.shareid.v };
-        try {
-          var lu = new URL('/api/check/login', location.origin);
-          var lp = lu.searchParams;
-          lp.set('app_id', '250528'); lp.set('web', '1'); lp.set('channel', 'dubox'); lp.set('clienttype', '0');
-          if (tok) lp.set('jsToken', tok);
-          var lr = await fetch(lu.href, { credentials: 'include' });
-          var lt = await lr.text();
-          info.login = lr.status + ':' + lt.replace(/"(uname|username|email|phone)":"[^"]*"/g, function (m, k) { return '"' + k + '":"..."'; }).substring(0, 140);
-        } catch (e) { info.login = 'err ' + e; }
-        if (stats.fid && ids.shareid && ids.uk && ids.sign && ids.timestamp) {
-          var dUrl = new URL('/share/download', location.origin);
-          var dp = dUrl.searchParams;
-          dp.set('app_id', '250528'); dp.set('web', '1'); dp.set('channel', 'dubox'); dp.set('clienttype', '0');
-          if (tok) dp.set('jsToken', tok);
-          dp.set('product', 'share'); dp.set('nozip', '0');
-          dp.set('fid_list', '[' + stats.fid + ']');
-          dp.set('shareid', ids.shareid.v); dp.set('uk', ids.uk.v); dp.set('sign', ids.sign.v); dp.set('timestamp', ids.timestamp.v);
-          if (ids.primaryid) dp.set('primaryid', ids.primaryid.v);
-          var dr = await fetch(dUrl.href, { credentials: 'include', headers: { 'Accept': 'application/json, text/plain, */*' } });
-          var dt = await dr.text();
-          info.dl = dr.status + ':' + dt.replace(/https?:[/][/]([^/"?]+)[^"]*/g, 'URL($1)').substring(0, 220);
-        }
-      } catch (e) { info.dl = 'err ' + e; } send(info); return; }
+      info.stats = 'item=' + stats.items + ', folder=' + stats.dirs + ', tanpa dlink=' + stats.nodl;
+      send(info); return; }
     send({ ok: true, title: rootJson.title || '', files: files });
   } catch (e) {
     send({ error: 'js', msg: String(e) });

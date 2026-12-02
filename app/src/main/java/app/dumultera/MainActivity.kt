@@ -76,7 +76,7 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult(),
     ) { r ->
         val info = WebFetchHub.take()
-        if (r.resultCode == RESULT_OK && info != null) vm.useWebInfo(info)
+        if (r.resultCode == RESULT_OK && info != null) vm.useWebInfo(info) else vm.webFailed()
     }
 
     /** Pemilih lokasi simpan: user menentukan nama dan folder file .zip. */
@@ -335,7 +335,8 @@ class MainActivity : AppCompatActivity() {
         var message: String? = null
         var detail: String? = null
         var isError = false
-        if (c.error != null) {
+        // needsWeb: error ditahan, WebView sedang/akan dibuka; baru tampil kalau WebView ditutup tanpa hasil
+        if (c.error != null && !c.needsWeb) {
             message = c.error
             detail = c.detail
             isError = true
