@@ -23,6 +23,34 @@ object CookieStore {
 
     fun load(ctx: Context): String =
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY, "") ?: ""
+
+    /**
+     * Cookie sesi (tanpa masa berlaku, termasuk tanda "sudah verifikasi") hilang dari WebView setiap
+     * proses app mati, mis. setelah force close. Kembalikan yang tersimpan ke WebView,
+     * hanya yang belum ada di sana, supaya halaman share tidak minta verifikasi dari nol.
+     */
+    fun restoreToWebView(ctx: Context) {
+        val stored = load(ctx)
+        if (stored.isBlank()) return
+        val cm = CookieManager.getInstance()
+        cm.setAcceptCookie(true)
+        val targets = listOf(
+            "https://www.terabox.com" to ".terabox.com",
+            "https://www.1024terabox.com" to ".1024terabox.com",
+            "https://dm.1024tera.com" to ".1024tera.com",
+        )
+        for (pair in stored.split(";")) {
+            val p = pair.trim()
+            val i = p.indexOf('=')
+            if (i <= 0) continue
+            val name = p.substring(0, i)
+            for ((url, domain) in targets) {
+                val have = cm.getCookie(url).orEmpty().split(";").any { it.trim().startsWith("$name=") }
+                if (!have) cm.setCookie(url, "$p; Domain=$domain; Path=/; Secure")
+            }
+        }
+        cm.flush()
+    }
 }
 
 /**
@@ -34,9 +62,11 @@ class LoginActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
     private var failedOnce = false
-    private var startUrl: String = "https://www.terabox.com/main"
+    private var startUrl: String = LOGIN_URL
+    private var hintedJson = false
 
     private companion object {
+        const val LOGIN_URL = "https://www.terabox.com/main"
         const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/138.0.0.0 Safari/537.36"
@@ -56,12 +86,33 @@ class LoginActivity : AppCompatActivity() {
             settings.setSupportZoom(true)
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    // link share kadang membalas kode error (JSON) tanpa form login sama sekali
+                    view?.evaluateJavascript(
+                        "(function(){var t=(document.body&&document.body.innerText||'').trim();" +
+                            "return t.charAt(0)==='{'&&t.indexOf('errno')>0;})()",
+                    ) { r ->
+                        if (r == "true" && !hintedJson) {
+                            hintedJson = true
+                            Toast.makeText(
+                                this@LoginActivity,
+                                "Halaman ini hanya membalas kode error. Tekan \"Halaman login\" untuk login dulu.",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }
+                }
+            }
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(web, true)
         }
+        CookieStore.restoreToWebView(this)
+
+        // link TeraBox dari layar utama (halaman share punya tombol Log in); kosong = halaman utama
+        startUrl = intent.getStringExtra("url")?.takeIf { it.startsWith("http") } ?: LOGIN_URL
 
         val saveButton = Button(this).apply {
             text = "Saya sudah login, simpan"
@@ -71,6 +122,26 @@ class LoginActivity : AppCompatActivity() {
         val resetButton = Button(this).apply {
             text = "Hapus sesi lama (login dari awal)"
             setOnClickListener { clearSession() }
+        }
+
+        val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
+        val navRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(
+                Button(this@LoginActivity).apply {
+                    text = "Halaman login"
+                    setOnClickListener { web.loadUrl(LOGIN_URL) }
+                },
+                LinearLayout.LayoutParams(0, wrap, 1f),
+            )
+            addView(
+                Button(this@LoginActivity).apply {
+                    text = "Link share"
+                    isEnabled = startUrl != LOGIN_URL
+                    setOnClickListener { web.loadUrl(startUrl) }
+                },
+                LinearLayout.LayoutParams(0, wrap, 1f),
+            )
         }
 
         val root = LinearLayout(this).apply {
@@ -84,15 +155,12 @@ class LoginActivity : AppCompatActivity() {
                     1f,
                 ),
             )
+            addView(navRow)
             addView(saveButton)
             addView(resetButton)
         }
         setContentView(root)
 
-        // buka link TeraBox yang dikirim dari layar utama (halaman share punya tombol Log in),
-        // kalau kosong buka halaman utama yang akan meminta login
-        startUrl = intent.getStringExtra("url")?.takeIf { it.startsWith("http") }
-            ?: "https://www.terabox.com/main"
         web.loadUrl(startUrl)
     }
 
@@ -110,7 +178,7 @@ class LoginActivity : AppCompatActivity() {
         CookieStore.save(this, "")
         failedOnce = false
         Toast.makeText(this, "Sesi lama dihapus. Silakan login lagi.", Toast.LENGTH_LONG).show()
-        web.loadUrl(startUrl)
+        web.loadUrl(LOGIN_URL) // login dulu di halaman utama; link share dibuka lewat tombol "Link share"
     }
 
     private fun saveCookies() {
