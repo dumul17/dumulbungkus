@@ -25,6 +25,7 @@ object ErrorMessages {
         }
 
         val message = when {
+            e is VerifyException -> ctx.getString(R.string.err_verify)
             e is NoFilesException -> ctx.getString(R.string.err_no_files)
             chain.any {
                 it is UnknownHostException || it is ConnectException ||

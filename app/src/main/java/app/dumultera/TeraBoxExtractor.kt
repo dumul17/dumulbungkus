@@ -26,6 +26,9 @@ data class ShareInfo(
 /** Dilempar kalau share berhasil dibaca tapi tidak ada file yang bisa diunduh. */
 class NoFilesException(message: String) : IOException(message)
 
+/** Dilempar kalau TeraBox minta verifikasi (anti-bot, mis. code 460020 "need verify"). */
+class VerifyException(message: String) : IOException(message)
+
 /** Catatan diagnosa untuk membantu cari tahu kenapa daftar file kosong. */
 private class Stats {
     var items = 0
@@ -84,6 +87,8 @@ class TeraBoxExtractor(
                 return@withContext info
             } catch (e: NoFilesException) {
                 throw e // jangan diulang, hasilnya akan sama
+            } catch (e: VerifyException) {
+                throw e // verifikasi tidak akan lewat dengan mengulang
             } catch (e: Exception) {
                 last = e
                 if (attempt < 3) Thread.sleep(2000L * (1L shl (attempt - 1)))
@@ -124,6 +129,10 @@ class TeraBoxExtractor(
             "&clienttype=0&jsToken=$jsToken&dp-logid=${logid.orEmpty()}&by=name&order=asc" +
             "&site_referer=&shorturl=$shorturl&root=1"
         val root = getJson(rootUrl, referer = url, cookie = cookie)
+        // balasan tanpa field errno tapi berisi errmsg "need verify" = TeraBox minta verifikasi
+        if (!root.has("errno") && root.optString("errmsg").contains("verify", ignoreCase = true)) {
+            throw VerifyException("Perlu verifikasi: code=${root.optInt("code", 0)} errmsg=${root.optString("errmsg")}")
+        }
         val errno = root.optInt("errno", -1)
         if (errno != 0) {
             // diagnosa: errno=-1 bisa berarti field errno tidak ada di balasan (default), bukan kode asli
