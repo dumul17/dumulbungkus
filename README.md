@@ -6,6 +6,7 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 
 - Login TeraBox lewat WebView; cookie disimpan hanya di HP (penyimpanan privat app)
 - Paste link share, lalu cek daftar file beserta ukurannya
+- Thumbnail foto/video di daftar file (kalau disediakan TeraBox)
 - Daftar file berupa pohon folder (bisa dilipat) dengan checkbox: pilih sebagian file/folder saja, total ukuran terpilih tampil di tombol Download
 - Folder dibaca rekursif, struktur folder tetap dipertahankan di dalam zip
 - Unduh semua file langsung ke satu `.zip` (streaming, tanpa file sementara, tanpa kompresi)
@@ -46,7 +47,7 @@ gradle assembleDebug
 ## Teknologi
 
 - Kotlin, minSdk 24, target SDK 34
-- OkHttp, Kotlin Coroutines, AppCompat, Material 3, ViewModel + StateFlow
+- OkHttp, Kotlin Coroutines, AppCompat, Material 3, Coil (thumbnail), ViewModel + StateFlow
 
 ## Catatan
 

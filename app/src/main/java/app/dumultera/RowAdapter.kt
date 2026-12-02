@@ -4,9 +4,12 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import android.widget.ImageView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
+import coil.load
 import com.google.android.material.checkbox.MaterialCheckBox
 
 /** Adapter daftar file/folder. Klik baris = buka/tutup folder atau centang file; klik kotak = centang. */
@@ -19,6 +22,7 @@ class RowAdapter(
         val arrow: TextView = v.findViewById(R.id.arrow)
         val checkArea: View = v.findViewById(R.id.checkArea)
         val check: MaterialCheckBox = v.findViewById(R.id.check)
+        val thumb: ImageView = v.findViewById(R.id.thumb)
         val name: TextView = v.findViewById(R.id.rowName)
         val meta: TextView = v.findViewById(R.id.rowMeta)
     }
@@ -39,6 +43,22 @@ class RowAdapter(
             CHECK_ALL -> MaterialCheckBox.STATE_CHECKED
             CHECK_SOME -> MaterialCheckBox.STATE_INDETERMINATE
             else -> MaterialCheckBox.STATE_UNCHECKED
+        }
+        if (row.isFolder) {
+            holder.thumb.dispose()
+            holder.thumb.visibility = View.GONE
+        } else {
+            holder.thumb.visibility = View.VISIBLE
+            if (row.thumb.isNotEmpty()) {
+                holder.thumb.load(row.thumb) {
+                    crossfade(true)
+                    placeholder(R.drawable.thumb_placeholder)
+                    error(R.drawable.thumb_placeholder)
+                }
+            } else {
+                holder.thumb.dispose()
+                holder.thumb.setImageResource(R.drawable.thumb_placeholder)
+            }
         }
         holder.name.text = row.name
         holder.meta.text = if (row.isFolder) {

@@ -29,6 +29,14 @@
             android:focusable="false" />
     </FrameLayout>
 
+    <ImageView
+        android:id="@+id/thumb"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="4dp"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop" />
+
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
