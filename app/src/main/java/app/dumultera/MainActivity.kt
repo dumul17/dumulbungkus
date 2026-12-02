@@ -1,6 +1,7 @@
 package app.dumultera
 
 import android.Manifest
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -25,6 +26,7 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.flow.combine
@@ -57,6 +59,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progressTitle: TextView
     private lateinit var progressBar: LinearProgressIndicator
     private lateinit var progressOverall: TextView
+    private lateinit var progressSpeed: TextView
     private lateinit var progressFile: TextView
     private lateinit var progressDetail: TextView
     private lateinit var messageText: TextView
@@ -64,6 +67,8 @@ class MainActivity : AppCompatActivity() {
 
     private var shownInfo: ShareInfo? = null
     private var pendingName: String = "terabox.zip"
+    private var lastClipStamp = 0L
+    private var lastOfferedLink: String? = null
 
     /** Pemilih lokasi simpan: user menentukan nama dan folder file .zip. */
     private val pickZip = registerForActivityResult(
@@ -89,6 +94,71 @@ class MainActivity : AppCompatActivity() {
                     .collect { (c, d, t) -> render(c, d, t) }
             }
         }
+
+        // dibuka lewat menu Bagikan; hanya saat pertama dibuat supaya tidak diulang setelah recreate
+        if (savedInstanceState == null) handleShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShare(intent)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) offerClipboardLink()
+    }
+
+    /** Link dari menu Bagikan: isi kolom lalu langsung Cek. */
+    private fun handleShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val link = LinkFinder.find(intent.getStringExtra(Intent.EXTRA_TEXT))
+        if (link == null) {
+            Toast.makeText(this, R.string.share_no_link, Toast.LENGTH_LONG).show()
+            return
+        }
+        useLink(link)
+    }
+
+    private fun useLink(link: String) {
+        if (DownloadHub.isRunning) {
+            Toast.makeText(this, R.string.busy_wait, Toast.LENGTH_SHORT).show()
+            return
+        }
+        linkInput.setText(link)
+        linkLayout.error = null
+        runCheck()
+    }
+
+    /**
+     * Tawarkan link TeraBox yang baru disalin. Di Android 12+ membaca isi clipboard memunculkan
+     * toast sistem, jadi isinya hanya dibaca kalau clipboard berubah (dicek lewat timestamp).
+     */
+    private fun offerClipboardLink() {
+        if (DownloadHub.isRunning || vm.check.value.loading) return
+        val cm = getSystemService(ClipboardManager::class.java)
+        val desc = cm.primaryClipDescription ?: return
+        if (!desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) &&
+            !desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
+        ) {
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            val stamp = desc.timestamp
+            if (stamp == lastClipStamp) return
+            lastClipStamp = stamp
+        }
+        val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(this)?.toString()
+        val link = LinkFinder.find(text) ?: return
+        if (link == lastOfferedLink || link == linkInput.text.toString().trim()) return
+        lastOfferedLink = link
+
+        Snackbar.make(findViewById<View>(android.R.id.content), R.string.clip_found, 8000)
+            .setAnchorView(btnDownload)
+            .setAction(R.string.clip_use) { useLink(link) }
+            .show()
     }
 
     private fun bindViews() {
@@ -110,6 +180,7 @@ class MainActivity : AppCompatActivity() {
         progressTitle = findViewById(R.id.progressTitle)
         progressBar = findViewById(R.id.progressBar)
         progressOverall = findViewById(R.id.progressOverall)
+        progressSpeed = findViewById(R.id.progressSpeed)
         progressFile = findViewById(R.id.progressFile)
         progressDetail = findViewById(R.id.progressDetail)
         messageText = findViewById(R.id.messageText)
@@ -139,7 +210,7 @@ class MainActivity : AppCompatActivity() {
             if (text.isNullOrEmpty()) {
                 Toast.makeText(this, R.string.paste_empty, Toast.LENGTH_SHORT).show()
             } else {
-                linkInput.setText(text)
+                linkInput.setText(LinkFinder.find(text) ?: text)
                 linkLayout.error = null
             }
         }
@@ -242,7 +313,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         progressCard.show(running)
-        if (d is DownloadUi.Running) fillProgress(d.progress)
+        if (d is DownloadUi.Running) fillProgress(d.progress, d.speedBps)
 
         var message: String? = null
         var detail: String? = null
@@ -285,11 +356,12 @@ class MainActivity : AppCompatActivity() {
             .ifEmpty { getString(R.string.untitled) }
     }
 
-    private fun fillProgress(p: ZipProgress) {
+    private fun fillProgress(p: ZipProgress, speedBps: Long) {
         if (p.index == 0) {
             progressTitle.text = getString(R.string.progress_prepare)
             progressBar.isIndeterminate = true
             progressOverall.text = ""
+            progressSpeed.show(false)
             progressFile.text = ""
             progressDetail.text = ""
             return
@@ -303,6 +375,9 @@ class MainActivity : AppCompatActivity() {
             formatSize(p.overallBytes),
             formatSize(p.overallTotal),
         )
+        val speedText = speedEtaText(this, p, speedBps)
+        progressSpeed.show(speedText != null)
+        progressSpeed.text = speedText.orEmpty()
         progressFile.text = p.name
         progressDetail.text = getString(
             R.string.progress_file_detail,

@@ -74,16 +74,18 @@ class DownloadService : Service() {
             DownloadUi.Running(ZipProgress(0, total, "", 0, 0, 0, p.info.files.sumOf { it.size })),
         )
         var lastNotify = 0L
+        val meter = SpeedMeter()
         try {
             val failed = withContext(Dispatchers.IO) {
                 val os = contentResolver.openOutputStream(p.uri)
                     ?: throw IOException(getString(R.string.err_cannot_write))
                 downloader.downloadToZip(p.info, os) { prog ->
-                    DownloadHub.set(DownloadUi.Running(prog))
                     val now = SystemClock.elapsedRealtime()
+                    val speed = meter.update(prog.overallBytes, now)
+                    DownloadHub.set(DownloadUi.Running(prog, speed))
                     if (now - lastNotify > 700) {
                         lastNotify = now
-                        Notifications.updateProgress(this@DownloadService, prog)
+                        Notifications.updateProgress(this@DownloadService, prog, speed)
                     }
                 }
             }

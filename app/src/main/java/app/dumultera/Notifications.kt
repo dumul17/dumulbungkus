@@ -45,7 +45,7 @@ object Notifications {
     }
 
     /** Notifikasi progres; [p] null berarti masih menyiapkan. */
-    fun progress(ctx: Context, p: ZipProgress?): Notification {
+    fun progress(ctx: Context, p: ZipProgress?, speedBps: Long = 0L): Notification {
         val cancel = PendingIntent.getService(
             ctx, 1,
             Intent(ctx, DownloadService::class.java).setAction(DownloadService.ACTION_CANCEL),
@@ -62,16 +62,23 @@ object Notifications {
             b.setContentText(ctx.getString(R.string.notif_preparing))
             b.setProgress(0, 0, true)
         } else {
-            b.setContentText(ctx.getString(R.string.notif_progress, p.index, p.total, p.overallPercent))
+            val extra = speedEtaText(ctx, p, speedBps)
+            b.setContentText(
+                if (extra != null) {
+                    ctx.getString(R.string.notif_progress_speed, p.index, p.total, p.overallPercent, extra)
+                } else {
+                    ctx.getString(R.string.notif_progress, p.index, p.total, p.overallPercent)
+                },
+            )
             b.setProgress(100, p.overallPercent, false)
         }
         return b.build()
     }
 
-    fun updateProgress(ctx: Context, p: ZipProgress) {
+    fun updateProgress(ctx: Context, p: ZipProgress, speedBps: Long) {
         try {
             ctx.getSystemService(NotificationManager::class.java)
-                .notify(ID_PROGRESS, progress(ctx, p))
+                .notify(ID_PROGRESS, progress(ctx, p, speedBps))
         } catch (_: Exception) {
         }
     }

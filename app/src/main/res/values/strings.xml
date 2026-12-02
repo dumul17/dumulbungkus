@@ -53,4 +53,17 @@
     <string name="notif_failed_title">Unduhan gagal</string>
     <string name="notif_done_text">%1$d file masuk ke zip.</string>
     <string name="notif_done_text_failed">%1$d file masuk, %2$d gagal.</string>
+
+    <!-- share & clipboard -->
+    <string name="share_no_link">Tidak ada link TeraBox di teks yang dibagikan</string>
+    <string name="busy_wait">Tunggu unduhan yang sedang berjalan selesai dulu</string>
+    <string name="clip_found">Link TeraBox ada di clipboard</string>
+    <string name="clip_use">Pakai</string>
+
+    <!-- kecepatan & perkiraan sisa waktu -->
+    <string name="speed_eta">%1$s · sisa %2$s</string>
+    <string name="eta_sec">%1$d dtk</string>
+    <string name="eta_min">±%1$d mnt</string>
+    <string name="eta_hour">%1$d j %2$d mnt</string>
+    <string name="notif_progress_speed">%1$d/%2$d file · %3$d%% · %4$s</string>
 </resources>
