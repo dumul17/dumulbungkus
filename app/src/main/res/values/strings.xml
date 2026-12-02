@@ -20,6 +20,9 @@
     <string name="select_all">Pilih semua</string>
     <string name="btn_download_sel">③ Download %1$d file (%2$s)</string>
     <string name="btn_download_none">③ Pilih minimal 1 file</string>
+    <string name="space_title">Ruang penyimpanan mungkin tidak cukup</string>
+    <string name="space_msg">Butuh sekitar %1$s, tapi sisa ruang di lokasi itu hanya %2$s. Unduhan kemungkinan berhenti di tengah jalan.</string>
+    <string name="space_continue">Lanjut tetap</string>
     <string name="untitled">Tanpa judul</string>
 
     <!-- progres -->
