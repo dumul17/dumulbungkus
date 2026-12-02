@@ -60,6 +60,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var webLaunchedFor: CheckUi? = null // hasil Cek yang WebView-nya sudah dibuka
+
+    /**
+     * True hanya sekali untuk tiap hasil Cek yang butuh WebView. Disimpan di sini (bukan di Activity)
+     * karena Activity dibuat ulang saat layar diputar, sedangkan ViewModel tetap hidup.
+     */
+    fun claimWebLaunch(c: CheckUi): Boolean {
+        if (!c.needsWeb || c === webLaunchedFor) return false
+        webLaunchedFor = c
+        return true
+    }
+
     /** Hasil dari layar web (WebFetchActivity): tampilkan seperti hasil Cek biasa. */
     fun useWebInfo(info: ShareInfo) {
         clearTree()

@@ -69,7 +69,6 @@ class MainActivity : AppCompatActivity() {
     private var pendingName: String = "terabox.zip"
     private var lastClipStamp = 0L
     private var lastOfferedLink: String? = null
-    private var lastWebHandled: CheckUi? = null
 
     /** Cadangan saat TeraBox minta verifikasi: daftar file diambil lewat halaman web. */
     private val webFetch = registerForActivityResult(
@@ -287,8 +286,8 @@ class MainActivity : AppCompatActivity() {
         val running = d is DownloadUi.Running
 
         // sekali per hasil Cek: buka halaman web untuk melewati verifikasi TeraBox
-        if (c.needsWeb && c !== lastWebHandled) {
-            lastWebHandled = c
+        // (penandanya di ViewModel, supaya tidak terbuka dua kali saat layar diputar)
+        if (vm.claimWebLaunch(c)) {
             val raw = linkInput.text.toString().trim()
             val url = if (raw.startsWith("http", ignoreCase = true)) raw else "https://$raw"
             webFetch.launch(Intent(this, WebFetchActivity::class.java).putExtra("url", url))
