@@ -1,0 +1,87 @@
+package app.dumultera
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Satu link share yang pernah berhasil di-Cek. */
+data class HistoryItem(
+    val link: String,
+    val title: String,
+    val fileCount: Int,
+    val totalBytes: Long,
+    val time: Long,
+)
+
+/**
+ * Riwayat link, disimpan di SharedPreferences privat app (allowBackup mati, jadi tidak ikut backup).
+ * Terbaru di atas, link yang sama tidak dobel, maksimal [MAX] item.
+ */
+object History {
+    private const val FILE = "dumultera_prefs"
+    private const val KEY = "history"
+    private const val MAX = 30
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun load(ctx: Context): List<HistoryItem> {
+        val raw = prefs(ctx).getString(KEY, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val link = o.optString("link")
+                if (link.isEmpty()) {
+                    null
+                } else {
+                    HistoryItem(link, o.optString("title"), o.optInt("count"), o.optLong("bytes"), o.optLong("time"))
+                }
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Catat link yang baru berhasil di-Cek; kalau sudah ada, dipindah ke paling atas. */
+    fun add(ctx: Context, link: String, info: ShareInfo) {
+        val clean = (LinkFinder.find(link) ?: link).trim()
+        if (clean.isEmpty()) return
+        val key = keyOf(clean)
+        val item = HistoryItem(
+            link = clean,
+            title = info.title,
+            fileCount = info.files.size,
+            totalBytes = info.files.sumOf { it.size },
+            time = System.currentTimeMillis(),
+        )
+        save(ctx, (listOf(item) + load(ctx).filter { keyOf(it.link) != key }).take(MAX))
+    }
+
+    fun remove(ctx: Context, link: String) {
+        val key = keyOf(link)
+        save(ctx, load(ctx).filter { keyOf(it.link) != key })
+    }
+
+    fun clear(ctx: Context) {
+        prefs(ctx).edit().remove(KEY).apply()
+    }
+
+    private fun save(ctx: Context, items: List<HistoryItem>) {
+        val arr = JSONArray()
+        for (h in items) {
+            arr.put(
+                JSONObject()
+                    .put("link", h.link)
+                    .put("title", h.title)
+                    .put("count", h.fileCount)
+                    .put("bytes", h.totalBytes)
+                    .put("time", h.time),
+            )
+        }
+        prefs(ctx).edit().putString(KEY, arr.toString()).apply()
+    }
+
+    /** Kunci pembanding: kode share-nya (bentuk link boleh beda, kodenya sama). */
+    private fun keyOf(link: String): String =
+        (TeraBoxExtractor.extractSurl(link)?.removePrefix("1") ?: link).lowercase()
+}

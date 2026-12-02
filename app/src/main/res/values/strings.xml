@@ -87,4 +87,10 @@
     <string name="keep_folders">Pertahankan struktur folder di zip</string>
     <string name="search_done">Selesai</string>
     <string name="version_fmt">versi %1$s</string>
+    <string name="btn_history">Riwayat</string>
+    <string name="history_title">Riwayat link (tahan untuk hapus)</string>
+    <string name="history_empty">Belum ada riwayat. Link yang berhasil di-Cek akan muncul di sini.</string>
+    <string name="history_meta">%1$d file · %2$s · %3$s</string>
+    <string name="history_clear">Hapus semua</string>
+    <string name="history_clear_confirm">Hapus semua riwayat link?</string>
 </resources>
