@@ -9,8 +9,11 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.system.Os
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +28,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.Chip
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -61,6 +65,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: RowAdapter
     private lateinit var btnDownload: MaterialButton
     private lateinit var checkWifiOnly: MaterialCheckBox
+    private lateinit var searchInput: TextInputEditText
+    private lateinit var chips: Map<FileKind, Chip>
     private lateinit var progressCard: MaterialCardView
     private lateinit var progressTitle: TextView
     private lateinit var progressBar: LinearProgressIndicator
@@ -191,6 +197,13 @@ class MainActivity : AppCompatActivity() {
         rowList = findViewById(R.id.rowList)
         btnDownload = findViewById(R.id.btnDownload)
         checkWifiOnly = findViewById(R.id.checkWifiOnly)
+        searchInput = findViewById(R.id.searchInput)
+        chips = mapOf(
+            FileKind.VIDEO to findViewById<Chip>(R.id.chipVideo),
+            FileKind.PHOTO to findViewById<Chip>(R.id.chipPhoto),
+            FileKind.AUDIO to findViewById<Chip>(R.id.chipAudio),
+            FileKind.DOC to findViewById<Chip>(R.id.chipDoc),
+        )
         progressCard = findViewById(R.id.progressCard)
         progressTitle = findViewById(R.id.progressTitle)
         progressBar = findViewById(R.id.progressBar)
@@ -211,6 +224,24 @@ class MainActivity : AppCompatActivity() {
         rowList.adapter = adapter
         (rowList.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         selectAllRow.setOnClickListener { vm.toggleAll() }
+
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                vm.setQuery(s?.toString().orEmpty())
+            }
+        })
+        searchInput.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                getSystemService(InputMethodManager::class.java)
+                    .hideSoftInputFromWindow(v.windowToken, 0)
+                true
+            } else {
+                false
+            }
+        }
+        for ((kind, chip) in chips) chip.setOnClickListener { vm.selectKind(kind) }
 
         btnLogin.setOnClickListener {
             val intent = Intent(this, LoginActivity::class.java)
@@ -370,16 +401,25 @@ class MainActivity : AppCompatActivity() {
         resultCard.show(info != null && !running)
         if (info != null && info !== shownInfo) {
             shownInfo = info
+            // hasil Cek baru: kosongkan kolom cari (kecuali pencarian yang masih aktif saat activity dibuat ulang)
+            if (!t.searching) searchInput.setText("")
             fillResult(info)
         }
         adapter.submitList(t.rows)
-        resultSummary.text = getString(
+        val summary = getString(
             R.string.selected_fmt,
             t.selectedCount,
             t.totalCount,
             formatSize(t.selectedBytes),
             formatSize(t.totalBytes),
         )
+        resultSummary.text = if (t.searching) getString(R.string.summary_match, summary, t.visibleCount) else summary
+        for ((kind, chip) in chips) {
+            val n = t.kindCounts[kind] ?: 0
+            chip.show(n > 0)
+            chip.text = getString(R.string.kind_chip_fmt, getString(kindLabel(kind)), n)
+            chip.isChecked = kind in t.kindAllSelected
+        }
         checkAll.checkedState = when (t.allState) {
             CHECK_ALL -> MaterialCheckBox.STATE_CHECKED
             CHECK_SOME -> MaterialCheckBox.STATE_INDETERMINATE
@@ -432,6 +472,13 @@ class MainActivity : AppCompatActivity() {
         )
         detailText.show(detail != null)
         detailText.text = detail.orEmpty()
+    }
+
+    private fun kindLabel(kind: FileKind): Int = when (kind) {
+        FileKind.VIDEO -> R.string.kind_video
+        FileKind.PHOTO -> R.string.kind_photo
+        FileKind.AUDIO -> R.string.kind_audio
+        FileKind.DOC -> R.string.kind_doc
     }
 
     private fun fillResult(info: ShareInfo) {

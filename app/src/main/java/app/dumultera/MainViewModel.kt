@@ -25,6 +25,10 @@ data class TreeUi(
     val totalCount: Int = 0,
     val totalBytes: Long = 0L,
     val allState: Int = CHECK_NONE,
+    val searching: Boolean = false, // ada kata kunci cari: daftar berisi hasil cari saja
+    val visibleCount: Int = 0, // jumlah file yang sedang terlihat (hasil cari, atau semua)
+    val kindCounts: Map<FileKind, Int> = emptyMap(), // jumlah file per jenis di antara yang terlihat
+    val kindAllSelected: Set<FileKind> = emptySet(), // jenis yang semua file terlihatnya sudah dicentang
 )
 
 /** Menyimpan hasil Cek dan pilihan file, jadi tidak hilang saat layar berubah. */
@@ -41,6 +45,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var fileTree: FileTree? = null
     private var selected: Set<String> = emptySet() // path file yang dicentang
     private var expanded: Set<String> = emptySet() // path folder yang terbuka
+    private var query: String = "" // kata kunci cari; kosong = tampil pohon biasa
 
     fun check(url: String) {
         if (_check.value.loading) return
@@ -97,10 +102,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleAll() {
         val t = fileTree ?: return
-        val all = t.root.allFiles
-        selected = if (selected.size == all.size) emptySet() else all.map { it.path }.toHashSet()
+        val paths = visibleFiles(t).map { it.path }
+        if (paths.isEmpty()) return
+        selected = if (paths.all { it in selected }) selected - paths.toSet() else selected + paths
         publish()
     }
+
+    /**
+     * Pilih cepat per jenis: centang semua file sejenis yang sedang terlihat,
+     * atau lepas centangnya kalau semuanya sudah tercentang. Pilihan lain tidak berubah.
+     */
+    fun selectKind(kind: FileKind) {
+        val t = fileTree ?: return
+        val paths = visibleFiles(t).filter { it.kind == kind }.map { it.path }
+        if (paths.isEmpty()) return
+        selected = if (paths.all { it in selected }) selected - paths.toSet() else selected + paths
+        publish()
+    }
+
+    fun setQuery(q: String) {
+        if (q == query) return
+        query = q
+        publish()
+    }
+
+    /** File yang sedang terlihat: hasil cari kalau ada kata kunci, kalau tidak semua file. */
+    private fun visibleFiles(t: FileTree): List<RemoteFile> =
+        if (query.isBlank()) t.root.allFiles else t.matching(query).map { it.first.file }
 
     /** Info yang hanya berisi file terpilih, siap dikirim ke service. Null kalau tidak ada yang dipilih. */
     fun selectedInfo(): ShareInfo? {
@@ -131,6 +159,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val t = FileTree.build(info)
         fileTree = t
         selected = info.files.map { it.path }.toHashSet()
+        query = ""
         // share yang isinya satu folder saja: langsung dibuka supaya tidak ada klik sia-sia
         expanded = if (t.root.files.isEmpty() && t.root.folders.size == 1) {
             t.root.folders.values.map { it.path }.toSet()
@@ -144,6 +173,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fileTree = null
         selected = emptySet()
         expanded = emptySet()
+        query = ""
         publish()
     }
 
@@ -154,18 +184,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val all = t.root.allFiles
+        val searching = query.isNotBlank()
+        val visible = visibleFiles(t)
+        val visibleSelected = visible.count { it.path in selected }
         val state = when {
-            selected.isEmpty() -> CHECK_NONE
-            selected.size == all.size -> CHECK_ALL
+            visibleSelected == 0 -> CHECK_NONE
+            visibleSelected == visible.size -> CHECK_ALL
             else -> CHECK_SOME
         }
+        val byKind = FileKind.values().associateWith { k -> visible.filter { it.kind == k } }
         _tree.value = TreeUi(
-            rows = t.flatten(expanded, selected),
+            rows = if (searching) t.search(query, selected) else t.flatten(expanded, selected),
             selectedCount = selected.size,
             selectedBytes = all.sumOf { if (it.path in selected) it.size else 0L },
             totalCount = all.size,
             totalBytes = t.root.totalSize,
             allState = state,
+            searching = searching,
+            visibleCount = visible.size,
+            kindCounts = byKind.mapValues { it.value.size },
+            kindAllSelected = byKind.filter { (_, fs) -> fs.isNotEmpty() && fs.all { it.path in selected } }.keys,
         )
     }
 }

@@ -63,6 +63,8 @@ class RowAdapter(
         holder.name.text = row.name
         holder.meta.text = if (row.isFolder) {
             holder.itemView.context.getString(R.string.folder_meta, row.fileCount, formatSize(row.sizeBytes))
+        } else if (row.sub.isNotEmpty()) {
+            row.sub + " · " + formatSize(row.sizeBytes)
         } else {
             formatSize(row.sizeBytes)
         }

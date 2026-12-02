@@ -15,6 +15,8 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 
 - Daftar berupa pohon folder yang bisa dilipat, dengan checkbox untuk file dan folder (status "sebagian" untuk folder yang isinya baru dicentang sebagian) dan **Pilih semua**
 - Thumbnail foto/video di daftar (kalau disediakan TeraBox)
+- Kolom cari (nama file atau nama folder): daftar jadi hasil cari saja, dan **Pilih semua** bekerja pada hasil itu
+- Pilih cepat per jenis (Video, Foto, Audio, Dokumen, dikenali dari ekstensi): ketuk untuk mencentang semua file sejenis yang terlihat, ketuk lagi untuk melepas; pilihan lain tidak berubah
 - Jumlah dan total ukuran file terpilih tampil di tombol Download
 
 **Mengunduh**
@@ -88,6 +90,7 @@ Build debug ditandatangani dengan `app/debug.keystore` yang sama setiap kali, ja
 | `DownloadService`, `DownloadHub` | Unduhan di foreground service dan jembatan keadaan ke layar |
 | `ZipDownloader` | Streaming file ke zip, retry, dan lanjut dari byte terakhir |
 | `FileTree`, `RowAdapter` | Pohon folder dan daftar file dengan checkbox |
+| `FileKind` | Jenis file dari ekstensi (video/foto/audio/dokumen) untuk pilih cepat |
 | `Notifications`, `SpeedMeter`, `Format` | Notifikasi, kecepatan/ETA, dan format ukuran |
 | `Prefs`, `NetworkCheck` | Pengaturan kecil (hanya Wi-Fi) dan pengecekan jenis koneksi |
 | `ErrorMessages`, `LinkFinder` | Pesan error ramah dan pencari link TeraBox di teks |

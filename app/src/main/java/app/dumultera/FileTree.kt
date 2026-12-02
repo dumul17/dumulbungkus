@@ -19,6 +19,8 @@ data class Row(
     val sizeBytes: Long,
     val fileCount: Int,
     val thumb: String = "",
+    /** Folder induk; dipakai di hasil cari supaya file bernama sama bisa dibedakan. */
+    val sub: String = "",
 )
 
 class FileNode(val file: RemoteFile, val name: String, val depth: Int)
@@ -62,6 +64,31 @@ class FileTree private constructor(
             out += Row("f:${fn.file.path}", fn.file.path, fn.depth, fn.name, false, false, check, fn.file.size, 1, fn.file.thumb)
         }
     }
+
+    /** File yang nama atau folder induknya memuat [query] (tanpa pedulikan huruf besar/kecil). */
+    fun matching(query: String): List<Pair<FileNode, String>> {
+        val q = query.trim()
+        val out = ArrayList<Pair<FileNode, String>>()
+        if (q.isNotEmpty()) collectMatches(root, q, out)
+        return out
+    }
+
+    private fun collectMatches(node: FolderNode, q: String, out: MutableList<Pair<FileNode, String>>) {
+        for (fo in node.folders.values) collectMatches(fo, q, out)
+        val folder = node.path.trimStart('/')
+        for (fn in node.files) {
+            if (folder.contains(q, ignoreCase = true) || fn.name.contains(q, ignoreCase = true)) {
+                out += fn to folder
+            }
+        }
+    }
+
+    /** Hasil cari sebagai daftar datar (tanpa folder), urutannya seperti di pohon. */
+    fun search(query: String, selected: Set<String>): List<Row> =
+        matching(query).map { (fn, folder) ->
+            val check = if (fn.file.path in selected) CHECK_ALL else CHECK_NONE
+            Row("f:${fn.file.path}", fn.file.path, 0, fn.name, false, false, check, fn.file.size, 1, fn.file.thumb, folder)
+        }
 
     companion object {
         fun build(info: ShareInfo): FileTree {
