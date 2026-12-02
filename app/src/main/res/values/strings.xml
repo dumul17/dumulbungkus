@@ -8,7 +8,7 @@
     <string name="btn_login">Login TeraBox</string>
     <string name="step1">① Link TeraBox</string>
     <string name="link_hint">Tempel link share TeraBox</string>
-    <string name="btn_paste">Tempel (tes)</string>
+    <string name="btn_paste">Tempel</string>
     <string name="btn_check">Cek</string>
     <string name="step3">② Hasil</string>
     <string name="btn_download">③ Download (.zip)</string>
