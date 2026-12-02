@@ -17,10 +17,13 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -78,12 +81,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var messageText: TextView
     private lateinit var detailText: TextView
 
+    private lateinit var rootLayout: View
     private lateinit var headerGroup: View
     private lateinit var footerGroup: View
 
     /** Mode cari: keyboard terbuka dan kolom cari sedang fokus, jadi semua ruang dipakai kartu hasil. */
     private var searchMode = false
     private var keyboardOpen = false
+    private var baseAvail = 0 // ruang kerja terbesar yang pernah terlihat (keyboard tertutup)
+
+    /** Tombol Back saat mode cari: tutup keyboard dan kembali ke tampilan normal. */
+    private val exitSearchOnBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            exitSearch()
+        }
+    }
 
     private var shownInfo: ShareInfo? = null
     private var pendingName: String = "terabox.zip"
@@ -116,6 +128,7 @@ class MainActivity : AppCompatActivity() {
         bindViews()
         setupActions()
         watchKeyboard()
+        onBackPressedDispatcher.addCallback(this, exitSearchOnBack)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -191,6 +204,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindViews() {
+        rootLayout = findViewById(R.id.rootLayout)
         headerGroup = findViewById(R.id.headerGroup)
         footerGroup = findViewById(R.id.footerGroup)
         statusText = findViewById(R.id.statusText)
@@ -226,16 +240,33 @@ class MainActivity : AppCompatActivity() {
         detailText = findViewById(R.id.detailText)
     }
 
-    /** Memantau keyboard lewat ukuran area yang terlihat (jalan di semua versi Android). */
+    /**
+     * Memantau keyboard. ROM dan versi Android melaporkan ukuran layar dengan cara berbeda,
+     * jadi dipakai tiga petunjuk sekaligus (cukup salah satu yang terdeteksi).
+     */
     private fun watchKeyboard() {
         val content = findViewById<View>(android.R.id.content)
-        val frame = Rect()
         content.viewTreeObserver.addOnGlobalLayoutListener {
-            content.getWindowVisibleDisplayFrame(frame)
-            val screenH = content.rootView.height
-            keyboardOpen = screenH > 0 && (screenH - frame.bottom) * 100 > screenH * 15
+            keyboardOpen = detectKeyboard()
             updateSearchMode()
         }
+    }
+
+    private fun detectKeyboard(): Boolean {
+        // 1) ruang kerja layar utama menyusut dibanding ukuran terbesar yang pernah terlihat
+        val avail = rootLayout.height - rootLayout.paddingTop - rootLayout.paddingBottom
+        if (avail > baseAvail) baseAvail = avail
+        if (baseAvail > 0 && (baseAvail - avail) * 100 > baseAvail * 15) return true
+
+        // 2) WindowInsets melaporkan keyboard tampil
+        val insets = ViewCompat.getRootWindowInsets(rootLayout)
+        if (insets != null && insets.isVisible(WindowInsetsCompat.Type.ime())) return true
+
+        // 3) area jendela yang terlihat berkurang
+        val frame = Rect()
+        rootLayout.getWindowVisibleDisplayFrame(frame)
+        val screenH = rootLayout.rootView.height
+        return screenH > 0 && (screenH - frame.bottom) * 100 > screenH * 15
     }
 
     /**
@@ -245,10 +276,19 @@ class MainActivity : AppCompatActivity() {
      */
     private fun updateSearchMode() {
         val want = keyboardOpen && searchInput.hasFocus() && resultCard.visibility == View.VISIBLE
+        exitSearchOnBack.isEnabled = want
         if (want == searchMode) return
         searchMode = want
         headerGroup.show(!want)
         footerGroup.show(!want)
+    }
+
+    /** Tutup keyboard, pindahkan fokus keluar dari kolom cari, dan kembali ke tampilan normal. */
+    private fun exitSearch() {
+        getSystemService(InputMethodManager::class.java)
+            .hideSoftInputFromWindow(searchInput.windowToken, 0)
+        rootLayout.requestFocus()
+        updateSearchMode()
     }
 
     private fun setupActions() {
@@ -272,7 +312,7 @@ class MainActivity : AppCompatActivity() {
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 getSystemService(InputMethodManager::class.java)
                     .hideSoftInputFromWindow(v.windowToken, 0)
-                v.clearFocus()
+                exitSearch()
                 true
             } else {
                 false
