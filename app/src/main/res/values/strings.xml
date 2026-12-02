@@ -40,6 +40,7 @@
     <string name="err_token">Gagal membaca halaman share. Login dulu, lalu coba lagi.</string>
     <string name="err_auth">Akses ditolak. Login mungkin sudah kedaluwarsa, coba login ulang.</string>
     <string name="err_cannot_write">Tidak bisa menulis ke lokasi yang dipilih</string>
+    <string name="err_verify">TeraBox minta verifikasi untuk link ini. Tekan Login TeraBox, selesaikan verifikasi di halaman link, tekan simpan, lalu Cek lagi.</string>
     <string name="err_generic">Terjadi masalah. Coba lagi sebentar lagi.</string>
     <string name="detail_fmt">Detail teknis: %1$s</string>
 
