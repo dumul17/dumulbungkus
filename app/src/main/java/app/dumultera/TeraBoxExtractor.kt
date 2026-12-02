@@ -125,7 +125,13 @@ class TeraBoxExtractor(
             "&site_referer=&shorturl=$shorturl&root=1"
         val root = getJson(rootUrl, referer = url, cookie = cookie)
         val errno = root.optInt("errno", -1)
-        if (errno != 0) throw IOException("API error: errno=$errno")
+        if (errno != 0) {
+            // diagnosa: errno=-1 bisa berarti field errno tidak ada di balasan (default), bukan kode asli
+            throw IOException(
+                "API error: errno=$errno (ada_field_errno=${root.has("errno")}) " +
+                    "surl=$shorturl halaman=${landedUrl.take(120)} balasan=${root.toString().take(250)}",
+            )
+        }
 
         val title = root.optString("title", "")
         val files = mutableListOf<RemoteFile>()
