@@ -43,7 +43,7 @@
 
     <!-- error ramah -->
     <string name="err_network">Koneksi internet bermasalah. Cek sinyal lalu coba lagi.</string>
-    <string name="err_no_files">Tidak ada file yang bisa diunduh. Kalau link ini privat, login dulu.</string>
+    <string name="err_no_files">Tidak ada file yang bisa diunduh. Kalau link ini privat, login dulu. Kalau sudah login tapi jaringan berubah sejak itu (Wi-Fi/data, VPN), buka Login TeraBox, tekan Hapus sesi lama, lalu login ulang.</string>
     <string name="err_api">TeraBox menolak permintaan (kode %1$s). Coba login ulang.</string>
     <string name="err_token">Gagal membaca halaman share. Login dulu, lalu coba lagi.</string>
     <string name="err_auth">Akses ditolak. Login mungkin sudah kedaluwarsa, coba login ulang.</string>

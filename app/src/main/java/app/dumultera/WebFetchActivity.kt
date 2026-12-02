@@ -169,6 +169,11 @@ class WebFetchActivity : AppCompatActivity() {
                 "TeraBox menolak permintaan daftar file (need verify). Tidak ada captcha yang bisa diselesaikan di sini."
             o.optString("error") == "token" ->
                 "Token halaman tidak ketemu."
+            o.optString("error") == "nofiles" && noDlinkCount(o.optString("stats")) > 0 ->
+                "Daftar file terbaca, tapi TeraBox tidak memberi link unduhan.\n\n" +
+                    "Biasanya sesi login dibuat di jaringan yang berbeda (pindah Wi-Fi/data seluler, " +
+                    "atau VPN dinyalakan/dimatikan). Coba samakan koneksi seperti saat login, " +
+                    "atau tutup layar ini, buka Login TeraBox, tekan Hapus sesi lama, lalu login ulang."
             else -> "Gagal: ${o.optString("error")}"
         }
         val detail = listOf("resp", "hook", "frames", "state", "synth", "stats", "itemKeys", "rootKeys", "stateKeys", "stateList", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
@@ -184,6 +189,10 @@ class WebFetchActivity : AppCompatActivity() {
                 .setPrimaryClip(android.content.ClipData.newPlainText("debug", status.text))
         } catch (_: Exception) {}
     }
+
+    /** Jumlah file tanpa link unduhan dari ringkasan JS ("... tanpa dlink=184"), 0 kalau tidak ada. */
+    private fun noDlinkCount(stats: String): Int =
+        Regex("tanpa dlink=(\\d+)").find(stats)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
     /** Simpan cookie terbaru dari WebView supaya unduhan (OkHttp) ikut memakainya. */
     private fun saveCookies() {
