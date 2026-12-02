@@ -180,7 +180,7 @@ class WebFetchActivity : AppCompatActivity() {
         val detail = listOf("resp", "hook", "frames", "state", "synth", "stats", "itemKeys", "rootKeys", "stateKeys", "stateList", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
             .filter { o.has(it) && o.optString(it).isNotEmpty() }
             .joinToString("\n") { "$it = ${o.optString(it)}" }
-        status.text = head + "\n\n" + detail
+        status.text = head + "\n\n" + cookieDiag() + "\n" + detail
         status.textSize = 11f
         status.maxLines = 14
         status.movementMethod = android.text.method.ScrollingMovementMethod()
@@ -222,6 +222,17 @@ class WebFetchActivity : AppCompatActivity() {
         if (merged.isNotEmpty()) {
             CookieStore.save(this, merged.entries.joinToString("; ") { "${it.key}=${it.value}" })
         }
+        CookieStore.saveSnapshot(this, urls)
+    }
+
+    /** Nama cookie saja (tanpa nilainya, aman di-screenshot): ada apa di WebView dan di penyimpanan app. */
+    private fun cookieDiag(): String {
+        fun names(raw: String?) = raw.orEmpty().split(";").map { it.trim().substringBefore('=') }.filter { it.isNotEmpty() }
+        val inWeb = names(CookieManager.getInstance().getCookie(web.url.orEmpty()))
+        val inStore = names(CookieStore.load(this))
+        return "cookieWebView(${inWeb.size}) = ${inWeb.joinToString(",")}\n" +
+            "cookieTersimpan(${inStore.size}) = ${inStore.joinToString(",")}\n" +
+            "ndus: webview=${"ndus" in inWeb} tersimpan=${"ndus" in inStore}"
     }
 
     @Deprecated("Deprecated in Java")
