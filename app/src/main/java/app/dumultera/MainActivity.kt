@@ -1,184 +1,290 @@
 package app.dumultera
 
+import android.Manifest
+import android.content.ClipboardManager
 import android.content.Intent
-import android.net.Uri
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
-import android.provider.DocumentsContract
-import android.view.WindowManager
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.cancel
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.IOException
 
 /**
  * Layar utama: login TeraBox, paste link, cek daftar file, lalu unduh semuanya sebagai satu .zip.
- * UI dibuat lewat kode, jadi nggak perlu mengubah file layout XML.
+ * Unduhan sendiri dijalankan oleh [DownloadService]; layar ini hanya menampilkan keadaannya.
  */
 class MainActivity : AppCompatActivity() {
 
-    private val scope = MainScope()
-    private val extractor = TeraBoxExtractor { CookieStore.load(this) }
-    private val downloader = ZipDownloader { CookieStore.load(this) }
+    private val vm: MainViewModel by viewModels()
 
-    private lateinit var status: TextView
-    private lateinit var progress: TextView
-    private lateinit var output: TextView
-    private lateinit var checkButton: Button
-    private lateinit var zipButton: Button
+    private lateinit var statusText: TextView
+    private lateinit var btnLogin: MaterialButton
+    private lateinit var linkLayout: TextInputLayout
+    private lateinit var linkInput: TextInputEditText
+    private lateinit var btnPaste: MaterialButton
+    private lateinit var btnCheck: MaterialButton
+    private lateinit var checkBusy: LinearProgressIndicator
+    private lateinit var resultCard: MaterialCardView
+    private lateinit var resultTitle: TextView
+    private lateinit var resultSummary: TextView
+    private lateinit var resultList: TextView
+    private lateinit var btnDownload: MaterialButton
+    private lateinit var progressCard: MaterialCardView
+    private lateinit var progressTitle: TextView
+    private lateinit var progressBar: LinearProgressIndicator
+    private lateinit var progressOverall: TextView
+    private lateinit var progressFile: TextView
+    private lateinit var progressDetail: TextView
+    private lateinit var messageText: TextView
+    private lateinit var detailText: TextView
 
-    private var lastInfo: ShareInfo? = null
-    private var zipJob: Job? = null
+    private var shownInfo: ShareInfo? = null
+    private var pendingName: String = "terabox.zip"
 
     /** Pemilih lokasi simpan: user menentukan nama dan folder file .zip. */
     private val pickZip = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
-        if (uri != null) startZip(uri)
+        if (uri != null) startDownload(uri)
     }
+
+    /** Izin notifikasi (Android 13+). Ditolak pun unduhan tetap jalan, hanya tanpa notifikasi. */
+    private val askNotification = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { pickZip.launch(pendingName) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        bindViews()
+        setupActions()
 
-        val pad = (16 * resources.displayMetrics.density).toInt()
-
-        status = TextView(this).apply { textSize = 14f }
-        val input = EditText(this).apply {
-            hint = "Paste link TeraBox"
-            setSingleLine()
-        }
-        val loginButton = Button(this).apply {
-            text = "Login TeraBox"
-            setOnClickListener {
-                val intent = Intent(this@MainActivity, LoginActivity::class.java)
-                    .putExtra("url", input.text.toString().trim())
-                startActivity(intent)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                vm.check.combine(DownloadHub.state) { c, d -> c to d }
+                    .collect { (c, d) -> render(c, d) }
             }
         }
-        checkButton = Button(this).apply { text = "Cek" }
-        zipButton = Button(this).apply {
-            text = "Download semua (.zip)"
-            isEnabled = false
-        }
-        progress = TextView(this).apply { textSize = 14f }
-        output = TextView(this).apply {
-            textSize = 14f
-            setTextIsSelectable(true)
-        }
+    }
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
-            fitsSystemWindows = true
-            addView(status)
-            addView(loginButton)
-            addView(input)
-            addView(checkButton)
-            addView(zipButton)
-            addView(progress)
-            addView(ScrollView(this@MainActivity).apply { addView(output) })
-        }
-        setContentView(root)
+    private fun bindViews() {
+        statusText = findViewById(R.id.statusText)
+        btnLogin = findViewById(R.id.btnLogin)
+        linkLayout = findViewById(R.id.linkLayout)
+        linkInput = findViewById(R.id.linkInput)
+        btnPaste = findViewById(R.id.btnPaste)
+        btnCheck = findViewById(R.id.btnCheck)
+        checkBusy = findViewById(R.id.checkBusy)
+        resultCard = findViewById(R.id.resultCard)
+        resultTitle = findViewById(R.id.resultTitle)
+        resultSummary = findViewById(R.id.resultSummary)
+        resultList = findViewById(R.id.resultList)
+        btnDownload = findViewById(R.id.btnDownload)
+        progressCard = findViewById(R.id.progressCard)
+        progressTitle = findViewById(R.id.progressTitle)
+        progressBar = findViewById(R.id.progressBar)
+        progressOverall = findViewById(R.id.progressOverall)
+        progressFile = findViewById(R.id.progressFile)
+        progressDetail = findViewById(R.id.progressDetail)
+        messageText = findViewById(R.id.messageText)
+        detailText = findViewById(R.id.detailText)
+    }
 
-        checkButton.setOnClickListener {
-            val url = input.text.toString().trim()
-            if (url.isEmpty()) {
-                output.text = "Isi link dulu."
-                return@setOnClickListener
-            }
-            output.text = "Memproses..."
-            progress.text = ""
-            checkButton.isEnabled = false
-            zipButton.isEnabled = false
-            lastInfo = null
-
-            scope.launch {
-                output.text = try {
-                    val info = extractor.getData(url)
-                    lastInfo = info
-                    zipButton.isEnabled = true
-                    buildString {
-                        appendLine("Judul: ${info.title}")
-                        appendLine("Jumlah file: ${info.files.size}")
-                        appendLine("Total: ${formatSize(info.files.sumOf { it.size })}")
-                        appendLine()
-                        info.files.forEach { f ->
-                            appendLine("${f.path}  (${formatSize(f.size)})")
-                        }
-                    }
-                } catch (e: Exception) {
-                    "Gagal: ${e.message}"
-                }
-                checkButton.isEnabled = true
-            }
+    private fun setupActions() {
+        btnLogin.setOnClickListener {
+            val intent = Intent(this, LoginActivity::class.java)
+                .putExtra("url", linkInput.text.toString().trim())
+            startActivity(intent)
         }
 
-        zipButton.setOnClickListener {
-            if (zipJob?.isActive == true) {
-                zipJob?.cancel() // tombol berfungsi sebagai "Batal" saat unduhan berjalan
+        btnPaste.setOnClickListener {
+            val clip = getSystemService(ClipboardManager::class.java).primaryClip
+            val text = clip?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
+            if (text.isNullOrEmpty()) {
+                Toast.makeText(this, R.string.paste_empty, Toast.LENGTH_SHORT).show()
             } else {
-                val info = lastInfo ?: return@setOnClickListener
-                pickZip.launch(zipFileName(info))
+                linkInput.setText(text)
+                linkLayout.error = null
             }
         }
-    }
 
-    private fun startZip(uri: Uri) {
-        val info = lastInfo ?: return
+        btnCheck.setOnClickListener { runCheck() }
+        linkInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO) {
+                runCheck()
+                true
+            } else {
+                false
+            }
+        }
 
-        zipButton.text = "Batal"
-        checkButton.isEnabled = false
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-
-        zipJob = scope.launch {
-            try {
-                val failed = withContext(Dispatchers.IO) {
-                    val os = contentResolver.openOutputStream(uri)
-                        ?: throw IOException("Tidak bisa menulis ke lokasi yang dipilih")
-                    downloader.downloadToZip(info, os) { p ->
-                        runOnUiThread { progress.text = progressText(p) }
-                    }
-                }
-                progress.text = if (failed.isEmpty()) {
-                    "Selesai ✓ ${info.files.size} file masuk ke zip."
+        btnDownload.setOnClickListener {
+            if (DownloadHub.isRunning) {
+                // tombol berfungsi sebagai "Batal" saat unduhan berjalan
+                startService(
+                    Intent(this, DownloadService::class.java).setAction(DownloadService.ACTION_CANCEL),
+                )
+            } else {
+                val info = vm.check.value.info ?: return@setOnClickListener
+                pendingName = zipFileName(info)
+                if (needsNotificationPermission()) {
+                    askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
-                    "Selesai, tapi ${failed.size} file gagal (daftarnya ada di _gagal.txt dalam zip)."
+                    pickZip.launch(pendingName)
                 }
-            } catch (e: CancellationException) {
-                deleteQuietly(uri)
-                progress.text = "Dibatalkan. File zip yang belum selesai dihapus."
-            } catch (e: Exception) {
-                deleteQuietly(uri)
-                progress.text = "Gagal: ${e.message}"
-            } finally {
-                zipButton.text = "Download semua (.zip)"
-                checkButton.isEnabled = true
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
         }
     }
 
-    private fun deleteQuietly(uri: Uri) {
-        try {
-            DocumentsContract.deleteDocument(contentResolver, uri)
-        } catch (_: Exception) {
+    private fun runCheck() {
+        val url = linkInput.text.toString().trim()
+        if (url.isEmpty()) {
+            linkLayout.error = getString(R.string.err_empty_link)
+            return
         }
+        linkLayout.error = null
+        if (!DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle) // hapus pesan unduhan lama
+        vm.check(url)
     }
 
-    private fun progressText(p: ZipProgress): String {
-        val pct = if (p.fileTotal > 0) (p.fileBytes * 100 / p.fileTotal).toInt() else 0
-        return "Mengunduh ${p.index}/${p.total}\n${p.name}\n" +
-            "$pct%  (${formatSize(p.fileBytes)} / ${formatSize(p.fileTotal)})"
+    private fun needsNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+
+    private fun startDownload(uri: android.net.Uri) {
+        val info = vm.check.value.info ?: return
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        } catch (_: Exception) {
+            // tidak semua penyedia dokumen mendukung izin permanen; izin sementara sudah cukup
+        }
+        DownloadHub.pending = PendingDownload(info, uri)
+        DownloadHub.set(DownloadUi.Idle)
+        ContextCompat.startForegroundService(this, Intent(this, DownloadService::class.java))
+    }
+
+    // ---------- tampilan ----------
+
+    private fun render(c: CheckUi, d: DownloadUi) {
+        val running = d is DownloadUi.Running
+
+        checkBusy.show(c.loading)
+        btnCheck.isEnabled = !c.loading && !running
+        btnPaste.isEnabled = !running
+        btnLogin.isEnabled = !running
+        linkInput.isEnabled = !running
+
+        val info = c.info
+        resultCard.show(info != null)
+        if (info != null && info !== shownInfo) {
+            shownInfo = info
+            fillResult(info)
+        }
+        btnDownload.isEnabled = info != null && !c.loading
+        btnDownload.setText(if (running) R.string.btn_cancel else R.string.btn_download)
+
+        progressCard.show(running)
+        if (d is DownloadUi.Running) fillProgress(d.progress)
+
+        var message: String? = null
+        var detail: String? = null
+        var isError = false
+        if (c.error != null) {
+            message = c.error
+            detail = c.detail
+            isError = true
+        } else {
+            when (d) {
+                is DownloadUi.Finished -> message = if (d.failed == 0) {
+                    getString(R.string.msg_done, d.total)
+                } else {
+                    getString(R.string.msg_done_failed, d.failed)
+                }
+                is DownloadUi.Failed -> {
+                    message = d.message
+                    detail = d.detail
+                    isError = true
+                }
+                is DownloadUi.Cancelled -> message = getString(R.string.msg_cancelled)
+                else -> {}
+            }
+        }
+        messageText.show(message != null)
+        messageText.text = message.orEmpty()
+        messageText.setTextColor(
+            MaterialColors.getColor(
+                messageText,
+                if (isError) com.google.android.material.R.attr.colorError
+                else com.google.android.material.R.attr.colorOnSurface,
+            ),
+        )
+        detailText.show(detail != null)
+        detailText.text = detail.orEmpty()
+    }
+
+    private fun fillResult(info: ShareInfo) {
+        resultTitle.text = info.title.trim('/').substringAfterLast('/')
+            .ifEmpty { getString(R.string.untitled) }
+        resultSummary.text = getString(
+            R.string.summary_fmt,
+            info.files.size,
+            formatSize(info.files.sumOf { it.size }),
+        )
+        // daftar dibatasi supaya ringan di HP kecil; semua file tetap ikut diunduh
+        val sb = StringBuilder()
+        info.files.take(MAX_LIST).forEach { f ->
+            sb.append(f.path.trimStart('/')).append("  (").append(formatSize(f.size)).append(")\n")
+        }
+        if (info.files.size > MAX_LIST) {
+            sb.append(getString(R.string.more_files, info.files.size - MAX_LIST))
+        }
+        resultList.text = sb.toString().trimEnd()
+    }
+
+    private fun fillProgress(p: ZipProgress) {
+        if (p.index == 0) {
+            progressTitle.text = getString(R.string.progress_prepare)
+            progressBar.isIndeterminate = true
+            progressOverall.text = ""
+            progressFile.text = ""
+            progressDetail.text = ""
+            return
+        }
+        progressBar.isIndeterminate = false
+        progressBar.setProgress(p.overallPercent, false)
+        progressTitle.text = getString(R.string.progress_title, p.index, p.total)
+        progressOverall.text = getString(
+            R.string.progress_overall,
+            p.overallPercent,
+            formatSize(p.overallBytes),
+            formatSize(p.overallTotal),
+        )
+        progressFile.text = p.name
+        progressDetail.text = getString(
+            R.string.progress_file_detail,
+            p.filePercent,
+            formatSize(p.fileBytes),
+            formatSize(p.fileTotal),
+        )
     }
 
     private fun zipFileName(info: ShareInfo): String {
@@ -191,16 +297,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        status.text = if (CookieStore.load(this).isNotEmpty()) {
-            "Login: tersimpan"
-        } else {
-            "Login: belum"
-        }
-    }
-
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
+        statusText.setText(
+            if (CookieStore.load(this).isNotEmpty()) R.string.login_ok else R.string.login_no,
+        )
     }
 
     private fun formatSize(bytes: Long): String = when {
@@ -208,5 +307,13 @@ class MainActivity : AppCompatActivity() {
         bytes >= 1L shl 20 -> "%.1f MB".format(bytes / (1L shl 20).toDouble())
         bytes >= 1L shl 10 -> "%.0f KB".format(bytes / (1L shl 10).toDouble())
         else -> "$bytes B"
+    }
+
+    private fun View.show(visible: Boolean) {
+        visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    private companion object {
+        const val MAX_LIST = 200
     }
 }

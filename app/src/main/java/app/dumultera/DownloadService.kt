@@ -1,0 +1,140 @@
+package app.dumultera
+
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.DocumentsContract
+import androidx.core.app.ServiceCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+/**
+ * Foreground service yang menjalankan unduhan zip, jadi tetap hidup
+ * walau app ditutup atau layar mati. Progres tampil di notifikasi (ada tombol Batal).
+ */
+class DownloadService : Service() {
+
+    companion object {
+        const val ACTION_CANCEL = "app.dumultera.CANCEL"
+        private const val WAKE_TIMEOUT_MS = 6 * 60 * 60 * 1000L
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val downloader = ZipDownloader { CookieStore.load(this) }
+    private var job: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_CANCEL) {
+            val j = job
+            if (j != null && j.isActive) j.cancel() else stopSelf()
+            return START_NOT_STICKY
+        }
+
+        // wajib segera naik ke foreground setelah startForegroundService()
+        Notifications.ensureChannels(this)
+        ServiceCompat.startForeground(
+            this,
+            Notifications.ID_PROGRESS,
+            Notifications.progress(this, null),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+        )
+
+        if (job?.isActive == true) return START_NOT_STICKY // sudah ada unduhan berjalan
+
+        val pending = DownloadHub.pending
+        if (pending == null) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        DownloadHub.pending = null
+
+        acquireWakeLock()
+        job = scope.launch { run(pending) }
+        return START_NOT_STICKY
+    }
+
+    private suspend fun run(p: PendingDownload) {
+        val total = p.info.files.size
+        DownloadHub.set(
+            DownloadUi.Running(ZipProgress(0, total, "", 0, 0, 0, p.info.files.sumOf { it.size })),
+        )
+        var lastNotify = 0L
+        try {
+            val failed = withContext(Dispatchers.IO) {
+                val os = contentResolver.openOutputStream(p.uri)
+                    ?: throw IOException(getString(R.string.err_cannot_write))
+                downloader.downloadToZip(p.info, os) { prog ->
+                    DownloadHub.set(DownloadUi.Running(prog))
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastNotify > 700) {
+                        lastNotify = now
+                        Notifications.updateProgress(this@DownloadService, prog)
+                    }
+                }
+            }
+            DownloadHub.set(DownloadUi.Finished(total, failed.size))
+            val text = if (failed.isEmpty()) {
+                getString(R.string.notif_done_text, total)
+            } else {
+                getString(R.string.notif_done_text_failed, total - failed.size, failed.size)
+            }
+            Notifications.done(this, getString(R.string.notif_done_title), text)
+        } catch (e: CancellationException) {
+            discard(p)
+            DownloadHub.set(DownloadUi.Cancelled)
+        } catch (e: Exception) {
+            discard(p)
+            val f = ErrorMessages.from(this, e)
+            DownloadHub.set(DownloadUi.Failed(f.message, f.detail))
+            Notifications.done(this, getString(R.string.notif_failed_title), f.message)
+        } finally {
+            releaseWakeLock()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    /** Hapus zip yang belum selesai (dijalankan walau coroutine sudah dibatalkan). */
+    private suspend fun discard(p: PendingDownload) {
+        withContext(NonCancellable + Dispatchers.IO) {
+            try {
+                DocumentsContract.deleteDocument(contentResolver, p.uri)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun acquireWakeLock() {
+        val pm = getSystemService(PowerManager::class.java)
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dumultera:download").apply {
+            setReferenceCounted(false)
+            acquire(WAKE_TIMEOUT_MS)
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+    }
+
+    override fun onDestroy() {
+        releaseWakeLock()
+        scope.cancel()
+        super.onDestroy()
+    }
+}
