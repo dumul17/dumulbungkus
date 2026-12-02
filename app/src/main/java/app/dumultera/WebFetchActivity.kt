@@ -171,7 +171,7 @@ class WebFetchActivity : AppCompatActivity() {
                 "Token halaman tidak ketemu."
             else -> "Gagal: ${o.optString("error")}"
         }
-        val detail = listOf("resp", "hook", "frames", "state", "synth", "stats", "stateKeys", "stateList", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
+        val detail = listOf("resp", "hook", "frames", "state", "synth", "stats", "itemKeys", "rootKeys", "stateKeys", "stateList", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
             .filter { o.has(it) && o.optString(it).isNotEmpty() }
             .joinToString("\n") { "$it = ${o.optString(it)}" }
         status.text = head + "\n\n" + detail
@@ -397,7 +397,7 @@ private const val SCRIPT = """
 
     var files = [];
     var dirErrors = [];
-    var stats = { items: 0, dirs: 0, nodl: 0 };
+    var stats = { items: 0, dirs: 0, nodl: 0, keys: '' };
     async function walk(items) {
       for (var k = 0; k < items.length; k++) {
         var n = items[k];
@@ -413,6 +413,7 @@ private const val SCRIPT = """
           await walk(await pageAll(u, first));
         } else if (!n.dlink) {
           stats.nodl++;
+          if (!stats.keys) stats.keys = Object.keys(n).join(',');
         } else {
           files.push({
             path: n.path,
@@ -426,6 +427,7 @@ private const val SCRIPT = """
     }
     await walk(await pageAll(rootUrl, rootJson));
     if (files.length === 0) { info.error = 'nofiles'; info.dirErrors = dirErrors.join(' | ');
+      info.itemKeys = stats.keys; info.rootKeys = Object.keys(rootJson).join(',');
       info.stats = 'item=' + stats.items + ', folder=' + stats.dirs + ', tanpa dlink=' + stats.nodl;
       send(info); return; }
     send({ ok: true, title: rootJson.title || '', files: files });
