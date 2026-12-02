@@ -157,13 +157,18 @@ class WebFetchActivity : AppCompatActivity() {
         }
 
         val resp = o.optString("resp")
-        status.text = when {
+        val head = when {
             resp.contains("verify", ignoreCase = true) ->
-                "TeraBox minta verifikasi. Selesaikan verifikasi di halaman di bawah (kalau ada), lalu tekan Ambil daftar file."
+                "TeraBox menolak permintaan daftar file (need verify). Tidak ada captcha yang bisa diselesaikan di sini."
             o.optString("error") == "token" ->
-                "Token halaman tidak ketemu. Pastikan halaman link sudah terbuka penuh, lalu tekan Ambil daftar file."
-            else -> "Gagal: ${o.optString("error")} ${resp.ifEmpty { o.optString("msg") }}"
+                "Token halaman tidak ketemu."
+            else -> "Gagal: ${o.optString("error")}"
         }
+        val detail = listOf("resp", "url", "surl", "title", "text", "htmlLen", "hasToken", "msg", "page")
+            .filter { o.has(it) && o.optString(it).isNotEmpty() }
+            .joinToString("\n") { "$it = ${o.optString(it)}" }
+        status.text = head + "\n\n" + detail
+        status.textSize = 11f
     }
 
     /** Simpan cookie terbaru dari WebView supaya unduhan (OkHttp) ikut memakainya. */
@@ -224,7 +229,12 @@ private const val SCRIPT = """
     var m = href.match(/[?&]surl=([A-Za-z0-9_-]+)/);
     if (m) { surl = m[1]; }
     else { m = href.match(/\/s\/([A-Za-z0-9_-]+)/); if (m) { surl = m[1].replace(/^1/, ''); } }
-    if (!surl || !jsToken) { send({ error: 'token', page: href }); return; }
+    function pageInfo() {
+      return { page: href, title: document.title,
+               text: (document.body ? document.body.innerText : '').substring(0, 150),
+               htmlLen: html.length, hasToken: !!jsToken, surl: surl };
+    }
+    if (!surl || !jsToken) { var t = pageInfo(); t.error = 'token'; send(t); return; }
 
     var base = location.origin + '/share/list?app_id=250528&web=1&channel=dubox&clienttype=0&jsToken=' +
       jsToken + '&dp-logid=' + logid + '&by=name&order=asc&shorturl=' + surl;
@@ -234,7 +244,10 @@ private const val SCRIPT = """
     }
     var root = await list(base + '&site_referer=&root=1');
     if (root.errno !== 0) {
-      send({ error: 'api', resp: JSON.stringify(root).substring(0, 250), page: href });
+      var a = pageInfo(); a.error = 'api';
+      a.resp = JSON.stringify(root).substring(0, 250);
+      a.url = base.replace(jsToken, '<tok>');
+      send(a);
       return;
     }
     var files = [];
