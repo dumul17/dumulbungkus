@@ -5,6 +5,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
@@ -77,6 +78,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var messageText: TextView
     private lateinit var detailText: TextView
 
+    private lateinit var headerGroup: View
+    private lateinit var footerGroup: View
+
+    /** Mode cari: keyboard terbuka dan kolom cari sedang fokus, jadi semua ruang dipakai kartu hasil. */
+    private var searchMode = false
+    private var keyboardOpen = false
+
     private var shownInfo: ShareInfo? = null
     private var pendingName: String = "terabox.zip"
     private var lastClipStamp = 0L
@@ -107,6 +115,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         bindViews()
         setupActions()
+        watchKeyboard()
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -182,6 +191,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindViews() {
+        headerGroup = findViewById(R.id.headerGroup)
+        footerGroup = findViewById(R.id.footerGroup)
         statusText = findViewById(R.id.statusText)
         btnLogin = findViewById(R.id.btnLogin)
         linkLayout = findViewById(R.id.linkLayout)
@@ -215,6 +226,31 @@ class MainActivity : AppCompatActivity() {
         detailText = findViewById(R.id.detailText)
     }
 
+    /** Memantau keyboard lewat ukuran area yang terlihat (jalan di semua versi Android). */
+    private fun watchKeyboard() {
+        val content = findViewById<View>(android.R.id.content)
+        val frame = Rect()
+        content.viewTreeObserver.addOnGlobalLayoutListener {
+            content.getWindowVisibleDisplayFrame(frame)
+            val screenH = content.rootView.height
+            keyboardOpen = screenH > 0 && (screenH - frame.bottom) * 100 > screenH * 15
+            updateSearchMode()
+        }
+    }
+
+    /**
+     * Saat mengetik di kolom cari, bagian atas (login, link, Cek) dan bawah (Wi-Fi, Download)
+     * disembunyikan supaya kartu hasil mendapat seluruh ruang di atas keyboard.
+     * Begitu keyboard ditutup, tampilan kembali seperti semula.
+     */
+    private fun updateSearchMode() {
+        val want = keyboardOpen && searchInput.hasFocus() && resultCard.visibility == View.VISIBLE
+        if (want == searchMode) return
+        searchMode = want
+        headerGroup.show(!want)
+        footerGroup.show(!want)
+    }
+
     private fun setupActions() {
         adapter = RowAdapter(
             onCheck = { vm.onCheck(it) },
@@ -236,11 +272,13 @@ class MainActivity : AppCompatActivity() {
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 getSystemService(InputMethodManager::class.java)
                     .hideSoftInputFromWindow(v.windowToken, 0)
+                v.clearFocus()
                 true
             } else {
                 false
             }
         }
+        searchInput.setOnFocusChangeListener { _, _ -> updateSearchMode() }
         for ((kind, chip) in chips) chip.setOnClickListener { vm.selectKind(kind) }
 
         btnLogin.setOnClickListener {
@@ -482,8 +520,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fillResult(info: ShareInfo) {
-        resultTitle.text = info.title.trim('/').substringAfterLast('/')
-            .ifEmpty { getString(R.string.untitled) }
+        resultTitle.text = shareName(info).ifEmpty { getString(R.string.untitled) }
     }
 
     private fun fillProgress(p: ZipProgress, speedBps: Long) {
@@ -517,8 +554,25 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    /**
+     * Nama share untuk judul dan nama zip. Kadang "title" dari TeraBox ternyata nama salah satu file
+     * (mis. "002.mp4" untuk share berisi 184 file); kalau begitu pakai nama folder teratas, bukan nama file itu.
+     */
+    private fun shareName(info: ShareInfo): String {
+        val t = info.title.trim('/').substringAfterLast('/')
+        val titleIsAFile = t.isNotEmpty() && info.files.size > 1 && info.files.any { it.name == t }
+        if (t.isNotEmpty() && !titleIsAFile) return t
+        val tops = info.files
+            .map { it.path.replace('\\', '/').trim('/') }
+            .filter { it.contains('/') }
+            .map { it.substringBefore('/') }
+            .toSet()
+        val allInFolders = info.files.all { it.path.replace('\\', '/').trim('/').contains('/') }
+        return if (tops.size == 1 && allInFolders) tops.first() else ""
+    }
+
     private fun zipFileName(info: ShareInfo): String {
-        val base = info.title.trim('/').substringAfterLast('/')
+        val base = shareName(info)
             .replace(Regex("[\\\\/:*?\"<>|\\r\\n]+"), "_")
             .trim()
             .ifEmpty { "terabox" }
