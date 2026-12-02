@@ -15,6 +15,8 @@ data class RemoteFile(
     val name: String,
     val size: Long,
     val dlink: String,
+    /** URL thumbnail (foto/video). Kosong kalau TeraBox tidak menyediakan. */
+    val thumb: String = "",
 )
 
 data class ShareInfo(
@@ -201,6 +203,9 @@ class TeraBoxExtractor(
                 name = node.optString("server_filename", path.substringAfterLast('/')),
                 size = node.optString("size", "0").toLongOrNull() ?: 0L,
                 dlink = dlink,
+                thumb = node.optJSONObject("thumbs")?.let { t ->
+                    t.optString("url2").ifEmpty { t.optString("url3") }.ifEmpty { t.optString("url1") }
+                }.orEmpty(),
             )
         }
     }

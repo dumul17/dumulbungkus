@@ -18,6 +18,7 @@ data class Row(
     val check: Int,
     val sizeBytes: Long,
     val fileCount: Int,
+    val thumb: String = "",
 )
 
 class FileNode(val file: RemoteFile, val name: String, val depth: Int)
@@ -58,7 +59,7 @@ class FileTree private constructor(
         }
         for (fn in node.files) {
             val check = if (fn.file.path in selected) CHECK_ALL else CHECK_NONE
-            out += Row("f:${fn.file.path}", fn.file.path, fn.depth, fn.name, false, false, check, fn.file.size, 1)
+            out += Row("f:${fn.file.path}", fn.file.path, fn.depth, fn.name, false, false, check, fn.file.size, 1, fn.file.thumb)
         }
     }
 
