@@ -36,7 +36,7 @@ class RowAdapter(
         val startPad = ((8 + row.depth * 18) * density).toInt()
         holder.itemView.setPaddingRelative(startPad, 0, (8 * density).toInt(), 0)
 
-        holder.arrow.visibility = if (row.isFolder) View.VISIBLE else View.INVISIBLE
+        holder.arrow.visibility = if (row.isFolder && !row.inSearch) View.VISIBLE else View.INVISIBLE
         holder.arrow.text = if (row.expanded) "▾" else "▸"
 
         holder.check.checkedState = when (row.check) {
@@ -62,7 +62,8 @@ class RowAdapter(
         }
         holder.name.text = row.name
         holder.meta.text = if (row.isFolder) {
-            holder.itemView.context.getString(R.string.folder_meta, row.fileCount, formatSize(row.sizeBytes))
+            val meta = holder.itemView.context.getString(R.string.folder_meta, row.fileCount, formatSize(row.sizeBytes))
+            if (row.sub.isNotEmpty()) row.sub + " · " + meta else meta
         } else if (row.sub.isNotEmpty()) {
             row.sub + " · " + formatSize(row.sizeBytes)
         } else {
