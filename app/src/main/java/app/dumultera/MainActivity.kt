@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
+import android.system.Os
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.TextView
@@ -25,12 +27,15 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Layar utama: login TeraBox, paste link, cek daftar file, lalu unduh semuanya sebagai satu .zip.
@@ -268,8 +273,46 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
 
+    /** Cek ruang kosong di lokasi yang dipilih; kalau kurang, tanya dulu sebelum lanjut. */
     private fun startDownload(uri: android.net.Uri) {
         val info = vm.selectedInfo() ?: return // hanya file yang dicentang
+        val needed = info.files.sumOf { it.size } + 64L * 1024
+        lifecycleScope.launch {
+            val free = withContext(Dispatchers.IO) { freeBytesAt(uri) }
+            if (free == null || free >= needed) {
+                beginDownload(uri, info)
+                return@launch
+            }
+            MaterialAlertDialogBuilder(this@MainActivity)
+                .setTitle(R.string.space_title)
+                .setMessage(getString(R.string.space_msg, formatSize(needed), formatSize(free)))
+                .setNegativeButton(R.string.btn_cancel) { _, _ -> discardEmptyZip(uri) }
+                .setPositiveButton(R.string.space_continue) { _, _ -> beginDownload(uri, info) }
+                .setOnCancelListener { discardEmptyZip(uri) }
+                .show()
+        }
+    }
+
+    /** Sisa ruang di penyimpanan tempat [uri] berada (bisa kartu SD), atau null kalau tidak bisa dicek. */
+    private fun freeBytesAt(uri: android.net.Uri): Long? = try {
+        contentResolver.openFileDescriptor(uri, "w")?.use { pfd ->
+            val st = Os.fstatvfs(pfd.fileDescriptor)
+            st.f_bavail * st.f_frsize
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Pemilih lokasi sudah membuat file zip kosong; hapus kalau user batal. */
+    private fun discardEmptyZip(uri: android.net.Uri) {
+        try {
+            DocumentsContract.deleteDocument(contentResolver, uri)
+        } catch (_: Exception) {
+            // gagal dihapus tidak masalah, file kosong saja
+        }
+    }
+
+    private fun beginDownload(uri: android.net.Uri, info: ShareInfo) {
         try {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         } catch (_: Exception) {

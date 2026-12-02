@@ -10,7 +10,7 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 - Daftar file berupa pohon folder (bisa dilipat) dengan checkbox: pilih sebagian file/folder saja, total ukuran terpilih tampil di tombol Download
 - Folder dibaca rekursif, struktur folder tetap dipertahankan di dalam zip
 - Unduh semua file langsung ke satu `.zip` (streaming, tanpa file sementara, tanpa kompresi)
-- Pilih sendiri nama dan lokasi simpan zip
+- Pilih sendiri nama dan lokasi simpan zip; sebelum mulai, app cek ruang kosong di lokasi itu dan memperingatkan kalau tidak cukup
 - Terima link lewat menu Bagikan dari app lain (otomatis langsung Cek)
 - Deteksi link TeraBox di clipboard, tawarkan lewat tombol "Pakai"
 - Kecepatan dan perkiraan sisa waktu di layar dan notifikasi
