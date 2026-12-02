@@ -170,7 +170,7 @@ class WebFetchActivity : AppCompatActivity() {
                 "Token halaman tidak ketemu."
             else -> "Gagal: ${o.optString("error")}"
         }
-        val detail = listOf("resp", "hook", "frames", "state", "synth", "stats", "rootKeys", "sui", "ids", "dl", "stateKeys", "stateList", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
+        val detail = listOf("resp", "hook", "frames", "state", "synth", "stats", "rootKeys", "sui", "ids", "login", "dl", "stateKeys", "stateList", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
             .filter { o.has(it) && o.optString(it).isNotEmpty() }
             .joinToString("\n") { "$it = ${o.optString(it)}" }
         status.text = head + "\n\n" + detail
@@ -396,12 +396,13 @@ private const val SCRIPT = """
 
     var files = [];
     var dirErrors = [];
-    var stats = { items: 0, dirs: 0, nodl: 0, keys: '', fid: '' };
+    var stats = { items: 0, dirs: 0, nodl: 0, keys: '', fid: '', seen: {}, dup: 0 };
     async function walk(items) {
       for (var k = 0; k < items.length; k++) {
         var n = items[k];
         stats.items++;
         if (!stats.fid && String(n.isdir) !== '1') stats.fid = String(n.fs_id);
+        if (String(n.isdir) !== '1') { if (stats.seen[n.fs_id]) stats.dup++; else stats.seen[n.fs_id] = 1; }
         if (!stats.keys) stats.keys = Object.keys(n).slice(0, 25).join(',');
         if (String(n.isdir) === '1') {
           stats.dirs++;
@@ -426,7 +427,7 @@ private const val SCRIPT = """
     }
     await walk(await pageAll(rootUrl, rootJson));
     if (files.length === 0) { info.error = 'nofiles'; info.dirErrors = dirErrors.join(' | ');
-      info.stats = 'item=' + stats.items + ', folder=' + stats.dirs + ', tanpa dlink=' + stats.nodl + ', field=' + stats.keys;
+      info.stats = 'item=' + stats.items + ', folder=' + stats.dirs + ', tanpa dlink=' + stats.nodl + ', duplikat=' + stats.dup + ', field=' + stats.keys;
       try {
         info.rootKeys = Object.keys(rootJson).join(',');
         var stt = window.__INITIAL_STATE__ || {};
@@ -458,6 +459,16 @@ private const val SCRIPT = """
         var pick = function (names) { return fk(rootJson, names, 'r', 0) || fk(sj, names, 'j', 0) || fk(stt, names, 's', 0); };
         var ids = { shareid: pick(['shareid', 'share_id']), uk: pick(['uk', 'share_uk']), sign: pick(['sign']), timestamp: pick(['timestamp']), primaryid: pick(['primaryid']) };
         info.ids = Object.keys(ids).map(function (k) { return k + '=' + (ids[k] ? ids[k].p + '(' + ids[k].v.length + ')' : 'none'); }).join(' ');
+        if (!ids.primaryid && ids.shareid) ids.primaryid = { p: 'shareid', v: ids.shareid.v };
+        try {
+          var lu = new URL('/api/check/login', location.origin);
+          var lp = lu.searchParams;
+          lp.set('app_id', '250528'); lp.set('web', '1'); lp.set('channel', 'dubox'); lp.set('clienttype', '0');
+          if (tok) lp.set('jsToken', tok);
+          var lr = await fetch(lu.href, { credentials: 'include' });
+          var lt = await lr.text();
+          info.login = lr.status + ':' + lt.replace(/"(uname|username|email|phone)":"[^"]*"/g, function (m, k) { return '"' + k + '":"..."'; }).substring(0, 140);
+        } catch (e) { info.login = 'err ' + e; }
         if (stats.fid && ids.shareid && ids.uk && ids.sign && ids.timestamp) {
           var dUrl = new URL('/share/download', location.origin);
           var dp = dUrl.searchParams;
