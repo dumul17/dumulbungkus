@@ -6,6 +6,7 @@ import android.content.Context
 object Prefs {
     private const val FILE = "dumultera_prefs"
     private const val KEY_WIFI_ONLY = "wifi_only"
+    private const val KEY_KEEP_FOLDERS = "keep_folders"
 
     fun wifiOnly(ctx: Context): Boolean =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_WIFI_ONLY, false)
@@ -13,5 +14,14 @@ object Prefs {
     fun setWifiOnly(ctx: Context, value: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_WIFI_ONLY, value).apply()
+    }
+
+    /** Struktur folder dipertahankan di dalam zip (bawaan: ya). Kalau mati, semua file ditaruh rata. */
+    fun keepFolders(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_KEEP_FOLDERS, true)
+
+    fun setKeepFolders(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_KEEP_FOLDERS, value).apply()
     }
 }

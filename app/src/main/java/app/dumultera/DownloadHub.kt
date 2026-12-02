@@ -14,7 +14,12 @@ sealed interface DownloadUi {
 }
 
 /** Pesanan unduhan dari layar ke service: daftar file + lokasi zip yang dipilih user. */
-class PendingDownload(val info: ShareInfo, val uri: Uri, val wifiOnly: Boolean = false)
+class PendingDownload(
+    val info: ShareInfo,
+    val uri: Uri,
+    val wifiOnly: Boolean = false,
+    val keepFolders: Boolean = true,
+)
 
 /**
  * Jembatan sederhana antara layar dan service (keduanya satu proses).
