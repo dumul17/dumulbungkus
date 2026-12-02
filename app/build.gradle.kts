@@ -11,8 +11,8 @@ android {
         applicationId = "app.dumultera"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
     }
 
     // kunci tetap supaya tiap build punya tanda tangan sama -> bisa update tanpa uninstall (login tidak hilang)
