@@ -12,9 +12,12 @@ import android.provider.DocumentsContract
 import android.system.Os
 import android.text.Editable
 import android.text.TextWatcher
+import android.text.format.DateUtils
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.ArrayAdapter
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -59,6 +62,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var linkInput: TextInputEditText
     private lateinit var btnPaste: MaterialButton
     private lateinit var btnCheck: MaterialButton
+    private lateinit var btnHistory: MaterialButton
     private lateinit var checkBusy: LinearProgressIndicator
     private lateinit var resultCard: MaterialCardView
     private lateinit var resultTitle: TextView
@@ -226,6 +230,7 @@ class MainActivity : AppCompatActivity() {
         linkInput = findViewById(R.id.linkInput)
         btnPaste = findViewById(R.id.btnPaste)
         btnCheck = findViewById(R.id.btnCheck)
+        btnHistory = findViewById(R.id.btnHistory)
         checkBusy = findViewById(R.id.checkBusy)
         resultCard = findViewById(R.id.resultCard)
         resultTitle = findViewById(R.id.resultTitle)
@@ -393,6 +398,7 @@ class MainActivity : AppCompatActivity() {
         checkKeepFolders.setOnCheckedChangeListener { _, checked -> Prefs.setKeepFolders(this, checked) }
 
         btnCheck.setOnClickListener { runCheck() }
+        btnHistory.setOnClickListener { showHistory() }
         linkInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO) {
                 runCheck()
@@ -419,6 +425,53 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** Link yang pernah berhasil di-Cek: ketuk untuk Cek lagi, tahan untuk hapus satu, atau Hapus semua. */
+    private fun showHistory() {
+        val items = History.load(this)
+        if (items.isEmpty()) {
+            Toast.makeText(this, R.string.history_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val adapter = object : ArrayAdapter<HistoryItem>(
+            this, android.R.layout.simple_list_item_2, android.R.id.text1, items,
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val v = super.getView(position, convertView, parent)
+                val h = items[position]
+                v.findViewById<TextView>(android.R.id.text1).text = h.title.ifEmpty { h.link }
+                val ago = DateUtils.getRelativeTimeSpanString(
+                    h.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
+                )
+                v.findViewById<TextView>(android.R.id.text2).text =
+                    getString(R.string.history_meta, h.fileCount, formatSize(h.totalBytes), ago)
+                return v
+            }
+        }
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.history_title)
+            .setAdapter(adapter) { _, which -> useLink(items[which].link) }
+            .setNeutralButton(R.string.history_clear) { _, _ -> confirmClearHistory() }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .create()
+        dlg.setOnShowListener {
+            dlg.listView.setOnItemLongClickListener { _, _, pos, _ ->
+                History.remove(this, items[pos].link)
+                dlg.dismiss()
+                showHistory()
+                true
+            }
+        }
+        dlg.show()
+    }
+
+    private fun confirmClearHistory() {
+        MaterialAlertDialogBuilder(this)
+            .setMessage(R.string.history_clear_confirm)
+            .setPositiveButton(R.string.history_clear) { _, _ -> History.clear(this) }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
     }
 
     private fun runCheck() {
@@ -520,6 +573,7 @@ class MainActivity : AppCompatActivity() {
         checkBusy.show(c.loading)
         btnCheck.isEnabled = !c.loading && !running
         btnPaste.isEnabled = !running
+        btnHistory.isEnabled = !running
         btnLogin.isEnabled = !running
         checkWifiOnly.isEnabled = !running
         checkKeepFolders.isEnabled = !running

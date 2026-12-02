@@ -47,14 +47,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var expanded: Set<String> = emptySet() // path folder yang terbuka
     private var query: String = "" // kata kunci cari; kosong = tampil pohon biasa
 
+    private var lastUrl: String = "" // link dari Cek terakhir, untuk riwayat
+
+    private fun remember(url: String, info: ShareInfo) {
+        if (url.isNotEmpty()) runCatching { History.add(getApplication<Application>(), url, info) }
+    }
+
     fun check(url: String) {
         if (_check.value.loading) return
         clearTree()
+        lastUrl = url
         _check.value = CheckUi(loading = true)
         viewModelScope.launch {
             _check.value = try {
                 val info = extractor.getData(url)
                 setInfo(info)
+                remember(url, info)
                 CheckUi(info = info)
             } catch (e: CancellationException) {
                 throw e
@@ -81,6 +89,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun useWebInfo(info: ShareInfo) {
         clearTree()
         setInfo(info)
+        remember(lastUrl, info)
         _check.value = CheckUi(info = info)
     }
 

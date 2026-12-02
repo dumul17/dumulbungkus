@@ -8,6 +8,7 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 
 - Login TeraBox lewat WebView; cookie disimpan hanya di HP (penyimpanan privat app, tidak ikut backup)
 - Link bisa dari tiga jalan: ditempel, dibagikan dari app lain lewat menu **Bagikan** (langsung di-Cek), atau ditawarkan otomatis kalau ada link TeraBox baru di clipboard (tombol **Pakai**)
+- Riwayat link: link yang berhasil di-Cek disimpan (30 terakhir, hanya di HP, tidak ikut backup). Tombol **Riwayat** di samping judul langkah 1 membukanya: ketuk untuk Cek lagi, tahan untuk hapus satu, atau **Hapus semua**
 - Folder dibaca rekursif, struktur folder tetap dipertahankan di dalam zip
 - Cadangan kalau TeraBox minta verifikasi ("need verify"): daftar file diambil lewat WebView supaya request-nya sama seperti dari browser. Kalau TeraBox tetap menolak, app menampilkan pesan yang jelas
 
