@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
 import android.webkit.CookieManager
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -33,6 +34,7 @@ class LoginActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
     private var failedOnce = false
+    private var startUrl: String = "https://www.terabox.com/main"
 
     private companion object {
         const val DESKTOP_UA =
@@ -66,6 +68,11 @@ class LoginActivity : AppCompatActivity() {
             setOnClickListener { saveCookies() }
         }
 
+        val resetButton = Button(this).apply {
+            text = "Hapus sesi lama (login dari awal)"
+            setOnClickListener { clearSession() }
+        }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
@@ -78,13 +85,31 @@ class LoginActivity : AppCompatActivity() {
                 ),
             )
             addView(saveButton)
+            addView(resetButton)
         }
         setContentView(root)
 
         // buka link TeraBox yang dikirim dari layar utama (halaman share punya tombol Log in),
         // kalau kosong buka halaman utama yang akan meminta login
-        val startUrl = intent.getStringExtra("url")?.takeIf { it.startsWith("http") }
+        startUrl = intent.getStringExtra("url")?.takeIf { it.startsWith("http") }
             ?: "https://www.terabox.com/main"
+        web.loadUrl(startUrl)
+    }
+
+    /**
+     * Buang sisa sesi lama (cookie, cache, penyimpanan WebView, dan cookie yang sudah tersimpan),
+     * lalu mulai login dari awal. Berguna kalau jaringan berubah (Wi-Fi/data, VPN) sejak login terakhir.
+     */
+    private fun clearSession() {
+        val cm = CookieManager.getInstance()
+        cm.removeAllCookies(null)
+        cm.flush()
+        WebStorage.getInstance().deleteAllData()
+        web.clearCache(true)
+        web.clearHistory()
+        CookieStore.save(this, "")
+        failedOnce = false
+        Toast.makeText(this, "Sesi lama dihapus. Silakan login lagi.", Toast.LENGTH_LONG).show()
         web.loadUrl(startUrl)
     }
 

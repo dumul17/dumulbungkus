@@ -56,6 +56,7 @@ Catatan:
 | Akses ditolak / login kedaluwarsa | Cookie sudah tidak berlaku | Login ulang |
 | Tidak ada file yang bisa diunduh | Link kosong atau privat | Login dulu, lalu Cek lagi |
 | Ruang penyimpanan mungkin tidak cukup | Sisa ruang di lokasi simpan kurang dari ukuran zip | Pilih lokasi lain, atau lanjut kalau yakin cukup |
+| Daftar file terbaca tapi tidak ada link unduhan | Sesi login dibuat di jaringan lain (pindah Wi-Fi/data, VPN) | Samakan koneksi seperti saat login, atau Login TeraBox, **Hapus sesi lama**, lalu login ulang |
 
 Di Android 12+ membaca isi clipboard memunculkan toast sistem. App hanya membacanya saat isi clipboard berubah, jadi toast itu muncul sekali per salinan baru.
 
