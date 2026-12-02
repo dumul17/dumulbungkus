@@ -7,6 +7,13 @@
     android:orientation="vertical"
     android:padding="16dp">
 
+    <!-- Bagian atas (login, link, tombol Cek): disembunyikan selama mode cari -->
+    <LinearLayout
+        android:id="@+id/headerGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -90,6 +97,7 @@
         android:layout_marginTop="12dp"
         android:indeterminate="true"
         android:visibility="gone" />
+    </LinearLayout>
 
     <!-- Hasil Cek: mengisi sisa layar, daftar di dalamnya yang di-scroll -->
     <com.google.android.material.card.MaterialCardView
@@ -228,6 +236,13 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
+    <!-- Bagian bawah (pesan, progres, Wi-Fi, Download): disembunyikan selama mode cari -->
+    <LinearLayout
+        android:id="@+id/footerGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
     <TextView
         android:id="@+id/messageText"
         android:layout_width="match_parent"
@@ -321,4 +336,5 @@
         android:layout_marginTop="12dp"
         android:enabled="false"
         android:text="@string/btn_download" />
+    </LinearLayout>
 </LinearLayout>
