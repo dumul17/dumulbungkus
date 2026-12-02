@@ -90,6 +90,7 @@ class ZipDownloader(
         info: ShareInfo,
         out: OutputStream,
         allowed: () -> Boolean = { true },
+        keepFolders: Boolean = true,
         onProgress: (ZipProgress) -> Unit,
     ): List<String> = withContext(Dispatchers.IO) {
         val failed = mutableListOf<String>()
@@ -105,7 +106,7 @@ class ZipDownloader(
 
             info.files.forEachIndexed { i, f ->
                 ensureActive()
-                val name = uniqueName(entryName(f, prefix, root), used)
+                val name = uniqueName(if (keepFolders) entryName(f, prefix, root) else flatName(f), used)
                 val entry = Entry(name, f.size)
                 val ctx = Ctx(zip, buf, i + 1, info.files.size, completed, overallTotal, onProgress, allowed) {
                     ensureActive()
@@ -276,6 +277,12 @@ class ZipDownloader(
             val parts = rel.split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
             val joined = parts.joinToString("/").ifEmpty { f.name.ifEmpty { "file" } }
             return if (inRoot && root.isNotEmpty()) "$root/$joined" else joined
+        }
+
+        /** Tanpa struktur folder: hanya nama file-nya (nama kembar dibedakan oleh [uniqueName]). */
+        fun flatName(f: RemoteFile): String {
+            val last = f.path.replace('\\', '/').substringAfterLast('/')
+            return if (last.isEmpty() || last == "." || last == "..") f.name.ifEmpty { "file" } else last
         }
 
         fun uniqueName(name: String, used: MutableSet<String>): String {

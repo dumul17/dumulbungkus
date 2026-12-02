@@ -160,12 +160,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fileTree = t
         selected = info.files.map { it.path }.toHashSet()
         query = ""
-        // share yang isinya satu folder saja: langsung dibuka supaya tidak ada klik sia-sia
-        expanded = if (t.root.files.isEmpty() && t.root.folders.size == 1) {
-            t.root.folders.values.map { it.path }.toSet()
-        } else {
-            emptySet()
+        // share yang isinya folder bersarang (tiap tingkat hanya satu folder): buka terus sampai ketemu isinya
+        val open = HashSet<String>()
+        var cur = t.root
+        while (cur.files.isEmpty() && cur.folders.size == 1) {
+            cur = cur.folders.values.first()
+            open += cur.path
         }
+        expanded = open
         publish()
     }
 

@@ -80,7 +80,7 @@ class DownloadService : Service() {
             val failed = withContext(Dispatchers.IO) {
                 val os = contentResolver.openOutputStream(p.uri)
                     ?: throw IOException(getString(R.string.err_cannot_write))
-                downloader.downloadToZip(p.info, os, allowed = gate::allowed) { prog ->
+                downloader.downloadToZip(p.info, os, allowed = gate::allowed, keepFolders = p.keepFolders) { prog ->
                     val now = SystemClock.elapsedRealtime()
                     val speed = meter.update(prog.overallBytes, now)
                     DownloadHub.set(DownloadUi.Running(prog, speed))

@@ -82,4 +82,9 @@
     <string name="eta_min">±%1$d mnt</string>
     <string name="eta_hour">%1$d j %2$d mnt</string>
     <string name="notif_progress_speed">%1$d/%2$d file · %3$d%% · %4$s</string>
+
+    <!-- v0.16.3 -->
+    <string name="keep_folders">Pertahankan struktur folder di zip</string>
+    <string name="search_done">Selesai</string>
+    <string name="version_fmt">versi %1$s</string>
 </resources>

@@ -82,11 +82,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var detailText: TextView
 
     private lateinit var rootLayout: View
+    private lateinit var appVersion: TextView
+    private lateinit var btnCloseSearch: MaterialButton
+    private lateinit var checkKeepFolders: MaterialCheckBox
     private lateinit var headerGroup: View
     private lateinit var footerGroup: View
 
-    /** Mode cari: keyboard terbuka dan kolom cari sedang fokus, jadi semua ruang dipakai kartu hasil. */
+    /**
+     * Mode cari: begitu kolom cari difokuskan/diketuk, bagian atas dan bawah disembunyikan supaya
+     * kartu hasil mendapat seluruh ruang di atas keyboard. Tidak bergantung pada deteksi keyboard;
+     * keluarnya lewat tombol Selesai, Back, tombol cari di keyboard, atau keyboard yang ditutup.
+     */
     private var searchMode = false
+    private var searchForced = false
+    private var sawKeyboard = false
     private var keyboardOpen = false
     private var baseAvail = 0 // ruang kerja terbesar yang pernah terlihat (keyboard tertutup)
 
@@ -128,6 +137,7 @@ class MainActivity : AppCompatActivity() {
         bindViews()
         setupActions()
         watchKeyboard()
+        showVersion()
         onBackPressedDispatcher.addCallback(this, exitSearchOnBack)
 
         lifecycleScope.launch {
@@ -205,6 +215,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindViews() {
         rootLayout = findViewById(R.id.rootLayout)
+        appVersion = findViewById(R.id.appVersion)
+        btnCloseSearch = findViewById(R.id.btnCloseSearch)
+        checkKeepFolders = findViewById(R.id.checkKeepFolders)
         headerGroup = findViewById(R.id.headerGroup)
         footerGroup = findViewById(R.id.footerGroup)
         statusText = findViewById(R.id.statusText)
@@ -240,15 +253,32 @@ class MainActivity : AppCompatActivity() {
         detailText = findViewById(R.id.detailText)
     }
 
+    private fun showVersion() {
+        val name = try {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (_: Exception) {
+            null
+        }
+        appVersion.text = getString(R.string.version_fmt, name ?: "?")
+    }
+
     /**
      * Memantau keyboard. ROM dan versi Android melaporkan ukuran layar dengan cara berbeda,
      * jadi dipakai tiga petunjuk sekaligus (cukup salah satu yang terdeteksi).
+     * Petunjuk ini hanya dipakai untuk keluar otomatis dari mode cari saat keyboard ditutup.
      */
     private fun watchKeyboard() {
         val content = findViewById<View>(android.R.id.content)
         content.viewTreeObserver.addOnGlobalLayoutListener {
-            keyboardOpen = detectKeyboard()
-            updateSearchMode()
+            val open = detectKeyboard()
+            if (open == keyboardOpen) return@addOnGlobalLayoutListener
+            keyboardOpen = open
+            if (open) {
+                if (searchInput.hasFocus()) enterSearch()
+                if (searchForced) sawKeyboard = true
+            } else if (searchForced && sawKeyboard) {
+                leaveSearch() // keyboard ditutup (mis. tombol Back)
+            }
         }
     }
 
@@ -269,18 +299,17 @@ class MainActivity : AppCompatActivity() {
         return screenH > 0 && (screenH - frame.bottom) * 100 > screenH * 15
     }
 
-    /**
-     * Saat mengetik di kolom cari, bagian atas (login, link, Cek) dan bawah (Wi-Fi, Download)
-     * disembunyikan supaya kartu hasil mendapat seluruh ruang di atas keyboard.
-     * Begitu keyboard ditutup, tampilan kembali seperti semula.
-     */
-    private fun updateSearchMode() {
-        val want = keyboardOpen && searchInput.hasFocus() && resultCard.visibility == View.VISIBLE
-        exitSearchOnBack.isEnabled = want
-        if (want == searchMode) return
-        searchMode = want
-        headerGroup.show(!want)
-        footerGroup.show(!want)
+    private fun enterSearch() {
+        if (resultCard.visibility != View.VISIBLE) return
+        searchForced = true
+        applySearchMode()
+    }
+
+    /** Keluar dari mode cari tanpa mengurus keyboard (dipakai saat keyboard sudah tertutup). */
+    private fun leaveSearch() {
+        searchForced = false
+        sawKeyboard = false
+        applySearchMode()
     }
 
     /** Tutup keyboard, pindahkan fokus keluar dari kolom cari, dan kembali ke tampilan normal. */
@@ -288,7 +317,21 @@ class MainActivity : AppCompatActivity() {
         getSystemService(InputMethodManager::class.java)
             .hideSoftInputFromWindow(searchInput.windowToken, 0)
         rootLayout.requestFocus()
-        updateSearchMode()
+        leaveSearch()
+    }
+
+    private fun applySearchMode() {
+        if (resultCard.visibility != View.VISIBLE) {
+            searchForced = false
+            sawKeyboard = false
+        }
+        val want = searchForced
+        exitSearchOnBack.isEnabled = want
+        btnCloseSearch.show(want)
+        if (want == searchMode) return
+        searchMode = want
+        headerGroup.show(!want)
+        footerGroup.show(!want)
     }
 
     private fun setupActions() {
@@ -318,7 +361,11 @@ class MainActivity : AppCompatActivity() {
                 false
             }
         }
-        searchInput.setOnFocusChangeListener { _, _ -> updateSearchMode() }
+        searchInput.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) enterSearch() else if (searchForced) leaveSearch()
+        }
+        searchInput.setOnClickListener { enterSearch() } // ketuk lagi kolom yang sudah fokus (keyboard tadi ditutup)
+        btnCloseSearch.setOnClickListener { exitSearch() }
         for ((kind, chip) in chips) chip.setOnClickListener { vm.selectKind(kind) }
 
         btnLogin.setOnClickListener {
@@ -341,6 +388,9 @@ class MainActivity : AppCompatActivity() {
 
         checkWifiOnly.isChecked = Prefs.wifiOnly(this)
         checkWifiOnly.setOnCheckedChangeListener { _, checked -> Prefs.setWifiOnly(this, checked) }
+
+        checkKeepFolders.isChecked = Prefs.keepFolders(this)
+        checkKeepFolders.setOnCheckedChangeListener { _, checked -> Prefs.setKeepFolders(this, checked) }
 
         btnCheck.setOnClickListener { runCheck() }
         linkInput.setOnEditorActionListener { _, actionId, _ ->
@@ -449,7 +499,7 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             // tidak semua penyedia dokumen mendukung izin permanen; izin sementara sudah cukup
         }
-        DownloadHub.pending = PendingDownload(info, uri, wifiOnly)
+        DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(this))
         DownloadHub.set(DownloadUi.Idle)
         ContextCompat.startForegroundService(this, Intent(this, DownloadService::class.java))
     }
@@ -472,6 +522,7 @@ class MainActivity : AppCompatActivity() {
         btnPaste.isEnabled = !running
         btnLogin.isEnabled = !running
         checkWifiOnly.isEnabled = !running
+        checkKeepFolders.isEnabled = !running
         linkInput.isEnabled = !running
 
         val info = c.info
@@ -550,6 +601,8 @@ class MainActivity : AppCompatActivity() {
         )
         detailText.show(detail != null)
         detailText.text = detail.orEmpty()
+
+        applySearchMode()
     }
 
     private fun kindLabel(kind: FileKind): Int = when (kind) {
