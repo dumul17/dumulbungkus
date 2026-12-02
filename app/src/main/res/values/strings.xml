@@ -15,8 +15,11 @@
     <string name="btn_cancel">Batal</string>
     <string name="paste_empty">Clipboard kosong</string>
     <string name="err_empty_link">Isi link dulu</string>
-    <string name="summary_fmt">%1$d file · %2$s</string>
-    <string name="more_files">… dan %1$d file lainnya</string>
+    <string name="selected_fmt">%1$d dari %2$d file · %3$s dari %4$s</string>
+    <string name="folder_meta">%1$d file · %2$s</string>
+    <string name="select_all">Pilih semua</string>
+    <string name="btn_download_sel">③ Download %1$d file (%2$s)</string>
+    <string name="btn_download_none">③ Pilih minimal 1 file</string>
     <string name="untitled">Tanpa judul</string>
 
     <!-- progres -->

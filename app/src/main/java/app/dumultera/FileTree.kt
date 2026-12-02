@@ -1,0 +1,95 @@
+package app.dumultera
+
+const val CHECK_NONE = 0
+const val CHECK_ALL = 1
+const val CHECK_SOME = 2
+
+/**
+ * Satu baris di daftar: folder atau file.
+ * [key] dipakai untuk aksi (path file / path folder), [id] unik untuk DiffUtil.
+ */
+data class Row(
+    val id: String,
+    val key: String,
+    val depth: Int,
+    val name: String,
+    val isFolder: Boolean,
+    val expanded: Boolean,
+    val check: Int,
+    val sizeBytes: Long,
+    val fileCount: Int,
+)
+
+class FileNode(val file: RemoteFile, val name: String, val depth: Int)
+
+class FolderNode(val name: String, val path: String, val depth: Int) {
+    val folders = LinkedHashMap<String, FolderNode>()
+    val files = mutableListOf<FileNode>()
+
+    /** Semua file di bawah folder ini (termasuk sub-folder). */
+    val allFiles = mutableListOf<RemoteFile>()
+    var totalSize = 0L
+}
+
+/** Pohon folder dari daftar file datar. Struktur sama dengan yang nanti ada di dalam zip. */
+class FileTree private constructor(
+    val root: FolderNode,
+    val folderByPath: Map<String, FolderNode>,
+) {
+
+    /** Ratakan pohon jadi daftar baris yang sedang terlihat (folder tertutup tidak dibuka). */
+    fun flatten(expanded: Set<String>, selected: Set<String>): List<Row> {
+        val out = ArrayList<Row>()
+        walk(root, expanded, selected, out)
+        return out
+    }
+
+    private fun walk(node: FolderNode, expanded: Set<String>, selected: Set<String>, out: MutableList<Row>) {
+        for (fo in node.folders.values) {
+            val sel = fo.allFiles.count { it.path in selected }
+            val check = when {
+                sel == 0 -> CHECK_NONE
+                sel == fo.allFiles.size -> CHECK_ALL
+                else -> CHECK_SOME
+            }
+            val open = fo.path in expanded
+            out += Row("d:${fo.path}", fo.path, fo.depth, fo.name, true, open, check, fo.totalSize, fo.allFiles.size)
+            if (open) walk(fo, expanded, selected, out)
+        }
+        for (fn in node.files) {
+            val check = if (fn.file.path in selected) CHECK_ALL else CHECK_NONE
+            out += Row("f:${fn.file.path}", fn.file.path, fn.depth, fn.name, false, false, check, fn.file.size, 1)
+        }
+    }
+
+    companion object {
+        fun build(info: ShareInfo): FileTree {
+            val root = FolderNode("", "", -1)
+            val index = HashMap<String, FolderNode>()
+            val prefix = info.title.trimEnd('/')
+
+            for (f in info.files) {
+                val raw = f.path.replace('\\', '/')
+                val rel = if (prefix.isNotEmpty() && raw.startsWith("$prefix/")) raw.removePrefix("$prefix/") else raw
+                val parts = rel.split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
+                val fileName = parts.lastOrNull() ?: f.name.ifEmpty { "file" }
+
+                root.allFiles += f
+                root.totalSize += f.size
+
+                var cur = root
+                for (i in 0 until parts.size - 1) {
+                    val parent = cur
+                    val seg = parts[i]
+                    cur = parent.folders.getOrPut(seg) {
+                        FolderNode(seg, parent.path + "/" + seg, parent.depth + 1).also { index[it.path] = it }
+                    }
+                    cur.allFiles += f
+                    cur.totalSize += f.size
+                }
+                cur.files += FileNode(f, fileName, cur.depth + 1)
+            }
+            return FileTree(root, index)
+        }
+    }
+}
