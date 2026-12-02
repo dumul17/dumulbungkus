@@ -11,45 +11,85 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONObject
 
 /** Penyimpanan cookie login, hanya di HP ini (SharedPreferences privat milik app). */
 object CookieStore {
     private const val PREF = "dumultera"
     private const val KEY = "cookie"
+    private const val KEY_SNAP = "cookie_snap" // cookie per alamat, persis seperti yang dilihat WebView
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
     fun save(ctx: Context, cookie: String) {
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString(KEY, cookie).apply()
+        val e = prefs(ctx).edit().putString(KEY, cookie)
+        if (cookie.isEmpty()) e.remove(KEY_SNAP) // sesi dihapus: salinan per alamat ikut dibuang
+        e.apply()
     }
 
-    fun load(ctx: Context): String =
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY, "") ?: ""
+    fun load(ctx: Context): String = prefs(ctx).getString(KEY, "") ?: ""
 
     /**
-     * Cookie sesi (tanpa masa berlaku, termasuk tanda "sudah verifikasi") hilang dari WebView setiap
-     * proses app mati, mis. setelah force close. Kembalikan yang tersimpan ke WebView,
-     * hanya yang belum ada di sana, supaya halaman share tidak minta verifikasi dari nol.
+     * Simpan cookie WebView per alamat. Beda dari string gabungan di atas: cookie bernama sama
+     * di domain berbeda (mis. ndus) tidak saling menimpa, jadi bisa dikembalikan apa adanya.
      */
-    fun restoreToWebView(ctx: Context) {
-        val stored = load(ctx)
-        if (stored.isBlank()) return
+    fun saveSnapshot(ctx: Context, urls: List<String>) {
         val cm = CookieManager.getInstance()
-        cm.setAcceptCookie(true)
-        val targets = listOf(
-            "https://www.terabox.com" to ".terabox.com",
-            "https://www.1024terabox.com" to ".1024terabox.com",
-            "https://dm.1024tera.com" to ".1024tera.com",
-        )
-        for (pair in stored.split(";")) {
-            val p = pair.trim()
-            val i = p.indexOf('=')
-            if (i <= 0) continue
-            val name = p.substring(0, i)
-            for ((url, domain) in targets) {
-                val have = cm.getCookie(url).orEmpty().split(";").any { it.trim().startsWith("$name=") }
-                if (!have) cm.setCookie(url, "$p; Domain=$domain; Path=/; Secure")
+        val o = try {
+            JSONObject(prefs(ctx).getString(KEY_SNAP, null) ?: "{}")
+        } catch (e: Exception) {
+            JSONObject()
+        }
+        var changed = false
+        for (u in urls) {
+            val raw = cm.getCookie(u)
+            if (!raw.isNullOrBlank()) {
+                o.put(u, raw)
+                changed = true
             }
         }
+        if (changed) prefs(ctx).edit().putString(KEY_SNAP, o.toString()).apply()
+    }
+
+    /**
+     * Cookie sesi (tanpa masa berlaku, termasuk tanda "sudah login/verifikasi") bisa hilang dari WebView
+     * saat proses app mati, mis. setelah force close. Kembalikan yang tersimpan, hanya yang belum
+     * ada di WebView, supaya halaman share tidak minta login dan verifikasi dari nol.
+     */
+    fun restoreToWebView(ctx: Context) {
+        val cm = CookieManager.getInstance()
+        cm.setAcceptCookie(true)
+        val snap = prefs(ctx).getString(KEY_SNAP, null)
+        if (snap != null) {
+            try {
+                val o = JSONObject(snap)
+                for (url in o.keys()) restoreInto(cm, url, o.getString(url))
+                cm.flush()
+                return
+            } catch (e: Exception) {
+                // salinan rusak: pakai cara lama di bawah
+            }
+        }
+        val stored = load(ctx)
+        if (stored.isBlank()) return
+        for ((url, root) in listOf(
+            "https://www.terabox.com" to "terabox.com",
+            "https://www.1024terabox.com" to "1024terabox.com",
+            "https://dm.1024tera.com" to "1024tera.com",
+        )) restoreInto(cm, url, stored, root)
         cm.flush()
+    }
+
+    private fun restoreInto(cm: CookieManager, url: String, raw: String, rootDomain: String? = null) {
+        val host = android.net.Uri.parse(url).host ?: return
+        val root = rootDomain ?: host.split('.').takeLast(2).joinToString(".")
+        val have = cm.getCookie(url).orEmpty().split(";").map { it.trim().substringBefore('=') }.toSet()
+        for (pair in raw.split(";")) {
+            val p = pair.trim()
+            val name = p.substringBefore('=')
+            if (p.indexOf('=') <= 0 || name in have) continue
+            cm.setCookie(url, "$p; Domain=.$root; Path=/; Secure")
+        }
     }
 }
 
@@ -220,6 +260,7 @@ class LoginActivity : AppCompatActivity() {
         }
 
         CookieStore.save(this, merged.entries.joinToString("; ") { "${it.key}=${it.value}" })
+        CookieStore.saveSnapshot(this, urls)
         Toast.makeText(this, "Login tersimpan", Toast.LENGTH_SHORT).show()
         finish()
     }
