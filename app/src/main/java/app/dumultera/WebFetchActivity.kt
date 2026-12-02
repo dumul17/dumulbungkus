@@ -11,6 +11,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.util.UUID
 
@@ -98,6 +100,10 @@ class WebFetchActivity : AppCompatActivity() {
             button.visibility = View.GONE
             return
         }
+        // tangkap panggilan share/list milik halaman sendiri (sebelum skrip halaman jalan)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(web, HOOK, setOf("*"))
+        }
         web.loadUrl(url)
     }
 
@@ -164,7 +170,7 @@ class WebFetchActivity : AppCompatActivity() {
                 "Token halaman tidak ketemu."
             else -> "Gagal: ${o.optString("error")}"
         }
-        val detail = listOf("resp", "url", "surl", "title", "text", "htmlLen", "hasToken", "msg", "page")
+        val detail = listOf("resp", "hook", "calls", "dirErrors", "title", "text", "msg", "page")
             .filter { o.has(it) && o.optString(it).isNotEmpty() }
             .joinToString("\n") { "$it = ${o.optString(it)}" }
         status.text = head + "\n\n" + detail
@@ -211,54 +217,105 @@ class WebFetchActivity : AppCompatActivity() {
     }
 }
 
-/** Logika yang sama dengan TeraBoxExtractor.fetchData, tapi jalan di dalam halaman (origin yang sama). */
+/** Dipasang sebelum skrip halaman jalan: merekam setiap panggilan /share/list milik halaman beserta balasannya. */
+private const val HOOK = """
+(function () {
+  if (window.__tbHook) return;
+  window.__tbHook = true;
+  window.__tbCalls = [];
+  function rec(u, b) {
+    try { window.__tbCalls.push({ url: new URL(u, location.href).href, body: String(b) }); } catch (e) {}
+  }
+  var oOpen = XMLHttpRequest.prototype.open, oSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (m, u) { this.__u = String(u); return oOpen.apply(this, arguments); };
+  XMLHttpRequest.prototype.send = function () {
+    var x = this;
+    x.addEventListener('load', function () {
+      if ((x.__u || '').indexOf('/share/list') < 0) return;
+      var b = '';
+      try { b = (x.responseType === '' || x.responseType === 'text') ? x.responseText : JSON.stringify(x.response); } catch (e) {}
+      rec(x.__u, b);
+    });
+    return oSend.apply(this, arguments);
+  };
+  var oFetch = window.fetch;
+  window.fetch = function (input, init) {
+    var u = (typeof input === 'string') ? input : ((input && input.url) || '');
+    var p = oFetch.apply(this, arguments);
+    if (u.indexOf('/share/list') >= 0) {
+      p.then(function (r) { r.clone().text().then(function (t) { rec(u, t); }); });
+    }
+    return p;
+  };
+})();
+"""
+
+/** Memakai balasan dan URL panggilan halaman sendiri (parameter lengkap), lalu menelusuri folder dengan URL yang sama. */
 private const val SCRIPT = """
 (async function () {
   function send(o) { Android.onResult("__NONCE__", JSON.stringify(o)); }
+  function mask(u) { return u.replace(/(jsToken=)[^&]+/, function (m, a) { return a + '<tok>'; }); }
   try {
-    var href = location.href;
-    var html = await (await fetch(href, { credentials: 'include' })).text();
-    function between(d, a, b) {
-      var s = d.indexOf(a); if (s < 0) return null;
-      var st = s + a.length; var e = d.indexOf(b, st);
-      return e < 0 ? null : d.substring(st, e);
+    var calls = window.__tbCalls || [];
+    var waited = 0;
+    while (waited < 10000 && !calls.some(function (c) { return c.url.indexOf('/share/list') >= 0; })) {
+      await new Promise(function (r) { setTimeout(r, 200); });
+      waited += 200;
+      calls = window.__tbCalls || [];
     }
-    var logid = between(html, 'dp-logid=', '&') || '';
-    var jsToken = between(html, 'fn%28%22', '%22%29');
-    var surl = null;
-    var m = href.match(/[?&]surl=([A-Za-z0-9_-]+)/);
-    if (m) { surl = m[1]; }
-    else { m = href.match(/\/s\/([A-Za-z0-9_-]+)/); if (m) { surl = m[1].replace(/^1/, ''); } }
-    function pageInfo() {
-      return { page: href, title: document.title,
-               text: (document.body ? document.body.innerText : '').substring(0, 150),
-               htmlLen: html.length, hasToken: !!jsToken, surl: surl };
-    }
-    if (!surl || !jsToken) { var t = pageInfo(); t.error = 'token'; send(t); return; }
+    var info = {
+      page: location.href, title: document.title, hook: String(!!window.__tbHook),
+      text: (document.body ? document.body.innerText : '').substring(0, 100),
+      calls: calls.map(function (c) { return mask(c.url) + ' => ' + c.body.substring(0, 80); }).join('\n')
+    };
 
-    var base = location.origin + '/share/list?app_id=250528&web=1&channel=dubox&clienttype=0&jsToken=' +
-      jsToken + '&dp-logid=' + logid + '&by=name&order=asc&shorturl=' + surl;
-    async function list(u) {
-      var r = await fetch(u, { credentials: 'include', headers: { 'Accept': 'application/json, text/plain, */*' } });
+    var rootCall = null;
+    for (var i = 0; i < calls.length; i++) {
+      var cu = new URL(calls[i].url);
+      if (!cu.searchParams.has('dir') || cu.searchParams.get('root') === '1') { rootCall = calls[i]; break; }
+    }
+    if (!rootCall) { info.error = 'nocall'; send(info); return; }
+
+    var rootJson;
+    try { rootJson = JSON.parse(rootCall.body); } catch (e) { info.error = 'badjson'; info.resp = rootCall.body.substring(0, 200); send(info); return; }
+    if (rootJson.errno !== 0) { info.error = 'api'; info.resp = rootCall.body.substring(0, 250); send(info); return; }
+    var rootUrl = new URL(rootCall.url);
+
+    async function getJson(u) {
+      var r = await fetch(u.href, { credentials: 'include', headers: { 'Accept': 'application/json, text/plain, */*' } });
       return await r.json();
     }
-    var root = await list(base + '&site_referer=&root=1');
-    if (root.errno !== 0) {
-      var a = pageInfo(); a.error = 'api';
-      a.resp = JSON.stringify(root).substring(0, 250);
-      a.url = base.replace(jsToken, '<tok>');
-      send(a);
-      return;
+    async function pageAll(u, first) {
+      var out = first.list || [];
+      var num = parseInt(u.searchParams.get('num') || '0', 10);
+      if (!u.searchParams.has('page') || !num) return out;
+      var page = parseInt(u.searchParams.get('page') || '1', 10);
+      var last = out.length;
+      while (last >= num && page < 200) {
+        page++;
+        var v = new URL(u.href); v.searchParams.set('page', String(page));
+        var j = await getJson(v);
+        if (j.errno !== 0) break;
+        var it = j.list || [];
+        out = out.concat(it);
+        last = it.length;
+      }
+      return out;
     }
+
     var files = [];
+    var dirErrors = [];
     async function walk(items) {
-      items = items || [];
-      for (var i = 0; i < items.length; i++) {
-        var n = items[i];
+      for (var k = 0; k < items.length; k++) {
+        var n = items[k];
         if (String(n.isdir) === '1') {
-          var j = await list(base + '&site_referer=https%3A%2F%2Fwww.1024tera.com%2F&dir=' +
-            encodeURIComponent(n.path) + '&root=0');
-          if (j.errno === 0) { await walk(j.list); }
+          var u = new URL(rootUrl.href);
+          u.searchParams.set('dir', n.path);
+          u.searchParams.set('root', '0');
+          if (u.searchParams.has('page')) u.searchParams.set('page', '1');
+          var first = await getJson(u);
+          if (first.errno !== 0) { dirErrors.push(n.path + ':' + JSON.stringify(first).substring(0, 80)); continue; }
+          await walk(await pageAll(u, first));
         } else if (n.dlink) {
           files.push({
             path: n.path,
@@ -269,8 +326,9 @@ private const val SCRIPT = """
         }
       }
     }
-    await walk(root.list);
-    send({ ok: true, title: root.title || '', files: files });
+    await walk(await pageAll(rootUrl, rootJson));
+    if (files.length === 0) { info.error = 'nofiles'; info.dirErrors = dirErrors.join(' | '); send(info); return; }
+    send({ ok: true, title: rootJson.title || '', files: files });
   } catch (e) {
     send({ error: 'js', msg: String(e) });
   }
