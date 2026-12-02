@@ -23,6 +23,11 @@
     <string name="space_title">Ruang penyimpanan mungkin tidak cukup</string>
     <string name="space_msg">Butuh sekitar %1$s, tapi sisa ruang di lokasi itu hanya %2$s. Unduhan kemungkinan berhenti di tengah jalan.</string>
     <string name="space_continue">Lanjut tetap</string>
+    <string name="wifi_only">Unduh hanya lewat Wi-Fi</string>
+    <string name="wifi_title">Sedang tidak memakai Wi-Fi</string>
+    <string name="wifi_msg">Opsi hanya lewat Wi-Fi aktif, tapi koneksi saat ini berbayar (data seluler). Tunggu sampai tersambung ke Wi-Fi, atau tetap pakai data seluler untuk unduhan ini saja?</string>
+    <string name="wifi_wait">Tunggu Wi-Fi</string>
+    <string name="wifi_continue">Pakai data seluler</string>
     <string name="untitled">Tanpa judul</string>
 
     <!-- progres -->

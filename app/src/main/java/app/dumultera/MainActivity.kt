@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rowList: RecyclerView
     private lateinit var adapter: RowAdapter
     private lateinit var btnDownload: MaterialButton
+    private lateinit var checkWifiOnly: MaterialCheckBox
     private lateinit var progressCard: MaterialCardView
     private lateinit var progressTitle: TextView
     private lateinit var progressBar: LinearProgressIndicator
@@ -189,6 +190,7 @@ class MainActivity : AppCompatActivity() {
         checkAll = findViewById(R.id.checkAll)
         rowList = findViewById(R.id.rowList)
         btnDownload = findViewById(R.id.btnDownload)
+        checkWifiOnly = findViewById(R.id.checkWifiOnly)
         progressCard = findViewById(R.id.progressCard)
         progressTitle = findViewById(R.id.progressTitle)
         progressBar = findViewById(R.id.progressBar)
@@ -227,6 +229,9 @@ class MainActivity : AppCompatActivity() {
                 linkLayout.error = null
             }
         }
+
+        checkWifiOnly.isChecked = Prefs.wifiOnly(this)
+        checkWifiOnly.setOnCheckedChangeListener { _, checked -> Prefs.setWifiOnly(this, checked) }
 
         btnCheck.setOnClickListener { runCheck() }
         linkInput.setOnEditorActionListener { _, actionId, _ ->
@@ -312,13 +317,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Kalau opsi "hanya Wi-Fi" aktif tapi sedang di data seluler, tanya dulu mau menunggu atau lanjut. */
     private fun beginDownload(uri: android.net.Uri, info: ShareInfo) {
+        val wifiOnly = Prefs.wifiOnly(this)
+        if (!wifiOnly || !NetworkCheck.isMetered(this)) {
+            launchDownload(uri, info, wifiOnly)
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.wifi_title)
+            .setMessage(R.string.wifi_msg)
+            .setPositiveButton(R.string.wifi_wait) { _, _ -> launchDownload(uri, info, true) }
+            .setNeutralButton(R.string.wifi_continue) { _, _ -> launchDownload(uri, info, false) }
+            .setNegativeButton(R.string.btn_cancel) { _, _ -> discardEmptyZip(uri) }
+            .setOnCancelListener { discardEmptyZip(uri) }
+            .show()
+    }
+
+    private fun launchDownload(uri: android.net.Uri, info: ShareInfo, wifiOnly: Boolean) {
         try {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         } catch (_: Exception) {
             // tidak semua penyedia dokumen mendukung izin permanen; izin sementara sudah cukup
         }
-        DownloadHub.pending = PendingDownload(info, uri)
+        DownloadHub.pending = PendingDownload(info, uri, wifiOnly)
         DownloadHub.set(DownloadUi.Idle)
         ContextCompat.startForegroundService(this, Intent(this, DownloadService::class.java))
     }
@@ -340,6 +362,7 @@ class MainActivity : AppCompatActivity() {
         btnCheck.isEnabled = !c.loading && !running
         btnPaste.isEnabled = !running
         btnLogin.isEnabled = !running
+        checkWifiOnly.isEnabled = !running
         linkInput.isEnabled = !running
 
         val info = c.info

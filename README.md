@@ -4,30 +4,60 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 
 ## Fitur
 
-- Login TeraBox lewat WebView; cookie disimpan hanya di HP (penyimpanan privat app)
-- Paste link share, lalu cek daftar file beserta ukurannya
-- Thumbnail foto/video di daftar file (kalau disediakan TeraBox)
-- Daftar file berupa pohon folder (bisa dilipat) dengan checkbox: pilih sebagian file/folder saja, total ukuran terpilih tampil di tombol Download
+**Mengambil daftar file**
+
+- Login TeraBox lewat WebView; cookie disimpan hanya di HP (penyimpanan privat app, tidak ikut backup)
+- Link bisa dari tiga jalan: ditempel, dibagikan dari app lain lewat menu **Bagikan** (langsung di-Cek), atau ditawarkan otomatis kalau ada link TeraBox baru di clipboard (tombol **Pakai**)
 - Folder dibaca rekursif, struktur folder tetap dipertahankan di dalam zip
-- Unduh semua file langsung ke satu `.zip` (streaming, tanpa file sementara, tanpa kompresi)
-- Pilih sendiri nama dan lokasi simpan zip; sebelum mulai, app cek ruang kosong di lokasi itu dan memperingatkan kalau tidak cukup
-- Terima link lewat menu Bagikan dari app lain (otomatis langsung Cek)
-- Deteksi link TeraBox di clipboard, tawarkan lewat tombol "Pakai"
+- Cadangan kalau TeraBox minta verifikasi ("need verify"): daftar file diambil lewat WebView supaya request-nya sama seperti dari browser. Kalau TeraBox tetap menolak, app menampilkan pesan yang jelas
+
+**Memilih file**
+
+- Daftar berupa pohon folder yang bisa dilipat, dengan checkbox untuk file dan folder (status "sebagian" untuk folder yang isinya baru dicentang sebagian) dan **Pilih semua**
+- Thumbnail foto/video di daftar (kalau disediakan TeraBox)
+- Jumlah dan total ukuran file terpilih tampil di tombol Download
+
+**Mengunduh**
+
+- Semua file ditulis langsung ke satu `.zip` (streaming, tanpa file sementara, tanpa kompresi), hanya file yang dicentang
+- Nama dan lokasi simpan dipilih sendiri; sebelum mulai, app cek ruang kosong di lokasi itu dan memperingatkan kalau tidak cukup
+- Jalan sebagai foreground service: tetap hidup walau app ditutup atau layar mati, progres tampil di notifikasi (ada tombol Batal)
 - Kecepatan dan perkiraan sisa waktu di layar dan notifikasi
-- Unduhan jalan di foreground service: tetap hidup walau app ditutup atau layar mati, progres tampil di notifikasi (ada tombol Batal)
-- Tiap file dicoba ulang sampai 3x; kalau putus di tengah jalan dilanjutkan dari byte terakhir (Range)
+- Opsi **Unduh hanya lewat Wi-Fi**: kalau sedang di data seluler, app bertanya dulu; unduhan yang berjalan berhenti sementara saat Wi-Fi putus dan lanjut sendiri begitu Wi-Fi kembali
+- Tiap file dicoba ulang sampai 3x; kalau putus di tengah jalan dilanjutkan dari byte terakhir (header `Range`)
 - Link CDN di-resolve saat file mau diunduh, jadi tidak sempat kedaluwarsa
-- Pesan error dalam bahasa yang mudah dipahami, detail teknis tetap ada di bawahnya
-- Bisa dibatalkan; zip yang belum selesai otomatis dihapus
+- Bisa dibatalkan kapan saja; zip yang belum selesai otomatis dihapus
 - File yang gagal dicatat di `_gagal.txt` di dalam zip
+
+**Lainnya**
+
+- Pesan error dalam bahasa yang mudah dipahami, detail teknis tetap ada di bawahnya
+- Tema Material 3 dengan mode terang/gelap mengikuti sistem
+- Layar utama dikunci portrait
 
 ## Cara pakai
 
 1. Buka app, tekan **Login TeraBox**, login dengan email/password, lalu tekan **Saya sudah login, simpan**
-2. Paste link TeraBox, tekan **Cek**
-3. Tekan **Download semua (.zip)**, pilih lokasi simpan
+2. Masukkan link: tempel lalu tekan **Cek**, atau bagikan link dari app lain, atau tekan **Pakai** saat app menawarkan link dari clipboard
+3. Centang file atau folder yang mau diunduh, lalu tekan tombol **Download** (isinya jumlah dan ukuran terpilih)
+4. Pilih lokasi simpan zip (di Android 13+ app juga meminta izin notifikasi; kalau ditolak, unduhan tetap jalan tanpa notifikasi)
+5. Pantau di layar atau di notifikasi, dan tekan **Batal** kalau perlu
 
-Catatan: login Google biasanya diblokir di WebView, jadi pakai login email/password.
+Catatan:
+
+- Login Google biasanya diblokir di WebView, jadi pakai login email/password
+- Kalau unduhan sering berhenti saat app di background, set app ini ke "Tanpa pembatasan" di pengaturan baterai HP
+
+## Masalah umum
+
+| Pesan | Artinya | Yang dicoba |
+| --- | --- | --- |
+| Verifikasi TeraBox belum selesai | TeraBox menahan permintaan daftar file | Tekan **Cek** lagi, atau login ulang |
+| Akses ditolak / login kedaluwarsa | Cookie sudah tidak berlaku | Login ulang |
+| Tidak ada file yang bisa diunduh | Link kosong atau privat | Login dulu, lalu Cek lagi |
+| Ruang penyimpanan mungkin tidak cukup | Sisa ruang di lokasi simpan kurang dari ukuran zip | Pilih lokasi lain, atau lanjut kalau yakin cukup |
+
+Di Android 12+ membaca isi clipboard memunculkan toast sistem. App hanya membacanya saat isi clipboard berubah, jadi toast itu muncul sekali per salinan baru.
 
 ## Build
 
@@ -44,10 +74,27 @@ Build lokal (butuh JDK 17 dan Android SDK):
 gradle assembleDebug
 ```
 
+Build debug ditandatangani dengan `app/debug.keystore` yang sama setiap kali, jadi APK baru bisa menimpa versi lama tanpa uninstall dan login tidak hilang. Kunci ini hanya untuk build debug, bukan untuk rilis.
+
+## Struktur kode
+
+| File | Peran |
+| --- | --- |
+| `MainActivity`, `MainViewModel` | Layar utama; hasil Cek dan pilihan file |
+| `TeraBoxExtractor` | Mengubah link share menjadi daftar file (endpoint tidak resmi) |
+| `WebFetchActivity` | Cadangan lewat WebView saat TeraBox minta verifikasi |
+| `LoginActivity` | Login lewat WebView dan penyimpanan cookie |
+| `DownloadService`, `DownloadHub` | Unduhan di foreground service dan jembatan keadaan ke layar |
+| `ZipDownloader` | Streaming file ke zip, retry, dan lanjut dari byte terakhir |
+| `FileTree`, `RowAdapter` | Pohon folder dan daftar file dengan checkbox |
+| `Notifications`, `SpeedMeter`, `Format` | Notifikasi, kecepatan/ETA, dan format ukuran |
+| `Prefs`, `NetworkCheck` | Pengaturan kecil (hanya Wi-Fi) dan pengecekan jenis koneksi |
+| `ErrorMessages`, `LinkFinder` | Pesan error ramah dan pencari link TeraBox di teks |
+
 ## Teknologi
 
 - Kotlin, minSdk 24, target SDK 34
-- OkHttp, Kotlin Coroutines, AppCompat, Material 3, Coil (thumbnail), ViewModel + StateFlow
+- OkHttp, Kotlin Coroutines, AppCompat, Material 3, RecyclerView, Coil (thumbnail), AndroidX WebKit, ViewModel + StateFlow
 
 ## Catatan
 

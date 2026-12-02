@@ -75,11 +75,12 @@ class DownloadService : Service() {
         )
         var lastNotify = 0L
         val meter = SpeedMeter()
+        val gate = WifiGate(this, p.wifiOnly)
         try {
             val failed = withContext(Dispatchers.IO) {
                 val os = contentResolver.openOutputStream(p.uri)
                     ?: throw IOException(getString(R.string.err_cannot_write))
-                downloader.downloadToZip(p.info, os) { prog ->
+                downloader.downloadToZip(p.info, os, allowed = gate::allowed) { prog ->
                     val now = SystemClock.elapsedRealtime()
                     val speed = meter.update(prog.overallBytes, now)
                     DownloadHub.set(DownloadUi.Running(prog, speed))

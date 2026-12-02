@@ -76,6 +76,7 @@ class ZipDownloader(
         val completedBefore: Long,
         val overallTotal: Long,
         val onProgress: (ZipProgress) -> Unit,
+        val allowed: () -> Boolean,
         val check: () -> Unit,
     )
 
@@ -88,6 +89,7 @@ class ZipDownloader(
     suspend fun downloadToZip(
         info: ShareInfo,
         out: OutputStream,
+        allowed: () -> Boolean = { true },
         onProgress: (ZipProgress) -> Unit,
     ): List<String> = withContext(Dispatchers.IO) {
         val failed = mutableListOf<String>()
@@ -105,7 +107,7 @@ class ZipDownloader(
                 ensureActive()
                 val name = uniqueName(entryName(f, prefix, root), used)
                 val entry = Entry(name, f.size)
-                val ctx = Ctx(zip, buf, i + 1, info.files.size, completed, overallTotal, onProgress) {
+                val ctx = Ctx(zip, buf, i + 1, info.files.size, completed, overallTotal, onProgress, allowed) {
                     ensureActive()
                 }
                 if (!copyOne(ctx, f, entry)) failed += name
@@ -131,6 +133,8 @@ class ZipDownloader(
                 Thread.sleep(1500L * (attempt - 1))
                 c.check()
             }
+
+            waitUntilAllowed(c, e)
 
             val cookie = cookieProvider()
             val direct = resolveDirectLink(f.dlink, cookie)
@@ -183,6 +187,7 @@ class ZipDownloader(
             var lastEmit = 0L
             while (true) {
                 c.check()
+                waitUntilAllowed(c, e)
                 val n = try {
                     input.read(c.buf)
                 } catch (_: IOException) {
@@ -201,6 +206,25 @@ class ZipDownloader(
             result = if (e.expected == 0L || e.done >= e.expected) Pump.COMPLETE else Pump.INTERRUPTED
         }
         return result
+    }
+
+    /** Tahan unduhan selama [Ctx.allowed] false (mis. menunggu Wi-Fi). Tetap bisa dibatalkan. */
+    private fun waitUntilAllowed(c: Ctx, e: Entry) {
+        while (!c.allowed()) {
+            c.check()
+            c.onProgress(
+                ZipProgress(
+                    index = c.index,
+                    total = c.total,
+                    name = WAIT_LABEL,
+                    fileBytes = e.done,
+                    fileTotal = e.expected,
+                    overallBytes = c.completedBefore + e.done,
+                    overallTotal = c.overallTotal,
+                ),
+            )
+            Thread.sleep(1000)
+        }
     }
 
     private fun emit(c: Ctx, e: Entry) {
@@ -241,6 +265,7 @@ class ZipDownloader(
 
     private companion object {
         const val MAX_ATTEMPTS = 3
+        const val WAIT_LABEL = "Menunggu Wi-Fi…"
         const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
         /** Path di dalam zip: dimulai dari nama folder share, tanpa "/" depan dan tanpa "..". */
