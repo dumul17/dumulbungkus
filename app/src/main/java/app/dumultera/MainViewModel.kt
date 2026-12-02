@@ -67,6 +67,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _check.value = CheckUi(info = info)
     }
 
+    /** WebView ditutup tanpa hasil: baru sekarang pesan verifikasi (yang disimpan sejak Cek) ditampilkan. */
+    fun webFailed() {
+        val c = _check.value
+        if (c.needsWeb) _check.value = c.copy(needsWeb = false)
+    }
+
     // ---------- pilihan file ----------
 
     fun onCheck(row: Row) {
