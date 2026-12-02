@@ -17,8 +17,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.textfield.TextInputEditText
@@ -44,7 +48,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var resultCard: MaterialCardView
     private lateinit var resultTitle: TextView
     private lateinit var resultSummary: TextView
-    private lateinit var resultList: TextView
+    private lateinit var selectAllRow: View
+    private lateinit var checkAll: MaterialCheckBox
+    private lateinit var rowList: RecyclerView
+    private lateinit var adapter: RowAdapter
     private lateinit var btnDownload: MaterialButton
     private lateinit var progressCard: MaterialCardView
     private lateinit var progressTitle: TextView
@@ -78,8 +85,8 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.check.combine(DownloadHub.state) { c, d -> c to d }
-                    .collect { (c, d) -> render(c, d) }
+                combine(vm.check, DownloadHub.state, vm.tree) { c, d, t -> Triple(c, d, t) }
+                    .collect { (c, d, t) -> render(c, d, t) }
             }
         }
     }
@@ -95,7 +102,9 @@ class MainActivity : AppCompatActivity() {
         resultCard = findViewById(R.id.resultCard)
         resultTitle = findViewById(R.id.resultTitle)
         resultSummary = findViewById(R.id.resultSummary)
-        resultList = findViewById(R.id.resultList)
+        selectAllRow = findViewById(R.id.selectAllRow)
+        checkAll = findViewById(R.id.checkAll)
+        rowList = findViewById(R.id.rowList)
         btnDownload = findViewById(R.id.btnDownload)
         progressCard = findViewById(R.id.progressCard)
         progressTitle = findViewById(R.id.progressTitle)
@@ -108,6 +117,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupActions() {
+        adapter = RowAdapter(
+            onCheck = { vm.onCheck(it) },
+            onClick = { vm.onRowClick(it) },
+        )
+        rowList.layoutManager = LinearLayoutManager(this)
+        rowList.adapter = adapter
+        (rowList.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        selectAllRow.setOnClickListener { vm.toggleAll() }
+
         btnLogin.setOnClickListener {
             val intent = Intent(this, LoginActivity::class.java)
                 .putExtra("url", linkInput.text.toString().trim())
@@ -144,6 +162,7 @@ class MainActivity : AppCompatActivity() {
                 )
             } else {
                 val info = vm.check.value.info ?: return@setOnClickListener
+                if (vm.selectedInfo() == null) return@setOnClickListener
                 pendingName = zipFileName(info)
                 if (needsNotificationPermission()) {
                     askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -171,7 +190,7 @@ class MainActivity : AppCompatActivity() {
             PackageManager.PERMISSION_GRANTED
 
     private fun startDownload(uri: android.net.Uri) {
-        val info = vm.check.value.info ?: return
+        val info = vm.selectedInfo() ?: return // hanya file yang dicentang
         try {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         } catch (_: Exception) {
@@ -184,7 +203,7 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- tampilan ----------
 
-    private fun render(c: CheckUi, d: DownloadUi) {
+    private fun render(c: CheckUi, d: DownloadUi, t: TreeUi) {
         val running = d is DownloadUi.Running
 
         checkBusy.show(c.loading)
@@ -194,13 +213,33 @@ class MainActivity : AppCompatActivity() {
         linkInput.isEnabled = !running
 
         val info = c.info
-        resultCard.show(info != null)
+        // daftar disembunyikan saat unduhan berjalan: pilihan tidak bisa diubah, ruang untuk progres
+        resultCard.show(info != null && !running)
         if (info != null && info !== shownInfo) {
             shownInfo = info
             fillResult(info)
         }
-        btnDownload.isEnabled = info != null && !c.loading
-        btnDownload.setText(if (running) R.string.btn_cancel else R.string.btn_download)
+        adapter.submitList(t.rows)
+        resultSummary.text = getString(
+            R.string.selected_fmt,
+            t.selectedCount,
+            t.totalCount,
+            formatSize(t.selectedBytes),
+            formatSize(t.totalBytes),
+        )
+        checkAll.checkedState = when (t.allState) {
+            CHECK_ALL -> MaterialCheckBox.STATE_CHECKED
+            CHECK_SOME -> MaterialCheckBox.STATE_INDETERMINATE
+            else -> MaterialCheckBox.STATE_UNCHECKED
+        }
+
+        btnDownload.isEnabled = running || (info != null && !c.loading && t.selectedCount > 0)
+        btnDownload.text = when {
+            running -> getString(R.string.btn_cancel)
+            info == null -> getString(R.string.btn_download)
+            t.selectedCount > 0 -> getString(R.string.btn_download_sel, t.selectedCount, formatSize(t.selectedBytes))
+            else -> getString(R.string.btn_download_none)
+        }
 
         progressCard.show(running)
         if (d is DownloadUi.Running) fillProgress(d.progress)
@@ -244,20 +283,6 @@ class MainActivity : AppCompatActivity() {
     private fun fillResult(info: ShareInfo) {
         resultTitle.text = info.title.trim('/').substringAfterLast('/')
             .ifEmpty { getString(R.string.untitled) }
-        resultSummary.text = getString(
-            R.string.summary_fmt,
-            info.files.size,
-            formatSize(info.files.sumOf { it.size }),
-        )
-        // daftar dibatasi supaya ringan di HP kecil; semua file tetap ikut diunduh
-        val sb = StringBuilder()
-        info.files.take(MAX_LIST).forEach { f ->
-            sb.append(f.path.trimStart('/')).append("  (").append(formatSize(f.size)).append(")\n")
-        }
-        if (info.files.size > MAX_LIST) {
-            sb.append(getString(R.string.more_files, info.files.size - MAX_LIST))
-        }
-        resultList.text = sb.toString().trimEnd()
     }
 
     private fun fillProgress(p: ZipProgress) {
@@ -302,18 +327,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun formatSize(bytes: Long): String = when {
-        bytes >= 1L shl 30 -> "%.2f GB".format(bytes / (1L shl 30).toDouble())
-        bytes >= 1L shl 20 -> "%.1f MB".format(bytes / (1L shl 20).toDouble())
-        bytes >= 1L shl 10 -> "%.0f KB".format(bytes / (1L shl 10).toDouble())
-        else -> "$bytes B"
-    }
-
     private fun View.show(visible: Boolean) {
         visibility = if (visible) View.VISIBLE else View.GONE
-    }
-
-    private companion object {
-        const val MAX_LIST = 200
     }
 }
