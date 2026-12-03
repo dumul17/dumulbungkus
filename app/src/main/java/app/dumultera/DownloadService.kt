@@ -42,7 +42,14 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             val j = job
-            if (j != null && j.isActive) j.cancel() else stopSelf()
+            if (j != null && j.isActive) {
+                j.cancel()
+                downloader.abortActive() // jangan menunggu timeout baca kalau koneksi sedang macet
+            } else {
+                // tidak ada unduhan yang berjalan: kalau layar masih menampilkan "berjalan", bereskan
+                if (DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle)
+                stopSelf()
+            }
             return START_NOT_STICKY
         }
 
@@ -79,6 +86,7 @@ class DownloadService : Service() {
     private suspend fun run(p: PendingDownload) {
         val total = p.info.files.size
         DownloadHub.paused = false
+        DownloadHub.onPause = { downloader.abortActive() }
         DownloadHub.set(
             DownloadUi.Running(ZipProgress(0, total, "", 0, 0, 0, p.info.files.sumOf { it.size })),
         )
@@ -134,13 +142,16 @@ class DownloadService : Service() {
         } catch (e: CancellationException) {
             discard(p)
             DownloadHub.set(DownloadUi.Cancelled(p.toFolder))
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             discard(p)
             val f = ErrorMessages.from(this, e)
             DownloadHub.set(DownloadUi.Failed(f.message, f.detail))
             Notifications.done(this, getString(R.string.notif_failed_title), f.message)
         } finally {
             DownloadHub.paused = false
+            DownloadHub.onPause = null
+            // jaga-jaga: apa pun yang terjadi, layar tidak boleh terjebak di "sedang mengunduh"
+            if (DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle)
             releaseWakeLock()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
