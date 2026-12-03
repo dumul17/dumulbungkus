@@ -501,7 +501,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Jelaskan dulu apa yang akan terjadi, baru buka pemilih zip lama. */
     private fun showResumeZipDialog() {
-        if (DownloadHub.isRunning || vm.selectedInfo() == null) return
+        if (DownloadHub.isRunning) return
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.resume_zip_title)
             .setMessage(R.string.resume_zip_msg)
@@ -530,7 +530,6 @@ class MainActivity : AppCompatActivity() {
      * sama dengan Coba ulang (yang sudah utuh disalin, yang terpotong diteruskan, yang belum ada diunduh).
      */
     private fun startResumeFromZip(old: android.net.Uri) {
-        val info = vm.selectedInfo() ?: return
         try {
             contentResolver.takePersistableUriPermission(
                 old,
@@ -559,10 +558,115 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this@MainActivity, R.string.resume_zip_not_zip, Toast.LENGTH_LONG).show()
                 return@launch
             }
+            decideResume(old)
+        }
+    }
+
+    /**
+     * Tentukan daftar file yang dilanjutkan: dari catatan unduhan zip ini, dari centangan sekarang, atau gabungan
+     * keduanya. Kalau dua-duanya ada, user yang memilih.
+     */
+    private fun decideResume(old: android.net.Uri) {
+        val session = Sessions.find(this, old.toString(), displayNameOf(old))
+        val hasSelection = vm.selectedInfo() != null
+        if (session == null) {
+            if (hasSelection) continueResume(old) else showUnknownZip()
+            return
+        }
+        if (!hasSelection) {
+            confirmAutoResume(old, session)
+            return
+        }
+        val options = mutableListOf<Pair<String, () -> Unit>>()
+        options += getString(R.string.resume_opt_old, session.paths.size) to { startAutoResume(old, session) }
+        options += getString(R.string.resume_opt_mine, vm.tree.value.selectedCount) to { continueResume(old) }
+        if (Sessions.sameLink(session.link, vm.currentLink)) {
+            options += getString(R.string.resume_opt_both, vm.unionCount(session.paths)) to {
+                vm.selectOnly(session.paths, add = true)
+                continueResume(old, session.keepFolders)
+            }
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.resume_known_title, session.title.ifEmpty { getString(R.string.old_zip_unnamed) }))
+            .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    /** Zip tidak ada di catatan dan belum ada centangan: tidak ada daftar file yang bisa dipakai. */
+    private fun showUnknownZip() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.resume_unknown_title)
+            .setMessage(R.string.resume_unknown_msg)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    /** Zip dikenali dan belum ada centangan: tunjukkan cocok dengan unduhan apa, lalu lanjut otomatis kalau user setuju. */
+    private fun confirmAutoResume(old: android.net.Uri, session: DlSession) {
+        val ago = DateUtils.getRelativeTimeSpanString(
+            session.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.resume_known_ok_title)
+            .setMessage(
+                getString(R.string.resume_known_msg, session.title.ifEmpty { session.link }, session.paths.size, ago),
+            )
+            .setPositiveButton(R.string.resume_go) { _, _ -> startAutoResume(old, session) }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    /** Pakai daftar dari catatan: kalau hasil Cek link itu belum ada, Cek dulu, lanjutannya di [render]. */
+    private fun startAutoResume(old: android.net.Uri, session: DlSession) {
+        val c = vm.check.value
+        if (c.loading) {
+            Toast.makeText(this, R.string.resume_wait_check, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val req = ResumeRequest(old, session)
+        if (c.info != null && Sessions.sameLink(session.link, vm.currentLink)) {
+            finishAutoResume(req)
+        } else {
+            vm.pendingResume = req // dilanjutkan oleh render() begitu hasil Cek link ini sudah ada
+            linkInput.setText(session.link)
+            linkLayout.error = null
+            runCheck()
+        }
+    }
+
+    /** Hasil Cek link zip lama sudah ada: centang file dari catatan (yang masih ada di link), lalu lanjutkan. */
+    private fun finishAutoResume(req: ResumeRequest) {
+        val paths = req.session.paths
+        val hit = vm.selectOnly(paths)
+        if (hit == 0) {
+            Toast.makeText(this, R.string.resume_none_match, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (hit < paths.size) {
+            Toast.makeText(this, getString(R.string.resume_some_missing, paths.size - hit), Toast.LENGTH_LONG).show()
+        }
+        continueResume(req.old, req.session.keepFolders)
+    }
+
+    /**
+     * Rencana unduhan dari centangan sekarang. [forceKeep]: setelan struktur folder zip lama kalau diketahui dari
+     * catatan (setelan di layar disesuaikan); kalau null, ditebak dari nama entry di zip lama.
+     */
+    private fun continueResume(old: android.net.Uri, forceKeep: Boolean? = null) {
+        val info = vm.selectedInfo() ?: return
+        if (forceKeep != null && forceKeep != Prefs.keepFolders(this)) {
+            checkKeepFolders.isChecked = forceKeep // pendengar checkbox ikut menyimpan setelannya
+        }
+        lifecycleScope.launch {
             val dl = ZipDownloader()
             val keep = Prefs.keepFolders(this@MainActivity)
             val plan = dl.plan(info, keep)
             if (plan.isEmpty()) return@launch
+            if (forceKeep != null) {
+                resumeWithPlan(old, plan)
+                return@launch
+            }
             // nama entry di zip lama lebih cocok dengan setelan struktur folder yang berlawanan? Kasih tahu, user yang memilih
             val names = withContext(Dispatchers.IO) {
                 try {
@@ -762,6 +866,27 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    /** Catat daftar unduhan zip ini supaya "Lanjutkan dari zip lama" mengenalinya tanpa Cek dan memilih file lagi. */
+    private fun recordSession(uri: android.net.Uri, info: ShareInfo, retry: RetryPlan?) {
+        // coba ulang biasa hanya membawa file yang gagal: daftar lengkapnya diwarisi dari catatan zip lama
+        val prev = retry?.let { Sessions.find(this, it.source.toString(), null) }
+        val full = retry == null || retry.full
+        val paths = if (full || prev == null) info.files.map { it.path } else prev.paths
+        val link = if (full) vm.currentLink else prev?.link ?: vm.currentLink
+        val keep = if (full) Prefs.keepFolders(this) else prev?.keepFolders ?: Prefs.keepFolders(this)
+        val title = when {
+            retry == null -> info.title
+            retry.full -> vm.check.value.info?.title.orEmpty()
+            else -> prev?.title.orEmpty()
+        }
+        runCatching {
+            Sessions.add(
+                this,
+                DlSession(uri.toString(), displayNameOf(uri).orEmpty(), link, title, paths, keep, System.currentTimeMillis()),
+            )
+        }
+    }
+
     private fun launchDownload(
         uri: android.net.Uri,
         info: ShareInfo,
@@ -778,6 +903,7 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             // tidak semua penyedia dokumen mendukung izin permanen; izin sementara sudah cukup
         }
+        if (!toFolder) recordSession(uri, info, retry)
         DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(this), retry, toFolder, items)
         DownloadHub.set(DownloadUi.Idle)
         ContextCompat.startForegroundService(this, Intent(this, DownloadService::class.java))
@@ -794,6 +920,17 @@ class MainActivity : AppCompatActivity() {
             val raw = linkInput.text.toString().trim()
             val url = if (raw.startsWith("http", ignoreCase = true)) raw else "https://$raw"
             webFetch.launch(Intent(this, WebFetchActivity::class.java).putExtra("url", url))
+        }
+
+        // lanjutan dari zip lama yang menunggu Cek link-nya (tanpa user Cek dan memilih file sendiri)
+        vm.pendingResume?.let { req ->
+            when {
+                c.info != null && !c.loading -> {
+                    vm.pendingResume = null
+                    if (Sessions.sameLink(req.session.link, vm.currentLink)) finishAutoResume(req)
+                }
+                c.error != null && !c.needsWeb && !c.loading -> vm.pendingResume = null // Cek gagal: pesannya sudah tampil
+            }
         }
 
         checkBusy.show(c.loading)
@@ -814,7 +951,7 @@ class MainActivity : AppCompatActivity() {
         btnRetry.show(showRetry)
         retryHint.show(showRetry)
         // melanjutkan dari zip lama hanya untuk mode zip (mode folder otomatis melanjutkan file .part)
-        btnResumeZip.show(c.info != null && !running && !c.loading && !checkToFolder.isChecked)
+        btnResumeZip.show(!running && !c.loading && !checkToFolder.isChecked)
         if (retry != null) {
             btnRetry.text = getString(R.string.btn_retry, retry.failed.size)
             retryHint.setText(if (retry.folder) R.string.retry_hint_folder else R.string.retry_hint)
@@ -1034,6 +1171,7 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             false
         }
+        if (ok) Sessions.remove(this, old.toString())
         Toast.makeText(this, if (ok) R.string.old_zip_deleted else R.string.old_zip_fail, Toast.LENGTH_LONG).show()
     }
 
