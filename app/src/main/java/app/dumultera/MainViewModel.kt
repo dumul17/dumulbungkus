@@ -49,8 +49,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var lastUrl: String = "" // link dari Cek terakhir, untuk riwayat
 
-    /** File gagal yang menunggu lokasi zip susulan dipilih (di sini supaya selamat dari recreate Activity). */
-    var retryInfo: ShareInfo? = null
+    /** Rencana coba ulang yang menunggu lokasi zip baru dipilih (di sini supaya selamat dari recreate Activity). */
+    var retryInfo: RetryPlan? = null
 
     private fun remember(url: String, info: ShareInfo) {
         if (url.isNotEmpty()) runCatching { History.add(getApplication<Application>(), url, info) }

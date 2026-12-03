@@ -7,10 +7,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.BufferedOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.TimeUnit
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
@@ -32,6 +34,9 @@ data class ZipProgress(
     val overallPercent: Int
         get() = if (overallTotal > 0) (overallBytes * 100 / overallTotal).toInt().coerceIn(0, 100) else 0
 }
+
+/** File yang gagal / tidak lengkap, beserta nama entry-nya di dalam zip. */
+class FailedFile(val name: String, val file: RemoteFile)
 
 /**
  * Mengunduh semua file hasil [TeraBoxExtractor] satu per satu dan langsung
@@ -92,9 +97,9 @@ class ZipDownloader(
         allowed: () -> Boolean = { true },
         keepFolders: Boolean = true,
         onProgress: (ZipProgress) -> Unit,
-    ): List<RemoteFile> = withContext(Dispatchers.IO) {
+    ): List<FailedFile> = withContext(Dispatchers.IO) {
         val failed = mutableListOf<String>()
-        val failedFiles = mutableListOf<RemoteFile>()
+        val failedFiles = mutableListOf<FailedFile>()
         val used = HashSet<String>()
         val prefix = info.title.trimEnd('/')
         val root = info.title.trim('/').substringAfterLast('/')
@@ -114,7 +119,7 @@ class ZipDownloader(
                 }
                 if (!copyOne(ctx, f, entry)) {
                     failed += name
-                    failedFiles += f
+                    failedFiles += FailedFile(name, f)
                 }
                 completed += maxOf(f.size, entry.done)
             }
@@ -122,12 +127,107 @@ class ZipDownloader(
             if (failed.isNotEmpty()) {
                 val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
                     failed.joinToString("\n") + "\n"
-                zip.putNextEntry(ZipEntry("_gagal.txt"))
+                zip.putNextEntry(ZipEntry(FAIL_REPORT))
                 zip.write(report.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
         }
         failedFiles
+    }
+
+    /**
+     * Coba ulang file gagal dengan menggabungkan: isi zip lama ([source]) disalin ke zip baru ([out]),
+     * kecuali `_gagal.txt`. File yang tadinya terpotong tidak dibuang, tapi diteruskan dari byte
+     * terakhir (header Range); file yang tidak ada sama sekali diunduh penuh di akhir.
+     * Zip lama tidak diubah. @return file yang masih gagal (kosong kalau semua utuh sekarang).
+     */
+    suspend fun mergeToZip(
+        failed: List<FailedFile>,
+        source: InputStream,
+        out: OutputStream,
+        allowed: () -> Boolean = { true },
+        onProgress: (ZipProgress) -> Unit,
+    ): List<FailedFile> = withContext(Dispatchers.IO) {
+        val byName = failed.associateBy { it.name }
+        val handled = HashSet<String>()
+        val still = mutableListOf<FailedFile>()
+        val buf = ByteArray(64 * 1024)
+        val total = failed.size
+        val overallTotal = failed.sumOf { it.file.size }
+        var completed = 0L
+        var index = 0
+
+        ZipOutputStream(BufferedOutputStream(out, 64 * 1024)).use { zip ->
+            zip.setLevel(Deflater.NO_COMPRESSION)
+
+            ZipInputStream(BufferedInputStream(source, 64 * 1024)).use { zin ->
+                while (true) {
+                    ensureActive()
+                    val src = zin.nextEntry ?: break
+                    val name = src.name
+                    if (name == FAIL_REPORT) continue
+                    val ff = byName[name]
+                    if (ff == null) {
+                        // file yang sudah utuh: salin apa adanya
+                        onProgress(ZipProgress(0, total, "$COPY_LABEL $name", 0, 0, 0, overallTotal))
+                        zip.putNextEntry(ZipEntry(name))
+                        while (true) {
+                            ensureActive()
+                            val n = zin.read(buf)
+                            if (n == -1) break
+                            zip.write(buf, 0, n)
+                        }
+                        zip.closeEntry()
+                        continue
+                    }
+
+                    // file yang terpotong: salin bagian yang ada, lalu lanjutkan dari byte terakhir
+                    handled += name
+                    index++
+                    val entry = Entry(name, ff.file.size)
+                    if (ff.file.size > 0) {
+                        zip.putNextEntry(ZipEntry(name))
+                        entry.open = true
+                        while (true) {
+                            ensureActive()
+                            val n = zin.read(buf)
+                            if (n == -1) break
+                            zip.write(buf, 0, n)
+                            entry.done += n
+                        }
+                    } // ukuran tidak diketahui: bagian lama dibuang, unduh ulang dari awal
+                    val ctx = Ctx(zip, buf, index, total, completed, overallTotal, onProgress, allowed) { ensureActive() }
+                    val ok = if (entry.open && entry.done >= ff.file.size) {
+                        zip.closeEntry()
+                        true
+                    } else {
+                        copyOne(ctx, ff.file, entry)
+                    }
+                    if (!ok) still += ff
+                    completed += maxOf(ff.file.size, entry.done)
+                }
+            }
+
+            // file gagal yang belum punya entry sama sekali di zip lama
+            for (ff in failed) {
+                if (ff.name in handled) continue
+                ensureActive()
+                index++
+                val entry = Entry(ff.name, ff.file.size)
+                val ctx = Ctx(zip, buf, index, total, completed, overallTotal, onProgress, allowed) { ensureActive() }
+                if (!copyOne(ctx, ff.file, entry)) still += ff
+                completed += maxOf(ff.file.size, entry.done)
+            }
+
+            if (still.isNotEmpty()) {
+                val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
+                    still.joinToString("\n") { it.name } + "\n"
+                zip.putNextEntry(ZipEntry(FAIL_REPORT))
+                zip.write(report.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }
+        still
     }
 
     /** Satu file: coba sampai [MAX_ATTEMPTS] kali, lanjut dari byte terakhir kalau putus. */
@@ -271,6 +371,8 @@ class ZipDownloader(
     private companion object {
         const val MAX_ATTEMPTS = 3
         const val WAIT_LABEL = "Menunggu Wi-Fi…"
+        const val COPY_LABEL = "Menyalin isi zip lama:"
+        const val FAIL_REPORT = "_gagal.txt"
         const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
         /** Path di dalam zip: dimulai dari nama folder share, tanpa "/" depan dan tanpa "..". */

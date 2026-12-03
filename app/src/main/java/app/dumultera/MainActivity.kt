@@ -420,7 +420,7 @@ class MainActivity : AppCompatActivity() {
             val retry = (DownloadHub.state.value as? DownloadUi.Finished)?.retry
             if (retry == null || DownloadHub.isRunning) return@setOnClickListener
             vm.retryInfo = retry
-            pendingName = retryZipName(retry)
+            pendingName = retryZipName(retry.source)
             if (needsNotificationPermission()) {
                 askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
@@ -512,22 +512,28 @@ class MainActivity : AppCompatActivity() {
 
     /** Cek ruang kosong di lokasi yang dipilih; kalau kurang, tanya dulu sebelum lanjut. */
     private fun startDownload(uri: android.net.Uri) {
-        // zip susulan: hanya file yang gagal tadi; kalau bukan, hanya file yang dicentang
+        // coba ulang: gabungkan zip lama + file gagal; kalau bukan, hanya file yang dicentang
         val retry = vm.retryInfo
         vm.retryInfo = null
-        val info = retry ?: vm.selectedInfo() ?: return
-        val needed = info.files.sumOf { it.size } + 64L * 1024
+        val info = if (retry != null) {
+            ShareInfo(title = "", files = retry.failed.map { it.file })
+        } else {
+            vm.selectedInfo() ?: return
+        }
         lifecycleScope.launch {
+            // zip gabungan memuat isi zip lama + file gagal (bagian terpotong ikut dihitung penuh, jadi sedikit berlebih)
+            val needed = info.files.sumOf { it.size } + 64L * 1024 +
+                (if (retry != null) withContext(Dispatchers.IO) { sizeOf(retry.source) } else 0L)
             val free = withContext(Dispatchers.IO) { freeBytesAt(uri) }
             if (free == null || free >= needed) {
-                beginDownload(uri, info)
+                beginDownload(uri, info, retry)
                 return@launch
             }
             MaterialAlertDialogBuilder(this@MainActivity)
                 .setTitle(R.string.space_title)
                 .setMessage(getString(R.string.space_msg, formatSize(needed), formatSize(free)))
                 .setNegativeButton(R.string.btn_cancel) { _, _ -> discardEmptyZip(uri) }
-                .setPositiveButton(R.string.space_continue) { _, _ -> beginDownload(uri, info) }
+                .setPositiveButton(R.string.space_continue) { _, _ -> beginDownload(uri, info, retry) }
                 .setOnCancelListener { discardEmptyZip(uri) }
                 .show()
         }
@@ -553,29 +559,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Kalau opsi "hanya Wi-Fi" aktif tapi sedang di data seluler, tanya dulu mau menunggu atau lanjut. */
-    private fun beginDownload(uri: android.net.Uri, info: ShareInfo) {
+    private fun beginDownload(uri: android.net.Uri, info: ShareInfo, retry: RetryPlan? = null) {
         val wifiOnly = Prefs.wifiOnly(this)
         if (!wifiOnly || !NetworkCheck.isMetered(this)) {
-            launchDownload(uri, info, wifiOnly)
+            launchDownload(uri, info, wifiOnly, retry)
             return
         }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.wifi_title)
             .setMessage(R.string.wifi_msg)
-            .setPositiveButton(R.string.wifi_wait) { _, _ -> launchDownload(uri, info, true) }
-            .setNeutralButton(R.string.wifi_continue) { _, _ -> launchDownload(uri, info, false) }
+            .setPositiveButton(R.string.wifi_wait) { _, _ -> launchDownload(uri, info, true, retry) }
+            .setNeutralButton(R.string.wifi_continue) { _, _ -> launchDownload(uri, info, false, retry) }
             .setNegativeButton(R.string.btn_cancel) { _, _ -> discardEmptyZip(uri) }
             .setOnCancelListener { discardEmptyZip(uri) }
             .show()
     }
 
-    private fun launchDownload(uri: android.net.Uri, info: ShareInfo, wifiOnly: Boolean) {
+    private fun launchDownload(uri: android.net.Uri, info: ShareInfo, wifiOnly: Boolean, retry: RetryPlan? = null) {
         try {
-            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
         } catch (_: Exception) {
             // tidak semua penyedia dokumen mendukung izin permanen; izin sementara sudah cukup
         }
-        DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(this))
+        DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(this), retry)
         DownloadHub.set(DownloadUi.Idle)
         ContextCompat.startForegroundService(this, Intent(this, DownloadService::class.java))
     }
@@ -601,7 +610,7 @@ class MainActivity : AppCompatActivity() {
         val showRetry = retry != null && !running && !c.loading
         btnRetry.show(showRetry)
         retryHint.show(showRetry)
-        if (retry != null) btnRetry.text = getString(R.string.btn_retry, retry.files.size)
+        if (retry != null) btnRetry.text = getString(R.string.btn_retry, retry.failed.size)
         btnLogin.isEnabled = !running
         checkWifiOnly.isEnabled = !running
         checkKeepFolders.isEnabled = !running
@@ -659,7 +668,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             when (d) {
                 is DownloadUi.Finished -> message = if (d.failed == 0) {
-                    getString(R.string.msg_done, d.total)
+                    getString(if (d.merged) R.string.msg_done_merged else R.string.msg_done, d.total)
                 } else {
                     getString(R.string.msg_done_failed, d.failed)
                 }
@@ -704,7 +713,7 @@ class MainActivity : AppCompatActivity() {
             progressBar.isIndeterminate = true
             progressOverall.text = ""
             progressSpeed.show(false)
-            progressFile.text = ""
+            progressFile.text = p.name // fase menyalin zip lama: nama file yang sedang disalin
             progressDetail.text = ""
             return
         }
@@ -754,9 +763,25 @@ class MainActivity : AppCompatActivity() {
         return "$base.zip"
     }
 
-    /** Nama usulan zip susulan: nama share + " (susulan)". Nama bisa diubah user di pemilih lokasi. */
-    private fun retryZipName(info: ShareInfo): String =
-        zipFileName(info).removeSuffix(".zip") + " (susulan).zip"
+    /** Nama usulan zip gabungan: nama zip lama + " (lengkap)". Nama bisa diubah user di pemilih lokasi. */
+    private fun retryZipName(source: android.net.Uri): String {
+        val shown = try {
+            contentResolver.query(source, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        } catch (_: Exception) {
+            null
+        }
+        val base = (shown ?: "terabox.zip").removeSuffix(".zip").removeSuffix(" (lengkap)")
+        return "$base (lengkap).zip"
+    }
+
+    /** Ukuran file di [uri], atau 0 kalau tidak bisa dibaca. */
+    private fun sizeOf(uri: android.net.Uri): Long = try {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+            ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L } ?: 0L
+    } catch (_: Exception) {
+        0L
+    }
 
     override fun onResume() {
         super.onResume()

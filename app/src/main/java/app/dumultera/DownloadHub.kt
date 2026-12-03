@@ -8,11 +8,19 @@ import kotlinx.coroutines.flow.StateFlow
 sealed interface DownloadUi {
     object Idle : DownloadUi
     data class Running(val progress: ZipProgress, val speedBps: Long = 0L) : DownloadUi
-    /** [retry]: share berisi file yang gagal saja (null kalau semua sukses), untuk tombol Coba ulang. */
-    data class Finished(val total: Int, val failed: Int, val retry: ShareInfo? = null) : DownloadUi
+    /** [retry]: bahan tombol Coba ulang (null kalau semua sukses); [merged]: zip ini hasil gabungan coba ulang. */
+    data class Finished(
+        val total: Int,
+        val failed: Int,
+        val retry: RetryPlan? = null,
+        val merged: Boolean = false,
+    ) : DownloadUi
     object Cancelled : DownloadUi
     data class Failed(val message: String, val detail: String?) : DownloadUi
 }
+
+/** Bahan coba ulang: zip yang barusan jadi ([source]) dan file di dalamnya yang gagal / terpotong. */
+class RetryPlan(val source: Uri, val failed: List<FailedFile>)
 
 /** Pesanan unduhan dari layar ke service: daftar file + lokasi zip yang dipilih user. */
 class PendingDownload(
@@ -20,6 +28,7 @@ class PendingDownload(
     val uri: Uri,
     val wifiOnly: Boolean = false,
     val keepFolders: Boolean = true,
+    val merge: RetryPlan? = null, // kalau ada: gabungkan zip lama ini + unduh ulang yang gagal
 )
 
 /**
