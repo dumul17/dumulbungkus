@@ -76,13 +76,16 @@ APK di-build otomatis oleh GitHub Actions setiap push (atau manual lewat tab Act
 
 ```
 gh run list
-gh run download -n dumultera-debug-apk
+gh run download -n dumultera-release-apk
 ```
+
+Tiap run menghasilkan dua APK: `dumultera-release-apk` (R8 + buang resource tak terpakai; lebih kecil dan lebih cepat, ini yang dipakai sehari-hari) dan `dumultera-debug-apk` (untuk investigasi). Keduanya ditandatangani kunci yang sama, jadi bisa saling menimpa tanpa uninstall. Kalau release gagal dibuild, debug tetap jadi dan run diberi peringatan. `dumultera-mapping` berisi `mapping.txt` untuk membaca stack trace release yang dikaburkan.
 
 Build lokal (butuh JDK 17 dan Android SDK):
 
 ```
-gradle assembleDebug
+gradle assembleDebug     # untuk investigasi
+gradle assembleRelease   # R8 aktif, dipakai sehari-hari
 ```
 
 APK ditandatangani dengan kunci rahasia yang sama setiap kali (keystore disimpan di GitHub Secrets `KEYSTORE_BASE64` dan `KEYSTORE_PASSWORD`, tidak ada di repo), jadi APK baru bisa menimpa versi lama tanpa uninstall dan login tidak hilang. Tanpa Secrets itu (mis. fork) build tetap jalan, tapi memakai kunci debug acak dan tidak bisa dipakai untuk memperbarui app yang sudah terpasang.

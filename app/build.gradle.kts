@@ -12,8 +12,10 @@ android {
         applicationId = "app.dumultera"
         minSdk = 24
         targetSdk = 34
-        versionCode = 46
-        versionName = "0.24.10"
+        // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
+        resourceConfigurations += listOf("id", "en")
+        versionCode = 47
+        versionName = "0.24.11"
     }
 
     // Kunci tanda tangan tetap (supaya update tidak perlu uninstall, login tidak hilang).
@@ -33,6 +35,14 @@ android {
     buildTypes {
         getByName("debug") {
             signingConfigs.findByName("fixed")?.let { signingConfig = it }
+        }
+        // release: R8 (kecilkan + optimasi kode) dan buang resource yang tidak terpakai. Kunci sama dengan debug,
+        // jadi release dan debug bisa saling menimpa tanpa uninstall (kalau tidak ada Secrets: kunci debug bawaan)
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("fixed") ?: signingConfigs.getByName("debug")
         }
     }
 
