@@ -23,9 +23,10 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 **Mengunduh**
 
 - Semua file ditulis langsung ke satu `.zip` (streaming, tanpa file sementara, tanpa kompresi), hanya file yang dicentang
-- Opsi **Simpan ke folder (tanpa zip)**: file ditulis langsung ke folder pilihan (struktur folder mengikuti opsi di atas), satu per satu, tanpa file zip. File yang sudah ada dengan ukuran yang sama dilewati, jadi mengulang unduhan yang sama atau yang dibatalkan hanya mengambil sisanya. File yang gagal dibuang sisanya dan bisa dicoba ulang ke folder yang sama lewat tombol **Coba ulang**. Cek ruang kosong di awal hanya untuk mode zip. Di Android 11+ folder Download dan root penyimpanan tidak bisa dipilih; pilih atau buat subfolder
+- Opsi **Simpan ke folder (tanpa zip)**: file ditulis langsung ke folder pilihan (struktur folder mengikuti opsi di atas), satu per satu, tanpa file zip. File yang sedang diunduh bernama `nama.part` dan baru diganti jadi `nama` setelah utuh, jadi file dengan nama asli selalu lengkap. File yang sudah ada dengan ukuran yang sama dilewati, dan sisa `.part` dari unduhan yang gagal atau dibatalkan dilanjutkan dari byte terakhir (header `Range`), bukan diulang dari awal. File yang gagal bisa dilanjutkan ke folder yang sama lewat tombol **Coba ulang**. Cek ruang kosong di awal hanya untuk mode zip. Di Android 11+ folder Download dan root penyimpanan tidak bisa dipilih; pilih atau buat subfolder
 - Nama dan lokasi simpan dipilih sendiri; sebelum mulai, app cek ruang kosong di lokasi itu dan memperingatkan kalau tidak cukup
-- Jalan sebagai foreground service: tetap hidup walau app ditutup atau layar mati, progres tampil di notifikasi (ada tombol Batal)
+- Jalan sebagai foreground service: tetap hidup walau app ditutup atau layar mati, progres tampil di notifikasi (ada tombol Jeda/Lanjutkan dan Batal)
+- Tombol **Jeda** / **Lanjutkan** di kartu progres dan di notifikasi: koneksi ditutup saat dijeda, lalu dilanjutkan dari byte terakhir dengan link CDN yang baru. Jeda tidak menghabiskan jatah 3x percobaan, berlaku di mode zip maupun folder
 - Kecepatan dan perkiraan sisa waktu di layar dan notifikasi
 - Opsi **Unduh hanya lewat Wi-Fi**: kalau sedang di data seluler, app bertanya dulu; unduhan yang berjalan berhenti sementara saat Wi-Fi putus dan lanjut sendiri begitu Wi-Fi kembali
 - Tiap file dicoba ulang sampai 3x; kalau putus di tengah jalan dilanjutkan dari byte terakhir (header `Range`)
@@ -47,7 +48,7 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 2. Masukkan link: tempel lalu tekan **Cek**, atau bagikan link dari app lain, atau tekan **Pakai** saat app menawarkan link dari clipboard
 3. Centang file atau folder yang mau diunduh, lalu tekan tombol **Download** (isinya jumlah dan ukuran terpilih)
 4. Pilih lokasi simpan zip (di Android 13+ app juga meminta izin notifikasi; kalau ditolak, unduhan tetap jalan tanpa notifikasi)
-5. Pantau di layar atau di notifikasi, dan tekan **Batal** kalau perlu
+5. Pantau di layar atau di notifikasi; tekan **Jeda** untuk menahan sementara, atau **Batal** kalau perlu
 6. Kalau ada file gagal, tekan **Coba ulang** untuk melengkapinya di zip baru
 
 Catatan:

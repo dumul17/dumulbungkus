@@ -27,11 +27,13 @@ class DownloadService : Service() {
 
     companion object {
         const val ACTION_CANCEL = "app.dumultera.CANCEL"
+        const val ACTION_PAUSE = "app.dumultera.PAUSE"
+        const val ACTION_RESUME = "app.dumultera.RESUME"
         private const val WAKE_TIMEOUT_MS = 6 * 60 * 60 * 1000L
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val downloader = ZipDownloader { CookieStore.load(this) }
+    private val downloader = ZipDownloader({ CookieStore.load(this) }, { DownloadHub.paused })
     private var job: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -41,6 +43,12 @@ class DownloadService : Service() {
         if (intent?.action == ACTION_CANCEL) {
             val j = job
             if (j != null && j.isActive) j.cancel() else stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val action = intent?.action
+        if (action == ACTION_PAUSE || action == ACTION_RESUME) {
+            if (job?.isActive == true) DownloadHub.setPaused(action == ACTION_PAUSE) else stopSelf()
             return START_NOT_STICKY
         }
 
@@ -70,6 +78,7 @@ class DownloadService : Service() {
 
     private suspend fun run(p: PendingDownload) {
         val total = p.info.files.size
+        DownloadHub.paused = false
         DownloadHub.set(
             DownloadUi.Running(ZipProgress(0, total, "", 0, 0, 0, p.info.files.sumOf { it.size })),
         )
@@ -81,10 +90,11 @@ class DownloadService : Service() {
                 val onProg: (ZipProgress) -> Unit = { prog ->
                     val now = SystemClock.elapsedRealtime()
                     val speed = meter.update(prog.overallBytes, now)
-                    DownloadHub.set(DownloadUi.Running(prog, speed))
+                    val paused = DownloadHub.paused
+                    DownloadHub.set(DownloadUi.Running(prog, speed, paused))
                     if (now - lastNotify > 700) {
                         lastNotify = now
-                        Notifications.updateProgress(this@DownloadService, prog, speed)
+                        Notifications.updateProgress(this@DownloadService, prog, speed, paused)
                     }
                 }
                 if (p.toFolder) {
@@ -123,13 +133,14 @@ class DownloadService : Service() {
             Notifications.done(this, getString(R.string.notif_done_title), text)
         } catch (e: CancellationException) {
             discard(p)
-            DownloadHub.set(DownloadUi.Cancelled)
+            DownloadHub.set(DownloadUi.Cancelled(p.toFolder))
         } catch (e: Exception) {
             discard(p)
             val f = ErrorMessages.from(this, e)
             DownloadHub.set(DownloadUi.Failed(f.message, f.detail))
             Notifications.done(this, getString(R.string.notif_failed_title), f.message)
         } finally {
+            DownloadHub.paused = false
             releaseWakeLock()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -138,7 +149,7 @@ class DownloadService : Service() {
 
     /** Hapus zip yang belum selesai (dijalankan walau coroutine sudah dibatalkan). Mode folder: tidak ada yang dihapus di sini. */
     private suspend fun discard(p: PendingDownload) {
-        if (p.toFolder) return // folder pilihan user jangan pernah dihapus; file setengah jadi dibuang oleh FolderSink
+        if (p.toFolder) return // folder pilihan user jangan pernah dihapus; sisa unduhan (.part) sengaja disimpan
         withContext(NonCancellable + Dispatchers.IO) {
             try {
                 DocumentsContract.deleteDocument(contentResolver, p.uri)

@@ -38,23 +38,25 @@ data class ZipProgress(
 
 /** Tujuan tulis satu file hasil unduhan: entry di dalam zip, atau file di dalam folder. */
 interface EntrySink {
-    /** Mulai file baru bernama [name] (boleh berisi "/" untuk subfolder). */
-    fun begin(name: String)
+    /** Besar sisa unduhan file [name] dari sesi sebelumnya (0 = mulai dari awal). Hanya mode folder yang menyimpan sisa. */
+    fun partialSize(name: String, size: Long): Long = 0L
+
+    /** Mulai file bernama [name] (boleh berisi "/" untuk subfolder); [resumeAt] > 0: teruskan sisa yang ada mulai byte itu. */
+    fun begin(name: String, resumeAt: Long = 0L)
     fun write(b: ByteArray, off: Int, len: Int)
 
-    /** Selesai menulis file yang sedang dibuka. */
+    /** Tutup file yang sedang dibuka, utuh atau terpotong (sisa yang terpotong tetap disimpan). */
     fun end()
 
-    /** File yang sedang/terakhir dibuka gagal: buang sisa yang terpotong (zip tidak bisa, jadi tidak berbuat apa-apa). */
-    fun discard()
+    /** File yang barusan ditutup sudah utuh: jadikan hasil akhir (mode folder: ganti nama dari .part). */
+    fun complete() {}
 }
 
 /** Menulis ke satu zip yang sedang dialirkan. */
 class ZipSink(private val zip: ZipOutputStream) : EntrySink {
-    override fun begin(name: String) = zip.putNextEntry(ZipEntry(name))
+    override fun begin(name: String, resumeAt: Long) = zip.putNextEntry(ZipEntry(name))
     override fun write(b: ByteArray, off: Int, len: Int) = zip.write(b, off, len)
     override fun end() = zip.closeEntry()
-    override fun discard() {}
 }
 
 /** File yang gagal / tidak lengkap, beserta nama entry-nya di dalam zip dan alasan gagalnya (kalau diketahui). */
@@ -75,6 +77,7 @@ class FailedFile(val name: String, val file: RemoteFile, val reason: String = ""
  */
 class ZipDownloader(
     private val cookieProvider: () -> String = { "" },
+    private val isPaused: () -> Boolean = { false },
 ) {
 
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -111,7 +114,7 @@ class ZipDownloader(
         val check: () -> Unit,
     )
 
-    private enum class Pump { COMPLETE, BAD, INTERRUPTED }
+    private enum class Pump { COMPLETE, BAD, INTERRUPTED, PAUSED }
 
     /**
      * @return file yang gagal / tidak lengkap (kosong kalau semua sukses), supaya bisa dicoba ulang.
@@ -170,8 +173,9 @@ class ZipDownloader(
 
     /**
      * Mengunduh [items] langsung ke folder (tanpa zip). File yang sudah ada dengan ukuran sama dilewati,
-     * jadi mengulang unduhan yang sama hanya mengambil sisanya. File yang gagal dibuang sisanya.
-     * Kalau dibatalkan, file yang sudah utuh tetap ada. @return file yang gagal.
+     * jadi mengulang unduhan yang sama hanya mengambil sisanya. File yang belum selesai ditulis sebagai
+     * `nama.part` dan tetap disimpan kalau gagal atau dibatalkan, lalu diteruskan dari byte terakhir pada
+     * unduhan berikutnya. @return file yang gagal.
      */
     suspend fun downloadToFolder(
         items: List<FailedFile>,
@@ -200,7 +204,7 @@ class ZipDownloader(
                 completed += maxOf(f.size, entry.done)
             }
         } catch (t: Throwable) {
-            folder.abort() // tutup dan buang file yang sedang ditulis; yang sudah utuh dibiarkan
+            folder.abort() // tutup file yang sedang ditulis; sisanya (.part) disimpan untuk dilanjutkan
             throw t
         }
         failed
@@ -302,14 +306,29 @@ class ZipDownloader(
         still
     }
 
-    /** Satu file: coba sampai [MAX_ATTEMPTS] kali, lanjut dari byte terakhir kalau putus. */
+    /**
+     * Satu file: coba sampai [MAX_ATTEMPTS] kali, lanjut dari byte terakhir kalau putus.
+     * Jeda dari user tidak menghabiskan percobaan. Mode folder: sisa dari sesi lalu (.part) diteruskan.
+     */
     private fun copyOne(c: Ctx, f: RemoteFile, e: Entry): Boolean {
-        for (attempt in 1..MAX_ATTEMPTS) {
+        if (!e.open && e.done == 0L) e.done = c.sink.partialSize(e.name, f.size)
+
+        if (!e.open && f.size > 0L && e.done >= f.size) {
+            // sisa dari sesi lalu ternyata sudah penuh: tinggal diresmikan
+            c.sink.begin(e.name, e.done)
+            e.open = true
+            e.complete = true
+        }
+
+        var attempt = 0
+        var resumed = false // baru lanjut dari jeda: tidak perlu menunggu jeda antar percobaan
+        while (!e.complete && attempt < MAX_ATTEMPTS) {
             c.check()
-            if (attempt > 1) {
-                Thread.sleep(1500L * (attempt - 1))
+            if (attempt > 0 && !resumed) {
+                Thread.sleep(1500L * attempt)
                 c.check()
             }
+            resumed = false
 
             waitUntilAllowed(c, e)
             e.lastError = "" // hanya alasan percobaan terakhir yang disimpan
@@ -332,10 +351,22 @@ class ZipDownloader(
                 e.complete = true
                 break
             }
+            if (result == Pump.PAUSED) {
+                resumed = true
+                continue
+            }
+            attempt++
         }
 
         if (e.open) c.sink.end()
-        if (e.open && !e.complete) c.sink.discard() // mode folder: buang file yang terpotong
+        if (e.complete) {
+            try {
+                c.sink.complete()
+            } catch (ex: IOException) {
+                e.complete = false
+                note(e, "simpan", ex.message.orEmpty().ifEmpty { "gagal mengganti nama file" })
+            }
+        }
         emit(c, e)
         return e.complete
     }
@@ -408,13 +439,17 @@ class ZipDownloader(
             }
 
             if (!e.open) {
-                c.sink.begin(e.name)
+                c.sink.begin(e.name, e.done)
                 e.open = true
             }
 
             var lastEmit = 0L
             while (true) {
                 c.check()
+                if (isPaused()) {
+                    result = Pump.PAUSED // tutup koneksi; setelah dilanjutkan, minta lagi dari byte terakhir
+                    return@use
+                }
                 waitUntilAllowed(c, e)
                 val n = try {
                     input.read(c.buf)
@@ -442,22 +477,22 @@ class ZipDownloader(
         return result
     }
 
-    /** Tahan unduhan selama [Ctx.allowed] false (mis. menunggu Wi-Fi). Tetap bisa dibatalkan. */
+    /** Tahan unduhan selama dijeda user atau [Ctx.allowed] false (mis. menunggu Wi-Fi). Tetap bisa dibatalkan. */
     private fun waitUntilAllowed(c: Ctx, e: Entry) {
-        while (!c.allowed()) {
+        while (isPaused() || !c.allowed()) {
             c.check()
             c.onProgress(
                 ZipProgress(
                     index = c.index,
                     total = c.total,
-                    name = WAIT_LABEL,
+                    name = if (isPaused()) PAUSE_LABEL else WAIT_LABEL,
                     fileBytes = e.done,
                     fileTotal = e.expected,
                     overallBytes = c.completedBefore + e.done,
                     overallTotal = c.overallTotal,
                 ),
             )
-            Thread.sleep(1000)
+            Thread.sleep(500)
         }
     }
 
@@ -500,6 +535,7 @@ class ZipDownloader(
     private companion object {
         const val MAX_ATTEMPTS = 3
         const val WAIT_LABEL = "Menunggu Wi-Fi…"
+        const val PAUSE_LABEL = "Dijeda"
         const val SKIP_LABEL = "Melewati bagian yang sudah ada…"
         const val COPY_LABEL = "Menyalin isi zip lama:"
         const val FAIL_REPORT = "_gagal.txt"

@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 /** Keadaan unduhan yang dilihat layar. Ditulis oleh [DownloadService], dibaca oleh MainActivity. */
 sealed interface DownloadUi {
     object Idle : DownloadUi
-    data class Running(val progress: ZipProgress, val speedBps: Long = 0L) : DownloadUi
+    data class Running(val progress: ZipProgress, val speedBps: Long = 0L, val paused: Boolean = false) : DownloadUi
     /** [retry]: bahan tombol Coba ulang (null kalau semua sukses); [merged]: zip ini hasil gabungan coba ulang. */
     data class Finished(
         val total: Int,
@@ -16,7 +16,8 @@ sealed interface DownloadUi {
         val merged: Boolean = false,
         val toFolder: Boolean = false, // hasilnya file di folder, bukan zip
     ) : DownloadUi
-    object Cancelled : DownloadUi
+    /** [toFolder]: mode folder, jadi file yang belum selesai disimpan (.part) dan bisa dilanjutkan. */
+    data class Cancelled(val toFolder: Boolean = false) : DownloadUi
     data class Failed(val message: String, val detail: String?) : DownloadUi
 }
 
@@ -51,6 +52,16 @@ object DownloadHub {
     /** Zip lama yang sudah tercakup di zip gabungan; layar menawarkan menghapusnya sekali, lalu mengosongkan ini. */
     @Volatile
     var oldZip: Uri? = null
+
+    /** User menekan Jeda: unduhan berhenti sementara dan menunggu [setPaused] (false) untuk lanjut. */
+    @Volatile
+    var paused: Boolean = false
+
+    fun setPaused(v: Boolean) {
+        paused = v
+        val s = _state.value
+        if (s is DownloadUi.Running) _state.value = s.copy(paused = v) // tombol langsung berubah, tanpa menunggu progres berikutnya
+    }
 
     fun set(s: DownloadUi) {
         _state.value = s
