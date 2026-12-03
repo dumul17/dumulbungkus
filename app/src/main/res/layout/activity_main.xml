@@ -389,6 +389,13 @@
         android:text="@string/keep_folders" />
 
     <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/checkToFolder"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/to_folder" />
+
+    <com.google.android.material.checkbox.MaterialCheckBox
         android:id="@+id/checkWifiOnly"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

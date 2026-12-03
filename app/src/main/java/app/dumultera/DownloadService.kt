@@ -78,8 +78,6 @@ class DownloadService : Service() {
         val gate = WifiGate(this, p.wifiOnly)
         try {
             val failed = withContext(Dispatchers.IO) {
-                val os = contentResolver.openOutputStream(p.uri)
-                    ?: throw IOException(getString(R.string.err_cannot_write))
                 val onProg: (ZipProgress) -> Unit = { prog ->
                     val now = SystemClock.elapsedRealtime()
                     val speed = meter.update(prog.overallBytes, now)
@@ -89,25 +87,38 @@ class DownloadService : Service() {
                         Notifications.updateProgress(this@DownloadService, prog, speed)
                     }
                 }
-                val m = p.merge
-                if (m == null) {
-                    downloader.downloadToZip(p.info, os, allowed = gate::allowed, keepFolders = p.keepFolders, onProgress = onProg)
+                if (p.toFolder) {
+                    val items = p.items ?: downloader.plan(p.info, p.keepFolders)
+                    downloader.downloadToFolder(items, FolderSink(this@DownloadService, p.uri), gate::allowed, onProg)
                 } else {
-                    val ins = contentResolver.openInputStream(m.source)
-                    if (ins == null) {
-                        os.close()
-                        throw IOException(getString(R.string.err_cannot_read))
+                    val os = contentResolver.openOutputStream(p.uri)
+                        ?: throw IOException(getString(R.string.err_cannot_write))
+                    val m = p.merge
+                    if (m == null) {
+                        downloader.downloadToZip(p.info, os, allowed = gate::allowed, keepFolders = p.keepFolders, onProgress = onProg)
+                    } else {
+                        val ins = contentResolver.openInputStream(m.source)
+                        if (ins == null) {
+                            os.close()
+                            throw IOException(getString(R.string.err_cannot_read))
+                        }
+                        ins.use { downloader.mergeToZip(m.failed, it, os, gate::allowed, onProg) }
                     }
-                    ins.use { downloader.mergeToZip(m.failed, it, os, gate::allowed, onProg) }
                 }
             }
             p.merge?.let { DownloadHub.oldZip = it.source } // zip baru memuat isi zip lama atau lebih
-            val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed)
-            DownloadHub.set(DownloadUi.Finished(total, failed.size, retry, merged = p.merge != null))
+            val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed, folder = p.toFolder)
+            DownloadHub.set(
+                DownloadUi.Finished(total, failed.size, retry, merged = p.merge != null, toFolder = p.toFolder),
+            )
             val text = if (failed.isEmpty()) {
-                getString(R.string.notif_done_text, total)
+                getString(if (p.toFolder) R.string.notif_done_text_folder else R.string.notif_done_text, total)
             } else {
-                getString(R.string.notif_done_text_failed, total - failed.size, failed.size)
+                getString(
+                    if (p.toFolder) R.string.notif_done_text_failed_folder else R.string.notif_done_text_failed,
+                    total - failed.size,
+                    failed.size,
+                )
             }
             Notifications.done(this, getString(R.string.notif_done_title), text)
         } catch (e: CancellationException) {
@@ -125,8 +136,9 @@ class DownloadService : Service() {
         }
     }
 
-    /** Hapus zip yang belum selesai (dijalankan walau coroutine sudah dibatalkan). */
+    /** Hapus zip yang belum selesai (dijalankan walau coroutine sudah dibatalkan). Mode folder: tidak ada yang dihapus di sini. */
     private suspend fun discard(p: PendingDownload) {
+        if (p.toFolder) return // folder pilihan user jangan pernah dihapus; file setengah jadi dibuang oleh FolderSink
         withContext(NonCancellable + Dispatchers.IO) {
             try {
                 DocumentsContract.deleteDocument(contentResolver, p.uri)

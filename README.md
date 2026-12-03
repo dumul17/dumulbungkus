@@ -23,6 +23,7 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 **Mengunduh**
 
 - Semua file ditulis langsung ke satu `.zip` (streaming, tanpa file sementara, tanpa kompresi), hanya file yang dicentang
+- Opsi **Simpan ke folder (tanpa zip)**: file ditulis langsung ke folder pilihan (struktur folder mengikuti opsi di atas), satu per satu, tanpa file zip. File yang sudah ada dengan ukuran yang sama dilewati, jadi mengulang unduhan yang sama atau yang dibatalkan hanya mengambil sisanya. File yang gagal dibuang sisanya dan bisa dicoba ulang ke folder yang sama lewat tombol **Coba ulang**. Cek ruang kosong di awal hanya untuk mode zip. Di Android 11+ folder Download dan root penyimpanan tidak bisa dipilih; pilih atau buat subfolder
 - Nama dan lokasi simpan dipilih sendiri; sebelum mulai, app cek ruang kosong di lokasi itu dan memperingatkan kalau tidak cukup
 - Jalan sebagai foreground service: tetap hidup walau app ditutup atau layar mati, progres tampil di notifikasi (ada tombol Batal)
 - Kecepatan dan perkiraan sisa waktu di layar dan notifikasi
@@ -93,7 +94,7 @@ Build debug ditandatangani dengan `app/debug.keystore` yang sama setiap kali, ja
 | `WebFetchActivity` | Cadangan lewat WebView saat TeraBox minta verifikasi |
 | `LoginActivity` | Login lewat WebView dan penyimpanan cookie |
 | `DownloadService`, `DownloadHub` | Unduhan di foreground service dan jembatan keadaan ke layar |
-| `ZipDownloader` | Streaming file ke zip, retry, dan lanjut dari byte terakhir |
+| `ZipDownloader`, `FolderSink` | Streaming file ke zip atau langsung ke folder (lewat `EntrySink`), retry, dan lanjut dari byte terakhir |
 | `FileTree`, `RowAdapter` | Pohon folder dan daftar file dengan checkbox |
 | `FileKind` | Jenis file dari ekstensi (video/foto/audio/dokumen) untuk pilih cepat |
 | `Notifications`, `SpeedMeter`, `Format` | Notifikasi, kecepatan/ETA, dan format ukuran |

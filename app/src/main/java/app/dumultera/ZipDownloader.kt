@@ -36,6 +36,27 @@ data class ZipProgress(
         get() = if (overallTotal > 0) (overallBytes * 100 / overallTotal).toInt().coerceIn(0, 100) else 0
 }
 
+/** Tujuan tulis satu file hasil unduhan: entry di dalam zip, atau file di dalam folder. */
+interface EntrySink {
+    /** Mulai file baru bernama [name] (boleh berisi "/" untuk subfolder). */
+    fun begin(name: String)
+    fun write(b: ByteArray, off: Int, len: Int)
+
+    /** Selesai menulis file yang sedang dibuka. */
+    fun end()
+
+    /** File yang sedang/terakhir dibuka gagal: buang sisa yang terpotong (zip tidak bisa, jadi tidak berbuat apa-apa). */
+    fun discard()
+}
+
+/** Menulis ke satu zip yang sedang dialirkan. */
+class ZipSink(private val zip: ZipOutputStream) : EntrySink {
+    override fun begin(name: String) = zip.putNextEntry(ZipEntry(name))
+    override fun write(b: ByteArray, off: Int, len: Int) = zip.write(b, off, len)
+    override fun end() = zip.closeEntry()
+    override fun discard() {}
+}
+
 /** File yang gagal / tidak lengkap, beserta nama entry-nya di dalam zip dan alasan gagalnya (kalau diketahui). */
 class FailedFile(val name: String, val file: RemoteFile, val reason: String = "") {
     /** Satu baris untuk `_gagal.txt` dan layar: nama + alasan. */
@@ -79,7 +100,7 @@ class ZipDownloader(
 
     /** Konteks bersama selama satu file diunduh (supaya parameter fungsi tidak kepanjangan). */
     private class Ctx(
-        val zip: ZipOutputStream,
+        val sink: EntrySink,
         val buf: ByteArray,
         val index: Int,
         val total: Int,
@@ -113,12 +134,13 @@ class ZipDownloader(
 
         ZipOutputStream(BufferedOutputStream(out, 64 * 1024)).use { zip ->
             zip.setLevel(Deflater.NO_COMPRESSION)
+            val sink = ZipSink(zip)
 
             info.files.forEachIndexed { i, f ->
                 ensureActive()
                 val name = uniqueName(if (keepFolders) entryName(f, prefix, root) else flatName(f), used)
                 val entry = Entry(name, f.size)
-                val ctx = Ctx(zip, buf, i + 1, info.files.size, completed, overallTotal, onProgress, allowed) {
+                val ctx = Ctx(sink, buf, i + 1, info.files.size, completed, overallTotal, onProgress, allowed) {
                     ensureActive()
                 }
                 if (!copyOne(ctx, f, entry)) failedFiles += FailedFile(name, f, entry.lastError)
@@ -134,6 +156,54 @@ class ZipDownloader(
             }
         }
         failedFiles
+    }
+
+    /** Nama tiap file di tujuan (path relatif, nama kembar dibedakan), dihitung sekali supaya coba ulang memakai nama yang sama. */
+    fun plan(info: ShareInfo, keepFolders: Boolean): List<FailedFile> {
+        val used = HashSet<String>()
+        val prefix = info.title.trimEnd('/')
+        val root = info.title.trim('/').substringAfterLast('/')
+        return info.files.map { f ->
+            FailedFile(uniqueName(if (keepFolders) entryName(f, prefix, root) else flatName(f), used), f)
+        }
+    }
+
+    /**
+     * Mengunduh [items] langsung ke folder (tanpa zip). File yang sudah ada dengan ukuran sama dilewati,
+     * jadi mengulang unduhan yang sama hanya mengambil sisanya. File yang gagal dibuang sisanya.
+     * Kalau dibatalkan, file yang sudah utuh tetap ada. @return file yang gagal.
+     */
+    suspend fun downloadToFolder(
+        items: List<FailedFile>,
+        folder: FolderSink,
+        allowed: () -> Boolean = { true },
+        onProgress: (ZipProgress) -> Unit,
+    ): List<FailedFile> = withContext(Dispatchers.IO) {
+        val failed = mutableListOf<FailedFile>()
+        val buf = ByteArray(64 * 1024)
+        val overallTotal = items.sumOf { it.file.size }
+        var completed = 0L
+        try {
+            items.forEachIndexed { i, item ->
+                ensureActive()
+                val f = item.file
+                val entry = Entry(item.name, f.size)
+                val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal, onProgress, allowed) {
+                    ensureActive()
+                }
+                if (folder.has(item.name, f.size)) {
+                    entry.done = f.size // sudah ada dan utuh: lewati
+                    emit(ctx, entry)
+                } else if (!copyOne(ctx, f, entry)) {
+                    failed += FailedFile(item.name, f, entry.lastError)
+                }
+                completed += maxOf(f.size, entry.done)
+            }
+        } catch (t: Throwable) {
+            folder.abort() // tutup dan buang file yang sedang ditulis; yang sudah utuh dibiarkan
+            throw t
+        }
+        failed
     }
 
     /**
@@ -160,6 +230,7 @@ class ZipDownloader(
 
         ZipOutputStream(BufferedOutputStream(out, 64 * 1024)).use { zip ->
             zip.setLevel(Deflater.NO_COMPRESSION)
+            val sink = ZipSink(zip)
 
             ZipInputStream(BufferedInputStream(source, 64 * 1024)).use { zin ->
                 while (true) {
@@ -197,7 +268,7 @@ class ZipDownloader(
                             entry.done += n
                         }
                     } // ukuran tidak diketahui: bagian lama dibuang, unduh ulang dari awal
-                    val ctx = Ctx(zip, buf, index, total, completed, overallTotal, onProgress, allowed) { ensureActive() }
+                    val ctx = Ctx(sink, buf, index, total, completed, overallTotal, onProgress, allowed) { ensureActive() }
                     val ok = if (entry.open && entry.done >= ff.file.size) {
                         zip.closeEntry()
                         true
@@ -215,7 +286,7 @@ class ZipDownloader(
                 ensureActive()
                 index++
                 val entry = Entry(ff.name, ff.file.size)
-                val ctx = Ctx(zip, buf, index, total, completed, overallTotal, onProgress, allowed) { ensureActive() }
+                val ctx = Ctx(sink, buf, index, total, completed, overallTotal, onProgress, allowed) { ensureActive() }
                 if (!copyOne(ctx, ff.file, entry)) still += FailedFile(ff.name, ff.file, entry.lastError)
                 completed += maxOf(ff.file.size, entry.done)
             }
@@ -263,7 +334,8 @@ class ZipDownloader(
             }
         }
 
-        if (e.open) c.zip.closeEntry()
+        if (e.open) c.sink.end()
+        if (e.open && !e.complete) c.sink.discard() // mode folder: buang file yang terpotong
         emit(c, e)
         return e.complete
     }
@@ -336,7 +408,7 @@ class ZipDownloader(
             }
 
             if (!e.open) {
-                c.zip.putNextEntry(ZipEntry(e.name))
+                c.sink.begin(e.name)
                 e.open = true
             }
 
@@ -352,7 +424,7 @@ class ZipDownloader(
                     return@use
                 }
                 if (n == -1) break
-                c.zip.write(c.buf, 0, n)
+                c.sink.write(c.buf, 0, n)
                 e.done += n
                 val now = System.currentTimeMillis()
                 if (now - lastEmit > 200) {
