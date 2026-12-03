@@ -11,8 +11,8 @@ android {
         applicationId = "app.dumultera"
         minSdk = 24
         targetSdk = 34
-        versionCode = 35
-        versionName = "0.23.1"
+        versionCode = 36
+        versionName = "0.24.0"
     }
 
     // Kunci tanda tangan tetap (supaya update tidak perlu uninstall, login tidak hilang).
@@ -42,9 +42,21 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // Compose (UI baru, berdampingan dengan UI lama). Kompiler 1.5.14 pasangan Kotlin 1.9.24
+    buildFeatures {
+        compose = true
+    }
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.14"
+    }
 }
 
 dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.activity:activity-ktx:1.9.0")

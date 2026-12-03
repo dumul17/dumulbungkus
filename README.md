@@ -85,7 +85,7 @@ Build lokal (butuh JDK 17 dan Android SDK):
 gradle assembleDebug
 ```
 
-Build debug ditandatangani dengan `app/debug.keystore` yang sama setiap kali, jadi APK baru bisa menimpa versi lama tanpa uninstall dan login tidak hilang. Kunci ini hanya untuk build debug, bukan untuk rilis.
+APK ditandatangani dengan kunci rahasia yang sama setiap kali (keystore disimpan di GitHub Secrets `KEYSTORE_BASE64` dan `KEYSTORE_PASSWORD`, tidak ada di repo), jadi APK baru bisa menimpa versi lama tanpa uninstall dan login tidak hilang. Tanpa Secrets itu (mis. fork) build tetap jalan, tapi memakai kunci debug acak dan tidak bisa dipakai untuk memperbarui app yang sudah terpasang.
 
 ## Struktur kode
 
@@ -102,10 +102,12 @@ Build debug ditandatangani dengan `app/debug.keystore` yang sama setiap kali, ja
 | `Notifications`, `SpeedMeter`, `Format` | Notifikasi, kecepatan/ETA, dan format ukuran |
 | `Prefs`, `NetworkCheck` | Pengaturan kecil (hanya Wi-Fi) dan pengecekan jenis koneksi |
 | `ErrorMessages`, `LinkFinder` | Pesan error ramah dan pencari link TeraBox di teks |
+| `ui/DumulTeraTheme`, `ui/ComposeHostActivity` | UI Compose baru (tema gelap cyberpunk, 3 tab kosong); dibuka dengan menahan lama teks versi di layar utama |
 
 ## Teknologi
 
 - Kotlin, minSdk 24, target SDK 34
+- Jetpack Compose + Material 3 (UI baru, eksperimen, berdampingan dengan UI lama; paket `ui`)
 - OkHttp, Kotlin Coroutines, AppCompat, Material 3, RecyclerView, Coil (thumbnail), AndroidX WebKit, ViewModel + StateFlow
 
 ## Catatan
@@ -113,3 +115,7 @@ Build debug ditandatangani dengan `app/debug.keystore` yang sama setiap kali, ja
 - Memakai endpoint TeraBox tidak resmi, jadi bisa berhenti bekerja kalau TeraBox mengubahnya
 - Proyek ini tidak berafiliasi dengan TeraBox
 - Gunakan hanya untuk file yang memang boleh kamu akses
+
+## Lisensi
+
+[GNU General Public License v3.0](LICENSE). Turunan yang disebarkan harus ikut terbuka dengan lisensi yang sama.

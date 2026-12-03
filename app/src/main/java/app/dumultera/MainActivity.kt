@@ -296,6 +296,11 @@ class MainActivity : AppCompatActivity() {
             null
         }
         appVersion.text = getString(R.string.version_fmt, name ?: "?")
+        // pintu masuk tersembunyi ke UI Compose baru (eksperimen): tahan lama teks versi
+        appVersion.setOnLongClickListener {
+            startActivity(Intent(this, app.dumultera.ui.ComposeHostActivity::class.java))
+            true
+        }
     }
 
     /**
