@@ -1,0 +1,44 @@
+package app.dumultera.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import app.dumultera.MainViewModel
+import app.dumultera.PendingDialog
+import app.dumultera.R
+import app.dumultera.formatSize
+
+/**
+ * Dialog yang menunggu keputusan user (ruang kurang, bukan Wi-Fi). Isinya dari [MainViewModel.pendingDialog], jadi
+ * tampil lagi kalau layar dibuat ulang. Jenis lain (hapus zip lama, struktur folder) menyusul di langkah 6.
+ */
+@Composable
+fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
+    when (val d = vm.pendingDialog) {
+        is PendingDialog.Space -> AlertDialog(
+            onDismissRequest = { flow.spaceCancel(d) },
+            title = { Text(stringResource(R.string.space_title)) },
+            text = { Text(stringResource(R.string.space_msg, formatSize(d.needed), formatSize(d.free))) },
+            confirmButton = { TextButton(onClick = { flow.spaceContinue(d) }) { Text(stringResource(R.string.space_continue)) } },
+            dismissButton = { TextButton(onClick = { flow.spaceCancel(d) }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+        is PendingDialog.Wifi -> AlertDialog(
+            onDismissRequest = { flow.wifiCancel(d) },
+            title = { Text(stringResource(R.string.wifi_title)) },
+            text = { Text(stringResource(R.string.wifi_msg)) },
+            // dua pilihan ditumpuk: label panjang tidak muat sebaris di layar sempit
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { flow.wifiChoose(d, wifiOnly = true) }) { Text(stringResource(R.string.wifi_wait)) }
+                    TextButton(onClick = { flow.wifiChoose(d, wifiOnly = false) }) { Text(stringResource(R.string.wifi_continue)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { flow.wifiCancel(d) }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+        else -> Unit
+    }
+}
