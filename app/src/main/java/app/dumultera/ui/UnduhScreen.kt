@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -87,6 +90,7 @@ import app.dumultera.Row as TreeRow
 import app.dumultera.TreeUi
 import app.dumultera.formatSize
 import app.dumultera.speedEtaText
+import kotlinx.coroutines.delay
 import coil.compose.AsyncImage
 
 /**
@@ -238,54 +242,10 @@ fun UnduhScreen(
                 headerItem { DownloadResult(dl) }
             }
 
+            // ringkasan terpilih, Pilih semua, chip jenis, dan kolom cari menempel di atas saat daftar digulir;
             // daftar disembunyikan saat unduhan berjalan: pilihan tidak bisa diubah, ruang untuk progres
-            chk.info?.takeIf { !running }?.let { info ->
-                headerItem {
-                    val name = info.title.trim('/').substringAfterLast('/').ifEmpty { stringResource(R.string.untitled) }
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    ) {
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
-                        )
-                        val summary = stringResource(
-                            R.string.selected_fmt,
-                            tree.selectedCount,
-                            tree.totalCount,
-                            formatSize(tree.selectedBytes),
-                            formatSize(tree.totalBytes),
-                        )
-                        Text(
-                            text = if (tree.searching) stringResource(R.string.summary_match, summary, tree.visibleCount) else summary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { vm.toggleAll() }
-                                .padding(start = 8.dp, end = 16.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TriStateCheckbox(state = checkState(tree.allState), onClick = { vm.toggleAll() })
-                            Text(
-                                text = stringResource(R.string.select_all),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // kolom cari dan chip jenis menempel di atas saat daftar digulir
             if (chk.info != null && !running) {
-                stickyHeader(key = "toolbar") { SearchToolbar(vm = vm, tree = tree) }
+                stickyHeader(key = "toolbar") { ResultHeader(vm = vm, tree = tree, title = chk.info?.title.orEmpty()) }
             }
 
             // daftar file: folder di atas, lalu file; ketuk folder untuk buka-tutup (urutan dari ViewModel, sama dengan UI lama)
@@ -317,49 +277,123 @@ private fun kindLabel(kind: FileKind): Int = when (kind) {
     FileKind.DOC -> R.string.kind_doc
 }
 
-/** Kolom cari (nama file atau folder) dan chip pilih-cepat per jenis; chip hanya muncul untuk jenis yang ada. */
+/**
+ * Bagian atas hasil Cek yang ikut menempel saat daftar digulir: nama share, ringkasan terpilih, Pilih semua,
+ * chip pilih-cepat per jenis (hanya jenis yang ada), dan kolom cari yang melipat jadi tombol 🔍.
+ * Kolom cari terbuka otomatis kalau sudah ada kata kunci; menutupnya (✕) juga mengosongkan kata kunci,
+ * supaya tidak ada penyaring tersembunyi.
+ */
 @Composable
-private fun SearchToolbar(vm: MainViewModel, tree: TreeUi) {
+private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String) {
     val focus = LocalFocusManager.current
+    var searchOpen by rememberSaveable { mutableStateOf(vm.searchText.isNotEmpty()) }
+    var focusOnOpen by remember { mutableStateOf(false) } // fokus + keyboard hanya saat dibuka user, bukan saat layar dibuat ulang
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(searchOpen, focusOnOpen) {
+        if (searchOpen && focusOnOpen) {
+            focusOnOpen = false
+            delay(50) // tunggu kolomnya terpasang
+            runCatching { requester.requestFocus() }
+        }
+    }
+    val name = title.trim('/').substringAfterLast('/').ifEmpty { stringResource(R.string.untitled) }
+    val summary = stringResource(
+        R.string.selected_fmt,
+        tree.selectedCount,
+        tree.totalCount,
+        formatSize(tree.selectedBytes),
+        formatSize(tree.totalBytes),
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
             .padding(bottom = 8.dp),
     ) {
-        OutlinedTextField(
-            value = vm.searchText,
-            onValueChange = { vm.onSearch(it) },
+        Card(
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text(stringResource(R.string.search_hint)) },
-            trailingIcon = if (vm.searchText.isNotEmpty()) {
-                {
-                    IconButton(onClick = { vm.onSearch("") }) {
-                        Text("✕", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            } else {
-                null
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
-            for (kind in FileKind.values()) {
-                val n = tree.kindCounts[kind] ?: 0
-                if (n > 0) {
-                    FilterChip(
-                        selected = kind in tree.kindAllSelected,
-                        onClick = { vm.selectKind(kind) },
-                        label = { Text(stringResource(R.string.kind_chip_fmt, stringResource(kindLabel(kind)), n)) },
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Text(
+                        text = if (tree.searching) stringResource(R.string.summary_match, summary, tree.visibleCount) else summary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        if (searchOpen) {
+                            vm.onSearch("")
+                            focus.clearFocus()
+                            searchOpen = false
+                        } else {
+                            searchOpen = true
+                            focusOnOpen = true
+                        }
+                    },
+                ) {
+                    Text(
+                        text = if (searchOpen) "✕" else "🔍",
+                        fontSize = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            AnimatedVisibility(visible = searchOpen) {
+                OutlinedTextField(
+                    value = vm.searchText,
+                    onValueChange = { vm.onSearch(it) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
+                        .focusRequester(requester),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.search_hint)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.clickable { vm.toggleAll() }.padding(end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TriStateCheckbox(state = checkState(tree.allState), onClick = { vm.toggleAll() })
+                    Text(
+                        text = stringResource(R.string.select_all),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Row(
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (kind in FileKind.values()) {
+                        val n = tree.kindCounts[kind] ?: 0
+                        if (n > 0) {
+                            FilterChip(
+                                selected = kind in tree.kindAllSelected,
+                                onClick = { vm.selectKind(kind) },
+                                label = { Text(stringResource(R.string.kind_chip_fmt, stringResource(kindLabel(kind)), n)) },
+                            )
+                        }
+                    }
                 }
             }
         }
