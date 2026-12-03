@@ -11,8 +11,8 @@ android {
         applicationId = "app.dumultera"
         minSdk = 24
         targetSdk = 34
-        versionCode = 43
-        versionName = "0.24.7"
+        versionCode = 44
+        versionName = "0.24.8"
     }
 
     // Kunci tanda tangan tetap (supaya update tidak perlu uninstall, login tidak hilang).
