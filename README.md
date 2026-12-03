@@ -102,6 +102,7 @@ APK ditandatangani dengan kunci rahasia yang sama setiap kali (keystore disimpan
 | `Notifications`, `SpeedMeter`, `Format` | Notifikasi, kecepatan/ETA, dan format ukuran |
 | `Prefs`, `NetworkCheck` | Pengaturan kecil (hanya Wi-Fi) dan pengecekan jenis koneksi |
 | `ErrorMessages`, `LinkFinder` | Pesan error ramah dan pencari link TeraBox di teks |
+| `PendingDialog` | Dialog yang menunggu keputusan (hapus zip lama, ruang kurang, Wi-Fi, struktur folder); disimpan di ViewModel supaya selamat dari recreate layar |
 | `ui/DumulTeraTheme`, `ui/ComposeHostActivity` | UI Compose baru (tema gelap cyberpunk, 3 tab kosong); dibuka dengan menahan lama teks versi di layar utama |
 
 ## Teknologi

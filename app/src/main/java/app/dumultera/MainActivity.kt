@@ -117,9 +117,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var shownInfo: ShareInfo? = null
-    private var pendingName: String = "terabox.zip"
-    private var lastClipStamp = 0L
-    private var lastOfferedLink: String? = null
+
+    /** Dialog tertunda yang sedang tampil (isinya di [MainViewModel.pendingDialog]); ditutup di [onDestroy]. */
+    private var shownDialog: androidx.appcompat.app.AlertDialog? = null
+    private var shownFor: PendingDialog? = null
 
     /** Cadangan saat TeraBox minta verifikasi: daftar file diambil lewat halaman web. */
     private val webFetch = registerForActivityResult(
@@ -227,14 +228,14 @@ class MainActivity : AppCompatActivity() {
         }
         if (Build.VERSION.SDK_INT >= 26) {
             val stamp = desc.timestamp
-            if (stamp == lastClipStamp) return
-            lastClipStamp = stamp
+            if (stamp == vm.lastClipStamp) return
+            vm.lastClipStamp = stamp
         }
         val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
             ?.getItemAt(0)?.coerceToText(this)?.toString()
         val link = LinkFinder.find(text) ?: return
-        if (link == lastOfferedLink || link == linkInput.text.toString().trim()) return
-        lastOfferedLink = link
+        if (link == vm.lastOfferedLink || link == linkInput.text.toString().trim()) return
+        vm.lastOfferedLink = link
 
         Snackbar.make(findViewById<View>(android.R.id.content), R.string.clip_found, 8000)
             .setAnchorView(btnDownload)
@@ -454,7 +455,7 @@ class MainActivity : AppCompatActivity() {
             val retry = (DownloadHub.state.value as? DownloadUi.Finished)?.retry
             if (retry == null || DownloadHub.isRunning) return@setOnClickListener
             vm.retryInfo = retry
-            if (!retry.folder) pendingName = retryZipName(retry.source)
+            if (!retry.folder) vm.pendingName = retryZipName(retry.source)
             if (needsNotificationPermission()) {
                 askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
@@ -477,7 +478,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 val info = vm.check.value.info ?: return@setOnClickListener
                 if (vm.selectedInfo() == null) return@setOnClickListener
-                pendingName = zipFileName(info)
+                vm.pendingName = zipFileName(info)
                 if (needsNotificationPermission()) {
                     askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
@@ -498,9 +499,9 @@ class MainActivity : AppCompatActivity() {
                 vm.retryInfo = null
                 startFolderRetry(retry)
             }
-            retry != null -> pickZip.launch(pendingName)
+            retry != null -> pickZip.launch(vm.pendingName)
             Prefs.toFolder(this) -> pickFolder.launch(null)
-            else -> pickZip.launch(pendingName)
+            else -> pickZip.launch(vm.pendingName)
         }
     }
 
@@ -694,7 +695,7 @@ class MainActivity : AppCompatActivity() {
     /** Lanjutkan dari zip lama dengan rencana unduhan [plan] (nama entry sudah mengikuti setelan struktur folder yang dipilih). */
     private fun resumeWithPlan(old: android.net.Uri, plan: List<FailedFile>) {
         vm.retryInfo = RetryPlan(old, plan, full = true)
-        pendingName = retryZipName(old)
+        vm.pendingName = retryZipName(old)
         if (needsNotificationPermission()) {
             askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
@@ -709,17 +710,7 @@ class MainActivity : AppCompatActivity() {
         other: List<FailedFile>,
         keep: Boolean,
     ) {
-        val state = { on: Boolean -> getString(if (on) R.string.structure_on else R.string.structure_off) }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.structure_title)
-            .setMessage(getString(R.string.structure_msg, state(!keep), state(keep)))
-            .setPositiveButton(R.string.structure_use_zip) { _, _ ->
-                checkKeepFolders.isChecked = !keep // pendengar checkbox ikut menyimpan setelannya
-                resumeWithPlan(old, other)
-            }
-            .setNegativeButton(R.string.structure_keep_now) { _, _ -> resumeWithPlan(old, current) }
-            .setNeutralButton(R.string.btn_cancel, null)
-            .show()
+        offer(PendingDialog.Structure(old, current, other, keep))
     }
 
     /** Folder tujuan sudah dipilih: simpan izinnya lalu mulai (file yang sama dengan ukuran sama akan dilewati). */
@@ -817,13 +808,7 @@ class MainActivity : AppCompatActivity() {
                 beginDownload(uri, info, retry)
                 return@launch
             }
-            MaterialAlertDialogBuilder(this@MainActivity)
-                .setTitle(R.string.space_title)
-                .setMessage(getString(R.string.space_msg, formatSize(needed), formatSize(free)))
-                .setNegativeButton(R.string.btn_cancel) { _, _ -> discardEmptyZip(uri) }
-                .setPositiveButton(R.string.space_continue) { _, _ -> beginDownload(uri, info, retry) }
-                .setOnCancelListener { discardEmptyZip(uri) }
-                .show()
+            offer(PendingDialog.Space(uri, info, retry, needed, free))
         }
     }
 
@@ -859,16 +844,7 @@ class MainActivity : AppCompatActivity() {
             launchDownload(uri, info, wifiOnly, retry, toFolder, items)
             return
         }
-        // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
-        val cancelled = { if (!toFolder) discardEmptyZip(uri) }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.wifi_title)
-            .setMessage(R.string.wifi_msg)
-            .setPositiveButton(R.string.wifi_wait) { _, _ -> launchDownload(uri, info, true, retry, toFolder, items) }
-            .setNeutralButton(R.string.wifi_continue) { _, _ -> launchDownload(uri, info, false, retry, toFolder, items) }
-            .setNegativeButton(R.string.btn_cancel) { _, _ -> cancelled() }
-            .setOnCancelListener { cancelled() }
-            .show()
+        offer(PendingDialog.Wifi(uri, info, retry, toFolder, items))
     }
 
     /** Catat daftar unduhan zip ini supaya "Lanjutkan dari zip lama" mengenalinya tanpa Cek dan memilih file lagi. */
@@ -918,6 +894,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun render(c: CheckUi, d: DownloadUi, t: TreeUi) {
         val running = d is DownloadUi.Running
+        showPendingDialog() // dialog yang belum diputuskan sebelum layar dibuat ulang
 
         // sekali per hasil Cek: buka halaman web untuk melewati verifikasi TeraBox
         // (penandanya di ViewModel, supaya tidak terbuka dua kali saat layar diputar)
@@ -1167,7 +1144,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun handleOldZip(old: android.net.Uri, fresh: android.net.Uri?) {
         val safe = fresh != null && sizeOf(fresh).let { n -> n > 0 && n + 64L * 1024 >= sizeOf(old) }
-        if (Prefs.autoDeleteOldZip(this) && safe) deleteOldZip(old) else confirmDeleteOldZip(old)
+        if (Prefs.autoDeleteOldZip(this) && safe) deleteOldZip(old) else offer(PendingDialog.OldZip(old))
     }
 
     private fun deleteOldZip(old: android.net.Uri) {
@@ -1180,21 +1157,110 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, if (ok) R.string.old_zip_deleted else R.string.old_zip_fail, Toast.LENGTH_LONG).show()
     }
 
-    /** Tawarkan menghapus zip lama, dengan nama dan ukurannya supaya jelas apa yang dihapus. */
-    private fun confirmDeleteOldZip(old: android.net.Uri) {
-        val name = displayNameOf(old) ?: getString(R.string.old_zip_unnamed)
-        val size = sizeOf(old)
-        val label = if (size > 0) "$name (${formatSize(size)})" else name
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.old_zip_title)
-            .setMessage(getString(R.string.old_zip_msg, label))
-            .setPositiveButton(R.string.old_zip_delete) { _, _ -> deleteOldZip(old) }
-            .setNeutralButton(R.string.old_zip_always) { _, _ ->
-                checkAutoDelete.isChecked = true // pendengar checkbox ikut menyimpan setelannya
-                deleteOldZip(old)
+    // ---------- dialog yang selamat dari recreate Activity ----------
+
+    /** Pasang [d] sebagai dialog tertunda (disimpan di ViewModel) dan tampilkan. */
+    private fun offer(d: PendingDialog) {
+        vm.pendingDialog = d
+        showPendingDialog()
+    }
+
+    /**
+     * Tampilkan dialog tertunda dari ViewModel kalau belum tampil. Tombol atau batal mengosongkannya; recreate Activity
+     * hanya menutup tampilannya, jadi layar baru menampilkannya lagi lewat [render].
+     */
+    private fun showPendingDialog() {
+        val d = vm.pendingDialog ?: return
+        if (shownFor === d) return
+        shownFor = d
+        val done = { vm.pendingDialog = null }
+        shownDialog = when (d) {
+            is PendingDialog.OldZip -> {
+                // nama dan ukuran supaya jelas apa yang dihapus
+                val name = displayNameOf(d.old) ?: getString(R.string.old_zip_unnamed)
+                val size = sizeOf(d.old)
+                val label = if (size > 0) "$name (${formatSize(size)})" else name
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.old_zip_title)
+                    .setMessage(getString(R.string.old_zip_msg, label))
+                    .setPositiveButton(R.string.old_zip_delete) { _, _ ->
+                        done()
+                        deleteOldZip(d.old)
+                    }
+                    .setNeutralButton(R.string.old_zip_always) { _, _ ->
+                        done()
+                        checkAutoDelete.isChecked = true // pendengar checkbox ikut menyimpan setelannya
+                        deleteOldZip(d.old)
+                    }
+                    .setNegativeButton(R.string.old_zip_keep) { _, _ -> done() }
+                    .setOnCancelListener { done() }
+                    .show()
             }
-            .setNegativeButton(R.string.old_zip_keep, null)
-            .show()
+            is PendingDialog.Space -> {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.space_title)
+                    .setMessage(getString(R.string.space_msg, formatSize(d.needed), formatSize(d.free)))
+                    .setNegativeButton(R.string.btn_cancel) { _, _ ->
+                        done()
+                        discardEmptyZip(d.uri)
+                    }
+                    .setPositiveButton(R.string.space_continue) { _, _ ->
+                        done()
+                        beginDownload(d.uri, d.info, d.retry)
+                    }
+                    .setOnCancelListener {
+                        done()
+                        discardEmptyZip(d.uri)
+                    }
+                    .show()
+            }
+            is PendingDialog.Wifi -> {
+                // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
+                val cancelled = {
+                    done()
+                    if (!d.toFolder) discardEmptyZip(d.uri)
+                }
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.wifi_title)
+                    .setMessage(R.string.wifi_msg)
+                    .setPositiveButton(R.string.wifi_wait) { _, _ ->
+                        done()
+                        launchDownload(d.uri, d.info, true, d.retry, d.toFolder, d.items)
+                    }
+                    .setNeutralButton(R.string.wifi_continue) { _, _ ->
+                        done()
+                        launchDownload(d.uri, d.info, false, d.retry, d.toFolder, d.items)
+                    }
+                    .setNegativeButton(R.string.btn_cancel) { _, _ -> cancelled() }
+                    .setOnCancelListener { cancelled() }
+                    .show()
+            }
+            is PendingDialog.Structure -> {
+                val state = { on: Boolean -> getString(if (on) R.string.structure_on else R.string.structure_off) }
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.structure_title)
+                    .setMessage(getString(R.string.structure_msg, state(!d.keep), state(d.keep)))
+                    .setPositiveButton(R.string.structure_use_zip) { _, _ ->
+                        done()
+                        checkKeepFolders.isChecked = !d.keep // pendengar checkbox ikut menyimpan setelannya
+                        resumeWithPlan(d.old, d.other)
+                    }
+                    .setNegativeButton(R.string.structure_keep_now) { _, _ ->
+                        done()
+                        resumeWithPlan(d.old, d.current)
+                    }
+                    .setNeutralButton(R.string.btn_cancel) { _, _ -> done() }
+                    .setOnCancelListener { done() }
+                    .show()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        // hanya menutup tampilan (tidak memanggil batal): isinya tetap di ViewModel dan tampil lagi di layar yang baru
+        shownDialog?.dismiss()
+        shownDialog = null
+        super.onDestroy()
     }
 
     /** Ukuran file di [uri], atau 0 kalau tidak bisa dibaca. */

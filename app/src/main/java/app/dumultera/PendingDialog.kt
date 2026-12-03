@@ -1,0 +1,28 @@
+package app.dumultera
+
+import android.net.Uri
+
+/**
+ * Dialog yang sedang menunggu keputusan user. Disimpan di [MainViewModel] (bukan di Activity), jadi kalau layar dibuat
+ * ulang (ganti tema gelap/terang, bahasa, dll.) dialognya muncul lagi dan tidak ada keputusan yang hilang diam-diam.
+ * Dikosongkan begitu user memutuskan (tombol atau batal).
+ */
+sealed interface PendingDialog {
+    /** Zip lama sudah tercakup di zip gabungan: tawarkan menghapusnya. */
+    class OldZip(val old: Uri) : PendingDialog
+
+    /** Ruang kosong di lokasi pilihan kurang dari perkiraan kebutuhan. */
+    class Space(val uri: Uri, val info: ShareInfo, val retry: RetryPlan?, val needed: Long, val free: Long) : PendingDialog
+
+    /** Opsi "hanya Wi-Fi" aktif tapi sedang di data seluler. */
+    class Wifi(
+        val uri: Uri,
+        val info: ShareInfo,
+        val retry: RetryPlan?,
+        val toFolder: Boolean,
+        val items: List<FailedFile>?,
+    ) : PendingDialog
+
+    /** Setelan struktur folder sekarang beda dari zip lama. */
+    class Structure(val old: Uri, val current: List<FailedFile>, val other: List<FailedFile>, val keep: Boolean) : PendingDialog
+}
