@@ -52,6 +52,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Rencana coba ulang yang menunggu lokasi zip baru dipilih (di sini supaya selamat dari recreate Activity). */
     var retryInfo: RetryPlan? = null
 
+    /** Nama usulan file zip di pemilih lokasi simpan (diisi sebelum pemilih dibuka). */
+    var pendingName: String = "terabox.zip"
+
+    /** Penawaran link dari clipboard: penanda supaya clipboard yang sama tidak ditawarkan dua kali. */
+    var lastClipStamp: Long = 0L
+    var lastOfferedLink: String? = null
+
+    /** Dialog yang menunggu keputusan user (lihat [PendingDialog]); selamat dari recreate Activity. */
+    var pendingDialog: PendingDialog? = null
+
     /** Link dari Cek terakhir. */
     val currentLink: String get() = lastUrl
 
