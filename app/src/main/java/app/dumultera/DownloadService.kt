@@ -48,7 +48,7 @@ class DownloadService : Service() {
 
         val action = intent?.action
         if (action == ACTION_PAUSE || action == ACTION_RESUME) {
-            if (job?.isActive == true) DownloadHub.setPaused(action == ACTION_PAUSE) else stopSelf()
+            if (job?.isActive == true) DownloadHub.requestPaused(action == ACTION_PAUSE) else stopSelf()
             return START_NOT_STICKY
         }
 

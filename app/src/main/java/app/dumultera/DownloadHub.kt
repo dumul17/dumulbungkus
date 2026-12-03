@@ -53,11 +53,11 @@ object DownloadHub {
     @Volatile
     var oldZip: Uri? = null
 
-    /** User menekan Jeda: unduhan berhenti sementara dan menunggu [setPaused] (false) untuk lanjut. */
+    /** User menekan Jeda: unduhan berhenti sementara dan menunggu [requestPaused] (false) untuk lanjut. */
     @Volatile
     var paused: Boolean = false
 
-    fun setPaused(v: Boolean) {
+    fun requestPaused(v: Boolean) {
         paused = v
         val s = _state.value
         if (s is DownloadUi.Running) _state.value = s.copy(paused = v) // tombol langsung berubah, tanpa menunggu progres berikutnya
