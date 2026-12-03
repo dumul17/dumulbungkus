@@ -57,8 +57,13 @@ object DownloadHub {
     @Volatile
     var paused: Boolean = false
 
+    /** Diisi service selama unduhan jalan: memutus koneksi yang sedang berjalan supaya Jeda langsung berlaku. */
+    @Volatile
+    var onPause: (() -> Unit)? = null
+
     fun requestPaused(v: Boolean) {
         paused = v
+        if (v) onPause?.invoke()
         val s = _state.value
         if (s is DownloadUi.Running) _state.value = s.copy(paused = v) // tombol langsung berubah, tanpa menunggu progres berikutnya
     }

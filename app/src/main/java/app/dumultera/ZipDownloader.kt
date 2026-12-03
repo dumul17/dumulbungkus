@@ -3,6 +3,7 @@ package app.dumultera
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.BufferedInputStream
@@ -91,6 +92,15 @@ class ZipDownloader(
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
+
+    /** Koneksi yang sedang dipakai; diputus oleh [abortActive] supaya Jeda/Batal tidak menunggu timeout baca. */
+    @Volatile
+    private var activeCall: Call? = null
+
+    /** Putuskan koneksi yang sedang berjalan (aman dipanggil dari thread mana pun). */
+    fun abortActive() {
+        activeCall?.cancel()
+    }
 
     /** Status satu file yang sedang ditulis ke zip. */
     private class Entry(val name: String, size: Long) {
@@ -379,9 +389,14 @@ class ZipDownloader(
 
     /** Alirkan isi respons ke zip. Mengembalikan hasilnya; error tulis ke zip dilempar ke atas. */
     private fun pump(c: Ctx, req: Request, e: Entry, tag: String): Pump {
+        val call = client.newCall(req)
+        activeCall = call // didaftarkan dulu, jadi Jeda/Batal yang datang saat menghubungi server ikut memutusnya
+        c.check()
+        if (isPaused()) return Pump.PAUSED
         val resp = try {
-            client.newCall(req).execute()
+            call.execute()
         } catch (ex: IOException) {
+            if (isPaused()) return Pump.PAUSED
             note(e, tag, "${ex.javaClass.simpleName} ${ex.message.orEmpty()}".trim())
             return Pump.BAD
         }
@@ -413,6 +428,10 @@ class ZipDownloader(
                 val n = try {
                     input.read(c.buf, 0, minOf(c.buf.size.toLong(), toSkip).toInt())
                 } catch (ex: IOException) {
+                    if (isPaused()) {
+                        result = Pump.PAUSED
+                        return@use
+                    }
                     note(e, tag, "putus saat melewati bagian lama: ${ex.message.orEmpty()}".trim())
                     return@use
                 }
@@ -454,6 +473,10 @@ class ZipDownloader(
                 val n = try {
                     input.read(c.buf)
                 } catch (ex: IOException) {
+                    if (isPaused()) {
+                        result = Pump.PAUSED // koneksi sengaja diputus karena Jeda
+                        return@use
+                    }
                     note(e, tag, "putus di tengah: ${ex.message.orEmpty()}".trim())
                     result = Pump.INTERRUPTED // putus di tengah, akan dilanjutkan
                     return@use
@@ -525,7 +548,9 @@ class ZipDownloader(
             .header("User-Agent", UA)
             .apply { if (cookie.isNotEmpty()) header("Cookie", cookie) }
             .build()
-        noRedirectClient.newCall(req).execute().use { r ->
+        val call = noRedirectClient.newCall(req)
+        activeCall = call
+        call.execute().use { r ->
             r.header("Location")?.takeIf { it.isNotEmpty() } ?: dlink
         }
     } catch (_: Exception) {
