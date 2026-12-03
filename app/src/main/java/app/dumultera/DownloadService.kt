@@ -90,7 +90,8 @@ class DownloadService : Service() {
                     }
                 }
             }
-            DownloadHub.set(DownloadUi.Finished(total, failed.size))
+            val retry = if (failed.isEmpty()) null else p.info.copy(files = failed)
+            DownloadHub.set(DownloadUi.Finished(total, failed.size, retry))
             val text = if (failed.isEmpty()) {
                 getString(R.string.notif_done_text, total)
             } else {

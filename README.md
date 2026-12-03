@@ -31,6 +31,7 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 - Link CDN di-resolve saat file mau diunduh, jadi tidak sempat kedaluwarsa
 - Bisa dibatalkan kapan saja; zip yang belum selesai otomatis dihapus
 - File yang gagal dicatat di `_gagal.txt` di dalam zip
+- Kalau ada file gagal, muncul tombol **Coba ulang N file gagal**: file itu diunduh lagi ke zip susulan (nama usulan `<nama> (susulan).zip`) dengan struktur folder yang sama. Ekstrak ke folder yang sama dengan zip pertama dan timpa file yang sudah ada. Zip susulan yang masih ada gagalnya memunculkan tombol yang sama lagi
 
 **Lainnya**
 
@@ -45,6 +46,7 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 3. Centang file atau folder yang mau diunduh, lalu tekan tombol **Download** (isinya jumlah dan ukuran terpilih)
 4. Pilih lokasi simpan zip (di Android 13+ app juga meminta izin notifikasi; kalau ditolak, unduhan tetap jalan tanpa notifikasi)
 5. Pantau di layar atau di notifikasi, dan tekan **Batal** kalau perlu
+6. Kalau ada file gagal, tekan **Coba ulang** untuk mengunduh file itu saja ke zip susulan
 
 Catatan:
 
@@ -57,6 +59,7 @@ Catatan:
 | --- | --- | --- |
 | Verifikasi TeraBox belum selesai | TeraBox menahan permintaan daftar file | Tekan **Cek** lagi, atau login ulang |
 | Akses ditolak / login kedaluwarsa | Cookie sudah tidak berlaku | Login ulang |
+| Coba ulang file gagal tetap gagal | Link unduhan dari hasil Cek sudah kedaluwarsa (biasanya setelah beberapa jam) | Cek link yang sama lagi (bisa lewat **Riwayat**), lalu unduh file yang gagal |
 | Tidak ada file yang bisa diunduh | Link kosong atau privat | Login dulu, lalu Cek lagi |
 | Ruang penyimpanan mungkin tidak cukup | Sisa ruang di lokasi simpan kurang dari ukuran zip | Pilih lokasi lain, atau lanjut kalau yakin cukup |
 | Daftar file terbaca tapi tidak ada link unduhan | Sesi login dibuat di jaringan lain (pindah Wi-Fi/data, VPN) | Samakan koneksi seperti saat login, atau Login TeraBox, **Hapus sesi lama**, lalu login ulang |

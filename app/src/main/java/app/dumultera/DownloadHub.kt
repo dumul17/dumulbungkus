@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 sealed interface DownloadUi {
     object Idle : DownloadUi
     data class Running(val progress: ZipProgress, val speedBps: Long = 0L) : DownloadUi
-    data class Finished(val total: Int, val failed: Int) : DownloadUi
+    /** [retry]: share berisi file yang gagal saja (null kalau semua sukses), untuk tombol Coba ulang. */
+    data class Finished(val total: Int, val failed: Int, val retry: ShareInfo? = null) : DownloadUi
     object Cancelled : DownloadUi
     data class Failed(val message: String, val detail: String?) : DownloadUi
 }

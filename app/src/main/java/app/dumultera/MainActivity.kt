@@ -63,6 +63,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPaste: MaterialButton
     private lateinit var btnCheck: MaterialButton
     private lateinit var btnHistory: MaterialButton
+    private lateinit var btnRetry: MaterialButton
+    private lateinit var retryHint: TextView
     private lateinit var checkBusy: LinearProgressIndicator
     private lateinit var resultCard: MaterialCardView
     private lateinit var resultTitle: TextView
@@ -127,7 +129,11 @@ class MainActivity : AppCompatActivity() {
     private val pickZip = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
-        if (uri != null) startDownload(uri)
+        if (uri != null) {
+            startDownload(uri)
+        } else {
+            vm.retryInfo = null // batal memilih lokasi
+        }
     }
 
     /** Izin notifikasi (Android 13+). Ditolak pun unduhan tetap jalan, hanya tanpa notifikasi. */
@@ -231,6 +237,8 @@ class MainActivity : AppCompatActivity() {
         btnPaste = findViewById(R.id.btnPaste)
         btnCheck = findViewById(R.id.btnCheck)
         btnHistory = findViewById(R.id.btnHistory)
+        btnRetry = findViewById(R.id.btnRetry)
+        retryHint = findViewById(R.id.retryHint)
         checkBusy = findViewById(R.id.checkBusy)
         resultCard = findViewById(R.id.resultCard)
         resultTitle = findViewById(R.id.resultTitle)
@@ -408,6 +416,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        btnRetry.setOnClickListener {
+            val retry = (DownloadHub.state.value as? DownloadUi.Finished)?.retry
+            if (retry == null || DownloadHub.isRunning) return@setOnClickListener
+            vm.retryInfo = retry
+            pendingName = retryZipName(retry)
+            if (needsNotificationPermission()) {
+                askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                pickZip.launch(pendingName)
+            }
+        }
+
         btnDownload.setOnClickListener {
             if (DownloadHub.isRunning) {
                 // tombol berfungsi sebagai "Batal" saat unduhan berjalan
@@ -492,7 +512,10 @@ class MainActivity : AppCompatActivity() {
 
     /** Cek ruang kosong di lokasi yang dipilih; kalau kurang, tanya dulu sebelum lanjut. */
     private fun startDownload(uri: android.net.Uri) {
-        val info = vm.selectedInfo() ?: return // hanya file yang dicentang
+        // zip susulan: hanya file yang gagal tadi; kalau bukan, hanya file yang dicentang
+        val retry = vm.retryInfo
+        vm.retryInfo = null
+        val info = retry ?: vm.selectedInfo() ?: return
         val needed = info.files.sumOf { it.size } + 64L * 1024
         lifecycleScope.launch {
             val free = withContext(Dispatchers.IO) { freeBytesAt(uri) }
@@ -574,6 +597,11 @@ class MainActivity : AppCompatActivity() {
         btnCheck.isEnabled = !c.loading && !running
         btnPaste.isEnabled = !running
         btnHistory.isEnabled = !running
+        val retry = (d as? DownloadUi.Finished)?.retry
+        val showRetry = retry != null && !running && !c.loading
+        btnRetry.show(showRetry)
+        retryHint.show(showRetry)
+        if (retry != null) btnRetry.text = getString(R.string.btn_retry, retry.files.size)
         btnLogin.isEnabled = !running
         checkWifiOnly.isEnabled = !running
         checkKeepFolders.isEnabled = !running
@@ -725,6 +753,10 @@ class MainActivity : AppCompatActivity() {
             .ifEmpty { "terabox" }
         return "$base.zip"
     }
+
+    /** Nama usulan zip susulan: nama share + " (susulan)". Nama bisa diubah user di pemilih lokasi. */
+    private fun retryZipName(info: ShareInfo): String =
+        zipFileName(info).removeSuffix(".zip") + " (susulan).zip"
 
     override fun onResume() {
         super.onResume()

@@ -93,4 +93,8 @@
     <string name="history_meta">%1$d file · %2$s · %3$s</string>
     <string name="history_clear">Hapus semua</string>
     <string name="history_clear_confirm">Hapus semua riwayat link?</string>
+
+    <!-- v0.18.0: coba ulang file gagal -->
+    <string name="btn_retry">Coba ulang %1$d file gagal</string>
+    <string name="retry_hint">Hasilnya zip baru yang hanya berisi file gagal itu, dengan struktur folder yang sama. Ekstrak ke folder yang sama dengan zip pertama dan timpa file yang sudah ada.</string>
 </resources>

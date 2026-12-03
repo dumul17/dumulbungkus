@@ -83,7 +83,7 @@ class ZipDownloader(
     private enum class Pump { COMPLETE, BAD, INTERRUPTED }
 
     /**
-     * @return daftar nama file yang gagal / tidak lengkap (kosong kalau semua sukses).
+     * @return file yang gagal / tidak lengkap (kosong kalau semua sukses), supaya bisa dicoba ulang.
      * Coroutine yang dibatalkan akan melempar CancellationException.
      */
     suspend fun downloadToZip(
@@ -92,8 +92,9 @@ class ZipDownloader(
         allowed: () -> Boolean = { true },
         keepFolders: Boolean = true,
         onProgress: (ZipProgress) -> Unit,
-    ): List<String> = withContext(Dispatchers.IO) {
+    ): List<RemoteFile> = withContext(Dispatchers.IO) {
         val failed = mutableListOf<String>()
+        val failedFiles = mutableListOf<RemoteFile>()
         val used = HashSet<String>()
         val prefix = info.title.trimEnd('/')
         val root = info.title.trim('/').substringAfterLast('/')
@@ -111,7 +112,10 @@ class ZipDownloader(
                 val ctx = Ctx(zip, buf, i + 1, info.files.size, completed, overallTotal, onProgress, allowed) {
                     ensureActive()
                 }
-                if (!copyOne(ctx, f, entry)) failed += name
+                if (!copyOne(ctx, f, entry)) {
+                    failed += name
+                    failedFiles += f
+                }
                 completed += maxOf(f.size, entry.done)
             }
 
@@ -123,7 +127,7 @@ class ZipDownloader(
                 zip.closeEntry()
             }
         }
-        failed
+        failedFiles
     }
 
     /** Satu file: coba sampai [MAX_ATTEMPTS] kali, lanjut dari byte terakhir kalau putus. */
