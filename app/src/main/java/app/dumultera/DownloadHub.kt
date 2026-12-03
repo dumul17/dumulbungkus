@@ -24,8 +24,10 @@ sealed interface DownloadUi {
 /**
  * Bahan coba ulang: tujuan yang barusan jadi ([source]: zip, atau folder kalau [folder]) dan file yang gagal / terpotong.
  * Mode zip: digabung ke zip baru. Mode folder: diunduh ulang ke folder yang sama.
+ * [full]: zip lama dipilih user (mis. setelah app ditutup paksa), jadi [failed] berisi seluruh rencana unduhan dan
+ * yang sudah utuh di zip lama cukup disalin; zip lama sudah tercakup di zip baru, jadi tidak dihitung dua kali untuk ruang.
  */
-class RetryPlan(val source: Uri, val failed: List<FailedFile>, val folder: Boolean = false)
+class RetryPlan(val source: Uri, val failed: List<FailedFile>, val folder: Boolean = false, val full: Boolean = false)
 
 /** Pesanan unduhan dari layar ke service: daftar file + lokasi zip yang dipilih user. */
 class PendingDownload(

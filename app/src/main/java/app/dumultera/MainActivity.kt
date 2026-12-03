@@ -64,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnCheck: MaterialButton
     private lateinit var btnHistory: MaterialButton
     private lateinit var btnRetry: MaterialButton
+    private lateinit var btnResumeZip: MaterialButton
     private lateinit var retryHint: TextView
     private lateinit var checkBusy: LinearProgressIndicator
     private lateinit var resultCard: MaterialCardView
@@ -136,6 +137,14 @@ class MainActivity : AppCompatActivity() {
         } else {
             vm.retryInfo = null // batal memilih lokasi
         }
+    }
+
+    /** Pemilih zip lama untuk dilanjutkan (hasil unduhan yang gagal, terpotong, atau app ditutup paksa). */
+    private val pickOldZip = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { r ->
+        val uri = r.data?.data
+        if (r.resultCode == RESULT_OK && uri != null) startResumeFromZip(uri)
     }
 
     /** Pemilih folder tujuan (mode tanpa zip). Di Android 11+ folder Download dan root penyimpanan tidak bisa dipilih. */
@@ -248,6 +257,7 @@ class MainActivity : AppCompatActivity() {
         btnCheck = findViewById(R.id.btnCheck)
         btnHistory = findViewById(R.id.btnHistory)
         btnRetry = findViewById(R.id.btnRetry)
+        btnResumeZip = findViewById(R.id.btnResumeZip)
         retryHint = findViewById(R.id.retryHint)
         checkBusy = findViewById(R.id.checkBusy)
         resultCard = findViewById(R.id.resultCard)
@@ -442,6 +452,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        btnResumeZip.setOnClickListener { showResumeZipDialog() }
+
         btnPause.setOnClickListener {
             if (DownloadHub.isRunning) DownloadHub.requestPaused(!DownloadHub.paused)
         }
@@ -479,6 +491,78 @@ class MainActivity : AppCompatActivity() {
             retry != null -> pickZip.launch(pendingName)
             Prefs.toFolder(this) -> pickFolder.launch(null)
             else -> pickZip.launch(pendingName)
+        }
+    }
+
+    /** Jelaskan dulu apa yang akan terjadi, baru buka pemilih zip lama. */
+    private fun showResumeZipDialog() {
+        if (DownloadHub.isRunning || vm.selectedInfo() == null) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.resume_zip_title)
+            .setMessage(R.string.resume_zip_msg)
+            .setPositiveButton(R.string.resume_zip_pick) { _, _ ->
+                pickOldZip.launch(
+                    Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*")
+                        .putExtra(
+                            Intent.EXTRA_MIME_TYPES,
+                            arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"),
+                        )
+                        .addFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+                        ),
+                )
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    /**
+     * Zip lama sudah dipilih: seluruh file yang dicentang jadi rencana unduhan, lalu memakai jalur gabung zip yang
+     * sama dengan Coba ulang (yang sudah utuh disalin, yang terpotong diteruskan, yang belum ada diunduh).
+     */
+    private fun startResumeFromZip(old: android.net.Uri) {
+        val info = vm.selectedInfo() ?: return
+        try {
+            contentResolver.takePersistableUriPermission(
+                old,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (_: Exception) {
+            try {
+                contentResolver.takePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+                // izin sementara sudah cukup untuk membaca
+            }
+        }
+        lifecycleScope.launch {
+            // jangan sampai file bukan-zip dianggap zip lama lalu ditawarkan untuk dihapus
+            val isZip = withContext(Dispatchers.IO) {
+                try {
+                    contentResolver.openInputStream(old)?.use {
+                        val head = ByteArray(4)
+                        it.read(head) == 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte()
+                    } ?: false
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            if (!isZip) {
+                Toast.makeText(this@MainActivity, R.string.resume_zip_not_zip, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val plan = ZipDownloader().plan(info, Prefs.keepFolders(this@MainActivity))
+            if (plan.isEmpty()) return@launch
+            vm.retryInfo = RetryPlan(old, plan, full = true)
+            pendingName = retryZipName(old)
+            if (needsNotificationPermission()) {
+                askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                proceedToPick()
+            }
         }
     }
 
@@ -569,8 +653,9 @@ class MainActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             // zip gabungan memuat isi zip lama + file gagal (bagian terpotong ikut dihitung penuh, jadi sedikit berlebih)
+            // [full]: zip lama sudah tercakup di rencana unduhan, jadi ukurannya tidak ditambahkan lagi
             val needed = info.files.sumOf { it.size } + 64L * 1024 +
-                (if (retry != null) withContext(Dispatchers.IO) { sizeOf(retry.source) } else 0L)
+                (if (retry != null && !retry.full) withContext(Dispatchers.IO) { sizeOf(retry.source) } else 0L)
             val free = withContext(Dispatchers.IO) { freeBytesAt(uri) }
             if (free == null || free >= needed) {
                 beginDownload(uri, info, retry)
@@ -679,6 +764,8 @@ class MainActivity : AppCompatActivity() {
         val showRetry = retry != null && !running && !c.loading
         btnRetry.show(showRetry)
         retryHint.show(showRetry)
+        // melanjutkan dari zip lama hanya untuk mode zip (mode folder otomatis melanjutkan file .part)
+        btnResumeZip.show(c.info != null && !running && !c.loading && !checkToFolder.isChecked)
         if (retry != null) {
             btnRetry.text = getString(R.string.btn_retry, retry.failed.size)
             retryHint.setText(if (retry.folder) R.string.retry_hint_folder else R.string.retry_hint)
@@ -797,11 +884,29 @@ class MainActivity : AppCompatActivity() {
         btnPause.setText(if (paused) R.string.btn_resume else R.string.btn_pause)
         if (p.index == 0) {
             progressTitle.text = getString(R.string.progress_prepare)
-            progressBar.isIndeterminate = true
-            progressOverall.text = ""
             progressSpeed.show(false)
             progressFile.text = p.name // fase menyalin zip lama: nama file yang sedang disalin
-            progressDetail.text = ""
+            if (p.fileTotal > 0) {
+                // menyalin entry yang ukurannya diketahui: tampilkan kemajuannya
+                progressBar.isIndeterminate = false
+                progressBar.setProgress(p.overallPercent, false)
+                progressOverall.text = getString(
+                    R.string.progress_overall,
+                    p.overallPercent,
+                    formatSize(p.overallBytes),
+                    formatSize(p.overallTotal),
+                )
+                progressDetail.text = getString(
+                    R.string.progress_file_detail,
+                    p.filePercent,
+                    formatSize(p.fileBytes),
+                    formatSize(p.fileTotal),
+                )
+            } else {
+                progressBar.isIndeterminate = true
+                progressOverall.text = ""
+                progressDetail.text = ""
+            }
             return
         }
         progressBar.isIndeterminate = false

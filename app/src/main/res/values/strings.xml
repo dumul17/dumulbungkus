@@ -99,8 +99,13 @@
     <string name="history_clear_confirm">Hapus semua riwayat link?</string>
 
     <!-- v0.18.0: coba ulang file gagal -->
+    <string name="btn_resume_zip">Lanjutkan dari zip lama…</string>
+    <string name="resume_zip_title">Lanjutkan dari zip lama</string>
+    <string name="resume_zip_msg">Pilih zip hasil unduhan yang gagal atau terpotong, termasuk karena app ditutup paksa. App menyalin isinya ke zip baru, meneruskan file yang terpotong dari byte terakhir, dan mengunduh file yang belum ada.\n\nYang dipakai hanya file yang dicentang di daftar. Opsi Pertahankan struktur folder harus sama dengan unduhan pertama; kalau beda, semua file diunduh ulang. Ruang kosong yang dibutuhkan sebesar zip baru. Setelah selesai, app menawarkan menghapus zip lama.</string>
+    <string name="resume_zip_pick">Pilih zip</string>
+    <string name="resume_zip_not_zip">File itu bukan zip yang bisa dibaca (kosong atau rusak dari awal).</string>
     <string name="btn_retry">Coba ulang %1$d file gagal</string>
-    <string name="retry_hint">App menyalin isi zip tadi ke zip baru, membuang bagian file yang terpotong, lalu melanjutkan unduhannya dari byte terakhir. Setelah selesai, app menawarkan menghapus zip lama. Selama prosesnya ruang kosong yang dibutuhkan sebesar zip lama.</string>
+    <string name="retry_hint">App menyalin isi zip tadi ke zip baru, meneruskan file yang terpotong dari byte terakhir, lalu mengunduh yang belum ada. Setelah selesai, app menawarkan menghapus zip lama. Selama prosesnya ruang kosong yang dibutuhkan sebesar zip lama.</string>
     <string name="msg_done_merged">Selesai ✓ %1$d file gagal berhasil dilengkapi di zip baru.</string>
     <string name="err_cannot_read">Tidak bisa membaca zip sebelumnya (mungkin sudah dipindah atau dihapus)</string>
     <string name="old_zip_title">Hapus zip lama?</string>
