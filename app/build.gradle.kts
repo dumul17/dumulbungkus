@@ -11,22 +11,27 @@ android {
         applicationId = "app.dumultera"
         minSdk = 24
         targetSdk = 34
-        versionCode = 34
-        versionName = "0.23.0"
+        versionCode = 35
+        versionName = "0.23.1"
     }
 
-    // kunci tetap supaya tiap build punya tanda tangan sama -> bisa update tanpa uninstall (login tidak hilang)
+    // Kunci tanda tangan tetap (supaya update tidak perlu uninstall, login tidak hilang).
+    // Kuncinya RAHASIA: tidak ada di repo, diambil dari GitHub Secrets lewat variabel lingkungan yang diisi workflow.
+    // Tanpa variabel itu (mis. fork atau build lokal) build tetap jalan dengan kunci debug bawaan Android.
+    val keystorePath: String? = System.getenv("DUMULTERA_KEYSTORE")
     signingConfigs {
-        create("fixed") {
-            storeFile = file("debug.keystore")
-            storePassword = "dumultera"
-            keyAlias = "dumultera"
-            keyPassword = "dumultera"
+        if (!keystorePath.isNullOrEmpty()) {
+            create("fixed") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("DUMULTERA_PASS")
+                keyAlias = "dumultera"
+                keyPassword = System.getenv("DUMULTERA_PASS")
+            }
         }
     }
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("fixed")
+            signingConfigs.findByName("fixed")?.let { signingConfig = it }
         }
     }
 
