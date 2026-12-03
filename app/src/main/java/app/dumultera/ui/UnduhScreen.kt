@@ -1,0 +1,246 @@
+package app.dumultera.ui
+
+import android.content.ClipboardManager
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.dumultera.CookieStore
+import app.dumultera.DownloadHub
+import app.dumultera.DownloadUi
+import app.dumultera.LinkFinder
+import app.dumultera.LoginActivity
+import app.dumultera.MainViewModel
+import app.dumultera.R
+import app.dumultera.formatSize
+
+/**
+ * Layar Unduh versi Compose, langkah 1 dari Fase 1: status login, kolom link, Tempel, Cek, galat, dan ringkasan hasil.
+ * Daftar file, opsi, dan kontrol unduhan menyusul di langkah berikutnya; sementara itu mengunduh tetap lewat UI lama.
+ * Memakai [MainViewModel] yang sama dengan UI lama (instance sendiri per Activity), jadi logikanya tidak diduplikasi.
+ */
+@Composable
+fun UnduhScreen(
+    vm: MainViewModel,
+    onLaunchWeb: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ctx = LocalContext.current
+    val chk by vm.check.collectAsStateWithLifecycle()
+    val dl by DownloadHub.state.collectAsStateWithLifecycle()
+    val running = dl is DownloadUi.Running
+    var emptyError by rememberSaveable { mutableStateOf(false) }
+
+    // status login dibaca ulang tiap layar kembali terlihat (mis. setelah menutup layar Login)
+    var loggedIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loggedIn = CookieStore.load(ctx).isNotEmpty() }
+
+    // sekali per hasil Cek yang butuh verifikasi: buka halaman web (penandanya di ViewModel, sama seperti UI lama)
+    LaunchedEffect(chk) {
+        if (vm.claimWebLaunch(chk)) {
+            val raw = vm.currentLink.trim()
+            onLaunchWeb(if (raw.startsWith("http", ignoreCase = true)) raw else "https://$raw")
+        }
+    }
+
+    val doCheck: () -> Unit = {
+        val url = vm.linkText.trim()
+        if (url.isEmpty()) {
+            emptyError = true
+        } else {
+            emptyError = false
+            if (!DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle) // hapus pesan unduhan lama
+            vm.check(url)
+        }
+    }
+    val doPaste: () -> Unit = {
+        val clip = ctx.getSystemService(ClipboardManager::class.java).primaryClip
+        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim()
+        if (text.isNullOrEmpty()) {
+            Toast.makeText(ctx, R.string.paste_empty, Toast.LENGTH_SHORT).show()
+        } else {
+            vm.linkText = LinkFinder.find(text) ?: text
+            emptyError = false
+        }
+    }
+
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(if (loggedIn) R.string.login_ok else R.string.login_no),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (loggedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(
+                    enabled = !running,
+                    onClick = {
+                        ctx.startActivity(
+                            Intent(ctx, LoginActivity::class.java).putExtra("url", vm.linkText.trim()),
+                        )
+                    },
+                ) { Text(stringResource(R.string.btn_login)) }
+            }
+        }
+
+        item {
+            OutlinedTextField(
+                value = vm.linkText,
+                onValueChange = {
+                    vm.linkText = it
+                    emptyError = false
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !running,
+                singleLine = true,
+                label = { Text(stringResource(R.string.link_hint)) },
+                isError = emptyError,
+                supportingText = if (emptyError) {
+                    { Text(stringResource(R.string.err_empty_link)) }
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { doCheck() }),
+            )
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(enabled = !running, onClick = doPaste) { Text(stringResource(R.string.btn_paste)) }
+                Button(
+                    enabled = !chk.loading && !running,
+                    onClick = doCheck,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (chk.loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(Modifier.size(8.dp))
+                    }
+                    Text(stringResource(R.string.btn_check))
+                }
+            }
+        }
+
+        if (running) {
+            item {
+                Text(
+                    text = stringResource(R.string.compose_download_running),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        // needsWeb: galat ditahan, halaman web sedang/akan dibuka; baru tampil kalau halaman web ditutup tanpa hasil
+        val error = chk.error
+        if (error != null && !chk.needsWeb) {
+            item { ErrorCard(message = error, detail = chk.detail) }
+        }
+
+        chk.info?.let { info ->
+            item {
+                val name = info.title.trim('/').substringAfterLast('/').ifEmpty { stringResource(R.string.untitled) }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.folder_meta, info.files.size, formatSize(info.files.sumOf { it.size })),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.compose_files_soon),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Pesan galat ramah; detail teknisnya (kalau ada) bisa dibuka-tutup. */
+@Composable
+private fun ErrorCard(message: String, detail: String?) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.padding(16.dp),
+        )
+        if (!detail.isNullOrEmpty()) {
+            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(stringResource(if (expanded) R.string.compose_detail_hide else R.string.compose_detail_show))
+            }
+            if (expanded) {
+                Text(
+                    text = detail,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                )
+            }
+        }
+    }
+}

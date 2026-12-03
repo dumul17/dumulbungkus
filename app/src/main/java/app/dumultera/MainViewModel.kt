@@ -1,6 +1,9 @@
 package app.dumultera
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -64,6 +67,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Link dari Cek terakhir. */
     val currentLink: String get() = lastUrl
+
+    /** Isi kolom link di UI Compose (UI lama memakai view sendiri). Di ViewModel supaya selamat dari recreate Activity. */
+    var linkText by mutableStateOf("")
 
     /** Zip lama yang dipilih untuk dilanjutkan dan menunggu hasil Cek link-nya (di sini supaya selamat dari recreate Activity). */
     var pendingResume: ResumeRequest? = null
