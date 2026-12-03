@@ -124,7 +124,10 @@ class DownloadService : Service() {
                     }
                 }
             }
-            p.merge?.let { DownloadHub.oldZip = it.source } // zip baru memuat isi zip lama atau lebih
+            p.merge?.let {
+                DownloadHub.oldZip = it.source // zip baru memuat isi zip lama atau lebih
+                DownloadHub.newZip = p.uri
+            }
             val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed, folder = p.toFolder)
             DownloadHub.set(
                 DownloadUi.Finished(total, failed.size, retry, merged = p.merge != null, toFolder = p.toFolder),

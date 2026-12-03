@@ -8,6 +8,7 @@ object Prefs {
     private const val KEY_WIFI_ONLY = "wifi_only"
     private const val KEY_KEEP_FOLDERS = "keep_folders"
     private const val KEY_TO_FOLDER = "to_folder"
+    private const val KEY_AUTO_DELETE_OLD = "auto_delete_old_zip"
 
     fun wifiOnly(ctx: Context): Boolean =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_WIFI_ONLY, false)
@@ -33,5 +34,14 @@ object Prefs {
     fun setToFolder(ctx: Context, value: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_TO_FOLDER, value).apply()
+    }
+
+    /** Hapus zip lama otomatis setelah berhasil digabung ke zip baru. Bawaan: tidak, tetap ditanya dulu. */
+    fun autoDeleteOldZip(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_AUTO_DELETE_OLD, false)
+
+    fun setAutoDeleteOldZip(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_AUTO_DELETE_OLD, value).apply()
     }
 }
