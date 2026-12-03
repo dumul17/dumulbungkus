@@ -71,6 +71,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Isi kolom link di UI Compose (UI lama memakai view sendiri). Di ViewModel supaya selamat dari recreate Activity. */
     var linkText by mutableStateOf("")
 
+    /** Isi kolom cari di UI Compose; dikosongkan tiap hasil Cek baru (sama dengan [query]). */
+    var searchText by mutableStateOf("")
+
+    /** User mengetik di kolom cari: simpan teksnya dan terapkan sebagai kata kunci. */
+    fun onSearch(text: String) {
+        searchText = text
+        setQuery(text)
+    }
+
     /** Zip lama yang dipilih untuk dilanjutkan dan menunggu hasil Cek link-nya (di sini supaya selamat dari recreate Activity). */
     var pendingResume: ResumeRequest? = null
 
@@ -215,6 +224,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fileTree = t
         selected = info.files.map { it.path }.toHashSet()
         query = ""
+        searchText = ""
         // share yang isinya folder bersarang (tiap tingkat hanya satu folder): buka terus sampai ketemu isinya
         val open = HashSet<String>()
         var cur = t.root
@@ -231,6 +241,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         selected = emptySet()
         expanded = emptySet()
         query = ""
+        searchText = ""
         publish()
     }
 

@@ -3,8 +3,11 @@ package app.dumultera.ui
 import android.content.ClipboardManager
 import android.content.Intent
 import android.widget.Toast
+import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,11 +16,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,6 +30,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -43,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
@@ -60,20 +68,24 @@ import app.dumultera.CHECK_SOME
 import app.dumultera.CookieStore
 import app.dumultera.DownloadHub
 import app.dumultera.DownloadUi
+import app.dumultera.FileKind
 import app.dumultera.LinkFinder
 import app.dumultera.LoginActivity
 import app.dumultera.MainViewModel
 import app.dumultera.R
 import app.dumultera.Row as TreeRow
+import app.dumultera.TreeUi
 import app.dumultera.formatSize
 import coil.compose.AsyncImage
 
 /**
  * Layar Unduh versi Compose (Fase 1): status login, kolom link, Tempel, Cek, galat, ringkasan hasil, dan daftar file
- * (folder di atas, bisa dibuka-tutup, file dengan thumbnail, checkbox tri-state, Pilih semua, jumlah dan ukuran terpilih).
- * Filter jenis, cari, opsi, dan kontrol unduhan menyusul di langkah berikutnya; sementara itu mengunduh tetap lewat UI lama.
+ * (folder di atas, bisa dibuka-tutup, file dengan thumbnail, checkbox tri-state, Pilih semua, jumlah dan ukuran terpilih),
+ * kolom cari dan chip jenis (menempel di atas saat daftar digulir). Opsi dan kontrol unduhan menyusul di langkah
+ * berikutnya; sementara itu mengunduh tetap lewat UI lama.
  * Memakai [MainViewModel] yang sama dengan UI lama (instance sendiri per Activity), jadi logikanya tidak diduplikasi.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun UnduhScreen(
     vm: MainViewModel,
@@ -125,8 +137,9 @@ fun UnduhScreen(
 
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
+        item { Spacer(Modifier.height(16.dp)) }
         headerItem {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -218,14 +231,15 @@ fun UnduhScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
                     )
+                    val summary = stringResource(
+                        R.string.selected_fmt,
+                        tree.selectedCount,
+                        tree.totalCount,
+                        formatSize(tree.selectedBytes),
+                        formatSize(tree.totalBytes),
+                    )
                     Text(
-                        text = stringResource(
-                            R.string.selected_fmt,
-                            tree.selectedCount,
-                            tree.totalCount,
-                            formatSize(tree.selectedBytes),
-                            formatSize(tree.totalBytes),
-                        ),
+                        text = if (tree.searching) stringResource(R.string.summary_match, summary, tree.visibleCount) else summary,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp),
@@ -248,9 +262,72 @@ fun UnduhScreen(
             }
         }
 
+        // kolom cari dan chip jenis menempel di atas saat daftar digulir
+        if (chk.info != null) {
+            stickyHeader(key = "toolbar") { SearchToolbar(vm = vm, tree = tree) }
+        }
+
         // daftar file: folder di atas, lalu file; ketuk folder untuk buka-tutup (urutan dari ViewModel, sama dengan UI lama)
         items(tree.rows, key = { it.id }, contentType = { if (it.isFolder) 0 else 1 }) { row ->
             TreeRowItem(row = row, onClick = onRowClick, onCheck = onRowCheck)
+        }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+@StringRes
+private fun kindLabel(kind: FileKind): Int = when (kind) {
+    FileKind.VIDEO -> R.string.kind_video
+    FileKind.PHOTO -> R.string.kind_photo
+    FileKind.AUDIO -> R.string.kind_audio
+    FileKind.DOC -> R.string.kind_doc
+}
+
+/** Kolom cari (nama file atau folder) dan chip pilih-cepat per jenis; chip hanya muncul untuk jenis yang ada. */
+@Composable
+private fun SearchToolbar(vm: MainViewModel, tree: TreeUi) {
+    val focus = LocalFocusManager.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(bottom = 8.dp),
+    ) {
+        OutlinedTextField(
+            value = vm.searchText,
+            onValueChange = { vm.onSearch(it) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(stringResource(R.string.search_hint)) },
+            trailingIcon = if (vm.searchText.isNotEmpty()) {
+                {
+                    IconButton(onClick = { vm.onSearch("") }) {
+                        Text("✕", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else {
+                null
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (kind in FileKind.values()) {
+                val n = tree.kindCounts[kind] ?: 0
+                if (n > 0) {
+                    FilterChip(
+                        selected = kind in tree.kindAllSelected,
+                        onClick = { vm.selectKind(kind) },
+                        label = { Text(stringResource(R.string.kind_chip_fmt, stringResource(kindLabel(kind)), n)) },
+                    )
+                }
+            }
         }
     }
 }
@@ -282,7 +359,7 @@ private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (Tree
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = if (row.isFolder) (if (row.expanded) "▾" else "▸") else "",
+            text = if (row.isFolder && !row.inSearch) (if (row.expanded) "▾" else "▸") else "",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
             textAlign = TextAlign.Center,
@@ -318,8 +395,9 @@ private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (Tree
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            val meta = if (row.isFolder) stringResource(R.string.folder_meta, row.fileCount, size) else size
             Text(
-                text = if (row.isFolder) stringResource(R.string.folder_meta, row.fileCount, size) else size,
+                text = if (row.sub.isNotEmpty()) row.sub + " · " + meta else meta,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
