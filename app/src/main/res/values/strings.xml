@@ -11,7 +11,7 @@
     <string name="btn_paste">Tempel</string>
     <string name="btn_check">Cek</string>
     <string name="step3">② Hasil</string>
-    <string name="btn_download">③ Download (.zip)</string>
+    <string name="btn_download">③ Download</string>
     <string name="btn_cancel">Batal</string>
     <string name="paste_empty">Clipboard kosong</string>
     <string name="err_empty_link">Isi link dulu</string>
@@ -46,7 +46,7 @@
     <!-- pesan hasil -->
     <string name="msg_done">Selesai ✓ %1$d file masuk ke zip.</string>
     <string name="msg_done_failed">Selesai, tapi %1$d file gagal (daftarnya ada di _gagal.txt dalam zip).</string>
-    <string name="msg_cancelled">Dibatalkan. File zip yang belum selesai dihapus.</string>
+    <string name="msg_cancelled">Dibatalkan. File yang belum selesai dihapus.</string>
 
     <!-- error ramah -->
     <string name="err_network">Koneksi internet bermasalah. Cek sinyal lalu coba lagi.</string>
@@ -106,4 +106,12 @@
     <string name="old_zip_keep">Simpan</string>
     <string name="old_zip_deleted">Zip lama dihapus</string>
     <string name="old_zip_fail">Tidak bisa menghapus zip lama, hapus sendiri lewat file manager</string>
+
+    <!-- v0.19.0: simpan ke folder -->
+    <string name="to_folder">Simpan ke folder (tanpa zip)</string>
+    <string name="msg_done_folder">Selesai ✓ %1$d file tersimpan di folder.</string>
+    <string name="msg_done_failed_folder">Selesai, tapi %1$d file gagal (alasannya di bawah).</string>
+    <string name="notif_done_text_folder">%1$d file tersimpan di folder.</string>
+    <string name="notif_done_text_failed_folder">%1$d file tersimpan, %2$d gagal.</string>
+    <string name="retry_hint_folder">App mengunduh ulang file yang gagal ke folder yang sama. File yang sudah utuh dilewati.</string>
 </resources>

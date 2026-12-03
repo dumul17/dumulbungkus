@@ -91,6 +91,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var appVersion: TextView
     private lateinit var btnCloseSearch: MaterialButton
     private lateinit var checkKeepFolders: MaterialCheckBox
+    private lateinit var checkToFolder: MaterialCheckBox
     private lateinit var headerGroup: View
     private lateinit var footerGroup: View
 
@@ -136,10 +137,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Pemilih folder tujuan (mode tanpa zip). Di Android 11+ folder Download dan root penyimpanan tidak bisa dipilih. */
+    private val pickFolder = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) startFolderDownload(uri)
+    }
+
     /** Izin notifikasi (Android 13+). Ditolak pun unduhan tetap jalan, hanya tanpa notifikasi. */
     private val askNotification = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { pickZip.launch(pendingName) }
+    ) { proceedToPick() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -228,6 +236,7 @@ class MainActivity : AppCompatActivity() {
         appVersion = findViewById(R.id.appVersion)
         btnCloseSearch = findViewById(R.id.btnCloseSearch)
         checkKeepFolders = findViewById(R.id.checkKeepFolders)
+        checkToFolder = findViewById(R.id.checkToFolder)
         headerGroup = findViewById(R.id.headerGroup)
         footerGroup = findViewById(R.id.footerGroup)
         statusText = findViewById(R.id.statusText)
@@ -405,6 +414,9 @@ class MainActivity : AppCompatActivity() {
         checkKeepFolders.isChecked = Prefs.keepFolders(this)
         checkKeepFolders.setOnCheckedChangeListener { _, checked -> Prefs.setKeepFolders(this, checked) }
 
+        checkToFolder.isChecked = Prefs.toFolder(this)
+        checkToFolder.setOnCheckedChangeListener { _, checked -> Prefs.setToFolder(this, checked) }
+
         btnCheck.setOnClickListener { runCheck() }
         btnHistory.setOnClickListener { showHistory() }
         linkInput.setOnEditorActionListener { _, actionId, _ ->
@@ -420,11 +432,11 @@ class MainActivity : AppCompatActivity() {
             val retry = (DownloadHub.state.value as? DownloadUi.Finished)?.retry
             if (retry == null || DownloadHub.isRunning) return@setOnClickListener
             vm.retryInfo = retry
-            pendingName = retryZipName(retry.source)
+            if (!retry.folder) pendingName = retryZipName(retry.source)
             if (needsNotificationPermission()) {
                 askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
-                pickZip.launch(pendingName)
+                proceedToPick()
             }
         }
 
@@ -441,10 +453,39 @@ class MainActivity : AppCompatActivity() {
                 if (needsNotificationPermission()) {
                     askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
-                    pickZip.launch(pendingName)
+                    proceedToPick()
                 }
             }
         }
+    }
+
+    /**
+     * Langkah setelah izin notifikasi: coba ulang mode folder langsung jalan (folder sudah dikenal),
+     * selain itu buka pemilih lokasi yang sesuai (folder atau file zip).
+     */
+    private fun proceedToPick() {
+        val retry = vm.retryInfo
+        when {
+            retry != null && retry.folder -> {
+                vm.retryInfo = null
+                startFolderRetry(retry)
+            }
+            retry != null -> pickZip.launch(pendingName)
+            Prefs.toFolder(this) -> pickFolder.launch(null)
+            else -> pickZip.launch(pendingName)
+        }
+    }
+
+    /** Folder tujuan sudah dipilih: simpan izinnya lalu mulai (file yang sama dengan ukuran sama akan dilewati). */
+    private fun startFolderDownload(tree: android.net.Uri) {
+        val info = vm.selectedInfo() ?: return
+        beginDownload(tree, info, toFolder = true)
+    }
+
+    /** Coba ulang mode folder: unduh lagi file yang gagal ke folder yang sama. */
+    private fun startFolderRetry(plan: RetryPlan) {
+        val info = ShareInfo(title = "", files = plan.failed.map { it.file })
+        beginDownload(plan.source, info, toFolder = true, items = plan.failed)
     }
 
     /** Link yang pernah berhasil di-Cek: ketuk untuk Cek lagi, tahan untuk hapus satu, atau Hapus semua. */
@@ -559,23 +600,38 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Kalau opsi "hanya Wi-Fi" aktif tapi sedang di data seluler, tanya dulu mau menunggu atau lanjut. */
-    private fun beginDownload(uri: android.net.Uri, info: ShareInfo, retry: RetryPlan? = null) {
+    private fun beginDownload(
+        uri: android.net.Uri,
+        info: ShareInfo,
+        retry: RetryPlan? = null,
+        toFolder: Boolean = false,
+        items: List<FailedFile>? = null,
+    ) {
         val wifiOnly = Prefs.wifiOnly(this)
         if (!wifiOnly || !NetworkCheck.isMetered(this)) {
-            launchDownload(uri, info, wifiOnly, retry)
+            launchDownload(uri, info, wifiOnly, retry, toFolder, items)
             return
         }
+        // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
+        val cancelled = { if (!toFolder) discardEmptyZip(uri) }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.wifi_title)
             .setMessage(R.string.wifi_msg)
-            .setPositiveButton(R.string.wifi_wait) { _, _ -> launchDownload(uri, info, true, retry) }
-            .setNeutralButton(R.string.wifi_continue) { _, _ -> launchDownload(uri, info, false, retry) }
-            .setNegativeButton(R.string.btn_cancel) { _, _ -> discardEmptyZip(uri) }
-            .setOnCancelListener { discardEmptyZip(uri) }
+            .setPositiveButton(R.string.wifi_wait) { _, _ -> launchDownload(uri, info, true, retry, toFolder, items) }
+            .setNeutralButton(R.string.wifi_continue) { _, _ -> launchDownload(uri, info, false, retry, toFolder, items) }
+            .setNegativeButton(R.string.btn_cancel) { _, _ -> cancelled() }
+            .setOnCancelListener { cancelled() }
             .show()
     }
 
-    private fun launchDownload(uri: android.net.Uri, info: ShareInfo, wifiOnly: Boolean, retry: RetryPlan? = null) {
+    private fun launchDownload(
+        uri: android.net.Uri,
+        info: ShareInfo,
+        wifiOnly: Boolean,
+        retry: RetryPlan? = null,
+        toFolder: Boolean = false,
+        items: List<FailedFile>? = null,
+    ) {
         try {
             contentResolver.takePersistableUriPermission(
                 uri,
@@ -584,7 +640,7 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             // tidak semua penyedia dokumen mendukung izin permanen; izin sementara sudah cukup
         }
-        DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(this), retry)
+        DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(this), retry, toFolder, items)
         DownloadHub.set(DownloadUi.Idle)
         ContextCompat.startForegroundService(this, Intent(this, DownloadService::class.java))
     }
@@ -617,10 +673,14 @@ class MainActivity : AppCompatActivity() {
         val showRetry = retry != null && !running && !c.loading
         btnRetry.show(showRetry)
         retryHint.show(showRetry)
-        if (retry != null) btnRetry.text = getString(R.string.btn_retry, retry.failed.size)
+        if (retry != null) {
+            btnRetry.text = getString(R.string.btn_retry, retry.failed.size)
+            retryHint.setText(if (retry.folder) R.string.retry_hint_folder else R.string.retry_hint)
+        }
         btnLogin.isEnabled = !running
         checkWifiOnly.isEnabled = !running
         checkKeepFolders.isEnabled = !running
+        checkToFolder.isEnabled = !running
         linkInput.isEnabled = !running
 
         val info = c.info
@@ -676,9 +736,16 @@ class MainActivity : AppCompatActivity() {
             when (d) {
                 is DownloadUi.Finished -> {
                     message = if (d.failed == 0) {
-                        getString(if (d.merged) R.string.msg_done_merged else R.string.msg_done, d.total)
+                        getString(
+                            when {
+                                d.toFolder -> R.string.msg_done_folder
+                                d.merged -> R.string.msg_done_merged
+                                else -> R.string.msg_done
+                            },
+                            d.total,
+                        )
                     } else {
-                        getString(R.string.msg_done_failed, d.failed)
+                        getString(if (d.toFolder) R.string.msg_done_failed_folder else R.string.msg_done_failed, d.failed)
                     }
                     // alasan gagal per file (maksimal 5 baris), supaya kelihatan kenapa tanpa membuka zip
                     val why = d.retry?.failed?.take(5)?.joinToString("\n") { it.label() }

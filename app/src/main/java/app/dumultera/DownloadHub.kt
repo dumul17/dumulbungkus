@@ -14,13 +14,17 @@ sealed interface DownloadUi {
         val failed: Int,
         val retry: RetryPlan? = null,
         val merged: Boolean = false,
+        val toFolder: Boolean = false, // hasilnya file di folder, bukan zip
     ) : DownloadUi
     object Cancelled : DownloadUi
     data class Failed(val message: String, val detail: String?) : DownloadUi
 }
 
-/** Bahan coba ulang: zip yang barusan jadi ([source]) dan file di dalamnya yang gagal / terpotong. */
-class RetryPlan(val source: Uri, val failed: List<FailedFile>)
+/**
+ * Bahan coba ulang: tujuan yang barusan jadi ([source]: zip, atau folder kalau [folder]) dan file yang gagal / terpotong.
+ * Mode zip: digabung ke zip baru. Mode folder: diunduh ulang ke folder yang sama.
+ */
+class RetryPlan(val source: Uri, val failed: List<FailedFile>, val folder: Boolean = false)
 
 /** Pesanan unduhan dari layar ke service: daftar file + lokasi zip yang dipilih user. */
 class PendingDownload(
@@ -29,6 +33,8 @@ class PendingDownload(
     val wifiOnly: Boolean = false,
     val keepFolders: Boolean = true,
     val merge: RetryPlan? = null, // kalau ada: gabungkan zip lama ini + unduh ulang yang gagal
+    val toFolder: Boolean = false, // [uri] adalah folder (tree) tujuan, bukan file zip
+    val items: List<FailedFile>? = null, // mode folder: daftar file beserta namanya (coba ulang); null = hitung dari [info]
 )
 
 /**
