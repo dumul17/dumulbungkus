@@ -443,7 +443,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnPause.setOnClickListener {
-            if (DownloadHub.isRunning) DownloadHub.setPaused(!DownloadHub.paused)
+            if (DownloadHub.isRunning) DownloadHub.requestPaused(!DownloadHub.paused)
         }
 
         btnDownload.setOnClickListener {
