@@ -13,6 +13,8 @@
     <string name="step3">② Hasil</string>
     <string name="btn_download">③ Download</string>
     <string name="btn_cancel">Batal</string>
+    <string name="btn_pause">Jeda</string>
+    <string name="btn_resume">Lanjutkan</string>
     <string name="paste_empty">Clipboard kosong</string>
     <string name="err_empty_link">Isi link dulu</string>
     <string name="selected_fmt">%1$d dari %2$d file · %3$s dari %4$s</string>
@@ -81,6 +83,8 @@
     <string name="eta_sec">%1$d dtk</string>
     <string name="eta_min">±%1$d mnt</string>
     <string name="eta_hour">%1$d j %2$d mnt</string>
+    <string name="notif_paused">Dijeda · %1$d/%2$d file · %3$d%%</string>
+    <string name="msg_cancelled_folder">Dibatalkan. File yang belum selesai disimpan sebagai .part dan dilanjutkan di unduhan berikutnya ke folder yang sama.</string>
     <string name="notif_progress_speed">%1$d/%2$d file · %3$d%% · %4$s</string>
 
     <!-- v0.16.3 -->
@@ -110,8 +114,8 @@
     <!-- v0.19.0: simpan ke folder -->
     <string name="to_folder">Simpan ke folder (tanpa zip)</string>
     <string name="msg_done_folder">Selesai ✓ %1$d file tersimpan di folder.</string>
-    <string name="msg_done_failed_folder">Selesai, tapi %1$d file gagal (alasannya di bawah).</string>
+    <string name="msg_done_failed_folder">Selesai, tapi %1$d file gagal (alasannya di bawah). Bagian yang sudah terunduh disimpan sebagai .part dan dilanjutkan saat Coba ulang.</string>
     <string name="notif_done_text_folder">%1$d file tersimpan di folder.</string>
     <string name="notif_done_text_failed_folder">%1$d file tersimpan, %2$d gagal.</string>
-    <string name="retry_hint_folder">App mengunduh ulang file yang gagal ke folder yang sama. File yang sudah utuh dilewati.</string>
+    <string name="retry_hint_folder">App melanjutkan file yang gagal ke folder yang sama, mulai dari byte terakhir yang sudah terunduh. File yang sudah utuh dilewati.</string>
 </resources>

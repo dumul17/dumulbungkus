@@ -45,10 +45,16 @@ object Notifications {
     }
 
     /** Notifikasi progres; [p] null berarti masih menyiapkan. */
-    fun progress(ctx: Context, p: ZipProgress?, speedBps: Long = 0L): Notification {
+    fun progress(ctx: Context, p: ZipProgress?, speedBps: Long = 0L, paused: Boolean = false): Notification {
         val cancel = PendingIntent.getService(
             ctx, 1,
             Intent(ctx, DownloadService::class.java).setAction(DownloadService.ACTION_CANCEL),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val toggle = PendingIntent.getService(
+            ctx, 2,
+            Intent(ctx, DownloadService::class.java)
+                .setAction(if (paused) DownloadService.ACTION_RESUME else DownloadService.ACTION_PAUSE),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val b = NotificationCompat.Builder(ctx, CH_PROGRESS)
@@ -57,14 +63,20 @@ object Notifications {
             .setContentIntent(openApp(ctx))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(0, ctx.getString(R.string.btn_cancel), cancel)
+        // Jeda hanya bermakna setelah unduhan file dimulai (bukan saat menyiapkan / menyalin zip lama)
+        if (p != null && p.index != 0) {
+            b.addAction(0, ctx.getString(if (paused) R.string.btn_resume else R.string.btn_pause), toggle)
+        }
+        b.addAction(0, ctx.getString(R.string.btn_cancel), cancel)
         if (p == null || p.index == 0) {
             b.setContentText(ctx.getString(R.string.notif_preparing))
             b.setProgress(0, 0, true)
         } else {
-            val extra = speedEtaText(ctx, p, speedBps)
+            val extra = if (paused) null else speedEtaText(ctx, p, speedBps)
             b.setContentText(
-                if (extra != null) {
+                if (paused) {
+                    ctx.getString(R.string.notif_paused, p.index, p.total, p.overallPercent)
+                } else if (extra != null) {
                     ctx.getString(R.string.notif_progress_speed, p.index, p.total, p.overallPercent, extra)
                 } else {
                     ctx.getString(R.string.notif_progress, p.index, p.total, p.overallPercent)
@@ -75,10 +87,10 @@ object Notifications {
         return b.build()
     }
 
-    fun updateProgress(ctx: Context, p: ZipProgress, speedBps: Long) {
+    fun updateProgress(ctx: Context, p: ZipProgress, speedBps: Long, paused: Boolean = false) {
         try {
             ctx.getSystemService(NotificationManager::class.java)
-                .notify(ID_PROGRESS, progress(ctx, p, speedBps))
+                .notify(ID_PROGRESS, progress(ctx, p, speedBps, paused))
         } catch (_: Exception) {
         }
     }

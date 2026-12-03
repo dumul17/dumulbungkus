@@ -78,6 +78,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var searchInput: TextInputEditText
     private lateinit var chips: Map<FileKind, Chip>
     private lateinit var progressCard: MaterialCardView
+    private lateinit var btnPause: MaterialButton
     private lateinit var progressTitle: TextView
     private lateinit var progressBar: LinearProgressIndicator
     private lateinit var progressOverall: TextView
@@ -265,6 +266,7 @@ class MainActivity : AppCompatActivity() {
             FileKind.DOC to findViewById<Chip>(R.id.chipDoc),
         )
         progressCard = findViewById(R.id.progressCard)
+        btnPause = findViewById(R.id.btnPause)
         progressTitle = findViewById(R.id.progressTitle)
         progressBar = findViewById(R.id.progressBar)
         progressOverall = findViewById(R.id.progressOverall)
@@ -438,6 +440,10 @@ class MainActivity : AppCompatActivity() {
             } else {
                 proceedToPick()
             }
+        }
+
+        btnPause.setOnClickListener {
+            if (DownloadHub.isRunning) DownloadHub.setPaused(!DownloadHub.paused)
         }
 
         btnDownload.setOnClickListener {
@@ -722,7 +728,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         progressCard.show(running)
-        if (d is DownloadUi.Running) fillProgress(d.progress, d.speedBps)
+        if (d is DownloadUi.Running) fillProgress(d.progress, d.speedBps, d.paused)
 
         var message: String? = null
         var detail: String? = null
@@ -756,7 +762,7 @@ class MainActivity : AppCompatActivity() {
                     detail = d.detail
                     isError = true
                 }
-                is DownloadUi.Cancelled -> message = getString(R.string.msg_cancelled)
+                is DownloadUi.Cancelled -> message = getString(if (d.toFolder) R.string.msg_cancelled_folder else R.string.msg_cancelled)
                 else -> {}
             }
         }
@@ -786,7 +792,9 @@ class MainActivity : AppCompatActivity() {
         resultTitle.text = shareName(info).ifEmpty { getString(R.string.untitled) }
     }
 
-    private fun fillProgress(p: ZipProgress, speedBps: Long) {
+    private fun fillProgress(p: ZipProgress, speedBps: Long, paused: Boolean) {
+        btnPause.show(p.index != 0) // Jeda hanya bermakna setelah unduhan file dimulai
+        btnPause.setText(if (paused) R.string.btn_resume else R.string.btn_pause)
         if (p.index == 0) {
             progressTitle.text = getString(R.string.progress_prepare)
             progressBar.isIndeterminate = true
@@ -805,7 +813,7 @@ class MainActivity : AppCompatActivity() {
             formatSize(p.overallBytes),
             formatSize(p.overallTotal),
         )
-        val speedText = speedEtaText(this, p, speedBps)
+        val speedText = if (paused) null else speedEtaText(this, p, speedBps)
         progressSpeed.show(speedText != null)
         progressSpeed.text = speedText.orEmpty()
         progressFile.text = p.name
