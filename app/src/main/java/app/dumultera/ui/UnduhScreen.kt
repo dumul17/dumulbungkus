@@ -3,14 +3,22 @@ package app.dumultera.ui
 import android.content.ClipboardManager
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -31,11 +39,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -48,11 +60,14 @@ import app.dumultera.LinkFinder
 import app.dumultera.LoginActivity
 import app.dumultera.MainViewModel
 import app.dumultera.R
+import app.dumultera.Row as TreeRow
 import app.dumultera.formatSize
+import coil.compose.AsyncImage
 
 /**
- * Layar Unduh versi Compose, langkah 1 dari Fase 1: status login, kolom link, Tempel, Cek, galat, dan ringkasan hasil.
- * Daftar file, opsi, dan kontrol unduhan menyusul di langkah berikutnya; sementara itu mengunduh tetap lewat UI lama.
+ * Layar Unduh versi Compose (Fase 1): status login, kolom link, Tempel, Cek, galat, ringkasan hasil, dan daftar file
+ * (folder di atas, bisa dibuka-tutup, file dengan thumbnail). Checkbox, filter, opsi, dan kontrol unduhan menyusul di
+ * langkah berikutnya; sementara itu mengunduh tetap lewat UI lama.
  * Memakai [MainViewModel] yang sama dengan UI lama (instance sendiri per Activity), jadi logikanya tidak diduplikasi.
  */
 @Composable
@@ -63,6 +78,7 @@ fun UnduhScreen(
 ) {
     val ctx = LocalContext.current
     val chk by vm.check.collectAsStateWithLifecycle()
+    val tree by vm.tree.collectAsStateWithLifecycle()
     val dl by DownloadHub.state.collectAsStateWithLifecycle()
     val running = dl is DownloadUi.Running
     var emptyError by rememberSaveable { mutableStateOf(false) }
@@ -103,9 +119,8 @@ fun UnduhScreen(
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
+        headerItem {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(if (loggedIn) R.string.login_ok else R.string.login_no),
@@ -124,7 +139,7 @@ fun UnduhScreen(
             }
         }
 
-        item {
+        headerItem {
             OutlinedTextField(
                 value = vm.linkText,
                 onValueChange = {
@@ -146,7 +161,7 @@ fun UnduhScreen(
             )
         }
 
-        item {
+        headerItem {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(enabled = !running, onClick = doPaste) { Text(stringResource(R.string.btn_paste)) }
                 Button(
@@ -168,7 +183,7 @@ fun UnduhScreen(
         }
 
         if (running) {
-            item {
+            headerItem {
                 Text(
                     text = stringResource(R.string.compose_download_running),
                     style = MaterialTheme.typography.bodySmall,
@@ -180,11 +195,11 @@ fun UnduhScreen(
         // needsWeb: galat ditahan, halaman web sedang/akan dibuka; baru tampil kalau halaman web ditutup tanpa hasil
         val error = chk.error
         if (error != null && !chk.needsWeb) {
-            item { ErrorCard(message = error, detail = chk.detail) }
+            headerItem { ErrorCard(message = error, detail = chk.detail) }
         }
 
         chk.info?.let { info ->
-            item {
+            headerItem {
                 val name = info.title.trim('/').substringAfterLast('/').ifEmpty { stringResource(R.string.untitled) }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -200,16 +215,81 @@ fun UnduhScreen(
                         text = stringResource(R.string.folder_meta, info.files.size, formatSize(info.files.sumOf { it.size })),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.compose_files_soon),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
+                        modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
                     )
                 }
             }
+        }
+
+        // daftar file: folder di atas, lalu file; ketuk folder untuk buka-tutup (urutan dari ViewModel, sama dengan UI lama)
+        items(tree.rows, key = { it.id }) { row ->
+            TreeRowItem(row = row, onClick = { vm.onRowClick(row) })
+        }
+    }
+}
+
+/** Satu item di bagian atas daftar, dengan jarak 12dp ke bawah (baris file sendiri dibuat rapat). */
+private fun LazyListScope.headerItem(content: @Composable () -> Unit) {
+    item { Box(Modifier.padding(bottom = 12.dp)) { content() } }
+}
+
+/** Baris folder (panah, nama, jumlah dan ukuran) atau file (thumbnail, nama, ukuran), menjorok sesuai kedalamannya. */
+@Composable
+private fun TreeRowItem(row: TreeRow, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .then(if (row.isFolder) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(start = (4 + row.depth * 18).dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (row.isFolder) (if (row.expanded) "▾" else "▸") else "",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.size(24.dp),
+        )
+        if (!row.isFolder) {
+            Box(
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                if (row.thumb.isNotEmpty()) {
+                    AsyncImage(
+                        model = row.thumb,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
+            }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+        ) {
+            Text(
+                text = row.name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (row.isFolder) {
+                    stringResource(R.string.folder_meta, row.fileCount, formatSize(row.sizeBytes))
+                } else {
+                    formatSize(row.sizeBytes)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
