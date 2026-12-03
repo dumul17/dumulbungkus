@@ -5,11 +5,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.dumultera.MainViewModel
 import app.dumultera.PendingDialog
 import app.dumultera.R
+import app.dumultera.describeNetwork
 import app.dumultera.formatSize
 
 /**
@@ -29,7 +32,12 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
         is PendingDialog.Wifi -> AlertDialog(
             onDismissRequest = { flow.wifiCancel(d) },
             title = { Text(stringResource(R.string.wifi_title)) },
-            text = { Text(stringResource(R.string.wifi_msg)) },
+            text = {
+                // koneksi yang terdeteksi, supaya jelas kenapa dianggap berbayar (dibaca sekali per dialog)
+                val ctx = LocalContext.current
+                val net = remember(d) { describeNetwork(ctx) }
+                Text(stringResource(R.string.wifi_msg) + "\n\n" + stringResource(R.string.wifi_detected, stringResource(net)))
+            },
             // dua pilihan ditumpuk: label panjang tidak muat sebaris di layar sempit
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {

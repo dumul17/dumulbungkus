@@ -12,7 +12,14 @@ sealed interface PendingDialog {
     class OldZip(val old: Uri) : PendingDialog
 
     /** Ruang kosong di lokasi pilihan kurang dari perkiraan kebutuhan. */
-    class Space(val uri: Uri, val info: ShareInfo, val retry: RetryPlan?, val needed: Long, val free: Long) : PendingDialog
+    class Space(
+        val uri: Uri,
+        val info: ShareInfo,
+        val retry: RetryPlan?,
+        val needed: Long,
+        val free: Long,
+        val toFolder: Boolean = false, // [uri] adalah folder pilihan user, bukan zip kosong buatan pemilih lokasi
+    ) : PendingDialog
 
     /** Opsi "hanya Wi-Fi" aktif tapi sedang di data seluler. */
     class Wifi(

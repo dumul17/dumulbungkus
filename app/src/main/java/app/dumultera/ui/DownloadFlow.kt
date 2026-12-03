@@ -10,12 +10,14 @@ import android.provider.OpenableColumns
 import android.system.Os
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import app.dumultera.DlSession
 import app.dumultera.DownloadHub
 import app.dumultera.DownloadService
 import app.dumultera.DownloadUi
 import app.dumultera.FailedFile
+import app.dumultera.FolderSink
 import app.dumultera.MainViewModel
 import app.dumultera.NetworkCheck
 import app.dumultera.PendingDialog
@@ -24,6 +26,7 @@ import app.dumultera.Prefs
 import app.dumultera.RetryPlan
 import app.dumultera.Sessions
 import app.dumultera.ShareInfo
+import app.dumultera.ZipDownloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,10 +63,37 @@ class DownloadFlow(private val activity: ComponentActivity, private val vm: Main
         }
     }
 
-    /** Pemilih folder selesai (mode tanpa zip): file yang sudah ada dengan ukuran sama dilewati. */
+    /**
+     * Pemilih folder selesai (mode tanpa zip): cek ruang kosong di folder itu, lalu mulai. File yang sudah ada dengan
+     * ukuran sama dilewati, jadi kalau jumlah penuhnya melebihi ruang, yang sudah utuh di folder dikurangkan dulu
+     * sebelum menanyakan.
+     */
     fun startFolder(tree: Uri) {
         val info = vm.selectedInfo() ?: return
-        begin(tree, info, toFolder = true)
+        activity.lifecycleScope.launch {
+            val total = info.files.sumOf { it.size } + 64L * 1024
+            val free = withContext(Dispatchers.IO) { freeBytesAtFolder(tree) }
+            if (free == null || free >= total) {
+                begin(tree, info, toFolder = true)
+                return@launch
+            }
+            val needed = withContext(Dispatchers.IO) { remainingBytes(tree, info) } ?: total
+            if (free >= needed) {
+                begin(tree, info, toFolder = true)
+            } else {
+                vm.pendingDialog = PendingDialog.Space(tree, info, null, needed, free, toFolder = true)
+            }
+        }
+    }
+
+    /** Ruang yang masih dibutuhkan di folder [tree]: file yang sudah utuh di sana tidak dihitung. Null kalau tidak terbaca. */
+    private fun remainingBytes(tree: Uri, info: ShareInfo): Long? = try {
+        val sink = FolderSink(activity, tree)
+        ZipDownloader().plan(info, Prefs.keepFolders(activity))
+            .filter { !sink.has(it.name, it.file.size) }
+            .sumOf { it.file.size } + 64L * 1024
+    } catch (_: Exception) {
+        null
     }
 
     /** Opsi "hanya Wi-Fi" aktif tapi sedang di data seluler: tanya dulu. Selain itu langsung jalan. */
@@ -86,12 +116,13 @@ class DownloadFlow(private val activity: ComponentActivity, private val vm: Main
 
     fun spaceContinue(d: PendingDialog.Space) {
         vm.pendingDialog = null
-        begin(d.uri, d.info, d.retry)
+        begin(d.uri, d.info, d.retry, d.toFolder)
     }
 
     fun spaceCancel(d: PendingDialog.Space) {
         vm.pendingDialog = null
-        discardEmptyZip(d.uri)
+        // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
+        if (!d.toFolder) discardEmptyZip(d.uri)
     }
 
     /** [wifiOnly] true = tunggu Wi-Fi; false = pakai data seluler untuk unduhan ini saja. */
@@ -161,6 +192,26 @@ class DownloadFlow(private val activity: ComponentActivity, private val vm: Main
         }
     } catch (_: Exception) {
         null
+    }
+
+    /**
+     * Sisa ruang di penyimpanan tempat folder [tree] berada. Folder tidak bisa ditanya langsung, jadi dibuat file
+     * kecil sementara di dalamnya, ditanyakan, lalu dihapus. Null kalau tidak bisa (folder tidak bisa ditulis, dll.).
+     */
+    private fun freeBytesAtFolder(tree: Uri): Long? {
+        var probe: DocumentFile? = null
+        return try {
+            probe = DocumentFile.fromTreeUri(activity, tree)?.createFile("application/octet-stream", ".dumultera-probe")
+            probe?.let { freeBytesAt(it.uri) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                probe?.delete()
+            } catch (_: Exception) {
+                // file sementara tertinggal tidak masalah (kosong)
+            }
+        }
     }
 
     /** Pemilih lokasi sudah membuat file zip kosong; hapus kalau user batal. */
