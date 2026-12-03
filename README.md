@@ -103,7 +103,7 @@ APK ditandatangani dengan kunci rahasia yang sama setiap kali (keystore disimpan
 | `Prefs`, `NetworkCheck` | Pengaturan kecil (hanya Wi-Fi) dan pengecekan jenis koneksi |
 | `ErrorMessages`, `LinkFinder` | Pesan error ramah dan pencari link TeraBox di teks |
 | `PendingDialog` | Dialog yang menunggu keputusan (hapus zip lama, ruang kurang, Wi-Fi, struktur folder); disimpan di ViewModel supaya selamat dari recreate layar |
-| `ui/DumulTeraTheme`, `ui/ComposeHostActivity`, `ui/UnduhScreen` | UI Compose baru (tema gelap cyberpunk, 3 tab); tab Unduh baru sampai status login, link, Tempel, Cek, galat, ringkasan hasil, dan daftar file (folder di atas dan bisa dibuka-tutup, thumbnail, checkbox tri-state, Pilih semua, jumlah dan ukuran terpilih) (Fase 1 langkah 1-3); dibuka dengan menahan lama teks versi di layar utama |
+| `ui/DumulTeraTheme`, `ui/ComposeHostActivity`, `ui/UnduhScreen` | UI Compose baru (tema gelap cyberpunk, 3 tab); tab Unduh baru sampai status login, link, Tempel, Cek, galat, ringkasan hasil, dan daftar file (folder di atas dan bisa dibuka-tutup, thumbnail, checkbox tri-state, Pilih semua, jumlah dan ukuran terpilih, kolom cari dan chip jenis Video/Foto/Audio/Dokumen yang menempel saat digulir) (Fase 1 langkah 1-4); dibuka dengan menahan lama teks versi di layar utama |
 
 ## Teknologi
 
