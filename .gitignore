@@ -1,0 +1,11 @@
+# kunci tanda tangan: jangan pernah di-commit
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# build
+.gradle/
+build/
+local.properties
+*.apk

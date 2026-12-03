@@ -19,7 +19,20 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Siapkan kunci tanda tangan
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/dumultera.jks"
+            echo "DUMULTERA_KEYSTORE=$RUNNER_TEMP/dumultera.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::KEYSTORE_BASE64 tidak ada: APK ditandatangani kunci debug acak, tidak bisa dipakai untuk update"
+          fi
+
       - name: Build debug APK
+        env:
+          DUMULTERA_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v7
