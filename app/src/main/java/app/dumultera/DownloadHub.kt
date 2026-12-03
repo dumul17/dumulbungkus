@@ -42,6 +42,10 @@ object DownloadHub {
     @Volatile
     var pending: PendingDownload? = null
 
+    /** Zip lama yang sudah tercakup di zip gabungan; layar menawarkan menghapusnya sekali, lalu mengosongkan ini. */
+    @Volatile
+    var oldZip: Uri? = null
+
     fun set(s: DownloadUi) {
         _state.value = s
     }

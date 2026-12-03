@@ -32,7 +32,7 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 - Bisa dibatalkan kapan saja; zip yang belum selesai otomatis dihapus
 - File yang gagal dicatat di `_gagal.txt` di dalam zip, lengkap dengan alasannya (kode HTTP atau jenis error); alasan juga tampil di layar sebagai detail teknis
 - Kalau server mengabaikan permintaan lanjut dari byte terakhir (membalas 200, bukan 206), bagian yang sudah ada dilewati dulu lalu sisanya disambung
-- Kalau ada file gagal (termasuk yang terpotong di tengah jalan), muncul tombol **Coba ulang N file gagal**. App menyalin isi zip tadi ke zip baru (nama usulan `<nama> (lengkap).zip`), membuang bagian file yang terpotong, lalu melanjutkan unduhannya dari byte terakhir. Hasilnya satu zip utuh. Zip lama tidak diubah (hapus sendiri setelah zip baru beres) dan ruang kosong yang dibutuhkan sebesar zip lama. Kalau masih ada yang gagal, tombolnya muncul lagi
+- Kalau ada file gagal (termasuk yang terpotong di tengah jalan), muncul tombol **Coba ulang N file gagal**. App menyalin isi zip tadi ke zip baru (nama usulan `<nama> (lengkap).zip`), membuang bagian file yang terpotong, lalu melanjutkan unduhannya dari byte terakhir. Hasilnya satu zip utuh. Setelah selesai, app menawarkan menghapus zip lama (sudah tercakup di zip baru). Selama prosesnya ruang kosong yang dibutuhkan sebesar zip lama, jadi zip lama dan baru sempat ada berdampingan. Kalau masih ada yang gagal, tombolnya muncul lagi
 
 **Lainnya**
 

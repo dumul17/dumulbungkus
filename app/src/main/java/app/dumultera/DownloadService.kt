@@ -101,6 +101,7 @@ class DownloadService : Service() {
                     ins.use { downloader.mergeToZip(m.failed, it, os, gate::allowed, onProg) }
                 }
             }
+            p.merge?.let { DownloadHub.oldZip = it.source } // zip baru memuat isi zip lama atau lebih
             val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed)
             DownloadHub.set(DownloadUi.Finished(total, failed.size, retry, merged = p.merge != null))
             val text = if (failed.isEmpty()) {
