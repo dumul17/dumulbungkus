@@ -606,6 +606,13 @@ class MainActivity : AppCompatActivity() {
         btnCheck.isEnabled = !c.loading && !running
         btnPaste.isEnabled = !running
         btnHistory.isEnabled = !running
+        if (d is DownloadUi.Finished && !running) {
+            // sekali saja: dikosongkan dulu supaya render berikutnya tidak memunculkan dialog dobel
+            DownloadHub.oldZip?.let { old ->
+                DownloadHub.oldZip = null
+                confirmDeleteOldZip(old)
+            }
+        }
         val retry = (d as? DownloadUi.Finished)?.retry
         val showRetry = retry != null && !running && !c.loading
         btnRetry.show(showRetry)
@@ -768,16 +775,40 @@ class MainActivity : AppCompatActivity() {
         return "$base.zip"
     }
 
+    /** Nama file di [uri] menurut penyedia dokumen, atau null kalau tidak bisa dibaca. */
+    private fun displayNameOf(uri: android.net.Uri): String? = try {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    } catch (_: Exception) {
+        null
+    }
+
     /** Nama usulan zip gabungan: nama zip lama + " (lengkap)". Nama bisa diubah user di pemilih lokasi. */
     private fun retryZipName(source: android.net.Uri): String {
-        val shown = try {
-            contentResolver.query(source, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { if (it.moveToFirst()) it.getString(0) else null }
-        } catch (_: Exception) {
-            null
-        }
-        val base = (shown ?: "terabox.zip").removeSuffix(".zip").removeSuffix(" (lengkap)")
+        val base = (displayNameOf(source) ?: "terabox.zip").removeSuffix(".zip").removeSuffix(" (lengkap)")
         return "$base (lengkap).zip"
+    }
+
+    /** Zip gabungan sudah jadi, jadi zip lama tinggal makan ruang: tawarkan menghapusnya. */
+    private fun confirmDeleteOldZip(old: android.net.Uri) {
+        val name = displayNameOf(old) ?: getString(R.string.old_zip_unnamed)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.old_zip_title)
+            .setMessage(getString(R.string.old_zip_msg, name))
+            .setPositiveButton(R.string.old_zip_delete) { _, _ ->
+                val ok = try {
+                    DocumentsContract.deleteDocument(contentResolver, old)
+                } catch (_: Exception) {
+                    false
+                }
+                Toast.makeText(
+                    this,
+                    if (ok) R.string.old_zip_deleted else R.string.old_zip_fail,
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+            .setNegativeButton(R.string.old_zip_keep, null)
+            .show()
     }
 
     /** Ukuran file di [uri], atau 0 kalau tidak bisa dibaca. */
