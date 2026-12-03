@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,6 +55,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.dumultera.CHECK_ALL
+import app.dumultera.CHECK_SOME
 import app.dumultera.CookieStore
 import app.dumultera.DownloadHub
 import app.dumultera.DownloadUi
@@ -66,8 +70,8 @@ import coil.compose.AsyncImage
 
 /**
  * Layar Unduh versi Compose (Fase 1): status login, kolom link, Tempel, Cek, galat, ringkasan hasil, dan daftar file
- * (folder di atas, bisa dibuka-tutup, file dengan thumbnail). Checkbox, filter, opsi, dan kontrol unduhan menyusul di
- * langkah berikutnya; sementara itu mengunduh tetap lewat UI lama.
+ * (folder di atas, bisa dibuka-tutup, file dengan thumbnail, checkbox tri-state, Pilih semua, jumlah dan ukuran terpilih).
+ * Filter jenis, cari, opsi, dan kontrol unduhan menyusul di langkah berikutnya; sementara itu mengunduh tetap lewat UI lama.
  * Memakai [MainViewModel] yang sama dengan UI lama (instance sendiri per Activity), jadi logikanya tidak diduplikasi.
  */
 @Composable
@@ -79,6 +83,9 @@ fun UnduhScreen(
     val ctx = LocalContext.current
     val chk by vm.check.collectAsStateWithLifecycle()
     val tree by vm.tree.collectAsStateWithLifecycle()
+    // sengaja di-remember: fungsi yang sama tiap recompose + data baris yang stabil = baris tak berubah dilewati
+    val onRowClick = remember(vm) { { row: TreeRow -> vm.onRowClick(row) } }
+    val onRowCheck = remember(vm) { { row: TreeRow -> vm.onCheck(row) } }
     val dl by DownloadHub.state.collectAsStateWithLifecycle()
     val running = dl is DownloadUi.Running
     var emptyError by rememberSaveable { mutableStateOf(false) }
@@ -212,18 +219,38 @@ fun UnduhScreen(
                         modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
                     )
                     Text(
-                        text = stringResource(R.string.folder_meta, info.files.size, formatSize(info.files.sumOf { it.size })),
+                        text = stringResource(
+                            R.string.selected_fmt,
+                            tree.selectedCount,
+                            tree.totalCount,
+                            formatSize(tree.selectedBytes),
+                            formatSize(tree.totalBytes),
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
+                        modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp),
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { vm.toggleAll() }
+                            .padding(start = 8.dp, end = 16.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TriStateCheckbox(state = checkState(tree.allState), onClick = { vm.toggleAll() })
+                        Text(
+                            text = stringResource(R.string.select_all),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
         }
 
         // daftar file: folder di atas, lalu file; ketuk folder untuk buka-tutup (urutan dari ViewModel, sama dengan UI lama)
-        items(tree.rows, key = { it.id }) { row ->
-            TreeRowItem(row = row, onClick = { vm.onRowClick(row) })
+        items(tree.rows, key = { it.id }, contentType = { if (it.isFolder) 0 else 1 }) { row ->
+            TreeRowItem(row = row, onClick = onRowClick, onCheck = onRowCheck)
         }
     }
 }
@@ -233,14 +260,24 @@ private fun LazyListScope.headerItem(content: @Composable () -> Unit) {
     item { Box(Modifier.padding(bottom = 12.dp)) { content() } }
 }
 
-/** Baris folder (panah, nama, jumlah dan ukuran) atau file (thumbnail, nama, ukuran), menjorok sesuai kedalamannya. */
+private fun checkState(check: Int): ToggleableState = when (check) {
+    CHECK_ALL -> ToggleableState.On
+    CHECK_SOME -> ToggleableState.Indeterminate
+    else -> ToggleableState.Off
+}
+
+/**
+ * Baris folder (panah, checkbox, nama, jumlah dan ukuran) atau file (checkbox, thumbnail, nama, ukuran), menjorok sesuai
+ * kedalamannya. Ketuk baris: folder buka-tutup, file dicentang. Ketuk checkbox: centang (folder = semua isinya).
+ */
 @Composable
-private fun TreeRowItem(row: TreeRow, onClick: () -> Unit) {
+private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (TreeRow) -> Unit) {
+    val size = remember(row.sizeBytes) { formatSize(row.sizeBytes) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .then(if (row.isFolder) Modifier.clickable(onClick = onClick) else Modifier)
+            .clickable { onClick(row) }
             .padding(start = (4 + row.depth * 18).dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -251,10 +288,10 @@ private fun TreeRowItem(row: TreeRow, onClick: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.size(24.dp),
         )
+        TriStateCheckbox(state = checkState(row.check), onClick = { onCheck(row) })
         if (!row.isFolder) {
             Box(
                 modifier = Modifier
-                    .padding(start = 4.dp)
                     .size(44.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -282,11 +319,7 @@ private fun TreeRowItem(row: TreeRow, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (row.isFolder) {
-                    stringResource(R.string.folder_meta, row.fileCount, formatSize(row.sizeBytes))
-                } else {
-                    formatSize(row.sizeBytes)
-                },
+                text = if (row.isFolder) stringResource(R.string.folder_meta, row.fileCount, size) else size,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
