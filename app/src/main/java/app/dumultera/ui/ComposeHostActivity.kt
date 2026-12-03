@@ -1,8 +1,11 @@
 package app.dumultera.ui
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -32,18 +35,37 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.dumultera.MainViewModel
 import app.dumultera.R
+import app.dumultera.WebFetchActivity
+import app.dumultera.WebFetchHub
 
 /**
- * Pintu masuk UI Compose baru (Fase 0: fondasi). Berdampingan dengan UI lama, yang tetap jadi launcher.
- * Isinya baru kerangka: tema + tiga tab kosong. Tombol "UI lama" menutup layar ini.
+ * Pintu masuk UI Compose baru. Berdampingan dengan UI lama, yang tetap jadi launcher.
+ * Tab Unduh dibangun bertahap (Fase 1); tab lain masih kosong. Tombol "UI lama" menutup layar ini.
  */
 class ComposeHostActivity : ComponentActivity() {
+    private val vm: MainViewModel by viewModels()
+
+    /** Cadangan saat TeraBox minta verifikasi: daftar file diambil lewat halaman web (sama seperti UI lama). */
+    private val webFetch = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { r ->
+        val info = WebFetchHub.take()
+        if (r.resultCode == RESULT_OK && info != null) vm.useWebInfo(info) else vm.webFailed()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             DumulTeraTheme {
-                HostScreen(onClose = { finish() })
+                HostScreen(
+                    vm = vm,
+                    onClose = { finish() },
+                    onLaunchWeb = { url ->
+                        webFetch.launch(Intent(this, WebFetchActivity::class.java).putExtra("url", url))
+                    },
+                )
             }
         }
     }
@@ -57,7 +79,7 @@ private enum class HostTab(@StringRes val label: Int, @DrawableRes val icon: Int
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HostScreen(onClose: () -> Unit) {
+private fun HostScreen(vm: MainViewModel, onClose: () -> Unit, onLaunchWeb: (String) -> Unit) {
     val tabs = HostTab.values()
     var selected by rememberSaveable { mutableStateOf(0) }
     Scaffold(
@@ -95,28 +117,32 @@ private fun HostScreen(onClose: () -> Unit) {
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(
-                modifier = Modifier.padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(tabs[selected].label),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = stringResource(tabs[selected].placeholder),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = stringResource(R.string.compose_experiment),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
+        if (tabs[selected] == HostTab.Unduh) {
+            UnduhScreen(vm = vm, onLaunchWeb = onLaunchWeb, modifier = Modifier.padding(padding).fillMaxSize())
+        } else {
+            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(
+                    modifier = Modifier.padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(tabs[selected].label),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(tabs[selected].placeholder),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = stringResource(R.string.compose_experiment),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                }
             }
         }
     }
