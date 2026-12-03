@@ -36,8 +36,11 @@ data class ZipProgress(
         get() = if (overallTotal > 0) (overallBytes * 100 / overallTotal).toInt().coerceIn(0, 100) else 0
 }
 
-/** File yang gagal / tidak lengkap, beserta nama entry-nya di dalam zip. */
-class FailedFile(val name: String, val file: RemoteFile)
+/** File yang gagal / tidak lengkap, beserta nama entry-nya di dalam zip dan alasan gagalnya (kalau diketahui). */
+class FailedFile(val name: String, val file: RemoteFile, val reason: String = "") {
+    /** Satu baris untuk `_gagal.txt` dan layar: nama + alasan. */
+    fun label(): String = if (reason.isEmpty()) name else "$name — $reason"
+}
 
 /**
  * Mengunduh semua file hasil [TeraBoxExtractor] satu per satu dan langsung
@@ -71,6 +74,7 @@ class ZipDownloader(
         var done = 0L
         var expected = size
         var complete = false
+        var lastError = "" // alasan gagal percobaan terakhir, untuk diagnosa
     }
 
     /** Konteks bersama selama satu file diunduh (supaya parameter fungsi tidak kepanjangan). */
@@ -99,7 +103,6 @@ class ZipDownloader(
         keepFolders: Boolean = true,
         onProgress: (ZipProgress) -> Unit,
     ): List<FailedFile> = withContext(Dispatchers.IO) {
-        val failed = mutableListOf<String>()
         val failedFiles = mutableListOf<FailedFile>()
         val used = HashSet<String>()
         val prefix = info.title.trimEnd('/')
@@ -118,16 +121,13 @@ class ZipDownloader(
                 val ctx = Ctx(zip, buf, i + 1, info.files.size, completed, overallTotal, onProgress, allowed) {
                     ensureActive()
                 }
-                if (!copyOne(ctx, f, entry)) {
-                    failed += name
-                    failedFiles += FailedFile(name, f)
-                }
+                if (!copyOne(ctx, f, entry)) failedFiles += FailedFile(name, f, entry.lastError)
                 completed += maxOf(f.size, entry.done)
             }
 
-            if (failed.isNotEmpty()) {
+            if (failedFiles.isNotEmpty()) {
                 val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
-                    failed.joinToString("\n") + "\n"
+                    failedFiles.joinToString("\n") { it.label() } + "\n"
                 zip.putNextEntry(ZipEntry(FAIL_REPORT))
                 zip.write(report.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
@@ -204,7 +204,7 @@ class ZipDownloader(
                     } else {
                         copyOne(ctx, ff.file, entry)
                     }
-                    if (!ok) still += ff
+                    if (!ok) still += FailedFile(ff.name, ff.file, entry.lastError)
                     completed += maxOf(ff.file.size, entry.done)
                 }
             }
@@ -216,13 +216,13 @@ class ZipDownloader(
                 index++
                 val entry = Entry(ff.name, ff.file.size)
                 val ctx = Ctx(zip, buf, index, total, completed, overallTotal, onProgress, allowed) { ensureActive() }
-                if (!copyOne(ctx, ff.file, entry)) still += ff
+                if (!copyOne(ctx, ff.file, entry)) still += FailedFile(ff.name, ff.file, entry.lastError)
                 completed += maxOf(ff.file.size, entry.done)
             }
 
             if (still.isNotEmpty()) {
                 val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
-                    still.joinToString("\n") { it.name } + "\n"
+                    still.joinToString("\n") { it.label() } + "\n"
                 zip.putNextEntry(ZipEntry(FAIL_REPORT))
                 zip.write(report.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
@@ -241,18 +241,20 @@ class ZipDownloader(
             }
 
             waitUntilAllowed(c, e)
+            e.lastError = "" // hanya alasan percobaan terakhir yang disimpan
+            emit(c, e) // tampilkan nama file dulu, jangan diam di "Menyiapkan…" selama menghubungi server
 
             val cookie = cookieProvider()
             val direct = resolveDirectLink(f.dlink, cookie)
-            val requests = buildList {
-                if (direct != f.dlink) add(buildRequest(direct, null, e.done))
-                add(buildRequest(f.dlink, cookie, e.done))
+            val requests = buildList<Pair<String, Request>> {
+                if (direct != f.dlink) add("CDN" to buildRequest(direct, null, e.done))
+                add("dlink" to buildRequest(f.dlink, cookie, e.done))
             }
 
             var result = Pump.BAD
-            for (req in requests) {
+            for ((tag, req) in requests) {
                 c.check()
-                result = pump(c, req, e)
+                result = pump(c, req, e, tag)
                 if (result != Pump.BAD) break
             }
             if (result == Pump.COMPLETE) {
@@ -266,37 +268,86 @@ class ZipDownloader(
         return e.complete
     }
 
+    /** Catat alasan gagal (digabung kalau ada lebih dari satu request pada percobaan yang sama). */
+    private fun note(e: Entry, tag: String, msg: String) {
+        val line = "$tag: $msg"
+        e.lastError = if (e.lastError.isEmpty()) line else e.lastError + "; " + line
+    }
+
     /** Alirkan isi respons ke zip. Mengembalikan hasilnya; error tulis ke zip dilempar ke atas. */
-    private fun pump(c: Ctx, req: Request, e: Entry): Pump {
+    private fun pump(c: Ctx, req: Request, e: Entry, tag: String): Pump {
         val resp = try {
             client.newCall(req).execute()
-        } catch (_: IOException) {
+        } catch (ex: IOException) {
+            note(e, tag, "${ex.javaClass.simpleName} ${ex.message.orEmpty()}".trim())
             return Pump.BAD
         }
 
         var result = Pump.BAD
         resp.use { r ->
             val body = r.body
-            // lanjutan (done > 0) harus dijawab 206; kalau server mengabaikan Range, jangan ditempel
-            val okCode = if (e.done == 0L) r.isSuccessful else r.code == 206
-            if (!okCode || body == null) return@use
+            val resuming = e.done > 0L
+            // lanjutan harus dijawab 206. Kalau server mengabaikan Range dan membalas 200 (file dari awal),
+            // bagian yang sudah ada dilewati dulu supaya tidak tertempel dua kali.
+            val skip = if (resuming && r.code == 200) e.done else 0L
+            val okCode = if (!resuming) r.isSuccessful else (r.code == 206 || r.code == 200)
+            if (!okCode || body == null) {
+                note(e, tag, "HTTP ${r.code}" + if (resuming) " (minta lanjut dari byte ${e.done})" else "")
+                return@use
+            }
 
             if (e.done == 0L && e.expected == 0L) {
                 e.expected = body.contentLength().coerceAtLeast(0L)
             }
+
+            val input = body.byteStream()
+
+            var toSkip = skip
+            var lastSkipEmit = 0L
+            while (toSkip > 0) {
+                c.check()
+                waitUntilAllowed(c, e)
+                val n = try {
+                    input.read(c.buf, 0, minOf(c.buf.size.toLong(), toSkip).toInt())
+                } catch (ex: IOException) {
+                    note(e, tag, "putus saat melewati bagian lama: ${ex.message.orEmpty()}".trim())
+                    return@use
+                }
+                if (n == -1) {
+                    note(e, tag, "respons lebih pendek dari bagian yang sudah ada")
+                    return@use
+                }
+                toSkip -= n
+                val now = System.currentTimeMillis()
+                if (now - lastSkipEmit > 500) {
+                    lastSkipEmit = now
+                    c.onProgress(
+                        ZipProgress(
+                            index = c.index,
+                            total = c.total,
+                            name = SKIP_LABEL,
+                            fileBytes = skip - toSkip,
+                            fileTotal = skip,
+                            overallBytes = c.completedBefore + e.done,
+                            overallTotal = c.overallTotal,
+                        ),
+                    )
+                }
+            }
+
             if (!e.open) {
                 c.zip.putNextEntry(ZipEntry(e.name))
                 e.open = true
             }
 
-            val input = body.byteStream()
             var lastEmit = 0L
             while (true) {
                 c.check()
                 waitUntilAllowed(c, e)
                 val n = try {
                     input.read(c.buf)
-                } catch (_: IOException) {
+                } catch (ex: IOException) {
+                    note(e, tag, "putus di tengah: ${ex.message.orEmpty()}".trim())
                     result = Pump.INTERRUPTED // putus di tengah, akan dilanjutkan
                     return@use
                 }
@@ -309,7 +360,12 @@ class ZipDownloader(
                     emit(c, e)
                 }
             }
-            result = if (e.expected == 0L || e.done >= e.expected) Pump.COMPLETE else Pump.INTERRUPTED
+            result = if (e.expected == 0L || e.done >= e.expected) {
+                Pump.COMPLETE
+            } else {
+                note(e, tag, "data berhenti di ${e.done} dari ${e.expected} byte")
+                Pump.INTERRUPTED
+            }
         }
         return result
     }
@@ -372,6 +428,7 @@ class ZipDownloader(
     private companion object {
         const val MAX_ATTEMPTS = 3
         const val WAIT_LABEL = "Menunggu Wi-Fi…"
+        const val SKIP_LABEL = "Melewati bagian yang sudah ada…"
         const val COPY_LABEL = "Menyalin isi zip lama:"
         const val FAIL_REPORT = "_gagal.txt"
         const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"

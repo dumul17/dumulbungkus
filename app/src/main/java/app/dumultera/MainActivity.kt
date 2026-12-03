@@ -667,10 +667,15 @@ class MainActivity : AppCompatActivity() {
             isError = true
         } else {
             when (d) {
-                is DownloadUi.Finished -> message = if (d.failed == 0) {
-                    getString(if (d.merged) R.string.msg_done_merged else R.string.msg_done, d.total)
-                } else {
-                    getString(R.string.msg_done_failed, d.failed)
+                is DownloadUi.Finished -> {
+                    message = if (d.failed == 0) {
+                        getString(if (d.merged) R.string.msg_done_merged else R.string.msg_done, d.total)
+                    } else {
+                        getString(R.string.msg_done_failed, d.failed)
+                    }
+                    // alasan gagal per file (maksimal 5 baris), supaya kelihatan kenapa tanpa membuka zip
+                    val why = d.retry?.failed?.take(5)?.joinToString("\n") { it.label() }
+                    if (!why.isNullOrEmpty()) detail = getString(R.string.detail_fmt, why)
                 }
                 is DownloadUi.Failed -> {
                     message = d.message
