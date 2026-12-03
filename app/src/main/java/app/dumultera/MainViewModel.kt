@@ -52,6 +52,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Rencana coba ulang yang menunggu lokasi zip baru dipilih (di sini supaya selamat dari recreate Activity). */
     var retryInfo: RetryPlan? = null
 
+    /** Link dari Cek terakhir. */
+    val currentLink: String get() = lastUrl
+
+    /** Zip lama yang dipilih untuk dilanjutkan dan menunggu hasil Cek link-nya (di sini supaya selamat dari recreate Activity). */
+    var pendingResume: ResumeRequest? = null
+
+    /** Centang hanya file di [paths] yang ada di hasil Cek ([add]: tambahkan ke centangan sekarang). @return jumlah yang cocok. */
+    fun selectOnly(paths: Collection<String>, add: Boolean = false): Int {
+        val info = _check.value.info ?: return 0
+        val known = info.files.map { it.path }.toHashSet()
+        val hit = paths.filter { it in known }
+        selected = if (add) selected + hit else hit.toHashSet()
+        publish()
+        return hit.size
+    }
+
+    /** Jumlah file kalau centangan sekarang digabung dengan [paths] (yang ada di hasil Cek). */
+    fun unionCount(paths: Collection<String>): Int {
+        val info = _check.value.info ?: return 0
+        val known = info.files.map { it.path }.toHashSet()
+        return (selected + paths.filter { it in known }).size
+    }
+
     private fun remember(url: String, info: ShareInfo) {
         if (url.isNotEmpty()) runCatching { History.add(getApplication<Application>(), url, info) }
     }

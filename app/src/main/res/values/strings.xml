@@ -101,7 +101,9 @@
     <!-- v0.18.0: coba ulang file gagal -->
     <string name="btn_resume_zip">Lanjutkan dari zip lama…</string>
     <string name="resume_zip_title">Lanjutkan dari zip lama</string>
-    <string name="resume_zip_msg">Pilih zip hasil unduhan yang gagal atau terpotong, termasuk karena app ditutup paksa. App menyalin isinya ke zip baru, meneruskan file yang terpotong dari byte terakhir, dan mengunduh file yang belum ada.\n\nYang dipakai hanya file yang dicentang di daftar. Pilih zip yang paling baru, bukan zip yang sudah pernah dilanjutkan, supaya tidak ada zip lama yang menumpuk. Kalau opsi Pertahankan struktur folder beda dari unduhan pertama, app memberi tahu dan kamu yang memilih setelan mana yang dipakai. Ruang kosong yang dibutuhkan sebesar zip baru. Setelah selesai, app menawarkan menghapus zip lama.</string>
+    <string name="resume_zip_msg">Pilih zip hasil unduhan yang gagal atau terpotong, termasuk karena app ditutup paksa. Kalau zip itu dibuat oleh app ini (mulai v0.23), app mengenali daftar unduhannya: kamu tidak perlu Cek dan mencentang file lagi, app mengecek link-nya sendiri lalu melengkapi zip. Kalau kamu sudah Cek dan mencentang file, kamu bisa memilih daftar lama, centanganmu, atau gabungan keduanya (mis. untuk menambah file yang kurang).
+
+App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terakhir, dan mengunduh yang belum ada. Pilih zip yang paling baru supaya tidak ada zip lama yang menumpuk. Ruang kosong yang dibutuhkan sebesar zip baru. Setelah selesai, app menawarkan menghapus zip lama.</string>
     <string name="resume_zip_pick">Pilih zip</string>
     <string name="resume_zip_not_zip">File itu bukan zip yang bisa dibaca (kosong atau rusak dari awal).</string>
     <string name="btn_retry">Coba ulang %1$d file gagal</string>
@@ -120,6 +122,18 @@
     <string name="structure_off">nonaktif</string>
     <string name="structure_use_zip">Pakai setelan zip lama</string>
     <string name="structure_keep_now">Tetap setelan sekarang</string>
+    <string name="resume_known_title">Zip dikenali: %1$s</string>
+    <string name="resume_opt_old">Daftar unduhan lama (%1$d file)</string>
+    <string name="resume_opt_mine">File yang kucentang sekarang (%1$d file)</string>
+    <string name="resume_opt_both">Gabungkan keduanya (%1$d file)</string>
+    <string name="resume_known_ok_title">Zip ini dikenali</string>
+    <string name="resume_known_msg">Cocok dengan unduhan %1$s (%2$d file, %3$s). App akan Cek link-nya lagi, lalu melengkapi zip ini. Setelan struktur folder disesuaikan dengan zip lama.</string>
+    <string name="resume_go">Lanjutkan</string>
+    <string name="resume_unknown_title">Zip belum dikenali</string>
+    <string name="resume_unknown_msg">App tidak punya catatan daftar unduhan zip ini (dibuat sebelum v0.23, atau bukan dari app ini). Tempel link, tekan Cek, centang file yang diinginkan, lalu pilih zip ini lagi lewat Lanjutkan dari zip lama.</string>
+    <string name="resume_wait_check">Cek link masih berjalan, tunggu sebentar lalu coba lagi</string>
+    <string name="resume_none_match">File di link ini tidak cocok dengan daftar unduhan lama</string>
+    <string name="resume_some_missing">%1$d file dari daftar lama sudah tidak ada di link, dilewati</string>
     <string name="old_zip_keep">Simpan</string>
     <string name="old_zip_deleted">Zip lama dihapus</string>
     <string name="old_zip_fail">Tidak bisa menghapus zip lama, hapus sendiri lewat file manager</string>
