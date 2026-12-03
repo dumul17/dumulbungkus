@@ -29,12 +29,13 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 - Tombol **Jeda** / **Lanjutkan** di kartu progres dan di notifikasi: koneksi ditutup saat dijeda, lalu dilanjutkan dari byte terakhir dengan link CDN yang baru. Jeda tidak menghabiskan jatah 3x percobaan, berlaku di mode zip maupun folder
 - Kecepatan dan perkiraan sisa waktu di layar dan notifikasi
 - Opsi **Unduh hanya lewat Wi-Fi**: kalau sedang di data seluler, app bertanya dulu; unduhan yang berjalan berhenti sementara saat Wi-Fi putus dan lanjut sendiri begitu Wi-Fi kembali
+- Tombol **Lanjutkan dari zip lama…** (muncul setelah Cek, mode zip): untuk zip yang gagal atau terpotong, termasuk kalau app ditutup paksa sehingga tombol Coba ulang hilang. Pilih zip lamanya; app membandingkannya dengan file yang dicentang, menyalin yang sudah utuh, meneruskan yang terpotong dari byte terakhir, dan mengunduh yang belum ada ke zip baru. Zip yang terpotong dibaca sampai bagian yang rusak. Opsi **Pertahankan struktur folder** harus sama dengan unduhan pertama, kalau beda nama entry tidak cocok dan semua file diunduh ulang
 - Tiap file dicoba ulang sampai 3x; kalau putus di tengah jalan dilanjutkan dari byte terakhir (header `Range`)
 - Link CDN di-resolve saat file mau diunduh, jadi tidak sempat kedaluwarsa
 - Bisa dibatalkan kapan saja; zip yang belum selesai otomatis dihapus
 - File yang gagal dicatat di `_gagal.txt` di dalam zip, lengkap dengan alasannya (kode HTTP atau jenis error); alasan juga tampil di layar sebagai detail teknis
 - Kalau server mengabaikan permintaan lanjut dari byte terakhir (membalas 200, bukan 206), bagian yang sudah ada dilewati dulu lalu sisanya disambung
-- Kalau ada file gagal (termasuk yang terpotong di tengah jalan), muncul tombol **Coba ulang N file gagal**. App menyalin isi zip tadi ke zip baru (nama usulan `<nama> (lengkap).zip`), membuang bagian file yang terpotong, lalu melanjutkan unduhannya dari byte terakhir. Hasilnya satu zip utuh. Setelah selesai, app menawarkan menghapus zip lama (sudah tercakup di zip baru). Selama prosesnya ruang kosong yang dibutuhkan sebesar zip lama, jadi zip lama dan baru sempat ada berdampingan. Kalau masih ada yang gagal, tombolnya muncul lagi
+- Kalau ada file gagal (termasuk yang terpotong di tengah jalan), muncul tombol **Coba ulang N file gagal**. App menyalin isi zip tadi ke zip baru (nama usulan `<nama> (lengkap).zip`), meneruskan file yang terpotong dari byte terakhir, lalu mengunduh yang belum ada. Hasilnya satu zip utuh. Setelah selesai, app menawarkan menghapus zip lama (sudah tercakup di zip baru). Selama prosesnya ruang kosong yang dibutuhkan sebesar zip lama, jadi zip lama dan baru sempat ada berdampingan. Kalau masih ada yang gagal, tombolnya muncul lagi
 
 **Lainnya**
 

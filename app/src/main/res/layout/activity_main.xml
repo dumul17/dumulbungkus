@@ -418,5 +418,14 @@
         android:layout_marginTop="12dp"
         android:enabled="false"
         android:text="@string/btn_download" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnResumeZip"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/btn_resume_zip"
+        android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>
