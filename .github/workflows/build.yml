@@ -39,3 +39,31 @@ jobs:
         with:
           name: dumultera-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # release (R8) dibuild terpisah dan tidak boleh menggagalkan debug: kalau R8 bermasalah, debug tetap jadi.
+      # Gagal release kelihatan di anotasi run dan karena artifact dumultera-release-apk tidak ada.
+      - name: Build release APK
+        id: release
+        continue-on-error: true
+        env:
+          DUMULTERA_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Ukuran APK
+        run: ls -l app/build/outputs/apk/*/*.apk
+
+      - name: Tandai kalau release gagal
+        if: steps.release.outcome == 'failure'
+        run: echo "::warning::Build release GAGAL (debug tetap jadi). Lihat langkah 'Build release APK'."
+
+      - uses: actions/upload-artifact@v7
+        if: steps.release.outcome == 'success'
+        with:
+          name: dumultera-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+
+      - uses: actions/upload-artifact@v7
+        if: steps.release.outcome == 'success'
+        with:
+          name: dumultera-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
