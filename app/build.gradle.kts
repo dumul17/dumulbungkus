@@ -1,18 +1,19 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "app.dumultera"
-    compileSdk = 34
+    compileSdk = 35 // targetSdk sengaja tetap 34 sampai Fase 4 (target 35 memaksa edge-to-edge di Android 15)
 
     defaultConfig {
         applicationId = "app.dumultera"
         minSdk = 24
         targetSdk = 34
-        versionCode = 45
-        versionName = "0.24.9"
+        versionCode = 46
+        versionName = "0.24.10"
     }
 
     // Kunci tanda tangan tetap (supaya update tidak perlu uninstall, login tidak hilang).
@@ -43,12 +44,10 @@ android {
         jvmTarget = "17"
     }
 
-    // Compose (UI baru, berdampingan dengan UI lama). Kompiler 1.5.14 pasangan Kotlin 1.9.24
+    // Compose (UI baru, berdampingan dengan UI lama). Kompilernya lewat plugin org.jetbrains.kotlin.plugin.compose
+    // (versi sama dengan Kotlin), jadi tidak ada lagi composeOptions. Strong skipping menyala bawaan.
     buildFeatures {
         compose = true
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
 }
 
