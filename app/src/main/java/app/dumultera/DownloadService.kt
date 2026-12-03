@@ -80,7 +80,7 @@ class DownloadService : Service() {
             val failed = withContext(Dispatchers.IO) {
                 val os = contentResolver.openOutputStream(p.uri)
                     ?: throw IOException(getString(R.string.err_cannot_write))
-                downloader.downloadToZip(p.info, os, allowed = gate::allowed, keepFolders = p.keepFolders) { prog ->
+                val onProg: (ZipProgress) -> Unit = { prog ->
                     val now = SystemClock.elapsedRealtime()
                     val speed = meter.update(prog.overallBytes, now)
                     DownloadHub.set(DownloadUi.Running(prog, speed))
@@ -89,9 +89,20 @@ class DownloadService : Service() {
                         Notifications.updateProgress(this@DownloadService, prog, speed)
                     }
                 }
+                val m = p.merge
+                if (m == null) {
+                    downloader.downloadToZip(p.info, os, allowed = gate::allowed, keepFolders = p.keepFolders, onProgress = onProg)
+                } else {
+                    val ins = contentResolver.openInputStream(m.source)
+                    if (ins == null) {
+                        os.close()
+                        throw IOException(getString(R.string.err_cannot_read))
+                    }
+                    ins.use { downloader.mergeToZip(m.failed, it, os, gate::allowed, onProg) }
+                }
             }
-            val retry = if (failed.isEmpty()) null else p.info.copy(files = failed)
-            DownloadHub.set(DownloadUi.Finished(total, failed.size, retry))
+            val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed)
+            DownloadHub.set(DownloadUi.Finished(total, failed.size, retry, merged = p.merge != null))
             val text = if (failed.isEmpty()) {
                 getString(R.string.notif_done_text, total)
             } else {

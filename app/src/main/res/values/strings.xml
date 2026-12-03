@@ -96,5 +96,7 @@
 
     <!-- v0.18.0: coba ulang file gagal -->
     <string name="btn_retry">Coba ulang %1$d file gagal</string>
-    <string name="retry_hint">Hasilnya zip baru yang hanya berisi file gagal itu, dengan struktur folder yang sama. Ekstrak ke folder yang sama dengan zip pertama dan timpa file yang sudah ada.</string>
+    <string name="retry_hint">App menyalin isi zip tadi ke zip baru, membuang bagian file yang terpotong, lalu melanjutkan unduhannya dari byte terakhir. Zip lama tidak diubah (hapus sendiri kalau zip baru sudah beres) dan ruang kosong yang dibutuhkan sebesar zip lama.</string>
+    <string name="msg_done_merged">Selesai ✓ %1$d file gagal berhasil dilengkapi di zip baru.</string>
+    <string name="err_cannot_read">Tidak bisa membaca zip sebelumnya (mungkin sudah dipindah atau dihapus)</string>
 </resources>
