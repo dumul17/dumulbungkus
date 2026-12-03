@@ -2,6 +2,7 @@ package app.dumultera
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.SystemClock
 
 object NetworkCheck {
@@ -16,6 +17,20 @@ object NetworkCheck {
     } catch (_: Exception) {
         false
     }
+}
+
+/** Penjelasan singkat untuk dialog Wi-Fi: koneksi aktif apa yang terdeteksi, dan kenapa dianggap berbayar. */
+fun describeNetwork(ctx: Context): Int = try {
+    val cm = ctx.applicationContext.getSystemService(ConnectivityManager::class.java)
+    val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+    when {
+        caps == null -> R.string.net_none
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> R.string.net_wifi_metered
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> R.string.net_cellular
+        else -> R.string.net_other_metered
+    }
+} catch (_: Exception) {
+    R.string.net_other_metered
 }
 
 /**

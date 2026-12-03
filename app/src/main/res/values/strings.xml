@@ -99,6 +99,11 @@
     <string name="compose_placeholder_lainnya">Pengaturan dan Tentang belum ada.</string>
     <string name="compose_experiment">UI baru (eksperimen)</string>
     <string name="compose_btn_options">Opsi</string>
+    <string name="wifi_detected">Terdeteksi sekarang: %1$s</string>
+    <string name="net_wifi_metered">Wi-Fi yang ditandai berbayar. Kalau sebenarnya tidak berbayar, ubah di setelan Wi-Fi jaringan ini.</string>
+    <string name="net_cellular">data seluler. Kalau Wi-Fi sudah tersambung, Android belum memakainya sebagai koneksi utama (mis. Wi-Fi tanpa internet).</string>
+    <string name="net_other_metered">koneksi yang ditandai berbayar.</string>
+    <string name="net_none">tidak ada koneksi aktif.</string>
     <string name="compose_options_title">Opsi unduhan</string>
     <string name="compose_btn_download_sel">Download %1$d file (%2$s)</string>
     <string name="compose_btn_download_none">Pilih minimal 1 file</string>
