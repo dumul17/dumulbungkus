@@ -34,7 +34,7 @@
     <string name="space_continue">Lanjut tetap</string>
     <string name="wifi_only">Unduh hanya lewat Wi-Fi</string>
     <string name="wifi_title">Sedang tidak memakai Wi-Fi</string>
-    <string name="wifi_msg">Opsi hanya lewat Wi-Fi aktif, tapi koneksi saat ini berbayar (data seluler). Tunggu sampai tersambung ke Wi-Fi, atau tetap pakai data seluler untuk unduhan ini saja?</string>
+    <string name="wifi_msg">Opsi hanya lewat Wi-Fi aktif, tapi saat ini kamu tidak memakai Wi-Fi. Tunggu sampai tersambung ke Wi-Fi, atau tetap pakai koneksi ini untuk unduhan ini saja?</string>
     <string name="wifi_wait">Tunggu Wi-Fi</string>
     <string name="wifi_continue">Pakai data seluler</string>
     <string name="untitled">Tanpa judul</string>
@@ -100,9 +100,8 @@
     <string name="compose_experiment">UI baru (eksperimen)</string>
     <string name="compose_btn_options">Opsi</string>
     <string name="wifi_detected">Terdeteksi sekarang: %1$s</string>
-    <string name="net_wifi_metered">Wi-Fi yang ditandai berbayar. Kalau sebenarnya tidak berbayar, ubah di setelan Wi-Fi jaringan ini.</string>
     <string name="net_cellular">data seluler. Kalau Wi-Fi sudah tersambung, Android belum memakainya sebagai koneksi utama (mis. Wi-Fi tanpa internet).</string>
-    <string name="net_other_metered">koneksi yang ditandai berbayar.</string>
+    <string name="net_other_metered">koneksi yang bukan Wi-Fi.</string>
     <string name="net_none">tidak ada koneksi aktif.</string>
     <string name="compose_options_title">Opsi unduhan</string>
     <string name="compose_btn_download_sel">Download %1$d file (%2$s)</string>

@@ -96,7 +96,7 @@ class DownloadFlow(private val activity: ComponentActivity, private val vm: Main
         null
     }
 
-    /** Opsi "hanya Wi-Fi" aktif tapi sedang di data seluler: tanya dulu. Selain itu langsung jalan. */
+    /** Opsi "hanya Wi-Fi" aktif tapi koneksi aktif bukan Wi-Fi (data seluler): tanya dulu. Selain itu langsung jalan. */
     private fun begin(
         uri: Uri,
         info: ShareInfo,
@@ -105,7 +105,7 @@ class DownloadFlow(private val activity: ComponentActivity, private val vm: Main
         items: List<FailedFile>? = null,
     ) {
         val wifiOnly = Prefs.wifiOnly(activity)
-        if (!wifiOnly || !NetworkCheck.isMetered(activity)) {
+        if (!wifiOnly || !NetworkCheck.notOnWifi(activity)) {
             launch(uri, info, wifiOnly, retry, toFolder, items)
             return
         }

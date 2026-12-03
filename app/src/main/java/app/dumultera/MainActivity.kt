@@ -840,7 +840,7 @@ class MainActivity : AppCompatActivity() {
         items: List<FailedFile>? = null,
     ) {
         val wifiOnly = Prefs.wifiOnly(this)
-        if (!wifiOnly || !NetworkCheck.isMetered(this)) {
+        if (!wifiOnly || !NetworkCheck.notOnWifi(this)) {
             launchDownload(uri, info, wifiOnly, retry, toFolder, items)
             return
         }

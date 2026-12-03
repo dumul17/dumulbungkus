@@ -7,25 +7,33 @@ import android.os.SystemClock
 
 object NetworkCheck {
     /**
-     * true kalau koneksi aktif berbayar (data seluler, atau Wi-Fi yang ditandai berbayar)
-     * atau tidak ada koneksi sama sekali. Kalau status tidak bisa dibaca, dianggap tidak berbayar
-     * supaya unduhan tidak tertahan tanpa alasan.
+     * Untuk opsi "hanya Wi-Fi": true kalau koneksi aktif BUKAN Wi-Fi atau Ethernet (data seluler, atau tidak ada
+     * koneksi sama sekali). Wi-Fi selalu boleh, walau Android menandainya berbayar (mis. hotspot dari HP lain),
+     * karena yang dipilih user adalah jenis koneksinya, bukan status tagihannya. Kalau jenisnya tidak bisa
+     * dibaca (mis. VPN tanpa info), ikuti status berbayar dari sistem. Kalau status tidak bisa dibaca sama sekali,
+     * dianggap boleh supaya unduhan tidak tertahan tanpa alasan.
      */
-    fun isMetered(ctx: Context): Boolean = try {
+    fun notOnWifi(ctx: Context): Boolean = try {
         val cm = ctx.applicationContext.getSystemService(ConnectivityManager::class.java)
-        cm?.isActiveNetworkMetered ?: false
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+        when {
+            caps == null -> true
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> true
+            else -> cm?.isActiveNetworkMetered ?: false
+        }
     } catch (_: Exception) {
         false
     }
 }
 
-/** Penjelasan singkat untuk dialog Wi-Fi: koneksi aktif apa yang terdeteksi, dan kenapa dianggap berbayar. */
+/** Penjelasan singkat untuk dialog Wi-Fi: koneksi aktif apa yang terdeteksi, dan kenapa dianggap bukan Wi-Fi. */
 fun describeNetwork(ctx: Context): Int = try {
     val cm = ctx.applicationContext.getSystemService(ConnectivityManager::class.java)
     val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
     when {
         caps == null -> R.string.net_none
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> R.string.net_wifi_metered
         caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> R.string.net_cellular
         else -> R.string.net_other_metered
     }
@@ -34,7 +42,7 @@ fun describeNetwork(ctx: Context): Int = try {
 }
 
 /**
- * Penjaga unduhan: kalau [enabled] (opsi "hanya Wi-Fi") dan koneksi sedang berbayar,
+ * Penjaga unduhan: kalau [enabled] (opsi "hanya Wi-Fi") dan koneksi aktif bukan Wi-Fi,
  * [allowed] mengembalikan false. Hasilnya disimpan 1 detik supaya tidak memanggil sistem
  * tiap potongan data.
  */
@@ -47,7 +55,7 @@ class WifiGate(private val ctx: Context, private val enabled: Boolean) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastCheck >= 1000L) {
             lastCheck = now
-            lastAllowed = !NetworkCheck.isMetered(ctx)
+            lastAllowed = !NetworkCheck.notOnWifi(ctx)
         }
         return lastAllowed
     }
