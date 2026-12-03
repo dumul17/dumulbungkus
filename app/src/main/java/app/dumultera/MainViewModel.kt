@@ -63,7 +63,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var lastOfferedLink: String? = null
 
     /** Dialog yang menunggu keputusan user (lihat [PendingDialog]); selamat dari recreate Activity. */
-    var pendingDialog: PendingDialog? = null
+    var pendingDialog: PendingDialog? by mutableStateOf<PendingDialog?>(null) // state Compose: layar Compose ikut berubah
 
     /** Link dari Cek terakhir. */
     val currentLink: String get() = lastUrl

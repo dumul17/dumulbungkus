@@ -98,7 +98,10 @@
     <string name="compose_placeholder_antrean">Antrean belum ada.</string>
     <string name="compose_placeholder_lainnya">Pengaturan dan Tentang belum ada.</string>
     <string name="compose_experiment">UI baru (eksperimen)</string>
-    <string name="compose_download_running">Ada unduhan yang sedang berjalan. Kontrolnya masih di UI lama.</string>
+    <string name="compose_btn_options">Opsi</string>
+    <string name="compose_options_title">Opsi unduhan</string>
+    <string name="compose_btn_download_sel">Download %1$d file (%2$s)</string>
+    <string name="compose_btn_download_none">Pilih minimal 1 file</string>
     <string name="compose_detail_show">Lihat detail</string>
     <string name="compose_detail_hide">Sembunyikan detail</string>
     <string name="version_fmt">versi %1$s</string>
