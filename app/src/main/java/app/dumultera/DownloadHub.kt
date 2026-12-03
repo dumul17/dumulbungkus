@@ -55,6 +55,10 @@ object DownloadHub {
     @Volatile
     var oldZip: Uri? = null
 
+    /** Zip gabungan yang barusan jadi; dipakai layar untuk memastikan ukurannya masuk akal sebelum zip lama dihapus otomatis. */
+    @Volatile
+    var newZip: Uri? = null
+
     /** User menekan Jeda: unduhan berhenti sementara dan menunggu [requestPaused] (false) untuk lanjut. */
     @Volatile
     var paused: Boolean = false

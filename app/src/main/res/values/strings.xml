@@ -101,7 +101,7 @@
     <!-- v0.18.0: coba ulang file gagal -->
     <string name="btn_resume_zip">Lanjutkan dari zip lama…</string>
     <string name="resume_zip_title">Lanjutkan dari zip lama</string>
-    <string name="resume_zip_msg">Pilih zip hasil unduhan yang gagal atau terpotong, termasuk karena app ditutup paksa. App menyalin isinya ke zip baru, meneruskan file yang terpotong dari byte terakhir, dan mengunduh file yang belum ada.\n\nYang dipakai hanya file yang dicentang di daftar. Opsi Pertahankan struktur folder harus sama dengan unduhan pertama; kalau beda, semua file diunduh ulang. Ruang kosong yang dibutuhkan sebesar zip baru. Setelah selesai, app menawarkan menghapus zip lama.</string>
+    <string name="resume_zip_msg">Pilih zip hasil unduhan yang gagal atau terpotong, termasuk karena app ditutup paksa. App menyalin isinya ke zip baru, meneruskan file yang terpotong dari byte terakhir, dan mengunduh file yang belum ada.\n\nYang dipakai hanya file yang dicentang di daftar. Pilih zip yang paling baru, bukan zip yang sudah pernah dilanjutkan, supaya tidak ada zip lama yang menumpuk. Kalau opsi Pertahankan struktur folder beda dari unduhan pertama, app memberi tahu dan kamu yang memilih setelan mana yang dipakai. Ruang kosong yang dibutuhkan sebesar zip baru. Setelah selesai, app menawarkan menghapus zip lama.</string>
     <string name="resume_zip_pick">Pilih zip</string>
     <string name="resume_zip_not_zip">File itu bukan zip yang bisa dibaca (kosong atau rusak dari awal).</string>
     <string name="btn_retry">Coba ulang %1$d file gagal</string>
@@ -112,6 +112,14 @@
     <string name="old_zip_msg">%1$s sudah tercakup di zip baru, jadi bisa dihapus untuk menghemat ruang. Zip lama dihapus permanen.</string>
     <string name="old_zip_unnamed">Zip lama</string>
     <string name="old_zip_delete">Hapus</string>
+    <string name="old_zip_always">Hapus, lain kali otomatis</string>
+    <string name="auto_delete_old">Hapus zip lama otomatis setelah digabung</string>
+    <string name="structure_title">Struktur folder tidak cocok</string>
+    <string name="structure_msg">Isi zip lama ini kelihatannya dibuat dengan Pertahankan struktur folder %1$s, sedangkan setelan sekarang %2$s. Kalau dilanjutkan begini, nama file tidak cocok: semua file diunduh ulang dan isi zip lama ikut tersalin, jadi zip baru lebih besar dari seharusnya. Pakai setelan zip lama supaya file yang sudah ada tidak diunduh lagi.</string>
+    <string name="structure_on">aktif</string>
+    <string name="structure_off">nonaktif</string>
+    <string name="structure_use_zip">Pakai setelan zip lama</string>
+    <string name="structure_keep_now">Tetap setelan sekarang</string>
     <string name="old_zip_keep">Simpan</string>
     <string name="old_zip_deleted">Zip lama dihapus</string>
     <string name="old_zip_fail">Tidak bisa menghapus zip lama, hapus sendiri lewat file manager</string>

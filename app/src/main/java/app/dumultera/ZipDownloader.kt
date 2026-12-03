@@ -348,6 +348,25 @@ class ZipDownloader(
     }
 
     /**
+     * Nama [limit] entry pertama di zip ([source]), tanpa `_gagal.txt`. Dipakai untuk menebak apakah zip lama dibuat dengan
+     * atau tanpa struktur folder. Zip yang terpotong dibaca sampai bagian yang rusak.
+     */
+    fun peekEntryNames(source: InputStream, limit: Int): List<String> {
+        val names = mutableListOf<String>()
+        try {
+            ZipInputStream(BufferedInputStream(source, 64 * 1024)).use { zin ->
+                while (names.size < limit) {
+                    val e = zin.nextEntry ?: break
+                    if (e.name != FAIL_REPORT) names += e.name
+                }
+            }
+        } catch (_: Exception) {
+            // zip terpotong: pakai nama yang sempat terbaca
+        }
+        return names
+    }
+
+    /**
      * Satu file: coba sampai [MAX_ATTEMPTS] kali, lanjut dari byte terakhir kalau putus.
      * Jeda dari user tidak menghabiskan percobaan. Mode folder: sisa dari sesi lalu (.part) diteruskan.
      */

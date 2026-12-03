@@ -76,6 +76,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: RowAdapter
     private lateinit var btnDownload: MaterialButton
     private lateinit var checkWifiOnly: MaterialCheckBox
+    private lateinit var checkAutoDelete: MaterialCheckBox
     private lateinit var searchInput: TextInputEditText
     private lateinit var chips: Map<FileKind, Chip>
     private lateinit var progressCard: MaterialCardView
@@ -268,6 +269,7 @@ class MainActivity : AppCompatActivity() {
         rowList = findViewById(R.id.rowList)
         btnDownload = findViewById(R.id.btnDownload)
         checkWifiOnly = findViewById(R.id.checkWifiOnly)
+        checkAutoDelete = findViewById(R.id.checkAutoDelete)
         searchInput = findViewById(R.id.searchInput)
         chips = mapOf(
             FileKind.VIDEO to findViewById<Chip>(R.id.chipVideo),
@@ -423,6 +425,9 @@ class MainActivity : AppCompatActivity() {
         checkWifiOnly.isChecked = Prefs.wifiOnly(this)
         checkWifiOnly.setOnCheckedChangeListener { _, checked -> Prefs.setWifiOnly(this, checked) }
 
+        checkAutoDelete.isChecked = Prefs.autoDeleteOldZip(this)
+        checkAutoDelete.setOnCheckedChangeListener { _, checked -> Prefs.setAutoDeleteOldZip(this, checked) }
+
         checkKeepFolders.isChecked = Prefs.keepFolders(this)
         checkKeepFolders.setOnCheckedChangeListener { _, checked -> Prefs.setKeepFolders(this, checked) }
 
@@ -554,16 +559,58 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this@MainActivity, R.string.resume_zip_not_zip, Toast.LENGTH_LONG).show()
                 return@launch
             }
-            val plan = ZipDownloader().plan(info, Prefs.keepFolders(this@MainActivity))
+            val dl = ZipDownloader()
+            val keep = Prefs.keepFolders(this@MainActivity)
+            val plan = dl.plan(info, keep)
             if (plan.isEmpty()) return@launch
-            vm.retryInfo = RetryPlan(old, plan, full = true)
-            pendingName = retryZipName(old)
-            if (needsNotificationPermission()) {
-                askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
+            // nama entry di zip lama lebih cocok dengan setelan struktur folder yang berlawanan? Kasih tahu, user yang memilih
+            val names = withContext(Dispatchers.IO) {
+                try {
+                    contentResolver.openInputStream(old)?.use { dl.peekEntryNames(it, 10) } ?: emptyList<String>()
+                } catch (_: Exception) {
+                    emptyList<String>()
+                }
+            }
+            val other = dl.plan(info, !keep)
+            val here = plan.map { it.name }.toSet()
+            val there = other.map { it.name }.toSet()
+            if (names.count { it in there } > names.count { it in here }) {
+                askFolderStructure(old, plan, other, keep)
             } else {
-                proceedToPick()
+                resumeWithPlan(old, plan)
             }
         }
+    }
+
+    /** Lanjutkan dari zip lama dengan rencana unduhan [plan] (nama entry sudah mengikuti setelan struktur folder yang dipilih). */
+    private fun resumeWithPlan(old: android.net.Uri, plan: List<FailedFile>) {
+        vm.retryInfo = RetryPlan(old, plan, full = true)
+        pendingName = retryZipName(old)
+        if (needsNotificationPermission()) {
+            askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            proceedToPick()
+        }
+    }
+
+    /** Setelan struktur folder sekarang beda dari zip lama: tawarkan mengikuti zip lama, atau tetap seperti sekarang. */
+    private fun askFolderStructure(
+        old: android.net.Uri,
+        current: List<FailedFile>,
+        other: List<FailedFile>,
+        keep: Boolean,
+    ) {
+        val state = { on: Boolean -> getString(if (on) R.string.structure_on else R.string.structure_off) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.structure_title)
+            .setMessage(getString(R.string.structure_msg, state(!keep), state(keep)))
+            .setPositiveButton(R.string.structure_use_zip) { _, _ ->
+                checkKeepFolders.isChecked = !keep // pendengar checkbox ikut menyimpan setelannya
+                resumeWithPlan(old, other)
+            }
+            .setNegativeButton(R.string.structure_keep_now) { _, _ -> resumeWithPlan(old, current) }
+            .setNeutralButton(R.string.btn_cancel, null)
+            .show()
     }
 
     /** Folder tujuan sudah dipilih: simpan izinnya lalu mulai (file yang sama dengan ukuran sama akan dilewati). */
@@ -757,7 +804,9 @@ class MainActivity : AppCompatActivity() {
             // sekali saja: dikosongkan dulu supaya render berikutnya tidak memunculkan dialog dobel
             DownloadHub.oldZip?.let { old ->
                 DownloadHub.oldZip = null
-                confirmDeleteOldZip(old)
+                val fresh = DownloadHub.newZip
+                DownloadHub.newZip = null
+                handleOldZip(old, fresh)
             }
         }
         val retry = (d as? DownloadUi.Finished)?.retry
@@ -772,6 +821,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnLogin.isEnabled = !running
         checkWifiOnly.isEnabled = !running
+        checkAutoDelete.isEnabled = !running
         checkKeepFolders.isEnabled = !running
         checkToFolder.isEnabled = !running
         linkInput.isEnabled = !running
@@ -969,23 +1019,36 @@ class MainActivity : AppCompatActivity() {
         return "$base (lengkap).zip"
     }
 
-    /** Zip gabungan sudah jadi, jadi zip lama tinggal makan ruang: tawarkan menghapusnya. */
+    /**
+     * Zip gabungan sudah jadi, jadi zip lama tinggal makan ruang. Kalau user memilih hapus otomatis dan zip baru
+     * ukurannya masuk akal (tidak lebih kecil dari zip lama), langsung dihapus; selain itu ditanya dulu.
+     */
+    private fun handleOldZip(old: android.net.Uri, fresh: android.net.Uri?) {
+        val safe = fresh != null && sizeOf(fresh).let { n -> n > 0 && n + 64L * 1024 >= sizeOf(old) }
+        if (Prefs.autoDeleteOldZip(this) && safe) deleteOldZip(old) else confirmDeleteOldZip(old)
+    }
+
+    private fun deleteOldZip(old: android.net.Uri) {
+        val ok = try {
+            DocumentsContract.deleteDocument(contentResolver, old)
+        } catch (_: Exception) {
+            false
+        }
+        Toast.makeText(this, if (ok) R.string.old_zip_deleted else R.string.old_zip_fail, Toast.LENGTH_LONG).show()
+    }
+
+    /** Tawarkan menghapus zip lama, dengan nama dan ukurannya supaya jelas apa yang dihapus. */
     private fun confirmDeleteOldZip(old: android.net.Uri) {
         val name = displayNameOf(old) ?: getString(R.string.old_zip_unnamed)
+        val size = sizeOf(old)
+        val label = if (size > 0) "$name (${formatSize(size)})" else name
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.old_zip_title)
-            .setMessage(getString(R.string.old_zip_msg, name))
-            .setPositiveButton(R.string.old_zip_delete) { _, _ ->
-                val ok = try {
-                    DocumentsContract.deleteDocument(contentResolver, old)
-                } catch (_: Exception) {
-                    false
-                }
-                Toast.makeText(
-                    this,
-                    if (ok) R.string.old_zip_deleted else R.string.old_zip_fail,
-                    Toast.LENGTH_LONG,
-                ).show()
+            .setMessage(getString(R.string.old_zip_msg, label))
+            .setPositiveButton(R.string.old_zip_delete) { _, _ -> deleteOldZip(old) }
+            .setNeutralButton(R.string.old_zip_always) { _, _ ->
+                checkAutoDelete.isChecked = true // pendengar checkbox ikut menyimpan setelannya
+                deleteOldZip(old)
             }
             .setNegativeButton(R.string.old_zip_keep, null)
             .show()
