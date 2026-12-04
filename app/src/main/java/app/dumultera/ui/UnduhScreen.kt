@@ -103,8 +103,8 @@ import coil.compose.AsyncImage
  * kolom cari dan chip jenis (menempel di atas saat daftar digulir), tombol Download dengan Opsi (bottom sheet), serta
  * kartu progres dengan Jeda dan Batal selama unduhan berjalan, Riwayat link, dan tawaran link dari clipboard
  * (link dari menu Bagikan ditangani [ComposeHostActivity]), serta tombol Coba ulang di kartu hasil (langkah 6b;
- * penawaran hapus zip lama ada di [PendingDialogHost]). Lanjutkan dari zip lama menyusul (langkah 6c); sementara itu
- * lewat UI lama.
+ * penawaran hapus zip lama ada di [PendingDialogHost]), dan tombol Lanjutkan dari zip lama (langkah 6c; tanpa Cek
+ * dan tanpa memilih file dulu, hanya di mode zip).
  * Memakai [MainViewModel] yang sama dengan UI lama (instance sendiri per Activity), jadi logikanya tidak diduplikasi.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -114,6 +114,7 @@ fun UnduhScreen(
     onLaunchWeb: (String) -> Unit,
     onDownload: () -> Unit,
     onRetry: () -> Unit,
+    onResumeZip: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -127,6 +128,9 @@ fun UnduhScreen(
     var emptyError by rememberSaveable { mutableStateOf(false) }
     var showOptions by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
+    // Lanjutkan dari zip lama hanya untuk mode zip; dibaca ulang tiap Opsi ditutup dan layar kembali terlihat
+    var toFolder by remember { mutableStateOf(Prefs.toFolder(ctx)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { toFolder = Prefs.toFolder(ctx) }
 
     // status login dibaca ulang tiap layar kembali terlihat (mis. setelah menutup layar Login)
     var loggedIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
@@ -251,6 +255,12 @@ fun UnduhScreen(
                 }
             }
 
+            if (!running && !chk.loading && !toFolder) {
+                headerItem {
+                    TextButton(onClick = onResumeZip) { Text(stringResource(R.string.btn_resume_zip)) }
+                }
+            }
+
             (dl as? DownloadUi.Running)?.let { r ->
                 headerItem {
                     ProgressCard(
@@ -296,7 +306,14 @@ fun UnduhScreen(
             )
         }
     }
-    if (showOptions) OptionsSheet(onDismiss = { showOptions = false })
+    if (showOptions) {
+        OptionsSheet(
+            onDismiss = {
+                showOptions = false
+                toFolder = Prefs.toFolder(ctx)
+            },
+        )
+    }
     if (showHistory) {
         HistoryDialog(
             onDismiss = { showHistory = false },

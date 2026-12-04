@@ -1,6 +1,9 @@
 package app.dumultera.ui
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,8 +19,9 @@ import app.dumultera.describeNetwork
 import app.dumultera.formatSize
 
 /**
- * Dialog yang menunggu keputusan user (ruang kurang, bukan Wi-Fi, hapus zip lama). Isinya dari
- * [MainViewModel.pendingDialog], jadi tampil lagi kalau layar dibuat ulang. Struktur folder menyusul di langkah 6c.
+ * Dialog yang menunggu keputusan user (ruang kurang, bukan Wi-Fi, hapus zip lama, dan yang dari Lanjutkan dari zip
+ * lama: penjelasan, zip belum dikenal, zip dikenali, pilihan daftar, struktur folder). Isinya dari
+ * [MainViewModel.pendingDialog], jadi tampil lagi kalau layar dibuat ulang.
  */
 @Composable
 fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
@@ -60,6 +64,81 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
                 }
             },
             dismissButton = { TextButton(onClick = { flow.oldZipKeep() }) { Text(stringResource(R.string.old_zip_keep)) } },
+        )
+        PendingDialog.ResumeIntro -> AlertDialog(
+            onDismissRequest = { flow.dismissDialog() },
+            title = { Text(stringResource(R.string.resume_zip_title)) },
+            text = { Text(stringResource(R.string.resume_zip_msg)) },
+            confirmButton = { TextButton(onClick = { flow.resumeIntroPick() }) { Text(stringResource(R.string.resume_zip_pick)) } },
+            dismissButton = { TextButton(onClick = { flow.dismissDialog() }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+        PendingDialog.UnknownZip -> AlertDialog(
+            onDismissRequest = { flow.dismissDialog() },
+            title = { Text(stringResource(R.string.resume_unknown_title)) },
+            text = { Text(stringResource(R.string.resume_unknown_msg)) },
+            confirmButton = { TextButton(onClick = { flow.dismissDialog() }) { Text(stringResource(android.R.string.ok)) } },
+        )
+        is PendingDialog.ResumeKnown -> AlertDialog(
+            onDismissRequest = { flow.dismissDialog() },
+            title = { Text(stringResource(R.string.resume_known_ok_title)) },
+            text = {
+                // kapan unduhan itu dimulai, relatif dari sekarang (dihitung sekali per dialog)
+                val ago = remember(d) {
+                    DateUtils.getRelativeTimeSpanString(d.session.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+                }
+                Text(
+                    stringResource(
+                        R.string.resume_known_msg,
+                        d.session.title.ifEmpty { d.session.link },
+                        d.session.paths.size,
+                        ago,
+                    ),
+                )
+            },
+            confirmButton = { TextButton(onClick = { flow.resumeKnownGo(d) }) { Text(stringResource(R.string.resume_go)) } },
+            dismissButton = { TextButton(onClick = { flow.dismissDialog() }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+        is PendingDialog.ResumeChoice -> AlertDialog(
+            onDismissRequest = { flow.dismissDialog() },
+            title = {
+                Text(stringResource(R.string.resume_known_title, d.session.title.ifEmpty { stringResource(R.string.old_zip_unnamed) }))
+            },
+            // pilihan ditumpuk penuh lebar: label panjang tidak muat sebaris di layar sempit
+            text = {
+                Column(horizontalAlignment = Alignment.Start) {
+                    TextButton(onClick = { flow.resumeChoose(d, 0) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.resume_opt_old, d.session.paths.size))
+                    }
+                    TextButton(onClick = { flow.resumeChoose(d, 1) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.resume_opt_mine, d.mineCount))
+                    }
+                    d.bothCount?.let { both ->
+                        TextButton(onClick = { flow.resumeChoose(d, 2) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.resume_opt_both, both))
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { flow.dismissDialog() }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+        is PendingDialog.Structure -> AlertDialog(
+            onDismissRequest = { flow.dismissDialog() },
+            title = { Text(stringResource(R.string.structure_title)) },
+            text = {
+                val on = stringResource(R.string.structure_on)
+                val off = stringResource(R.string.structure_off)
+                // zip lama dibuat dengan kebalikan dari setelan sekarang
+                Text(stringResource(R.string.structure_msg, if (d.keep) off else on, if (d.keep) on else off))
+            },
+            // dua pilihan ditumpuk: label panjang tidak muat sebaris di layar sempit
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { flow.structureUseZip(d) }) { Text(stringResource(R.string.structure_use_zip)) }
+                    TextButton(onClick = { flow.structureKeepNow(d) }) { Text(stringResource(R.string.structure_keep_now)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { flow.dismissDialog() }) { Text(stringResource(R.string.btn_cancel)) } },
         )
         else -> Unit
     }

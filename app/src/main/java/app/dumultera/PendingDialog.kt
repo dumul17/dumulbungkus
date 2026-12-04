@@ -33,6 +33,21 @@ sealed interface PendingDialog {
         val items: List<FailedFile>?,
     ) : PendingDialog
 
+    /** Layar Compose: penjelasan Lanjutkan dari zip lama, sebelum pemilih zip dibuka. */
+    object ResumeIntro : PendingDialog
+
+    /** Layar Compose: zip yang dipilih tidak punya catatan unduhan dan belum ada file yang dicentang. */
+    object UnknownZip : PendingDialog
+
+    /** Layar Compose: zip dikenali lewat catatan dan belum ada centangan; konfirmasi lanjut otomatis. */
+    class ResumeKnown(val old: Uri, val session: DlSession) : PendingDialog
+
+    /**
+     * Layar Compose: zip dikenali dan sudah ada centangan, jadi user memilih daftar lama, centangannya, atau gabungan.
+     * [bothCount] null = gabungan tidak ditawarkan (link catatan beda dengan hasil Cek sekarang).
+     */
+    class ResumeChoice(val old: Uri, val session: DlSession, val mineCount: Int, val bothCount: Int?) : PendingDialog
+
     /** Setelan struktur folder sekarang beda dari zip lama. */
     class Structure(val old: Uri, val current: List<FailedFile>, val other: List<FailedFile>, val keep: Boolean) : PendingDialog
 }
