@@ -38,6 +38,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -202,16 +203,35 @@ fun UnduhScreen(
             }
 
             headerItem {
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 OutlinedTextField(
                     value = vm.linkText,
                     onValueChange = {
                         vm.linkText = it
                         emptyError = false
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
                     enabled = !running,
                     singleLine = true,
                     label = { Text(stringResource(R.string.link_hint)) },
+                    // kolom kosong: ikon Tempel; ada teks: ikon Hapus (bergantian, tempat sama)
+                    trailingIcon = {
+                        if (vm.linkText.isEmpty()) {
+                            IconButton(enabled = !running, onClick = doPaste) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_paste),
+                                    contentDescription = stringResource(R.string.btn_paste),
+                                )
+                            }
+                        } else {
+                            IconButton(enabled = !running, onClick = { vm.linkText = "" }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_delete),
+                                    contentDescription = stringResource(R.string.link_clear),
+                                )
+                            }
+                        }
+                    },
                     isError = showEmptyError,
                     supportingText = if (showEmptyError) {
                         { Text(stringResource(R.string.err_empty_link)) }
@@ -221,28 +241,32 @@ fun UnduhScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { doCheck() }),
                 )
+                // Cek: ikon rantai di luar kolom, aktif hanya kalau ada teks dan tidak sedang Cek/unduh
+                FilledIconButton(
+                    enabled = vm.linkText.isNotBlank() && !chk.loading && !running,
+                    onClick = doCheck,
+                    modifier = Modifier.size(56.dp),
+                ) {
+                    if (chk.loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_link),
+                            contentDescription = stringResource(R.string.btn_check),
+                        )
+                    }
+                }
+              }
             }
 
             headerItem {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(enabled = !running, onClick = doPaste) { Text(stringResource(R.string.btn_paste)) }
                     OutlinedButton(enabled = !running && !chk.loading, onClick = { showHistory = true }) {
                         Text(stringResource(R.string.btn_history))
-                    }
-                    Button(
-                        enabled = !chk.loading && !running,
-                        onClick = doCheck,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (chk.loading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(Modifier.size(8.dp))
-                        }
-                        Text(stringResource(R.string.btn_check))
                     }
                 }
             }

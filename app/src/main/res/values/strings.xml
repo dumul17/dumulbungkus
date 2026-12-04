@@ -9,6 +9,7 @@
     <string name="link_hint">Tempel link share TeraBox</string>
     <string name="btn_paste">Tempel</string>
     <string name="btn_check">Cek</string>
+    <string name="link_clear">Hapus link</string>
     <string name="btn_cancel">Batal</string>
     <string name="btn_pause">Jeda</string>
     <string name="btn_resume">Lanjutkan</string>
