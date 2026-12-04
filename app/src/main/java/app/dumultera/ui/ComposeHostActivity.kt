@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import app.dumultera.DownloadHub
 import app.dumultera.DownloadUi
 import app.dumultera.LinkFinder
@@ -58,7 +62,7 @@ import app.dumultera.WebFetchHub
 
 /**
  * Layar utama aplikasi (launcher) dan penerima menu Bagikan. Tab Beranda (link dan pilih file) dan Antrean (unduhan
- * yang berjalan, Fase 1b-1); tab Lainnya masih kosong.
+ * yang berjalan, Fase 1b-1); tab Lainnya masih kosong. Antar tab bisa digeser kiri-kanan selain diketuk (Fase 1b-4).
  * Tombol Download, pemilih lokasi, dan izin notifikasi ada di sini (butuh launcher Activity); alurnya di [DownloadFlow].
  */
 class ComposeHostActivity : ComponentActivity() {
@@ -289,14 +293,19 @@ private fun HostScreen(
     onLaunchWeb: (String) -> Unit,
 ) {
     val tabs = HostTab.values()
-    var selected by rememberSaveable { mutableStateOf(HostTab.Beranda.ordinal) }
-    // status gulir daftar file dipegang di sini: Beranda keluar dari komposisi saat pindah tab, jadi kalau dipegang
-    // di dalamnya, daftar kembali ke atas tiap kembali dari Antrean
+    // geser kiri-kanan dan ketuk ikon sama-sama lewat pager; halaman aktifnya selamat dari recreate
+    val pagerState = rememberPagerState(initialPage = HostTab.Beranda.ordinal) { tabs.size }
+    val scope = rememberCoroutineScope()
+    // pindah tab dengan animasi (ketuk ikon, tombol di layar); perpindahan otomatis memakai scrollToPage
+    val goTo: (Int) -> Unit = { page -> scope.launch { pagerState.animateScrollToPage(page) } }
+    // status gulir daftar file dipegang di sini: halaman Beranda dilepas dari komposisi saat pager jauh darinya, jadi
+    // kalau dipegang di dalamnya, daftar kembali ke atas tiap kembali dari tab lain
     val homeListState = rememberLazyListState()
     // permintaan pindah tab dari luar (Bagikan, tap notifikasi, Lanjutkan dari zip lama yang perlu Cek)
+    // scrollToPage dulu, baru penanda dikosongkan: mengosongkannya mengganti kunci efek ini dan membatalkannya
     LaunchedEffect(vm.tabRequest) {
         vm.tabRequest?.let {
-            selected = it.tab
+            pagerState.scrollToPage(it.tab)
             vm.tabRequest = null
         }
     }
@@ -309,8 +318,9 @@ private fun HostScreen(
     val running = dl is DownloadUi.Running
     var wasRunning by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(running) {
-        if (running && !wasRunning) selected = HostTab.Antrean.ordinal
+        val started = running && !wasRunning
         wasRunning = running
+        if (started) pagerState.scrollToPage(HostTab.Antrean.ordinal)
     }
     // zip lama yang menunggu Cek link-nya (Lanjutkan dari zip lama, otomatis): lanjutkan begitu hasil Cek ada
     val chk by vm.check.collectAsStateWithLifecycle()
@@ -346,8 +356,8 @@ private fun HostScreen(
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 tabs.forEachIndexed { i, tab ->
                     NavigationBarItem(
-                        selected = selected == i,
-                        onClick = { selected = i },
+                        selected = pagerState.currentPage == i,
+                        onClick = { goTo(i) },
                         icon = {
                             // titik penanda di tab Antrean selama ada unduhan berjalan (kelihatan dari tab lain)
                             BadgedBox(badge = { if (tab == HostTab.Antrean && running) Badge() }) {
@@ -361,43 +371,51 @@ private fun HostScreen(
         },
     ) { padding ->
         PendingDialogHost(vm = vm, flow = flow)
-        when (tabs[selected]) {
-            HostTab.Beranda -> UnduhScreen(
-                vm = vm,
-                listState = homeListState,
-                onDownload = onDownload,
-                onOpenAntrean = { selected = HostTab.Antrean.ordinal },
-                modifier = Modifier.padding(padding).fillMaxSize(),
-            )
-            HostTab.Antrean -> AntreanScreen(
-                vm = vm,
-                onRetry = onRetry,
-                onResumeZip = { flow.showResumeIntro() },
-                modifier = Modifier.padding(padding).fillMaxSize(),
-            )
-            HostTab.Lainnya -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(
-                    modifier = Modifier.padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = stringResource(HostTab.Lainnya.label),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = stringResource(R.string.compose_placeholder_lainnya),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    // versi terpasang: dipakai untuk memastikan patch terbaru sudah menimpa (sampai ada tab Tentang, Fase 2)
-                    Text(
-                        text = stringResource(R.string.version_fmt, appVersion()),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
+        // beyondViewportPageCount = 0: halaman sebelah baru disusun saat digeser (Beranda berat: daftar file + thumbnail).
+        // Dialog dan sheet adalah jendela sendiri, jadi tidak ikut tergeser.
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.padding(padding).fillMaxSize(),
+            beyondViewportPageCount = 0,
+        ) { page ->
+            when (tabs[page]) {
+                HostTab.Beranda -> UnduhScreen(
+                    vm = vm,
+                    listState = homeListState,
+                    onDownload = onDownload,
+                    onOpenAntrean = { goTo(HostTab.Antrean.ordinal) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                HostTab.Antrean -> AntreanScreen(
+                    vm = vm,
+                    onRetry = onRetry,
+                    onResumeZip = { flow.showResumeIntro() },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                HostTab.Lainnya -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(
+                        modifier = Modifier.padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(HostTab.Lainnya.label),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = stringResource(R.string.compose_placeholder_lainnya),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        // versi terpasang: dipakai untuk memastikan patch terbaru sudah menimpa (sampai ada tab Tentang, Fase 2)
+                        Text(
+                            text = stringResource(R.string.version_fmt, appVersion()),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
                 }
             }
         }
