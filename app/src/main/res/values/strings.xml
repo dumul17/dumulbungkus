@@ -86,11 +86,12 @@
 
     <!-- v0.16.3 -->
     <string name="keep_folders">Pertahankan struktur folder di zip</string>
-    <string name="tab_unduh">Unduh</string>
+    <string name="tab_beranda">Beranda</string>
     <string name="tab_antrean">Antrean</string>
     <string name="tab_lainnya">Lainnya</string>
-    <string name="compose_placeholder_unduh">Layar Unduh.</string>
-    <string name="compose_placeholder_antrean">Antrean belum ada.</string>
+    <string name="antrean_empty">Belum ada unduhan. Cek link dan pilih file di Beranda, lalu tekan Download. Progres, hasil, dan Coba ulang muncul di sini.</string>
+    <string name="home_running_hint">Ada unduhan berjalan, lihat Antrean</string>
+    <string name="resume_goto_home">Ke Beranda</string>
     <string name="compose_placeholder_lainnya">Pengaturan dan Tentang belum ada.</string>
     <string name="compose_btn_options">Opsi</string>
     <string name="wifi_detected">Terdeteksi sekarang: %1$s</string>
@@ -113,7 +114,7 @@
     <!-- v0.18.0: coba ulang file gagal -->
     <string name="btn_resume_zip">Lanjutkan dari zip lama…</string>
     <string name="resume_zip_title">Lanjutkan dari zip lama</string>
-    <string name="resume_zip_msg">Pilih zip hasil unduhan yang gagal atau terpotong, termasuk karena app ditutup paksa. Kalau zip itu dibuat oleh app ini (mulai v0.23), app mengenali daftar unduhannya: kamu tidak perlu Cek dan mencentang file lagi, app mengecek link-nya sendiri lalu melengkapi zip. Kalau kamu sudah Cek dan mencentang file, kamu bisa memilih daftar lama, centanganmu, atau gabungan keduanya (mis. untuk menambah file yang kurang).
+    <string name="resume_zip_msg">Pilih zip hasil unduhan yang gagal atau terpotong, termasuk karena app ditutup paksa. Kalau zip itu dibuat oleh app ini (mulai v0.23), app mengenali daftar unduhannya: kamu tidak perlu Cek dan mencentang file lagi, app mengecek link-nya sendiri lalu melengkapi zip. Kalau kamu sudah Cek dan mencentang file di Beranda, kamu bisa memilih daftar lama, centanganmu, atau gabungan keduanya (mis. untuk menambah file yang kurang).
 
 App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terakhir, dan mengunduh yang belum ada. Pilih zip yang paling baru supaya tidak ada zip lama yang menumpuk. Ruang kosong yang dibutuhkan sebesar zip baru. Setelah selesai, app menawarkan menghapus zip lama.</string>
     <string name="resume_zip_pick">Pilih zip</string>
@@ -142,7 +143,7 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="resume_known_msg">Cocok dengan unduhan %1$s (%2$d file, %3$s). App akan Cek link-nya lagi, lalu melengkapi zip ini. Setelan struktur folder disesuaikan dengan zip lama.</string>
     <string name="resume_go">Lanjutkan</string>
     <string name="resume_unknown_title">Zip belum dikenali</string>
-    <string name="resume_unknown_msg">App tidak punya catatan daftar unduhan zip ini (dibuat sebelum v0.23, atau bukan dari app ini). Tempel link, tekan Cek, centang file yang diinginkan, lalu pilih zip ini lagi lewat Lanjutkan dari zip lama.</string>
+    <string name="resume_unknown_msg">App tidak punya catatan daftar unduhan zip ini (dibuat sebelum v0.23, atau bukan dari app ini). Tempel link, tekan Cek, centang file yang diinginkan, lalu kembali ke Antrean dan pilih zip ini lagi lewat Lanjutkan dari zip lama.</string>
     <string name="resume_wait_check">Cek link masih berjalan, tunggu sebentar lalu coba lagi</string>
     <string name="resume_none_match">File di link ini tidak cocok dengan daftar unduhan lama</string>
     <string name="resume_some_missing">%1$d file dari daftar lama sudah tidak ada di link, dilewati</string>

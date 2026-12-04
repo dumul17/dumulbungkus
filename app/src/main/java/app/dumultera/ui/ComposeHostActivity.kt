@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,16 +51,22 @@ import app.dumultera.DownloadUi
 import app.dumultera.LinkFinder
 import app.dumultera.MainViewModel
 import app.dumultera.Prefs
+import app.dumultera.TabRequest
 import app.dumultera.R
 import app.dumultera.WebFetchActivity
 import app.dumultera.WebFetchHub
 
 /**
- * Layar utama aplikasi (launcher) dan penerima menu Bagikan. Tab Unduh lengkap (Fase 1); tab Antrean dan Lainnya
- * masih kosong.
+ * Layar utama aplikasi (launcher) dan penerima menu Bagikan. Tab Beranda (link dan pilih file) dan Antrean (unduhan
+ * yang berjalan, Fase 1b-1); tab Lainnya masih kosong.
  * Tombol Download, pemilih lokasi, dan izin notifikasi ada di sini (butuh launcher Activity); alurnya di [DownloadFlow].
  */
 class ComposeHostActivity : ComponentActivity() {
+    companion object {
+        /** Penanda di intent notifikasi: buka tab Antrean. */
+        const val EXTRA_OPEN_QUEUE = "open_queue"
+    }
+
     private val vm: MainViewModel by viewModels()
 
     /** Cadangan saat TeraBox minta verifikasi: daftar file diambil lewat halaman web. */
@@ -161,7 +170,16 @@ class ComposeHostActivity : ComponentActivity() {
         }
     }
 
-    /** Link dari menu Bagikan: isi kolom lalu langsung Cek. */
+    /** Tap notifikasi unduhan: buka tab Antrean. */
+    private fun handleOpenQueue(intent: Intent?) {
+        val i = intent ?: return
+        if (i.getBooleanExtra(EXTRA_OPEN_QUEUE, false)) {
+            i.removeExtra(EXTRA_OPEN_QUEUE) // sekali saja; tidak diulang setelah recreate
+            vm.tabRequest = TabRequest(HostTab.Antrean.ordinal)
+        }
+    }
+
+    /** Link dari menu Bagikan: isi kolom lalu langsung Cek (dan pindah ke Beranda, tempat Cek terlihat). */
     private fun handleShare(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
         val link = LinkFinder.find(intent.getStringExtra(Intent.EXTRA_TEXT))
@@ -169,7 +187,9 @@ class ComposeHostActivity : ComponentActivity() {
             Toast.makeText(this, R.string.share_no_link, Toast.LENGTH_LONG).show()
             return
         }
-        if (!vm.useLink(link)) {
+        if (vm.useLink(link)) {
+            vm.tabRequest = TabRequest(HostTab.Beranda.ordinal)
+        } else {
             Toast.makeText(
                 this,
                 if (DownloadHub.isRunning) R.string.busy_wait else R.string.busy_check,
@@ -182,6 +202,7 @@ class ComposeHostActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShare(intent)
+        handleOpenQueue(intent)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -218,7 +239,10 @@ class ComposeHostActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // dibuka lewat menu Bagikan; hanya saat pertama dibuat supaya tidak diulang setelah recreate
-        if (savedInstanceState == null) handleShare(intent)
+        if (savedInstanceState == null) {
+            handleShare(intent)
+            handleOpenQueue(intent)
+        }
         setContent {
             DumulTeraTheme {
                 HostScreen(
@@ -235,10 +259,11 @@ class ComposeHostActivity : ComponentActivity() {
     }
 }
 
-private enum class HostTab(@StringRes val label: Int, @DrawableRes val icon: Int, @StringRes val placeholder: Int) {
-    Unduh(R.string.tab_unduh, R.drawable.ic_tab_download, R.string.compose_placeholder_unduh),
-    Antrean(R.string.tab_antrean, R.drawable.ic_tab_queue, R.string.compose_placeholder_antrean),
-    Lainnya(R.string.tab_lainnya, R.drawable.ic_tab_more, R.string.compose_placeholder_lainnya),
+/** Urutan tab = urutan di navigasi bawah; [ordinal] dipakai [TabRequest]. */
+internal enum class HostTab(@StringRes val label: Int, @DrawableRes val icon: Int) {
+    Beranda(R.string.tab_beranda, R.drawable.ic_tab_download),
+    Antrean(R.string.tab_antrean, R.drawable.ic_tab_queue),
+    Lainnya(R.string.tab_lainnya, R.drawable.ic_tab_more),
 }
 
 /** Nama versi yang terpasang, atau "?" kalau tidak terbaca. */
@@ -264,14 +289,40 @@ private fun HostScreen(
     onLaunchWeb: (String) -> Unit,
 ) {
     val tabs = HostTab.values()
-    var selected by rememberSaveable { mutableStateOf(0) }
+    var selected by rememberSaveable { mutableStateOf(HostTab.Beranda.ordinal) }
+    // status gulir daftar file dipegang di sini: Beranda keluar dari komposisi saat pindah tab, jadi kalau dipegang
+    // di dalamnya, daftar kembali ke atas tiap kembali dari Antrean
+    val homeListState = rememberLazyListState()
+    // permintaan pindah tab dari luar (Bagikan, tap notifikasi, Lanjutkan dari zip lama yang perlu Cek)
+    LaunchedEffect(vm.tabRequest) {
+        vm.tabRequest?.let {
+            selected = it.tab
+            vm.tabRequest = null
+        }
+    }
     // unduhan selesai (di tab mana pun): tawarkan hapus zip lama kalau ini hasil coba ulang. Sekali per unduhan:
     // flow mengosongkan DownloadHub.oldZip, jadi recreate atau kembali ke layar ini tidak memunculkannya lagi
     val dl by DownloadHub.state.collectAsStateWithLifecycle()
     LaunchedEffect(dl) { if (dl is DownloadUi.Finished) flow.onFinished() }
+    // unduhan benar-benar mulai (lewat pemilih lokasi, dialog ruang, dialog Wi-Fi): pindah ke Antrean, kalau tidak
+    // user tidak melihat apa pun terjadi setelah menekan Download. Sekali per unduhan, tidak diulang setelah recreate
+    val running = dl is DownloadUi.Running
+    var wasRunning by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(running) {
+        if (running && !wasRunning) selected = HostTab.Antrean.ordinal
+        wasRunning = running
+    }
     // zip lama yang menunggu Cek link-nya (Lanjutkan dari zip lama, otomatis): lanjutkan begitu hasil Cek ada
     val chk by vm.check.collectAsStateWithLifecycle()
     LaunchedEffect(chk) { flow.onCheckChanged(chk) }
+    // sekali per hasil Cek yang butuh verifikasi: buka halaman web (penandanya di ViewModel). Di sini, bukan di
+    // Beranda, supaya tetap jalan kalau Cek dimulai saat tab lain yang terbuka
+    LaunchedEffect(chk) {
+        if (vm.claimWebLaunch(chk)) {
+            val raw = vm.currentLink.trim()
+            onLaunchWeb(if (raw.startsWith("http", ignoreCase = true)) raw else "https://$raw")
+        }
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -297,7 +348,12 @@ private fun HostScreen(
                     NavigationBarItem(
                         selected = selected == i,
                         onClick = { selected = i },
-                        icon = { Icon(painterResource(tab.icon), contentDescription = null) },
+                        icon = {
+                            // titik penanda di tab Antrean selama ada unduhan berjalan (kelihatan dari tab lain)
+                            BadgedBox(badge = { if (tab == HostTab.Antrean && running) Badge() }) {
+                                Icon(painterResource(tab.icon), contentDescription = null)
+                            }
+                        },
                         label = { Text(stringResource(tab.label)) },
                     )
                 }
@@ -305,41 +361,43 @@ private fun HostScreen(
         },
     ) { padding ->
         PendingDialogHost(vm = vm, flow = flow)
-        if (tabs[selected] == HostTab.Unduh) {
-            UnduhScreen(
+        when (tabs[selected]) {
+            HostTab.Beranda -> UnduhScreen(
                 vm = vm,
-                onLaunchWeb = onLaunchWeb,
+                listState = homeListState,
                 onDownload = onDownload,
+                onOpenAntrean = { selected = HostTab.Antrean.ordinal },
+                modifier = Modifier.padding(padding).fillMaxSize(),
+            )
+            HostTab.Antrean -> AntreanScreen(
+                vm = vm,
                 onRetry = onRetry,
                 onResumeZip = { flow.showResumeIntro() },
                 modifier = Modifier.padding(padding).fillMaxSize(),
             )
-        } else {
-            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+            HostTab.Lainnya -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(
                     modifier = Modifier.padding(32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = stringResource(tabs[selected].label),
+                        text = stringResource(HostTab.Lainnya.label),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        text = stringResource(tabs[selected].placeholder),
+                        text = stringResource(R.string.compose_placeholder_lainnya),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
                     // versi terpasang: dipakai untuk memastikan patch terbaru sudah menimpa (sampai ada tab Tentang, Fase 2)
-                    if (tabs[selected] == HostTab.Lainnya) {
-                        Text(
-                            text = stringResource(R.string.version_fmt, appVersion()),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline,
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.version_fmt, appVersion()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
                 }
             }
         }

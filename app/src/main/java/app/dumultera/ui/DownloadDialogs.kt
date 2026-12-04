@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import app.dumultera.MainViewModel
 import app.dumultera.PendingDialog
 import app.dumultera.R
+import app.dumultera.TabRequest
 import app.dumultera.describeNetwork
 import app.dumultera.formatSize
 
@@ -76,7 +77,13 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
             onDismissRequest = { flow.dismissDialog() },
             title = { Text(stringResource(R.string.resume_unknown_title)) },
             text = { Text(stringResource(R.string.resume_unknown_msg)) },
-            confirmButton = { TextButton(onClick = { flow.dismissDialog() }) { Text(stringResource(android.R.string.ok)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    flow.dismissDialog()
+                    vm.tabRequest = TabRequest(HostTab.Beranda.ordinal)
+                }) { Text(stringResource(R.string.resume_goto_home)) }
+            },
+            dismissButton = { TextButton(onClick = { flow.dismissDialog() }) { Text(stringResource(android.R.string.ok)) } },
         )
         is PendingDialog.ResumeKnown -> AlertDialog(
             onDismissRequest = { flow.dismissDialog() },

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -33,14 +34,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -67,7 +66,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -81,7 +79,6 @@ import app.dumultera.CHECK_ALL
 import app.dumultera.CHECK_SOME
 import app.dumultera.CookieStore
 import app.dumultera.DownloadHub
-import app.dumultera.DownloadService
 import app.dumultera.DownloadUi
 import app.dumultera.FileKind
 import app.dumultera.History
@@ -93,7 +90,6 @@ import app.dumultera.R
 import app.dumultera.Row as TreeRow
 import app.dumultera.TreeUi
 import app.dumultera.formatSize
-import app.dumultera.speedEtaText
 import kotlinx.coroutines.delay
 import coil.compose.AsyncImage
 
@@ -101,20 +97,20 @@ import coil.compose.AsyncImage
  * Layar Unduh versi Compose (Fase 1): status login, kolom link, Tempel, Cek, galat, ringkasan hasil, dan daftar file
  * (folder di atas, bisa dibuka-tutup, file dengan thumbnail, checkbox tri-state, Pilih semua, jumlah dan ukuran terpilih),
  * kolom cari dan chip jenis (menempel di atas saat daftar digulir), tombol Download dengan Opsi (bottom sheet), serta
- * kartu progres dengan Jeda dan Batal selama unduhan berjalan, Riwayat link, dan tawaran link dari clipboard
- * (link dari menu Bagikan ditangani [ComposeHostActivity]), serta tombol Coba ulang di kartu hasil (langkah 6b;
- * penawaran hapus zip lama ada di [PendingDialogHost]), dan tombol Lanjutkan dari zip lama (langkah 6c; tanpa Cek
- * dan tanpa memilih file dulu, hanya di mode zip).
- * Memakai [MainViewModel] yang sama dengan UI lama (instance sendiri per Activity), jadi logikanya tidak diduplikasi.
+ * Riwayat link, dan tawaran link dari clipboard (link dari menu Bagikan ditangani [ComposeHostActivity]).
+ *
+ * Ini tab Beranda (Fase 1b-1). Progres unduhan, hasil, Coba ulang, dan Lanjutkan dari zip lama pindah ke
+ * [AntreanScreen]. Selama ada unduhan berjalan, Beranda tetap bisa dilihat tapi Opsi dan Download dinonaktifkan
+ * dengan keterangan yang membuka Antrean ([onOpenAntrean]); kolom link dan Cek tetap terkunci.
+ * Status gulir daftar ([listState]) dipegang tab induk, jadi tidak hilang waktu pindah ke tab lain.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun UnduhScreen(
     vm: MainViewModel,
-    onLaunchWeb: (String) -> Unit,
+    listState: LazyListState,
     onDownload: () -> Unit,
-    onRetry: () -> Unit,
-    onResumeZip: () -> Unit,
+    onOpenAntrean: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -128,21 +124,10 @@ fun UnduhScreen(
     var emptyError by rememberSaveable { mutableStateOf(false) }
     var showOptions by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
-    // Lanjutkan dari zip lama hanya untuk mode zip; dibaca ulang tiap Opsi ditutup dan layar kembali terlihat
-    var toFolder by remember { mutableStateOf(Prefs.toFolder(ctx)) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { toFolder = Prefs.toFolder(ctx) }
 
     // status login dibaca ulang tiap layar kembali terlihat (mis. setelah menutup layar Login)
     var loggedIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loggedIn = CookieStore.load(ctx).isNotEmpty() }
-
-    // sekali per hasil Cek yang butuh verifikasi: buka halaman web (penandanya di ViewModel, sama seperti UI lama)
-    LaunchedEffect(chk) {
-        if (vm.claimWebLaunch(chk)) {
-            val raw = vm.currentLink.trim()
-            onLaunchWeb(if (raw.startsWith("http", ignoreCase = true)) raw else "https://$raw")
-        }
-    }
 
     val doCheck: () -> Unit = {
         val url = vm.linkText.trim()
@@ -182,6 +167,7 @@ fun UnduhScreen(
 
     Column(modifier = modifier) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp),
         ) {
@@ -255,65 +241,36 @@ fun UnduhScreen(
                 }
             }
 
-            if (!running && !chk.loading && !toFolder) {
-                headerItem {
-                    TextButton(onClick = onResumeZip) { Text(stringResource(R.string.btn_resume_zip)) }
-                }
-            }
-
-            (dl as? DownloadUi.Running)?.let { r ->
-                headerItem {
-                    ProgressCard(
-                        state = r,
-                        onPause = { DownloadHub.requestPaused(!DownloadHub.paused) },
-                        onCancel = {
-                            ctx.startService(Intent(ctx, DownloadService::class.java).setAction(DownloadService.ACTION_CANCEL))
-                        },
-                    )
-                }
-            }
-
             // needsWeb: galat ditahan, halaman web sedang/akan dibuka; baru tampil kalau halaman web ditutup tanpa hasil
             val error = chk.error
             if (error != null && !chk.needsWeb) {
                 headerItem { ErrorCard(message = error, detail = chk.detail) }
-            } else if (dl is DownloadUi.Finished || dl is DownloadUi.Failed || dl is DownloadUi.Cancelled) {
-                // hasil unduhan terakhir (sama dengan UI lama: galat Cek lebih diutamakan)
-                headerItem { DownloadResult(dl, canRetry = !chk.loading, onRetry = onRetry) }
             }
 
-            // ringkasan terpilih, Pilih semua, chip jenis, dan kolom cari menempel di atas saat daftar digulir;
-            // daftar disembunyikan saat unduhan berjalan: pilihan tidak bisa diubah, ruang untuk progres
-            if (chk.info != null && !running) {
+            // ringkasan terpilih, Pilih semua, chip jenis, dan kolom cari menempel di atas saat daftar digulir
+            if (chk.info != null) {
                 stickyHeader(key = "toolbar") { ResultHeader(vm = vm, tree = tree, title = chk.info?.title.orEmpty()) }
             }
 
-            // daftar file: folder di atas, lalu file; ketuk folder untuk buka-tutup (urutan dari ViewModel, sama dengan UI lama)
-            if (!running) {
-                items(tree.rows, key = { it.id }, contentType = { if (it.isFolder) 0 else 1 }) { row ->
-                    TreeRowItem(row = row, onClick = onRowClick, onCheck = onRowCheck)
-                }
+            // daftar file: folder di atas, lalu file; ketuk folder untuk buka-tutup (urutan dari ViewModel)
+            items(tree.rows, key = { it.id }, contentType = { if (it.isFolder) 0 else 1 }) { row ->
+                TreeRowItem(row = row, onClick = onRowClick, onCheck = onRowCheck)
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
-        if (chk.info != null && !running) {
+        if (chk.info != null) {
             DownloadBar(
                 count = tree.selectedCount,
                 bytes = tree.selectedBytes,
-                enabled = !chk.loading && tree.selectedCount > 0,
+                enabled = !chk.loading && !running && tree.selectedCount > 0,
+                running = running,
                 onOptions = { showOptions = true },
                 onDownload = onDownload,
+                onOpenAntrean = onOpenAntrean,
             )
         }
     }
-    if (showOptions) {
-        OptionsSheet(
-            onDismiss = {
-                showOptions = false
-                toFolder = Prefs.toFolder(ctx)
-            },
-        )
-    }
+    if (showOptions) OptionsSheet(onDismiss = { showOptions = false })
     if (showHistory) {
         HistoryDialog(
             onDismiss = { showHistory = false },
@@ -529,197 +486,48 @@ private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (Tree
     }
 }
 
-/** Pesan galat ramah; detail teknisnya (kalau ada) bisa dibuka-tutup. */
+/**
+ * Palang bawah: Opsi (bottom sheet) dan tombol Download dengan jumlah dan ukuran file terpilih. Selama ada unduhan
+ * berjalan ([running]) keduanya mati dan muncul keterangan yang membuka Antrean.
+ */
 @Composable
-private fun ErrorCard(message: String, detail: String?) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onErrorContainer,
-            modifier = Modifier.padding(16.dp),
-        )
-        if (!detail.isNullOrEmpty()) {
-            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(horizontal = 8.dp)) {
-                Text(stringResource(if (expanded) R.string.compose_detail_hide else R.string.compose_detail_show))
-            }
-            if (expanded) {
-                Text(
-                    text = detail,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                )
-            }
-        }
-    }
-}
-
-/** Palang bawah: Opsi (bottom sheet) dan tombol Download dengan jumlah dan ukuran file terpilih. */
-@Composable
-private fun DownloadBar(count: Int, bytes: Long, enabled: Boolean, onOptions: () -> Unit, onDownload: () -> Unit) {
-    Row(
+private fun DownloadBar(
+    count: Int,
+    bytes: Long,
+    enabled: Boolean,
+    running: Boolean,
+    onOptions: () -> Unit,
+    onDownload: () -> Unit,
+    onOpenAntrean: () -> Unit,
+) {
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedButton(onClick = onOptions) { Text(stringResource(R.string.compose_btn_options)) }
-        Button(enabled = enabled, onClick = onDownload, modifier = Modifier.weight(1f)) {
+        if (running) {
             Text(
-                text = if (count > 0) {
-                    stringResource(R.string.compose_btn_download_sel, count, formatSize(bytes))
-                } else {
-                    stringResource(R.string.compose_btn_download_none)
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                text = stringResource(R.string.home_running_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable(onClick = onOpenAntrean),
             )
         }
-    }
-}
-
-/**
- * Progres unduhan: judul, bilah, total, kecepatan + sisa waktu, file yang sedang jalan, dan Jeda / Batal.
- * Selama fase menyiapkan (index 0, mis. menyalin zip lama) bilah hanya bergerak kalau ukuran entry-nya diketahui,
- * dan Jeda belum ada (sama dengan UI lama).
- */
-@Composable
-private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCancel: () -> Unit) {
-    val ctx = LocalContext.current
-    val p = state.progress
-    val preparing = p.index == 0
-    val determinate = !preparing || p.fileTotal > 0
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = if (preparing) stringResource(R.string.progress_prepare) else stringResource(R.string.progress_title, p.index, p.total),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (determinate) {
-                LinearProgressIndicator(progress = { p.overallPercent / 100f }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(enabled = !running, onClick = onOptions) { Text(stringResource(R.string.compose_btn_options)) }
+            Button(enabled = enabled, onClick = onDownload, modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.progress_overall, p.overallPercent, formatSize(p.overallBytes), formatSize(p.overallTotal)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-            val speed = if (preparing || state.paused) null else speedEtaText(ctx, p, state.speedBps)
-            if (speed != null) {
-                Text(text = speed, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (p.name.isNotEmpty()) {
-                Text(
-                    text = p.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    text = if (count > 0) {
+                        stringResource(R.string.compose_btn_download_sel, count, formatSize(bytes))
+                    } else {
+                        stringResource(R.string.compose_btn_download_none)
+                    },
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (determinate) {
-                Text(
-                    text = stringResource(R.string.progress_file_detail, p.filePercent, formatSize(p.fileBytes), formatSize(p.fileTotal)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                if (!preparing) {
-                    OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(if (state.paused) R.string.btn_resume else R.string.btn_pause))
-                    }
-                }
-                OutlinedButton(
-                    onClick = onCancel,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text(stringResource(R.string.btn_cancel)) }
-            }
-        }
-    }
-}
-
-/**
- * Hasil unduhan terakhir: selesai (dengan alasan file gagal, maksimal 5 baris, dan tombol Coba ulang kalau ada yang
- * gagal), dibatalkan, atau galat. [canRetry] false selama Cek berjalan.
- */
-@Composable
-private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit) {
-    when (d) {
-        is DownloadUi.Failed -> ErrorCard(message = d.message, detail = d.detail)
-        is DownloadUi.Finished -> {
-            val message = if (d.failed == 0) {
-                stringResource(
-                    when {
-                        d.toFolder -> R.string.msg_done_folder
-                        d.merged -> R.string.msg_done_merged
-                        else -> R.string.msg_done
-                    },
-                    d.total,
-                )
-            } else {
-                stringResource(if (d.toFolder) R.string.msg_done_failed_folder else R.string.msg_done_failed, d.failed)
-            }
-            val why = d.retry?.failed?.take(5)?.joinToString("\n") { it.label() }
-            val detail = if (why.isNullOrEmpty()) null else stringResource(R.string.detail_fmt, why)
-            val retry = d.retry
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ResultCard(
-                    message = message,
-                    detail = detail,
-                    color = if (d.failed == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                )
-                if (retry != null && canRetry) {
-                    Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.btn_retry, retry.failed.size))
-                    }
-                    // zip: digabung ke zip baru; folder: dilanjutkan ke folder yang sama
-                    Text(
-                        text = stringResource(if (retry.folder) R.string.retry_hint_folder else R.string.retry_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        is DownloadUi.Cancelled -> ResultCard(
-            message = stringResource(if (d.toFolder) R.string.msg_cancelled_folder else R.string.msg_cancelled),
-            detail = null,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        else -> Unit
-    }
-}
-
-@Composable
-private fun ResultCard(message: String, detail: String?, color: androidx.compose.ui.graphics.Color) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Text(text = message, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.padding(16.dp))
-        if (!detail.isNullOrEmpty()) {
-            Text(
-                text = detail,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            )
         }
     }
 }
