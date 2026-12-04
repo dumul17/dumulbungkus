@@ -67,7 +67,32 @@ class ComposeHostActivity : ComponentActivity() {
         if (r.resultCode == RESULT_OK && info != null) vm.useWebInfo(info) else vm.webFailed()
     }
 
-    private val flow by lazy { DownloadFlow(this, vm) }
+    private val flow by lazy { DownloadFlow(this, vm, askThenPick = { askThenPick() }, pickOldZip = { launchOldZipPicker() }) }
+
+    /** Pemilih zip lama untuk dilanjutkan (hasil unduhan yang gagal, terpotong, atau app ditutup paksa). */
+    private val pickOldZip = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { r ->
+        val uri = r.data?.data
+        if (r.resultCode == RESULT_OK && uri != null) flow.onOldZipPicked(uri)
+    }
+
+    private fun launchOldZipPicker() {
+        pickOldZip.launch(
+            Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*")
+                .putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"),
+                )
+                .addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+                ),
+        )
+    }
 
     /** Pemilih lokasi simpan: user menentukan nama dan folder file .zip. */
     private val pickZip = registerForActivityResult(
@@ -123,6 +148,11 @@ class ComposeHostActivity : ComponentActivity() {
         if (DownloadHub.isRunning) return
         vm.retryInfo = retry
         if (!retry.folder) vm.pendingName = flow.retryZipName(retry.source)
+        askThenPick()
+    }
+
+    /** Izin notifikasi dulu (kalau perlu), lalu pemilih lokasi. Dipakai Coba ulang dan Lanjutkan dari zip lama. */
+    private fun askThenPick() {
         if (flow.needsNotificationPermission()) {
             askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
@@ -227,6 +257,9 @@ private fun HostScreen(
     // flow mengosongkan DownloadHub.oldZip, jadi recreate atau kembali ke layar ini tidak memunculkannya lagi
     val dl by DownloadHub.state.collectAsStateWithLifecycle()
     LaunchedEffect(dl) { if (dl is DownloadUi.Finished) flow.onFinished() }
+    // zip lama yang menunggu Cek link-nya (Lanjutkan dari zip lama, otomatis): lanjutkan begitu hasil Cek ada
+    val chk by vm.check.collectAsStateWithLifecycle()
+    LaunchedEffect(chk) { flow.onCheckChanged(chk) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -269,6 +302,7 @@ private fun HostScreen(
                 onLaunchWeb = onLaunchWeb,
                 onDownload = onDownload,
                 onRetry = onRetry,
+                onResumeZip = { flow.showResumeIntro() },
                 modifier = Modifier.padding(padding).fillMaxSize(),
             )
         } else {

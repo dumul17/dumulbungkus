@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
+import app.dumultera.CheckUi
 import app.dumultera.DlSession
 import app.dumultera.DownloadHub
 import app.dumultera.DownloadService
@@ -26,6 +27,7 @@ import app.dumultera.PendingDialog
 import app.dumultera.PendingDownload
 import app.dumultera.Prefs
 import app.dumultera.R
+import app.dumultera.ResumeRequest
 import app.dumultera.RetryPlan
 import app.dumultera.Sessions
 import app.dumultera.ShareInfo
@@ -41,9 +43,16 @@ import kotlinx.coroutines.withContext
  * (selamat dari recreate Activity); tampilannya ada di [PendingDialogHost].
  *
  * Isinya sengaja mengikuti MainActivity lama (yang masih punya salinannya). Salinan lama dihapus saat UI lama dicopot.
- * Coba ulang (zip dan folder) dan penawaran hapus zip lama ada di sini (langkah 6b); Lanjutkan dari zip lama menyusul (6c).
+ * Coba ulang (zip dan folder) dan penawaran hapus zip lama ada di sini (langkah 6b), juga Lanjutkan dari zip lama
+ * (langkah 6c). [askThenPick]: izin notifikasi lalu pemilih lokasi zip baru; [pickOldZip]: buka pemilih zip lama.
+ * Keduanya butuh launcher Activity, jadi disediakan [ComposeHostActivity].
  */
-class DownloadFlow(private val activity: ComponentActivity, private val vm: MainViewModel) {
+class DownloadFlow(
+    private val activity: ComponentActivity,
+    private val vm: MainViewModel,
+    private val askThenPick: () -> Unit,
+    private val pickOldZip: () -> Unit,
+) {
 
     private val resolver get() = activity.contentResolver
 
@@ -211,6 +220,194 @@ class DownloadFlow(private val activity: ComponentActivity, private val vm: Main
         }
         if (ok) Sessions.remove(activity, old.toString())
         Toast.makeText(activity, if (ok) R.string.old_zip_deleted else R.string.old_zip_fail, Toast.LENGTH_LONG).show()
+    }
+
+    // ---------- lanjutkan dari zip lama (6c) ----------
+
+    /** Tombol Lanjutkan dari zip lama: jelaskan dulu; pemilih zip dibuka dari dialognya. */
+    fun showResumeIntro() {
+        if (DownloadHub.isRunning) return
+        vm.pendingDialog = PendingDialog.ResumeIntro
+    }
+
+    fun resumeIntroPick() {
+        vm.pendingDialog = null
+        pickOldZip()
+    }
+
+    /** Dialog yang hanya punya tombol batal atau OK: kosongkan saja. */
+    fun dismissDialog() {
+        vm.pendingDialog = null
+    }
+
+    /** Zip lama sudah dipilih: simpan izinnya, pastikan benar zip, lalu tentukan daftar file yang dilanjutkan. */
+    fun onOldZipPicked(old: Uri) {
+        try {
+            resolver.takePersistableUriPermission(
+                old,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (_: Exception) {
+            try {
+                resolver.takePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+                // izin sementara sudah cukup untuk membaca
+            }
+        }
+        activity.lifecycleScope.launch {
+            // jangan sampai file bukan-zip dianggap zip lama lalu ditawarkan untuk dihapus
+            val isZip = withContext(Dispatchers.IO) {
+                try {
+                    resolver.openInputStream(old)?.use {
+                        val head = ByteArray(4)
+                        it.read(head) == 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte()
+                    } ?: false
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            if (!isZip) {
+                Toast.makeText(activity, R.string.resume_zip_not_zip, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val name = withContext(Dispatchers.IO) { displayNameOf(old) }
+            decideResume(old, name)
+        }
+    }
+
+    /**
+     * Daftar file yang dilanjutkan: dari catatan unduhan zip ini, dari centangan sekarang, atau gabungan keduanya.
+     * Kalau dua-duanya ada, user yang memilih.
+     */
+    private fun decideResume(old: Uri, name: String?) {
+        val session = Sessions.find(activity, old.toString(), name)
+        val hasSelection = vm.selectedInfo() != null
+        if (session == null) {
+            if (hasSelection) continueResume(old) else vm.pendingDialog = PendingDialog.UnknownZip
+            return
+        }
+        if (!hasSelection) {
+            vm.pendingDialog = PendingDialog.ResumeKnown(old, session)
+            return
+        }
+        val both = if (Sessions.sameLink(session.link, vm.currentLink)) vm.unionCount(session.paths) else null
+        vm.pendingDialog = PendingDialog.ResumeChoice(old, session, vm.tree.value.selectedCount, both)
+    }
+
+    fun resumeKnownGo(d: PendingDialog.ResumeKnown) {
+        vm.pendingDialog = null
+        startAutoResume(d.old, d.session)
+    }
+
+    /** [which]: 0 = daftar lama, 1 = centangan sekarang, 2 = gabungan. */
+    fun resumeChoose(d: PendingDialog.ResumeChoice, which: Int) {
+        vm.pendingDialog = null
+        when (which) {
+            0 -> startAutoResume(d.old, d.session)
+            1 -> continueResume(d.old)
+            else -> {
+                vm.selectOnly(d.session.paths, add = true)
+                continueResume(d.old, d.session.keepFolders)
+            }
+        }
+    }
+
+    /** Pakai daftar dari catatan: kalau hasil Cek link itu belum ada, Cek dulu, lanjutannya di [onCheckChanged]. */
+    private fun startAutoResume(old: Uri, session: DlSession) {
+        val c = vm.check.value
+        if (c.loading) {
+            Toast.makeText(activity, R.string.resume_wait_check, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val req = ResumeRequest(old, session)
+        if (c.info != null && Sessions.sameLink(session.link, vm.currentLink)) {
+            finishAutoResume(req)
+        } else {
+            vm.pendingResume = req // dilanjutkan oleh onCheckChanged begitu hasil Cek link ini sudah ada
+            vm.clipOffer = null
+            vm.linkText = session.link
+            if (!DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle) // hapus pesan unduhan lama
+            vm.check(session.link)
+        }
+    }
+
+    /** Dipanggil layar tiap hasil Cek berubah: kalau ada zip lama yang menunggu Cek link-nya, lanjutkan. */
+    fun onCheckChanged(c: CheckUi) {
+        val req = vm.pendingResume ?: return
+        when {
+            c.info != null && !c.loading -> {
+                vm.pendingResume = null
+                if (Sessions.sameLink(req.session.link, vm.currentLink)) finishAutoResume(req)
+            }
+            c.error != null && !c.needsWeb && !c.loading -> vm.pendingResume = null // Cek gagal: pesannya sudah tampil
+        }
+    }
+
+    /** Hasil Cek link zip lama sudah ada: centang file dari catatan (yang masih ada di link), lalu lanjutkan. */
+    private fun finishAutoResume(req: ResumeRequest) {
+        val paths = req.session.paths
+        val hit = vm.selectOnly(paths)
+        if (hit == 0) {
+            Toast.makeText(activity, R.string.resume_none_match, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (hit < paths.size) {
+            Toast.makeText(activity, activity.getString(R.string.resume_some_missing, paths.size - hit), Toast.LENGTH_LONG).show()
+        }
+        continueResume(req.old, req.session.keepFolders)
+    }
+
+    /**
+     * Rencana unduhan dari centangan sekarang. [forceKeep]: setelan struktur folder zip lama kalau diketahui dari
+     * catatan (setelannya disimpan); kalau null, ditebak dari nama entry di zip lama dan user ditanya kalau beda.
+     */
+    private fun continueResume(old: Uri, forceKeep: Boolean? = null) {
+        val info = vm.selectedInfo() ?: return
+        if (forceKeep != null && forceKeep != Prefs.keepFolders(activity)) Prefs.setKeepFolders(activity, forceKeep)
+        activity.lifecycleScope.launch {
+            val dl = ZipDownloader()
+            val keep = Prefs.keepFolders(activity)
+            val plan = dl.plan(info, keep)
+            if (plan.isEmpty()) return@launch
+            if (forceKeep != null) {
+                resumeWithPlan(old, plan)
+                return@launch
+            }
+            // nama entry di zip lama lebih cocok dengan setelan struktur folder yang berlawanan? Kasih tahu, user yang memilih
+            val names = withContext(Dispatchers.IO) {
+                try {
+                    resolver.openInputStream(old)?.use { dl.peekEntryNames(it, 10) } ?: emptyList<String>()
+                } catch (_: Exception) {
+                    emptyList<String>()
+                }
+            }
+            val other = dl.plan(info, !keep)
+            val here = plan.map { it.name }.toSet()
+            val there = other.map { it.name }.toSet()
+            if (names.count { it in there } > names.count { it in here }) {
+                vm.pendingDialog = PendingDialog.Structure(old, plan, other, keep)
+            } else {
+                resumeWithPlan(old, plan)
+            }
+        }
+    }
+
+    /** Lanjutkan dari zip lama dengan rencana [plan] (nama entry sudah mengikuti setelan struktur folder yang dipilih). */
+    private fun resumeWithPlan(old: Uri, plan: List<FailedFile>) {
+        vm.retryInfo = RetryPlan(old, plan, full = true)
+        vm.pendingName = retryZipName(old)
+        askThenPick()
+    }
+
+    fun structureUseZip(d: PendingDialog.Structure) {
+        vm.pendingDialog = null
+        Prefs.setKeepFolders(activity, !d.keep)
+        resumeWithPlan(d.old, d.other)
+    }
+
+    fun structureKeepNow(d: PendingDialog.Structure) {
+        vm.pendingDialog = null
+        resumeWithPlan(d.old, d.current)
     }
 
     // ---------- mulai unduhan ----------

@@ -1253,6 +1253,8 @@ class MainActivity : AppCompatActivity() {
                     .setOnCancelListener { done() }
                     .show()
             }
+            // dialog khusus layar Compose (ViewModel UI lama tidak pernah memasangnya)
+            else -> null
         }
     }
 
