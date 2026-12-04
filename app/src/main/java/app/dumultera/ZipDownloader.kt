@@ -79,6 +79,8 @@ class FailedFile(val name: String, val file: RemoteFile, val reason: String = ""
 class ZipDownloader(
     private val cookieProvider: () -> String = { "" },
     private val isPaused: () -> Boolean = { false },
+    /** Sistem melaporkan ada koneksi internet? Kalau tidak (mode pesawat, tanpa sinyal), percobaan tidak dihabiskan sia-sia. */
+    private val isOnline: () -> Boolean = { true },
 ) {
 
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -92,6 +94,46 @@ class ZipDownloader(
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
+
+    /** Sudah menyerah menunggu koneksi: file berikutnya langsung ditandai gagal selama koneksi belum kembali. */
+    @Volatile
+    private var gaveUp = false
+
+    /**
+     * Pastikan ada koneksi sebelum mencoba. Kalau tidak ada, tunggu sampai [OFFLINE_GRACE_MS] (pindah Wi-Fi ke data
+     * seluler butuh beberapa detik); Jeda tidak menghabiskan waktu tunggu. Masih tidak ada: false, dan file berikutnya
+     * langsung gagal tanpa menunggu lagi, jadi tanpa koneksi unduhan selesai dengan cepat dan tombol Coba ulang muncul.
+     */
+    private fun awaitNetwork(c: Ctx, e: Entry): Boolean {
+        if (isOnline()) {
+            gaveUp = false
+            return true
+        }
+        if (gaveUp) return false
+        var until = System.currentTimeMillis() + OFFLINE_GRACE_MS
+        while (System.currentTimeMillis() < until) {
+            c.check()
+            if (isPaused()) until = System.currentTimeMillis() + OFFLINE_GRACE_MS
+            c.onProgress(
+                ZipProgress(
+                    index = c.index,
+                    total = c.total,
+                    name = if (isPaused()) PAUSE_LABEL else WAIT_NET_LABEL,
+                    fileBytes = e.done,
+                    fileTotal = e.expected,
+                    overallBytes = c.completedBefore + e.done,
+                    overallTotal = c.overallTotal,
+                ),
+            )
+            Thread.sleep(500)
+            if (isOnline()) {
+                gaveUp = false
+                return true
+            }
+        }
+        gaveUp = true
+        return false
+    }
 
     /** Koneksi yang sedang dipakai; diputus oleh [abortActive] supaya Jeda/Batal tidak menunggu timeout baca. */
     @Volatile
@@ -144,6 +186,7 @@ class ZipDownloader(
         val buf = ByteArray(64 * 1024)
         val overallTotal = info.files.sumOf { it.size }
         var completed = 0L
+        var lost = 0L // bagian file gagal yang tidak terunduh: dikeluarkan dari total supaya persen dan kecepatan jujur
 
         ZipOutputStream(BufferedOutputStream(out, 64 * 1024)).use { zip ->
             zip.setLevel(Deflater.NO_COMPRESSION)
@@ -153,11 +196,16 @@ class ZipDownloader(
                 ensureActive()
                 val name = uniqueName(if (keepFolders) entryName(f, prefix, root) else flatName(f), used)
                 val entry = Entry(name, f.size)
-                val ctx = Ctx(sink, buf, i + 1, info.files.size, completed, overallTotal, onProgress, allowed) {
+                val ctx = Ctx(sink, buf, i + 1, info.files.size, completed, overallTotal - lost, onProgress, allowed) {
                     ensureActive()
                 }
-                if (!copyOne(ctx, f, entry)) failedFiles += FailedFile(name, f, entry.lastError)
-                completed += maxOf(f.size, entry.done)
+                if (copyOne(ctx, f, entry)) {
+                    completed += maxOf(f.size, entry.done)
+                } else {
+                    failedFiles += FailedFile(name, f, entry.lastError)
+                    completed += entry.done
+                    lost += (f.size - entry.done).coerceAtLeast(0L)
+                }
             }
 
             if (failedFiles.isNotEmpty()) {
@@ -197,21 +245,29 @@ class ZipDownloader(
         val buf = ByteArray(64 * 1024)
         val overallTotal = items.sumOf { it.file.size }
         var completed = 0L
+        var lost = 0L // bagian file gagal yang tidak terunduh (lihat downloadToZip)
         try {
             items.forEachIndexed { i, item ->
                 ensureActive()
                 val f = item.file
                 val entry = Entry(item.name, f.size)
-                val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal, onProgress, allowed) {
+                val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal - lost, onProgress, allowed) {
                     ensureActive()
                 }
-                if (folder.has(item.name, f.size)) {
+                val ok = if (folder.has(item.name, f.size)) {
                     entry.done = f.size // sudah ada dan utuh: lewati
                     emit(ctx, entry)
-                } else if (!copyOne(ctx, f, entry)) {
-                    failed += FailedFile(item.name, f, entry.lastError)
+                    true
+                } else {
+                    copyOne(ctx, f, entry)
                 }
-                completed += maxOf(f.size, entry.done)
+                if (ok) {
+                    completed += maxOf(f.size, entry.done)
+                } else {
+                    failed += FailedFile(item.name, f, entry.lastError)
+                    completed += entry.done
+                    lost += (f.size - entry.done).coerceAtLeast(0L)
+                }
             }
         } catch (t: Throwable) {
             folder.abort() // tutup file yang sedang ditulis; sisanya (.part) disimpan untuk dilanjutkan
@@ -242,6 +298,7 @@ class ZipDownloader(
         val total = failed.size
         val overallTotal = failed.sumOf { it.file.size }
         var completed = 0L
+        var lost = 0L // bagian file gagal yang tidak terunduh (lihat downloadToZip)
         var index = 0
         var lastCopyEmit = 0L
 
@@ -250,7 +307,7 @@ class ZipDownloader(
             val now = System.currentTimeMillis()
             if (now - lastCopyEmit < 250L) return
             lastCopyEmit = now
-            onProgress(ZipProgress(0, total, "$COPY_LABEL $label", done, size, completed + done, overallTotal))
+            onProgress(ZipProgress(0, total, "$COPY_LABEL $label", done, size, completed + done, overallTotal - lost))
         }
 
         ZipOutputStream(BufferedOutputStream(out, 64 * 1024)).use { zip ->
@@ -312,15 +369,20 @@ class ZipDownloader(
                             copyProgress(name, entry.done, ff.file.size)
                         }
                     } // ukuran tidak diketahui: bagian lama dibuang, unduh ulang dari awal
-                    val ctx = Ctx(sink, buf, index, total, completed, overallTotal, onProgress, allowed) { ensureActive() }
+                    val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, onProgress, allowed) { ensureActive() }
                     val ok = if (entry.open && entry.done >= ff.file.size) {
                         zip.closeEntry()
                         true
                     } else {
                         copyOne(ctx, ff.file, entry)
                     }
-                    if (!ok) still += FailedFile(ff.name, ff.file, entry.lastError)
-                    completed += maxOf(ff.file.size, entry.done)
+                    if (ok) {
+                        completed += maxOf(ff.file.size, entry.done)
+                    } else {
+                        still += FailedFile(ff.name, ff.file, entry.lastError)
+                        completed += entry.done
+                        lost += (ff.file.size - entry.done).coerceAtLeast(0L)
+                    }
                     if (broken) break
                 }
             }
@@ -331,9 +393,14 @@ class ZipDownloader(
                 ensureActive()
                 index++
                 val entry = Entry(ff.name, ff.file.size)
-                val ctx = Ctx(sink, buf, index, total, completed, overallTotal, onProgress, allowed) { ensureActive() }
-                if (!copyOne(ctx, ff.file, entry)) still += FailedFile(ff.name, ff.file, entry.lastError)
-                completed += maxOf(ff.file.size, entry.done)
+                val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, onProgress, allowed) { ensureActive() }
+                if (copyOne(ctx, ff.file, entry)) {
+                    completed += maxOf(ff.file.size, entry.done)
+                } else {
+                    still += FailedFile(ff.name, ff.file, entry.lastError)
+                    completed += entry.done
+                    lost += (ff.file.size - entry.done).coerceAtLeast(0L)
+                }
             }
 
             if (still.isNotEmpty()) {
@@ -384,6 +451,10 @@ class ZipDownloader(
         var resumed = false // baru lanjut dari jeda: tidak perlu menunggu jeda antar percobaan
         while (!e.complete && attempt < MAX_ATTEMPTS) {
             c.check()
+            if (!awaitNetwork(c, e)) {
+                note(e, "jaringan", "tidak ada koneksi internet")
+                break
+            }
             if (attempt > 0 && !resumed) {
                 Thread.sleep(1500L * attempt)
                 c.check()
@@ -609,7 +680,9 @@ class ZipDownloader(
 
     private companion object {
         const val MAX_ATTEMPTS = 3
+        const val OFFLINE_GRACE_MS = 10_000L
         const val WAIT_LABEL = "Menunggu Wi-Fi…"
+        const val WAIT_NET_LABEL = "Menunggu koneksi…"
         const val PAUSE_LABEL = "Dijeda"
         const val SKIP_LABEL = "Melewati bagian yang sudah ada…"
         const val COPY_LABEL = "Menyalin isi zip lama:"
