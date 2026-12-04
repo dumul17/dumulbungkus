@@ -6,13 +6,18 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +41,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,11 +54,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import app.dumultera.CookieStore
 import app.dumultera.DownloadHub
 import app.dumultera.DownloadUi
 import app.dumultera.LinkFinder
+import app.dumultera.LoginActivity
 import app.dumultera.MainViewModel
 import app.dumultera.Prefs
 import app.dumultera.TabRequest
@@ -254,6 +264,7 @@ class ComposeHostActivity : ComponentActivity() {
                     flow = flow,
                     onDownload = { onDownload() },
                     onRetry = { onRetry() },
+                    onExit = { finish() },
                     onLaunchWeb = { url ->
                         webFetch.launch(Intent(this, WebFetchActivity::class.java).putExtra("url", url))
                     },
@@ -269,6 +280,9 @@ internal enum class HostTab(@StringRes val label: Int, @DrawableRes val icon: In
     Antrean(R.string.tab_antrean, R.drawable.ic_download),
     Lainnya(R.string.tab_lainnya, R.drawable.ic_more_vert),
 }
+
+/** Jeda maksimal antara dua ketukan Kembali di Beranda supaya dihitung sebagai niat keluar. */
+private const val BACK_EXIT_WINDOW_MS = 2000L
 
 /** Nama versi yang terpasang, atau "?" kalau tidak terbaca. */
 @Composable
@@ -290,8 +304,10 @@ private fun HostScreen(
     flow: DownloadFlow,
     onDownload: () -> Unit,
     onRetry: () -> Unit,
+    onExit: () -> Unit,
     onLaunchWeb: (String) -> Unit,
 ) {
+    val ctx = LocalContext.current
     val tabs = HostTab.values()
     // geser kiri-kanan dan ketuk ikon sama-sama lewat pager; halaman aktifnya selamat dari recreate
     val pagerState = rememberPagerState(initialPage = HostTab.Beranda.ordinal) { tabs.size }
@@ -301,6 +317,25 @@ private fun HostScreen(
     // status gulir daftar file dipegang di sini: halaman Beranda dilepas dari komposisi saat pager jauh darinya, jadi
     // kalau dipegang di dalamnya, daftar kembali ke atas tiap kembali dari tab lain
     val homeListState = rememberLazyListState()
+    val onHome = pagerState.currentPage == HostTab.Beranda.ordinal
+    // tombol Kembali: dari Antrean atau Lainnya ke Beranda; di Beranda harus dua kali dalam 2 detik untuk keluar.
+    // Dialog dan sheet adalah jendela sendiri dan menangani Kembali lebih dulu, jadi tidak lewat sini
+    var lastBackAt by remember { mutableLongStateOf(0L) }
+    BackHandler(enabled = !onHome) { goTo(HostTab.Beranda.ordinal) }
+    BackHandler(enabled = onHome) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBackAt <= BACK_EXIT_WINDOW_MS) {
+            onExit()
+        } else {
+            lastBackAt = now
+            Toast.makeText(ctx, R.string.back_again, Toast.LENGTH_SHORT).show()
+        }
+    }
+    // pill top bar (1b-5): dialog Riwayat dibuka dari ikonnya, tampil di UnduhScreen; status login dibaca ulang tiap
+    // layar kembali terlihat (mis. setelah menutup layar Login)
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    var loggedIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loggedIn = CookieStore.load(ctx).isNotEmpty() }
     // permintaan pindah tab dari luar (Bagikan, tap notifikasi, Lanjutkan dari zip lama yang perlu Cek)
     // scrollToPage dulu, baru penanda dikosongkan: mengosongkannya mengganti kunci efek ini dan membatalkannya
     LaunchedEffect(vm.tabRequest) {
@@ -346,6 +381,23 @@ private fun HostScreen(
                         modifier = Modifier.padding(start = 16.dp, end = 4.dp).size(28.dp),
                     )
                 },
+                // pill hanya di Beranda; selama ada unduhan berjalan atau Cek berjalan, ikonnya nonaktif (seperti tombolnya dulu)
+                actions = {
+                    AnimatedVisibility(visible = onHome, enter = fadeIn(), exit = fadeOut()) {
+                        HomePill(
+                            loggedIn = loggedIn,
+                            historyEnabled = !running && !chk.loading,
+                            loginEnabled = !running,
+                            onHistory = { showHistory = true },
+                            onLogin = {
+                                ctx.startActivity(
+                                    Intent(ctx, LoginActivity::class.java).putExtra("url", vm.linkText.trim()),
+                                )
+                            },
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     titleContentColor = MaterialTheme.colorScheme.onBackground,
@@ -382,6 +434,8 @@ private fun HostScreen(
                 HostTab.Beranda -> UnduhScreen(
                     vm = vm,
                     listState = homeListState,
+                    showHistory = showHistory,
+                    onHistoryDismiss = { showHistory = false },
                     onDownload = onDownload,
                     onOpenAntrean = { goTo(HostTab.Antrean.ordinal) },
                     modifier = Modifier.fillMaxSize(),
