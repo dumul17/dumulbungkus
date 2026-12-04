@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -30,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -46,7 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,12 +72,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -203,64 +207,71 @@ fun UnduhScreen(
             }
 
             headerItem {
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                OutlinedTextField(
-                    value = vm.linkText,
-                    onValueChange = {
-                        vm.linkText = it
-                        emptyError = false
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = !running,
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.link_hint)) },
-                    // kolom kosong: ikon Tempel; ada teks: ikon Hapus (bergantian, tempat sama)
-                    trailingIcon = {
-                        if (vm.linkText.isEmpty()) {
-                            IconButton(enabled = !running, onClick = doPaste) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_paste),
-                                    contentDescription = stringResource(R.string.btn_paste),
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CompactField(
+                            value = vm.linkText,
+                            onValueChange = {
+                                vm.linkText = it
+                                emptyError = false
+                            },
+                            placeholder = stringResource(R.string.link_hint),
+                            modifier = Modifier.weight(1f),
+                            enabled = !running,
+                            isError = showEmptyError,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { doCheck() }),
+                            // kolom kosong: ikon Tempel; ada teks: ikon Hapus (bergantian, tempat sama)
+                            trailingIcon = {
+                                if (vm.linkText.isEmpty()) {
+                                    IconButton(enabled = !running, onClick = doPaste, modifier = Modifier.size(36.dp)) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_paste),
+                                            contentDescription = stringResource(R.string.btn_paste),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                } else {
+                                    IconButton(enabled = !running, onClick = { vm.linkText = "" }, modifier = Modifier.size(36.dp)) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_delete),
+                                            contentDescription = stringResource(R.string.link_clear),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                        // Cek: ikon rantai di luar kolom, aktif hanya kalau ada teks dan tidak sedang Cek/unduh
+                        FilledIconButton(
+                            enabled = vm.linkText.isNotBlank() && !chk.loading && !running,
+                            onClick = doCheck,
+                            modifier = Modifier.size(FIELD_HEIGHT),
+                        ) {
+                            if (chk.loading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                 )
-                            }
-                        } else {
-                            IconButton(enabled = !running, onClick = { vm.linkText = "" }) {
+                            } else {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_delete),
-                                    contentDescription = stringResource(R.string.link_clear),
+                                    painter = painterResource(R.drawable.ic_link),
+                                    contentDescription = stringResource(R.string.btn_check),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
-                    },
-                    isError = showEmptyError,
-                    supportingText = if (showEmptyError) {
-                        { Text(stringResource(R.string.err_empty_link)) }
-                    } else {
-                        null
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { doCheck() }),
-                )
-                // Cek: ikon rantai di luar kolom, aktif hanya kalau ada teks dan tidak sedang Cek/unduh
-                FilledIconButton(
-                    enabled = vm.linkText.isNotBlank() && !chk.loading && !running,
-                    onClick = doCheck,
-                    modifier = Modifier.size(56.dp),
-                ) {
-                    if (chk.loading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_link),
-                            contentDescription = stringResource(R.string.btn_check),
+                    }
+                    if (showEmptyError) {
+                        Text(
+                            text = stringResource(R.string.err_empty_link),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(start = 16.dp, top = 4.dp),
                         )
                     }
                 }
-              }
             }
 
             headerItem {
@@ -387,6 +398,7 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String) {
                     )
                 }
                 IconButton(
+                    modifier = Modifier.size(36.dp),
                     onClick = {
                         if (searchOpen) {
                             vm.onSearch("")
@@ -403,21 +415,22 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String) {
                         contentDescription = stringResource(
                             if (searchOpen) R.string.compose_search_close else R.string.compose_search_open,
                         ),
+                        modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Spacer(Modifier.size(4.dp))
             }
             AnimatedVisibility(visible = searchOpen) {
-                OutlinedTextField(
+                CompactField(
                     value = vm.searchText,
                     onValueChange = { vm.onSearch(it) },
+                    placeholder = stringResource(R.string.search_hint),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
                         .focusRequester(requester)
                         .onFocusChanged { fieldFocused = it.isFocused },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.search_hint)) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                 )
@@ -455,6 +468,51 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String) {
             }
         }
     }
+}
+
+private val FIELD_HEIGHT = 44.dp
+
+/** Kolom teks outline ringkas (tinggi 44dp, hint sebagai placeholder) supaya hasil Cek dapat ruang lebih. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CompactField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isError: Boolean = false,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.height(FIELD_HEIGHT),
+        enabled = enabled,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        interactionSource = interaction,
+        decorationBox = { inner ->
+            OutlinedTextFieldDefaults.DecorationBox(
+                value = value,
+                innerTextField = inner,
+                enabled = enabled,
+                singleLine = true,
+                visualTransformation = VisualTransformation.None,
+                interactionSource = interaction,
+                isError = isError,
+                placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium) },
+                trailingIcon = trailingIcon,
+                contentPadding = OutlinedTextFieldDefaults.contentPadding(start = 12.dp, top = 0.dp, end = 4.dp, bottom = 0.dp),
+            )
+        },
+    )
 }
 
 /** Satu item di bagian atas daftar, dengan jarak 12dp ke bawah (baris file sendiri dibuat rapat). */
