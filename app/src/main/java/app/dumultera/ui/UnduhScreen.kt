@@ -1,7 +1,6 @@
 package app.dumultera.ui
 
 import android.content.ClipboardManager
-import android.content.Intent
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.annotation.StringRes
@@ -46,7 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -83,18 +81,14 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumultera.CHECK_ALL
 import app.dumultera.CHECK_SOME
-import app.dumultera.CookieStore
 import app.dumultera.DownloadHub
 import app.dumultera.DownloadUi
 import app.dumultera.FileKind
 import app.dumultera.History
 import app.dumultera.LinkFinder
-import app.dumultera.LoginActivity
 import app.dumultera.MainViewModel
 import app.dumultera.Prefs
 import app.dumultera.R
@@ -120,6 +114,8 @@ import coil.compose.AsyncImage
 fun UnduhScreen(
     vm: MainViewModel,
     listState: LazyListState,
+    showHistory: Boolean,
+    onHistoryDismiss: () -> Unit,
     onDownload: () -> Unit,
     onOpenAntrean: () -> Unit,
     modifier: Modifier = Modifier,
@@ -134,11 +130,6 @@ fun UnduhScreen(
     val running = dl is DownloadUi.Running
     var emptyError by rememberSaveable { mutableStateOf(false) }
     var showOptions by rememberSaveable { mutableStateOf(false) }
-    var showHistory by rememberSaveable { mutableStateOf(false) }
-
-    // status login dibaca ulang tiap layar kembali terlihat (mis. setelah menutup layar Login)
-    var loggedIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loggedIn = CookieStore.load(ctx).isNotEmpty() }
 
     val doCheck: () -> Unit = {
         val url = vm.linkText.trim()
@@ -187,25 +178,6 @@ fun UnduhScreen(
             if (offer != null && offer != vm.linkText.trim() && !running && !chk.loading) {
                 headerItem { ClipOfferCard(link = offer, onUse = { useLink(offer) }, onDismiss = { vm.clipOffer = null }) }
             }
-            headerItem {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(if (loggedIn) R.string.login_ok else R.string.login_no),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (loggedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedButton(
-                        enabled = !running,
-                        onClick = {
-                            ctx.startActivity(
-                                Intent(ctx, LoginActivity::class.java).putExtra("url", vm.linkText.trim()),
-                            )
-                        },
-                    ) { Text(stringResource(R.string.btn_login)) }
-                }
-            }
-
             headerItem {
                 Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -274,14 +246,6 @@ fun UnduhScreen(
                 }
             }
 
-            headerItem {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(enabled = !running && !chk.loading, onClick = { showHistory = true }) {
-                        Text(stringResource(R.string.btn_history))
-                    }
-                }
-            }
-
             // needsWeb: galat ditahan, halaman web sedang/akan dibuka; baru tampil kalau halaman web ditutup tanpa hasil
             val error = chk.error
             if (error != null && !chk.needsWeb) {
@@ -312,11 +276,12 @@ fun UnduhScreen(
         }
     }
     if (showOptions) OptionsSheet(onDismiss = { showOptions = false })
+    // dibuka dari ikon Riwayat di pill top bar (ComposeHostActivity); keadaannya dipegang di sana
     if (showHistory) {
         HistoryDialog(
-            onDismiss = { showHistory = false },
+            onDismiss = onHistoryDismiss,
             onPick = { link ->
-                showHistory = false
+                onHistoryDismiss()
                 useLink(link)
             },
         )

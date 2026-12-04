@@ -3,9 +3,10 @@
     <string name="app_name">DumulTera</string>
 
     <!-- layar utama -->
-    <string name="login_ok">● Login tersimpan</string>
-    <string name="login_no">○ Belum login</string>
-    <string name="btn_login">Login TeraBox</string>
+    <!-- ikon login di pill top bar Beranda: contentDescription (TalkBack dan kontrak label tes) -->
+    <string name="login_cd_ok">Login TeraBox, tersimpan</string>
+    <string name="login_cd_no">Login TeraBox, belum login</string>
+    <string name="back_again">Tekan kembali sekali lagi untuk keluar</string>
     <string name="link_hint">Tempel link share TeraBox</string>
     <string name="btn_paste">Tempel</string>
     <string name="btn_check">Cek</string>
