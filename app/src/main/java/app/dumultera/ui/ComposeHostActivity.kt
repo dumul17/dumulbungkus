@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,7 +54,7 @@ import app.dumultera.WebFetchHub
 
 /**
  * Pintu masuk UI Compose baru. Berdampingan dengan UI lama, yang tetap jadi launcher.
- * Tab Unduh dibangun bertahap (Fase 1); tab lain masih kosong. Tombol "UI lama" menutup layar ini.
+ * Tab Unduh dibangun bertahap (Fase 1); tab lain masih kosong. Tombol "Buka UI lama" (tab Lainnya) menutup layar ini.
  * Tombol Download, pemilih lokasi, dan izin notifikasi ada di sini (butuh launcher Activity); alurnya di [DownloadFlow].
  */
 class ComposeHostActivity : ComponentActivity() {
@@ -273,9 +274,6 @@ private fun HostScreen(
                         modifier = Modifier.padding(start = 16.dp, end = 4.dp).size(28.dp),
                     )
                 },
-                actions = {
-                    TextButton(onClick = onClose) { Text(stringResource(R.string.compose_back)) }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     titleContentColor = MaterialTheme.colorScheme.onBackground,
@@ -323,6 +321,10 @@ private fun HostScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
+                    // pintu kembali ke UI lama (dulu di top bar; dipindah supaya top bar lega untuk ikon, Fase 1b)
+                    if (tabs[selected] == HostTab.Lainnya) {
+                        OutlinedButton(onClick = onClose) { Text(stringResource(R.string.compose_open_old)) }
+                    }
                     Text(
                         text = stringResource(R.string.compose_experiment),
                         style = MaterialTheme.typography.labelSmall,
