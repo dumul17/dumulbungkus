@@ -33,7 +33,7 @@ class DownloadService : Service() {
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val downloader = ZipDownloader({ CookieStore.load(this) }, { DownloadHub.paused })
+    private val downloader = ZipDownloader({ CookieStore.load(this) }, { DownloadHub.paused }, { !noNetwork(this) })
     private var job: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
 

@@ -28,6 +28,22 @@ object NetworkCheck {
     }
 }
 
+/**
+ * true kalau sistem melaporkan tidak ada koneksi internet sama sekali (mode pesawat, tanpa sinyal).
+ * Kalau status tidak bisa dibaca, dianggap ada supaya unduhan tidak dihentikan tanpa alasan.
+ */
+fun noNetwork(ctx: Context): Boolean = try {
+    val cm = ctx.applicationContext.getSystemService(ConnectivityManager::class.java)
+    if (cm == null) {
+        false
+    } else {
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+} catch (_: Exception) {
+    false
+}
+
 /** Penjelasan singkat untuk dialog Wi-Fi: koneksi aktif apa yang terdeteksi, dan kenapa dianggap bukan Wi-Fi. */
 fun describeNetwork(ctx: Context): Int = try {
     val cm = ctx.applicationContext.getSystemService(ConnectivityManager::class.java)
