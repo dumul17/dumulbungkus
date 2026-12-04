@@ -1,8 +1,18 @@
 name: Build APK
 
+# APK debug (11 MB, tanpa R8) hanya dibuild kalau diminta: pesan commit memuat [debug] ("ship "pesan [debug]" ...")
+# atau dijalankan manual dengan opsi debug. Tanpa itu hanya release (R8, ~2 MB), jadi build lebih singkat.
 on:
   push:
   workflow_dispatch:
+    inputs:
+      debug:
+        description: "Bangun APK debug juga"
+        type: boolean
+        default: false
+
+env:
+  WANT_DEBUG: ${{ contains(github.event.head_commit.message, '[debug]') || inputs.debug == true }}
 
 jobs:
   build:
@@ -31,36 +41,41 @@ jobs:
           fi
 
       - name: Build debug APK
+        if: env.WANT_DEBUG == 'true'
         env:
           DUMULTERA_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v7
+        if: env.WANT_DEBUG == 'true'
         with:
           name: dumultera-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          compression-level: 0
 
-      # release (R8) dibuild terpisah dan tidak boleh menggagalkan debug: kalau R8 bermasalah, debug tetap jadi.
-      # Gagal release kelihatan di anotasi run dan karena artifact dumultera-release-apk tidak ada.
+      # Kalau debug diminta, release dibuild terpisah dan tidak boleh menggagalkan debug (investigasi R8 butuh debug tetap
+      # jadi). Kalau tidak, release adalah satu-satunya hasil: gagal = run merah, supaya ship tahu build gagal.
       - name: Build release APK
         id: release
-        continue-on-error: true
+        continue-on-error: ${{ env.WANT_DEBUG == 'true' }}
         env:
           DUMULTERA_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
       - name: Ukuran APK
-        run: ls -l app/build/outputs/apk/*/*.apk
+        if: always()
+        run: ls -l app/build/outputs/apk/*/*.apk || true
 
       - name: Tandai kalau release gagal
         if: steps.release.outcome == 'failure'
-        run: echo "::warning::Build release GAGAL (debug tetap jadi). Lihat langkah 'Build release APK'."
+        run: echo "::warning::Build release GAGAL. Lihat langkah 'Build release APK'."
 
       - uses: actions/upload-artifact@v7
         if: steps.release.outcome == 'success'
         with:
           name: dumultera-release-apk
           path: app/build/outputs/apk/release/app-release.apk
+          compression-level: 0
 
       - uses: actions/upload-artifact@v7
         if: steps.release.outcome == 'success'
