@@ -42,7 +42,7 @@ Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, l
 
 - Pesan error dalam bahasa yang mudah dipahami, detail teknis tetap ada di bawahnya
 - Tema Material 3 dengan mode terang/gelap mengikuti sistem
-- Layar utama dikunci portrait
+- Aplikasi dikunci portrait
 
 ## Cara pakai
 
@@ -95,24 +95,24 @@ APK ditandatangani dengan kunci rahasia yang sama setiap kali (keystore disimpan
 
 | File | Peran |
 | --- | --- |
-| `MainActivity`, `MainViewModel` | Layar utama; hasil Cek dan pilihan file |
+| `MainViewModel` | State layar: hasil Cek, pilihan file, kolom link dan cari, dialog yang menunggu keputusan |
 | `TeraBoxExtractor` | Mengubah link share menjadi daftar file (endpoint tidak resmi) |
 | `WebFetchActivity` | Cadangan lewat WebView saat TeraBox minta verifikasi |
 | `LoginActivity` | Login lewat WebView dan penyimpanan cookie |
 | `DownloadService`, `DownloadHub` | Unduhan di foreground service dan jembatan keadaan ke layar |
 | `ZipDownloader`, `FolderSink` | Streaming file ke zip atau langsung ke folder (lewat `EntrySink`), retry, dan lanjut dari byte terakhir |
-| `FileTree`, `RowAdapter` | Pohon folder dan daftar file dengan checkbox |
+| `FileTree` | Pohon folder: urutan baris, status checkbox, pencarian, dan jenis file |
 | `FileKind` | Jenis file dari ekstensi (video/foto/audio/dokumen) untuk pilih cepat |
 | `Notifications`, `SpeedMeter`, `Format` | Notifikasi, kecepatan/ETA, dan format ukuran |
 | `Prefs`, `NetworkCheck` | Pengaturan kecil (hanya Wi-Fi) dan pengecekan jenis koneksi |
 | `ErrorMessages`, `LinkFinder` | Pesan error ramah dan pencari link TeraBox di teks |
 | `PendingDialog` | Dialog yang menunggu keputusan (hapus zip lama, ruang kurang, Wi-Fi, struktur folder); disimpan di ViewModel supaya selamat dari recreate layar |
-| `ui/DumulTeraTheme`, `ui/ComposeHostActivity`, `ui/UnduhScreen`, `ui/DownloadFlow`, `ui/DownloadDialogs` | UI Compose baru (tema gelap cyberpunk, 3 tab); tab Unduh baru sampai status login, link, Tempel, Cek, galat, ringkasan hasil, dan daftar file (folder di atas dan bisa dibuka-tutup, thumbnail, checkbox tri-state, Pilih semua, jumlah dan ukuran terpilih, ringkasan terpilih dengan Pilih semua, chip jenis Video/Foto/Audio/Dokumen, dan kolom cari (tombol 🔍 yang melebar) yang menempel saat digulir, tombol Download dengan Opsi di bottom sheet, pemilih lokasi, cek ruang, dialog Wi-Fi, progres dengan Jeda/Batal) (Fase 1 langkah 1-5); dibuka dengan menahan lama teks versi di layar utama |
+| `ui/DumulTeraTheme`, `ui/ComposeHostActivity`, `ui/UnduhScreen`, `ui/DownloadFlow`, `ui/DownloadDialogs` | UI Compose, satu-satunya UI dan launcher (tema gelap cyberpunk, 3 tab; Antrean dan Lainnya masih kosong); tab Unduh: status login, link, Tempel, Cek, galat, ringkasan hasil, dan daftar file (folder di atas dan bisa dibuka-tutup, thumbnail, checkbox tri-state, Pilih semua, jumlah dan ukuran terpilih, ringkasan terpilih dengan Pilih semua, chip jenis Video/Foto/Audio/Dokumen, dan kolom cari (tombol 🔍 yang melebar) yang menempel saat digulir, tombol Download dengan Opsi di bottom sheet, pemilih lokasi, cek ruang, dialog Wi-Fi, progres dengan Jeda/Batal) (Fase 1); `ComposeHostActivity` juga menerima menu Bagikan dan dibuka dari notifikasi |
 
 ## Teknologi
 
 - Kotlin, minSdk 24, target SDK 34
-- Jetpack Compose + Material 3 (UI baru, eksperimen, berdampingan dengan UI lama; paket `ui`)
+- Jetpack Compose + Material 3 (UI utama; paket `ui`). `LoginActivity` dan `WebFetchActivity` masih berbasis View (AppCompat)
 - OkHttp, Kotlin Coroutines, AppCompat, Material 3, RecyclerView, Coil (thumbnail), AndroidX WebKit, ViewModel + StateFlow
 
 ## Catatan

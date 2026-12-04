@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import app.dumultera.ui.ComposeHostActivity
 
 /** Semua urusan notifikasi unduhan: progres (foreground service) dan hasil akhir. */
 object Notifications {
@@ -36,7 +37,7 @@ object Notifications {
     }
 
     private fun openApp(ctx: Context): PendingIntent {
-        val intent = Intent(ctx, MainActivity::class.java)
+        val intent = Intent(ctx, ComposeHostActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(
             ctx, 0, intent,

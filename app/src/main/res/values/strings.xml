@@ -6,12 +6,9 @@
     <string name="login_ok">● Login tersimpan</string>
     <string name="login_no">○ Belum login</string>
     <string name="btn_login">Login TeraBox</string>
-    <string name="step1">① Link TeraBox</string>
     <string name="link_hint">Tempel link share TeraBox</string>
     <string name="btn_paste">Tempel</string>
     <string name="btn_check">Cek</string>
-    <string name="step3">② Hasil</string>
-    <string name="btn_download">③ Download</string>
     <string name="btn_cancel">Batal</string>
     <string name="btn_pause">Jeda</string>
     <string name="btn_resume">Lanjutkan</string>
@@ -27,8 +24,6 @@
     <string name="kind_doc">Dokumen</string>
     <string name="kind_chip_fmt">%1$s (%2$d)</string>
     <string name="summary_match">%1$s · %2$d cocok</string>
-    <string name="btn_download_sel">③ Download %1$d file (%2$s)</string>
-    <string name="btn_download_none">③ Pilih minimal 1 file</string>
     <string name="space_title">Ruang penyimpanan mungkin tidak cukup</string>
     <string name="space_msg">Butuh sekitar %1$s, tapi sisa ruang di lokasi itu hanya %2$s. Unduhan kemungkinan berhenti di tengah jalan.</string>
     <string name="space_continue">Lanjut tetap</string>
@@ -79,7 +74,6 @@
     <string name="clip_use">Pakai</string>
     <string name="clip_dismiss">Abaikan</string>
     <string name="busy_check">Tunggu Cek yang sedang berjalan selesai dulu</string>
-    <string name="app_name_compose">DumulTera (UI baru)</string>
 
     <!-- kecepatan & perkiraan sisa waktu -->
     <string name="speed_eta">%1$s · sisa %2$s</string>
@@ -92,15 +86,12 @@
 
     <!-- v0.16.3 -->
     <string name="keep_folders">Pertahankan struktur folder di zip</string>
-    <string name="search_done">Selesai</string>
     <string name="tab_unduh">Unduh</string>
     <string name="tab_antrean">Antrean</string>
     <string name="tab_lainnya">Lainnya</string>
-    <string name="compose_open_old">Buka UI lama</string>
-    <string name="compose_placeholder_unduh">Layar Unduh belum dipindah. Pakai UI lama untuk mengunduh.</string>
+    <string name="compose_placeholder_unduh">Layar Unduh.</string>
     <string name="compose_placeholder_antrean">Antrean belum ada.</string>
     <string name="compose_placeholder_lainnya">Pengaturan dan Tentang belum ada.</string>
-    <string name="compose_experiment">UI baru (eksperimen)</string>
     <string name="compose_btn_options">Opsi</string>
     <string name="wifi_detected">Terdeteksi sekarang: %1$s</string>
     <string name="net_cellular">data seluler. Kalau Wi-Fi sudah tersambung, Android belum memakainya sebagai koneksi utama (mis. Wi-Fi tanpa internet).</string>

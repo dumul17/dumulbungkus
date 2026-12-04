@@ -42,7 +42,6 @@ import kotlinx.coroutines.withContext
  * menyerahkan pesanan ke [DownloadService]. Dialog yang menunggu keputusan disimpan di [MainViewModel.pendingDialog]
  * (selamat dari recreate Activity); tampilannya ada di [PendingDialogHost].
  *
- * Isinya sengaja mengikuti MainActivity lama (yang masih punya salinannya). Salinan lama dihapus saat UI lama dicopot.
  * Coba ulang (zip dan folder) dan penawaran hapus zip lama ada di sini (langkah 6b), juga Lanjutkan dari zip lama
  * (langkah 6c). [askThenPick]: izin notifikasi lalu pemilih lokasi zip baru; [pickOldZip]: buka pemilih zip lama.
  * Keduanya butuh launcher Activity, jadi disediakan [ComposeHostActivity].
