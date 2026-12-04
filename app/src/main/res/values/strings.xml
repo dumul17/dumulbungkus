@@ -96,7 +96,7 @@
     <string name="tab_unduh">Unduh</string>
     <string name="tab_antrean">Antrean</string>
     <string name="tab_lainnya">Lainnya</string>
-    <string name="compose_back">UI lama</string>
+    <string name="compose_open_old">Buka UI lama</string>
     <string name="compose_placeholder_unduh">Layar Unduh belum dipindah. Pakai UI lama untuk mengunduh.</string>
     <string name="compose_placeholder_antrean">Antrean belum ada.</string>
     <string name="compose_placeholder_lainnya">Pengaturan dan Tentang belum ada.</string>
