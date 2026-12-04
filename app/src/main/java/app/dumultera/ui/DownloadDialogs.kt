@@ -16,8 +16,8 @@ import app.dumultera.describeNetwork
 import app.dumultera.formatSize
 
 /**
- * Dialog yang menunggu keputusan user (ruang kurang, bukan Wi-Fi). Isinya dari [MainViewModel.pendingDialog], jadi
- * tampil lagi kalau layar dibuat ulang. Jenis lain (hapus zip lama, struktur folder) menyusul di langkah 6.
+ * Dialog yang menunggu keputusan user (ruang kurang, bukan Wi-Fi, hapus zip lama). Isinya dari
+ * [MainViewModel.pendingDialog], jadi tampil lagi kalau layar dibuat ulang. Struktur folder menyusul di langkah 6c.
  */
 @Composable
 fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
@@ -46,6 +46,20 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
                 }
             },
             dismissButton = { TextButton(onClick = { flow.wifiCancel(d) }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+        is PendingDialog.OldZip -> AlertDialog(
+            onDismissRequest = { flow.oldZipKeep() },
+            title = { Text(stringResource(R.string.old_zip_title)) },
+            // nama dan ukuran zip lama supaya jelas apa yang dihapus
+            text = { Text(stringResource(R.string.old_zip_msg, d.label ?: stringResource(R.string.old_zip_unnamed))) },
+            // dua pilihan hapus ditumpuk: label panjang tidak muat sebaris di layar sempit
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { flow.oldZipDelete(d) }) { Text(stringResource(R.string.old_zip_delete)) }
+                    TextButton(onClick = { flow.oldZipAlways(d) }) { Text(stringResource(R.string.old_zip_always)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { flow.oldZipKeep() }) { Text(stringResource(R.string.old_zip_keep)) } },
         )
         else -> Unit
     }
