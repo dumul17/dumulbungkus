@@ -1,4 +1,4 @@
-package app.dumultera.ui
+package app.dumulbungkus.ui
 
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
@@ -20,12 +20,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.dumultera.DownloadHub
-import app.dumultera.DownloadService
-import app.dumultera.DownloadUi
-import app.dumultera.MainViewModel
-import app.dumultera.Prefs
-import app.dumultera.R
+import app.dumulbungkus.DownloadHub
+import app.dumulbungkus.DownloadService
+import app.dumulbungkus.DownloadUi
+import app.dumulbungkus.MainViewModel
+import app.dumulbungkus.Prefs
+import app.dumulbungkus.R
 
 /**
  * Tab Antrean (Fase 1b-1): semua yang berkaitan dengan unduhan yang berjalan. Sekarang satu unduhan aktif

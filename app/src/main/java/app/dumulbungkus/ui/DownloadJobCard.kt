@@ -1,4 +1,4 @@
-package app.dumultera.ui
+package app.dumulbungkus.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,10 +26,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.dumultera.DownloadUi
-import app.dumultera.R
-import app.dumultera.formatSize
-import app.dumultera.speedEtaText
+import app.dumulbungkus.DownloadUi
+import app.dumulbungkus.R
+import app.dumulbungkus.formatSize
+import app.dumulbungkus.speedEtaText
 
 /**
  * Kartu satu unduhan: progres (dengan Jeda dan Batal) selama berjalan, atau hasilnya (selesai, gagal, dibatalkan)

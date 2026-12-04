@@ -5,22 +5,24 @@ plugins {
 }
 
 android {
-    namespace = "app.dumultera"
+    namespace = "app.dumulbungkus"
     compileSdk = 35 // targetSdk sengaja tetap 34 sampai Fase 4 (target 35 memaksa edge-to-edge di Android 15)
 
     defaultConfig {
-        applicationId = "app.dumultera"
+        applicationId = "app.dumulbungkus"
         minSdk = 24
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 61
-        versionName = "0.26.4"
+        versionCode = 62
+        versionName = "0.27.0"
     }
 
     // Kunci tanda tangan tetap (supaya update tidak perlu uninstall, login tidak hilang).
     // Kuncinya RAHASIA: tidak ada di repo, diambil dari GitHub Secrets lewat variabel lingkungan yang diisi workflow.
     // Tanpa variabel itu (mis. fork atau build lokal) build tetap jalan dengan kunci debug bawaan Android.
+    // Nama variabel (DUMULTERA_*) dan alias "dumultera" adalah label internal keystore, BUKAN nama app: sengaja tidak
+    // ikut diganti saat rename ke DumulBungkus (alias harus sama dengan isi keystore; salah satu beda = tanda tangan beda).
     val keystorePath: String? = System.getenv("DUMULTERA_KEYSTORE")
     signingConfigs {
         if (!keystorePath.isNullOrEmpty()) {

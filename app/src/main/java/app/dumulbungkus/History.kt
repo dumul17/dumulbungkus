@@ -1,4 +1,4 @@
-package app.dumultera
+package app.dumulbungkus
 
 import android.content.Context
 import org.json.JSONArray
@@ -18,7 +18,7 @@ data class HistoryItem(
  * Terbaru di atas, link yang sama tidak dobel, maksimal [MAX] item.
  */
 object History {
-    private const val FILE = "dumultera_prefs"
+    private const val FILE = "dumulbungkus_prefs"
     private const val KEY = "history"
     private const val MAX = 30
 

@@ -1,4 +1,4 @@
-package app.dumultera
+package app.dumulbungkus
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -15,7 +15,7 @@ import org.json.JSONObject
 
 /** Penyimpanan cookie login, hanya di HP ini (SharedPreferences privat milik app). */
 object CookieStore {
-    private const val PREF = "dumultera"
+    private const val PREF = "dumulbungkus"
     private const val KEY = "cookie"
     private const val KEY_SNAP = "cookie_snap" // cookie per alamat, persis seperti yang dilihat WebView
 

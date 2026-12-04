@@ -49,7 +49,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: env.WANT_DEBUG == 'true'
         with:
-          name: dumultera-debug-apk
+          name: dumulbungkus-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           compression-level: 0
 
@@ -73,12 +73,12 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: steps.release.outcome == 'success'
         with:
-          name: dumultera-release-apk
+          name: dumulbungkus-release-apk
           path: app/build/outputs/apk/release/app-release.apk
           compression-level: 0
 
       - uses: actions/upload-artifact@v7
         if: steps.release.outcome == 'success'
         with:
-          name: dumultera-mapping
+          name: dumulbungkus-mapping
           path: app/build/outputs/mapping/release/mapping.txt

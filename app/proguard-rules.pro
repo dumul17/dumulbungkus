@@ -3,6 +3,6 @@
 
 # Jembatan JS di WebFetchActivity dipanggil dari halaman web lewat nama metodenya (window.Android.xxx),
 # jadi R8 tidak boleh menghapus atau mengganti nama metode yang diberi @JavascriptInterface.
--keepclassmembers class app.dumultera.WebFetchActivity$Bridge {
+-keepclassmembers class app.dumulbungkus.WebFetchActivity$Bridge {
     @android.webkit.JavascriptInterface <methods>;
 }

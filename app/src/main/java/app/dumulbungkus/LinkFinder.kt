@@ -1,4 +1,4 @@
-package app.dumultera
+package app.dumulbungkus
 
 /** Mencari link TeraBox di dalam teks bebas (hasil Bagikan / clipboard sering berisi teks lain). */
 object LinkFinder {

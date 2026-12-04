@@ -1,4 +1,4 @@
-package app.dumultera.ui
+package app.dumulbungkus.ui
 
 import android.Manifest
 import android.content.ClipDescription
@@ -58,17 +58,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import app.dumultera.CookieStore
-import app.dumultera.DownloadHub
-import app.dumultera.DownloadUi
-import app.dumultera.LinkFinder
-import app.dumultera.LoginActivity
-import app.dumultera.MainViewModel
-import app.dumultera.Prefs
-import app.dumultera.TabRequest
-import app.dumultera.R
-import app.dumultera.WebFetchActivity
-import app.dumultera.WebFetchHub
+import app.dumulbungkus.CookieStore
+import app.dumulbungkus.DownloadHub
+import app.dumulbungkus.DownloadUi
+import app.dumulbungkus.LinkFinder
+import app.dumulbungkus.LoginActivity
+import app.dumulbungkus.MainViewModel
+import app.dumulbungkus.Prefs
+import app.dumulbungkus.TabRequest
+import app.dumulbungkus.R
+import app.dumulbungkus.WebFetchActivity
+import app.dumulbungkus.WebFetchHub
 
 /**
  * Layar utama aplikasi (launcher) dan penerima menu Bagikan. Tab Beranda (link dan pilih file) dan Antrean (unduhan
@@ -258,7 +258,7 @@ class ComposeHostActivity : ComponentActivity() {
             handleOpenQueue(intent)
         }
         setContent {
-            DumulTeraTheme {
+            DumulBungkusTheme {
                 HostScreen(
                     vm = vm,
                     flow = flow,

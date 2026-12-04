@@ -1,4 +1,4 @@
-package app.dumultera.ui
+package app.dumulbungkus.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -20,7 +20,7 @@ object Cyber {
     val OutlineVariant = Color(0xFF2A2A3A)
 }
 
-private val DumulTeraColors = darkColorScheme(
+private val DumulBungkusColors = darkColorScheme(
     primary = Cyber.Cyan,
     onPrimary = Color(0xFF001F23),
     primaryContainer = Color(0xFF004F57),
@@ -44,6 +44,6 @@ private val DumulTeraColors = darkColorScheme(
 )
 
 @Composable
-fun DumulTeraTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = DumulTeraColors, content = content)
+fun DumulBungkusTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = DumulBungkusColors, content = content)
 }

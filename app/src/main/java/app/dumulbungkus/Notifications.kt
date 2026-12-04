@@ -1,4 +1,4 @@
-package app.dumultera
+package app.dumulbungkus
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,7 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import app.dumultera.ui.ComposeHostActivity
+import app.dumulbungkus.ui.ComposeHostActivity
 
 /** Semua urusan notifikasi unduhan: progres (foreground service) dan hasil akhir. */
 object Notifications {

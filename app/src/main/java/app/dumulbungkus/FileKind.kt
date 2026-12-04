@@ -1,4 +1,4 @@
-package app.dumultera
+package app.dumulbungkus
 
 /** Jenis file untuk pilih cepat; dikenali dari ekstensi nama file. */
 enum class FileKind(private val exts: Set<String>) {

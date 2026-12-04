@@ -1,4 +1,4 @@
-package app.dumultera.ui
+package app.dumulbungkus.ui
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Column
@@ -12,12 +12,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import app.dumultera.MainViewModel
-import app.dumultera.PendingDialog
-import app.dumultera.R
-import app.dumultera.TabRequest
-import app.dumultera.describeNetwork
-import app.dumultera.formatSize
+import app.dumulbungkus.MainViewModel
+import app.dumulbungkus.PendingDialog
+import app.dumulbungkus.R
+import app.dumulbungkus.TabRequest
+import app.dumulbungkus.describeNetwork
+import app.dumulbungkus.formatSize
 
 /**
  * Dialog yang menunggu keputusan user (ruang kurang, bukan Wi-Fi, hapus zip lama, dan yang dari Lanjutkan dari zip
