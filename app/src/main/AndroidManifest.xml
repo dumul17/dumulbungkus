@@ -21,7 +21,7 @@
         <activity
             android:name=".ui.ComposeHostActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.DumulTera.Compose"
             android:windowSoftInputMode="adjustResize">
@@ -29,7 +29,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- terima link lewat menu Bagikan dari app lain (browser, chat, dll.) -->
+            <!-- terima link lewat menu Bagikan dari app lain (browser, chat, dll.). singleTask (bukan singleTop):
+                 Bagikan memakai layar yang sudah terbuka (lewat onNewIntent), bukan membuat salinan baru yang
+                 muncul sebagai kartu tambahan di Recents -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
