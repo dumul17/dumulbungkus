@@ -77,6 +77,9 @@
     <string name="busy_wait">Tunggu unduhan yang sedang berjalan selesai dulu</string>
     <string name="clip_found">Link TeraBox ada di clipboard</string>
     <string name="clip_use">Pakai</string>
+    <string name="clip_dismiss">Abaikan</string>
+    <string name="busy_check">Tunggu Cek yang sedang berjalan selesai dulu</string>
+    <string name="app_name_compose">DumulTera (UI baru)</string>
 
     <!-- kecepatan & perkiraan sisa waktu -->
     <string name="speed_eta">%1$s · sisa %2$s</string>

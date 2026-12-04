@@ -2,12 +2,14 @@ package app.dumultera.ui
 
 import android.content.ClipboardManager
 import android.content.Intent
+import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -81,6 +84,7 @@ import app.dumultera.DownloadHub
 import app.dumultera.DownloadService
 import app.dumultera.DownloadUi
 import app.dumultera.FileKind
+import app.dumultera.History
 import app.dumultera.LinkFinder
 import app.dumultera.LoginActivity
 import app.dumultera.MainViewModel
@@ -97,8 +101,9 @@ import coil.compose.AsyncImage
  * Layar Unduh versi Compose (Fase 1): status login, kolom link, Tempel, Cek, galat, ringkasan hasil, dan daftar file
  * (folder di atas, bisa dibuka-tutup, file dengan thumbnail, checkbox tri-state, Pilih semua, jumlah dan ukuran terpilih),
  * kolom cari dan chip jenis (menempel di atas saat daftar digulir), tombol Download dengan Opsi (bottom sheet), serta
- * kartu progres dengan Jeda dan Batal selama unduhan berjalan. Coba ulang dan Lanjutkan dari zip lama menyusul
- * (langkah 6); sementara itu keduanya lewat UI lama.
+ * kartu progres dengan Jeda dan Batal selama unduhan berjalan, Riwayat link, dan tawaran link dari clipboard
+ * (link dari menu Bagikan ditangani [ComposeHostActivity]). Coba ulang dan Lanjutkan dari zip lama menyusul
+ * (langkah 6b dan 6c); sementara itu keduanya lewat UI lama.
  * Memakai [MainViewModel] yang sama dengan UI lama (instance sendiri per Activity), jadi logikanya tidak diduplikasi.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -119,6 +124,7 @@ fun UnduhScreen(
     val running = dl is DownloadUi.Running
     var emptyError by rememberSaveable { mutableStateOf(false) }
     var showOptions by rememberSaveable { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
 
     // status login dibaca ulang tiap layar kembali terlihat (mis. setelah menutup layar Login)
     var loggedIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
@@ -153,12 +159,31 @@ fun UnduhScreen(
         }
     }
 
+    // link dari Riwayat atau tawaran clipboard: isi kolom lalu langsung Cek
+    val useLink: (String) -> Unit = { link ->
+        if (vm.useLink(link)) {
+            emptyError = false
+        } else {
+            Toast.makeText(
+                ctx,
+                if (DownloadHub.isRunning) R.string.busy_wait else R.string.busy_check,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+    // pesan "link kosong" hanya selama kolomnya memang masih kosong
+    val showEmptyError = emptyError && vm.linkText.isBlank()
+
     Column(modifier = modifier) {
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp),
         ) {
             item { Spacer(Modifier.height(16.dp)) }
+            val offer = vm.clipOffer
+            if (offer != null && offer != vm.linkText.trim() && !running && !chk.loading) {
+                headerItem { ClipOfferCard(link = offer, onUse = { useLink(offer) }, onDismiss = { vm.clipOffer = null }) }
+            }
             headerItem {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -189,8 +214,8 @@ fun UnduhScreen(
                     enabled = !running,
                     singleLine = true,
                     label = { Text(stringResource(R.string.link_hint)) },
-                    isError = emptyError,
-                    supportingText = if (emptyError) {
+                    isError = showEmptyError,
+                    supportingText = if (showEmptyError) {
                         { Text(stringResource(R.string.err_empty_link)) }
                     } else {
                         null
@@ -203,6 +228,9 @@ fun UnduhScreen(
             headerItem {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(enabled = !running, onClick = doPaste) { Text(stringResource(R.string.btn_paste)) }
+                    OutlinedButton(enabled = !running && !chk.loading, onClick = { showHistory = true }) {
+                        Text(stringResource(R.string.btn_history))
+                    }
                     Button(
                         enabled = !chk.loading && !running,
                         onClick = doCheck,
@@ -267,6 +295,15 @@ fun UnduhScreen(
         }
     }
     if (showOptions) OptionsSheet(onDismiss = { showOptions = false })
+    if (showHistory) {
+        HistoryDialog(
+            onDismiss = { showHistory = false },
+            onPick = { link ->
+                showHistory = false
+                useLink(link)
+            },
+        )
+    }
 }
 
 @StringRes
@@ -709,4 +746,110 @@ private fun OptionRow(@StringRes label: Int, checked: Boolean, onChange: (Boolea
         )
         Switch(checked = checked, onCheckedChange = null)
     }
+}
+
+/** Tawaran memakai link TeraBox yang baru disalin. Tetap tampil sampai dipakai atau diabaikan. */
+@Composable
+private fun ClipOfferCard(link: String, onUse: () -> Unit, onDismiss: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text(
+                    text = stringResource(R.string.clip_found),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = link,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TextButton(onClick = onUse) { Text(stringResource(R.string.clip_use)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.clip_dismiss)) }
+        }
+    }
+}
+
+/** Link yang pernah berhasil di-Cek: ketuk untuk Cek lagi, tahan untuk hapus satu, atau Hapus semua. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HistoryDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var list by remember { mutableStateOf(History.load(ctx)) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            text = { Text(stringResource(R.string.history_clear_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        History.clear(ctx)
+                        list = emptyList()
+                        confirmClear = false
+                    },
+                ) { Text(stringResource(R.string.history_clear)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.history_title)) },
+        text = {
+            if (list.isEmpty()) {
+                Text(stringResource(R.string.history_empty))
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                    items(list, key = { it.link }) { h ->
+                        val ago = remember(h.time) {
+                            DateUtils.getRelativeTimeSpanString(h.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = { onPick(h.link) },
+                                    onLongClick = {
+                                        History.remove(ctx, h.link)
+                                        list = list.filter { it.link != h.link }
+                                    },
+                                )
+                                .padding(vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = h.title.ifEmpty { h.link },
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = stringResource(R.string.history_meta, h.fileCount, formatSize(h.totalBytes), ago),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) } },
+        dismissButton = if (list.isNotEmpty()) {
+            { TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.history_clear)) } }
+        } else {
+            null
+        },
+    )
 }
