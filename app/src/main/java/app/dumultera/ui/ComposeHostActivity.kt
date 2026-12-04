@@ -261,9 +261,9 @@ class ComposeHostActivity : ComponentActivity() {
 
 /** Urutan tab = urutan di navigasi bawah; [ordinal] dipakai [TabRequest]. */
 internal enum class HostTab(@StringRes val label: Int, @DrawableRes val icon: Int) {
-    Beranda(R.string.tab_beranda, R.drawable.ic_tab_download),
-    Antrean(R.string.tab_antrean, R.drawable.ic_tab_queue),
-    Lainnya(R.string.tab_lainnya, R.drawable.ic_tab_more),
+    Beranda(R.string.tab_beranda, R.drawable.ic_home),
+    Antrean(R.string.tab_antrean, R.drawable.ic_download),
+    Lainnya(R.string.tab_lainnya, R.drawable.ic_more_vert),
 }
 
 /** Nama versi yang terpasang, atau "?" kalau tidak terbaca. */
@@ -351,10 +351,10 @@ private fun HostScreen(
                         icon = {
                             // titik penanda di tab Antrean selama ada unduhan berjalan (kelihatan dari tab lain)
                             BadgedBox(badge = { if (tab == HostTab.Antrean && running) Badge() }) {
-                                Icon(painterResource(tab.icon), contentDescription = null)
+                                // tanpa teks: nama tab jadi contentDescription (TalkBack dan kontrak label tes)
+                                Icon(painterResource(tab.icon), contentDescription = stringResource(tab.label))
                             }
                         },
-                        label = { Text(stringResource(tab.label)) },
                     )
                 }
             }
