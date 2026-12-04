@@ -62,6 +62,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var lastClipStamp: Long = 0L
     var lastOfferedLink: String? = null
 
+    /**
+     * Permintaan pindah tab dari luar layar (menu Bagikan, tap notifikasi, Lanjutkan dari zip lama yang perlu Cek).
+     * Layar induk membacanya sekali lalu mengosongkannya; objek baru tiap permintaan, jadi tujuan yang sama dua kali
+     * tetap terbaca.
+     */
+    var tabRequest: TabRequest? by mutableStateOf<TabRequest?>(null)
+
     /** Link dari clipboard yang ditawarkan ke user (kartu di layar Compose); null = tidak ada tawaran. */
     var clipOffer: String? by mutableStateOf<String?>(null)
 
@@ -291,3 +298,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 }
+
+/** Tujuan pindah tab ([tab] = urutan tab di layar induk); lihat [MainViewModel.tabRequest]. */
+class TabRequest(val tab: Int)

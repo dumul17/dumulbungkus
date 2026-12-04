@@ -31,6 +31,7 @@ import app.dumultera.ResumeRequest
 import app.dumultera.RetryPlan
 import app.dumultera.Sessions
 import app.dumultera.ShareInfo
+import app.dumultera.TabRequest
 import app.dumultera.ZipDownloader
 import app.dumultera.formatSize
 import kotlinx.coroutines.Dispatchers
@@ -323,6 +324,7 @@ class DownloadFlow(
             finishAutoResume(req)
         } else {
             vm.pendingResume = req // dilanjutkan oleh onCheckChanged begitu hasil Cek link ini sudah ada
+            vm.tabRequest = TabRequest(HostTab.Beranda.ordinal) // Cek (spinner, galat, verifikasi web) kelihatan di Beranda
             vm.clipOffer = null
             vm.linkText = session.link
             if (!DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle) // hapus pesan unduhan lama

@@ -1,0 +1,227 @@
+package app.dumultera.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.dumultera.DownloadUi
+import app.dumultera.R
+import app.dumultera.formatSize
+import app.dumultera.speedEtaText
+
+/**
+ * Kartu satu unduhan: progres (dengan Jeda dan Batal) selama berjalan, atau hasilnya (selesai, gagal, dibatalkan)
+ * setelah berhenti. Komponen mandiri: menerima satu keadaan unduhan [state] dan aksinya, tanpa tahu dari mana
+ * keadaan itu datang. Sekarang dipakai [AntreanScreen] untuk satu unduhan aktif; antrean (Fase 5) cukup memakainya
+ * per item. Keadaan tanpa kartu (belum ada unduhan) tidak menggambar apa-apa.
+ */
+@Composable
+fun DownloadJobCard(
+    state: DownloadUi,
+    canRetry: Boolean,
+    onPause: () -> Unit,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    when (state) {
+        is DownloadUi.Running -> ProgressCard(state = state, onPause = onPause, onCancel = onCancel)
+        is DownloadUi.Finished, is DownloadUi.Failed, is DownloadUi.Cancelled ->
+            DownloadResult(state, canRetry = canRetry, onRetry = onRetry)
+        else -> Unit
+    }
+}
+
+/** Ada kartu untuk [state]: sedang berjalan atau sudah punya hasil. */
+fun hasJobCard(state: DownloadUi): Boolean =
+    state is DownloadUi.Running || state is DownloadUi.Finished || state is DownloadUi.Failed || state is DownloadUi.Cancelled
+
+/** Pesan galat ramah; detail teknisnya (kalau ada) bisa dibuka-tutup. */
+@Composable
+internal fun ErrorCard(message: String, detail: String?) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.padding(16.dp),
+        )
+        if (!detail.isNullOrEmpty()) {
+            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(stringResource(if (expanded) R.string.compose_detail_hide else R.string.compose_detail_show))
+            }
+            if (expanded) {
+                Text(
+                    text = detail,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Progres unduhan: judul, bilah, total, kecepatan + sisa waktu, file yang sedang jalan, dan Jeda / Batal.
+ * Selama fase menyiapkan (index 0, mis. menyalin zip lama) bilah hanya bergerak kalau ukuran entry-nya diketahui,
+ * dan Jeda belum ada (sama dengan UI lama).
+ */
+@Composable
+private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCancel: () -> Unit) {
+    val ctx = LocalContext.current
+    val p = state.progress
+    val preparing = p.index == 0
+    val determinate = !preparing || p.fileTotal > 0
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = if (preparing) stringResource(R.string.progress_prepare) else stringResource(R.string.progress_title, p.index, p.total),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (determinate) {
+                LinearProgressIndicator(progress = { p.overallPercent / 100f }, modifier = Modifier.fillMaxWidth())
+                Text(
+                    text = stringResource(R.string.progress_overall, p.overallPercent, formatSize(p.overallBytes), formatSize(p.overallTotal)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            val speed = if (preparing || state.paused) null else speedEtaText(ctx, p, state.speedBps)
+            if (speed != null) {
+                Text(text = speed, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (p.name.isNotEmpty()) {
+                Text(
+                    text = p.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (determinate) {
+                Text(
+                    text = stringResource(R.string.progress_file_detail, p.filePercent, formatSize(p.fileBytes), formatSize(p.fileTotal)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                if (!preparing) {
+                    OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(if (state.paused) R.string.btn_resume else R.string.btn_pause))
+                    }
+                }
+                OutlinedButton(
+                    onClick = onCancel,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(stringResource(R.string.btn_cancel)) }
+            }
+        }
+    }
+}
+
+/**
+ * Hasil unduhan terakhir: selesai (dengan alasan file gagal, maksimal 5 baris, dan tombol Coba ulang kalau ada yang
+ * gagal), dibatalkan, atau galat. [canRetry] false selama Cek berjalan.
+ */
+@Composable
+private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit) {
+    when (d) {
+        is DownloadUi.Failed -> ErrorCard(message = d.message, detail = d.detail)
+        is DownloadUi.Finished -> {
+            val message = if (d.failed == 0) {
+                stringResource(
+                    when {
+                        d.toFolder -> R.string.msg_done_folder
+                        d.merged -> R.string.msg_done_merged
+                        else -> R.string.msg_done
+                    },
+                    d.total,
+                )
+            } else {
+                stringResource(if (d.toFolder) R.string.msg_done_failed_folder else R.string.msg_done_failed, d.failed)
+            }
+            val why = d.retry?.failed?.take(5)?.joinToString("\n") { it.label() }
+            val detail = if (why.isNullOrEmpty()) null else stringResource(R.string.detail_fmt, why)
+            val retry = d.retry
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ResultCard(
+                    message = message,
+                    detail = detail,
+                    color = if (d.failed == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
+                if (retry != null && canRetry) {
+                    Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.btn_retry, retry.failed.size))
+                    }
+                    // zip: digabung ke zip baru; folder: dilanjutkan ke folder yang sama
+                    Text(
+                        text = stringResource(if (retry.folder) R.string.retry_hint_folder else R.string.retry_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        is DownloadUi.Cancelled -> ResultCard(
+            message = stringResource(if (d.toFolder) R.string.msg_cancelled_folder else R.string.msg_cancelled),
+            detail = null,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        else -> Unit
+    }
+}
+
+@Composable
+private fun ResultCard(message: String, detail: String?, color: androidx.compose.ui.graphics.Color) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Text(text = message, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.padding(16.dp))
+        if (!detail.isNullOrEmpty()) {
+            Text(
+                text = detail,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            )
+        }
+    }
+}
