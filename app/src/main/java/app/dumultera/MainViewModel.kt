@@ -62,6 +62,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var lastClipStamp: Long = 0L
     var lastOfferedLink: String? = null
 
+    /** Link dari clipboard yang ditawarkan ke user (kartu di layar Compose); null = tidak ada tawaran. */
+    var clipOffer: String? by mutableStateOf<String?>(null)
+
+    /**
+     * Pakai [link] (dari Riwayat, clipboard, atau menu Bagikan): isi kolom lalu langsung Cek.
+     * @return false kalau unduhan atau Cek sedang berjalan (tidak diganggu).
+     */
+    fun useLink(link: String): Boolean {
+        if (DownloadHub.isRunning || _check.value.loading) return false
+        DownloadHub.set(DownloadUi.Idle) // hapus pesan unduhan lama, sama seperti tombol Cek
+        clipOffer = null
+        linkText = link
+        check(link)
+        return true
+    }
+
     /** Dialog yang menunggu keputusan user (lihat [PendingDialog]); selamat dari recreate Activity. */
     var pendingDialog: PendingDialog? by mutableStateOf<PendingDialog?>(null) // state Compose: layar Compose ikut berubah
 

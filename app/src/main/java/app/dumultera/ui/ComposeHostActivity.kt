@@ -1,8 +1,12 @@
 package app.dumultera.ui
 
 import android.Manifest
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dumultera.DownloadHub
+import app.dumultera.LinkFinder
 import app.dumultera.MainViewModel
 import app.dumultera.Prefs
 import app.dumultera.R
@@ -93,8 +98,64 @@ class ComposeHostActivity : ComponentActivity() {
         if (Prefs.toFolder(this)) pickFolder.launch(null) else pickZip.launch(vm.pendingName)
     }
 
+    /** Link dari menu Bagikan: isi kolom lalu langsung Cek. */
+    private fun handleShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val link = LinkFinder.find(intent.getStringExtra(Intent.EXTRA_TEXT))
+        if (link == null) {
+            Toast.makeText(this, R.string.share_no_link, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!vm.useLink(link)) {
+            Toast.makeText(
+                this,
+                if (DownloadHub.isRunning) R.string.busy_wait else R.string.busy_check,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShare(intent)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) offerClipboardLink()
+    }
+
+    /**
+     * Tawarkan link TeraBox yang baru disalin (kartu di layar Unduh). Di Android 12+ membaca isi clipboard
+     * memunculkan toast sistem, jadi isinya hanya dibaca kalau clipboard berubah (dicek lewat timestamp).
+     */
+    private fun offerClipboardLink() {
+        if (DownloadHub.isRunning || vm.check.value.loading) return
+        val cm = getSystemService(ClipboardManager::class.java)
+        val desc = cm.primaryClipDescription ?: return
+        if (!desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) &&
+            !desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
+        ) {
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            val stamp = desc.timestamp
+            if (stamp == vm.lastClipStamp) return
+            vm.lastClipStamp = stamp
+        }
+        val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(this)?.toString()
+        val link = LinkFinder.find(text) ?: return
+        if (link == vm.lastOfferedLink || link == vm.linkText.trim()) return
+        vm.lastOfferedLink = link
+        vm.clipOffer = link
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // dibuka lewat menu Bagikan; hanya saat pertama dibuat supaya tidak diulang setelah recreate
+        if (savedInstanceState == null) handleShare(intent)
         setContent {
             DumulTeraTheme {
                 HostScreen(
