@@ -8,10 +8,12 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.system.Os
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
 import app.dumultera.DlSession
 import app.dumultera.DownloadHub
 import app.dumultera.DownloadService
@@ -23,10 +25,12 @@ import app.dumultera.NetworkCheck
 import app.dumultera.PendingDialog
 import app.dumultera.PendingDownload
 import app.dumultera.Prefs
+import app.dumultera.R
 import app.dumultera.RetryPlan
 import app.dumultera.Sessions
 import app.dumultera.ShareInfo
 import app.dumultera.ZipDownloader
+import app.dumultera.formatSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,7 +41,7 @@ import kotlinx.coroutines.withContext
  * (selamat dari recreate Activity); tampilannya ada di [PendingDialogHost].
  *
  * Isinya sengaja mengikuti MainActivity lama (yang masih punya salinannya). Salinan lama dihapus saat UI lama dicopot.
- * Parameter [retry] dan [items] sudah ada supaya Coba ulang / Lanjutkan dari zip lama (Fase 1 langkah 6) tinggal memakai.
+ * Coba ulang (zip dan folder) dan penawaran hapus zip lama ada di sini (langkah 6b); Lanjutkan dari zip lama menyusul (6c).
  */
 class DownloadFlow(private val activity: ComponentActivity, private val vm: MainViewModel) {
 
@@ -48,19 +52,38 @@ class DownloadFlow(private val activity: ComponentActivity, private val vm: Main
             ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
 
-    /** Pemilih zip selesai: cek ruang kosong di lokasi itu, lalu mulai (atau tanya dulu kalau ruangnya kurang). */
+    /**
+     * Pemilih zip selesai: cek ruang kosong di lokasi itu, lalu mulai (atau tanya dulu kalau ruangnya kurang).
+     * Kalau ada [MainViewModel.retryInfo] ini coba ulang: zip lama + file gagal digabung ke zip baru ini.
+     */
     fun startZip(uri: Uri) {
-        val info = vm.selectedInfo() ?: return
+        val retry = vm.retryInfo
+        vm.retryInfo = null
+        val info = if (retry != null) ShareInfo(title = "", files = retry.failed.map { it.file }) else vm.selectedInfo() ?: return
         activity.lifecycleScope.launch {
-            // + sedikit ruang untuk struktur zip
-            val needed = info.files.sumOf { it.size } + 64L * 1024
+            // + sedikit ruang untuk struktur zip; zip gabungan memuat isi zip lama + file gagal (bagian terpotong ikut
+            // dihitung penuh, jadi sedikit berlebih). [full]: zip lama sudah tercakup di rencana, tidak ditambahkan lagi
+            val needed = info.files.sumOf { it.size } + 64L * 1024 +
+                (if (retry != null && !retry.full) withContext(Dispatchers.IO) { sizeOf(retry.source) } else 0L)
             val free = withContext(Dispatchers.IO) { freeBytesAt(uri) }
             if (free == null || free >= needed) {
-                begin(uri, info)
+                begin(uri, info, retry)
             } else {
-                vm.pendingDialog = PendingDialog.Space(uri, info, null, needed, free)
+                vm.pendingDialog = PendingDialog.Space(uri, info, retry, needed, free)
             }
         }
+    }
+
+    /** Coba ulang mode folder: unduh lagi file yang gagal ke folder yang sama (folder sudah dikenal, tanpa pemilih). */
+    fun startFolderRetry(plan: RetryPlan) {
+        val info = ShareInfo(title = "", files = plan.failed.map { it.file })
+        begin(plan.source, info, toFolder = true, items = plan.failed)
+    }
+
+    /** Nama usulan zip gabungan: nama zip lama + " (lengkap)". Nama bisa diubah user di pemilih lokasi. */
+    fun retryZipName(source: Uri): String {
+        val base = (displayNameOf(source) ?: "terabox.zip").removeSuffix(".zip").removeSuffix(" (lengkap)")
+        return "$base (lengkap).zip"
     }
 
     /**
@@ -135,6 +158,59 @@ class DownloadFlow(private val activity: ComponentActivity, private val vm: Main
         vm.pendingDialog = null
         // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
         if (!d.toFolder) discardEmptyZip(d.uri)
+    }
+
+    // ---------- zip lama setelah coba ulang ----------
+
+    /**
+     * Dipanggil layar tiap unduhan selesai. Kalau zip gabungan baru jadi, zip lama tinggal makan ruang: dihapus
+     * otomatis kalau user memilih begitu dan zip baru ukurannya masuk akal (tidak lebih kecil dari zip lama),
+     * selain itu ditanya dulu. Sekali per unduhan: [DownloadHub.oldZip] dikosongkan dulu supaya tidak ada dialog dobel.
+     */
+    fun onFinished() {
+        val old = DownloadHub.oldZip ?: return
+        DownloadHub.oldZip = null
+        val fresh = DownloadHub.newZip
+        DownloadHub.newZip = null
+        vm.viewModelScope.launch {
+            val oldSize = withContext(Dispatchers.IO) { sizeOf(old) }
+            val freshSize = withContext(Dispatchers.IO) { fresh?.let { sizeOf(it) } ?: 0L }
+            val safe = fresh != null && freshSize > 0 && freshSize + 64L * 1024 >= oldSize
+            if (Prefs.autoDeleteOldZip(activity) && safe) {
+                deleteOldZip(old)
+            } else {
+                // nama dan ukuran supaya jelas apa yang dihapus
+                val name = withContext(Dispatchers.IO) { displayNameOf(old) } ?: activity.getString(R.string.old_zip_unnamed)
+                val label = if (oldSize > 0) "$name (${formatSize(oldSize)})" else name
+                vm.pendingDialog = PendingDialog.OldZip(old, label)
+            }
+        }
+    }
+
+    fun oldZipDelete(d: PendingDialog.OldZip) {
+        vm.pendingDialog = null
+        deleteOldZip(d.old)
+    }
+
+    /** Hapus sekarang dan nyalakan opsi hapus zip lama otomatis (sama dengan checkbox di Opsi). */
+    fun oldZipAlways(d: PendingDialog.OldZip) {
+        vm.pendingDialog = null
+        Prefs.setAutoDeleteOldZip(activity, true)
+        deleteOldZip(d.old)
+    }
+
+    fun oldZipKeep() {
+        vm.pendingDialog = null
+    }
+
+    private fun deleteOldZip(old: Uri) {
+        val ok = try {
+            DocumentsContract.deleteDocument(resolver, old)
+        } catch (_: Exception) {
+            false
+        }
+        if (ok) Sessions.remove(activity, old.toString())
+        Toast.makeText(activity, if (ok) R.string.old_zip_deleted else R.string.old_zip_fail, Toast.LENGTH_LONG).show()
     }
 
     // ---------- mulai unduhan ----------
@@ -221,6 +297,14 @@ class DownloadFlow(private val activity: ComponentActivity, private val vm: Main
         } catch (_: Exception) {
             // gagal dihapus tidak masalah, file kosong saja
         }
+    }
+
+    /** Ukuran file [uri] dalam byte; 0 kalau tidak terbaca. */
+    private fun sizeOf(uri: Uri): Long = try {
+        resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L } ?: 0L
+    } catch (_: Exception) {
+        0L
     }
 
     private fun displayNameOf(uri: Uri): String? = try {

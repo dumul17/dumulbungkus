@@ -102,8 +102,9 @@ import coil.compose.AsyncImage
  * (folder di atas, bisa dibuka-tutup, file dengan thumbnail, checkbox tri-state, Pilih semua, jumlah dan ukuran terpilih),
  * kolom cari dan chip jenis (menempel di atas saat daftar digulir), tombol Download dengan Opsi (bottom sheet), serta
  * kartu progres dengan Jeda dan Batal selama unduhan berjalan, Riwayat link, dan tawaran link dari clipboard
- * (link dari menu Bagikan ditangani [ComposeHostActivity]). Coba ulang dan Lanjutkan dari zip lama menyusul
- * (langkah 6b dan 6c); sementara itu keduanya lewat UI lama.
+ * (link dari menu Bagikan ditangani [ComposeHostActivity]), serta tombol Coba ulang di kartu hasil (langkah 6b;
+ * penawaran hapus zip lama ada di [PendingDialogHost]). Lanjutkan dari zip lama menyusul (langkah 6c); sementara itu
+ * lewat UI lama.
  * Memakai [MainViewModel] yang sama dengan UI lama (instance sendiri per Activity), jadi logikanya tidak diduplikasi.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -112,6 +113,7 @@ fun UnduhScreen(
     vm: MainViewModel,
     onLaunchWeb: (String) -> Unit,
     onDownload: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -267,7 +269,7 @@ fun UnduhScreen(
                 headerItem { ErrorCard(message = error, detail = chk.detail) }
             } else if (dl is DownloadUi.Finished || dl is DownloadUi.Failed || dl is DownloadUi.Cancelled) {
                 // hasil unduhan terakhir (sama dengan UI lama: galat Cek lebih diutamakan)
-                headerItem { DownloadResult(dl) }
+                headerItem { DownloadResult(dl, canRetry = !chk.loading, onRetry = onRetry) }
             }
 
             // ringkasan terpilih, Pilih semua, chip jenis, dan kolom cari menempel di atas saat daftar digulir;
@@ -634,9 +636,12 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
     }
 }
 
-/** Hasil unduhan terakhir: selesai (dengan alasan file gagal, maksimal 5 baris), dibatalkan, atau galat. */
+/**
+ * Hasil unduhan terakhir: selesai (dengan alasan file gagal, maksimal 5 baris, dan tombol Coba ulang kalau ada yang
+ * gagal), dibatalkan, atau galat. [canRetry] false selama Cek berjalan.
+ */
 @Composable
-private fun DownloadResult(d: DownloadUi) {
+private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit) {
     when (d) {
         is DownloadUi.Failed -> ErrorCard(message = d.message, detail = d.detail)
         is DownloadUi.Finished -> {
@@ -654,11 +659,25 @@ private fun DownloadResult(d: DownloadUi) {
             }
             val why = d.retry?.failed?.take(5)?.joinToString("\n") { it.label() }
             val detail = if (why.isNullOrEmpty()) null else stringResource(R.string.detail_fmt, why)
-            ResultCard(
-                message = message,
-                detail = detail,
-                color = if (d.failed == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-            )
+            val retry = d.retry
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ResultCard(
+                    message = message,
+                    detail = detail,
+                    color = if (d.failed == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
+                if (retry != null && canRetry) {
+                    Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.btn_retry, retry.failed.size))
+                    }
+                    // zip: digabung ke zip baru; folder: dilanjutkan ke folder yang sama
+                    Text(
+                        text = stringResource(if (retry.folder) R.string.retry_hint_folder else R.string.retry_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
         is DownloadUi.Cancelled -> ResultCard(
             message = stringResource(if (d.toFolder) R.string.msg_cancelled_folder else R.string.msg_cancelled),

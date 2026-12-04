@@ -8,8 +8,11 @@ import android.net.Uri
  * Dikosongkan begitu user memutuskan (tombol atau batal).
  */
 sealed interface PendingDialog {
-    /** Zip lama sudah tercakup di zip gabungan: tawarkan menghapusnya. */
-    class OldZip(val old: Uri) : PendingDialog
+    /**
+     * Zip lama sudah tercakup di zip gabungan: tawarkan menghapusnya. [label]: nama dan ukuran zip lama untuk teks
+     * dialog (dihitung sekali saat dialog dibuat); null = UI lama, yang menghitungnya sendiri.
+     */
+    class OldZip(val old: Uri, val label: String? = null) : PendingDialog
 
     /** Ruang kosong di lokasi pilihan kurang dari perkiraan kebutuhan. */
     class Space(

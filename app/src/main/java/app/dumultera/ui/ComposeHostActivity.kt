@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,7 +41,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumultera.DownloadHub
+import app.dumultera.DownloadUi
 import app.dumultera.LinkFinder
 import app.dumultera.MainViewModel
 import app.dumultera.Prefs
@@ -69,7 +72,9 @@ class ComposeHostActivity : ComponentActivity() {
     /** Pemilih lokasi simpan: user menentukan nama dan folder file .zip. */
     private val pickZip = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
-    ) { uri -> if (uri != null) flow.startZip(uri) }
+    ) { uri ->
+        if (uri != null) flow.startZip(uri) else vm.retryInfo = null // batal memilih lokasi
+    }
 
     /** Pemilih folder tujuan (mode tanpa zip). Di Android 11+ folder Download dan root penyimpanan tidak bisa dipilih. */
     private val pickFolder = registerForActivityResult(
@@ -86,6 +91,7 @@ class ComposeHostActivity : ComponentActivity() {
         if (DownloadHub.isRunning) return
         val info = vm.check.value.info ?: return
         if (vm.selectedInfo() == null) return
+        vm.retryInfo = null // unduhan baru, bukan coba ulang
         vm.pendingName = DownloadFlow.zipFileName(info)
         if (flow.needsNotificationPermission()) {
             askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -94,8 +100,34 @@ class ComposeHostActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Langkah setelah izin notifikasi: coba ulang mode folder langsung jalan (folder sudah dikenal), coba ulang zip
+     * membuka pemilih zip baru (zip gabungan), selain itu pemilih lokasi biasa (folder atau file zip).
+     */
     private fun openPicker() {
-        if (Prefs.toFolder(this)) pickFolder.launch(null) else pickZip.launch(vm.pendingName)
+        val retry = vm.retryInfo
+        when {
+            retry != null && retry.folder -> {
+                vm.retryInfo = null
+                flow.startFolderRetry(retry)
+            }
+            retry != null -> pickZip.launch(vm.pendingName)
+            Prefs.toFolder(this) -> pickFolder.launch(null)
+            else -> pickZip.launch(vm.pendingName)
+        }
+    }
+
+    /** Tombol Coba ulang di kartu hasil: bahan coba ulang dari hasil unduhan terakhir, lalu izin notifikasi dan pemilih. */
+    private fun onRetry() {
+        val retry = (DownloadHub.state.value as? DownloadUi.Finished)?.retry ?: return
+        if (DownloadHub.isRunning) return
+        vm.retryInfo = retry
+        if (!retry.folder) vm.pendingName = flow.retryZipName(retry.source)
+        if (flow.needsNotificationPermission()) {
+            askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openPicker()
+        }
     }
 
     /** Link dari menu Bagikan: isi kolom lalu langsung Cek. */
@@ -162,6 +194,7 @@ class ComposeHostActivity : ComponentActivity() {
                     vm = vm,
                     flow = flow,
                     onDownload = { onDownload() },
+                    onRetry = { onRetry() },
                     onClose = { finish() },
                     onLaunchWeb = { url ->
                         webFetch.launch(Intent(this, WebFetchActivity::class.java).putExtra("url", url))
@@ -184,11 +217,16 @@ private fun HostScreen(
     vm: MainViewModel,
     flow: DownloadFlow,
     onDownload: () -> Unit,
+    onRetry: () -> Unit,
     onClose: () -> Unit,
     onLaunchWeb: (String) -> Unit,
 ) {
     val tabs = HostTab.values()
     var selected by rememberSaveable { mutableStateOf(0) }
+    // unduhan selesai (di tab mana pun): tawarkan hapus zip lama kalau ini hasil coba ulang. Sekali per unduhan:
+    // flow mengosongkan DownloadHub.oldZip, jadi recreate atau kembali ke layar ini tidak memunculkannya lagi
+    val dl by DownloadHub.state.collectAsStateWithLifecycle()
+    LaunchedEffect(dl) { if (dl is DownloadUi.Finished) flow.onFinished() }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -230,6 +268,7 @@ private fun HostScreen(
                 vm = vm,
                 onLaunchWeb = onLaunchWeb,
                 onDownload = onDownload,
+                onRetry = onRetry,
                 modifier = Modifier.padding(padding).fillMaxSize(),
             )
         } else {
