@@ -24,20 +24,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -53,14 +53,14 @@ import app.dumultera.WebFetchActivity
 import app.dumultera.WebFetchHub
 
 /**
- * Pintu masuk UI Compose baru. Berdampingan dengan UI lama, yang tetap jadi launcher.
- * Tab Unduh dibangun bertahap (Fase 1); tab lain masih kosong. Tombol "Buka UI lama" (tab Lainnya) menutup layar ini.
+ * Layar utama aplikasi (launcher) dan penerima menu Bagikan. Tab Unduh lengkap (Fase 1); tab Antrean dan Lainnya
+ * masih kosong.
  * Tombol Download, pemilih lokasi, dan izin notifikasi ada di sini (butuh launcher Activity); alurnya di [DownloadFlow].
  */
 class ComposeHostActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
-    /** Cadangan saat TeraBox minta verifikasi: daftar file diambil lewat halaman web (sama seperti UI lama). */
+    /** Cadangan saat TeraBox minta verifikasi: daftar file diambil lewat halaman web. */
     private val webFetch = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { r ->
@@ -226,7 +226,6 @@ class ComposeHostActivity : ComponentActivity() {
                     flow = flow,
                     onDownload = { onDownload() },
                     onRetry = { onRetry() },
-                    onClose = { finish() },
                     onLaunchWeb = { url ->
                         webFetch.launch(Intent(this, WebFetchActivity::class.java).putExtra("url", url))
                     },
@@ -242,6 +241,19 @@ private enum class HostTab(@StringRes val label: Int, @DrawableRes val icon: Int
     Lainnya(R.string.tab_lainnya, R.drawable.ic_tab_more, R.string.compose_placeholder_lainnya),
 }
 
+/** Nama versi yang terpasang, atau "?" kalau tidak terbaca. */
+@Composable
+private fun appVersion(): String {
+    val ctx = LocalContext.current
+    return remember {
+        try {
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+        } catch (_: Exception) {
+            null
+        } ?: "?"
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HostScreen(
@@ -249,7 +261,6 @@ private fun HostScreen(
     flow: DownloadFlow,
     onDownload: () -> Unit,
     onRetry: () -> Unit,
-    onClose: () -> Unit,
     onLaunchWeb: (String) -> Unit,
 ) {
     val tabs = HostTab.values()
@@ -321,15 +332,14 @@ private fun HostScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
-                    // pintu kembali ke UI lama (dulu di top bar; dipindah supaya top bar lega untuk ikon, Fase 1b)
+                    // versi terpasang: dipakai untuk memastikan patch terbaru sudah menimpa (sampai ada tab Tentang, Fase 2)
                     if (tabs[selected] == HostTab.Lainnya) {
-                        OutlinedButton(onClick = onClose) { Text(stringResource(R.string.compose_open_old)) }
+                        Text(
+                            text = stringResource(R.string.version_fmt, appVersion()),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
                     }
-                    Text(
-                        text = stringResource(R.string.compose_experiment),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
                 }
             }
         }

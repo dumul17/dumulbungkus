@@ -4,7 +4,7 @@ import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Keadaan unduhan yang dilihat layar. Ditulis oleh [DownloadService], dibaca oleh MainActivity. */
+/** Keadaan unduhan yang dilihat layar. Ditulis oleh [DownloadService], dibaca oleh layar Compose. */
 sealed interface DownloadUi {
     object Idle : DownloadUi
     data class Running(val progress: ZipProgress, val speedBps: Long = 0L, val paused: Boolean = false) : DownloadUi
