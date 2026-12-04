@@ -94,6 +94,8 @@
     <string name="resume_goto_home">Ke Beranda</string>
     <string name="compose_placeholder_lainnya">Pengaturan dan Tentang belum ada.</string>
     <string name="compose_btn_options">Opsi</string>
+    <string name="compose_search_open">Cari</string>
+    <string name="compose_search_close">Tutup pencarian</string>
     <string name="wifi_detected">Terdeteksi sekarang: %1$s</string>
     <string name="net_cellular">data seluler. Kalau Wi-Fi sudah tersambung, Android belum memakainya sebagai koneksi utama (mis. Wi-Fi tanpa internet).</string>
     <string name="net_other_metered">koneksi yang bukan Wi-Fi.</string>

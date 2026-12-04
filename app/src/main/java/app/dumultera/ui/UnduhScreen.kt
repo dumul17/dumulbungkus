@@ -39,10 +39,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -51,6 +53,7 @@ import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,11 +61,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
@@ -71,7 +78,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -292,21 +298,32 @@ private fun kindLabel(kind: FileKind): Int = when (kind) {
 
 /**
  * Bagian atas hasil Cek yang ikut menempel saat daftar digulir: nama share, ringkasan terpilih, Pilih semua,
- * chip pilih-cepat per jenis (hanya jenis yang ada), dan kolom cari yang melipat jadi tombol 🔍.
- * Kolom cari terbuka otomatis kalau sudah ada kata kunci; menutupnya (✕) juga mengosongkan kata kunci,
+ * chip pilih-cepat per jenis (hanya jenis yang ada), dan kolom cari yang melipat jadi tombol ikon cari.
+ * Kolom cari terbuka otomatis kalau sudah ada kata kunci; menutupnya (ikon tutup) juga mengosongkan kata kunci,
  * supaya tidak ada penyaring tersembunyi.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String) {
     val focus = LocalFocusManager.current
     var searchOpen by rememberSaveable { mutableStateOf(vm.searchText.isNotEmpty()) }
-    var focusOnOpen by remember { mutableStateOf(false) } // fokus + keyboard hanya saat dibuka user, bukan saat layar dibuat ulang
+    // Naik tiap kali user membuka kolom cari (bukan saat layar dibuat ulang), jadi hanya itu yang meminta fokus + keyboard.
+    // Kuncinya sengaja tidak diubah dari dalam efek: efek yang mengubah kuncinya sendiri ikut dibatalkan sebelum sempat
+    // meminta fokus (inilah sebabnya kolom dulu terbuka tanpa fokus).
+    var focusTick by remember { mutableIntStateOf(0) }
+    var fieldFocused by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
-    LaunchedEffect(searchOpen, focusOnOpen) {
-        if (searchOpen && focusOnOpen) {
-            focusOnOpen = false
-            delay(50) // tunggu kolomnya terpasang
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(focusTick) {
+        if (focusTick == 0) return@LaunchedEffect
+        // kolomnya baru terpasang setelah animasi buka berjalan, jadi permintaan pertama bisa gagal: ulangi sampai fokus
+        repeat(20) {
+            delay(50)
             runCatching { requester.requestFocus() }
+            if (fieldFocused) {
+                keyboard?.show()
+                return@LaunchedEffect
+            }
         }
     }
     val name = title.trim('/').substringAfterLast('/').ifEmpty { stringResource(R.string.untitled) }
@@ -353,14 +370,16 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String) {
                             searchOpen = false
                         } else {
                             searchOpen = true
-                            focusOnOpen = true
+                            focusTick++
                         }
                     },
                 ) {
-                    Text(
-                        text = if (searchOpen) "✕" else "🔍",
-                        fontSize = 20.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Icon(
+                        painter = painterResource(if (searchOpen) R.drawable.ic_close else R.drawable.ic_search),
+                        contentDescription = stringResource(
+                            if (searchOpen) R.string.compose_search_close else R.string.compose_search_open,
+                        ),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -371,7 +390,8 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
-                        .focusRequester(requester),
+                        .focusRequester(requester)
+                        .onFocusChanged { fieldFocused = it.isFocused },
                     singleLine = true,
                     label = { Text(stringResource(R.string.search_hint)) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -516,7 +536,12 @@ private fun DownloadBar(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(enabled = !running, onClick = onOptions) { Text(stringResource(R.string.compose_btn_options)) }
+            OutlinedIconButton(enabled = !running, onClick = onOptions) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_tune),
+                    contentDescription = stringResource(R.string.compose_btn_options),
+                )
+            }
             Button(enabled = enabled, onClick = onDownload, modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (count > 0) {
