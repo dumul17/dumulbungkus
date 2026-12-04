@@ -1,4 +1,4 @@
-package app.dumultera
+package app.dumulbungkus
 
 import android.app.Service
 import android.content.Intent
@@ -26,9 +26,9 @@ import java.io.IOException
 class DownloadService : Service() {
 
     companion object {
-        const val ACTION_CANCEL = "app.dumultera.CANCEL"
-        const val ACTION_PAUSE = "app.dumultera.PAUSE"
-        const val ACTION_RESUME = "app.dumultera.RESUME"
+        const val ACTION_CANCEL = "app.dumulbungkus.CANCEL"
+        const val ACTION_PAUSE = "app.dumulbungkus.PAUSE"
+        const val ACTION_RESUME = "app.dumulbungkus.RESUME"
         private const val WAKE_TIMEOUT_MS = 6 * 60 * 60 * 1000L
     }
 
@@ -174,7 +174,7 @@ class DownloadService : Service() {
 
     private fun acquireWakeLock() {
         val pm = getSystemService(PowerManager::class.java)
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dumultera:download").apply {
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dumulbungkus:download").apply {
             setReferenceCounted(false)
             acquire(WAKE_TIMEOUT_MS)
         }

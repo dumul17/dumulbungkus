@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DumulTera</string>
+    <string name="app_name">DumulBungkus</string>
 
     <!-- layar utama -->
     <!-- ikon login di pill top bar Beranda: contentDescription (TalkBack dan kontrak label tes) -->
@@ -61,7 +61,7 @@
     <!-- notifikasi -->
     <string name="ch_progress">Progres unduhan</string>
     <string name="ch_done">Unduhan selesai</string>
-    <string name="notif_title">DumulTera mengunduh</string>
+    <string name="notif_title">DumulBungkus mengunduh</string>
     <string name="notif_preparing">Menyiapkan…</string>
     <string name="notif_progress">%1$d/%2$d file · %3$d%%</string>
     <string name="notif_done_title">Unduhan selesai</string>

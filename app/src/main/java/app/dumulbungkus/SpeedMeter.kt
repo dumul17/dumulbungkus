@@ -1,4 +1,4 @@
-package app.dumultera
+package app.dumulbungkus
 
 /** Menghitung kecepatan rata-rata yang dihaluskan (EMA), diperbarui sekitar tiap 1 detik. */
 class SpeedMeter {

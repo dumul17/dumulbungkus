@@ -1,4 +1,4 @@
-package app.dumultera
+package app.dumulbungkus
 
 import android.app.Application
 import androidx.compose.runtime.getValue

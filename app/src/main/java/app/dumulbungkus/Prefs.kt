@@ -1,10 +1,10 @@
-package app.dumultera
+package app.dumulbungkus
 
 import android.content.Context
 
 /** Pengaturan kecil app, disimpan di SharedPreferences privat milik app. */
 object Prefs {
-    private const val FILE = "dumultera_prefs"
+    private const val FILE = "dumulbungkus_prefs"
     private const val KEY_WIFI_ONLY = "wifi_only"
     private const val KEY_KEEP_FOLDERS = "keep_folders"
     private const val KEY_TO_FOLDER = "to_folder"

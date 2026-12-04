@@ -1,4 +1,4 @@
-package app.dumultera.ui
+package app.dumulbungkus.ui
 
 import android.Manifest
 import android.content.Intent
@@ -14,26 +14,26 @@ import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
-import app.dumultera.CheckUi
-import app.dumultera.DlSession
-import app.dumultera.DownloadHub
-import app.dumultera.DownloadService
-import app.dumultera.DownloadUi
-import app.dumultera.FailedFile
-import app.dumultera.FolderSink
-import app.dumultera.MainViewModel
-import app.dumultera.NetworkCheck
-import app.dumultera.PendingDialog
-import app.dumultera.PendingDownload
-import app.dumultera.Prefs
-import app.dumultera.R
-import app.dumultera.ResumeRequest
-import app.dumultera.RetryPlan
-import app.dumultera.Sessions
-import app.dumultera.ShareInfo
-import app.dumultera.TabRequest
-import app.dumultera.ZipDownloader
-import app.dumultera.formatSize
+import app.dumulbungkus.CheckUi
+import app.dumulbungkus.DlSession
+import app.dumulbungkus.DownloadHub
+import app.dumulbungkus.DownloadService
+import app.dumulbungkus.DownloadUi
+import app.dumulbungkus.FailedFile
+import app.dumulbungkus.FolderSink
+import app.dumulbungkus.MainViewModel
+import app.dumulbungkus.NetworkCheck
+import app.dumulbungkus.PendingDialog
+import app.dumulbungkus.PendingDownload
+import app.dumulbungkus.Prefs
+import app.dumulbungkus.R
+import app.dumulbungkus.ResumeRequest
+import app.dumulbungkus.RetryPlan
+import app.dumulbungkus.Sessions
+import app.dumulbungkus.ShareInfo
+import app.dumulbungkus.TabRequest
+import app.dumulbungkus.ZipDownloader
+import app.dumulbungkus.formatSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -475,7 +475,7 @@ class DownloadFlow(
     private fun freeBytesAtFolder(tree: Uri): Long? {
         var probe: DocumentFile? = null
         return try {
-            probe = DocumentFile.fromTreeUri(activity, tree)?.createFile("application/octet-stream", ".dumultera-probe")
+            probe = DocumentFile.fromTreeUri(activity, tree)?.createFile("application/octet-stream", ".dumulbungkus-probe")
             probe?.let { freeBytesAt(it.uri) }
         } catch (_: Exception) {
             null

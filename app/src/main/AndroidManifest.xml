@@ -11,7 +11,7 @@
     <application
         android:allowBackup="false"
         android:label="@string/app_name"
-        android:theme="@style/Theme.DumulTera">
+        android:theme="@style/Theme.DumulBungkus">
         <activity
             android:name=".LoginActivity"
             android:exported="false" />
@@ -23,7 +23,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.DumulTera.Compose"
+            android:theme="@style/Theme.DumulBungkus.Compose"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

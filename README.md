@@ -1,6 +1,8 @@
-# DumulTera
+# DumulBungkus
 
 Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, lalu menyimpannya sebagai satu file `.zip`.
+
+Nama sebelumnya: DumulTera (`app.dumultera`). Sejak v0.27.0 namanya DumulBungkus dengan `applicationId` `app.dumulbungkus`, jadi terpasang sebagai app terpisah dari DumulTera (login dan riwayat tidak ikut pindah).
 
 ## Fitur
 
@@ -77,10 +79,10 @@ APK di-build otomatis oleh GitHub Actions setiap push (atau manual lewat tab Act
 
 ```
 gh run list
-gh run download -n dumultera-release-apk
+gh run download -n dumulbungkus-release-apk
 ```
 
-Tiap run menghasilkan dua APK: `dumultera-release-apk` (R8 + buang resource tak terpakai; lebih kecil dan lebih cepat, ini yang dipakai sehari-hari) dan `dumultera-debug-apk` (untuk investigasi). Keduanya ditandatangani kunci yang sama, jadi bisa saling menimpa tanpa uninstall. Kalau release gagal dibuild, debug tetap jadi dan run diberi peringatan. `dumultera-mapping` berisi `mapping.txt` untuk membaca stack trace release yang dikaburkan.
+Tiap run menghasilkan APK release dan, kalau diminta, debug: `dumulbungkus-release-apk` (R8 + buang resource tak terpakai; lebih kecil dan lebih cepat, ini yang dipakai sehari-hari) dan `dumulbungkus-debug-apk` (untuk investigasi). Keduanya ditandatangani kunci yang sama, jadi bisa saling menimpa tanpa uninstall. Debug hanya dibangun kalau pesan commit memuat `[debug]` atau run manual diberi opsi debug; tanpa itu hanya release, dan kalau release gagal run menjadi merah. `dumulbungkus-mapping` berisi `mapping.txt` untuk membaca stack trace release yang dikaburkan.
 
 Build lokal (butuh JDK 17 dan Android SDK):
 
@@ -107,7 +109,7 @@ APK ditandatangani dengan kunci rahasia yang sama setiap kali (keystore disimpan
 | `Prefs`, `NetworkCheck` | Pengaturan kecil (hanya Wi-Fi) dan pengecekan jenis koneksi |
 | `ErrorMessages`, `LinkFinder` | Pesan error ramah dan pencari link TeraBox di teks |
 | `PendingDialog` | Dialog yang menunggu keputusan (hapus zip lama, ruang kurang, Wi-Fi, struktur folder); disimpan di ViewModel supaya selamat dari recreate layar |
-| `ui/DumulTeraTheme`, `ui/ComposeHostActivity`, `ui/UnduhScreen`, `ui/AntreanScreen`, `ui/DownloadJobCard`, `ui/DownloadFlow`, `ui/DownloadDialogs` | UI Compose, satu-satunya UI dan launcher (tema gelap cyberpunk, 3 tab: Beranda, Antrean, Lainnya). **Beranda** (`UnduhScreen`): status login, link, Tempel, Riwayat, Cek, galat, ringkasan hasil, daftar file (folder lipat, thumbnail, checkbox tri-state, Pilih semua, chip jenis, kolom cari yang menempel saat digulir), serta bar bawah Opsi (bottom sheet) + Download. **Antrean** (`AntreanScreen`): kartu unduhan aktif (`DownloadJobCard`: progres dengan Jeda/Batal, lalu hasil dengan Coba ulang) dan Lanjutkan dari zip lama. Unduhan yang mulai memindahkan layar ke Antrean; tap notifikasi juga membuka Antrean; tab Antrean bertitik selama ada unduhan berjalan. `ComposeHostActivity` juga menerima menu Bagikan (pindah ke Beranda) |
+| `ui/DumulBungkusTheme`, `ui/ComposeHostActivity`, `ui/UnduhScreen`, `ui/AntreanScreen`, `ui/DownloadJobCard`, `ui/DownloadFlow`, `ui/DownloadDialogs` | UI Compose, satu-satunya UI dan launcher (tema gelap cyberpunk, 3 tab: Beranda, Antrean, Lainnya). **Beranda** (`UnduhScreen`): status login, link, Tempel, Riwayat, Cek, galat, ringkasan hasil, daftar file (folder lipat, thumbnail, checkbox tri-state, Pilih semua, chip jenis, kolom cari yang menempel saat digulir), serta bar bawah Opsi (bottom sheet) + Download. **Antrean** (`AntreanScreen`): kartu unduhan aktif (`DownloadJobCard`: progres dengan Jeda/Batal, lalu hasil dengan Coba ulang) dan Lanjutkan dari zip lama. Unduhan yang mulai memindahkan layar ke Antrean; tap notifikasi juga membuka Antrean; tab Antrean bertitik selama ada unduhan berjalan. `ComposeHostActivity` juga menerima menu Bagikan (pindah ke Beranda) |
 
 ## Teknologi
 

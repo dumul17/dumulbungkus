@@ -1,4 +1,4 @@
-package app.dumultera
+package app.dumulbungkus
 
 import android.content.Context
 import android.net.Uri
@@ -25,7 +25,7 @@ class ResumeRequest(val old: Uri, val session: DlSession)
  * Cek dan memilih file lagi. Terbaru di atas, satu catatan per zip, maksimal [MAX].
  */
 object Sessions {
-    private const val FILE = "dumultera_prefs"
+    private const val FILE = "dumulbungkus_prefs"
     private const val KEY = "sessions"
     private const val MAX = 20
 

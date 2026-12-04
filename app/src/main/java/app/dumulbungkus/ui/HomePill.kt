@@ -1,4 +1,4 @@
-package app.dumultera.ui
+package app.dumulbungkus.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import app.dumultera.R
+import app.dumulbungkus.R
 
 /**
  * Pill di top bar Beranda (1b-5): ikon Riwayat dan Login TeraBox dipisah garis tipis. Titik di ikon login:

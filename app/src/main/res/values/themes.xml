@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.DumulTera" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.DumulBungkus" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">#2F5BD2</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorPrimaryContainer">#DCE2FF</item>
         <item name="colorOnPrimaryContainer">#001551</item>
     </style>
 
-    <!-- Layar Compose: gelap, warnanya diatur di DumulTeraTheme; ini hanya mencegah kilat putih dan mewarnai bilah sistem -->
-    <style name="Theme.DumulTera.Compose" parent="Theme.Material3.Dark.NoActionBar">
+    <!-- Layar Compose: gelap, warnanya diatur di DumulBungkusTheme; ini hanya mencegah kilat putih dan mewarnai bilah sistem -->
+    <style name="Theme.DumulBungkus.Compose" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowBackground">@color/dt_background</item>
         <item name="android:statusBarColor">@color/dt_background</item>
         <item name="android:navigationBarColor">@color/dt_surface</item>

@@ -1,4 +1,4 @@
-package app.dumultera.ui
+package app.dumulbungkus.ui
 
 import android.content.ClipboardManager
 import android.text.format.DateUtils
@@ -82,19 +82,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.dumultera.CHECK_ALL
-import app.dumultera.CHECK_SOME
-import app.dumultera.DownloadHub
-import app.dumultera.DownloadUi
-import app.dumultera.FileKind
-import app.dumultera.History
-import app.dumultera.LinkFinder
-import app.dumultera.MainViewModel
-import app.dumultera.Prefs
-import app.dumultera.R
-import app.dumultera.Row as TreeRow
-import app.dumultera.TreeUi
-import app.dumultera.formatSize
+import app.dumulbungkus.CHECK_ALL
+import app.dumulbungkus.CHECK_SOME
+import app.dumulbungkus.DownloadHub
+import app.dumulbungkus.DownloadUi
+import app.dumulbungkus.FileKind
+import app.dumulbungkus.History
+import app.dumulbungkus.LinkFinder
+import app.dumulbungkus.MainViewModel
+import app.dumulbungkus.Prefs
+import app.dumulbungkus.R
+import app.dumulbungkus.Row as TreeRow
+import app.dumulbungkus.TreeUi
+import app.dumulbungkus.formatSize
 import kotlinx.coroutines.delay
 import coil.compose.AsyncImage
 
