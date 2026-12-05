@@ -257,22 +257,40 @@ class DownloadFlow(
         }
         activity.lifecycleScope.launch {
             // jangan sampai file bukan-zip dianggap zip lama lalu ditawarkan untuk dihapus
-            val isZip = withContext(Dispatchers.IO) {
-                try {
-                    resolver.openInputStream(old)?.use {
-                        val head = ByteArray(4)
-                        it.read(head) == 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte()
-                    } ?: false
-                } catch (_: Exception) {
-                    false
-                }
-            }
+            val isZip = withContext(Dispatchers.IO) { looksLikeZip(old) }
             if (!isZip) {
                 Toast.makeText(activity, R.string.resume_zip_not_zip, Toast.LENGTH_LONG).show()
                 return@launch
             }
             val name = withContext(Dispatchers.IO) { displayNameOf(old) }
             decideResume(old, name)
+        }
+    }
+
+    /** Zip bisa dibuka dan diawali tanda zip (PK). Blokir: panggil dari thread IO. */
+    private fun looksLikeZip(uri: Uri): Boolean = try {
+        resolver.openInputStream(uri)?.use {
+            val head = ByteArray(4)
+            it.read(head) == 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte()
+        } ?: false
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
+     * Lanjutkan dari satu catatan di tab Lainnya: zip-nya sudah diketahui dari catatan, jadi pemilih zip dilewati.
+     * Zip yang sudah dihapus atau izinnya hilang memberi tahu user (catatannya tetap, user yang memutuskan).
+     */
+    fun resumeFromSession(s: DlSession) {
+        if (DownloadHub.isRunning) return
+        val old = Uri.parse(s.zipUri)
+        activity.lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) { looksLikeZip(old) }
+            if (!ok) {
+                Toast.makeText(activity, R.string.resume_session_gone, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            decideResume(old, s.zipName)
         }
     }
 

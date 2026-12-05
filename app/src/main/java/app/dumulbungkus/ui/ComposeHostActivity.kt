@@ -578,6 +578,7 @@ private fun HostScreen(
                         loggedIn = CookieStore.load(ctx).isNotEmpty()
                         googleIn = DriveAuth.signedIn(ctx)
                     },
+                    onResumeSession = { flow.resumeFromSession(it) },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
