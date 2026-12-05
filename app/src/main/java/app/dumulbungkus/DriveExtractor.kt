@@ -1,0 +1,404 @@
+package app.dumulbungkus
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Galat yang pesannya sudah ramah dan boleh ditampilkan apa adanya (tanpa diterjemahkan [ErrorMessages]). */
+class FriendlyException(message: String) : IOException(message)
+
+/** Rujukan ke sesuatu di Google Drive. [kind] belum tentu diketahui untuk link `open?id=`. */
+data class DriveRef(val id: String, val kind: Kind, val resourceKey: String = "") {
+    enum class Kind { FILE, FOLDER, UNKNOWN, NATIVE }
+}
+
+/** Membaca link Google Drive publik. Murni (tanpa jaringan). */
+object DriveLinks {
+    private val HOSTS = setOf("drive.google.com", "docs.google.com", "drive.usercontent.google.com")
+    private val PARTS = Regex("^https?://([^/?#]+)([^?#]*)(?:\\?([^#]*))?", RegexOption.IGNORE_CASE)
+    private val FOLDER = Regex("/folders/([A-Za-z0-9_-]+)")
+    private val FILE = Regex("/file/(?:u/\\d+/)?d/([A-Za-z0-9_-]+)")
+    private val NATIVE = Regex("^/(?:document|spreadsheets|presentation|forms|drawings)/(?:u/\\d+/)?d/([A-Za-z0-9_-]+)")
+
+    private fun valid(id: String) = id.length >= 10 && id.all { it.isLetterOrDigit() && it.code < 128 || it == '_' || it == '-' }
+
+    private fun query(raw: String?): Map<String, String> {
+        if (raw.isNullOrEmpty()) return emptyMap()
+        return raw.split('&').mapNotNull {
+            val i = it.indexOf('=')
+            if (i <= 0) null else it.substring(0, i) to it.substring(i + 1)
+        }.toMap()
+    }
+
+    fun parse(url: String): DriveRef? {
+        val m = PARTS.find(url.trim()) ?: return null
+        val host = m.groupValues[1].lowercase().substringBefore(':')
+        if (host !in HOSTS) return null
+        val path = m.groupValues[2]
+        val q = query(m.groupValues[3])
+        val rk = q["resourcekey"].orEmpty()
+
+        FOLDER.find(path)?.let { return if (valid(it.groupValues[1])) DriveRef(it.groupValues[1], DriveRef.Kind.FOLDER, rk) else null }
+        FILE.find(path)?.let { return if (valid(it.groupValues[1])) DriveRef(it.groupValues[1], DriveRef.Kind.FILE, rk) else null }
+        if (host == "docs.google.com") {
+            NATIVE.find(path)?.let { return if (valid(it.groupValues[1])) DriveRef(it.groupValues[1], DriveRef.Kind.NATIVE) else null }
+        }
+        val id = q["id"] ?: return null
+        if (!valid(id)) return null
+        val kind = when {
+            path.startsWith("/open") -> DriveRef.Kind.UNKNOWN
+            path.startsWith("/uc") || path.endsWith("/download") -> DriveRef.Kind.FILE
+            else -> return null
+        }
+        return DriveRef(id, kind, rk)
+    }
+
+    private fun rk(resourceKey: String) = if (resourceKey.isEmpty()) "" else "&resourcekey=" + URLEncoder.encode(resourceKey, "UTF-8")
+
+    /** Alamat unduh langsung. `confirm=t` melewati halaman peringatan virus untuk file besar (terbukti di E0b). */
+    fun downloadUrl(id: String, resourceKey: String = ""): String =
+        "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t" + rk(resourceKey)
+
+    /** Cadangan: alamat lama yang dialihkan ke alamat di atas. */
+    fun legacyUrl(id: String): String = "https://drive.google.com/uc?export=download&confirm=t&id=$id"
+
+    fun listUrl(id: String, resourceKey: String = ""): String = "https://drive.google.com/embeddedfolderview?id=$id" + rk(resourceKey)
+
+    /** ID file dari alamat unduh yang dibuat [downloadUrl]. */
+    fun idOf(downloadUrl: String): String? = Regex("[?&]id=([A-Za-z0-9_-]+)").find(downloadUrl)?.groupValues?.get(1)
+}
+
+/** [LinkSource] untuk Google Drive publik: tanpa login. */
+object DriveSource : LinkSource {
+    override val id: String = "drive"
+    override val label: String = "Google Drive"
+    override val needsLogin: Boolean = false
+    override fun canHandle(url: String): Boolean = DriveLinks.parse(url) != null
+    override fun keyOf(url: String): String = "drive:" + (DriveLinks.parse(url)?.id ?: url.trim().lowercase())
+
+    /** Alasan yang bisa dibaca user kalau Drive membalas halaman web (bukan file) pada alamat unduh. */
+    fun explainHtml(page: String): String = when {
+        page.contains("quota", ignoreCase = true) || page.contains("too many users", ignoreCase = true) ->
+            "kuota unduhan Google Drive untuk file ini habis (biasanya pulih dalam sekitar 24 jam)"
+        page.contains("accounts.google.com") || page.contains("ServiceLogin") || page.contains("Sign in", ignoreCase = true) ->
+            "file ini tidak publik (butuh login Google)"
+        else -> "Drive membalas halaman web, bukan file (link tidak publik atau file sudah dihapus)"
+    }
+}
+
+/** Satu baris di folder Drive. */
+class DriveEntry(
+    val id: String,
+    val name: String,
+    val isFolder: Boolean,
+    /** Google Docs/Sheets/Slides dan sejenisnya: tidak bisa diunduh apa adanya. */
+    val native: Boolean,
+    val mime: String,
+    val thumb: String,
+)
+
+class DriveListing(val title: String, val entries: List<DriveEntry>)
+
+/**
+ * Membaca halaman `embeddedfolderview`. Murni (tanpa jaringan), jadi gampang diuji. Bentuk halamannya tidak resmi:
+ * kalau Google mengubahnya, hasilnya kosong dan Cek menampilkan pesan "folder kosong atau tidak publik".
+ */
+object DriveParser {
+    private val ENTRY = Regex("id=\"entry-([A-Za-z0-9_-]+)\"")
+    private val PAGE_TITLE = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val ENTRY_TITLE = Regex("flip-entry-title[^>]*>(.*?)</div>", RegexOption.DOT_MATCHES_ALL)
+    private val HREF = Regex("href=\"([^\"]+)\"")
+    private val MIME = Regex("/type/([A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+)")
+    private val THUMB = Regex("https://lh\\d*\\.googleusercontent\\.com/[^\"'\\s)<>]+")
+    private val TAGS = Regex("<[^>]*>")
+    private val NUMERIC = Regex("&#(x[0-9a-fA-F]+|[0-9]+);")
+    private val NATIVE_HREF = Regex("docs\\.google\\.com/(?:document|spreadsheets|presentation|forms|drawings)/")
+    private val TITLE_SUFFIX = Regex("\\s*[-–—]\\s*Google Drive\\s*$", RegexOption.IGNORE_CASE)
+
+    fun unescape(s: String): String {
+        var r = s.replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'").replace("&nbsp;", " ")
+        r = NUMERIC.replace(r) {
+            val g = it.groupValues[1]
+            val code = if (g.startsWith("x")) g.substring(1).toIntOrNull(16) else g.toIntOrNull()
+            if (code != null && code in 1..0x10FFFF) String(Character.toChars(code)) else it.value
+        }
+        return r.replace("&amp;", "&") // paling akhir, supaya "&amp;lt;" tidak terbuka dua kali
+    }
+
+    fun parse(html: String): DriveListing {
+        val title = PAGE_TITLE.find(html)?.groupValues?.get(1)?.let { unescape(it).trim().replace(TITLE_SUFFIX, "") }.orEmpty()
+        val starts = ENTRY.findAll(html).toList()
+        val entries = starts.mapIndexed { i, m ->
+            val end = if (i + 1 < starts.size) starts[i + 1].range.first else html.length
+            val chunk = html.substring(m.range.first, end)
+            val id = m.groupValues[1]
+            val name = ENTRY_TITLE.find(chunk)?.groupValues?.get(1)?.let { unescape(it.replace(TAGS, "")).trim() }.orEmpty()
+            val href = HREF.find(chunk)?.groupValues?.get(1)?.let { unescape(it) }.orEmpty()
+            val mime = MIME.find(chunk)?.groupValues?.get(1).orEmpty()
+            val isFolder = "/folders/" in href || mime == "application/vnd.google-apps.folder"
+            val native = !isFolder && (mime.startsWith("application/vnd.google-apps.") || NATIVE_HREF.containsMatchIn(href))
+            val thumb = if (isFolder) "" else THUMB.find(chunk)?.value?.let { unescape(it) }.orEmpty()
+            DriveEntry(id, name.ifEmpty { id }, isFolder, native, mime, thumb)
+        }
+        return DriveListing(title, entries)
+    }
+}
+
+/**
+ * Google Drive publik (file tunggal dan folder, termasuk subfolder), tanpa login dan tanpa API key.
+ * Cara kerjanya hasil pengintaian E0a/E0b: daftar isi dari `embeddedfolderview` (tanpa ukuran), ukuran dari
+ * `Content-Range` permintaan `Range: bytes=0-0`, unduhan dari `drive.usercontent.google.com/download` + `confirm=t`.
+ *
+ * Catatan: ini scraping halaman yang tidak resmi, bisa berubah kapan saja.
+ */
+class DriveExtractor : Extractor {
+
+    override val id: String get() = DriveSource.id
+    override val label: String get() = DriveSource.label
+    override val needsLogin: Boolean get() = DriveSource.needsLogin
+    override fun canHandle(url: String): Boolean = DriveSource.canHandle(url)
+    override fun keyOf(url: String): String = DriveSource.keyOf(url)
+
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    override suspend fun fetch(url: String): ShareInfo = withContext(Dispatchers.IO) {
+        val ref = DriveLinks.parse(url.trim()) ?: throw FriendlyException("Bukan link Google Drive yang dikenali")
+        when (ref.kind) {
+            DriveRef.Kind.NATIVE -> throw FriendlyException(MSG_NATIVE)
+            DriveRef.Kind.FILE -> fetchFile(ref)
+            DriveRef.Kind.FOLDER -> fetchFolder(ref) ?: throw FriendlyException(MSG_EMPTY)
+            // link open?id= bisa folder atau file: coba sebagai folder, kalau tidak ada isinya perlakukan sebagai file
+            DriveRef.Kind.UNKNOWN -> fetchFolder(ref) ?: fetchFile(ref)
+        }
+    }
+
+    override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> = buildList {
+        add(DownloadSource("drive", file.dlink, explainHtml = DriveSource::explainHtml))
+        val id = DriveLinks.idOf(file.dlink)
+        if (id != null) add(DownloadSource("drive-uc", DriveLinks.legacyUrl(id), explainHtml = DriveSource::explainHtml))
+    }
+
+    // ---------- folder ----------
+
+    private class Crawl {
+        val files = mutableListOf<RemoteFile>()
+        val used = HashSet<String>()
+        var folders = 0
+        var natives = 0
+        var errors = 0
+        var truncated = false
+    }
+
+    /** Null kalau halaman terbaca tapi tidak berisi apa-apa (folder kosong, tidak publik, atau ternyata sebuah file). */
+    private suspend fun fetchFolder(ref: DriveRef): ShareInfo? {
+        val first = list(ref.id, ref.resourceKey)
+        if (first.entries.isEmpty()) return null
+
+        val rootName = cleanName(first.title).ifEmpty { ref.id }
+        val rootPath = "/$rootName"
+        val crawl = Crawl()
+        val queue = ArrayDeque<Triple<String, String, Int>>() // id folder, path, kedalaman
+
+        fun process(listing: DriveListing, prefix: String, depth: Int) {
+            crawl.folders++
+            for (e in listing.entries) {
+                val name = cleanName(e.name).ifEmpty { e.id }
+                when {
+                    e.isFolder -> {
+                        if (name == "__MACOSX") continue // sampah dari pembuat zip di Mac
+                        if (depth + 1 > MAX_DEPTH || crawl.folders + queue.size >= MAX_FOLDERS) {
+                            crawl.truncated = true
+                        } else {
+                            queue.addLast(Triple(e.id, unique(crawl, "$prefix/$name"), depth + 1))
+                        }
+                    }
+                    e.native -> crawl.natives++
+                    name == ".DS_Store" -> Unit
+                    crawl.files.size >= MAX_FILES -> crawl.truncated = true
+                    else -> {
+                        val path = unique(crawl, "$prefix/$name")
+                        crawl.files += RemoteFile(
+                            path = path,
+                            name = path.substringAfterLast('/'),
+                            size = 0L,
+                            dlink = DriveLinks.downloadUrl(e.id),
+                            thumb = e.thumb,
+                            source = DriveSource.id,
+                        )
+                    }
+                }
+            }
+        }
+
+        process(first, rootPath, 0)
+        while (queue.isNotEmpty()) {
+            val (id, path, depth) = queue.removeFirst()
+            val listing = try {
+                list(id, "")
+            } catch (e: FriendlyException) {
+                crawl.errors++
+                continue
+            } catch (e: IOException) {
+                crawl.errors++
+                continue
+            }
+            process(listing, path, depth)
+        }
+
+        if (crawl.files.isEmpty()) {
+            throw FriendlyException(if (crawl.natives > 0) MSG_ONLY_NATIVE else MSG_EMPTY)
+        }
+
+        val (sized, measured) = measureAll(crawl.files)
+        val debug = "[drive: folder=${crawl.folders}, file=${sized.size}, ukuran terukur=$measured, " +
+            "dokumen Google dilewati=${crawl.natives}, folder gagal dibaca=${crawl.errors}, dipotong=${crawl.truncated}]"
+        return ShareInfo(title = rootPath, files = sized, debug = debug)
+    }
+
+    /** Nama unik di dalam satu daftar: kembar diberi " (2)", " (3)" sebelum ekstensi. */
+    private fun unique(crawl: Crawl, path: String): String {
+        if (crawl.used.add(path)) return path
+        val slash = path.lastIndexOf('/')
+        val dot = path.lastIndexOf('.')
+        val base = if (dot > slash + 1) path.substring(0, dot) else path
+        val ext = if (dot > slash + 1) path.substring(dot) else ""
+        var i = 2
+        while (true) {
+            val candidate = "$base ($i)$ext"
+            if (crawl.used.add(candidate)) return candidate
+            i++
+        }
+    }
+
+    private fun cleanName(raw: String): String = raw.replace('/', '_').replace('\\', '_').trim()
+
+    private fun list(id: String, resourceKey: String): DriveListing {
+        var last: IOException? = null
+        for (attempt in 0 until 3) {
+            try {
+                val req = Request.Builder().url(DriveLinks.listUrl(id, resourceKey)).build()
+                client.newCall(req).execute().use { r ->
+                    if (r.request.url.host.startsWith("accounts.google")) throw FriendlyException(MSG_PRIVATE)
+                    if (r.code == 401 || r.code == 403 || r.code == 404) throw FriendlyException(MSG_PRIVATE)
+                    if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                    return DriveParser.parse(r.body?.string().orEmpty())
+                }
+            } catch (e: FriendlyException) {
+                throw e
+            } catch (e: IOException) {
+                last = e
+                if (attempt < 2) Thread.sleep(1500L * (attempt + 1))
+            }
+        }
+        throw last ?: IOException("Gagal membaca folder Drive")
+    }
+
+    // ---------- ukuran ----------
+
+    private class Probe(val size: Long, val name: String, val problem: String)
+
+    /** Satu permintaan `Range: bytes=0-0`: total ukuran dari `Content-Range`, nama asli dari `Content-Disposition`. */
+    private fun probe(url: String, blocked: AtomicBoolean? = null): Probe? {
+        for (attempt in 0 until 2) {
+            try {
+                val req = Request.Builder().url(url).header("Range", "bytes=0-0").build()
+                client.newCall(req).execute().use { r ->
+                    if (r.code == 429) {
+                        blocked?.set(true)
+                        return Probe(0L, "", "terlalu banyak permintaan, Drive membatasi")
+                    }
+                    val type = r.header("Content-Type").orEmpty()
+                    if (type.startsWith("text/html", ignoreCase = true)) {
+                        val page = try { r.body?.string().orEmpty().take(20000) } catch (_: IOException) { "" }
+                        return Probe(0L, "", DriveSource.explainHtml(page))
+                    }
+                    if (r.code != 200 && r.code != 206) return Probe(0L, "", "HTTP ${r.code}")
+                    val total = if (r.code == 206) {
+                        r.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: 0L
+                    } else {
+                        r.body?.contentLength()?.coerceAtLeast(0L) ?: 0L
+                    }
+                    return Probe(total, filenameFrom(r.header("Content-Disposition")).orEmpty(), "")
+                }
+            } catch (e: IOException) {
+                if (attempt == 0) Thread.sleep(800) else return null
+            }
+        }
+        return null
+    }
+
+    /**
+     * Ukur ukuran semua file: paralel [MEASURE_PARALLEL] (angka dari E0b, jangan dinaikkan tanpa tes), dihentikan kalau
+     * Drive membatasi atau lewat [MEASURE_BUDGET_MS]. File yang tak terukur tetap bisa diunduh (ukurannya 0 = belum tahu).
+     * @return daftar dengan ukuran terisi, dan jumlah yang berhasil diukur.
+     */
+    private suspend fun measureAll(files: List<RemoteFile>): Pair<List<RemoteFile>, Int> = coroutineScope {
+        val gate = Semaphore(MEASURE_PARALLEL)
+        val blocked = AtomicBoolean(false)
+        val deadline = System.currentTimeMillis() + MEASURE_BUDGET_MS
+        val out = files.map { f ->
+            async(Dispatchers.IO) {
+                gate.withPermit {
+                    if (blocked.get() || System.currentTimeMillis() > deadline) {
+                        f
+                    } else {
+                        val p = probe(f.dlink, blocked)
+                        if (p != null && p.problem.isEmpty() && p.size > 0L) f.copy(size = p.size) else f
+                    }
+                }
+            }
+        }.awaitAll()
+        out to out.count { it.size > 0L }
+    }
+
+    // ---------- file tunggal ----------
+
+    private fun fetchFile(ref: DriveRef): ShareInfo {
+        val url = DriveLinks.downloadUrl(ref.id, ref.resourceKey)
+        val p = probe(url) ?: throw IOException("Gagal menghubungi Google Drive")
+        if (p.problem.isNotEmpty()) throw FriendlyException("File tidak bisa diunduh: ${p.problem}.")
+        val name = cleanName(p.name).ifEmpty { ref.id }
+        val file = RemoteFile(path = "/$name", name = name, size = p.size, dlink = url, source = DriveSource.id)
+        return ShareInfo(title = "/$name", files = listOf(file), debug = "[drive: file tunggal, ukuran=${p.size}]")
+    }
+
+    private fun filenameFrom(cd: String?): String? {
+        if (cd == null) return null
+        Regex("filename\\*\\s*=\\s*UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(cd)?.let {
+            return try { URLDecoder.decode(it.groupValues[1].trim().replace("+", "%2B"), "UTF-8") } catch (_: Exception) { null }
+        }
+        Regex("filename\\s*=\\s*\"([^\"]*)\"", RegexOption.IGNORE_CASE).find(cd)?.let { return it.groupValues[1] }
+        Regex("filename\\s*=\\s*([^;]+)", RegexOption.IGNORE_CASE).find(cd)?.let { return it.groupValues[1].trim() }
+        return null
+    }
+
+    companion object {
+        private const val MAX_FOLDERS = 200
+        private const val MAX_DEPTH = 8
+        private const val MAX_FILES = 2000
+        private const val MEASURE_PARALLEL = 4
+        private const val MEASURE_BUDGET_MS = 120_000L
+
+        private const val MSG_PRIVATE = "Folder atau file ini tidak bisa dibuka. Pastikan aksesnya \"Siapa saja yang memiliki link\"."
+        private const val MSG_EMPTY = "Folder ini kosong, atau bukan publik (aksesnya harus \"Siapa saja yang memiliki link\")."
+        private const val MSG_ONLY_NATIVE = "Folder ini hanya berisi Google Docs, Sheets, atau Slides, yang belum didukung."
+        private const val MSG_NATIVE = "Google Docs, Sheets, dan Slides belum didukung. Link file atau folder biasa bisa dipakai."
+    }
+}

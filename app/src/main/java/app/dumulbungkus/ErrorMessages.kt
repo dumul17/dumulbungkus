@@ -19,6 +19,11 @@ object ErrorMessages {
         val detail = raw?.takeIf { it.isNotBlank() }
             ?.let { ctx.getString(R.string.detail_fmt, it) }
 
+        // pesan dari sumber yang sudah ramah (mis. Drive: folder tidak publik), tampilkan apa adanya
+        if (e is FriendlyException) {
+            return Friendly(raw ?: ctx.getString(R.string.err_generic), null)
+        }
+
         // pesan dari require(...) sudah ramah, tampilkan apa adanya
         if (e is IllegalArgumentException && !raw.isNullOrBlank()) {
             return Friendly(raw, null)

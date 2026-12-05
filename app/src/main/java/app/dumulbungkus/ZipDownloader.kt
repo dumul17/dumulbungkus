@@ -469,12 +469,12 @@ class ZipDownloader(
             e.lastError = "" // hanya alasan percobaan terakhir yang disimpan
             emit(c, e) // tampilkan nama file dulu, jangan diam di "Menyiapkan…" selama menghubungi server
 
-            val requests = extractor.resolveDownload(f, headProbe).map { it.tag to buildRequest(it, e.done) }
+            val requests = extractor.resolveDownload(f, headProbe).map { Triple(it.tag, buildRequest(it, e.done), it.explainHtml) }
 
             var result = Pump.BAD
-            for ((tag, req) in requests) {
+            for ((tag, req, explainHtml) in requests) {
                 c.check()
-                result = pump(c, req, e, tag)
+                result = pump(c, req, e, tag, explainHtml)
                 if (result != Pump.BAD) break
             }
             if (result == Pump.COMPLETE) {
@@ -508,7 +508,7 @@ class ZipDownloader(
     }
 
     /** Alirkan isi respons ke zip. Mengembalikan hasilnya; error tulis ke zip dilempar ke atas. */
-    private fun pump(c: Ctx, req: Request, e: Entry, tag: String): Pump {
+    private fun pump(c: Ctx, req: Request, e: Entry, tag: String, explainHtml: ((String) -> String)? = null): Pump {
         val call = client.newCall(req)
         activeCall = call // didaftarkan dulu, jadi Jeda/Batal yang datang saat menghubungi server ikut memutusnya
         c.check()
@@ -531,6 +531,17 @@ class ZipDownloader(
             val okCode = if (!resuming) r.isSuccessful else (r.code == 206 || r.code == 200)
             if (!okCode || body == null) {
                 note(e, tag, "HTTP ${r.code}" + if (resuming) " (minta lanjut dari byte ${e.done})" else "")
+                return@use
+            }
+
+            // sumber yang memeriksa: halaman web (peringatan, kuota, tidak publik) bukan file, jangan ditulis ke zip
+            if (explainHtml != null && (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)) {
+                val page = try {
+                    body.string().take(20_000)
+                } catch (_: IOException) {
+                    ""
+                }
+                note(e, tag, explainHtml(page))
                 return@use
             }
 

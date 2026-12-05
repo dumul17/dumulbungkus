@@ -85,6 +85,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumulbungkus.CHECK_ALL
 import app.dumulbungkus.CHECK_SOME
 import app.dumulbungkus.DownloadHub
+import app.dumulbungkus.Sources
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.FileKind
 import app.dumulbungkus.History
@@ -664,7 +665,7 @@ private fun OptionRow(@StringRes label: Int, checked: Boolean, onChange: (Boolea
     }
 }
 
-/** Tawaran memakai link TeraBox yang baru disalin. Tetap tampil sampai dipakai atau diabaikan. */
+/** Tawaran memakai link (TeraBox atau Google Drive) yang baru disalin. Tetap tampil sampai dipakai atau diabaikan. */
 @Composable
 private fun ClipOfferCard(link: String, onUse: () -> Unit, onDismiss: () -> Unit) {
     Card(
@@ -677,7 +678,7 @@ private fun ClipOfferCard(link: String, onUse: () -> Unit, onDismiss: () -> Unit
         ) {
             Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
                 Text(
-                    text = stringResource(R.string.clip_found),
+                    text = stringResource(R.string.clip_found, Sources.byId(Sources.idOf(link))?.label ?: "TeraBox"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )

@@ -56,7 +56,16 @@ interface LinkSource {
 }
 
 /** Satu alamat yang dicoba untuk mengunduh sebuah file. [tag] muncul di alasan gagal (`_gagal.txt`). */
-class DownloadSource(val tag: String, val url: String, val headers: Map<String, String> = emptyMap())
+class DownloadSource(
+    val tag: String,
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+    /**
+     * Kalau diisi: balasan `text/html` pada alamat ini berarti halaman web (peringatan, kuota, tidak publik), bukan file.
+     * Pengunduh membuangnya dan mencatat alasan dari fungsi ini (menerima isi halamannya). Null = tidak diperiksa.
+     */
+    val explainHtml: ((String) -> String)? = null,
+)
 
 /** HEAD tanpa mengikuti redirect: isi header `Location`, atau null kalau tidak ada atau gagal. Disediakan pengunduh. */
 fun interface HeadProbe {
@@ -81,7 +90,7 @@ object Sources {
     /** Sumber bawaan: untuk data lama (sebelum ada `source`) dan cadangan kalau link tidak dikenali. */
     const val DEFAULT_ID = "terabox"
 
-    val all: List<LinkSource> = listOf(TeraBoxSource)
+    val all: List<LinkSource> = listOf(TeraBoxSource, DriveSource)
 
     fun forUrl(url: String): LinkSource? = all.firstOrNull { it.canHandle(url) }
 
@@ -104,7 +113,7 @@ object Sources {
 
 /** [Extractor] yang siap pakai, satu per sumber. Dibuat per pemakai (ViewModel, service); tidak menyentuh [ctx] saat dibuat. */
 class Extractors(ctx: Context) {
-    private val all: List<Extractor> = listOf(TeraBoxExtractor { CookieStore.load(ctx) })
+    private val all: List<Extractor> = listOf(TeraBoxExtractor { CookieStore.load(ctx) }, DriveExtractor())
 
     fun forUrl(url: String): Extractor? = all.firstOrNull { it.canHandle(url) }
 
