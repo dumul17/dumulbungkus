@@ -146,6 +146,17 @@
     <string name="account_menu_manage">Kelola akun</string>
     <string name="account_status_ok">Login tersimpan</string>
     <string name="account_status_no">Belum login</string>
+    <string name="data_title">Data</string>
+    <string name="data_desc">Riwayat link: %1$d. Catatan unduhan (untuk Lanjutkan dari zip lama): %2$d.</string>
+    <string name="data_clear_history">Hapus riwayat link</string>
+    <string name="data_clear_sessions">Bersihkan catatan unduhan</string>
+    <string name="data_clear_yes">Hapus</string>
+    <string name="data_clear_history_title">Hapus riwayat link?</string>
+    <string name="data_clear_history_msg">Semua link di Riwayat dihapus. File yang sudah diunduh tidak terpengaruh.</string>
+    <string name="data_clear_sessions_title">Bersihkan catatan unduhan?</string>
+    <string name="data_clear_sessions_msg">Catatan unduhan dihapus, jadi Lanjutkan dari zip lama tidak lagi mengenali unduhan yang terputus. File zip dan sisa .part di penyimpanan tidak ikut terhapus.</string>
+    <string name="data_history_cleared">Riwayat link dihapus</string>
+    <string name="data_sessions_cleared">Catatan unduhan dibersihkan</string>
     <string name="about_open_fail">Tidak ada browser untuk membuka link</string>
     <string name="btn_history">Riwayat</string>
     <string name="history_title">Riwayat link (tahan untuk hapus)</string>

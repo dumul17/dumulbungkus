@@ -81,6 +81,11 @@ object Sessions {
         save(ctx, load(ctx).filter { it.zipUri != uri })
     }
 
+    /** Buang semua catatan unduhan (tombol Bersihkan di tab Lainnya). File zip dan sisa .part tidak disentuh. */
+    fun clear(ctx: Context) {
+        prefs(ctx).edit().remove(KEY).apply()
+    }
+
     /** Dua link menunjuk share yang sama (kode share-nya sama, bentuk link boleh beda). */
     fun sameLink(a: String, b: String): Boolean = a.isNotBlank() && b.isNotBlank() && keyOf(a) == keyOf(b)
 
