@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
 
@@ -35,6 +36,9 @@ fun HomePill(
     onHistory: () -> Unit,
     onLogin: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Label ikon login; bawaan TeraBox, link Drive memakai label Google. */
+    @StringRes loginCdOk: Int = R.string.login_cd_ok,
+    @StringRes loginCdNo: Int = R.string.login_cd_no,
 ) {
     val pillColor = MaterialTheme.colorScheme.surfaceVariant
     Surface(shape = CircleShape, color = pillColor, modifier = modifier) {
@@ -52,7 +56,7 @@ fun HomePill(
                 Box {
                     Icon(
                         painter = painterResource(R.drawable.ic_account_circle),
-                        contentDescription = stringResource(if (loggedIn) R.string.login_cd_ok else R.string.login_cd_no),
+                        contentDescription = stringResource(if (loggedIn) loginCdOk else loginCdNo),
                         modifier = Modifier.size(22.dp),
                     )
                     // titik status: cincin warna pill di luar supaya terpisah dari ikon, isinya warna status

@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.DrawableRes
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,12 +38,14 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,8 +62,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import app.dumulbungkus.CookieStore
+import app.dumulbungkus.DriveAuth
+import app.dumulbungkus.DriveSource
 import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.LinkFinder
@@ -91,6 +98,37 @@ class ComposeHostActivity : ComponentActivity() {
     ) { r ->
         val info = WebFetchHub.take()
         if (r.resultCode == RESULT_OK && info != null) vm.useWebInfo(info) else vm.webFailed()
+    }
+
+    /** Naik tiap status login Google berubah: layar membaca ulang ikon akunnya. */
+    private var googleRev by mutableIntStateOf(0)
+
+    /** Layar persetujuan Google (izin baca Drive) dari Google Play services. */
+    private val googleAuth = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { r ->
+        val ok = r.resultCode == RESULT_OK && DriveAuth.onConsentResult(this, r.data)
+        googleRev++
+        Toast.makeText(
+            this,
+            if (ok) getString(R.string.google_login_ok) else getString(R.string.google_login_fail, getString(R.string.google_login_cancelled)),
+            Toast.LENGTH_LONG,
+        ).show()
+    }
+
+    /** Ikon akun di link Drive: minta izin baca Drive. Kalau izin sudah ada, selesai tanpa layar tambahan. */
+    private fun startGoogleLogin() {
+        lifecycleScope.launch {
+            when (val b = DriveAuth.begin(this@ComposeHostActivity)) {
+                is DriveAuth.Begin.Consent -> googleAuth.launch(IntentSenderRequest.Builder(b.intent.intentSender).build())
+                DriveAuth.Begin.Ready -> {
+                    googleRev++
+                    Toast.makeText(this@ComposeHostActivity, R.string.google_login_ok, Toast.LENGTH_LONG).show()
+                }
+                is DriveAuth.Begin.Failed ->
+                    Toast.makeText(this@ComposeHostActivity, getString(R.string.google_login_fail, b.reason), Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private val flow by lazy { DownloadFlow(this, vm, askThenPick = { askThenPick() }, pickOldZip = { launchOldZipPicker() }) }
@@ -267,6 +305,8 @@ class ComposeHostActivity : ComponentActivity() {
                     onDownload = { onDownload() },
                     onRetry = { onRetry() },
                     onExit = { finish() },
+                    onGoogleLogin = { startGoogleLogin() },
+                    googleRev = googleRev,
                     onLaunchWeb = { url ->
                         webFetch.launch(Intent(this, WebFetchActivity::class.java).putExtra("url", url))
                     },
@@ -307,6 +347,8 @@ private fun HostScreen(
     onDownload: () -> Unit,
     onRetry: () -> Unit,
     onExit: () -> Unit,
+    onGoogleLogin: () -> Unit,
+    googleRev: Int,
     onLaunchWeb: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -337,7 +379,15 @@ private fun HostScreen(
     // layar kembali terlihat (mis. setelah menutup layar Login)
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var loggedIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loggedIn = CookieStore.load(ctx).isNotEmpty() }
+    // login Google (link Drive): ikon akun yang sama, status dan labelnya mengikuti sumber link yang sedang diketik
+    var googleIn by remember { mutableStateOf(DriveAuth.signedIn(ctx)) }
+    var askLogout by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        loggedIn = CookieStore.load(ctx).isNotEmpty()
+        googleIn = DriveAuth.signedIn(ctx)
+    }
+    LaunchedEffect(googleRev) { googleIn = DriveAuth.signedIn(ctx) }
+    val onDrive by remember { derivedStateOf { Sources.idOf(vm.linkText) == DriveSource.id } }
     // ikon login hanya untuk sumber yang butuh login; ikut link yang sedang diketik (kosong = sumber bawaan).
     // derivedStateOf: layar induk tidak digambar ulang tiap ketikan, hanya kalau hasilnya berubah
     val showLogin by remember { derivedStateOf { Sources.needsLogin(vm.linkText) } }
@@ -373,6 +423,23 @@ private fun HostScreen(
             onLaunchWeb(if (raw.startsWith("http", ignoreCase = true)) raw else "https://$raw")
         }
     }
+    if (askLogout) {
+        AlertDialog(
+            onDismissRequest = { askLogout = false },
+            title = { Text(stringResource(R.string.google_logout_title)) },
+            text = { Text(stringResource(R.string.google_logout_msg, DriveAuth.email(ctx).ifEmpty { "Google" })) },
+            confirmButton = {
+                TextButton(onClick = {
+                    DriveAuth.signOut(ctx)
+                    googleIn = false
+                    askLogout = false
+                }) { Text(stringResource(R.string.google_logout_yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askLogout = false }) { Text(stringResource(R.string.btn_cancel)) }
+            },
+        )
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -391,14 +458,20 @@ private fun HostScreen(
                     AnimatedVisibility(visible = onHome, enter = fadeIn(), exit = fadeOut()) {
                         HomePill(
                             showLogin = showLogin,
-                            loggedIn = loggedIn,
+                            loggedIn = if (onDrive) googleIn else loggedIn,
+                            loginCdOk = if (onDrive) R.string.login_google_cd_ok else R.string.login_cd_ok,
+                            loginCdNo = if (onDrive) R.string.login_google_cd_no else R.string.login_cd_no,
                             historyEnabled = !running && !chk.loading,
                             loginEnabled = !running,
                             onHistory = { showHistory = true },
                             onLogin = {
-                                ctx.startActivity(
-                                    Intent(ctx, LoginActivity::class.java).putExtra("url", vm.linkText.trim()),
-                                )
+                                if (onDrive) {
+                                    if (googleIn) askLogout = true else onGoogleLogin()
+                                } else {
+                                    ctx.startActivity(
+                                        Intent(ctx, LoginActivity::class.java).putExtra("url", vm.linkText.trim()),
+                                    )
+                                }
                             },
                             modifier = Modifier.padding(end = 12.dp),
                         )

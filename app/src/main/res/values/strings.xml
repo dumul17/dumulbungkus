@@ -6,6 +6,15 @@
     <!-- ikon login di pill top bar Beranda: contentDescription (TalkBack dan kontrak label tes) -->
     <string name="login_cd_ok">Login TeraBox, tersimpan</string>
     <string name="login_cd_no">Login TeraBox, belum login</string>
+    <!-- login Google (Drive privat): ikon akun yang sama, label menyesuaikan sumber link -->
+    <string name="login_google_cd_ok">Login Google, tersimpan</string>
+    <string name="login_google_cd_no">Login Google, belum login</string>
+    <string name="google_login_ok">Login Google berhasil. Cek lagi link Drive-nya.</string>
+    <string name="google_login_fail">Login Google gagal: %1$s</string>
+    <string name="google_login_cancelled">izin tidak diberikan</string>
+    <string name="google_logout_title">Keluar dari Google?</string>
+    <string name="google_logout_msg">Akun %1$s tidak dipakai lagi untuk mengunduh file Drive privat.</string>
+    <string name="google_logout_yes">Keluar</string>
     <string name="back_again">Tekan kembali sekali lagi untuk keluar</string>
     <string name="link_hint">Tempel link (TeraBox atau Google Drive)</string>
     <string name="btn_paste">Tempel</string>

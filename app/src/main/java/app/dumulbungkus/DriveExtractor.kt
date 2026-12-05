@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import java.io.IOException
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -83,7 +84,8 @@ object DriveLinks {
 object DriveSource : LinkSource {
     override val id: String = "drive"
     override val label: String = "Google Drive"
-    override val needsLogin: Boolean = false
+    // true: ikon akun di top bar muncul untuk link Drive (login Google untuk file privat). Link publik tetap jalan tanpa login.
+    override val needsLogin: Boolean = true
     override fun canHandle(url: String): Boolean = DriveLinks.parse(url) != null
     override fun keyOf(url: String): String = "drive:" + (DriveLinks.parse(url)?.id ?: url.trim().lowercase())
 
@@ -163,7 +165,12 @@ object DriveParser {
  *
  * Catatan: ini scraping halaman yang tidak resmi, bisa berubah kapan saja.
  */
-class DriveExtractor : Extractor {
+class DriveExtractor(
+    /** Sudah login Google? Murah dan aman dipanggil di thread mana pun. */
+    private val signedIn: () -> Boolean = { false },
+    /** Access token Drive API, atau null (belum login / izin perlu diperbarui). BLOKIR: hanya dari thread IO. */
+    private val token: () -> String? = { null },
+) : Extractor {
 
     override val id: String get() = DriveSource.id
     override val label: String get() = DriveSource.label
@@ -180,16 +187,38 @@ class DriveExtractor : Extractor {
 
     override suspend fun fetch(url: String): ShareInfo = withContext(Dispatchers.IO) {
         val ref = DriveLinks.parse(url.trim()) ?: throw FriendlyException("Bukan link Google Drive yang dikenali")
-        when (ref.kind) {
-            DriveRef.Kind.NATIVE -> throw FriendlyException(MSG_NATIVE)
-            DriveRef.Kind.FILE -> fetchFile(ref)
-            DriveRef.Kind.FOLDER -> fetchFolder(ref) ?: throw FriendlyException(MSG_EMPTY)
-            // link open?id= bisa folder atau file: coba sebagai folder, kalau tidak ada isinya perlakukan sebagai file
-            DriveRef.Kind.UNKNOWN -> fetchFolder(ref) ?: fetchFile(ref)
+        if (ref.kind == DriveRef.Kind.NATIVE) throw FriendlyException(MSG_NATIVE)
+        try {
+            fetchPublic(ref)
+        } catch (e: FriendlyException) {
+            // dokumen Google (Docs/Sheets/Slides) memang tidak didukung, login tidak mengubahnya
+            if (e.message == MSG_ONLY_NATIVE) throw e
+            // link publik gagal (privat, kosong, atau tidak bisa diunduh): kalau sudah login Google, coba lewat Drive API
+            if (signedIn()) fetchApi(ref) else throw FriendlyException(e.message.orEmpty() + MSG_LOGIN_HINT)
         }
     }
 
+    /** Cara lama: tanpa login, membaca halaman publik. Melempar [FriendlyException] kalau tidak bisa dibuka. */
+    private suspend fun fetchPublic(ref: DriveRef): ShareInfo = when (ref.kind) {
+        DriveRef.Kind.NATIVE -> throw FriendlyException(MSG_NATIVE)
+        DriveRef.Kind.FILE -> fetchFile(ref)
+        DriveRef.Kind.FOLDER -> fetchFolder(ref) ?: throw FriendlyException(MSG_EMPTY)
+        // link open?id= bisa folder atau file: coba sebagai folder, kalau tidak ada isinya perlakukan sebagai file
+        DriveRef.Kind.UNKNOWN -> fetchFolder(ref) ?: fetchFile(ref)
+    }
+
     override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> = buildList {
+        if (file.dlink.startsWith(API_FILES)) {
+            // file dari Drive API (login Google): token segar tiap percobaan unduh. resourcekey (kalau ada) ikut di
+            // belakang tanda # supaya tidak terkirim ke server, lalu dijadikan header.
+            val headers = HashMap<String, String>()
+            token()?.let { headers["Authorization"] = "Bearer $it" }
+            val rk = file.dlink.substringAfter("#rk=", "")
+            val id = file.dlink.substringAfter(API_FILES).substringBefore('?')
+            if (rk.isNotEmpty()) headers["X-Goog-Drive-Resource-Keys"] = "$id/${URLDecoder.decode(rk, "UTF-8")}"
+            add(DownloadSource("drive-api", file.dlink.substringBefore('#'), headers))
+            return@buildList
+        }
         add(DownloadSource("drive", file.dlink, explainHtml = DriveSource::explainHtml))
         val id = DriveLinks.idOf(file.dlink)
         if (id != null) add(DownloadSource("drive-uc", DriveLinks.legacyUrl(id), explainHtml = DriveSource::explainHtml))
@@ -311,6 +340,173 @@ class DriveExtractor : Extractor {
         throw last ?: IOException("Gagal membaca folder Drive")
     }
 
+    // ---------- Drive API (login Google) ----------
+
+    private class ApiCrawl {
+        val files = mutableListOf<RemoteFile>()
+        val used = HashSet<String>()
+        var folders = 0
+        var natives = 0
+        var errors = 0
+        var truncated = false
+    }
+
+    /** Daftar dan ukuran dari Drive API resmi, atas nama akun yang login. Ukuran langsung ada, tidak perlu diukur menyusul. */
+    private fun fetchApi(ref: DriveRef): ShareInfo {
+        val tk = token() ?: throw FriendlyException(MSG_LOGIN_EXPIRED)
+        val meta = apiGet(API_FILES + ref.id + "?fields=" + enc("id,name,mimeType,size") + API_COMMON, tk, ref)
+        val mime = meta.optString("mimeType")
+        val name = cleanName(meta.optString("name")).ifEmpty { ref.id }
+        return when {
+            mime == FOLDER_MIME -> fetchApiFolder(ref, name, tk)
+            mime.startsWith("application/vnd.google-apps.") -> throw FriendlyException(MSG_NATIVE)
+            else -> {
+                val size = meta.optString("size").toLongOrNull() ?: 0L
+                val file = RemoteFile(
+                    path = "/$name", name = name, size = size,
+                    dlink = apiDownloadUrl(ref.id, ref.resourceKey), source = DriveSource.id,
+                )
+                ShareInfo(title = "/$name", files = listOf(file), debug = "[drive-api: file tunggal, ukuran=$size]")
+            }
+        }
+    }
+
+    private fun fetchApiFolder(ref: DriveRef, rootName: String, tk: String): ShareInfo {
+        val rootPath = "/$rootName"
+        val crawl = ApiCrawl()
+        crawl.used.add(rootPath)
+        val queue = ArrayDeque<Triple<String, String, Int>>() // id folder, path, kedalaman
+        queue.addLast(Triple(ref.id, rootPath, 0))
+        while (queue.isNotEmpty()) {
+            val (folderId, prefix, depth) = queue.removeFirst()
+            crawl.folders++
+            CheckProgress.set("Membaca folder Drive (login)… ${crawl.folders} folder, ${crawl.files.size} file")
+            val entries = try {
+                apiList(folderId, tk, if (folderId == ref.id) ref else null)
+            } catch (e: FriendlyException) {
+                if (folderId == ref.id) throw e // folder utama gagal dibaca: jelaskan alasannya
+                crawl.errors++
+                continue
+            } catch (e: IOException) {
+                if (folderId == ref.id) throw e
+                crawl.errors++
+                continue
+            }
+            for (e in entries) {
+                val id = e.optString("id")
+                val mime = e.optString("mimeType")
+                val name = cleanName(e.optString("name")).ifEmpty { id }
+                when {
+                    id.isEmpty() -> Unit
+                    mime == FOLDER_MIME -> {
+                        if (name == "__MACOSX") continue // sampah dari pembuat zip di Mac
+                        if (depth + 1 > MAX_DEPTH || crawl.folders + queue.size >= MAX_FOLDERS) {
+                            crawl.truncated = true
+                        } else {
+                            queue.addLast(Triple(id, apiUnique(crawl, "$prefix/$name"), depth + 1))
+                        }
+                    }
+                    mime.startsWith("application/vnd.google-apps.") -> crawl.natives++ // Docs/Sheets/Slides dan pintasan
+                    name == ".DS_Store" -> Unit
+                    crawl.files.size >= MAX_FILES -> crawl.truncated = true
+                    else -> {
+                        val path = apiUnique(crawl, "$prefix/$name")
+                        crawl.files += RemoteFile(
+                            path = path,
+                            name = path.substringAfterLast('/'),
+                            size = e.optString("size").toLongOrNull() ?: 0L,
+                            dlink = apiDownloadUrl(id, ""),
+                            thumb = e.optString("thumbnailLink"),
+                            source = DriveSource.id,
+                        )
+                    }
+                }
+            }
+        }
+        if (crawl.files.isEmpty()) {
+            throw FriendlyException(if (crawl.natives > 0) MSG_ONLY_NATIVE else MSG_EMPTY_LOGIN)
+        }
+        val debug = "[drive-api: folder=${crawl.folders}, file=${crawl.files.size}, " +
+            "dokumen Google dilewati=${crawl.natives}, folder gagal dibaca=${crawl.errors}, dipotong=${crawl.truncated}]"
+        return ShareInfo(title = rootPath, files = crawl.files, debug = debug)
+    }
+
+    /** Isi satu folder (semua halaman). */
+    private fun apiList(folderId: String, tk: String, root: DriveRef?): List<JSONObject> {
+        val out = mutableListOf<JSONObject>()
+        var page = ""
+        do {
+            val url = API_FILES.removeSuffix("/") + "?q=" + enc("'$folderId' in parents and trashed=false") +
+                "&fields=" + enc("nextPageToken,files(id,name,mimeType,size,thumbnailLink)") +
+                "&pageSize=1000&orderBy=" + enc("folder,name") + API_COMMON +
+                "&includeItemsFromAllDrives=true" + if (page.isEmpty()) "" else "&pageToken=" + enc(page)
+            val json = apiGet(url, tk, root)
+            val arr = json.optJSONArray("files")
+            if (arr != null) for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { out += it }
+            page = json.optString("nextPageToken")
+        } while (page.isNotEmpty() && out.size < MAX_FILES * 2)
+        return out
+    }
+
+    private fun apiGet(url: String, tk: String, root: DriveRef?): JSONObject {
+        var last: IOException? = null
+        for (attempt in 0 until 3) {
+            try {
+                val b = Request.Builder().url(url).header("Authorization", "Bearer $tk")
+                if (root != null && root.resourceKey.isNotEmpty()) b.header("X-Goog-Drive-Resource-Keys", "${root.id}/${root.resourceKey}")
+                client.newCall(b.build()).execute().use { r ->
+                    val body = r.body?.string().orEmpty()
+                    when {
+                        r.isSuccessful -> return JSONObject(body)
+                        r.code == 401 -> throw FriendlyException(MSG_LOGIN_EXPIRED)
+                        r.code == 404 -> throw FriendlyException(MSG_API_NOT_FOUND)
+                        r.code == 403 -> throw FriendlyException(explainApi403(body))
+                        r.code == 429 || r.code >= 500 -> throw IOException("HTTP ${r.code}") // dicoba lagi di bawah
+                        else -> throw FriendlyException("Google Drive menolak permintaan (HTTP ${r.code}).")
+                    }
+                }
+            } catch (e: FriendlyException) {
+                throw e
+            } catch (e: org.json.JSONException) {
+                throw IOException("Balasan Drive API tidak terbaca")
+            } catch (e: IOException) {
+                last = e
+                if (attempt < 2) Thread.sleep(1500L * (attempt + 1))
+            }
+        }
+        throw last ?: IOException("Gagal menghubungi Google Drive")
+    }
+
+    private fun explainApi403(body: String): String = when {
+        body.contains("accessNotConfigured") || body.contains("SERVICE_DISABLED") ->
+            "Drive API belum diaktifkan di project Google Cloud (APIs & Services, Library, Google Drive API, Enable)."
+        body.contains("rateLimitExceeded") || body.contains("userRateLimitExceeded") ->
+            "Google Drive membatasi permintaan untuk sementara. Coba lagi beberapa menit lagi."
+        body.contains("insufficientPermissions") || body.contains("ACCESS_TOKEN_SCOPE_INSUFFICIENT") ->
+            "Izin Drive belum lengkap. Ketuk ikon akun di kanan atas lalu login Google lagi."
+        else -> "Akun Google yang login tidak punya akses ke file atau folder ini."
+    }
+
+    private fun apiDownloadUrl(id: String, resourceKey: String): String =
+        API_FILES + id + "?alt=media" + API_COMMON + if (resourceKey.isEmpty()) "" else "#rk=" + enc(resourceKey)
+
+    private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+    /** Nama unik di dalam satu daftar: kembar diberi " (2)", " (3)" sebelum ekstensi. */
+    private fun apiUnique(crawl: ApiCrawl, path: String): String {
+        if (crawl.used.add(path)) return path
+        val slash = path.lastIndexOf('/')
+        val dot = path.lastIndexOf('.')
+        val base = if (dot > slash + 1) path.substring(0, dot) else path
+        val ext = if (dot > slash + 1) path.substring(dot) else ""
+        var i = 2
+        while (true) {
+            val candidate = "$base ($i)$ext"
+            if (crawl.used.add(candidate)) return candidate
+            i++
+        }
+    }
+
     // ---------- ukuran ----------
 
     private class Probe(val size: Long, val name: String, val problem: String)
@@ -392,6 +588,14 @@ class DriveExtractor : Extractor {
         private const val MAX_DEPTH = 8
         private const val MAX_FILES = 5000
         private const val MEASURE_PARALLEL = 4
+
+        private const val API_FILES = "https://www.googleapis.com/drive/v3/files/"
+        private const val API_COMMON = "&supportsAllDrives=true"
+        private const val FOLDER_MIME = "application/vnd.google-apps.folder"
+        private const val MSG_LOGIN_HINT = " Kalau file ini memang privat, login Google lewat ikon akun di kanan atas, lalu Cek lagi."
+        private const val MSG_LOGIN_EXPIRED = "Login Google sudah kedaluwarsa atau belum diizinkan. Ketuk ikon akun di kanan atas, login lagi, lalu Cek lagi."
+        private const val MSG_API_NOT_FOUND = "File atau folder tidak ditemukan, atau akun Google yang login tidak punya akses ke sana."
+        private const val MSG_EMPTY_LOGIN = "Folder ini kosong."
 
         private const val MSG_PRIVATE = "Folder atau file ini tidak bisa dibuka. Pastikan aksesnya \"Siapa saja yang memiliki link\"."
         private const val MSG_EMPTY = "Folder ini kosong, atau bukan publik (aksesnya harus \"Siapa saja yang memiliki link\")."
