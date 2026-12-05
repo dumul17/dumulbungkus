@@ -11,7 +11,6 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.DrawableRes
@@ -64,6 +63,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import net.openid.appauth.AuthorizationService
 import app.dumulbungkus.CookieStore
 import app.dumulbungkus.DriveAuth
 import app.dumulbungkus.DriveSource
@@ -103,32 +103,41 @@ class ComposeHostActivity : ComponentActivity() {
     /** Naik tiap status login Google berubah: layar membaca ulang ikon akunnya. */
     private var googleRev by mutableIntStateOf(0)
 
-    /** Layar persetujuan Google (izin baca Drive) dari Google Play services. */
+    /** Login Google (izin baca Drive) lewat browser: AppAuth membuka halaman login, [DriveAuth.finish] menukar kodenya. */
     private val googleAuth = registerForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
+        ActivityResultContracts.StartActivityForResult(),
     ) { r ->
-        val ok = r.resultCode == RESULT_OK && DriveAuth.onConsentResult(this, r.data)
-        googleRev++
-        Toast.makeText(
-            this,
-            if (ok) getString(R.string.google_login_ok) else getString(R.string.google_login_fail, getString(R.string.google_login_cancelled)),
-            Toast.LENGTH_LONG,
-        ).show()
+        lifecycleScope.launch {
+            val err = DriveAuth.finish(this@ComposeHostActivity, r.data)
+            googleRev++
+            Toast.makeText(
+                this@ComposeHostActivity,
+                if (err == null) getString(R.string.google_login_ok) else getString(R.string.google_login_fail, err),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
     }
 
-    /** Ikon akun di link Drive: minta izin baca Drive. Kalau izin sudah ada, selesai tanpa layar tambahan. */
+    private var authService: AuthorizationService? = null
+
+    /** Ikon akun di link Drive: buka halaman login Google di browser. */
     private fun startGoogleLogin() {
-        lifecycleScope.launch {
-            when (val b = DriveAuth.begin(this@ComposeHostActivity)) {
-                is DriveAuth.Begin.Consent -> googleAuth.launch(IntentSenderRequest.Builder(b.intent.intentSender).build())
-                DriveAuth.Begin.Ready -> {
-                    googleRev++
-                    Toast.makeText(this@ComposeHostActivity, R.string.google_login_ok, Toast.LENGTH_LONG).show()
-                }
-                is DriveAuth.Begin.Failed ->
-                    Toast.makeText(this@ComposeHostActivity, getString(R.string.google_login_fail, b.reason), Toast.LENGTH_LONG).show()
-            }
+        try {
+            val svc = authService ?: AuthorizationService(this).also { authService = it }
+            googleAuth.launch(DriveAuth.authIntent(svc))
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                getString(R.string.google_login_fail, e.message ?: e.javaClass.simpleName),
+                Toast.LENGTH_LONG,
+            ).show()
         }
+    }
+
+    override fun onDestroy() {
+        authService?.dispose()
+        authService = null
+        super.onDestroy()
     }
 
     private val flow by lazy { DownloadFlow(this, vm, askThenPick = { askThenPick() }, pickOldZip = { launchOldZipPicker() }) }

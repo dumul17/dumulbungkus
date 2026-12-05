@@ -14,8 +14,10 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 69
-        versionName = "0.29.0"
+        versionCode = 70
+        versionName = "0.29.1"
+        // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
+        manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
 
     // Kunci tanda tangan tetap (supaya update tidak perlu uninstall, login tidak hilang).
@@ -79,7 +81,7 @@ dependencies {
     implementation("io.coil-kt:coil:2.7.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.webkit:webkit:1.11.0")
-    // login Google untuk Drive privat (Authorization API: izin drive.readonly, tanpa password atau secret di app)
-    implementation("com.google.android.gms:play-services-auth:21.2.0")
+    // login Google untuk Drive privat: OAuth 2.0 + PKCE lewat browser, tanpa Play services (HP tanpa GApps)
+    implementation("net.openid:appauth:0.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }
