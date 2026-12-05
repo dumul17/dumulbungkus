@@ -7,7 +7,7 @@
     <string name="login_cd_ok">Login TeraBox, tersimpan</string>
     <string name="login_cd_no">Login TeraBox, belum login</string>
     <string name="back_again">Tekan kembali sekali lagi untuk keluar</string>
-    <string name="link_hint">Tempel link share TeraBox</string>
+    <string name="link_hint">Tempel link (TeraBox atau Google Drive)</string>
     <string name="btn_paste">Tempel</string>
     <string name="btn_check">Cek</string>
     <string name="link_clear">Hapus link</string>
@@ -72,7 +72,7 @@
     <!-- share & clipboard -->
     <string name="share_no_link">Tidak ada link TeraBox di teks yang dibagikan</string>
     <string name="busy_wait">Tunggu unduhan yang sedang berjalan selesai dulu</string>
-    <string name="clip_found">Link TeraBox ada di clipboard</string>
+    <string name="clip_found">Link %1$s ada di clipboard</string>
     <string name="clip_use">Pakai</string>
     <string name="clip_dismiss">Abaikan</string>
     <string name="busy_check">Tunggu Cek yang sedang berjalan selesai dulu</string>
