@@ -31,6 +31,7 @@ import app.dumulbungkus.ResumeRequest
 import app.dumulbungkus.RetryPlan
 import app.dumulbungkus.Sessions
 import app.dumulbungkus.ShareInfo
+import app.dumulbungkus.Sources
 import app.dumulbungkus.TabRequest
 import app.dumulbungkus.ZipDownloader
 import app.dumulbungkus.formatSize
@@ -535,7 +536,7 @@ class DownloadFlow(
             val base = shareName(info)
                 .replace(Regex("[\\\\/:*?\"<>|\\r\\n]+"), "_")
                 .trim()
-                .ifEmpty { "terabox" }
+                .ifEmpty { info.files.firstOrNull()?.source ?: Sources.DEFAULT_ID }
             return "$base.zip"
         }
     }

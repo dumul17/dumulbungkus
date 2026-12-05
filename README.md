@@ -98,7 +98,8 @@ APK ditandatangani dengan kunci rahasia yang sama setiap kali (keystore disimpan
 | File | Peran |
 | --- | --- |
 | `MainViewModel` | State layar: hasil Cek, pilihan file, kolom link dan cari, dialog yang menunggu keputusan |
-| `TeraBoxExtractor` | Mengubah link share menjadi daftar file (endpoint tidak resmi) |
+| `Extractor` (`LinkSource`, `Sources`, `Extractors`) | Antarmuka sumber link: `canHandle`, `fetch` (daftar file), `resolveDownload` (alamat unduh, dipanggil tiap percobaan), `needsLogin`. `LinkSource`/`Sources` murni (tanpa jaringan) dan dipakai `LinkFinder`, `History`, `Sessions`; `Extractors` memegang yang berjaringan. Sumber baru didaftarkan di dua tempat itu |
+| `TeraBoxExtractor` | Sumber TeraBox: mengubah link share menjadi daftar file (endpoint tidak resmi) dan menyiapkan alamat unduh (CDN lalu dlink) |
 | `WebFetchActivity` | Cadangan lewat WebView saat TeraBox minta verifikasi |
 | `LoginActivity` | Login lewat WebView dan penyimpanan cookie |
 | `DownloadService`, `DownloadHub` | Unduhan di foreground service dan jembatan keadaan ke layar |
@@ -107,7 +108,7 @@ APK ditandatangani dengan kunci rahasia yang sama setiap kali (keystore disimpan
 | `FileKind` | Jenis file dari ekstensi (video/foto/audio/dokumen) untuk pilih cepat |
 | `Notifications`, `SpeedMeter`, `Format` | Notifikasi, kecepatan/ETA, dan format ukuran |
 | `Prefs`, `NetworkCheck` | Pengaturan kecil (hanya Wi-Fi) dan pengecekan jenis koneksi |
-| `ErrorMessages`, `LinkFinder` | Pesan error ramah dan pencari link TeraBox di teks |
+| `ErrorMessages`, `LinkFinder` | Pesan error ramah dan pencari link sumber yang didukung di teks |
 | `PendingDialog` | Dialog yang menunggu keputusan (hapus zip lama, ruang kurang, Wi-Fi, struktur folder); disimpan di ViewModel supaya selamat dari recreate layar |
 | `ui/DumulBungkusTheme`, `ui/ComposeHostActivity`, `ui/UnduhScreen`, `ui/AntreanScreen`, `ui/DownloadJobCard`, `ui/DownloadFlow`, `ui/DownloadDialogs` | UI Compose, satu-satunya UI dan launcher (tema gelap cyberpunk, 3 tab: Beranda, Antrean, Lainnya). **Beranda** (`UnduhScreen`): status login, link, Tempel, Riwayat, Cek, galat, ringkasan hasil, daftar file (folder lipat, thumbnail, checkbox tri-state, Pilih semua, chip jenis, kolom cari yang menempel saat digulir), serta bar bawah Opsi (bottom sheet) + Download. **Antrean** (`AntreanScreen`): kartu unduhan aktif (`DownloadJobCard`: progres dengan Jeda/Batal, lalu hasil dengan Coba ulang) dan Lanjutkan dari zip lama. Unduhan yang mulai memindahkan layar ke Antrean; tap notifikasi juga membuka Antrean; tab Antrean bertitik selama ada unduhan berjalan. `ComposeHostActivity` juga menerima menu Bagikan (pindah ke Beranda) |
 

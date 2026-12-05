@@ -40,6 +40,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +66,7 @@ import app.dumulbungkus.LinkFinder
 import app.dumulbungkus.LoginActivity
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.Prefs
+import app.dumulbungkus.Sources
 import app.dumulbungkus.TabRequest
 import app.dumulbungkus.R
 import app.dumulbungkus.WebFetchActivity
@@ -336,6 +338,9 @@ private fun HostScreen(
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var loggedIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loggedIn = CookieStore.load(ctx).isNotEmpty() }
+    // ikon login hanya untuk sumber yang butuh login; ikut link yang sedang diketik (kosong = sumber bawaan).
+    // derivedStateOf: layar induk tidak digambar ulang tiap ketikan, hanya kalau hasilnya berubah
+    val showLogin by remember { derivedStateOf { Sources.needsLogin(vm.linkText) } }
     // permintaan pindah tab dari luar (Bagikan, tap notifikasi, Lanjutkan dari zip lama yang perlu Cek)
     // scrollToPage dulu, baru penanda dikosongkan: mengosongkannya mengganti kunci efek ini dan membatalkannya
     LaunchedEffect(vm.tabRequest) {
@@ -385,6 +390,7 @@ private fun HostScreen(
                 actions = {
                     AnimatedVisibility(visible = onHome, enter = fadeIn(), exit = fadeOut()) {
                         HomePill(
+                            showLogin = showLogin,
                             loggedIn = loggedIn,
                             historyEnabled = !running && !chk.loading,
                             loginEnabled = !running,

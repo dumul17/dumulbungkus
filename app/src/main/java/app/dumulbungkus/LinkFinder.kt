@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-/** Mencari link TeraBox di dalam teks bebas (hasil Bagikan / clipboard sering berisi teks lain). */
+/** Mencari link sumber yang didukung ([Sources]) di dalam teks bebas (hasil Bagikan / clipboard sering berisi teks lain). */
 object LinkFinder {
     private val URL = Regex("https?://\\S+")
 
@@ -8,6 +8,6 @@ object LinkFinder {
         if (text.isNullOrBlank()) return null
         return URL.findAll(text)
             .map { it.value.trimEnd('.', ',', ')', ']', '>', '"', '\'') }
-            .firstOrNull { TeraBoxExtractor.isValidTeraBoxUrl(it) }
+            .firstOrNull { Sources.forUrl(it) != null }
     }
 }

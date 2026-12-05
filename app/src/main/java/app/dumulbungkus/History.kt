@@ -11,6 +11,8 @@ data class HistoryItem(
     val fileCount: Int,
     val totalBytes: Long,
     val time: Long,
+    /** [LinkSource.id] sumber link ini; data lama (tanpa penanda) = TeraBox. */
+    val source: String = Sources.DEFAULT_ID,
 )
 
 /**
@@ -34,7 +36,14 @@ object History {
                 if (link.isEmpty()) {
                     null
                 } else {
-                    HistoryItem(link, o.optString("title"), o.optInt("count"), o.optLong("bytes"), o.optLong("time"))
+                    HistoryItem(
+                        link,
+                        o.optString("title"),
+                        o.optInt("count"),
+                        o.optLong("bytes"),
+                        o.optLong("time"),
+                        o.optString("source").ifEmpty { Sources.DEFAULT_ID },
+                    )
                 }
             }
         } catch (e: Exception) {
@@ -53,6 +62,7 @@ object History {
             fileCount = info.files.size,
             totalBytes = info.files.sumOf { it.size },
             time = System.currentTimeMillis(),
+            source = Sources.idOf(clean),
         )
         save(ctx, (listOf(item) + load(ctx).filter { keyOf(it.link) != key }).take(MAX))
     }
@@ -75,13 +85,13 @@ object History {
                     .put("title", h.title)
                     .put("count", h.fileCount)
                     .put("bytes", h.totalBytes)
-                    .put("time", h.time),
+                    .put("time", h.time)
+                    .put("source", h.source),
             )
         }
         prefs(ctx).edit().putString(KEY, arr.toString()).apply()
     }
 
-    /** Kunci pembanding: kode share-nya (bentuk link boleh beda, kodenya sama). */
-    private fun keyOf(link: String): String =
-        (TeraBoxExtractor.extractSurl(link)?.removePrefix("1") ?: link).lowercase()
+    /** Kunci pembanding: kode share-nya (bentuk link boleh beda, kodenya sama). Aturannya milik tiap sumber. */
+    private fun keyOf(link: String): String = Sources.keyOf(link)
 }
