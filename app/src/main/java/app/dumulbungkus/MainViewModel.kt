@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -27,12 +29,17 @@ data class TreeUi(
     val selectedBytes: Long = 0L,
     val totalCount: Int = 0,
     val totalBytes: Long = 0L,
+    val selectedUnknown: Int = 0, // file terpilih yang ukurannya belum diketahui (ukuran terpilih = batas bawah)
+    val totalUnknown: Int = 0,
     val allState: Int = CHECK_NONE,
     val searching: Boolean = false, // ada kata kunci cari: daftar berisi hasil cari saja
     val visibleCount: Int = 0, // jumlah file yang sedang terlihat (hasil cari, atau semua)
     val kindCounts: Map<FileKind, Int> = emptyMap(), // jumlah file per jenis di antara yang terlihat
     val kindAllSelected: Set<FileKind> = emptySet(), // jenis yang semua file terlihatnya sudah dicentang
 )
+
+/** Kemajuan pengukuran ukuran file yang menyusul setelah daftar tampil (lihat [Extractor.fillSizes]). */
+data class SizingUi(val done: Int, val total: Int)
 
 /** Menyimpan hasil Cek dan pilihan file, jadi tidak hilang saat layar berubah. */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -44,6 +51,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _tree = MutableStateFlow(TreeUi())
     val tree: StateFlow<TreeUi> = _tree
+
+    private val _sizing = MutableStateFlow<SizingUi?>(null)
+    val sizing: StateFlow<SizingUi?> = _sizing
+    private var sizingJob: Job? = null
 
     private var fileTree: FileTree? = null
     private var selected: Set<String> = emptySet() // path file yang dicentang
@@ -147,7 +158,60 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 CheckUi(error = f.message, detail = f.detail, needsWeb = e is VerifyException)
             }
             CheckProgress.set("")
+            _check.value.info?.let { startSizing(url, it) }
         }
+    }
+
+    /**
+     * Ukur file yang ukurannya belum diketahui (folder Drive) di latar, sambil daftar sudah bisa dipakai. Hasil
+     * dikumpulkan lalu diterapkan tiap ±0,8 dtk (bukan per file) supaya daftar tidak dibangun ulang ribuan kali.
+     */
+    private fun startSizing(url: String, info: ShareInfo) {
+        sizingJob?.cancel()
+        val todo = info.files.filter { it.sizeUnknown }
+        val extractor = extractors.forUrl(url.trim())
+        if (todo.isEmpty() || extractor == null) {
+            _sizing.value = null
+            return
+        }
+        val total = todo.size
+        val pending = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        _sizing.value = SizingUi(0, total)
+        sizingJob = viewModelScope.launch {
+            var done = 0
+            fun flush() {
+                if (pending.isEmpty()) return
+                val batch = HashMap(pending)
+                batch.keys.forEach { pending.remove(it) }
+                done += batch.size
+                applySizes(batch)
+                _sizing.value = SizingUi(done, total)
+            }
+            val ticker = launch {
+                while (true) {
+                    delay(800)
+                    flush()
+                }
+            }
+            try {
+                extractor.fillSizes(todo) { path, size -> pending[path] = size }
+            } finally {
+                ticker.cancel()
+            }
+            flush()
+            _sizing.value = null
+        }
+    }
+
+    /** Isi ukuran yang baru terukur ke hasil Cek; pilihan, folder terbuka, dan kata kunci cari tidak berubah. */
+    private fun applySizes(sizes: Map<String, Long>) {
+        val c = _check.value
+        val info = c.info ?: return
+        val files = info.files.map { f -> sizes[f.path]?.let { f.copy(size = it, sizeUnknown = false) } ?: f }
+        val updated = info.copy(files = files)
+        _check.value = c.copy(info = updated)
+        fileTree = FileTree.build(updated)
+        publish()
     }
 
     private var webLaunchedFor: CheckUi? = null // hasil Cek yang WebView-nya sudah dibuka
@@ -263,6 +327,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun clearTree() {
+        sizingJob?.cancel()
+        sizingJob = null
+        _sizing.value = null
         fileTree = null
         selected = emptySet()
         expanded = emptySet()
@@ -293,6 +360,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             selectedBytes = all.sumOf { if (it.path in selected) it.size else 0L },
             totalCount = all.size,
             totalBytes = t.root.totalSize,
+            selectedUnknown = all.count { it.sizeUnknown && it.path in selected },
+            totalUnknown = t.root.unknownCount,
             allState = state,
             searching = searching,
             visibleCount = visible.size,

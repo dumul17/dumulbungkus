@@ -19,6 +19,8 @@ data class Row(
     val sizeBytes: Long,
     val fileCount: Int,
     val thumb: String = "",
+    /** Jumlah file di baris ini yang ukurannya belum diketahui (file: 0 atau 1; folder: total di bawahnya). */
+    val unknownFiles: Int = 0,
     /** Folder induk; dipakai di hasil cari supaya file bernama sama bisa dibedakan. */
     val sub: String = "",
     /** Baris ini bagian dari hasil cari (daftar datar): folder tidak bisa dibuka-tutup, ketuk = centang. */
@@ -34,6 +36,7 @@ class FolderNode(val name: String, val path: String, val depth: Int) {
     /** Semua file di bawah folder ini (termasuk sub-folder). */
     val allFiles = mutableListOf<RemoteFile>()
     var totalSize = 0L
+    var unknownCount = 0
 }
 
 /** Pohon folder dari daftar file datar. Struktur sama dengan yang nanti ada di dalam zip. */
@@ -58,12 +61,12 @@ class FileTree private constructor(
                 else -> CHECK_SOME
             }
             val open = fo.path in expanded
-            out += Row("d:${fo.path}", fo.path, fo.depth, fo.name, true, open, check, fo.totalSize, fo.allFiles.size)
+            out += Row("d:${fo.path}", fo.path, fo.depth, fo.name, true, open, check, fo.totalSize, fo.allFiles.size, "", fo.unknownCount)
             if (open) walk(fo, expanded, selected, out)
         }
         for (fn in node.files) {
             val check = if (fn.file.path in selected) CHECK_ALL else CHECK_NONE
-            out += Row("f:${fn.file.path}", fn.file.path, fn.depth, fn.name, false, false, check, fn.file.size, 1, fn.file.thumb)
+            out += Row("f:${fn.file.path}", fn.file.path, fn.depth, fn.name, false, false, check, fn.file.size, 1, fn.file.thumb, if (fn.file.sizeUnknown) 1 else 0)
         }
     }
 
@@ -114,11 +117,11 @@ class FileTree private constructor(
                 else -> CHECK_SOME
             }
             val parent = fo.path.trimStart('/').substringBeforeLast('/', "")
-            out += Row("d:${fo.path}", fo.path, 0, fo.name, true, false, check, fo.totalSize, fo.allFiles.size, "", parent, true)
+            out += Row("d:${fo.path}", fo.path, 0, fo.name, true, false, check, fo.totalSize, fo.allFiles.size, "", fo.unknownCount, parent, true)
         }
         for ((fn, folder) in matching(query)) {
             val check = if (fn.file.path in selected) CHECK_ALL else CHECK_NONE
-            out += Row("f:${fn.file.path}", fn.file.path, 0, fn.name, false, false, check, fn.file.size, 1, fn.file.thumb, folder, true)
+            out += Row("f:${fn.file.path}", fn.file.path, 0, fn.name, false, false, check, fn.file.size, 1, fn.file.thumb, if (fn.file.sizeUnknown) 1 else 0, folder, true)
         }
         return out
     }
@@ -137,6 +140,7 @@ class FileTree private constructor(
 
                 root.allFiles += f
                 root.totalSize += f.size
+                if (f.sizeUnknown) root.unknownCount++
 
                 var cur = root
                 for (i in 0 until parts.size - 1) {
@@ -147,6 +151,7 @@ class FileTree private constructor(
                     }
                     cur.allFiles += f
                     cur.totalSize += f.size
+                    if (f.sizeUnknown) cur.unknownCount++
                 }
                 cur.files += FileNode(f, fileName, cur.depth + 1)
             }

@@ -10,6 +10,16 @@ fun formatSize(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
+/**
+ * Seperti [formatSize] tapi untuk ukuran yang belum lengkap: "—" kalau belum ada yang terukur, "X+" kalau sebagian
+ * (ukuran sebenarnya lebih besar).
+ */
+fun formatSizePartial(bytes: Long, hasUnknown: Boolean): String = when {
+    !hasUnknown -> formatSize(bytes)
+    bytes <= 0L -> "—"
+    else -> formatSize(bytes) + "+"
+}
+
 fun formatEta(ctx: Context, seconds: Long): String = when {
     seconds < 60 -> ctx.getString(R.string.eta_sec, seconds)
     seconds < 3600 -> ctx.getString(R.string.eta_min, (seconds + 59) / 60)

@@ -14,7 +14,6 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 /** Galat yang pesannya sudah ramah dan boleh ditampilkan apa adanya (tanpa diterjemahkan [ErrorMessages]). */
 class FriendlyException(message: String) : IOException(message)
@@ -243,6 +242,7 @@ class DriveExtractor : Extractor {
                             dlink = DriveLinks.downloadUrl(e.id),
                             thumb = e.thumb,
                             source = DriveSource.id,
+                            sizeUnknown = true, // diukur menyusul lewat fillSizes, supaya daftar langsung tampil
                         )
                     }
                 }
@@ -268,10 +268,9 @@ class DriveExtractor : Extractor {
             throw FriendlyException(if (crawl.natives > 0) MSG_ONLY_NATIVE else MSG_EMPTY)
         }
 
-        val (sized, measured) = measureAll(crawl.files)
-        val debug = "[drive: folder=${crawl.folders}, file=${sized.size}, ukuran terukur=$measured, " +
+        val debug = "[drive: folder=${crawl.folders}, file=${crawl.files.size}, ukuran diukur menyusul, " +
             "dokumen Google dilewati=${crawl.natives}, folder gagal dibaca=${crawl.errors}, dipotong=${crawl.truncated}]"
-        return ShareInfo(title = rootPath, files = sized, debug = debug)
+        return ShareInfo(title = rootPath, files = crawl.files, debug = debug)
     }
 
     /** Nama unik di dalam satu daftar: kembar diberi " (2)", " (3)" sebelum ekstensi. */
@@ -347,29 +346,24 @@ class DriveExtractor : Extractor {
     }
 
     /**
-     * Ukur ukuran semua file: paralel [MEASURE_PARALLEL] (angka dari E0b, jangan dinaikkan tanpa tes), dihentikan kalau
-     * Drive membatasi atau lewat [MEASURE_BUDGET_MS]. File yang tak terukur tetap bisa diunduh (ukurannya 0 = belum tahu).
-     * @return daftar dengan ukuran terisi, dan jumlah yang berhasil diukur.
+     * Ukur ukuran file menyusul setelah daftar tampil: paralel [MEASURE_PARALLEL] (angka dari E0b, jangan dinaikkan
+     * tanpa tes), berhenti kalau Drive membatasi (429). Tiap hasil langsung dilaporkan; yang gagal dilewati (ukurannya
+     * tetap belum diketahui, file tetap bisa diunduh).
      */
-    private suspend fun measureAll(files: List<RemoteFile>): Pair<List<RemoteFile>, Int> = coroutineScope {
+    override suspend fun fillSizes(files: List<RemoteFile>, report: (path: String, size: Long) -> Unit) = coroutineScope {
         val gate = Semaphore(MEASURE_PARALLEL)
         val blocked = AtomicBoolean(false)
-        val done = AtomicInteger(0)
-        val deadline = System.currentTimeMillis() + MEASURE_BUDGET_MS
-        val out = files.map { f ->
+        files.filter { it.sizeUnknown }.map { f ->
             async(Dispatchers.IO) {
                 gate.withPermit {
-                    if (blocked.get() || System.currentTimeMillis() > deadline) {
-                        f
-                    } else {
+                    if (!blocked.get()) {
                         val p = probe(f.dlink, blocked)
-                        CheckProgress.set("Mengukur ukuran file… ${done.incrementAndGet()}/${files.size}")
-                        if (p != null && p.problem.isEmpty() && p.size > 0L) f.copy(size = p.size) else f
+                        if (p != null && p.problem.isEmpty() && p.size > 0L) report(f.path, p.size)
                     }
                 }
             }
         }.awaitAll()
-        out to out.count { it.size > 0L }
+        Unit
     }
 
     // ---------- file tunggal ----------
@@ -398,7 +392,6 @@ class DriveExtractor : Extractor {
         private const val MAX_DEPTH = 8
         private const val MAX_FILES = 5000
         private const val MEASURE_PARALLEL = 4
-        private const val MEASURE_BUDGET_MS = 120_000L
 
         private const val MSG_PRIVATE = "Folder atau file ini tidak bisa dibuka. Pastikan aksesnya \"Siapa saja yang memiliki link\"."
         private const val MSG_EMPTY = "Folder ini kosong, atau bukan publik (aksesnya harus \"Siapa saja yang memiliki link\")."
