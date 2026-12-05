@@ -142,6 +142,10 @@
     <string name="terabox_logout_title">Keluar dari TeraBox?</string>
     <string name="terabox_logout_msg">Sesi login TeraBox dihapus dari app ini. Link yang butuh login perlu login lagi.</string>
     <string name="account_busy">Tidak bisa diubah selama ada unduhan berjalan.</string>
+    <string name="account_menu_header">AKUN</string>
+    <string name="account_menu_manage">Kelola akun</string>
+    <string name="account_status_ok">Login tersimpan</string>
+    <string name="account_status_no">Belum login</string>
     <string name="about_open_fail">Tidak ada browser untuk membuka link</string>
     <string name="btn_history">Riwayat</string>
     <string name="history_title">Riwayat link (tahan untuk hapus)</string>
