@@ -133,6 +133,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lastUrl = url
         _check.value = CheckUi(loading = true)
         viewModelScope.launch {
+            CheckProgress.set("")
             _check.value = try {
                 // link yang tidak dikenali tetap dicoba lewat sumber bawaan, supaya pesan galatnya sama seperti dulu
                 val info = (extractors.forUrl(url.trim()) ?: extractors.fallback).fetch(url)
@@ -145,6 +146,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val f = ErrorMessages.from(getApplication<Application>(), e)
                 CheckUi(error = f.message, detail = f.detail, needsWeb = e is VerifyException)
             }
+            CheckProgress.set("")
         }
     }
 

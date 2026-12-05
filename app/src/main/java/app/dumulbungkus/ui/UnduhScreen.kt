@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumulbungkus.CHECK_ALL
 import app.dumulbungkus.CHECK_SOME
+import app.dumulbungkus.CheckProgress
 import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.Sources
 import app.dumulbungkus.DownloadUi
@@ -241,6 +242,16 @@ fun UnduhScreen(
                             text = stringResource(R.string.err_empty_link),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(start = 16.dp, top = 4.dp),
+                        )
+                    }
+                    // Cek yang lama (folder Drive besar): tunjukkan sedang apa, supaya tidak terlihat macet
+                    val checkProgress by CheckProgress.text.collectAsStateWithLifecycle()
+                    if (chk.loading && checkProgress.isNotEmpty()) {
+                        Text(
+                            text = checkProgress,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 16.dp, top = 4.dp),
                         )
                     }

@@ -14,6 +14,7 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Galat yang pesannya sudah ramah dan boleh ditampilkan apa adanya (tanpa diterjemahkan [ErrorMessages]). */
 class FriendlyException(message: String) : IOException(message)
@@ -218,6 +219,7 @@ class DriveExtractor : Extractor {
 
         fun process(listing: DriveListing, prefix: String, depth: Int) {
             crawl.folders++
+            CheckProgress.set("Membaca folder Drive… ${crawl.folders} folder, ${crawl.files.size} file")
             for (e in listing.entries) {
                 val name = cleanName(e.name).ifEmpty { e.id }
                 when {
@@ -352,6 +354,7 @@ class DriveExtractor : Extractor {
     private suspend fun measureAll(files: List<RemoteFile>): Pair<List<RemoteFile>, Int> = coroutineScope {
         val gate = Semaphore(MEASURE_PARALLEL)
         val blocked = AtomicBoolean(false)
+        val done = AtomicInteger(0)
         val deadline = System.currentTimeMillis() + MEASURE_BUDGET_MS
         val out = files.map { f ->
             async(Dispatchers.IO) {
@@ -360,6 +363,7 @@ class DriveExtractor : Extractor {
                         f
                     } else {
                         val p = probe(f.dlink, blocked)
+                        CheckProgress.set("Mengukur ukuran file… ${done.incrementAndGet()}/${files.size}")
                         if (p != null && p.problem.isEmpty() && p.size > 0L) f.copy(size = p.size) else f
                     }
                 }
@@ -390,9 +394,9 @@ class DriveExtractor : Extractor {
     }
 
     companion object {
-        private const val MAX_FOLDERS = 200
+        private const val MAX_FOLDERS = 300
         private const val MAX_DEPTH = 8
-        private const val MAX_FILES = 2000
+        private const val MAX_FILES = 5000
         private const val MEASURE_PARALLEL = 4
         private const val MEASURE_BUDGET_MS = 120_000L
 

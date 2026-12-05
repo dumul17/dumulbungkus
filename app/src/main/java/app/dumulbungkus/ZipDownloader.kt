@@ -530,7 +530,17 @@ class ZipDownloader(
             val skip = if (resuming && r.code == 200) e.done else 0L
             val okCode = if (!resuming) r.isSuccessful else (r.code == 206 || r.code == 200)
             if (!okCode || body == null) {
-                note(e, tag, "HTTP ${r.code}" + if (resuming) " (minta lanjut dari byte ${e.done})" else "")
+                var why = "HTTP ${r.code}" + if (resuming) " (minta lanjut dari byte ${e.done})" else ""
+                // sumber yang memeriksa (Drive): halaman galatnya memuat alasan (tidak publik, dihapus, kuota)
+                if (explainHtml != null && body != null && (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)) {
+                    val page = try {
+                        body.string().take(20_000)
+                    } catch (_: IOException) {
+                        ""
+                    }
+                    why += ": " + explainHtml(page)
+                }
+                note(e, tag, why)
                 return@use
             }
 
