@@ -36,6 +36,10 @@ class DownloadService : Service() {
     private val extractors = Extractors(this) // tidak menyentuh context saat dibuat (belum terpasang di sini)
     private val downloader = ZipDownloader({ f -> extractors.byId(f.source) }, { DownloadHub.paused }, { !noNetwork(this) })
     private var job: Job? = null
+
+    /** User menekan Batal. Dipakai supaya hasil akhir selalu "Dibatalkan", apa pun yang dilempar koneksi yang diputus. */
+    @Volatile
+    private var userCancelled = false
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -44,6 +48,7 @@ class DownloadService : Service() {
         if (intent?.action == ACTION_CANCEL) {
             val j = job
             if (j != null && j.isActive) {
+                userCancelled = true
                 j.cancel()
                 downloader.abortActive() // jangan menunggu timeout baca kalau koneksi sedang macet
             } else {
@@ -86,6 +91,7 @@ class DownloadService : Service() {
 
     private suspend fun run(p: PendingDownload) {
         val total = p.info.files.size
+        userCancelled = false
         DownloadHub.paused = false
         DownloadHub.onPause = { downloader.abortActive() }
         DownloadHub.set(
@@ -125,6 +131,7 @@ class DownloadService : Service() {
                     }
                 }
             }
+            if (userCancelled) throw CancellationException("dibatalkan user") // pembatalan sempat tertelan di dalam unduhan
             p.merge?.let {
                 DownloadHub.oldZip = it.source // zip baru memuat isi zip lama atau lebih
                 DownloadHub.newZip = p.uri
@@ -148,6 +155,11 @@ class DownloadService : Service() {
             DownloadHub.set(DownloadUi.Cancelled(p.toFolder))
         } catch (e: Throwable) {
             discard(p)
+            if (userCancelled) {
+                // koneksi diputus oleh Batal sendiri: bukan galat jaringan
+                DownloadHub.set(DownloadUi.Cancelled(p.toFolder))
+                return
+            }
             val f = ErrorMessages.from(this, e)
             DownloadHub.set(DownloadUi.Failed(f.message, f.detail))
             Notifications.done(this, getString(R.string.notif_failed_title), f.message)
