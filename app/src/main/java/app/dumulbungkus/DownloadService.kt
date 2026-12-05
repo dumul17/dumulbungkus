@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import android.provider.DocumentsContract
 import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.CancellationException
@@ -29,6 +30,7 @@ class DownloadService : Service() {
         const val ACTION_CANCEL = "app.dumulbungkus.CANCEL"
         const val ACTION_PAUSE = "app.dumulbungkus.PAUSE"
         const val ACTION_RESUME = "app.dumulbungkus.RESUME"
+        private const val TAG = "DumulBungkus"
         private const val WAKE_TIMEOUT_MS = 6 * 60 * 60 * 1000L
     }
 
@@ -47,6 +49,7 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             val j = job
+            Log.i(TAG, "Batal diterima (job aktif=${j?.isActive}, state=${DownloadHub.state.value::class.simpleName})")
             if (j != null && j.isActive) {
                 userCancelled = true
                 j.cancel()
@@ -151,15 +154,20 @@ class DownloadService : Service() {
             }
             Notifications.done(this, getString(R.string.notif_done_title), text)
         } catch (e: CancellationException) {
-            discard(p)
+            Log.i(TAG, "run: dibatalkan (userCancelled=$userCancelled)")
+            // hasil dipasang lebih dulu, baru zip setengah jadi dihapus: menghapus berkas besar bisa lama dan
+            // tombol Batal tidak boleh terlihat menggantung selama itu
             DownloadHub.set(DownloadUi.Cancelled(p.toFolder))
-        } catch (e: Throwable) {
             discard(p)
+        } catch (e: Throwable) {
+            Log.w(TAG, "run: galat (userCancelled=$userCancelled)", e)
             if (userCancelled) {
                 // koneksi diputus oleh Batal sendiri: bukan galat jaringan
                 DownloadHub.set(DownloadUi.Cancelled(p.toFolder))
+                discard(p)
                 return
             }
+            discard(p)
             val f = ErrorMessages.from(this, e)
             DownloadHub.set(DownloadUi.Failed(f.message, f.detail))
             Notifications.done(this, getString(R.string.notif_failed_title), f.message)
@@ -167,7 +175,11 @@ class DownloadService : Service() {
             DownloadHub.paused = false
             DownloadHub.onPause = null
             // jaga-jaga: apa pun yang terjadi, layar tidak boleh terjebak di "sedang mengunduh"
-            if (DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle)
+            if (DownloadHub.isRunning) {
+                Log.w(TAG, "finally: state masih Running, dipaksa Idle")
+                DownloadHub.set(DownloadUi.Idle)
+            }
+            Log.i(TAG, "run selesai, state akhir=${DownloadHub.state.value::class.simpleName}")
             releaseWakeLock()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -180,7 +192,8 @@ class DownloadService : Service() {
         withContext(NonCancellable + Dispatchers.IO) {
             try {
                 DocumentsContract.deleteDocument(contentResolver, p.uri)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w(TAG, "discard gagal", e)
             }
         }
     }
