@@ -71,10 +71,12 @@ object DriveAuth {
     /** Intent yang membuka halaman login Google di browser. Hasilnya diserahkan ke [finish]. */
     fun authIntent(service: AuthorizationService): Intent {
         val config = AuthorizationServiceConfiguration(Uri.parse(AUTH_URL), Uri.parse(TOKEN_URL))
-        // PKCE (code verifier + challenge S256) dibuat otomatis oleh AppAuth; offline + consent supaya dapat refresh token
+        // PKCE (code verifier + challenge S256) dibuat otomatis oleh AppAuth; offline + consent supaya dapat refresh token.
+        // "prompt" tidak boleh lewat additionalParameters (AppAuth menolaknya), harus lewat setPrompt
         val req = AuthorizationRequest.Builder(config, CLIENT_ID, ResponseTypeValues.CODE, Uri.parse(REDIRECT))
             .setScope(SCOPE)
-            .setAdditionalParameters(mapOf("access_type" to "offline", "prompt" to "consent"))
+            .setPrompt(AuthorizationRequest.Prompt.CONSENT)
+            .setAdditionalParameters(mapOf("access_type" to "offline"))
             .build()
         return service.getAuthorizationRequestIntent(req)
     }
