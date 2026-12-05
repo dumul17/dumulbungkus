@@ -155,6 +155,15 @@
     <string name="data_clear_history_msg">Semua link di Riwayat dihapus. File yang sudah diunduh tidak terpengaruh.</string>
     <string name="data_clear_sessions_title">Bersihkan catatan unduhan?</string>
     <string name="data_clear_sessions_msg">Catatan unduhan dihapus, jadi Lanjutkan dari zip lama tidak lagi mengenali unduhan yang terputus. File zip dan sisa .part di penyimpanan tidak ikut terhapus.</string>
+    <string name="data_sessions_list_title">Lanjutkan unduhan dari catatan</string>
+    <string name="data_session_info">%1$d file \u00b7 %2$s</string>
+    <string name="data_session_resume">Lanjutkan</string>
+    <string name="data_session_remove">Hapus catatan</string>
+    <string name="data_session_removed">Catatan dihapus</string>
+    <string name="data_sessions_more">Tampilkan semua (%1$d)</string>
+    <string name="data_sessions_less">Ringkas</string>
+    <string name="data_sessions_tofolder">Lanjutkan hanya untuk mode zip. Ganti ke mode zip di Opsi (tab Beranda) dulu.</string>
+    <string name="resume_session_gone">Zip catatan ini tidak ditemukan atau izinnya hilang. Hapus catatannya, atau pilih zip lewat Lanjutkan dari zip lama di Antrean.</string>
     <string name="data_history_cleared">Riwayat link dihapus</string>
     <string name="data_sessions_cleared">Catatan unduhan dibersihkan</string>
     <string name="backup_title">Cadangan</string>
@@ -177,6 +186,7 @@
     <string name="backup_has_tera">Login TeraBox</string>
     <string name="backup_has_google">Login Google</string>
     <string name="backup_apply">Terapkan</string>
+    <string name="backup_import_busy">Impor tidak bisa selama ada unduhan berjalan atau dijeda.</string>
     <string name="backup_export_ok">Cadangan tersimpan</string>
     <string name="backup_export_fail">Ekspor gagal: %1$s</string>
     <string name="backup_import_ok">Cadangan diterapkan</string>

@@ -44,8 +44,9 @@ private fun backupFileName(withLogin: Boolean): String {
 
 /**
  * Kartu Cadangan di tab Lainnya: Ekspor (pengaturan + riwayat, login opsional dan dienkripsi dengan kata sandi) dan
- * Impor (berkas terenkripsi minta kata sandi, lalu ringkasan sebelum diterapkan). Tombol nonaktif selama [busy]
- * (ada unduhan berjalan), karena login dan pengaturan berubah di tengah unduhan akan mengacaukannya.
+ * Impor (berkas terenkripsi minta kata sandi, lalu ringkasan sebelum diterapkan). Hanya Impor yang nonaktif selama
+ * [busy] (ada unduhan berjalan atau dijeda), karena login dan pengaturan berubah di tengah unduhan akan
+ * mengacaukannya; Ekspor dan saklar login tetap bisa dipakai.
  * [onApplied] dipanggil setelah impor diterapkan supaya layar membaca ulang status akun dan data.
  */
 @Composable
@@ -253,7 +254,10 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
         )
     }
 
-    val enabled = !busy && !working
+    // Ekspor hanya membaca data app, jadi aman selama unduhan berjalan (juga dijeda). Impor menimpa login dan
+    // pengaturan yang dibaca unduhan itu (cookie dibaca ulang tiap permintaan), jadi ikut dikunci oleh [busy]
+    val enabled = !working
+    val importEnabled = !busy && !working
     Section {
         Text(text = stringResource(R.string.backup_title), style = MaterialTheme.typography.titleMedium)
         Text(
@@ -280,12 +284,12 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
             onClick = { if (withLogin) askExportPass = true else create.launch(backupFileName(false)) },
             enabled = enabled,
         ) { Text(stringResource(R.string.backup_export)) }
-        OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }, enabled = enabled) {
+        OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }, enabled = importEnabled) {
             Text(stringResource(R.string.backup_import))
         }
         if (busy) {
             Text(
-                text = stringResource(R.string.account_busy),
+                text = stringResource(R.string.backup_import_busy),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
