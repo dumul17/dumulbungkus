@@ -160,6 +160,14 @@
     <string name="data_session_info_folder">%1$d file \u00b7 folder %2$s \u00b7 %3$s</string>
     <string name="folder_saved_label">Folder tujuan: %1$s</string>
     <string name="folder_change">Ganti folder</string>
+    <string name="ask_zip_location">Tanya lokasi zip tiap kali</string>
+    <string name="zip_folder_label">Folder zip: %1$s</string>
+    <string name="zip_folder_pick_hint">Pilih folder untuk menyimpan zip (Android 11+: subfolder, bukan Download).</string>
+    <string name="zip_folder_use">Zip ke folder: %1$s (ganti di Opsi)</string>
+    <string name="zip_create_fail">Tidak bisa membuat zip di folder itu.</string>
+    <string name="zip_exists_complete">Zip sudah lengkap (%1$d file). Tidak ada yang diunduh.</string>
+    <string name="zip_replaced">Zip lama diganti zip lengkap</string>
+    <string name="zip_rename_fail">Zip lengkap jadi, tapi namanya tidak bisa dikembalikan</string>
     <string name="folder_saved_use">Menyimpan ke folder tersimpan: %1$s (ganti di Opsi)</string>
     <string name="folder_saved_gone">Folder tersimpan tidak bisa dipakai. Pilih lagi.</string>
     <string name="data_session_resume">Lanjutkan</string>

@@ -38,6 +38,9 @@ import app.dumulbungkus.formatSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * Alur memulai unduhan untuk layar Compose: izin notifikasi, cek ruang kosong, dialog Wi-Fi, mencatat sesi, lalu
@@ -105,6 +108,137 @@ class DownloadFlow(
                 startFolder(saved)
             }
         }
+    }
+
+    // ---------- zip di folder zip tersimpan (v0.31.0) ----------
+
+    private sealed interface AutoZip {
+        /** [uri]: zip yang akan ditulis. [old] + [finalName]: gabungan dengan zip lama bernama sama yang akan diganti. */
+        class Ready(val uri: Uri, val old: Uri? = null, val finalName: String? = null) : AutoZip
+
+        /** Zip bernama sama sudah utuh dan berisi semua file yang diminta: tidak ada yang perlu diunduh. */
+        class Complete(val count: Int) : AutoZip
+
+        object Failed : AutoZip
+    }
+
+    /**
+     * Mode zip tanpa pemilih lokasi: zip dibuat di folder zip tersimpan ([Prefs.zipFolder]). Belum ada folder atau
+     * folder tidak bisa dipakai lagi: [pick] membuka pemilih folder. Zip bernama sama di folder itu: kalau catatan
+     * unduhan menunjukkan link yang sama, zip gabungan ditulis dengan nama sementara lalu menggantikan zip lama
+     * ([onFinished]); kalau link beda atau tidak dikenal, zip baru memakai nama "x (1).zip" dan zip lama tidak disentuh.
+     */
+    fun startZipAuto(pick: () -> Unit) {
+        val info = vm.selectedInfo() ?: return
+        val tree = Prefs.zipFolder(activity)?.let { Uri.parse(it) }
+        if (tree == null) {
+            pick()
+            return
+        }
+        val name = vm.pendingName
+        val link = vm.currentLink
+        activity.lifecycleScope.launch {
+            val dir = withContext(Dispatchers.IO) { usableZipDir(tree) }
+            if (dir == null) {
+                if (Prefs.zipFolder(activity) == tree.toString()) Prefs.setZipFolder(activity, null)
+                Toast.makeText(activity, R.string.folder_saved_gone, Toast.LENGTH_LONG).show()
+                pick()
+                return@launch
+            }
+            val keep = Prefs.keepFolders(activity)
+            when (val t = withContext(Dispatchers.IO) { prepareAutoZip(dir, name, link, info, keep) }) {
+                is AutoZip.Complete ->
+                    Toast.makeText(activity, activity.getString(R.string.zip_exists_complete, t.count), Toast.LENGTH_LONG).show()
+                AutoZip.Failed ->
+                    Toast.makeText(activity, R.string.zip_create_fail, Toast.LENGTH_LONG).show()
+                is AutoZip.Ready -> {
+                    Toast.makeText(activity, activity.getString(R.string.zip_folder_use, dir.name.orEmpty()), Toast.LENGTH_SHORT).show()
+                    if (t.old != null && t.finalName != null) {
+                        vm.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep), full = true)
+                        vm.autoMerge = t.uri to t.finalName
+                    }
+                    startZip(t.uri)
+                }
+            }
+        }
+    }
+
+    /** Pemilih folder zip selesai: ingat folder itu (izin persisten), lalu lanjutkan unduhan yang menunggu. */
+    fun onZipFolderPicked(tree: Uri) {
+        try {
+            resolver.takePersistableUriPermission(
+                tree,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (_: Exception) {
+            // gagal = folder dianggap tidak bisa dipakai di bawah, lalu dilupakan
+        }
+        Prefs.setZipFolder(activity, tree.toString())
+        startZipAuto { }
+    }
+
+    /** Folder zip [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. Blokir: thread IO. */
+    private fun usableZipDir(tree: Uri): DocumentFile? = try {
+        val granted = resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission }
+        val dir = if (granted) DocumentFile.fromTreeUri(activity, tree) else null
+        dir?.takeIf { it.exists() && it.canWrite() }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Siapkan zip tujuan di [dir] untuk nama [name]. Blokir: thread IO. */
+    private fun prepareAutoZip(dir: DocumentFile, name: String, link: String, info: ShareInfo, keep: Boolean): AutoZip = try {
+        val existing = dir.findFile(name)?.takeIf { it.isFile }
+        if (existing == null) {
+            dir.createFile("application/zip", name)?.let { AutoZip.Ready(it.uri) } ?: AutoZip.Failed
+        } else {
+            val rec = Sessions.load(activity).firstOrNull { !it.folder && it.zipUri == existing.uri.toString() }
+            val same = rec != null && Sessions.sameLink(rec.link, link) && looksLikeZip(existing.uri)
+            if (!same) {
+                // nama sama tapi link beda atau tidak dikenal: jangan digabung, zip lama tidak disentuh
+                dir.createFile("application/zip", uniqueZipName(dir, name))?.let { AutoZip.Ready(it.uri) } ?: AutoZip.Failed
+            } else {
+                val count = zipEntryCount(existing.uri)
+                if (count != null && count == ZipDownloader().plan(info, keep).size) {
+                    AutoZip.Complete(count)
+                } else {
+                    dir.createFile("application/zip", retryZipName(existing.uri))
+                        ?.let { AutoZip.Ready(it.uri, old = existing.uri, finalName = name) } ?: AutoZip.Failed
+                }
+            }
+        }
+    } catch (_: Exception) {
+        AutoZip.Failed
+    }
+
+    /** "x.zip" jadi "x (1).zip", "x (2).zip", ... sampai belum dipakai di [dir]. */
+    private fun uniqueZipName(dir: DocumentFile, name: String): String {
+        val base = name.removeSuffix(".zip")
+        var i = 1
+        while (dir.findFile("$base ($i).zip") != null) i++
+        return "$base ($i).zip"
+    }
+
+    /**
+     * Jumlah entry zip lewat penutup zip (EOCD) di 22 byte terakhir; null kalau tidak ada (zip terpotong atau
+     * bukan buatan app ini) atau tidak terbaca. Zip tanpa penutup berarti belum selesai ditulis. Blokir: thread IO.
+     */
+    private fun zipEntryCount(uri: Uri): Int? = try {
+        resolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            val ch = FileInputStream(pfd.fileDescriptor).channel
+            val size = ch.size()
+            if (size < 22L) return@use null
+            val b = ByteBuffer.allocate(22).order(ByteOrder.LITTLE_ENDIAN)
+            ch.position(size - 22L)
+            while (b.hasRemaining()) {
+                if (ch.read(b) < 0) break
+            }
+            if (b.position() < 22 || b.getInt(0) != 0x06054b50) return@use null
+            val n = b.getShort(10).toInt() and 0xFFFF
+            if (n == 0xFFFF) null else n
+        }
+    } catch (_: Exception) {
+        null
     }
 
     /** Nama folder [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. Blokir: thread IO. */
@@ -186,6 +320,7 @@ class DownloadFlow(
 
     fun spaceCancel(d: PendingDialog.Space) {
         vm.pendingDialog = null
+        vm.autoMerge = null
         // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
         if (!d.toFolder) discardEmptyZip(d.uri)
     }
@@ -198,6 +333,7 @@ class DownloadFlow(
 
     fun wifiCancel(d: PendingDialog.Wifi) {
         vm.pendingDialog = null
+        vm.autoMerge = null
         // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
         if (!d.toFolder) discardEmptyZip(d.uri)
     }
@@ -214,10 +350,18 @@ class DownloadFlow(
         DownloadHub.oldZip = null
         val fresh = DownloadHub.newZip
         DownloadHub.newZip = null
+        val finalName = DownloadHub.finalZipName
+        DownloadHub.finalZipName = null
+        val allOk = (DownloadHub.state.value as? DownloadUi.Finished)?.failed == 0
         vm.viewModelScope.launch {
             val oldSize = withContext(Dispatchers.IO) { sizeOf(old) }
             val freshSize = withContext(Dispatchers.IO) { fresh?.let { sizeOf(it) } ?: 0L }
             val safe = fresh != null && freshSize > 0 && freshSize + 64L * 1024 >= oldSize
+            if (finalName != null && fresh != null && safe && allOk) {
+                // zip lama di folder zip tersimpan: diganti zip lengkap yang namanya dikembalikan ke nama asli
+                replaceOldZip(old, fresh, finalName)
+                return@launch
+            }
             if (Prefs.autoDeleteOldZip(activity) && safe) {
                 deleteOldZip(old)
             } else {
@@ -227,6 +371,43 @@ class DownloadFlow(
                 vm.pendingDialog = PendingDialog.OldZip(old, label)
             }
         }
+    }
+
+    /**
+     * Zip gabungan [fresh] sudah lengkap dan masuk akal: hapus zip lama [old], lalu namai zip gabungan [finalName].
+     * Kalau zip lama tidak bisa dihapus, keduanya dibiarkan (tidak ada yang hilang); kalau nama tidak bisa dikembalikan,
+     * zip gabungan tetap ada dengan nama sementaranya.
+     */
+    private suspend fun replaceOldZip(old: Uri, fresh: Uri, finalName: String) {
+        val deleted = withContext(Dispatchers.IO) {
+            try {
+                DocumentsContract.deleteDocument(resolver, old)
+            } catch (_: Exception) {
+                false
+            }
+        }
+        if (!deleted) {
+            Toast.makeText(activity, R.string.old_zip_fail, Toast.LENGTH_LONG).show()
+            return
+        }
+        Sessions.remove(activity, old.toString())
+        val renamed = withContext(Dispatchers.IO) {
+            try {
+                DocumentsContract.renameDocument(resolver, fresh, finalName)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        if (renamed != null) {
+            // catatan zip gabungan pindah ke Uri dan nama barunya supaya Lanjutkan tetap mengenalinya
+            val rec = Sessions.load(activity).firstOrNull { !it.folder && it.zipUri == fresh.toString() }
+            if (rec != null) {
+                Sessions.remove(activity, fresh.toString())
+                Sessions.add(activity, rec.copy(zipUri = renamed.toString(), zipName = finalName))
+            }
+        }
+        vm.sessionsRev++
+        Toast.makeText(activity, if (renamed != null) R.string.zip_replaced else R.string.zip_rename_fail, Toast.LENGTH_LONG).show()
     }
 
     fun oldZipDelete(d: PendingDialog.OldZip) {
@@ -561,7 +742,9 @@ class DownloadFlow(
             if (items == null) recordFolderSession(uri, info)
         }
         vm.sessionsRev++
-        DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items)
+        val finalName = vm.autoMerge?.takeIf { it.first == uri }?.second
+        vm.autoMerge = null
+        DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items, finalName)
         DownloadHub.set(DownloadUi.Idle)
         ContextCompat.startForegroundService(activity, Intent(activity, DownloadService::class.java))
     }

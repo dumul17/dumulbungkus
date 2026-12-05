@@ -38,6 +38,7 @@ class PendingDownload(
     val merge: RetryPlan? = null, // kalau ada: gabungkan zip lama ini + unduh ulang yang gagal
     val toFolder: Boolean = false, // [uri] adalah folder (tree) tujuan, bukan file zip
     val items: List<FailedFile>? = null, // mode folder: daftar file beserta namanya (coba ulang); null = hitung dari [info]
+    val finalName: String? = null, // zip gabungan di folder zip tersimpan: nama akhirnya setelah zip lama diganti
 )
 
 /**
@@ -56,6 +57,10 @@ object DownloadHub {
     /** Zip lama yang sudah tercakup di zip gabungan; layar menawarkan menghapusnya sekali, lalu mengosongkan ini. */
     @Volatile
     var oldZip: Uri? = null
+
+    /** Nama akhir zip gabungan kalau zip lama harus diganti (folder zip tersimpan); null = alur lama (tanya hapus zip lama). */
+    @Volatile
+    var finalZipName: String? = null
 
     /** Zip gabungan yang barusan jadi; dipakai layar untuk memastikan ukurannya masuk akal sebelum zip lama dihapus otomatis. */
     @Volatile
