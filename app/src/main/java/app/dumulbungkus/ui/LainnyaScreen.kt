@@ -195,6 +195,15 @@ fun LainnyaScreen(
                 Text(stringResource(R.string.data_clear_sessions))
             }
         }
+        BackupCard(
+            busy = busy,
+            onApplied = {
+                teraIn = CookieStore.load(ctx).isNotEmpty()
+                googleIn = DriveAuth.signedIn(ctx)
+                dataRev++
+                onAccountsChanged()
+            },
+        )
         Section {
             Text(
                 text = stringResource(R.string.app_name),
@@ -265,7 +274,7 @@ private fun AccountCard(
 }
 
 @Composable
-private fun Section(content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),

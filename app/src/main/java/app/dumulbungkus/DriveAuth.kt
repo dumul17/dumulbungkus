@@ -61,6 +61,16 @@ object DriveAuth {
     @Suppress("UNUSED_PARAMETER")
     fun email(ctx: Context): String = ""
 
+    /** Untuk cadangan: refresh token Google (kosong kalau belum login). */
+    fun exportRefresh(ctx: Context): String = prefs(ctx).getString(KEY_REFRESH, null).orEmpty()
+
+    /** Untuk cadangan: pasang refresh token dari berkas, menimpa login Google yang tersimpan. */
+    fun importRefresh(ctx: Context, token: String) {
+        prefs(ctx).edit().putString(KEY_REFRESH, token).remove(KEY_OLD_ACCOUNT).apply()
+        cachedToken = null
+        cachedUntil = 0L
+    }
+
     /** Keluar: token app dibuang. (Izin di akun Google tidak dicabut; itu bisa dicabut dari pengaturan akun Google.) */
     fun signOut(ctx: Context) {
         prefs(ctx).edit().remove(KEY_REFRESH).remove(KEY_OLD_ACCOUNT).apply()
