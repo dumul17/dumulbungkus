@@ -44,7 +44,7 @@ interface LinkSource {
     /** Nama untuk tampilan. */
     val label: String
 
-    /** Butuh login atau verifikasi WebView? Menentukan ikon login di top bar dan halaman web verifikasi. */
+    /** Butuh login atau verifikasi (TeraBox: WebView; Drive: login Google untuk file privat)? Menentukan ikon login di top bar. */
     val needsLogin: Boolean
 
     /** Link ini milik sumber ini? */
@@ -122,7 +122,11 @@ object Sources {
 
 /** [Extractor] yang siap pakai, satu per sumber. Dibuat per pemakai (ViewModel, service); tidak menyentuh [ctx] saat dibuat. */
 class Extractors(ctx: Context) {
-    private val all: List<Extractor> = listOf(TeraBoxExtractor { CookieStore.load(ctx) }, DriveExtractor())
+    private val all: List<Extractor> = listOf(
+        TeraBoxExtractor { CookieStore.load(ctx) },
+        // login Google (Drive privat): status dan token dibaca lewat ctx hanya saat dipakai, bukan saat dibuat
+        DriveExtractor(signedIn = { DriveAuth.signedIn(ctx) }, token = { DriveAuth.accessToken(ctx) }),
+    )
 
     fun forUrl(url: String): Extractor? = all.firstOrNull { it.canHandle(url) }
 
