@@ -17,7 +17,7 @@ data class CheckUi(
     val info: ShareInfo? = null,
     val error: String? = null,
     val detail: String? = null,
-    val needsWeb: Boolean = false, // TeraBox minta verifikasi: ambil daftar file lewat halaman web
+    val needsWeb: Boolean = false, // sumber (yang needsLogin) minta verifikasi: ambil daftar file lewat halaman web
 )
 
 /** Daftar baris yang terlihat + ringkasan pilihan. */
@@ -37,7 +37,7 @@ data class TreeUi(
 /** Menyimpan hasil Cek dan pilihan file, jadi tidak hilang saat layar berubah. */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val extractor = TeraBoxExtractor { CookieStore.load(getApplication<Application>()) }
+    private val extractors = Extractors(app)
 
     private val _check = MutableStateFlow(CheckUi())
     val check: StateFlow<CheckUi> = _check
@@ -134,7 +134,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _check.value = CheckUi(loading = true)
         viewModelScope.launch {
             _check.value = try {
-                val info = extractor.getData(url)
+                // link yang tidak dikenali tetap dicoba lewat sumber bawaan, supaya pesan galatnya sama seperti dulu
+                val info = (extractors.forUrl(url.trim()) ?: extractors.fallback).fetch(url)
                 setInfo(info)
                 remember(url, info)
                 CheckUi(info = info)

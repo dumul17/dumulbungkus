@@ -14,6 +14,8 @@ data class DlSession(
     val paths: List<String>,
     val keepFolders: Boolean,
     val time: Long,
+    /** [LinkSource.id] sumber link ini; catatan lama (tanpa penanda) = TeraBox. */
+    val source: String = Sources.DEFAULT_ID,
 )
 
 /** Zip lama yang dipilih user untuk dilanjutkan, menunggu hasil Cek link-nya. */
@@ -51,6 +53,7 @@ object Sessions {
                         paths = paths,
                         keepFolders = o.optBoolean("keep", true),
                         time = o.optLong("time"),
+                        source = o.optString("source").ifEmpty { Sources.DEFAULT_ID },
                     )
                 }
             }
@@ -63,7 +66,7 @@ object Sessions {
     fun add(ctx: Context, s: DlSession) {
         val link = (LinkFinder.find(s.link) ?: s.link).trim()
         if (link.isEmpty() || s.paths.isEmpty()) return
-        val item = s.copy(link = link)
+        val item = s.copy(link = link, source = Sources.idOf(link))
         save(ctx, (listOf(item) + load(ctx).filter { it.zipUri != item.zipUri }).take(MAX))
     }
 
@@ -81,10 +84,7 @@ object Sessions {
     /** Dua link menunjuk share yang sama (kode share-nya sama, bentuk link boleh beda). */
     fun sameLink(a: String, b: String): Boolean = a.isNotBlank() && b.isNotBlank() && keyOf(a) == keyOf(b)
 
-    private fun keyOf(link: String): String {
-        val clean = (LinkFinder.find(link) ?: link).trim()
-        return (TeraBoxExtractor.extractSurl(clean)?.removePrefix("1") ?: clean).lowercase()
-    }
+    private fun keyOf(link: String): String = Sources.keyOf(link)
 
     private fun save(ctx: Context, items: List<DlSession>) {
         val arr = JSONArray()
@@ -97,7 +97,8 @@ object Sessions {
                     .put("title", s.title)
                     .put("paths", JSONArray(s.paths))
                     .put("keep", s.keepFolders)
-                    .put("time", s.time),
+                    .put("time", s.time)
+                    .put("source", s.source),
             )
         }
         prefs(ctx).edit().putString(KEY, arr.toString()).apply()

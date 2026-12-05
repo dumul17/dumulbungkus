@@ -22,11 +22,13 @@ import app.dumulbungkus.R
 
 /**
  * Pill di top bar Beranda (1b-5): ikon Riwayat dan Login TeraBox dipisah garis tipis. Titik di ikon login:
- * cyan = login tersimpan, abu = belum. Nama ikon ada di contentDescription (`Riwayat`, `Login TeraBox, tersimpan`
+ * cyan = login tersimpan, abu = belum. Ikon login (dan garis pemisahnya) hanya ada kalau [showLogin], yaitu kalau
+ * sumber link yang sedang dipakai butuh login ([app.dumulbungkus.LinkSource.needsLogin]). Nama ikon ada di contentDescription (`Riwayat`, `Login TeraBox, tersimpan`
  * atau `Login TeraBox, belum login`), itu juga yang dibaca tes.
  */
 @Composable
 fun HomePill(
+    showLogin: Boolean,
     loggedIn: Boolean,
     historyEnabled: Boolean,
     loginEnabled: Boolean,
@@ -44,6 +46,7 @@ fun HomePill(
                     modifier = Modifier.size(22.dp),
                 )
             }
+            if (!showLogin) return@Row
             Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outlineVariant))
             IconButton(onClick = onLogin, enabled = loginEnabled, modifier = Modifier.size(44.dp)) {
                 Box {

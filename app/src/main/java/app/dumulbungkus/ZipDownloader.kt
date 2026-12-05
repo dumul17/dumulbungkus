@@ -67,7 +67,7 @@ class FailedFile(val name: String, val file: RemoteFile, val reason: String = ""
 }
 
 /**
- * Mengunduh semua file hasil [TeraBoxExtractor] satu per satu dan langsung
+ * Mengunduh semua file hasil [Extractor] satu per satu dan langsung
  * menuliskannya ke satu file .zip (streaming, tanpa file sementara).
  * Tanpa kompresi, karena musik/video/foto sudah terkompresi, jadi cepat dan hemat baterai.
  *
@@ -77,7 +77,8 @@ class FailedFile(val name: String, val file: RemoteFile, val reason: String = ""
  *   dengan header Range ke entry zip yang sama, bukan mengulang dari nol.
  */
 class ZipDownloader(
-    private val cookieProvider: () -> String = { "" },
+    /** [Extractor] untuk sebuah file (lewat [RemoteFile.source]); dia yang menentukan alamat dan header unduhannya. */
+    private val extractorFor: (RemoteFile) -> Extractor? = { null },
     private val isPaused: () -> Boolean = { false },
     /** Sistem melaporkan ada koneksi internet? Kalau tidak (mode pesawat, tanpa sinyal), percobaan tidak dihabiskan sia-sia. */
     private val isOnline: () -> Boolean = { true },
@@ -447,9 +448,12 @@ class ZipDownloader(
             e.complete = true
         }
 
+        val extractor = extractorFor(f)
+        if (extractor == null) note(e, "sumber", "sumber unduhan tidak dikenali")
+
         var attempt = 0
         var resumed = false // baru lanjut dari jeda: tidak perlu menunggu jeda antar percobaan
-        while (!e.complete && attempt < MAX_ATTEMPTS) {
+        while (extractor != null && !e.complete && attempt < MAX_ATTEMPTS) {
             c.check()
             if (!awaitNetwork(c, e)) {
                 note(e, "jaringan", "tidak ada koneksi internet")
@@ -465,12 +469,7 @@ class ZipDownloader(
             e.lastError = "" // hanya alasan percobaan terakhir yang disimpan
             emit(c, e) // tampilkan nama file dulu, jangan diam di "Menyiapkan…" selama menghubungi server
 
-            val cookie = cookieProvider()
-            val direct = resolveDirectLink(f.dlink, cookie)
-            val requests = buildList<Pair<String, Request>> {
-                if (direct != f.dlink) add("CDN" to buildRequest(direct, null, e.done))
-                add("dlink" to buildRequest(f.dlink, cookie, e.done))
-            }
+            val requests = extractor.resolveDownload(f, headProbe).map { it.tag to buildRequest(it, e.done) }
 
             var result = Pump.BAD
             for ((tag, req) in requests) {
@@ -654,28 +653,28 @@ class ZipDownloader(
         )
     }
 
-    private fun buildRequest(url: String, cookie: String?, from: Long): Request =
-        Request.Builder().url(url)
+    private fun buildRequest(src: DownloadSource, from: Long): Request =
+        Request.Builder().url(src.url)
             .header("User-Agent", UA)
             .apply {
-                if (!cookie.isNullOrEmpty()) header("Cookie", cookie)
+                for ((name, value) in src.headers) header(name, value)
                 if (from > 0) header("Range", "bytes=$from-")
             }
             .build()
 
-    /** HEAD tanpa auto-redirect -> ambil header Location (link CDN bertanda tangan). */
-    private fun resolveDirectLink(dlink: String, cookie: String): String = try {
-        val req = Request.Builder().url(dlink).head()
-            .header("User-Agent", UA)
-            .apply { if (cookie.isNotEmpty()) header("Cookie", cookie) }
-            .build()
-        val call = noRedirectClient.newCall(req)
-        activeCall = call
-        call.execute().use { r ->
-            r.header("Location")?.takeIf { it.isNotEmpty() } ?: dlink
+    /** HEAD tanpa auto-redirect -> ambil header Location (mis. link CDN bertanda tangan). Gagal = null. */
+    private val headProbe = HeadProbe { url, headers ->
+        try {
+            val req = Request.Builder().url(url).head()
+                .header("User-Agent", UA)
+                .apply { for ((name, value) in headers) header(name, value) }
+                .build()
+            val call = noRedirectClient.newCall(req)
+            activeCall = call // supaya Jeda/Batal yang datang saat menghubungi server ikut memutusnya
+            call.execute().use { r -> r.header("Location")?.takeIf { it.isNotEmpty() } }
+        } catch (_: Exception) {
+            null
         }
-    } catch (_: Exception) {
-        dlink
     }
 
     private companion object {

@@ -9,28 +9,6 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
-/** Satu file hasil parse. [path] sudah termasuk struktur folder, mis. "/Album/foto1.jpg". */
-data class RemoteFile(
-    val path: String,
-    val name: String,
-    val size: Long,
-    val dlink: String,
-    /** URL thumbnail (foto/video). Kosong kalau TeraBox tidak menyediakan. */
-    val thumb: String = "",
-)
-
-data class ShareInfo(
-    val title: String,
-    val files: List<RemoteFile>,
-    val debug: String = "",
-)
-
-/** Dilempar kalau share berhasil dibaca tapi tidak ada file yang bisa diunduh. */
-class NoFilesException(message: String) : IOException(message)
-
-/** Dilempar kalau TeraBox minta verifikasi (anti-bot, mis. code 460020 "need verify"). */
-class VerifyException(message: String) : IOException(message)
-
 /** Catatan diagnosa untuk membantu cari tahu kenapa daftar file kosong. */
 private class Stats {
     var items = 0
@@ -38,6 +16,15 @@ private class Stats {
     var noDlink = 0
     var firstKeys = ""
     val dirErrors = mutableListOf<String>()
+}
+
+/** Sumber TeraBox (murni: pengenalan link). Dipakai [TeraBoxExtractor] dan [Sources]. */
+object TeraBoxSource : LinkSource {
+    override val id: String = Sources.DEFAULT_ID // sumber bawaan
+    override val label: String = "TeraBox"
+    override val needsLogin: Boolean = true
+    override fun canHandle(url: String): Boolean = TeraBoxExtractor.isValidTeraBoxUrl(url)
+    override fun keyOf(url: String): String = (TeraBoxExtractor.extractSurl(url)?.removePrefix("1") ?: url).lowercase()
 }
 
 /**
@@ -49,7 +36,13 @@ private class Stats {
  */
 class TeraBoxExtractor(
     private val cookieProvider: () -> String = { "" },
-) {
+) : Extractor {
+
+    override val id: String get() = TeraBoxSource.id
+    override val label: String get() = TeraBoxSource.label
+    override val needsLogin: Boolean get() = TeraBoxSource.needsLogin
+    override fun canHandle(url: String): Boolean = TeraBoxSource.canHandle(url)
+    override fun keyOf(url: String): String = TeraBoxSource.keyOf(url)
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -65,16 +58,16 @@ class TeraBoxExtractor(
 
     // ---------- API publik ----------
 
-    suspend fun getData(inputUrl: String): ShareInfo = withContext(Dispatchers.IO) {
-        val url = inputUrl.trim()
-        require(isValidTeraBoxUrl(url)) { "Bukan link TeraBox yang valid" }
+    override suspend fun fetch(url: String): ShareInfo = withContext(Dispatchers.IO) {
+        val link = url.trim()
+        require(isValidTeraBoxUrl(link)) { "Bukan link TeraBox yang valid" }
 
         // 1) ikuti redirect manual (terasharefile.com -> terabox.app -> dm.terabox.app)
-        val redirected = followRedirects(url, 0)
-        val finalUrl = if (redirected != url) {
+        val redirected = followRedirects(link, 0)
+        val finalUrl = if (redirected != link) {
             redirected
         } else {
-            val surl = extractSurl(url) ?: throw IOException("Tidak bisa ambil surl dari link")
+            val surl = extractSurl(link) ?: throw IOException("Tidak bisa ambil surl dari link")
             "https://dm.1024tera.com/sharing/link?surl=$surl&clearCache=1"
         }
 
@@ -97,6 +90,20 @@ class TeraBoxExtractor(
             }
         }
         throw IOException("Gagal setelah 3 percobaan: ${last?.message}", last)
+    }
+
+    /**
+     * Link CDN bertanda tangan di-resolve di sini, saat file mau diunduh (bukan saat Cek), jadi tidak sempat kedaluwarsa.
+     * Urutan: alamat CDN langsung (tanpa cookie) dulu, lalu dlink aslinya dengan cookie.
+     */
+    override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> {
+        val cookie = cookieProvider()
+        val headers: Map<String, String> = if (cookie.isEmpty()) emptyMap() else mapOf("Cookie" to cookie)
+        val direct = probe.location(file.dlink, headers)
+        return buildList {
+            if (direct != null && direct != file.dlink) add(DownloadSource("CDN", direct))
+            add(DownloadSource("dlink", file.dlink, headers))
+        }
     }
 
     // ---------- internal ----------

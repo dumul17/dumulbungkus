@@ -1,0 +1,115 @@
+package app.dumulbungkus
+
+import android.content.Context
+import java.io.IOException
+
+/** Satu file hasil parse. [path] sudah termasuk struktur folder, mis. "/Album/foto1.jpg". */
+data class RemoteFile(
+    val path: String,
+    val name: String,
+    val size: Long,
+    /** Alamat unduh dari sumbernya (TeraBox: dlink). Cara memakainya ditentukan [Extractor.resolveDownload]. */
+    val dlink: String,
+    /** URL thumbnail (foto/video). Kosong kalau sumbernya tidak menyediakan. */
+    val thumb: String = "",
+    /** [LinkSource.id] sumbernya, supaya unduhan (termasuk Coba ulang dan Lanjutkan) memilih [Extractor] yang benar. */
+    val source: String = Sources.DEFAULT_ID,
+)
+
+data class ShareInfo(
+    val title: String,
+    val files: List<RemoteFile>,
+    val debug: String = "",
+)
+
+/** Dilempar kalau share berhasil dibaca tapi tidak ada file yang bisa diunduh. */
+class NoFilesException(message: String) : IOException(message)
+
+/**
+ * Dilempar kalau sumber minta verifikasi (anti-bot, mis. TeraBox code 460020 "need verify"). Hanya sumber dengan
+ * [LinkSource.needsLogin] yang melemparnya; ini yang membuka halaman web verifikasi.
+ */
+class VerifyException(message: String) : IOException(message)
+
+/**
+ * Sumber link yang dikenal app. Murni: tanpa jaringan dan tanpa Context, jadi bisa dipakai di mana saja
+ * ([LinkFinder], [History], [Sessions], layar). Pekerjaan jaringannya ada di [Extractor].
+ */
+interface LinkSource {
+    /** Pengenal singkat dan tetap. Disimpan di riwayat, catatan unduhan, dan [RemoteFile.source]: jangan diubah. */
+    val id: String
+
+    /** Nama untuk tampilan. */
+    val label: String
+
+    /** Butuh login atau verifikasi WebView? Menentukan ikon login di top bar dan halaman web verifikasi. */
+    val needsLogin: Boolean
+
+    /** Link ini milik sumber ini? */
+    fun canHandle(url: String): Boolean
+
+    /**
+     * Kunci pembanding: link ke share yang sama menghasilkan kunci yang sama walau bentuk linknya beda. Harus unik
+     * antar sumber (sumber baru memberi awalan [id] kalau kuncinya bisa bertabrakan dengan sumber lain).
+     */
+    fun keyOf(url: String): String
+}
+
+/** Satu alamat yang dicoba untuk mengunduh sebuah file. [tag] muncul di alasan gagal (`_gagal.txt`). */
+class DownloadSource(val tag: String, val url: String, val headers: Map<String, String> = emptyMap())
+
+/** HEAD tanpa mengikuti redirect: isi header `Location`, atau null kalau tidak ada atau gagal. Disediakan pengunduh. */
+fun interface HeadProbe {
+    fun location(url: String, headers: Map<String, String>): String?
+}
+
+/** Sumber link yang bisa mengambil daftar file dan menyiapkan alamat unduh. */
+interface Extractor : LinkSource {
+    /** Ambil daftar file dari [url]. Galat dilempar sebagai exception biasa; [NoFilesException] dan [VerifyException] khusus. */
+    suspend fun fetch(url: String): ShareInfo
+
+    /**
+     * Alamat unduh [file], urut dari yang dicoba lebih dulu. Dipanggil tiap percobaan unduh (bukan saat Cek), jadi
+     * link bertanda tangan tidak sempat kedaluwarsa, dan dari thread IO (boleh memakai [probe]). Header `Range`
+     * ditambahkan pengunduh.
+     */
+    fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource>
+}
+
+/** Daftar [LinkSource] yang dikenal (versi murni, tanpa Context). Sumber baru didaftarkan di sini dan di [Extractors]. */
+object Sources {
+    /** Sumber bawaan: untuk data lama (sebelum ada `source`) dan cadangan kalau link tidak dikenali. */
+    const val DEFAULT_ID = "terabox"
+
+    val all: List<LinkSource> = listOf(TeraBoxSource)
+
+    fun forUrl(url: String): LinkSource? = all.firstOrNull { it.canHandle(url) }
+
+    fun byId(id: String): LinkSource? = all.firstOrNull { it.id == id }
+
+    /** [LinkSource.id] untuk [link] (boleh teks bebas yang memuat link); tidak dikenali = [DEFAULT_ID]. */
+    fun idOf(link: String): String = forUrl(clean(link))?.id ?: DEFAULT_ID
+
+    /** Kunci pembanding link; link yang tidak dikenali dihitung seperti dulu (kunci TeraBox), jadi perilakunya tetap. */
+    fun keyOf(link: String): String {
+        val c = clean(link)
+        return (forUrl(c) ?: TeraBoxSource).keyOf(c)
+    }
+
+    /** Link ini butuh login? Kosong atau tidak dikenali = ya (sumber bawaan), supaya ikon login tidak hilang tanpa sebab. */
+    fun needsLogin(link: String): Boolean = forUrl(clean(link))?.needsLogin ?: true
+
+    private fun clean(link: String): String = (LinkFinder.find(link) ?: link).trim()
+}
+
+/** [Extractor] yang siap pakai, satu per sumber. Dibuat per pemakai (ViewModel, service); tidak menyentuh [ctx] saat dibuat. */
+class Extractors(ctx: Context) {
+    private val all: List<Extractor> = listOf(TeraBoxExtractor { CookieStore.load(ctx) })
+
+    fun forUrl(url: String): Extractor? = all.firstOrNull { it.canHandle(url) }
+
+    fun byId(id: String): Extractor? = all.firstOrNull { it.id == id }
+
+    /** Untuk link yang tidak dikenali: sumber bawaan, supaya pesan galatnya sama seperti dulu. */
+    val fallback: Extractor get() = all.first()
+}
