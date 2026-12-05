@@ -84,6 +84,38 @@ class DownloadFlow(
         }
     }
 
+    /**
+     * Mulai unduhan mode folder ke folder [saved] kalau masih bisa dipakai (izin SAF persisten ada, foldernya ada
+     * dan bisa ditulis); kalau tidak, [pick] membuka pemilih folder. Folder tersimpan yang rusak dilupakan supaya
+     * pemilih tidak dilewati terus.
+     */
+    fun startFolderAt(saved: Uri?, pick: () -> Unit) {
+        if (saved == null) {
+            pick()
+            return
+        }
+        activity.lifecycleScope.launch {
+            val name = withContext(Dispatchers.IO) { usableFolderName(saved) }
+            if (name == null) {
+                if (Prefs.lastFolder(activity) == saved.toString()) Prefs.setLastFolder(activity, null)
+                Toast.makeText(activity, R.string.folder_saved_gone, Toast.LENGTH_LONG).show()
+                pick()
+            } else {
+                Toast.makeText(activity, activity.getString(R.string.folder_saved_use, name), Toast.LENGTH_SHORT).show()
+                startFolder(saved)
+            }
+        }
+    }
+
+    /** Nama folder [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. Blokir: thread IO. */
+    private fun usableFolderName(tree: Uri): String? = try {
+        val granted = resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission }
+        val dir = if (granted) DocumentFile.fromTreeUri(activity, tree) else null
+        if (dir != null && dir.exists() && dir.canWrite()) dir.name.orEmpty() else null
+    } catch (_: Exception) {
+        null
+    }
+
     /** Coba ulang mode folder: unduh lagi file yang gagal ke folder yang sama (folder sudah dikenal, tanpa pemilih). */
     fun startFolderRetry(plan: RetryPlan) {
         val info = ShareInfo(title = "", files = plan.failed.map { it.file })
@@ -278,12 +310,19 @@ class DownloadFlow(
     }
 
     /**
-     * Lanjutkan dari satu catatan di tab Lainnya: zip-nya sudah diketahui dari catatan, jadi pemilih zip dilewati.
-     * Zip yang sudah dihapus atau izinnya hilang memberi tahu user (catatannya tetap, user yang memutuskan).
+     * Lanjutkan dari satu catatan di tab Lainnya: zip (atau folder) sudah diketahui dari catatan, jadi pemilih
+     * dilewati. Zip yang sudah dihapus atau izinnya hilang memberi tahu user (catatannya tetap, user yang memutuskan).
+     * Catatan mode folder: Cek link, centang file dari catatan, lalu unduh ke folder yang sama; file yang sudah utuh di
+     * sana dilewati dan sisa .part diteruskan ([FolderSink]).
      */
     fun resumeFromSession(s: DlSession) {
         if (DownloadHub.isRunning) return
         val old = Uri.parse(s.zipUri)
+        if (s.folder) {
+            // mode folder tidak punya zip untuk dicek; foldernya diperiksa setelah Cek link (startFolderAt)
+            startAutoResume(old, s)
+            return
+        }
         activity.lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) { looksLikeZip(old) }
             if (!ok) {
@@ -374,7 +413,19 @@ class DownloadFlow(
         if (hit < paths.size) {
             Toast.makeText(activity, activity.getString(R.string.resume_some_missing, paths.size - hit), Toast.LENGTH_LONG).show()
         }
-        continueResume(req.old, req.session.keepFolders)
+        if (req.session.folder) {
+            finishFolderResume(req)
+        } else {
+            continueResume(req.old, req.session.keepFolders)
+        }
+    }
+
+    /** Lanjutkan mode folder: setelan struktur folder mengikuti catatan, lalu izin notifikasi dan folder dari catatan. */
+    private fun finishFolderResume(req: ResumeRequest) {
+        if (req.session.keepFolders != Prefs.keepFolders(activity)) Prefs.setKeepFolders(activity, req.session.keepFolders)
+        vm.retryInfo = null
+        vm.resumeFolder = req.old
+        askThenPick()
     }
 
     /**
@@ -448,7 +499,13 @@ class DownloadFlow(
         } catch (_: Exception) {
             // tidak semua penyedia dokumen mendukung izin permanen; izin sementara sudah cukup
         }
-        if (!toFolder) recordSession(uri, info, retry)
+        if (!toFolder) {
+            recordSession(uri, info, retry)
+        } else {
+            Prefs.setLastFolder(activity, uri.toString())
+            // coba ulang folder hanya membawa file yang gagal: daftar lengkapnya tidak ditimpa
+            if (items == null) recordFolderSession(uri, info)
+        }
         DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items)
         DownloadHub.set(DownloadUi.Idle)
         ContextCompat.startForegroundService(activity, Intent(activity, DownloadService::class.java))
@@ -471,6 +528,26 @@ class DownloadFlow(
             Sessions.add(
                 activity,
                 DlSession(uri.toString(), displayNameOf(uri).orEmpty(), link, title, paths, keep, System.currentTimeMillis()),
+            )
+        }
+    }
+
+    /** Catat unduhan mode folder supaya bisa dilanjutkan dari kartu Data (Cek link, centang file, unduh ke folder yang sama). */
+    private fun recordFolderSession(tree: Uri, info: ShareInfo) {
+        runCatching {
+            val name = DocumentFile.fromTreeUri(activity, tree)?.name.orEmpty()
+            Sessions.add(
+                activity,
+                DlSession(
+                    zipUri = tree.toString(),
+                    zipName = name,
+                    link = vm.currentLink,
+                    title = info.title,
+                    paths = info.files.map { it.path },
+                    keepFolders = Prefs.keepFolders(activity),
+                    time = System.currentTimeMillis(),
+                    folder = true,
+                ),
             )
         }
     }

@@ -114,6 +114,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         setQuery(text)
     }
 
+    /** Folder tujuan unduhan yang dilanjutkan dari catatan (mode folder); dipakai sekali oleh pemilih lokasi lalu dikosongkan. */
+    var resumeFolder: android.net.Uri? = null
+
     /** Zip lama yang dipilih untuk dilanjutkan dan menunggu hasil Cek link-nya (di sini supaya selamat dari recreate Activity). */
     var pendingResume: ResumeRequest? = null
 
