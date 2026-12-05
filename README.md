@@ -1,8 +1,10 @@
-# DumulBungkus
+# Bungkus
 
 Aplikasi Android untuk mengunduh semua file dari link share TeraBox sekaligus, lalu menyimpannya sebagai satu file `.zip`.
 
-Nama sebelumnya: DumulTera (`app.dumultera`). Sejak v0.27.0 namanya DumulBungkus dengan `applicationId` `app.dumulbungkus`, jadi terpasang sebagai app terpisah dari DumulTera (login dan riwayat tidak ikut pindah).
+Nama tampilan: **Bungkus** (sejak v0.30.1; sebelumnya DumulBungkus, dan DumulTera sebelum itu). Nama proyek, repo, dan paket tetap `dumulbungkus` / `app.dumulbungkus`, jadi pembaruan tetap menimpa tanpa uninstall.
+
+Nama lama: DumulTera (`app.dumultera`). Sejak v0.27.0 proyeknya bernama DumulBungkus dengan `applicationId` `app.dumulbungkus`, jadi terpasang sebagai app terpisah dari DumulTera (login dan riwayat tidak ikut pindah).
 
 ## Fitur
 

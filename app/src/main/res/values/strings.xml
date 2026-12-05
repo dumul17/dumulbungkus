@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DumulBungkus</string>
+    <string name="app_name">Bungkus</string>
 
     <!-- layar utama -->
     <!-- ikon login di pill top bar Beranda: contentDescription (TalkBack dan kontrak label tes) -->
@@ -71,7 +71,7 @@
     <!-- notifikasi -->
     <string name="ch_progress">Progres unduhan</string>
     <string name="ch_done">Unduhan selesai</string>
-    <string name="notif_title">DumulBungkus mengunduh</string>
+    <string name="notif_title">Bungkus mengunduh</string>
     <string name="notif_preparing">Menyiapkan…</string>
     <string name="notif_progress">%1$d/%2$d file · %3$d%%</string>
     <string name="notif_done_title">Unduhan selesai</string>
@@ -125,7 +125,7 @@
     <string name="about_source_code">Kode sumber di GitHub</string>
     <string name="about_license_title">Lisensi</string>
     <string name="about_license_name">GPL-3.0</string>
-    <string name="about_license_desc">DumulBungkus adalah perangkat lunak bebas berlisensi GNU GPL versi 3. Kamu boleh memakai, mempelajari, mengubah, dan menyebarkannya; turunan yang disebarkan harus tetap terbuka dengan lisensi yang sama. Tanpa jaminan apa pun.</string>
+    <string name="about_license_desc">Bungkus adalah perangkat lunak bebas berlisensi GNU GPL versi 3. Kamu boleh memakai, mempelajari, mengubah, dan menyebarkannya; turunan yang disebarkan harus tetap terbuka dengan lisensi yang sama. Tanpa jaminan apa pun.</string>
     <string name="about_license_read">Baca teks lisensi</string>
     <string name="about_libs_title">Pustaka dan ikon</string>
     <string name="about_libs_desc">AndroidX, Jetpack Compose, OkHttp, Coil, dan AppAuth (Apache-2.0). Ikon dari Material Design Icons (Apache-2.0).</string>
