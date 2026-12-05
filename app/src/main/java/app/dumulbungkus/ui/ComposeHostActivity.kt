@@ -574,6 +574,10 @@ private fun HostScreen(
                     busy = running,
                     googleRev = googleRev,
                     onGoogleLogin = onGoogleLogin,
+                    onAccountsChanged = {
+                        loggedIn = CookieStore.load(ctx).isNotEmpty()
+                        googleIn = DriveAuth.signedIn(ctx)
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

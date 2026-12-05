@@ -23,6 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,8 +37,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.dumulbungkus.CookieStore
 import app.dumulbungkus.DriveAuth
+import app.dumulbungkus.History
 import app.dumulbungkus.LoginActivity
 import app.dumulbungkus.R
+import app.dumulbungkus.Sessions
 
 private const val REPO_URL = "https://github.com/dumul17/dumulbungkus"
 private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
@@ -53,16 +56,23 @@ fun LainnyaScreen(
     busy: Boolean,
     googleRev: Int,
     onGoogleLogin: () -> Unit,
+    /** Login TeraBox/Google berubah dari tab ini: layar induk membaca ulang status (titik di lonceng, menu akun). */
+    onAccountsChanged: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
     // status login dibaca ulang saat layar kembali terlihat (mis. setelah menutup layar Login TeraBox)
     var teraIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
     var googleIn by remember { mutableStateOf(DriveAuth.signedIn(ctx)) }
-    var askLogout by remember { mutableStateOf<String?>(null) } // "tera" atau "google"
+    var askLogout by remember { mutableStateOf<String?>(null) } // "tera", "google", "history", atau "sessions"
+    // penghitung Data (riwayat, catatan unduhan): dihitung ulang tiap berubah dan tiap layar kembali terlihat
+    var dataRev by remember { mutableIntStateOf(0) }
+    val histCount = remember(dataRev) { History.load(ctx).size }
+    val sessCount = remember(dataRev) { Sessions.load(ctx).size }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         teraIn = CookieStore.load(ctx).isNotEmpty()
         googleIn = DriveAuth.signedIn(ctx)
+        dataRev++
     }
     LaunchedEffect(googleRev) { googleIn = DriveAuth.signedIn(ctx) }
     fun open(url: String) {
@@ -82,6 +92,7 @@ fun LainnyaScreen(
                     CookieStore.signOut(ctx)
                     teraIn = false
                     askLogout = null
+                    onAccountsChanged()
                 }) { Text(stringResource(R.string.google_logout_yes)) }
             },
             dismissButton = {
@@ -97,7 +108,40 @@ fun LainnyaScreen(
                     DriveAuth.signOut(ctx)
                     googleIn = false
                     askLogout = null
+                    onAccountsChanged()
                 }) { Text(stringResource(R.string.google_logout_yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askLogout = null }) { Text(stringResource(R.string.btn_cancel)) }
+            },
+        )
+        "history" -> AlertDialog(
+            onDismissRequest = { askLogout = null },
+            title = { Text(stringResource(R.string.data_clear_history_title)) },
+            text = { Text(stringResource(R.string.data_clear_history_msg)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    History.clear(ctx)
+                    dataRev++
+                    askLogout = null
+                    Toast.makeText(ctx, R.string.data_history_cleared, Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(R.string.data_clear_yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askLogout = null }) { Text(stringResource(R.string.btn_cancel)) }
+            },
+        )
+        "sessions" -> AlertDialog(
+            onDismissRequest = { askLogout = null },
+            title = { Text(stringResource(R.string.data_clear_sessions_title)) },
+            text = { Text(stringResource(R.string.data_clear_sessions_msg)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    Sessions.clear(ctx)
+                    dataRev++
+                    askLogout = null
+                    Toast.makeText(ctx, R.string.data_sessions_cleared, Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(R.string.data_clear_yes)) }
             },
             dismissButton = {
                 TextButton(onClick = { askLogout = null }) { Text(stringResource(R.string.btn_cancel)) }
@@ -136,6 +180,20 @@ fun LainnyaScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        Section {
+            Text(text = stringResource(R.string.data_title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = stringResource(R.string.data_desc, histCount, sessCount),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = { askLogout = "history" }, enabled = histCount > 0) {
+                Text(stringResource(R.string.data_clear_history))
+            }
+            OutlinedButton(onClick = { askLogout = "sessions" }, enabled = !busy && sessCount > 0) {
+                Text(stringResource(R.string.data_clear_sessions))
+            }
         }
         Section {
             Text(
