@@ -28,6 +28,10 @@ object History {
 
     fun load(ctx: Context): List<HistoryItem> {
         val raw = prefs(ctx).getString(KEY, null) ?: return emptyList()
+        return parse(raw)
+    }
+
+    private fun parse(raw: String): List<HistoryItem> {
         return try {
             val arr = JSONArray(raw)
             (0 until arr.length()).mapNotNull { i ->
@@ -74,6 +78,16 @@ object History {
 
     fun clear(ctx: Context) {
         prefs(ctx).edit().remove(KEY).apply()
+    }
+
+    /** Untuk cadangan: isi riwayat apa adanya (larik JSON). */
+    fun exportRaw(ctx: Context): String = prefs(ctx).getString(KEY, null) ?: "[]"
+
+    /** Untuk cadangan: gabungkan riwayat dari berkas dengan yang ada; link sama dipakai yang terbaru, maksimal [MAX]. */
+    fun mergeRaw(ctx: Context, raw: String) {
+        val merged = (parse(raw) + load(ctx)).sortedByDescending { it.time }
+        val seen = HashSet<String>()
+        save(ctx, merged.filter { seen.add(keyOf(it.link)) }.take(MAX))
     }
 
     private fun save(ctx: Context, items: List<HistoryItem>) {

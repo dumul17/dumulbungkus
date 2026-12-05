@@ -29,6 +29,26 @@ object CookieStore {
 
     fun load(ctx: Context): String = prefs(ctx).getString(KEY, "") ?: ""
 
+    /** Untuk cadangan: cookie gabungan dan salinan per alamat (kosong kalau belum login). */
+    fun exportRaw(ctx: Context): Pair<String, String> =
+        load(ctx) to (prefs(ctx).getString(KEY_SNAP, null) ?: "")
+
+    /**
+     * Untuk cadangan: pasang login dari berkas, menimpa login TeraBox yang tersimpan. Cookie WebView lama dibuang dulu
+     * (kalau tidak, cookie akun lama menang atas yang dipulihkan), lalu yang baru dipasang ke WebView.
+     */
+    fun importRaw(ctx: Context, cookie: String, snap: String) {
+        val e = prefs(ctx).edit().putString(KEY, cookie)
+        if (snap.isEmpty()) e.remove(KEY_SNAP) else e.putString(KEY_SNAP, snap)
+        e.apply()
+        val cm = CookieManager.getInstance()
+        cm.removeAllCookies {
+            cm.flush()
+            WebStorage.getInstance().deleteAllData()
+            restoreToWebView(ctx)
+        }
+    }
+
     /** Keluar dari TeraBox: buang cookie dan penyimpanan WebView serta cookie yang tersimpan di app. */
     fun signOut(ctx: Context) {
         val cm = CookieManager.getInstance()

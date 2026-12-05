@@ -1,0 +1,294 @@
+package app.dumulbungkus.ui
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import app.dumulbungkus.Backup
+import app.dumulbungkus.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private fun backupFileName(withLogin: Boolean): String {
+    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+    return "bungkus-backup-$stamp${if (withLogin) "-login" else ""}.json"
+}
+
+/**
+ * Kartu Cadangan di tab Lainnya: Ekspor (pengaturan + riwayat, login opsional dan dienkripsi dengan kata sandi) dan
+ * Impor (berkas terenkripsi minta kata sandi, lalu ringkasan sebelum diterapkan). Tombol nonaktif selama [busy]
+ * (ada unduhan berjalan), karena login dan pengaturan berubah di tengah unduhan akan mengacaukannya.
+ * [onApplied] dipanggil setelah impor diterapkan supaya layar membaca ulang status akun dan data.
+ */
+@Composable
+internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var withLogin by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    var askExportPass by remember { mutableStateOf(false) }
+    var exportPass by remember { mutableStateOf<String?>(null) }
+    var encryptedText by remember { mutableStateOf<String?>(null) }
+    var wrongPass by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<Backup.Payload?>(null) }
+
+    fun say(@StringRes res: Int, vararg args: Any) {
+        Toast.makeText(ctx, ctx.getString(res, *args), Toast.LENGTH_LONG).show()
+    }
+
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val pass = exportPass
+        exportPass = null
+        if (uri != null) {
+            scope.launch {
+                working = true
+                val err: String? = withContext(Dispatchers.IO) {
+                    try {
+                        val plain = Backup.build(ctx, withLogin)
+                        val out = if (withLogin) {
+                            Backup.encrypt(plain, (pass ?: throw IllegalStateException("kata sandi kosong")).toCharArray())
+                        } else {
+                            plain
+                        }
+                        val stream = ctx.contentResolver.openOutputStream(uri, "wt")
+                            ?: throw IOException("tidak bisa menulis berkas")
+                        stream.use { it.write(out.toByteArray(Charsets.UTF_8)) }
+                        null
+                    } catch (e: Exception) {
+                        e.message ?: e.javaClass.simpleName
+                    }
+                }
+                working = false
+                if (err == null) say(R.string.backup_export_ok) else say(R.string.backup_export_fail, err)
+            }
+        }
+    }
+
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                working = true
+                val text: String? = withContext(Dispatchers.IO) {
+                    try {
+                        ctx.contentResolver.openInputStream(uri)?.use { Backup.readText(it) }
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                working = false
+                if (text == null) {
+                    say(R.string.backup_import_unreadable)
+                } else if (Backup.isEncrypted(text)) {
+                    wrongPass = false
+                    encryptedText = text
+                } else {
+                    try {
+                        pending = Backup.parse(text)
+                    } catch (e: Exception) {
+                        say(R.string.backup_import_invalid, e.message ?: "")
+                    }
+                }
+            }
+        }
+    }
+
+    if (askExportPass) {
+        var p1 by remember { mutableStateOf("") }
+        var p2 by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { askExportPass = false },
+            title = { Text(stringResource(R.string.backup_pass_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.backup_pass_msg, Backup.MIN_PASSWORD))
+                    OutlinedTextField(
+                        value = p1,
+                        onValueChange = { p1 = it },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.backup_pass_label)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    OutlinedTextField(
+                        value = p2,
+                        onValueChange = { p2 = it },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.backup_pass_again)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = p1.length >= Backup.MIN_PASSWORD && p1 == p2,
+                    onClick = {
+                        exportPass = p1
+                        askExportPass = false
+                        create.launch(backupFileName(true))
+                    },
+                ) { Text(stringResource(R.string.backup_export)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askExportPass = false }) { Text(stringResource(R.string.btn_cancel)) }
+            },
+        )
+    }
+
+    encryptedText?.let { enc ->
+        var pass by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { encryptedText = null },
+            title = { Text(stringResource(R.string.backup_import_pass_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.backup_import_pass_msg))
+                    OutlinedTextField(
+                        value = pass,
+                        onValueChange = {
+                            pass = it
+                            wrongPass = false
+                        },
+                        singleLine = true,
+                        isError = wrongPass,
+                        label = { Text(stringResource(R.string.backup_pass_label)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    if (wrongPass) {
+                        Text(
+                            text = stringResource(R.string.backup_wrong_pass),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = pass.isNotEmpty() && !working,
+                    onClick = {
+                        scope.launch {
+                            working = true
+                            val result: Pair<String?, String?> = withContext(Dispatchers.IO) {
+                                try {
+                                    Backup.decrypt(enc, pass.toCharArray()) to null
+                                } catch (e: Exception) {
+                                    null to (e.message ?: e.javaClass.simpleName)
+                                }
+                            }
+                            working = false
+                            val plain = result.first
+                            val err = result.second
+                            if (err != null) {
+                                encryptedText = null
+                                say(R.string.backup_import_invalid, err)
+                            } else if (plain == null) {
+                                wrongPass = true
+                            } else {
+                                encryptedText = null
+                                try {
+                                    pending = Backup.parse(plain)
+                                } catch (e: Exception) {
+                                    say(R.string.backup_import_invalid, e.message ?: "")
+                                }
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.backup_import)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { encryptedText = null }) { Text(stringResource(R.string.btn_cancel)) }
+            },
+        )
+    }
+
+    pending?.let { p ->
+        val parts = buildList {
+            add(ctx.getString(R.string.backup_has_settings))
+            if (p.historyCount > 0) add(ctx.getString(R.string.backup_has_history, p.historyCount))
+            if (p.hasTera) add(ctx.getString(R.string.backup_has_tera))
+            if (p.hasGoogle) add(ctx.getString(R.string.backup_has_google))
+        }
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(stringResource(R.string.backup_import_title)) },
+            text = { Text(stringResource(R.string.backup_import_msg, parts.joinToString("\n") { "\u2022 $it" })) },
+            confirmButton = {
+                TextButton(onClick = {
+                    Backup.apply(ctx, p)
+                    pending = null
+                    onApplied()
+                    say(R.string.backup_import_ok)
+                }) { Text(stringResource(R.string.backup_apply)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending = null }) { Text(stringResource(R.string.btn_cancel)) }
+            },
+        )
+    }
+
+    val enabled = !busy && !working
+    Section {
+        Text(text = stringResource(R.string.backup_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = stringResource(R.string.backup_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = withLogin, onCheckedChange = { withLogin = it }, enabled = enabled)
+            Text(
+                text = stringResource(R.string.backup_with_login),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 12.dp),
+            )
+        }
+        if (withLogin) {
+            Text(
+                text = stringResource(R.string.backup_login_warn),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        OutlinedButton(
+            onClick = { if (withLogin) askExportPass = true else create.launch(backupFileName(false)) },
+            enabled = enabled,
+        ) { Text(stringResource(R.string.backup_export)) }
+        OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }, enabled = enabled) {
+            Text(stringResource(R.string.backup_import))
+        }
+        if (busy) {
+            Text(
+                text = stringResource(R.string.account_busy),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
