@@ -14,8 +14,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 73
-        versionName = "0.30.1"
+        versionCode = 74
+        versionName = "0.30.2"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -48,6 +48,11 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("fixed") ?: signingConfigs.getByName("debug")
         }
+    }
+
+    // lint tidak ikut assembleRelease (lintVitalRelease otomatis menambah waktu build di Actions); lint tetap bisa dijalankan manual
+    lint {
+        checkReleaseBuilds = false
     }
 
     compileOptions {
