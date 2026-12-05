@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -204,13 +205,18 @@ class ComposeHostActivity : ComponentActivity() {
      */
     private fun openPicker() {
         val retry = vm.retryInfo
+        val resumeFolder = vm.resumeFolder
+        vm.resumeFolder = null
         when {
+            // Lanjutkan dari catatan mode folder: folder dari catatan (kalau tidak bisa dipakai lagi: pemilih folder)
+            resumeFolder != null -> flow.startFolderAt(resumeFolder) { pickFolder.launch(null) }
             retry != null && retry.folder -> {
                 vm.retryInfo = null
                 flow.startFolderRetry(retry)
             }
             retry != null -> pickZip.launch(vm.pendingName)
-            Prefs.toFolder(this) -> pickFolder.launch(null)
+            // folder terakhir masih bisa dipakai: langsung ke sana, tanpa pemilih (Opsi: Ganti folder)
+            Prefs.toFolder(this) -> flow.startFolderAt(Prefs.lastFolder(this)?.let { Uri.parse(it) }) { pickFolder.launch(null) }
             else -> pickZip.launch(vm.pendingName)
         }
     }

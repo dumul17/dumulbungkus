@@ -1,9 +1,11 @@
 package app.dumulbungkus.ui
 
 import android.content.ClipboardManager
+import android.net.Uri
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.documentfile.provider.DocumentFile
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -654,6 +656,31 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
             OptionRow(R.string.to_folder, toFolder) {
                 toFolder = it
                 Prefs.setToFolder(ctx, it)
+            }
+            // folder tujuan yang diingat: Download berikutnya langsung ke sana; Ganti folder = tanya pemilih lagi
+            var savedFolder by remember { mutableStateOf(Prefs.lastFolder(ctx)) }
+            val shownFolder = savedFolder
+            if (toFolder && shownFolder != null) {
+                val folderName = remember(shownFolder) {
+                    val n: String? = try {
+                        DocumentFile.fromTreeUri(ctx, Uri.parse(shownFolder))?.name
+                    } catch (_: Exception) {
+                        null
+                    }
+                    n ?: shownFolder
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.folder_saved_label, folderName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    )
+                    TextButton(onClick = {
+                        Prefs.setLastFolder(ctx, null)
+                        savedFolder = null
+                    }) { Text(stringResource(R.string.folder_change)) }
+                }
             }
             OptionRow(R.string.wifi_only, wifi) {
                 wifi = it

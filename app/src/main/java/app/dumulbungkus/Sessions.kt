@@ -5,7 +5,10 @@ import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Catatan satu unduhan zip: zip-nya, link asalnya, dan daftar file yang diminta (path di share). */
+/**
+ * Catatan satu unduhan: zip-nya (atau folder tujuannya, lihat [DlSession.folder]), link asalnya, dan daftar file yang
+ * diminta (path di share).
+ */
 data class DlSession(
     val zipUri: String,
     val zipName: String,
@@ -16,6 +19,8 @@ data class DlSession(
     val time: Long,
     /** [LinkSource.id] sumber link ini; catatan lama (tanpa penanda) = TeraBox. */
     val source: String = Sources.DEFAULT_ID,
+    /** True = unduhan mode folder: [zipUri] adalah Uri folder tujuan (tree) dan [zipName] nama foldernya. */
+    val folder: Boolean = false,
 )
 
 /** Zip lama yang dipilih user untuk dilanjutkan, menunggu hasil Cek link-nya. */
@@ -54,6 +59,7 @@ object Sessions {
                         keepFolders = o.optBoolean("keep", true),
                         time = o.optLong("time"),
                         source = o.optString("source").ifEmpty { Sources.DEFAULT_ID },
+                        folder = o.optBoolean("folder", false),
                     )
                 }
             }
@@ -62,23 +68,35 @@ object Sessions {
         }
     }
 
-    /** Catat (atau perbarui) unduhan zip [s]; zip yang sama tidak dobel. */
+    /**
+     * Catat (atau perbarui) unduhan [s]. Zip yang sama tidak dobel (satu catatan per zip). Catatan folder satu per
+     * pasangan folder + link, karena satu folder tujuan bisa menampung beberapa share.
+     */
     fun add(ctx: Context, s: DlSession) {
         val link = (LinkFinder.find(s.link) ?: s.link).trim()
         if (link.isEmpty() || s.paths.isEmpty()) return
         val item = s.copy(link = link, source = Sources.idOf(link))
-        save(ctx, (listOf(item) + load(ctx).filter { it.zipUri != item.zipUri }).take(MAX))
+        val rest = load(ctx).filter { !same(it, item) }
+        save(ctx, (listOf(item) + rest).take(MAX))
     }
 
-    /** Catatan untuk zip [uri]; kalau alamatnya tidak ada, dicocokkan lewat nama zip ([name]) yang terbaru. */
+    private fun same(a: DlSession, b: DlSession): Boolean =
+        a.zipUri == b.zipUri && a.folder == b.folder && (!a.folder || sameLink(a.link, b.link))
+
+    /** Catatan untuk zip [uri]; kalau alamatnya tidak ada, dicocokkan lewat nama zip ([name]) yang terbaru. Catatan folder tidak ikut. */
     fun find(ctx: Context, uri: String, name: String?): DlSession? {
-        val all = load(ctx)
+        val all = load(ctx).filter { !it.folder }
         return all.firstOrNull { it.zipUri == uri }
             ?: name?.takeIf { it.isNotEmpty() }?.let { n -> all.firstOrNull { it.zipName == n } }
     }
 
     fun remove(ctx: Context, uri: String) {
-        save(ctx, load(ctx).filter { it.zipUri != uri })
+        save(ctx, load(ctx).filter { it.folder || it.zipUri != uri })
+    }
+
+    /** Buang satu catatan (zip atau folder) dari daftar di kartu Data. */
+    fun removeSession(ctx: Context, s: DlSession) {
+        save(ctx, load(ctx).filter { !same(it, s) })
     }
 
     /** Buang semua catatan unduhan (tombol Bersihkan di tab Lainnya). File zip dan sisa .part tidak disentuh. */
@@ -103,7 +121,8 @@ object Sessions {
                     .put("paths", JSONArray(s.paths))
                     .put("keep", s.keepFolders)
                     .put("time", s.time)
-                    .put("source", s.source),
+                    .put("source", s.source)
+                    .put("folder", s.folder),
             )
         }
         prefs(ctx).edit().putString(KEY, arr.toString()).apply()

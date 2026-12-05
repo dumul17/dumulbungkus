@@ -209,13 +209,14 @@ fun LainnyaScreen(
                 )
                 val shown = if (showAllSessions) sessions else sessions.take(SESSIONS_PREVIEW)
                 for (s in shown) {
-                    key(s.zipUri) {
+                    key(s.zipUri, s.link) {
                         SessionRow(
                             s = s,
-                            canResume = !busy && zipMode,
+                            // zip hanya dilanjutkan dari mode zip (seperti tombol di Antrean); folder dari mode mana pun
+                            canResume = !busy && (s.folder || zipMode),
                             onResume = { onResumeSession(s) },
                             onRemove = {
-                                Sessions.remove(ctx, s.zipUri)
+                                Sessions.removeSession(ctx, s)
                                 dataRev++
                                 Toast.makeText(ctx, R.string.data_session_removed, Toast.LENGTH_SHORT).show()
                             },
@@ -233,7 +234,7 @@ fun LainnyaScreen(
                         )
                     }
                 }
-                if (!zipMode) {
+                if (!zipMode && sessions.any { !it.folder }) {
                     Text(
                         text = stringResource(R.string.data_sessions_tofolder),
                         style = MaterialTheme.typography.bodySmall,
@@ -346,7 +347,11 @@ private fun SessionRow(s: DlSession, canResume: Boolean, onResume: () -> Unit, o
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = stringResource(R.string.data_session_info, s.paths.size, ago),
+            text = if (s.folder) {
+                stringResource(R.string.data_session_info_folder, s.paths.size, s.zipName.ifEmpty { "-" }, ago)
+            } else {
+                stringResource(R.string.data_session_info, s.paths.size, ago)
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
