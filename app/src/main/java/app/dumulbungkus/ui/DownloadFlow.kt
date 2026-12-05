@@ -251,7 +251,10 @@ class DownloadFlow(
         } catch (_: Exception) {
             false
         }
-        if (ok) Sessions.remove(activity, old.toString())
+        if (ok) {
+            Sessions.remove(activity, old.toString())
+            vm.sessionsRev++
+        }
         Toast.makeText(activity, if (ok) R.string.old_zip_deleted else R.string.old_zip_fail, Toast.LENGTH_LONG).show()
     }
 
@@ -326,7 +329,7 @@ class DownloadFlow(
         activity.lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) { looksLikeZip(old) }
             if (!ok) {
-                Toast.makeText(activity, R.string.resume_session_gone, Toast.LENGTH_LONG).show()
+                vm.pendingDialog = PendingDialog.ResumeGone(s)
                 return@launch
             }
             decideResume(old, s.zipName)
@@ -420,12 +423,63 @@ class DownloadFlow(
         }
     }
 
-    /** Lanjutkan mode folder: setelan struktur folder mengikuti catatan, lalu izin notifikasi dan folder dari catatan. */
+    /**
+     * Lanjutkan mode folder: setelan struktur folder mengikuti catatan, lalu ringkasan dulu (berapa file sudah utuh di
+     * folder, berapa yang akan diunduh, atau folder tidak bisa dipakai) supaya user tahu sebelum apa pun diunduh.
+     */
     private fun finishFolderResume(req: ResumeRequest) {
         if (req.session.keepFolders != Prefs.keepFolders(activity)) Prefs.setKeepFolders(activity, req.session.keepFolders)
+        val info = vm.selectedInfo() ?: return
+        val keep = Prefs.keepFolders(activity)
+        activity.lifecycleScope.launch {
+            val sum = withContext(Dispatchers.IO) { folderSummary(req.old, info, keep) }
+            vm.pendingDialog = PendingDialog.ResumeFolder(req.old, req.session, sum.name, sum.total, sum.done, sum.remaining)
+        }
+    }
+
+    private class FolderSummary(val name: String?, val total: Int, val done: Int, val remaining: Long)
+
+    /** Isi folder [tree] dibanding rencana unduhan [info]: berapa file sudah utuh (nama dan ukuran sama). Blokir: thread IO. */
+    private fun folderSummary(tree: Uri, info: ShareInfo, keep: Boolean): FolderSummary {
+        val name = usableFolderName(tree) ?: return FolderSummary(null, 0, 0, 0L)
+        return try {
+            val sink = FolderSink(activity, tree)
+            val plan = ZipDownloader().plan(info, keep)
+            val left = plan.filter { !sink.has(it.name, it.file.size) }
+            FolderSummary(name, plan.size, plan.size - left.size, left.sumOf { it.file.size })
+        } catch (_: Exception) {
+            FolderSummary(null, 0, 0, 0L)
+        }
+    }
+
+    /** Dialog ringkasan: unduh ke folder dari catatan. */
+    fun resumeFolderGo(d: PendingDialog.ResumeFolder) {
+        vm.pendingDialog = null
         vm.retryInfo = null
-        vm.resumeFolder = req.old
+        vm.resumeFolder = d.old
         askThenPick()
+    }
+
+    /** Dialog ringkasan: pilih folder lain (mis. folder dipindah); file utuh di sana tetap dilewati. */
+    fun resumeFolderPickOther() {
+        vm.pendingDialog = null
+        vm.retryInfo = null
+        vm.forcePickFolder = true
+        askThenPick()
+    }
+
+    /** Dialog zip hilang: pilih zip-nya lagi (mis. sudah dipindah atau diganti nama; dikenali lewat nama zip). */
+    fun resumeGonePick() {
+        vm.pendingDialog = null
+        pickOldZip()
+    }
+
+    /** Dialog zip hilang: buang catatannya. */
+    fun resumeGoneRemove(d: PendingDialog.ResumeGone) {
+        vm.pendingDialog = null
+        Sessions.removeSession(activity, d.session)
+        vm.sessionsRev++
+        Toast.makeText(activity, R.string.data_session_removed, Toast.LENGTH_SHORT).show()
     }
 
     /**
@@ -506,6 +560,7 @@ class DownloadFlow(
             // coba ulang folder hanya membawa file yang gagal: daftar lengkapnya tidak ditimpa
             if (items == null) recordFolderSession(uri, info)
         }
+        vm.sessionsRev++
         DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items)
         DownloadHub.set(DownloadUi.Idle)
         ContextCompat.startForegroundService(activity, Intent(activity, DownloadService::class.java))

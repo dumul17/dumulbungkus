@@ -207,7 +207,10 @@ class ComposeHostActivity : ComponentActivity() {
         val retry = vm.retryInfo
         val resumeFolder = vm.resumeFolder
         vm.resumeFolder = null
+        val forcePick = vm.forcePickFolder
+        vm.forcePickFolder = false
         when {
+            forcePick -> pickFolder.launch(null)
             // Lanjutkan dari catatan mode folder: folder dari catatan (kalau tidak bisa dipakai lagi: pemilih folder)
             resumeFolder != null -> flow.startFolderAt(resumeFolder) { pickFolder.launch(null) }
             retry != null && retry.folder -> {
@@ -585,6 +588,7 @@ private fun HostScreen(
                         googleIn = DriveAuth.signedIn(ctx)
                     },
                     onResumeSession = { flow.resumeFromSession(it) },
+                    sessionsRev = vm.sessionsRev,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

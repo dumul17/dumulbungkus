@@ -129,6 +129,74 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
             confirmButton = {},
             dismissButton = { TextButton(onClick = { flow.dismissDialog() }) { Text(stringResource(R.string.btn_cancel)) } },
         )
+        is PendingDialog.ResumeGone -> AlertDialog(
+            onDismissRequest = { flow.dismissDialog() },
+            title = { Text(stringResource(R.string.resume_gone_title)) },
+            text = {
+                Text(stringResource(R.string.resume_gone_msg, d.session.zipName.ifEmpty { stringResource(R.string.old_zip_unnamed) }))
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { flow.resumeGonePick() }) { Text(stringResource(R.string.resume_gone_pick)) }
+                    TextButton(onClick = { flow.resumeGoneRemove(d) }) { Text(stringResource(R.string.data_session_remove)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { flow.dismissDialog() }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+        is PendingDialog.ResumeFolder -> {
+            val name = d.folderName ?: d.session.zipName.ifEmpty { "-" }
+            val allDone = d.folderName != null && d.total > 0 && d.done == d.total
+            val none = d.folderName != null && d.done == 0
+            AlertDialog(
+                onDismissRequest = { flow.dismissDialog() },
+                title = {
+                    Text(
+                        stringResource(
+                            when {
+                                d.folderName == null -> R.string.resume_folder_gone_title
+                                allDone -> R.string.resume_folder_done_title
+                                else -> R.string.resume_folder_title
+                            },
+                        ),
+                    )
+                },
+                text = {
+                    Text(
+                        when {
+                            d.folderName == null -> stringResource(R.string.resume_folder_gone_msg, name)
+                            allDone -> stringResource(R.string.resume_folder_done_msg, d.total, name)
+                            none -> stringResource(R.string.resume_folder_none_msg, d.total, name, formatSize(d.remaining))
+                            else -> stringResource(
+                                R.string.resume_folder_part_msg,
+                                d.done,
+                                d.total,
+                                name,
+                                d.total - d.done,
+                                formatSize(d.remaining),
+                            )
+                        },
+                    )
+                },
+                // pilihan ditumpuk: label panjang tidak muat sebaris di layar sempit
+                confirmButton = {
+                    Column(horizontalAlignment = Alignment.End) {
+                        if (d.folderName != null && !allDone) {
+                            TextButton(onClick = { flow.resumeFolderGo(d) }) {
+                                Text(stringResource(if (none) R.string.resume_folder_all else R.string.resume_go))
+                            }
+                        }
+                        TextButton(onClick = { flow.resumeFolderPickOther() }) {
+                            Text(stringResource(if (d.folderName == null) R.string.resume_folder_pick else R.string.resume_folder_pick_other))
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { flow.dismissDialog() }) {
+                        Text(stringResource(if (allDone) android.R.string.ok else R.string.btn_cancel))
+                    }
+                },
+            )
+        }
         is PendingDialog.Structure -> AlertDialog(
             onDismissRequest = { flow.dismissDialog() },
             title = { Text(stringResource(R.string.structure_title)) },

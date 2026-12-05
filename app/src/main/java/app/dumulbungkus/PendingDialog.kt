@@ -48,6 +48,22 @@ sealed interface PendingDialog {
      */
     class ResumeChoice(val old: Uri, val session: DlSession, val mineCount: Int, val bothCount: Int?) : PendingDialog
 
+    /** Layar Compose: Lanjutkan dari catatan zip, tapi zip-nya tidak ditemukan atau izinnya hilang. */
+    class ResumeGone(val session: DlSession) : PendingDialog
+
+    /**
+     * Layar Compose: ringkasan sebelum Lanjutkan dari catatan folder. [folderName] null = folder tidak bisa dipakai
+     * (dihapus, dipindah, izin hilang). [done] dari [total] file sudah utuh di folder; [remaining] byte yang akan diunduh.
+     */
+    class ResumeFolder(
+        val old: Uri,
+        val session: DlSession,
+        val folderName: String?,
+        val total: Int,
+        val done: Int,
+        val remaining: Long,
+    ) : PendingDialog
+
     /** Setelan struktur folder sekarang beda dari zip lama. */
     class Structure(val old: Uri, val current: List<FailedFile>, val other: List<FailedFile>, val keep: Boolean) : PendingDialog
 }

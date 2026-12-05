@@ -68,6 +68,8 @@ fun LainnyaScreen(
     onAccountsChanged: () -> Unit,
     /** Lanjutkan unduhan dari satu catatan (zip-nya sudah diketahui, tanpa pemilih zip). */
     onResumeSession: (DlSession) -> Unit,
+    /** Naik tiap catatan unduhan berubah di luar layar ini (unduhan baru dicatat, catatan dihapus dari dialog). */
+    sessionsRev: Int,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -78,7 +80,7 @@ fun LainnyaScreen(
     // penghitung Data (riwayat, catatan unduhan): dihitung ulang tiap berubah dan tiap layar kembali terlihat
     var dataRev by remember { mutableIntStateOf(0) }
     val histCount = remember(dataRev) { History.load(ctx).size }
-    val sessions = remember(dataRev) { Sessions.load(ctx) }
+    val sessions = remember(dataRev, sessionsRev) { Sessions.load(ctx) }
     val sessCount = sessions.size
     // Lanjutkan hanya untuk mode zip (catatan juga cuma dibuat di mode zip); dibaca ulang bersama penghitung
     val zipMode = remember(dataRev) { !Prefs.toFolder(ctx) }
