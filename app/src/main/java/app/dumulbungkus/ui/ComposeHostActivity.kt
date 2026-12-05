@@ -180,6 +180,13 @@ class ComposeHostActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri -> if (uri != null) flow.startFolder(uri) }
 
+    /** Pemilih folder zip (mode zip tanpa tanya lokasi): folder diingat, zip berikutnya langsung dibuat di sana. */
+    private val pickZipFolder = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) flow.onZipFolderPicked(uri)
+    }
+
     /** Izin notifikasi (Android 13+). Ditolak pun unduhan tetap jalan, hanya tanpa notifikasi. */
     private val askNotification = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -220,7 +227,13 @@ class ComposeHostActivity : ComponentActivity() {
             retry != null -> pickZip.launch(vm.pendingName)
             // folder terakhir masih bisa dipakai: langsung ke sana, tanpa pemilih (Opsi: Ganti folder)
             Prefs.toFolder(this) -> flow.startFolderAt(Prefs.lastFolder(this)?.let { Uri.parse(it) }) { pickFolder.launch(null) }
-            else -> pickZip.launch(vm.pendingName)
+            // Opsi "Tanya lokasi zip tiap kali": pemilih file seperti sebelum v0.31.0
+            Prefs.askZipLocation(this) -> pickZip.launch(vm.pendingName)
+            // folder zip tersimpan: zip langsung dibuat di sana; belum ada atau rusak: pilih folder dulu
+            else -> flow.startZipAuto {
+                Toast.makeText(this, R.string.zip_folder_pick_hint, Toast.LENGTH_LONG).show()
+                pickZipFolder.launch(null)
+            }
         }
     }
 

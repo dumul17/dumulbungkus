@@ -10,6 +10,8 @@ object Prefs {
     private const val KEY_TO_FOLDER = "to_folder"
     private const val KEY_AUTO_DELETE_OLD = "auto_delete_old_zip"
     private const val KEY_LAST_FOLDER = "last_folder"
+    private const val KEY_ZIP_FOLDER = "zip_folder"
+    private const val KEY_ASK_ZIP = "ask_zip_location"
 
     fun wifiOnly(ctx: Context): Boolean =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_WIFI_ONLY, false)
@@ -48,6 +50,28 @@ object Prefs {
         val e = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
         if (value.isNullOrEmpty()) e.remove(KEY_LAST_FOLDER) else e.putString(KEY_LAST_FOLDER, value)
         e.apply()
+    }
+
+    /**
+     * Folder tujuan zip (Uri tree sebagai teks), terpisah dari [lastFolder] (mode folder membuat subfolder sendiri).
+     * Selama izin SAF-nya berlaku dan [askZipLocation] mati, zip dibuat di sini tanpa pemilih lokasi.
+     */
+    fun zipFolder(ctx: Context): String? =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_ZIP_FOLDER, null)?.takeIf { it.isNotEmpty() }
+
+    fun setZipFolder(ctx: Context, value: String?) {
+        val e = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+        if (value.isNullOrEmpty()) e.remove(KEY_ZIP_FOLDER) else e.putString(KEY_ZIP_FOLDER, value)
+        e.apply()
+    }
+
+    /** Tanya nama dan lokasi zip tiap unduhan (pemilih file seperti sebelum v0.31.0). Bawaan: tidak, pakai folder zip tersimpan. */
+    fun askZipLocation(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_ASK_ZIP, false)
+
+    fun setAskZipLocation(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_ASK_ZIP, value).apply()
     }
 
     /** Hapus zip lama otomatis setelah berhasil digabung ke zip baru. Bawaan: tidak, tetap ditanya dulu. */

@@ -70,6 +70,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Nama usulan file zip di pemilih lokasi simpan (diisi sebelum pemilih dibuka). */
     var pendingName: String = "terabox.zip"
 
+    /** Zip gabungan di folder zip tersimpan: (Uri zip baru, nama akhir). Hanya berlaku untuk zip dengan Uri itu. */
+    var autoMerge: Pair<android.net.Uri, String>? = null
+
     /** Penawaran link dari clipboard: penanda supaya clipboard yang sama tidak ditawarkan dua kali. */
     var lastClipStamp: Long = 0L
     var lastOfferedLink: String? = null

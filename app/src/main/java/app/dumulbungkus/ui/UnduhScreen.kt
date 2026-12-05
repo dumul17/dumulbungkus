@@ -639,6 +639,7 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var keep by remember { mutableStateOf(Prefs.keepFolders(ctx)) }
     var toFolder by remember { mutableStateOf(Prefs.toFolder(ctx)) }
+    var askZip by remember { mutableStateOf(Prefs.askZipLocation(ctx)) }
     var wifi by remember { mutableStateOf(Prefs.wifiOnly(ctx)) }
     var autoDelete by remember { mutableStateOf(Prefs.autoDeleteOldZip(ctx)) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
@@ -680,6 +681,37 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
                         Prefs.setLastFolder(ctx, null)
                         savedFolder = null
                     }) { Text(stringResource(R.string.folder_change)) }
+                }
+            }
+            // folder zip yang diingat (mode zip): Download berikutnya langsung membuat zip di sana
+            if (!toFolder) {
+                OptionRow(R.string.ask_zip_location, askZip) {
+                    askZip = it
+                    Prefs.setAskZipLocation(ctx, it)
+                }
+                var savedZip by remember { mutableStateOf(Prefs.zipFolder(ctx)) }
+                val shownZip = savedZip
+                if (!askZip && shownZip != null) {
+                    val zipFolderName = remember(shownZip) {
+                        val n: String? = try {
+                            DocumentFile.fromTreeUri(ctx, Uri.parse(shownZip))?.name
+                        } catch (_: Exception) {
+                            null
+                        }
+                        n ?: shownZip
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.zip_folder_label, zipFolderName),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        )
+                        TextButton(onClick = {
+                            Prefs.setZipFolder(ctx, null)
+                            savedZip = null
+                        }) { Text(stringResource(R.string.folder_change)) }
+                    }
                 }
             }
             OptionRow(R.string.wifi_only, wifi) {
