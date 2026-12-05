@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -72,6 +73,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -91,13 +93,16 @@ import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.Sources
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.FileKind
+import app.dumulbungkus.FileState
 import app.dumulbungkus.History
 import app.dumulbungkus.LinkFinder
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.Prefs
 import app.dumulbungkus.R
+import app.dumulbungkus.ScanUi
 import app.dumulbungkus.Row as TreeRow
 import app.dumulbungkus.TreeUi
+import app.dumulbungkus.ZipKind
 import app.dumulbungkus.formatSize
 import app.dumulbungkus.formatSizePartial
 import kotlinx.coroutines.delay
@@ -133,6 +138,13 @@ fun UnduhScreen(
     val onRowCheck = remember(vm) { { row: TreeRow -> vm.onCheck(row) } }
     val dl by DownloadHub.state.collectAsStateWithLifecycle()
     val running = dl is DownloadUi.Running
+    val scan by vm.scan.collectAsStateWithLifecycle()
+    // chip per file hanya kalau di folder tujuan sudah ada yang utuh atau sebagian (kalau tidak, semua baris "Belum" = bising)
+    val fileStates = (scan as? ScanUi.Folder)?.takeIf { it.started }?.states
+    // pindai zip/folder saat layar tampil, dan lagi tiap unduhan selesai atau catatan unduhan berubah
+    LaunchedEffect(running, vm.sessionsRev) {
+        if (!running) vm.rescan()
+    }
     var emptyError by rememberSaveable { mutableStateOf(false) }
     var showOptions by rememberSaveable { mutableStateOf(false) }
 
@@ -269,12 +281,17 @@ fun UnduhScreen(
 
             // ringkasan terpilih, Pilih semua, chip jenis, dan kolom cari menempel di atas saat daftar digulir
             if (chk.info != null) {
-                stickyHeader(key = "toolbar") { ResultHeader(vm = vm, tree = tree, title = chk.info?.title.orEmpty()) }
+                stickyHeader(key = "toolbar") { ResultHeader(vm = vm, tree = tree, title = chk.info?.title.orEmpty(), scan = scan) }
             }
 
             // daftar file: folder di atas, lalu file; ketuk folder untuk buka-tutup (urutan dari ViewModel)
             items(tree.rows, key = { it.id }, contentType = { if (it.isFolder) 0 else 1 }) { row ->
-                TreeRowItem(row = row, onClick = onRowClick, onCheck = onRowCheck)
+                TreeRowItem(
+                    row = row,
+                    onClick = onRowClick,
+                    onCheck = onRowCheck,
+                    state = if (row.isFolder) null else fileStates?.get(row.key),
+                )
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
@@ -291,7 +308,12 @@ fun UnduhScreen(
             )
         }
     }
-    if (showOptions) OptionsSheet(onDismiss = { showOptions = false })
+    if (showOptions) {
+        OptionsSheet(onDismiss = {
+            showOptions = false
+            vm.rescan() // mode zip/folder, struktur folder, atau folder tujuan bisa berubah di Opsi
+        })
+    }
     // dibuka dari ikon Riwayat di pill top bar (ComposeHostActivity); keadaannya dipegang di sana
     if (showHistory) {
         HistoryDialog(
@@ -320,7 +342,7 @@ private fun kindLabel(kind: FileKind): Int = when (kind) {
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String) {
+private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: ScanUi) {
     val focus = LocalFocusManager.current
     var searchOpen by rememberSaveable { mutableStateOf(vm.searchText.isNotEmpty()) }
     // Naik tiap kali user membuka kolom cari (bukan saat layar dibuat ulang), jadi hanya itu yang meminta fokus + keyboard.
@@ -385,6 +407,7 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    ScanLine(scan)
                 }
                 IconButton(
                     modifier = Modifier.size(36.dp),
@@ -459,6 +482,68 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String) {
     }
 }
 
+/**
+ * Chip status zip/folder di bawah ringkasan terpilih (v0.31.1), tampil sendiri setelah Cek link. Teksnya sengaja
+ * jujur: cocok berarti nama dan ukuran sama, bukan isi file dijamin benar.
+ */
+@Composable
+private fun ScanLine(scan: ScanUi) {
+    val primary = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    var note = false
+    val chip: Triple<String, Color, Boolean>? = when (scan) {
+        is ScanUi.None -> null
+        is ScanUi.Busy -> Triple(stringResource(R.string.scan_busy), muted, false)
+        is ScanUi.Zip -> when (scan.kind) {
+            ZipKind.COMPLETE -> {
+                note = true
+                Triple(stringResource(R.string.scan_zip_complete, scan.total), primary, true)
+            }
+            ZipKind.PARTIAL -> Triple(stringResource(R.string.scan_zip_partial, scan.matched, scan.total), Cyber.Amber, true)
+            ZipKind.UNFINISHED -> Triple(stringResource(R.string.scan_zip_unfinished), Cyber.Amber, true)
+            ZipKind.UNREADABLE -> Triple(stringResource(R.string.scan_zip_unreadable), muted, false)
+        }
+        is ScanUi.Folder -> when {
+            scan.total > 0 && scan.done == scan.total -> {
+                note = true
+                Triple(stringResource(R.string.scan_folder_all, scan.total), primary, true)
+            }
+            !scan.started -> Triple(stringResource(R.string.scan_folder_none), muted, false)
+            scan.part > 0 -> Triple(stringResource(R.string.scan_folder_some_part, scan.done, scan.total, scan.part), Cyber.Amber, true)
+            else -> Triple(stringResource(R.string.scan_folder_some, scan.done, scan.total), primary, true)
+        }
+    }
+    if (chip == null) return
+    Column(modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)) {
+        Pill(chip.first, chip.second, chip.third)
+        if (note) {
+            Text(
+                text = stringResource(R.string.scan_match_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = muted,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+}
+
+/** Label kecil berbentuk pil: [filled] = berlatar tipis (status ada), tidak = hanya garis (status kosong atau netral). */
+@Composable
+private fun Pill(text: String, color: Color, filled: Boolean) {
+    val shape = RoundedCornerShape(50)
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(shape)
+            .background(if (filled) color.copy(alpha = 0.16f) else Color.Transparent)
+            .border(1.dp, color.copy(alpha = 0.55f), shape)
+            .padding(horizontal = 8.dp, vertical = 1.dp),
+    )
+}
+
 private val FIELD_HEIGHT = 44.dp
 
 /** Kolom teks outline ringkas (tinggi 44dp, hint sebagai placeholder) supaya hasil Cek dapat ruang lebih. */
@@ -520,7 +605,7 @@ private fun checkState(check: Int): ToggleableState = when (check) {
  * kedalamannya. Ketuk baris: folder buka-tutup, file dicentang. Ketuk checkbox: centang (folder = semua isinya).
  */
 @Composable
-private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (TreeRow) -> Unit) {
+private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (TreeRow) -> Unit, state: FileState? = null) {
     val size = remember(row.sizeBytes, row.unknownFiles) { formatSizePartial(row.sizeBytes, row.unknownFiles > 0) }
     Row(
         modifier = Modifier
@@ -568,11 +653,21 @@ private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (Tree
                 overflow = TextOverflow.Ellipsis,
             )
             val meta = if (row.isFolder) stringResource(R.string.folder_meta, row.fileCount, size) else size
-            Text(
-                text = if (row.sub.isNotEmpty()) row.sub + " · " + meta else meta,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = if (row.sub.isNotEmpty()) row.sub + " · " + meta else meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (state != null) {
+                    when (state) {
+                        FileState.DONE -> Pill(stringResource(R.string.scan_state_done), MaterialTheme.colorScheme.primary, filled = true)
+                        FileState.PART -> Pill(stringResource(R.string.scan_state_part), Cyber.Amber, filled = true)
+                        FileState.NONE -> Pill(stringResource(R.string.scan_state_none), MaterialTheme.colorScheme.onSurfaceVariant, filled = false)
+                    }
+                }
+            }
         }
     }
 }

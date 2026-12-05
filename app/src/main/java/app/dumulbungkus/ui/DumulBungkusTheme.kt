@@ -9,6 +9,10 @@ import androidx.compose.ui.graphics.Color
 object Cyber {
     val Cyan = Color(0xFF00F0FF)
     val Pink = Color(0xFFFF2A6D)
+
+    /** Aksen peringatan ringan (chip "Sebagian", zip belum lengkap). */
+    val Amber = Color(0xFFFFC857)
+
     val Background = Color(0xFF0B0B12)
     val Surface = Color(0xFF12121C)
     val SurfaceVariant = Color(0xFF1C1C2A)
