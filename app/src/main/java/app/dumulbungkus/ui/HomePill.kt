@@ -22,23 +22,23 @@ import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
 
 /**
- * Pill di top bar Beranda (1b-5): ikon Riwayat dan Login TeraBox dipisah garis tipis. Titik di ikon login:
- * cyan = login tersimpan, abu = belum. Ikon login (dan garis pemisahnya) hanya ada kalau [showLogin], yaitu kalau
- * sumber link yang sedang dipakai butuh login ([app.dumulbungkus.LinkSource.needsLogin]). Nama ikon ada di contentDescription (`Riwayat`, `Login TeraBox, tersimpan`
- * atau `Login TeraBox, belum login`), itu juga yang dibaca tes.
+ * Pill di top bar Beranda (1b-5): ikon Riwayat dan Akun (lonceng) dipisah garis tipis. Titik di lonceng: cyan = login
+ * tersimpan untuk sumber link yang sedang dipakai, abu = belum. Ketuk lonceng membuka [accountMenu] (menu akun) yang
+ * menempel di bawah ikon. Nama ikon ada di contentDescription (`Riwayat`, `Login TeraBox, tersimpan` atau
+ * `Login TeraBox, belum login`; link Drive memakai label Google).
  */
 @Composable
 fun HomePill(
-    showLogin: Boolean,
     loggedIn: Boolean,
     historyEnabled: Boolean,
-    loginEnabled: Boolean,
     onHistory: () -> Unit,
-    onLogin: () -> Unit,
+    onBell: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Label ikon login; bawaan TeraBox, link Drive memakai label Google. */
+    /** Label lonceng; bawaan TeraBox, link Drive memakai label Google. */
     @StringRes loginCdOk: Int = R.string.login_cd_ok,
     @StringRes loginCdNo: Int = R.string.login_cd_no,
+    /** Menu akun; ditaruh di Box yang sama dengan lonceng supaya muncul di bawahnya. */
+    accountMenu: @Composable () -> Unit = {},
 ) {
     val pillColor = MaterialTheme.colorScheme.surfaceVariant
     Surface(shape = CircleShape, color = pillColor, modifier = modifier) {
@@ -50,28 +50,30 @@ fun HomePill(
                     modifier = Modifier.size(22.dp),
                 )
             }
-            if (!showLogin) return@Row
             Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            IconButton(onClick = onLogin, enabled = loginEnabled, modifier = Modifier.size(44.dp)) {
-                Box {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_account_circle),
-                        contentDescription = stringResource(if (loggedIn) loginCdOk else loginCdNo),
-                        modifier = Modifier.size(22.dp),
-                    )
-                    // titik status: cincin warna pill di luar supaya terpisah dari ikon, isinya warna status
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(10.dp)
-                            .background(pillColor, CircleShape)
-                            .padding(1.5.dp)
-                            .background(
-                                if (loggedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                CircleShape,
-                            ),
-                    )
+            Box {
+                IconButton(onClick = onBell, modifier = Modifier.size(44.dp)) {
+                    Box {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_notifications),
+                            contentDescription = stringResource(if (loggedIn) loginCdOk else loginCdNo),
+                            modifier = Modifier.size(22.dp),
+                        )
+                        // titik status: cincin warna pill di luar supaya terpisah dari ikon, isinya warna status
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .size(10.dp)
+                                .background(pillColor, CircleShape)
+                                .padding(1.5.dp)
+                                .background(
+                                    if (loggedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    CircleShape,
+                                ),
+                        )
+                    }
                 }
+                accountMenu()
             }
         }
     }

@@ -391,15 +391,16 @@ private fun HostScreen(
     // login Google (link Drive): ikon akun yang sama, status dan labelnya mengikuti sumber link yang sedang diketik
     var googleIn by remember { mutableStateOf(DriveAuth.signedIn(ctx)) }
     var askLogout by remember { mutableStateOf(false) }
+    // menu akun dari lonceng di pill; ditutup kalau pindah dari Beranda supaya tidak terbuka sendiri saat kembali
+    var menuOpen by remember { mutableStateOf(false) }
+    var askTeraLogout by remember { mutableStateOf(false) }
+    LaunchedEffect(onHome) { if (!onHome) menuOpen = false }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         loggedIn = CookieStore.load(ctx).isNotEmpty()
         googleIn = DriveAuth.signedIn(ctx)
     }
     LaunchedEffect(googleRev) { googleIn = DriveAuth.signedIn(ctx) }
     val onDrive by remember { derivedStateOf { Sources.idOf(vm.linkText) == DriveSource.id } }
-    // ikon login hanya untuk sumber yang butuh login; ikut link yang sedang diketik (kosong = sumber bawaan).
-    // derivedStateOf: layar induk tidak digambar ulang tiap ketikan, hanya kalau hasilnya berubah
-    val showLogin by remember { derivedStateOf { Sources.needsLogin(vm.linkText) } }
     // permintaan pindah tab dari luar (Bagikan, tap notifikasi, Lanjutkan dari zip lama yang perlu Cek)
     // scrollToPage dulu, baru penanda dikosongkan: mengosongkannya mengganti kunci efek ini dan membatalkannya
     LaunchedEffect(vm.tabRequest) {
@@ -449,6 +450,23 @@ private fun HostScreen(
             },
         )
     }
+    if (askTeraLogout) {
+        AlertDialog(
+            onDismissRequest = { askTeraLogout = false },
+            title = { Text(stringResource(R.string.terabox_logout_title)) },
+            text = { Text(stringResource(R.string.terabox_logout_msg)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    CookieStore.signOut(ctx)
+                    loggedIn = false
+                    askTeraLogout = false
+                }) { Text(stringResource(R.string.google_logout_yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askTeraLogout = false }) { Text(stringResource(R.string.btn_cancel)) }
+            },
+        )
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -466,21 +484,38 @@ private fun HostScreen(
                 actions = {
                     AnimatedVisibility(visible = onHome, enter = fadeIn(), exit = fadeOut()) {
                         HomePill(
-                            showLogin = showLogin,
                             loggedIn = if (onDrive) googleIn else loggedIn,
                             loginCdOk = if (onDrive) R.string.login_google_cd_ok else R.string.login_cd_ok,
                             loginCdNo = if (onDrive) R.string.login_google_cd_no else R.string.login_cd_no,
                             historyEnabled = !running && !chk.loading,
-                            loginEnabled = !running,
                             onHistory = { showHistory = true },
-                            onLogin = {
-                                if (onDrive) {
-                                    if (googleIn) askLogout = true else onGoogleLogin()
-                                } else {
-                                    ctx.startActivity(
-                                        Intent(ctx, LoginActivity::class.java).putExtra("url", vm.linkText.trim()),
-                                    )
-                                }
+                            onBell = { menuOpen = true },
+                            accountMenu = {
+                                AccountMenu(
+                                    expanded = menuOpen,
+                                    onDismiss = { menuOpen = false },
+                                    teraIn = loggedIn,
+                                    googleIn = googleIn,
+                                    actionsEnabled = !running,
+                                    onTera = {
+                                        menuOpen = false
+                                        if (loggedIn) {
+                                            askTeraLogout = true
+                                        } else {
+                                            val login = Intent(ctx, LoginActivity::class.java)
+                                            if (!onDrive) login.putExtra("url", vm.linkText.trim())
+                                            ctx.startActivity(login)
+                                        }
+                                    },
+                                    onGoogle = {
+                                        menuOpen = false
+                                        if (googleIn) askLogout = true else onGoogleLogin()
+                                    },
+                                    onManage = {
+                                        menuOpen = false
+                                        goTo(HostTab.Lainnya.ordinal)
+                                    },
+                                )
                             },
                             modifier = Modifier.padding(end = 12.dp),
                         )
