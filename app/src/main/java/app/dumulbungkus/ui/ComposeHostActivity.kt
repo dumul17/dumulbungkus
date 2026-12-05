@@ -534,7 +534,13 @@ private fun HostScreen(
                     onResumeZip = { flow.showResumeIntro() },
                     modifier = Modifier.fillMaxSize(),
                 )
-                HostTab.Lainnya -> LainnyaScreen(versionName = appVersion(), modifier = Modifier.fillMaxSize())
+                HostTab.Lainnya -> LainnyaScreen(
+                    versionName = appVersion(),
+                    busy = running,
+                    googleRev = googleRev,
+                    onGoogleLogin = onGoogleLogin,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }

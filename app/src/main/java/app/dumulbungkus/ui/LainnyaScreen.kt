@@ -6,33 +6,65 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.dumulbungkus.CookieStore
+import app.dumulbungkus.DriveAuth
+import app.dumulbungkus.LoginActivity
 import app.dumulbungkus.R
 
 private const val REPO_URL = "https://github.com/dumul17/dumulbungkus"
 private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
 
 /**
- * Tab Lainnya (Fase 2, langkah pertama): Tentang (nama, versi, sumber yang didukung), Lisensi (GPL-3.0), dan
- * pustaka yang dipakai. Pengaturan, status akun Google, dan donasi menyusul di patch berikutnya.
+ * Tab Lainnya (Fase 2): kartu Akun (TeraBox dan Google: status, Login, Keluar), Tentang (nama, versi, sumber yang
+ * didukung), Lisensi (GPL-3.0), dan pustaka yang dipakai. Pengaturan unduhan dan donasi menyusul.
  * Teks yang dicek tes: `versi X.Y.Z` dan `GPL-3.0` (`tes lihat Lainnya "versi" "GPL-3.0"`).
  */
 @Composable
-fun LainnyaScreen(versionName: String, modifier: Modifier = Modifier) {
+fun LainnyaScreen(
+    versionName: String,
+    busy: Boolean,
+    googleRev: Int,
+    onGoogleLogin: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val ctx = LocalContext.current
+    // status login dibaca ulang saat layar kembali terlihat (mis. setelah menutup layar Login TeraBox)
+    var teraIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
+    var googleIn by remember { mutableStateOf(DriveAuth.signedIn(ctx)) }
+    var askLogout by remember { mutableStateOf<String?>(null) } // "tera" atau "google"
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        teraIn = CookieStore.load(ctx).isNotEmpty()
+        googleIn = DriveAuth.signedIn(ctx)
+    }
+    LaunchedEffect(googleRev) { googleIn = DriveAuth.signedIn(ctx) }
     fun open(url: String) {
         try {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -40,10 +72,71 @@ fun LainnyaScreen(versionName: String, modifier: Modifier = Modifier) {
             Toast.makeText(ctx, R.string.about_open_fail, Toast.LENGTH_SHORT).show()
         }
     }
+    when (askLogout) {
+        "tera" -> AlertDialog(
+            onDismissRequest = { askLogout = null },
+            title = { Text(stringResource(R.string.terabox_logout_title)) },
+            text = { Text(stringResource(R.string.terabox_logout_msg)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    CookieStore.signOut(ctx)
+                    teraIn = false
+                    askLogout = null
+                }) { Text(stringResource(R.string.google_logout_yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askLogout = null }) { Text(stringResource(R.string.btn_cancel)) }
+            },
+        )
+        "google" -> AlertDialog(
+            onDismissRequest = { askLogout = null },
+            title = { Text(stringResource(R.string.google_logout_title)) },
+            text = { Text(stringResource(R.string.google_logout_msg, DriveAuth.email(ctx).ifEmpty { "Google" })) },
+            confirmButton = {
+                TextButton(onClick = {
+                    DriveAuth.signOut(ctx)
+                    googleIn = false
+                    askLogout = null
+                }) { Text(stringResource(R.string.google_logout_yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askLogout = null }) { Text(stringResource(R.string.btn_cancel)) }
+            },
+        )
+    }
     Column(
         modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        AccountCard(
+            title = R.string.account_terabox_title,
+            status = if (teraIn) R.string.account_terabox_ok else R.string.account_terabox_no,
+            loggedIn = teraIn,
+            buttonText = if (teraIn) R.string.account_terabox_logout else R.string.account_terabox_login,
+            enabled = !busy,
+            onClick = {
+                if (teraIn) {
+                    askLogout = "tera"
+                } else {
+                    ctx.startActivity(Intent(ctx, LoginActivity::class.java))
+                }
+            },
+        )
+        AccountCard(
+            title = R.string.account_google_title,
+            status = if (googleIn) R.string.account_google_ok else R.string.account_google_no,
+            loggedIn = googleIn,
+            buttonText = if (googleIn) R.string.account_google_logout else R.string.account_google_login,
+            enabled = !busy,
+            onClick = { if (googleIn) askLogout = "google" else onGoogleLogin() },
+        )
+        if (busy) {
+            Text(
+                text = stringResource(R.string.account_busy),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Section {
             Text(
                 text = stringResource(R.string.app_name),
@@ -81,6 +174,35 @@ fun LainnyaScreen(versionName: String, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** Satu kartu per akun: ikon + judul, satu baris status, tombol pil (Login atau Keluar). */
+@Composable
+private fun AccountCard(
+    title: Int,
+    status: Int,
+    loggedIn: Boolean,
+    buttonText: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Section {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painter = painterResource(R.drawable.ic_account_circle),
+                contentDescription = null,
+                tint = if (loggedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(end = 8.dp).size(28.dp),
+            )
+            Text(text = stringResource(title), style = MaterialTheme.typography.titleMedium)
+        }
+        Text(
+            text = stringResource(status),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = onClick, enabled = enabled) { Text(stringResource(buttonText)) }
     }
 }
 

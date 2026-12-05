@@ -29,6 +29,15 @@ object CookieStore {
 
     fun load(ctx: Context): String = prefs(ctx).getString(KEY, "") ?: ""
 
+    /** Keluar dari TeraBox: buang cookie dan penyimpanan WebView serta cookie yang tersimpan di app. */
+    fun signOut(ctx: Context) {
+        val cm = CookieManager.getInstance()
+        cm.removeAllCookies(null)
+        cm.flush()
+        WebStorage.getInstance().deleteAllData()
+        save(ctx, "")
+    }
+
     /**
      * Simpan cookie WebView per alamat. Beda dari string gabungan di atas: cookie bernama sama
      * di domain berbeda (mis. ndus) tidak saling menimpa, jadi bisa dikembalikan apa adanya.
@@ -209,13 +218,9 @@ class LoginActivity : AppCompatActivity() {
      * lalu mulai login dari awal. Berguna kalau jaringan berubah (Wi-Fi/data, VPN) sejak login terakhir.
      */
     private fun clearSession() {
-        val cm = CookieManager.getInstance()
-        cm.removeAllCookies(null)
-        cm.flush()
-        WebStorage.getInstance().deleteAllData()
+        CookieStore.signOut(this)
         web.clearCache(true)
         web.clearHistory()
-        CookieStore.save(this, "")
         failedOnce = false
         Toast.makeText(this, "Sesi lama dihapus. Silakan login lagi.", Toast.LENGTH_LONG).show()
         web.loadUrl(LOGIN_URL) // login dulu di halaman utama; link share dibuka lewat tombol "Link share"
