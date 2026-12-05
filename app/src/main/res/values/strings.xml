@@ -272,4 +272,17 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="notif_done_text_folder">%1$d file tersimpan di folder.</string>
     <string name="notif_done_text_failed_folder">%1$d file tersimpan, %2$d gagal.</string>
     <string name="retry_hint_folder">App melanjutkan file yang gagal ke folder yang sama, mulai dari byte terakhir yang sudah terunduh. File yang sudah utuh dilewati.</string>
+    <string name="scan_busy">Memeriksa zip dan folder\u2026</string>
+    <string name="scan_zip_complete">Zip lengkap \u00b7 %1$d file</string>
+    <string name="scan_zip_partial">Zip: %1$d dari %2$d file ada</string>
+    <string name="scan_zip_unfinished">Zip belum selesai</string>
+    <string name="scan_zip_unreadable">Zip ada, isinya tidak terbaca</string>
+    <string name="scan_folder_all">Folder: semua utuh (%1$d file)</string>
+    <string name="scan_folder_some">Folder: %1$d dari %2$d utuh</string>
+    <string name="scan_folder_some_part">Folder: %1$d dari %2$d utuh \u00b7 %3$d sebagian</string>
+    <string name="scan_folder_none">Folder: belum ada yang diunduh</string>
+    <string name="scan_match_note">Dicocokkan lewat nama dan ukuran file.</string>
+    <string name="scan_state_done">Utuh</string>
+    <string name="scan_state_part">Sebagian</string>
+    <string name="scan_state_none">Belum</string>
 </resources>

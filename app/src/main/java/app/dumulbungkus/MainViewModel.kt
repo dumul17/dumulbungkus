@@ -7,12 +7,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.dumulbungkus.ui.DownloadFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Hasil langkah "Cek": sedang memuat, berhasil (info), atau gagal (error ramah + detail teknis). */
 data class CheckUi(
@@ -56,6 +59,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _sizing = MutableStateFlow<SizingUi?>(null)
     val sizing: StateFlow<SizingUi?> = _sizing
     private var sizingJob: Job? = null
+
+    /** Chip status zip/folder (v0.31.1): hasil pemindaian setelah Cek link, dibandingkan dengan file yang dicentang. */
+    private val _scan = MutableStateFlow<ScanUi>(ScanUi.None)
+    val scan: StateFlow<ScanUi> = _scan
+    private var scanJob: Job? = null
+    private var scanRaw: ScanRaw? = null
+    private var scanSel: Set<String>? = null // centangan yang dipakai hasil [scan] sekarang (untuk tahu kapan perlu dihitung ulang)
 
     private var fileTree: FileTree? = null
     private var selected: Set<String> = emptySet() // path file yang dicentang
@@ -172,6 +182,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             CheckProgress.set("")
             _check.value.info?.let { startSizing(url, it) }
+            rescan()
         }
     }
 
@@ -213,6 +224,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             flush()
             _sizing.value = null
+            rescan() // ukuran sudah lengkap: folder baru bisa dinilai utuh atau tidak
         }
     }
 
@@ -225,6 +237,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _check.value = c.copy(info = updated)
         fileTree = FileTree.build(updated)
         publish()
+    }
+
+    /**
+     * Pindai ulang zip (mode zip) atau folder tujuan (mode folder) untuk hasil Cek sekarang, di latar. Dipanggil
+     * setelah Cek link, setelah ukuran file selesai diukur, saat Opsi ditutup, dan saat unduhan selesai. Tidak
+     * memblokir apa pun: chip lama tetap terlihat sampai hasil baru ada, dan "memeriksa" baru muncul kalau lama.
+     */
+    fun rescan() {
+        val info = _check.value.info
+        if (info == null) {
+            scanJob?.cancel()
+            scanRaw = null
+            scanSel = null
+            _scan.value = ScanUi.None
+            return
+        }
+        if (DownloadHub.isRunning) return // unduhan jalan: chip terakhir dibiarkan, dipindai ulang saat selesai
+        scanJob?.cancel()
+        val app = getApplication<Application>()
+        val link = lastUrl
+        val zipName = DownloadFlow.zipFileName(info)
+        val toFolder = Prefs.toFolder(app)
+        val keep = Prefs.keepFolders(app)
+        val askZip = Prefs.askZipLocation(app)
+        scanJob = viewModelScope.launch {
+            val busy = launch {
+                delay(300)
+                _scan.value = ScanUi.Busy
+            }
+            val raw = try {
+                withContext(Dispatchers.IO) { ShareScan.scan(app, info, link, zipName, toFolder, keep, askZip) }
+            } finally {
+                busy.cancel()
+            }
+            scanRaw = raw
+            refreshScan()
+        }
+    }
+
+    /** Hitung ulang chip dari hasil mentah terakhir dan centangan sekarang (tanpa baca file). */
+    private fun refreshScan() {
+        val raw = scanRaw ?: return
+        val info = _check.value.info ?: return
+        scanSel = selected
+        _scan.value = ShareScan.summarize(raw, info.copy(files = info.files.filter { it.path in selected }), Prefs.keepFolders(getApplication<Application>()))
     }
 
     private var webLaunchedFor: CheckUi? = null // hasil Cek yang WebView-nya sudah dibuka
@@ -245,6 +302,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         setInfo(info)
         remember(lastUrl, info)
         _check.value = CheckUi(info = info)
+        rescan()
     }
 
     /** WebView ditutup tanpa hasil: baru sekarang pesan verifikasi (yang disimpan sejak Cek) ditampilkan. */
@@ -340,6 +398,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun clearTree() {
+        scanJob?.cancel()
+        scanRaw = null
+        scanSel = null
+        _scan.value = ScanUi.None
         sizingJob?.cancel()
         sizingJob = null
         _sizing.value = null
@@ -357,6 +419,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _tree.value = TreeUi()
             return
         }
+        if (scanRaw != null && selected !== scanSel) refreshScan()
         val all = t.root.allFiles
         val searching = query.isNotBlank()
         val visible = visibleFiles(t)

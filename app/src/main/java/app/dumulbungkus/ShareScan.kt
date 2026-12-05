@@ -1,0 +1,228 @@
+package app.dumulbungkus
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.documentfile.provider.DocumentFile
+import java.io.FileInputStream
+
+/** Status satu file di folder tujuan (mode folder): utuh (ukuran sama), tinggal sebagian (.part), atau belum ada. */
+enum class FileState { DONE, PART, NONE }
+
+/** Isi zip dibanding yang dipilih: cocok semua, sebagian, zip belum selesai ditulis, atau isinya tidak terbaca. */
+enum class ZipKind { COMPLETE, PARTIAL, UNFINISHED, UNREADABLE }
+
+/** Hasil pemindaian yang ditampilkan sebagai chip di layar Unduh. */
+sealed interface ScanUi {
+    /** Tidak ada yang bisa dipindai (lokasi belum diketahui, atau tidak ada zip/folder untuk share ini). */
+    object None : ScanUi
+
+    /** Pemindaian masih jalan (hanya ditampilkan kalau lebih lama dari sebentar). */
+    object Busy : ScanUi
+
+    /** Mode zip: [matched] dari [total] file terpilih ada di zip yang dikenal untuk link ini. */
+    class Zip(val kind: ZipKind, val matched: Int, val total: Int) : ScanUi
+
+    /**
+     * Mode folder: dari [total] file terpilih, [done] utuh dan [part] sebagian. [states] (kunci: path file di share)
+     * memuat semua file yang ukurannya diketahui; [started] = ada file yang utuh atau sebagian di folder itu.
+     */
+    class Folder(
+        val done: Int,
+        val part: Int,
+        val total: Int,
+        val states: Map<String, FileState>,
+        val started: Boolean,
+    ) : ScanUi
+}
+
+/** Hasil mentah pemindaian (belum dibandingkan dengan pilihan file), disimpan supaya centang tidak memicu baca ulang. */
+sealed interface ScanRaw {
+    object Empty : ScanRaw
+
+    class ZipFound(val read: ZipRead) : ScanRaw
+
+    class FolderFound(val states: Map<String, FileState>) : ScanRaw
+}
+
+/**
+ * Pemindai v0.31.1: setelah Cek link, lihat zip (mode zip) atau folder tujuan (mode folder) yang sudah dikenal app
+ * dan beri tahu apa yang sudah ada, tanpa mengubah apa pun di sana. Hanya lokasi yang diketahui app yang dipindai
+ * (folder zip tersimpan, folder tujuan tersimpan, zip di catatan unduhan). Pencocokan hanya nama dan ukuran:
+ * "utuh" berarti ukurannya sama, bukan isinya dijamin benar. Blokir: panggil dari thread IO.
+ */
+object ShareScan {
+
+    /** Hanya dipakai untuk [ZipDownloader.plan] (nama file di tujuan); satu saja supaya tidak membuat klien HTTP tiap centang. */
+    private val planner by lazy { ZipDownloader() }
+
+    fun scan(
+        ctx: Context,
+        info: ShareInfo,
+        link: String,
+        zipName: String,
+        toFolder: Boolean,
+        keep: Boolean,
+        askZip: Boolean,
+    ): ScanRaw = try {
+        if (toFolder) scanFolder(ctx, info, keep) else scanZip(ctx, link, zipName, askZip)
+    } catch (_: Exception) {
+        ScanRaw.Empty
+    }
+
+    /** Bandingkan hasil mentah [raw] dengan file yang sedang dipilih ([sel]). Murah, tanpa baca file. */
+    fun summarize(raw: ScanRaw, sel: ShareInfo, keep: Boolean): ScanUi = when (raw) {
+        is ScanRaw.Empty -> ScanUi.None
+        is ScanRaw.ZipFound -> summarizeZip(raw.read, sel, keep)
+        is ScanRaw.FolderFound -> {
+            var done = 0
+            var part = 0
+            var known = 0
+            for (f in sel.files) {
+                val s = raw.states[f.path] ?: continue
+                known++
+                if (s == FileState.DONE) done++ else if (s == FileState.PART) part++
+            }
+            if (known == 0) {
+                ScanUi.None
+            } else {
+                ScanUi.Folder(done, part, sel.files.size, raw.states, raw.states.values.any { it != FileState.NONE })
+            }
+        }
+    }
+
+    private fun summarizeZip(read: ZipRead, sel: ShareInfo, keep: Boolean): ScanUi {
+        val plan = planner.plan(sel, keep)
+        if (plan.isEmpty()) return ScanUi.None
+        return when (read) {
+            is ZipRead.Listing -> {
+                val expected = plan.map { it.name to knownSize(it.file) }
+                val n = ZipDirectory.matched(read, expected)
+                ScanUi.Zip(if (n == plan.size) ZipKind.COMPLETE else ZipKind.PARTIAL, n, plan.size)
+            }
+            is ZipRead.Unfinished -> ScanUi.Zip(ZipKind.UNFINISHED, 0, plan.size)
+            is ZipRead.Unreadable -> ScanUi.Zip(ZipKind.UNREADABLE, 0, plan.size)
+            is ZipRead.NotZip -> ScanUi.None
+        }
+    }
+
+    private fun knownSize(f: RemoteFile): Long = if (f.sizeUnknown || f.size <= 0L) -1L else f.size
+
+    /**
+     * Zip yang dipakai Download berikutnya: di mode folder zip tersimpan, zip bernama [zipName] di folder itu kalau
+     * catatan unduhan menunjukkan link yang sama (aturan yang sama dengan memakai ulang zip lama). Kalau lokasi zip
+     * ditanyakan tiap kali atau folder zip belum ada, zip terbaru di catatan unduhan untuk link ini yang masih ada.
+     */
+    private fun scanZip(ctx: Context, link: String, zipName: String, askZip: Boolean): ScanRaw {
+        val sessions = Sessions.load(ctx).filter { !it.folder }
+        val treeStr = Prefs.zipFolder(ctx)
+        if (!askZip && treeStr != null) {
+            val dir = usableDir(ctx, Uri.parse(treeStr)) ?: return ScanRaw.Empty
+            val existing = dir.findFile(zipName)?.takeIf { it.isFile } ?: return ScanRaw.Empty
+            val rec = sessions.firstOrNull { it.zipUri == existing.uri.toString() }
+            if (rec == null || !Sessions.sameLink(rec.link, link)) return ScanRaw.Empty
+            val read = readZip(ctx, existing.uri) ?: return ScanRaw.Empty
+            return ScanRaw.ZipFound(read)
+        }
+        for (s in sessions) {
+            if (!Sessions.sameLink(s.link, link)) continue
+            val read = readZip(ctx, Uri.parse(s.zipUri)) ?: continue
+            if (read !is ZipRead.NotZip) return ScanRaw.ZipFound(read)
+        }
+        return ScanRaw.Empty
+    }
+
+    private fun scanFolder(ctx: Context, info: ShareInfo, keep: Boolean): ScanRaw {
+        val tree = Prefs.lastFolder(ctx)?.let { Uri.parse(it) } ?: return ScanRaw.Empty
+        if (usableDir(ctx, tree) == null) return ScanRaw.Empty
+        val lister = TreeLister(ctx, tree)
+        val states = HashMap<String, FileState>()
+        for (p in planner.plan(info, keep)) {
+            val f = p.file
+            if (f.sizeUnknown || f.size <= 0L) continue // ukuran belum diketahui: tidak bisa dinilai
+            states[f.path] = lister.stateOf(p.name, f.size)
+        }
+        return ScanRaw.FolderFound(states)
+    }
+
+    /** Folder [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. */
+    private fun usableDir(ctx: Context, tree: Uri): DocumentFile? = try {
+        val granted = ctx.contentResolver.persistedUriPermissions
+            .any { it.uri == tree && it.isReadPermission && it.isWritePermission }
+        val dir = if (granted) DocumentFile.fromTreeUri(ctx, tree) else null
+        dir?.takeIf { it.exists() && it.canWrite() }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Isi zip di [uri] lewat central directory; null kalau tidak terbuka (dihapus, izin hilang). */
+    private fun readZip(ctx: Context, uri: Uri): ZipRead? = try {
+        ctx.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            ZipDirectory.read(FileInputStream(pfd.fileDescriptor).channel)
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * Membaca isi folder tujuan satu kali per folder lewat satu query tiap folder (bukan satu query per file seperti
+     * [DocumentFile]), karena share dengan ratusan file di SAF jadi terlalu lambat kalau dicek satu-satu.
+     */
+    private class TreeLister(private val ctx: Context, private val tree: Uri) {
+        private class Entry(val docId: String, val isDir: Boolean, val size: Long)
+
+        private val treeId: String = DocumentsContract.getTreeDocumentId(tree)
+        private val cache = HashMap<String, Map<String, Entry>?>()
+
+        fun stateOf(name: String, size: Long): FileState {
+            val parts = name.split('/').filter { it.isNotEmpty() }
+            if (parts.isEmpty()) return FileState.NONE
+            var dirId = treeId
+            for (seg in parts.dropLast(1)) {
+                val e = children(dirId)?.get(seg)
+                if (e == null || !e.isDir) return FileState.NONE
+                dirId = e.docId
+            }
+            val kids = children(dirId) ?: return FileState.NONE
+            val last = parts.last()
+            val f = kids[last]
+            if (f != null && !f.isDir && f.size == size) return FileState.DONE
+            val p = kids[last + PART]
+            if (p != null && !p.isDir && p.size in 1L..size) return FileState.PART
+            return FileState.NONE
+        }
+
+        private fun children(docId: String): Map<String, Entry>? {
+            if (cache.containsKey(docId)) return cache[docId]
+            val out = HashMap<String, Entry>()
+            val ok = try {
+                val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+                ctx.contentResolver.query(uri, COLS, null, null, null)?.use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getString(0) ?: continue
+                        val n = c.getString(1) ?: continue
+                        val dir = c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR
+                        val sz = if (c.isNull(3)) -1L else c.getLong(3)
+                        if (!out.containsKey(n)) out[n] = Entry(id, dir, sz)
+                    }
+                    true
+                } ?: false
+            } catch (_: Exception) {
+                false
+            }
+            val result: Map<String, Entry>? = if (ok) out else null
+            cache[docId] = result
+            return result
+        }
+
+        private companion object {
+            const val PART = ".part"
+            val COLS = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE,
+            )
+        }
+    }
+}
