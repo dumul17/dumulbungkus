@@ -118,6 +118,18 @@
     <string name="compose_detail_show">Lihat detail</string>
     <string name="compose_detail_hide">Sembunyikan detail</string>
     <string name="version_fmt">versi %1$s</string>
+
+    <!-- tab Lainnya: Tentang dan Lisensi (Fase 2) -->
+    <string name="about_desc">Mengunduh isi link share ke zip atau folder, dengan pohon file, filter, jeda, dan lanjut dari unduhan yang terputus.</string>
+    <string name="about_sources">Sumber yang didukung: TeraBox, Google Drive (publik dan privat dengan login Google).</string>
+    <string name="about_source_code">Kode sumber di GitHub</string>
+    <string name="about_license_title">Lisensi</string>
+    <string name="about_license_name">GPL-3.0</string>
+    <string name="about_license_desc">DumulBungkus adalah perangkat lunak bebas berlisensi GNU GPL versi 3. Kamu boleh memakai, mempelajari, mengubah, dan menyebarkannya; turunan yang disebarkan harus tetap terbuka dengan lisensi yang sama. Tanpa jaminan apa pun.</string>
+    <string name="about_license_read">Baca teks lisensi</string>
+    <string name="about_libs_title">Pustaka dan ikon</string>
+    <string name="about_libs_desc">AndroidX, Jetpack Compose, OkHttp, Coil, dan AppAuth (Apache-2.0). Ikon dari Material Design Icons (Apache-2.0).</string>
+    <string name="about_open_fail">Tidak ada browser untuk membuka link</string>
     <string name="btn_history">Riwayat</string>
     <string name="history_title">Riwayat link (tahan untuk hapus)</string>
     <string name="history_empty">Belum ada riwayat. Link yang berhasil di-Cek akan muncul di sini.</string>

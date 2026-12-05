@@ -81,7 +81,7 @@ import app.dumulbungkus.WebFetchHub
 
 /**
  * Layar utama aplikasi (launcher) dan penerima menu Bagikan. Tab Beranda (link dan pilih file) dan Antrean (unduhan
- * yang berjalan, Fase 1b-1); tab Lainnya masih kosong. Antar tab bisa digeser kiri-kanan selain diketuk (Fase 1b-4).
+ * yang berjalan, Fase 1b-1); tab Lainnya berisi Tentang dan Lisensi (Fase 2). Antar tab bisa digeser kiri-kanan selain diketuk (Fase 1b-4).
  * Tombol Download, pemilih lokasi, dan izin notifikasi ada di sini (butuh launcher Activity); alurnya di [DownloadFlow].
  */
 class ComposeHostActivity : ComponentActivity() {
@@ -534,31 +534,7 @@ private fun HostScreen(
                     onResumeZip = { flow.showResumeIntro() },
                     modifier = Modifier.fillMaxSize(),
                 )
-                HostTab.Lainnya -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        modifier = Modifier.padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = stringResource(HostTab.Lainnya.label),
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = stringResource(R.string.compose_placeholder_lainnya),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        // versi terpasang: dipakai untuk memastikan patch terbaru sudah menimpa (sampai ada tab Tentang, Fase 2)
-                        Text(
-                            text = stringResource(R.string.version_fmt, appVersion()),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline,
-                        )
-                    }
-                }
+                HostTab.Lainnya -> LainnyaScreen(versionName = appVersion(), modifier = Modifier.fillMaxSize())
             }
         }
     }
