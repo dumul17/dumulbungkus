@@ -2,6 +2,7 @@ package app.dumulbungkus
 
 import android.app.Application
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -113,6 +114,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchText = text
         setQuery(text)
     }
+
+    /** Naik tiap catatan unduhan ([Sessions]) berubah, supaya kartu Data di tab Lainnya membaca ulang daftarnya. */
+    var sessionsRev by mutableIntStateOf(0)
+
+    /** Satu kali: pemilih lokasi berikutnya langsung pemilih folder (Lanjutkan catatan folder, user memilih folder lain). */
+    var forcePickFolder: Boolean = false
 
     /** Folder tujuan unduhan yang dilanjutkan dari catatan (mode folder); dipakai sekali oleh pemilih lokasi lalu dikosongkan. */
     var resumeFolder: android.net.Uri? = null
