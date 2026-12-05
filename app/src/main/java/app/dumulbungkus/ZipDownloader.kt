@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -501,6 +502,14 @@ class ZipDownloader(
         return e.complete
     }
 
+    /**
+     * Catatan ukur kecepatan (langkah ukur v0.31.2, sementara): satu baris `U <jenis> i=<ke>/<total> ... n=<nama>` per
+     * kejadian di logcat dengan tag [UKUR], dibaca dan dirangkum oleh `tes ukur`. Dibuang setelah ambang chip Melambat ketemu.
+     */
+    private fun ukur(c: Ctx, e: Entry, kind: String, extra: String) {
+        Log.i(UKUR, "U $kind i=${c.index}/${c.total} $extra n=${e.name}")
+    }
+
     /** Catat alasan gagal (digabung kalau ada lebih dari satu request pada percobaan yang sama). */
     private fun note(e: Entry, tag: String, msg: String) {
         val line = "$tag: $msg"
@@ -540,6 +549,7 @@ class ZipDownloader(
                     }
                     why += ": " + explainHtml(page)
                 }
+                ukur(c, e, "bad", "code=${r.code} ra=${r.header("Retry-After") ?: "-"} resume=${if (resuming) 1 else 0}")
                 note(e, tag, why)
                 return@use
             }
@@ -560,6 +570,7 @@ class ZipDownloader(
             }
 
             val input = body.byteStream()
+            ukur(c, e, "resp", "code=${r.code} len=${body.contentLength()} done=${e.done} ra=${r.header("Retry-After") ?: "-"} tag=$tag")
 
             var toSkip = skip
             var lastSkipEmit = 0L
@@ -604,6 +615,10 @@ class ZipDownloader(
             }
 
             var lastEmit = 0L
+            val t0 = System.currentTimeMillis()
+            val b0 = e.done
+            var lastS = t0
+            var lastSB = e.done
             while (true) {
                 c.check()
                 if (isPaused()) {
@@ -618,6 +633,7 @@ class ZipDownloader(
                         result = Pump.PAUSED // koneksi sengaja diputus karena Jeda
                         return@use
                     }
+                    ukur(c, e, "cut", "b=${e.done - b0} ms=${System.currentTimeMillis() - t0} why=${ex.javaClass.simpleName}")
                     note(e, tag, "putus di tengah: ${ex.message.orEmpty()}".trim())
                     result = Pump.INTERRUPTED // putus di tengah, akan dilanjutkan
                     return@use
@@ -626,11 +642,17 @@ class ZipDownloader(
                 c.sink.write(c.buf, 0, n)
                 e.done += n
                 val now = System.currentTimeMillis()
+                if (now - lastS >= 2000) {
+                    ukur(c, e, "samp", "b=${e.done} ms=${now - t0} bps=${(e.done - lastSB) * 1000 / (now - lastS)}")
+                    lastS = now
+                    lastSB = e.done
+                }
                 if (now - lastEmit > 200) {
                     lastEmit = now
                     emit(c, e)
                 }
             }
+            ukur(c, e, "end", "b=${e.done - b0} ms=${System.currentTimeMillis() - t0} exp=${e.expected}")
             result = if (e.expected == 0L || e.done >= e.expected) {
                 Pump.COMPLETE
             } else {
@@ -700,6 +722,7 @@ class ZipDownloader(
 
     private companion object {
         const val MAX_ATTEMPTS = 3
+        const val UKUR = "BungkusUkur"
         const val OFFLINE_GRACE_MS = 10_000L
         const val WAIT_LABEL = "Menunggu Wi-Fi…"
         const val WAIT_NET_LABEL = "Menunggu koneksi…"
