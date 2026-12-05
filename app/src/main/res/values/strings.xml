@@ -17,6 +17,7 @@
     <string name="paste_empty">Clipboard kosong</string>
     <string name="err_empty_link">Isi link dulu</string>
     <string name="selected_fmt">%1$d dari %2$d file · %3$s dari %4$s</string>
+    <string name="sizing_progress">Mengukur ukuran file… %1$d/%2$d</string>
     <string name="folder_meta">%1$d file · %2$s</string>
     <string name="select_all">Pilih semua</string>
     <string name="search_hint">Cari file atau folder</string>

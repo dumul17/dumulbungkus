@@ -97,6 +97,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.Row as TreeRow
 import app.dumulbungkus.TreeUi
 import app.dumulbungkus.formatSize
+import app.dumulbungkus.formatSizePartial
 import kotlinx.coroutines.delay
 import coil.compose.AsyncImage
 
@@ -279,6 +280,7 @@ fun UnduhScreen(
             DownloadBar(
                 count = tree.selectedCount,
                 bytes = tree.selectedBytes,
+                hasUnknown = tree.selectedUnknown > 0,
                 enabled = !chk.loading && !running && tree.selectedCount > 0,
                 running = running,
                 onOptions = { showOptions = true },
@@ -343,9 +345,10 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String) {
         R.string.selected_fmt,
         tree.selectedCount,
         tree.totalCount,
-        formatSize(tree.selectedBytes),
-        formatSize(tree.totalBytes),
+        formatSizePartial(tree.selectedBytes, tree.selectedUnknown > 0),
+        formatSizePartial(tree.totalBytes, tree.totalUnknown > 0),
     )
+    val sizing by vm.sizing.collectAsStateWithLifecycle()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -373,6 +376,13 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                    sizing?.let { sz ->
+                        Text(
+                            text = stringResource(R.string.sizing_progress, sz.done, sz.total),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 IconButton(
                     modifier = Modifier.size(36.dp),
@@ -509,7 +519,7 @@ private fun checkState(check: Int): ToggleableState = when (check) {
  */
 @Composable
 private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (TreeRow) -> Unit) {
-    val size = remember(row.sizeBytes) { formatSize(row.sizeBytes) }
+    val size = remember(row.sizeBytes, row.unknownFiles) { formatSizePartial(row.sizeBytes, row.unknownFiles > 0) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -573,6 +583,7 @@ private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (Tree
 private fun DownloadBar(
     count: Int,
     bytes: Long,
+    hasUnknown: Boolean,
     enabled: Boolean,
     running: Boolean,
     onOptions: () -> Unit,
@@ -604,7 +615,7 @@ private fun DownloadBar(
             Button(enabled = enabled, onClick = onDownload, modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (count > 0) {
-                        stringResource(R.string.compose_btn_download_sel, count, formatSize(bytes))
+                        stringResource(R.string.compose_btn_download_sel, count, formatSizePartial(bytes, hasUnknown))
                     } else {
                         stringResource(R.string.compose_btn_download_none)
                     },

@@ -14,6 +14,8 @@ data class RemoteFile(
     val thumb: String = "",
     /** [LinkSource.id] sumbernya, supaya unduhan (termasuk Coba ulang dan Lanjutkan) memilih [Extractor] yang benar. */
     val source: String = Sources.DEFAULT_ID,
+    /** Ukuran belum diketahui (diukur menyusul lewat [Extractor.fillSizes]); [size] 0 belum berarti file kosong. */
+    val sizeUnknown: Boolean = false,
 )
 
 data class ShareInfo(
@@ -83,6 +85,13 @@ interface Extractor : LinkSource {
      * ditambahkan pengunduh.
      */
     fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource>
+
+    /**
+     * Ukur file yang [RemoteFile.sizeUnknown], menyusul setelah daftar tampil. Tiap ukuran yang berhasil didapat
+     * dilaporkan lewat [report] (path, ukuran > 0); yang gagal tidak dilaporkan. Dibatalkan lewat coroutine.
+     * Bawaan: tidak melakukan apa-apa (sumber yang ukurannya sudah ada di daftar).
+     */
+    suspend fun fillSizes(files: List<RemoteFile>, report: (path: String, size: Long) -> Unit) {}
 }
 
 /** Daftar [LinkSource] yang dikenal (versi murni, tanpa Context). Sumber baru didaftarkan di sini dan di [Extractors]. */
