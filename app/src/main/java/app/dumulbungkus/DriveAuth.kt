@@ -1,119 +1,158 @@
 package app.dumulbungkus
 
-import android.accounts.Account
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.AuthorizationResult
-import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.common.api.Scope
-import com.google.android.gms.tasks.Tasks
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import net.openid.appauth.AuthorizationException
+import net.openid.appauth.AuthorizationRequest
+import net.openid.appauth.AuthorizationResponse
+import net.openid.appauth.AuthorizationService
+import net.openid.appauth.AuthorizationServiceConfiguration
+import net.openid.appauth.ResponseTypeValues
+import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Login Google untuk Drive privat (Fase 6a): izin `drive.readonly` lewat Authorization API milik Google Play services.
- * App tidak memegang password, client secret, atau refresh token: Play services yang menyimpan izinnya dan memberi
- * access token (berlaku sekitar 1 jam) tiap diminta. App dikenali Google dari package name + SHA-1 tanda tangan
- * (klien OAuth Android di Google Cloud), jadi tidak ada Client ID di kode.
+ * Login Google untuk Drive privat (Fase E-L): OAuth 2.0 + PKCE lewat browser, tanpa Google Play services (HP target
+ * memakai custom ROM tanpa GApps). AppAuth hanya dipakai untuk membuka halaman login di browser dan membaca balasannya;
+ * penukaran kode dan penyegaran token lewat OkHttp. Tanpa client secret (klien OAuth jenis Android memakai PKCE).
  *
- * Catatan: selama proyek Google Cloud berstatus Testing, izin kedaluwarsa tiap 7 hari dan login harus diulang.
+ * Yang disimpan di SharedPreferences privat: refresh token. Access token (umur sekitar 1 jam) hanya di memori.
+ * Catatan: selama proyek Google Cloud berstatus Testing, refresh token kedaluwarsa tiap 7 hari dan login harus diulang.
  */
 object DriveAuth {
+    // Client ID bukan rahasia (klien Android: package app.dumulbungkus + SHA-1 keystore). Tidak ada secret di app.
+    private const val CLIENT_ID = "186423447666-373g14i60f6t9488tk8pn7strrodp9jl.apps.googleusercontent.com"
+    private const val REDIRECT = "app.dumulbungkus:/oauth2redirect"
     private const val SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+    private const val AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+    private const val TOKEN_URL = "https://oauth2.googleapis.com/token"
     private const val FILE = "dumulbungkus_prefs"
-    private const val KEY_ACCOUNT = "google_account"
-    private const val TOKEN_TTL_MS = 20 * 60 * 1000L // lebih pendek dari umur token: unduhan panjang tidak membawa token basi
-    private const val WAIT_SECONDS = 30L
+    private const val KEY_REFRESH = "google_refresh"
+    private const val KEY_OLD_ACCOUNT = "google_account" // sisa versi Play services (v0.29.0 awal); dibuang saat keluar
+    private const val EARLY_MS = 120_000L // token dianggap basi 2 menit sebelum habis
 
-    /** Hasil [begin]. */
-    sealed class Begin {
-        /** Izin sudah ada (tidak perlu layar persetujuan). */
-        object Ready : Begin()
-
-        /** Perlu layar persetujuan Google: luncurkan [intent] dan serahkan hasilnya ke [onConsentResult]. */
-        class Consent(val intent: PendingIntent) : Begin()
-
-        class Failed(val reason: String) : Begin()
+    private val http by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
     }
+    private val lock = Any()
 
     @Volatile private var cachedToken: String? = null
     @Volatile private var cachedUntil = 0L
 
+    /** Galat dari endpoint token Google; [code] = isi field `error` (mis. `invalid_grant`). */
+    private class TokenError(val code: String, message: String) : IOException(message)
+
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    /** Sudah pernah login Google di app ini? (Izinnya sendiri bisa saja sudah kedaluwarsa; itu baru ketahuan saat dipakai.) */
-    fun signedIn(ctx: Context): Boolean = !prefs(ctx).getString(KEY_ACCOUNT, null).isNullOrEmpty()
+    /** Sudah login Google di app ini? (Refresh token-nya sendiri bisa saja sudah dicabut; itu baru ketahuan saat dipakai.) */
+    fun signedIn(ctx: Context): Boolean = !prefs(ctx).getString(KEY_REFRESH, null).isNullOrEmpty()
 
-    /** Email akun yang dipakai, atau kosong kalau tidak diketahui. */
-    fun email(ctx: Context): String = prefs(ctx).getString(KEY_ACCOUNT, null).orEmpty().takeIf { '@' in it }.orEmpty()
+    /** Email akun tidak diminta (scope email tidak dipakai), jadi kosong; layar menampilkan "Google". */
+    @Suppress("UNUSED_PARAMETER")
+    fun email(ctx: Context): String = ""
 
-    /** Keluar: app berhenti memakai akun ini. (Izin di akun Google tidak dicabut; itu bisa dicabut dari pengaturan akun Google.) */
+    /** Keluar: token app dibuang. (Izin di akun Google tidak dicabut; itu bisa dicabut dari pengaturan akun Google.) */
     fun signOut(ctx: Context) {
-        prefs(ctx).edit().remove(KEY_ACCOUNT).apply()
+        prefs(ctx).edit().remove(KEY_REFRESH).remove(KEY_OLD_ACCOUNT).apply()
         cachedToken = null
         cachedUntil = 0L
     }
 
-    private fun request(ctx: Context): AuthorizationRequest {
-        val b = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE)))
-        email(ctx).takeIf { it.isNotEmpty() }?.let { b.setAccount(Account(it, "com.google")) }
-        return b.build()
+    /** Intent yang membuka halaman login Google di browser. Hasilnya diserahkan ke [finish]. */
+    fun authIntent(service: AuthorizationService): Intent {
+        val config = AuthorizationServiceConfiguration(Uri.parse(AUTH_URL), Uri.parse(TOKEN_URL))
+        // PKCE (code verifier + challenge S256) dibuat otomatis oleh AppAuth; offline + consent supaya dapat refresh token
+        val req = AuthorizationRequest.Builder(config, CLIENT_ID, ResponseTypeValues.CODE, Uri.parse(REDIRECT))
+            .setScope(SCOPE)
+            .setAdditionalParameters(mapOf("access_type" to "offline", "prompt" to "consent"))
+            .build()
+        return service.getAuthorizationRequestIntent(req)
     }
 
-    private fun remember(ctx: Context, r: AuthorizationResult) {
-        // email tidak selalu terbaca; penanda "google" tetap menandai bahwa login sudah dilakukan
-        val mail = r.toGoogleSignInAccount()?.email
-        prefs(ctx).edit().putString(KEY_ACCOUNT, if (mail.isNullOrEmpty()) "google" else mail).apply()
-    }
-
-    /** Minta izin Drive. Dipanggil dari tombol login; berjalan di thread IO. */
-    suspend fun begin(ctx: Context): Begin = withContext(Dispatchers.IO) {
-        try {
-            val r = Tasks.await(Identity.getAuthorizationClient(ctx).authorize(request(ctx)), WAIT_SECONDS, TimeUnit.SECONDS)
-            val pending = r.pendingIntent
-            if (r.hasResolution() && pending != null) {
-                Begin.Consent(pending)
-            } else {
-                remember(ctx, r)
-                Begin.Ready
-            }
-        } catch (e: Exception) {
-            Begin.Failed(e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName)
+    /** Hasil halaman login: tukar kode jadi token dan simpan. Mengembalikan null kalau berhasil, selain itu alasan gagalnya. */
+    suspend fun finish(ctx: Context, data: Intent?): String? = withContext(Dispatchers.IO) {
+        if (data == null) return@withContext "izin tidak diberikan"
+        val resp = AuthorizationResponse.fromIntent(data)
+        val ex = AuthorizationException.fromIntent(data)
+        val code = resp?.authorizationCode
+        if (resp == null || code == null) {
+            return@withContext ex?.let { it.errorDescription ?: it.error ?: "kode ${it.code}" } ?: "izin tidak diberikan"
         }
-    }
-
-    /** Hasil layar persetujuan Google. True kalau izin diberikan (dan akunnya dicatat). */
-    fun onConsentResult(ctx: Context, data: Intent?): Boolean {
-        if (data == null) return false
-        return try {
-            remember(ctx, Identity.getAuthorizationClient(ctx).getAuthorizationResultFromIntent(data))
-            true
-        } catch (e: Exception) {
-            false
+        val form = FormBody.Builder()
+            .add("client_id", CLIENT_ID)
+            .add("grant_type", "authorization_code")
+            .add("code", code)
+            .add("redirect_uri", REDIRECT)
+        resp.request.codeVerifier?.let { form.add("code_verifier", it) }
+        try {
+            val j = postToken(form.build())
+            val refresh = j.optString("refresh_token")
+            if (refresh.isEmpty()) return@withContext "Google tidak memberi refresh token"
+            prefs(ctx).edit().putString(KEY_REFRESH, refresh).remove(KEY_OLD_ACCOUNT).apply()
+            cache(j)
+            null
+        } catch (e: IOException) {
+            e.message?.takeIf { it.isNotBlank() } ?: "koneksi gagal"
         }
     }
 
     /**
-     * Access token untuk memanggil Drive API, atau null kalau belum login atau izinnya perlu diperbarui lewat layar
-     * persetujuan (mis. kedaluwarsa). BLOKIR sampai Play services menjawab: panggil dari thread IO, bukan thread utama.
-     * Disimpan sebentar di memori supaya ribuan file dalam satu unduhan tidak minta token satu per satu.
+     * Access token untuk Drive API, atau null kalau belum login, login sudah dicabut/kedaluwarsa (kasus itu sekaligus
+     * keluar otomatis), atau koneksi gagal. BLOKIR (jaringan): panggil dari thread IO, bukan thread utama.
+     * Disimpan di memori sampai mendekati habis supaya ribuan file dalam satu unduhan tidak minta token satu per satu.
      */
     fun accessToken(ctx: Context): String? {
-        if (!signedIn(ctx)) return null
-        val now = System.currentTimeMillis()
-        cachedToken?.let { if (now < cachedUntil) return it }
-        return try {
-            val r = Tasks.await(Identity.getAuthorizationClient(ctx).authorize(request(ctx)), WAIT_SECONDS, TimeUnit.SECONDS)
-            if (r.hasResolution()) return null
-            val token = r.accessToken ?: return null
-            cachedToken = token
-            cachedUntil = now + TOKEN_TTL_MS
-            token
-        } catch (e: Exception) {
-            null
+        cachedToken?.let { if (System.currentTimeMillis() < cachedUntil) return it }
+        synchronized(lock) {
+            cachedToken?.let { if (System.currentTimeMillis() < cachedUntil) return it }
+            val refresh = prefs(ctx).getString(KEY_REFRESH, null).orEmpty()
+            if (refresh.isEmpty()) return null
+            return try {
+                val j = postToken(
+                    FormBody.Builder()
+                        .add("client_id", CLIENT_ID)
+                        .add("grant_type", "refresh_token")
+                        .add("refresh_token", refresh)
+                        .build(),
+                )
+                cache(j)
+            } catch (e: TokenError) {
+                if (e.code == "invalid_grant") signOut(ctx) // dicabut atau lewat 7 hari (mode Testing): perlu login ulang
+                null
+            } catch (e: IOException) {
+                null
+            }
+        }
+    }
+
+    private fun cache(j: JSONObject): String? {
+        val t = j.optString("access_token")
+        if (t.isEmpty()) return null
+        cachedToken = t
+        cachedUntil = System.currentTimeMillis() + j.optLong("expires_in", 3600L) * 1000L - EARLY_MS
+        return t
+    }
+
+    private fun postToken(body: FormBody): JSONObject {
+        val req = Request.Builder().url(TOKEN_URL).post(body).build()
+        http.newCall(req).execute().use { r ->
+            val text = r.body?.string().orEmpty()
+            val j = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
+            if (!r.isSuccessful) {
+                val err = j.optString("error")
+                throw TokenError(err, j.optString("error_description").ifEmpty { err.ifEmpty { "HTTP ${r.code}" } })
+            }
+            return j
         }
     }
 }
