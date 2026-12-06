@@ -42,6 +42,9 @@ data class TreeUi(
     val visibleCount: Int = 0, // jumlah file yang sedang terlihat (hasil cari, atau semua)
     val kindCounts: Map<FileKind, Int> = emptyMap(), // jumlah file per jenis di antara yang terlihat
     val kindAllSelected: Set<FileKind> = emptySet(), // jenis yang semua file terlihatnya sudah dicentang
+    val smallCount: Int = 0, // file TeraBox terlihat, ukuran diketahui, di bawah ambang akun gratis ([Bandwidth.LIMIT_BYTES])
+    val bigVisibleCount: Int = 0, // file TeraBox terlihat di atas ambang (chip "< 50 MB" hanya berguna kalau ada)
+    val smallOnlySelected: Boolean = false, // yang terlihat dan tercentang hanyalah semua file di bawah ambang
 )
 
 /** Kemajuan pengukuran ukuran file yang menyusul setelah daftar tampil (lihat [Extractor.fillSizes]). */
@@ -354,6 +357,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         publish()
     }
 
+    /** File TeraBox di bawah ambang batas akun gratis (ukuran diketahui); lihat [Bandwidth]. */
+    private fun isSmallFile(f: RemoteFile): Boolean =
+        f.source == Sources.DEFAULT_ID && !f.sizeUnknown && !Bandwidth.isLimitedSize(f.size, f.sizeUnknown)
+
+    private fun isBigFile(f: RemoteFile): Boolean =
+        f.source == Sources.DEFAULT_ID && Bandwidth.isLimitedSize(f.size, f.sizeUnknown)
+
+    /**
+     * Chip "< 50 MB" (v0.35.6): di antara file yang terlihat, centang HANYA yang di bawah ambang batas akun gratis
+     * (yang di atas ambang dilepas). Ketuk lagi saat itu sudah begitu = lepas semuanya. Pilihan file yang tidak terlihat
+     * (di luar hasil cari) tidak berubah.
+     */
+    fun selectSmall() {
+        val t = fileTree ?: return
+        val visible = visibleFiles(t)
+        val small = visible.filter { isSmallFile(it) }.map { it.path }.toSet()
+        if (small.isEmpty()) return
+        val visibleSelected = visible.filter { it.path in selected }.map { it.path }.toSet()
+        val outside = selected - visible.map { it.path }.toSet()
+        selected = if (visibleSelected == small) outside else outside + small
+        publish()
+    }
+
+    /** Lepas centang semua file TeraBox di atas ambang batas akun gratis (ketukan di baris kuning). */
+    fun dropLimited() {
+        val t = fileTree ?: return
+        val big = t.root.allFiles.filter { isBigFile(it) }.map { it.path }.toSet()
+        if (big.none { it in selected }) return
+        selected = selected - big
+        publish()
+    }
+
     fun setQuery(q: String) {
         if (q == query) return
         query = q
@@ -440,6 +475,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val byKind = FileKind.values().associateWith { k -> visible.filter { it.kind == k } }
         val limited = all.filter { it.path in selected && it.source == Sources.DEFAULT_ID && Bandwidth.isLimitedSize(it.size, it.sizeUnknown) }
+        val smallVisible = visible.filter { isSmallFile(it) }
+        val visibleChosen = visible.filter { it.path in selected }
         _tree.value = TreeUi(
             rows = if (searching) t.search(query, selected) else t.flatten(expanded, selected),
             selectedCount = selected.size,
@@ -455,6 +492,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             visibleCount = visible.size,
             kindCounts = byKind.mapValues { it.value.size },
             kindAllSelected = byKind.filter { (_, fs) -> fs.isNotEmpty() && fs.all { it.path in selected } }.keys,
+            smallCount = smallVisible.size,
+            bigVisibleCount = visible.count { isBigFile(it) },
+            smallOnlySelected = smallVisible.isNotEmpty() && visibleChosen.size == smallVisible.size && visibleChosen.all { isSmallFile(it) },
         )
     }
 }
