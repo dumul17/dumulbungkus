@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,6 +90,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
@@ -97,12 +99,12 @@ import kotlinx.coroutines.withContext
  * kolom dengan gambar mini atau daftar. Bilah atas ala ZArchiver: panah naik, judul folder + jalur induk (ketuk untuk
  * melompat), ikon cari, ikon jenis tampilan (popup: Daftar, Grid, saklar Subfolder, urutan Nama/Ukuran/Tanggal + Menurun),
  * dan menu titik tiga (Ganti folder); mode cari menampilkan kolom dan chip kategori. Saklar Subfolder
- * (global, diingat) = daftar datar semua file di folder ini dan semua subfolder. Ketuk video atau audio memunculkan lembar aksi singkat (Buka, Buka dengan); app tidak punya pemutar
- * sendiri, jadi media dibuka lewat pemutar luar. File lain dibuka lewat dialog "Buka dengan". Tahan lama pada file mana
- * pun: lembar aksi lengkap (Buka, Buka dengan, Informasi, Bagikan).
+ * (global, diingat) = daftar datar semua file di folder ini dan semua subfolder. Ketuk video, audio, atau foto memunculkan lembar aksi singkat (Buka, Buka dengan); app tidak punya pemutar
+ * atau penampil sendiri, jadi dibuka lewat app luar. File lain dibuka lewat dialog "Buka dengan". Tahan lama pada file:
+ * lembar aksi lengkap (Buka, Buka dengan, Informasi, Bagikan, Ganti nama, Hapus); pada folder: Ganti nama dan Hapus.
  *
- * Hanya melihat dan membuka: tidak ada hapus atau ganti nama, supaya tidak mengganggu unduhan yang sedang
- * menulis `.part` di folder yang sama (kuncinya menunggu Fase 5). Berdiri sendiri: folder dan pengaturannya milik
+ * Hapus dan ganti nama satu per satu (v0.35.0), dengan konfirmasi untuk hapus. File `.part` tidak bisa disentuh dari sini
+ * supaya tidak mengganggu unduhan yang menulis di folder yang sama (kunci penuh menunggu Fase 5). Berdiri sendiri: folder dan pengaturannya milik
  * layar ini (`BerkasStore`), tidak membaca `Prefs`, `FolderSink`, `DownloadHub`, atau catatan unduhan.
  */
 
@@ -215,6 +217,13 @@ private class Entry(
             }
         }
     val isMedia: Boolean get() = !isDir && !isPart && (cat == Cat.Video || cat == Cat.Audio)
+
+    /** Ketuk membuka lembar aksi singkat (video, audio, foto), bukan dialog Buka dengan. */
+    val opensSheet: Boolean get() = !isDir && !isPart && (cat == Cat.Video || cat == Cat.Audio || cat == Cat.Foto)
+
+    /** Penyedia tidak melarang hapus/ganti nama (flags 0 = tidak diketahui, dicoba saja). */
+    val canDelete: Boolean get() = flags == 0 || (flags and DocumentsContract.Document.FLAG_SUPPORTS_DELETE) != 0
+    val canRename: Boolean get() = flags == 0 || (flags and DocumentsContract.Document.FLAG_SUPPORTS_RENAME) != 0
 }
 
 /** Isi satu folder lewat satu query SAF (jauh lebih cepat dari DocumentFile.listFiles); null = gagal dibaca. */
@@ -376,6 +385,31 @@ private fun viewIntent(tree: Uri, e: Entry): Intent {
 }
 
 /** Dialog "Buka dengan" selalu muncul, walau sudah ada app bawaan untuk jenis file ini. */
+private enum class OpResult { OK, NO_PERMISSION, FAILED }
+
+/** Hapus permanen satu file atau folder (folder beserta isinya, oleh penyedia). Jalankan di IO. */
+private fun deleteEntry(ctx: Context, tree: Uri, e: Entry): OpResult = try {
+    if (DocumentsContract.deleteDocument(ctx.contentResolver, docUri(tree, e))) OpResult.OK else OpResult.FAILED
+} catch (ex: SecurityException) {
+    OpResult.NO_PERMISSION
+} catch (ex: Exception) {
+    OpResult.FAILED
+}
+
+/** Ganti nama; pada sukses mengembalikan id dokumen baru (id berbasis jalur ikut berubah, bisa null). Jalankan di IO. */
+private fun renameEntry(ctx: Context, tree: Uri, e: Entry, newName: String): Pair<OpResult, String?> = try {
+    val u = DocumentsContract.renameDocument(ctx.contentResolver, docUri(tree, e), newName)
+    if (u == null) {
+        OpResult.FAILED to null
+    } else {
+        OpResult.OK to runCatching { DocumentsContract.getDocumentId(u) }.getOrNull()
+    }
+} catch (ex: SecurityException) {
+    OpResult.NO_PERMISSION to null
+} catch (ex: Exception) {
+    OpResult.FAILED to null
+}
+
 private fun openWith(ctx: Context, tree: Uri, e: Entry) {
     try {
         ctx.startActivity(Intent.createChooser(viewIntent(tree, e), null))
@@ -415,7 +449,7 @@ private fun share(ctx: Context, tree: Uri, e: Entry) {
 private fun tap(ctx: Context, tree: Uri, e: Entry, onEnter: (Entry) -> Unit, onMedia: (Entry) -> Unit) {
     when {
         e.isDir -> onEnter(e)
-        e.isMedia -> onMedia(e)
+        e.opensSheet -> onMedia(e)
         e.isPart -> Toast.makeText(ctx, R.string.berkas_part, Toast.LENGTH_SHORT).show()
         else -> openWith(ctx, tree, e)
     }
@@ -641,12 +675,16 @@ private class SheetReq(val e: Entry, val full: Boolean)
 
 /** Satu baris aksi di lembar bawah: ikon + teks. */
 @Composable
-private fun SheetRow(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
+private fun SheetRow(@DrawableRes icon: Int?, @StringRes label: Int, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
+        if (icon != null) {
+            Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
+        } else {
+            Spacer(Modifier.size(24.dp)) // ikon Ganti nama menunggu SVG resmi Material; sementara kosong supaya label sejajar
+        }
         Spacer(Modifier.width(24.dp))
         Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
@@ -662,6 +700,8 @@ private fun FileSheet(
     onOpenWith: () -> Unit,
     onInfo: () -> Unit,
     onShare: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -674,26 +714,65 @@ private fun FileSheet(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
             HorizontalDivider()
-            SheetRow(R.drawable.ic_open_in_new, R.string.berkas_sheet_open) {
-                onDismiss()
-                onOpen()
-            }
-            SheetRow(R.drawable.ic_apps, R.string.berkas_menu_open) {
-                onDismiss()
-                onOpenWith()
+            if (!req.e.isDir) {
+                SheetRow(R.drawable.ic_open_in_new, R.string.berkas_sheet_open) {
+                    onDismiss()
+                    onOpen()
+                }
+                SheetRow(R.drawable.ic_apps, R.string.berkas_menu_open) {
+                    onDismiss()
+                    onOpenWith()
+                }
             }
             if (req.full) {
-                SheetRow(R.drawable.ic_info, R.string.berkas_menu_info) {
-                    onDismiss()
-                    onInfo()
+                if (!req.e.isDir) {
+                    SheetRow(R.drawable.ic_info, R.string.berkas_menu_info) {
+                        onDismiss()
+                        onInfo()
+                    }
+                    SheetRow(R.drawable.ic_share, R.string.berkas_menu_share) {
+                        onDismiss()
+                        onShare()
+                    }
                 }
-                SheetRow(R.drawable.ic_share, R.string.berkas_menu_share) {
-                    onDismiss()
-                    onShare()
+                if (req.e.canRename) {
+                    SheetRow(null, R.string.berkas_rename) {
+                        onDismiss()
+                        onRename()
+                    }
+                }
+                if (req.e.canDelete) {
+                    SheetRow(R.drawable.ic_delete, R.string.berkas_delete) {
+                        onDismiss()
+                        onDelete()
+                    }
                 }
             }
         }
     }
+}
+
+/** Dialog nama baru (terisi nama lama). Simpan aktif kalau nama tidak kosong, berubah, dan tanpa garis miring. */
+@Composable
+private fun RenameDialog(e: Entry, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var name by remember(e.docId) { mutableStateOf(e.name) }
+    val ok = name.isNotBlank() && name.trim() != e.name && '/' !in name
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.berkas_rename_title)) },
+        text = {
+            CompactField(
+                value = name,
+                onValueChange = { name = it },
+                placeholder = stringResource(R.string.berkas_rename_hint),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = ok, onClick = { onConfirm(name.trim()) }) { Text(stringResource(R.string.berkas_rename_ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) } },
+    )
 }
 
 @Composable
@@ -961,6 +1040,9 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
     var flat by remember { mutableStateOf(BerkasStore.flat(ctx)) } // saklar Subfolder (global, diingat)
     var sheet by remember { mutableStateOf<SheetReq?>(null) } // lembar aksi yang sedang terbuka
     var info by remember { mutableStateOf<Entry?>(null) } // file yang informasinya sedang tampil
+    var confirmDel by remember { mutableStateOf<Entry?>(null) } // item yang menunggu konfirmasi hapus
+    var renaming by remember { mutableStateOf<Entry?>(null) } // item yang sedang diganti namanya
+    val scope = rememberCoroutineScope()
     // daftar rekursif (searchTree): aktif kalau saklar Subfolder menyala, atau di mode cari dengan kata cari minimal
     // MIN_SEARCH huruf; hasilnya menggantikan isi folder. Saklar menyala + kata cari kosong = semua file.
     var hits by remember { mutableStateOf<List<Entry>>(emptyList()) }
@@ -1001,8 +1083,16 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             try {
-                ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                // baca + tulis (hapus dan ganti nama); kalau penyedia menolak tulis, simpan baca saja
+                ctx.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
             } catch (_: Exception) {
+                try {
+                    ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: Exception) {
+                }
             }
             BerkasStore.save(ctx, uri)
             BerkasNav.reset()
@@ -1049,7 +1139,7 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                 BerkasNav.closeSearch()
             }
             val onMedia: (Entry) -> Unit = { m -> sheet = SheetReq(m, false) }
-            val onMenu: (Entry) -> Unit = { m -> if (!m.isDir && !m.isPart) sheet = SheetReq(m, true) }
+            val onMenu: (Entry) -> Unit = { m -> if (!m.isPart) sheet = SheetReq(m, true) }
 
             Column(modifier = Modifier.fillMaxSize()) {
                 if (BerkasNav.searchOn) {
@@ -1165,6 +1255,76 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                     onOpenWith = { openWith(ctx, t, r.e) },
                     onInfo = { info = r.e },
                     onShare = { share(ctx, t, r.e) },
+                    onRename = { renaming = r.e },
+                    onDelete = { confirmDel = r.e },
+                )
+            }
+            confirmDel?.let { e ->
+                AlertDialog(
+                    onDismissRequest = { confirmDel = null },
+                    title = { Text(stringResource(R.string.berkas_delete_title)) },
+                    text = {
+                        Text(stringResource(if (e.isDir) R.string.berkas_delete_folder_msg else R.string.berkas_delete_msg, e.name))
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                confirmDel = null
+                                scope.launch {
+                                    when (withContext(Dispatchers.IO) { deleteEntry(ctx, t, e) }) {
+                                        OpResult.OK -> {
+                                            hits = hits.filter { it.docId != e.docId }
+                                            rev++
+                                            Toast.makeText(ctx, R.string.berkas_deleted, Toast.LENGTH_SHORT).show()
+                                        }
+                                        OpResult.NO_PERMISSION ->
+                                            Toast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
+                                        OpResult.FAILED ->
+                                            Toast.makeText(ctx, R.string.berkas_delete_fail, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                        ) { Text(stringResource(R.string.berkas_delete)) }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmDel = null }) { Text(stringResource(R.string.btn_cancel)) } },
+                )
+            }
+            renaming?.let { e ->
+                RenameDialog(
+                    e = e,
+                    onDismiss = { renaming = null },
+                    onConfirm = { n ->
+                        renaming = null
+                        when {
+                            n.endsWith(".part", ignoreCase = true) ->
+                                Toast.makeText(ctx, R.string.berkas_name_part, Toast.LENGTH_SHORT).show()
+                            e.parentPath.isEmpty() && entries?.any { it.docId != e.docId && it.name.equals(n, ignoreCase = true) } == true ->
+                                Toast.makeText(ctx, R.string.berkas_name_exists, Toast.LENGTH_SHORT).show()
+                            else -> scope.launch {
+                                val (res, newId) = withContext(Dispatchers.IO) { renameEntry(ctx, t, e, n) }
+                                when (res) {
+                                    OpResult.OK -> {
+                                        hits = if (newId != null) {
+                                            hits.map {
+                                                if (it.docId == e.docId) {
+                                                    Entry(newId, n, e.mime, e.size, e.modified, e.flags).also { x -> x.parentPath = e.parentPath }
+                                                } else {
+                                                    it
+                                                }
+                                            }
+                                        } else {
+                                            hits.filter { it.docId != e.docId }
+                                        }
+                                        rev++
+                                    }
+                                    OpResult.NO_PERMISSION ->
+                                        Toast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
+                                    OpResult.FAILED ->
+                                        Toast.makeText(ctx, R.string.berkas_rename_fail, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    },
                 )
             }
             info?.let { e ->
