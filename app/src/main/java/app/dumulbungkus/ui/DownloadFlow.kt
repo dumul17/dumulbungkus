@@ -25,8 +25,10 @@ import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.NetworkCheck
 import app.dumulbungkus.PendingDialog
 import app.dumulbungkus.PendingDownload
+import app.dumulbungkus.QueueItem
 import app.dumulbungkus.Prefs
 import app.dumulbungkus.R
+import app.dumulbungkus.ResultItem
 import app.dumulbungkus.ResumeRequest
 import app.dumulbungkus.RetryPlan
 import app.dumulbungkus.Sessions
@@ -341,18 +343,18 @@ class DownloadFlow(
     // ---------- zip lama setelah coba ulang ----------
 
     /**
-     * Dipanggil layar tiap unduhan selesai. Kalau zip gabungan baru jadi, zip lama tinggal makan ruang: dihapus
-     * otomatis kalau user memilih begitu dan zip baru ukurannya masuk akal (tidak lebih kecil dari zip lama),
-     * selain itu ditanya dulu. Sekali per unduhan: [DownloadHub.oldZip] dikosongkan dulu supaya tidak ada dialog dobel.
+     * Dipanggil layar untuk tiap hasil unduhan ([ResultItem]). Kalau zip gabungan baru jadi, zip lama tinggal makan
+     * ruang: dihapus otomatis kalau user memilih begitu dan zip baru ukurannya masuk akal (tidak lebih kecil dari zip
+     * lama), selain itu ditanya dulu. Sekali per hasil: [ResultItem.oldZip] dikosongkan dulu supaya tidak ada dialog dobel.
      */
-    fun onFinished() {
-        val old = DownloadHub.oldZip ?: return
-        DownloadHub.oldZip = null
-        val fresh = DownloadHub.newZip
-        DownloadHub.newZip = null
-        val finalName = DownloadHub.finalZipName
-        DownloadHub.finalZipName = null
-        val allOk = (DownloadHub.state.value as? DownloadUi.Finished)?.failed == 0
+    fun onFinished(r: ResultItem) {
+        val old = r.oldZip ?: return
+        r.oldZip = null
+        val fresh = r.newZip
+        r.newZip = null
+        val finalName = r.finalZipName
+        r.finalZipName = null
+        val allOk = (r.state as? DownloadUi.Finished)?.failed == 0
         vm.viewModelScope.launch {
             val oldSize = withContext(Dispatchers.IO) { sizeOf(old) }
             val freshSize = withContext(Dispatchers.IO) { fresh?.let { sizeOf(it) } ?: 0L }
@@ -731,6 +733,34 @@ class DownloadFlow(
         resumeWithPlan(d.old, d.current)
     }
 
+    // ---------- antrean (v0.35.14) ----------
+
+    /** Keluarkan satu unduhan yang masih menunggu dari antrean (yang sudah diambil service tidak terpengaruh). */
+    fun removeQueued(id: Long) {
+        DownloadHub.removeQueued(id)?.let { dropQueued(it) }
+    }
+
+    /** Keluarkan semua unduhan yang masih menunggu; yang sedang berjalan tetap jalan. */
+    fun clearQueued() {
+        DownloadHub.clearQueue().forEach { dropQueued(it) }
+    }
+
+    /**
+     * Beres-beres item yang batal sebelum sempat jalan: zip kosong yang sudah dibuat pemilih lokasi dibuang bersama
+     * catatannya. Folder pilihan user tidak pernah dihapus, catatan unduhan foldernya dibiarkan (bisa dilanjutkan).
+     */
+    private fun dropQueued(item: QueueItem) {
+        val p = item.pending
+        if (p.toFolder) return
+        vm.viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                discardEmptyZip(p.uri)
+                Sessions.remove(activity, p.uri.toString())
+            }
+            vm.sessionsRev++
+        }
+    }
+
     // ---------- mulai unduhan ----------
 
     private fun launch(
@@ -759,9 +789,25 @@ class DownloadFlow(
         vm.sessionsRev++
         val finalName = vm.autoMerge?.takeIf { it.first == uri }?.second
         vm.autoMerge = null
-        DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items, finalName, smallFirst = Prefs.smallFirst(activity))
-        DownloadHub.set(DownloadUi.Idle)
-        Sessions.markActive(activity, uri.toString(), toFolder, vm.currentLink)
+        // v0.35.14 (Fase 5b): masuk antrean; service mengambilnya satu per satu. Lokasi simpan sudah dipilih di sini
+        val busy = DownloadHub.isBusy
+        // coba ulang membawa bahan share lamanya sendiri: link dan judul diambil dari catatannya, bukan dari Cek terakhir
+        val prev = if (retry != null && !retry.full) Sessions.find(activity, retry.source.toString(), null) else null
+        val link = prev?.link ?: vm.currentLink
+        val label = info.title.ifBlank { prev?.title.orEmpty().ifBlank { displayNameOf(uri).orEmpty() } }
+        DownloadHub.enqueue(
+            PendingDownload(
+                info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items, finalName,
+                smallFirst = Prefs.smallFirst(activity), link = link, label = label,
+            ),
+        )
+        if (retry != null) DownloadHub.dismissRetry(retry)
+        if (busy) {
+            val waiting = DownloadHub.queue.value.size
+            Toast.makeText(activity, activity.getString(R.string.queue_added, waiting), Toast.LENGTH_SHORT).show()
+        } else {
+            DownloadHub.set(DownloadUi.Idle) // tidak ada unduhan lain: kosongkan state hasil lama
+        }
         ContextCompat.startForegroundService(activity, Intent(activity, DownloadService::class.java))
     }
 

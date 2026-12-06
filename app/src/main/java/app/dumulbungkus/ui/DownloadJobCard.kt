@@ -35,8 +35,8 @@ import app.dumulbungkus.speedEtaText
 /**
  * Kartu satu unduhan: progres (dengan Jeda dan Batal) selama berjalan, atau hasilnya (selesai, gagal, dibatalkan)
  * setelah berhenti. Komponen mandiri: menerima satu keadaan unduhan [state] dan aksinya, tanpa tahu dari mana
- * keadaan itu datang. Sekarang dipakai [AntreanScreen] untuk satu unduhan aktif; antrean (Fase 5) cukup memakainya
- * per item. Keadaan tanpa kartu (belum ada unduhan) tidak menggambar apa-apa.
+ * keadaan itu datang. Dipakai [AntreanScreen] per item: satu untuk unduhan aktif dan satu untuk tiap hasil (v0.35.14).
+ * Keadaan tanpa kartu (belum ada unduhan) tidak menggambar apa-apa.
  */
 @Composable
 fun DownloadJobCard(
@@ -45,12 +45,25 @@ fun DownloadJobCard(
     onPause: () -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
+    label: String = "", // nama unduhan (judul share atau zip); tampil di atas kartu kalau tidak kosong (v0.35.14)
 ) {
-    when (state) {
-        is DownloadUi.Running -> ProgressCard(state = state, onPause = onPause, onCancel = onCancel)
-        is DownloadUi.Finished, is DownloadUi.Failed, is DownloadUi.Cancelled ->
-            DownloadResult(state, canRetry = canRetry, onRetry = onRetry)
-        else -> Unit
+    if (!hasJobCard(state)) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (label.isNotBlank()) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        when (state) {
+            is DownloadUi.Running -> ProgressCard(state = state, onPause = onPause, onCancel = onCancel)
+            is DownloadUi.Finished, is DownloadUi.Failed, is DownloadUi.Cancelled ->
+                DownloadResult(state, canRetry = canRetry, onRetry = onRetry)
+            else -> Unit
+        }
     }
 }
 
