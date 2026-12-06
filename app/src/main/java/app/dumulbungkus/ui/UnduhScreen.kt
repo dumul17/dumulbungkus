@@ -569,7 +569,7 @@ private val FIELD_HEIGHT = 44.dp
 /** Kolom teks outline ringkas (tinggi 44dp, hint sebagai placeholder) supaya hasil Cek dapat ruang lebih. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CompactField(
+internal fun CompactField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
