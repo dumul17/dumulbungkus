@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fase 6: berkas + pemutar offline (versi pertama) -->
+    <string name="player_title">Berkas dan pemutar</string>
+    <string name="player_desc">Telusuri folder unduhan, urutkan dan saring per kategori, lalu putar video atau audio langsung di app ini (file media lain di folder yang sama ikut jadi daftar putar). File lain dibuka lewat app lain. File di dalam zip belum bisa dibuka; ekstrak dulu atau pakai mode folder.</string>
+    <string name="player_open">Buka satu file media</string>
+    <string name="player_no_file">Tidak ada file untuk diputar</string>
+    <string name="player_error">File ini tidak bisa diputar (format tidak didukung atau file rusak)</string>
+    <string name="player_pip">PiP</string>
+    <string name="player_resume">Lanjut dari %1$s</string>
+    <string name="player_bright">Kecerahan %1$d%%</string>
+    <string name="player_volume">Volume %1$d%%</string>
+    <string name="berkas_open">Telusuri folder</string>
+    <string name="berkas_title">Berkas</string>
+    <string name="berkas_desc">Pilih folder unduhanmu (misalnya folder tujuan mode folder). Folder diingat untuk berikutnya; app hanya membaca, tidak mengubah isinya.</string>
+    <string name="berkas_pick">Pilih folder</string>
+    <string name="berkas_change">Ganti folder</string>
+    <string name="berkas_close">Tutup</string>
+    <string name="berkas_loading">Membaca folder…</string>
+    <string name="berkas_empty">Folder ini kosong</string>
+    <string name="berkas_fail">Folder tidak bisa dibaca (dipindah, dihapus, atau izin hilang). Pilih folder lagi lewat Ganti folder.</string>
+    <string name="berkas_part">Unduhan ini belum selesai (.part); lanjutkan lewat Download</string>
+    <string name="berkas_part_tag">belum utuh (.part)</string>
+    <string name="berkas_cat_all">Semua</string>
+    <string name="berkas_cat_video">Video</string>
+    <string name="berkas_cat_audio">Audio</string>
+    <string name="berkas_cat_photo">Foto</string>
+    <string name="berkas_cat_doc">Dokumen</string>
+    <string name="berkas_cat_empty">Tidak ada file untuk kategori ini di folder ini</string>
+    <string name="berkas_sort_name">Nama</string>
+    <string name="berkas_sort_size">Ukuran</string>
+    <string name="berkas_sort_date">Tanggal</string>
+    <string name="berkas_sort_reverse">Balik urutan</string>
+    <string name="berkas_sort_label">Urut: %1$s %2$s</string>
+    <string name="berkas_menu_open">Buka dengan…</string>
+    <string name="berkas_menu_share">Bagikan</string>
+    <string name="berkas_more">Menu file</string>
+    <string name="berkas_no_app">Tidak ada app yang bisa membuka file ini</string>
+</resources>

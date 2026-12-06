@@ -27,6 +27,17 @@
         <activity
             android:name=".WebFetchActivity"
             android:exported="false" />
+        <!-- Fase 6: penjelajah berkas dan pemutar offline (pemutar bebas putar layar untuk video landscape) -->
+        <activity
+            android:name=".ui.BerkasActivity"
+            android:exported="false"
+            android:theme="@style/Theme.DumulBungkus.Compose" />
+        <activity
+            android:name=".PlayerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.DumulBungkus.Compose" />
         <activity
             android:name=".ui.ComposeHostActivity"
             android:exported="true"
