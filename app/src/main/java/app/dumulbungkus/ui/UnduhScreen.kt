@@ -501,7 +501,7 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                             grid = vm.homeGrid,
                             sort = tree.sort,
                             desc = tree.desc,
-                            onGrid = { vm.setHomeGrid(it) },
+                            onGrid = { vm.selectHomeGrid(it) },
                             onSort = { vm.setSort(it) },
                             onDesc = { vm.toggleDesc() },
                         )

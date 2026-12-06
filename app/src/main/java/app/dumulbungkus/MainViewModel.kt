@@ -350,7 +350,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var homeGrid by mutableStateOf(Prefs.homeGrid(app))
         private set
 
-    fun setHomeGrid(grid: Boolean) {
+    fun selectHomeGrid(grid: Boolean) {
         if (grid == homeGrid) return
         homeGrid = grid
         Prefs.setHomeGrid(getApplication<Application>(), grid)
