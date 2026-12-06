@@ -351,6 +351,7 @@ class ComposeHostActivity : ComponentActivity() {
 internal enum class HostTab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     Beranda(R.string.tab_beranda, R.drawable.ic_home),
     Antrean(R.string.tab_antrean, R.drawable.ic_download),
+    Berkas(R.string.tab_berkas, R.drawable.ic_folder),
     Lainnya(R.string.tab_lainnya, R.drawable.ic_more_vert),
 }
 
@@ -591,6 +592,7 @@ private fun HostScreen(
                     onResumeZip = { flow.showResumeIntro() },
                     modifier = Modifier.fillMaxSize(),
                 )
+                HostTab.Berkas -> BerkasScreen(modifier = Modifier.fillMaxSize())
                 HostTab.Lainnya -> LainnyaScreen(
                     versionName = appVersion(),
                     busy = running,

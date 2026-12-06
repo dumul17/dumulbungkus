@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
  * - Gestur: geser vertikal di separuh kiri = kecerahan, separuh kanan = volume, geser horizontal = seek (diterapkan
  *   saat jari diangkat; satu lebar layar = paling banyak 3 menit).
  * - Lanjut dari posisi terakhir per file (pref sendiri, `player_prefs`); dihapus kalau file selesai ditonton.
- * - Subtitle: `.srt`/`.vtt`/`.ass` di folder yang sama dipasang otomatis (dicarikan oleh `BerkasActivity`).
+ * - Subtitle: `.srt`/`.vtt`/`.ass` di folder yang sama dipasang otomatis (dicarikan oleh tab Berkas (`BerkasScreen`)).
  * - Picture-in-picture (Android 8+): tombol PiP saat kontrol tampil, dan otomatis saat tombol Home ditekan ketika
  *   video sedang diputar.
  * - Tanpa layanan latar: pemutar dilepas saat layar tidak terlihat (onStop); file ke berapa, posisi, dan status putar
@@ -283,7 +283,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun buildItem(u: Uri, sub: String?): MediaItem {
         val b = MediaItem.Builder().setUri(u)
-        // format "ext|uri" dari BerkasActivity
+        // format "ext|uri" dari BerkasScreen
         val parts = sub?.split("|", limit = 2)
         if (parts != null && parts.size == 2 && parts[1].isNotEmpty()) {
             val mime = when (parts[0]) {

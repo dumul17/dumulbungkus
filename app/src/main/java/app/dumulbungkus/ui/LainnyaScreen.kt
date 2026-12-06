@@ -266,7 +266,6 @@ fun LainnyaScreen(
                 onAccountsChanged()
             },
         )
-        PlayerCard()
         Section {
             Text(
                 text = stringResource(R.string.app_name),
