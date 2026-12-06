@@ -641,6 +641,21 @@ class DownloadFlow(
         askThenPick()
     }
 
+    /**
+     * Dialog ringkasan: pilih ulang file. Centangan dari catatan dibiarkan, user dibawa ke Beranda untuk menambah atau
+     * mengurangi file/folder; Download di sana (lewat alur biasa) dilanjutkan ke folder catatan ([MainViewModel.reselect]).
+     */
+    fun resumeFolderReselect(d: PendingDialog.ResumeFolder) {
+        vm.pendingDialog = null
+        vm.reselect = ResumeRequest(d.old, d.session)
+        vm.tabRequest = TabRequest(HostTab.Beranda.ordinal)
+        Toast.makeText(
+            activity,
+            activity.getString(R.string.resume_reselect_hint, d.folderName ?: d.session.zipName.ifEmpty { "-" }),
+            Toast.LENGTH_LONG,
+        ).show()
+    }
+
     /** Dialog ringkasan: pilih folder lain (mis. folder dipindah); file utuh di sana tetap dilewati. */
     fun resumeFolderPickOther() {
         vm.pendingDialog = null

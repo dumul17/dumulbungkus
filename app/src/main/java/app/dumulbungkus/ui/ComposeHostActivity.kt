@@ -74,6 +74,7 @@ import app.dumulbungkus.LinkFinder
 import app.dumulbungkus.LoginActivity
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.Prefs
+import app.dumulbungkus.Sessions
 import app.dumulbungkus.Sources
 import app.dumulbungkus.TabRequest
 import app.dumulbungkus.R
@@ -198,6 +199,10 @@ class ComposeHostActivity : ComponentActivity() {
         val info = vm.check.value.info ?: return
         if (vm.selectedInfo() == null) return
         vm.retryInfo = null // unduhan baru, bukan coba ulang
+        // "Pilih ulang" dari ringkasan Lanjutkan folder: link dan mode folder masih sama, jadi lanjut ke folder catatan
+        val re = vm.reselect
+        vm.reselect = null
+        if (re != null && Prefs.toFolder(this) && Sessions.sameLink(re.session.link, vm.currentLink)) vm.resumeFolder = re.old
         vm.pendingName = DownloadFlow.zipFileName(info)
         if (flow.needsNotificationPermission()) {
             askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
