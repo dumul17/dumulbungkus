@@ -3,9 +3,12 @@ package app.dumulbungkus.ui
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Point
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.util.LruCache
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -13,6 +16,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,8 +27,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -31,6 +38,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,10 +47,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -74,7 +87,14 @@ class BerkasActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             DumulBungkusTheme {
-                BerkasScreen(onClose = { finish() })
+                // tema ini hanya MaterialTheme (tanpa Surface), jadi warna teks bawaan hitam: bungkus dengan Surface
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
+                ) {
+                    BerkasScreen(onClose = { finish() })
+                }
             }
         }
     }
@@ -137,7 +157,15 @@ private fun isDocMime(m: String): Boolean =
         m == "application/epub+zip" || m.startsWith("application/vnd.ms-") ||
         m.startsWith("application/vnd.openxmlformats") || m.startsWith("application/vnd.oasis")
 
-private class Entry(val docId: String, val name: String, val mime: String, val size: Long, val modified: Long) {
+private class Entry(
+    val docId: String,
+    val name: String,
+    val mime: String,
+    val size: Long,
+    val modified: Long,
+    val flags: Int,
+) {
+    val canThumb: Boolean get() = !isDir && (flags and DocumentsContract.Document.FLAG_SUPPORTS_THUMBNAIL) != 0
     val isDir: Boolean get() = mime == DocumentsContract.Document.MIME_TYPE_DIR
     val isPart: Boolean get() = !isDir && name.endsWith(".part", ignoreCase = true)
     val cat: Cat
@@ -165,6 +193,7 @@ private fun listDir(ctx: Context, tree: Uri, parentId: String): List<Entry>? {
             DocumentsContract.Document.COLUMN_MIME_TYPE,
             DocumentsContract.Document.COLUMN_SIZE,
             DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_FLAGS,
         )
         val out = ArrayList<Entry>()
         val cursor = ctx.contentResolver.query(children, cols, null, null, null) ?: return null
@@ -177,6 +206,7 @@ private fun listDir(ctx: Context, tree: Uri, parentId: String): List<Entry>? {
                         c.getString(2) ?: "",
                         if (c.isNull(3)) -1L else c.getLong(3),
                         if (c.isNull(4)) 0L else c.getLong(4),
+                        if (c.isNull(5)) 0 else c.getInt(5),
                     ),
                 )
             }
@@ -311,22 +341,85 @@ private fun tap(ctx: Context, tree: Uri, e: Entry, shown: List<Entry>, all: List
     }
 }
 
+/** Gambar mini dari penyedia dokumen (SAF), tanpa dependensi tambahan; cache memori kecil, gagal sekali tidak dicoba lagi. */
+private object Thumbs {
+    private val cache = object : LruCache<String, Bitmap>(16 * 1024) { // satuan KB
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
+    }
+    private val failed = HashSet<String>()
+
+    fun peek(key: String): Bitmap? = cache.get(key)
+
+    fun load(ctx: Context, uri: Uri, key: String): Bitmap? {
+        cache.get(key)?.let { return it }
+        synchronized(failed) { if (key in failed) return null }
+        val bmp = try {
+            DocumentsContract.getDocumentThumbnail(ctx.contentResolver, uri, Point(256, 256), null)
+        } catch (e: Exception) {
+            null
+        }
+        if (bmp != null) cache.put(key, bmp) else synchronized(failed) { failed.add(key) }
+        return bmp
+    }
+}
+
+private fun iconFor(e: Entry): Int = when {
+    e.isDir -> R.drawable.ic_folder
+    e.cat == Cat.Video -> R.drawable.ic_videocam
+    e.cat == Cat.Audio -> R.drawable.ic_audiotrack
+    e.cat == Cat.Foto -> R.drawable.ic_image
+    e.cat == Cat.Dokumen -> R.drawable.ic_description
+    else -> R.drawable.ic_insert_drive_file
+}
+
+/** Kotak 56 dp: gambar mini kalau ada, kalau tidak ikon jenis file (folder = cyan dan besar). */
 @Composable
-private fun EntryRow(e: Entry, onClick: () -> Unit, onOpenWith: () -> Unit, onShare: () -> Unit) {
+private fun Tile(e: Entry, thumb: ImageBitmap?) {
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (thumb != null) {
+            Image(
+                bitmap = thumb,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                painter = painterResource(iconFor(e)),
+                contentDescription = null,
+                tint = if (e.isDir) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(if (e.isDir) 36.dp else 30.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EntryRow(tree: Uri, e: Entry, onClick: () -> Unit, onOpenWith: () -> Unit, onShare: () -> Unit) {
+    val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
+    val key = docUri(tree, e).toString()
+    val thumb by produceState<ImageBitmap?>(Thumbs.peek(key)?.asImageBitmap(), key) {
+        if (value == null && e.canThumb) {
+            value = withContext(Dispatchers.IO) { Thumbs.load(ctx, docUri(tree, e), key)?.asImageBitmap() }
+        }
+    }
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f).padding(vertical = 10.dp)) {
-            val mark = when {
-                e.isDir -> "\uD83D\uDCC1 "
-                e.isMedia -> "\u25B6 "
-                else -> ""
-            }
+        Tile(e, thumb)
+        Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp)) {
             Text(
-                text = mark + e.name,
+                text = e.name,
                 style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -345,7 +438,11 @@ private fun EntryRow(e: Entry, onClick: () -> Unit, onOpenWith: () -> Unit, onSh
         if (!e.isDir && !e.isPart) {
             Box {
                 IconButton(onClick = { menu = true }) {
-                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.berkas_more))
+                    Icon(
+                        painterResource(R.drawable.ic_more_vert),
+                        stringResource(R.string.berkas_more),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
@@ -496,6 +593,7 @@ private fun BerkasScreen(onClose: () -> Unit) {
                 else -> LazyColumn(modifier = Modifier.fillMaxWidth()) {
                     items(shown, key = { it.docId }) { e ->
                         EntryRow(
+                            tree = t,
                             e = e,
                             onClick = { tap(ctx, t, e, shown, raw ?: shown) { d -> stack.add(d.docId to d.name) } },
                             onOpenWith = { openWith(ctx, t, e) },
