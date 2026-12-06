@@ -280,6 +280,7 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="retry_hint_folder">App melanjutkan file yang gagal ke folder yang sama, mulai dari byte terakhir yang sudah terunduh. File yang sudah utuh dilewati.</string>
     <string name="limit_cek">%1$d file di atas 50 MB (%2$s): akun gratis TeraBox kemungkinan dibatasi ±100 KB/s, perkiraan ±%3$s</string>
     <string name="size_chip_small_fmt">&lt; 50 MB (%1$d)</string>
+    <string name="todo_chip_fmt">Belum utuh (%1$d)</string>
     <string name="limit_drop">Lepas yang di atas 50 MB</string>
     <string name="slow_server">File di atas 50 MB: kemungkinan dibatasi server TeraBox (akun gratis)</string>
     <string name="slow_network">Lambat: kemungkinan jaringan atau VPN</string>

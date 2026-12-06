@@ -45,6 +45,9 @@ data class TreeUi(
     val smallCount: Int = 0, // file TeraBox terlihat, ukuran diketahui, di bawah ambang akun gratis ([Bandwidth.LIMIT_BYTES])
     val bigVisibleCount: Int = 0, // file TeraBox terlihat di atas ambang (chip "< 50 MB" hanya berguna kalau ada)
     val smallOnlySelected: Boolean = false, // yang terlihat dan tercentang hanyalah semua file di bawah ambang
+    val doneVisibleCount: Int = 0, // file terlihat yang sudah utuh di folder tujuan (hasil pemindai mode folder)
+    val todoCount: Int = 0, // file terlihat yang BELUM utuh di folder tujuan (belum ada, sebagian, atau ukuran belum diketahui)
+    val todoOnlySelected: Boolean = false, // yang terlihat dan tercentang hanyalah semua file yang belum utuh
 )
 
 /** Kemajuan pengukuran ukuran file yang menyusul setelah daftar tampil (lihat [Extractor.fillSizes]). */
@@ -285,6 +288,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             scanRaw = raw
             refreshScan()
+            publish() // chip "Belum utuh" ikut hasil pindai
         }
     }
 
@@ -377,6 +381,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val visibleSelected = visible.filter { it.path in selected }.map { it.path }.toSet()
         val outside = selected - visible.map { it.path }.toSet()
         selected = if (visibleSelected == small) outside else outside + small
+        publish()
+    }
+
+    /** Status file di folder tujuan dari pemindai (mode folder); null kalau belum ada hasil atau mode zip. */
+    private fun folderStates(): Map<String, FileState>? = (scanRaw as? ScanRaw.FolderFound)?.states
+
+    /**
+     * Chip "Belum utuh" (v0.35.7): di antara file yang terlihat, centang HANYA yang belum utuh di folder tujuan
+     * (belum ada, sebagian, atau ukuran belum diketahui); yang sudah utuh dilepas. Hasilnya tinggal ditekan Download:
+     * file utuh tidak masuk rencana, jadi tidak ada lagi pengecekan satu per satu saat mulai. Ketuk lagi saat itu
+     * sudah begitu = lepas semuanya (sama dengan chip "< 50 MB"). Pilihan file yang tidak terlihat tidak berubah.
+     */
+    fun selectTodo() {
+        val t = fileTree ?: return
+        val states = folderStates() ?: return
+        val visible = visibleFiles(t)
+        val todo = visible.filter { states[it.path] != FileState.DONE }.map { it.path }.toSet()
+        if (todo.isEmpty() || todo.size == visible.size) return // tidak ada yang utuh: chip tidak berguna
+        val visibleSelected = visible.filter { it.path in selected }.map { it.path }.toSet()
+        val outside = selected - visible.map { it.path }.toSet()
+        selected = if (visibleSelected == todo) outside else outside + todo
         publish()
     }
 
@@ -477,6 +502,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val limited = all.filter { it.path in selected && it.source == Sources.DEFAULT_ID && Bandwidth.isLimitedSize(it.size, it.sizeUnknown) }
         val smallVisible = visible.filter { isSmallFile(it) }
         val visibleChosen = visible.filter { it.path in selected }
+        val states = folderStates()
+        val doneVisible = if (states == null) 0 else visible.count { states[it.path] == FileState.DONE }
+        val todoVisible = visible.size - doneVisible
         _tree.value = TreeUi(
             rows = if (searching) t.search(query, selected) else t.flatten(expanded, selected),
             selectedCount = selected.size,
@@ -495,6 +523,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             smallCount = smallVisible.size,
             bigVisibleCount = visible.count { isBigFile(it) },
             smallOnlySelected = smallVisible.isNotEmpty() && visibleChosen.size == smallVisible.size && visibleChosen.all { isSmallFile(it) },
+            doneVisibleCount = doneVisible,
+            todoCount = todoVisible,
+            todoOnlySelected = doneVisible > 0 && todoVisible > 0 && visibleChosen.size == todoVisible &&
+                visibleChosen.all { states?.get(it.path) != FileState.DONE },
         )
     }
 }
