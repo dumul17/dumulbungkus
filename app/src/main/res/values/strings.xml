@@ -272,6 +272,11 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="notif_done_text_folder">%1$d file tersimpan di folder.</string>
     <string name="notif_done_text_failed_folder">%1$d file tersimpan, %2$d gagal.</string>
     <string name="retry_hint_folder">App melanjutkan file yang gagal ke folder yang sama, mulai dari byte terakhir yang sudah terunduh. File yang sudah utuh dilewati.</string>
+    <string name="limit_cek">%1$d file di atas 50 MB (%2$s): akun gratis TeraBox kemungkinan dibatasi ±100 KB/s, perkiraan ±%3$s</string>
+    <string name="slow_server">File di atas 50 MB: kemungkinan dibatasi server TeraBox (akun gratis)</string>
+    <string name="slow_network">Lambat: kemungkinan jaringan atau VPN</string>
+    <string name="slow_server_short">dibatasi server</string>
+    <string name="slow_network_short">jaringan lambat</string>
     <string name="scan_busy">Memeriksa zip dan folder\u2026</string>
     <string name="scan_zip_complete">Zip lengkap \u00b7 %1$d file</string>
     <string name="scan_zip_partial">Zip: %1$d dari %2$d file ada</string>

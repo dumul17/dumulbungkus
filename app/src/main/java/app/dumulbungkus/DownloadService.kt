@@ -102,6 +102,9 @@ class DownloadService : Service() {
         )
         var lastNotify = 0L
         val meter = SpeedMeter()
+        // batas ukuran file hanya dikenal di TeraBox; Drive tidak diberi penjelasan "dibatasi server"
+        val throttleable = p.info.files.isNotEmpty() && p.info.files.all { it.source == Sources.DEFAULT_ID }
+        val detector = Bandwidth.Detector()
         val gate = WifiGate(this, p.wifiOnly)
         try {
             val failed = withContext(Dispatchers.IO) {
@@ -109,10 +112,13 @@ class DownloadService : Service() {
                     val now = SystemClock.elapsedRealtime()
                     val speed = meter.update(prog.overallBytes, now)
                     val paused = DownloadHub.paused
-                    DownloadHub.set(DownloadUi.Running(prog, speed, paused))
+                    val rawSlow = if (paused || prog.index == 0) Bandwidth.Slow.NONE
+                    else Bandwidth.raw(throttleable, prog.fileTotal, prog.fileBytes, speed)
+                    val slow = detector.update(rawSlow, now)
+                    DownloadHub.set(DownloadUi.Running(prog, speed, paused, slow))
                     if (now - lastNotify > 700) {
                         lastNotify = now
-                        Notifications.updateProgress(this@DownloadService, prog, speed, paused)
+                        Notifications.updateProgress(this@DownloadService, prog, speed, paused, slow)
                     }
                 }
                 if (p.toFolder) {

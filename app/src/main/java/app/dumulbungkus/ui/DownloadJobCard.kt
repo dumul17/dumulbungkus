@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.dumulbungkus.Bandwidth
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.R
 import app.dumulbungkus.formatSize
@@ -122,6 +123,13 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
             val speed = if (preparing || state.paused) null else speedEtaText(ctx, p, state.speedBps)
             if (speed != null) {
                 Text(text = speed, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (!preparing && !state.paused && state.slow != Bandwidth.Slow.NONE) {
+                Text(
+                    text = stringResource(if (state.slow == Bandwidth.Slow.SERVER) R.string.slow_server else R.string.slow_network),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Cyber.Amber,
+                )
             }
             if (p.name.isNotEmpty()) {
                 Text(
