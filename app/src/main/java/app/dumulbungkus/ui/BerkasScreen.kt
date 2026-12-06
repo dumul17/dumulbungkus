@@ -44,7 +44,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -732,7 +731,6 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                 Button(onClick = { picker.launch(null) }) { Text(stringResource(R.string.berkas_pick)) }
             }
         } else {
-            val rootName = rootId.substringAfterLast('/').substringAfterLast(':').ifEmpty { "/" }
             val raw = if (deep) hits else entries
             val shown = remember(raw, BerkasNav.cat, sort, desc, BerkasNav.query) {
                 // mode cari ke subfolder: nama sudah disaring oleh searchTree
@@ -748,37 +746,44 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
             }
 
             Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // nama folder hanya tampil di dalam subfolder (di folder utama sudah jelas); ketuk = naik satu tingkat
+                if (stack.isNotEmpty()) {
                     Text(
-                        text = (if (stack.isNotEmpty()) "\u2039 " else "") + (stack.lastOrNull()?.second ?: rootName),
+                        text = "\u2039 " + stack.last().second,
                         style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .weight(1f)
-                            .clickable(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
-                            .padding(vertical = 10.dp),
+                            .fillMaxWidth()
+                            .clickable { stack.removeAt(stack.lastIndex) }
+                            .padding(vertical = 8.dp),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = if (stack.isEmpty()) 8.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CompactField(
+                        value = BerkasNav.query,
+                        onValueChange = { BerkasNav.query = it },
+                        placeholder = stringResource(R.string.berkas_search),
+                        modifier = Modifier.weight(1f),
+                        trailingIcon = {
+                            if (BerkasNav.query.isNotEmpty()) {
+                                IconButton(onClick = { BerkasNav.query = "" }, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_close),
+                                        contentDescription = stringResource(R.string.berkas_search_clear),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        },
                     )
                     IconButton(onClick = { picker.launch(null) }) {
                         Icon(painterResource(R.drawable.ic_folder_open), stringResource(R.string.berkas_change))
                     }
                 }
-                OutlinedTextField(
-                    value = BerkasNav.query,
-                    onValueChange = { BerkasNav.query = it },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                    placeholder = { Text(stringResource(R.string.berkas_search)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-                    trailingIcon = {
-                        if (BerkasNav.query.isNotEmpty()) {
-                            IconButton(onClick = { BerkasNav.query = "" }) {
-                                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.berkas_search_clear))
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
                 ScrollableTabRow(
                     selectedTabIndex = BerkasNav.cat.ordinal,
                     containerColor = Color.Transparent,
