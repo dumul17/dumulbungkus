@@ -186,6 +186,12 @@ class DownloadService : Service() {
                 Log.w(TAG, "finally: state masih Running, dipaksa Idle")
                 DownloadHub.set(DownloadUi.Idle)
             }
+            // berakhir normal (selesai, gagal, atau Batal dari user): penanda "terputus" dilepas; kalau service dimatikan
+            // sistem di tengah jalan, penanda tinggal supaya Antrean menawarkan Lanjutkan
+            val endState = DownloadHub.state.value
+            if (endState is DownloadUi.Finished || endState is DownloadUi.Failed || (endState is DownloadUi.Cancelled && userCancelled)) {
+                Sessions.clearActive(this)
+            }
             Log.i(TAG, "run selesai, state akhir=${DownloadHub.state.value::class.simpleName}")
             releaseWakeLock()
             stopForeground(STOP_FOREGROUND_REMOVE)

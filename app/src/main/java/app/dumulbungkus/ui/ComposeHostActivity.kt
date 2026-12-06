@@ -590,6 +590,7 @@ private fun HostScreen(
                     vm = vm,
                     onRetry = onRetry,
                     onResumeZip = { flow.showResumeIntro() },
+                    onResumeSession = { flow.resumeFromSession(it) },
                     modifier = Modifier.fillMaxSize(),
                 )
                 HostTab.Berkas -> BerkasScreen(modifier = Modifier.fillMaxSize())
