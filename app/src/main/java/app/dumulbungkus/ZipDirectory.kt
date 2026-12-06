@@ -3,11 +3,16 @@ package app.dumulbungkus
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.SeekableByteChannel
+import java.util.zip.Inflater
 
 /** Hasil membaca daftar isi zip lewat central directory (tanpa mengekstrak apa pun). */
 sealed interface ZipRead {
-    /** Zip selesai ditulis: nama tiap entry (path di dalam zip) dan ukuran aslinya (-1 = tidak diketahui). */
-    class Listing(val entries: Map<String, Long>) : ZipRead
+    /**
+     * Zip selesai ditulis: nama tiap entry (path di dalam zip) dan ukuran aslinya (-1 = tidak diketahui). [report] =
+     * letak entry laporan file gagal ([REPORT_NAME]) kalau ada dan bisa dibaca; ada tidaknya entry itu
+     * sendiri bisa dilihat dari [entries].
+     */
+    class Listing(val entries: Map<String, Long>, val report: ZipReport? = null) : ZipRead
 
     /** Tidak ada penutup zip (EOCD): zip belum selesai ditulis atau terpotong. */
     object Unfinished : ZipRead
@@ -19,19 +24,28 @@ sealed interface ZipRead {
     object NotZip : ZipRead
 }
 
+/** Letak entry laporan gagal di dalam zip: offset header lokal, ukuran data tersimpan, dan metode (0 = simpan, 8 = deflate). */
+class ZipReport(val offset: Long, val size: Long, val method: Int)
+
 /**
  * Membaca nama dan ukuran semua entry zip dari central directory di ujung file. Zip yang belum selesai ditulis
  * tidak punya central directory, jadi hasilnya [ZipRead.Unfinished]. Hanya JDK, tanpa Android.
  */
 object ZipDirectory {
+
+    /** Nama entry laporan file gagal; satu-satunya sumber, dipakai juga oleh [ZipDownloader.FAIL_REPORT]. */
+    const val REPORT_NAME = "_gagal.txt"
     private const val EOCD_SIG = 0x06054b50
     private const val CEN_SIG = 0x02014b50
+    private const val LOC_SIG = 0x04034b50
+    private const val MAX_REPORT = 64 * 1024 // laporan gagal yang lebih besar dari ini tidak dibaca (jumlahnya dianggap tidak diketahui)
     private const val EOCD_MIN = 22
     private const val MAX_TAIL = 0xFFFF + EOCD_MIN // penutup + komentar terpanjang
     private const val MAX_CEN = 32L * 1024 * 1024
     private const val U32_MAX = 0xFFFFFFFFL
 
-    fun read(ch: SeekableByteChannel): ZipRead {
+    /** [maxCen] = batas ukuran daftar entry yang dimuat ke memori; lebih besar dari itu = [ZipRead.Unreadable]. */
+    fun read(ch: SeekableByteChannel, maxCen: Long = MAX_CEN): ZipRead {
         val size = ch.size()
         if (size == 0L) return ZipRead.Unfinished
         if (size < 4L) return ZipRead.NotZip
@@ -57,11 +71,12 @@ object ZipDirectory {
         val cenSize = tail.getInt(at + 12).toLong() and U32_MAX
         val cenOff = tail.getInt(at + 16).toLong() and U32_MAX
         if (count == 0xFFFF || cenSize == U32_MAX || cenOff == U32_MAX) return ZipRead.Unreadable // Zip64
-        if (cenSize > MAX_CEN || cenOff + cenSize > size) return ZipRead.Unreadable
+        if (cenSize > maxCen || cenOff + cenSize > size) return ZipRead.Unreadable
         if (count == 0) return ZipRead.Listing(emptyMap())
 
         val cen = readAt(ch, cenOff, cenSize.toInt()) ?: return ZipRead.Unreadable
         val entries = LinkedHashMap<String, Long>(count * 2)
+        var report: ZipReport? = null
         var p = 0
         for (n in 0 until count) {
             if (p + 46 > cen.limit() || cen.getInt(p) != CEN_SIG) return ZipRead.Unreadable
@@ -72,10 +87,61 @@ object ZipDirectory {
             if (p + 46 + nameLen > cen.limit()) return ZipRead.Unreadable
             val nameBytes = ByteArray(nameLen)
             for (k in 0 until nameLen) nameBytes[k] = cen.get(p + 46 + k)
-            entries[String(nameBytes, Charsets.UTF_8)] = if (raw == U32_MAX) -1L else raw
+            val name = String(nameBytes, Charsets.UTF_8)
+            entries[name] = if (raw == U32_MAX) -1L else raw
+            if (name == REPORT_NAME) {
+                val comp = cen.getInt(p + 20).toLong() and U32_MAX
+                val off = cen.getInt(p + 42).toLong() and U32_MAX
+                if (comp != U32_MAX && off != U32_MAX) report = ZipReport(off, comp, cen.getShort(p + 10).toInt() and 0xFFFF)
+            }
             p += 46 + nameLen + extraLen + commentLen
         }
-        return ZipRead.Listing(entries)
+        return ZipRead.Listing(entries, report)
+    }
+
+    /**
+     * Berapa file yang tercatat gagal di `_gagal.txt` (satu baris per file setelah baris judul), atau -1 kalau tidak
+     * ada laporan, terlalu besar, atau tidak terbaca. Hanya membaca entry laporan itu (di dekat ujung zip).
+     */
+    fun failedCount(ch: SeekableByteChannel, listing: ZipRead.Listing): Int {
+        val r = listing.report ?: return -1
+        if (r.size <= 0L || r.size > MAX_REPORT) return -1
+        return try {
+            val lh = readAt(ch, r.offset, 30) ?: return -1
+            if (lh.getInt(0) != LOC_SIG) return -1
+            val nameLen = lh.getShort(26).toInt() and 0xFFFF
+            val extraLen = lh.getShort(28).toInt() and 0xFFFF
+            val data = readAt(ch, r.offset + 30 + nameLen + extraLen, r.size.toInt()) ?: return -1
+            val bytes = ByteArray(data.remaining())
+            data.get(bytes)
+            val text = when (r.method) {
+                0 -> bytes
+                8 -> inflate(bytes) ?: return -1
+                else -> return -1
+            }
+            val lines = String(text, Charsets.UTF_8).split('\n').count { it.isNotBlank() }
+            (lines - 1).coerceAtLeast(0)
+        } catch (e: Exception) {
+            -1
+        }
+    }
+
+    private fun inflate(src: ByteArray): ByteArray? {
+        val inf = Inflater(true)
+        try {
+            inf.setInput(src)
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (!inf.finished()) {
+                val n = inf.inflate(buf)
+                if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break
+                out.write(buf, 0, n)
+                if (out.size() > 1024 * 1024) return null
+            }
+            return if (inf.finished()) out.toByteArray() else null
+        } finally {
+            inf.end()
+        }
     }
 
     /**

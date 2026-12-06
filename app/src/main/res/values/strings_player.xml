@@ -12,6 +12,12 @@
     <string name="berkas_fail">Folder tidak bisa dibaca (dipindah, dihapus, atau izin hilang). Pilih folder lagi lewat Ganti folder.</string>
     <string name="berkas_part">Unduhan ini belum selesai (.part); lanjutkan lewat Download</string>
     <string name="berkas_part_tag">belum utuh (.part)</string>
+    <string name="berkas_resume">Lanjutkan unduhan</string>
+    <string name="berkas_mark_ok">Utuh</string>
+    <string name="berkas_mark_incomplete">Belum lengkap (%1$d dari %2$d file)</string>
+    <string name="berkas_mark_incomplete_plain">Belum lengkap</string>
+    <string name="berkas_mark_truncated">Terpotong</string>
+    <string name="berkas_mark_unchecked">Tidak bisa dicek</string>
     <string name="tab_berkas">Berkas</string>
     <string name="berkas_search">Cari di folder ini dan subfolder</string>
     <string name="berkas_searching">Mencari di subfolder…</string>

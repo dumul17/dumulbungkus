@@ -8,6 +8,7 @@ import android.graphics.Point
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.LruCache
+import java.io.FileInputStream
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -85,7 +86,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.dumulbungkus.DlSession
 import app.dumulbungkus.R
+import app.dumulbungkus.Sessions
+import app.dumulbungkus.ZipDirectory
+import app.dumulbungkus.ZipRead
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +98,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /*
@@ -107,8 +114,16 @@ import kotlinx.coroutines.withContext
  *
  * Hapus dan ganti nama satu per satu (v0.35.0), dengan konfirmasi untuk hapus. Pilih-Banyak (v0.35.2, ⋮): centang beberapa
  * file/folder lalu hapus sekaligus (satu konfirmasi, hasil "N terhapus, M gagal"; ganti nama tetap satu per satu). File `.part` tidak bisa disentuh dari sini
- * supaya tidak mengganggu unduhan yang menulis di folder yang sama (kunci penuh menunggu Fase 5). Berdiri sendiri: folder dan pengaturannya milik
- * layar ini (`BerkasStore`), tidak membaca `Prefs`, `FolderSink`, `DownloadHub`, atau catatan unduhan.
+ * supaya tidak mengganggu unduhan yang menulis di folder yang sama (kunci penuh menunggu Fase 5).
+ *
+ * Penanda zip dan Lanjutkan (v0.35.4): zip yang kelihatan di layar dibaca ujungnya ([ZipDirectory], maksimal ±64 KB untuk
+ * penutupnya, hasilnya di-cache) lalu diberi penanda Utuh, Belum lengkap (x dari y file), Terpotong, atau Tidak bisa dicek;
+ * jumlah file dibandingkan dengan catatan unduhan. Ketuk `.part`, atau zip yang terpotong atau belum lengkap, membuka lembar
+ * aksi dengan baris Lanjutkan unduhan kalau ada catatan yang cocok; barisnya memanggil [BerkasScreen]'s `onResumeSession`
+ * (alur Lanjutkan yang sama dengan Lainnya dan Antrean).
+ * Sifat berdiri sendiri berubah di sini: folder dan pengaturan penelusuran tetap milik layar ini (`BerkasStore`), dan
+ * tidak membaca `Prefs`, `FolderSink`, atau `DownloadHub`, tapi catatan unduhan ([Sessions]) dibaca (baca saja), dan
+ * status "ada unduhan berjalan" masuk lewat parameter `busy`.
  */
 
 /** Posisi penelusuran dan saringan bertahan selama proses hidup: halaman tab dibuang dari komposisi saat digeser. */
@@ -220,6 +235,7 @@ private class Entry(
             }
         }
     val isMedia: Boolean get() = !isDir && !isPart && (cat == Cat.Video || cat == Cat.Audio)
+    val isZip: Boolean get() = !isDir && !isPart && name.endsWith(".zip", ignoreCase = true)
 
     /** Ketuk membuka lembar aksi singkat (video, audio, foto), bukan dialog Buka dengan. */
     val opensSheet: Boolean get() = !isDir && !isPart && (cat == Cat.Video || cat == Cat.Audio || cat == Cat.Foto)
@@ -482,14 +498,23 @@ private fun share(ctx: Context, tree: Uri, e: Entry) {
 }
 
 /**
- * Ketuk: folder dibuka, video/audio memunculkan lembar aksi lewat [onMedia] (pemutarnya app luar), `.part` ditolak
- * dengan toast, sisanya langsung lewat Buka dengan.
+ * Ketuk: folder dibuka, video/audio/foto memunculkan lembar aksi lewat [onMedia] (pemutarnya app luar). [resume] = catatan
+ * unduhan yang cocok dengan `.part` atau zip yang belum utuh: lembar aksi dengan Lanjutkan unduhan; `.part` tanpa catatan
+ * ditolak dengan toast, sisanya langsung lewat Buka dengan.
  */
-private fun tap(ctx: Context, tree: Uri, e: Entry, onEnter: (Entry) -> Unit, onMedia: (Entry) -> Unit) {
+private fun tap(
+    ctx: Context,
+    tree: Uri,
+    e: Entry,
+    resume: DlSession?,
+    onEnter: (Entry) -> Unit,
+    onMedia: (Entry, DlSession?) -> Unit,
+) {
     when {
         e.isDir -> onEnter(e)
-        e.opensSheet -> onMedia(e)
-        e.isPart -> Toast.makeText(ctx, R.string.berkas_part, Toast.LENGTH_SHORT).show()
+        e.opensSheet -> onMedia(e, null)
+        e.isPart -> if (resume != null) onMedia(e, resume) else Toast.makeText(ctx, R.string.berkas_part, Toast.LENGTH_SHORT).show()
+        e.isZip && resume != null -> onMedia(e, resume) // zip terpotong atau belum lengkap yang dikenal catatan: Lanjutkan + Buka dengan
         else -> openWith(ctx, tree, e)
     }
 }
@@ -514,6 +539,154 @@ private object Thumbs {
         if (bmp != null) cache.put(key, bmp) else synchronized(failed) { failed.add(key) }
         return bmp
     }
+}
+
+/** Keadaan satu zip untuk penanda di Berkas. */
+private enum class Mark { OK, INCOMPLETE, TRUNCATED, UNCHECKED }
+
+/** [done] dari [total] file dari catatan (keduanya 0 kalau tidak ada catatan atau jumlahnya tidak bisa dihitung). */
+private class ZipMark(val kind: Mark, val done: Int, val total: Int)
+
+private const val BERKAS_MAX_CEN = 4L * 1024 * 1024 // daftar entry zip lebih besar dari ini = tidak bisa dicek (hemat RAM)
+
+/** Catatan unduhan zip untuk [e]: lewat alamat, lalu id dokumen yang sama, lalu nama zip (yang terbaru). Catatan folder tidak ikut. */
+private fun recFor(tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
+    val zips = sessions.filter { !it.folder }
+    if (zips.isEmpty()) return null
+    val uri = docUri(tree, e).toString()
+    return zips.firstOrNull { it.zipUri == uri }
+        ?: zips.firstOrNull { s ->
+            try {
+                val u = Uri.parse(s.zipUri)
+                u.authority == tree.authority && DocumentsContract.getDocumentId(u) == e.docId
+            } catch (_: Exception) {
+                false
+            }
+        }
+        ?: zips.firstOrNull { it.zipName.isNotEmpty() && it.zipName == e.name }
+}
+
+/**
+ * Catatan unduhan folder yang folder tujuannya memuat [e] (`.part`) di tingkat mana pun. Kalau beberapa catatan cocok,
+ * yang daftar filenya memuat nama file itu didahulukan, lalu folder yang paling dalam, lalu yang terbaru. Hanya untuk
+ * penyedia yang id dokumennya berbentuk jalur (mis. penyimpanan internal); selain itu tidak ada yang cocok.
+ */
+private fun partRec(tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
+    val base = e.name.dropLast(".part".length)
+    var best: DlSession? = null
+    var bestNamed = false
+    var bestLen = -1
+    for (s in sessions) {
+        if (!s.folder) continue
+        val id = try {
+            val u = Uri.parse(s.zipUri)
+            if (u.authority != tree.authority) continue
+            DocumentsContract.getTreeDocumentId(u)
+        } catch (_: Exception) {
+            continue
+        }
+        val prefix = if (id.endsWith("/") || id.endsWith(":")) id else "$id/"
+        if (!(e.docId == id || e.docId.startsWith(prefix))) continue
+        val named = s.paths.any { it.substringAfterLast('/') == base }
+        if (best == null || (named && !bestNamed) || (named == bestNamed && id.length > bestLen)) {
+            best = s
+            bestNamed = named
+            bestLen = id.length
+        }
+    }
+    return best
+}
+
+private fun zipKey(tree: Uri, e: Entry, rec: DlSession?): String =
+    docUri(tree, e).toString() + "|" + e.size + "|" + e.modified + "|" + (rec?.paths?.size ?: -1) + "|" + (rec?.time ?: 0L)
+
+/** Cache hasil cek zip (di memori); kunci memuat ukuran, tanggal ubah, dan catatan, jadi zip yang berubah dicek ulang. */
+private object ZipMarks {
+    private val cache = LruCache<String, ZipMark>(256)
+
+    // paling banyak dua zip dibaca bersamaan (daftar entry dimuat ke memori)
+    val gate = Semaphore(2)
+
+    fun peek(key: String): ZipMark? = cache.get(key)
+
+    fun load(ctx: Context, tree: Uri, e: Entry, rec: DlSession?, key: String): ZipMark? {
+        cache.get(key)?.let { return it }
+        val m = checkZip(ctx, tree, e, rec) ?: return null // tidak terbuka: tanpa penanda, dicoba lagi lain kali
+        cache.put(key, m)
+        return m
+    }
+}
+
+/**
+ * Cek satu zip: hanya membaca ujung file ([ZipDirectory]). Utuh = penutup terbaca, tanpa `_gagal.txt`, dan (kalau ada
+ * catatan) jumlah entry tidak kurang dari jumlah file di catatan. Belum lengkap = zip selesai ditulis tapi ada laporan
+ * gagal atau entry-nya kurang dari catatan. Tanpa catatan jumlahnya tidak ada pembandingnya: hanya Utuh, atau Belum
+ * lengkap (tanpa angka) kalau ada laporan gagal. Jalankan di IO.
+ */
+private fun checkZip(ctx: Context, tree: Uri, e: Entry, rec: DlSession?): ZipMark? = try {
+    ctx.contentResolver.openFileDescriptor(docUri(tree, e), "r")?.use { pfd ->
+        val ch = FileInputStream(pfd.fileDescriptor).channel
+        when (val r = ZipDirectory.read(ch, BERKAS_MAX_CEN)) {
+            is ZipRead.Unfinished -> ZipMark(Mark.TRUNCATED, 0, 0)
+            is ZipRead.Unreadable, is ZipRead.NotZip -> ZipMark(Mark.UNCHECKED, 0, 0)
+            is ZipRead.Listing -> {
+                val hasReport = r.entries.containsKey(ZipDirectory.REPORT_NAME)
+                val have = r.entries.size - (if (hasReport) 1 else 0)
+                if (rec == null) {
+                    if (hasReport) ZipMark(Mark.INCOMPLETE, 0, 0) else ZipMark(Mark.OK, 0, 0)
+                } else {
+                    val total = rec.paths.size
+                    if (!hasReport && have >= total) {
+                        ZipMark(Mark.OK, total, total)
+                    } else {
+                        val failed = if (hasReport) ZipDirectory.failedCount(ch, r) else 0
+                        val done = when {
+                            !hasReport -> have
+                            failed > 0 -> total - failed
+                            else -> minOf(have, total - 1) // ada laporan tapi jumlah gagalnya tidak terbaca
+                        }
+                        ZipMark(Mark.INCOMPLETE, done.coerceIn(0, maxOf(total - 1, 0)), total)
+                    }
+                }
+            }
+        }
+    }
+} catch (_: Exception) {
+    null
+}
+
+/**
+ * Penanda untuk satu zip yang kelihatan di layar (null untuk bukan zip atau belum selesai dicek). Saat ada unduhan
+ * berjalan [busy], zip yang sedang ditulis memang belum bertutup, jadi "Terpotong" disembunyikan.
+ */
+@Composable
+private fun rememberZipMark(tree: Uri, e: Entry, rec: DlSession?, busy: Boolean): ZipMark? {
+    val ctx = LocalContext.current
+    val key = zipKey(tree, e, rec)
+    val mark by produceState<ZipMark?>(ZipMarks.peek(key), key) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) { ZipMarks.gate.withPermit { ZipMarks.load(ctx, tree, e, rec, key) } }
+        }
+    }
+    return mark?.takeUnless { busy && it.kind == Mark.TRUNCATED }
+}
+
+/** Satu baris penanda zip di bawah nama: Utuh (cyan), Belum lengkap dan Terpotong (merah), Tidak bisa dicek (redup). */
+@Composable
+private fun ZipMarkText(m: ZipMark) {
+    val text = when (m.kind) {
+        Mark.OK -> stringResource(R.string.berkas_mark_ok)
+        Mark.INCOMPLETE ->
+            if (m.total > 0) stringResource(R.string.berkas_mark_incomplete, m.done, m.total) else stringResource(R.string.berkas_mark_incomplete_plain)
+        Mark.TRUNCATED -> stringResource(R.string.berkas_mark_truncated)
+        Mark.UNCHECKED -> stringResource(R.string.berkas_mark_unchecked)
+    }
+    val color = when (m.kind) {
+        Mark.OK -> MaterialTheme.colorScheme.primary
+        Mark.INCOMPLETE, Mark.TRUNCATED -> MaterialTheme.colorScheme.error
+        Mark.UNCHECKED -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Text(text = text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 private fun iconFor(e: Entry): Int = when {
@@ -596,6 +769,7 @@ private fun GridCell(
     onLongClick: () -> Unit,
     selecting: Boolean = false,
     checked: Boolean = false,
+    mark: ZipMark? = null,
 ) {
     val thumb = rememberThumb(tree, e)
     Column(
@@ -632,6 +806,7 @@ private fun GridCell(
                 maxLines = 1,
             )
         }
+        if (mark != null) ZipMarkText(mark)
     }
 }
 
@@ -645,6 +820,7 @@ private fun ListRow(
     onLongClick: () -> Unit,
     selecting: Boolean = false,
     checked: Boolean = false,
+    mark: ZipMark? = null,
 ) {
     val thumb = rememberThumb(tree, e)
     Row(
@@ -689,6 +865,7 @@ private fun ListRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (mark != null) ZipMarkText(mark)
         }
     }
 }
@@ -731,8 +908,11 @@ private fun UpCell(onClick: () -> Unit) {
     }
 }
 
-/** Lembar aksi: [full] = false untuk ketuk video/audio (Buka, Buka dengan); true untuk tahan lama (ditambah Informasi, Bagikan). */
-private class SheetReq(val e: Entry, val full: Boolean)
+/**
+ * Lembar aksi: [full] = false untuk ketuk video/audio (Buka, Buka dengan); true untuk tahan lama (ditambah Informasi, Bagikan).
+ * [resume] = catatan unduhan yang cocok dengan `.part` atau zip yang belum utuh: menambah baris Lanjutkan unduhan.
+ */
+private class SheetReq(val e: Entry, val full: Boolean, val resume: DlSession? = null)
 
 /** Satu baris aksi di lembar bawah: ikon + teks. */
 @Composable
@@ -759,6 +939,7 @@ private fun FileSheet(
     onShare: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onResume: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -771,10 +952,19 @@ private fun FileSheet(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
             HorizontalDivider()
-            if (!req.e.isDir) {
-                SheetRow(R.drawable.ic_open_in_new, R.string.berkas_sheet_open) {
+            if (req.resume != null) {
+                SheetRow(R.drawable.ic_download, R.string.berkas_resume) {
                     onDismiss()
-                    onOpen()
+                    onResume()
+                }
+            }
+            if (!req.e.isDir && !req.e.isPart) {
+                // zip yang belum utuh di lembar singkat: Lanjutkan unduhan + Buka dengan (tanpa Buka langsung)
+                if (req.resume == null || req.full) {
+                    SheetRow(R.drawable.ic_open_in_new, R.string.berkas_sheet_open) {
+                        onDismiss()
+                        onOpen()
+                    }
                 }
                 SheetRow(R.drawable.ic_apps, R.string.berkas_menu_open) {
                     onDismiss()
@@ -1111,13 +1301,18 @@ private fun SearchBar(query: String, cat: Cat, onQuery: (String) -> Unit, onCat:
 }
 
 @Composable
-internal fun BerkasScreen(modifier: Modifier = Modifier) {
+internal fun BerkasScreen(
+    busy: Boolean = false, // ada unduhan berjalan: zip yang sedang ditulis belum bertutup, dan Lanjutkan tidak ditawarkan
+    onResumeSession: (DlSession) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val ctx = LocalContext.current
     val stack = BerkasNav.stack
     var tree by remember { mutableStateOf(BerkasStore.load(ctx)) }
     var rev by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var entries by remember { mutableStateOf<List<Entry>?>(emptyList()) } // null = folder gagal dibaca
+    var sessions by remember { mutableStateOf<List<DlSession>>(emptyList()) } // catatan unduhan (baca saja), dimuat bersama daftar
     var sort by remember { mutableStateOf(BerkasStore.sort(ctx)) }
     var desc by remember { mutableStateOf(BerkasStore.desc(ctx)) }
     var grid by remember { mutableStateOf(BerkasStore.grid(ctx)) }
@@ -1151,6 +1346,7 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
         if (t == null || curId == null) return@LaunchedEffect
         loading = true
         entries = withContext(Dispatchers.IO) { listDir(ctx, t, curId) }
+        sessions = withContext(Dispatchers.IO) { Sessions.load(ctx) }
         loading = false
     }
     LaunchedEffect(t, curId, scanQ, deep) {
@@ -1235,8 +1431,24 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                 stack.add(d.docId to d.name)
                 BerkasNav.closeSearch()
             }
-            val onMedia: (Entry) -> Unit = { m -> sheet = SheetReq(m, false) }
-            val onMenu: (Entry) -> Unit = { m -> if (!m.isPart) sheet = SheetReq(m, true) }
+            // catatan untuk Lanjutkan unduhan: `.part` di dalam folder tujuan sebuah catatan, atau zip yang terpotong atau
+            // belum lengkap (hasil cek sudah ada) dan dikenal catatan; tidak ada catatan atau ada unduhan berjalan = null
+            val resumeOf: (Entry) -> DlSession? = { m ->
+                if (busy) {
+                    null
+                } else if (m.isPart) {
+                    partRec(t, m, sessions)
+                } else if (m.isZip) {
+                    recFor(t, m, sessions)?.takeIf { r ->
+                        val k = ZipMarks.peek(zipKey(t, m, r))?.kind
+                        k == Mark.INCOMPLETE || k == Mark.TRUNCATED
+                    }
+                } else {
+                    null
+                }
+            }
+            val onMedia: (Entry, DlSession?) -> Unit = { m, r -> sheet = SheetReq(m, false, r) }
+            val onMenu: (Entry) -> Unit = { m -> if (!m.isPart) sheet = SheetReq(m, true, resumeOf(m)) }
             // mode Pilih-Banyak: ketuk (atau tahan) = centang atau batal centang; `.part` tidak bisa dipilih
             val toggle: (Entry) -> Unit = { m ->
                 if (m.isPart) {
@@ -1349,26 +1561,30 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                         ) {
                             if (showUp && !selecting) item(key = "..") { UpCell(goUp) }
                             items(shown, key = { it.docId }) { e ->
+                                val mark = if (e.isZip) rememberZipMark(t, e, recFor(t, e, sessions), busy) else null
                                 GridCell(
                                     tree = t,
                                     e = e,
-                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, onEnter, onMedia) },
+                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, resumeOf(e), onEnter, onMedia) },
                                     onLongClick = { if (selecting) toggle(e) else onMenu(e) },
                                     selecting = selecting,
                                     checked = picked.containsKey(e.docId),
+                                    mark = mark,
                                 )
                             }
                         }
                         else -> LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
                             if (showUp && !selecting) item(key = "..") { UpRow(goUp) }
                             items(shown, key = { it.docId }) { e ->
+                                val mark = if (e.isZip) rememberZipMark(t, e, recFor(t, e, sessions), busy) else null
                                 ListRow(
                                     tree = t,
                                     e = e,
-                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, onEnter, onMedia) },
+                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, resumeOf(e), onEnter, onMedia) },
                                     onLongClick = { if (selecting) toggle(e) else onMenu(e) },
                                     selecting = selecting,
                                     checked = picked.containsKey(e.docId),
+                                    mark = mark,
                                 )
                             }
                         }
@@ -1385,6 +1601,7 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                     onShare = { share(ctx, t, r.e) },
                     onRename = { renaming = r.e },
                     onDelete = { confirmDel = r.e },
+                    onResume = { r.resume?.let(onResumeSession) },
                 )
             }
             confirmDel?.let { e ->
