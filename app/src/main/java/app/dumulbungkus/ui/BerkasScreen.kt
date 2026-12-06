@@ -54,6 +54,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,7 +79,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -96,8 +96,9 @@ import kotlinx.coroutines.withContext
  * Tab Berkas (Fase 6, versi pertama; sebelumnya Activity sendiri): pilih satu folder (misalnya folder tujuan mode
  * folder), telusuri subfolder, cari nama (sampai ke subfolder), saring per kategori (video, audio, foto, dokumen), urutkan, tampilan grid 3
  * kolom dengan gambar mini atau daftar. Bilah atas ala ZArchiver: panah naik, judul folder + jalur induk (ketuk untuk
- * melompat), ikon cari, tampilan daftar/grid, dan menu titik tiga (Ganti folder, Urutkan); mode cari menampilkan kolom
- * dan chip kategori. Ketuk video atau audio memunculkan lembar aksi singkat (Buka, Buka dengan); app tidak punya pemutar
+ * melompat), ikon cari, ikon jenis tampilan (popup: Daftar, Grid, saklar Subfolder, urutan Nama/Ukuran/Tanggal + Menurun),
+ * dan menu titik tiga (Ganti folder, saklar Subfolder); mode cari menampilkan kolom dan chip kategori. Saklar Subfolder
+ * (global, diingat) = daftar datar semua file di folder ini dan semua subfolder. Ketuk video atau audio memunculkan lembar aksi singkat (Buka, Buka dengan); app tidak punya pemutar
  * sendiri, jadi media dibuka lewat pemutar luar. File lain dibuka lewat dialog "Buka dengan". Tahan lama pada file mana
  * pun: lembar aksi lengkap (Buka, Buka dengan, Informasi, Bagikan).
  *
@@ -124,17 +125,6 @@ private object BerkasNav {
         closeSearch()
     }
 }
-
-private class SortOpt(val sort: Sort, val desc: Boolean, @StringRes val label: Int)
-
-private val SORT_OPTS = listOf(
-    SortOpt(Sort.Tanggal, true, R.string.berkas_sort_date_desc),
-    SortOpt(Sort.Tanggal, false, R.string.berkas_sort_date_asc),
-    SortOpt(Sort.Nama, false, R.string.berkas_sort_name_asc),
-    SortOpt(Sort.Nama, true, R.string.berkas_sort_name_desc),
-    SortOpt(Sort.Ukuran, true, R.string.berkas_sort_size_desc),
-    SortOpt(Sort.Ukuran, false, R.string.berkas_sort_size_asc),
-)
 
 private enum class Cat(@StringRes val label: Int, val color: Color) {
     Semua(R.string.berkas_cat_all, Color(0xFF00F0FF)),
@@ -170,6 +160,12 @@ private object BerkasStore {
     fun desc(ctx: Context): Boolean = sp(ctx).getBoolean(KEY_DESC, false)
 
     fun grid(ctx: Context): Boolean = sp(ctx).getBoolean("grid", true)
+
+    fun flat(ctx: Context): Boolean = sp(ctx).getBoolean("flat", false)
+
+    fun saveFlat(ctx: Context, flat: Boolean) {
+        sp(ctx).edit().putBoolean("flat", flat).apply()
+    }
 
     fun saveGrid(ctx: Context, grid: Boolean) {
         sp(ctx).edit().putBoolean("grid", grid).apply()
@@ -257,12 +253,12 @@ private fun listDir(ctx: Context, tree: Uri, parentId: String): List<Entry>? {
 }
 
 private const val MIN_SEARCH = 2 // huruf minimal sebelum pencarian ke subfolder mulai
-private const val MAX_HITS = 300 // batas hasil (RAM sempit): lebih dari ini pencarian berhenti dan ditandai dibatasi
+private const val MAX_HITS = 2000 // batas hasil (RAM sempit): lebih dari ini pemindaian berhenti dan ditandai dibatasi
 private const val MAX_DIRS = 3000 // batas folder yang dibaca per pencarian
 
 /**
  * Cari [q] pada nama file dan folder di [startId] dan semua subfolder di bawahnya (lebar dulu, satu query SAF per
- * folder). Hasil diisi [Entry.parentPath] (jalur folder induk). Hasil sementara dikirim lewat [onProgress] kira-kira
+ * folder). [q] kosong = semua file (folder tidak ikut daftar, hanya dimasuki): dipakai saklar Subfolder. Hasil diisi [Entry.parentPath] (jalur folder induk). Hasil sementara dikirim lewat [onProgress] kira-kira
  * tiap 0,4 detik. Mengembalikan true
  * kalau berhenti karena batas ([MAX_HITS] atau [MAX_DIRS]). Batal kalau coroutine dibatalkan.
  */
@@ -290,7 +286,7 @@ private suspend fun searchTree(
         val list = listDir(ctx, tree, id) ?: continue
         for (e in list) {
             if (e.isDir) queue.addLast(e.docId to (if (path.isEmpty()) e.name else "$path / ${e.name}"))
-            if (e.name.contains(q, ignoreCase = true)) {
+            if ((q.isNotEmpty() || !e.isDir) && e.name.contains(q, ignoreCase = true)) {
                 e.parentPath = path
                 hits.add(e)
                 if (hits.size >= MAX_HITS) {
@@ -737,7 +733,7 @@ private fun shortPath(p: String, max: Int = 34): String = if (p.length <= max) p
 
 /**
  * Bilah atas: panah naik (hanya di dalam subfolder), judul folder + jalur induk (ketuk = lompat ke folder induk),
- * ikon cari, tampilan daftar/grid, dan menu titik tiga (Ganti folder, Urutkan). [parents] = nama dari folder utama
+ * ikon cari, ikon jenis tampilan (popup tampilan + urutan), dan menu titik tiga (Ganti folder, Subfolder). [parents] = nama dari folder utama
  * sampai induk langsung folder yang terbuka (kosong = sedang di folder utama).
  */
 @Composable
@@ -745,15 +741,20 @@ private fun BerkasBar(
     title: String,
     parents: List<String>,
     grid: Boolean,
-    current: SortOpt,
+    flat: Boolean,
+    sort: Sort,
+    desc: Boolean,
     onUp: () -> Unit,
     onJump: (Int) -> Unit,
     onSearch: () -> Unit,
-    onToggleGrid: () -> Unit,
-    onSort: (SortOpt) -> Unit,
+    onGrid: (Boolean) -> Unit,
+    onFlat: () -> Unit,
+    onSort: (Sort) -> Unit,
+    onDesc: () -> Unit,
     onChangeFolder: () -> Unit,
 ) {
     var jump by remember { mutableStateOf(false) }
+    var view by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     val canUp = parents.isNotEmpty()
     Row(
@@ -803,11 +804,17 @@ private fun BerkasBar(
             }
         }
         IconButton(onClick = onSearch) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.berkas_search_open)) }
-        IconButton(onClick = onToggleGrid) {
-            Icon(
-                painterResource(if (grid) R.drawable.ic_view_list else R.drawable.ic_grid_view),
-                stringResource(if (grid) R.string.berkas_view_list else R.string.berkas_view_grid),
-            )
+        Box {
+            IconButton(onClick = { view = true }) {
+                Icon(
+                    painterResource(if (grid) R.drawable.ic_grid_view else R.drawable.ic_view_list),
+                    stringResource(R.string.berkas_view_title),
+                )
+            }
+            // menutup hanya lewat ketuk di luar popup; pilihan langsung tersimpan oleh pemanggil
+            DropdownMenu(expanded = view, onDismissRequest = { view = false }) {
+                ViewPanel(grid = grid, flat = flat, sort = sort, desc = desc, onGrid = onGrid, onFlat = onFlat, onSort = onSort, onDesc = onDesc)
+            }
         }
         Box {
             IconButton(onClick = { more = true }) {
@@ -821,31 +828,74 @@ private fun BerkasBar(
                         onChangeFolder()
                     },
                 )
-                HorizontalDivider()
-                Text(
-                    text = stringResource(R.string.berkas_sort_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.berkas_subfolder)) },
+                    trailingIcon = { Switch(checked = flat, onCheckedChange = null) },
+                    onClick = onFlat,
                 )
-                SORT_OPTS.forEach { o ->
-                    val on = o === current
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(o.label),
-                                color = if (on) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                                fontWeight = if (on) FontWeight.Bold else null,
-                            )
-                        },
-                        onClick = {
-                            more = false
-                            onSort(o)
-                        },
-                    )
-                }
             }
         }
+    }
+}
+
+/** Popup ikon tampilan ala ZArchiver: bagian Jenis tampilan (Daftar, Grid, saklar Subfolder) dan bagian Urutan. */
+@Composable
+private fun ViewPanel(
+    grid: Boolean,
+    flat: Boolean,
+    sort: Sort,
+    desc: Boolean,
+    onGrid: (Boolean) -> Unit,
+    onFlat: () -> Unit,
+    onSort: (Sort) -> Unit,
+    onDesc: () -> Unit,
+) {
+    Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        PanelTitle(R.string.berkas_view_title)
+        Row {
+            OptCell(R.drawable.ic_view_list, R.string.berkas_opt_list, !grid) { onGrid(false) }
+            OptCell(R.drawable.ic_grid_view, R.string.berkas_opt_grid, grid) { onGrid(true) }
+            OptCell(R.drawable.ic_folder, R.string.berkas_subfolder, flat, onFlat)
+        }
+        PanelTitle(R.string.berkas_sort_title)
+        Row {
+            Sort.values().forEach { o -> OptCell(null, o.label, sort == o) { onSort(o) } }
+            OptCell(null, R.string.berkas_sort_desc, desc, onDesc)
+        }
+    }
+}
+
+@Composable
+private fun PanelTitle(@StringRes label: Int) {
+    Text(
+        text = stringResource(label),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp),
+    )
+}
+
+/** Satu pilihan di popup: ikon (opsional) di atas, label di bawah, garis bawah berwarna kalau aktif. */
+@Composable
+private fun OptCell(@DrawableRes icon: Int?, @StringRes label: Int, on: Boolean, onClick: () -> Unit) {
+    val tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier = Modifier.width(64.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (icon != null) {
+            Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.size(2.dp))
+        }
+        Text(
+            text = stringResource(label),
+            style = MaterialTheme.typography.labelMedium,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.size(4.dp))
+        Box(modifier = Modifier.size(28.dp, 3.dp).background(if (on) tint else Color.Transparent))
     }
 }
 
@@ -914,14 +964,17 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
     var sort by remember { mutableStateOf(BerkasStore.sort(ctx)) }
     var desc by remember { mutableStateOf(BerkasStore.desc(ctx)) }
     var grid by remember { mutableStateOf(BerkasStore.grid(ctx)) }
+    var flat by remember { mutableStateOf(BerkasStore.flat(ctx)) } // saklar Subfolder (global, diingat)
     var sheet by remember { mutableStateOf<SheetReq?>(null) } // lembar aksi yang sedang terbuka
     var info by remember { mutableStateOf<Entry?>(null) } // file yang informasinya sedang tampil
-    // pencarian ke subfolder: aktif di mode cari kalau kata cari minimal MIN_SEARCH huruf; hasilnya menggantikan isi folder
+    // daftar rekursif (searchTree): aktif kalau saklar Subfolder menyala, atau di mode cari dengan kata cari minimal
+    // MIN_SEARCH huruf; hasilnya menggantikan isi folder. Saklar menyala + kata cari kosong = semua file.
     var hits by remember { mutableStateOf<List<Entry>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var hitsCapped by remember { mutableStateOf(false) }
     val q = BerkasNav.query.trim()
-    val deep = BerkasNav.searchOn && q.length >= MIN_SEARCH
+    val scanQ = if (BerkasNav.searchOn && q.length >= MIN_SEARCH) q else ""
+    val deep = flat || scanQ.isNotEmpty()
 
     val t = tree
     val rootId = t?.let { DocumentsContract.getTreeDocumentId(it) }
@@ -933,17 +986,17 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
         entries = withContext(Dispatchers.IO) { listDir(ctx, t, curId) }
         loading = false
     }
-    LaunchedEffect(t, curId, q, deep) {
+    LaunchedEffect(t, curId, scanQ, deep) {
         hits = emptyList()
         hitsCapped = false
         if (t == null || curId == null || !deep) {
             searching = false
             return@LaunchedEffect
         }
-        delay(350L) // tunggu jeda ketik; kata cari berubah = pencarian lama dibatalkan
+        if (scanQ.isNotEmpty()) delay(350L) // tunggu jeda ketik; kata cari berubah = pencarian lama dibatalkan
         searching = true
         // kalau dibatalkan, baris di bawah tidak jalan; pencarian berikutnya yang mengatur `searching`
-        hitsCapped = withContext(Dispatchers.IO) { searchTree(ctx, t, curId, q) { hits = it } }
+        hitsCapped = withContext(Dispatchers.IO) { searchTree(ctx, t, curId, scanQ) { hits = it } }
         searching = false
     }
     // daftar dibaca ulang tiap layar kembali terlihat (mis. setelah Buka dengan, atau unduhan menambah file)
@@ -989,11 +1042,10 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
             }
         } else {
             val raw = if (deep) hits else entries
-            val shown = remember(raw, BerkasNav.cat, sort, desc, BerkasNav.query, deep) {
-                // mode cari ke subfolder: nama sudah disaring oleh searchTree
-                raw?.let { arrange(it, BerkasNav.cat, sort, desc, if (deep) "" else BerkasNav.query) }
+            val shown = remember(raw, BerkasNav.cat, sort, desc, BerkasNav.query, scanQ) {
+                // kata cari yang dipakai searchTree sudah menyaring nama; kata cari lain (0-1 huruf) disaring di sini
+                raw?.let { arrange(it, BerkasNav.cat, sort, desc, if (scanQ.isNotEmpty()) "" else BerkasNav.query) }
             }
-            val current = SORT_OPTS.firstOrNull { it.sort == sort && it.desc == desc } ?: SORT_OPTS[0]
             val rootName = rootId.substringAfterLast(':').substringAfterLast('/').ifEmpty { rootId }
             val names = listOf(rootName) + stack.map { it.second } // folder utama sampai folder yang terbuka
             val showUp = stack.isNotEmpty() && !deep
@@ -1019,17 +1071,26 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                         title = names.last(),
                         parents = names.dropLast(1),
                         grid = grid,
-                        current = current,
+                        flat = flat,
+                        sort = sort,
+                        desc = desc,
                         onUp = goUp,
                         onJump = { n -> while (stack.size > n) stack.removeAt(stack.lastIndex) },
                         onSearch = { BerkasNav.searchOn = true },
-                        onToggleGrid = {
-                            grid = !grid
-                            BerkasStore.saveGrid(ctx, grid)
+                        onGrid = { g ->
+                            grid = g
+                            BerkasStore.saveGrid(ctx, g)
+                        },
+                        onFlat = {
+                            flat = !flat
+                            BerkasStore.saveFlat(ctx, flat)
                         },
                         onSort = { o ->
-                            sort = o.sort
-                            desc = o.desc
+                            sort = o
+                            BerkasStore.saveSort(ctx, sort, desc)
+                        },
+                        onDesc = {
+                            desc = !desc
                             BerkasStore.saveSort(ctx, sort, desc)
                         },
                         onChangeFolder = { picker.launch(null) },
@@ -1060,7 +1121,8 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                                 text = stringResource(
                                     when {
                                         deep && searching -> R.string.berkas_searching
-                                        deep && raw.isNullOrEmpty() -> R.string.berkas_search_none
+                                        deep && raw.isNullOrEmpty() ->
+                                            if (scanQ.isEmpty()) R.string.berkas_flat_none else R.string.berkas_search_none
                                         loading -> R.string.berkas_loading
                                         !raw.isNullOrEmpty() -> R.string.berkas_cat_empty
                                         else -> R.string.berkas_empty

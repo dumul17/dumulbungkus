@@ -20,12 +20,6 @@
     <string name="berkas_count">%1$d item</string>
     <string name="berkas_view_list">Tampilan daftar</string>
     <string name="berkas_view_grid">Tampilan grid</string>
-    <string name="berkas_sort_date_desc">Terbaru</string>
-    <string name="berkas_sort_date_asc">Terlama</string>
-    <string name="berkas_sort_name_asc">Nama A\u2013Z</string>
-    <string name="berkas_sort_name_desc">Nama Z\u2013A</string>
-    <string name="berkas_sort_size_desc">Terbesar</string>
-    <string name="berkas_sort_size_asc">Terkecil</string>
     <string name="berkas_cat_all">Semua</string>
     <string name="berkas_cat_video">Video</string>
     <string name="berkas_cat_audio">Audio</string>
@@ -38,6 +32,12 @@
     <string name="berkas_sort_reverse">Balik urutan</string>
     <string name="berkas_sort_label">Urut: %1$s %2$s</string>
     <string name="berkas_sheet_open">Buka</string>
+    <string name="berkas_view_title">Jenis tampilan</string>
+    <string name="berkas_opt_list">Daftar</string>
+    <string name="berkas_opt_grid">Grid</string>
+    <string name="berkas_subfolder">Subfolder</string>
+    <string name="berkas_sort_desc">Menurun</string>
+    <string name="berkas_flat_none">Tidak ada file di folder ini dan subfolder</string>
     <string name="berkas_menu_open">Buka dengan…</string>
     <string name="berkas_menu_share">Bagikan</string>
     <string name="berkas_menu_info">Informasi</string>
@@ -46,7 +46,7 @@
     <string name="berkas_parents">Lompat ke folder induk</string>
     <string name="berkas_search_open">Cari</string>
     <string name="berkas_search_close">Tutup pencarian</string>
-    <string name="berkas_sort_title">Urutkan</string>
+    <string name="berkas_sort_title">Urutan</string>
     <string name="berkas_info_type">Jenis</string>
     <string name="berkas_info_size">Ukuran</string>
     <string name="berkas_info_date">Diubah</string>
