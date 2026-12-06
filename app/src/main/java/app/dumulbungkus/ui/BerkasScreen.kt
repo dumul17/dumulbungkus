@@ -675,16 +675,12 @@ private class SheetReq(val e: Entry, val full: Boolean)
 
 /** Satu baris aksi di lembar bawah: ikon + teks. */
 @Composable
-private fun SheetRow(@DrawableRes icon: Int?, @StringRes label: Int, onClick: () -> Unit) {
+private fun SheetRow(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
-            Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
-        } else {
-            Spacer(Modifier.size(24.dp)) // ikon Ganti nama menunggu SVG resmi Material; sementara kosong supaya label sejajar
-        }
+        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(24.dp))
         Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
@@ -736,7 +732,7 @@ private fun FileSheet(
                     }
                 }
                 if (req.e.canRename) {
-                    SheetRow(null, R.string.berkas_rename) {
+                    SheetRow(R.drawable.ic_edit, R.string.berkas_rename) {
                         onDismiss()
                         onRename()
                     }
