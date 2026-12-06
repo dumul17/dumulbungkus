@@ -172,7 +172,6 @@ fun UnduhScreen(
             emptyError = true
         } else {
             emptyError = false
-            if (!DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle) // hapus pesan unduhan lama
             vm.check(url)
         }
     }
@@ -192,11 +191,7 @@ fun UnduhScreen(
         if (vm.useLink(link)) {
             emptyError = false
         } else {
-            Toast.makeText(
-                ctx,
-                if (DownloadHub.isRunning) R.string.busy_wait else R.string.busy_check,
-                Toast.LENGTH_SHORT,
-            ).show()
+            Toast.makeText(ctx, R.string.busy_check, Toast.LENGTH_SHORT).show()
         }
     }
     // pesan "link kosong" hanya selama kolomnya memang masih kosong
@@ -205,7 +200,7 @@ fun UnduhScreen(
     // v0.35.9: Kembali di dalam sub-folder = naik satu tingkat (didaftarkan di sini, jadi menang atas Kembali tab induk)
     BackHandler(enabled = tree.path.isNotEmpty() && !tree.searching) { vm.goUp() }
 
-    val offer = vm.clipOffer?.takeIf { it != vm.linkText.trim() && !running && !chk.loading }
+    val offer = vm.clipOffer?.takeIf { it != vm.linkText.trim() && !chk.loading }
     // needsWeb: galat ditahan, halaman web sedang/akan dibuka; baru tampil kalau halaman web ditutup tanpa hasil
     val error = chk.error?.takeIf { !chk.needsWeb }
     // jumlah item sebelum toolbar yang menempel: spacer, tawaran clipboard, kolom link, galat
@@ -247,14 +242,13 @@ fun UnduhScreen(
                             },
                             placeholder = stringResource(R.string.link_hint),
                             modifier = Modifier.weight(1f),
-                            enabled = !running,
                             isError = showEmptyError,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                             keyboardActions = KeyboardActions(onGo = { doCheck() }),
                             // kolom kosong: ikon Tempel; ada teks: ikon Hapus (bergantian, tempat sama)
                             trailingIcon = {
                                 if (vm.linkText.isEmpty()) {
-                                    IconButton(enabled = !running, onClick = doPaste, modifier = Modifier.size(36.dp)) {
+                                    IconButton(onClick = doPaste, modifier = Modifier.size(36.dp)) {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_paste),
                                             contentDescription = stringResource(R.string.btn_paste),
@@ -262,7 +256,7 @@ fun UnduhScreen(
                                         )
                                     }
                                 } else {
-                                    IconButton(enabled = !running, onClick = { vm.linkText = "" }, modifier = Modifier.size(36.dp)) {
+                                    IconButton(onClick = { vm.linkText = "" }, modifier = Modifier.size(36.dp)) {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_delete),
                                             contentDescription = stringResource(R.string.link_clear),
@@ -272,9 +266,9 @@ fun UnduhScreen(
                                 }
                             },
                         )
-                        // Cek: ikon rantai di luar kolom, aktif hanya kalau ada teks dan tidak sedang Cek/unduh
+                        // Cek: ikon rantai di luar kolom, aktif hanya kalau ada teks dan tidak sedang Cek
                         FilledIconButton(
-                            enabled = vm.linkText.isNotBlank() && !chk.loading && !running,
+                            enabled = vm.linkText.isNotBlank() && !chk.loading,
                             onClick = doCheck,
                             modifier = Modifier.size(FIELD_HEIGHT),
                         ) {
@@ -365,7 +359,7 @@ fun UnduhScreen(
                 count = tree.selectedCount,
                 bytes = tree.selectedBytes,
                 hasUnknown = tree.selectedUnknown > 0,
-                enabled = !chk.loading && !running && tree.selectedCount > 0,
+                enabled = !chk.loading && tree.selectedCount > 0,
                 running = running,
                 onOptions = { showOptions = true },
                 onDownload = onDownload,
@@ -1043,7 +1037,7 @@ private fun HomeUpCell(onClick: () -> Unit) {
 
 /**
  * Palang bawah: Opsi (bottom sheet) dan tombol Download dengan jumlah dan ukuran file terpilih. Selama ada unduhan
- * berjalan ([running]) keduanya mati dan muncul keterangan yang membuka Antrean.
+ * berjalan ([running]) muncul keterangan yang membuka Antrean; Download tetap bisa ditekan dan masuk antrean (v0.35.14).
  */
 @Composable
 private fun DownloadBar(
@@ -1072,7 +1066,7 @@ private fun DownloadBar(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedIconButton(enabled = !running, onClick = onOptions) {
+            OutlinedIconButton(onClick = onOptions) {
                 Icon(
                     painter = painterResource(R.drawable.ic_tune),
                     contentDescription = stringResource(R.string.compose_btn_options),

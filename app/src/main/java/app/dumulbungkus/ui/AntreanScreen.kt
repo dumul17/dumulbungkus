@@ -1,20 +1,32 @@
 package app.dumulbungkus.ui
 
+import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -30,37 +42,56 @@ import app.dumulbungkus.DownloadService
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.Prefs
+import app.dumulbungkus.QueueItem
 import app.dumulbungkus.R
+import app.dumulbungkus.ResultItem
+import app.dumulbungkus.RetryPlan
 import app.dumulbungkus.Sessions
+import app.dumulbungkus.Sources
+import app.dumulbungkus.formatSizePartial
 
 /**
- * Tab Antrean (Fase 1b-1): semua yang berkaitan dengan unduhan yang berjalan. Sekarang satu unduhan aktif
- * ([DownloadJobCard]: progres dengan Jeda dan Batal, lalu hasilnya dengan Coba ulang), plus tombol Lanjutkan dari zip
- * lama (hanya di mode zip). Fase 5 mengubahnya menjadi daftar item.
+ * Tab Antrean. v0.35.14 (Fase 5b): daftar yang bisa dilipat per sumber (TeraBox, Google Drive). Tiap sumber memuat
+ * unduhan yang sedang berjalan ([DownloadJobCard] dengan Jeda dan Batal), unduhan yang menunggu (Batal = keluar dari
+ * antrean), dan hasil yang sudah berakhir (dengan Coba ulang, bisa ditutup). Header sumber meringkas isinya
+ * ("1 jalan, 3 antri"); sumber yang sedang aktif terbuka otomatis, yang lain terlipat selama ada unduhan berjalan.
+ * Plus tombol Lanjutkan dari zip lama (hanya di mode zip dan saat tidak ada unduhan).
  *
+ * Satu unduhan aktif sekaligus (service mengambil item satu per satu); paralel antar-sumber menyusul di Fase 5c.
  * Jeda dan Batal langsung ke [DownloadHub] / [DownloadService]; Coba ulang dan Lanjutkan dari zip lama lewat tab induk
  * karena butuh launcher Activity.
  */
 @Composable
 fun AntreanScreen(
     vm: MainViewModel,
-    onRetry: () -> Unit,
+    onRetry: (RetryPlan) -> Unit,
     onResumeZip: () -> Unit,
     onResumeSession: (DlSession) -> Unit,
+    onRemoveQueued: (Long) -> Unit,
+    onClearQueued: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
     val chk by vm.check.collectAsStateWithLifecycle()
     val dl by DownloadHub.state.collectAsStateWithLifecycle()
+    val queue by DownloadHub.queue.collectAsStateWithLifecycle()
+    val active by DownloadHub.active.collectAsStateWithLifecycle()
+    val results by DownloadHub.results.collectAsStateWithLifecycle()
     val running = dl is DownloadUi.Running
+    val busy = running || active != null || queue.isNotEmpty()
     // Lanjutkan dari zip lama hanya untuk mode zip; dibaca ulang tiap layar kembali terlihat (mis. setelah Opsi diubah)
     var toFolder by remember { mutableStateOf(Prefs.toFolder(ctx)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { toFolder = Prefs.toFolder(ctx) }
-    // unduhan yang terputus karena proses lamanya mati (mis. app diperbarui): hanya ditawarkan saat tidak ada unduhan
-    // atau hasil di layar; Abaikan hanya melepas penandanya, catatan unduhannya tetap ada di Lainnya
+    // unduhan yang terputus karena proses lamanya mati (mis. app diperbarui): hanya ditawarkan saat tidak ada unduhan,
+    // antrean, atau hasil di layar; Abaikan hanya melepas penandanya, catatan unduhannya tetap ada di Lainnya
     var ignoredRev by remember { mutableIntStateOf(0) }
-    val idle = dl is DownloadUi.Idle
+    val idle = !busy && results.isEmpty()
     val interrupted = remember(idle, vm.sessionsRev, ignoredRev) { if (idle) Sessions.interrupted(ctx) else null }
+
+    val groups = remember(active, queue, results) { buildGroups(active, queue, results) }
+    val anyActive = groups.any { it.active != null }
+    // lipatan yang diubah user menang; bawaan: terbuka kalau sumbernya sedang aktif, atau kalau tidak ada yang berjalan
+    val toggled = remember { mutableStateMapOf<String, Boolean>() }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -81,19 +112,50 @@ fun AntreanScreen(
                 )
             }
         }
-        if (hasJobCard(dl)) {
-            item(key = "job") {
-                DownloadJobCard(
-                    state = dl,
-                    canRetry = !chk.loading,
-                    onPause = { DownloadHub.requestPaused(!DownloadHub.paused) },
-                    onCancel = {
-                        ctx.startService(Intent(ctx, DownloadService::class.java).setAction(DownloadService.ACTION_CANCEL))
-                    },
-                    onRetry = onRetry,
+        for (g in groups) {
+            val open = toggled[g.id] ?: (g.active != null || !anyActive)
+            item(key = "h:" + g.id) {
+                GroupHeader(
+                    label = Sources.byId(g.id)?.label ?: g.id,
+                    summary = groupSummary(ctx, g),
+                    open = open,
+                    onToggle = { toggled[g.id] = !open },
                 )
             }
-        } else if (interrupted == null) {
+            if (!open) continue
+            val a = g.active
+            if (a != null) {
+                item(key = "a:" + a.id) {
+                    val st = dl
+                    if (st is DownloadUi.Running) {
+                        DownloadJobCard(
+                            state = st,
+                            canRetry = false,
+                            onPause = { DownloadHub.requestPaused(!DownloadHub.paused) },
+                            onCancel = {
+                                ctx.startService(Intent(ctx, DownloadService::class.java).setAction(DownloadService.ACTION_CANCEL))
+                            },
+                            onRetry = {},
+                            label = a.pending.label,
+                        )
+                    } else {
+                        // item sudah diambil service tapi progres pertama belum masuk
+                        PreparingCard(label = a.pending.label)
+                    }
+                }
+            }
+            items(g.queued, key = { "q:" + it.id }) { q ->
+                QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) })
+            }
+            items(g.results, key = { "r:" + it.id }) { r ->
+                ResultEntry(
+                    r = r,
+                    canRetry = !chk.loading,
+                    onRetry = { plan -> onRetry(plan) },
+                )
+            }
+        }
+        if (groups.isEmpty() && interrupted == null) {
             item(key = "empty") {
                 Text(
                     text = stringResource(R.string.antrean_empty),
@@ -102,10 +164,162 @@ fun AntreanScreen(
                 )
             }
         }
-        if (!running && !chk.loading && !toFolder) {
+        if (queue.size >= 2 || results.size >= 2) {
+            item(key = "bulk") {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (queue.size >= 2) {
+                        TextButton(onClick = onClearQueued) { Text(stringResource(R.string.queue_clear)) }
+                    }
+                    if (results.size >= 2) {
+                        TextButton(onClick = { DownloadHub.clearResults() }) { Text(stringResource(R.string.results_clear)) }
+                    }
+                }
+            }
+        }
+        if (!busy && !chk.loading && !toFolder) {
             item(key = "resume") {
                 TextButton(onClick = onResumeZip) { Text(stringResource(R.string.btn_resume_zip)) }
             }
+        }
+    }
+}
+
+/** Isi Antrean untuk satu sumber: yang berjalan, yang menunggu, dan hasilnya (terbaru di atas). */
+private class SourceGroup(
+    val id: String,
+    val active: QueueItem?,
+    val queued: List<QueueItem>,
+    val results: List<ResultItem>,
+)
+
+/** Kelompokkan per sumber: yang sedang aktif paling atas, lalu urutan sumber terdaftar, lalu sumber lain. */
+private fun buildGroups(active: QueueItem?, queue: List<QueueItem>, results: List<ResultItem>): List<SourceGroup> {
+    val ids = LinkedHashSet<String>()
+    for (src in Sources.all) {
+        val used = active?.sourceId == src.id || queue.any { it.sourceId == src.id } || results.any { it.sourceId == src.id }
+        if (used) ids.add(src.id)
+    }
+    active?.let { ids.add(it.sourceId) }
+    queue.forEach { ids.add(it.sourceId) }
+    results.forEach { ids.add(it.sourceId) }
+    return ids
+        .map { id ->
+            SourceGroup(
+                id = id,
+                active = active?.takeIf { it.sourceId == id },
+                queued = queue.filter { it.sourceId == id },
+                results = results.filter { it.sourceId == id }.asReversed(),
+            )
+        }
+        .sortedByDescending { it.active != null }
+}
+
+/** "1 jalan, 3 antri, 2 selesai" (bagian yang kosong dilewati). */
+private fun groupSummary(ctx: Context, g: SourceGroup): String {
+    val parts = ArrayList<String>(3)
+    if (g.active != null) parts.add(ctx.getString(R.string.antrean_sum_running, 1))
+    if (g.queued.isNotEmpty()) parts.add(ctx.getString(R.string.antrean_sum_queued, g.queued.size))
+    if (g.results.isNotEmpty()) parts.add(ctx.getString(R.string.antrean_sum_done, g.results.size))
+    return parts.joinToString(", ")
+}
+
+@Composable
+private fun GroupHeader(label: String, summary: String, open: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (open) "\u25BE" else "\u25B8",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.width(24.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Item yang sudah diambil service tapi belum punya progres. */
+@Composable
+private fun PreparingCard(label: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (label.isNotBlank()) {
+                Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(text = stringResource(R.string.progress_prepare), style = MaterialTheme.typography.titleMedium)
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Unduhan yang menunggu giliran; Batal mengeluarkannya dari antrean (zip kosong yang sudah dibuat ikut dibuang). */
+@Composable
+private fun QueuedCard(item: QueueItem, onRemove: () -> Unit) {
+    val p = item.pending
+    val files = p.info.files
+    val bytes = files.sumOf { it.size }
+    val unknown = files.any { it.sizeUnknown }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = p.label.ifBlank { stringResource(R.string.queue_unnamed) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.queue_item_info, files.size, formatSizePartial(bytes, unknown)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(if (p.toFolder) R.string.queue_waiting_folder else R.string.queue_waiting_zip),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onRemove) { Text(stringResource(R.string.btn_cancel)) }
+        }
+    }
+}
+
+/** Satu hasil unduhan (kartu hasil + Tutup). */
+@Composable
+private fun ResultEntry(r: ResultItem, canRetry: Boolean, onRetry: (RetryPlan) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        DownloadJobCard(
+            state = r.state,
+            canRetry = canRetry,
+            onPause = {},
+            onCancel = {},
+            onRetry = { (r.state as? DownloadUi.Finished)?.retry?.let(onRetry) },
+            label = r.label,
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { DownloadHub.dismissResult(r.id) }) { Text(stringResource(R.string.result_dismiss)) }
         }
     }
 }

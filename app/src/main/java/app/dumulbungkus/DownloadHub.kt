@@ -3,7 +3,9 @@ package app.dumulbungkus
 import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /** Keadaan unduhan yang dilihat layar. Ditulis oleh [DownloadService], dibaca oleh layar Compose. */
 sealed interface DownloadUi {
@@ -46,15 +48,50 @@ class PendingDownload(
     val items: List<FailedFile>? = null, // mode folder: daftar file beserta namanya (coba ulang); null = hitung dari [info]
     val finalName: String? = null, // zip gabungan di folder zip tersimpan: nama akhirnya setelah zip lama diganti
     val smallFirst: Boolean = false, // dahulukan file TeraBox < 50 MB (v0.35.13); tidak dipakai untuk coba ulang (items/merge)
-)
+    val link: String = "", // link share asalnya; dipakai penanda "unduhan terputus" saat item ini mulai berjalan (v0.35.14)
+    val label: String = "", // nama untuk daftar Antrean dan notifikasi (judul share atau nama zip); boleh kosong
+) {
+    /** Sumber unduhan ini ([LinkSource.id]); satu share selalu satu sumber. */
+    val sourceId: String get() = info.files.firstOrNull()?.source ?: Sources.DEFAULT_ID
+}
+
+/** Satu unduhan di antrean (belum berjalan, atau yang sedang berjalan). [id] unik selama proses hidup. */
+class QueueItem(val id: Long, val pending: PendingDownload) {
+    val sourceId: String get() = pending.sourceId
+}
+
+/**
+ * Hasil satu unduhan yang sudah berakhir ([state]: Finished, Failed, atau Cancelled), disimpan di [DownloadHub.results]
+ * supaya tidak hilang saat item berikutnya langsung jalan. Tampil di Antrean sampai ditutup user.
+ * [oldZip], [newZip], [finalZipName]: bahan tawaran hapus zip lama kalau ini hasil gabungan coba ulang; dikosongkan
+ * sekali oleh layar ([DownloadFlow.onFinished]) supaya tidak ada dialog dobel.
+ */
+class ResultItem(
+    val id: Long,
+    val label: String,
+    val sourceId: String,
+    val state: DownloadUi,
+) {
+    @Volatile
+    var oldZip: Uri? = null
+
+    @Volatile
+    var newZip: Uri? = null
+
+    @Volatile
+    var finalZipName: String? = null
+}
 
 /**
  * Jembatan sederhana antara layar dan service (keduanya satu proses).
  *
  * v0.35.12 (Fase 5a): keadaan satu unduhan dipindah ke [Slot]; hub memegang peta id -> [Slot]. Saat ini hanya ada satu
- * slot ([MAIN]) dan SEMUA anggota lama hub (`state`, `pending`, `paused`, `oldZip`, ...) meneruskan ke slot itu, jadi
- * pemanggil lama (layar, [DownloadService]) tidak berubah dan perilaku app sama persis. Fase 5c akan memakai slot per
+ * slot ([MAIN]) dan anggota lama hub (`state`, `paused`, ...) meneruskan ke slot itu. Fase 5c akan memakai slot per
  * sumber (TeraBox, Drive) dan memindahkan pemanggil ke `DownloadHub.slot(id)`.
+ *
+ * v0.35.14 (Fase 5b): antrean berurutan. Layar memasukkan pesanan lewat [enqueue]; service mengambilnya satu per satu
+ * ([pollNext], satu unduhan aktif) dan mencatat tiap hasil ke [results]. Antrean hanya di memori: kalau proses mati,
+ * item yang belum berjalan hilang (yang sedang berjalan tetap ditandai "terputus" lewat [Sessions]).
  * Kalau proses mati, unduhan memang ikut berhenti dan state ini hilang; yang disimpan hanya penanda "terputus"
  * ([Sessions.markActive] / [Sessions.interrupted]) supaya Antrean menawarkan Lanjutkan.
  */
@@ -66,21 +103,6 @@ object DownloadHub {
     class Slot {
         private val _state = MutableStateFlow<DownloadUi>(DownloadUi.Idle)
         val state: StateFlow<DownloadUi> = _state
-
-        @Volatile
-        var pending: PendingDownload? = null
-
-        /** Zip lama yang sudah tercakup di zip gabungan; layar menawarkan menghapusnya sekali, lalu mengosongkan ini. */
-        @Volatile
-        var oldZip: Uri? = null
-
-        /** Nama akhir zip gabungan kalau zip lama harus diganti (folder zip tersimpan); null = alur lama (tanya hapus zip lama). */
-        @Volatile
-        var finalZipName: String? = null
-
-        /** Zip gabungan yang barusan jadi; dipakai layar untuk memastikan ukurannya masuk akal sebelum zip lama dihapus otomatis. */
-        @Volatile
-        var newZip: Uri? = null
 
         /** User menekan Jeda: unduhan berhenti sementara dan menunggu [requestPaused] (false) untuk lanjut. */
         @Volatile
@@ -115,22 +137,6 @@ object DownloadHub {
 
     val state: StateFlow<DownloadUi> get() = main.state
 
-    var pending: PendingDownload?
-        get() = main.pending
-        set(v) { main.pending = v }
-
-    var oldZip: Uri?
-        get() = main.oldZip
-        set(v) { main.oldZip = v }
-
-    var finalZipName: String?
-        get() = main.finalZipName
-        set(v) { main.finalZipName = v }
-
-    var newZip: Uri?
-        get() = main.newZip
-        set(v) { main.newZip = v }
-
     var paused: Boolean
         get() = main.paused
         set(v) { main.paused = v }
@@ -144,4 +150,85 @@ object DownloadHub {
     fun set(s: DownloadUi) = main.set(s)
 
     val isRunning: Boolean get() = main.isRunning
+
+    // ---- Antrean berurutan (v0.35.14, Fase 5b) ----
+
+    private const val MAX_RESULTS = 20
+    private val ids = AtomicLong(0)
+    private val lock = Any()
+
+    private val _queue = MutableStateFlow<List<QueueItem>>(emptyList())
+
+    /** Item yang menunggu giliran, urutan = urutan masuk. */
+    val queue: StateFlow<List<QueueItem>> = _queue
+
+    private val _active = MutableStateFlow<QueueItem?>(null)
+
+    /** Item yang sedang diproses service (null kalau tidak ada). Terisi sejak [pollNext], sebelum state jadi Running. */
+    val active: StateFlow<QueueItem?> = _active
+
+    private val _results = MutableStateFlow<List<ResultItem>>(emptyList())
+
+    /** Hasil unduhan yang sudah berakhir, yang paling lama di depan; maksimal [MAX_RESULTS]. */
+    val results: StateFlow<List<ResultItem>> = _results
+
+    /** Ada unduhan yang berjalan, sedang diambil service, atau menunggu giliran. */
+    val isBusy: Boolean get() = isRunning || _active.value != null || _queue.value.isNotEmpty()
+
+    fun nextId(): Long = ids.incrementAndGet()
+
+    /** Masukkan [p] ke ujung antrean. Service harus dijalankan sesudahnya (kalau belum jalan, ia mulai mengambil). */
+    fun enqueue(p: PendingDownload): QueueItem = synchronized(lock) {
+        val item = QueueItem(nextId(), p)
+        _queue.value = _queue.value + item
+        item
+    }
+
+    /** Ambil item paling depan dan tandai aktif; null kalau antrean kosong. Hanya dipanggil service. */
+    fun pollNext(): QueueItem? = synchronized(lock) {
+        val cur = _queue.value
+        val first = cur.firstOrNull()
+        if (first != null) {
+            _queue.value = cur.drop(1)
+            _active.value = first
+        }
+        first
+    }
+
+    /** Service selesai dengan item aktif (apa pun hasilnya). */
+    fun endActive() {
+        _active.value = null
+    }
+
+    /** Buang satu item yang masih menunggu (belum berjalan); null kalau sudah diambil service atau tidak ada. */
+    fun removeQueued(id: Long): QueueItem? = synchronized(lock) {
+        val cur = _queue.value
+        val hit = cur.firstOrNull { it.id == id }
+        if (hit != null) _queue.value = cur.filter { it.id != id }
+        hit
+    }
+
+    /** Buang semua item yang masih menunggu; yang sedang berjalan tidak disentuh. */
+    fun clearQueue(): List<QueueItem> = synchronized(lock) {
+        val cur = _queue.value
+        _queue.value = emptyList()
+        cur
+    }
+
+    fun addResult(r: ResultItem) {
+        _results.update { (it + r).takeLast(MAX_RESULTS) }
+    }
+
+    fun dismissResult(id: Long) {
+        _results.update { cur -> cur.filter { it.id != id } }
+    }
+
+    fun clearResults() {
+        _results.value = emptyList()
+    }
+
+    /** Coba ulang [plan] sudah diantrekan: kartu hasil asalnya tidak perlu tampil lagi. */
+    fun dismissRetry(plan: RetryPlan) {
+        _results.update { cur -> cur.filter { (it.state as? DownloadUi.Finished)?.retry !== plan } }
+    }
 }

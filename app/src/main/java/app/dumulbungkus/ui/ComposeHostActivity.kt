@@ -78,6 +78,7 @@ import app.dumulbungkus.Sessions
 import app.dumulbungkus.Sources
 import app.dumulbungkus.TabRequest
 import app.dumulbungkus.R
+import app.dumulbungkus.RetryPlan
 import app.dumulbungkus.WebFetchActivity
 import app.dumulbungkus.WebFetchHub
 
@@ -195,7 +196,7 @@ class ComposeHostActivity : ComponentActivity() {
 
     /** Tombol Download: izin notifikasi dulu (kalau perlu), lalu pemilih lokasi. */
     private fun onDownload() {
-        if (DownloadHub.isRunning) return
+        // v0.35.14: Download tidak lagi terkunci saat ada unduhan; yang baru masuk antrean (lokasi dipilih sekarang)
         val info = vm.check.value.info ?: return
         if (vm.selectedInfo() == null) return
         vm.retryInfo = null // unduhan baru, bukan coba ulang
@@ -242,10 +243,8 @@ class ComposeHostActivity : ComponentActivity() {
         }
     }
 
-    /** Tombol Coba ulang di kartu hasil: bahan coba ulang dari hasil unduhan terakhir, lalu izin notifikasi dan pemilih. */
-    private fun onRetry() {
-        val retry = (DownloadHub.state.value as? DownloadUi.Finished)?.retry ?: return
-        if (DownloadHub.isRunning) return
+    /** Tombol Coba ulang di kartu hasil: bahan coba ulang dari hasil itu, lalu izin notifikasi dan pemilih. */
+    private fun onRetry(retry: RetryPlan) {
         vm.retryInfo = retry
         if (!retry.folder) vm.pendingName = flow.retryZipName(retry.source)
         askThenPick()
@@ -280,11 +279,7 @@ class ComposeHostActivity : ComponentActivity() {
         if (vm.useLink(link)) {
             vm.tabRequest = TabRequest(HostTab.Beranda.ordinal)
         } else {
-            Toast.makeText(
-                this,
-                if (DownloadHub.isRunning) R.string.busy_wait else R.string.busy_check,
-                Toast.LENGTH_SHORT,
-            ).show()
+            Toast.makeText(this, R.string.busy_check, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -305,7 +300,7 @@ class ComposeHostActivity : ComponentActivity() {
      * memunculkan toast sistem, jadi isinya hanya dibaca kalau clipboard berubah (dicek lewat timestamp).
      */
     private fun offerClipboardLink() {
-        if (DownloadHub.isRunning || vm.check.value.loading) return
+        if (vm.check.value.loading) return
         val cm = getSystemService(ClipboardManager::class.java)
         val desc = cm.primaryClipDescription ?: return
         if (!desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) &&
@@ -339,7 +334,7 @@ class ComposeHostActivity : ComponentActivity() {
                     vm = vm,
                     flow = flow,
                     onDownload = { onDownload() },
-                    onRetry = { onRetry() },
+                    onRetry = { onRetry(it) },
                     onExit = { finish() },
                     onGoogleLogin = { startGoogleLogin() },
                     googleRev = googleRev,
@@ -382,7 +377,7 @@ private fun HostScreen(
     vm: MainViewModel,
     flow: DownloadFlow,
     onDownload: () -> Unit,
-    onRetry: () -> Unit,
+    onRetry: (RetryPlan) -> Unit,
     onExit: () -> Unit,
     onGoogleLogin: () -> Unit,
     googleRev: Int,
@@ -437,10 +432,14 @@ private fun HostScreen(
             vm.tabRequest = null
         }
     }
-    // unduhan selesai (di tab mana pun): tawarkan hapus zip lama kalau ini hasil coba ulang. Sekali per unduhan:
-    // flow mengosongkan DownloadHub.oldZip, jadi recreate atau kembali ke layar ini tidak memunculkannya lagi
+    // unduhan selesai (di tab mana pun): tawarkan hapus zip lama kalau ini hasil coba ulang. Sekali per hasil:
+    // flow mengosongkan ResultItem.oldZip, jadi recreate atau kembali ke layar ini tidak memunculkannya lagi.
+    // Satu dialog sekali; hasil lain yang menunggu diproses begitu dialog ditutup
     val dl by DownloadHub.state.collectAsStateWithLifecycle()
-    LaunchedEffect(dl) { if (dl is DownloadUi.Finished) flow.onFinished() }
+    val results by DownloadHub.results.collectAsStateWithLifecycle()
+    LaunchedEffect(results, vm.pendingDialog) {
+        if (vm.pendingDialog == null) results.firstOrNull { it.oldZip != null }?.let { flow.onFinished(it) }
+    }
     // unduhan benar-benar mulai (lewat pemilih lokasi, dialog ruang, dialog Wi-Fi): pindah ke Antrean, kalau tidak
     // user tidak melihat apa pun terjadi setelah menekan Download. Sekali per unduhan, tidak diulang setelah recreate
     val running = dl is DownloadUi.Running
@@ -515,7 +514,7 @@ private fun HostScreen(
                             loggedIn = if (onDrive) googleIn else loggedIn,
                             loginCdOk = if (onDrive) R.string.login_google_cd_ok else R.string.login_cd_ok,
                             loginCdNo = if (onDrive) R.string.login_google_cd_no else R.string.login_cd_no,
-                            historyEnabled = !running && !chk.loading,
+                            historyEnabled = !chk.loading,
                             onHistory = { showHistory = true },
                             onBell = { menuOpen = true },
                             accountMenu = {
@@ -596,6 +595,8 @@ private fun HostScreen(
                     onRetry = onRetry,
                     onResumeZip = { flow.showResumeIntro() },
                     onResumeSession = { flow.resumeFromSession(it) },
+                    onRemoveQueued = { flow.removeQueued(it) },
+                    onClearQueued = { flow.clearQueued() },
                     modifier = Modifier.fillMaxSize(),
                 )
                 HostTab.Berkas -> BerkasScreen(

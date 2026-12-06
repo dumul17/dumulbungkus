@@ -53,6 +53,7 @@ object Notifications {
         speedBps: Long = 0L,
         paused: Boolean = false,
         slow: Bandwidth.Slow = Bandwidth.Slow.NONE,
+        queued: Int = 0, // jumlah unduhan yang menunggu di antrean (v0.35.14)
     ): Notification {
         val cancel = PendingIntent.getService(
             ctx, 1,
@@ -87,30 +88,36 @@ object Notifications {
                 slow == Bandwidth.Slow.NETWORK -> speedText + " \u00b7 " + ctx.getString(R.string.slow_network_short)
                 else -> speedText
             }
-            b.setContentText(
-                if (paused) {
-                    ctx.getString(R.string.notif_paused, p.index, p.total, p.overallPercent)
-                } else if (extra != null) {
-                    ctx.getString(R.string.notif_progress_speed, p.index, p.total, p.overallPercent, extra)
-                } else {
-                    ctx.getString(R.string.notif_progress, p.index, p.total, p.overallPercent)
-                },
-            )
+            val text = if (paused) {
+                ctx.getString(R.string.notif_paused, p.index, p.total, p.overallPercent)
+            } else if (extra != null) {
+                ctx.getString(R.string.notif_progress_speed, p.index, p.total, p.overallPercent, extra)
+            } else {
+                ctx.getString(R.string.notif_progress, p.index, p.total, p.overallPercent)
+            }
+            b.setContentText(if (queued > 0) text + " \u00b7 " + ctx.getString(R.string.notif_queued, queued) else text)
             b.setProgress(100, p.overallPercent, false)
         }
         return b.build()
     }
 
-    fun updateProgress(ctx: Context, p: ZipProgress, speedBps: Long, paused: Boolean = false, slow: Bandwidth.Slow = Bandwidth.Slow.NONE) {
+    fun updateProgress(
+        ctx: Context,
+        p: ZipProgress,
+        speedBps: Long,
+        paused: Boolean = false,
+        slow: Bandwidth.Slow = Bandwidth.Slow.NONE,
+        queued: Int = 0,
+    ) {
         try {
             ctx.getSystemService(NotificationManager::class.java)
-                .notify(ID_PROGRESS, progress(ctx, p, speedBps, paused, slow))
+                .notify(ID_PROGRESS, progress(ctx, p, speedBps, paused, slow, queued))
         } catch (_: Exception) {
         }
     }
 
     /** Notifikasi hasil akhir (selesai / gagal). Diam-diam dilewati kalau izin notifikasi ditolak. */
-    fun done(ctx: Context, title: String, text: String) {
+    fun done(ctx: Context, title: String, text: String, id: Int = ID_DONE) {
         try {
             val n = NotificationCompat.Builder(ctx, CH_DONE)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
@@ -120,7 +127,7 @@ object Notifications {
                 .setContentIntent(openApp(ctx))
                 .setAutoCancel(true)
                 .build()
-            ctx.getSystemService(NotificationManager::class.java).notify(ID_DONE, n)
+            ctx.getSystemService(NotificationManager::class.java).notify(id, n)
         } catch (_: Exception) {
         }
     }

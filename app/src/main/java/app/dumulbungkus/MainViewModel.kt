@@ -114,11 +114,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Pakai [link] (dari Riwayat, clipboard, atau menu Bagikan): isi kolom lalu langsung Cek.
-     * @return false kalau unduhan atau Cek sedang berjalan (tidak diganggu).
+     * @return false kalau Cek sedang berjalan (tidak diganggu). Unduhan yang berjalan tidak menghalangi (v0.35.14).
      */
     fun useLink(link: String): Boolean {
-        if (DownloadHub.isRunning || _check.value.loading) return false
-        DownloadHub.set(DownloadUi.Idle) // hapus pesan unduhan lama, sama seperti tombol Cek
+        if (_check.value.loading) return false
         clipOffer = null
         linkText = link
         check(link)
@@ -275,8 +274,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _scan.value = ScanUi.None
             return
         }
-        if (DownloadHub.isRunning) return // unduhan jalan: chip terakhir dibiarkan, dipindai ulang saat selesai
         scanJob?.cancel()
+        if (DownloadHub.isRunning) {
+            // unduhan jalan: zip atau folder tujuan sedang ditulis, jadi tidak dipindai (dipindai ulang saat selesai).
+            // Chip lama dibuang: bisa milik link yang sudah diganti Cek baru
+            scanRaw = null
+            scanSel = null
+            _scan.value = ScanUi.None
+            return
+        }
         val app = getApplication<Application>()
         val link = lastUrl
         val zipName = DownloadFlow.zipFileName(info)
