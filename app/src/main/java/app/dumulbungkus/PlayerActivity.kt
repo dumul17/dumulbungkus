@@ -17,9 +17,11 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -30,6 +32,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlin.math.abs
@@ -56,7 +59,12 @@ class PlayerActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
     private lateinit var view: PlayerView
     private lateinit var overlay: TextView
+    private lateinit var topBar: LinearLayout
+    private lateinit var barsBtn: TextView
+    private lateinit var openBtn: TextView
     private lateinit var pipBtn: TextView
+    private lateinit var barsCtl: WindowInsetsControllerCompat
+    private var barsShown = false // bar sistem (status + navigasi) tampil terus; bawaan: layar penuh
     private lateinit var audio: AudioManager
     private val hideOverlay = Runnable { overlay.visibility = View.GONE }
 
@@ -88,14 +96,23 @@ class PlayerActivity : ComponentActivity() {
             setPadding(dp(18), dp(10), dp(18), dp(10))
             visibility = View.GONE
         }
-        pipBtn = TextView(this).apply {
-            text = getString(R.string.player_pip)
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            setBackgroundColor(0x99000000.toInt())
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            visibility = View.GONE
-            setOnClickListener { enterPip() }
+        barsShown = Progress.bars(this)
+        val backBtn = chip(getString(R.string.player_back)) { finish() }
+        barsBtn = chip("") {
+            barsShown = !barsShown
+            Progress.setBars(this, barsShown)
+            applyBars()
+        }
+        openBtn = chip(getString(R.string.player_open_with)) { openWithOther() }.apply { visibility = View.GONE }
+        pipBtn = chip(getString(R.string.player_pip)) { enterPip() }.apply { visibility = View.GONE }
+        topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            visibility = View.GONE // muncul bersama kontrol
+            addView(backBtn)
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f)) // pengisi
+            for (b in listOf(openBtn, barsBtn, pipBtn)) {
+                addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+            }
         }
         val root = FrameLayout(this)
         root.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -104,18 +121,15 @@ class PlayerActivity : ComponentActivity() {
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER),
         )
         root.addView(
-            pipBtn,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.END,
-            ).apply { setMargins(dp(12), dp(12), dp(12), dp(12)) },
+            topBar,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP),
         )
         setContentView(root)
 
+        // tombol Kembali, Bar sistem, PiP ikut kontrol: ketuk layar untuk memunculkan, tanpa perlu geser dari tepi
         view.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { v ->
-                pipBtn.visibility = if (v == View.VISIBLE && hasVideo && Build.VERSION.SDK_INT >= 26) View.VISIBLE else View.GONE
+                topBar.visibility = if (v == View.VISIBLE) View.VISIBLE else View.GONE
             },
         )
         val detector = GestureDetector(this, gestureListener)
@@ -128,11 +142,20 @@ class PlayerActivity : ComponentActivity() {
             active // selama gestur berjalan, ketukan tidak diteruskan ke kontrol bawaan
         }
 
-        // layar penuh: bilah sistem disembunyikan, muncul sebentar kalau digeser dari tepi
+        // layar penuh (bawaan): bilah sistem disembunyikan, muncul sebentar kalau digeser dari tepi; tombol "Bar
+        // sistem" di atas membuatnya tampil terus. Tepi layar dipakai sebagai bantalan supaya tidak tertutup bilah.
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, view).apply {
+        barsCtl = WindowInsetsControllerCompat(window, view).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsetsCompat.Type.systemBars())
+        }
+        applyBars()
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val mask = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            val now = insets.getInsets(mask) // bilah yang sedang terlihat
+            val fixed = insets.getInsetsIgnoringVisibility(mask) // tetap, supaya tombol atas tidak melompat
+            view.setPadding(now.left, now.top, now.right, now.bottom)
+            topBar.setPadding(fixed.left + dp(8), fixed.top + dp(8), fixed.right + dp(8), 0)
+            insets
         }
         resumeIdx = intent?.getIntExtra(EXTRA_INDEX, 0) ?: 0
         if (savedInstanceState != null) {
@@ -167,7 +190,7 @@ class PlayerActivity : ComponentActivity() {
             }
         }
 
-        val p = ExoPlayer.Builder(this)
+        val p = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
                 true, // fokus audio: berhenti kalau ada panggilan atau app musik lain
@@ -176,12 +199,20 @@ class PlayerActivity : ComponentActivity() {
             .build()
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                Toast.makeText(this@PlayerActivity, R.string.player_error, Toast.LENGTH_LONG).show()
+                // tampilkan kode galat (membantu mencari penyebab) dan tawarkan app lain
+                openBtn.visibility = View.VISIBLE
+                view.showController()
+                Toast.makeText(
+                    this@PlayerActivity,
+                    getString(R.string.player_error_code, error.errorCodeName),
+                    Toast.LENGTH_LONG,
+                ).show()
             }
 
             override fun onTracksChanged(tracks: Tracks) {
                 // file audio: tidak ada gambar, jadi kontrol tetap tampil
                 hasVideo = tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
+                pipBtn.visibility = if (hasVideo && Build.VERSION.SDK_INT >= 26) View.VISIBLE else View.GONE
                 view.controllerShowTimeoutMs = if (hasVideo) 3000 else 0
                 view.controllerHideOnTouch = hasVideo
                 if (!hasVideo) view.showController()
@@ -191,6 +222,7 @@ class PlayerActivity : ComponentActivity() {
                 // pindah sendiri ke file berikutnya = file sebelumnya sudah selesai ditonton
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) curUri?.let { Progress.forget(this@PlayerActivity, it) }
                 curUri = mediaItem?.localConfiguration?.uri
+                openBtn.visibility = View.GONE
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -219,7 +251,7 @@ class PlayerActivity : ComponentActivity() {
         view.useController = !isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             overlay.visibility = View.GONE
-            pipBtn.visibility = View.GONE
+            topBar.visibility = View.GONE
         }
     }
 
@@ -375,7 +407,38 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    // ---- bar sistem dan app lain ----
+
+    private fun applyBars() {
+        if (barsShown) barsCtl.show(WindowInsetsCompat.Type.systemBars()) else barsCtl.hide(WindowInsetsCompat.Type.systemBars())
+        barsBtn.text = getString(if (barsShown) R.string.player_bars_hide else R.string.player_bars_show)
+    }
+
+    /** File yang tidak bisa diputar di sini (format atau dekoder): serahkan ke app lain lewat "Buka dengan". */
+    private fun openWithOther() {
+        val uri = curUri ?: intent?.data ?: return
+        try {
+            val i = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, contentResolver.getType(uri) ?: "*/*")
+                clipData = ClipData.newRawUri("", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(i, null))
+        } catch (e: Exception) {
+            Toast.makeText(this, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // ---- util ----
+
+    private fun chip(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        setTextColor(Color.WHITE)
+        textSize = 14f
+        setBackgroundColor(0x99000000.toInt())
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        setOnClickListener { onClick() }
+    }
 
     private fun dp(n: Int): Int = (n * resources.displayMetrics.density).toInt()
 
@@ -412,6 +475,12 @@ class PlayerActivity : ComponentActivity() {
 
         fun forget(ctx: Context, uri: Uri) {
             sp(ctx).edit().remove(key(uri)).apply()
+        }
+
+        fun bars(ctx: Context): Boolean = sp(ctx).getBoolean("bars", false)
+
+        fun setBars(ctx: Context, shown: Boolean) {
+            sp(ctx).edit().putBoolean("bars", shown).apply()
         }
     }
 
