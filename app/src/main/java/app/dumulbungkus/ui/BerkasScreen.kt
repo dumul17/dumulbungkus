@@ -12,18 +12,19 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,19 +39,23 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,13 +68,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -86,9 +95,11 @@ import kotlinx.coroutines.withContext
 /*
  * Tab Berkas (Fase 6, versi pertama; sebelumnya Activity sendiri): pilih satu folder (misalnya folder tujuan mode
  * folder), telusuri subfolder, cari nama (sampai ke subfolder), saring per kategori (video, audio, foto, dokumen), urutkan, tampilan grid 3
- * kolom dengan gambar mini atau daftar. Ketuk video atau audio untuk memunculkan lembar aksi (Buka, Buka dengan,
- * Bagikan); app tidak punya pemutar sendiri, jadi media dibuka lewat pemutar luar. File lain dibuka lewat dialog
- * "Buka dengan". Tahan lama (grid) atau menu titik tiga (daftar): Buka dengan dan Bagikan untuk semua jenis file.
+ * kolom dengan gambar mini atau daftar. Bilah atas ala ZArchiver: panah naik, judul folder + jalur induk (ketuk untuk
+ * melompat), ikon cari, tampilan daftar/grid, dan menu titik tiga (Ganti folder, Urutkan); mode cari menampilkan kolom
+ * dan chip kategori. Ketuk video atau audio memunculkan lembar aksi singkat (Buka, Buka dengan); app tidak punya pemutar
+ * sendiri, jadi media dibuka lewat pemutar luar. File lain dibuka lewat dialog "Buka dengan". Tahan lama pada file mana
+ * pun: lembar aksi lengkap (Buka, Buka dengan, Informasi, Bagikan).
  *
  * Hanya melihat dan membuka: tidak ada hapus atau ganti nama, supaya tidak mengganggu unduhan yang sedang
  * menulis `.part` di folder yang sama (kuncinya menunggu Fase 5). Berdiri sendiri: folder dan pengaturannya milik
@@ -100,11 +111,17 @@ private object BerkasNav {
     val stack = mutableStateListOf<Pair<String, String>>() // (docId, nama) subfolder yang dibuka
     var cat by mutableStateOf(Cat.Semua)
     var query by mutableStateOf("")
+    var searchOn by mutableStateOf(false)
+
+    fun closeSearch() {
+        searchOn = false
+        cat = Cat.Semua
+        query = ""
+    }
 
     fun reset() {
         stack.clear()
-        cat = Cat.Semua
-        query = ""
+        closeSearch()
     }
 }
 
@@ -119,12 +136,12 @@ private val SORT_OPTS = listOf(
     SortOpt(Sort.Ukuran, false, R.string.berkas_sort_size_asc),
 )
 
-private enum class Cat(@StringRes val label: Int) {
-    Semua(R.string.berkas_cat_all),
-    Video(R.string.berkas_cat_video),
-    Audio(R.string.berkas_cat_audio),
-    Foto(R.string.berkas_cat_photo),
-    Dokumen(R.string.berkas_cat_doc),
+private enum class Cat(@StringRes val label: Int, val color: Color) {
+    Semua(R.string.berkas_cat_all, Color(0xFF00F0FF)),
+    Video(R.string.berkas_cat_video, Color(0xFFB388FF)),
+    Audio(R.string.berkas_cat_audio, Color(0xFFFF8A65)),
+    Foto(R.string.berkas_cat_photo, Color(0xFF69F0AE)),
+    Dokumen(R.string.berkas_cat_doc, Color(0xFFFFD54F)),
 }
 
 private enum class Sort(@StringRes val label: Int) {
@@ -501,38 +518,15 @@ private fun subtitleOf(e: Entry): String {
     return parts.joinToString(" \u00b7 ")
 }
 
-/** Menu Buka dengan dan Bagikan untuk file (bukan folder, bukan `.part`). */
-@Composable
-private fun EntryMenu(expanded: Boolean, onDismiss: () -> Unit, onOpenWith: () -> Unit, onShare: () -> Unit) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.berkas_menu_open)) },
-            onClick = {
-                onDismiss()
-                onOpenWith()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.berkas_menu_share)) },
-            onClick = {
-                onDismiss()
-                onShare()
-            },
-        )
-    }
-}
-
-/** Satu sel grid: kotak persegi + nama + ukuran. Tahan lama membuka menu. */
+/** Satu sel grid: kotak persegi + nama + ukuran. Tahan lama membuka lembar aksi lengkap. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GridCell(tree: Uri, e: Entry, onClick: () -> Unit, onOpenWith: () -> Unit, onShare: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
+private fun GridCell(tree: Uri, e: Entry, onClick: () -> Unit, onLongClick: () -> Unit) {
     val thumb = rememberThumb(tree, e)
-    val hasMenu = !e.isDir && !e.isPart
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = { if (hasMenu) menu = true }),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Box(
             modifier = Modifier
@@ -542,7 +536,6 @@ private fun GridCell(tree: Uri, e: Entry, onClick: () -> Unit, onOpenWith: () ->
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             TileContent(e, thumb, iconSize = if (e.isDir) 56 else 40, badge = 30)
-            if (hasMenu) EntryMenu(menu, { menu = false }, onOpenWith, onShare)
         }
         Text(
             text = e.name,
@@ -564,13 +557,16 @@ private fun GridCell(tree: Uri, e: Entry, onClick: () -> Unit, onOpenWith: () ->
     }
 }
 
-/** Satu baris daftar: kotak 56 dp + nama + ukuran dan tanggal + menu titik tiga. */
+/** Satu baris daftar: kotak 56 dp + nama + ukuran dan tanggal. Tahan lama membuka lembar aksi lengkap. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ListRow(tree: Uri, e: Entry, onClick: () -> Unit, onOpenWith: () -> Unit, onShare: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
+private fun ListRow(tree: Uri, e: Entry, onClick: () -> Unit, onLongClick: () -> Unit) {
     val thumb = rememberThumb(tree, e)
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -604,75 +600,307 @@ private fun ListRow(tree: Uri, e: Entry, onClick: () -> Unit, onOpenWith: () -> 
                 )
             }
         }
-        if (!e.isDir && !e.isPart) {
-            Box {
-                IconButton(onClick = { menu = true }) {
-                    Icon(
-                        painterResource(R.drawable.ic_more_vert),
-                        stringResource(R.string.berkas_more),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                EntryMenu(menu, { menu = false }, onOpenWith, onShare)
-            }
-        }
     }
 }
 
-/** Satu baris aksi di lembar bawah. */
+/** Baris ".." di daftar: naik satu tingkat (seperti ZArchiver). */
 @Composable
-private fun SheetRow(@StringRes label: Int, onClick: () -> Unit) {
-    Text(
-        text = stringResource(label),
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
-    )
+private fun UpRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_folder), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+        }
+        Text("..", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 12.dp))
+    }
 }
 
-/** Lembar aksi untuk video/audio: judul = nama file; Buka (app bawaan), Buka dengan (pilih app), Bagikan. */
+/** Sel ".." di grid. */
+@Composable
+private fun UpCell(onClick: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_folder), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
+        }
+        Text("..", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/** Lembar aksi: [full] = false untuk ketuk video/audio (Buka, Buka dengan); true untuk tahan lama (ditambah Informasi, Bagikan). */
+private class SheetReq(val e: Entry, val full: Boolean)
+
+/** Satu baris aksi di lembar bawah: ikon + teks. */
+@Composable
+private fun SheetRow(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(24.dp))
+        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/** Lembar bawah berjudul nama file; yang singkat untuk ketuk media, yang lengkap untuk tahan lama. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MediaSheet(e: Entry, onDismiss: () -> Unit, onOpen: () -> Unit, onOpenWith: () -> Unit, onShare: () -> Unit) {
+private fun FileSheet(
+    req: SheetReq,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onOpenWith: () -> Unit,
+    onInfo: () -> Unit,
+    onShare: () -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
-                text = e.name,
+                text = req.e.name,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
-            SheetRow(R.string.berkas_sheet_open) {
+            HorizontalDivider()
+            SheetRow(R.drawable.ic_open_in_new, R.string.berkas_sheet_open) {
                 onDismiss()
                 onOpen()
             }
-            SheetRow(R.string.berkas_menu_open) {
+            SheetRow(R.drawable.ic_apps, R.string.berkas_menu_open) {
                 onDismiss()
                 onOpenWith()
             }
-            SheetRow(R.string.berkas_menu_share) {
-                onDismiss()
-                onShare()
+            if (req.full) {
+                SheetRow(R.drawable.ic_info, R.string.berkas_menu_info) {
+                    onDismiss()
+                    onInfo()
+                }
+                SheetRow(R.drawable.ic_share, R.string.berkas_menu_share) {
+                    onDismiss()
+                    onShare()
+                }
             }
         }
     }
 }
 
-/** Tombol bulat panjang (gaya chip) untuk baris aksi di atas daftar. */
 @Composable
-private fun Pill(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        content = content,
+private fun InfoLine(@StringRes label: Int, value: String) {
+    Column(modifier = Modifier.padding(bottom = 10.dp)) {
+        Text(stringResource(label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Informasi satu file: jenis, ukuran, tanggal ubah, lokasi. [where] = jalur folder induk. */
+@Composable
+private fun InfoDialog(e: Entry, where: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.berkas_close)) } },
+        title = { Text(e.name, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column {
+                InfoLine(R.string.berkas_info_type, e.mime.ifEmpty { "?" })
+                if (e.size >= 0L) InfoLine(R.string.berkas_info_size, sizeText(e.size) + " (" + e.size + " B)")
+                if (e.modified > 0L) {
+                    InfoLine(
+                        R.string.berkas_info_date,
+                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(e.modified)),
+                    )
+                }
+                InfoLine(R.string.berkas_info_where, where)
+            }
+        },
     )
+}
+
+/** Jalur panjang dipotong dari depan: "\u2026" + ujung jalur. */
+private fun shortPath(p: String, max: Int = 34): String = if (p.length <= max) p else "\u2026" + p.takeLast(max - 1)
+
+/**
+ * Bilah atas: panah naik (hanya di dalam subfolder), judul folder + jalur induk (ketuk = lompat ke folder induk),
+ * ikon cari, tampilan daftar/grid, dan menu titik tiga (Ganti folder, Urutkan). [parents] = nama dari folder utama
+ * sampai induk langsung folder yang terbuka (kosong = sedang di folder utama).
+ */
+@Composable
+private fun BerkasBar(
+    title: String,
+    parents: List<String>,
+    grid: Boolean,
+    current: SortOpt,
+    onUp: () -> Unit,
+    onJump: (Int) -> Unit,
+    onSearch: () -> Unit,
+    onToggleGrid: () -> Unit,
+    onSort: (SortOpt) -> Unit,
+    onChangeFolder: () -> Unit,
+) {
+    var jump by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    val canUp = parents.isNotEmpty()
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (canUp) {
+            IconButton(onClick = onUp) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.berkas_back)) }
+        } else {
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f).padding(vertical = 4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (canUp) {
+                Box {
+                    Row(
+                        modifier = Modifier.clickable { jump = true },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = shortPath(parents.joinToString(" / ")),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(
+                            painterResource(R.drawable.ic_arrow_drop_down),
+                            stringResource(R.string.berkas_parents),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    DropdownMenu(expanded = jump, onDismissRequest = { jump = false }) {
+                        parents.forEachIndexed { i, n ->
+                            DropdownMenuItem(
+                                text = { Text(n, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                onClick = {
+                                    jump = false
+                                    onJump(i)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        IconButton(onClick = onSearch) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.berkas_search_open)) }
+        IconButton(onClick = onToggleGrid) {
+            Icon(
+                painterResource(if (grid) R.drawable.ic_view_list else R.drawable.ic_grid_view),
+                stringResource(if (grid) R.string.berkas_view_list else R.string.berkas_view_grid),
+            )
+        }
+        Box {
+            IconButton(onClick = { more = true }) {
+                Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.berkas_menu_more))
+            }
+            DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.berkas_change)) },
+                    onClick = {
+                        more = false
+                        onChangeFolder()
+                    },
+                )
+                HorizontalDivider()
+                Text(
+                    text = stringResource(R.string.berkas_sort_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+                SORT_OPTS.forEach { o ->
+                    val on = o === current
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(o.label),
+                                color = if (on) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                                fontWeight = if (on) FontWeight.Bold else null,
+                            )
+                        },
+                        onClick = {
+                            more = false
+                            onSort(o)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Mode cari: kolom penelusuran dengan X (menutup mode cari) dan baris chip kategori berwarna di bawahnya. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchBar(query: String, cat: Cat, onQuery: (String) -> Unit, onCat: (Cat) -> Unit, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        // fokus baru bisa diminta setelah kolom terpasang: ulangi sebentar (pola yang sama dengan kolom cari lama)
+        repeat(20) {
+            try {
+                focus.requestFocus()
+                keyboard?.show()
+                return@LaunchedEffect
+            } catch (_: Exception) {
+                delay(50L)
+            }
+        }
+    }
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        CompactField(
+            value = query,
+            onValueChange = onQuery,
+            placeholder = stringResource(R.string.berkas_search),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            trailingIcon = {
+                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.berkas_search_close),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Cat.values().forEach { c ->
+                FilterChip(
+                    selected = cat == c,
+                    onClick = { onCat(c) },
+                    label = { Text(stringResource(c.label)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        labelColor = c.color,
+                        selectedContainerColor = c.color.copy(alpha = 0.25f),
+                        selectedLabelColor = c.color,
+                    ),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -686,14 +914,14 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
     var sort by remember { mutableStateOf(BerkasStore.sort(ctx)) }
     var desc by remember { mutableStateOf(BerkasStore.desc(ctx)) }
     var grid by remember { mutableStateOf(BerkasStore.grid(ctx)) }
-    var sortMenu by remember { mutableStateOf(false) }
-    var sheet by remember { mutableStateOf<Entry?>(null) } // video/audio yang lembar aksinya sedang terbuka
-    // pencarian ke subfolder: aktif kalau kata cari minimal MIN_SEARCH huruf; hasilnya menggantikan isi folder
+    var sheet by remember { mutableStateOf<SheetReq?>(null) } // lembar aksi yang sedang terbuka
+    var info by remember { mutableStateOf<Entry?>(null) } // file yang informasinya sedang tampil
+    // pencarian ke subfolder: aktif di mode cari kalau kata cari minimal MIN_SEARCH huruf; hasilnya menggantikan isi folder
     var hits by remember { mutableStateOf<List<Entry>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var hitsCapped by remember { mutableStateOf(false) }
     val q = BerkasNav.query.trim()
-    val deep = q.length >= MIN_SEARCH
+    val deep = BerkasNav.searchOn && q.length >= MIN_SEARCH
 
     val t = tree
     val rootId = t?.let { DocumentsContract.getTreeDocumentId(it) }
@@ -705,10 +933,10 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
         entries = withContext(Dispatchers.IO) { listDir(ctx, t, curId) }
         loading = false
     }
-    LaunchedEffect(t, curId, q) {
+    LaunchedEffect(t, curId, q, deep) {
         hits = emptyList()
         hitsCapped = false
-        if (t == null || curId == null || q.length < MIN_SEARCH) {
+        if (t == null || curId == null || !deep) {
             searching = false
             return@LaunchedEffect
         }
@@ -721,6 +949,7 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
     // daftar dibaca ulang tiap layar kembali terlihat (mis. setelah Buka dengan, atau unduhan menambah file)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { rev++ }
     BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
+    BackHandler(enabled = BerkasNav.searchOn) { BerkasNav.closeSearch() } // didaftarkan belakangan: menang atas naik folder
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -760,179 +989,133 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
             }
         } else {
             val raw = if (deep) hits else entries
-            val shown = remember(raw, BerkasNav.cat, sort, desc, BerkasNav.query) {
+            val shown = remember(raw, BerkasNav.cat, sort, desc, BerkasNav.query, deep) {
                 // mode cari ke subfolder: nama sudah disaring oleh searchTree
                 raw?.let { arrange(it, BerkasNav.cat, sort, desc, if (deep) "" else BerkasNav.query) }
             }
-            val counts = remember(raw) {
-                Cat.values().map { c -> raw?.count { !it.isDir && (c == Cat.Semua || it.cat == c) } ?: 0 }
-            }
             val current = SORT_OPTS.firstOrNull { it.sort == sort && it.desc == desc } ?: SORT_OPTS[0]
+            val rootName = rootId.substringAfterLast(':').substringAfterLast('/').ifEmpty { rootId }
+            val names = listOf(rootName) + stack.map { it.second } // folder utama sampai folder yang terbuka
+            val showUp = stack.isNotEmpty() && !deep
+            val goUp: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
             val onEnter: (Entry) -> Unit = { d ->
                 stack.add(d.docId to d.name)
-                BerkasNav.query = ""
+                BerkasNav.closeSearch()
             }
-            val onMedia: (Entry) -> Unit = { m -> sheet = m }
+            val onMedia: (Entry) -> Unit = { m -> sheet = SheetReq(m, false) }
+            val onMenu: (Entry) -> Unit = { m -> if (!m.isDir && !m.isPart) sheet = SheetReq(m, true) }
 
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                // nama folder hanya tampil di dalam subfolder (di folder utama sudah jelas); ketuk = naik satu tingkat
-                if (stack.isNotEmpty()) {
-                    Text(
-                        text = "\u2039 " + stack.last().second,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { stack.removeAt(stack.lastIndex) }
-                            .padding(vertical = 8.dp),
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (BerkasNav.searchOn) {
+                    SearchBar(
+                        query = BerkasNav.query,
+                        cat = BerkasNav.cat,
+                        onQuery = { BerkasNav.query = it },
+                        onCat = { BerkasNav.cat = it },
+                        onClose = { BerkasNav.closeSearch() },
                     )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = if (stack.isEmpty()) 8.dp else 0.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CompactField(
-                        value = BerkasNav.query,
-                        onValueChange = { BerkasNav.query = it },
-                        placeholder = stringResource(R.string.berkas_search),
-                        modifier = Modifier.weight(1f),
-                        trailingIcon = {
-                            if (BerkasNav.query.isNotEmpty()) {
-                                IconButton(onClick = { BerkasNav.query = "" }, modifier = Modifier.size(36.dp)) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_close),
-                                        contentDescription = stringResource(R.string.berkas_search_clear),
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
+                } else {
+                    BerkasBar(
+                        title = names.last(),
+                        parents = names.dropLast(1),
+                        grid = grid,
+                        current = current,
+                        onUp = goUp,
+                        onJump = { n -> while (stack.size > n) stack.removeAt(stack.lastIndex) },
+                        onSearch = { BerkasNav.searchOn = true },
+                        onToggleGrid = {
+                            grid = !grid
+                            BerkasStore.saveGrid(ctx, grid)
                         },
+                        onSort = { o ->
+                            sort = o.sort
+                            desc = o.desc
+                            BerkasStore.saveSort(ctx, sort, desc)
+                        },
+                        onChangeFolder = { picker.launch(null) },
                     )
-                    IconButton(onClick = { picker.launch(null) }) {
-                        Icon(painterResource(R.drawable.ic_folder_open), stringResource(R.string.berkas_change))
-                    }
                 }
-                ScrollableTabRow(
-                    selectedTabIndex = BerkasNav.cat.ordinal,
-                    containerColor = Color.Transparent,
-                    edgePadding = 0.dp,
-                ) {
-                    Cat.values().forEachIndexed { i, c ->
-                        Tab(
-                            selected = BerkasNav.cat == c,
-                            onClick = { BerkasNav.cat = c },
-                            text = {
-                                Row {
-                                    Text(stringResource(c.label))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(counts[i].toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                Column(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)) {
+                    if (deep) {
+                        Text(
+                            text = stringResource(R.string.berkas_count, shown?.size ?: 0) + when {
+                                searching -> " \u2026"
+                                hitsCapped -> " " + stringResource(R.string.berkas_search_capped)
+                                else -> ""
                             },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 6.dp),
                         )
                     }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.berkas_count, shown?.size ?: 0) + when {
-                            deep && searching -> " …"
-                            deep && hitsCapped -> " " + stringResource(R.string.berkas_search_capped)
-                            else -> ""
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box {
-                        Pill(onClick = { sortMenu = true }) {
-                            Icon(painterResource(R.drawable.ic_sort), null, Modifier.size(20.dp))
-                            Text(stringResource(current.label), style = MaterialTheme.typography.labelLarge)
-                        }
-                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                            SORT_OPTS.forEach { o ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(o.label)) },
-                                    onClick = {
-                                        sort = o.sort
-                                        desc = o.desc
-                                        BerkasStore.saveSort(ctx, sort, desc)
-                                        sortMenu = false
+                    when {
+                        shown == null -> Text(
+                            text = stringResource(R.string.berkas_fail),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                        shown.isEmpty() -> Column {
+                            if (showUp) UpRow(goUp)
+                            Text(
+                                text = stringResource(
+                                    when {
+                                        deep && searching -> R.string.berkas_searching
+                                        deep && raw.isNullOrEmpty() -> R.string.berkas_search_none
+                                        loading -> R.string.berkas_loading
+                                        !raw.isNullOrEmpty() -> R.string.berkas_cat_empty
+                                        else -> R.string.berkas_empty
                                     },
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
+                        }
+                        grid -> LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+                        ) {
+                            if (showUp) item(key = "..") { UpCell(goUp) }
+                            items(shown, key = { it.docId }) { e ->
+                                GridCell(
+                                    tree = t,
+                                    e = e,
+                                    onClick = { tap(ctx, t, e, onEnter, onMedia) },
+                                    onLongClick = { onMenu(e) },
+                                )
+                            }
+                        }
+                        else -> LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                            if (showUp) item(key = "..") { UpRow(goUp) }
+                            items(shown, key = { it.docId }) { e ->
+                                ListRow(
+                                    tree = t,
+                                    e = e,
+                                    onClick = { tap(ctx, t, e, onEnter, onMedia) },
+                                    onLongClick = { onMenu(e) },
                                 )
                             }
                         }
                     }
-                    Pill(onClick = {
-                        grid = !grid
-                        BerkasStore.saveGrid(ctx, grid)
-                    }) {
-                        Icon(
-                            painterResource(if (grid) R.drawable.ic_view_list else R.drawable.ic_grid_view),
-                            stringResource(if (grid) R.string.berkas_view_list else R.string.berkas_view_grid),
-                            Modifier.size(20.dp),
-                        )
-                    }
-                }
-                when {
-                    shown == null -> Text(
-                        text = stringResource(R.string.berkas_fail),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                    shown.isEmpty() -> Text(
-                        text = stringResource(
-                            when {
-                                deep && searching -> R.string.berkas_searching
-                                deep && raw.isNullOrEmpty() -> R.string.berkas_search_none
-                                loading -> R.string.berkas_loading
-                                !raw.isNullOrEmpty() -> R.string.berkas_cat_empty
-                                else -> R.string.berkas_empty
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                    grid -> LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        contentPadding = PaddingValues(bottom = 16.dp),
-                    ) {
-                        items(shown, key = { it.docId }) { e ->
-                            GridCell(
-                                tree = t,
-                                e = e,
-                                onClick = { tap(ctx, t, e, onEnter, onMedia) },
-                                onOpenWith = { openWith(ctx, t, e) },
-                                onShare = { share(ctx, t, e) },
-                            )
-                        }
-                    }
-                    else -> LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                        items(shown, key = { it.docId }) { e ->
-                            ListRow(
-                                tree = t,
-                                e = e,
-                                onClick = { tap(ctx, t, e, onEnter, onMedia) },
-                                onOpenWith = { openWith(ctx, t, e) },
-                                onShare = { share(ctx, t, e) },
-                            )
-                        }
-                    }
                 }
             }
-            sheet?.let { m ->
-                MediaSheet(
-                    e = m,
+            sheet?.let { r ->
+                FileSheet(
+                    req = r,
                     onDismiss = { sheet = null },
-                    onOpen = { openDefault(ctx, t, m) },
-                    onOpenWith = { openWith(ctx, t, m) },
-                    onShare = { share(ctx, t, m) },
+                    onOpen = { openDefault(ctx, t, r.e) },
+                    onOpenWith = { openWith(ctx, t, r.e) },
+                    onInfo = { info = r.e },
+                    onShare = { share(ctx, t, r.e) },
+                )
+            }
+            info?.let { e ->
+                InfoDialog(
+                    e = e,
+                    where = (names + listOfNotNull(e.parentPath.ifEmpty { null })).joinToString(" / "),
+                    onDismiss = { info = null },
                 )
             }
         }
