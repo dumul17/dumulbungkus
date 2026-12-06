@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,9 +42,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -71,7 +74,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import app.dumulbungkus.PlayerActivity
 import app.dumulbungkus.R
 import java.text.DateFormat
 import java.util.Date
@@ -84,11 +86,11 @@ import kotlinx.coroutines.withContext
 /*
  * Tab Berkas (Fase 6, versi pertama; sebelumnya Activity sendiri): pilih satu folder (misalnya folder tujuan mode
  * folder), telusuri subfolder, cari nama (sampai ke subfolder), saring per kategori (video, audio, foto, dokumen), urutkan, tampilan grid 3
- * kolom dengan gambar mini atau daftar. Ketuk video atau audio untuk memutarnya di `PlayerActivity` (media lain yang
- * tampil ikut jadi daftar putar, dan subtitle pasangan di folder yang sama ikut terpasang); file lain dibuka lewat
- * dialog "Buka dengan". Tahan lama (grid) atau menu titik tiga (daftar): Buka dengan dan Bagikan untuk semua jenis file.
+ * kolom dengan gambar mini atau daftar. Ketuk video atau audio untuk memunculkan lembar aksi (Buka, Buka dengan,
+ * Bagikan); app tidak punya pemutar sendiri, jadi media dibuka lewat pemutar luar. File lain dibuka lewat dialog
+ * "Buka dengan". Tahan lama (grid) atau menu titik tiga (daftar): Buka dengan dan Bagikan untuk semua jenis file.
  *
- * Hanya melihat, memutar, dan membuka: tidak ada hapus atau ganti nama, supaya tidak mengganggu unduhan yang sedang
+ * Hanya melihat dan membuka: tidak ada hapus atau ganti nama, supaya tidak mengganggu unduhan yang sedang
  * menulis `.part` di folder yang sama (kuncinya menunggu Fase 5). Berdiri sendiri: folder dan pengaturannya milik
  * layar ini (`BerkasStore`), tidak membaca `Prefs`, `FolderSink`, `DownloadHub`, atau catatan unduhan.
  */
@@ -185,8 +187,6 @@ private class Entry(
     /** Hanya hasil cari rekursif: jalur folder induk relatif terhadap folder yang dicari (kosong = folder itu sendiri). */
     var parentPath: String = ""
 
-    /** Hanya hasil cari rekursif: subtitle pasangan yang dihitung saat folder induknya dibaca (null = belum dihitung). */
-    var subCached: String? = null
     val canThumb: Boolean get() = !isDir && (flags and DocumentsContract.Document.FLAG_SUPPORTS_THUMBNAIL) != 0
     val isDir: Boolean get() = mime == DocumentsContract.Document.MIME_TYPE_DIR
     val isPart: Boolean get() = !isDir && name.endsWith(".part", ignoreCase = true)
@@ -245,8 +245,8 @@ private const val MAX_DIRS = 3000 // batas folder yang dibaca per pencarian
 
 /**
  * Cari [q] pada nama file dan folder di [startId] dan semua subfolder di bawahnya (lebar dulu, satu query SAF per
- * folder). Hasil diisi [Entry.parentPath] (jalur folder induk) dan, untuk media, [Entry.subCached] (subtitle pasangan, dihitung
- * dari isi folder induknya). Hasil sementara dikirim lewat [onProgress] kira-kira tiap 0,4 detik. Mengembalikan true
+ * folder). Hasil diisi [Entry.parentPath] (jalur folder induk). Hasil sementara dikirim lewat [onProgress] kira-kira
+ * tiap 0,4 detik. Mengembalikan true
  * kalau berhenti karena batas ([MAX_HITS] atau [MAX_DIRS]). Batal kalau coroutine dibatalkan.
  */
 private suspend fun searchTree(
@@ -275,7 +275,6 @@ private suspend fun searchTree(
             if (e.isDir) queue.addLast(e.docId to (if (path.isEmpty()) e.name else "$path / ${e.name}"))
             if (e.name.contains(q, ignoreCase = true)) {
                 e.parentPath = path
-                if (e.isMedia) e.subCached = subFor(tree, e, list)
                 hits.add(e)
                 if (hits.size >= MAX_HITS) {
                     capped = true
@@ -355,16 +354,28 @@ private fun sizeText(b: Long): String = when {
 
 private fun docUri(tree: Uri, e: Entry): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, e.docId)
 
+private fun viewIntent(tree: Uri, e: Entry): Intent {
+    val uri = docUri(tree, e)
+    return Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, e.mime.ifEmpty { "*/*" })
+        clipData = ClipData.newRawUri("", uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+}
+
 /** Dialog "Buka dengan" selalu muncul, walau sudah ada app bawaan untuk jenis file ini. */
 private fun openWith(ctx: Context, tree: Uri, e: Entry) {
     try {
-        val uri = docUri(tree, e)
-        val view = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, e.mime.ifEmpty { "*/*" })
-            clipData = ClipData.newRawUri("", uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        ctx.startActivity(Intent.createChooser(view, null))
+        ctx.startActivity(Intent.createChooser(viewIntent(tree, e), null))
+    } catch (ex: Exception) {
+        Toast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** Buka langsung di app bawaan untuk jenis file ini (tanpa dialog); tidak ada app yang cocok = toast. */
+private fun openDefault(ctx: Context, tree: Uri, e: Entry) {
+    try {
+        ctx.startActivity(viewIntent(tree, e))
     } catch (ex: Exception) {
         Toast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
     }
@@ -385,39 +396,14 @@ private fun share(ctx: Context, tree: Uri, e: Entry) {
     }
 }
 
-private val SUB_EXT = setOf("srt", "vtt", "ass", "ssa")
-
 /**
- * Subtitle pasangan [media] di folder yang sama: nama sama, atau diawali nama video + titik (Film.id.srt).
- * Dicari di [all] (belum disaring kategori). Hasil "ext|uri", atau string kosong kalau tidak ada.
+ * Ketuk: folder dibuka, video/audio memunculkan lembar aksi lewat [onMedia] (pemutarnya app luar), `.part` ditolak
+ * dengan toast, sisanya langsung lewat Buka dengan.
  */
-private fun subFor(tree: Uri, media: Entry, all: List<Entry>): String {
-    media.subCached?.let { return it } // hasil cari rekursif: sudah dihitung dari folder induknya
-    val base = media.name.substringBeforeLast('.')
-    val found = all
-        .filter { c ->
-            !c.isDir && c.name.substringAfterLast('.', "").lowercase() in SUB_EXT &&
-                c.name.substringBeforeLast('.').let { n -> n.equals(base, true) || n.startsWith("$base.", true) }
-        }
-        .minWithOrNull(
-            compareBy<Entry>({ if (it.name.substringBeforeLast('.').equals(base, true)) 0 else 1 }, { it.name }),
-        ) ?: return ""
-    return found.name.substringAfterLast('.').lowercase() + "|" + docUri(tree, found)
-}
-
-/** Ketuk: folder dibuka, video/audio diputar di app (daftar putar = media yang tampil), sisanya lewat Buka dengan. */
-private fun tap(ctx: Context, tree: Uri, e: Entry, shown: List<Entry>, all: List<Entry>, onEnter: (Entry) -> Unit) {
+private fun tap(ctx: Context, tree: Uri, e: Entry, onEnter: (Entry) -> Unit, onMedia: (Entry) -> Unit) {
     when {
         e.isDir -> onEnter(e)
-        e.isMedia -> {
-            val media = shown.filter { it.isMedia }
-            PlayerActivity.open(
-                ctx,
-                media.map { docUri(tree, it) },
-                media.indexOf(e),
-                media.map { subFor(tree, it, all) },
-            )
-        }
+        e.isMedia -> onMedia(e)
         e.isPart -> Toast.makeText(ctx, R.string.berkas_part, Toast.LENGTH_SHORT).show()
         else -> openWith(ctx, tree, e)
     }
@@ -633,6 +619,47 @@ private fun ListRow(tree: Uri, e: Entry, onClick: () -> Unit, onOpenWith: () -> 
     }
 }
 
+/** Satu baris aksi di lembar bawah. */
+@Composable
+private fun SheetRow(@StringRes label: Int, onClick: () -> Unit) {
+    Text(
+        text = stringResource(label),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
+    )
+}
+
+/** Lembar aksi untuk video/audio: judul = nama file; Buka (app bawaan), Buka dengan (pilih app), Bagikan. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MediaSheet(e: Entry, onDismiss: () -> Unit, onOpen: () -> Unit, onOpenWith: () -> Unit, onShare: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text(
+                text = e.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+            SheetRow(R.string.berkas_sheet_open) {
+                onDismiss()
+                onOpen()
+            }
+            SheetRow(R.string.berkas_menu_open) {
+                onDismiss()
+                onOpenWith()
+            }
+            SheetRow(R.string.berkas_menu_share) {
+                onDismiss()
+                onShare()
+            }
+        }
+    }
+}
+
 /** Tombol bulat panjang (gaya chip) untuk baris aksi di atas daftar. */
 @Composable
 private fun Pill(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
@@ -660,6 +687,7 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
     var desc by remember { mutableStateOf(BerkasStore.desc(ctx)) }
     var grid by remember { mutableStateOf(BerkasStore.grid(ctx)) }
     var sortMenu by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<Entry?>(null) } // video/audio yang lembar aksinya sedang terbuka
     // pencarian ke subfolder: aktif kalau kata cari minimal MIN_SEARCH huruf; hasilnya menggantikan isi folder
     var hits by remember { mutableStateOf<List<Entry>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
@@ -690,7 +718,7 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
         hitsCapped = withContext(Dispatchers.IO) { searchTree(ctx, t, curId, q) { hits = it } }
         searching = false
     }
-    // daftar dibaca ulang tiap layar kembali terlihat (mis. setelah memutar, atau unduhan menambah file)
+    // daftar dibaca ulang tiap layar kembali terlihat (mis. setelah Buka dengan, atau unduhan menambah file)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { rev++ }
     BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
 
@@ -744,6 +772,7 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                 stack.add(d.docId to d.name)
                 BerkasNav.query = ""
             }
+            val onMedia: (Entry) -> Unit = { m -> sheet = m }
 
             Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 // nama folder hanya tampil di dalam subfolder (di folder utama sudah jelas); ketuk = naik satu tingkat
@@ -818,22 +847,6 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    Pill(onClick = {
-                        // acak: putar semua media yang tampil dalam urutan acak
-                        val media = (shown ?: emptyList()).filter { it.isMedia }.shuffled()
-                        if (media.isEmpty()) {
-                            Toast.makeText(ctx, R.string.berkas_no_media, Toast.LENGTH_SHORT).show()
-                        } else {
-                            PlayerActivity.open(
-                                ctx,
-                                media.map { docUri(t, it) },
-                                0,
-                                media.map { subFor(t, it, raw ?: media) },
-                            )
-                        }
-                    }) {
-                        Icon(painterResource(R.drawable.ic_shuffle), stringResource(R.string.berkas_shuffle), Modifier.size(20.dp))
-                    }
                     Box {
                         Pill(onClick = { sortMenu = true }) {
                             Icon(painterResource(R.drawable.ic_sort), null, Modifier.size(20.dp))
@@ -894,7 +907,7 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                             GridCell(
                                 tree = t,
                                 e = e,
-                                onClick = { tap(ctx, t, e, shown, raw ?: shown, onEnter) },
+                                onClick = { tap(ctx, t, e, onEnter, onMedia) },
                                 onOpenWith = { openWith(ctx, t, e) },
                                 onShare = { share(ctx, t, e) },
                             )
@@ -905,13 +918,22 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                             ListRow(
                                 tree = t,
                                 e = e,
-                                onClick = { tap(ctx, t, e, shown, raw ?: shown, onEnter) },
+                                onClick = { tap(ctx, t, e, onEnter, onMedia) },
                                 onOpenWith = { openWith(ctx, t, e) },
                                 onShare = { share(ctx, t, e) },
                             )
                         }
                     }
                 }
+            }
+            sheet?.let { m ->
+                MediaSheet(
+                    e = m,
+                    onDismiss = { sheet = null },
+                    onOpen = { openDefault(ctx, t, m) },
+                    onOpenWith = { openWith(ctx, t, m) },
+                    onShare = { share(ctx, t, m) },
+                )
             }
         }
     }

@@ -14,8 +14,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 90
-        versionName = "0.33.2"
+        versionCode = 91
+        versionName = "0.34.0"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -88,8 +88,5 @@ dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     // login Google untuk Drive privat: OAuth 2.0 + PKCE lewat browser, tanpa Play services (HP tanpa GApps)
     implementation("net.openid:appauth:0.11.1")
-    // pemutar offline (Fase 6): ExoPlayer + kontrol bawaan; sumbernya file lokal (content:// dari folder unduhan)
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-ui:1.4.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }
