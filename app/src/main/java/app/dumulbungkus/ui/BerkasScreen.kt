@@ -1319,7 +1319,7 @@ private fun SearchBar(query: String, cat: Cat, onQuery: (String) -> Unit, onCat:
 
 @Composable
 internal fun BerkasScreen(
-    busy: Boolean = false, // ada unduhan berjalan: zip yang sedang ditulis belum bertutup, dan Lanjutkan tidak ditawarkan
+    busy: Boolean = false, // ada unduhan berjalan: zip yang sedang ditulis belum bertutup, Lanjutkan zip tidak ditawarkan (.part boleh, v0.35.15)
     active: () -> ZipProgress? = { null }, // file yang sedang diunduh (dibaca saat diketuk, bukan tiap progres), untuk toast .part
     onResumeSession: (DlSession) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -1452,10 +1452,14 @@ internal fun BerkasScreen(
             // catatan untuk Lanjutkan unduhan: `.part` di dalam folder tujuan sebuah catatan, atau zip yang terpotong atau
             // belum lengkap (hasil cek sudah ada) dan dikenal catatan; tidak ada catatan atau ada unduhan berjalan = null
             val resumeOf: (Entry) -> DlSession? = { m ->
-                if (busy) {
+                if (m.isPart) {
+                    // v0.35.15: `.part` lain boleh masuk antrean saat ada unduhan; yang sedang ditulis unduhan aktif tidak
+                    val a = active()
+                    val writing = a != null &&
+                        m.name.dropLast(".part".length).equals(a.name.substringAfterLast('/'), ignoreCase = true)
+                    if (writing) null else partRec(t, m, sessions)
+                } else if (busy) {
                     null
-                } else if (m.isPart) {
-                    partRec(t, m, sessions)
                 } else if (m.isZip) {
                     recFor(t, m, sessions)?.takeIf { r ->
                         val k = ZipMarks.peek(zipKey(t, m, r))?.kind

@@ -502,8 +502,12 @@ class DownloadFlow(
      * sana dilewati dan sisa .part diteruskan ([FolderSink]).
      */
     fun resumeFromSession(s: DlSession) {
-        if (DownloadHub.isRunning) return
         val old = Uri.parse(s.zipUri)
+        // v0.35.15: Lanjutkan boleh saat ada unduhan lain (masuk antrean), kecuali yang ini sendiri sedang jalan atau antre
+        if (inQueue(old, s.link, s.folder)) {
+            Toast.makeText(activity, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
+            return
+        }
         if (s.folder) {
             // mode folder tidak punya zip untuk dicek; foldernya diperiksa setelah Cek link (startFolderAt)
             startAutoResume(old, s)
@@ -761,6 +765,26 @@ class DownloadFlow(
         }
     }
 
+    /**
+     * Apakah unduhan yang sama sudah berjalan atau menunggu di antrean (v0.35.15)? Mode folder: folder yang sama, link
+     * yang sama, dan (kalau [paths] diberikan) semua file baru sudah tercakup di sana. Mode zip: zip itu sendiri sedang
+     * ditulis, atau dipakai sebagai zip lama yang digabung, oleh item aktif atau yang menunggu.
+     */
+    private fun inQueue(uri: Uri, link: String, folder: Boolean, paths: Set<String>? = null): Boolean {
+        val all = ArrayList<QueueItem>(DownloadHub.queue.value.size + 1)
+        DownloadHub.active.value?.let { all.add(it) }
+        all.addAll(DownloadHub.queue.value)
+        return all.any { q ->
+            val p = q.pending
+            if (folder) {
+                p.toFolder && p.uri == uri && Sessions.sameLink(p.link, link) &&
+                    (paths == null || p.info.files.mapTo(HashSet()) { it.path }.containsAll(paths))
+            } else {
+                !p.toFolder && (p.uri == uri || p.merge?.source == uri)
+            }
+        }
+    }
+
     // ---------- mulai unduhan ----------
 
     private fun launch(
@@ -771,6 +795,11 @@ class DownloadFlow(
         toFolder: Boolean = false,
         items: List<FailedFile>? = null,
     ) {
+        // v0.35.15: Download yang sama ke folder yang sama tidak ditumpuk di antrean (zip: lokasi selalu baru, tidak dicek)
+        if (toFolder && inQueue(uri, vm.currentLink, true, info.files.mapTo(HashSet()) { it.path })) {
+            Toast.makeText(activity, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
+            return
+        }
         try {
             resolver.takePersistableUriPermission(
                 uri,
