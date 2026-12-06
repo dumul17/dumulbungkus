@@ -1102,6 +1102,7 @@ private fun DownloadBar(
 private fun OptionsSheet(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var keep by remember { mutableStateOf(Prefs.keepFolders(ctx)) }
+    var smallFirst by remember { mutableStateOf(Prefs.smallFirst(ctx)) }
     var toFolder by remember { mutableStateOf(Prefs.toFolder(ctx)) }
     var askZip by remember { mutableStateOf(Prefs.askZipLocation(ctx)) }
     var wifi by remember { mutableStateOf(Prefs.wifiOnly(ctx)) }
@@ -1117,6 +1118,10 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
             OptionRow(R.string.keep_folders, keep) {
                 keep = it
                 Prefs.setKeepFolders(ctx, it)
+            }
+            OptionRow(R.string.small_first, smallFirst) {
+                smallFirst = it
+                Prefs.setSmallFirst(ctx, it)
             }
             OptionRow(R.string.to_folder, toFolder) {
                 toFolder = it

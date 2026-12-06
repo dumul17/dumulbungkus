@@ -759,7 +759,7 @@ class DownloadFlow(
         vm.sessionsRev++
         val finalName = vm.autoMerge?.takeIf { it.first == uri }?.second
         vm.autoMerge = null
-        DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items, finalName)
+        DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items, finalName, smallFirst = Prefs.smallFirst(activity))
         DownloadHub.set(DownloadUi.Idle)
         Sessions.markActive(activity, uri.toString(), toFolder, vm.currentLink)
         ContextCompat.startForegroundService(activity, Intent(activity, DownloadService::class.java))

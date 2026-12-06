@@ -179,12 +179,16 @@ class ZipDownloader(
         out: OutputStream,
         allowed: () -> Boolean = { true },
         keepFolders: Boolean = true,
+        smallFirst: Boolean = false,
         onProgress: (ZipProgress) -> Unit,
     ): List<FailedFile> = withContext(Dispatchers.IO) {
         val failedFiles = mutableListOf<FailedFile>()
         val used = HashSet<String>()
         val prefix = info.title.trimEnd('/')
         val root = info.title.trim('/').substringAfterLast('/')
+        // nama dihitung dulu menurut urutan asli (sama dengan [plan]), baru urutan unduh boleh berubah
+        val named = info.files.map { f -> FailedFile(uniqueName(if (keepFolders) entryName(f, prefix, root) else flatName(f), used), f) }
+        val ordered = if (smallFirst) Bandwidth.smallFirst(named) { it.file } else named
         val buf = ByteArray(64 * 1024)
         val overallTotal = info.files.sumOf { it.size }
         var completed = 0L
@@ -194,11 +198,12 @@ class ZipDownloader(
             zip.setLevel(Deflater.NO_COMPRESSION)
             val sink = ZipSink(zip)
 
-            info.files.forEachIndexed { i, f ->
+            ordered.forEachIndexed { i, item ->
                 ensureActive()
-                val name = uniqueName(if (keepFolders) entryName(f, prefix, root) else flatName(f), used)
+                val f = item.file
+                val name = item.name
                 val entry = Entry(name, f.size)
-                val ctx = Ctx(sink, buf, i + 1, info.files.size, completed, overallTotal - lost, onProgress, allowed) {
+                val ctx = Ctx(sink, buf, i + 1, ordered.size, completed, overallTotal - lost, onProgress, allowed) {
                     ensureActive()
                 }
                 if (copyOne(ctx, f, entry)) {

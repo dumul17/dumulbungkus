@@ -98,6 +98,7 @@
 
     <!-- v0.16.3 -->
     <string name="keep_folders">Pertahankan struktur folder di zip</string>
+    <string name="small_first">Dahulukan file &lt; 50 MB (TeraBox)</string>
     <string name="tab_beranda">Beranda</string>
     <string name="tab_antrean">Antrean</string>
     <string name="tab_lainnya">Lainnya</string>
