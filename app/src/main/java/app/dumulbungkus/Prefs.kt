@@ -7,6 +7,7 @@ object Prefs {
     private const val FILE = "dumulbungkus_prefs"
     private const val KEY_WIFI_ONLY = "wifi_only"
     private const val KEY_KEEP_FOLDERS = "keep_folders"
+    private const val KEY_SMALL_FIRST = "small_first"
     private const val KEY_TO_FOLDER = "to_folder"
     private const val KEY_AUTO_DELETE_OLD = "auto_delete_old_zip"
     private const val KEY_LAST_FOLDER = "last_folder"
@@ -31,6 +32,15 @@ object Prefs {
     fun setKeepFolders(ctx: Context, value: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_KEEP_FOLDERS, value).apply()
+    }
+
+    /** Dahulukan file TeraBox di bawah 50 MB (yang kena batas akun gratis diunduh belakangan). Bawaan: ya. */
+    fun smallFirst(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_SMALL_FIRST, true)
+
+    fun setSmallFirst(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_SMALL_FIRST, value).apply()
     }
 
     /** Simpan langsung ke folder (tanpa zip). Bawaan: tidak, tetap zip. */

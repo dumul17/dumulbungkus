@@ -122,14 +122,16 @@ class DownloadService : Service() {
                     }
                 }
                 if (p.toFolder) {
-                    val items = p.items ?: downloader.plan(p.info, p.keepFolders)
+                    val items = p.items ?: downloader.plan(p.info, p.keepFolders).let { all ->
+                        if (p.smallFirst) Bandwidth.smallFirst(all) { it.file } else all
+                    }
                     downloader.downloadToFolder(items, FolderSink(this@DownloadService, p.uri), gate::allowed, onProg)
                 } else {
                     val os = contentResolver.openOutputStream(p.uri)
                         ?: throw IOException(getString(R.string.err_cannot_write))
                     val m = p.merge
                     if (m == null) {
-                        downloader.downloadToZip(p.info, os, allowed = gate::allowed, keepFolders = p.keepFolders, onProgress = onProg)
+                        downloader.downloadToZip(p.info, os, allowed = gate::allowed, keepFolders = p.keepFolders, smallFirst = p.smallFirst, onProgress = onProg)
                     } else {
                         val ins = contentResolver.openInputStream(m.source)
                         if (ins == null) {

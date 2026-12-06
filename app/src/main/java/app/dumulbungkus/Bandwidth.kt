@@ -33,6 +33,17 @@ object Bandwidth {
     fun isLimitedSize(size: Long, sizeUnknown: Boolean = false): Boolean = !sizeUnknown && size >= LIMIT_BYTES
 
     /**
+     * Urutan unduh "dahulukan yang kecil" (v0.35.13): file TeraBox yang kena batas akun gratis (ukuran diketahui dan >=
+     * [LIMIT_BYTES]) dipindah ke belakang; yang lain (kecil, ukuran belum diketahui, atau dari sumber lain) tetap di depan.
+     * Urutan asli dijaga di dalam tiap kelompok ([sortedBy] stabil). Hanya mengubah urutan, bukan nama atau isi daftar.
+     */
+    fun <T> smallFirst(list: List<T>, file: (T) -> RemoteFile): List<T> =
+        list.sortedBy { x ->
+            val f = file(x)
+            if (f.source == Sources.DEFAULT_ID && isLimitedSize(f.size, f.sizeUnknown)) 1 else 0
+        }
+
+    /**
      * Penilaian sesaat. [throttleable]: sumbernya TeraBox (Drive tidak kena batas ini). Belum dihaluskan: pakai [Detector]
      * supaya hasilnya tidak berkedip.
      */

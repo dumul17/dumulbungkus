@@ -45,6 +45,7 @@ class PendingDownload(
     val toFolder: Boolean = false, // [uri] adalah folder (tree) tujuan, bukan file zip
     val items: List<FailedFile>? = null, // mode folder: daftar file beserta namanya (coba ulang); null = hitung dari [info]
     val finalName: String? = null, // zip gabungan di folder zip tersimpan: nama akhirnya setelah zip lama diganti
+    val smallFirst: Boolean = false, // dahulukan file TeraBox < 50 MB (v0.35.13); tidak dipakai untuk coba ulang (items/merge)
 )
 
 /**
