@@ -410,7 +410,7 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                         )
                     }
                     ScanLine(scan)
-                    LimitLine(tree)
+                    LimitLine(tree, onDrop = { vm.dropLimited() })
                 }
                 IconButton(
                     modifier = Modifier.size(36.dp),
@@ -469,6 +469,14 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                     modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    // chip ukuran (v0.35.6): hanya kalau memang ada file TeraBox di atas dan di bawah ambang akun gratis
+                    if (tree.smallCount > 0 && tree.bigVisibleCount > 0) {
+                        FilterChip(
+                            selected = tree.smallOnlySelected,
+                            onClick = { vm.selectSmall() },
+                            label = { Text(stringResource(R.string.size_chip_small_fmt, tree.smallCount)) },
+                        )
+                    }
                     for (kind in FileKind.values()) {
                         val n = tree.kindCounts[kind] ?: 0
                         if (n > 0) {
@@ -490,7 +498,7 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
  * (bukan dari kecepatan yang belum ada). Teksnya sengaja "kemungkinan": ambangnya hipotesis (lihat [Bandwidth]).
  */
 @Composable
-private fun LimitLine(tree: TreeUi) {
+private fun LimitLine(tree: TreeUi, onDrop: () -> Unit) {
     if (tree.limitedCount <= 0) return
     val ctx = LocalContext.current
     val eta = formatEta(ctx, tree.limitedBytes / Bandwidth.LIMITED_BPS)
@@ -499,6 +507,13 @@ private fun LimitLine(tree: TreeUi) {
         style = MaterialTheme.typography.bodySmall,
         color = Cyber.Amber,
         modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+    )
+    // v0.35.6: satu ketukan melepas file yang di atas ambang dari centangan
+    Text(
+        text = stringResource(R.string.limit_drop),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.clickable(onClick = onDrop).padding(vertical = 4.dp),
     )
 }
 
