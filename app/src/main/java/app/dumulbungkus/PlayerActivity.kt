@@ -34,6 +34,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.ui.PlayerView
 import kotlin.math.abs
 import kotlin.math.min
@@ -74,6 +75,7 @@ class PlayerActivity : ComponentActivity() {
     private var lookedUp = false // posisi tersimpan hanya dicari sekali, saat pertama dibuka
     private var hasVideo = false
     private var curUri: Uri? = null
+    private var softwareFirst = false // setelah dekoder hardware gagal saat memutar: dekoder software didahulukan
 
     // keadaan gestur yang sedang berjalan
     private var mode = Mode.NONE
@@ -168,6 +170,11 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        startPlayer()
+    }
+
+    /** Membuat pemutar dari Intent dan keadaan lanjut (indeks, posisi, status putar); dipakai juga untuk mencoba ulang. */
+    private fun startPlayer() {
         val uris = ArrayList<Uri>()
         intent?.clipData?.let { clip ->
             for (k in 0 until clip.itemCount) clip.getItemAt(k).uri?.let { uris.add(it) }
@@ -190,7 +197,7 @@ class PlayerActivity : ComponentActivity() {
             }
         }
 
-        val p = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
+        val p = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true).setMediaCodecSelector(codecSelector()))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
                 true, // fokus audio: berhenti kalau ada panggilan atau app musik lain
@@ -199,6 +206,13 @@ class PlayerActivity : ComponentActivity() {
             .build()
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                // dekoder hardware HP ini dibatasi (HEVC sampai 1080p30, bitrate 20 Mbps) dan bisa gagal di tengah jalan
+                // (ERROR_CODE_DECODING_FAILED), yang tidak ditangani fallback dekoder bawaan media3: coba sekali lagi
+                // dengan dekoder software
+                if (!softwareFirst && isDecoderError(error)) {
+                    view.post { retryWithSoftware() }
+                    return
+                }
                 // tampilkan kode galat (membantu mencari penyebab) dan tawarkan app lain
                 openBtn.visibility = View.VISIBLE
                 view.showController()
@@ -405,6 +419,40 @@ class PlayerActivity : ComponentActivity() {
         } catch (e: Exception) {
             // perangkat atau pengaturan tidak mengizinkan PiP: abaikan
         }
+    }
+
+    // ---- dekoder software ----
+
+    /** Urutan dekoder: bawaan media3 (hardware dulu), atau software dulu (c2.android.*, OMX.google.*) setelah hardware gagal. */
+    private fun codecSelector(): MediaCodecSelector =
+        if (!softwareFirst) {
+            MediaCodecSelector.DEFAULT
+        } else {
+            MediaCodecSelector { mimeType, secure, tunneling ->
+                MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling).sortedBy { !it.softwareOnly }
+            }
+        }
+
+    private fun isDecoderError(e: PlaybackException): Boolean = when (e.errorCode) {
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+        -> true
+        else -> false
+    }
+
+    /** Bangun ulang pemutar dengan dekoder software didahulukan, lanjut dari file dan posisi yang sama (sekali per sesi). */
+    private fun retryWithSoftware() {
+        if (softwareFirst || isFinishing || isDestroyed) return
+        softwareFirst = true
+        remember() // indeks, posisi, status putar; tidak lewat releasePlayer() supaya posisi tersimpan tidak terhapus
+        player?.release()
+        player = null
+        view.player = null
+        resumePlay = true
+        flash(getString(R.string.player_try_software), 3000L)
+        startPlayer()
     }
 
     // ---- bar sistem dan app lain ----

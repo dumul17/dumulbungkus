@@ -11,6 +11,7 @@
     <string name="player_bars_show">Tampilkan bar</string>
     <string name="player_bars_hide">Layar penuh</string>
     <string name="player_open_with">Buka dengan\u2026</string>
+    <string name="player_try_software">Dekoder hardware gagal, mencoba dekoder software\u2026</string>
     <string name="player_error_code">Tidak bisa diputar di sini (%1$s). Coba tombol Buka dengan di atas.</string>
     <string name="player_resume">Lanjut dari %1$s</string>
     <string name="player_bright">Kecerahan %1$d%%</string>
