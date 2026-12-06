@@ -185,12 +185,14 @@
     <string name="resume_gone_pick">Pilih zip</string>
     <string name="resume_folder_title">Lanjutkan unduhan folder</string>
     <string name="resume_folder_part_msg">%1$d dari %2$d file sudah utuh di folder %3$s. Sisanya %4$d file (%5$s) akan diunduh; sisa unduhan yang terputus (.part) diteruskan.</string>
-    <string name="resume_folder_none_msg">Belum ada satu pun dari %1$d file ini yang utuh di folder %2$s (dihapus atau dipindah?). Kalau dilanjutkan, semua file (%3$s) diunduh dari awal, kecuali sisa .part yang masih ada.</string>
+    <string name="resume_folder_none_msg">Belum ada satu pun dari %1$d file ini yang utuh di folder %2$s (dihapus atau dipindah?). Kalau dilanjutkan, file terpilih (%3$s) diunduh dari awal, kecuali sisa .part yang masih ada.</string>
     <string name="resume_folder_done_title">Sudah lengkap</string>
     <string name="resume_folder_done_msg">Semua %1$d file sudah utuh di folder %2$s. Tidak ada yang perlu diunduh.</string>
     <string name="resume_folder_gone_title">Folder tidak ditemukan</string>
     <string name="resume_folder_gone_msg">Folder %1$s tidak ditemukan, atau izin app ke folder itu hilang. Mungkin dihapus atau dipindah. Pilih foldernya lagi untuk melanjutkan; kalau sudah dipindah, pilih lokasi barunya.</string>
-    <string name="resume_folder_all">Unduh semua</string>
+    <string name="resume_folder_all">Unduh terpilih</string>
+    <string name="resume_folder_reselect">Pilih ulang</string>
+    <string name="resume_reselect_hint">Ubah centangan di Beranda, lalu tekan Download: unduhan dilanjutkan ke folder %1$s</string>
     <string name="resume_folder_pick">Pilih folder</string>
     <string name="resume_folder_pick_other">Pilih folder lain</string>
     <string name="data_history_cleared">Riwayat link dihapus</string>

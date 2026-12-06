@@ -139,6 +139,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Folder tujuan unduhan yang dilanjutkan dari catatan (mode folder); dipakai sekali oleh pemilih lokasi lalu dikosongkan. */
     var resumeFolder: android.net.Uri? = null
 
+    /**
+     * Lanjutkan catatan folder lewat "Pilih ulang": user diminta mengubah centangan di Beranda, lalu Download memakai folder
+     * catatan ini ([ComposeHostActivity.onDownload]). Dikosongkan saat dipakai atau saat Cek link baru dimulai.
+     */
+    var reselect: ResumeRequest? = null
+
     /** Zip lama yang dipilih untuk dilanjutkan dan menunggu hasil Cek link-nya (di sini supaya selamat dari recreate Activity). */
     var pendingResume: ResumeRequest? = null
 
@@ -165,6 +171,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun check(url: String) {
         if (_check.value.loading) return
+        reselect = null
         clearTree()
         lastUrl = url
         _check.value = CheckUi(loading = true)
