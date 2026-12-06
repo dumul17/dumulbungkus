@@ -86,6 +86,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.dumulbungkus.Bandwidth
 import app.dumulbungkus.CHECK_ALL
 import app.dumulbungkus.CHECK_SOME
 import app.dumulbungkus.CheckProgress
@@ -103,6 +104,7 @@ import app.dumulbungkus.ScanUi
 import app.dumulbungkus.Row as TreeRow
 import app.dumulbungkus.TreeUi
 import app.dumulbungkus.ZipKind
+import app.dumulbungkus.formatEta
 import app.dumulbungkus.formatSize
 import app.dumulbungkus.formatSizePartial
 import kotlinx.coroutines.delay
@@ -408,6 +410,7 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                         )
                     }
                     ScanLine(scan)
+                    LimitLine(tree)
                 }
                 IconButton(
                     modifier = Modifier.size(36.dp),
@@ -480,6 +483,23 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
             }
         }
     }
+}
+
+/**
+ * Catatan v0.31.2: file terpilih yang di atas ambang batas akun gratis TeraBox, dengan perkiraan waktu dari ukuran
+ * (bukan dari kecepatan yang belum ada). Teksnya sengaja "kemungkinan": ambangnya hipotesis (lihat [Bandwidth]).
+ */
+@Composable
+private fun LimitLine(tree: TreeUi) {
+    if (tree.limitedCount <= 0) return
+    val ctx = LocalContext.current
+    val eta = formatEta(ctx, tree.limitedBytes / Bandwidth.LIMITED_BPS)
+    Text(
+        text = stringResource(R.string.limit_cek, tree.limitedCount, formatSize(tree.limitedBytes), eta),
+        style = MaterialTheme.typography.bodySmall,
+        color = Cyber.Amber,
+        modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+    )
 }
 
 /**

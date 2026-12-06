@@ -35,6 +35,8 @@ data class TreeUi(
     val totalBytes: Long = 0L,
     val selectedUnknown: Int = 0, // file terpilih yang ukurannya belum diketahui (ukuran terpilih = batas bawah)
     val totalUnknown: Int = 0,
+    val limitedCount: Int = 0, // file terpilih (TeraBox) di atas ambang batas akun gratis, lihat [Bandwidth]
+    val limitedBytes: Long = 0L,
     val allState: Int = CHECK_NONE,
     val searching: Boolean = false, // ada kata kunci cari: daftar berisi hasil cari saja
     val visibleCount: Int = 0, // jumlah file yang sedang terlihat (hasil cari, atau semua)
@@ -430,6 +432,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             else -> CHECK_SOME
         }
         val byKind = FileKind.values().associateWith { k -> visible.filter { it.kind == k } }
+        val limited = all.filter { it.path in selected && it.source == Sources.DEFAULT_ID && Bandwidth.isLimitedSize(it.size, it.sizeUnknown) }
         _tree.value = TreeUi(
             rows = if (searching) t.search(query, selected) else t.flatten(expanded, selected),
             selectedCount = selected.size,
@@ -438,6 +441,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             totalBytes = t.root.totalSize,
             selectedUnknown = all.count { it.sizeUnknown && it.path in selected },
             totalUnknown = t.root.unknownCount,
+            limitedCount = limited.size,
+            limitedBytes = limited.sumOf { it.size },
             allState = state,
             searching = searching,
             visibleCount = visible.size,

@@ -7,7 +7,12 @@ import kotlinx.coroutines.flow.StateFlow
 /** Keadaan unduhan yang dilihat layar. Ditulis oleh [DownloadService], dibaca oleh layar Compose. */
 sealed interface DownloadUi {
     object Idle : DownloadUi
-    data class Running(val progress: ZipProgress, val speedBps: Long = 0L, val paused: Boolean = false) : DownloadUi
+    data class Running(
+        val progress: ZipProgress,
+        val speedBps: Long = 0L,
+        val paused: Boolean = false,
+        val slow: Bandwidth.Slow = Bandwidth.Slow.NONE, // penjelasan kenapa lambat (v0.31.2)
+    ) : DownloadUi
     /** [retry]: bahan tombol Coba ulang (null kalau semua sukses); [merged]: zip ini hasil gabungan coba ulang. */
     data class Finished(
         val total: Int,

@@ -47,7 +47,13 @@ object Notifications {
     }
 
     /** Notifikasi progres; [p] null berarti masih menyiapkan. */
-    fun progress(ctx: Context, p: ZipProgress?, speedBps: Long = 0L, paused: Boolean = false): Notification {
+    fun progress(
+        ctx: Context,
+        p: ZipProgress?,
+        speedBps: Long = 0L,
+        paused: Boolean = false,
+        slow: Bandwidth.Slow = Bandwidth.Slow.NONE,
+    ): Notification {
         val cancel = PendingIntent.getService(
             ctx, 1,
             Intent(ctx, DownloadService::class.java).setAction(DownloadService.ACTION_CANCEL),
@@ -74,7 +80,13 @@ object Notifications {
             b.setContentText(ctx.getString(R.string.notif_preparing))
             b.setProgress(0, 0, true)
         } else {
-            val extra = if (paused) null else speedEtaText(ctx, p, speedBps)
+            val speedText = if (paused) null else speedEtaText(ctx, p, speedBps)
+            val extra = when {
+                speedText == null -> null
+                slow == Bandwidth.Slow.SERVER -> speedText + " \u00b7 " + ctx.getString(R.string.slow_server_short)
+                slow == Bandwidth.Slow.NETWORK -> speedText + " \u00b7 " + ctx.getString(R.string.slow_network_short)
+                else -> speedText
+            }
             b.setContentText(
                 if (paused) {
                     ctx.getString(R.string.notif_paused, p.index, p.total, p.overallPercent)
@@ -89,10 +101,10 @@ object Notifications {
         return b.build()
     }
 
-    fun updateProgress(ctx: Context, p: ZipProgress, speedBps: Long, paused: Boolean = false) {
+    fun updateProgress(ctx: Context, p: ZipProgress, speedBps: Long, paused: Boolean = false, slow: Bandwidth.Slow = Bandwidth.Slow.NONE) {
         try {
             ctx.getSystemService(NotificationManager::class.java)
-                .notify(ID_PROGRESS, progress(ctx, p, speedBps, paused))
+                .notify(ID_PROGRESS, progress(ctx, p, speedBps, paused, slow))
         } catch (_: Exception) {
         }
     }
