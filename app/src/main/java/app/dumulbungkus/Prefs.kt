@@ -12,6 +12,9 @@ object Prefs {
     private const val KEY_LAST_FOLDER = "last_folder"
     private const val KEY_ZIP_FOLDER = "zip_folder"
     private const val KEY_ASK_ZIP = "ask_zip_location"
+    private const val KEY_HOME_GRID = "home_grid"
+    private const val KEY_HOME_SORT = "home_sort"
+    private const val KEY_HOME_DESC = "home_desc"
 
     fun wifiOnly(ctx: Context): Boolean =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_WIFI_ONLY, false)
@@ -72,6 +75,27 @@ object Prefs {
     fun setAskZipLocation(ctx: Context, value: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_ASK_ZIP, value).apply()
+    }
+
+    /** Tampilan daftar file Beranda (v0.35.10): grid (true) atau daftar (false, bawaan). Hanya tampilan, tidak ikut Cadangan. */
+    fun homeGrid(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_HOME_GRID, false)
+
+    fun setHomeGrid(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_HOME_GRID, value).apply()
+    }
+
+    /** Urutan daftar file Beranda: nomor [HomeSort] (0 = Asli, bawaan) dan apakah menurun. */
+    fun homeSort(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_HOME_SORT, 0)
+
+    fun homeDesc(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_HOME_DESC, false)
+
+    fun setHomeSort(ctx: Context, sort: Int, desc: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_HOME_SORT, sort).putBoolean(KEY_HOME_DESC, desc).apply()
     }
 
     /** Hapus zip lama otomatis setelah berhasil digabung ke zip baru. Bawaan: tidak, tetap ditanya dulu. */
