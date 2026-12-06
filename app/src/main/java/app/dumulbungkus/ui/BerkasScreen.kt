@@ -43,6 +43,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,12 +100,13 @@ import kotlinx.coroutines.withContext
  * folder), telusuri subfolder, cari nama (sampai ke subfolder), saring per kategori (video, audio, foto, dokumen), urutkan, tampilan grid 3
  * kolom dengan gambar mini atau daftar. Bilah atas ala ZArchiver: panah naik, judul folder + jalur induk (ketuk untuk
  * melompat), ikon cari, ikon jenis tampilan (popup: Daftar, Grid, saklar Subfolder, urutan Nama/Ukuran/Tanggal + Menurun),
- * dan menu titik tiga (Ganti folder); mode cari menampilkan kolom dan chip kategori. Saklar Subfolder
+ * dan menu titik tiga (Pilih-Banyak, Ganti folder); mode cari menampilkan kolom dan chip kategori. Saklar Subfolder
  * (global, diingat) = daftar datar semua file di folder ini dan semua subfolder. Ketuk video, audio, atau foto memunculkan lembar aksi singkat (Buka, Buka dengan); app tidak punya pemutar
  * atau penampil sendiri, jadi dibuka lewat app luar. File lain dibuka lewat dialog "Buka dengan". Tahan lama pada file:
  * lembar aksi lengkap (Buka, Buka dengan, Informasi, Bagikan, Ganti nama, Hapus); pada folder: Ganti nama dan Hapus.
  *
- * Hapus dan ganti nama satu per satu (v0.35.0), dengan konfirmasi untuk hapus. File `.part` tidak bisa disentuh dari sini
+ * Hapus dan ganti nama satu per satu (v0.35.0), dengan konfirmasi untuk hapus. Pilih-Banyak (v0.35.2, ⋮): centang beberapa
+ * file/folder lalu hapus sekaligus (satu konfirmasi, hasil "N terhapus, M gagal"; ganti nama tetap satu per satu). File `.part` tidak bisa disentuh dari sini
  * supaya tidak mengganggu unduhan yang menulis di folder yang sama (kunci penuh menunggu Fase 5). Berdiri sendiri: folder dan pengaturannya milik
  * layar ini (`BerkasStore`), tidak membaca `Prefs`, `FolderSink`, `DownloadHub`, atau catatan unduhan.
  */
@@ -410,6 +413,42 @@ private fun renameEntry(ctx: Context, tree: Uri, e: Entry, newName: String): Pai
     OpResult.FAILED to null
 }
 
+/** Jalur lengkap satu entri relatif terhadap folder yang dicari (sama dengan [Entry.parentPath] milik anak-anaknya). */
+private fun pathOf(e: Entry): String = if (e.parentPath.isEmpty()) e.name else e.parentPath + " / " + e.name
+
+/** [e] berada di dalam folder [dir] (di tingkat mana pun); hanya bermakna untuk hasil daftar rekursif. */
+private fun under(e: Entry, dir: Entry): Boolean {
+    val d = pathOf(dir)
+    return e.parentPath == d || e.parentPath.startsWith("$d / ")
+}
+
+/** Buang dari pilihan item yang berada di dalam folder yang ikut terpilih: folder terhapus beserta isinya, jadi menghapus anaknya lagi pasti gagal. */
+private fun pruneNested(sel: Collection<Entry>): List<Entry> {
+    val dirs = sel.filter { it.isDir }
+    if (dirs.isEmpty()) return sel.toList()
+    return sel.filter { e -> dirs.none { d -> under(e, d) } }
+}
+
+private class BatchResult(val ok: Int, val failed: Int, val noPermission: Boolean, val okIds: Set<String>)
+
+/** Hapus banyak item satu per satu; berhenti di izin tulis yang ditolak (sisanya pasti gagal juga). `.part` tidak pernah disentuh. Jalankan di IO. */
+private fun deleteMany(ctx: Context, tree: Uri, list: List<Entry>): BatchResult {
+    val okIds = HashSet<String>()
+    var failed = 0
+    for (e in list) {
+        if (e.isPart) {
+            failed++
+            continue
+        }
+        when (deleteEntry(ctx, tree, e)) {
+            OpResult.OK -> okIds.add(e.docId)
+            OpResult.FAILED -> failed++
+            OpResult.NO_PERMISSION -> return BatchResult(okIds.size, list.size - okIds.size, true, okIds)
+        }
+    }
+    return BatchResult(okIds.size, failed, false, okIds)
+}
+
 private fun openWith(ctx: Context, tree: Uri, e: Entry) {
     try {
         ctx.startActivity(Intent.createChooser(viewIntent(tree, e), null))
@@ -550,7 +589,14 @@ private fun subtitleOf(e: Entry): String {
 /** Satu sel grid: kotak persegi + nama + ukuran. Tahan lama membuka lembar aksi lengkap. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GridCell(tree: Uri, e: Entry, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun GridCell(
+    tree: Uri,
+    e: Entry,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    selecting: Boolean = false,
+    checked: Boolean = false,
+) {
     val thumb = rememberThumb(tree, e)
     Column(
         modifier = Modifier
@@ -562,9 +608,12 @@ private fun GridCell(tree: Uri, e: Entry, onClick: () -> Unit, onLongClick: () -
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant),
         ) {
             TileContent(e, thumb, iconSize = if (e.isDir) 56 else 40, badge = 30)
+            if (selecting) {
+                Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
+            }
         }
         Text(
             text = e.name,
@@ -589,15 +638,27 @@ private fun GridCell(tree: Uri, e: Entry, onClick: () -> Unit, onLongClick: () -
 /** Satu baris daftar: kotak 56 dp + nama + ukuran dan tanggal. Tahan lama membuka lembar aksi lengkap. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ListRow(tree: Uri, e: Entry, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ListRow(
+    tree: Uri,
+    e: Entry,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    selecting: Boolean = false,
+    checked: Boolean = false,
+) {
     val thumb = rememberThumb(tree, e)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .background(if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selecting) {
+            Checkbox(checked = checked, onCheckedChange = null)
+            Spacer(Modifier.width(8.dp))
+        }
         Box(
             modifier = Modifier
                 .size(56.dp)
@@ -826,6 +887,7 @@ private fun BerkasBar(
     onSort: (Sort) -> Unit,
     onDesc: () -> Unit,
     onChangeFolder: () -> Unit,
+    onSelect: () -> Unit,
 ) {
     var jump by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf(false) }
@@ -895,6 +957,13 @@ private fun BerkasBar(
                 Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.berkas_menu_more))
             }
             DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.berkas_select)) },
+                    onClick = {
+                        more = false
+                        onSelect()
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.berkas_change)) },
                     onClick = {
@@ -968,6 +1037,25 @@ private fun OptCell(@DrawableRes icon: Int?, @StringRes label: Int, on: Boolean,
     }
 }
 
+/** Bilah atas mode Pilih-Banyak: keluar (X), jumlah dipilih, Pilih semua / Kosongkan, Hapus. */
+@Composable
+private fun SelectBar(count: Int, allPicked: Boolean, onExit: () -> Unit, onAll: () -> Unit, onDelete: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onExit) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.berkas_select_exit)) }
+        Text(
+            text = stringResource(R.string.berkas_selected, count),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onAll) { Text(stringResource(if (allPicked) R.string.berkas_select_none else R.string.berkas_select_all)) }
+        IconButton(onClick = onDelete, enabled = count > 0) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.berkas_delete)) }
+    }
+}
+
 /** Mode cari: kolom penelusuran dengan X (menutup mode cari) dan baris chip kategori berwarna di bawahnya. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1038,6 +1126,13 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
     var info by remember { mutableStateOf<Entry?>(null) } // file yang informasinya sedang tampil
     var confirmDel by remember { mutableStateOf<Entry?>(null) } // item yang menunggu konfirmasi hapus
     var renaming by remember { mutableStateOf<Entry?>(null) } // item yang sedang diganti namanya
+    var selecting by remember { mutableStateOf(false) } // mode Pilih-Banyak
+    val picked = remember { mutableStateMapOf<String, Entry>() } // docId -> item yang dicentang
+    var confirmMany by remember { mutableStateOf(false) } // konfirmasi hapus banyak
+    val exitSelect: () -> Unit = {
+        selecting = false
+        picked.clear()
+    }
     val scope = rememberCoroutineScope()
     // daftar rekursif (searchTree): aktif kalau saklar Subfolder menyala, atau di mode cari dengan kata cari minimal
     // MIN_SEARCH huruf; hasilnya menggantikan isi folder. Saklar menyala + kata cari kosong = semua file.
@@ -1075,6 +1170,12 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { rev++ }
     BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
     BackHandler(enabled = BerkasNav.searchOn) { BerkasNav.closeSearch() } // didaftarkan belakangan: menang atas naik folder
+    BackHandler(enabled = selecting) { exitSelect() } // paling akhir: Kembali keluar dari mode pilih lebih dulu
+    // pindah folder atau ganti folder utama = pilihan lama tidak berlaku
+    LaunchedEffect(t, curId) {
+        selecting = false
+        picked.clear()
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -1136,9 +1237,35 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
             }
             val onMedia: (Entry) -> Unit = { m -> sheet = SheetReq(m, false) }
             val onMenu: (Entry) -> Unit = { m -> if (!m.isPart) sheet = SheetReq(m, true) }
+            // mode Pilih-Banyak: ketuk (atau tahan) = centang atau batal centang; `.part` tidak bisa dipilih
+            val toggle: (Entry) -> Unit = { m ->
+                if (m.isPart) {
+                    Toast.makeText(ctx, R.string.berkas_part, Toast.LENGTH_SHORT).show()
+                } else if (picked.containsKey(m.docId)) {
+                    picked.remove(m.docId)
+                } else {
+                    picked[m.docId] = m
+                }
+            }
+            val selectable = shown?.filter { !it.isPart }.orEmpty()
+            val allPicked = selectable.isNotEmpty() && selectable.all { picked.containsKey(it.docId) }
 
             Column(modifier = Modifier.fillMaxSize()) {
-                if (BerkasNav.searchOn) {
+                if (selecting) {
+                    SelectBar(
+                        count = picked.size,
+                        allPicked = allPicked,
+                        onExit = exitSelect,
+                        onAll = {
+                            if (allPicked) {
+                                picked.clear()
+                            } else {
+                                selectable.forEach { picked[it.docId] = it }
+                            }
+                        },
+                        onDelete = { if (picked.isNotEmpty()) confirmMany = true },
+                    )
+                } else if (BerkasNav.searchOn) {
                     SearchBar(
                         query = BerkasNav.query,
                         cat = BerkasNav.cat,
@@ -1174,6 +1301,7 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                             BerkasStore.saveSort(ctx, sort, desc)
                         },
                         onChangeFolder = { picker.launch(null) },
+                        onSelect = { selecting = true },
                     )
                 }
                 Column(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)) {
@@ -1219,24 +1347,28 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                             contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
                         ) {
-                            if (showUp) item(key = "..") { UpCell(goUp) }
+                            if (showUp && !selecting) item(key = "..") { UpCell(goUp) }
                             items(shown, key = { it.docId }) { e ->
                                 GridCell(
                                     tree = t,
                                     e = e,
-                                    onClick = { tap(ctx, t, e, onEnter, onMedia) },
-                                    onLongClick = { onMenu(e) },
+                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, onEnter, onMedia) },
+                                    onLongClick = { if (selecting) toggle(e) else onMenu(e) },
+                                    selecting = selecting,
+                                    checked = picked.containsKey(e.docId),
                                 )
                             }
                         }
                         else -> LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                            if (showUp) item(key = "..") { UpRow(goUp) }
+                            if (showUp && !selecting) item(key = "..") { UpRow(goUp) }
                             items(shown, key = { it.docId }) { e ->
                                 ListRow(
                                     tree = t,
                                     e = e,
-                                    onClick = { tap(ctx, t, e, onEnter, onMedia) },
-                                    onLongClick = { onMenu(e) },
+                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, onEnter, onMedia) },
+                                    onLongClick = { if (selecting) toggle(e) else onMenu(e) },
+                                    selecting = selecting,
+                                    checked = picked.containsKey(e.docId),
                                 )
                             }
                         }
@@ -1321,6 +1453,46 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                             }
                         }
                     },
+                )
+            }
+            if (confirmMany) {
+                val list = pruneNested(picked.values)
+                val dirCount = list.count { it.isDir }
+                AlertDialog(
+                    onDismissRequest = { confirmMany = false },
+                    title = { Text(stringResource(R.string.berkas_delete_title)) },
+                    text = {
+                        Text(
+                            if (dirCount > 0) {
+                                stringResource(R.string.berkas_delete_many_dirs_msg, list.size, dirCount)
+                            } else {
+                                stringResource(R.string.berkas_delete_many_msg, list.size)
+                            },
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                confirmMany = false
+                                scope.launch {
+                                    val r = withContext(Dispatchers.IO) { deleteMany(ctx, t, list) }
+                                    val goneDirs = list.filter { it.isDir && it.docId in r.okIds }
+                                    hits = hits.filter { h -> h.docId !in r.okIds && goneDirs.none { d -> under(h, d) } }
+                                    exitSelect()
+                                    rev++
+                                    val denied = r.ok == 0 && r.noPermission
+                                    val msg = when {
+                                        denied -> ctx.getString(R.string.berkas_no_write)
+                                        r.ok == 0 -> ctx.getString(R.string.berkas_delete_fail)
+                                        r.failed == 0 -> ctx.getString(R.string.berkas_deleted_many, r.ok)
+                                        else -> ctx.getString(R.string.berkas_deleted_some, r.ok, r.failed)
+                                    }
+                                    Toast.makeText(ctx, msg, if (denied) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        ) { Text(stringResource(R.string.berkas_delete)) }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmMany = false }) { Text(stringResource(R.string.btn_cancel)) } },
                 )
             }
             info?.let { e ->

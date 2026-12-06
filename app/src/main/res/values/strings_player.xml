@@ -46,6 +46,15 @@
     <string name="berkas_name_exists">Nama itu sudah dipakai di folder ini</string>
     <string name="berkas_name_part">Nama tidak boleh berakhiran .part</string>
     <string name="berkas_no_write">Izin tulis belum ada. Pilih folder yang sama lagi lewat ⋮ → Ganti folder.</string>
+    <string name="berkas_select">Pilih-Banyak</string>
+    <string name="berkas_selected">%1$d dipilih</string>
+    <string name="berkas_select_all">Pilih semua</string>
+    <string name="berkas_select_none">Kosongkan</string>
+    <string name="berkas_select_exit">Keluar dari mode pilih</string>
+    <string name="berkas_delete_many_msg">%1$d item dihapus permanen dan tidak bisa dikembalikan.</string>
+    <string name="berkas_delete_many_dirs_msg">%1$d item, termasuk %2$d folder beserta seluruh isinya, dihapus permanen dan tidak bisa dikembalikan.</string>
+    <string name="berkas_deleted_many">%1$d terhapus</string>
+    <string name="berkas_deleted_some">%1$d terhapus, %2$d gagal</string>
     <string name="berkas_view_title">Jenis tampilan</string>
     <string name="berkas_opt_list">Daftar</string>
     <string name="berkas_opt_grid">Grid</string>
