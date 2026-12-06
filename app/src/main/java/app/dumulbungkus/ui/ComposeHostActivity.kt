@@ -600,6 +600,7 @@ private fun HostScreen(
                 )
                 HostTab.Berkas -> BerkasScreen(
                     busy = running,
+                    active = { (DownloadHub.state.value as? DownloadUi.Running)?.progress },
                     onResumeSession = { flow.resumeFromSession(it) },
                     modifier = Modifier.fillMaxSize(),
                 )

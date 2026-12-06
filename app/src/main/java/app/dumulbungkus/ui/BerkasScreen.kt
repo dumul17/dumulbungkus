@@ -90,6 +90,7 @@ import app.dumulbungkus.DlSession
 import app.dumulbungkus.R
 import app.dumulbungkus.Sessions
 import app.dumulbungkus.ZipDirectory
+import app.dumulbungkus.ZipProgress
 import app.dumulbungkus.ZipRead
 import java.text.DateFormat
 import java.util.Date
@@ -507,16 +508,32 @@ private fun tap(
     tree: Uri,
     e: Entry,
     resume: DlSession?,
+    busy: Boolean,
+    active: () -> ZipProgress?,
     onEnter: (Entry) -> Unit,
     onMedia: (Entry, DlSession?) -> Unit,
 ) {
     when {
         e.isDir -> onEnter(e)
         e.opensSheet -> onMedia(e, null)
-        e.isPart -> if (resume != null) onMedia(e, resume) else Toast.makeText(ctx, R.string.berkas_part, Toast.LENGTH_SHORT).show()
+        e.isPart -> if (resume != null) onMedia(e, resume) else partToast(ctx, e, busy, active())
         e.isZip && resume != null -> onMedia(e, resume) // zip terpotong atau belum lengkap yang dikenal catatan: Lanjutkan + Buka dengan
         else -> openWith(ctx, tree, e)
     }
+}
+
+/**
+ * Toast untuk `.part` yang tidak bisa dilanjutkan dari sini. Sedang diunduh (nama cocok dengan file aktif) = bilang begitu
+ * dengan persennya; ada unduhan lain berjalan = tunggu dulu (Download memang terkunci); selain itu petunjuk lama.
+ */
+private fun partToast(ctx: Context, e: Entry, busy: Boolean, active: ZipProgress?) {
+    val msg = when {
+        active != null && e.name.dropLast(".part".length).equals(active.name.substringAfterLast('/'), ignoreCase = true) ->
+            ctx.getString(R.string.berkas_part_active, active.filePercent)
+        busy -> ctx.getString(R.string.berkas_part_wait)
+        else -> ctx.getString(R.string.berkas_part)
+    }
+    Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 }
 
 /** Gambar mini dari penyedia dokumen (SAF), tanpa dependensi tambahan; cache memori kecil, gagal sekali tidak dicoba lagi. */
@@ -1303,6 +1320,7 @@ private fun SearchBar(query: String, cat: Cat, onQuery: (String) -> Unit, onCat:
 @Composable
 internal fun BerkasScreen(
     busy: Boolean = false, // ada unduhan berjalan: zip yang sedang ditulis belum bertutup, dan Lanjutkan tidak ditawarkan
+    active: () -> ZipProgress? = { null }, // file yang sedang diunduh (dibaca saat diketuk, bukan tiap progres), untuk toast .part
     onResumeSession: (DlSession) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -1452,7 +1470,7 @@ internal fun BerkasScreen(
             // mode Pilih-Banyak: ketuk (atau tahan) = centang atau batal centang; `.part` tidak bisa dipilih
             val toggle: (Entry) -> Unit = { m ->
                 if (m.isPart) {
-                    Toast.makeText(ctx, R.string.berkas_part, Toast.LENGTH_SHORT).show()
+                    partToast(ctx, m, busy, active())
                 } else if (picked.containsKey(m.docId)) {
                     picked.remove(m.docId)
                 } else {
@@ -1565,7 +1583,7 @@ internal fun BerkasScreen(
                                 GridCell(
                                     tree = t,
                                     e = e,
-                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, resumeOf(e), onEnter, onMedia) },
+                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, resumeOf(e), busy, active, onEnter, onMedia) },
                                     onLongClick = { if (selecting) toggle(e) else onMenu(e) },
                                     selecting = selecting,
                                     checked = picked.containsKey(e.docId),
@@ -1580,7 +1598,7 @@ internal fun BerkasScreen(
                                 ListRow(
                                     tree = t,
                                     e = e,
-                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, resumeOf(e), onEnter, onMedia) },
+                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, resumeOf(e), busy, active, onEnter, onMedia) },
                                     onLongClick = { if (selecting) toggle(e) else onMenu(e) },
                                     selecting = selecting,
                                     checked = picked.containsKey(e.docId),

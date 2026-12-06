@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -43,6 +44,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -375,6 +379,7 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
         formatSizePartial(tree.totalBytes, tree.totalUnknown > 0),
     )
     val sizing by vm.sizing.collectAsStateWithLifecycle()
+    var quick by remember { mutableStateOf(false) } // popup Pilih cepat (ikon chip)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -437,18 +442,41 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                 Spacer(Modifier.size(4.dp))
             }
             AnimatedVisibility(visible = searchOpen) {
-                CompactField(
-                    value = vm.searchText,
-                    onValueChange = { vm.onSearch(it) },
-                    placeholder = stringResource(R.string.search_hint),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
-                        .focusRequester(requester)
-                        .onFocusChanged { fieldFocused = it.isFocused },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                )
+                Column {
+                    CompactField(
+                        value = vm.searchText,
+                        onValueChange = { vm.onSearch(it) },
+                        placeholder = stringResource(R.string.search_hint),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
+                            .focusRequester(requester)
+                            .onFocusChanged { fieldFocused = it.isFocused },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                    )
+                    // chip jenis (v0.35.8): pindah ke mode cari, seperti tab Berkas; pilih cepat per jenis dari file yang terlihat
+                    if (FileKind.values().any { (tree.kindCounts[it] ?: 0) > 0 }) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            for (kind in FileKind.values()) {
+                                val n = tree.kindCounts[kind] ?: 0
+                                if (n > 0) {
+                                    FilterChip(
+                                        selected = kind in tree.kindAllSelected,
+                                        onClick = { vm.selectKind(kind) },
+                                        label = { Text(stringResource(R.string.kind_chip_fmt, stringResource(kindLabel(kind)), n)) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
@@ -465,39 +493,59 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                Row(
-                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    // chip ukuran (v0.35.6): hanya kalau memang ada file TeraBox di atas dan di bawah ambang akun gratis
-                    if (tree.smallCount > 0 && tree.bigVisibleCount > 0) {
-                        FilterChip(
-                            selected = tree.smallOnlySelected,
-                            onClick = { vm.selectSmall() },
-                            label = { Text(stringResource(R.string.size_chip_small_fmt, tree.smallCount)) },
-                        )
-                    }
-                    // chip status folder (v0.35.7): hanya kalau di folder tujuan sudah ada file utuh DAN masih ada yang belum
-                    if (tree.doneVisibleCount > 0 && tree.todoCount > 0) {
-                        FilterChip(
-                            selected = tree.todoOnlySelected,
-                            onClick = { vm.selectTodo() },
-                            label = { Text(stringResource(R.string.todo_chip_fmt, tree.todoCount)) },
-                        )
-                    }
-                    for (kind in FileKind.values()) {
-                        val n = tree.kindCounts[kind] ?: 0
-                        if (n > 0) {
-                            FilterChip(
-                                selected = kind in tree.kindAllSelected,
-                                onClick = { vm.selectKind(kind) },
-                                label = { Text(stringResource(R.string.kind_chip_fmt, stringResource(kindLabel(kind)), n)) },
-                            )
+                Spacer(Modifier.weight(1f))
+                // ikon chip (v0.35.8): chip "< 50 MB" dan "Belum utuh" dipindah ke popup; ikon hanya ada kalau ada isinya
+                val showSmall = tree.smallCount > 0 && tree.bigVisibleCount > 0
+                val showTodo = tree.doneVisibleCount > 0 && tree.todoCount > 0
+                if (showSmall || showTodo) {
+                    Box {
+                        IconButton(modifier = Modifier.size(36.dp), onClick = { quick = true }) {
+                            BadgedBox(badge = { if (tree.smallOnlySelected || tree.todoOnlySelected) Badge() }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_memory),
+                                    contentDescription = stringResource(R.string.quick_title),
+                                    modifier = Modifier.size(22.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        // menutup hanya lewat ketuk di luar popup (seperti popup tampilan di Berkas); pilihan langsung berlaku
+                        DropdownMenu(expanded = quick, onDismissRequest = { quick = false }) {
+                            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                Text(
+                                    text = stringResource(R.string.quick_title),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp),
+                                )
+                                Row {
+                                    if (showSmall) {
+                                        QuickCell(stringResource(R.string.size_chip_small_fmt, tree.smallCount), tree.smallOnlySelected) { vm.selectSmall() }
+                                    }
+                                    if (showTodo) {
+                                        QuickCell(stringResource(R.string.todo_chip_fmt, tree.todoCount), tree.todoOnlySelected) { vm.selectTodo() }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** Satu pilihan di popup Pilih cepat: label di atas, garis bawah berwarna kalau aktif (gaya sel popup di tab Berkas). */
+@Composable
+private fun QuickCell(label: String, on: Boolean, onClick: () -> Unit) {
+    val tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier = Modifier.width(104.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text = label, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.size(4.dp))
+        Box(modifier = Modifier.size(28.dp, 3.dp).background(if (on) tint else Color.Transparent))
     }
 }
 
