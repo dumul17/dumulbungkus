@@ -54,7 +54,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,7 +96,7 @@ import kotlinx.coroutines.withContext
  * folder), telusuri subfolder, cari nama (sampai ke subfolder), saring per kategori (video, audio, foto, dokumen), urutkan, tampilan grid 3
  * kolom dengan gambar mini atau daftar. Bilah atas ala ZArchiver: panah naik, judul folder + jalur induk (ketuk untuk
  * melompat), ikon cari, ikon jenis tampilan (popup: Daftar, Grid, saklar Subfolder, urutan Nama/Ukuran/Tanggal + Menurun),
- * dan menu titik tiga (Ganti folder, saklar Subfolder); mode cari menampilkan kolom dan chip kategori. Saklar Subfolder
+ * dan menu titik tiga (Ganti folder); mode cari menampilkan kolom dan chip kategori. Saklar Subfolder
  * (global, diingat) = daftar datar semua file di folder ini dan semua subfolder. Ketuk video atau audio memunculkan lembar aksi singkat (Buka, Buka dengan); app tidak punya pemutar
  * sendiri, jadi media dibuka lewat pemutar luar. File lain dibuka lewat dialog "Buka dengan". Tahan lama pada file mana
  * pun: lembar aksi lengkap (Buka, Buka dengan, Informasi, Bagikan).
@@ -733,7 +732,7 @@ private fun shortPath(p: String, max: Int = 34): String = if (p.length <= max) p
 
 /**
  * Bilah atas: panah naik (hanya di dalam subfolder), judul folder + jalur induk (ketuk = lompat ke folder induk),
- * ikon cari, ikon jenis tampilan (popup tampilan + urutan), dan menu titik tiga (Ganti folder, Subfolder). [parents] = nama dari folder utama
+ * ikon cari, ikon jenis tampilan (popup tampilan + urutan), dan menu titik tiga (Ganti folder). [parents] = nama dari folder utama
  * sampai induk langsung folder yang terbuka (kosong = sedang di folder utama).
  */
 @Composable
@@ -827,11 +826,6 @@ private fun BerkasBar(
                         more = false
                         onChangeFolder()
                     },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.berkas_subfolder)) },
-                    trailingIcon = { Switch(checked = flat, onCheckedChange = null) },
-                    onClick = onFlat,
                 )
             }
         }
