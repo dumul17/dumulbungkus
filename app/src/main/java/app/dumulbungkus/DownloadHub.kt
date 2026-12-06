@@ -3,6 +3,7 @@ package app.dumulbungkus
 import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.ConcurrentHashMap
 
 /** Keadaan unduhan yang dilihat layar. Ditulis oleh [DownloadService], dibaca oleh layar Compose. */
 sealed interface DownloadUi {
@@ -48,48 +49,98 @@ class PendingDownload(
 
 /**
  * Jembatan sederhana antara layar dan service (keduanya satu proses).
- * FASE 5 (antrean): ini satu job, satu state, dan [oldZip]/[newZip] global, jadi harus dibongkar jadi per-job
- * (mis. antrean berisi pesanan + keadaannya masing-masing) sebelum bisa mengantri beberapa unduhan.
+ *
+ * v0.35.12 (Fase 5a): keadaan satu unduhan dipindah ke [Slot]; hub memegang peta id -> [Slot]. Saat ini hanya ada satu
+ * slot ([MAIN]) dan SEMUA anggota lama hub (`state`, `pending`, `paused`, `oldZip`, ...) meneruskan ke slot itu, jadi
+ * pemanggil lama (layar, [DownloadService]) tidak berubah dan perilaku app sama persis. Fase 5c akan memakai slot per
+ * sumber (TeraBox, Drive) dan memindahkan pemanggil ke `DownloadHub.slot(id)`.
  * Kalau proses mati, unduhan memang ikut berhenti dan state ini hilang; yang disimpan hanya penanda "terputus"
  * ([Sessions.markActive] / [Sessions.interrupted]) supaya Antrean menawarkan Lanjutkan.
  */
 object DownloadHub {
-    private val _state = MutableStateFlow<DownloadUi>(DownloadUi.Idle)
-    val state: StateFlow<DownloadUi> = _state
+    /** Id slot tunggal yang dipakai sekarang. */
+    const val MAIN = "main"
 
-    @Volatile
-    var pending: PendingDownload? = null
+    /** Keadaan satu unduhan: dulu semuanya global di [DownloadHub]. */
+    class Slot {
+        private val _state = MutableStateFlow<DownloadUi>(DownloadUi.Idle)
+        val state: StateFlow<DownloadUi> = _state
 
-    /** Zip lama yang sudah tercakup di zip gabungan; layar menawarkan menghapusnya sekali, lalu mengosongkan ini. */
-    @Volatile
-    var oldZip: Uri? = null
+        @Volatile
+        var pending: PendingDownload? = null
 
-    /** Nama akhir zip gabungan kalau zip lama harus diganti (folder zip tersimpan); null = alur lama (tanya hapus zip lama). */
-    @Volatile
-    var finalZipName: String? = null
+        /** Zip lama yang sudah tercakup di zip gabungan; layar menawarkan menghapusnya sekali, lalu mengosongkan ini. */
+        @Volatile
+        var oldZip: Uri? = null
 
-    /** Zip gabungan yang barusan jadi; dipakai layar untuk memastikan ukurannya masuk akal sebelum zip lama dihapus otomatis. */
-    @Volatile
-    var newZip: Uri? = null
+        /** Nama akhir zip gabungan kalau zip lama harus diganti (folder zip tersimpan); null = alur lama (tanya hapus zip lama). */
+        @Volatile
+        var finalZipName: String? = null
 
-    /** User menekan Jeda: unduhan berhenti sementara dan menunggu [requestPaused] (false) untuk lanjut. */
-    @Volatile
-    var paused: Boolean = false
+        /** Zip gabungan yang barusan jadi; dipakai layar untuk memastikan ukurannya masuk akal sebelum zip lama dihapus otomatis. */
+        @Volatile
+        var newZip: Uri? = null
 
-    /** Diisi service selama unduhan jalan: memutus koneksi yang sedang berjalan supaya Jeda langsung berlaku. */
-    @Volatile
-    var onPause: (() -> Unit)? = null
+        /** User menekan Jeda: unduhan berhenti sementara dan menunggu [requestPaused] (false) untuk lanjut. */
+        @Volatile
+        var paused: Boolean = false
 
-    fun requestPaused(v: Boolean) {
-        paused = v
-        if (v) onPause?.invoke()
-        val s = _state.value
-        if (s is DownloadUi.Running) _state.value = s.copy(paused = v) // tombol langsung berubah, tanpa menunggu progres berikutnya
+        /** Diisi service selama unduhan jalan: memutus koneksi yang sedang berjalan supaya Jeda langsung berlaku. */
+        @Volatile
+        var onPause: (() -> Unit)? = null
+
+        fun requestPaused(v: Boolean) {
+            paused = v
+            if (v) onPause?.invoke()
+            val s = _state.value
+            if (s is DownloadUi.Running) _state.value = s.copy(paused = v) // tombol langsung berubah, tanpa menunggu progres berikutnya
+        }
+
+        fun set(s: DownloadUi) {
+            _state.value = s
+        }
+
+        val isRunning: Boolean get() = _state.value is DownloadUi.Running
     }
 
-    fun set(s: DownloadUi) {
-        _state.value = s
-    }
+    private val slots = ConcurrentHashMap<String, Slot>()
 
-    val isRunning: Boolean get() = _state.value is DownloadUi.Running
+    /** Slot dengan id ini; dibuat kalau belum ada. */
+    fun slot(id: String = MAIN): Slot = slots.getOrPut(id) { Slot() }
+
+    private val main: Slot get() = slot(MAIN)
+
+    // ---- Pintu lama: meneruskan ke slot MAIN (dihapus bertahap di Fase 5b/5c) ----
+
+    val state: StateFlow<DownloadUi> get() = main.state
+
+    var pending: PendingDownload?
+        get() = main.pending
+        set(v) { main.pending = v }
+
+    var oldZip: Uri?
+        get() = main.oldZip
+        set(v) { main.oldZip = v }
+
+    var finalZipName: String?
+        get() = main.finalZipName
+        set(v) { main.finalZipName = v }
+
+    var newZip: Uri?
+        get() = main.newZip
+        set(v) { main.newZip = v }
+
+    var paused: Boolean
+        get() = main.paused
+        set(v) { main.paused = v }
+
+    var onPause: (() -> Unit)?
+        get() = main.onPause
+        set(v) { main.onPause = v }
+
+    fun requestPaused(v: Boolean) = main.requestPaused(v)
+
+    fun set(s: DownloadUi) = main.set(s)
+
+    val isRunning: Boolean get() = main.isRunning
 }
