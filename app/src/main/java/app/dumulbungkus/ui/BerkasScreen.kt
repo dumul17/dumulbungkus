@@ -77,11 +77,14 @@ import app.dumulbungkus.R
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /*
  * Tab Berkas (Fase 6, versi pertama; sebelumnya Activity sendiri): pilih satu folder (misalnya folder tujuan mode
- * folder), telusuri subfolder, cari nama, saring per kategori (video, audio, foto, dokumen), urutkan, tampilan grid 3
+ * folder), telusuri subfolder, cari nama (sampai ke subfolder), saring per kategori (video, audio, foto, dokumen), urutkan, tampilan grid 3
  * kolom dengan gambar mini atau daftar. Ketuk video atau audio untuk memutarnya di `PlayerActivity` (media lain yang
  * tampil ikut jadi daftar putar, dan subtitle pasangan di folder yang sama ikut terpasang); file lain dibuka lewat
  * dialog "Buka dengan". Tahan lama (grid) atau menu titik tiga (daftar): Buka dengan dan Bagikan untuk semua jenis file.
@@ -180,6 +183,11 @@ private class Entry(
     val modified: Long,
     val flags: Int,
 ) {
+    /** Hanya hasil cari rekursif: jalur folder induk relatif terhadap folder yang dicari (kosong = folder itu sendiri). */
+    var parentPath: String = ""
+
+    /** Hanya hasil cari rekursif: subtitle pasangan yang dihitung saat folder induknya dibaca (null = belum dihitung). */
+    var subCached: String? = null
     val canThumb: Boolean get() = !isDir && (flags and DocumentsContract.Document.FLAG_SUPPORTS_THUMBNAIL) != 0
     val isDir: Boolean get() = mime == DocumentsContract.Document.MIME_TYPE_DIR
     val isPart: Boolean get() = !isDir && name.endsWith(".part", ignoreCase = true)
@@ -230,6 +238,62 @@ private fun listDir(ctx: Context, tree: Uri, parentId: String): List<Entry>? {
     } catch (e: Exception) {
         return null
     }
+}
+
+private const val MIN_SEARCH = 2 // huruf minimal sebelum pencarian ke subfolder mulai
+private const val MAX_HITS = 300 // batas hasil (RAM sempit): lebih dari ini pencarian berhenti dan ditandai dibatasi
+private const val MAX_DIRS = 3000 // batas folder yang dibaca per pencarian
+
+/**
+ * Cari [q] pada nama file dan folder di [startId] dan semua subfolder di bawahnya (lebar dulu, satu query SAF per
+ * folder). Hasil diisi [Entry.parentPath] (jalur folder induk) dan, untuk media, [Entry.subCached] (subtitle pasangan, dihitung
+ * dari isi folder induknya). Hasil sementara dikirim lewat [onProgress] kira-kira tiap 0,4 detik. Mengembalikan true
+ * kalau berhenti karena batas ([MAX_HITS] atau [MAX_DIRS]). Batal kalau coroutine dibatalkan.
+ */
+private suspend fun searchTree(
+    ctx: Context,
+    tree: Uri,
+    startId: String,
+    q: String,
+    onProgress: (List<Entry>) -> Unit,
+): Boolean {
+    val hits = ArrayList<Entry>()
+    val queue = ArrayDeque<Pair<String, String>>() // (docId folder, jalur relatif)
+    queue.addLast(startId to "")
+    var dirs = 0
+    var capped = false
+    var lastPush = 0L
+    while (queue.isNotEmpty() && !capped) {
+        currentCoroutineContext().ensureActive()
+        val (id, path) = queue.removeFirst()
+        dirs++
+        if (dirs > MAX_DIRS) {
+            capped = true
+            break
+        }
+        val list = listDir(ctx, tree, id) ?: continue
+        for (e in list) {
+            if (e.isDir) queue.addLast(e.docId to (if (path.isEmpty()) e.name else "$path / ${e.name}"))
+            if (e.name.contains(q, ignoreCase = true)) {
+                e.parentPath = path
+                if (e.isMedia) e.subCached = subFor(tree, e, list)
+                hits.add(e)
+                if (hits.size >= MAX_HITS) {
+                    capped = true
+                    break
+                }
+            }
+        }
+        val now = System.currentTimeMillis()
+        if (now - lastPush >= 400L) {
+            lastPush = now
+            currentCoroutineContext().ensureActive()
+            onProgress(ArrayList(hits))
+        }
+    }
+    currentCoroutineContext().ensureActive()
+    onProgress(ArrayList(hits))
+    return capped
 }
 
 /** Saring nama dan kategori (folder selalu lolos kategori supaya bisa masuk subfolder), lalu urutkan: folder dulu. */
@@ -329,6 +393,7 @@ private val SUB_EXT = setOf("srt", "vtt", "ass", "ssa")
  * Dicari di [all] (belum disaring kategori). Hasil "ext|uri", atau string kosong kalau tidak ada.
  */
 private fun subFor(tree: Uri, media: Entry, all: List<Entry>): String {
+    media.subCached?.let { return it } // hasil cari rekursif: sudah dihitung dari folder induknya
     val base = media.name.substringBeforeLast('.')
     val found = all
         .filter { c ->
@@ -447,7 +512,8 @@ private fun subtitleOf(e: Entry): String {
     val parts = ArrayList<String>()
     if (!e.isDir && e.size >= 0L) parts.add(sizeText(e.size))
     if (e.isPart) parts.add("\u2022")
-    return parts.joinToString(" ")
+    if (e.parentPath.isNotEmpty()) parts.add(e.parentPath)
+    return parts.joinToString(" \u00b7 ")
 }
 
 /** Menu Buka dengan dan Bagikan untuk file (bukan folder, bukan `.part`). */
@@ -542,11 +608,14 @@ private fun ListRow(tree: Uri, e: Entry, onClick: () -> Unit, onOpenWith: () -> 
             if (!e.isDir && e.size >= 0L) parts.add(sizeText(e.size))
             if (e.modified > 0L) parts.add(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(e.modified)))
             if (e.isPart) parts.add(stringResource(R.string.berkas_part_tag))
+            if (e.parentPath.isNotEmpty()) parts.add(e.parentPath)
             if (parts.isNotEmpty()) {
                 Text(
                     text = parts.joinToString(" \u00B7 "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -592,6 +661,12 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
     var desc by remember { mutableStateOf(BerkasStore.desc(ctx)) }
     var grid by remember { mutableStateOf(BerkasStore.grid(ctx)) }
     var sortMenu by remember { mutableStateOf(false) }
+    // pencarian ke subfolder: aktif kalau kata cari minimal MIN_SEARCH huruf; hasilnya menggantikan isi folder
+    var hits by remember { mutableStateOf<List<Entry>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var hitsCapped by remember { mutableStateOf(false) }
+    val q = BerkasNav.query.trim()
+    val deep = q.length >= MIN_SEARCH
 
     val t = tree
     val rootId = t?.let { DocumentsContract.getTreeDocumentId(it) }
@@ -602,6 +677,19 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
         loading = true
         entries = withContext(Dispatchers.IO) { listDir(ctx, t, curId) }
         loading = false
+    }
+    LaunchedEffect(t, curId, q) {
+        hits = emptyList()
+        hitsCapped = false
+        if (t == null || curId == null || q.length < MIN_SEARCH) {
+            searching = false
+            return@LaunchedEffect
+        }
+        delay(350L) // tunggu jeda ketik; kata cari berubah = pencarian lama dibatalkan
+        searching = true
+        // kalau dibatalkan, baris di bawah tidak jalan; pencarian berikutnya yang mengatur `searching`
+        hitsCapped = withContext(Dispatchers.IO) { searchTree(ctx, t, curId, q) { hits = it } }
+        searching = false
     }
     // daftar dibaca ulang tiap layar kembali terlihat (mis. setelah memutar, atau unduhan menambah file)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { rev++ }
@@ -645,9 +733,10 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
             }
         } else {
             val rootName = rootId.substringAfterLast('/').substringAfterLast(':').ifEmpty { "/" }
-            val raw = entries
+            val raw = if (deep) hits else entries
             val shown = remember(raw, BerkasNav.cat, sort, desc, BerkasNav.query) {
-                raw?.let { arrange(it, BerkasNav.cat, sort, desc, BerkasNav.query) }
+                // mode cari ke subfolder: nama sudah disaring oleh searchTree
+                raw?.let { arrange(it, BerkasNav.cat, sort, desc, if (deep) "" else BerkasNav.query) }
             }
             val counts = remember(raw) {
                 Cat.values().map { c -> raw?.count { !it.isDir && (c == Cat.Semua || it.cat == c) } ?: 0 }
@@ -715,7 +804,11 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.berkas_count, shown?.size ?: 0),
+                        text = stringResource(R.string.berkas_count, shown?.size ?: 0) + when {
+                            deep && searching -> " …"
+                            deep && hitsCapped -> " " + stringResource(R.string.berkas_search_capped)
+                            else -> ""
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
@@ -775,6 +868,8 @@ internal fun BerkasScreen(modifier: Modifier = Modifier) {
                     shown.isEmpty() -> Text(
                         text = stringResource(
                             when {
+                                deep && searching -> R.string.berkas_searching
+                                deep && raw.isNullOrEmpty() -> R.string.berkas_search_none
                                 loading -> R.string.berkas_loading
                                 !raw.isNullOrEmpty() -> R.string.berkas_cat_empty
                                 else -> R.string.berkas_empty
