@@ -587,10 +587,11 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                 // ikon chip (v0.35.8): chip "< 50 MB" dan "Belum utuh" dipindah ke popup; ikon hanya ada kalau ada isinya
                 val showSmall = tree.smallCount > 0 && tree.bigVisibleCount > 0
                 val showTodo = tree.doneVisibleCount > 0 && tree.todoCount > 0
-                if (showSmall || showTodo) {
+                val showPart = tree.partCount > 0
+                if (showSmall || showTodo || showPart) {
                     Box {
                         IconButton(modifier = Modifier.size(36.dp), onClick = { quick = true }) {
-                            BadgedBox(badge = { if (tree.smallOnlySelected || tree.todoOnlySelected) Badge() }) {
+                            BadgedBox(badge = { if (tree.smallOnlySelected || tree.todoOnlySelected || tree.partOnlySelected) Badge() }) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_memory),
                                     contentDescription = stringResource(R.string.quick_title),
@@ -614,6 +615,11 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                                     }
                                     if (showTodo) {
                                         QuickCell(stringResource(R.string.todo_chip_fmt, tree.todoCount), tree.todoOnlySelected) { vm.selectTodo() }
+                                    }
+                                }
+                                if (showPart) {
+                                    Row {
+                                        QuickCell(stringResource(R.string.part_chip_fmt, tree.partCount), tree.partOnlySelected) { vm.selectPart() }
                                     }
                                 }
                             }

@@ -49,6 +49,8 @@ data class TreeUi(
     val bigVisibleCount: Int = 0, // file TeraBox terlihat di atas ambang (chip "< 50 MB" hanya berguna kalau ada)
     val smallOnlySelected: Boolean = false, // yang terlihat dan tercentang hanyalah semua file di bawah ambang
     val doneVisibleCount: Int = 0, // file terlihat yang sudah utuh di folder tujuan (hasil pemindai mode folder)
+    val partCount: Int = 0, // file terlihat berstatus sebagian (.part) di folder tujuan (v0.35.11)
+    val partOnlySelected: Boolean = false, // yang terlihat dan tercentang hanya yang sebagian
     val todoCount: Int = 0, // file terlihat yang BELUM utuh di folder tujuan (belum ada, sebagian, atau ukuran belum diketahui)
     val todoOnlySelected: Boolean = false, // yang terlihat dan tercentang hanyalah semua file yang belum utuh
 )
@@ -449,6 +451,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         publish()
     }
 
+    /**
+     * Pilih cepat "Sebagian" (v0.35.11): centang hanya file terlihat yang unduhannya sebagian (.part) di folder tujuan,
+     * untuk melanjutkan yang terputus tanpa ikut mengunduh yang belum mulai. Ketuk lagi saat itu sudah begitu = lepas
+     * semuanya. Pilihan file yang tidak terlihat tidak berubah.
+     */
+    fun selectPart() {
+        val t = fileTree ?: return
+        val states = folderStates() ?: return
+        val visible = visibleFiles(t)
+        val part = visible.filter { states[it.path] == FileState.PART }.map { it.path }.toSet()
+        if (part.isEmpty()) return
+        val visibleSelected = visible.filter { it.path in selected }.map { it.path }.toSet()
+        val outside = selected - visible.map { it.path }.toSet()
+        selected = if (visibleSelected == part) outside else outside + part
+        publish()
+    }
+
     /** Lepas centang semua file TeraBox di atas ambang batas akun gratis (ketukan di baris kuning). */
     fun dropLimited() {
         val t = fileTree ?: return
@@ -543,6 +562,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val states = folderStates()
         val doneVisible = if (states == null) 0 else visible.count { states[it.path] == FileState.DONE }
         val todoVisible = visible.size - doneVisible
+        val partVisible = if (states == null) 0 else visible.count { states[it.path] == FileState.PART }
         _tree.value = TreeUi(
             rows = sortRows(if (searching) t.search(query, selected) else t.children(path, selected), sort, desc),
             selectedCount = selected.size,
@@ -565,6 +585,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             bigVisibleCount = visible.count { isBigFile(it) },
             smallOnlySelected = smallVisible.isNotEmpty() && visibleChosen.size == smallVisible.size && visibleChosen.all { isSmallFile(it) },
             doneVisibleCount = doneVisible,
+            partCount = partVisible,
+            partOnlySelected = partVisible > 0 && visibleChosen.size == partVisible &&
+                visibleChosen.all { states?.get(it.path) == FileState.PART },
             todoCount = todoVisible,
             todoOnlySelected = doneVisible > 0 && todoVisible > 0 && visibleChosen.size == todoVisible &&
                 visibleChosen.all { states?.get(it.path) != FileState.DONE },
