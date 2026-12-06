@@ -593,7 +593,11 @@ private fun HostScreen(
                     onResumeSession = { flow.resumeFromSession(it) },
                     modifier = Modifier.fillMaxSize(),
                 )
-                HostTab.Berkas -> BerkasScreen(modifier = Modifier.fillMaxSize())
+                HostTab.Berkas -> BerkasScreen(
+                    busy = running,
+                    onResumeSession = { flow.resumeFromSession(it) },
+                    modifier = Modifier.fillMaxSize(),
+                )
                 HostTab.Lainnya -> LainnyaScreen(
                     versionName = appVersion(),
                     busy = running,

@@ -729,7 +729,7 @@ class ZipDownloader(
         const val PAUSE_LABEL = "Dijeda"
         const val SKIP_LABEL = "Melewati bagian yang sudah ada…"
         const val COPY_LABEL = "Menyalin isi zip lama:"
-        const val FAIL_REPORT = "_gagal.txt"
+        const val FAIL_REPORT = ZipDirectory.REPORT_NAME
         const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
         /** Path di dalam zip: dimulai dari nama folder share, tanpa "/" depan dan tanpa "..". */
