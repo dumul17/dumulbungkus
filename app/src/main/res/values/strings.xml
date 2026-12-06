@@ -281,6 +281,7 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="limit_cek">%1$d file di atas 50 MB (%2$s): akun gratis TeraBox kemungkinan dibatasi ±100 KB/s, perkiraan ±%3$s</string>
     <string name="size_chip_small_fmt">&lt; 50 MB (%1$d)</string>
     <string name="todo_chip_fmt">Belum utuh (%1$d)</string>
+    <string name="part_chip_fmt">Sebagian (%1$d)</string>
     <string name="quick_title">Pilih cepat</string>
     <string name="home_sort_orig">Asli</string>
     <string name="limit_drop">Lepas yang di atas 50 MB</string>
