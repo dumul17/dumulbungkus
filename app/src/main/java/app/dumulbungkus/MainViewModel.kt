@@ -37,8 +37,9 @@ data class TreeUi(
     val totalUnknown: Int = 0,
     val limitedCount: Int = 0, // file terpilih (TeraBox) di atas ambang batas akun gratis, lihat [Bandwidth]
     val limitedBytes: Long = 0L,
-    val allState: Int = CHECK_NONE,
+    val allState: Int = CHECK_NONE, // keadaan "Pilih semua": file di folder yang sedang dibuka (atau hasil cari)
     val searching: Boolean = false, // ada kata kunci cari: daftar berisi hasil cari saja
+    val path: String = "", // folder yang sedang dibuka ("" = akar share); jalurnya seperti [FolderNode.path]
     val visibleCount: Int = 0, // jumlah file yang sedang terlihat (hasil cari, atau semua)
     val kindCounts: Map<FileKind, Int> = emptyMap(), // jumlah file per jenis di antara yang terlihat
     val kindAllSelected: Set<FileKind> = emptySet(), // jenis yang semua file terlihatnya sudah dicentang
@@ -77,7 +78,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var fileTree: FileTree? = null
     private var selected: Set<String> = emptySet() // path file yang dicentang
-    private var expanded: Set<String> = emptySet() // path folder yang terbuka
+    private var path: String = "" // folder yang sedang dibuka (v0.35.9: masuk-keluar folder, bukan pohon bertingkat)
     private var query: String = "" // kata kunci cari; kosong = tampil pohon biasa
 
     private var lastUrl: String = "" // link dari Cek terakhir, untuk riwayat
@@ -336,9 +337,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onRowClick(row: Row) {
         when {
             !row.isFolder -> toggleFile(row.key)
-            row.inSearch -> toggleFolder(row.key) // hasil cari datar: tidak ada buka-tutup, ketuk = centang
-            else -> toggleExpand(row.key)
+            row.inSearch -> toggleFolder(row.key) // hasil cari datar: tidak ada masuk-keluar, ketuk = centang
+            else -> enterFolder(row.key)
         }
+    }
+
+    /** Masuk ke folder [folderPath] (baris folder diketuk). Path yang tidak ada di pohon diabaikan. */
+    fun enterFolder(folderPath: String) {
+        val t = fileTree ?: return
+        if (folderPath.isEmpty() || folderPath !in t.folderByPath || folderPath == path) return
+        path = folderPath
+        publish()
+    }
+
+    /** Naik satu tingkat (baris "..", tombol Kembali). Di akar tidak melakukan apa-apa. */
+    fun goUp() {
+        if (path.isEmpty()) return
+        path = path.substringBeforeLast('/', "")
+        publish()
     }
 
     fun toggleAll() {
@@ -420,9 +436,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         publish()
     }
 
-    /** File yang sedang terlihat: hasil cari kalau ada kata kunci, kalau tidak semua file. */
+    /**
+     * File yang sedang terlihat: hasil cari kalau ada kata kunci (seluruh share), kalau tidak semua file di bawah folder
+     * yang sedang dibuka (di akar = semua file). "Pilih semua", chip jenis, "< 50 MB", dan "Belum utuh" bekerja pada ini.
+     */
     private fun visibleFiles(t: FileTree): List<RemoteFile> =
-        if (query.isBlank()) t.root.allFiles else t.matching(query).map { it.first.file }
+        if (query.isBlank()) t.folder(path).allFiles else t.matching(query).map { it.first.file }
 
     /** Info yang hanya berisi file terpilih, siap dikirim ke service. Null kalau tidak ada yang dipilih. */
     fun selectedInfo(): ShareInfo? {
@@ -444,25 +463,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         publish()
     }
 
-    private fun toggleExpand(path: String) {
-        expanded = if (path in expanded) expanded - path else expanded + path
-        publish()
-    }
-
     private fun setInfo(info: ShareInfo) {
         val t = FileTree.build(info)
         fileTree = t
         selected = info.files.map { it.path }.toHashSet()
         query = ""
         searchText = ""
-        // share yang isinya folder bersarang (tiap tingkat hanya satu folder): buka terus sampai ketemu isinya
-        val open = HashSet<String>()
+        // share yang isinya folder bersarang (tiap tingkat hanya satu folder): masuk terus sampai ketemu isinya
         var cur = t.root
-        while (cur.files.isEmpty() && cur.folders.size == 1) {
-            cur = cur.folders.values.first()
-            open += cur.path
-        }
-        expanded = open
+        while (cur.files.isEmpty() && cur.folders.size == 1) cur = cur.folders.values.first()
+        path = cur.path
         publish()
     }
 
@@ -476,7 +486,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _sizing.value = null
         fileTree = null
         selected = emptySet()
-        expanded = emptySet()
+        path = ""
         query = ""
         searchText = ""
         publish()
@@ -506,7 +516,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val doneVisible = if (states == null) 0 else visible.count { states[it.path] == FileState.DONE }
         val todoVisible = visible.size - doneVisible
         _tree.value = TreeUi(
-            rows = if (searching) t.search(query, selected) else t.flatten(expanded, selected),
+            rows = if (searching) t.search(query, selected) else t.children(path, selected),
             selectedCount = selected.size,
             selectedBytes = all.sumOf { if (it.path in selected) it.size else 0L },
             totalCount = all.size,
@@ -517,6 +527,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             limitedBytes = limited.sumOf { it.size },
             allState = state,
             searching = searching,
+            path = path,
             visibleCount = visible.size,
             kindCounts = byKind.mapValues { it.value.size },
             kindAllSelected = byKind.filter { (_, fs) -> fs.isNotEmpty() && fs.all { it.path in selected } }.keys,

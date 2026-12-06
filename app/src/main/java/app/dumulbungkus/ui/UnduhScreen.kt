@@ -4,6 +4,8 @@ import android.content.ClipboardManager
 import android.net.Uri
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.documentfile.provider.DocumentFile
 import androidx.compose.animation.AnimatedVisibility
@@ -83,10 +85,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -116,7 +121,9 @@ import coil.compose.AsyncImage
 
 /**
  * Layar Unduh versi Compose (Fase 1): status login, kolom link, Tempel, Cek, galat, ringkasan hasil, dan daftar file
- * (folder di atas, bisa dibuka-tutup, file dengan thumbnail, checkbox tri-state, Pilih semua, jumlah dan ukuran terpilih),
+ * (v0.35.9: baris bergaya tab Berkas, yaitu ikon jenis, nama, subjudul ukuran dan status; folder di atas dan dimasuki
+ * lewat ketuk, baris ".." atau tombol Kembali untuk naik; file dengan thumbnail, checkbox tri-state, Pilih semua untuk isi folder
+ * yang sedang dibuka, jumlah dan ukuran terpilih),
  * kolom cari dan chip jenis (menempel di atas saat daftar digulir), tombol Download dengan Opsi (bottom sheet), serta
  * Riwayat link, dan tawaran link dari clipboard (link dari menu Bagikan ditangani [ComposeHostActivity]).
  *
@@ -190,6 +197,23 @@ fun UnduhScreen(
     // pesan "link kosong" hanya selama kolomnya memang masih kosong
     val showEmptyError = emptyError && vm.linkText.isBlank()
 
+    // v0.35.9: Kembali di dalam sub-folder = naik satu tingkat (didaftarkan di sini, jadi menang atas Kembali tab induk)
+    BackHandler(enabled = tree.path.isNotEmpty() && !tree.searching) { vm.goUp() }
+
+    val offer = vm.clipOffer?.takeIf { it != vm.linkText.trim() && !running && !chk.loading }
+    // needsWeb: galat ditahan, halaman web sedang/akan dibuka; baru tampil kalau halaman web ditutup tanpa hasil
+    val error = chk.error?.takeIf { !chk.needsWeb }
+    // jumlah item sebelum toolbar yang menempel: spacer, tawaran clipboard, kolom link, galat
+    val toolbarIndex = 2 + (if (offer != null) 1 else 0) + (if (error != null) 1 else 0)
+    // masuk atau keluar folder: kalau daftar sedang digulir melewati toolbar, balik ke baris pertama folder itu
+    // (dikunci ke path yang pernah ditampilkan, jadi kembali dari tab lain tidak menggeser posisi gulir)
+    var shownPath by remember { mutableStateOf(tree.path) }
+    LaunchedEffect(tree.path) {
+        if (tree.path == shownPath) return@LaunchedEffect
+        shownPath = tree.path
+        if (listState.firstVisibleItemIndex >= toolbarIndex) listState.scrollToItem(toolbarIndex)
+    }
+
     Column(modifier = modifier) {
         LazyColumn(
             state = listState,
@@ -197,8 +221,7 @@ fun UnduhScreen(
             contentPadding = PaddingValues(horizontal = 16.dp),
         ) {
             item { Spacer(Modifier.height(16.dp)) }
-            val offer = vm.clipOffer
-            if (offer != null && offer != vm.linkText.trim() && !running && !chk.loading) {
+            if (offer != null) {
                 headerItem { ClipOfferCard(link = offer, onUse = { useLink(offer) }, onDismiss = { vm.clipOffer = null }) }
             }
             headerItem {
@@ -279,9 +302,7 @@ fun UnduhScreen(
                 }
             }
 
-            // needsWeb: galat ditahan, halaman web sedang/akan dibuka; baru tampil kalau halaman web ditutup tanpa hasil
-            val error = chk.error
-            if (error != null && !chk.needsWeb) {
+            if (error != null) {
                 headerItem { ErrorCard(message = error, detail = chk.detail) }
             }
 
@@ -290,7 +311,8 @@ fun UnduhScreen(
                 stickyHeader(key = "toolbar") { ResultHeader(vm = vm, tree = tree, title = chk.info?.title.orEmpty(), scan = scan) }
             }
 
-            // daftar file: folder di atas, lalu file; ketuk folder untuk buka-tutup (urutan dari ViewModel)
+            // daftar isi folder yang sedang dibuka: folder di atas, lalu file; ketuk folder = masuk, ".." = naik
+            if (tree.path.isNotEmpty() && !tree.searching) item(key = "..") { HomeUpRow(onClick = { vm.goUp() }) }
             items(tree.rows, key = { it.id }, contentType = { if (it.isFolder) 0 else 1 }) { row ->
                 TreeRowItem(
                     row = row,
@@ -402,6 +424,15 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (tree.path.isNotEmpty() && !tree.searching) {
+                        Text(
+                            text = tree.path.trim('/').replace("/", " / "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
                         text = if (tree.searching) stringResource(R.string.summary_match, summary, tree.visibleCount) else summary,
                         style = MaterialTheme.typography.bodyMedium,
@@ -691,75 +722,122 @@ private fun checkState(check: Int): ToggleableState = when (check) {
     else -> ToggleableState.Off
 }
 
+/** Ikon jenis untuk baris Beranda: sama dengan ikon di tab Berkas (folder, video, audio, foto, dokumen, file lain). */
+@DrawableRes
+private fun iconForRow(row: TreeRow): Int {
+    if (row.isFolder) return R.drawable.ic_folder
+    return when (FileKind.of(row.name)) {
+        FileKind.VIDEO -> R.drawable.ic_videocam
+        FileKind.AUDIO -> R.drawable.ic_audiotrack
+        FileKind.PHOTO -> R.drawable.ic_image
+        FileKind.DOC -> R.drawable.ic_description
+        null -> R.drawable.ic_insert_drive_file
+    }
+}
+
+/** Isi kotak gambar: ikon jenis (folder cyan), ditimpa thumbnail kalau sumbernya menyediakan. */
+@Composable
+private fun HomeTile(row: TreeRow, iconSize: Int) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Icon(
+            painter = painterResource(iconForRow(row)),
+            contentDescription = null,
+            tint = if (row.isFolder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(iconSize.dp),
+        )
+        if (!row.isFolder && row.thumb.isNotEmpty()) {
+            AsyncImage(
+                model = row.thumb,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
 /**
- * Baris folder (panah, checkbox, nama, jumlah dan ukuran) atau file (checkbox, thumbnail, nama, ukuran), menjorok sesuai
- * kedalamannya. Ketuk baris: folder buka-tutup, file dicentang. Ketuk checkbox: centang (folder = semua isinya).
+ * Baris daftar bergaya tab Berkas (v0.35.9): checkbox tri-state di kiri, kotak 56 dp berisi ikon jenis atau thumbnail,
+ * nama, lalu subjudul (folder: jumlah file dan ukuran; file: ukuran; hasil cari: folder induk di depan). Status file di
+ * folder tujuan (Utuh, Sebagian, Belum) ikut di subjudul sebagai teks berwarna, bukan pil. Ketuk baris: folder dimasuki,
+ * file dicentang. Ketuk checkbox: centang (folder = semua isinya).
  */
 @Composable
 private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (TreeRow) -> Unit, state: FileState? = null) {
     val size = remember(row.sizeBytes, row.unknownFiles) { formatSizePartial(row.sizeBytes, row.unknownFiles > 0) }
+    val meta = if (row.isFolder) stringResource(R.string.folder_meta, row.fileCount, size) else size
+    val base = if (row.sub.isNotEmpty()) row.sub + " \u00B7 " + meta else meta
+    val stateLabel: String? = when (state) {
+        FileState.DONE -> stringResource(R.string.scan_state_done)
+        FileState.PART -> stringResource(R.string.scan_state_part)
+        FileState.NONE -> stringResource(R.string.scan_state_none)
+        null -> null
+    }
+    val stateColor = when (state) {
+        FileState.DONE -> MaterialTheme.colorScheme.primary
+        FileState.PART -> Cyber.Amber
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val subtitle = buildAnnotatedString {
+        append(base)
+        if (stateLabel != null) {
+            append(" \u00B7 ")
+            withStyle(SpanStyle(color = stateColor)) { append(stateLabel) }
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
             .clickable { onClick(row) }
-            .padding(start = (4 + row.depth * 18).dp, end = 4.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = if (row.isFolder && !row.inSearch) (if (row.expanded) "▾" else "▸") else "",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.size(24.dp),
-        )
         TriStateCheckbox(state = checkState(row.check), onClick = { onCheck(row) })
-        if (!row.isFolder) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                if (row.thumb.isNotEmpty()) {
-                    AsyncImage(
-                        model = row.thumb,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(44.dp),
-                    )
-                }
-            }
-        }
-        Column(
+        Box(
             modifier = Modifier
-                .weight(1f)
-                .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+                .size(56.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
+            HomeTile(row, iconSize = if (row.isFolder) 36 else 30)
+        }
+        Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp)) {
             Text(
                 text = row.name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val meta = if (row.isFolder) stringResource(R.string.folder_meta, row.fileCount, size) else size
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = if (row.sub.isNotEmpty()) row.sub + " · " + meta else meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (state != null) {
-                    when (state) {
-                        FileState.DONE -> Pill(stringResource(R.string.scan_state_done), MaterialTheme.colorScheme.primary, filled = true)
-                        FileState.PART -> Pill(stringResource(R.string.scan_state_part), Cyber.Amber, filled = true)
-                        FileState.NONE -> Pill(stringResource(R.string.scan_state_none), MaterialTheme.colorScheme.onSurfaceVariant, filled = false)
-                    }
-                }
-            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+    }
+}
+
+/** Baris ".." di atas daftar sub-folder: naik satu tingkat (seperti di tab Berkas); sejajar dengan baris lain. */
+@Composable
+private fun HomeUpRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(48.dp)) // selebar checkbox baris lain
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_folder), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+        }
+        Text("..", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 12.dp))
     }
 }
 
