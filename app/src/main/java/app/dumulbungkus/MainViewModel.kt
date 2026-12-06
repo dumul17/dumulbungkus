@@ -40,6 +40,8 @@ data class TreeUi(
     val allState: Int = CHECK_NONE, // keadaan "Pilih semua": file di folder yang sedang dibuka (atau hasil cari)
     val searching: Boolean = false, // ada kata kunci cari: daftar berisi hasil cari saja
     val path: String = "", // folder yang sedang dibuka ("" = akar share); jalurnya seperti [FolderNode.path]
+    val sort: HomeSort = HomeSort.ASLI, // urutan daftar (v0.35.10), diingat antar sesi
+    val desc: Boolean = false,
     val visibleCount: Int = 0, // jumlah file yang sedang terlihat (hasil cari, atau semua)
     val kindCounts: Map<FileKind, Int> = emptyMap(), // jumlah file per jenis di antara yang terlihat
     val kindAllSelected: Set<FileKind> = emptySet(), // jenis yang semua file terlihatnya sudah dicentang
@@ -79,6 +81,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var fileTree: FileTree? = null
     private var selected: Set<String> = emptySet() // path file yang dicentang
     private var path: String = "" // folder yang sedang dibuka (v0.35.9: masuk-keluar folder, bukan pohon bertingkat)
+    private var sort: HomeSort = HomeSort.values().getOrElse(Prefs.homeSort(app)) { HomeSort.ASLI }
+    private var desc: Boolean = Prefs.homeDesc(app)
     private var query: String = "" // kata kunci cari; kosong = tampil pohon biasa
 
     private var lastUrl: String = "" // link dari Cek terakhir, untuk riwayat
@@ -342,6 +346,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Tampilan daftar file Beranda: grid (true) atau daftar (v0.35.10); diingat antar sesi lewat [Prefs]. */
+    var homeGrid by mutableStateOf(Prefs.homeGrid(app))
+        private set
+
+    fun setHomeGrid(grid: Boolean) {
+        if (grid == homeGrid) return
+        homeGrid = grid
+        Prefs.setHomeGrid(getApplication<Application>(), grid)
+    }
+
+    /** Urutan daftar (v0.35.10): hanya mengubah urutan baris, bukan pilihan, ukuran, atau urutan unduhan. */
+    fun setSort(s: HomeSort) {
+        if (s == sort) return
+        sort = s
+        Prefs.setHomeSort(getApplication<Application>(), sort.ordinal, desc)
+        publish()
+    }
+
+    fun toggleDesc() {
+        desc = !desc
+        Prefs.setHomeSort(getApplication<Application>(), sort.ordinal, desc)
+        publish()
+    }
+
     /** Masuk ke folder [folderPath] (baris folder diketuk). Path yang tidak ada di pohon diabaikan. */
     fun enterFolder(folderPath: String) {
         val t = fileTree ?: return
@@ -495,7 +523,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun publish() {
         val t = fileTree
         if (t == null) {
-            _tree.value = TreeUi()
+            _tree.value = TreeUi(sort = sort, desc = desc)
             return
         }
         if (scanRaw != null && selected !== scanSel) refreshScan()
@@ -516,7 +544,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val doneVisible = if (states == null) 0 else visible.count { states[it.path] == FileState.DONE }
         val todoVisible = visible.size - doneVisible
         _tree.value = TreeUi(
-            rows = if (searching) t.search(query, selected) else t.children(path, selected),
+            rows = sortRows(if (searching) t.search(query, selected) else t.children(path, selected), sort, desc),
             selectedCount = selected.size,
             selectedBytes = all.sumOf { if (it.path in selected) it.size else 0L },
             totalCount = all.size,
@@ -528,6 +556,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             allState = state,
             searching = searching,
             path = path,
+            sort = sort,
+            desc = desc,
             visibleCount = visible.size,
             kindCounts = byKind.mapValues { it.value.size },
             kindAllSelected = byKind.filter { (_, fs) -> fs.isNotEmpty() && fs.all { it.path in selected } }.keys,

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -86,6 +87,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -106,6 +108,7 @@ import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.FileKind
 import app.dumulbungkus.FileState
 import app.dumulbungkus.History
+import app.dumulbungkus.HomeSort
 import app.dumulbungkus.LinkFinder
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.Prefs
@@ -124,7 +127,8 @@ import coil.compose.AsyncImage
  * Layar Unduh versi Compose (Fase 1): status login, kolom link, Tempel, Cek, galat, ringkasan hasil, dan daftar file
  * (v0.35.9: baris bergaya tab Berkas, yaitu ikon jenis, nama, subjudul ukuran dan status; folder di atas dan dimasuki
  * lewat ketuk, baris ".." atau tombol Kembali untuk naik; file dengan thumbnail, checkbox tri-state, Pilih semua untuk isi folder
- * yang sedang dibuka, jumlah dan ukuran terpilih),
+ * yang sedang dibuka, jumlah dan ukuran terpilih; v0.35.10: tampilan Daftar atau Grid dan urutan lewat ikon di kartu ringkasan,
+ * pilihannya diingat antar sesi),
  * kolom cari dan chip jenis (menempel di atas saat daftar digulir), tombol Download dengan Opsi (bottom sheet), serta
  * Riwayat link, dan tawaran link dari clipboard (link dari menu Bagikan ditangani [ComposeHostActivity]).
  *
@@ -213,6 +217,13 @@ fun UnduhScreen(
         if (tree.path == shownPath) return@LaunchedEffect
         shownPath = tree.path
         if (listState.firstVisibleItemIndex >= toolbarIndex) listState.scrollToItem(toolbarIndex)
+    }
+
+    // v0.35.10: mode Grid menaruh tiga sel per item daftar (LazyColumn tetap satu, supaya toolbar tetap menempel); null = sel ".."
+    val grid = vm.homeGrid
+    val showUp = tree.path.isNotEmpty() && !tree.searching
+    val gridChunks = remember(tree.rows, grid, showUp) {
+        if (!grid) emptyList() else ((if (showUp) listOf<TreeRow?>(null) else emptyList<TreeRow?>()) + tree.rows).chunked(GRID_COLUMNS)
     }
 
     Column(modifier = modifier) {
@@ -313,14 +324,39 @@ fun UnduhScreen(
             }
 
             // daftar isi folder yang sedang dibuka: folder di atas, lalu file; ketuk folder = masuk, ".." = naik
-            if (tree.path.isNotEmpty() && !tree.searching) item(key = "..") { HomeUpRow(onClick = { vm.goUp() }) }
-            items(tree.rows, key = { it.id }, contentType = { if (it.isFolder) 0 else 1 }) { row ->
-                TreeRowItem(
-                    row = row,
-                    onClick = onRowClick,
-                    onCheck = onRowCheck,
-                    state = if (row.isFolder) null else fileStates?.get(row.key),
-                )
+            if (grid) {
+                items(gridChunks, key = { it.first()?.id ?: ".." }, contentType = { 2 }) { chunk ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        for (cell in chunk) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (cell == null) {
+                                    HomeUpCell(onClick = { vm.goUp() })
+                                } else {
+                                    TreeCellItem(
+                                        row = cell,
+                                        onClick = onRowClick,
+                                        onCheck = onRowCheck,
+                                        state = if (cell.isFolder) null else fileStates?.get(cell.key),
+                                    )
+                                }
+                            }
+                        }
+                        repeat(GRID_COLUMNS - chunk.size) { Spacer(modifier = Modifier.weight(1f)) }
+                    }
+                }
+            } else {
+                if (showUp) item(key = "..") { HomeUpRow(onClick = { vm.goUp() }) }
+                items(tree.rows, key = { it.id }, contentType = { if (it.isFolder) 0 else 1 }) { row ->
+                    TreeRowItem(
+                        row = row,
+                        onClick = onRowClick,
+                        onCheck = onRowCheck,
+                        state = if (row.isFolder) null else fileStates?.get(row.key),
+                    )
+                }
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
@@ -403,6 +439,7 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
     )
     val sizing by vm.sizing.collectAsStateWithLifecycle()
     var quick by remember { mutableStateOf(false) } // popup Pilih cepat (ikon chip)
+    var viewMenu by remember { mutableStateOf(false) } // popup Jenis tampilan + Urutan (ikon tampilan, v0.35.10)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -448,6 +485,27 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                     }
                     ScanLine(scan)
                     LimitLine(tree, onDrop = { vm.dropLimited() })
+                }
+                // ikon tampilan (v0.35.10): popup Daftar/Grid + Urutan; menutup hanya lewat ketuk di luar, pilihan langsung berlaku
+                Box {
+                    IconButton(modifier = Modifier.size(36.dp), onClick = { viewMenu = true }) {
+                        Icon(
+                            painter = painterResource(if (vm.homeGrid) R.drawable.ic_grid_view else R.drawable.ic_view_list),
+                            contentDescription = stringResource(R.string.berkas_view_title),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
+                        HomeViewPanel(
+                            grid = vm.homeGrid,
+                            sort = tree.sort,
+                            desc = tree.desc,
+                            onGrid = { vm.setHomeGrid(it) },
+                            onSort = { vm.setSort(it) },
+                            onDesc = { vm.toggleDesc() },
+                        )
+                    }
                 }
                 IconButton(
                     modifier = Modifier.size(36.dp),
@@ -564,6 +622,66 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                 }
             }
         }
+    }
+}
+
+/** Popup ikon tampilan (gaya tab Berkas): Jenis tampilan (Daftar, Grid) dan Urutan (Asli, Nama, Ukuran, Menurun). */
+@Composable
+private fun HomeViewPanel(
+    grid: Boolean,
+    sort: HomeSort,
+    desc: Boolean,
+    onGrid: (Boolean) -> Unit,
+    onSort: (HomeSort) -> Unit,
+    onDesc: () -> Unit,
+) {
+    Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        ViewTitle(R.string.berkas_view_title)
+        Row {
+            ViewCell(R.drawable.ic_view_list, R.string.berkas_opt_list, !grid) { onGrid(false) }
+            ViewCell(R.drawable.ic_grid_view, R.string.berkas_opt_grid, grid) { onGrid(true) }
+        }
+        ViewTitle(R.string.berkas_sort_title)
+        Row {
+            ViewCell(null, R.string.home_sort_orig, sort == HomeSort.ASLI) { onSort(HomeSort.ASLI) }
+            ViewCell(null, R.string.berkas_sort_name, sort == HomeSort.NAMA) { onSort(HomeSort.NAMA) }
+            ViewCell(null, R.string.berkas_sort_size, sort == HomeSort.UKURAN) { onSort(HomeSort.UKURAN) }
+            ViewCell(null, R.string.berkas_sort_desc, desc, onDesc)
+        }
+    }
+}
+
+@Composable
+private fun ViewTitle(@StringRes label: Int) {
+    Text(
+        text = stringResource(label),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp),
+    )
+}
+
+/** Satu pilihan di popup tampilan: ikon (opsional) di atas, label di bawah, garis bawah berwarna kalau aktif. */
+@Composable
+private fun ViewCell(@DrawableRes icon: Int?, @StringRes label: Int, on: Boolean, onClick: () -> Unit) {
+    val tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier = Modifier.width(64.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (icon != null) {
+            Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.size(2.dp))
+        }
+        Text(
+            text = stringResource(label),
+            style = MaterialTheme.typography.labelMedium,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.size(4.dp))
+        Box(modifier = Modifier.size(28.dp, 3.dp).background(if (on) tint else Color.Transparent))
     }
 }
 
@@ -758,13 +876,11 @@ private fun HomeTile(row: TreeRow, iconSize: Int) {
 }
 
 /**
- * Baris daftar bergaya tab Berkas (v0.35.9): checkbox tri-state di kiri, kotak 56 dp berisi ikon jenis atau thumbnail,
- * nama, lalu subjudul (folder: jumlah file dan ukuran; file: ukuran; hasil cari: folder induk di depan). Status file di
- * folder tujuan (Utuh, Sebagian, Belum) ikut di subjudul sebagai teks berwarna, bukan pil. Ketuk baris: folder dimasuki,
- * file dicentang. Ketuk checkbox: centang (folder = semua isinya).
+ * Subjudul baris atau sel: folder = jumlah file dan ukuran; file = ukuran; hasil cari = folder induk di depan. Status file
+ * di folder tujuan (Utuh, Sebagian, Belum; hanya kalau [state] ada) ditambahkan sebagai teks berwarna.
  */
 @Composable
-private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (TreeRow) -> Unit, state: FileState? = null) {
+private fun rowSubtitle(row: TreeRow, state: FileState?): AnnotatedString {
     val size = remember(row.sizeBytes, row.unknownFiles) { formatSizePartial(row.sizeBytes, row.unknownFiles > 0) }
     val meta = if (row.isFolder) stringResource(R.string.folder_meta, row.fileCount, size) else size
     val base = if (row.sub.isNotEmpty()) row.sub + " \u00B7 " + meta else meta
@@ -779,13 +895,24 @@ private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (Tree
         FileState.PART -> Cyber.Amber
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val subtitle = buildAnnotatedString {
+    return buildAnnotatedString {
         append(base)
         if (stateLabel != null) {
             append(" \u00B7 ")
             withStyle(SpanStyle(color = stateColor)) { append(stateLabel) }
         }
     }
+}
+
+/**
+ * Baris daftar bergaya tab Berkas (v0.35.9): checkbox tri-state di kiri, kotak 56 dp berisi ikon jenis atau thumbnail,
+ * nama, lalu subjudul (folder: jumlah file dan ukuran; file: ukuran; hasil cari: folder induk di depan). Status file di
+ * folder tujuan (Utuh, Sebagian, Belum) ikut di subjudul sebagai teks berwarna, bukan pil. Ketuk baris: folder dimasuki,
+ * file dicentang. Ketuk checkbox: centang (folder = semua isinya).
+ */
+@Composable
+private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (TreeRow) -> Unit, state: FileState? = null) {
+    val subtitle = rowSubtitle(row, state)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -839,6 +966,72 @@ private fun HomeUpRow(onClick: () -> Unit) {
             Icon(painterResource(R.drawable.ic_folder), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
         }
         Text("..", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 12.dp))
+    }
+}
+
+/** Jumlah kolom mode Grid (sama dengan tab Berkas). */
+private const val GRID_COLUMNS = 3
+
+/**
+ * Sel grid (v0.35.10): kotak persegi berisi ikon jenis atau thumbnail dengan checkbox di pojok kiri atas, lalu nama dan
+ * subjudul (sama dengan baris daftar). Ketuk sel: folder dimasuki, file dicentang; ketuk checkbox: centang.
+ */
+@Composable
+private fun TreeCellItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (TreeRow) -> Unit, state: FileState? = null) {
+    val subtitle = rowSubtitle(row, state)
+    Column(modifier = Modifier.fillMaxWidth().clickable { onClick(row) }) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            HomeTile(row, iconSize = if (row.isFolder) 56 else 40)
+            // alas tipis di belakang checkbox supaya tetap terlihat di atas thumbnail terang
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(2.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)),
+            ) {
+                TriStateCheckbox(state = checkState(row.check), onClick = { onCheck(row) })
+            }
+        }
+        Text(
+            text = row.name,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Sel ".." di grid: naik satu tingkat. */
+@Composable
+private fun HomeUpCell(onClick: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_folder), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
+        }
+        Text("..", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

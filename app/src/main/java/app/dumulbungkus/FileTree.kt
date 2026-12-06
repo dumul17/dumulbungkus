@@ -27,6 +27,57 @@ data class Row(
     val inSearch: Boolean = false,
 )
 
+/** Urutan daftar file Beranda (v0.35.10): [ASLI] = urutan dari sumber (bawaan, seperti sebelum ada pilihan urutan). */
+enum class HomeSort { ASLI, NAMA, UKURAN }
+
+/**
+ * Urutkan baris daftar. Folder selalu di atas file; di tiap kelompok, [HomeSort.NAMA] memperlakukan angka sebagai angka
+ * (episode 2 sebelum episode 10) dan [HomeSort.UKURAN] memakai ukuran (ukuran sama: urut nama). [desc] membalik urutan
+ * kelompok itu. [HomeSort.ASLI] tanpa [desc] tidak mengubah apa pun.
+ */
+fun sortRows(rows: List<Row>, sort: HomeSort, desc: Boolean): List<Row> {
+    if (sort == HomeSort.ASLI && !desc) return rows
+    return orderGroup(rows.filter { it.isFolder }, sort, desc) + orderGroup(rows.filter { !it.isFolder }, sort, desc)
+}
+
+private fun orderGroup(list: List<Row>, sort: HomeSort, desc: Boolean): List<Row> {
+    if (sort == HomeSort.ASLI) return list.reversed() // hanya sampai sini kalau desc
+    return list.sortedWith { a, b ->
+        var c = if (sort == HomeSort.NAMA) naturalCompare(a.name, b.name) else a.sizeBytes.compareTo(b.sizeBytes)
+        if (desc) c = -c
+        if (c != 0) c else naturalCompare(a.name, b.name)
+    }
+}
+
+/** Urutan nama yang memperlakukan angka sebagai angka (sama dengan urutan Nama di tab Berkas). */
+private fun naturalCompare(a: String, b: String): Int {
+    var i = 0
+    var j = 0
+    while (i < a.length && j < b.length) {
+        val ca = a[i]
+        val cb = b[j]
+        if (ca.isDigit() && cb.isDigit()) {
+            var ei = i
+            while (ei < a.length && a[ei].isDigit()) ei++
+            var ej = j
+            while (ej < b.length && b[ej].isDigit()) ej++
+            val na = a.substring(i, ei).trimStart('0')
+            val nb = b.substring(j, ej).trimStart('0')
+            if (na.length != nb.length) return na.length - nb.length
+            val c = na.compareTo(nb)
+            if (c != 0) return c
+            i = ei
+            j = ej
+        } else {
+            val c = ca.lowercaseChar().compareTo(cb.lowercaseChar())
+            if (c != 0) return c
+            i++
+            j++
+        }
+    }
+    return (a.length - i) - (b.length - j)
+}
+
 class FileNode(val file: RemoteFile, val name: String, val depth: Int)
 
 class FolderNode(val name: String, val path: String, val depth: Int) {
