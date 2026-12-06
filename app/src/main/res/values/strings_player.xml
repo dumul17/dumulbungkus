@@ -17,7 +17,6 @@
     <string name="berkas_searching">Mencari di subfolder…</string>
     <string name="berkas_search_none">Tidak ada yang cocok di folder ini dan subfolder</string>
     <string name="berkas_search_capped">(dibatasi, persempit kata cari)</string>
-    <string name="berkas_search_clear">Hapus pencarian</string>
     <string name="berkas_count">%1$d item</string>
     <string name="berkas_view_list">Tampilan daftar</string>
     <string name="berkas_view_grid">Tampilan grid</string>
@@ -41,6 +40,16 @@
     <string name="berkas_sheet_open">Buka</string>
     <string name="berkas_menu_open">Buka dengan…</string>
     <string name="berkas_menu_share">Bagikan</string>
-    <string name="berkas_more">Menu file</string>
+    <string name="berkas_menu_info">Informasi</string>
+    <string name="berkas_menu_more">Menu lainnya</string>
+    <string name="berkas_back">Kembali</string>
+    <string name="berkas_parents">Lompat ke folder induk</string>
+    <string name="berkas_search_open">Cari</string>
+    <string name="berkas_search_close">Tutup pencarian</string>
+    <string name="berkas_sort_title">Urutkan</string>
+    <string name="berkas_info_type">Jenis</string>
+    <string name="berkas_info_size">Ukuran</string>
+    <string name="berkas_info_date">Diubah</string>
+    <string name="berkas_info_where">Lokasi</string>
     <string name="berkas_no_app">Tidak ada app yang bisa membuka file ini</string>
 </resources>
