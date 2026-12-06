@@ -50,7 +50,8 @@ class PendingDownload(
  * Jembatan sederhana antara layar dan service (keduanya satu proses).
  * FASE 5 (antrean): ini satu job, satu state, dan [oldZip]/[newZip] global, jadi harus dibongkar jadi per-job
  * (mis. antrean berisi pesanan + keadaannya masing-masing) sebelum bisa mengantri beberapa unduhan.
- * Kalau proses mati, unduhan memang ikut berhenti, jadi tidak perlu disimpan permanen.
+ * Kalau proses mati, unduhan memang ikut berhenti dan state ini hilang; yang disimpan hanya penanda "terputus"
+ * ([Sessions.markActive] / [Sessions.interrupted]) supaya Antrean menawarkan Lanjutkan.
  */
 object DownloadHub {
     private val _state = MutableStateFlow<DownloadUi>(DownloadUi.Idle)

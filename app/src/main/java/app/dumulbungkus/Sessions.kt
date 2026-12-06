@@ -35,6 +35,10 @@ object Sessions {
     private const val FILE = "dumulbungkus_prefs"
     private const val KEY = "sessions"
     private const val MAX = 20
+    private const val KEY_ACTIVE = "active"
+
+    /** Pengenal proses ini (baru tiap proses dimulai): penanda unduhan aktif dari proses lain berarti unduhannya terputus. */
+    private val PROC = java.util.UUID.randomUUID().toString()
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -102,6 +106,35 @@ object Sessions {
     /** Buang semua catatan unduhan (tombol Bersihkan di tab Lainnya). File zip dan sisa .part tidak disentuh. */
     fun clear(ctx: Context) {
         prefs(ctx).edit().remove(KEY).apply()
+    }
+
+    /**
+     * Catat bahwa unduhan ke [uri] (zip, atau folder kalau [folder]) mulai berjalan di proses ini. [clearActive] melepasnya
+     * saat unduhan berakhir normal; kalau proses mati lebih dulu (app diperbarui, ditutup paksa, dimatikan sistem),
+     * penandanya tinggal dan [interrupted] mengenalinya di proses berikutnya.
+     */
+    fun markActive(ctx: Context, uri: String, folder: Boolean, link: String) {
+        val o = JSONObject().put("uri", uri).put("folder", folder).put("link", link).put("proc", PROC)
+        prefs(ctx).edit().putString(KEY_ACTIVE, o.toString()).apply()
+    }
+
+    fun clearActive(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_ACTIVE).apply()
+    }
+
+    /** Catatan unduhan yang terputus karena proses lamanya mati, atau null (tidak ada, masih berjalan di proses ini, atau catatannya sudah dihapus). */
+    fun interrupted(ctx: Context): DlSession? {
+        val raw = prefs(ctx).getString(KEY_ACTIVE, null) ?: return null
+        try {
+            val o = JSONObject(raw)
+            if (o.optString("proc") == PROC) return null
+            val uri = o.optString("uri")
+            val folder = o.optBoolean("folder", false)
+            val link = o.optString("link")
+            return load(ctx).firstOrNull { it.zipUri == uri && it.folder == folder && (!folder || sameLink(it.link, link)) }
+        } catch (e: Exception) {
+            return null
+        }
     }
 
     /** Dua link menunjuk share yang sama (kode share-nya sama, bentuk link boleh beda). */

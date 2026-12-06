@@ -746,6 +746,7 @@ class DownloadFlow(
         vm.autoMerge = null
         DownloadHub.pending = PendingDownload(info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items, finalName)
         DownloadHub.set(DownloadUi.Idle)
+        Sessions.markActive(activity, uri.toString(), toFolder, vm.currentLink)
         ContextCompat.startForegroundService(activity, Intent(activity, DownloadService::class.java))
     }
 

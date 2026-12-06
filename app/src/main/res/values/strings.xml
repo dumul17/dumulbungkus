@@ -102,6 +102,10 @@
     <string name="tab_antrean">Antrean</string>
     <string name="tab_lainnya">Lainnya</string>
     <string name="antrean_empty">Belum ada unduhan. Cek link dan pilih file di Beranda, lalu tekan Download. Progres, hasil, dan Coba ulang muncul di sini.</string>
+    <string name="antrean_interrupted_title">Unduhan terputus</string>
+    <string name="antrean_interrupted_desc">App tertutup atau diperbarui saat unduhan ini berjalan. Lanjutkan mengecek link-nya lagi lalu melengkapi sisanya: file yang sudah utuh dilewati, sisa unduhan diteruskan.</string>
+    <string name="antrean_interrupted_need_zip">Unduhan ini ke zip. Matikan Simpan ke folder di Opsi dulu untuk melanjutkannya.</string>
+    <string name="antrean_interrupted_ignore">Abaikan</string>
     <string name="home_running_hint">Ada unduhan berjalan, lihat Antrean</string>
     <string name="resume_goto_home">Ke Beranda</string>
     <string name="compose_placeholder_lainnya">Pengaturan dan Tentang belum ada.</string>
