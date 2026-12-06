@@ -27,11 +27,7 @@
         <activity
             android:name=".WebFetchActivity"
             android:exported="false" />
-        <!-- Fase 6: penjelajah berkas dan pemutar offline (pemutar bebas putar layar untuk video landscape) -->
-        <activity
-            android:name=".ui.BerkasActivity"
-            android:exported="false"
-            android:theme="@style/Theme.DumulBungkus.Compose" />
+        <!-- Fase 6: pemutar offline (bebas putar layar untuk video landscape); penjelajah berkas ada di tab Berkas -->
         <activity
             android:name=".PlayerActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
