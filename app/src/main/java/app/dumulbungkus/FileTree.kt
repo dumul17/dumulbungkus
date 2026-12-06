@@ -23,7 +23,7 @@ data class Row(
     val unknownFiles: Int = 0,
     /** Folder induk; dipakai di hasil cari supaya file bernama sama bisa dibedakan. */
     val sub: String = "",
-    /** Baris ini bagian dari hasil cari (daftar datar): folder tidak bisa dibuka-tutup, ketuk = centang. */
+    /** Baris ini bagian dari hasil cari (daftar datar): folder tidak bisa dimasuki, ketuk = centang. */
     val inSearch: Boolean = false,
 )
 
@@ -45,14 +45,16 @@ class FileTree private constructor(
     val folderByPath: Map<String, FolderNode>,
 ) {
 
-    /** Ratakan pohon jadi daftar baris yang sedang terlihat (folder tertutup tidak dibuka). */
-    fun flatten(expanded: Set<String>, selected: Set<String>): List<Row> {
-        val out = ArrayList<Row>()
-        walk(root, expanded, selected, out)
-        return out
-    }
+    /** Folder di [path] ("" = akar); path yang tidak dikenal jatuh ke akar. */
+    fun folder(path: String): FolderNode = if (path.isEmpty()) root else folderByPath[path] ?: root
 
-    private fun walk(node: FolderNode, expanded: Set<String>, selected: Set<String>, out: MutableList<Row>) {
+    /**
+     * Isi satu folder (v0.35.9): sub-folder di atas, lalu file; hanya anak langsung, tidak menjorok. Folder dibuka
+     * dengan masuk ke dalamnya ([MainViewModel.enterFolder]), bukan dengan pohon bertingkat.
+     */
+    fun children(path: String, selected: Set<String>): List<Row> {
+        val node = folder(path)
+        val out = ArrayList<Row>(node.folders.size + node.files.size)
         for (fo in node.folders.values) {
             val sel = fo.allFiles.count { it.path in selected }
             val check = when {
@@ -60,14 +62,13 @@ class FileTree private constructor(
                 sel == fo.allFiles.size -> CHECK_ALL
                 else -> CHECK_SOME
             }
-            val open = fo.path in expanded
-            out += Row("d:${fo.path}", fo.path, fo.depth, fo.name, true, open, check, fo.totalSize, fo.allFiles.size, "", fo.unknownCount)
-            if (open) walk(fo, expanded, selected, out)
+            out += Row("d:${fo.path}", fo.path, 0, fo.name, true, false, check, fo.totalSize, fo.allFiles.size, "", fo.unknownCount)
         }
         for (fn in node.files) {
             val check = if (fn.file.path in selected) CHECK_ALL else CHECK_NONE
-            out += Row("f:${fn.file.path}", fn.file.path, fn.depth, fn.name, false, false, check, fn.file.size, 1, fn.file.thumb, if (fn.file.sizeUnknown) 1 else 0)
+            out += Row("f:${fn.file.path}", fn.file.path, 0, fn.name, false, false, check, fn.file.size, 1, fn.file.thumb, if (fn.file.sizeUnknown) 1 else 0)
         }
+        return out
     }
 
     /** File yang nama atau folder induknya memuat [query] (tanpa pedulikan huruf besar/kecil). */
