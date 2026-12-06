@@ -11,6 +11,8 @@
     <string name="berkas_empty">Folder ini kosong</string>
     <string name="berkas_fail">Folder tidak bisa dibaca (dipindah, dihapus, atau izin hilang). Pilih folder lagi lewat Ganti folder.</string>
     <string name="berkas_part">Unduhan ini belum selesai (.part); lanjutkan lewat Download</string>
+    <string name="berkas_part_active">Sedang diunduh (%1$d%%); lihat progres di Antrean</string>
+    <string name="berkas_part_wait">Unduhan ini belum selesai (.part); tunggu unduhan yang berjalan selesai dulu</string>
     <string name="berkas_part_tag">belum utuh (.part)</string>
     <string name="berkas_resume">Lanjutkan unduhan</string>
     <string name="berkas_mark_ok">Utuh</string>
