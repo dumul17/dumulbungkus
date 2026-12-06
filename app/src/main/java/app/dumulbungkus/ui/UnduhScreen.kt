@@ -477,6 +477,14 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                             label = { Text(stringResource(R.string.size_chip_small_fmt, tree.smallCount)) },
                         )
                     }
+                    // chip status folder (v0.35.7): hanya kalau di folder tujuan sudah ada file utuh DAN masih ada yang belum
+                    if (tree.doneVisibleCount > 0 && tree.todoCount > 0) {
+                        FilterChip(
+                            selected = tree.todoOnlySelected,
+                            onClick = { vm.selectTodo() },
+                            label = { Text(stringResource(R.string.todo_chip_fmt, tree.todoCount)) },
+                        )
+                    }
                     for (kind in FileKind.values()) {
                         val n = tree.kindCounts[kind] ?: 0
                         if (n > 0) {
