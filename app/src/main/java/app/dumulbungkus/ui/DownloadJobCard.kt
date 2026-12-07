@@ -183,7 +183,15 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
 @Composable
 private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit) {
     when (d) {
-        is DownloadUi.Failed -> ErrorCard(message = d.message, detail = d.detail)
+        is DownloadUi.Failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ErrorCard(message = d.message, detail = d.detail)
+            // zip sumber penggabungan hilang dan rencananya lengkap: user yang memutuskan unduh penuh ulang (v0.35.29)
+            if (d.redo != null && canRetry) {
+                Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.btn_redo_full, d.redo.failed.size))
+                }
+            }
+        }
         is DownloadUi.Finished -> {
             val message = if (d.failed == 0) {
                 stringResource(

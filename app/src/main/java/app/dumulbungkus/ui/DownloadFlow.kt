@@ -75,7 +75,17 @@ class DownloadFlow(
     fun startZip(uri: Uri) {
         val retry = vm.retryInfo
         vm.retryInfo = null
-        val info = if (retry != null) ShareInfo(title = "", files = retry.failed.map { it.file }) else vm.selectedInfo() ?: return
+        // v0.35.29: Unduh penuh ulang (zip lama hilang): rencana penuh dari catatan diunduh ke zip baru, bukan digabung.
+        // Cek link catatan sudah selesai di alur Lanjutkan, jadi judul share dan link (vm.currentLink) sudah yang asli.
+        val redo = retry != null && retry.full && vm.redoSource == retry.source
+        vm.redoName = null
+        vm.redoSource = null
+        val merge = if (redo) null else retry
+        val info = if (retry != null) {
+            ShareInfo(title = if (redo) vm.check.value.info?.title.orEmpty() else "", files = retry.failed.map { it.file })
+        } else {
+            vm.selectedInfo() ?: return
+        }
         activity.lifecycleScope.launch {
             // + sedikit ruang untuk struktur zip; zip gabungan memuat isi zip lama + file gagal (bagian terpotong ikut
             // dihitung penuh, jadi sedikit berlebih). [full]: zip lama sudah tercakup di rencana, tidak ditambahkan lagi
@@ -83,12 +93,12 @@ class DownloadFlow(
             // "cukup" tapi bersama tidak cukup tidak lolos tanpa peringatan
             val reserve = withContext(Dispatchers.IO) { reservedBytes(uri, toFolder = false) }
             val needed = info.files.sumOf { it.size } + 64L * 1024 + reserve +
-                (if (retry != null && !retry.full) withContext(Dispatchers.IO) { sizeOf(retry.source) } else 0L)
+                (if (merge != null && !merge.full) withContext(Dispatchers.IO) { sizeOf(merge.source) } else 0L)
             val free = withContext(Dispatchers.IO) { freeBytesAt(uri) }
             if (free == null || free >= needed) {
-                begin(uri, info, retry)
+                begin(uri, info, merge)
             } else {
-                vm.pendingDialog = PendingDialog.Space(uri, info, retry, needed, free)
+                vm.pendingDialog = PendingDialog.Space(uri, info, merge, needed, free)
             }
         }
     }
@@ -306,6 +316,25 @@ class DownloadFlow(
     fun startFolderRetry(plan: RetryPlan) {
         val info = ShareInfo(title = "", files = plan.failed.map { it.file })
         begin(plan.source, info, toFolder = true, items = plan.failed)
+    }
+
+    /** Nama usulan zip unduh penuh ulang (zip lama hilang, v0.35.29): nama zip lama dari catatan, tanpa tambahan. */
+    fun redoZipName(name: String): String = name.trim().ifEmpty { "terabox.zip" }
+
+    /**
+     * Tombol Unduh penuh ulang di kartu gagal "Zip sumber sudah tidak ada" (v0.35.29). Memakai jalur Lanjutkan dari catatan:
+     * link dari catatan dicek dulu (supaya link, judul, dan struktur folder yang dipakai yang asli, bukan isi kolom Beranda
+     * sekarang), file di catatan dicentang, lalu diunduh penuh ke zip baru ([startZip] membedakannya lewat [MainViewModel.redoName]).
+     */
+    fun redoFull(plan: RetryPlan) {
+        val s = Sessions.find(activity, plan.source.toString(), null)
+        if (s == null) {
+            Toast.makeText(activity, R.string.redo_no_session, Toast.LENGTH_LONG).show()
+            return
+        }
+        vm.redoName = s.zipName
+        vm.redoSource = plan.source
+        startAutoResume(plan.source, s)
     }
 
     /** Nama usulan zip gabungan: nama zip lama + " (lengkap)". Nama bisa diubah user di pemilih lokasi. */
@@ -842,7 +871,7 @@ class DownloadFlow(
     /** Lanjutkan dari zip lama dengan rencana [plan] (nama entry sudah mengikuti setelan struktur folder yang dipilih). */
     private fun resumeWithPlan(old: Uri, plan: List<FailedFile>) {
         vm.retryInfo = RetryPlan(old, plan, full = true)
-        vm.pendingName = retryZipName(old)
+        vm.pendingName = vm.redoName?.takeIf { vm.redoSource == old }?.let { redoZipName(it) } ?: retryZipName(old)
         askThenPick()
     }
 

@@ -254,6 +254,10 @@ class ComposeHostActivity : ComponentActivity() {
 
     /** Tombol Coba ulang di kartu hasil: bahan coba ulang dari hasil itu, lalu izin notifikasi dan pemilih. */
     private fun onRetry(retry: RetryPlan) {
+        if (retry.gone) { // v0.35.29: zip sumber hilang, Unduh penuh ulang lewat catatan unduhan
+            flow.redoFull(retry)
+            return
+        }
         vm.retryInfo = retry
         if (!retry.folder) vm.pendingName = flow.retryZipName(retry.source)
         askThenPick()

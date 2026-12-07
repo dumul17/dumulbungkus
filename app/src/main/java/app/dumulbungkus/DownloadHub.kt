@@ -29,7 +29,8 @@ sealed interface DownloadUi {
      * belum lengkap dibiarkan, atau .part disimpan); false = sisanya dihapus (v0.35.26).
      */
     data class Cancelled(val toFolder: Boolean = false, val kept: Boolean = false) : DownloadUi
-    data class Failed(val message: String, val detail: String?) : DownloadUi
+    /** [redo]: kalau ada, tombol Unduh penuh ulang di kartu hasil (zip sumber gabungan hilang, v0.35.29). */
+    data class Failed(val message: String, val detail: String?, val redo: RetryPlan? = null) : DownloadUi
 }
 
 /**
@@ -37,8 +38,19 @@ sealed interface DownloadUi {
  * Mode zip: digabung ke zip baru. Mode folder: diunduh ulang ke folder yang sama.
  * [full]: zip lama dipilih user (mis. setelah app ditutup paksa), jadi [failed] berisi seluruh rencana unduhan dan
  * yang sudah utuh di zip lama cukup disalin; zip lama sudah tercakup di zip baru, jadi tidak dihitung dua kali untuk ruang.
+ * [gone] (v0.35.29): zip lama [source] sudah hilang; rencana ini hanya penanda tombol Unduh penuh ulang di kartu hasil
+ * (jalurnya lewat catatan unduhan, lihat DownloadFlow.redoFull), bukan bahan penggabungan.
  */
-class RetryPlan(val source: Uri, val failed: List<FailedFile>, val folder: Boolean = false, val full: Boolean = false)
+class RetryPlan(
+    val source: Uri,
+    val failed: List<FailedFile>,
+    val folder: Boolean = false,
+    val full: Boolean = false,
+    val gone: Boolean = false,
+)
+
+/** Zip sumber penggabungan tidak bisa dibuka lagi (dipindah atau dihapus). Dipisah dari galat lain supaya pesannya jelas. */
+class SourceGoneException(message: String) : java.io.IOException(message)
 
 /** Pesanan unduhan dari layar ke service: daftar file + lokasi zip yang dipilih user. */
 class PendingDownload(

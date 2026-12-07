@@ -271,6 +271,10 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="retry_hint">App menyalin isi zip tadi ke zip baru, meneruskan file yang terpotong dari byte terakhir, lalu mengunduh yang belum ada. Setelah selesai, app menawarkan menghapus zip lama. Selama prosesnya ruang kosong yang dibutuhkan sebesar zip lama.</string>
     <string name="msg_done_merged">Selesai ✓ %1$d file gagal berhasil dilengkapi di zip baru.</string>
     <string name="err_cannot_read">Tidak bisa membaca zip sebelumnya (mungkin sudah dipindah atau dihapus)</string>
+    <string name="err_source_gone">Zip sumber sudah tidak ada (dipindah atau dihapus), jadi tidak bisa digabung. Tidak ada yang diunduh. Tekan Cek lalu Download dari Beranda untuk mengunduh ulang.</string>
+    <string name="err_source_gone_redo">Zip sumber sudah tidak ada (dipindah atau dihapus), jadi tidak bisa digabung. Tidak ada yang diunduh. Unduh semua file ke zip baru?</string>
+    <string name="btn_redo_full">Unduh penuh ulang (%1$d file)</string>
+    <string name="redo_no_session">Catatan unduhan zip ini tidak ada lagi. Tekan Cek lalu Download dari Beranda.</string>
     <string name="old_zip_title">Hapus zip lama?</string>
     <string name="old_zip_msg">%1$s sudah tercakup di zip baru, jadi bisa dihapus untuk menghemat ruang. Zip lama dihapus permanen.</string>
     <string name="old_zip_unnamed">Zip lama</string>
