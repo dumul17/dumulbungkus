@@ -20,6 +20,9 @@ sealed interface ScanUi {
     /** Pemindaian masih jalan (hanya ditampilkan kalau lebih lama dari sebentar). */
     object Busy : ScanUi
 
+    /** Mode zip: zip yang cocok sedang ditulis atau akan diganti unduhan di antrean (v0.35.30); isinya tidak dibaca. */
+    object Writing : ScanUi
+
     /** Mode zip: [matched] dari [total] file terpilih ada di zip yang dikenal untuk link ini. */
     class Zip(val kind: ZipKind, val matched: Int, val total: Int) : ScanUi
 
@@ -39,6 +42,9 @@ sealed interface ScanUi {
 /** Hasil mentah pemindaian (belum dibandingkan dengan pilihan file), disimpan supaya centang tidak memicu baca ulang. */
 sealed interface ScanRaw {
     object Empty : ScanRaw
+
+    /** Zip yang cocok sedang dipakai unduhan lain (v0.35.30): tidak dibaca, supaya tidak menilai zip yang setengah jadi. */
+    object ZipWriting : ScanRaw
 
     class ZipFound(val read: ZipRead) : ScanRaw
 
@@ -64,8 +70,9 @@ object ShareScan {
         toFolder: Boolean,
         keep: Boolean,
         askZip: Boolean,
+        busyZips: Set<String> = emptySet(),
     ): ScanRaw = try {
-        if (toFolder) scanFolder(ctx, info, keep) else scanZip(ctx, link, zipName, askZip, keep)
+        if (toFolder) scanFolder(ctx, info, keep) else scanZip(ctx, link, zipName, askZip, keep, busyZips)
     } catch (_: Exception) {
         ScanRaw.Empty
     }
@@ -73,6 +80,7 @@ object ShareScan {
     /** Bandingkan hasil mentah [raw] dengan file yang sedang dipilih ([sel]). Murah, tanpa baca file. */
     fun summarize(raw: ScanRaw, sel: ShareInfo, keep: Boolean): ScanUi = when (raw) {
         is ScanRaw.Empty -> ScanUi.None
+        is ScanRaw.ZipWriting -> ScanUi.Writing
         is ScanRaw.ZipFound -> summarizeZip(raw.read, sel, keep)
         is ScanRaw.FolderFound -> {
             var done = 0
@@ -113,20 +121,23 @@ object ShareScan {
      * catatan unduhan menunjukkan link yang sama (aturan yang sama dengan memakai ulang zip lama). Kalau lokasi zip
      * ditanyakan tiap kali atau folder zip belum ada, zip terbaru di catatan unduhan untuk link ini yang masih ada.
      */
-    private fun scanZip(ctx: Context, link: String, zipName: String, askZip: Boolean, keep: Boolean): ScanRaw {
+    private fun scanZip(ctx: Context, link: String, zipName: String, askZip: Boolean, keep: Boolean, busy: Set<String>): ScanRaw {
         val sessions = Sessions.load(ctx).filter { !it.folder }
         val treeStr = Prefs.zipFolder(ctx)
         if (!askZip && treeStr != null) {
             val dir = usableDir(ctx, Uri.parse(treeStr)) ?: return ScanRaw.Empty
             // v0.35.25: zip yang dinilai dipilih oleh ZipTargets, aturan yang sama dengan Download (DownloadFlow.prepareAutoZip)
             val m = ZipTargets.match(dir, zipName, sessions, link, keep) { f ->
-                f.length() != 0L && readZip(ctx, f.uri).let { it != null && it !is ZipRead.NotZip } // 0B = zip kosong yang menunggu giliran
+                // 0B = zip kosong yang menunggu giliran; zip yang sedang dipakai unduhan lain tidak dibaca (v0.35.30)
+                f.length() != 0L && (f.uri.toString() in busy || readZip(ctx, f.uri).let { it != null && it !is ZipRead.NotZip })
             }
             val usable = m.usable ?: return ScanRaw.Empty
+            if (usable.uri.toString() in busy) return ScanRaw.ZipWriting
             return ScanRaw.ZipFound(readZip(ctx, usable.uri) ?: return ScanRaw.Empty)
         }
         for (s in sessions) {
             if (!Sessions.sameLink(s.link, link) || s.keepFolders != keep) continue
+            if (s.zipUri in busy) return ScanRaw.ZipWriting
             val read = readZip(ctx, Uri.parse(s.zipUri)) ?: continue
             if (read !is ZipRead.NotZip) return ScanRaw.ZipFound(read)
         }

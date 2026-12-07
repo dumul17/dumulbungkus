@@ -279,14 +279,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         scanJob?.cancel()
-        if (DownloadHub.isRunning) {
-            // unduhan jalan: zip atau folder tujuan sedang ditulis, jadi tidak dipindai (dipindai ulang saat selesai).
-            // Chip lama dibuang: bisa milik link yang sudah diganti Cek baru
-            scanRaw = null
-            scanSel = null
-            _scan.value = ScanUi.None
-            return
-        }
+        // v0.35.30: dipindai juga selagi unduhan jalan (Beranda tidak terkunci, chip dipakai untuk memutuskan). Hanya
+        // membaca; zip yang sedang dipakai unduhan aktif atau antre tidak dibuka, chipnya "sedang diunduh"
+        val busyZips = DownloadHub.busyZips()
         val app = getApplication<Application>()
         val link = lastUrl
         val zipName = DownloadFlow.zipFileName(info)
@@ -299,7 +294,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _scan.value = ScanUi.Busy
             }
             val raw = try {
-                withContext(Dispatchers.IO) { ShareScan.scan(app, info, link, zipName, toFolder, keep, askZip) }
+                withContext(Dispatchers.IO) { ShareScan.scan(app, info, link, zipName, toFolder, keep, askZip, busyZips) }
             } finally {
                 busy.cancel()
             }

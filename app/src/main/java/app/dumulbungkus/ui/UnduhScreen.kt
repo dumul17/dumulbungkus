@@ -159,9 +159,12 @@ fun UnduhScreen(
     val scan by vm.scan.collectAsStateWithLifecycle()
     // chip per file hanya kalau di folder tujuan sudah ada yang utuh atau sebagian (kalau tidak, semua baris "Belum" = bising)
     val fileStates = (scan as? ScanUi.Folder)?.takeIf { it.started }?.states
-    // pindai zip/folder saat layar tampil, dan lagi tiap unduhan selesai atau catatan unduhan berubah
-    LaunchedEffect(running, vm.sessionsRev) {
-        if (!running) vm.rescan()
+    // pindai zip/folder saat layar tampil, dan lagi tiap unduhan mulai atau selesai, antrean berubah, atau catatan
+    // unduhan berubah (v0.35.30: juga selagi unduhan jalan; zip yang sedang dipakai diberi label, tidak dibaca)
+    val activeId by DownloadHub.active.collectAsStateWithLifecycle()
+    val queuedCount by DownloadHub.queue.collectAsStateWithLifecycle()
+    LaunchedEffect(running, activeId?.id, queuedCount.size, vm.sessionsRev) {
+        vm.rescan()
     }
     var emptyError by rememberSaveable { mutableStateOf(false) }
     var showOptions by rememberSaveable { mutableStateOf(false) }
@@ -735,6 +738,7 @@ private fun ScanLine(scan: ScanUi) {
     val chip: Triple<String, Color, Boolean>? = when (scan) {
         is ScanUi.None -> null
         is ScanUi.Busy -> Triple(stringResource(R.string.scan_busy), muted, false)
+        is ScanUi.Writing -> Triple(stringResource(R.string.scan_zip_writing), Cyber.Amber, true)
         is ScanUi.Zip -> when (scan.kind) {
             ZipKind.COMPLETE -> {
                 note = true

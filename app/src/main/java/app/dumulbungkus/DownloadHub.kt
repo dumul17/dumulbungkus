@@ -190,6 +190,33 @@ object DownloadHub {
     /** Ada unduhan yang berjalan, sedang diambil service, atau menunggu giliran. */
     val isBusy: Boolean get() = isRunning || _active.value != null || _queue.value.isNotEmpty()
 
+    /**
+     * Pesanan yang sedang berjalan (kalau ada) lalu yang menunggu, urutan antrean (v0.35.30: dipindah dari DownloadFlow
+     * supaya penjaga Download, chip Beranda, dan Berkas membaca satu daftar yang sama).
+     */
+    fun inFlight(): List<PendingDownload> {
+        val q = _queue.value
+        val out = ArrayList<PendingDownload>(q.size + 1)
+        _active.value?.let { out.add(it.pending) }
+        q.forEach { out.add(it.pending) }
+        return out
+    }
+
+    /**
+     * Zip yang sedang dipakai unduhan aktif atau yang menunggu (v0.35.30): zip yang ditulis, dan zip lama yang jadi
+     * sumber gabungan (akan diganti saat item itu selesai). Dipakai untuk tidak memilih zip itu sebagai zip lama
+     * Download baru dan untuk label chip "sedang diunduh". Folder tujuan tidak termasuk (mode folder hanya membaca daftar).
+     */
+    fun busyZips(): Set<String> {
+        val out = HashSet<String>()
+        for (p in inFlight()) {
+            if (p.toFolder) continue
+            out.add(p.uri.toString())
+            p.merge?.source?.let { out.add(it.toString()) }
+        }
+        return out
+    }
+
     private val _sessionsTick = MutableStateFlow(0)
 
     /**
