@@ -348,7 +348,15 @@ class DownloadFlow(
 
     /** Nama usulan zip gabungan: nama zip lama + " (lengkap)". Nama bisa diubah user di pemilih lokasi. */
     fun retryZipName(source: Uri): String {
-        val base = (displayNameOf(source) ?: "terabox.zip").removeSuffix(".zip").removeSuffix(" (lengkap)")
+        // v0.35.34: buang sufiks " (lengkap)" dan " (n)" berulang sampai bersih, supaya nama tidak menumpuk
+        val tail = Regex(" \\(lengkap\\)$| \\(\\d+\\)$")
+        var base = (displayNameOf(source) ?: "terabox.zip").removeSuffix(".zip")
+        while (true) {
+            val next = base.replace(tail, "")
+            if (next == base) break
+            base = next
+        }
+        if (base.isBlank()) base = "terabox"
         return "$base (lengkap).zip"
     }
 
