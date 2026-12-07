@@ -867,7 +867,7 @@ class DownloadFlow(
      * yang sama, dan (kalau [paths] diberikan) semua file baru sudah tercakup di sana. Mode zip: zip itu sendiri sedang
      * ditulis, atau dipakai sebagai zip lama yang digabung, oleh item aktif atau yang menunggu.
      */
-    private fun inQueue(uri: Uri, link: String, folder: Boolean, paths: Set<String>? = null): Boolean {
+    private fun inQueue(uri: Uri, link: String, folder: Boolean, paths: Set<String>? = null, keep: Boolean? = null): Boolean {
         val all = ArrayList<QueueItem>(DownloadHub.queue.value.size + 1)
         DownloadHub.active.value?.let { all.add(it) }
         all.addAll(DownloadHub.queue.value)
@@ -875,6 +875,7 @@ class DownloadFlow(
             val p = q.pending
             if (folder) {
                 p.toFolder && p.uri == uri && Sessions.sameLink(p.link, link) &&
+                    (keep == null || p.keepFolders == keep) && // v0.35.23: struktur folder beda = nama file di folder beda, bukan duplikat
                     (paths == null || p.info.files.mapTo(HashSet()) { it.path }.containsAll(paths))
             } else {
                 !p.toFolder && (p.uri == uri || p.merge?.source == uri)
@@ -891,13 +892,14 @@ class DownloadFlow(
         if (Prefs.toFolder(activity)) return false
         val info = vm.selectedInfo() ?: return false
         val link = vm.currentLink
+        val keep = Prefs.keepFolders(activity)
         val want = info.files.mapTo(HashSet()) { it.path }
         val all = ArrayList<QueueItem>(DownloadHub.queue.value.size + 1)
         DownloadHub.active.value?.let { all.add(it) }
         all.addAll(DownloadHub.queue.value)
         return all.any { q ->
             val p = q.pending
-            !p.toFolder && Sessions.sameLink(p.link, link) &&
+            !p.toFolder && Sessions.sameLink(p.link, link) && p.keepFolders == keep && // v0.35.23: struktur beda = zip terpisah (aturan v0.35.20)
                 p.info.files.mapTo(HashSet()) { it.path }.containsAll(want)
         }
     }
@@ -946,7 +948,7 @@ class DownloadFlow(
         items: List<FailedFile>? = null,
     ) {
         // v0.35.15: Download yang sama ke folder yang sama tidak ditumpuk di antrean (zip: lokasi selalu baru, tidak dicek)
-        if (toFolder && inQueue(uri, vm.currentLink, true, info.files.mapTo(HashSet()) { it.path })) {
+        if (toFolder && inQueue(uri, vm.currentLink, true, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(activity))) {
             Toast.makeText(activity, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
             return
         }
