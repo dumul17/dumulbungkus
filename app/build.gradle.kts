@@ -40,12 +40,12 @@ android {
         getByName("debug") {
             signingConfigs.findByName("fixed")?.let { signingConfig = it }
         }
-        // release: R8 (kecilkan + optimasi kode) dan buang resource yang tidak terpakai. Kunci sama dengan debug,
+        // release: R8 (kecilkan + obfuscate, tanpa pass optimasi kode supaya build lebih cepat) dan buang resource yang tidak terpakai. Kunci sama dengan debug,
         // jadi release dan debug bisa saling menimpa tanpa uninstall (kalau tidak ada Secrets: kunci debug bawaan)
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("fixed") ?: signingConfigs.getByName("debug")
         }
     }
