@@ -90,6 +90,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumulbungkus.DlSession
 import app.dumulbungkus.DownloadHub
+import app.dumulbungkus.Prefs
 import app.dumulbungkus.R
 import app.dumulbungkus.Sessions
 import app.dumulbungkus.ZipDirectory
@@ -591,7 +592,7 @@ private fun recFor(tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
  * yang daftar filenya memuat nama file itu didahulukan, lalu folder yang paling dalam, lalu yang terbaru. Hanya untuk
  * penyedia yang id dokumennya berbentuk jalur (mis. penyimpanan internal); selain itu tidak ada yang cocok.
  */
-private fun partRec(tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
+private fun partRec(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
     val base = e.name.dropLast(".part".length)
     var best: DlSession? = null
     var bestNamed = false
@@ -614,7 +615,40 @@ private fun partRec(tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? 
             bestLen = id.length
         }
     }
-    return best
+    return best ?: orphanPartRec(ctx, tree, e, base, sessions)
+}
+
+/**
+ * v0.35.36: `.part` tanpa catatan folder yang cocok (catatannya terhapus, tergeser batas, atau unduhan aslinya mode zip).
+ * Cadangan: catatan mana pun (zip atau folder) yang daftar filenya memuat nama berkas ini; kalau ada beberapa, yang
+ * waktunya paling dekat dengan tanggal ubah `.part`. Hasilnya catatan folder buatan (tidak disimpan) yang menunjuk
+ * folder tujuan: folder tujuan tersimpan kalau `.part` ada di dalamnya, kalau tidak folder akar Berkas. Folder itu
+ * sudah berizin (dipilih user), jadi tidak ada tree subfolder baru. Lanjutkan lewat jalur biasa: Cek link, ringkasan
+ * folder (ada pilihan folder lain), lalu `FolderSink` meneruskan dari byte terakhir kalau jalur dan nama cocok.
+ */
+private fun orphanPartRec(ctx: Context, tree: Uri, e: Entry, base: String, sessions: List<DlSession>): DlSession? {
+    val hits = sessions.filter { s -> s.paths.any { it.substringAfterLast('/') == base } }
+    if (hits.isEmpty()) return null
+    val s = (if (e.modified > 0L) hits.minByOrNull { Math.abs(it.time - e.modified) } else hits.first()) ?: return null
+    var dest: Uri = tree
+    Prefs.lastFolder(ctx)?.let { saved ->
+        try {
+            val u = Uri.parse(saved)
+            if (u.authority == tree.authority) {
+                val id = DocumentsContract.getTreeDocumentId(u)
+                val prefix = if (id.endsWith("/") || id.endsWith(":")) id else "$id/"
+                if (e.docId.startsWith(prefix)) dest = u
+            }
+        } catch (_: Exception) {
+            // folder tersimpan tidak terbaca: pakai akar Berkas
+        }
+    }
+    val name = try {
+        DocumentsContract.getTreeDocumentId(dest).substringAfterLast('/').substringAfterLast(':')
+    } catch (_: Exception) {
+        ""
+    }
+    return s.copy(zipUri = dest.toString(), zipName = name, folder = true)
 }
 
 private fun zipKey(tree: Uri, e: Entry, rec: DlSession?): String =
@@ -982,6 +1016,17 @@ private fun FileSheet(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
+            if (req.resume != null && req.e.isPart) {
+                // v0.35.36: link asal terlihat sebelum Lanjutkan jalan, supaya `.part` tidak nyasar diam-diam
+                Text(
+                    text = stringResource(R.string.berkas_part_from, req.resume.title.ifEmpty { req.resume.link }),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
+                )
+            }
             HorizontalDivider()
             if (req.resume != null) {
                 SheetRow(R.drawable.ic_download, R.string.berkas_resume) {
@@ -1491,7 +1536,7 @@ internal fun BerkasScreen(
                     val a = active()
                     val writing = a != null &&
                         m.name.dropLast(".part".length).equals(a.name.substringAfterLast('/'), ignoreCase = true)
-                    if (writing) null else partRec(t, m, sessions)
+                    if (writing) null else partRec(ctx, t, m, sessions)
                 } else if (m.isZip) {
                     recFor(t, m, sessions)?.takeIf { r ->
                         val k = ZipMarks.peek(zipKey(t, m, r))?.kind
