@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -187,6 +188,7 @@ class ZipDownloader(
         val named = plan(info, keepFolders)
         val ordered = if (smallFirst) Bandwidth.smallFirst(named) { it.file } else named
         val buf = ByteArray(64 * 1024)
+        val okNames = HashSet<String>() // entry yang utuh; sisanya masuk laporan kalau dibatalkan (v0.35.33)
         val overallTotal = info.files.sumOf { it.size }
         var completed = 0L
         var lost = 0L // bagian file gagal yang tidak terunduh: dikeluarkan dari total supaya persen dan kecepatan jujur
@@ -195,6 +197,7 @@ class ZipDownloader(
             zip.setLevel(Deflater.NO_COMPRESSION)
             val sink = ZipSink(zip)
 
+            try {
             ordered.forEachIndexed { i, item ->
                 ensureActive()
                 val f = item.file
@@ -204,12 +207,19 @@ class ZipDownloader(
                     ensureActive()
                 }
                 if (copyOne(ctx, f, entry)) {
+                    okNames += name
                     completed += maxOf(f.size, entry.done)
                 } else {
                     failedFiles += FailedFile(name, f, entry.lastError)
                     completed += entry.done
                     lost += (f.size - entry.done).coerceAtLeast(0L)
                 }
+            }
+            } catch (ce: CancellationException) {
+                // v0.35.33: Batal menutup zip lewat close(); entry yang sedang ditulis ikut tertutup dan zip tampak utuh.
+                // Laporan memberi tahu file mana yang belum utuh supaya Berkas menilai Belum lengkap dan bisa dilanjutkan
+                writeCancelReport(zip, ordered.filter { it.name !in okNames })
+                throw ce
             }
 
             if (failedFiles.isNotEmpty()) {
@@ -221,6 +231,20 @@ class ZipDownloader(
             }
         }
         failedFiles
+    }
+
+    /** Tulis `_gagal.txt` untuk zip yang dibatalkan: [unfinished] = file yang belum utuh. Galat menulis tidak boleh menutupi pembatalan. */
+    private fun writeCancelReport(zip: ZipOutputStream, unfinished: List<FailedFile>) {
+        if (unfinished.isEmpty()) return
+        try {
+            val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
+                unfinished.joinToString("\n") { FailedFile(it.name, it.file, "dibatalkan").label() } + "\n"
+            zip.putNextEntry(ZipEntry(FAIL_REPORT))
+            zip.write(report.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        } catch (e: Exception) {
+            Log.w("ZipDownloader", "tulis laporan batal gagal", e)
+        }
     }
 
     /** Nama tiap file di tujuan (path relatif, nama kembar dibedakan), dihitung sekali supaya coba ulang memakai nama yang sama. */
@@ -303,6 +327,7 @@ class ZipDownloader(
         val handled = HashSet<String>()
         val still = mutableListOf<FailedFile>()
         val buf = ByteArray(64 * 1024)
+        val okNames = HashSet<String>() // lihat downloadToZip
         val total = failed.size
         val overallTotal = failed.sumOf { it.file.size }
         var completed = 0L
@@ -322,6 +347,7 @@ class ZipDownloader(
             zip.setLevel(Deflater.NO_COMPRESSION)
             val sink = ZipSink(zip)
 
+            try {
             ZipInputStream(BufferedInputStream(source, 64 * 1024)).use { zin ->
                 while (true) {
                     ensureActive()
@@ -385,6 +411,7 @@ class ZipDownloader(
                         copyOne(ctx, ff.file, entry)
                     }
                     if (ok) {
+                        okNames += ff.name
                         completed += maxOf(ff.file.size, entry.done)
                     } else {
                         still += FailedFile(ff.name, ff.file, entry.lastError)
@@ -403,12 +430,18 @@ class ZipDownloader(
                 val entry = Entry(ff.name, ff.file.size)
                 val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, onProgress, allowed) { ensureActive() }
                 if (copyOne(ctx, ff.file, entry)) {
+                    okNames += ff.name
                     completed += maxOf(ff.file.size, entry.done)
                 } else {
                     still += FailedFile(ff.name, ff.file, entry.lastError)
                     completed += entry.done
                     lost += (ff.file.size - entry.done).coerceAtLeast(0L)
                 }
+            }
+
+            } catch (ce: CancellationException) {
+                writeCancelReport(zip, failed.filter { it.name !in okNames })
+                throw ce
             }
 
             if (still.isNotEmpty()) {
