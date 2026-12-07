@@ -333,6 +333,9 @@ class DownloadFlow(
         activity.lifecycleScope.launch {
             val reserve = withContext(Dispatchers.IO) { reservedBytes(tree, toFolder = true) } // v0.35.21
             val total = info.files.sumOf { it.size } + 64L * 1024 + reserve
+            // v0.35.24: isi folder ternyata memakai struktur yang berlawanan dengan setelan sekarang: beri tahu (mode zip punya toast serupa)
+            val other = withContext(Dispatchers.IO) { otherStructureCount(tree, info) }
+            if (other > 0) Toast.makeText(activity, activity.getString(R.string.folder_structure_differs, other), Toast.LENGTH_LONG).show()
             val free = withContext(Dispatchers.IO) { freeBytesAtFolder(tree) }
             if (free == null || free >= total) {
                 begin(tree, info, toFolder = true)
@@ -382,6 +385,27 @@ class DownloadFlow(
         resolver.openFileDescriptor(uri, "r")?.use { Os.fstatvfs(it.fileDescriptor).f_fsid }
     } catch (_: Exception) {
         null
+    }
+
+    /**
+     * Berapa file terpilih yang sudah utuh di folder [tree] dengan nama menurut struktur yang berlawanan dengan
+     * setelan sekarang, padahal nama menurut setelan sekarang belum ada (v0.35.24). File itu akan diunduh lagi dengan
+     * nama baru. Blokir: thread IO.
+     */
+    private fun otherStructureCount(tree: Uri, info: ShareInfo): Int = try {
+        val keep = Prefs.keepFolders(activity)
+        val sink = FolderSink(activity, tree)
+        val here = ZipDownloader().plan(info, keep)
+        val there = ZipDownloader().plan(info, !keep)
+        var n = 0
+        for (i in here.indices) {
+            val a = here[i]
+            val b = there[i]
+            if (a.name != b.name && !sink.has(a.name, a.file.size) && sink.has(b.name, b.file.size)) n++
+        }
+        n
+    } catch (_: Exception) {
+        0
     }
 
     /** Ruang yang masih dibutuhkan di folder [tree]: file yang sudah utuh di sana tidak dihitung. Null kalau tidak terbaca. */
@@ -712,13 +736,21 @@ class DownloadFlow(
      * folder, berapa yang akan diunduh, atau folder tidak bisa dipakai) supaya user tahu sebelum apa pun diunduh.
      */
     private fun finishFolderResume(req: ResumeRequest) {
-        if (req.session.keepFolders != Prefs.keepFolders(activity)) Prefs.setKeepFolders(activity, req.session.keepFolders)
+        applyKeepFromSession(req.session.keepFolders)
         val info = vm.selectedInfo() ?: return
         val keep = Prefs.keepFolders(activity)
         activity.lifecycleScope.launch {
             val sum = withContext(Dispatchers.IO) { folderSummary(req.old, info, keep) }
             vm.pendingDialog = PendingDialog.ResumeFolder(req.old, req.session, sum.name, sum.total, sum.done, sum.remaining)
         }
+    }
+
+    /** Lanjutkan memakai setelan struktur dari catatan; kalau beda dari Opsi, Opsi diubah dan user diberi tahu (v0.35.24). */
+    private fun applyKeepFromSession(keep: Boolean) {
+        if (keep == Prefs.keepFolders(activity)) return
+        Prefs.setKeepFolders(activity, keep)
+        val label = activity.getString(if (keep) R.string.keep_on_label else R.string.keep_off_label)
+        Toast.makeText(activity, activity.getString(R.string.resume_keep_changed, label), Toast.LENGTH_LONG).show()
     }
 
     private class FolderSummary(val name: String?, val total: Int, val done: Int, val remaining: Long)
@@ -787,7 +819,7 @@ class DownloadFlow(
      */
     private fun continueResume(old: Uri, forceKeep: Boolean? = null) {
         val info = vm.selectedInfo() ?: return
-        if (forceKeep != null && forceKeep != Prefs.keepFolders(activity)) Prefs.setKeepFolders(activity, forceKeep)
+        if (forceKeep != null) applyKeepFromSession(forceKeep)
         activity.lifecycleScope.launch {
             val dl = ZipDownloader()
             val keep = Prefs.keepFolders(activity)
