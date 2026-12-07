@@ -183,11 +183,8 @@ class ZipDownloader(
         onProgress: (ZipProgress) -> Unit,
     ): List<FailedFile> = withContext(Dispatchers.IO) {
         val failedFiles = mutableListOf<FailedFile>()
-        val used = HashSet<String>()
-        val prefix = info.title.trimEnd('/')
-        val root = info.title.trim('/').substringAfterLast('/')
         // nama dihitung dulu menurut urutan asli (sama dengan [plan]), baru urutan unduh boleh berubah
-        val named = info.files.map { f -> FailedFile(uniqueName(if (keepFolders) entryName(f, prefix, root) else flatName(f), used), f) }
+        val named = plan(info, keepFolders)
         val ordered = if (smallFirst) Bandwidth.smallFirst(named) { it.file } else named
         val buf = ByteArray(64 * 1024)
         val overallTotal = info.files.sumOf { it.size }
@@ -231,9 +228,13 @@ class ZipDownloader(
         val used = HashSet<String>()
         val prefix = info.title.trimEnd('/')
         val root = info.title.trim('/').substringAfterLast('/')
-        return info.files.map { f ->
-            FailedFile(uniqueName(if (keepFolders) entryName(f, prefix, root) else flatName(f), used), f)
-        }
+        fun nameOf(f: RemoteFile) = if (keepFolders) entryName(f, prefix, root) else flatName(f)
+        // v0.35.18: nama dihitung atas seluruh share (info.all), bukan hanya file terpilih, jadi nama sebuah file tidak
+        // bergantung pada centangan. Tanpa itu, unduhan bertahap ke tujuan yang sama (zip digabung atau folder yang
+        // sama) bisa memberi nama sama pada dua file berbeda: yang lama tertimpa atau dianggap sudah ada.
+        val stable = HashMap<String, String>()
+        info.all?.forEach { f -> if (f.path !in stable) stable[f.path] = uniqueName(nameOf(f), used) }
+        return info.files.map { f -> FailedFile(stable[f.path] ?: uniqueName(nameOf(f), used), f) }
     }
 
     /**
