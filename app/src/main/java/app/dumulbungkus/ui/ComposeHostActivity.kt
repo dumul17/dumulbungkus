@@ -1,5 +1,6 @@
 package app.dumulbungkus.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import android.Manifest
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -204,14 +205,14 @@ class ComposeHostActivity : ComponentActivity() {
         if (vm.selectedInfo() == null) return
         vm.retryInfo = null // unduhan baru, bukan coba ulang
         // v0.35.16: zip yang sama sudah berjalan atau menunggu: tahan sebelum pemilih lokasi (tidak ada zip kembar)
-        if (flow.isZipDuplicate()) {
+        if (vm.reselect?.let { Sessions.sameLink(it.session.link, vm.currentLink) } != true && flow.isZipDuplicate()) {
             Toast.makeText(this, R.string.queue_duplicate_zip, Toast.LENGTH_SHORT).show()
             return
         }
-        // "Pilih ulang" dari ringkasan Lanjutkan folder: link dan mode folder masih sama, jadi lanjut ke folder catatan
+        // "Pilih ulang": link masih sama = lanjut ke folder catatan, apa pun toggle "Simpan ke folder" (v0.35.42)
         val re = vm.reselect
         vm.reselect = null
-        if (re != null && Prefs.toFolder(this) && Sessions.sameLink(re.session.link, vm.currentLink)) vm.resumeFolder = re.old
+        if (re != null && Sessions.sameLink(re.session.link, vm.currentLink)) vm.resumeFolder = re.old
         vm.pendingName = DownloadFlow.zipFileName(info)
         if (flow.needsNotificationPermission()) {
             askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -596,9 +597,22 @@ private fun HostScreen(
         PendingDialogHost(vm = vm, flow = flow)
         // beyondViewportPageCount = 0: halaman sebelah baru disusun saat digeser (Beranda berat: daftar file + thumbnail).
         // Dialog dan sheet adalah jendela sendiri, jadi tidak ikut tergeser.
+        Column(Modifier.padding(padding).fillMaxSize()) {
+        // v0.35.42: spanduk tetap, pengganti toast yang terlalu cepat dibaca
+        if (vm.checkingFolder) {
+            Text(stringResource(R.string.resume_checking_folder), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+        if (vm.reselect != null && tabs[pagerState.currentPage] == HostTab.Beranda) {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                Text(stringResource(R.string.resume_reselect_hint, vm.reselectFolder))
+                TextButton(onClick = { vm.reselect = null }, modifier = Modifier.align(Alignment.End)) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            }
+        }
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.padding(padding).fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             beyondViewportPageCount = 0,
         ) { page ->
             when (tabs[page]) {
@@ -642,6 +656,7 @@ private fun HostScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+        }
         }
     }
 }

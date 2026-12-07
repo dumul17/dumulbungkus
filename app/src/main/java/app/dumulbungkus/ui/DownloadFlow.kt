@@ -69,10 +69,9 @@ class DownloadFlow(
      * Selama itu Lanjutkan dan Download lain diabaikan dengan toast, supaya tidak ada dua alur membuka dialog.
      */
     @Volatile
-    private var folderSummaryBusy = false
 
     private fun ignoreWhileChecking(): Boolean {
-        if (!folderSummaryBusy) return false
+        if (!vm.checkingFolder) return false
         Toast.makeText(activity, R.string.resume_checking_folder, Toast.LENGTH_SHORT).show()
         return true
     }
@@ -797,15 +796,14 @@ class DownloadFlow(
      * folder, berapa yang akan diunduh, atau folder tidak bisa dipakai) supaya user tahu sebelum apa pun diunduh.
      */
     private fun finishFolderResume(req: ResumeRequest) {
-        if (folderSummaryBusy) return
+        if (vm.checkingFolder) return
         val keepBefore = Prefs.keepFolders(activity)
         applyKeepFromSession(req.session.keepFolders)
         // v0.35.37: setelan struktur berubah, jadi chip Beranda (dihitung dengan setelan lama) dihitung ulang
         if (Prefs.keepFolders(activity) != keepBefore) vm.rescan()
         val info = vm.selectedInfo() ?: return
         val keep = Prefs.keepFolders(activity)
-        folderSummaryBusy = true
-        Toast.makeText(activity, R.string.resume_checking_folder, Toast.LENGTH_SHORT).show()
+        vm.checkingFolder = true
         activity.lifecycleScope.launch {
             val t0 = System.nanoTime()
             try {
@@ -813,7 +811,7 @@ class DownloadFlow(
                 Log.i("FolderSummary", "files=${sum.total} done=${sum.done} ms=${(System.nanoTime() - t0) / 1_000_000}")
                 vm.pendingDialog = PendingDialog.ResumeFolder(req.old, req.session, sum.name, sum.total, sum.done, sum.remaining)
             } finally {
-                folderSummaryBusy = false
+                vm.checkingFolder = false
             }
         }
     }
@@ -935,13 +933,9 @@ class DownloadFlow(
      */
     fun resumeFolderReselect(d: PendingDialog.ResumeFolder) {
         vm.pendingDialog = null
+        vm.reselectFolder = d.folderName ?: d.session.zipName.ifEmpty { "-" }
         vm.reselect = ResumeRequest(d.old, d.session)
         vm.tabRequest = TabRequest(HostTab.Beranda.ordinal)
-        Toast.makeText(
-            activity,
-            activity.getString(R.string.resume_reselect_hint, d.folderName ?: d.session.zipName.ifEmpty { "-" }),
-            Toast.LENGTH_LONG,
-        ).show()
     }
 
     /** Dialog ringkasan: pilih folder lain (mis. folder dipindah); file utuh di sana tetap dilewati. */
