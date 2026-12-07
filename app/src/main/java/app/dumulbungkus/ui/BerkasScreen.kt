@@ -651,6 +651,12 @@ private fun orphanPartRec(ctx: Context, tree: Uri, e: Entry, base: String, sessi
     return s.copy(zipUri = dest.toString(), zipName = name, folder = true)
 }
 
+/** Zip dianggap baru kalau tanggal ubahnya kurang dari ini; hanya zip baru yang dibaca ulang bertahap (v0.35.38). */
+private const val ZIP_BARU_MS = 15L * 60 * 1000
+
+/** Jeda antar bacaan ulang label zip baru: 2, 4, 9 detik (kumulatif 2, 6, 15). */
+private val ZIP_BACA_ULANG_MS = longArrayOf(2_000L, 4_000L, 9_000L)
+
 private fun zipKey(tree: Uri, e: Entry, rec: DlSession?): String =
     docUri(tree, e).toString() + "|" + e.size + "|" + e.modified + "|" + (rec?.paths?.size ?: -1) + "|" + (rec?.time ?: 0L)
 
@@ -731,6 +737,17 @@ private fun rememberZipMark(tree: Uri, e: Entry, rec: DlSession?, busy: Boolean)
         value = ZipMarks.peek(key)
         if (value == null) {
             value = withContext(Dispatchers.IO) { ZipMarks.gate.withPermit { ZipMarks.load(ctx, tree, e, rec, key, busy) } }
+            // v0.35.38: zip yang baru selesai kadang masih terbaca tanpa penutup (daftar berkas basi); baca ulang
+            // bertahap (2, 6, 15 detik sesudah bacaan pertama) selama hasilnya masih Terpotong/Tidak bisa dicek
+            if (!busy && (e.size == 0L || System.currentTimeMillis() - e.modified < ZIP_BARU_MS)) {
+                for (jeda in ZIP_BACA_ULANG_MS) {
+                    val sekarang = value
+                    if (sekarang != null && sekarang.kind != Mark.TRUNCATED && sekarang.kind != Mark.UNCHECKED) break
+                    delay(jeda)
+                    val baru = withContext(Dispatchers.IO) { ZipMarks.gate.withPermit { ZipMarks.load(ctx, tree, e, rec, key, busy) } }
+                    if (baru != null) value = baru
+                }
+            }
         }
     }
     return mark?.takeUnless { busy && it.kind == Mark.TRUNCATED }
