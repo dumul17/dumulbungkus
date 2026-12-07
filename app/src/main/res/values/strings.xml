@@ -109,6 +109,7 @@
     <string name="antrean_interrupted_ignore">Abaikan</string>
     <string name="home_running_hint">Ada unduhan berjalan; unduhan baru masuk antrean. Lihat Antrean</string>
     <string name="queue_duplicate">Sudah ada di antrean atau sedang diunduh ke tujuan ini</string>
+    <string name="queue_duplicate_zip">Zip ini sudah diunduh atau menunggu di antrean</string>
     <string name="queue_added">Masuk antrean (%d menunggu)</string>
     <string name="queue_unnamed">Unduhan tanpa nama</string>
     <string name="queue_item_info">%1$d file \u00b7 %2$s</string>

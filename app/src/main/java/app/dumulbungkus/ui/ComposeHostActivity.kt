@@ -200,6 +200,11 @@ class ComposeHostActivity : ComponentActivity() {
         val info = vm.check.value.info ?: return
         if (vm.selectedInfo() == null) return
         vm.retryInfo = null // unduhan baru, bukan coba ulang
+        // v0.35.16: zip yang sama sudah berjalan atau menunggu: tahan sebelum pemilih lokasi (tidak ada zip kembar)
+        if (flow.isZipDuplicate()) {
+            Toast.makeText(this, R.string.queue_duplicate_zip, Toast.LENGTH_SHORT).show()
+            return
+        }
         // "Pilih ulang" dari ringkasan Lanjutkan folder: link dan mode folder masih sama, jadi lanjut ke folder catatan
         val re = vm.reselect
         vm.reselect = null
