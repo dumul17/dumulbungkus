@@ -159,7 +159,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Lanjutkan catatan folder lewat "Pilih ulang": user diminta mengubah centangan di Beranda, lalu Download memakai folder
      * catatan ini ([ComposeHostActivity.onDownload]). Dikosongkan saat dipakai atau saat Cek link baru dimulai.
      */
-    var reselect: ResumeRequest? = null
+    var reselect: ResumeRequest? by mutableStateOf<ResumeRequest?>(null)
+
+    /** v0.35.42: nama folder untuk spanduk \"Pilih ulang\". */
+    var reselectFolder = ""
+
+    /** v0.35.42: ringkasan Lanjutkan folder sedang dihitung (spanduk dan penjaga ketukan kedua). */
+    var checkingFolder by mutableStateOf(false)
 
     /** Zip lama yang dipilih untuk dilanjutkan dan menunggu hasil Cek link-nya (di sini supaya selamat dari recreate Activity). */
     var pendingResume: ResumeRequest? = null
