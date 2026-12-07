@@ -86,7 +86,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumulbungkus.DlSession
+import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.R
 import app.dumulbungkus.Sessions
 import app.dumulbungkus.ZipDirectory
@@ -1327,7 +1329,7 @@ private fun SearchBar(query: String, cat: Cat, onQuery: (String) -> Unit, onCat:
 
 @Composable
 internal fun BerkasScreen(
-    busy: Boolean = false, // ada unduhan berjalan: zip yang sedang ditulis belum bertutup, Lanjutkan zip tidak ditawarkan (.part boleh, v0.35.15)
+    busy: Boolean = false, // ada unduhan berjalan (v0.35.31: zip yang tidak dipakai unduhan itu tetap dinilai dan boleh dilanjutkan; yang dipakai ada di DownloadHub.busyZips)
     active: () -> ZipProgress? = { null }, // file yang sedang diunduh (dibaca saat diketuk, bukan tiap progres), untuk toast .part
     onResumeSession: (DlSession) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -1336,6 +1338,11 @@ internal fun BerkasScreen(
     val stack = BerkasNav.stack
     var tree by remember { mutableStateOf(BerkasStore.load(ctx)) }
     var rev by remember { mutableIntStateOf(0) }
+    // v0.35.31: zip yang sedang ditulis atau akan diganti unduhan aktif/antre (daftar yang sama dengan penjaga Download dan chip
+    // Beranda). Hanya zip ini yang dianggap sibuk; zip lain tetap dinilai (label) dan boleh dilanjutkan
+    val activeItem by DownloadHub.active.collectAsStateWithLifecycle()
+    val queuedItems by DownloadHub.queue.collectAsStateWithLifecycle()
+    val busyZips = remember(activeItem, queuedItems) { DownloadHub.busyZips() }
     var loading by remember { mutableStateOf(false) }
     var entries by remember { mutableStateOf<List<Entry>?>(emptyList()) } // null = folder gagal dibaca
     var sessions by remember { mutableStateOf<List<DlSession>>(emptyList()) } // catatan unduhan (baca saja), dimuat bersama daftar
@@ -1472,12 +1479,10 @@ internal fun BerkasScreen(
                     val writing = a != null &&
                         m.name.dropLast(".part".length).equals(a.name.substringAfterLast('/'), ignoreCase = true)
                     if (writing) null else partRec(t, m, sessions)
-                } else if (busy) {
-                    null
                 } else if (m.isZip) {
                     recFor(t, m, sessions)?.takeIf { r ->
                         val k = ZipMarks.peek(zipKey(t, m, r))?.kind
-                        k == Mark.INCOMPLETE || k == Mark.TRUNCATED
+                        r.zipUri !in busyZips && (k == Mark.INCOMPLETE || k == Mark.TRUNCATED)
                     }
                 } else {
                     null
@@ -1597,7 +1602,7 @@ internal fun BerkasScreen(
                         ) {
                             if (showUp && !selecting) item(key = "..") { UpCell(goUp) }
                             items(shown, key = { it.docId }) { e ->
-                                val mark = if (e.isZip) rememberZipMark(t, e, recFor(t, e, sessions), busy) else null
+                                val mark = if (e.isZip) recFor(t, e, sessions).let { r -> rememberZipMark(t, e, r, r != null && r.zipUri in busyZips) } else null
                                 GridCell(
                                     tree = t,
                                     e = e,
@@ -1612,7 +1617,7 @@ internal fun BerkasScreen(
                         else -> LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
                             if (showUp && !selecting) item(key = "..") { UpRow(goUp) }
                             items(shown, key = { it.docId }) { e ->
-                                val mark = if (e.isZip) rememberZipMark(t, e, recFor(t, e, sessions), busy) else null
+                                val mark = if (e.isZip) recFor(t, e, sessions).let { r -> rememberZipMark(t, e, r, r != null && r.zipUri in busyZips) } else null
                                 ListRow(
                                     tree = t,
                                     e = e,
