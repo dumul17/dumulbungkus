@@ -94,6 +94,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Nama usulan file zip di pemilih lokasi simpan (diisi sebelum pemilih dibuka). */
     var pendingName: String = "terabox.zip"
+    /** Unduh penuh ulang (zip sumber gabungan hilang, v0.35.29): nama zip lama dari catatan; null = bukan alur ini. */
+    var redoName: String? = null
+    /** Zip lama yang hilang untuk alur itu; [redoName] hanya berlaku kalau rencana yang datang memang untuk zip ini. */
+    var redoSource: android.net.Uri? = null
 
     /** Zip gabungan di folder zip tersimpan: (Uri zip baru, nama akhir). Hanya berlaku untuk zip dengan Uri itu. */
     var autoMerge: Pair<android.net.Uri, String>? = null

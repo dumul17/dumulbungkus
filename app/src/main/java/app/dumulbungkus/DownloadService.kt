@@ -181,16 +181,22 @@ class DownloadService : Service() {
                     }
                     downloader.downloadToFolder(items, FolderSink(this@DownloadService, p.uri), gate::allowed, onProg)
                 } else {
-                    val os = contentResolver.openOutputStream(p.uri)
-                        ?: throw IOException(getString(R.string.err_cannot_write))
                     val m = p.merge
                     if (m == null) {
+                        val os = contentResolver.openOutputStream(p.uri)
+                            ?: throw IOException(getString(R.string.err_cannot_write))
                         downloader.downloadToZip(p.info, os, allowed = gate::allowed, keepFolders = p.keepFolders, smallFirst = p.smallFirst, onProgress = onProg)
                     } else {
-                        val ins = contentResolver.openInputStream(m.source)
-                        if (ins == null) {
-                            os.close()
-                            throw IOException(getString(R.string.err_cannot_read))
+                        // v0.35.29: zip sumber diperiksa SEBELUM zip tujuan dibuka, dan hilangnya dibedakan dari galat lain
+                        val ins = try {
+                            contentResolver.openInputStream(m.source)
+                        } catch (_: Exception) {
+                            null
+                        } ?: throw SourceGoneException(getString(R.string.err_source_gone))
+                        val os = contentResolver.openOutputStream(p.uri)
+                        if (os == null) {
+                            ins.close()
+                            throw IOException(getString(R.string.err_cannot_write))
                         }
                         ins.use { downloader.mergeToZip(m.failed, it, os, gate::allowed, onProg) }
                     }
@@ -222,6 +228,18 @@ class DownloadService : Service() {
                 return
             }
             discard(p)
+            if (e is SourceGoneException) {
+                // zip sumber hilang: gagal dengan pesan jelas, tanpa mengunduh apa pun. Unduh penuh ulang ditawarkan hanya
+                // kalau rencananya lengkap (full); rencana sebagian tidak punya daftar file seluruh share
+                val m = p.merge
+                val redo = if (m != null && m.full) RetryPlan(m.source, m.failed, full = true, gone = true) else null
+                val msg = getString(if (redo != null) R.string.err_source_gone_redo else R.string.err_source_gone)
+                Sessions.remove(this, p.uri.toString()) // zip tujuan sudah dihapus di atas: catatannya tidak menunjuk apa-apa
+                DownloadHub.touchSessions()
+                finish(item, DownloadUi.Failed(msg, null, redo))
+                Notifications.done(this, getString(R.string.notif_failed_title), withLabel(p, msg), doneId(item))
+                return
+            }
             val f = ErrorMessages.from(this, e)
             finish(item, DownloadUi.Failed(f.message, f.detail))
             Notifications.done(this, getString(R.string.notif_failed_title), withLabel(p, f.message), doneId(item))

@@ -314,7 +314,11 @@ private fun ResultEntry(r: ResultItem, canRetry: Boolean, onRetry: (RetryPlan) -
             canRetry = canRetry,
             onPause = {},
             onCancel = {},
-            onRetry = { (r.state as? DownloadUi.Finished)?.retry?.let(onRetry) },
+            onRetry = {
+                val st = r.state
+                val plan = if (st is DownloadUi.Finished) st.retry else (st as? DownloadUi.Failed)?.redo
+                plan?.let(onRetry)
+            },
             label = r.label,
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
