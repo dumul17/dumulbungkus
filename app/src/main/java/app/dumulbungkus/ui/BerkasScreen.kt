@@ -1332,6 +1332,7 @@ internal fun BerkasScreen(
     busy: Boolean = false, // ada unduhan berjalan (v0.35.31: zip yang tidak dipakai unduhan itu tetap dinilai dan boleh dilanjutkan; yang dipakai ada di DownloadHub.busyZips)
     active: () -> ZipProgress? = { null }, // file yang sedang diunduh (dibaca saat diketuk, bukan tiap progres), untuk toast .part
     onResumeSession: (DlSession) -> Unit = {},
+    sessionsRev: Int = 0, // v0.35.32: naik tiap catatan atau zip diubah aplikasi (mis. ganti nama zip gabungan): daftar dibaca ulang
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -1402,6 +1403,14 @@ internal fun BerkasScreen(
     LaunchedEffect(busy) {
         if (wasBusy && !busy) rev++
         wasBusy = busy
+    }
+    // v0.35.32: ganti nama zip gabungan terjadi sesudah bacaan ulang saat unduhan selesai; tanpa ini nama sementaranya tampil basi
+    var seenSessionsRev by remember { mutableIntStateOf(sessionsRev) }
+    LaunchedEffect(sessionsRev) {
+        if (sessionsRev != seenSessionsRev) {
+            seenSessionsRev = sessionsRev
+            rev++
+        }
     }
     BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
     BackHandler(enabled = BerkasNav.searchOn) { BerkasNav.closeSearch() } // didaftarkan belakangan: menang atas naik folder
