@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.system.Os
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
@@ -63,6 +64,19 @@ class DownloadFlow(
 
     private val resolver get() = activity.contentResolver
 
+    /**
+     * v0.35.37: ringkasan folder untuk dialog "Lanjutkan unduhan folder" sedang dihitung (2-3 detik di share besar).
+     * Selama itu Lanjutkan dan Download lain diabaikan dengan toast, supaya tidak ada dua alur membuka dialog.
+     */
+    @Volatile
+    private var folderSummaryBusy = false
+
+    private fun ignoreWhileChecking(): Boolean {
+        if (!folderSummaryBusy) return false
+        Toast.makeText(activity, R.string.resume_checking_folder, Toast.LENGTH_SHORT).show()
+        return true
+    }
+
     fun needsNotificationPermission(): Boolean =
         Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -109,6 +123,7 @@ class DownloadFlow(
      * pemilih tidak dilewati terus.
      */
     fun startFolderAt(saved: Uri?, pick: () -> Unit) {
+        if (ignoreWhileChecking()) return
         if (saved == null) {
             pick()
             return
@@ -154,6 +169,7 @@ class DownloadFlow(
      * ([onFinished]); kalau link beda atau tidak dikenal, zip baru memakai nama "x (1).zip" dan zip lama tidak disentuh.
      */
     fun startZipAuto(pick: () -> Unit) {
+        if (ignoreWhileChecking()) return
         val info = vm.selectedInfo() ?: return
         val tree = Prefs.zipFolder(activity)?.let { Uri.parse(it) }
         if (tree == null) {
@@ -660,6 +676,7 @@ class DownloadFlow(
      * sana dilewati dan sisa .part diteruskan ([FolderSink]).
      */
     fun resumeFromSession(s: DlSession) {
+        if (ignoreWhileChecking()) return
         val old = Uri.parse(s.zipUri)
         // v0.35.15: Lanjutkan boleh saat ada unduhan lain (masuk antrean), kecuali yang ini sendiri sedang jalan atau antre
         if (inQueue(old, s.link, s.folder)) {
@@ -780,12 +797,24 @@ class DownloadFlow(
      * folder, berapa yang akan diunduh, atau folder tidak bisa dipakai) supaya user tahu sebelum apa pun diunduh.
      */
     private fun finishFolderResume(req: ResumeRequest) {
+        if (folderSummaryBusy) return
+        val keepBefore = Prefs.keepFolders(activity)
         applyKeepFromSession(req.session.keepFolders)
+        // v0.35.37: setelan struktur berubah, jadi chip Beranda (dihitung dengan setelan lama) dihitung ulang
+        if (Prefs.keepFolders(activity) != keepBefore) vm.rescan()
         val info = vm.selectedInfo() ?: return
         val keep = Prefs.keepFolders(activity)
+        folderSummaryBusy = true
+        Toast.makeText(activity, R.string.resume_checking_folder, Toast.LENGTH_SHORT).show()
         activity.lifecycleScope.launch {
-            val sum = withContext(Dispatchers.IO) { folderSummary(req.old, info, keep) }
-            vm.pendingDialog = PendingDialog.ResumeFolder(req.old, req.session, sum.name, sum.total, sum.done, sum.remaining)
+            val t0 = System.nanoTime()
+            try {
+                val sum = withContext(Dispatchers.IO) { folderSummary(req.old, info, keep) }
+                Log.i("FolderSummary", "files=${sum.total} done=${sum.done} ms=${(System.nanoTime() - t0) / 1_000_000}")
+                vm.pendingDialog = PendingDialog.ResumeFolder(req.old, req.session, sum.name, sum.total, sum.done, sum.remaining)
+            } finally {
+                folderSummaryBusy = false
+            }
         }
     }
 
