@@ -142,6 +142,9 @@ class DownloadFlow(
         class Complete(val count: Int) : AutoZip
 
         object Failed : AutoZip
+
+        /** Zip lama yang cocok sedang ditulis atau akan diganti oleh unduhan lain di antrean (v0.35.30): tahan dulu. */
+        object Busy : AutoZip
     }
 
     /**
@@ -173,6 +176,8 @@ class DownloadFlow(
                     Toast.makeText(activity, activity.getString(R.string.zip_exists_complete, t.count), Toast.LENGTH_LONG).show()
                 AutoZip.Failed ->
                     Toast.makeText(activity, R.string.zip_create_fail, Toast.LENGTH_LONG).show()
+                AutoZip.Busy ->
+                    Toast.makeText(activity, R.string.zip_target_busy, Toast.LENGTH_LONG).show()
                 is AutoZip.Ready -> {
                     Toast.makeText(activity, activity.getString(R.string.zip_folder_use, dir.name.orEmpty()), Toast.LENGTH_SHORT).show()
                     if (t.structureDiffers) Toast.makeText(activity, R.string.zip_structure_differs, Toast.LENGTH_LONG).show()
@@ -262,7 +267,11 @@ class DownloadFlow(
         // v0.35.25: pilihan zip lama ada di satu tempat ([ZipTargets]), dipakai juga oleh chip di Beranda ([ShareScan])
         val m = ZipTargets.match(dir, name, Sessions.load(activity).filter { !it.folder }, link, keep) { looksLikeZip(it.uri) }
         val usable = m.usable
-        if (usable != null) {
+        // v0.35.30: zip itu sedang ditulis atau akan diganti oleh unduhan lain: dipakai ulang sekarang berarti sumber
+        // gabungan hilang saat giliran ini tiba. Aturan yang sama dengan chip Beranda (ShareScan)
+        if (usable != null && usable.uri.toString() in DownloadHub.busyZips()) {
+            AutoZip.Busy
+        } else if (usable != null) {
             val plan = ZipDownloader().plan(info, keep)
             if (isCompleteZip(usable.uri, plan)) {
                 AutoZip.Complete(plan.size)
@@ -952,12 +961,7 @@ class DownloadFlow(
         }
 
     /** Pesanan yang sedang berjalan (kalau ada) lalu yang menunggu, urutan antrean (v0.35.25: satu tempat untuk semua penjaga). */
-    private fun inFlight(): List<PendingDownload> {
-        val out = ArrayList<PendingDownload>(DownloadHub.queue.value.size + 1)
-        DownloadHub.active.value?.let { out.add(it.pending) }
-        DownloadHub.queue.value.forEach { out.add(it.pending) }
-        return out
-    }
+    private fun inFlight(): List<PendingDownload> = DownloadHub.inFlight()
 
     /**
      * Pesanan [p] sudah mencakup unduhan baru: link sama, struktur folder sama (kalau [keep] diberikan; struktur beda =

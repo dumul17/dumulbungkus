@@ -109,6 +109,7 @@
     <string name="antrean_interrupted_ignore">Abaikan</string>
     <string name="home_running_hint">Ada unduhan berjalan; unduhan baru masuk antrean. Lihat Antrean</string>
     <string name="queue_duplicate">Sudah ada di antrean atau sedang diunduh ke tujuan ini</string>
+    <string name="zip_target_busy">Zip lama untuk link ini sedang diunduh atau menunggu di antrean. Tunggu selesai dulu, lalu Download lagi supaya digabung</string>
     <string name="queue_duplicate_zip">Zip ini sudah diunduh atau menunggu di antrean</string>
     <string name="queue_added">Masuk antrean (%d menunggu)</string>
     <string name="queue_unnamed">Unduhan tanpa nama</string>
@@ -324,6 +325,7 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="scan_busy">Memeriksa zip dan folder\u2026</string>
     <string name="scan_zip_complete">Zip lengkap \u00b7 %1$d file</string>
     <string name="scan_zip_partial">Zip: %1$d dari %2$d file ada</string>
+    <string name="scan_zip_writing">Zip sedang diunduh atau menunggu di antrean</string>
     <string name="scan_zip_unfinished">Zip belum selesai</string>
     <string name="scan_zip_unreadable">Zip ada, isinya tidak terbaca</string>
     <string name="scan_folder_all">Folder: semua utuh (%1$d file)</string>
