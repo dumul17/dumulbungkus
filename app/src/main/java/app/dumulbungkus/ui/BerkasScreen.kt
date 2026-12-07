@@ -696,7 +696,10 @@ private fun checkZip(ctx: Context, tree: Uri, e: Entry, rec: DlSession?): ZipMar
     ctx.contentResolver.openFileDescriptor(docUri(tree, e), "r")?.use { pfd ->
         val ch = FileInputStream(pfd.fileDescriptor).channel
         when (val r = ZipDirectory.read(ch, BERKAS_MAX_CEN)) {
-            is ZipRead.Unfinished -> ZipMark(Mark.TRUNCATED, 0, 0)
+            is ZipRead.Unfinished -> {
+                diagUnfinished(ch, e)
+                ZipMark(Mark.TRUNCATED, 0, 0)
+            }
             is ZipRead.Unreadable, is ZipRead.NotZip -> ZipMark(Mark.UNCHECKED, 0, 0)
             is ZipRead.Listing -> {
                 val hasReport = r.entries.containsKey(ZipDirectory.REPORT_NAME)
@@ -722,6 +725,27 @@ private fun checkZip(ctx: Context, tree: Uri, e: Entry, rec: DlSession?): ZipMar
     }
 } catch (_: Exception) {
     null
+}
+
+/**
+ * v0.35.39 (hanya log, 4.17): zip yang ujungnya benar di disk tapi terbaca Terpotong oleh app. Mencatat ukuran dan 22 byte
+ * ujung yang dilihat app lewat fd-nya, serta berkas zip yang masih terbuka di proses ini (fd bocor?).
+ */
+private fun diagUnfinished(ch: java.nio.channels.FileChannel, e: Entry) {
+    try {
+        val size = ch.size()
+        val n = minOf(22L, size).toInt()
+        val b = java.nio.ByteBuffer.allocate(n)
+        ch.position(size - n)
+        while (b.hasRemaining() && ch.read(b) >= 0) { /* isi buffer */ }
+        val hex = b.array().joinToString(" ") { "%02x".format(it) }
+        val fds = java.io.File("/proc/self/fd").listFiles()?.mapNotNull { f ->
+            try { android.system.Os.readlink(f.path) } catch (_: Exception) { null }
+        }?.filter { it.endsWith(".zip") || it.contains("DumulTera") } ?: emptyList()
+        Log.i("ZipMarks", "unfinished ${e.name} chSize=$size listSize=${e.size} tail=$hex fdZip=$fds")
+    } catch (x: Exception) {
+        Log.i("ZipMarks", "unfinished diag gagal: $x")
+    }
 }
 
 /**
