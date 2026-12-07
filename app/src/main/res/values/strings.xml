@@ -111,6 +111,8 @@
     <string name="queue_duplicate">Sudah ada di antrean atau sedang diunduh ke tujuan ini</string>
     <string name="zip_target_busy">Zip lama untuk link ini sedang diunduh atau menunggu di antrean. Tunggu selesai dulu, lalu Download lagi supaya digabung</string>
     <string name="queue_duplicate_zip">Zip ini sudah diunduh atau menunggu di antrean</string>
+    <string name="queue_dup_link_running">“%1$s” sudah sedang diunduh (lihat tab Antrean)</string>
+    <string name="queue_dup_link_waiting">“%1$s” sudah menunggu di antrean (lihat tab Antrean)</string>
     <string name="queue_added">Masuk antrean (%d menunggu)</string>
     <string name="queue_unnamed">Unduhan tanpa nama</string>
     <string name="queue_item_info">%1$d file \u00b7 %2$s</string>

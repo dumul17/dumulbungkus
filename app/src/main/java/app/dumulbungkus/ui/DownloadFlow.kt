@@ -666,6 +666,13 @@ class DownloadFlow(
             Toast.makeText(activity, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
             return
         }
+        // v0.35.35: catatan lain untuk link dan file yang sama sudah jalan atau antre (alamat zipnya beda): satu unduhan saja
+        if (!s.folder) {
+            zipDuplicateOf(s.link, s.paths.toHashSet(), s.keepFolders)?.let {
+                toastZipDuplicate(it)
+                return
+            }
+        }
         if (s.folder) {
             // mode folder tidak punya zip untuk dicek; foldernya diperiksa setelah Cek link (startFolderAt)
             startAutoResume(old, s)
@@ -989,7 +996,26 @@ class DownloadFlow(
         if (Prefs.toFolder(activity)) return false
         val info = vm.selectedInfo() ?: return false
         val want = info.files.mapTo(HashSet()) { it.path }
-        return inFlight().any { p -> !p.toFolder && covers(p, vm.currentLink, Prefs.keepFolders(activity), want) }
+        return zipDuplicateOf(vm.currentLink, want, Prefs.keepFolders(activity)) != null
+    }
+
+    /**
+     * Item zip yang aktif atau menunggu dan sudah mencakup unduhan ini (v0.35.35): link sama, struktur folder sama
+     * (kalau [keep] diberikan) dan semua [paths] ada di item itu. Kuncinya link + himpunan file, BUKAN alamat zip:
+     * dua catatan untuk unduhan yang sama punya zip beda alamat tapi tetap satu unduhan. File beda dengan link sama
+     * bukan duplikat. [paths] kosong tidak pernah dianggap duplikat (tidak ada yang bisa dibandingkan).
+     */
+    private fun zipDuplicateOf(link: String, paths: Set<String>, keep: Boolean?): PendingDownload? {
+        if (paths.isEmpty()) return null
+        return inFlight().firstOrNull { p -> !p.toFolder && covers(p, link, keep, paths) }
+    }
+
+    /** Toast duplikat yang menyebut nama unduhan dan keadaannya (sedang jalan atau menunggu), bukan sekadar "duplikat". */
+    private fun toastZipDuplicate(p: PendingDownload) {
+        val running = DownloadHub.active.value?.pending === p
+        val name = p.label.ifBlank { activity.getString(R.string.queue_unnamed) }
+        val res = if (running) R.string.queue_dup_link_running else R.string.queue_dup_link_waiting
+        Toast.makeText(activity, activity.getString(res, name), Toast.LENGTH_LONG).show()
     }
 
     /**
@@ -1035,6 +1061,17 @@ class DownloadFlow(
         toFolder: Boolean = false,
         items: List<FailedFile>? = null,
     ) {
+        // v0.35.35: pintu terakhir mode zip (ketuk dua kali cepat, atau dua pintu sekaligus): link dan file sudah tercakup
+        // item lain, jadi zip kosong yang baru dibuat pemilih dibuang. Coba ulang sebagian (retry bukan full) tidak dicek.
+        if (!toFolder && (retry == null || retry.full)) {
+            val dup = zipDuplicateOf(vm.currentLink, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(activity))
+            if (dup != null) {
+                vm.autoMerge = null
+                discardEmptyZip(uri)
+                toastZipDuplicate(dup)
+                return
+            }
+        }
         // v0.35.15: Download yang sama ke folder yang sama tidak ditumpuk di antrean (zip: lokasi selalu baru, tidak dicek)
         if (toFolder && inQueue(uri, vm.currentLink, true, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(activity))) {
             Toast.makeText(activity, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
