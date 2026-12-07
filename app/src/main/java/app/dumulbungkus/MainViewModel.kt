@@ -310,7 +310,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val raw = scanRaw ?: return
         val info = _check.value.info ?: return
         scanSel = selected
-        _scan.value = ShareScan.summarize(raw, info.copy(files = info.files.filter { it.path in selected }), Prefs.keepFolders(getApplication<Application>()))
+        _scan.value = ShareScan.summarize(raw, info.copy(files = info.files.filter { it.path in selected }, all = info.files), Prefs.keepFolders(getApplication<Application>()))
     }
 
     private var webLaunchedFor: CheckUi? = null // hasil Cek yang WebView-nya sudah dibuka
@@ -501,7 +501,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val info = _check.value.info ?: return null
         val files = info.files.filter { it.path in selected }
         if (files.isEmpty()) return null
-        return info.copy(files = files)
+        return info.copy(files = files, all = info.all ?: info.files)
     }
 
     private fun toggleFile(path: String) {
