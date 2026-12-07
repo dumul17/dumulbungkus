@@ -24,8 +24,11 @@ sealed interface DownloadUi {
         val merged: Boolean = false,
         val toFolder: Boolean = false, // hasilnya file di folder, bukan zip
     ) : DownloadUi
-    /** [toFolder]: mode folder, jadi file yang belum selesai disimpan (.part) dan bisa dilanjutkan. */
-    data class Cancelled(val toFolder: Boolean = false) : DownloadUi
+    /**
+     * [toFolder]: mode folder (file yang belum selesai berupa .part). [kept]: user memilih menyimpan progres (zip yang
+     * belum lengkap dibiarkan, atau .part disimpan); false = sisanya dihapus (v0.35.26).
+     */
+    data class Cancelled(val toFolder: Boolean = false, val kept: Boolean = false) : DownloadUi
     data class Failed(val message: String, val detail: String?) : DownloadUi
 }
 

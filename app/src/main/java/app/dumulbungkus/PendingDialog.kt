@@ -64,6 +64,12 @@ sealed interface PendingDialog {
         val remaining: Long,
     ) : PendingDialog
 
+    /**
+     * Konfirmasi Batal unduhan yang sedang berjalan (v0.35.26): simpan progres, hapus, atau kembali. [itemId]: item yang
+     * dimaksud, supaya Batal tidak mengenai item lain kalau item itu keburu selesai selagi dialog terbuka.
+     */
+    class CancelActive(val itemId: Long, val toFolder: Boolean, val label: String) : PendingDialog
+
     /** Setelan struktur folder sekarang beda dari zip lama. */
     class Structure(val old: Uri, val current: List<FailedFile>, val other: List<FailedFile>, val keep: Boolean) : PendingDialog
 }

@@ -55,9 +55,13 @@ object Notifications {
         slow: Bandwidth.Slow = Bandwidth.Slow.NONE,
         queued: Int = 0, // jumlah unduhan yang menunggu di antrean (v0.35.14)
     ): Notification {
-        val cancel = PendingIntent.getService(
+        // v0.35.26: Batal membuka app di tab Antrean dengan dialog konfirmasi (simpan progres atau hapus), tidak langsung membatalkan
+        val cancel = PendingIntent.getActivity(
             ctx, 1,
-            Intent(ctx, DownloadService::class.java).setAction(DownloadService.ACTION_CANCEL),
+            Intent(ctx, ComposeHostActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(ComposeHostActivity.EXTRA_OPEN_QUEUE, true)
+                .putExtra(ComposeHostActivity.EXTRA_ASK_CANCEL, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val toggle = PendingIntent.getService(

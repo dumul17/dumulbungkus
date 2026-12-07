@@ -220,7 +220,14 @@ private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit
             }
         }
         is DownloadUi.Cancelled -> ResultCard(
-            message = stringResource(if (d.toFolder) R.string.msg_cancelled_folder else R.string.msg_cancelled),
+            message = stringResource(
+                when {
+                    d.toFolder && d.kept -> R.string.msg_cancelled_folder
+                    d.toFolder -> R.string.msg_cancelled_folder_deleted
+                    d.kept -> R.string.msg_cancelled_kept
+                    else -> R.string.msg_cancelled
+                },
+            ),
             detail = null,
             color = MaterialTheme.colorScheme.onSurface,
         )

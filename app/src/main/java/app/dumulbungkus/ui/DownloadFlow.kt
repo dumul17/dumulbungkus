@@ -857,6 +857,29 @@ class DownloadFlow(
         resumeWithPlan(d.old, d.current)
     }
 
+    // ---------- batal unduhan aktif (v0.35.26): satu pintu untuk zip dan folder ----------
+
+    /**
+     * Tombol Batal (di Antrean atau notifikasi): tanya dulu, jangan langsung membatalkan. Unduhan tetap berjalan selama
+     * dialog terbuka. Dialog lain yang sedang menunggu keputusan tidak ditimpa.
+     */
+    fun askCancel() {
+        val a = DownloadHub.active.value ?: return
+        if (vm.pendingDialog != null) return
+        vm.pendingDialog = PendingDialog.CancelActive(a.id, a.pending.toFolder, a.pending.label)
+    }
+
+    /** Pilihan di dialog Batal: [keep] true = simpan progres, false = hapus. Pelaksananya [DownloadService]. */
+    fun cancelActive(d: PendingDialog.CancelActive, keep: Boolean) {
+        vm.pendingDialog = null
+        activity.startService(
+            Intent(activity, DownloadService::class.java)
+                .setAction(DownloadService.ACTION_CANCEL)
+                .putExtra(DownloadService.EXTRA_ITEM, d.itemId)
+                .putExtra(DownloadService.EXTRA_KEEP, keep),
+        )
+    }
+
     // ---------- antrean (v0.35.14) ----------
 
     /** Keluarkan satu unduhan yang masih menunggu dari antrean (yang sudah diambil service tidak terpengaruh). */

@@ -91,6 +91,9 @@ class ComposeHostActivity : ComponentActivity() {
     companion object {
         /** Penanda di intent notifikasi: buka tab Antrean. */
         const val EXTRA_OPEN_QUEUE = "open_queue"
+
+        /** Penanda di intent tombol Batal notifikasi: tampilkan dialog konfirmasi batal (v0.35.26). */
+        const val EXTRA_ASK_CANCEL = "ask_cancel"
     }
 
     private val vm: MainViewModel by viewModels()
@@ -271,6 +274,10 @@ class ComposeHostActivity : ComponentActivity() {
         if (i.getBooleanExtra(EXTRA_OPEN_QUEUE, false)) {
             i.removeExtra(EXTRA_OPEN_QUEUE) // sekali saja; tidak diulang setelah recreate
             vm.tabRequest = TabRequest(HostTab.Antrean.ordinal)
+        }
+        if (i.getBooleanExtra(EXTRA_ASK_CANCEL, false)) {
+            i.removeExtra(EXTRA_ASK_CANCEL)
+            flow.askCancel()
         }
     }
 
@@ -604,6 +611,7 @@ private fun HostScreen(
                     onResumeSession = { flow.resumeFromSession(it) },
                     onRemoveQueued = { flow.removeQueued(it) },
                     onClearQueued = { flow.clearQueued() },
+                    onCancelActive = { flow.askCancel() },
                     modifier = Modifier.fillMaxSize(),
                 )
                 HostTab.Berkas -> BerkasScreen(
