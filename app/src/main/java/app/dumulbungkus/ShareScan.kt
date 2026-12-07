@@ -118,11 +118,22 @@ object ShareScan {
         val treeStr = Prefs.zipFolder(ctx)
         if (!askZip && treeStr != null) {
             val dir = usableDir(ctx, Uri.parse(treeStr)) ?: return ScanRaw.Empty
-            val existing = dir.findFile(zipName)?.takeIf { it.isFile } ?: return ScanRaw.Empty
-            val rec = sessions.firstOrNull { it.zipUri == existing.uri.toString() }
-            if (rec == null || !Sessions.sameLink(rec.link, link) || rec.keepFolders != keep) return ScanRaw.Empty
-            val read = readZip(ctx, existing.uri) ?: return ScanRaw.Empty
-            return ScanRaw.ZipFound(read)
+            // v0.35.22: kandidat dan aturan pilih sama persis dengan DownloadFlow.prepareAutoZip (v0.35.20): zip bernama
+            // [zipName] atau "x (n).zip", link sama, struktur folder sama dengan setelan sekarang. Zip bernama sama yang
+            // strukturnya beda dilewati (bukan dinyatakan "sebagian"), tapi "x (1).zip" hasil pemisahan itu tetap dinilai
+            val numbered = Regex("^" + Regex.escape(zipName.removeSuffix(".zip")) + " \\((\\d+)\\)\\.zip$")
+            val candidates = dir.listFiles()
+                .filter { it.isFile && (it.name == zipName || numbered.matches(it.name.orEmpty())) }
+                .sortedBy { if (it.name == zipName) 0 else numbered.find(it.name.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE }
+            for (f in candidates) {
+                val rec = sessions.firstOrNull { it.zipUri == f.uri.toString() } ?: continue
+                if (!Sessions.sameLink(rec.link, link) || rec.keepFolders != keep) continue
+                if (f.length() == 0L) continue // zip kosong yang menunggu giliran: Download tidak memakainya
+                val read = readZip(ctx, f.uri) ?: continue
+                if (read is ZipRead.NotZip) continue
+                return ScanRaw.ZipFound(read)
+            }
+            return ScanRaw.Empty
         }
         for (s in sessions) {
             if (!Sessions.sameLink(s.link, link) || s.keepFolders != keep) continue
