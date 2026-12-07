@@ -11,6 +11,7 @@ import android.provider.DocumentsContract
 import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -99,7 +100,10 @@ class DownloadService : Service() {
                 while (true) {
                     val item = DownloadHub.pollNext() ?: break
                     acquireWakeLock()
-                    val j = launch { run(item) }
+                    // UNDISPATCHED (v0.35.21): run() jalan sampai suspend pertamanya sebelum itemJob dipasang, jadi Batal
+                    // tidak bisa menyelip di antara pengambilan item dan mulainya (item batal sebelum mulai tidak
+                    // pernah menjalankan run(): tanpa hasil, tanpa pembuangan zip kosong, kartu aktif menggantung)
+                    val j = launch(start = CoroutineStart.UNDISPATCHED) { run(item) }
                     itemJob = j
                     j.join()
                     itemJob = null

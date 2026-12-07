@@ -78,7 +78,10 @@ class DownloadFlow(
         activity.lifecycleScope.launch {
             // + sedikit ruang untuk struktur zip; zip gabungan memuat isi zip lama + file gagal (bagian terpotong ikut
             // dihitung penuh, jadi sedikit berlebih). [full]: zip lama sudah tercakup di rencana, tidak ditambahkan lagi
-            val needed = info.files.sumOf { it.size } + 64L * 1024 +
+            // v0.35.21: + sisa unduhan aktif dan yang menunggu di volume yang sama, supaya dua item yang masing-masing
+            // "cukup" tapi bersama tidak cukup tidak lolos tanpa peringatan
+            val reserve = withContext(Dispatchers.IO) { reservedBytes(uri, toFolder = false) }
+            val needed = info.files.sumOf { it.size } + 64L * 1024 + reserve +
                 (if (retry != null && !retry.full) withContext(Dispatchers.IO) { sizeOf(retry.source) } else 0L)
             val free = withContext(Dispatchers.IO) { freeBytesAt(uri) }
             if (free == null || free >= needed) {
@@ -328,19 +331,57 @@ class DownloadFlow(
     fun startFolder(tree: Uri) {
         val info = vm.selectedInfo() ?: return
         activity.lifecycleScope.launch {
-            val total = info.files.sumOf { it.size } + 64L * 1024
+            val reserve = withContext(Dispatchers.IO) { reservedBytes(tree, toFolder = true) } // v0.35.21
+            val total = info.files.sumOf { it.size } + 64L * 1024 + reserve
             val free = withContext(Dispatchers.IO) { freeBytesAtFolder(tree) }
             if (free == null || free >= total) {
                 begin(tree, info, toFolder = true)
                 return@launch
             }
-            val needed = withContext(Dispatchers.IO) { remainingBytes(tree, info) } ?: total
+            val needed = withContext(Dispatchers.IO) { remainingBytes(tree, info) }?.plus(reserve) ?: total
             if (free >= needed) {
                 begin(tree, info, toFolder = true)
             } else {
                 vm.pendingDialog = PendingDialog.Space(tree, info, null, needed, free, toFolder = true)
             }
         }
+    }
+
+    /**
+     * Byte yang masih akan ditulis unduhan aktif (sisanya) dan yang menunggu di antrean, pada volume yang sama dengan
+     * tujuan baru [target] (v0.35.21). Volume dikenali dari id sistem berkas zip; tujuan folder atau yang tidak terbaca
+     * dihitung ikut (lebih baik peringatan berlebih daripada ruang habis di tengah jalan). Blokir: thread IO.
+     */
+    private fun reservedBytes(target: Uri, toFolder: Boolean): Long {
+        val mine = if (toFolder) null else volumeOf(target)
+        fun sameVolume(p: PendingDownload): Boolean {
+            if (mine == null || p.toFolder) return true
+            val theirs = volumeOf(p.uri) ?: return true
+            return theirs == mine
+        }
+        var sum = 0L
+        DownloadHub.active.value?.let { q ->
+            if (sameVolume(q.pending)) {
+                val prog = (DownloadHub.state.value as? DownloadUi.Running)?.progress
+                sum += if (prog != null) (prog.overallTotal - prog.overallBytes).coerceAtLeast(0L)
+                else q.pending.info.files.sumOf { it.size }
+            }
+        }
+        for (q in DownloadHub.queue.value) {
+            val p = q.pending
+            if (!sameVolume(p)) continue
+            sum += p.info.files.sumOf { it.size }
+            val m = p.merge
+            if (m != null && !m.full) sum += sizeOf(m.source)
+        }
+        return sum
+    }
+
+    /** Id sistem berkas tempat [uri] berada, atau null kalau tidak terbaca. Blokir: thread IO. */
+    private fun volumeOf(uri: Uri): Long? = try {
+        resolver.openFileDescriptor(uri, "r")?.use { Os.fstatvfs(it.fileDescriptor).f_fsid }
+    } catch (_: Exception) {
+        null
     }
 
     /** Ruang yang masih dibutuhkan di folder [tree]: file yang sudah utuh di sana tidak dihitung. Null kalau tidak terbaca. */
