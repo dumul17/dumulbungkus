@@ -67,16 +67,7 @@ jobs:
         continue-on-error: ${{ env.WANT_DEBUG == 'true' }}
         env:
           DUMULTERA_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
-        # SEMENTARA (diagnosis): --no-build-cache supaya semua task benar-benar jalan, --profile menulis laporan waktu per task
-        run: gradle assembleRelease --no-daemon --profile --no-build-cache
-
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: dumulbungkus-profile
-          path: build/reports/profile
-          if-no-files-found: ignore
-          retention-days: 3
+        run: gradle assembleRelease --no-daemon
 
       - name: Ukuran APK
         if: always()
