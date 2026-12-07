@@ -785,6 +785,26 @@ class DownloadFlow(
         }
     }
 
+    /**
+     * Download zip yang sama sudah berjalan atau menunggu (v0.35.16)? Dipanggil sebelum pemilih lokasi supaya tidak ada
+     * zip kosong yang perlu dibuang. Mode zip saja: link sama dan semua file terpilih sudah tercakup oleh item zip
+     * yang aktif atau menunggu. Mode folder dicek di [launch] karena tujuannya baru ketahuan setelah folder dipilih.
+     */
+    fun isZipDuplicate(): Boolean {
+        if (Prefs.toFolder(activity)) return false
+        val info = vm.selectedInfo() ?: return false
+        val link = vm.currentLink
+        val want = info.files.mapTo(HashSet()) { it.path }
+        val all = ArrayList<QueueItem>(DownloadHub.queue.value.size + 1)
+        DownloadHub.active.value?.let { all.add(it) }
+        all.addAll(DownloadHub.queue.value)
+        return all.any { q ->
+            val p = q.pending
+            !p.toFolder && Sessions.sameLink(p.link, link) &&
+                p.info.files.mapTo(HashSet()) { it.path }.containsAll(want)
+        }
+    }
+
     // ---------- mulai unduhan ----------
 
     private fun launch(
