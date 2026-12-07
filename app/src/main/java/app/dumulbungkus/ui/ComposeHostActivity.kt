@@ -625,6 +625,7 @@ private fun HostScreen(
                     busy = running,
                     active = { (DownloadHub.state.value as? DownloadUi.Running)?.progress },
                     onResumeSession = { flow.resumeFromSession(it) },
+                    sessionsRev = vm.sessionsRev,
                     modifier = Modifier.fillMaxSize(),
                 )
                 HostTab.Lainnya -> LainnyaScreen(
