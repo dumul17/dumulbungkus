@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Point
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.util.Log
 import android.util.LruCache
 import java.io.FileInputStream
 import android.widget.Toast
@@ -636,7 +637,10 @@ private object ZipMarks {
     fun load(ctx: Context, tree: Uri, e: Entry, rec: DlSession?, key: String, busy: Boolean): ZipMark? {
         cache.get(key)?.let { return it }
         val m = checkZip(ctx, tree, e, rec) ?: return null // tidak terbuka: tanpa penanda, dicoba lagi lain kali
-        val sementara = busy && (m.kind == Mark.TRUNCATED || m.kind == Mark.UNCHECKED)
+        // v0.35.34: Terpotong dan Tidak bisa dicek tidak pernah di-cache (membacanya murah: hanya ujung file), supaya
+        // satu bacaan keliru tidak menempel; hasil lain tetap di-cache
+        val sementara = m.kind == Mark.TRUNCATED || m.kind == Mark.UNCHECKED
+        if (sementara) Log.i("ZipMarks", "baca ${e.name} size=${e.size} kind=${m.kind} busy=$busy rec=${rec != null}")
         if (!sementara) cache.put(key, m)
         return m
     }
