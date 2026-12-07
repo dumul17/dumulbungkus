@@ -129,6 +129,23 @@ class FolderSink(private val ctx: Context, treeUri: Uri) : EntrySink {
         if (!f.renameTo(finalName)) throw failure()
     }
 
+    /** Hapus sisa unduhan (.part) untuk [names] (path relatif seperti di rencana unduhan); file utuh tidak disentuh. Hasil: jumlah yang terhapus. */
+    fun deletePartials(names: List<String>): Int {
+        var n = 0
+        for (name in names) {
+            val parts = split(name)
+            if (parts.isEmpty()) continue
+            val dir = existingDir(parts.dropLast(1)) ?: continue
+            val f = dir.findFile(parts.last() + PART)?.takeIf { it.isFile } ?: continue
+            try {
+                if (f.delete()) n++
+            } catch (_: Exception) {
+                // sisa yang tidak bisa dihapus dibiarkan
+            }
+        }
+        return n
+    }
+
     /** Dibatalkan / error di tengah file: tutup aliran saja. Sisanya (.part) dibiarkan supaya bisa dilanjutkan. */
     fun abort() {
         try {

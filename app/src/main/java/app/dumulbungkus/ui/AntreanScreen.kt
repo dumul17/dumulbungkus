@@ -69,6 +69,7 @@ fun AntreanScreen(
     onResumeSession: (DlSession) -> Unit,
     onRemoveQueued: (Long) -> Unit,
     onClearQueued: () -> Unit,
+    onCancelActive: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -132,9 +133,7 @@ fun AntreanScreen(
                             state = st,
                             canRetry = false,
                             onPause = { DownloadHub.requestPaused(!DownloadHub.paused) },
-                            onCancel = {
-                                ctx.startService(Intent(ctx, DownloadService::class.java).setAction(DownloadService.ACTION_CANCEL))
-                            },
+                            onCancel = onCancelActive, // v0.35.26: dialog konfirmasi di DownloadFlow, satu pintu untuk zip dan folder
                             onRetry = {},
                             label = a.pending.label,
                         )

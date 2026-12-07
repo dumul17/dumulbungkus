@@ -202,6 +202,23 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
                 },
             )
         }
+        is PendingDialog.CancelActive -> AlertDialog(
+            // keluar dari dialog (ketuk di luar atau Kembali) = unduhan terus berjalan
+            onDismissRequest = { flow.dismissDialog() },
+            title = { Text(stringResource(R.string.cancel_title)) },
+            text = {
+                val what = stringResource(if (d.toFolder) R.string.cancel_msg_folder else R.string.cancel_msg_zip)
+                Text(if (d.label.isBlank()) what else d.label + "\n\n" + what)
+            },
+            // tiga pilihan ditumpuk: label panjang tidak muat sebaris di layar sempit
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { flow.cancelActive(d, keep = true) }) { Text(stringResource(R.string.cancel_keep)) }
+                    TextButton(onClick = { flow.cancelActive(d, keep = false) }) { Text(stringResource(R.string.cancel_delete)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { flow.dismissDialog() }) { Text(stringResource(R.string.cancel_back)) } },
+        )
         is PendingDialog.Structure -> AlertDialog(
             onDismissRequest = { flow.dismissDialog() },
             title = { Text(stringResource(R.string.structure_title)) },
