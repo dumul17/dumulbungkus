@@ -805,6 +805,39 @@ class DownloadFlow(
         }
     }
 
+    /**
+     * Sapu zip 0B yatim (v0.35.17): zip kosong dibuat saat Download ditekan dan baru ditulis saat gilirannya jalan.
+     * Kalau proses mati sebelum itu (OOM, update APK, ditutup paksa) antrean hilang tapi zip kosongnya tertinggal,
+     * terbaca "Terpotong" dan tidak bisa dilanjutkan. Sekali per proses, saat app dibuka: zip yang ukurannya pasti
+     * 0B dan tidak sedang aktif atau antre dihapus bersama catatannya. Zip yang tidak terbaca ukurannya dibiarkan.
+     */
+    fun sweepEmptyZips() {
+        if (swept) return
+        swept = true
+        vm.viewModelScope.launch {
+            val removed = withContext(Dispatchers.IO) {
+                var n = 0
+                for (s in Sessions.load(activity)) {
+                    if (s.folder) continue
+                    val uri = Uri.parse(s.zipUri)
+                    if (inQueue(uri, s.link, false)) continue
+                    if (exactSizeOf(uri) != 0L) continue
+                    val deleted = try {
+                        DocumentsContract.deleteDocument(resolver, uri)
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (deleted) {
+                        Sessions.remove(activity, s.zipUri)
+                        n++
+                    }
+                }
+                n
+            }
+            if (removed > 0) vm.sessionsRev++
+        }
+    }
+
     // ---------- mulai unduhan ----------
 
     private fun launch(
@@ -943,6 +976,14 @@ class DownloadFlow(
     }
 
     /** Ukuran file [uri] dalam byte; 0 kalau tidak terbaca. */
+    /** Ukuran berkas, atau null kalau tidak terbaca (beda dengan 0B yang pasti). Blokir: thread IO. */
+    private fun exactSizeOf(uri: Uri): Long? = try {
+        resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+    } catch (_: Exception) {
+        null
+    }
+
     private fun sizeOf(uri: Uri): Long = try {
         resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
             ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L } ?: 0L
@@ -958,6 +999,10 @@ class DownloadFlow(
     }
 
     companion object {
+        /** Penyapu zip 0B sudah jalan di proses ini (v0.35.17). */
+        @Volatile
+        private var swept = false
+
         /**
          * Nama share untuk nama zip. Kadang "title" dari TeraBox ternyata nama salah satu file (mis. "002.mp4" untuk
          * share berisi 184 file); kalau begitu pakai nama folder teratas, bukan nama file itu.
