@@ -834,10 +834,90 @@ class DownloadFlow(
         return try {
             val sink = FolderSink(activity, tree)
             val plan = ZipDownloader().plan(info, keep)
-            val left = plan.filter { !sink.has(it.name, it.file.size) }
+            // v0.35.41: satu query per folder; isi folder yang tidak terbaca jatuh ke FolderSink.has seperti sebelumnya
+            val reader = DirReader(activity, tree)
+            var fallback = 0
+            val left = plan.filter {
+                val r = reader.has(it.name, it.file.size)
+                val have = r ?: run {
+                    fallback++
+                    sink.has(it.name, it.file.size)
+                }
+                !have
+            }
+            Log.i("FolderSummary", "reader queries=${reader.queries} fallback=$fallback")
             FolderSummary(name, plan.size, plan.size - left.size, left.sumOf { it.file.size })
         } catch (_: Exception) {
             FolderSummary(null, 0, 0, 0L)
+        }
+    }
+
+    /**
+     * v0.35.41: pembaca isi folder untuk ringkasan Lanjutkan: satu query per folder, bukan satu query per file seperti
+     * [FolderSink.has] lewat DocumentFile (47 file = 9143 ms di HP user). Arti "ada" sama dengan [FolderSink.has]: nama
+     * persis sama, bukan folder, ukuran persis sama, ukuran rencana > 0. Hanya dipakai ringkasan; jalur unduh tetap memakai
+     * [FolderSink.has]. [has] mengembalikan null kalau isi folder tidak terbaca (pemanggil jatuh ke [FolderSink.has]).
+     */
+    private class DirReader(ctx: android.content.Context, private val tree: Uri) {
+        private class Kid(val docId: String, val isDir: Boolean, val size: Long)
+
+        private val resolver = ctx.contentResolver
+
+        // sama dengan DocumentFile.fromTreeUri: Uri dokumen di dalam tree memakai id dokumennya, selain itu id tree
+        private val rootId: String =
+            if (DocumentsContract.isDocumentUri(ctx, tree)) DocumentsContract.getDocumentId(tree) else DocumentsContract.getTreeDocumentId(tree)
+        private val cache = HashMap<String, Map<String, Kid>?>()
+
+        /** Jumlah query isi folder yang dikirim (untuk log). */
+        var queries = 0
+            private set
+
+        fun has(name: String, size: Long): Boolean? {
+            if (size <= 0L) return false
+            val parts = name.split('/').filter { it.isNotEmpty() }
+            if (parts.isEmpty()) return false
+            var dirId = rootId
+            for (seg in parts.dropLast(1)) {
+                val kids = children(dirId) ?: return null
+                val d = kids[seg]
+                if (d == null || !d.isDir) return false
+                dirId = d.docId
+            }
+            val f = (children(dirId) ?: return null)[parts.last()] ?: return false
+            return !f.isDir && f.size == size
+        }
+
+        private fun children(docId: String): Map<String, Kid>? {
+            if (cache.containsKey(docId)) return cache[docId]
+            queries++
+            val out = HashMap<String, Kid>()
+            val ok = try {
+                val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+                resolver.query(uri, COLS, null, null, null)?.use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getString(0) ?: continue
+                        val n = c.getString(1) ?: continue
+                        val dir = c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR
+                        val sz = if (c.isNull(3)) -1L else c.getLong(3)
+                        if (!out.containsKey(n)) out[n] = Kid(id, dir, sz)
+                    }
+                    true
+                } ?: false
+            } catch (_: Exception) {
+                false
+            }
+            val result: Map<String, Kid>? = if (ok) out else null
+            cache[docId] = result
+            return result
+        }
+
+        private companion object {
+            val COLS = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE,
+            )
         }
     }
 
