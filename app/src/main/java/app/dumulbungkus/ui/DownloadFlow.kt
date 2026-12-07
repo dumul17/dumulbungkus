@@ -36,13 +36,13 @@ import app.dumulbungkus.ShareInfo
 import app.dumulbungkus.Sources
 import app.dumulbungkus.TabRequest
 import app.dumulbungkus.ZipDownloader
+import app.dumulbungkus.ZipDirectory
+import app.dumulbungkus.ZipRead
 import app.dumulbungkus.formatSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.FileInputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
  * Alur memulai unduhan untuk layar Compose: izin notifikasi, cek ruang kosong, dialog Wi-Fi, mencatat sesi, lalu
@@ -116,7 +116,13 @@ class DownloadFlow(
 
     private sealed interface AutoZip {
         /** [uri]: zip yang akan ditulis. [old] + [finalName]: gabungan dengan zip lama bernama sama yang akan diganti. */
-        class Ready(val uri: Uri, val old: Uri? = null, val finalName: String? = null) : AutoZip
+        class Ready(
+            val uri: Uri,
+            val old: Uri? = null,
+            val finalName: String? = null,
+            /** Zip lama bernama sama ada tapi struktur foldernya beda dengan setelan sekarang: tidak digabung (v0.35.20). */
+            val structureDiffers: Boolean = false,
+        ) : AutoZip
 
         /** Zip bernama sama sudah utuh dan berisi semua file yang diminta: tidak ada yang perlu diunduh. */
         class Complete(val count: Int) : AutoZip
@@ -155,6 +161,7 @@ class DownloadFlow(
                     Toast.makeText(activity, R.string.zip_create_fail, Toast.LENGTH_LONG).show()
                 is AutoZip.Ready -> {
                     Toast.makeText(activity, activity.getString(R.string.zip_folder_use, dir.name.orEmpty()), Toast.LENGTH_SHORT).show()
+                    if (t.structureDiffers) Toast.makeText(activity, R.string.zip_structure_differs, Toast.LENGTH_LONG).show()
                     if (t.old != null && t.finalName != null) {
                         vm.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep), full = true)
                         vm.autoMerge = t.uri to t.finalName
@@ -228,29 +235,60 @@ class DownloadFlow(
         null
     }
 
-    /** Siapkan zip tujuan di [dir] untuk nama [name]. Blokir: thread IO. */
+    /**
+     * Siapkan zip tujuan di [dir] untuk nama [name]. Blokir: thread IO.
+     *
+     * v0.35.20: zip lama dipakai ulang (digabung, atau dinyatakan sudah lengkap) hanya kalau catatannya menunjukkan link
+     * yang sama DAN struktur folder yang sama dengan setelan sekarang [keep]. Kandidatnya zip bernama [name] atau
+     * "x (n).zip" (hasil zip terpisah sebelumnya) supaya Download berulang tidak menumpuk zip baru. Struktur beda =
+     * nama entry beda, penggabungan akan menyalin yang lama dan mengunduh semuanya lagi (isi dobel), jadi dipisah.
+     * "Sudah lengkap" dinilai dari nama entry (tanpa laporan gagal), bukan jumlah entry.
+     */
     private fun prepareAutoZip(dir: DocumentFile, name: String, link: String, info: ShareInfo, keep: Boolean): AutoZip = try {
-        val existing = dir.findFile(name)?.takeIf { it.isFile }
-        if (existing == null) {
+        val base = name.removeSuffix(".zip")
+        val numbered = Regex("^" + Regex.escape(base) + " \\((\\d+)\\)\\.zip$")
+        val sessions = Sessions.load(activity).filter { !it.folder }
+        val candidates = dir.listFiles()
+            .filter { it.isFile && (it.name == name || numbered.matches(it.name.orEmpty())) }
+            .sortedBy { if (it.name == name) 0 else numbered.find(it.name.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE }
+        fun recOf(f: DocumentFile) = sessions.firstOrNull { it.zipUri == f.uri.toString() }
+        val linked = candidates.filter { f ->
+            val r = recOf(f)
+            r != null && Sessions.sameLink(r.link, link) && looksLikeZip(f.uri)
+        }
+        val usable = linked.firstOrNull { recOf(it)?.keepFolders == keep }
+        if (usable != null) {
+            val plan = ZipDownloader().plan(info, keep)
+            if (isCompleteZip(usable.uri, plan)) {
+                AutoZip.Complete(plan.size)
+            } else {
+                dir.createFile("application/zip", retryZipName(usable.uri))
+                    ?.let { AutoZip.Ready(it.uri, old = usable.uri, finalName = usable.name) } ?: AutoZip.Failed
+            }
+        } else if (candidates.isEmpty()) {
             dir.createFile("application/zip", name)?.let { AutoZip.Ready(it.uri) } ?: AutoZip.Failed
         } else {
-            val rec = Sessions.load(activity).firstOrNull { !it.folder && it.zipUri == existing.uri.toString() }
-            val same = rec != null && Sessions.sameLink(rec.link, link) && looksLikeZip(existing.uri)
-            if (!same) {
-                // nama sama tapi link beda atau tidak dikenal: jangan digabung, zip lama tidak disentuh
-                dir.createFile("application/zip", uniqueZipName(dir, name))?.let { AutoZip.Ready(it.uri) } ?: AutoZip.Failed
-            } else {
-                val count = zipEntryCount(existing.uri)
-                if (count != null && count == ZipDownloader().plan(info, keep).size) {
-                    AutoZip.Complete(count)
-                } else {
-                    dir.createFile("application/zip", retryZipName(existing.uri))
-                        ?.let { AutoZip.Ready(it.uri, old = existing.uri, finalName = name) } ?: AutoZip.Failed
-                }
-            }
+            // nama sudah dipakai tapi link beda, tidak dikenal, atau struktur foldernya beda: zip lama tidak disentuh
+            val differs = linked.isNotEmpty()
+            dir.createFile("application/zip", uniqueZipName(dir, name))
+                ?.let { AutoZip.Ready(it.uri, structureDiffers = differs) } ?: AutoZip.Failed
         }
     } catch (_: Exception) {
         AutoZip.Failed
+    }
+
+    /**
+     * Zip [uri] sudah memuat semua file [plan] (nama dan, kalau diketahui, ukuran) dan tidak ada laporan `_gagal.txt`.
+     * Hanya membaca ujung zip. Blokir: thread IO.
+     */
+    private fun isCompleteZip(uri: Uri, plan: List<FailedFile>): Boolean = try {
+        resolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            val r = ZipDirectory.read(FileInputStream(pfd.fileDescriptor).channel)
+            r is ZipRead.Listing && !r.entries.containsKey(ZipDirectory.REPORT_NAME) &&
+                ZipDirectory.matched(r, plan.map { it.name to (if (it.file.sizeUnknown || it.file.size <= 0L) -1L else it.file.size) }) == plan.size
+        } ?: false
+    } catch (_: Exception) {
+        false
     }
 
     /** "x.zip" jadi "x (1).zip", "x (2).zip", ... sampai belum dipakai di [dir]. */
@@ -259,28 +297,6 @@ class DownloadFlow(
         var i = 1
         while (dir.findFile("$base ($i).zip") != null) i++
         return "$base ($i).zip"
-    }
-
-    /**
-     * Jumlah entry zip lewat penutup zip (EOCD) di 22 byte terakhir; null kalau tidak ada (zip terpotong atau
-     * bukan buatan app ini) atau tidak terbaca. Zip tanpa penutup berarti belum selesai ditulis. Blokir: thread IO.
-     */
-    private fun zipEntryCount(uri: Uri): Int? = try {
-        resolver.openFileDescriptor(uri, "r")?.use { pfd ->
-            val ch = FileInputStream(pfd.fileDescriptor).channel
-            val size = ch.size()
-            if (size < 22L) return@use null
-            val b = ByteBuffer.allocate(22).order(ByteOrder.LITTLE_ENDIAN)
-            ch.position(size - 22L)
-            while (b.hasRemaining()) {
-                if (ch.read(b) < 0) break
-            }
-            if (b.position() < 22 || b.getInt(0) != 0x06054b50) return@use null
-            val n = b.getShort(10).toInt() and 0xFFFF
-            if (n == 0xFFFF) null else n
-        }
-    } catch (_: Exception) {
-        null
     }
 
     /** Nama folder [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. Blokir: thread IO. */

@@ -183,6 +183,7 @@
     <string name="zip_folder_label">Folder zip: %1$s</string>
     <string name="zip_folder_pick_hint">Pilih folder untuk menyimpan zip (Android 11+: subfolder, bukan Download).</string>
     <string name="zip_folder_use">Zip ke folder: %1$s (ganti di Opsi)</string>
+    <string name="zip_structure_differs">Zip lama dengan nama ini memakai struktur folder yang beda dengan setelan sekarang, jadi tidak digabung. Dibuat zip terpisah.</string>
     <string name="zip_create_fail">Tidak bisa membuat zip di folder itu.</string>
     <string name="zip_exists_complete">Zip sudah lengkap (%1$d file). Tidak ada yang diunduh.</string>
     <string name="zip_replaced">Zip lama diganti zip lengkap</string>

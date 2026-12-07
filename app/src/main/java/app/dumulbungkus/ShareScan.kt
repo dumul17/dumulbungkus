@@ -65,7 +65,7 @@ object ShareScan {
         keep: Boolean,
         askZip: Boolean,
     ): ScanRaw = try {
-        if (toFolder) scanFolder(ctx, info, keep) else scanZip(ctx, link, zipName, askZip)
+        if (toFolder) scanFolder(ctx, info, keep) else scanZip(ctx, link, zipName, askZip, keep)
     } catch (_: Exception) {
         ScanRaw.Empty
     }
@@ -113,19 +113,19 @@ object ShareScan {
      * catatan unduhan menunjukkan link yang sama (aturan yang sama dengan memakai ulang zip lama). Kalau lokasi zip
      * ditanyakan tiap kali atau folder zip belum ada, zip terbaru di catatan unduhan untuk link ini yang masih ada.
      */
-    private fun scanZip(ctx: Context, link: String, zipName: String, askZip: Boolean): ScanRaw {
+    private fun scanZip(ctx: Context, link: String, zipName: String, askZip: Boolean, keep: Boolean): ScanRaw {
         val sessions = Sessions.load(ctx).filter { !it.folder }
         val treeStr = Prefs.zipFolder(ctx)
         if (!askZip && treeStr != null) {
             val dir = usableDir(ctx, Uri.parse(treeStr)) ?: return ScanRaw.Empty
             val existing = dir.findFile(zipName)?.takeIf { it.isFile } ?: return ScanRaw.Empty
             val rec = sessions.firstOrNull { it.zipUri == existing.uri.toString() }
-            if (rec == null || !Sessions.sameLink(rec.link, link)) return ScanRaw.Empty
+            if (rec == null || !Sessions.sameLink(rec.link, link) || rec.keepFolders != keep) return ScanRaw.Empty
             val read = readZip(ctx, existing.uri) ?: return ScanRaw.Empty
             return ScanRaw.ZipFound(read)
         }
         for (s in sessions) {
-            if (!Sessions.sameLink(s.link, link)) continue
+            if (!Sessions.sameLink(s.link, link) || s.keepFolders != keep) continue
             val read = readZip(ctx, Uri.parse(s.zipUri)) ?: continue
             if (read !is ZipRead.NotZip) return ScanRaw.ZipFound(read)
         }
