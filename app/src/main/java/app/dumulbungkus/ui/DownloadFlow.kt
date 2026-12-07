@@ -36,6 +36,7 @@ import app.dumulbungkus.ShareInfo
 import app.dumulbungkus.Sources
 import app.dumulbungkus.TabRequest
 import app.dumulbungkus.ZipDownloader
+import app.dumulbungkus.ZipTargets
 import app.dumulbungkus.ZipDirectory
 import app.dumulbungkus.ZipRead
 import app.dumulbungkus.formatSize
@@ -248,18 +249,9 @@ class DownloadFlow(
      * "Sudah lengkap" dinilai dari nama entry (tanpa laporan gagal), bukan jumlah entry.
      */
     private fun prepareAutoZip(dir: DocumentFile, name: String, link: String, info: ShareInfo, keep: Boolean): AutoZip = try {
-        val base = name.removeSuffix(".zip")
-        val numbered = Regex("^" + Regex.escape(base) + " \\((\\d+)\\)\\.zip$")
-        val sessions = Sessions.load(activity).filter { !it.folder }
-        val candidates = dir.listFiles()
-            .filter { it.isFile && (it.name == name || numbered.matches(it.name.orEmpty())) }
-            .sortedBy { if (it.name == name) 0 else numbered.find(it.name.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE }
-        fun recOf(f: DocumentFile) = sessions.firstOrNull { it.zipUri == f.uri.toString() }
-        val linked = candidates.filter { f ->
-            val r = recOf(f)
-            r != null && Sessions.sameLink(r.link, link) && looksLikeZip(f.uri)
-        }
-        val usable = linked.firstOrNull { recOf(it)?.keepFolders == keep }
+        // v0.35.25: pilihan zip lama ada di satu tempat ([ZipTargets]), dipakai juga oleh chip di Beranda ([ShareScan])
+        val m = ZipTargets.match(dir, name, Sessions.load(activity).filter { !it.folder }, link, keep) { looksLikeZip(it.uri) }
+        val usable = m.usable
         if (usable != null) {
             val plan = ZipDownloader().plan(info, keep)
             if (isCompleteZip(usable.uri, plan)) {
@@ -268,13 +260,12 @@ class DownloadFlow(
                 dir.createFile("application/zip", retryZipName(usable.uri))
                     ?.let { AutoZip.Ready(it.uri, old = usable.uri, finalName = usable.name) } ?: AutoZip.Failed
             }
-        } else if (candidates.isEmpty()) {
+        } else if (m.candidates.isEmpty()) {
             dir.createFile("application/zip", name)?.let { AutoZip.Ready(it.uri) } ?: AutoZip.Failed
         } else {
             // nama sudah dipakai tapi link beda, tidak dikenal, atau struktur foldernya beda: zip lama tidak disentuh
-            val differs = linked.isNotEmpty()
             dir.createFile("application/zip", uniqueZipName(dir, name))
-                ?.let { AutoZip.Ready(it.uri, structureDiffers = differs) } ?: AutoZip.Failed
+                ?.let { AutoZip.Ready(it.uri, structureDiffers = m.structureDiffers) } ?: AutoZip.Failed
         }
     } catch (_: Exception) {
         AutoZip.Failed
@@ -899,21 +890,31 @@ class DownloadFlow(
      * yang sama, dan (kalau [paths] diberikan) semua file baru sudah tercakup di sana. Mode zip: zip itu sendiri sedang
      * ditulis, atau dipakai sebagai zip lama yang digabung, oleh item aktif atau yang menunggu.
      */
-    private fun inQueue(uri: Uri, link: String, folder: Boolean, paths: Set<String>? = null, keep: Boolean? = null): Boolean {
-        val all = ArrayList<QueueItem>(DownloadHub.queue.value.size + 1)
-        DownloadHub.active.value?.let { all.add(it) }
-        all.addAll(DownloadHub.queue.value)
-        return all.any { q ->
-            val p = q.pending
+    private fun inQueue(uri: Uri, link: String, folder: Boolean, paths: Set<String>? = null, keep: Boolean? = null): Boolean =
+        inFlight().any { p ->
             if (folder) {
-                p.toFolder && p.uri == uri && Sessions.sameLink(p.link, link) &&
-                    (keep == null || p.keepFolders == keep) && // v0.35.23: struktur folder beda = nama file di folder beda, bukan duplikat
-                    (paths == null || p.info.files.mapTo(HashSet()) { it.path }.containsAll(paths))
+                p.toFolder && p.uri == uri && covers(p, link, keep, paths)
             } else {
                 !p.toFolder && (p.uri == uri || p.merge?.source == uri)
             }
         }
+
+    /** Pesanan yang sedang berjalan (kalau ada) lalu yang menunggu, urutan antrean (v0.35.25: satu tempat untuk semua penjaga). */
+    private fun inFlight(): List<PendingDownload> {
+        val out = ArrayList<PendingDownload>(DownloadHub.queue.value.size + 1)
+        DownloadHub.active.value?.let { out.add(it.pending) }
+        DownloadHub.queue.value.forEach { out.add(it.pending) }
+        return out
     }
+
+    /**
+     * Pesanan [p] sudah mencakup unduhan baru: link sama, struktur folder sama (kalau [keep] diberikan; struktur beda =
+     * nama file beda, bukan duplikat, v0.35.23) dan semua file baru ([paths], kalau diberikan) ada di pesanan itu.
+     */
+    private fun covers(p: PendingDownload, link: String, keep: Boolean?, paths: Set<String>?): Boolean =
+        Sessions.sameLink(p.link, link) &&
+            (keep == null || p.keepFolders == keep) &&
+            (paths == null || p.info.files.mapTo(HashSet()) { it.path }.containsAll(paths))
 
     /**
      * Download zip yang sama sudah berjalan atau menunggu (v0.35.16)? Dipanggil sebelum pemilih lokasi supaya tidak ada
@@ -923,17 +924,8 @@ class DownloadFlow(
     fun isZipDuplicate(): Boolean {
         if (Prefs.toFolder(activity)) return false
         val info = vm.selectedInfo() ?: return false
-        val link = vm.currentLink
-        val keep = Prefs.keepFolders(activity)
         val want = info.files.mapTo(HashSet()) { it.path }
-        val all = ArrayList<QueueItem>(DownloadHub.queue.value.size + 1)
-        DownloadHub.active.value?.let { all.add(it) }
-        all.addAll(DownloadHub.queue.value)
-        return all.any { q ->
-            val p = q.pending
-            !p.toFolder && Sessions.sameLink(p.link, link) && p.keepFolders == keep && // v0.35.23: struktur beda = zip terpisah (aturan v0.35.20)
-                p.info.files.mapTo(HashSet()) { it.path }.containsAll(want)
-        }
+        return inFlight().any { p -> !p.toFolder && covers(p, vm.currentLink, Prefs.keepFolders(activity), want) }
     }
 
     /**
