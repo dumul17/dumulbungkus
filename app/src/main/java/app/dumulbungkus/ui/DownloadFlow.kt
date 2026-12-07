@@ -68,8 +68,6 @@ class DownloadFlow(
      * v0.35.37: ringkasan folder untuk dialog "Lanjutkan unduhan folder" sedang dihitung (2-3 detik di share besar).
      * Selama itu Lanjutkan dan Download lain diabaikan dengan toast, supaya tidak ada dua alur membuka dialog.
      */
-    @Volatile
-
     private fun ignoreWhileChecking(): Boolean {
         if (!vm.checkingFolder) return false
         Toast.makeText(activity, R.string.resume_checking_folder, Toast.LENGTH_SHORT).show()
