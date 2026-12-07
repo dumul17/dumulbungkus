@@ -695,6 +695,13 @@ private object ZipMarks {
 private fun checkZip(ctx: Context, tree: Uri, e: Entry, rec: DlSession?): ZipMark? = try {
     ctx.contentResolver.openFileDescriptor(docUri(tree, e), "r")?.use { pfd ->
         val ch = FileInputStream(pfd.fileDescriptor).channel
+        // v0.35.40 (4.17): ukuran yang dilihat fd harus sama dengan ukuran di daftar. Kalau beda, salah satunya basi
+        // (mis. zip lama bernama sama baru diganti), jadi zip tidak dinilai dulu: tanpa label, bukan label Terpotong yang keliru
+        val seen = ch.size()
+        if (seen != e.size) {
+            Log.i("ZipMarks", "ukuran beda ${e.name} fd=$seen daftar=${e.size}: belum dinilai")
+            return@use null
+        }
         when (val r = ZipDirectory.read(ch, BERKAS_MAX_CEN)) {
             is ZipRead.Unfinished -> {
                 diagUnfinished(ch, e)
