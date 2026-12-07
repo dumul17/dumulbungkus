@@ -451,6 +451,9 @@ private fun HostScreen(
     // Satu dialog sekali; hasil lain yang menunggu diproses begitu dialog ditutup
     val dl by DownloadHub.state.collectAsStateWithLifecycle()
     val results by DownloadHub.results.collectAsStateWithLifecycle()
+    // catatan unduhan diubah oleh service (Batal lalu Hapus): daftar yang membaca Sessions ikut dibaca ulang (v0.35.27)
+    val sessionsTick by DownloadHub.sessionsTick.collectAsStateWithLifecycle()
+    LaunchedEffect(sessionsTick) { if (sessionsTick > 0) vm.sessionsRev++ }
     LaunchedEffect(results, vm.pendingDialog) {
         if (vm.pendingDialog == null) results.firstOrNull { it.oldZip != null }?.let { flow.onFinished(it) }
     }

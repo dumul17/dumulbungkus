@@ -281,13 +281,14 @@ class DownloadService : Service() {
         } else {
             discard(p)
             Sessions.remove(this, p.uri.toString()) // zipnya sudah dihapus: catatannya tidak lagi menunjuk apa-apa
+            DownloadHub.touchSessions() // daftar di Lainnya dan Antrean dibaca ulang (v0.35.27)
         }
     }
 
     private fun withLabel(p: PendingDownload, text: String): String = if (p.label.isBlank()) text else "${p.label}: $text"
 
     /** Tiap hasil punya id notifikasi sendiri supaya hasil item sebelumnya tidak tertimpa. */
-    private fun doneId(item: QueueItem): Int = 2000 + (item.id % 100).toInt()
+    private fun doneId(item: QueueItem): Int = 2000 + (item.id % 1000).toInt()
 
     /** Hapus zip yang belum selesai (dijalankan walau coroutine sudah dibatalkan). Mode folder: tidak ada yang dihapus di sini. */
     private suspend fun discard(p: PendingDownload) {

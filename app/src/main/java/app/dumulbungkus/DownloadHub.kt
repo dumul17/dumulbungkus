@@ -178,6 +178,18 @@ object DownloadHub {
     /** Ada unduhan yang berjalan, sedang diambil service, atau menunggu giliran. */
     val isBusy: Boolean get() = isRunning || _active.value != null || _queue.value.isNotEmpty()
 
+    private val _sessionsTick = MutableStateFlow(0)
+
+    /**
+     * Naik tiap kali service mengubah catatan unduhan ([Sessions]) di luar jangkauan layar (mis. Batal lalu Hapus membuang
+     * zip dan catatannya, v0.35.27). Layar menaikkan `sessionsRev` supaya daftar di Lainnya dan Antrean dibaca ulang.
+     */
+    val sessionsTick: StateFlow<Int> = _sessionsTick
+
+    fun touchSessions() {
+        _sessionsTick.update { it + 1 }
+    }
+
     fun nextId(): Long = ids.incrementAndGet()
 
     /** Masukkan [p] ke ujung antrean. Service harus dijalankan sesudahnya (kalau belum jalan, ia mulai mengambil). */
