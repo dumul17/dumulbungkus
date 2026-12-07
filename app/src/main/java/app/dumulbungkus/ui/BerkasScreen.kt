@@ -626,10 +626,16 @@ private object ZipMarks {
 
     fun peek(key: String): ZipMark? = cache.get(key)
 
-    fun load(ctx: Context, tree: Uri, e: Entry, rec: DlSession?, key: String): ZipMark? {
+    /**
+     * [busy] = ada unduhan berjalan saat dibaca. Zip yang sedang ditulis belum punya penutup, jadi hasil Terpotong atau
+     * Tidak bisa dicek yang dibaca selagi sibuk hanya foto sesaat: tidak disimpan di cache (v0.35.28), supaya zip yang
+     * kemudian selesai dengan utuh tidak terus berlabel Terpotong.
+     */
+    fun load(ctx: Context, tree: Uri, e: Entry, rec: DlSession?, key: String, busy: Boolean): ZipMark? {
         cache.get(key)?.let { return it }
         val m = checkZip(ctx, tree, e, rec) ?: return null // tidak terbuka: tanpa penanda, dicoba lagi lain kali
-        cache.put(key, m)
+        val sementara = busy && (m.kind == Mark.TRUNCATED || m.kind == Mark.UNCHECKED)
+        if (!sementara) cache.put(key, m)
         return m
     }
 }
@@ -680,9 +686,11 @@ private fun checkZip(ctx: Context, tree: Uri, e: Entry, rec: DlSession?): ZipMar
 private fun rememberZipMark(tree: Uri, e: Entry, rec: DlSession?, busy: Boolean): ZipMark? {
     val ctx = LocalContext.current
     val key = zipKey(tree, e, rec)
-    val mark by produceState<ZipMark?>(ZipMarks.peek(key), key) {
+    // `busy` ikut jadi kunci: begitu unduhan selesai (busy jadi false) zip dibaca ulang, bukan memakai foto saat ditulis
+    val mark by produceState<ZipMark?>(ZipMarks.peek(key), key, busy) {
+        value = ZipMarks.peek(key)
         if (value == null) {
-            value = withContext(Dispatchers.IO) { ZipMarks.gate.withPermit { ZipMarks.load(ctx, tree, e, rec, key) } }
+            value = withContext(Dispatchers.IO) { ZipMarks.gate.withPermit { ZipMarks.load(ctx, tree, e, rec, key, busy) } }
         }
     }
     return mark?.takeUnless { busy && it.kind == Mark.TRUNCATED }
@@ -1382,6 +1390,12 @@ internal fun BerkasScreen(
     }
     // daftar dibaca ulang tiap layar kembali terlihat (mis. setelah Buka dengan, atau unduhan menambah file)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { rev++ }
+    // Unduhan baru selesai (busy true -> false): muat ulang daftar supaya ukuran dan tanggal ubah zip tidak basi (v0.35.28)
+    var wasBusy by remember { mutableStateOf(busy) }
+    LaunchedEffect(busy) {
+        if (wasBusy && !busy) rev++
+        wasBusy = busy
+    }
     BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
     BackHandler(enabled = BerkasNav.searchOn) { BerkasNav.closeSearch() } // didaftarkan belakangan: menang atas naik folder
     BackHandler(enabled = selecting) { exitSelect() } // paling akhir: Kembali keluar dari mode pilih lebih dulu
