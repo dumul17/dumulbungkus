@@ -165,6 +165,46 @@ class DownloadFlow(
         }
     }
 
+    /**
+     * Coba ulang atau Lanjutkan zip tanpa pemilih lokasi (v0.35.19): zip gabungan dibuat di folder zip tersimpan,
+     * bernama usulan [MainViewModel.pendingName] ("x (lengkap).zip", diberi nomor kalau sudah ada). Pemilih sistem
+     * membawa app ke latar belakang dan di HP yang memorinya sempit prosesnya bisa mati selagi pemilih terbuka.
+     * [fallback] (pemilih biasa) dipakai kalau belum ada folder zip, foldernya rusak, atau "Tanya lokasi zip tiap
+     * kali" aktif. [MainViewModel.retryInfo] dibiarkan; [startZip] yang memakainya.
+     */
+    fun startZipRetryAuto(fallback: () -> Unit) {
+        val tree = Prefs.zipFolder(activity)?.let { Uri.parse(it) }
+        if (tree == null || Prefs.askZipLocation(activity)) {
+            fallback()
+            return
+        }
+        val name = vm.pendingName
+        activity.lifecycleScope.launch {
+            val dir = withContext(Dispatchers.IO) { usableZipDir(tree) }
+            if (dir == null) {
+                if (Prefs.zipFolder(activity) == tree.toString()) Prefs.setZipFolder(activity, null)
+                Toast.makeText(activity, R.string.folder_saved_gone, Toast.LENGTH_LONG).show()
+                fallback()
+                return@launch
+            }
+            val fresh = withContext(Dispatchers.IO) {
+                try {
+                    val use = if (dir.findFile(name) == null) name else uniqueZipName(dir, name)
+                    dir.createFile("application/zip", use)?.uri
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (fresh == null) {
+                vm.retryInfo = null
+                Toast.makeText(activity, R.string.zip_create_fail, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            Toast.makeText(activity, activity.getString(R.string.zip_folder_use, dir.name.orEmpty()), Toast.LENGTH_SHORT).show()
+            startZip(fresh)
+        }
+    }
+
     /** Pemilih folder zip selesai: ingat folder itu (izin persisten), lalu lanjutkan unduhan yang menunggu. */
     fun onZipFolderPicked(tree: Uri) {
         try {
