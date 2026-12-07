@@ -11,12 +11,19 @@ on:
         type: boolean
         default: false
 
+# Kalau push beruntun ke branch yang sama, run lama yang masih antre/jalan dibatalkan; hanya yang terbaru dibuild.
+# Hemat menit, dan pas Actions lagi macet antrean tidak numpuk.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   WANT_DEBUG: ${{ contains(github.event.head_commit.message, '[debug]') || inputs.debug == true }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
 
