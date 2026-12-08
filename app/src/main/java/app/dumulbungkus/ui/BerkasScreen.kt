@@ -697,6 +697,9 @@ private fun treeIdOf(s: DlSession, tree: Uri): String? = try {
  * link dan path file di share, jadi catatan yang dipilih pasti link dan filenya yang sama: tidak ada tebakan dan tidak
  * ada dialog. Kunci identitas = Uri folder tujuan catatan + nama file relatif ke folder itu. Tidak ada identitas, atau
  * tidak ada catatan yang link dan path-nya cocok = null (lanjut ke [partCandidates]).
+ * v0.35.48: daftar catatan bisa tertimpa unduhan lain dari link yang sama. Kalau folder dan link-nya masih cocok,
+ * catatan itu dipakai dengan daftar = path dari identitas saja (catatan tersimpan tidak diubah di sini). `.part` yang
+ * sudah disisihkan `(lama)` tidak ikut: unduhan memakai nama normal, jadi akan mulai dari 0.
  */
 private fun partRecById(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
     for (s in sessions) {
@@ -706,10 +709,17 @@ private fun partRecById(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSess
         if (!e.docId.startsWith(prefix)) continue
         val rel = e.docId.removePrefix(prefix).removeSuffix(".part")
         val rec = PartIdentity.get(ctx, "${s.zipUri}|$rel") ?: continue
-        if (rec.link == Sources.keyOf(s.link) && s.paths.any { it == rec.path }) return s
+        if (rec.link != Sources.keyOf(s.link)) continue
+        if (s.paths.any { it == rec.path }) return s
+        if (ASIDE_NAME.containsMatchIn(rel.substringAfterLast('/'))) continue
+        // struktur folder mengikuti nama `.part`, bukan catatan yang tertimpa
+        return s.copy(paths = listOf(rec.path), keepFolders = rel.contains('/'))
     }
     return null
 }
+
+/** Nama hasil penyisihan FolderSink: `x (lama).ext` atau `x (lama 2).ext`. */
+private val ASIDE_NAME = Regex(""" \(lama( \d+)?\)(\.[^.]*)?$""")
 
 /**
  * v0.35.44: kandidat catatan untuk `.part` tanpa identitas (dari versi lama atau data app terhapus): catatan mana pun
