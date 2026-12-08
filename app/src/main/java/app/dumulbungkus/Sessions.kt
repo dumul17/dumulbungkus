@@ -21,6 +21,12 @@ data class DlSession(
     val source: String = Sources.DEFAULT_ID,
     /** True = unduhan mode folder: [zipUri] adalah Uri folder tujuan (tree) dan [zipName] nama foldernya. */
     val folder: Boolean = false,
+    /**
+     * v0.35.45: Uri zip gabungan yang sudah menggantikan zip catatan ini (Lanjutkan menggabung zip ini, selesai tanpa
+     * file gagal). Kosong = catatan masih bahan Lanjutkan. Catatan tetap disimpan (label dan Hapus catatan masih
+     * memakainya), hanya disembunyikan dari menu Lanjutkan.
+     */
+    val replacedBy: String = "",
 )
 
 /** Zip lama yang dipilih user untuk dilanjutkan, menunggu hasil Cek link-nya. */
@@ -64,6 +70,7 @@ object Sessions {
                         time = o.optLong("time"),
                         source = o.optString("source").ifEmpty { Sources.DEFAULT_ID },
                         folder = o.optBoolean("folder", false),
+                        replacedBy = o.optString("replacedBy"),
                     )
                 }
             }
@@ -95,7 +102,21 @@ object Sessions {
     }
 
     fun remove(ctx: Context, uri: String) {
-        save(ctx, load(ctx).filter { it.folder || it.zipUri != uri })
+        // zip pengganti dibuang: catatan yang digantikannya bahan Lanjutkan lagi
+        save(ctx, load(ctx).filter { it.folder || it.zipUri != uri }.map { if (it.replacedBy == uri) it.copy(replacedBy = "") else it })
+    }
+
+    /**
+     * v0.35.45: gabungan [newUri] selesai tanpa file gagal, jadi catatan zip lama [oldUri] tidak perlu lagi dilanjutkan:
+     * ditandai digantikan (disembunyikan dari menu Lanjutkan di Berkas dan Lainnya). Catatan folder tidak ikut.
+     * Mengembalikan true kalau ada catatan yang berubah.
+     */
+    fun markReplaced(ctx: Context, oldUri: String, newUri: String): Boolean {
+        if (oldUri.isEmpty() || newUri.isEmpty() || oldUri == newUri) return false
+        val all = load(ctx)
+        if (all.none { !it.folder && it.zipUri == oldUri && it.replacedBy != newUri }) return false
+        save(ctx, all.map { if (!it.folder && it.zipUri == oldUri) it.copy(replacedBy = newUri) else it })
+        return true
     }
 
     /** Buang satu catatan (zip atau folder) dari daftar di kartu Data. */
@@ -155,7 +176,8 @@ object Sessions {
                     .put("keep", s.keepFolders)
                     .put("time", s.time)
                     .put("source", s.source)
-                    .put("folder", s.folder),
+                    .put("folder", s.folder)
+                    .apply { if (s.replacedBy.isNotEmpty()) put("replacedBy", s.replacedBy) },
             )
         }
         prefs(ctx).edit().putString(KEY, arr.toString()).apply()

@@ -208,6 +208,7 @@
     <string name="data_session_resume">Lanjutkan</string>
     <string name="data_session_remove">Hapus catatan</string>
     <string name="data_session_removed">Catatan dihapus</string>
+    <string name="data_session_replaced">Sudah digantikan zip gabungan yang lengkap, jadi tidak perlu dilanjutkan lagi.</string>
     <string name="data_sessions_more">Tampilkan semua (%1$d)</string>
     <string name="data_sessions_less">Ringkas</string>
     <string name="data_sessions_tofolder">Lanjutkan unduhan zip hanya bisa saat mode zip. Matikan "Simpan ke folder" di Opsi (tab Beranda) dulu.</string>

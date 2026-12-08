@@ -272,6 +272,11 @@ class DownloadService : Service() {
                 r.oldZip = it.source // zip baru memuat isi zip lama atau lebih
                 r.newZip = p.uri
                 r.finalZipName = p.finalName
+                // v0.35.45: gabungan lengkap (tanpa file gagal) menggantikan catatan zip lama; zip yang gagal sebagian
+                // tidak, karena zip lama masih bahan Lanjutkan sampai gabungannya lengkap
+                if (state.failed == 0 && Sessions.markReplaced(this, it.source.toString(), p.uri.toString())) {
+                    DownloadHub.touchSessions()
+                }
             }
         }
         DownloadHub.set(state)
