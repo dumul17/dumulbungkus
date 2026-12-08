@@ -14,6 +14,8 @@
     <string name="berkas_part_from">Lanjut dari: %1$s</string>
     <string name="berkas_part_active">Sedang diunduh (%1$d%%); lihat progres di Antrean</string>
     <string name="berkas_part_wait">Unduhan ini belum selesai (.part); belum ada catatan unduhannya; lanjutkan lewat Download di Beranda</string>
+    <string name="berkas_part_pick_title">Lanjutkan dari link mana?</string>
+    <string name="berkas_part_pick_msg">%1$s belum punya catatan identitas (dari versi lama), jadi app tidak menebak link asalnya. Pilih link yang benar; sesudah dilanjutkan, identitasnya dicatat.</string>
     <string name="berkas_part_tag">belum utuh (.part)</string>
     <string name="berkas_resume">Lanjutkan unduhan</string>
     <string name="berkas_mark_ok">Utuh</string>
