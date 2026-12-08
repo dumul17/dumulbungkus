@@ -90,9 +90,11 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumulbungkus.DlSession
 import app.dumulbungkus.DownloadHub
+import app.dumulbungkus.PartIdentity
 import app.dumulbungkus.Prefs
 import app.dumulbungkus.R
 import app.dumulbungkus.Sessions
+import app.dumulbungkus.Sources
 import app.dumulbungkus.ZipDirectory
 import app.dumulbungkus.ZipProgress
 import app.dumulbungkus.ZipRead
@@ -516,11 +518,12 @@ private fun tap(
     active: () -> ZipProgress?,
     onEnter: (Entry) -> Unit,
     onMedia: (Entry, DlSession?) -> Unit,
+    onPart: (Entry) -> Unit,
 ) {
     when {
         e.isDir -> onEnter(e)
         e.opensSheet -> onMedia(e, null)
-        e.isPart -> if (resume != null) onMedia(e, resume) else partToast(ctx, e, busy, active())
+        e.isPart -> if (resume != null) onMedia(e, resume) else onPart(e)
         e.isZip && resume != null -> onMedia(e, resume) // zip terpotong atau belum lengkap yang dikenal catatan: Lanjutkan + Buka dengan
         else -> openWith(ctx, tree, e)
     }
@@ -587,49 +590,66 @@ private fun recFor(tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
         ?: zips.firstOrNull { it.zipName.isNotEmpty() && it.zipName == e.name }
 }
 
-/**
- * Catatan unduhan folder yang folder tujuannya memuat [e] (`.part`) di tingkat mana pun. Kalau beberapa catatan cocok,
- * yang daftar filenya memuat nama file itu didahulukan, lalu folder yang paling dalam, lalu yang terbaru. Hanya untuk
- * penyedia yang id dokumennya berbentuk jalur (mis. penyimpanan internal); selain itu tidak ada yang cocok.
- */
-private fun partRec(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
-    val base = e.name.dropLast(".part".length)
-    var best: DlSession? = null
-    var bestNamed = false
-    var bestLen = -1
-    for (s in sessions) {
-        if (!s.folder) continue
-        val id = try {
-            val u = Uri.parse(s.zipUri)
-            if (u.authority != tree.authority) continue
-            DocumentsContract.getTreeDocumentId(u)
-        } catch (_: Exception) {
-            continue
-        }
-        val prefix = if (id.endsWith("/") || id.endsWith(":")) id else "$id/"
-        if (!(e.docId == id || e.docId.startsWith(prefix))) continue
-        val named = s.paths.any { it.substringAfterLast('/') == base }
-        if (best == null || (named && !bestNamed) || (named == bestNamed && id.length > bestLen)) {
-            best = s
-            bestNamed = named
-            bestLen = id.length
-        }
-    }
-    return best ?: orphanPartRec(ctx, tree, e, base, sessions)
+/** Id dokumen tree folder tujuan catatan [s] (hanya kalau penyedianya sama dengan [tree] Berkas). */
+private fun treeIdOf(s: DlSession, tree: Uri): String? = try {
+    val u = Uri.parse(s.zipUri)
+    if (u.authority != tree.authority) null else DocumentsContract.getTreeDocumentId(u)
+} catch (_: Exception) {
+    null
 }
 
 /**
- * v0.35.36: `.part` tanpa catatan folder yang cocok (catatannya terhapus, tergeser batas, atau unduhan aslinya mode zip).
- * Cadangan: catatan mana pun (zip atau folder) yang daftar filenya memuat nama berkas ini; kalau ada beberapa, yang
- * waktunya paling dekat dengan tanggal ubah `.part`. Hasilnya catatan folder buatan (tidak disimpan) yang menunjuk
- * folder tujuan: folder tujuan tersimpan kalau `.part` ada di dalamnya, kalau tidak folder akar Berkas. Folder itu
- * sudah berizin (dipilih user), jadi tidak ada tree subfolder baru. Lanjutkan lewat jalur biasa: Cek link, ringkasan
- * folder (ada pilihan folder lain), lalu `FolderSink` meneruskan dari byte terakhir kalau jalur dan nama cocok.
+ * v0.35.44: catatan untuk `.part` [e] yang identitasnya tercatat ([PartIdentity], ditulis FolderSink). Identitas menyebut
+ * link dan path file di share, jadi catatan yang dipilih pasti link dan filenya yang sama: tidak ada tebakan dan tidak
+ * ada dialog. Kunci identitas = Uri folder tujuan catatan + nama file relatif ke folder itu. Tidak ada identitas, atau
+ * tidak ada catatan yang link dan path-nya cocok = null (lanjut ke [partCandidates]).
  */
-private fun orphanPartRec(ctx: Context, tree: Uri, e: Entry, base: String, sessions: List<DlSession>): DlSession? {
-    val hits = sessions.filter { s -> s.paths.any { it.substringAfterLast('/') == base } }
-    if (hits.isEmpty()) return null
-    val s = (if (e.modified > 0L) hits.minByOrNull { Math.abs(it.time - e.modified) } else hits.first()) ?: return null
+private fun partRecById(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
+    for (s in sessions) {
+        if (!s.folder) continue
+        val id = treeIdOf(s, tree) ?: continue
+        val prefix = if (id.endsWith("/") || id.endsWith(":")) id else "$id/"
+        if (!e.docId.startsWith(prefix)) continue
+        val rel = e.docId.removePrefix(prefix).removeSuffix(".part")
+        val rec = PartIdentity.get(ctx, "${s.zipUri}|$rel") ?: continue
+        if (rec.link == Sources.keyOf(s.link) && s.paths.any { it == rec.path }) return s
+    }
+    return null
+}
+
+/**
+ * v0.35.44: kandidat catatan untuk `.part` tanpa identitas (dari versi lama atau data app terhapus): catatan mana pun
+ * (zip atau folder) yang daftar filenya memuat nama berkas ini, satu per link (yang terbaru). User yang memilih sambil
+ * melihat judul dan link; app tidak menebak (menggantikan pilihan otomatis v0.35.36 yang bisa salah share).
+ */
+private fun partCandidates(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSession>): List<DlSession> {
+    val base = e.name.dropLast(".part".length)
+    val seen = HashSet<String>()
+    val out = ArrayList<DlSession>()
+    for (s in sessions) {
+        if (s.paths.none { it.substringAfterLast('/') == base }) continue
+        val key = Sources.keyOf(s.link).ifEmpty { s.link }
+        if (!seen.add(key)) continue
+        out.add(folderRecFor(ctx, tree, e, s))
+    }
+    return out
+}
+
+/**
+ * Catatan folder yang menunjuk folder tujuan `.part` [e]: catatan folder yang foldernya memuat `.part` itu dipakai
+ * apa adanya; selain itu catatan folder buatan (tidak disimpan) yang menunjuk folder tersimpan kalau `.part` ada di
+ * dalamnya, kalau tidak folder akar Berkas. Folder itu sudah berizin (dipilih user), jadi tidak ada tree subfolder
+ * baru. Lanjutkan lewat jalur biasa: Cek link, ringkasan folder, lalu `FolderSink` meneruskan dari byte terakhir
+ * kalau identitas (atau, tanpa identitas, nama dan ukuran) cocok.
+ */
+private fun folderRecFor(ctx: Context, tree: Uri, e: Entry, s: DlSession): DlSession {
+    if (s.folder) {
+        val id = treeIdOf(s, tree)
+        if (id != null) {
+            val prefix = if (id.endsWith("/") || id.endsWith(":")) id else "$id/"
+            if (e.docId.startsWith(prefix)) return s
+        }
+    }
     var dest: Uri = tree
     Prefs.lastFolder(ctx)?.let { saved ->
         try {
@@ -1026,6 +1046,9 @@ private fun UpCell(onClick: () -> Unit) {
  * [resume] = catatan unduhan yang cocok dengan `.part` atau zip yang belum utuh: menambah baris Lanjutkan unduhan.
  */
 private class SheetReq(val e: Entry, val full: Boolean, val resume: DlSession? = null)
+
+/** v0.35.44: `.part` tanpa identitas dan kandidat catatan asalnya (satu per link) yang harus dipilih user. */
+private class PartPick(val e: Entry, val cands: List<DlSession>)
 
 /** Satu baris aksi di lembar bawah: ikon + teks. */
 @Composable
@@ -1449,6 +1472,7 @@ internal fun BerkasScreen(
     var grid by remember { mutableStateOf(BerkasStore.grid(ctx)) }
     var flat by remember { mutableStateOf(BerkasStore.flat(ctx)) } // saklar Subfolder (global, diingat)
     var sheet by remember { mutableStateOf<SheetReq?>(null) } // lembar aksi yang sedang terbuka
+    var partPick by remember { mutableStateOf<PartPick?>(null) } // v0.35.44: dialog pilih link untuk `.part` tanpa identitas
     var info by remember { mutableStateOf<Entry?>(null) } // file yang informasinya sedang tampil
     var confirmDel by remember { mutableStateOf<Entry?>(null) } // item yang menunggu konfirmasi hapus
     var renaming by remember { mutableStateOf<Entry?>(null) } // item yang sedang diganti namanya
@@ -1584,7 +1608,7 @@ internal fun BerkasScreen(
                     val a = active()
                     val writing = a != null &&
                         m.name.dropLast(".part".length).equals(a.name.substringAfterLast('/'), ignoreCase = true)
-                    if (writing) null else partRec(ctx, t, m, sessions)
+                    if (writing) null else partRecById(ctx, t, m, sessions)
                 } else if (m.isZip) {
                     recFor(t, m, sessions)?.takeIf { r ->
                         val k = ZipMarks.peek(zipKey(t, m, r))?.kind
@@ -1595,6 +1619,14 @@ internal fun BerkasScreen(
                 }
             }
             val onMedia: (Entry, DlSession?) -> Unit = { m, r -> sheet = SheetReq(m, false, r) }
+            // v0.35.44: `.part` yang identitasnya tidak dikenal: tanya link asalnya (tidak menebak); tanpa kandidat = toast
+            val onPartNoRec: (Entry) -> Unit = { m ->
+                val a = active()
+                val writing = a != null &&
+                    m.name.dropLast(".part".length).equals(a.name.substringAfterLast('/'), ignoreCase = true)
+                val cands = if (writing) emptyList() else partCandidates(ctx, t, m, sessions)
+                if (cands.isEmpty()) partToast(ctx, m, busy, a) else partPick = PartPick(m, cands)
+            }
             val onMenu: (Entry) -> Unit = { m -> if (!m.isPart) sheet = SheetReq(m, true, resumeOf(m)) }
             // mode Pilih-Banyak: ketuk (atau tahan) = centang atau batal centang; `.part` tidak bisa dipilih
             val toggle: (Entry) -> Unit = { m ->
@@ -1712,7 +1744,7 @@ internal fun BerkasScreen(
                                 GridCell(
                                     tree = t,
                                     e = e,
-                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, resumeOf(e), busy, active, onEnter, onMedia) },
+                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, resumeOf(e), busy, active, onEnter, onMedia, onPartNoRec) },
                                     onLongClick = { if (selecting) toggle(e) else onMenu(e) },
                                     selecting = selecting,
                                     checked = picked.containsKey(e.docId),
@@ -1727,7 +1759,7 @@ internal fun BerkasScreen(
                                 ListRow(
                                     tree = t,
                                     e = e,
-                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, resumeOf(e), busy, active, onEnter, onMedia) },
+                                    onClick = { if (selecting) toggle(e) else tap(ctx, t, e, resumeOf(e), busy, active, onEnter, onMedia, onPartNoRec) },
                                     onLongClick = { if (selecting) toggle(e) else onMenu(e) },
                                     selecting = selecting,
                                     checked = picked.containsKey(e.docId),
@@ -1749,6 +1781,43 @@ internal fun BerkasScreen(
                     onRename = { renaming = r.e },
                     onDelete = { confirmDel = r.e },
                     onResume = { r.resume?.let(onResumeSession) },
+                )
+            }
+            partPick?.let { pk ->
+                AlertDialog(
+                    onDismissRequest = { partPick = null },
+                    title = { Text(stringResource(R.string.berkas_part_pick_title)) },
+                    text = {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.berkas_part_pick_msg, pk.e.name),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                            pk.cands.forEach { c ->
+                                TextButton(
+                                    onClick = {
+                                        partPick = null
+                                        sheet = SheetReq(pk.e, false, c)
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Text(c.title.ifEmpty { c.link }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            text = c.link,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = { TextButton(onClick = { partPick = null }) { Text(stringResource(R.string.btn_cancel)) } },
                 )
             }
             confirmDel?.let { e ->
