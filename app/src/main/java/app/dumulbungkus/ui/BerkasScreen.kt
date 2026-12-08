@@ -59,6 +59,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -789,6 +790,19 @@ private fun zipKey(tree: Uri, e: Entry, rec: DlSession?): String =
 private object ZipMarks {
     private val cache = LruCache<String, ZipMark>(256)
 
+    /**
+     * v0.35.49: naik tiap Berkas ditarik ke bawah. Jadi kunci `produceState` di [rememberZipMark], supaya zip yang
+     * bacaan ulang bertahapnya sudah habis (label kosong karena ukuran fd basi, 4.17) dibaca lagi tanpa menunggu atau
+     * menutup app.
+     */
+    val gen = mutableIntStateOf(0)
+
+    /** Kosongkan cache label (hasil Utuh/Belum lengkap) dan minta semua label dibaca ulang. */
+    fun clear() {
+        cache.evictAll()
+        gen.intValue++
+    }
+
     // paling banyak dua zip dibaca bersamaan (daftar entry dimuat ke memori)
     val gate = Semaphore(2)
 
@@ -888,8 +902,9 @@ private fun diagUnfinished(ch: java.nio.channels.FileChannel, e: Entry) {
 private fun rememberZipMark(tree: Uri, e: Entry, rec: DlSession?, busy: Boolean): ZipMark? {
     val ctx = LocalContext.current
     val key = zipKey(tree, e, rec)
+    val gen = ZipMarks.gen.intValue // v0.35.49: tarik-ke-bawah menaikkan ini, zip dibaca ulang
     // `busy` ikut jadi kunci: begitu unduhan selesai (busy jadi false) zip dibaca ulang, bukan memakai foto saat ditulis
-    val mark by produceState<ZipMark?>(ZipMarks.peek(key), key, busy) {
+    val mark by produceState<ZipMark?>(ZipMarks.peek(key), key, busy, gen) {
         value = ZipMarks.peek(key)
         if (value == null) {
             value = withContext(Dispatchers.IO) { ZipMarks.gate.withPermit { ZipMarks.load(ctx, tree, e, rec, key, busy) } }
@@ -1554,6 +1569,7 @@ private fun SearchBar(query: String, cat: Cat, onQuery: (String) -> Unit, onCat:
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BerkasScreen(
     busy: Boolean = false, // ada unduhan berjalan (v0.35.31: zip yang tidak dipakai unduhan itu tetap dinilai dan boleh dilanjutkan; yang dipakai ada di DownloadHub.busyZips)
@@ -1572,6 +1588,7 @@ internal fun BerkasScreen(
     val queuedItems by DownloadHub.queue.collectAsStateWithLifecycle()
     val busyZips = remember(activeItem, queuedItems) { DownloadHub.busyZips() }
     var loading by remember { mutableStateOf(false) }
+    var pulled by remember { mutableStateOf(false) } // v0.35.49: bacaan ulang ini dipicu tarik-ke-bawah (spinner tarik tampil sampai daftar selesai dibaca)
     var entries by remember { mutableStateOf<List<Entry>?>(emptyList()) } // null = folder gagal dibaca
     var sessions by remember { mutableStateOf<List<DlSession>>(emptyList()) } // catatan unduhan (baca saja), dimuat bersama daftar
     var sort by remember { mutableStateOf(BerkasStore.sort(ctx)) }
@@ -1613,6 +1630,7 @@ internal fun BerkasScreen(
         entries = withContext(Dispatchers.IO) { listDir(ctx, t, curId) }
         sessions = withContext(Dispatchers.IO) { Sessions.load(ctx) }
         loading = false
+        pulled = false
     }
     // v0.35.46: zip sisa dihitung ulang tiap daftar, catatan, atau zip yang dipakai unduhan berubah
     LaunchedEffect(entries, sessions, busyZips, t) {
@@ -1821,7 +1839,18 @@ internal fun BerkasScreen(
                         onDelete = { confirmSisa = true },
                     )
                 }
-                Column(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)) {
+                // v0.35.49: tarik ke bawah = kosongkan cache label zip dan baca ulang daftar (isi di bawah tidak digeser/di-indent)
+                PullToRefreshBox(
+                    isRefreshing = pulled,
+                    onRefresh = {
+                        Log.i("ZipMarks", "tarik-ke-bawah: cache label dikosongkan, daftar dibaca ulang")
+                        pulled = true
+                        ZipMarks.clear()
+                        rev++
+                    },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                ) {
+                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                     if (deep) {
                         Text(
                             text = stringResource(R.string.berkas_count, shown?.size ?: 0) + when {
@@ -1904,6 +1933,7 @@ internal fun BerkasScreen(
                             }
                         }
                     }
+                }
                 }
             }
             sheet?.let { r ->
