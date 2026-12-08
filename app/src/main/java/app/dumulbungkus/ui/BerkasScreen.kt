@@ -98,6 +98,7 @@ import app.dumulbungkus.Sources
 import app.dumulbungkus.ZipDirectory
 import app.dumulbungkus.ZipProgress
 import app.dumulbungkus.ZipRead
+import app.dumulbungkus.formatSize
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
@@ -566,7 +567,7 @@ private object Thumbs {
 }
 
 /** Keadaan satu zip untuk penanda di Berkas. */
-private enum class Mark { OK, INCOMPLETE, TRUNCATED, UNCHECKED }
+private enum class Mark { OK, INCOMPLETE, TRUNCATED, UNCHECKED, SISA }
 
 /** [done] dari [total] file dari catatan (keduanya 0 kalau tidak ada catatan atau jumlahnya tidak bisa dihitung). */
 private class ZipMark(val kind: Mark, val done: Int, val total: Int)
@@ -588,6 +589,99 @@ private fun recFor(tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
             }
         }
         ?: zips.firstOrNull { it.zipName.isNotEmpty() && it.zipName == e.name }
+}
+
+/** Warna label dan chip Sisa (kuning, sama dengan kategori Dokumen supaya beda dari Utuh dan Belum lengkap). */
+private val SISA_COLOR = Color(0xFFFFD54F)
+
+/**
+ * v0.35.46: catatan untuk [e] hanya lewat alamat atau id dokumen yang sama. Tidak ikut tebakan lewat nama zip seperti
+ * [recFor], karena keputusan Sisa berujung menghapus file.
+ */
+private fun recStrict(tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
+    val zips = sessions.filter { !it.folder }
+    val uri = docUri(tree, e).toString()
+    return zips.firstOrNull { it.zipUri == uri }
+        ?: zips.firstOrNull { s ->
+            try {
+                val u = Uri.parse(s.zipUri)
+                u.authority == tree.authority && DocumentsContract.getDocumentId(u) == e.docId
+            } catch (_: Exception) {
+                false
+            }
+        }
+}
+
+/** Zip [e] (catatan [rec]) yang sisa: sudah ada zip utuh [holder] untuk link dan file yang sama. */
+private class SisaHit(val e: Entry, val rec: DlSession, val holder: Entry)
+
+private class SisaItem(val e: Entry, val rec: DlSession, val ok: Boolean)
+
+/**
+ * v0.35.46 (4.15): zip di [list] yang sisa. Zip Z sisa kalau ada zip W lain di folder yang sama, berlabel Utuh, dengan
+ * link yang sama, pilihan struktur folder yang sama, dan daftar file yang mencakup semua file Z, dan W "menang" atas Z:
+ * daftar W lebih besar, atau sama tetapi Z tidak Utuh, atau sama dan W lebih baru. Urutan itu tegas, jadi paling sedikit
+ * satu zip utuh selalu tersisa. Yang tidak dinilai (sedang dipakai unduhan, catatan tidak pasti, zip belum bisa dicek)
+ * tidak pernah ikut: bukan calon sisa dan bukan pemegang. Ukuran file bukan dasarnya.
+ */
+private suspend fun findSisa(
+    ctx: Context,
+    tree: Uri,
+    list: List<Entry>,
+    sessions: List<DlSession>,
+    busyZips: Set<String>,
+): List<SisaHit> {
+    val pairs = list.filter { it.isZip }.mapNotNull { e -> recStrict(tree, e, sessions)?.let { e to it } }
+    // dua zip yang memetakan ke catatan yang sama = ambigu, tidak dinilai
+    val dupe = pairs.groupingBy { it.second.zipUri }.eachCount().filterValues { it > 1 }.keys
+    val items = ArrayList<SisaItem>()
+    for ((e, rec) in pairs) {
+        if (rec.zipUri in dupe || rec.zipUri in busyZips || rec.paths.isEmpty()) continue
+        val m = withContext(Dispatchers.IO) {
+            ZipMarks.gate.withPermit { ZipMarks.load(ctx, tree, e, rec, zipKey(tree, e, rec), false) }
+        } ?: continue
+        items.add(SisaItem(e, rec, m.kind == Mark.OK && m.total > 0 && m.total == rec.paths.size))
+    }
+    val hits = ArrayList<SisaHit>()
+    for (z in items) {
+        val zp = z.rec.paths.toSet()
+        var best: SisaItem? = null
+        for (w in items) {
+            if (w === z || !w.ok) continue
+            if (!Sessions.sameLink(w.rec.link, z.rec.link) || w.rec.keepFolders != z.rec.keepFolders) continue
+            val wp = w.rec.paths.toSet()
+            if (!wp.containsAll(zp)) continue
+            val menang = wp.size > zp.size || !z.ok || w.rec.time > z.rec.time ||
+                (w.rec.time == z.rec.time && w.rec.zipUri > z.rec.zipUri)
+            if (!menang) continue
+            if (best == null || w.rec.time > best.rec.time) best = w
+        }
+        if (best != null) hits.add(SisaHit(z.e, z.rec, best.e))
+    }
+    return hits
+}
+
+/** Baris chip "Sisa (N)" di atas daftar; Hapus sisa muncul kalau filter menyala (yang akan dihapus terlihat dulu). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SisaBar(count: Int, on: Boolean, onToggle: () -> Unit, onDelete: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(
+            selected = on,
+            onClick = onToggle,
+            label = { Text(stringResource(R.string.berkas_sisa_chip, count)) },
+            colors = FilterChipDefaults.filterChipColors(
+                labelColor = SISA_COLOR,
+                selectedContainerColor = SISA_COLOR.copy(alpha = 0.25f),
+                selectedLabelColor = SISA_COLOR,
+            ),
+        )
+        if (on) TextButton(onClick = onDelete) { Text(stringResource(R.string.berkas_sisa_delete)) }
+    }
 }
 
 /** Id dokumen tree folder tujuan catatan [s] (hanya kalau penyedianya sama dengan [tree] Berkas). */
@@ -814,11 +908,13 @@ private fun ZipMarkText(m: ZipMark) {
             if (m.total > 0) stringResource(R.string.berkas_mark_incomplete, m.done, m.total) else stringResource(R.string.berkas_mark_incomplete_plain)
         Mark.TRUNCATED -> stringResource(R.string.berkas_mark_truncated)
         Mark.UNCHECKED -> stringResource(R.string.berkas_mark_unchecked)
+        Mark.SISA -> stringResource(R.string.berkas_mark_sisa)
     }
     val color = when (m.kind) {
         Mark.OK -> MaterialTheme.colorScheme.primary
         Mark.INCOMPLETE, Mark.TRUNCATED -> MaterialTheme.colorScheme.error
         Mark.UNCHECKED -> MaterialTheme.colorScheme.onSurfaceVariant
+        Mark.SISA -> SISA_COLOR
     }
     Text(text = text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
@@ -1480,6 +1576,9 @@ internal fun BerkasScreen(
     var selecting by remember { mutableStateOf(false) } // mode Pilih-Banyak
     val picked = remember { mutableStateMapOf<String, Entry>() } // docId -> item yang dicentang
     var confirmMany by remember { mutableStateOf(false) } // konfirmasi hapus banyak
+    var sisa by remember { mutableStateOf<List<SisaHit>>(emptyList()) } // v0.35.46: zip sisa di folder yang terbuka
+    var sisaOnly by remember { mutableStateOf(false) } // filter chip Sisa
+    var confirmSisa by remember { mutableStateOf(false) } // konfirmasi Hapus sisa
     val exitSelect: () -> Unit = {
         selecting = false
         picked.clear()
@@ -1505,6 +1604,13 @@ internal fun BerkasScreen(
         sessions = withContext(Dispatchers.IO) { Sessions.load(ctx) }
         loading = false
     }
+    // v0.35.46: zip sisa dihitung ulang tiap daftar, catatan, atau zip yang dipakai unduhan berubah
+    LaunchedEffect(entries, sessions, busyZips, t) {
+        val list = entries
+        sisa = if (t == null || list == null) emptyList() else findSisa(ctx, t, list, sessions, busyZips)
+    }
+    val sisaIds = remember(sisa) { sisa.map { it.e.docId }.toSet() }
+    val sisaOn = sisaOnly && sisa.isNotEmpty()
     LaunchedEffect(t, curId, scanQ, deep) {
         hits = emptyList()
         hitsCapped = false
@@ -1589,10 +1695,11 @@ internal fun BerkasScreen(
             }
         } else {
             val raw = if (deep) hits else entries
-            val shown = remember(raw, BerkasNav.cat, sort, desc, BerkasNav.query, scanQ) {
+            val shownAll = remember(raw, BerkasNav.cat, sort, desc, BerkasNav.query, scanQ) {
                 // kata cari yang dipakai searchTree sudah menyaring nama; kata cari lain (0-1 huruf) disaring di sini
                 raw?.let { arrange(it, BerkasNav.cat, sort, desc, if (scanQ.isNotEmpty()) "" else BerkasNav.query) }
             }
+            val shown = if (sisaOn && !deep) shownAll?.filter { it.docId in sisaIds } else shownAll
             val rootName = rootId.substringAfterLast(':').substringAfterLast('/').ifEmpty { rootId }
             val names = listOf(rootName) + stack.map { it.second } // folder utama sampai folder yang terbuka
             val showUp = stack.isNotEmpty() && !deep
@@ -1613,7 +1720,7 @@ internal fun BerkasScreen(
                 } else if (m.isZip) {
                     recFor(t, m, sessions)?.takeIf { r ->
                         val k = ZipMarks.peek(zipKey(t, m, r))?.kind
-                        r.replacedBy.isEmpty() && r.zipUri !in busyZips && (k == Mark.INCOMPLETE || k == Mark.TRUNCATED)
+                        r.replacedBy.isEmpty() && m.docId !in sisaIds && r.zipUri !in busyZips && (k == Mark.INCOMPLETE || k == Mark.TRUNCATED)
                     }
                 } else {
                     null
@@ -1696,6 +1803,14 @@ internal fun BerkasScreen(
                         onSelect = { selecting = true },
                     )
                 }
+                if (sisa.isNotEmpty() && !selecting && !BerkasNav.searchOn && !deep) {
+                    SisaBar(
+                        count = sisa.size,
+                        on = sisaOn,
+                        onToggle = { sisaOnly = !sisaOnly },
+                        onDelete = { confirmSisa = true },
+                    )
+                }
                 Column(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)) {
                     if (deep) {
                         Text(
@@ -1741,7 +1856,12 @@ internal fun BerkasScreen(
                         ) {
                             if (showUp && !selecting) item(key = "..") { UpCell(goUp) }
                             items(shown, key = { it.docId }) { e ->
-                                val mark = if (e.isZip) recFor(t, e, sessions).let { r -> rememberZipMark(t, e, r, r != null && r.zipUri in busyZips) } else null
+                                val mark = if (e.isZip) {
+                                    val m0 = recFor(t, e, sessions).let { r -> rememberZipMark(t, e, r, r != null && r.zipUri in busyZips) }
+                                    if (e.docId in sisaIds) ZipMark(Mark.SISA, 0, 0) else m0
+                                } else {
+                                    null
+                                }
                                 GridCell(
                                     tree = t,
                                     e = e,
@@ -1756,7 +1876,12 @@ internal fun BerkasScreen(
                         else -> LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
                             if (showUp && !selecting) item(key = "..") { UpRow(goUp) }
                             items(shown, key = { it.docId }) { e ->
-                                val mark = if (e.isZip) recFor(t, e, sessions).let { r -> rememberZipMark(t, e, r, r != null && r.zipUri in busyZips) } else null
+                                val mark = if (e.isZip) {
+                                    val m0 = recFor(t, e, sessions).let { r -> rememberZipMark(t, e, r, r != null && r.zipUri in busyZips) }
+                                    if (e.docId in sisaIds) ZipMark(Mark.SISA, 0, 0) else m0
+                                } else {
+                                    null
+                                }
                                 ListRow(
                                     tree = t,
                                     e = e,
@@ -1849,6 +1974,65 @@ internal fun BerkasScreen(
                         ) { Text(stringResource(R.string.berkas_delete)) }
                     },
                     dismissButton = { TextButton(onClick = { confirmDel = null }) { Text(stringResource(R.string.btn_cancel)) } },
+                )
+            }
+            if (confirmSisa) {
+                val nama = sisa.map { it.e.name }
+                val daftar = nama.take(8).joinToString("\n") { "\u2022 $it" } + if (nama.size > 8) "\n\u2026" else ""
+                AlertDialog(
+                    onDismissRequest = { confirmSisa = false },
+                    title = { Text(stringResource(R.string.berkas_sisa_title, sisa.size)) },
+                    text = { Text(stringResource(R.string.berkas_sisa_msg, formatSize(sisa.sumOf { it.e.size }), daftar)) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                confirmSisa = false
+                                scope.launch {
+                                    // dihitung ulang dari catatan dan zip saat ini: yang dihapus hanya yang masih sisa sekarang
+                                    val fresh = findSisa(
+                                        ctx,
+                                        t,
+                                        entries.orEmpty(),
+                                        withContext(Dispatchers.IO) { Sessions.load(ctx) },
+                                        DownloadHub.busyZips(),
+                                    )
+                                    var ok = 0
+                                    var failed = 0
+                                    var denied = false
+                                    for (h in fresh) {
+                                        if (denied) {
+                                            failed++
+                                        } else {
+                                            val res = withContext(Dispatchers.IO) {
+                                                deleteEntry(ctx, t, h.e).also { r0 ->
+                                                    if (r0 == OpResult.OK) Sessions.removeSession(ctx, h.rec)
+                                                }
+                                            }
+                                            when (res) {
+                                                OpResult.OK -> ok++
+                                                OpResult.NO_PERMISSION -> {
+                                                    denied = true
+                                                    failed++
+                                                }
+                                                OpResult.FAILED -> failed++
+                                            }
+                                        }
+                                    }
+                                    sisaOnly = false
+                                    rev++
+                                    val msg = when {
+                                        fresh.isEmpty() -> ctx.getString(R.string.berkas_sisa_none)
+                                        denied && ok == 0 -> ctx.getString(R.string.berkas_no_write)
+                                        ok == 0 -> ctx.getString(R.string.berkas_delete_fail)
+                                        failed == 0 -> ctx.getString(R.string.berkas_deleted_many, ok)
+                                        else -> ctx.getString(R.string.berkas_deleted_some, ok, failed)
+                                    }
+                                    Toast.makeText(ctx, msg, if (denied && ok == 0) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        ) { Text(stringResource(R.string.berkas_sisa_delete)) }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmSisa = false }) { Text(stringResource(R.string.btn_cancel)) } },
                 )
             }
             renaming?.let { e ->
