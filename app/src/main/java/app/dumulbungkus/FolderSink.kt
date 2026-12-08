@@ -3,6 +3,7 @@ package app.dumulbungkus
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import java.io.BufferedOutputStream
 import java.io.IOException
@@ -14,7 +15,12 @@ import java.io.OutputStream
  * diganti jadi `nama`. Jadi file dengan nama asli selalu utuh, dan sisa unduhan yang terputus
  * (`.part`) bisa diteruskan dari byte terakhir di unduhan berikutnya.
  */
-class FolderSink(private val ctx: Context, treeUri: Uri) : EntrySink {
+class FolderSink(
+    private val ctx: Context,
+    private val treeUri: Uri,
+    /** v0.35.43: kunci link share ([Sources.keyOf]) unduhan ini; kosong = identitas `.part` tidak dicatat dan tidak dicek. */
+    private val linkKey: String = "",
+) : EntrySink {
 
     private val root: DocumentFile = DocumentFile.fromTreeUri(ctx, treeUri)
         ?: throw IOException(ctx.getString(R.string.err_cannot_write))
@@ -23,6 +29,8 @@ class FolderSink(private val ctx: Context, treeUri: Uri) : EntrySink {
     private var part: DocumentFile? = null // file .part yang sedang/terakhir ditulis
     private var partDir: DocumentFile? = null
     private var finalName = ""
+    private var curName = "" // path relatif file yang sedang ditulis (kunci identitas)
+    private val tags = HashMap<String, PartIdentity.Id>() // identitas yang diumumkan downloader per nama file
 
     private fun failure() = IOException(ctx.getString(R.string.err_cannot_write))
 
@@ -63,20 +71,70 @@ class FolderSink(private val ctx: Context, treeUri: Uri) : EntrySink {
         return f.isFile && f.length() == size
     }
 
-    /** Besar sisa unduhan ([name].part) yang bisa diteruskan; 0 kalau tidak ada atau tidak masuk akal. */
+    private fun idKey(name: String) = "$treeUri|$name"
+
+    override fun tag(name: String, path: String, size: Long) {
+        if (linkKey.isNotEmpty()) tags[name] = PartIdentity.Id(linkKey, path, size)
+    }
+
+    /**
+     * Besar sisa unduhan ([name].part) yang bisa diteruskan; 0 kalau tidak ada atau tidak boleh diteruskan.
+     * v0.35.43: tidak pernah menghapus `.part`. Yang kosong dibuang [begin] (tidak ada isinya); yang identitasnya beda
+     * atau lebih besar dari file aslinya disisihkan [begin] (diganti nama), bukan dihapus.
+     */
     override fun partialSize(name: String, size: Long): Long {
         if (size <= 0L) return 0L
         val parts = split(name)
         if (parts.isEmpty()) return 0L
-        val dir = existingDir(parts.dropLast(1)) ?: return 0L
-        val f = dir.findFile(parts.last() + PART)?.takeIf { it.isFile } ?: return 0L
-        val len = f.length()
-        if (len in 1L..size) return len
-        try {
-            f.delete() // kosong atau lebih besar dari file aslinya: tidak bisa diteruskan
-        } catch (_: Exception) {
+        val dir = existingDir(parts.dropLast(1))
+        val f = dir?.findFile(parts.last() + PART)?.takeIf { it.isFile }
+        if (f == null) {
+            PartIdentity.remove(ctx, idKey(name)) // tidak ada .part: catatannya basi
+            return 0L
         }
-        return 0L
+        val len = f.length()
+        if (len <= 0L) return 0L
+        val now = tags[name]
+        val verdict = if (now == null) PartIdentity.Verdict.UNKNOWN else PartIdentity.verdict(PartIdentity.get(ctx, idKey(name)), now)
+        if (verdict == PartIdentity.Verdict.DIFFERENT) {
+            Log.i(TAG, "identitas beda, .part tidak disambung: $name (${len}B)")
+            return 0L
+        }
+        if (len > size) {
+            Log.i(TAG, ".part lebih besar dari file asli, tidak disambung: $name (${len}B > ${size}B)")
+            return 0L
+        }
+        return len
+    }
+
+    /** Nama `.part` cadangan yang masih bebas: `05.mp4` jadi `05 (lama).mp4.part`, lalu `05 (lama 2).mp4.part`, dst. */
+    private fun asideName(dir: DocumentFile, fileName: String): String {
+        val dot = fileName.lastIndexOf('.')
+        val base = if (dot > 0) fileName.substring(0, dot) else fileName
+        val ext = if (dot > 0) fileName.substring(dot) else ""
+        var n = 1
+        while (n < 1000) {
+            val tagText = if (n == 1) "lama" else "lama $n"
+            val candidate = "$base ($tagText)$ext"
+            if (dir.findFile(candidate + PART) == null) return candidate
+            n++
+        }
+        throw failure()
+    }
+
+    /** `.part` lama yang tidak boleh disambung: kosong = dibuang, ada isinya = diganti nama (tidak pernah dihapus). */
+    private fun setAside(dir: DocumentFile, existing: DocumentFile, fileName: String, fullName: String) {
+        if (existing.length() <= 0L) {
+            existing.delete()
+            PartIdentity.remove(ctx, idKey(fullName))
+            return
+        }
+        val newFile = asideName(dir, fileName)
+        if (!existing.renameTo(newFile + PART)) throw failure() // gagal ganti nama: berhenti, jangan hapus
+        val prefix = fullName.substringBeforeLast('/', "")
+        val newFull = if (prefix.isEmpty()) newFile else "$prefix/$newFile"
+        PartIdentity.move(ctx, idKey(fullName), idKey(newFull))
+        Log.i(TAG, ".part lama disisihkan: $fullName -> $newFile$PART")
     }
 
     override fun begin(name: String, resumeAt: Long) {
@@ -89,9 +147,10 @@ class FolderSink(private val ctx: Context, treeUri: Uri) : EntrySink {
         val file: DocumentFile = if (existing != null && resumeAt > 0L) {
             existing // teruskan sisa yang ada
         } else {
-            existing?.delete() // mulai dari awal: buang sisa lama
+            if (existing != null) setAside(dir, existing, parts.last(), name) // mulai dari awal: sisa lama disisihkan, bukan dihapus
             dir.createFile("application/octet-stream", partName) ?: throw failure()
         }
+        tags[name]?.let { PartIdentity.put(ctx, idKey(name), it) } // catat identitas (juga untuk .part lama yang tadinya tanpa catatan)
 
         val pfd = ctx.contentResolver.openFileDescriptor(file.uri, "rw") ?: throw failure()
         val stream = ParcelFileDescriptor.AutoCloseOutputStream(pfd)
@@ -104,6 +163,7 @@ class FolderSink(private val ctx: Context, treeUri: Uri) : EntrySink {
         part = file
         partDir = dir
         finalName = parts.last()
+        curName = name
         out = BufferedOutputStream(stream, 64 * 1024)
     }
 
@@ -127,6 +187,7 @@ class FolderSink(private val ctx: Context, treeUri: Uri) : EntrySink {
         part = null
         dir.findFile(finalName)?.delete()
         if (!f.renameTo(finalName)) throw failure()
+        PartIdentity.remove(ctx, idKey(curName)) // utuh: identitas tidak diperlukan lagi
     }
 
     /** Hapus sisa unduhan (.part) untuk [names] (path relatif seperti di rencana unduhan); file utuh tidak disentuh. Hasil: jumlah yang terhapus. */
@@ -138,7 +199,10 @@ class FolderSink(private val ctx: Context, treeUri: Uri) : EntrySink {
             val dir = existingDir(parts.dropLast(1)) ?: continue
             val f = dir.findFile(parts.last() + PART)?.takeIf { it.isFile } ?: continue
             try {
-                if (f.delete()) n++
+                if (f.delete()) {
+                    n++
+                    PartIdentity.remove(ctx, idKey(name))
+                }
             } catch (_: Exception) {
                 // sisa yang tidak bisa dihapus dibiarkan
             }
@@ -157,5 +221,6 @@ class FolderSink(private val ctx: Context, treeUri: Uri) : EntrySink {
 
     private companion object {
         const val PART = ".part"
+        const val TAG = "PartId"
     }
 }

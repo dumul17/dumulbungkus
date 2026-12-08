@@ -44,6 +44,9 @@ interface EntrySink {
     /** Besar sisa unduhan file [name] dari sesi sebelumnya (0 = mulai dari awal). Hanya mode folder yang menyimpan sisa. */
     fun partialSize(name: String, size: Long): Long = 0L
 
+    /** v0.35.43: identitas file [name] di share ([path], [size] asli); dipanggil sebelum [partialSize] dan [begin]. Mode zip: tidak dipakai. */
+    fun tag(name: String, path: String, size: Long) {}
+
     /** Mulai file bernama [name] (boleh berisi "/" untuk subfolder); [resumeAt] > 0: teruskan sisa yang ada mulai byte itu. */
     fun begin(name: String, resumeAt: Long = 0L)
     fun write(b: ByteArray, off: Int, len: Int)
@@ -479,6 +482,7 @@ class ZipDownloader(
      * Jeda dari user tidak menghabiskan percobaan. Mode folder: sisa dari sesi lalu (.part) diteruskan.
      */
     private fun copyOne(c: Ctx, f: RemoteFile, e: Entry): Boolean {
+        c.sink.tag(e.name, f.path, f.size)
         if (!e.open && e.done == 0L) e.done = c.sink.partialSize(e.name, f.size)
 
         if (!e.open && f.size > 0L && e.done >= f.size) {
