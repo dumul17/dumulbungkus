@@ -338,6 +338,7 @@ private fun AccountCard(
 /** Satu catatan unduhan: judul, jumlah file dan kapan, dengan Lanjutkan dan Hapus catatan. */
 @Composable
 private fun SessionRow(s: DlSession, canResume: Boolean, onResume: () -> Unit, onRemove: () -> Unit) {
+    val replaced = s.replacedBy.isNotEmpty()
     val ago = remember(s) {
         DateUtils.getRelativeTimeSpanString(s.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
     }
@@ -357,8 +358,17 @@ private fun SessionRow(s: DlSession, canResume: Boolean, onResume: () -> Unit, o
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (replaced) {
+            Text(
+                text = stringResource(R.string.data_session_replaced),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Row {
-            TextButton(onClick = onResume, enabled = canResume) { Text(stringResource(R.string.data_session_resume)) }
+            if (!replaced) {
+                TextButton(onClick = onResume, enabled = canResume) { Text(stringResource(R.string.data_session_resume)) }
+            }
             TextButton(onClick = onRemove) { Text(stringResource(R.string.data_session_remove)) }
         }
     }

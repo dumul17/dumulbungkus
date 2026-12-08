@@ -627,6 +627,7 @@ private fun partCandidates(ctx: Context, tree: Uri, e: Entry, sessions: List<DlS
     val seen = HashSet<String>()
     val out = ArrayList<DlSession>()
     for (s in sessions) {
+        if (s.replacedBy.isNotEmpty()) continue // zip yang sudah digantikan gabungan bukan bahan Lanjutkan (v0.35.45)
         if (s.paths.none { it.substringAfterLast('/') == base }) continue
         val key = Sources.keyOf(s.link).ifEmpty { s.link }
         if (!seen.add(key)) continue
@@ -1612,7 +1613,7 @@ internal fun BerkasScreen(
                 } else if (m.isZip) {
                     recFor(t, m, sessions)?.takeIf { r ->
                         val k = ZipMarks.peek(zipKey(t, m, r))?.kind
-                        r.zipUri !in busyZips && (k == Mark.INCOMPLETE || k == Mark.TRUNCATED)
+                        r.replacedBy.isEmpty() && r.zipUri !in busyZips && (k == Mark.INCOMPLETE || k == Mark.TRUNCATED)
                     }
                 } else {
                     null
