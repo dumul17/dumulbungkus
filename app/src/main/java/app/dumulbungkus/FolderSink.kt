@@ -6,6 +6,7 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import java.io.BufferedOutputStream
+import java.io.DataInputStream
 import java.io.IOException
 import java.io.OutputStream
 
@@ -116,7 +117,7 @@ class FolderSink(
         while (n < 1000) {
             val tagText = if (n == 1) "lama" else "lama $n"
             val candidate = "$base ($tagText)$ext"
-            if (dir.findFile(candidate + PART) == null) return candidate
+            if (dir.findFile(candidate) == null && dir.findFile(candidate + PART) == null) return candidate
             n++
         }
         throw failure()
@@ -180,14 +181,62 @@ class FolderSink(
         }
     }
 
-    /** File utuh: ganti nama dari .part ke nama aslinya (file lama bernama sama, kalau ada, ditimpa). */
+    /**
+     * File utuh: ganti nama dari .part ke nama aslinya.
+     * v0.35.47: file lama bernama sama tidak ditimpa. Isinya persis sama (atau kosong) = dibuang supaya tidak dobel;
+     * selain itu disisihkan jadi `nama (lama).ext`. Gagal ganti nama = `.part` tetap utuh, diresmikan lain kali.
+     */
     override fun complete() {
         val f = part ?: return
         val dir = partDir ?: return
         part = null
-        dir.findFile(finalName)?.delete()
-        if (!f.renameTo(finalName)) throw failure()
+        val old = dir.findFile(finalName)
+        var aside: DocumentFile? = null
+        if (old != null) {
+            if (!old.isFile) throw failure() // folder bernama sama: jangan disentuh
+            if (old.length() <= 0L || sameContent(old, f)) {
+                if (!old.delete()) throw failure()
+            } else {
+                val newName = asideName(dir, finalName)
+                if (!old.renameTo(newName)) throw failure()
+                aside = old
+                Log.i(TAG, "file lama disisihkan: $curName -> $newName")
+            }
+        }
+        if (!f.renameTo(finalName)) {
+            aside?.renameTo(finalName) // kembalikan nama file lama
+            throw failure()
+        }
         PartIdentity.remove(ctx, idKey(curName)) // utuh: identitas tidak diperlukan lagi
+    }
+
+    /** True hanya kalau kedua file terbukti sama byte demi byte; ragu atau gagal baca = false. */
+    private fun sameContent(a: DocumentFile, b: DocumentFile): Boolean {
+        if (a.length() != b.length()) return false
+        return try {
+            val x = ctx.contentResolver.openInputStream(a.uri) ?: return false
+            x.use {
+                val y = ctx.contentResolver.openInputStream(b.uri) ?: return false
+                y.use {
+                    val i = DataInputStream(x.buffered(64 * 1024))
+                    val j = DataInputStream(y.buffered(64 * 1024))
+                    val p = ByteArray(64 * 1024)
+                    val q = ByteArray(64 * 1024)
+                    var left = a.length()
+                    var same = true
+                    while (same && left > 0L) {
+                        val n = minOf(left, p.size.toLong()).toInt()
+                        i.readFully(p, 0, n)
+                        j.readFully(q, 0, n)
+                        for (k in 0 until n) if (p[k] != q[k]) { same = false; break }
+                        left -= n
+                    }
+                    same
+                }
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** Hapus sisa unduhan (.part) untuk [names] (path relatif seperti di rencana unduhan); file utuh tidak disentuh. Hasil: jumlah yang terhapus. */
