@@ -23,6 +23,12 @@
     <string name="berkas_mark_incomplete_plain">Belum lengkap</string>
     <string name="berkas_mark_truncated">Terpotong</string>
     <string name="berkas_mark_unchecked">Tidak bisa dicek</string>
+    <string name="berkas_mark_sisa">Sisa: sudah ada zip utuh lain</string>
+    <string name="berkas_sisa_chip">Sisa (%1$d)</string>
+    <string name="berkas_sisa_delete">Hapus sisa</string>
+    <string name="berkas_sisa_title">Hapus %1$d zip sisa?</string>
+    <string name="berkas_sisa_msg">Total %1$s. Zip di bawah ini sudah punya zip lain yang utuh (link dan file yang sama), jadi tidak diperlukan lagi:\n\n%2$s\n\nCatatan Lanjutkan milik zip ini ikut dihapus; zip yang utuh tidak disentuh. Tidak bisa dikembalikan.</string>
+    <string name="berkas_sisa_none">Tidak ada zip sisa lagi</string>
     <string name="tab_berkas">Berkas</string>
     <string name="berkas_search">Cari di folder ini dan subfolder</string>
     <string name="berkas_searching">Mencari di subfolder…</string>
