@@ -73,7 +73,7 @@ fun hasJobCard(state: DownloadUi): Boolean =
 
 /** Pesan galat ramah; detail teknisnya (kalau ada) bisa dibuka-tutup. */
 @Composable
-internal fun ErrorCard(message: String, detail: String?) {
+internal fun ErrorCard(message: String, detail: String?, onRelogin: (() -> Unit)? = null) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -85,6 +85,11 @@ internal fun ErrorCard(message: String, detail: String?) {
             color = MaterialTheme.colorScheme.onErrorContainer,
             modifier = Modifier.padding(16.dp),
         )
+        if (onRelogin != null) {
+            Button(onClick = onRelogin, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                Text(stringResource(R.string.relogin_button))
+            }
+        }
         if (!detail.isNullOrEmpty()) {
             TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(horizontal = 8.dp)) {
                 Text(stringResource(if (expanded) R.string.compose_detail_hide else R.string.compose_detail_show))

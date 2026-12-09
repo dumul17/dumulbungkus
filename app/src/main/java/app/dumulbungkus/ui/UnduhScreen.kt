@@ -147,6 +147,7 @@ fun UnduhScreen(
     onDownload: () -> Unit,
     onOpenAntrean: () -> Unit,
     modifier: Modifier = Modifier,
+    onRelogin: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val chk by vm.check.collectAsStateWithLifecycle()
@@ -312,7 +313,17 @@ fun UnduhScreen(
             }
 
             if (error != null) {
-                headerItem { ErrorCard(message = error, detail = chk.detail) }
+                headerItem {
+                    ErrorCard(
+                        message = error,
+                        detail = chk.detail,
+                        onRelogin = if (chk.relogin) {
+                            { vm.reloginFor = null; onRelogin() }
+                        } else {
+                            null
+                        },
+                    )
+                }
             }
 
             // ringkasan terpilih, Pilih semua, chip jenis, dan kolom cari menempel di atas saat daftar digulir

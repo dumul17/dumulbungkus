@@ -287,6 +287,7 @@ class LoginActivity : AppCompatActivity() {
         CookieStore.save(this, merged.entries.joinToString("; ") { "${it.key}=${it.value}" })
         CookieStore.saveSnapshot(this, urls)
         Toast.makeText(this, "Login tersimpan", Toast.LENGTH_SHORT).show()
+        setResult(RESULT_OK) // v0.35.66: pemanggil "Login ulang" mengulang Cek/Lanjutkan sesudah ini
         finish()
     }
 

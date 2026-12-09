@@ -116,6 +116,22 @@ class ComposeHostActivity : ComponentActivity() {
         }
     }
 
+    /** v0.35.66: Login ulang dari galat Cek/Lanjutkan; sesudah login tersimpan, yang tadi gagal diulang otomatis. */
+    private val reloginLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { r -> vm.afterRelogin(r.resultCode == RESULT_OK) }
+
+    /** Hapus sesi lama lalu buka layar login. Terkunci selama ada unduhan (sama seperti menu akun). */
+    private fun startRelogin() {
+        if (DownloadHub.isRunning) {
+            vm.reloginFor = null
+            Toast.makeText(this, R.string.relogin_busy, Toast.LENGTH_LONG).show()
+            return
+        }
+        CookieStore.signOut(this)
+        reloginLauncher.launch(Intent(this, LoginActivity::class.java))
+    }
+
     /** Naik tiap status login Google berubah: layar membaca ulang ikon akunnya. */
     private var googleRev by mutableIntStateOf(0)
 
@@ -398,6 +414,7 @@ class ComposeHostActivity : ComponentActivity() {
                     onLaunchWeb = { url ->
                         webFetch.launch(Intent(this, WebFetchActivity::class.java).putExtra("url", url))
                     },
+                    onRelogin = { startRelogin() },
                 )
             }
         }
@@ -439,6 +456,7 @@ private fun HostScreen(
     onGoogleLogin: () -> Unit,
     googleRev: Int,
     onLaunchWeb: (String) -> Unit,
+    onRelogin: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val tabs = HostTab.values()
@@ -648,7 +666,7 @@ private fun HostScreen(
         },
     ) { padding ->
         PendingDialogHost(vm = vm, flow = flow)
-        ResumePanelHost(vm = vm, flow = flow)
+        ResumePanelHost(vm = vm, flow = flow, onRelogin = onRelogin)
         // beyondViewportPageCount = 0: halaman sebelah baru disusun saat digeser (Beranda berat: daftar file + thumbnail).
         // Dialog dan sheet adalah jendela sendiri, jadi tidak ikut tergeser.
         Column(Modifier.padding(padding).fillMaxSize()) {
@@ -675,6 +693,7 @@ private fun HostScreen(
                     onDownload = onDownload,
                     onOpenAntrean = { goTo(HostTab.Antrean.ordinal) },
                     modifier = Modifier.fillMaxSize(),
+                    onRelogin = onRelogin,
                 )
                 HostTab.Antrean -> AntreanScreen(
                     vm = vm,

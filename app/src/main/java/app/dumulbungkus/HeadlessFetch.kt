@@ -20,7 +20,13 @@ import java.util.UUID
 import kotlin.coroutines.resume
 
 /** Gagal ambil daftar file lewat WebView tanpa jendela. [reason] untuk detail teknis. */
-class HeadlessFailed(val reason: String) : IOException(reason)
+class HeadlessFailed(val reason: String, val noSession: Boolean = false) : IOException(reason)
+
+/**
+ * v0.35.66: daftar file terbaca tapi TeraBox tidak memberi link unduhan (sesi login hilang, kedaluwarsa, atau dibuat di
+ * jaringan lain). Layar web tidak akan memberi hasil beda, jadi jalan keluarnya Login ulang, bukan layar web.
+ */
+class NoSessionException(message: String) : IOException(message)
 
 /**
  * v0.35.64: Cek link tanpa membuka layar web. Dipakai hanya saat OkHttp kena [VerifyException]: WebView tanpa jendela
@@ -37,10 +43,12 @@ object HeadlessFetch {
         val out = withContext(Dispatchers.Main) {
             withTimeoutOrNull(TIMEOUT_MS) { load(app, url) }
         } ?: throw HeadlessFailed("lewat batas waktu ${TIMEOUT_MS / 1000} dtk")
-        return out.info ?: throw HeadlessFailed(out.reason)
+        return out.info ?: throw HeadlessFailed(out.reason, out.noSession)
     }
 
-    private class Outcome(val info: ShareInfo?, val reason: String)
+    private class Outcome(val info: ShareInfo?, val reason: String, val noSession: Boolean = false)
+
+    private val NO_DLINK = Regex("tanpa dlink=(\\d+)")
 
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun load(ctx: Context, url: String): Outcome = suspendCancellableCoroutine { cont ->
@@ -86,7 +94,15 @@ object HeadlessFetch {
                 return
             }
             val resp = o.optString("resp").take(120)
-            done(Outcome(null, "error=${o.optString("error")}${if (resp.isNotEmpty()) " resp=$resp" else ""}"))
+            val noDl = o.optString("error") == "nofiles" &&
+                (NO_DLINK.find(o.optString("stats"))?.groupValues?.get(1)?.toIntOrNull() ?: 0) > 0
+            done(
+                Outcome(
+                    null,
+                    "error=${o.optString("error")}${if (resp.isNotEmpty()) " resp=$resp" else ""}${if (noDl) " (tanpa link unduhan)" else ""}",
+                    noDl,
+                ),
+            )
         }
 
         cont.invokeOnCancellation { handler.post { teardown() } }
