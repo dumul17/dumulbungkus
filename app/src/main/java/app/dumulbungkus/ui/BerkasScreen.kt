@@ -519,7 +519,7 @@ private fun tap(
     e: Entry,
     resume: DlSession?,
     busy: Boolean,
-    active: () -> ZipProgress?,
+    active: () -> List<ZipProgress>,
     onEnter: (Entry) -> Unit,
     onMedia: (Entry, DlSession?) -> Unit,
     onPart: (Entry) -> Unit,
@@ -533,13 +533,20 @@ private fun tap(
     }
 }
 
+/** Progres jalur yang sedang menulis `.part` ini (nama cocok), atau null kalau tidak ada yang menulisnya (v0.35.72). */
+private fun writingNow(e: Entry, active: List<ZipProgress>): ZipProgress? {
+    if (!e.isPart) return null
+    val base = e.name.dropLast(".part".length)
+    return active.firstOrNull { base.equals(it.name.substringAfterLast('/'), ignoreCase = true) }
+}
+
 /**
  * Toast untuk `.part` yang tidak bisa dilanjutkan dari sini. Sedang diunduh (nama cocok dengan file aktif) = bilang begitu
  * dengan persennya; ada unduhan lain berjalan = tunggu dulu (Download memang terkunci); selain itu petunjuk lama.
  */
 private fun partToast(ctx: Context, e: Entry, busy: Boolean, active: ZipProgress?) {
     val msg = when {
-        active != null && e.name.dropLast(".part".length).equals(active.name.substringAfterLast('/'), ignoreCase = true) ->
+        active != null ->
             ctx.getString(R.string.berkas_part_active, active.filePercent)
         busy -> ctx.getString(R.string.berkas_part_wait)
         else -> ctx.getString(R.string.berkas_part)
@@ -1659,7 +1666,7 @@ private fun SearchBar(query: String, cat: Cat, onQuery: (String) -> Unit, onCat:
 @Composable
 internal fun BerkasScreen(
     busy: Boolean = false, // ada unduhan berjalan (v0.35.31: zip yang tidak dipakai unduhan itu tetap dinilai dan boleh dilanjutkan; yang dipakai ada di DownloadHub.busyZips)
-    active: () -> ZipProgress? = { null }, // file yang sedang diunduh (dibaca saat diketuk, bukan tiap progres), untuk toast .part
+    active: () -> List<ZipProgress> = { emptyList() }, // file yang sedang diunduh di tiap jalur (dibaca saat diketuk, bukan tiap progres), untuk toast .part
     onResumeSession: (DlSession) -> Unit = {},
     sessionsRev: Int = 0, // v0.35.32: naik tiap catatan atau zip diubah aplikasi (mis. ganti nama zip gabungan): daftar dibaca ulang
     modifier: Modifier = Modifier,
@@ -1670,9 +1677,9 @@ internal fun BerkasScreen(
     var rev by remember { mutableIntStateOf(0) }
     // v0.35.31: zip yang sedang ditulis atau akan diganti unduhan aktif/antre (daftar yang sama dengan penjaga Download dan chip
     // Beranda). Hanya zip ini yang dianggap sibuk; zip lain tetap dinilai (label) dan boleh dilanjutkan
-    val activeItem by DownloadHub.active.collectAsStateWithLifecycle()
+    val activeItems by DownloadHub.activeItems.collectAsStateWithLifecycle()
     val queuedItems by DownloadHub.queue.collectAsStateWithLifecycle()
-    val busyZips = remember(activeItem, queuedItems) { DownloadHub.busyZips() }
+    val busyZips = remember(activeItems, queuedItems) { DownloadHub.busyZips() }
     var loading by remember { mutableStateOf(false) }
     var pulled by remember { mutableStateOf(false) } // v0.35.49: bacaan ulang ini dipicu tarik-ke-bawah (spinner tarik tampil sampai daftar selesai dibaca)
     var entries by remember { mutableStateOf<List<Entry>?>(emptyList()) } // null = folder gagal dibaca
@@ -1724,7 +1731,7 @@ internal fun BerkasScreen(
         sisa = if (t == null || list == null) emptyList() else findSisa(ctx, t, list, sessions, busyZips)
     }
     // v0.35.51: `.part` sisa dihitung terpisah (membaca isi file, bisa lama untuk file besar)
-    val folderBusy = remember(activeItem, queuedItems) { DownloadHub.inFlight().any { it.toFolder } }
+    val folderBusy = remember(activeItems, queuedItems) { DownloadHub.inFlight().any { it.toFolder } }
     var partFound by remember { mutableStateOf<List<PartSisa>>(emptyList()) }
     LaunchedEffect(entries, folderBusy, t) {
         val list = entries
@@ -1840,10 +1847,8 @@ internal fun BerkasScreen(
             val resumeOf: (Entry) -> DlSession? = { m ->
                 if (m.isPart) {
                     // v0.35.15: `.part` lain boleh masuk antrean saat ada unduhan; yang sedang ditulis unduhan aktif tidak
-                    val a = active()
-                    val writing = a != null &&
-                        m.name.dropLast(".part".length).equals(a.name.substringAfterLast('/'), ignoreCase = true)
-                    if (writing) null else partRecById(ctx, t, m, sessions)
+                    val writing = writingNow(m, active())
+                    if (writing != null) null else partRecById(ctx, t, m, sessions)
                 } else if (m.isZip) {
                     recFor(t, m, sessions)?.takeIf { r ->
                         val k = ZipMarks.peek(zipKey(t, m, r))?.kind
@@ -1856,17 +1861,15 @@ internal fun BerkasScreen(
             val onMedia: (Entry, DlSession?) -> Unit = { m, r -> sheet = SheetReq(m, false, r) }
             // v0.35.44: `.part` yang identitasnya tidak dikenal: tanya link asalnya (tidak menebak); tanpa kandidat = toast
             val onPartNoRec: (Entry) -> Unit = { m ->
-                val a = active()
-                val writing = a != null &&
-                    m.name.dropLast(".part".length).equals(a.name.substringAfterLast('/'), ignoreCase = true)
-                val cands = if (writing) emptyList() else partCandidates(ctx, t, m, sessions)
-                if (cands.isEmpty()) partToast(ctx, m, busy, a) else partPick = PartPick(m, cands)
+                val writing = writingNow(m, active())
+                val cands = if (writing != null) emptyList() else partCandidates(ctx, t, m, sessions)
+                if (cands.isEmpty()) partToast(ctx, m, busy, writing) else partPick = PartPick(m, cands)
             }
             val onMenu: (Entry) -> Unit = { m -> if (!m.isPart) sheet = SheetReq(m, true, resumeOf(m)) }
             // mode Pilih-Banyak: ketuk (atau tahan) = centang atau batal centang; `.part` tidak bisa dipilih
             val toggle: (Entry) -> Unit = { m ->
                 if (m.isPart) {
-                    partToast(ctx, m, busy, active())
+                    partToast(ctx, m, busy, writingNow(m, active()))
                 } else if (picked.containsKey(m.docId)) {
                     picked.remove(m.docId)
                 } else {

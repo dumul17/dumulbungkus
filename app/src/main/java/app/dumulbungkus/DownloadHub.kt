@@ -149,6 +149,7 @@ object DownloadHub {
 
         fun set(s: DownloadUi) {
             _state.value = s
+            DownloadHub.refreshRunning()
         }
 
         val isRunning: Boolean get() = _state.value is DownloadUi.Running
@@ -174,24 +175,27 @@ object DownloadHub {
         slots.values.forEach { if (!it.isRunning) it.set(DownloadUi.Idle) }
     }
 
-    // ---- Pintu lama: meneruskan ke slot MAIN (dihapus bertahap di Fase 5b/5c) ----
+    // ---- Pintu lama (state, paused, onPause, requestPaused, set) dihapus di v0.35.72 (5c-4b): semua pembaca lewat slot ----
 
-    val state: StateFlow<DownloadUi> get() = main.state
+    private val runLock = Any()
+    private val _anyRunning = MutableStateFlow(false)
 
-    var paused: Boolean
-        get() = main.paused
-        set(v) { main.paused = v }
+    /**
+     * v0.35.72 (5c-4b): true selama ada slot yang berstatus Running. Untuk layar yang cuma perlu tahu "ada unduhan
+     * berjalan" (kunci menu, badge Antrean, pindai ulang Berkas) tanpa peduli sumbernya.
+     */
+    val anyRunning: StateFlow<Boolean> = _anyRunning
 
-    var onPause: (() -> Unit)?
-        get() = main.onPause
-        set(v) { main.onPause = v }
-
-    fun requestPaused(v: Boolean) = main.requestPaused(v)
-
-    fun set(s: DownloadUi) = main.set(s)
+    internal fun refreshRunning() {
+        synchronized(runLock) { _anyRunning.value = slots.values.any { it.isRunning } }
+    }
 
     /** Ada slot yang berjalan (v0.35.71: semua slot, bukan hanya [MAIN]). */
     val isRunning: Boolean get() = slots.values.any { it.isRunning }
+
+    /** Progres tiap slot yang sedang Running (kosong kalau tidak ada); dibaca saat dibutuhkan, bukan dikoleksi. */
+    fun runningProgresses(): List<ZipProgress> =
+        slots.values.mapNotNull { (it.state.value as? DownloadUi.Running)?.progress }
 
     // ---- Antrean berurutan (v0.35.14, Fase 5b) ----
 
@@ -212,17 +216,8 @@ object DownloadHub {
      */
     val activeItems: StateFlow<Map<String, QueueItem>> = _activeMap
 
-    private val _active = MutableStateFlow<QueueItem?>(null)
-
-    /**
-     * Pintu lama: item aktif pertama (null kalau tidak ada). Dipertahankan untuk pembaca yang belum pindah ke
-     * [activeItems] (tersisa: UnduhScreen dan BerkasScreen, tahap 5c-4b).
-     */
-    val active: StateFlow<QueueItem?> = _active
-
     private fun setActiveMap(m: Map<String, QueueItem>) {
         _activeMap.value = m
-        _active.value = m.values.firstOrNull()
     }
 
     private val _results = MutableStateFlow<List<ResultItem>>(emptyList())
