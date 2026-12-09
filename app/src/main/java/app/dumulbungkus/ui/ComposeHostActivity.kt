@@ -621,6 +621,8 @@ private fun HostScreen(
     AmbientBackground()
     Scaffold(
         containerColor = Color.Transparent,
+        // Scaffold transparan tidak punya warna isi bawaan: tanpa ini teks tanpa warna eksplisit jatuh ke hitam
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             if (!hideChrome) TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
