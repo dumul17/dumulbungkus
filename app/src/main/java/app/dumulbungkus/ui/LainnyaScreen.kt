@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -343,6 +344,7 @@ private fun SessionRow(s: DlSession, canResume: Boolean, onResume: () -> Unit, o
         DateUtils.getRelativeTimeSpanString(s.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
     }
     Column {
+        SessionKind(s.folder)
         Text(
             text = s.title.ifEmpty { s.zipName.ifEmpty { s.link } },
             style = MaterialTheme.typography.bodyMedium,
@@ -371,6 +373,25 @@ private fun SessionRow(s: DlSession, canResume: Boolean, onResume: () -> Unit, o
             }
             TextButton(onClick = onRemove) { Text(stringResource(R.string.data_session_remove)) }
         }
+    }
+}
+
+/** v0.35.52: penanda jenis catatan (ikon + label), supaya catatan zip dan catatan folder tidak tertukar. */
+@Composable
+internal fun SessionKind(folder: Boolean) {
+    val color = if (folder) MaterialTheme.colorScheme.primary else Color(0xFFB69CFF)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painter = painterResource(if (folder) R.drawable.ic_folder else R.drawable.ic_archive),
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = stringResource(if (folder) R.string.data_session_kind_folder else R.string.data_session_kind_zip),
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+        )
     }
 }
 
