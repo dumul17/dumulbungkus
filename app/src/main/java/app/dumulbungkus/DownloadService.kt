@@ -27,6 +27,9 @@ import java.io.IOException
  *
  * v0.35.14 (Fase 5b): satu service mengambil item dari [DownloadHub.queue] satu per satu (satu unduhan aktif);
  * Batal dan Jeda hanya mengenai item yang sedang berjalan, dan tiap hasil dicatat ke [DownloadHub.results].
+ *
+ * v0.35.70 (Fase 5c-3): status per-item (slot, pengunduh, Batal, Jeda) dipindah ke [Lane]; service masih menjalankan
+ * satu jalur untuk semua sumber, jadi perilakunya sama seperti sebelumnya.
  */
 class DownloadService : Service() {
 
@@ -46,21 +49,12 @@ class DownloadService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val extractors = Extractors(this) // tidak menyentuh context saat dibuat (belum terpasang di sini)
-    private val downloader = ZipDownloader({ f -> extractors.byId(f.source) }, { DownloadHub.paused }, { !noNetwork(this) })
+
+    // v0.35.70 (5c-3): status per-item (slot, pengunduh, Batal, Jeda) ada di Lane; sekarang satu jalur untuk semua sumber
+    private val lane: Lane = DownloadHub.slot().let { s ->
+        Lane(s, ZipDownloader({ f -> extractors.byId(f.source) }, { s.paused }, { !noNetwork(this) }))
+    }
     private var worker: Job? = null // loop yang mengambil item dari antrean
-    private var itemJob: Job? = null // item yang sedang berjalan; Batal hanya membatalkan ini
-
-    /** User menekan Batal. Dipakai supaya hasil akhir selalu "Dibatalkan", apa pun yang dilempar koneksi yang diputus. */
-    @Volatile
-    private var userCancelled = false
-
-    /** Pilihan user di dialog Batal untuk item ini: simpan progres (true) atau hapus (false). */
-    @Volatile
-    private var keepOnCancel = false
-
-    /** Id item yang sedang berjalan (-1 = tidak ada). */
-    @Volatile
-    private var currentItemId = -1L
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -68,21 +62,21 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             val want = intent?.getLongExtra(EXTRA_ITEM, -1L) ?: -1L
-            if (want != -1L && want != currentItemId) {
+            if (want != -1L && want != lane.currentItemId) {
                 // dialog konfirmasi terbuka selagi item itu selesai atau berganti: jangan membatalkan item lain
-                Log.i(TAG, "Batal diabaikan: item $want bukan item aktif ($currentItemId)")
+                Log.i(TAG, "Batal diabaikan: item $want bukan item aktif (${lane.currentItemId})")
                 return START_NOT_STICKY
             }
-            val j = itemJob
-            Log.i(TAG, "Batal diterima (item aktif=${j?.isActive}, state=${DownloadHub.state.value::class.simpleName})")
+            val j = lane.itemJob
+            Log.i(TAG, "Batal diterima (item aktif=${j?.isActive}, state=${lane.slot.state.value::class.simpleName})")
             if (j != null && j.isActive) {
-                keepOnCancel = intent?.getBooleanExtra(EXTRA_KEEP, false) ?: false
-                userCancelled = true
+                lane.keepOnCancel = intent?.getBooleanExtra(EXTRA_KEEP, false) ?: false
+                lane.userCancelled = true
                 j.cancel() // hanya item ini; item berikutnya di antrean tetap jalan
-                downloader.abortActive() // jangan menunggu timeout baca kalau koneksi sedang macet
+                lane.downloader.abortActive() // jangan menunggu timeout baca kalau koneksi sedang macet
             } else {
                 // tidak ada unduhan yang berjalan: kalau layar masih menampilkan "berjalan", bereskan
-                if (DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle)
+                if (lane.slot.isRunning) lane.slot.set(DownloadUi.Idle)
                 if (worker?.isActive != true) stopSelf()
             }
             return START_NOT_STICKY
@@ -90,8 +84,8 @@ class DownloadService : Service() {
 
         val action = intent?.action
         if (action == ACTION_PAUSE || action == ACTION_RESUME) {
-            if (itemJob?.isActive == true) {
-                DownloadHub.requestPaused(action == ACTION_PAUSE)
+            if (lane.isActive) {
+                lane.slot.requestPaused(action == ACTION_PAUSE)
             } else if (worker?.isActive != true) {
                 stopSelf()
             }
@@ -101,7 +95,7 @@ class DownloadService : Service() {
         // wajib segera naik ke foreground setelah startForegroundService()
         Notifications.ensureChannels(this)
         // item baru masuk saat unduhan sudah jalan (atau dijeda): jangan menimpa notifikasi progres dengan "menyiapkan"
-        val cur = DownloadHub.state.value as? DownloadUi.Running
+        val cur = lane.slot.state.value as? DownloadUi.Running
         val note = if (cur != null) {
             Notifications.progress(this, cur.progress, cur.speedBps, cur.paused, cur.slow, DownloadHub.queue.value.size)
         } else {
@@ -121,18 +115,17 @@ class DownloadService : Service() {
                 while (true) {
                     val item = DownloadHub.pollNext() ?: break
                     acquireWakeLock()
-                    // UNDISPATCHED (v0.35.21): run() jalan sampai suspend pertamanya sebelum itemJob dipasang, jadi Batal
+                    // UNDISPATCHED (v0.35.21): run() jalan sampai suspend pertamanya sebelum lane.itemJob dipasang, jadi Batal
                     // tidak bisa menyelip di antara pengambilan item dan mulainya (item batal sebelum mulai tidak
                     // pernah menjalankan run(): tanpa hasil, tanpa pembuangan zip kosong, kartu aktif menggantung)
-                    currentItemId = item.id
-                    val j = launch(start = CoroutineStart.UNDISPATCHED) { run(item) }
-                    itemJob = j
+                    lane.beginItem(item.id)
+                    val j = launch(start = CoroutineStart.UNDISPATCHED) { run(lane, item) }
+                    lane.itemJob = j
                     j.join()
-                    itemJob = null
-                    currentItemId = -1L
+                    lane.endItem()
                 }
             } finally {
-                itemJob = null
+                lane.endItem()
                 DownloadHub.endActive()
                 releaseWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -142,16 +135,17 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    private suspend fun run(item: QueueItem) {
+    private suspend fun run(lane: Lane, item: QueueItem) {
         val p = item.pending
         val total = p.info.files.size
-        userCancelled = false
-        keepOnCancel = false
-        DownloadHub.paused = false
-        DownloadHub.onPause = { downloader.abortActive() }
+        val slot = lane.slot
+        val downloader = lane.downloader
+        // userCancelled dan keepOnCancel sudah dibersihkan Lane.beginItem sebelum run() dimulai
+        slot.paused = false
+        slot.onPause = { downloader.abortActive() }
         // ditandai di sini (bukan saat masuk antrean): hanya item yang benar-benar mulai yang bisa "terputus"
         Sessions.markActive(this, p.uri.toString(), p.toFolder, p.link)
-        DownloadHub.set(
+        slot.set(
             DownloadUi.Running(ZipProgress(0, total, "", 0, 0, 0, p.info.files.sumOf { it.size })),
         )
         var lastNotify = 0L
@@ -165,11 +159,11 @@ class DownloadService : Service() {
                 val onProg: (ZipProgress) -> Unit = { prog ->
                     val now = SystemClock.elapsedRealtime()
                     val speed = meter.update(prog.overallBytes, now)
-                    val paused = DownloadHub.paused
+                    val paused = slot.paused
                     val rawSlow = if (paused || prog.index == 0) Bandwidth.Slow.NONE
                     else Bandwidth.raw(throttleable, prog.fileTotal, prog.fileBytes, speed)
                     val slow = detector.update(rawSlow, now)
-                    DownloadHub.set(DownloadUi.Running(prog, speed, paused, slow))
+                    slot.set(DownloadUi.Running(prog, speed, paused, slow))
                     if (now - lastNotify > 700) {
                         lastNotify = now
                         Notifications.updateProgress(this@DownloadService, prog, speed, paused, slow, DownloadHub.queue.value.size)
@@ -202,9 +196,9 @@ class DownloadService : Service() {
                     }
                 }
             }
-            if (userCancelled) throw CancellationException("dibatalkan user") // pembatalan sempat tertelan di dalam unduhan
+            if (lane.userCancelled) throw CancellationException("dibatalkan user") // pembatalan sempat tertelan di dalam unduhan
             val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed, folder = p.toFolder)
-            finish(item, DownloadUi.Finished(total, failed.size, retry, merged = p.merge != null, toFolder = p.toFolder))
+            finish(lane, item, DownloadUi.Finished(total, failed.size, retry, merged = p.merge != null, toFolder = p.toFolder))
             val text = if (failed.isEmpty()) {
                 getString(if (p.toFolder) R.string.notif_done_text_folder else R.string.notif_done_text, total)
             } else {
@@ -216,15 +210,15 @@ class DownloadService : Service() {
             }
             Notifications.done(this, getString(R.string.notif_done_title), withLabel(p, text), doneId(item))
         } catch (e: CancellationException) {
-            Log.i(TAG, "run: dibatalkan (userCancelled=$userCancelled)")
+            Log.i(TAG, "run: dibatalkan (userCancelled=${lane.userCancelled})")
             // hasil dipasang lebih dulu, baru zip setengah jadi dihapus: menghapus berkas besar bisa lama dan
             // tombol Batal tidak boleh terlihat menggantung selama itu
-            settleCancelled(item, p)
+            settleCancelled(lane, item, p)
         } catch (e: Throwable) {
-            Log.w(TAG, "run: galat (userCancelled=$userCancelled)", e)
-            if (userCancelled) {
+            Log.w(TAG, "run: galat (userCancelled=${lane.userCancelled})", e)
+            if (lane.userCancelled) {
                 // koneksi diputus oleh Batal sendiri: bukan galat jaringan
-                settleCancelled(item, p)
+                settleCancelled(lane, item, p)
                 return
             }
             discard(p)
@@ -236,35 +230,35 @@ class DownloadService : Service() {
                 val msg = getString(if (redo != null) R.string.err_source_gone_redo else R.string.err_source_gone)
                 Sessions.remove(this, p.uri.toString()) // zip tujuan sudah dihapus di atas: catatannya tidak menunjuk apa-apa
                 DownloadHub.touchSessions()
-                finish(item, DownloadUi.Failed(msg, null, redo))
+                finish(lane, item, DownloadUi.Failed(msg, null, redo))
                 Notifications.done(this, getString(R.string.notif_failed_title), withLabel(p, msg), doneId(item))
                 return
             }
             val f = ErrorMessages.from(this, e)
-            finish(item, DownloadUi.Failed(f.message, f.detail))
+            finish(lane, item, DownloadUi.Failed(f.message, f.detail))
             Notifications.done(this, getString(R.string.notif_failed_title), withLabel(p, f.message), doneId(item))
         } finally {
-            DownloadHub.paused = false
-            DownloadHub.onPause = null
+            slot.paused = false
+            slot.onPause = null
             // jaga-jaga: apa pun yang terjadi, layar tidak boleh terjebak di "sedang mengunduh"
-            if (DownloadHub.isRunning) {
+            if (slot.isRunning) {
                 Log.w(TAG, "finally: state masih Running, dipaksa Idle")
-                DownloadHub.set(DownloadUi.Idle)
+                slot.set(DownloadUi.Idle)
             }
             // berakhir normal (selesai, gagal, atau Batal dari user): penanda "terputus" dilepas; kalau service dimatikan
             // sistem di tengah jalan, penanda tinggal supaya Antrean menawarkan Lanjutkan
-            val endState = DownloadHub.state.value
-            if (endState is DownloadUi.Finished || endState is DownloadUi.Failed || (endState is DownloadUi.Cancelled && userCancelled)) {
+            val endState = slot.state.value
+            if (endState is DownloadUi.Finished || endState is DownloadUi.Failed || (endState is DownloadUi.Cancelled && lane.userCancelled)) {
                 Sessions.clearActive(this, p.uri.toString(), p.toFolder)
             }
-            Log.i(TAG, "run selesai, state akhir=${DownloadHub.state.value::class.simpleName}")
+            Log.i(TAG, "run selesai, state akhir=${slot.state.value::class.simpleName}")
             DownloadHub.endActive()
             // service berhenti oleh loop di onStartCommand begitu antrean habis
         }
     }
 
     /** Pasang hasil akhir di state dan catat ke daftar hasil (tampil di Antrean, tidak hilang saat item berikutnya jalan). */
-    private fun finish(item: QueueItem, state: DownloadUi) {
+    private fun finish(lane: Lane, item: QueueItem, state: DownloadUi) {
         val p = item.pending
         val r = ResultItem(DownloadHub.nextId(), p.label, item.sourceId, state)
         if (state is DownloadUi.Finished) {
@@ -284,7 +278,7 @@ class DownloadService : Service() {
             r.resumeFolder = p.toFolder
             r.resumeLink = p.link
         }
-        DownloadHub.set(state)
+        lane.slot.set(state)
         DownloadHub.addResult(r)
     }
 
@@ -293,14 +287,14 @@ class DownloadService : Service() {
      * (v0.35.26). Simpan: zip yang belum lengkap dan catatannya dibiarkan, atau .part disimpan. Hapus: zip dan catatannya
      * dibuang, atau .part item ini dihapus (file yang sudah utuh di folder tidak pernah dihapus).
      */
-    private suspend fun settleCancelled(item: QueueItem, p: PendingDownload) {
-        val keep = keepOnCancel
-        finish(item, DownloadUi.Cancelled(p.toFolder, kept = keep))
+    private suspend fun settleCancelled(lane: Lane, item: QueueItem, p: PendingDownload) {
+        val keep = lane.keepOnCancel
+        finish(lane, item, DownloadUi.Cancelled(p.toFolder, kept = keep))
         if (keep) return
         if (p.toFolder) {
             withContext(NonCancellable + Dispatchers.IO) {
                 try {
-                    val names = (p.items ?: downloader.plan(p.info, p.keepFolders)).map { it.name }
+                    val names = (p.items ?: lane.downloader.plan(p.info, p.keepFolders)).map { it.name }
                     FolderSink(this@DownloadService, p.uri).deletePartials(names)
                 } catch (e: Exception) {
                     Log.w(TAG, "hapus sisa .part gagal", e)
