@@ -1,5 +1,6 @@
 package app.dumulbungkus.ui
 
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -137,3 +138,6 @@ fun EmptyState(text: String, modifier: Modifier = Modifier, showIcon: Boolean = 
         )
     }
 }
+
+/** Angka selebar sama (tnum): kecepatan, ukuran, dan persen tidak goyang kanan-kiri saat berubah. */
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
