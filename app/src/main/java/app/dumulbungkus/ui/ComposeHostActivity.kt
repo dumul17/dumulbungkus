@@ -598,7 +598,7 @@ private fun HostScreen(
                 title = { Text(stringResource(R.string.app_name)) },
                 navigationIcon = {
                     Icon(
-                        painter = painterResource(R.drawable.ic_owl),
+                        painter = painterResource(R.drawable.ic_bungkus),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 16.dp, end = 4.dp).size(28.dp),
