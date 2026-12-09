@@ -3,6 +3,8 @@ package app.dumulbungkus
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -10,6 +12,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 
@@ -183,34 +186,50 @@ class LoginActivity : AppCompatActivity() {
         // link TeraBox dari layar utama (halaman share punya tombol Log in); kosong = halaman utama
         startUrl = intent.getStringExtra("url")?.takeIf { it.startsWith("http") } ?: LOGIN_URL
 
+        // v0.35.67: kontrol dipadatkan. WebView dapat ruang paling besar; saat keyboard terbuka hanya tombol simpan yang
+        // tersisa (baris tombol lain disembunyikan). Hapus sesi minta konfirmasi karena sekarang berdampingan dengan tombol lain.
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        val dp = resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).toInt()
+
+        fun smallButton(label: String, onClick: () -> Unit) = Button(this).apply {
+            text = label
+            setAllCaps(false)
+            textSize = 12f
+            minHeight = 0
+            minimumHeight = px(40)
+            setPadding(px(4), 0, px(4), 0)
+            setOnClickListener { onClick() }
+        }
+
         val saveButton = Button(this).apply {
             text = "Saya sudah login, simpan"
+            minimumHeight = px(48)
             setOnClickListener { saveCookies() }
         }
 
-        val resetButton = Button(this).apply {
-            text = "Hapus sesi lama (login dari awal)"
-            setOnClickListener { clearSession() }
+        val loginPage = smallButton("Halaman login") { web.loadUrl(LOGIN_URL) }
+        val sharePage = smallButton("Link share") { web.loadUrl(startUrl) }.apply { isEnabled = startUrl != LOGIN_URL }
+        val resetButton = smallButton("Hapus sesi") {
+            AlertDialog.Builder(this@LoginActivity)
+                .setTitle("Hapus sesi lama?")
+                .setMessage("Login TeraBox yang tersimpan dihapus, lalu login dimulai dari awal.")
+                .setPositiveButton("Hapus") { _, _ -> clearSession() }
+                .setNegativeButton("Batal", null)
+                .show()
         }
 
         val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
         val navRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(
-                Button(this@LoginActivity).apply {
-                    text = "Halaman login"
-                    setOnClickListener { web.loadUrl(LOGIN_URL) }
-                },
-                LinearLayout.LayoutParams(0, wrap, 1f),
-            )
-            addView(
-                Button(this@LoginActivity).apply {
-                    text = "Link share"
-                    isEnabled = startUrl != LOGIN_URL
-                    setOnClickListener { web.loadUrl(startUrl) }
-                },
-                LinearLayout.LayoutParams(0, wrap, 1f),
-            )
+            for (b in listOf(loginPage, sharePage, resetButton)) addView(b, LinearLayout.LayoutParams(0, wrap, 1f))
+        }
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(8), px(2), px(8), px(4))
+            addView(navRow)
+            addView(saveButton)
         }
 
         val root = LinearLayout(this).apply {
@@ -224,9 +243,16 @@ class LoginActivity : AppCompatActivity() {
                     1f,
                 ),
             )
-            addView(navRow)
-            addView(saveButton)
-            addView(resetButton)
+            addView(controls)
+        }
+        // keyboard terbuka = tinggi layar turun jauh dari yang pernah terlihat: sembunyikan baris tombol kedua
+        var maxH = 0
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            val h = root.height
+            if (h > maxH) maxH = h
+            val keyboard = maxH > 0 && h < maxH * 0.8f
+            val want = if (keyboard) View.GONE else View.VISIBLE
+            if (navRow.visibility != want) navRow.visibility = want
         }
         setContentView(root)
 
