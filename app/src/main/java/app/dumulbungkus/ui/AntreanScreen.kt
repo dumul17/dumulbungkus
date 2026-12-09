@@ -107,7 +107,7 @@ fun AntreanScreen(
                     label = prep.label,
                     title = stringResource(R.string.prepare_title),
                     stage = stringResource(prep.stage),
-                    onCancel = onCancelPrepare,
+                    onCancel = if (prep.job != null) onCancelPrepare else null, // v0.35.57: tahap zip otomatis tanpa Batal
                 )
             }
         }
