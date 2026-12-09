@@ -268,6 +268,8 @@ class ComposeHostActivity : ComponentActivity() {
             }
             // v0.35.19: zip gabungan langsung dibuat di folder zip tersimpan; pemilih hanya kalau tidak bisa
             retry != null -> flow.startZipRetryAuto { pickZip.launch(vm.pendingName) }
+            // v0.35.62: Opsi \"Tanya lokasi folder tiap kali\": pemilih folder selalu terbuka (pilihannya tetap diingat)
+            Prefs.toFolder(this) && Prefs.askFolderLocation(this) -> pickFolder.launch(null)
             // folder terakhir masih bisa dipakai: langsung ke sana, tanpa pemilih (Opsi: Ganti folder)
             Prefs.toFolder(this) -> flow.startFolderAt(Prefs.lastFolder(this)?.let { Uri.parse(it) }) { pickFolder.launch(null) }
             // Opsi "Tanya lokasi zip tiap kali": pemilih file seperti sebelum v0.31.0

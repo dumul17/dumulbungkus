@@ -13,6 +13,7 @@ object Prefs {
     private const val KEY_LAST_FOLDER = "last_folder"
     private const val KEY_ZIP_FOLDER = "zip_folder"
     private const val KEY_ASK_ZIP = "ask_zip_location"
+    private const val KEY_ASK_FOLDER = "ask_folder_location"
     private const val KEY_HOME_GRID = "home_grid"
     private const val KEY_HOME_SORT = "home_sort"
     private const val KEY_HOME_DESC = "home_desc"
@@ -85,6 +86,18 @@ object Prefs {
     fun setAskZipLocation(ctx: Context, value: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_ASK_ZIP, value).apply()
+    }
+
+    /**
+     * v0.35.62: tanya folder tujuan tiap unduhan mode folder (pemilih folder selalu terbuka). Bawaan: tidak, pakai
+     * [lastFolder] selama masih bisa dipakai. Pilihan terakhir tetap diingat ke [lastFolder].
+     */
+    fun askFolderLocation(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_ASK_FOLDER, false)
+
+    fun setAskFolderLocation(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_ASK_FOLDER, value).apply()
     }
 
     /** Tampilan daftar file Beranda (v0.35.10): grid (true) atau daftar (false, bawaan). Hanya tampilan, tidak ikut Cadangan. */

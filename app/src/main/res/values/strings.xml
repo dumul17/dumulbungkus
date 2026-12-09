@@ -142,6 +142,7 @@
     <string name="compose_options_title">Opsi unduhan</string>
     <string name="compose_btn_download_sel">Download %1$d file (%2$s)</string>
     <string name="compose_btn_download_none">Pilih minimal 1 file</string>
+    <string name="compose_btn_download_nolink">Cek link dulu</string>
     <string name="compose_detail_show">Lihat detail</string>
     <string name="compose_detail_hide">Sembunyikan detail</string>
     <string name="version_fmt">versi %1$s</string>
@@ -187,6 +188,7 @@
     <string name="folder_saved_label">Folder tujuan: %1$s</string>
     <string name="folder_change">Ganti folder</string>
     <string name="ask_zip_location">Tanya lokasi zip tiap kali</string>
+    <string name="ask_folder_location">Tanya lokasi folder tiap kali</string>
     <string name="zip_folder_label">Folder zip: %1$s</string>
     <string name="zip_folder_pick_hint">Pilih folder untuk menyimpan zip (Android 11+: subfolder, bukan Download).</string>
     <string name="zip_folder_use">Zip ke folder: %1$s (ganti di Opsi)</string>
