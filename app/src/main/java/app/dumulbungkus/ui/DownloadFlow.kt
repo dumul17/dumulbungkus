@@ -1323,20 +1323,21 @@ class DownloadFlow(
         val finalName = vm.autoMerge?.takeIf { it.first == uri }?.second
         vm.autoMerge = null
         // v0.35.14 (Fase 5b): masuk antrean; service mengambilnya satu per satu. Lokasi simpan sudah dipilih di sini
-        val busy = DownloadHub.isBusy
         // coba ulang membawa bahan share lamanya sendiri: link dan judul diambil dari catatannya, bukan dari Cek terakhir
         val prev = if (retry != null && !retry.full) Sessions.find(activity, retry.source.toString(), null) else null
         val link = prev?.link ?: curLink
         val label = info.title.ifBlank { prev?.title.orEmpty().ifBlank { displayNameOf(uri).orEmpty() } }
-        DownloadHub.enqueue(
-            PendingDownload(
-                info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items, finalName,
-                smallFirst = Prefs.smallFirst(activity), link = link, label = label,
-            ),
+        val pending = PendingDownload(
+            info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items, finalName,
+            smallFirst = Prefs.smallFirst(activity), link = link, label = label,
         )
+        // v0.35.74 (5c-5b): "antre" hanya kalau jalur sumbernya sendiri sedang dipakai; sumber lain yang bebas langsung jalan
+        val sid = pending.sourceId
+        val laneBusy = DownloadHub.activeItems.value.containsKey(sid) || DownloadHub.queue.value.any { it.sourceId == sid }
+        DownloadHub.enqueue(pending)
         if (retry != null) DownloadHub.dismissRetry(retry)
-        if (busy) {
-            val waiting = DownloadHub.queue.value.size
+        if (laneBusy) {
+            val waiting = DownloadHub.queue.value.count { it.sourceId == sid }
             Toast.makeText(activity, activity.getString(R.string.queue_added, waiting), Toast.LENGTH_SHORT).show()
         } else {
             DownloadHub.clearIdle() // tidak ada unduhan lain: kosongkan state hasil lama

@@ -178,24 +178,40 @@ object Sessions {
      * Catat bahwa unduhan ke [uri] (zip, atau folder kalau [folder]) mulai berjalan di proses ini. [clearActive] melepasnya
      * saat unduhan berakhir normal; kalau proses mati lebih dulu (app diperbarui, ditutup paksa, dimatikan sistem),
      * penandanya tinggal dan [interrupted] mengenalinya di proses berikutnya.
-     * v0.35.69: penanda per tujuan, jadi beberapa unduhan bisa berjalan bersamaan tanpa saling menghapus. Penanda sisa dari
-     * proses lain dibuang di sini, seperti dulu saat satu penanda ditimpa.
+     * v0.35.69: penanda per tujuan, jadi beberapa unduhan bisa berjalan bersamaan tanpa saling menghapus.
+     * v0.35.74 (5c-5b): penanda sisa dari proses lain tidak lagi dibuang saat unduhan lain dimulai (dua jalur yang mati
+     * bersamaan tetap menawarkan Lanjutkan untuk keduanya). Yang dibuang hanya penanda tujuan yang sama (diambil alih
+     * proses ini) dan penanda yatim, yaitu yang catatannya sudah tidak ada.
      */
     fun markActive(ctx: Context, uri: String, folder: Boolean, link: String) {
-        val keep = readActives(ctx).filter { it.proc == PROC && !(it.uri == uri && it.folder == folder) }
+        val sessions = load(ctx)
+        val keep = readActives(ctx).filter { m ->
+            !(m.uri == uri && m.folder == folder) &&
+                (m.proc == PROC || sessions.any { it.zipUri == m.uri && it.folder == m.folder })
+        }
         writeActives(ctx, keep + ActiveMark(uri, folder, link, PROC))
     }
 
     /**
-     * Lepas penanda unduhan ke [uri] ([folder]: tujuan folder) yang berakhir normal; penanda unduhan lain yang masih
-     * berjalan di proses ini tidak disentuh. Tanpa [uri] (bawaan, perilaku lama): lepas semua penanda (tombol Abaikan).
+     * Lepas penanda unduhan ke [uri] ([folder]: tujuan folder) yang berakhir normal; penanda lain, termasuk sisa proses
+     * lama (v0.35.74), tidak disentuh. Tanpa [uri] (bawaan, perilaku lama): lepas semua penanda.
      */
     fun clearActive(ctx: Context, uri: String? = null, folder: Boolean = false) {
         if (uri == null) {
             writeActives(ctx, emptyList())
         } else {
-            writeActives(ctx, readActives(ctx).filter { it.proc == PROC && !(it.uri == uri && it.folder == folder) })
+            writeActives(ctx, readActives(ctx).filter { !(it.uri == uri && it.folder == folder) })
         }
+    }
+
+    /** v0.35.74: Abaikan satu kartu "terputus": hanya penanda sisa milik [s] yang dilepas, kartu lain tetap. */
+    fun ignoreInterrupted(ctx: Context, s: DlSession) {
+        writeActives(
+            ctx,
+            readActives(ctx).filterNot {
+                it.proc != PROC && it.uri == s.zipUri && it.folder == s.folder && (!s.folder || sameLink(it.link, s.link))
+            },
+        )
     }
 
     /** Catatan unduhan yang terputus karena proses lamanya mati (semuanya; kosong = tidak ada, masih berjalan di proses ini, atau catatannya sudah dihapus). */
@@ -207,9 +223,6 @@ object Sessions {
             sessions.firstOrNull { it.zipUri == m.uri && it.folder == m.folder && (!m.folder || sameLink(it.link, m.link)) }
         }.distinct()
     }
-
-    /** Yang pertama dari [interruptedAll], atau null. Layar Antrean masih menampilkan satu kartu (pindah ke daftar di 5c-4). */
-    fun interrupted(ctx: Context): DlSession? = interruptedAll(ctx).firstOrNull()
 
     /** Dua link menunjuk share yang sama (kode share-nya sama, bentuk link boleh beda). */
     fun sameLink(a: String, b: String): Boolean = a.isNotBlank() && b.isNotBlank() && keyOf(a) == keyOf(b)
