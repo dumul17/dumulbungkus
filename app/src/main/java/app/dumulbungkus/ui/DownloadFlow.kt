@@ -973,6 +973,7 @@ class DownloadFlow(
         vm.retryInfo = null
         vm.resumeFolder = d.old
         vm.resumeCtx = d.ctx // v0.35.50: link dan file catatan dipakai startFolder sesudah pemilih
+        vm.resumeBack = d // v0.35.54: Back dari pemilih folder (kalau terbuka) balik ke dialog ini
         askThenPick()
     }
 
@@ -1010,6 +1011,7 @@ class DownloadFlow(
         vm.retryInfo = null
         vm.forcePickFolder = true
         vm.resumeCtx = d.ctx // v0.35.50
+        vm.resumeBack = d // v0.35.54
         askThenPick()
     }
 
