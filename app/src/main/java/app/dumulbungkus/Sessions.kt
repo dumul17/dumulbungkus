@@ -82,12 +82,20 @@ object Sessions {
     /**
      * Catat (atau perbarui) unduhan [s]. Zip yang sama tidak dobel (satu catatan per zip). Catatan folder satu per
      * pasangan folder + link, karena satu folder tujuan bisa menampung beberapa share.
+     * v0.35.53: unduhan folder baru ke folder dan link yang sama dengan catatan lama (pilihan struktur folder juga sama)
+     * tidak lagi mengganti daftar file catatan lama: daftarnya digabung (yang lama dulu, lalu yang baru), supaya catatan
+     * 20 file tidak hilang tertimpa unduhan 2 file. Pilihan struktur beda = catatan diganti seperti dulu.
      */
     fun add(ctx: Context, s: DlSession) {
         val link = (LinkFinder.find(s.link) ?: s.link).trim()
         if (link.isEmpty() || s.paths.isEmpty()) return
-        val item = s.copy(link = link, source = Sources.idOf(link))
-        val rest = load(ctx).filter { !same(it, item) }
+        var item = s.copy(link = link, source = Sources.idOf(link))
+        val all = load(ctx)
+        if (item.folder) {
+            val old = all.firstOrNull { same(it, item) && it.keepFolders == item.keepFolders }
+            if (old != null) item = item.copy(paths = (old.paths + item.paths).distinct())
+        }
+        val rest = all.filter { !same(it, item) }
         save(ctx, (listOf(item) + rest).take(MAX))
     }
 
