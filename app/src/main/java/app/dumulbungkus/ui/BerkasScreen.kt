@@ -602,7 +602,7 @@ private fun recFor(tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
 }
 
 /** Warna label dan chip Sisa (kuning, sama dengan kategori Dokumen supaya beda dari Utuh dan Belum lengkap). */
-private val SISA_COLOR = Color(0xFFFFD54F)
+private val SISA_COLOR = Cyber.Warn
 
 /**
  * v0.35.46: catatan untuk [e] hanya lewat alamat atau id dokumen yang sama. Tidak ikut tebakan lewat nama zip seperti
@@ -1981,7 +1981,8 @@ internal fun BerkasScreen(
                         )
                         shown.isEmpty() -> Column {
                             if (showUp) UpRow(goUp)
-                            Text(
+                            EmptyState(
+                                showIcon = !(loading || (deep && searching)),
                                 text = stringResource(
                                     when {
                                         deep && searching -> R.string.berkas_searching
@@ -1992,8 +1993,6 @@ internal fun BerkasScreen(
                                         else -> R.string.berkas_empty
                                     },
                                 ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(top = 12.dp),
                             )
                         }
                         grid -> LazyVerticalGrid(

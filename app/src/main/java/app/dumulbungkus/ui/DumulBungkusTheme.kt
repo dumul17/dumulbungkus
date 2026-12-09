@@ -13,6 +13,11 @@ object Cyber {
     /** Aksen peringatan ringan (chip "Sebagian", zip belum lengkap). */
     val Amber = Color(0xFFFFD54F)
 
+    /** Warna status: berhasil, perlu perhatian (sisa, belum lengkap), gagal. Satu sumber untuk chip, kartu, dan bilah. */
+    val Ok = Green
+    val Warn = Amber
+    val Fail = Rose
+
     val Background = Color(0xFF0E1510)
     val Surface = Color(0xFF151D17)
     val SurfaceVariant = Color(0xFF1F2A21)
