@@ -157,10 +157,10 @@ private object BerkasNav {
 }
 
 private enum class Cat(@StringRes val label: Int, val color: Color) {
-    Semua(R.string.berkas_cat_all, Color(0xFF00F0FF)),
+    Semua(R.string.berkas_cat_all, Color(0xFF7BC67E)),
     Video(R.string.berkas_cat_video, Color(0xFFB388FF)),
     Audio(R.string.berkas_cat_audio, Color(0xFFFF8A65)),
-    Foto(R.string.berkas_cat_photo, Color(0xFF69F0AE)),
+    Foto(R.string.berkas_cat_photo, Color(0xFF4DB6AC)),
     Dokumen(R.string.berkas_cat_doc, Color(0xFFFFD54F)),
 }
 
@@ -1039,7 +1039,7 @@ private fun MetaLine(text: String, part: Boolean) {
     }
 }
 
-/** Satu baris penanda zip di bawah nama: Utuh (cyan), Belum lengkap dan Terpotong (merah), Tidak bisa dicek (redup). */
+/** Satu baris penanda zip di bawah nama: Utuh (hijau), Belum lengkap dan Terpotong (merah), Tidak bisa dicek (redup). */
 @Composable
 private fun ZipMarkText(m: ZipMark) {
     val text = when (m.kind) {
@@ -1082,7 +1082,7 @@ private fun rememberThumb(tree: Uri, e: Entry): ImageBitmap? {
     return thumb
 }
 
-/** Isi kotak gambar: gambar mini, atau ikon jenis file (folder besar dan cyan); video/audio diberi lencana putar. */
+/** Isi kotak gambar: gambar mini, atau ikon jenis file (folder besar dan hijau); video/audio diberi lencana putar. */
 @Composable
 private fun TileContent(e: Entry, thumb: ImageBitmap?, iconSize: Int, badge: Int) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

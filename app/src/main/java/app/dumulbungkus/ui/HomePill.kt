@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
 
 /**
- * Pill di top bar Beranda (1b-5): ikon Riwayat dan Akun (lonceng) dipisah garis tipis. Titik di lonceng: cyan = login
+ * Pill di top bar Beranda (1b-5): ikon Riwayat dan Akun (lonceng) dipisah garis tipis. Titik di lonceng: hijau = login
  * tersimpan untuk sumber link yang sedang dipakai, abu = belum. Ketuk lonceng membuka [accountMenu] (menu akun) yang
  * menempel di bawah ikon. Nama ikon ada di contentDescription (`Riwayat`, `Login TeraBox, tersimpan` atau
  * `Login TeraBox, belum login`; link Drive memakai label Google).
