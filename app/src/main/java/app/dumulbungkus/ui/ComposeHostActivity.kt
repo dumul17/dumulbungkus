@@ -23,6 +23,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -591,6 +597,9 @@ private fun HostScreen(
             },
         )
     }
+    // landscape: tinggi layar sempit, jadi tab pindah dari bawah ke rel di sisi kiri
+    val cfg = LocalConfiguration.current
+    val landscape = cfg.screenWidthDp > cfg.screenHeightDp
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -652,7 +661,7 @@ private fun HostScreen(
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            if (!landscape) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 tabs.forEachIndexed { i, tab ->
                     NavigationBarItem(
                         selected = pagerState.currentPage == i,
@@ -673,7 +682,26 @@ private fun HostScreen(
         ResumePanelHost(vm = vm, flow = flow, onRelogin = onRelogin)
         // beyondViewportPageCount = 0: halaman sebelah baru disusun saat digeser (Beranda berat: daftar file + thumbnail).
         // Dialog dan sheet adalah jendela sendiri, jadi tidak ikut tergeser.
-        Column(Modifier.padding(padding).fillMaxSize()) {
+        Row(Modifier.padding(padding).fillMaxSize()) {
+        if (landscape) {
+            NavigationRail(
+                containerColor = MaterialTheme.colorScheme.surface,
+                windowInsets = WindowInsets(0, 0, 0, 0),
+            ) {
+                tabs.forEachIndexed { i, tab ->
+                    NavigationRailItem(
+                        selected = pagerState.currentPage == i,
+                        onClick = { goTo(i) },
+                        icon = {
+                            BadgedBox(badge = { if (tab == HostTab.Antrean && running) Badge() }) {
+                                Icon(painterResource(tab.icon), contentDescription = stringResource(tab.label))
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
         // v0.35.50: "Memeriksa folder..." sekarang tahap panel proses Lanjutkan (ResumePanelHost), bukan spanduk
         if (vm.reselect != null && tabs[pagerState.currentPage] == HostTab.Beranda) {
             Column(Modifier.padding(horizontal = 16.dp)) {
@@ -730,6 +758,7 @@ private fun HostScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+        }
         }
         }
     }

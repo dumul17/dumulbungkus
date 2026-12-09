@@ -220,8 +220,9 @@ fun UnduhScreen(
     // v0.35.10: mode Grid menaruh tiga sel per item daftar (LazyColumn tetap satu, supaya toolbar tetap menempel); null = sel ".."
     val grid = vm.homeGrid
     val showUp = tree.path.isNotEmpty() && !tree.searching
-    val gridChunks = remember(tree.rows, grid, showUp) {
-        if (!grid) emptyList() else ((if (showUp) listOf<TreeRow?>(null) else emptyList<TreeRow?>()) + tree.rows).chunked(GRID_COLUMNS)
+    val gridCols = gridColumns()
+    val gridChunks = remember(tree.rows, grid, showUp, gridCols) {
+        if (!grid) emptyList() else ((if (showUp) listOf<TreeRow?>(null) else emptyList<TreeRow?>()) + tree.rows).chunked(gridCols)
     }
 
     Column(modifier = modifier) {
@@ -351,7 +352,7 @@ fun UnduhScreen(
                                 }
                             }
                         }
-                        repeat(GRID_COLUMNS - chunk.size) { Spacer(modifier = Modifier.weight(1f)) }
+                        repeat(gridCols - chunk.size) { Spacer(modifier = Modifier.weight(1f)) }
                     }
                 }
             } else {
@@ -1015,8 +1016,12 @@ private fun HomeUpRow(onClick: () -> Unit) {
     }
 }
 
-/** Jumlah kolom mode Grid (sama dengan tab Berkas). */
-private const val GRID_COLUMNS = 3
+/** Jumlah kolom mode Grid (dipakai juga tab Berkas): 3 di potret, bertambah di landscape supaya sel tidak membesar. */
+@Composable
+internal fun gridColumns(): Int {
+    val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    return ((w - 32) / 110).coerceIn(3, 8)
+}
 
 /**
  * Sel grid (v0.35.10): kotak persegi berisi ikon jenis atau thumbnail dengan checkbox di pojok kiri atas, lalu nama dan
@@ -1327,7 +1332,7 @@ private fun HistoryDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
             if (list.isEmpty()) {
                 Text(stringResource(R.string.history_empty))
             } else {
-                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                LazyColumn(modifier = Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.5f).coerceIn(120f, 360f).dp)) {
                     items(list, key = { it.link }) { h ->
                         val ago = remember(h.time) {
                             DateUtils.getRelativeTimeSpanString(h.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
