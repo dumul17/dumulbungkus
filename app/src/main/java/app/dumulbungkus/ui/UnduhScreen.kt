@@ -757,7 +757,7 @@ private fun LimitLine(tree: TreeUi, onDrop: () -> Unit) {
     Text(
         text = stringResource(R.string.limit_cek, tree.limitedCount, formatSize(tree.limitedBytes), eta),
         style = MaterialTheme.typography.bodySmall,
-        color = Cyber.Amber,
+        color = Cyber.Warn,
         modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
     )
     // v0.35.6: satu ketukan melepas file yang di atas ambang dari centangan
@@ -781,14 +781,14 @@ private fun ScanLine(scan: ScanUi) {
     val chip: Triple<String, Color, Boolean>? = when (scan) {
         is ScanUi.None -> null
         is ScanUi.Busy -> Triple(stringResource(R.string.scan_busy), muted, false)
-        is ScanUi.Writing -> Triple(stringResource(R.string.scan_zip_writing), Cyber.Amber, true)
+        is ScanUi.Writing -> Triple(stringResource(R.string.scan_zip_writing), Cyber.Warn, true)
         is ScanUi.Zip -> when (scan.kind) {
             ZipKind.COMPLETE -> {
                 note = true
                 Triple(stringResource(R.string.scan_zip_complete, scan.total), primary, true)
             }
-            ZipKind.PARTIAL -> Triple(stringResource(R.string.scan_zip_partial, scan.matched, scan.total), Cyber.Amber, true)
-            ZipKind.UNFINISHED -> Triple(stringResource(R.string.scan_zip_unfinished), Cyber.Amber, true)
+            ZipKind.PARTIAL -> Triple(stringResource(R.string.scan_zip_partial, scan.matched, scan.total), Cyber.Warn, true)
+            ZipKind.UNFINISHED -> Triple(stringResource(R.string.scan_zip_unfinished), Cyber.Warn, true)
             ZipKind.UNREADABLE -> Triple(stringResource(R.string.scan_zip_unreadable), muted, false)
         }
         is ScanUi.Folder -> when {
@@ -797,7 +797,7 @@ private fun ScanLine(scan: ScanUi) {
                 Triple(stringResource(R.string.scan_folder_all, scan.total), primary, true)
             }
             !scan.started -> Triple(stringResource(R.string.scan_folder_none), muted, false)
-            scan.part > 0 -> Triple(stringResource(R.string.scan_folder_some_part, scan.done, scan.total, scan.part), Cyber.Amber, true)
+            scan.part > 0 -> Triple(stringResource(R.string.scan_folder_some_part, scan.done, scan.total, scan.part), Cyber.Warn, true)
             else -> Triple(stringResource(R.string.scan_folder_some, scan.done, scan.total), primary, true)
         }
     }
@@ -939,7 +939,7 @@ private fun rowSubtitle(row: TreeRow, state: FileState?): AnnotatedString {
     }
     val stateColor = when (state) {
         FileState.DONE -> MaterialTheme.colorScheme.primary
-        FileState.PART -> Cyber.Amber
+        FileState.PART -> Cyber.Warn
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     return buildAnnotatedString {

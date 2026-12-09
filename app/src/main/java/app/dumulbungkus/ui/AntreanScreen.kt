@@ -22,7 +22,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -283,11 +282,7 @@ fun AntreanScreen(
         }
         if (groups.isEmpty() && interrupted.isEmpty() && prep == null) {
             item(key = "empty") {
-                Text(
-                    text = stringResource(R.string.antrean_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                EmptyState(text = stringResource(R.string.antrean_empty))
             }
         }
         if (queue.size >= 2 || results.size >= 2) {
@@ -406,7 +401,7 @@ private fun PreparingCard(
             if (stage != null) {
                 Text(text = stage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            GradientProgress(progress = null)
             if (onCancel != null) {
                 TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.btn_cancel)) }
             }

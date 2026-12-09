@@ -11,7 +11,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -133,14 +132,14 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
                 color = MaterialTheme.colorScheme.onSurface,
             )
             if (determinate) {
-                LinearProgressIndicator(progress = { p.overallPercent / 100f }, modifier = Modifier.fillMaxWidth())
+                GradientProgress(progress = p.overallPercent / 100f)
                 Text(
                     text = stringResource(R.string.progress_overall, p.overallPercent, formatSize(p.overallBytes), formatSize(p.overallTotal)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
             } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                GradientProgress(progress = null)
             }
             val speed = if (preparing || state.paused) null else speedEtaText(ctx, p, state.speedBps)
             if (speed != null) {
@@ -150,7 +149,7 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
                 Text(
                     text = stringResource(if (state.slow == Bandwidth.Slow.SERVER) R.string.slow_server else R.string.slow_network),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Cyber.Amber,
+                    color = Cyber.Warn,
                 )
             }
             if (p.name.isNotEmpty()) {
