@@ -48,6 +48,10 @@
 
     <!-- progres -->
     <string name="progress_prepare">Menyiapkan…</string>
+    <string name="prepare_title">Menyiapkan unduhan…</string>
+    <string name="prepare_stage_target">Memeriksa folder tujuan…</string>
+    <string name="prepare_stage_space">Memeriksa ruang kosong…</string>
+    <string name="prepare_stage_folder">Memeriksa isi folder…</string>
     <string name="progress_title">Mengunduh %1$d/%2$d</string>
     <string name="progress_file_detail">File ini: %1$d%% · %2$s / %3$s</string>
     <string name="progress_overall">Total: %1$d%% · %2$s / %3$s</string>

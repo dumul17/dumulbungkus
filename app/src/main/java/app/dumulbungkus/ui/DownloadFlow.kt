@@ -44,7 +44,9 @@ import app.dumulbungkus.ZipTargets
 import app.dumulbungkus.ZipDirectory
 import app.dumulbungkus.ZipRead
 import app.dumulbungkus.formatSize
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.FileInputStream
@@ -106,18 +108,28 @@ class DownloadFlow(
             vm.selectedInfo() ?: return
         }
         activity.lifecycleScope.launch {
-            // + sedikit ruang untuk struktur zip; zip gabungan memuat isi zip lama + file gagal (bagian terpotong ikut
-            // dihitung penuh, jadi sedikit berlebih). [full]: zip lama sudah tercakup di rencana, tidak ditambahkan lagi
-            // v0.35.21: + sisa unduhan aktif dan yang menunggu di volume yang sama, supaya dua item yang masing-masing
-            // "cukup" tapi bersama tidak cukup tidak lolos tanpa peringatan
-            val reserve = withContext(Dispatchers.IO) { reservedBytes(uri, toFolder = false) }
-            val needed = info.files.sumOf { it.size } + 64L * 1024 + reserve +
-                (if (merge != null && !merge.full) withContext(Dispatchers.IO) { sizeOf(merge.source) } else 0L)
-            val free = withContext(Dispatchers.IO) { freeBytesAt(uri) }
-            if (free == null || free >= needed) {
-                begin(uri, info, merge, ctx = ctx)
-            } else {
-                vm.pendingDialog = PendingDialog.Space(uri, info, merge, needed, free, ctx = ctx)
+            val pid = vm.beginPrepare(info.title, R.string.prepare_stage_space, coroutineContext[Job])
+            try {
+                // + sedikit ruang untuk struktur zip; zip gabungan memuat isi zip lama + file gagal (bagian terpotong ikut
+                // dihitung penuh, jadi sedikit berlebih). [full]: zip lama sudah tercakup di rencana, tidak ditambahkan lagi
+                // v0.35.21: + sisa unduhan aktif dan yang menunggu di volume yang sama, supaya dua item yang masing-masing
+                // "cukup" tapi bersama tidak cukup tidak lolos tanpa peringatan
+                val reserve = withContext(Dispatchers.IO) { reservedBytes(uri, toFolder = false) }
+                val needed = info.files.sumOf { it.size } + 64L * 1024 + reserve +
+                    (if (merge != null && !merge.full) withContext(Dispatchers.IO) { sizeOf(merge.source) } else 0L)
+                val free = withContext(Dispatchers.IO) { freeBytesAt(uri) }
+                if (free == null || free >= needed) {
+                    begin(uri, info, merge, ctx = ctx)
+                } else {
+                    vm.pendingDialog = PendingDialog.Space(uri, info, merge, needed, free, ctx = ctx)
+                }
+            } catch (e: CancellationException) {
+                // v0.35.55: Batal di kartu persiapan (atau layar ditutup): zip kosong buatan pemilih dibuang
+                vm.autoMerge = null
+                discardEmptyZip(uri)
+                throw e
+            } finally {
+                vm.endPrepare(pid)
             }
         }
     }
@@ -134,14 +146,20 @@ class DownloadFlow(
             return
         }
         activity.lifecycleScope.launch {
-            val name = withContext(Dispatchers.IO) { usableFolderName(saved) }
-            if (name == null) {
-                if (Prefs.lastFolder(activity) == saved.toString()) Prefs.setLastFolder(activity, null)
-                Toast.makeText(activity, R.string.folder_saved_gone, Toast.LENGTH_LONG).show()
-                pick()
-            } else {
-                Toast.makeText(activity, activity.getString(R.string.folder_saved_use, name), Toast.LENGTH_SHORT).show()
-                startFolder(saved)
+            val label = vm.resumeCtx?.title ?: vm.check.value.info?.title.orEmpty()
+            val pid = vm.beginPrepare(label, R.string.prepare_stage_target, coroutineContext[Job])
+            try {
+                val name = withContext(Dispatchers.IO) { usableFolderName(saved) }
+                if (name == null) {
+                    if (Prefs.lastFolder(activity) == saved.toString()) Prefs.setLastFolder(activity, null)
+                    Toast.makeText(activity, R.string.folder_saved_gone, Toast.LENGTH_LONG).show()
+                    pick()
+                } else {
+                    Toast.makeText(activity, activity.getString(R.string.folder_saved_use, name), Toast.LENGTH_SHORT).show()
+                    startFolder(saved)
+                }
+            } finally {
+                vm.endPrepare(pid)
             }
         }
     }
@@ -393,21 +411,27 @@ class DownloadFlow(
         vm.resumeCtx = null
         val info = ctx?.info ?: vm.selectedInfo() ?: return
         activity.lifecycleScope.launch {
-            val reserve = withContext(Dispatchers.IO) { reservedBytes(tree, toFolder = true) } // v0.35.21
-            val total = info.files.sumOf { it.size } + 64L * 1024 + reserve
-            // v0.35.24: isi folder ternyata memakai struktur yang berlawanan dengan setelan sekarang: beri tahu (mode zip punya toast serupa)
-            val other = withContext(Dispatchers.IO) { otherStructureCount(tree, info) }
-            if (other > 0) Toast.makeText(activity, activity.getString(R.string.folder_structure_differs, other), Toast.LENGTH_LONG).show()
-            val free = withContext(Dispatchers.IO) { freeBytesAtFolder(tree) }
-            if (free == null || free >= total) {
-                begin(tree, info, toFolder = true, ctx = ctx)
-                return@launch
-            }
-            val needed = withContext(Dispatchers.IO) { remainingBytes(tree, info) }?.plus(reserve) ?: total
-            if (free >= needed) {
-                begin(tree, info, toFolder = true, ctx = ctx)
-            } else {
-                vm.pendingDialog = PendingDialog.Space(tree, info, null, needed, free, toFolder = true, ctx = ctx)
+            val pid = vm.beginPrepare(info.title, R.string.prepare_stage_space, coroutineContext[Job])
+            try {
+                val reserve = withContext(Dispatchers.IO) { reservedBytes(tree, toFolder = true) } // v0.35.21
+                val total = info.files.sumOf { it.size } + 64L * 1024 + reserve
+                vm.stagePrepare(pid, R.string.prepare_stage_folder)
+                // v0.35.24: isi folder ternyata memakai struktur yang berlawanan dengan setelan sekarang: beri tahu (mode zip punya toast serupa)
+                val other = withContext(Dispatchers.IO) { otherStructureCount(tree, info) }
+                if (other > 0) Toast.makeText(activity, activity.getString(R.string.folder_structure_differs, other), Toast.LENGTH_LONG).show()
+                val free = withContext(Dispatchers.IO) { freeBytesAtFolder(tree) }
+                if (free == null || free >= total) {
+                    begin(tree, info, toFolder = true, ctx = ctx)
+                    return@launch
+                }
+                val needed = withContext(Dispatchers.IO) { remainingBytes(tree, info) }?.plus(reserve) ?: total
+                if (free >= needed) {
+                    begin(tree, info, toFolder = true, ctx = ctx)
+                } else {
+                    vm.pendingDialog = PendingDialog.Space(tree, info, null, needed, free, toFolder = true, ctx = ctx)
+                }
+            } finally {
+                vm.endPrepare(pid)
             }
         }
     }
@@ -1013,6 +1037,13 @@ class DownloadFlow(
         vm.resumeCtx = d.ctx // v0.35.50
         vm.resumeBack = d // v0.35.54
         askThenPick()
+    }
+
+    /** Batal di kartu "Menyiapkan unduhan": hentikan persiapan; yang belum masuk antrean tidak meninggalkan apa pun (v0.35.55). */
+    fun prepareCancel() {
+        val p = vm.preparing ?: return
+        vm.endPrepare(p.id)
+        p.job?.cancel()
     }
 
     /** Dialog zip hilang: pilih zip-nya lagi (mis. sudah dipindah atau diganti nama; dikenali lewat nama zip). */
