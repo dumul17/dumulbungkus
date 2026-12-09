@@ -320,12 +320,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val f = ErrorMessages.from(getApplication<Application>(), e)
-                CheckUi(error = f.message, detail = f.detail, needsWeb = e is VerifyException)
+                if (e is VerifyException) headlessCheck(url, e) else {
+                    val f = ErrorMessages.from(getApplication<Application>(), e)
+                    CheckUi(error = f.message, detail = f.detail)
+                }
             }
             CheckProgress.set("")
             _check.value.info?.let { startSizing(url, it) }
             rescan()
+        }
+    }
+
+    /**
+     * v0.35.64: TeraBox minta verifikasi: coba ambil daftar lewat WebView tanpa jendela ([HeadlessFetch]). Berhasil =
+     * hasil Cek biasa. Gagal = cara lama (layar web dibuka, [CheckUi.needsWeb]) supaya tidak ada yang mundur;
+     * penyebab gagalnya ikut di detail teknis.
+     */
+    private suspend fun headlessCheck(url: String, verify: VerifyException): CheckUi {
+        val app = getApplication<Application>()
+        CheckProgress.set("Memverifikasi lewat halaman web…")
+        val link = LinkFinder.find(url) ?: url.trim()
+        return try {
+            val info = HeadlessFetch.fetch(app, if (link.startsWith("http", ignoreCase = true)) link else "https://$link")
+            setInfo(info)
+            remember(url, info)
+            CheckUi(info = info)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val f = ErrorMessages.from(app, verify)
+            val why = (e as? HeadlessFailed)?.reason ?: e.message.orEmpty()
+            CheckUi(error = f.message, detail = app.getString(R.string.detail_fmt, "web tanpa jendela gagal ($why)"), needsWeb = true)
         }
     }
 

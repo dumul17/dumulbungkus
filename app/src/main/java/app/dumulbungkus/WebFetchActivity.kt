@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.os.Bundle
 import android.view.View
 import android.webkit.CookieManager
@@ -42,7 +43,7 @@ class WebFetchActivity : AppCompatActivity() {
     private var busy = false
     private var autoTried = false
 
-    private companion object {
+    internal companion object {
         const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/138.0.0.0 Safari/537.36"
@@ -135,20 +136,7 @@ class WebFetchActivity : AppCompatActivity() {
         }
 
         if (o.optBoolean("ok")) {
-            val arr = o.optJSONArray("files")
-            val files = mutableListOf<RemoteFile>()
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val f = arr.optJSONObject(i) ?: continue
-                    files += RemoteFile(
-                        path = f.optString("path"),
-                        name = f.optString("name"),
-                        size = f.optLong("size", 0L),
-                        dlink = f.optString("dlink"),
-                        thumb = f.optString("thumb"),
-                    )
-                }
-            }
+            val files = parseWebFiles(o)
             if (files.isEmpty()) {
                 status.text = "Tidak ada file yang bisa diunduh di link ini."
                 return
@@ -196,34 +184,7 @@ class WebFetchActivity : AppCompatActivity() {
         Regex("tanpa dlink=(\\d+)").find(stats)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
     /** Simpan cookie terbaru dari WebView supaya unduhan (OkHttp) ikut memakainya. */
-    private fun saveCookies() {
-        val cm = CookieManager.getInstance()
-        cm.flush()
-        val merged = linkedMapOf<String, String>()
-        fun add(raw: String?) {
-            raw ?: return
-            for (pair in raw.split(";")) {
-                val p = pair.trim()
-                val i = p.indexOf('=')
-                if (i > 0) merged[p.substring(0, i)] = p.substring(i + 1)
-            }
-        }
-        add(CookieStore.load(this))
-        val urls = listOfNotNull(
-            "https://www.terabox.com",
-            "https://terabox.com",
-            "https://www.1024terabox.com",
-            "https://1024terabox.com",
-            "https://www.1024tera.com",
-            "https://dm.1024tera.com",
-            web.url,
-        )
-        for (u in urls) add(cm.getCookie(u))
-        if (merged.isNotEmpty()) {
-            CookieStore.save(this, merged.entries.joinToString("; ") { "${it.key}=${it.value}" })
-        }
-        CookieStore.saveSnapshot(this, urls)
-    }
+    private fun saveCookies() = saveWebCookies(this, web.url)
 
     /** Nama cookie saja (tanpa nilainya, aman di-screenshot): ada apa di WebView dan di penyimpanan app. */
     private fun cookieDiag(): String {
@@ -246,8 +207,55 @@ class WebFetchActivity : AppCompatActivity() {
     }
 }
 
+/** Daftar file dari balasan SCRIPT (`files`); dipakai layar web dan [HeadlessFetch]. */
+internal fun parseWebFiles(o: JSONObject): List<RemoteFile> {
+    val arr = o.optJSONArray("files") ?: return emptyList()
+    val files = mutableListOf<RemoteFile>()
+    for (i in 0 until arr.length()) {
+        val f = arr.optJSONObject(i) ?: continue
+        files += RemoteFile(
+            path = f.optString("path"),
+            name = f.optString("name"),
+            size = f.optLong("size", 0L),
+            dlink = f.optString("dlink"),
+            thumb = f.optString("thumb"),
+        )
+    }
+    return files
+}
+
+/** Simpan cookie WebView (gabung dengan yang sudah tersimpan) ke [CookieStore] supaya unduhan (OkHttp) memakainya. [pageUrl]: alamat halaman terakhir. */
+internal fun saveWebCookies(ctx: Context, pageUrl: String?) {
+    val cm = CookieManager.getInstance()
+    cm.flush()
+    val merged = linkedMapOf<String, String>()
+    fun add(raw: String?) {
+        raw ?: return
+        for (pair in raw.split(";")) {
+            val p = pair.trim()
+            val i = p.indexOf('=')
+            if (i > 0) merged[p.substring(0, i)] = p.substring(i + 1)
+        }
+    }
+    add(CookieStore.load(ctx))
+    val urls = listOfNotNull(
+        "https://www.terabox.com",
+        "https://terabox.com",
+        "https://www.1024terabox.com",
+        "https://1024terabox.com",
+        "https://www.1024tera.com",
+        "https://dm.1024tera.com",
+        pageUrl,
+    )
+    for (u in urls) add(cm.getCookie(u))
+    if (merged.isNotEmpty()) {
+        CookieStore.save(ctx, merged.entries.joinToString("; ") { "${it.key}=${it.value}" })
+    }
+    CookieStore.saveSnapshot(ctx, urls)
+}
+
 /** Dipasang sebelum skrip halaman jalan: merekam semua XHR/fetch halaman; yang berisi daftar file disimpan beserta balasannya. */
-private const val HOOK = """
+internal const val HOOK = """
 (function () {
   if (window.__tbHook) return;
   window.__tbHook = true;
@@ -304,7 +312,7 @@ private const val HOOK = """
 """
 
 /** Memakai balasan dan URL panggilan halaman sendiri (parameter lengkap), lalu menelusuri folder dengan URL yang sama. */
-private const val SCRIPT = """
+internal const val SCRIPT = """
 (async function () {
   function send(o) { Android.onResult("__NONCE__", JSON.stringify(o)); }
   function mask(u) { return u.replace(/(jsToken=)[^&]+/, function (m, a) { return a + '<tok>'; }); }

@@ -1,0 +1,130 @@
+package app.dumulbungkus
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import java.io.IOException
+import java.util.UUID
+import kotlin.coroutines.resume
+
+/** Gagal ambil daftar file lewat WebView tanpa jendela. [reason] untuk detail teknis. */
+class HeadlessFailed(val reason: String) : IOException(reason)
+
+/**
+ * v0.35.64: Cek link tanpa membuka layar web. Dipakai hanya saat OkHttp kena [VerifyException]: WebView tanpa jendela
+ * membuka link, lalu [SCRIPT] yang sama dengan [WebFetchActivity] mengambil daftar file dari dalam halaman. Batas
+ * [TIMEOUT_MS], bisa dibatalkan, WebView selalu di-destroy. Cookie hasilnya disimpan seperti layar web.
+ */
+object HeadlessFetch {
+    const val TIMEOUT_MS = 25_000L
+    private const val SETTLE_MS = 1500L // sama dengan layar web: tunggu redirect dan skrip halaman selesai
+
+    /** @throws HeadlessFailed kalau gagal atau lewat batas waktu. */
+    suspend fun fetch(ctx: Context, url: String): ShareInfo {
+        val app = ctx.applicationContext
+        val out = withContext(Dispatchers.Main) {
+            withTimeoutOrNull(TIMEOUT_MS) { load(app, url) }
+        } ?: throw HeadlessFailed("lewat batas waktu ${TIMEOUT_MS / 1000} dtk")
+        return out.info ?: throw HeadlessFailed(out.reason)
+    }
+
+    private class Outcome(val info: ShareInfo?, val reason: String)
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private suspend fun load(ctx: Context, url: String): Outcome = suspendCancellableCoroutine { cont ->
+        val nonce = UUID.randomUUID().toString()
+        val handler = Handler(Looper.getMainLooper())
+        var web: WebView? = null
+        var closed = false
+
+        fun teardown() {
+            if (closed) return
+            closed = true
+            handler.removeCallbacksAndMessages(null)
+            web?.let {
+                runCatching { it.removeJavascriptInterface("Android") }
+                runCatching { it.stopLoading() }
+                runCatching { it.destroy() }
+            }
+            web = null
+        }
+
+        fun done(o: Outcome) {
+            val alive = !closed
+            if (alive && o.info != null) saveWebCookies(ctx, web?.url)
+            teardown()
+            if (alive && cont.isActive) cont.resume(o)
+        }
+
+        fun handle(json: String) {
+            if (closed) return
+            val o = try {
+                JSONObject(json)
+            } catch (e: Exception) {
+                done(Outcome(null, "balasan tidak terbaca: ${e.message}"))
+                return
+            }
+            if (o.optBoolean("ok")) {
+                val files = parseWebFiles(o)
+                if (files.isEmpty()) {
+                    done(Outcome(null, "tidak ada file"))
+                } else {
+                    done(Outcome(ShareInfo(o.optString("title"), files, "[via web tanpa jendela, file=${files.size}]"), ""))
+                }
+                return
+            }
+            val resp = o.optString("resp").take(120)
+            done(Outcome(null, "error=${o.optString("error")}${if (resp.isNotEmpty()) " resp=$resp" else ""}"))
+        }
+
+        cont.invokeOnCancellation { handler.post { teardown() } }
+
+        try {
+            val w = WebView(ctx)
+            web = w
+            w.settings.javaScriptEnabled = true
+            w.settings.domStorageEnabled = true
+            w.settings.userAgentString = WebFetchActivity.DESKTOP_UA
+            w.settings.useWideViewPort = true
+            w.settings.loadWithOverviewMode = true
+            w.addJavascriptInterface(object {
+                @JavascriptInterface
+                fun onResult(token: String, json: String) {
+                    if (token == nonce) handler.post { handle(json) }
+                }
+            }, "Android")
+            var started = false
+            w.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    if (started) return
+                    started = true
+                    handler.postDelayed({
+                        if (!closed) web?.evaluateJavascript(SCRIPT.replace("__NONCE__", nonce), null)
+                    }, SETTLE_MS)
+                }
+            }
+            val cm = CookieManager.getInstance()
+            cm.setAcceptCookie(true)
+            cm.setAcceptThirdPartyCookies(w, true)
+            CookieStore.restoreToWebView(ctx)
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(w, HOOK, setOf("*"))
+            }
+            w.loadUrl(url)
+        } catch (e: Exception) {
+            done(Outcome(null, "WebView gagal dibuat: ${e.message}"))
+        }
+    }
+}
