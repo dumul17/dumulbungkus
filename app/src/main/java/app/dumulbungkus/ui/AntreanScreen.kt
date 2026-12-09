@@ -70,9 +70,11 @@ fun AntreanScreen(
     onRemoveQueued: (Long) -> Unit,
     onClearQueued: () -> Unit,
     onCancelActive: () -> Unit,
+    onCancelPrepare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
+    val prep = vm.preparing // v0.35.55: dibaca di sini supaya layar ikut berubah
     val chk by vm.check.collectAsStateWithLifecycle()
     val dl by DownloadHub.state.collectAsStateWithLifecycle()
     val queue by DownloadHub.queue.collectAsStateWithLifecycle()
@@ -86,7 +88,7 @@ fun AntreanScreen(
     // unduhan yang terputus karena proses lamanya mati (mis. app diperbarui): hanya ditawarkan saat tidak ada unduhan,
     // antrean, atau hasil di layar; Abaikan hanya melepas penandanya, catatan unduhannya tetap ada di Lainnya
     var ignoredRev by remember { mutableIntStateOf(0) }
-    val idle = !busy && results.isEmpty()
+    val idle = !busy && results.isEmpty() && prep == null
     val interrupted = remember(idle, vm.sessionsRev, ignoredRev) { if (idle) Sessions.interrupted(ctx) else null }
 
     val groups = remember(active, queue, results) { buildGroups(active, queue, results) }
@@ -99,6 +101,16 @@ fun AntreanScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (prep != null) {
+            item(key = "prepare") {
+                PreparingCard(
+                    label = prep.label,
+                    title = stringResource(R.string.prepare_title),
+                    stage = stringResource(prep.stage),
+                    onCancel = onCancelPrepare,
+                )
+            }
+        }
         if (interrupted != null) {
             item(key = "interrupted") {
                 InterruptedCard(
@@ -154,7 +166,7 @@ fun AntreanScreen(
                 )
             }
         }
-        if (groups.isEmpty() && interrupted == null) {
+        if (groups.isEmpty() && interrupted == null && prep == null) {
             item(key = "empty") {
                 Text(
                     text = stringResource(R.string.antrean_empty),
@@ -252,7 +264,12 @@ private fun GroupHeader(label: String, summary: String, open: Boolean, onToggle:
 
 /** Item yang sudah diambil service tapi belum punya progres. */
 @Composable
-private fun PreparingCard(label: String) {
+private fun PreparingCard(
+    label: String,
+    title: String = stringResource(R.string.progress_prepare),
+    stage: String? = null,
+    onCancel: (() -> Unit)? = null,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -261,8 +278,14 @@ private fun PreparingCard(label: String) {
             if (label.isNotBlank()) {
                 Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(text = stringResource(R.string.progress_prepare), style = MaterialTheme.typography.titleMedium)
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            if (stage != null) {
+                Text(text = stage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (onCancel != null) {
+                TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.btn_cancel)) }
+            }
         }
     }
 }

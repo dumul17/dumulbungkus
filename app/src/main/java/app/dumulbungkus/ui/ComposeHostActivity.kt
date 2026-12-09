@@ -670,6 +670,7 @@ private fun HostScreen(
                     onRemoveQueued = { flow.removeQueued(it) },
                     onClearQueued = { flow.clearQueued() },
                     onCancelActive = { flow.askCancel() },
+                    onCancelPrepare = { flow.prepareCancel() },
                     modifier = Modifier.fillMaxSize(),
                 )
                 HostTab.Berkas -> BerkasScreen(

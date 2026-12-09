@@ -26,6 +26,12 @@ data class CheckUi(
     val needsWeb: Boolean = false, // sumber (yang needsLogin) minta verifikasi: ambil daftar file lewat halaman web
 )
 
+/**
+ * v0.35.55: persiapan unduhan antara pemilih lokasi dan masuk antrean (cek ruang, cek isi folder). Tampil sebagai kartu
+ * di Antrean. [stage]: id string tahap yang berjalan; [job]: coroutine persiapan, dibatalkan lewat tombol Batal kartu.
+ */
+data class PrepareUi(val id: Long, val label: String, val stage: Int, val job: Job?)
+
 /** Daftar baris yang terlihat + ringkasan pilihan. */
 data class TreeUi(
     val rows: List<Row> = emptyList(),
@@ -160,6 +166,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** v0.35.54: dialog yang dimunculkan lagi kalau pemilih folder Lanjutkan ditutup (Back); dipakai sekali. */
     var pickBack: PendingDialog.ResumeFolder? = null
+
+    /** v0.35.55: persiapan unduhan yang sedang berjalan (kartu "Menyiapkan unduhan" di Antrean); null = tidak ada. */
+    var preparing: PrepareUi? by mutableStateOf<PrepareUi?>(null)
+    private var prepareSeq = 0L
+
+    /** Mulai persiapan; hasilnya id yang dipakai [stagePrepare] dan [endPrepare]. Panggil dari thread utama. */
+    fun beginPrepare(label: String, stage: Int, job: Job?): Long {
+        val id = ++prepareSeq
+        preparing = PrepareUi(id, label, stage, job)
+        return id
+    }
+
+    /** Ganti tahap kartu, hanya kalau kartunya masih milik [id]. */
+    fun stagePrepare(id: Long, stage: Int) {
+        val p = preparing
+        if (p != null && p.id == id) preparing = p.copy(stage = stage)
+    }
+
+    /** Tutup kartu, hanya kalau masih milik [id] (persiapan yang lebih baru tidak ikut tertutup). */
+    fun endPrepare(id: Long) {
+        if (preparing?.id == id) preparing = null
+    }
 
     /** Folder tujuan unduhan yang dilanjutkan dari catatan (mode folder); dipakai sekali oleh pemilih lokasi lalu dikosongkan. */
     var resumeFolder: android.net.Uri? = null
