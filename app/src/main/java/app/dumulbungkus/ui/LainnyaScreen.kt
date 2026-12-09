@@ -290,9 +290,12 @@ private fun AccountCard(
     }
 }
 
-/** v0.35.52: penanda jenis riwayat (ikon + label), supaya riwayat zip dan riwayat folder tidak tertukar. */
+/**
+ * v0.35.52: penanda jenis riwayat (ikon + label), supaya riwayat zip dan riwayat folder tidak tertukar.
+ * v0.35.61: [name] = nama folder tujuan atau nama zip, tampil sesudah label (\"FOLDER · Tara\"); kosong = label saja.
+ */
 @Composable
-internal fun SessionKind(folder: Boolean) {
+internal fun SessionKind(folder: Boolean, name: String = "") {
     val color = if (folder) MaterialTheme.colorScheme.primary else Color(0xFFB69CFF)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(
@@ -301,10 +304,14 @@ internal fun SessionKind(folder: Boolean) {
             tint = color,
             modifier = Modifier.size(18.dp),
         )
+        val kind = stringResource(if (folder) R.string.data_session_kind_folder else R.string.data_session_kind_zip)
         Text(
-            text = stringResource(if (folder) R.string.data_session_kind_folder else R.string.data_session_kind_zip),
+            text = if (name.isBlank()) kind else "$kind \u00b7 $name",
             style = MaterialTheme.typography.labelMedium,
             color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
         )
     }
 }
