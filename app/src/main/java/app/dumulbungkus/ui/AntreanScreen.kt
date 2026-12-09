@@ -2,6 +2,7 @@ package app.dumulbungkus.ui
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,7 @@ import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.DownloadService
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.MainViewModel
+import app.dumulbungkus.PendingDownload
 import app.dumulbungkus.Prefs
 import app.dumulbungkus.QueueItem
 import app.dumulbungkus.R
@@ -105,6 +107,8 @@ fun AntreanScreen(
                 (!h.folder || Sessions.sameLink(h.link, interrupted.link))
         }
     }
+    // v0.35.59: riwayat yang tujuannya sedang berjalan atau antre: ikon Lanjutkan-nya nonaktif (pintu launch tetap penjaga terakhir)
+    val destBusy = remember(active, queue, history) { destBusySessions(history, DownloadHub.inFlight()) }
     val histOpen = remember { mutableStateMapOf<String, Boolean>() }
     val histAll = remember { mutableStateMapOf<String, Boolean>() }
     var askRemove by remember { mutableStateOf<DlSession?>(null) }
@@ -211,8 +215,10 @@ fun AntreanScreen(
                     itemsIndexed(shown, key = { i, _ -> "hs:" + g.id + ":" + i }) { _, h ->
                         RiwayatRow(
                             s = h,
-                            // dikunci selama ada unduhan (dibuka di patch berikutnya); zip hanya dilanjutkan dari mode zip
-                            canResume = !busy && !chk.loading && (h.folder || !toFolder),
+                            // v0.35.59: boleh saat ada unduhan lain (masuk antrean); nonaktif hanya kalau tujuannya sendiri sedang
+                            // jalan atau antre. Zip hanya dilanjutkan dari mode zip.
+                            canResume = !chk.loading && (h.folder || !toFolder) && h !in destBusy,
+                            destBusy = h in destBusy,
                             onResume = { onResumeSession(h) },
                             onRemove = { askRemove = h },
                         )
@@ -230,10 +236,10 @@ fun AntreanScreen(
                             }
                         }
                     }
-                    if (busy || (toFolder && hist.any { !it.folder })) {
+                    if (toFolder && hist.any { !it.folder }) {
                         item(key = "hn:" + g.id) {
                             Text(
-                                text = stringResource(if (busy) R.string.riwayat_busy else R.string.data_sessions_tofolder),
+                                text = stringResource(R.string.data_sessions_tofolder),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -510,9 +516,42 @@ private fun HistoryHeader(count: Int, open: Boolean, onToggle: () -> Unit) {
     }
 }
 
+/**
+ * Riwayat yang tujuannya sedang berjalan atau menunggu di antrean (v0.35.59). Hanya untuk menonaktifkan ikon: cermin
+ * penjaga di DownloadFlow.resumeFromSession (`inQueue` + `zipDuplicateOf`), yang tetap menolak dengan toast kalau lolos.
+ * Folder: folder yang sama dan link yang sama. Zip: alamat zip yang sama (atau jadi sumber gabungan), atau zip lain
+ * dengan link dan struktur folder yang sama yang sudah mencakup semua file riwayat ini.
+ */
+private fun destBusySessions(history: List<DlSession>, inFlight: List<PendingDownload>): Set<DlSession> {
+    if (history.isEmpty() || inFlight.isEmpty()) return emptySet()
+    // himpunan path tiap pesanan dibuat sekali dan hanya kalau perlu (share besar bisa ribuan file)
+    val paths = inFlight.map { p -> lazy(LazyThreadSafetyMode.NONE) { p.info.files.mapTo(HashSet()) { it.path } } }
+    val out = HashSet<DlSession>()
+    for (h in history) {
+        if (h.replacedBy.isNotEmpty()) continue // tanpa ikon Lanjutkan
+        val uri = Uri.parse(h.zipUri)
+        val hit = inFlight.indices.any { i ->
+            val p = inFlight[i]
+            if (h.folder) {
+                p.toFolder && p.uri == uri && Sessions.sameLink(p.link, h.link)
+            } else {
+                !p.toFolder && (
+                    p.uri == uri || p.merge?.source == uri ||
+                        (
+                            h.paths.isNotEmpty() && Sessions.sameLink(p.link, h.link) && p.keepFolders == h.keepFolders &&
+                                paths[i].value.containsAll(h.paths)
+                            )
+                    )
+            }
+        }
+        if (hit) out.add(h)
+    }
+    return out
+}
+
 /** Satu riwayat unduhan: jenis, judul, jumlah file dan kapan; Lanjutkan dan Hapus berupa ikon (v0.35.58). */
 @Composable
-private fun RiwayatRow(s: DlSession, canResume: Boolean, onResume: () -> Unit, onRemove: () -> Unit) {
+private fun RiwayatRow(s: DlSession, canResume: Boolean, destBusy: Boolean, onResume: () -> Unit, onRemove: () -> Unit) {
     val replaced = s.replacedBy.isNotEmpty()
     val ago = remember(s) {
         DateUtils.getRelativeTimeSpanString(s.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
@@ -547,6 +586,12 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, onResume: () -> Unit, o
                         text = stringResource(R.string.data_session_replaced),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (destBusy) {
+                    Text(
+                        text = stringResource(R.string.riwayat_dest_busy),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
