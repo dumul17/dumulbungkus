@@ -1,5 +1,7 @@
 package app.dumulbungkus
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -13,7 +15,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -30,6 +31,11 @@ import java.io.IOException
  *
  * v0.35.70 (Fase 5c-3): status per-item (slot, pengunduh, Batal, Jeda) dipindah ke [Lane]; service masih menjalankan
  * satu jalur untuk semua sumber, jadi perilakunya sama seperti sebelumnya.
+ *
+ * v0.35.73 (Fase 5c-5): satu jalur per sumber (TeraBox dan Drive bisa jalan bareng; satu unduhan aktif per sumber). Tiap
+ * jalur punya [Lane], loop pengambil item, dan wakelock sendiri. Batal dan Jeda dikirim per item lewat [EXTRA_ITEM];
+ * service berhenti hanya setelah semua jalur kosong. Notifikasi progres masih satu: ia mewakili item aktif pertama
+ * ([DownloadHub.primaryActive]) dan tombolnya membawa id item itu (ringkasan dua sumber menyusul di 5c-6).
  */
 class DownloadService : Service() {
 
@@ -41,7 +47,10 @@ class DownloadService : Service() {
         /** Pelengkap ACTION_CANCEL (v0.35.26): true = simpan progres, false (bawaan) = hapus sisanya. */
         const val EXTRA_KEEP = "keep"
 
-        /** Pelengkap ACTION_CANCEL: id item yang dimaksud user; kalau sudah bukan item aktif, Batal diabaikan. */
+        /**
+         * Pelengkap ACTION_CANCEL, ACTION_PAUSE, dan ACTION_RESUME: id item yang dimaksud user; kalau sudah bukan item
+         * aktif, perintahnya diabaikan. Tanpa id (-1): item aktif pertama.
+         */
         const val EXTRA_ITEM = "item"
         private const val TAG = "DumulBungkus"
         private const val WAKE_TIMEOUT_MS = 6 * 60 * 60 * 1000L
@@ -50,43 +59,58 @@ class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val extractors = Extractors(this) // tidak menyentuh context saat dibuat (belum terpasang di sini)
 
-    // v0.35.70 (5c-3): status per-item (slot, pengunduh, Batal, Jeda) ada di Lane; sekarang satu jalur untuk semua sumber
-    private val lane: Lane = DownloadHub.slot().let { s ->
-        Lane(s, ZipDownloader({ f -> extractors.byId(f.source) }, { s.paused }, { !noNetwork(this) }))
+    // v0.35.73 (5c-5): satu jalur per sumber; semua dipakai dari thread utama (onStartCommand dan scope Main)
+    private val lanes = HashMap<String, Lane>()
+
+    /** Sumber yang loop pengambilnya sedang hidup. Diisi sebelum loop diluncurkan, dilepas di akhir loop (thread utama). */
+    private val workerSources = HashSet<String>()
+    private val wakeLocks = HashMap<String, PowerManager.WakeLock>()
+
+    private fun laneFor(sourceId: String): Lane = lanes.getOrPut(sourceId) {
+        val s = DownloadHub.slotFor(sourceId)
+        Lane(sourceId, s, ZipDownloader({ f -> extractors.byId(f.source) }, { s.paused }, { !noNetwork(this) }))
     }
-    private var worker: Job? = null // loop yang mengambil item dari antrean
-    private var wakeLock: PowerManager.WakeLock? = null
+
+    /** Jalur yang sedang menjalankan item [itemId]; -1 = jalur item aktif pertama. Null kalau tidak ada. */
+    private fun laneOf(itemId: Long): Lane? =
+        if (itemId == -1L) DownloadHub.primaryActive()?.let { lanes[it.sourceId] }
+        else lanes.values.firstOrNull { it.currentItemId == itemId }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_CANCEL) {
+        val action = intent?.action
+        if (action == ACTION_CANCEL) {
             val want = intent?.getLongExtra(EXTRA_ITEM, -1L) ?: -1L
-            if (want != -1L && want != lane.currentItemId) {
+            val lane = laneOf(want)
+            if (lane == null) {
                 // dialog konfirmasi terbuka selagi item itu selesai atau berganti: jangan membatalkan item lain
-                Log.i(TAG, "Batal diabaikan: item $want bukan item aktif (${lane.currentItemId})")
+                Log.i(TAG, "Batal diabaikan: item $want bukan item aktif")
+                lanes.values.forEach { if (!it.isActive && it.slot.isRunning) it.slot.set(DownloadUi.Idle) }
+                if (workerSources.isEmpty()) stopSelf()
                 return START_NOT_STICKY
             }
             val j = lane.itemJob
-            Log.i(TAG, "Batal diterima (item aktif=${j?.isActive}, state=${lane.slot.state.value::class.simpleName})")
+            Log.i(TAG, "Batal diterima (sumber=${lane.sourceId}, item aktif=${j?.isActive}, state=${lane.slot.state.value::class.simpleName})")
             if (j != null && j.isActive) {
                 lane.keepOnCancel = intent?.getBooleanExtra(EXTRA_KEEP, false) ?: false
                 lane.userCancelled = true
-                j.cancel() // hanya item ini; item berikutnya di antrean tetap jalan
+                j.cancel() // hanya item ini; jalur lain dan item berikutnya di antrean tetap jalan
                 lane.downloader.abortActive() // jangan menunggu timeout baca kalau koneksi sedang macet
             } else {
                 // tidak ada unduhan yang berjalan: kalau layar masih menampilkan "berjalan", bereskan
                 if (lane.slot.isRunning) lane.slot.set(DownloadUi.Idle)
-                if (worker?.isActive != true) stopSelf()
+                if (workerSources.isEmpty()) stopSelf()
             }
             return START_NOT_STICKY
         }
 
-        val action = intent?.action
         if (action == ACTION_PAUSE || action == ACTION_RESUME) {
-            if (lane.isActive) {
+            val want = intent?.getLongExtra(EXTRA_ITEM, -1L) ?: -1L
+            val lane = laneOf(want)
+            if (lane != null && lane.isActive) {
                 lane.slot.requestPaused(action == ACTION_PAUSE)
-            } else if (worker?.isActive != true) {
+            } else if (workerSources.isEmpty()) {
                 stopSelf()
             }
             return START_NOT_STICKY
@@ -95,26 +119,27 @@ class DownloadService : Service() {
         // wajib segera naik ke foreground setelah startForegroundService()
         Notifications.ensureChannels(this)
         // item baru masuk saat unduhan sudah jalan (atau dijeda): jangan menimpa notifikasi progres dengan "menyiapkan"
-        val cur = lane.slot.state.value as? DownloadUi.Running
-        val note = if (cur != null) {
-            Notifications.progress(this, cur.progress, cur.speedBps, cur.paused, cur.slow, DownloadHub.queue.value.size)
-        } else {
-            Notifications.progress(this, null)
-        }
-        ServiceCompat.startForeground(this, Notifications.ID_PROGRESS, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        ServiceCompat.startForeground(this, Notifications.ID_PROGRESS, buildNote(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
 
-        if (worker?.isActive == true) return START_NOT_STICKY // loop sudah jalan: ia mengambil item baru dari antrean
-        if (DownloadHub.queue.value.isEmpty()) {
+        // tiap sumber yang punya item menunggu mendapat loop pengambilnya sendiri (kalau belum ada); loop yang sudah
+        // jalan mengambil item baru dari antrean sendiri
+        for (sid in DownloadHub.queue.value.map { it.sourceId }.distinct()) startWorker(sid)
+        if (workerSources.isEmpty()) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
-            return START_NOT_STICKY
         }
+        return START_NOT_STICKY
+    }
 
-        worker = scope.launch {
+    /** Loop pengambil item untuk satu sumber: satu unduhan aktif per sumber, urut sesuai antrean. */
+    private fun startWorker(sourceId: String) {
+        if (!workerSources.add(sourceId)) return
+        val lane = laneFor(sourceId)
+        scope.launch {
             try {
                 while (true) {
-                    val item = DownloadHub.pollNext() ?: break
-                    acquireWakeLock()
+                    val item = DownloadHub.pollNext(sourceId) ?: break
+                    acquireWakeLock(sourceId)
                     // UNDISPATCHED (v0.35.21): run() jalan sampai suspend pertamanya sebelum lane.itemJob dipasang, jadi Batal
                     // tidak bisa menyelip di antara pengambilan item dan mulainya (item batal sebelum mulai tidak
                     // pernah menjalankan run(): tanpa hasil, tanpa pembuangan zip kosong, kartu aktif menggantung)
@@ -126,13 +151,36 @@ class DownloadService : Service() {
                 }
             } finally {
                 lane.endItem()
-                DownloadHub.endActive()
-                releaseWakeLock()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                DownloadHub.endActive(sourceId)
+                releaseWakeLock(sourceId)
+                workerSources.remove(sourceId)
+                if (workerSources.isEmpty()) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                } else {
+                    refreshNotification() // jalur lain masih jalan: notifikasi pindah mewakili item aktifnya
+                }
             }
         }
-        return START_NOT_STICKY
+    }
+
+    /** Notifikasi progres untuk item aktif pertama; belum ada progres = "menyiapkan". Tombolnya membawa id item itu. */
+    private fun buildNote(): Notification {
+        val a = DownloadHub.primaryActive()
+        val cur = a?.let { DownloadHub.slotFor(it.sourceId).state.value as? DownloadUi.Running }
+        val id = a?.id ?: -1L
+        return if (cur != null) {
+            Notifications.progress(this, cur.progress, cur.speedBps, cur.paused, cur.slow, DownloadHub.queue.value.size, id)
+        } else {
+            Notifications.progress(this, null, itemId = id)
+        }
+    }
+
+    private fun refreshNotification() {
+        try {
+            getSystemService(NotificationManager::class.java).notify(Notifications.ID_PROGRESS, buildNote())
+        } catch (_: Exception) {
+        }
     }
 
     private suspend fun run(lane: Lane, item: QueueItem) {
@@ -164,9 +212,10 @@ class DownloadService : Service() {
                     else Bandwidth.raw(throttleable, prog.fileTotal, prog.fileBytes, speed)
                     val slow = detector.update(rawSlow, now)
                     slot.set(DownloadUi.Running(prog, speed, paused, slow))
-                    if (now - lastNotify > 700) {
+                    // satu notifikasi progres: hanya item aktif pertama yang menulisnya (jalur lain tidak saling menimpa)
+                    if (now - lastNotify > 700 && DownloadHub.primaryActive()?.id == item.id) {
                         lastNotify = now
-                        Notifications.updateProgress(this@DownloadService, prog, speed, paused, slow, DownloadHub.queue.value.size)
+                        Notifications.updateProgress(this@DownloadService, prog, speed, paused, slow, DownloadHub.queue.value.size, item.id)
                     }
                 }
                 if (p.toFolder) {
@@ -252,8 +301,10 @@ class DownloadService : Service() {
                 Sessions.clearActive(this, p.uri.toString(), p.toFolder)
             }
             Log.i(TAG, "run selesai, state akhir=${slot.state.value::class.simpleName}")
-            DownloadHub.endActive()
-            // service berhenti oleh loop di onStartCommand begitu antrean habis
+            DownloadHub.endActive(item.sourceId)
+            // jalur lain masih jalan: notifikasi langsung mewakili item aktifnya, tanpa menunggu progres berikutnya
+            if (DownloadHub.activeItems.value.isNotEmpty()) refreshNotification()
+            // service berhenti oleh loop jalur terakhir begitu antrean habis
         }
     }
 
@@ -324,22 +375,21 @@ class DownloadService : Service() {
         }
     }
 
-    private fun acquireWakeLock() {
-        releaseWakeLock() // satu kunci per item; batas waktunya dihitung ulang tiap item
+    private fun acquireWakeLock(sourceId: String) {
+        releaseWakeLock(sourceId) // satu kunci per jalur; batas waktunya dihitung ulang tiap item
         val pm = getSystemService(PowerManager::class.java)
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dumulbungkus:download").apply {
+        wakeLocks[sourceId] = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dumulbungkus:download:$sourceId").apply {
             setReferenceCounted(false)
             acquire(WAKE_TIMEOUT_MS)
         }
     }
 
-    private fun releaseWakeLock() {
-        wakeLock?.let { if (it.isHeld) it.release() }
-        wakeLock = null
+    private fun releaseWakeLock(sourceId: String) {
+        wakeLocks.remove(sourceId)?.let { if (it.isHeld) it.release() }
     }
 
     override fun onDestroy() {
-        releaseWakeLock()
+        wakeLocks.keys.toList().forEach { releaseWakeLock(it) }
         scope.cancel()
         super.onDestroy()
     }

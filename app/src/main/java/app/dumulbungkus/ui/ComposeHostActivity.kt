@@ -96,6 +96,9 @@ class ComposeHostActivity : ComponentActivity() {
 
         /** Penanda di intent tombol Batal notifikasi: tampilkan dialog konfirmasi batal (v0.35.26). */
         const val EXTRA_ASK_CANCEL = "ask_cancel"
+
+        /** Pelengkap EXTRA_ASK_CANCEL (v0.35.73): id item yang diwakili notifikasi; -1 = item aktif pertama. */
+        const val EXTRA_CANCEL_ITEM = "cancel_item"
     }
 
     private val vm: MainViewModel by viewModels()
@@ -336,7 +339,9 @@ class ComposeHostActivity : ComponentActivity() {
         }
         if (i.getBooleanExtra(EXTRA_ASK_CANCEL, false)) {
             i.removeExtra(EXTRA_ASK_CANCEL)
-            flow.askCancel()
+            val item = i.getLongExtra(EXTRA_CANCEL_ITEM, -1L)
+            i.removeExtra(EXTRA_CANCEL_ITEM)
+            flow.askCancel(item.takeIf { it != -1L })
         }
     }
 

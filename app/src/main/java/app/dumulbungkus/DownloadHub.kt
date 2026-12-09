@@ -113,9 +113,9 @@ class ResultItem(
 /**
  * Jembatan sederhana antara layar dan service (keduanya satu proses).
  *
- * v0.35.12 (Fase 5a): keadaan satu unduhan dipindah ke [Slot]; hub memegang peta id -> [Slot]. Saat ini hanya ada satu
- * slot ([MAIN]) dan anggota lama hub (`state`, `paused`, ...) meneruskan ke slot itu. Fase 5c akan memakai slot per
- * sumber (TeraBox, Drive) dan memindahkan pemanggil ke `DownloadHub.slot(id)`.
+ * v0.35.12 (Fase 5a): keadaan satu unduhan dipindah ke [Slot]; hub memegang peta id -> [Slot].
+ * v0.35.73 (Fase 5c-5): satu slot per sumber (TeraBox, Drive), diambil lewat [slotFor]; pintu lama dan slot tunggal
+ * sudah tidak ada.
  *
  * v0.35.14 (Fase 5b): antrean berurutan. Layar memasukkan pesanan lewat [enqueue]; service mengambilnya satu per satu
  * ([pollNext], satu unduhan aktif) dan mencatat tiap hasil ke [results]. Antrean hanya di memori: kalau proses mati,
@@ -124,9 +124,6 @@ class ResultItem(
  * ([Sessions.markActive] / [Sessions.interrupted]) supaya Antrean menawarkan Lanjutkan.
  */
 object DownloadHub {
-    /** Id slot tunggal yang dipakai sekarang. */
-    const val MAIN = "main"
-
     /** Keadaan satu unduhan: dulu semuanya global di [DownloadHub]. */
     class Slot {
         private val _state = MutableStateFlow<DownloadUi>(DownloadUi.Idle)
@@ -157,21 +154,17 @@ object DownloadHub {
 
     private val slots = ConcurrentHashMap<String, Slot>()
 
-    /** Slot dengan id ini; dibuat kalau belum ada. */
-    fun slot(id: String = MAIN): Slot = slots.getOrPut(id) { Slot() }
-
-    private val main: Slot get() = slot(MAIN)
+    /** Slot dengan id ini (id = [LinkSource.id] sumbernya); dibuat kalau belum ada. */
+    private fun slot(id: String): Slot = slots.getOrPut(id) { Slot() }
 
     /**
-     * v0.35.71 (5c-4): slot yang dibaca layar untuk unduhan sumber [sourceId]. Service masih satu jalur untuk semua
-     * sumber (slot [MAIN]), jadi untuk sekarang semua sumber menunjuk slot yang sama. Di 5c-5 baris ini jadi
-     * `slot(sourceId)`; pembaca yang sudah lewat sini tidak perlu diubah lagi.
+     * Slot unduhan sumber [sourceId]. v0.35.73 (5c-5): satu slot per sumber, jadi TeraBox dan Drive punya keadaan
+     * (progres, Jeda) sendiri-sendiri. Pembaca yang sudah lewat sini sejak 5c-4 tidak perlu diubah.
      */
-    fun slotFor(@Suppress("UNUSED_PARAMETER") sourceId: String): Slot = main
+    fun slotFor(sourceId: String): Slot = slot(sourceId)
 
     /** Kosongkan pesan hasil lama di semua slot yang tidak sedang berjalan (dulu `if (!isRunning) set(Idle)`). */
     fun clearIdle() {
-        main // pastikan slot MAIN ada
         slots.values.forEach { if (!it.isRunning) it.set(DownloadUi.Idle) }
     }
 
@@ -190,7 +183,7 @@ object DownloadHub {
         synchronized(runLock) { _anyRunning.value = slots.values.any { it.isRunning } }
     }
 
-    /** Ada slot yang berjalan (v0.35.71: semua slot, bukan hanya [MAIN]). */
+    /** Ada slot yang berjalan (v0.35.71: semua slot). */
     val isRunning: Boolean get() = slots.values.any { it.isRunning }
 
     /** Progres tiap slot yang sedang Running (kosong kalau tidak ada); dibaca saat dibutuhkan, bukan dikoleksi. */
@@ -219,6 +212,12 @@ object DownloadHub {
     private fun setActiveMap(m: Map<String, QueueItem>) {
         _activeMap.value = m
     }
+
+    /**
+     * v0.35.73 (5c-5): item aktif yang jadi acuan notifikasi progres tunggal (dan Batal tanpa id): yang paling dulu mulai.
+     * Peta aktif dibuat ulang tiap perubahan (`+` / `-` menghasilkan LinkedHashMap), jadi urutannya urutan mulai.
+     */
+    fun primaryActive(): QueueItem? = _activeMap.value.values.firstOrNull()
 
     private val _results = MutableStateFlow<List<ResultItem>>(emptyList())
 

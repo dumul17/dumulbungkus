@@ -6,14 +6,15 @@ import kotlinx.coroutines.Job
  * v0.35.70 (Fase 5c-3): satu jalur unduhan di [DownloadService]. Semua status yang dulu tersebar sebagai properti
  * service dan hanya berlaku untuk "item yang sedang berjalan" dikumpulkan di sini: [slot] (keadaan untuk layar,
  * termasuk Jeda), [downloader] (koneksi yang bisa diputus), [itemJob], [currentItemId], [userCancelled], dan
- * [keepOnCancel]. Service masih memegang satu jalur untuk semua sumber, jadi perilakunya tidak berubah; 5c-5
- * akan membuat satu jalur per sumber.
+ * [keepOnCancel].
  *
- * [DownloadService.run] dan pembantunya menerima jalur sebagai parameter, jadi dua jalur nanti tidak berbagi
- * status Batal, Jeda, atau item aktif. Pembuatan, wakelock, dan loop pengambil item masih dipegang service.
+ * v0.35.73 (5c-5): service memegang satu jalur per sumber ([sourceId]); jalur-jalur itu tidak berbagi status Batal,
+ * Jeda, atau item aktif. Pembuatan, wakelock, dan loop pengambil item per jalur dipegang service.
  */
 class Lane(
-    /** Keadaan unduhan yang dilihat layar untuk jalur ini; sekarang selalu [DownloadHub.MAIN]. */
+    /** [LinkSource.id] sumber yang dilayani jalur ini. */
+    val sourceId: String,
+    /** Keadaan unduhan yang dilihat layar untuk jalur ini ([DownloadHub.slotFor] dari [sourceId]). */
     val slot: DownloadHub.Slot,
     /** Pengunduh milik jalur ini: [ZipDownloader.abortActive] hanya memutus koneksi jalur ini. */
     val downloader: ZipDownloader,
