@@ -17,6 +17,24 @@ object Notifications {
     const val ID_PROGRESS = 1001
     const val ID_DONE = 1002
 
+    /** v0.35.75 (5c-6): id notifikasi progres jalur yang bukan item aktif pertama (satu per sumber); yang pertama memakai [ID_PROGRESS]. */
+    private const val ID_LANE_BASE = 1010
+
+    fun laneId(sourceId: String): Int = ID_LANE_BASE + Sources.all.indexOfFirst { it.id == sourceId }.coerceAtLeast(0)
+
+    /** Lepas notifikasi progres tambahan sumber [sourceId] (jalurnya selesai, atau pindah jadi notifikasi utama). */
+    fun cancelLane(ctx: Context, sourceId: String) {
+        try {
+            ctx.getSystemService(NotificationManager::class.java).cancel(laneId(sourceId))
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Lepas semua notifikasi progres tambahan (service berhenti, atau sisa proses yang mati). */
+    fun cancelLanes(ctx: Context) {
+        Sources.all.forEach { cancelLane(ctx, it.id) }
+    }
+
     fun ensureChannels(ctx: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -55,10 +73,12 @@ object Notifications {
         slow: Bandwidth.Slow = Bandwidth.Slow.NONE,
         queued: Int = 0, // jumlah unduhan yang menunggu di antrean (v0.35.14)
         itemId: Long = -1L, // v0.35.73: item yang diwakili notifikasi ini; Batal dan Jeda hanya mengenai item itu (-1 = item aktif pertama)
+        notifId: Int = ID_PROGRESS, // v0.35.75: id notifikasi ini; dipakai supaya PendingIntent tiap notifikasi terpisah
+        sourceLabel: String? = null, // v0.35.75: nama sumber di judul, hanya saat lebih dari satu jalur jalan
     ): Notification {
         // v0.35.26: Batal membuka app di tab Antrean dengan dialog konfirmasi (simpan progres atau hapus), tidak langsung membatalkan
         val cancel = PendingIntent.getActivity(
-            ctx, 1,
+            ctx, notifId * 4 + 1,
             Intent(ctx, ComposeHostActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra(ComposeHostActivity.EXTRA_OPEN_QUEUE, true)
@@ -67,7 +87,7 @@ object Notifications {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val toggle = PendingIntent.getService(
-            ctx, 2,
+            ctx, notifId * 4 + 2,
             Intent(ctx, DownloadService::class.java)
                 .setAction(if (paused) DownloadService.ACTION_RESUME else DownloadService.ACTION_PAUSE)
                 .putExtra(DownloadService.EXTRA_ITEM, itemId),
@@ -75,7 +95,7 @@ object Notifications {
         )
         val b = NotificationCompat.Builder(ctx, CH_PROGRESS)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(ctx.getString(R.string.notif_title))
+            .setContentTitle(if (sourceLabel != null) ctx.getString(R.string.notif_title_source, sourceLabel) else ctx.getString(R.string.notif_title))
             .setContentIntent(openApp(ctx))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -116,10 +136,12 @@ object Notifications {
         slow: Bandwidth.Slow = Bandwidth.Slow.NONE,
         queued: Int = 0,
         itemId: Long = -1L,
+        notifId: Int = ID_PROGRESS,
+        sourceLabel: String? = null,
     ) {
         try {
             ctx.getSystemService(NotificationManager::class.java)
-                .notify(ID_PROGRESS, progress(ctx, p, speedBps, paused, slow, queued, itemId))
+                .notify(notifId, progress(ctx, p, speedBps, paused, slow, queued, itemId, notifId, sourceLabel))
         } catch (_: Exception) {
         }
     }

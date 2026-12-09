@@ -35,7 +35,12 @@ import java.io.IOException
  * v0.35.73 (Fase 5c-5): satu jalur per sumber (TeraBox dan Drive bisa jalan bareng; satu unduhan aktif per sumber). Tiap
  * jalur punya [Lane], loop pengambil item, dan wakelock sendiri. Batal dan Jeda dikirim per item lewat [EXTRA_ITEM];
  * service berhenti hanya setelah semua jalur kosong. Notifikasi progres masih satu: ia mewakili item aktif pertama
- * ([DownloadHub.primaryActive]) dan tombolnya membawa id item itu (ringkasan dua sumber menyusul di 5c-6).
+ * ([DownloadHub.primaryActive]) dan tombolnya membawa id item itu.
+ *
+ * v0.35.75 (Fase 5c-6): notifikasi progres per jalur. Notifikasi foreground ([Notifications.ID_PROGRESS], satu-satunya
+ * yang boleh jadi foreground) mewakili item aktif pertama; jalur lain punya notifikasi sendiri
+ * ([Notifications.laneId]) dengan Jeda dan Batal untuk item-nya sendiri. Saat lebih dari satu jalur jalan, judulnya
+ * memuat nama sumber. Jalur yang selesai melepas notifikasinya; jalur berikutnya naik jadi notifikasi utama.
  */
 class DownloadService : Service() {
 
@@ -77,6 +82,11 @@ class DownloadService : Service() {
         else lanes.values.firstOrNull { it.currentItemId == itemId }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        Notifications.cancelLanes(this) // notifikasi tambahan sisa proses yang mati tidak boleh tinggal
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
@@ -155,30 +165,49 @@ class DownloadService : Service() {
                 releaseWakeLock(sourceId)
                 workerSources.remove(sourceId)
                 if (workerSources.isEmpty()) {
+                    Notifications.cancelLanes(this)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 } else {
-                    refreshNotification() // jalur lain masih jalan: notifikasi pindah mewakili item aktifnya
+                    refreshNotifications() // jalur lain masih jalan: notifikasi pindah mewakili item aktifnya
                 }
             }
         }
     }
 
-    /** Notifikasi progres untuk item aktif pertama; belum ada progres = "menyiapkan". Tombolnya membawa id item itu. */
-    private fun buildNote(): Notification {
-        val a = DownloadHub.primaryActive()
+    /**
+     * Notifikasi progres untuk item aktif [a] (null = belum ada, "menyiapkan"). Tombolnya membawa id item itu; judul memuat
+     * nama sumber kalau [multi] (lebih dari satu jalur jalan); jumlah antre dihitung untuk sumber itu saja.
+     */
+    private fun noteFor(a: QueueItem?, multi: Boolean, notifId: Int): Notification {
         val cur = a?.let { DownloadHub.slotFor(it.sourceId).state.value as? DownloadUi.Running }
         val id = a?.id ?: -1L
+        val label = if (multi && a != null) Sources.byId(a.sourceId)?.label else null
         return if (cur != null) {
-            Notifications.progress(this, cur.progress, cur.speedBps, cur.paused, cur.slow, DownloadHub.queue.value.size, id)
+            Notifications.progress(this, cur.progress, cur.speedBps, cur.paused, cur.slow, queuedOf(a), id, notifId, label)
         } else {
-            Notifications.progress(this, null, itemId = id)
+            Notifications.progress(this, null, itemId = id, notifId = notifId, sourceLabel = label)
         }
     }
 
-    private fun refreshNotification() {
+    private fun queuedOf(a: QueueItem?): Int =
+        if (a == null) DownloadHub.queue.value.size else DownloadHub.queue.value.count { it.sourceId == a.sourceId }
+
+    /** Notifikasi foreground: item aktif pertama. */
+    private fun buildNote(): Notification {
+        val act = DownloadHub.activeItems.value.values.toList()
+        return noteFor(act.firstOrNull(), act.size > 1, Notifications.ID_PROGRESS)
+    }
+
+    /** Pasang ulang semua notifikasi progres: yang pertama di ID_PROGRESS, sisanya di id jalurnya; id jalur yang tidak terpakai dilepas. */
+    private fun refreshNotifications() {
         try {
-            getSystemService(NotificationManager::class.java).notify(Notifications.ID_PROGRESS, buildNote())
+            val nm = getSystemService(NotificationManager::class.java)
+            val act = DownloadHub.activeItems.value.values.toList()
+            val multi = act.size > 1
+            nm.notify(Notifications.ID_PROGRESS, noteFor(act.firstOrNull(), multi, Notifications.ID_PROGRESS))
+            for (a in act.drop(1)) nm.notify(Notifications.laneId(a.sourceId), noteFor(a, true, Notifications.laneId(a.sourceId)))
+            for (src in Sources.all) if (act.drop(1).none { it.sourceId == src.id }) Notifications.cancelLane(this, src.id)
         } catch (_: Exception) {
         }
     }
@@ -197,6 +226,7 @@ class DownloadService : Service() {
             DownloadUi.Running(ZipProgress(0, total, "", 0, 0, 0, p.info.files.sumOf { it.size })),
         )
         var lastNotify = 0L
+        var postedOnLane = false // notifikasi terakhir jalur ini ada di id jalurnya (bukan yang utama)
         val meter = SpeedMeter()
         // batas ukuran file hanya dikenal di TeraBox; Drive tidak diberi penjelasan "dibatasi server"
         val throttleable = p.info.files.isNotEmpty() && p.info.files.all { it.source == Sources.DEFAULT_ID }
@@ -212,10 +242,25 @@ class DownloadService : Service() {
                     else Bandwidth.raw(throttleable, prog.fileTotal, prog.fileBytes, speed)
                     val slow = detector.update(rawSlow, now)
                     slot.set(DownloadUi.Running(prog, speed, paused, slow))
-                    // satu notifikasi progres: hanya item aktif pertama yang menulisnya (jalur lain tidak saling menimpa)
-                    if (now - lastNotify > 700 && DownloadHub.primaryActive()?.id == item.id) {
+                    // notifikasi per jalur (v0.35.75): item aktif pertama di ID_PROGRESS, jalur lain di id jalurnya sendiri
+                    if (now - lastNotify > 700) {
                         lastNotify = now
-                        Notifications.updateProgress(this@DownloadService, prog, speed, paused, slow, DownloadHub.queue.value.size, item.id)
+                        val act = DownloadHub.activeItems.value.values.toList()
+                        if (act.any { it.id == item.id }) {
+                            val first = act.first().id == item.id
+                            val nid = if (first) Notifications.ID_PROGRESS else Notifications.laneId(item.sourceId)
+                            if (first && postedOnLane) {
+                                Notifications.cancelLane(this@DownloadService, item.sourceId) // naik jadi notifikasi utama
+                                postedOnLane = false
+                            } else if (!first) {
+                                postedOnLane = true
+                            }
+                            val label = if (act.size > 1) Sources.byId(item.sourceId)?.label else null
+                            Notifications.updateProgress(
+                                this@DownloadService, prog, speed, paused, slow,
+                                DownloadHub.queue.value.count { it.sourceId == item.sourceId }, item.id, nid, label,
+                            )
+                        }
                     }
                 }
                 if (p.toFolder) {
@@ -302,8 +347,9 @@ class DownloadService : Service() {
             }
             Log.i(TAG, "run selesai, state akhir=${slot.state.value::class.simpleName}")
             DownloadHub.endActive(item.sourceId)
+            Notifications.cancelLane(this, item.sourceId) // notifikasi tambahan jalur ini (kalau ada) dilepas
             // jalur lain masih jalan: notifikasi langsung mewakili item aktifnya, tanpa menunggu progres berikutnya
-            if (DownloadHub.activeItems.value.isNotEmpty()) refreshNotification()
+            if (DownloadHub.activeItems.value.isNotEmpty()) refreshNotifications()
             // service berhenti oleh loop jalur terakhir begitu antrean habis
         }
     }
@@ -389,6 +435,7 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        Notifications.cancelLanes(this)
         wakeLocks.keys.toList().forEach { releaseWakeLock(it) }
         scope.cancel()
         super.onDestroy()
