@@ -260,7 +260,7 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
  * Dialog hasilnya (Lanjutkan, Pilih ulang, Pilih folder lain, zip dikenali, struktur) tetap lewat [PendingDialogHost].
  */
 @Composable
-fun ResumePanelHost(vm: MainViewModel, flow: DownloadFlow) {
+fun ResumePanelHost(vm: MainViewModel, flow: DownloadFlow, onRelogin: () -> Unit = {}) {
     val u = vm.resumeUi ?: return
     when (u) {
         is ResumeUi.Failed -> AlertDialog(
@@ -277,8 +277,16 @@ fun ResumePanelHost(vm: MainViewModel, flow: DownloadFlow) {
             // pilihan ditumpuk: label panjang tidak muat sebaris di layar sempit
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
+                    if (u.relogin) {
+                        // sesi login bermasalah: Login ulang (panel ditutup, Lanjutkan diulang otomatis sesudah login tersimpan)
+                        TextButton(onClick = { vm.reloginFor = u.req; vm.resumeUi = null; onRelogin() }) {
+                            Text(stringResource(R.string.relogin_button))
+                        }
+                    }
                     TextButton(onClick = { flow.resumeRetry(u) }) { Text(stringResource(R.string.resume_retry)) }
-                    TextButton(onClick = { flow.resumeViaHome(u) }) { Text(stringResource(R.string.resume_open_home)) }
+                    if (!u.relogin) {
+                        TextButton(onClick = { flow.resumeViaHome(u) }) { Text(stringResource(R.string.resume_open_home)) }
+                    }
                 }
             },
             dismissButton = { TextButton(onClick = { flow.resumeCancel() }) { Text(stringResource(R.string.resume_close)) } },

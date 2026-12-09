@@ -31,7 +31,14 @@ sealed interface ResumeUi {
     class Web(override val req: ResumeRequest, val message: String, val detail: String?) : ResumeUi
 
     /** Cek gagal. [verify]: sumber minta verifikasi (butuh halaman web, yang untuk sementara hanya ada di Beranda). */
-    class Failed(override val req: ResumeRequest, val message: String, val detail: String?, val verify: Boolean) : ResumeUi
+    class Failed(
+        override val req: ResumeRequest,
+        val message: String,
+        val detail: String?,
+        val verify: Boolean,
+        /** v0.35.66: sesi login bermasalah (tanpa link unduhan): panel menawarkan Login ulang. */
+        val relogin: Boolean = false,
+    ) : ResumeUi
 }
 
 object ResumeJob {

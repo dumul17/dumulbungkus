@@ -24,6 +24,7 @@ data class CheckUi(
     val error: String? = null,
     val detail: String? = null,
     val needsWeb: Boolean = false, // sumber (yang needsLogin) minta verifikasi: ambil daftar file lewat halaman web
+    val relogin: Boolean = false, // v0.35.66: sesi login bermasalah (tanpa link unduhan): galat menawarkan tombol Login ulang
 )
 
 /**
@@ -265,10 +266,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 val f = ErrorMessages.from(getApplication<Application>(), e)
-                resumeUi = if (e is VerifyException) {
-                    ResumeUi.Web(req, f.message, f.detail) // headless gagal: layar web dibuka dari panel (v0.35.65)
-                } else {
-                    ResumeUi.Failed(req, f.message, f.detail, false)
+                resumeUi = when (e) {
+                    is NoSessionException -> ResumeUi.Failed(
+                        req,
+                        getApplication<Application>().getString(R.string.err_nosession),
+                        f.detail,
+                        verify = false,
+                        relogin = true,
+                    )
+                    // headless gagal: layar web dibuka dari panel (v0.35.65)
+                    is VerifyException -> ResumeUi.Web(req, f.message, f.detail)
+                    else -> ResumeUi.Failed(req, f.message, f.detail, false)
                 }
             } finally {
                 if (!_check.value.loading) CheckProgress.set("")
@@ -291,10 +299,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (e is HeadlessFailed && e.noSession) throw NoSessionException(e.reason)
             val why = (e as? HeadlessFailed)?.reason ?: e.message.orEmpty()
             throw VerifyException("${v.message} | web tanpa jendela gagal ($why)")
         } finally {
             CheckProgress.set("")
+        }
+    }
+
+    /**
+     * v0.35.66: Login ulang dari panel gagal Lanjutkan (diisi saat tombol diketuk). Kosong = dari Cek Beranda. Dipakai
+     * [afterRelogin] untuk mengulang yang tadi gagal; disimpan di sini supaya selamat dari recreate Activity.
+     */
+    var reloginFor: ResumeRequest? = null
+
+    /** Layar login ditutup: kalau login tersimpan ([saved]), ulang Cek Beranda atau Lanjutkan yang tadi gagal. */
+    fun afterRelogin(saved: Boolean) {
+        val r = reloginFor
+        reloginFor = null
+        if (!saved) return
+        if (r != null) {
+            startResumeJob(r, null)
+        } else if (!_check.value.loading && lastUrl.isNotBlank()) {
+            check(lastUrl)
         }
     }
 
@@ -393,6 +420,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (e is HeadlessFailed && e.noSession) {
+                return CheckUi(
+                    error = app.getString(R.string.err_nosession),
+                    detail = app.getString(R.string.detail_fmt, "web tanpa jendela: ${e.reason}"),
+                    relogin = true,
+                )
+            }
             val f = ErrorMessages.from(app, verify)
             val why = (e as? HeadlessFailed)?.reason ?: e.message.orEmpty()
             CheckUi(error = f.message, detail = app.getString(R.string.detail_fmt, "web tanpa jendela gagal ($why)"), needsWeb = true)

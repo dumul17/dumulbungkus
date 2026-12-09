@@ -70,6 +70,9 @@
     <string name="err_auth">Akses ditolak. Login mungkin sudah kedaluwarsa, coba login ulang.</string>
     <string name="err_cannot_write">Tidak bisa menulis ke lokasi yang dipilih</string>
     <string name="err_verify">Verifikasi TeraBox belum selesai, jadi daftar file belum bisa diambil. Tekan Cek lagi, atau login ulang kalau tetap begini.</string>
+    <string name="err_nosession">Daftar file terbaca, tapi TeraBox tidak memberi link unduhan. Biasanya sesi login sudah hilang atau dibuat di jaringan lain. Login ulang dulu; setelah login tersimpan, pemeriksaannya diulang otomatis.</string>
+    <string name="relogin_button">Login ulang</string>
+    <string name="relogin_busy">Login ulang terkunci selama ada unduhan. Tunggu unduhan selesai dulu.</string>
     <string name="err_generic">Terjadi masalah. Coba lagi sebentar lagi.</string>
     <string name="detail_fmt">Detail teknis: %1$s</string>
 
