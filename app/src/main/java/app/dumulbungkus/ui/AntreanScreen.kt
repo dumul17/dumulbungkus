@@ -101,14 +101,32 @@ fun AntreanScreen(
 
     // v0.35.58: riwayat unduhan (catatan Lanjutkan) per sumber; yang sedang tampil di kartu "terputus" tidak diulang di daftar
     val allSessions = remember(vm.sessionsRev) { Sessions.load(ctx) }
-    val history = remember(allSessions, interrupted) {
+    // v0.35.60: kartu hasil Batal + Simpan progres membawa sesinya (id hasil -> catatan); Lanjutkan ada di kartu itu,
+    // jadi barisnya tidak diulang di daftar riwayat selama kartunya tampil
+    val cardSessions = remember(results, allSessions) {
+        val out = HashMap<Long, DlSession>()
+        for (r in results) {
+            val u = r.resumeUri ?: continue
+            val s = allSessions.firstOrNull { h ->
+                h.zipUri == u && h.folder == r.resumeFolder && h.replacedBy.isEmpty() &&
+                    (!h.folder || Sessions.sameLink(h.link, r.resumeLink))
+            }
+            if (s != null) out[r.id] = s
+        }
+        out
+    }
+    val history = remember(allSessions, interrupted, cardSessions) {
         allSessions.filterNot { h ->
-            interrupted != null && h.zipUri == interrupted.zipUri && h.folder == interrupted.folder &&
-                (!h.folder || Sessions.sameLink(h.link, interrupted.link))
+            (interrupted != null && h.zipUri == interrupted.zipUri && h.folder == interrupted.folder &&
+                (!h.folder || Sessions.sameLink(h.link, interrupted.link))) ||
+                cardSessions.containsValue(h)
         }
     }
-    // v0.35.59: riwayat yang tujuannya sedang berjalan atau antre: ikon Lanjutkan-nya nonaktif (pintu launch tetap penjaga terakhir)
-    val destBusy = remember(active, queue, history) { destBusySessions(history, DownloadHub.inFlight()) }
+    // v0.35.59: riwayat yang tujuannya sedang berjalan atau antre: ikon Lanjutkan-nya nonaktif (pintu launch tetap penjaga terakhir);
+    // v0.35.60: sesi di kartu hasil dinilai sama
+    val destBusy = remember(active, queue, history, cardSessions) {
+        destBusySessions(history + cardSessions.values, DownloadHub.inFlight())
+    }
     val histOpen = remember { mutableStateMapOf<String, Boolean>() }
     val histAll = remember { mutableStateMapOf<String, Boolean>() }
     var askRemove by remember { mutableStateOf<DlSession?>(null) }
@@ -196,10 +214,21 @@ fun AntreanScreen(
                 QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) })
             }
             items(g.results, key = { "r:" + it.id }) { r ->
+                val cs = cardSessions[r.id]
                 ResultEntry(
                     r = r,
                     canRetry = !chk.loading,
                     onRetry = { plan -> onRetry(plan) },
+                    session = cs,
+                    canResume = cs != null && !chk.loading && (cs.folder || !toFolder) && cs !in destBusy,
+                    destBusy = cs != null && cs in destBusy,
+                    zipNeedsZipMode = cs != null && !cs.folder && toFolder,
+                    // kartunya ditutup begitu Lanjutkan diketuk (unduhan baru punya kartunya sendiri); kalau Lanjutkan batal
+                    // di tengah jalan, sesinya muncul lagi di daftar riwayat
+                    onResume = {
+                        DownloadHub.dismissResult(r.id)
+                        cs?.let(onResumeSession)
+                    },
                 )
             }
             // v0.35.58: riwayat unduhan sumber ini, tertutup bawaan (Lanjutkan dan Hapus lewat ikon)
@@ -421,7 +450,16 @@ private fun QueuedCard(item: QueueItem, onRemove: () -> Unit) {
 
 /** Satu hasil unduhan (kartu hasil + Tutup). */
 @Composable
-private fun ResultEntry(r: ResultItem, canRetry: Boolean, onRetry: (RetryPlan) -> Unit) {
+private fun ResultEntry(
+    r: ResultItem,
+    canRetry: Boolean,
+    onRetry: (RetryPlan) -> Unit,
+    session: DlSession?,
+    canResume: Boolean,
+    destBusy: Boolean,
+    zipNeedsZipMode: Boolean,
+    onResume: () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         DownloadJobCard(
             state = r.state,
@@ -435,7 +473,18 @@ private fun ResultEntry(r: ResultItem, canRetry: Boolean, onRetry: (RetryPlan) -
             },
             label = r.label,
         )
+        // v0.35.60: Batal + Simpan progres: Lanjutkan langsung di kartu, jalur yang sama dengan riwayat unduhan
+        if (session != null && (destBusy || zipNeedsZipMode)) {
+            Text(
+                text = stringResource(if (destBusy) R.string.riwayat_dest_busy else R.string.data_sessions_tofolder),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            if (session != null) {
+                TextButton(onClick = onResume, enabled = canResume) { Text(stringResource(R.string.data_session_resume)) }
+            }
             TextButton(onClick = { DownloadHub.dismissResult(r.id) }) { Text(stringResource(R.string.result_dismiss)) }
         }
     }

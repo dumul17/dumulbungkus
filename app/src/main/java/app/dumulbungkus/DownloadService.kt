@@ -279,6 +279,11 @@ class DownloadService : Service() {
                 }
             }
         }
+        if (state is DownloadUi.Cancelled && state.kept) {
+            r.resumeUri = p.uri.toString()
+            r.resumeFolder = p.toFolder
+            r.resumeLink = p.link
+        }
         DownloadHub.set(state)
         DownloadHub.addResult(r)
     }

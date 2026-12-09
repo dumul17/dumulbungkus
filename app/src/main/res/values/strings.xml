@@ -202,7 +202,7 @@
     <string name="cancel_keep">Simpan progres</string>
     <string name="cancel_delete">Hapus progres</string>
     <string name="cancel_back">Terus mengunduh</string>
-    <string name="msg_cancelled_kept">Dibatalkan. Zip yang belum lengkap disimpan; lanjutkan lewat Lanjutkan di Berkas atau Lainnya.</string>
+    <string name="msg_cancelled_kept">Dibatalkan. Zip yang belum lengkap disimpan; bisa dilanjutkan dari Antrean atau Berkas.</string>
     <string name="msg_cancelled_folder_deleted">Dibatalkan. Sisa file yang belum selesai (.part) dihapus; file yang sudah utuh tetap ada.</string>
     <string name="zip_create_fail">Tidak bisa membuat zip di folder itu.</string>
     <string name="zip_exists_complete">Zip sudah lengkap (%1$d file). Tidak ada yang diunduh.</string>
