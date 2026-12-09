@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.DisposableEffect
@@ -616,8 +617,10 @@ private fun HostScreen(
         onDispose { ViewCompat.setOnApplyWindowInsetsListener(decor, null) }
     }
     val hideChrome = landscape && imeOpen
+    Box(Modifier.fillMaxSize()) {
+    AmbientBackground()
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             if (!hideChrome) TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
@@ -671,7 +674,7 @@ private fun HostScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                     titleContentColor = MaterialTheme.colorScheme.onBackground,
                 ),
             )
@@ -777,5 +780,6 @@ private fun HostScreen(
         }
         }
         }
+    }
     }
 }
