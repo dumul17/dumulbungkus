@@ -498,7 +498,7 @@ private fun InterruptedCard(s: DlSession, canResume: Boolean, needZip: Boolean, 
     }
     Section {
         Text(text = stringResource(R.string.antrean_interrupted_title), style = MaterialTheme.typography.titleMedium)
-        SessionKind(s.folder)
+        SessionKind(s.folder, s.zipName)
         Text(
             text = s.title.ifEmpty { s.zipName.ifEmpty { s.link } },
             style = MaterialTheme.typography.bodyMedium,
@@ -506,11 +506,7 @@ private fun InterruptedCard(s: DlSession, canResume: Boolean, needZip: Boolean, 
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = if (s.folder) {
-                stringResource(R.string.data_session_info_folder, s.paths.size, s.zipName.ifEmpty { "-" }, ago)
-            } else {
-                stringResource(R.string.data_session_info, s.paths.size, ago)
-            },
+            text = stringResource(R.string.data_session_info, s.paths.size, ago),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -614,7 +610,7 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, destBusy: Boolean, onRe
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SessionKind(s.folder)
+                SessionKind(s.folder, s.zipName)
                 Text(
                     text = s.title.ifEmpty { s.zipName.ifEmpty { s.link } },
                     style = MaterialTheme.typography.bodyMedium,
@@ -622,11 +618,7 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, destBusy: Boolean, onRe
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (s.folder) {
-                        stringResource(R.string.data_session_info_folder, s.paths.size, s.zipName.ifEmpty { "-" }, ago)
-                    } else {
-                        stringResource(R.string.data_session_info, s.paths.size, ago)
-                    },
+                    text = stringResource(R.string.data_session_info, s.paths.size, ago),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

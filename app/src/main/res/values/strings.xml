@@ -184,7 +184,6 @@
     <string name="data_clear_sessions_msg">Riwayat unduhan dihapus, jadi Lanjutkan dari zip lama tidak lagi mengenali unduhan yang terputus, dan unduhan folder tidak bisa dilanjutkan dari riwayat. File zip, file di folder, dan sisa .part di penyimpanan tidak ikut terhapus.</string>
     <string name="data_sessions_list_title">Riwayat unduhan</string>
     <string name="data_session_info">%1$d file \u00b7 %2$s</string>
-    <string name="data_session_info_folder">%1$d file \u00b7 folder %2$s \u00b7 %3$s</string>
     <string name="folder_saved_label">Folder tujuan: %1$s</string>
     <string name="folder_change">Ganti folder</string>
     <string name="ask_zip_location">Tanya lokasi zip tiap kali</string>
