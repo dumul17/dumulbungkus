@@ -95,6 +95,19 @@ class ResultItem(
 
     @Volatile
     var finalZipName: String? = null
+
+    /**
+     * v0.35.60: Batal + Simpan progres: sesi yang dibiarkan ([resumeUri] = alamat zip atau folder tujuan, [resumeFolder],
+     * [resumeLink]); Antrean mencari catatannya di [Sessions] dan memasang tombol Lanjutkan di kartu ini. Null = tidak ada.
+     */
+    @Volatile
+    var resumeUri: String? = null
+
+    @Volatile
+    var resumeFolder: Boolean = false
+
+    @Volatile
+    var resumeLink: String = ""
 }
 
 /**
