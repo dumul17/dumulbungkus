@@ -41,7 +41,8 @@ object Sessions {
     private const val FILE = "dumulbungkus_prefs"
     private const val KEY = "sessions"
     private const val MAX = 20
-    private const val KEY_ACTIVE = "active"
+    private const val KEY_ACTIVE = "active" // format lama (satu penanda); masih dibaca supaya update di tengah unduhan tetap menawarkan Lanjutkan
+    private const val KEY_ACTIVES = "actives" // v0.35.69 (5c-2): larik penanda, satu per unduhan yang sedang berjalan
 
     /** Pengenal proses ini (baru tiap proses dimulai): penanda unduhan aktif dari proses lain berarti unduhannya terputus. */
     private val PROC = java.util.UUID.randomUUID().toString()
@@ -137,34 +138,78 @@ object Sessions {
         prefs(ctx).edit().remove(KEY).apply()
     }
 
+    /** Penanda satu unduhan yang berjalan: tujuannya ([uri], [folder], [link]) dan proses yang menjalankannya ([proc]). */
+    private class ActiveMark(val uri: String, val folder: Boolean, val link: String, val proc: String)
+
+    private fun readActives(ctx: Context): List<ActiveMark> {
+        val p = prefs(ctx)
+        val out = ArrayList<ActiveMark>()
+        fun parse(o: JSONObject) = ActiveMark(o.optString("uri"), o.optBoolean("folder", false), o.optString("link"), o.optString("proc"))
+        try {
+            p.getString(KEY_ACTIVES, null)?.let { raw ->
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { out.add(parse(it)) }
+            }
+        } catch (e: Exception) {
+            // larik rusak: dianggap kosong
+        }
+        try {
+            p.getString(KEY_ACTIVE, null)?.let { out.add(parse(JSONObject(it))) }
+        } catch (e: Exception) {
+            // penanda format lama rusak: diabaikan
+        }
+        return out
+    }
+
+    /** Tulis [list] sebagai satu-satunya penanda; format lama selalu dibuang (sudah terbaca masuk [list]). */
+    private fun writeActives(ctx: Context, list: List<ActiveMark>) {
+        val e = prefs(ctx).edit().remove(KEY_ACTIVE)
+        if (list.isEmpty()) {
+            e.remove(KEY_ACTIVES)
+        } else {
+            val arr = JSONArray()
+            for (m in list) arr.put(JSONObject().put("uri", m.uri).put("folder", m.folder).put("link", m.link).put("proc", m.proc))
+            e.putString(KEY_ACTIVES, arr.toString())
+        }
+        e.apply()
+    }
+
     /**
      * Catat bahwa unduhan ke [uri] (zip, atau folder kalau [folder]) mulai berjalan di proses ini. [clearActive] melepasnya
      * saat unduhan berakhir normal; kalau proses mati lebih dulu (app diperbarui, ditutup paksa, dimatikan sistem),
      * penandanya tinggal dan [interrupted] mengenalinya di proses berikutnya.
+     * v0.35.69: penanda per tujuan, jadi beberapa unduhan bisa berjalan bersamaan tanpa saling menghapus. Penanda sisa dari
+     * proses lain dibuang di sini, seperti dulu saat satu penanda ditimpa.
      */
     fun markActive(ctx: Context, uri: String, folder: Boolean, link: String) {
-        val o = JSONObject().put("uri", uri).put("folder", folder).put("link", link).put("proc", PROC)
-        prefs(ctx).edit().putString(KEY_ACTIVE, o.toString()).apply()
+        val keep = readActives(ctx).filter { it.proc == PROC && !(it.uri == uri && it.folder == folder) }
+        writeActives(ctx, keep + ActiveMark(uri, folder, link, PROC))
     }
 
-    fun clearActive(ctx: Context) {
-        prefs(ctx).edit().remove(KEY_ACTIVE).apply()
-    }
-
-    /** Catatan unduhan yang terputus karena proses lamanya mati, atau null (tidak ada, masih berjalan di proses ini, atau catatannya sudah dihapus). */
-    fun interrupted(ctx: Context): DlSession? {
-        val raw = prefs(ctx).getString(KEY_ACTIVE, null) ?: return null
-        try {
-            val o = JSONObject(raw)
-            if (o.optString("proc") == PROC) return null
-            val uri = o.optString("uri")
-            val folder = o.optBoolean("folder", false)
-            val link = o.optString("link")
-            return load(ctx).firstOrNull { it.zipUri == uri && it.folder == folder && (!folder || sameLink(it.link, link)) }
-        } catch (e: Exception) {
-            return null
+    /**
+     * Lepas penanda unduhan ke [uri] ([folder]: tujuan folder) yang berakhir normal; penanda unduhan lain yang masih
+     * berjalan di proses ini tidak disentuh. Tanpa [uri] (bawaan, perilaku lama): lepas semua penanda (tombol Abaikan).
+     */
+    fun clearActive(ctx: Context, uri: String? = null, folder: Boolean = false) {
+        if (uri == null) {
+            writeActives(ctx, emptyList())
+        } else {
+            writeActives(ctx, readActives(ctx).filter { it.proc == PROC && !(it.uri == uri && it.folder == folder) })
         }
     }
+
+    /** Catatan unduhan yang terputus karena proses lamanya mati (semuanya; kosong = tidak ada, masih berjalan di proses ini, atau catatannya sudah dihapus). */
+    fun interruptedAll(ctx: Context): List<DlSession> {
+        val marks = readActives(ctx).filter { it.proc != PROC }
+        if (marks.isEmpty()) return emptyList()
+        val sessions = load(ctx)
+        return marks.mapNotNull { m ->
+            sessions.firstOrNull { it.zipUri == m.uri && it.folder == m.folder && (!m.folder || sameLink(it.link, m.link)) }
+        }.distinct()
+    }
+
+    /** Yang pertama dari [interruptedAll], atau null. Layar Antrean masih menampilkan satu kartu (pindah ke daftar di 5c-4). */
+    fun interrupted(ctx: Context): DlSession? = interruptedAll(ctx).firstOrNull()
 
     /** Dua link menunjuk share yang sama (kode share-nya sama, bentuk link boleh beda). */
     fun sameLink(a: String, b: String): Boolean = a.isNotBlank() && b.isNotBlank() && keyOf(a) == keyOf(b)
