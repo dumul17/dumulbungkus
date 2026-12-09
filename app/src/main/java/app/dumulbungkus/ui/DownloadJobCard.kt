@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -19,8 +21,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -218,6 +222,7 @@ private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit
                     message = message,
                     detail = detail,
                     color = if (d.failed == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    icon = if (d.failed == 0) R.drawable.ic_check_circle else null,
                 )
                 if (retry != null && canRetry) {
                     Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
@@ -249,12 +254,23 @@ private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit
 }
 
 @Composable
-private fun ResultCard(message: String, detail: String?, color: androidx.compose.ui.graphics.Color) {
+private fun ResultCard(message: String, detail: String?, color: androidx.compose.ui.graphics.Color, icon: Int? = null) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Text(text = message, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.padding(16.dp))
+        if (icon != null) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(painter = painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+                Text(text = message, style = MaterialTheme.typography.bodyMedium, color = color)
+            }
+        } else {
+            Text(text = message, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.padding(16.dp))
+        }
         if (!detail.isNullOrEmpty()) {
             Text(
                 text = detail,

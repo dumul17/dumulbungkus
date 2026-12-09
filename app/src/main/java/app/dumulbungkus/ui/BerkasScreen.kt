@@ -1016,6 +1016,29 @@ private fun rememberZipMark(tree: Uri, e: Entry, rec: DlSession?, busy: Boolean)
     return mark?.takeUnless { busy && it.kind == Mark.TRUNCATED }
 }
 
+/** Baris keterangan kecil di bawah nama; untuk file `.part` diberi ikon "belum utuh" di depannya. */
+@Composable
+private fun MetaLine(text: String, part: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (part) {
+            Icon(
+                painter = painterResource(R.drawable.ic_incomplete_circle),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 /** Satu baris penanda zip di bawah nama: Utuh (cyan), Belum lengkap dan Terpotong (merah), Tidak bisa dicek (redup). */
 @Composable
 private fun ZipMarkText(m: ZipMark) {
@@ -1102,7 +1125,6 @@ private fun TileContent(e: Entry, thumb: ImageBitmap?, iconSize: Int, badge: Int
 private fun subtitleOf(e: Entry): String {
     val parts = ArrayList<String>()
     if (!e.isDir && e.size >= 0L) parts.add(sizeText(e.size))
-    if (e.isPart) parts.add("\u2022")
     if (e.parentPath.isNotEmpty()) parts.add(e.parentPath)
     return parts.joinToString(" \u00b7 ")
 }
@@ -1146,14 +1168,7 @@ private fun GridCell(
             modifier = Modifier.padding(top = 6.dp),
         )
         val sub = if (e.isPart) stringResource(R.string.berkas_part_tag) else subtitleOf(e)
-        if (sub.isNotEmpty()) {
-            Text(
-                text = sub,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
+        if (sub.isNotEmpty()) MetaLine(sub, e.isPart)
         if (mark != null) ZipMarkText(mark)
     }
 }
@@ -1204,15 +1219,7 @@ private fun ListRow(
             if (e.modified > 0L) parts.add(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(e.modified)))
             if (e.isPart) parts.add(stringResource(R.string.berkas_part_tag))
             if (e.parentPath.isNotEmpty()) parts.add(e.parentPath)
-            if (parts.isNotEmpty()) {
-                Text(
-                    text = parts.joinToString(" \u00B7 "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            if (parts.isNotEmpty()) MetaLine(parts.joinToString(" \u00B7 "), e.isPart)
             if (mark != null) ZipMarkText(mark)
         }
     }
