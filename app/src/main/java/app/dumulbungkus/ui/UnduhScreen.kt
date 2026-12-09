@@ -155,16 +155,15 @@ fun UnduhScreen(
     // sengaja di-remember: fungsi yang sama tiap recompose + data baris yang stabil = baris tak berubah dilewati
     val onRowClick = remember(vm) { { row: TreeRow -> vm.onRowClick(row) } }
     val onRowCheck = remember(vm) { { row: TreeRow -> vm.onCheck(row) } }
-    val dl by DownloadHub.state.collectAsStateWithLifecycle()
-    val running = dl is DownloadUi.Running
+    val running by DownloadHub.anyRunning.collectAsStateWithLifecycle() // v0.35.72: tidak lagi lewat pintu lama
     val scan by vm.scan.collectAsStateWithLifecycle()
     // chip per file hanya kalau di folder tujuan sudah ada yang utuh atau sebagian (kalau tidak, semua baris "Belum" = bising)
     val fileStates = (scan as? ScanUi.Folder)?.takeIf { it.started }?.states
     // pindai zip/folder saat layar tampil, dan lagi tiap unduhan mulai atau selesai, antrean berubah, atau catatan
     // unduhan berubah (v0.35.30: juga selagi unduhan jalan; zip yang sedang dipakai diberi label, tidak dibaca)
-    val activeId by DownloadHub.active.collectAsStateWithLifecycle()
+    val actives by DownloadHub.activeItems.collectAsStateWithLifecycle()
     val queuedCount by DownloadHub.queue.collectAsStateWithLifecycle()
-    LaunchedEffect(running, activeId?.id, queuedCount.size, vm.sessionsRev) {
+    LaunchedEffect(running, actives.values.map { it.id }, queuedCount.size, vm.sessionsRev) {
         vm.rescan()
     }
     var emptyError by rememberSaveable { mutableStateOf(false) }

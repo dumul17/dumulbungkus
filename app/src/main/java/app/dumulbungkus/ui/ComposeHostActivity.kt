@@ -510,7 +510,6 @@ private fun HostScreen(
     // unduhan selesai (di tab mana pun): tawarkan hapus zip lama kalau ini hasil coba ulang. Sekali per hasil:
     // flow mengosongkan ResultItem.oldZip, jadi recreate atau kembali ke layar ini tidak memunculkannya lagi.
     // Satu dialog sekali; hasil lain yang menunggu diproses begitu dialog ditutup
-    val dl by DownloadHub.state.collectAsStateWithLifecycle()
     val results by DownloadHub.results.collectAsStateWithLifecycle()
     // catatan unduhan diubah oleh service (Batal lalu Hapus): daftar yang membaca Sessions ikut dibaca ulang (v0.35.27)
     val sessionsTick by DownloadHub.sessionsTick.collectAsStateWithLifecycle()
@@ -520,7 +519,7 @@ private fun HostScreen(
     }
     // unduhan benar-benar mulai (lewat pemilih lokasi, dialog ruang, dialog Wi-Fi): pindah ke Antrean, kalau tidak
     // user tidak melihat apa pun terjadi setelah menekan Download. Sekali per unduhan, tidak diulang setelah recreate
-    val running = dl is DownloadUi.Running
+    val running by DownloadHub.anyRunning.collectAsStateWithLifecycle() // v0.35.72 (5c-4b)
     var wasRunning by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(running) {
         val started = running && !wasRunning
@@ -708,7 +707,7 @@ private fun HostScreen(
                 )
                 HostTab.Berkas -> BerkasScreen(
                     busy = running,
-                    active = { (DownloadHub.state.value as? DownloadUi.Running)?.progress },
+                    active = { DownloadHub.runningProgresses() },
                     onResumeSession = { flow.resumeFromSession(it) },
                     sessionsRev = vm.sessionsRev,
                     modifier = Modifier.fillMaxSize(),
