@@ -202,30 +202,37 @@ class DownloadFlow(
         val name = vm.pendingName
         val link = vm.currentLink
         activity.lifecycleScope.launch {
-            val dir = withContext(Dispatchers.IO) { usableZipDir(tree) }
-            if (dir == null) {
-                if (Prefs.zipFolder(activity) == tree.toString()) Prefs.setZipFolder(activity, null)
-                Toast.makeText(activity, R.string.folder_saved_gone, Toast.LENGTH_LONG).show()
-                pick()
-                return@launch
-            }
-            val keep = Prefs.keepFolders(activity)
-            when (val t = withContext(Dispatchers.IO) { prepareAutoZip(dir, name, link, info, keep) }) {
-                is AutoZip.Complete ->
-                    Toast.makeText(activity, activity.getString(R.string.zip_exists_complete, t.count), Toast.LENGTH_LONG).show()
-                AutoZip.Failed ->
-                    Toast.makeText(activity, R.string.zip_create_fail, Toast.LENGTH_LONG).show()
-                AutoZip.Busy ->
-                    Toast.makeText(activity, R.string.zip_target_busy, Toast.LENGTH_LONG).show()
-                is AutoZip.Ready -> {
-                    Toast.makeText(activity, activity.getString(R.string.zip_folder_use, dir.name.orEmpty()), Toast.LENGTH_SHORT).show()
-                    if (t.structureDiffers) Toast.makeText(activity, R.string.zip_structure_differs, Toast.LENGTH_LONG).show()
-                    if (t.old != null && t.finalName != null) {
-                        vm.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep), full = true)
-                        vm.autoMerge = t.uri to t.finalName
-                    }
-                    startZip(t.uri)
+            // v0.35.57: kartu persiapan tanpa Batal (job null): zip kosong dibuat di tengah tahap ini, jadi tidak aman dibatalkan
+            val pid = vm.beginPrepare(info.title, R.string.prepare_stage_target, null)
+            try {
+                val dir = withContext(Dispatchers.IO) { usableZipDir(tree) }
+                if (dir == null) {
+                    if (Prefs.zipFolder(activity) == tree.toString()) Prefs.setZipFolder(activity, null)
+                    Toast.makeText(activity, R.string.folder_saved_gone, Toast.LENGTH_LONG).show()
+                    pick()
+                    return@launch
                 }
+                val keep = Prefs.keepFolders(activity)
+                vm.stagePrepare(pid, R.string.prepare_stage_zip)
+                when (val t = withContext(Dispatchers.IO) { prepareAutoZip(dir, name, link, info, keep) }) {
+                    is AutoZip.Complete ->
+                        Toast.makeText(activity, activity.getString(R.string.zip_exists_complete, t.count), Toast.LENGTH_LONG).show()
+                    AutoZip.Failed ->
+                        Toast.makeText(activity, R.string.zip_create_fail, Toast.LENGTH_LONG).show()
+                    AutoZip.Busy ->
+                        Toast.makeText(activity, R.string.zip_target_busy, Toast.LENGTH_LONG).show()
+                    is AutoZip.Ready -> {
+                        Toast.makeText(activity, activity.getString(R.string.zip_folder_use, dir.name.orEmpty()), Toast.LENGTH_SHORT).show()
+                        if (t.structureDiffers) Toast.makeText(activity, R.string.zip_structure_differs, Toast.LENGTH_LONG).show()
+                        if (t.old != null && t.finalName != null) {
+                            vm.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep), full = true)
+                            vm.autoMerge = t.uri to t.finalName
+                        }
+                        startZip(t.uri) // kartunya diambil alih startZip (id baru), jadi finally di bawah tidak menutupnya
+                    }
+                }
+            } finally {
+                vm.endPrepare(pid)
             }
         }
     }
@@ -245,29 +252,37 @@ class DownloadFlow(
         }
         val name = vm.pendingName
         activity.lifecycleScope.launch {
-            val dir = withContext(Dispatchers.IO) { usableZipDir(tree) }
-            if (dir == null) {
-                if (Prefs.zipFolder(activity) == tree.toString()) Prefs.setZipFolder(activity, null)
-                Toast.makeText(activity, R.string.folder_saved_gone, Toast.LENGTH_LONG).show()
-                fallback()
-                return@launch
-            }
-            val fresh = withContext(Dispatchers.IO) {
-                try {
-                    val use = if (dir.findFile(name) == null) name else uniqueZipName(dir, name)
-                    dir.createFile("application/zip", use)?.uri
-                } catch (_: Exception) {
-                    null
+            // v0.35.57: kartu persiapan tanpa Batal (zip kosong dibuat di tengah tahap ini)
+            val label = vm.resumeCtx?.title ?: vm.check.value.info?.title.orEmpty()
+            val pid = vm.beginPrepare(label, R.string.prepare_stage_target, null)
+            try {
+                val dir = withContext(Dispatchers.IO) { usableZipDir(tree) }
+                if (dir == null) {
+                    if (Prefs.zipFolder(activity) == tree.toString()) Prefs.setZipFolder(activity, null)
+                    Toast.makeText(activity, R.string.folder_saved_gone, Toast.LENGTH_LONG).show()
+                    fallback()
+                    return@launch
                 }
+                vm.stagePrepare(pid, R.string.prepare_stage_zip)
+                val fresh = withContext(Dispatchers.IO) {
+                    try {
+                        val use = if (dir.findFile(name) == null) name else uniqueZipName(dir, name)
+                        dir.createFile("application/zip", use)?.uri
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                if (fresh == null) {
+                    vm.retryInfo = null
+                    vm.resumeCtx = null
+                    Toast.makeText(activity, R.string.zip_create_fail, Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                Toast.makeText(activity, activity.getString(R.string.zip_folder_use, dir.name.orEmpty()), Toast.LENGTH_SHORT).show()
+                startZip(fresh)
+            } finally {
+                vm.endPrepare(pid)
             }
-            if (fresh == null) {
-                vm.retryInfo = null
-                vm.resumeCtx = null
-                Toast.makeText(activity, R.string.zip_create_fail, Toast.LENGTH_LONG).show()
-                return@launch
-            }
-            Toast.makeText(activity, activity.getString(R.string.zip_folder_use, dir.name.orEmpty()), Toast.LENGTH_SHORT).show()
-            startZip(fresh)
         }
     }
 
