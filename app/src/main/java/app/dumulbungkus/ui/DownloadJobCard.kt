@@ -1,5 +1,14 @@
 package app.dumulbungkus.ui
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +58,7 @@ fun DownloadJobCard(
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     label: String = "", // nama unduhan (judul share atau zip); tampil di atas kartu kalau tidak kosong (v0.35.14)
+    celebrate: Boolean = false, // v0.35.87: hasil yang baru selesai di depan mata: kartu berdenyut, centang membal, getar singkat
 ) {
     if (!hasJobCard(state)) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -64,7 +74,7 @@ fun DownloadJobCard(
         when (state) {
             is DownloadUi.Running -> ProgressCard(state = state, onPause = onPause, onCancel = onCancel)
             is DownloadUi.Finished, is DownloadUi.Failed, is DownloadUi.Cancelled ->
-                DownloadResult(state, canRetry = canRetry, onRetry = onRetry)
+                DownloadResult(state, canRetry = canRetry, onRetry = onRetry, celebrate = celebrate)
             else -> Unit
         }
     }
@@ -135,7 +145,7 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
                 GradientProgress(progress = p.overallPercent / 100f)
                 Text(
                     text = stringResource(R.string.progress_overall, p.overallPercent, formatSize(p.overallBytes), formatSize(p.overallTotal)),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.tabular(),
                     color = MaterialTheme.colorScheme.primary,
                 )
             } else {
@@ -143,7 +153,7 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
             }
             val speed = if (preparing || state.paused) null else speedEtaText(ctx, p, state.speedBps)
             if (speed != null) {
-                Text(text = speed, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = speed, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!preparing && !state.paused && state.slow != Bandwidth.Slow.NONE) {
                 Text(
@@ -189,7 +199,7 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
  * gagal), dibatalkan, atau galat. [canRetry] false selama Cek berjalan.
  */
 @Composable
-private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit) {
+private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit, celebrate: Boolean = false) {
     when (d) {
         is DownloadUi.Failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ErrorCard(message = d.message, detail = d.detail)
@@ -222,6 +232,7 @@ private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit
                     detail = detail,
                     color = if (d.failed == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     icon = if (d.failed == 0) R.drawable.ic_check_circle else null,
+                    celebrate = celebrate && d.failed == 0,
                 )
                 if (retry != null && canRetry) {
                     Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
@@ -253,10 +264,31 @@ private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit
 }
 
 @Composable
-private fun ResultCard(message: String, detail: String?, color: androidx.compose.ui.graphics.Color, icon: Int? = null) {
+private fun ResultCard(
+    message: String,
+    detail: String?,
+    color: androidx.compose.ui.graphics.Color,
+    icon: Int? = null,
+    celebrate: Boolean = false,
+) {
+    val haptic = LocalHapticFeedback.current
+    val pop = remember { Animatable(if (celebrate) 0.3f else 1f) }
+    var flash by remember { mutableStateOf(celebrate) }
+    LaunchedEffect(celebrate) {
+        if (celebrate) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            flash = false
+            pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 260f))
+        }
+    }
+    val container by animateColorAsState(
+        targetValue = if (flash) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        animationSpec = tween(900),
+        label = "result-flash",
+    )
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = container),
     ) {
         if (icon != null) {
             Row(
@@ -264,7 +296,12 @@ private fun ResultCard(message: String, detail: String?, color: androidx.compose
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(painter = painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(20.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
+                )
                 Text(text = message, style = MaterialTheme.typography.bodyMedium, color = color)
             }
         } else {

@@ -1,5 +1,15 @@
 package app.dumulbungkus.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -153,6 +163,8 @@ fun AntreanScreen(
     val anyActive = groups.any { it.active != null }
     // lipatan yang diubah user menang; bawaan: terbuka kalau sumbernya sedang aktif, atau kalau tidak ada yang berjalan
     val toggled = remember { mutableStateMapOf<String, Boolean>() }
+    // v0.35.87: hanya hasil yang selesai selagi layar ini terbuka yang dirayakan (id lebih besar dari yang sudah ada saat masuk)
+    val celebrateAfter = remember { results.maxOfOrNull { it.id } ?: -1L }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -188,6 +200,7 @@ fun AntreanScreen(
                     label = Sources.byId(g.id)?.label ?: g.id,
                     summary = groupSummary(ctx, g),
                     open = open,
+                    accent = if (g.active != null) Cyber.Ok else if (g.queued.isNotEmpty()) Cyber.Warn else null,
                     onToggle = { toggled[g.id] = !open },
                 )
             }
@@ -220,6 +233,7 @@ fun AntreanScreen(
                 val cs = cardSessions[r.id]
                 ResultEntry(
                     r = r,
+                    fresh = r.id > celebrateAfter,
                     canRetry = !chk.loading,
                     onRetry = { plan -> onRetry(plan) },
                     session = cs,
@@ -353,30 +367,42 @@ private fun groupSummary(ctx: Context, g: SourceGroup): String {
     return parts.joinToString(", ")
 }
 
+/** Id hasil yang sudah dirayakan (sekali per hasil selama proses hidup). */
+private val celebratedIds = HashSet<Long>()
+
+/** Header sumber (v0.35.87): kartu bundar dengan inisial sumber, ringkasan, panah yang berputar, dan garis aksen di kiri. */
 @Composable
-private fun GroupHeader(label: String, summary: String, open: Boolean, onToggle: () -> Unit) {
+private fun GroupHeader(label: String, summary: String, open: Boolean, accent: Color?, onToggle: () -> Unit) {
+    val rot by animateFloatAsState(if (open) 0f else -90f, tween(200), label = "group-chevron")
+    val primary = MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f))
+            .drawBehind { if (accent != null) drawRect(accent, size = Size(3.dp.toPx(), size.height)) }
             .clickable(onClick = onToggle)
-            .padding(vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Box(
+            modifier = Modifier.size(36.dp).background(primary.copy(alpha = 0.15f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text = label.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = primary)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            if (summary.isNotEmpty()) {
+                Text(text = summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Icon(
             painter = painterResource(R.drawable.ic_arrow_drop_down),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp).rotate(if (open) 0f else -90f),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = summary,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = primary,
+            modifier = Modifier.size(24.dp).rotate(rot),
         )
     }
 }
@@ -451,6 +477,7 @@ private fun QueuedCard(item: QueueItem, onRemove: () -> Unit) {
 @Composable
 private fun ResultEntry(
     r: ResultItem,
+    fresh: Boolean,
     canRetry: Boolean,
     onRetry: (RetryPlan) -> Unit,
     session: DlSession?,
@@ -459,6 +486,8 @@ private fun ResultEntry(
     zipNeedsZipMode: Boolean,
     onResume: () -> Unit,
 ) {
+    // sekali per hasil: dicatat per proses supaya kartu yang masuk lagi ke layar karena digulir tidak mengulang
+    val celebrate = remember(r.id) { fresh && celebratedIds.add(r.id) }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         DownloadJobCard(
             state = r.state,
@@ -471,6 +500,7 @@ private fun ResultEntry(
                 plan?.let(onRetry)
             },
             label = r.label,
+            celebrate = celebrate,
         )
         // v0.35.60: Batal + Simpan progres: Lanjutkan langsung di kartu, jalur yang sama dengan riwayat unduhan
         if (session != null && (destBusy || zipNeedsZipMode)) {
@@ -531,31 +561,44 @@ private fun InterruptedCard(s: DlSession, canResume: Boolean, needZip: Boolean, 
 /** Berapa riwayat unduhan yang langsung tampil per sumber; sisanya lewat "Tampilkan semua". */
 private const val HISTORY_PREVIEW = 3
 
-/** Header lipat "Riwayat unduhan (N)" di bawah satu sumber. */
+/** Header lipat "Riwayat unduhan (N)" di bawah satu sumber (v0.35.87: jumlah di pil hijau, panah berputar). */
 @Composable
 private fun HistoryHeader(count: Int, open: Boolean, onToggle: () -> Unit) {
+    val rot by animateFloatAsState(if (open) 0f else -90f, tween(200), label = "history-chevron")
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onToggle)
-            .padding(vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_arrow_drop_down),
+            painter = painterResource(R.drawable.ic_history),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp).rotate(if (open) 0f else -90f),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
         )
         Text(
             text = stringResource(R.string.data_sessions_list_title),
             style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = count.toString(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium.tabular(),
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier
+                .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(10.dp))
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_arrow_drop_down),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp).rotate(rot),
         )
     }
 }
