@@ -51,12 +51,20 @@ data class TreeUi(
     val visibleCount: Int = 0, // jumlah file yang sedang terlihat (hasil cari, atau semua)
     val kindCounts: Map<FileKind, Int> = emptyMap(), // jumlah file per jenis di antara yang terlihat
     val kindAllSelected: Set<FileKind> = emptySet(), // jenis yang semua file terlihatnya sudah dicentang
-    val smallCount: Int = 0, // file TeraBox terlihat, ukuran diketahui, di bawah ambang akun gratis ([Bandwidth.LIMIT_BYTES])
-    val bigVisibleCount: Int = 0, // file TeraBox terlihat di atas ambang (chip "< 50 MB" hanya berguna kalau ada)
-    val smallOnlySelected: Boolean = false, // yang terlihat dan tercentang hanyalah semua file di bawah ambang
+    // v0.35.63: chip pilih cepat "< 50 MB" dan "Sebagian" punya dua cakupan. Cakupan LINK (field di bawah): seluruh link,
+    // di folder mana pun (saat cari: hasil cari). Cakupan FOLDER (field ...Folder...): hanya folder yang sedang dibuka,
+    // hanya terisi kalau sedang di dalam folder dan tidak sedang cari.
+    val smallCount: Int = 0, // file TeraBox di cakupan link, ukuran diketahui, di bawah ambang akun gratis ([Bandwidth.LIMIT_BYTES])
+    val bigVisibleCount: Int = 0, // file TeraBox di cakupan link di atas ambang (chip "< 50 MB" hanya berguna kalau ada)
+    val smallOnlySelected: Boolean = false, // yang tercentang di cakupan link hanyalah semua file di bawah ambang
+    val smallFolderCount: Int = 0,
+    val bigFolderCount: Int = 0,
+    val smallFolderOnlySelected: Boolean = false,
     val doneVisibleCount: Int = 0, // file terlihat yang sudah utuh di folder tujuan (hasil pemindai mode folder)
-    val partCount: Int = 0, // file terlihat berstatus sebagian (.part) di folder tujuan (v0.35.11)
-    val partOnlySelected: Boolean = false, // yang terlihat dan tercentang hanya yang sebagian
+    val partCount: Int = 0, // file di cakupan link berstatus sebagian (.part) di folder tujuan (v0.35.11)
+    val partOnlySelected: Boolean = false, // yang tercentang di cakupan link hanya yang sebagian
+    val partFolderCount: Int = 0,
+    val partFolderOnlySelected: Boolean = false,
     val todoCount: Int = 0, // file terlihat yang BELUM utuh di folder tujuan (belum ada, sebagian, atau ukuran belum diketahui)
     val todoOnlySelected: Boolean = false, // yang terlihat dan tercentang hanyalah semua file yang belum utuh
 )
@@ -530,18 +538,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         f.source == Sources.DEFAULT_ID && Bandwidth.isLimitedSize(f.size, f.sizeUnknown)
 
     /**
-     * Chip "< 50 MB" (v0.35.6): di antara file yang terlihat, centang HANYA yang di bawah ambang batas akun gratis
-     * (yang di atas ambang dilepas). Ketuk lagi saat itu sudah begitu = lepas semuanya. Pilihan file yang tidak terlihat
-     * (di luar hasil cari) tidak berubah.
+     * Cakupan pilih cepat (v0.35.63): hasil cari kalau ada kata kunci (dua mode sama), kalau tidak seluruh link
+     * ([folderOnly] false) atau hanya folder yang sedang dibuka beserta isinya ([folderOnly] true).
      */
-    fun selectSmall() {
+    private fun quickScope(t: FileTree, folderOnly: Boolean): List<RemoteFile> = when {
+        query.isNotBlank() -> t.matching(query).map { it.first.file }
+        folderOnly -> t.folder(path).allFiles
+        else -> t.root.allFiles
+    }
+
+    /**
+     * Chip "< 50 MB" (v0.35.6): di antara file di cakupan, centang HANYA yang di bawah ambang batas akun gratis
+     * (yang di atas ambang dilepas). Ketuk lagi saat itu sudah begitu = lepas semuanya. Pilihan file di luar cakupan
+     * tidak berubah. v0.35.63: cakupan bawaan seluruh link (di akar sama seperti dulu); [folderOnly] = hanya folder
+     * yang sedang dibuka, chip keduanya di dalam folder.
+     */
+    fun selectSmall(folderOnly: Boolean = false) {
         val t = fileTree ?: return
-        val visible = visibleFiles(t)
-        val small = visible.filter { isSmallFile(it) }.map { it.path }.toSet()
+        val scope = quickScope(t, folderOnly)
+        val small = scope.filter { isSmallFile(it) }.map { it.path }.toSet()
         if (small.isEmpty()) return
-        val visibleSelected = visible.filter { it.path in selected }.map { it.path }.toSet()
-        val outside = selected - visible.map { it.path }.toSet()
-        selected = if (visibleSelected == small) outside else outside + small
+        val scopeSelected = scope.filter { it.path in selected }.map { it.path }.toSet()
+        val outside = selected - scope.map { it.path }.toSet()
+        selected = if (scopeSelected == small) outside else outside + small
         publish()
     }
 
@@ -567,20 +586,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Pilih cepat "Sebagian" (v0.35.11): centang hanya file terlihat yang unduhannya sebagian (.part) di folder tujuan,
+     * Pilih cepat "Sebagian" (v0.35.11): centang hanya file di cakupan yang unduhannya sebagian (.part) di folder tujuan,
      * untuk melanjutkan yang terputus tanpa ikut mengunduh yang belum mulai. Ketuk lagi saat itu sudah begitu = lepas
-     * semuanya. Pilihan file yang tidak terlihat tidak berubah.
+     * semuanya. Pilihan file di luar cakupan tidak berubah. v0.35.63: cakupan sama dengan [selectSmall] (seluruh
+     * link, atau [folderOnly] = folder yang sedang dibuka).
      */
-    fun selectPart() {
+    fun selectPart(folderOnly: Boolean = false) {
         val t = fileTree ?: return
         val states = folderStates() ?: return
-        val visible = visibleFiles(t)
-        val part = visible.filter { states[it.path] == FileState.PART }.map { it.path }.toSet()
+        val scope = quickScope(t, folderOnly)
+        val part = scope.filter { states[it.path] == FileState.PART }.map { it.path }.toSet()
         if (part.isEmpty()) return
-        val visibleSelected = visible.filter { it.path in selected }.map { it.path }.toSet()
-        val outside = selected - visible.map { it.path }.toSet()
-        selected = if (visibleSelected == part) outside else outside + part
+        val scopeSelected = scope.filter { it.path in selected }.map { it.path }.toSet()
+        val outside = selected - scope.map { it.path }.toSet()
+        selected = if (scopeSelected == part) outside else outside + part
         publish()
+    }
+
+    /** Hitungan chip pilih cepat untuk satu cakupan (v0.35.63); lihat [TreeUi]. */
+    private class QuickStats(
+        val small: Int = 0,
+        val big: Int = 0,
+        val smallOnly: Boolean = false,
+        val part: Int = 0,
+        val partOnly: Boolean = false,
+    )
+
+    private fun quickStats(scope: List<RemoteFile>, states: Map<String, FileState>?): QuickStats {
+        val small = scope.filter { isSmallFile(it) }
+        val chosen = scope.filter { it.path in selected }
+        val part = if (states == null) 0 else scope.count { states[it.path] == FileState.PART }
+        return QuickStats(
+            small = small.size,
+            big = scope.count { isBigFile(it) },
+            smallOnly = small.isNotEmpty() && chosen.size == small.size && chosen.all { isSmallFile(it) },
+            part = part,
+            partOnly = part > 0 && chosen.size == part && chosen.all { states?.get(it.path) == FileState.PART },
+        )
     }
 
     /** Lepas centang semua file TeraBox di atas ambang batas akun gratis (ketukan di baris kuning). */
@@ -672,12 +714,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val byKind = FileKind.values().associateWith { k -> visible.filter { it.kind == k } }
         val limited = all.filter { it.path in selected && it.source == Sources.DEFAULT_ID && Bandwidth.isLimitedSize(it.size, it.sizeUnknown) }
-        val smallVisible = visible.filter { isSmallFile(it) }
         val visibleChosen = visible.filter { it.path in selected }
         val states = folderStates()
         val doneVisible = if (states == null) 0 else visible.count { states[it.path] == FileState.DONE }
         val todoVisible = visible.size - doneVisible
-        val partVisible = if (states == null) 0 else visible.count { states[it.path] == FileState.PART }
+        // v0.35.63: dua cakupan untuk chip "< 50 MB" dan "Sebagian": seluruh link (saat cari: hasil cari), dan folder ini
+        val link = quickStats(if (searching) visible else all, states)
+        val folder = if (!searching && path.isNotEmpty()) quickStats(t.folder(path).allFiles, states) else QuickStats()
         _tree.value = TreeUi(
             rows = sortRows(if (searching) t.search(query, selected) else t.children(path, selected), sort, desc),
             selectedCount = selected.size,
@@ -696,13 +739,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             visibleCount = visible.size,
             kindCounts = byKind.mapValues { it.value.size },
             kindAllSelected = byKind.filter { (_, fs) -> fs.isNotEmpty() && fs.all { it.path in selected } }.keys,
-            smallCount = smallVisible.size,
-            bigVisibleCount = visible.count { isBigFile(it) },
-            smallOnlySelected = smallVisible.isNotEmpty() && visibleChosen.size == smallVisible.size && visibleChosen.all { isSmallFile(it) },
+            smallCount = link.small,
+            bigVisibleCount = link.big,
+            smallOnlySelected = link.smallOnly,
+            smallFolderCount = folder.small,
+            bigFolderCount = folder.big,
+            smallFolderOnlySelected = folder.smallOnly,
             doneVisibleCount = doneVisible,
-            partCount = partVisible,
-            partOnlySelected = partVisible > 0 && visibleChosen.size == partVisible &&
-                visibleChosen.all { states?.get(it.path) == FileState.PART },
+            partCount = link.part,
+            partOnlySelected = link.partOnly,
+            partFolderCount = folder.part,
+            partFolderOnlySelected = folder.partOnly,
             todoCount = todoVisible,
             todoOnlySelected = doneVisible > 0 && todoVisible > 0 && visibleChosen.size == todoVisible &&
                 visibleChosen.all { states?.get(it.path) != FileState.DONE },

@@ -586,10 +586,22 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                 val showSmall = tree.smallCount > 0 && tree.bigVisibleCount > 0
                 val showTodo = tree.doneVisibleCount > 0 && tree.todoCount > 0
                 val showPart = tree.partCount > 0
-                if (showSmall || showTodo || showPart) {
+                // v0.35.63: di dalam folder (tidak sedang cari) chip "< 50 MB" dan "Sebagian" punya mode kedua: hanya folder ini
+                val inFolder = !tree.searching && tree.path.isNotEmpty()
+                val showSmallF = inFolder && tree.smallFolderCount > 0 && tree.bigFolderCount > 0
+                val showPartF = inFolder && tree.partFolderCount > 0
+                if (showSmall || showTodo || showPart || showSmallF || showPartF) {
                     Box {
                         IconButton(modifier = Modifier.size(36.dp), onClick = { quick = true }) {
-                            BadgedBox(badge = { if (tree.smallOnlySelected || tree.todoOnlySelected || tree.partOnlySelected) Badge() }) {
+                            BadgedBox(
+                                badge = {
+                                    if (tree.smallOnlySelected || tree.todoOnlySelected || tree.partOnlySelected ||
+                                        (inFolder && (tree.smallFolderOnlySelected || tree.partFolderOnlySelected))
+                                    ) {
+                                        Badge()
+                                    }
+                                },
+                            ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_memory),
                                     contentDescription = stringResource(R.string.quick_title),
@@ -607,17 +619,36 @@ private fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: S
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp),
                                 )
+                                // seluruh link (di akar: satu-satunya cakupan, sama seperti sebelum v0.35.63)
+                                if (inFolder && (showSmall || showPart)) ViewTitle(R.string.quick_scope_link)
                                 Row {
                                     if (showSmall) {
                                         QuickCell(stringResource(R.string.size_chip_small_fmt, tree.smallCount), tree.smallOnlySelected) { vm.selectSmall() }
                                     }
-                                    if (showTodo) {
+                                    if (showTodo && !inFolder) {
                                         QuickCell(stringResource(R.string.todo_chip_fmt, tree.todoCount), tree.todoOnlySelected) { vm.selectTodo() }
                                     }
                                 }
                                 if (showPart) {
                                     Row {
                                         QuickCell(stringResource(R.string.part_chip_fmt, tree.partCount), tree.partOnlySelected) { vm.selectPart() }
+                                    }
+                                }
+                                // hanya folder yang sedang dibuka ("Belum utuh" memang berlaku untuk yang terlihat)
+                                if (inFolder && (showSmallF || showTodo || showPartF)) {
+                                    ViewTitle(R.string.quick_scope_folder)
+                                    Row {
+                                        if (showSmallF) {
+                                            QuickCell(stringResource(R.string.size_chip_small_fmt, tree.smallFolderCount), tree.smallFolderOnlySelected) { vm.selectSmall(folderOnly = true) }
+                                        }
+                                        if (showTodo) {
+                                            QuickCell(stringResource(R.string.todo_chip_fmt, tree.todoCount), tree.todoOnlySelected) { vm.selectTodo() }
+                                        }
+                                    }
+                                    if (showPartF) {
+                                        Row {
+                                            QuickCell(stringResource(R.string.part_chip_fmt, tree.partFolderCount), tree.partFolderOnlySelected) { vm.selectPart(folderOnly = true) }
+                                        }
                                     }
                                 }
                             }
