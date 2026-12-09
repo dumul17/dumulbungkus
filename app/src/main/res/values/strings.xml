@@ -301,6 +301,15 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="resume_unknown_title">Zip belum dikenali</string>
     <string name="resume_unknown_msg">App tidak punya catatan daftar unduhan zip ini (dibuat sebelum v0.23, atau bukan dari app ini). Tempel link, tekan Cek, centang file yang diinginkan, lalu kembali ke Antrean dan pilih zip ini lagi lewat Lanjutkan dari zip lama.</string>
     <string name="resume_checking_folder">Memeriksa folder\u2026</string>
+    <string name="resume_busy">Lanjutkan lain sedang diperiksa, tunggu sebentar</string>
+    <string name="resume_panel_title">Menyiapkan Lanjutkan</string>
+    <string name="resume_panel_link">Memeriksa link\u2026</string>
+    <string name="resume_panel_sizing">Mengukur ukuran file\u2026</string>
+    <string name="resume_fail_title">Link belum bisa diperiksa</string>
+    <string name="resume_fail_verify_hint">Buka di Beranda untuk menyelesaikannya lewat halaman web.</string>
+    <string name="resume_retry">Coba lagi</string>
+    <string name="resume_open_home">Buka di Beranda</string>
+    <string name="resume_close">Tutup</string>
     <string name="resume_wait_check">Cek link masih berjalan, tunggu sebentar lalu coba lagi</string>
     <string name="resume_none_match">File di link ini tidak cocok dengan daftar unduhan lama</string>
     <string name="resume_some_missing">%1$d file dari daftar lama sudah tidak ada di link, dilewati</string>

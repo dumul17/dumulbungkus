@@ -164,8 +164,75 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** v0.35.42: nama folder untuk spanduk \"Pilih ulang\". */
     var reselectFolder = ""
 
-    /** v0.35.42: ringkasan Lanjutkan folder sedang dihitung (spanduk dan penjaga ketukan kedua). */
-    var checkingFolder by mutableStateOf(false)
+    /**
+     * v0.35.50 (ResumeJob): panel proses Lanjutkan, lepas dari Cek dan centangan Beranda. Null = tidak ada Lanjutkan yang
+     * sedang diperiksa. Di sini supaya selamat dari recreate Activity; kelanjutannya digerakkan layar induk (efek
+     * di ComposeHostActivity), jadi recreate di tengah jalan tidak membuatnya macet.
+     */
+    var resumeUi: ResumeUi? by mutableStateOf<ResumeUi?>(null)
+
+    /** v0.35.42: ringkasan Lanjutkan folder sedang dihitung (penjaga ketukan kedua). Sejak v0.35.50 = tahap panel proses. */
+    val checkingFolder: Boolean get() = resumeUi is ResumeUi.CheckingFolder
+
+    /**
+     * Bahan Lanjutkan (link, judul, file catatan) dari ResumeJob. Diisi di titik keputusan user tepat sebelum pemilih
+     * lokasi dan dipakai sekali oleh [app.dumulbungkus.ui.DownloadFlow.startZip] atau startFolder, jadi unduhan itu
+     * memakai link catatan, bukan [currentLink] milik Beranda. Dikosongkan saat dipakai, saat batal, dan saat Download
+     * atau Coba ulang biasa dimulai.
+     */
+    var resumeCtx: ResumeCtx? = null
+
+    /** Pilih ulang yang menunggu Cek link-nya di Beranda (link catatan belum dimuat di Beranda). */
+    var pendingReselect: ResumeRequest? = null
+
+    private var resumeJob: Job? = null
+
+    /**
+     * Cek link catatan [req] di latar tanpa menyentuh Cek, centangan, atau tab Beranda: hasilnya hanya masuk ke
+     * [resumeUi]. [known]: hasil Cek yang sudah ada untuk link yang sama (dipakai langsung, tanpa Cek ulang). File catatan
+     * yang ukurannya belum diketahui (folder Drive) diukur dulu, karena ringkasan folder dan unduhan butuh ukuran.
+     * Sumber yang minta verifikasi gagal di sini ([ResumeUi.Failed.verify]); jalan keluarnya di panel gagal.
+     */
+    fun startResumeJob(req: ResumeRequest, known: ShareInfo?) {
+        resumeJob?.cancel()
+        resumeUi = ResumeUi.Checking(req)
+        val link = req.session.link
+        resumeJob = viewModelScope.launch {
+            try {
+                val extractor = extractors.forUrl(link.trim())
+                var info = known ?: run {
+                    CheckProgress.set("")
+                    (extractor ?: extractors.fallback).fetch(link)
+                }
+                val wanted = req.session.paths.toHashSet()
+                val todo = info.files.filter { it.sizeUnknown && it.path in wanted }
+                if (todo.isNotEmpty() && extractor != null) {
+                    resumeUi = ResumeUi.Checking(req, sizing = true)
+                    val sizes = java.util.concurrent.ConcurrentHashMap<String, Long>()
+                    extractor.fillSizes(todo) { path, size -> sizes[path] = size }
+                    val before = info
+                    info = before.copy(
+                        files = before.files.map { f -> sizes[f.path]?.let { f.copy(size = it, sizeUnknown = false) } ?: f },
+                    )
+                }
+                resumeUi = ResumeUi.Checked(req, info)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val f = ErrorMessages.from(getApplication<Application>(), e)
+                resumeUi = ResumeUi.Failed(req, f.message, f.detail, e is VerifyException)
+            } finally {
+                if (!_check.value.loading) CheckProgress.set("")
+            }
+        }
+    }
+
+    /** Batal di panel proses (atau Tutup di panel gagal): hentikan Cek-nya dan tutup panel. */
+    fun cancelResumeJob() {
+        resumeJob?.cancel()
+        resumeJob = null
+        resumeUi = null
+    }
 
     /** Zip lama yang dipilih untuk dilanjutkan dan menunggu hasil Cek link-nya (di sini supaya selamat dari recreate Activity). */
     var pendingResume: ResumeRequest? = null
