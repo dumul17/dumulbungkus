@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12+: splash bawaan sistem berlatar sama dengan app, berisi pincuk (v0.35.87). Di bawah 12 tetap windowBackground. -->
+    <!-- Android 12+: splash bawaan sistem berlatar sama dengan app; ikon pincuk di cakram dt_surface (bentuk bundar yang disengaja,
+         bukan ikon polos yang dipotong lingkaran) dan panahnya jatuh masuk. Di bawah 12 tetap windowBackground. -->
     <style name="Theme.DumulBungkus.Compose" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowBackground">@color/dt_background</item>
         <item name="android:statusBarColor">@color/dt_background</item>
         <item name="android:navigationBarColor">@color/dt_surface</item>
         <item name="android:windowSplashScreenBackground">@color/dt_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/dt_surface</item>
+        <item name="android:windowSplashScreenAnimationDuration">700</item>
     </style>
 </resources>
