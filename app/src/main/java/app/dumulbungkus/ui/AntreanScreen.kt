@@ -2,6 +2,7 @@ package app.dumulbungkus.ui
 
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,8 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,12 +92,39 @@ fun AntreanScreen(
     var toFolder by remember { mutableStateOf(Prefs.toFolder(ctx)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { toFolder = Prefs.toFolder(ctx) }
     // unduhan yang terputus karena proses lamanya mati (mis. app diperbarui): hanya ditawarkan saat tidak ada unduhan,
-    // antrean, atau hasil di layar; Abaikan hanya melepas penandanya, catatan unduhannya tetap ada di Lainnya
+    // antrean, atau hasil di layar; Abaikan hanya melepas penandanya, riwayat unduhannya tetap ada di Antrean
     var ignoredRev by remember { mutableIntStateOf(0) }
     val idle = !busy && results.isEmpty() && prep == null
     val interrupted = remember(idle, vm.sessionsRev, ignoredRev) { if (idle) Sessions.interrupted(ctx) else null }
 
-    val groups = remember(active, queue, results) { buildGroups(active, queue, results) }
+    // v0.35.58: riwayat unduhan (catatan Lanjutkan) per sumber; yang sedang tampil di kartu "terputus" tidak diulang di daftar
+    val allSessions = remember(vm.sessionsRev) { Sessions.load(ctx) }
+    val history = remember(allSessions, interrupted) {
+        allSessions.filterNot { h ->
+            interrupted != null && h.zipUri == interrupted.zipUri && h.folder == interrupted.folder &&
+                (!h.folder || Sessions.sameLink(h.link, interrupted.link))
+        }
+    }
+    val histOpen = remember { mutableStateMapOf<String, Boolean>() }
+    val histAll = remember { mutableStateMapOf<String, Boolean>() }
+    var askRemove by remember { mutableStateOf<DlSession?>(null) }
+    askRemove?.let { s ->
+        AlertDialog(
+            onDismissRequest = { askRemove = null },
+            title = { Text(stringResource(R.string.riwayat_remove_title)) },
+            text = { Text(stringResource(R.string.riwayat_remove_msg)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    Sessions.removeSession(ctx, s)
+                    vm.sessionsRev++
+                    askRemove = null
+                    Toast.makeText(ctx, R.string.data_session_removed, Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(R.string.data_session_remove)) }
+            },
+            dismissButton = { TextButton(onClick = { askRemove = null }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+    }
+    val groups = remember(active, queue, results, history) { buildGroups(active, queue, results, history) }
     val anyActive = groups.any { it.active != null }
     // lipatan yang diubah user menang; bawaan: terbuka kalau sumbernya sedang aktif, atau kalau tidak ada yang berjalan
     val toggled = remember { mutableStateMapOf<String, Boolean>() }
@@ -165,6 +198,49 @@ fun AntreanScreen(
                     onRetry = { plan -> onRetry(plan) },
                 )
             }
+            // v0.35.58: riwayat unduhan sumber ini, tertutup bawaan (Lanjutkan dan Hapus lewat ikon)
+            val hist = g.history
+            if (hist.isNotEmpty()) {
+                val hOpen = histOpen[g.id] ?: false
+                item(key = "hh:" + g.id) {
+                    HistoryHeader(count = hist.size, open = hOpen, onToggle = { histOpen[g.id] = !hOpen })
+                }
+                if (hOpen) {
+                    val showAll = histAll[g.id] ?: false
+                    val shown = if (showAll) hist else hist.take(HISTORY_PREVIEW)
+                    itemsIndexed(shown, key = { i, _ -> "hs:" + g.id + ":" + i }) { _, h ->
+                        RiwayatRow(
+                            s = h,
+                            // dikunci selama ada unduhan (dibuka di patch berikutnya); zip hanya dilanjutkan dari mode zip
+                            canResume = !busy && !chk.loading && (h.folder || !toFolder),
+                            onResume = { onResumeSession(h) },
+                            onRemove = { askRemove = h },
+                        )
+                    }
+                    if (hist.size > HISTORY_PREVIEW) {
+                        item(key = "hm:" + g.id) {
+                            TextButton(onClick = { histAll[g.id] = !showAll }) {
+                                Text(
+                                    if (showAll) {
+                                        stringResource(R.string.data_sessions_less)
+                                    } else {
+                                        stringResource(R.string.data_sessions_more, hist.size)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (busy || (toFolder && hist.any { !it.folder })) {
+                        item(key = "hn:" + g.id) {
+                            Text(
+                                text = stringResource(if (busy) R.string.riwayat_busy else R.string.data_sessions_tofolder),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
         }
         if (groups.isEmpty() && interrupted == null && prep == null) {
             item(key = "empty") {
@@ -201,18 +277,26 @@ private class SourceGroup(
     val active: QueueItem?,
     val queued: List<QueueItem>,
     val results: List<ResultItem>,
+    val history: List<DlSession> = emptyList(), // v0.35.58: riwayat unduhan (catatan Lanjutkan) sumber ini
 )
 
 /** Kelompokkan per sumber: yang sedang aktif paling atas, lalu urutan sumber terdaftar, lalu sumber lain. */
-private fun buildGroups(active: QueueItem?, queue: List<QueueItem>, results: List<ResultItem>): List<SourceGroup> {
+private fun buildGroups(
+    active: QueueItem?,
+    queue: List<QueueItem>,
+    results: List<ResultItem>,
+    history: List<DlSession>,
+): List<SourceGroup> {
     val ids = LinkedHashSet<String>()
     for (src in Sources.all) {
-        val used = active?.sourceId == src.id || queue.any { it.sourceId == src.id } || results.any { it.sourceId == src.id }
+        val used = active?.sourceId == src.id || queue.any { it.sourceId == src.id } ||
+            results.any { it.sourceId == src.id } || history.any { it.source == src.id }
         if (used) ids.add(src.id)
     }
     active?.let { ids.add(it.sourceId) }
     queue.forEach { ids.add(it.sourceId) }
     results.forEach { ids.add(it.sourceId) }
+    history.forEach { ids.add(it.source) }
     return ids
         .map { id ->
             SourceGroup(
@@ -220,6 +304,7 @@ private fun buildGroups(active: QueueItem?, queue: List<QueueItem>, results: Lis
                 active = active?.takeIf { it.sourceId == id },
                 queued = queue.filter { it.sourceId == id },
                 results = results.filter { it.sourceId == id }.asReversed(),
+                history = history.filter { it.source == id },
             )
         }
         .sortedByDescending { it.active != null }
@@ -389,6 +474,90 @@ private fun InterruptedCard(s: DlSession, canResume: Boolean, needZip: Boolean, 
         Row {
             TextButton(onClick = onResume, enabled = canResume) { Text(stringResource(R.string.data_session_resume)) }
             TextButton(onClick = onIgnore) { Text(stringResource(R.string.antrean_interrupted_ignore)) }
+        }
+    }
+}
+
+/** Berapa riwayat unduhan yang langsung tampil per sumber; sisanya lewat "Tampilkan semua". */
+private const val HISTORY_PREVIEW = 3
+
+/** Header lipat "Riwayat unduhan (N)" di bawah satu sumber. */
+@Composable
+private fun HistoryHeader(count: Int, open: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (open) "\u25BE" else "\u25B8",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.width(24.dp),
+        )
+        Text(
+            text = stringResource(R.string.data_sessions_list_title),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Satu riwayat unduhan: jenis, judul, jumlah file dan kapan; Lanjutkan dan Hapus berupa ikon (v0.35.58). */
+@Composable
+private fun RiwayatRow(s: DlSession, canResume: Boolean, onResume: () -> Unit, onRemove: () -> Unit) {
+    val replaced = s.replacedBy.isNotEmpty()
+    val ago = remember(s) {
+        DateUtils.getRelativeTimeSpanString(s.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SessionKind(s.folder)
+                Text(
+                    text = s.title.ifEmpty { s.zipName.ifEmpty { s.link } },
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (s.folder) {
+                        stringResource(R.string.data_session_info_folder, s.paths.size, s.zipName.ifEmpty { "-" }, ago)
+                    } else {
+                        stringResource(R.string.data_session_info, s.paths.size, ago)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (replaced) {
+                    Text(
+                        text = stringResource(R.string.data_session_replaced),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (!replaced) {
+                IconButton(onClick = onResume, enabled = canResume) {
+                    Icon(painterResource(R.drawable.ic_play_arrow), contentDescription = stringResource(R.string.data_session_resume))
+                }
+            }
+            IconButton(onClick = onRemove) {
+                Icon(painterResource(R.drawable.ic_delete), contentDescription = stringResource(R.string.data_session_remove))
+            }
         }
     }
 }

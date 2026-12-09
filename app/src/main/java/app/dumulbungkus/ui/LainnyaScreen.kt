@@ -48,9 +48,6 @@ import app.dumulbungkus.Prefs
 import app.dumulbungkus.R
 import app.dumulbungkus.Sessions
 
-/** Berapa catatan unduhan yang langsung tampil di kartu Data; sisanya lewat "Tampilkan semua". */
-private const val SESSIONS_PREVIEW = 3
-
 private const val REPO_URL = "https://github.com/dumul17/dumulbungkus"
 private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
 
@@ -67,9 +64,7 @@ fun LainnyaScreen(
     onGoogleLogin: () -> Unit,
     /** Login TeraBox/Google berubah dari tab ini: layar induk membaca ulang status (titik di lonceng, menu akun). */
     onAccountsChanged: () -> Unit,
-    /** Lanjutkan unduhan dari satu catatan (zip-nya sudah diketahui, tanpa pemilih zip). */
-    onResumeSession: (DlSession) -> Unit,
-    /** Naik tiap catatan unduhan berubah di luar layar ini (unduhan baru dicatat, catatan dihapus dari dialog). */
+    /** Naik tiap riwayat unduhan berubah di luar layar ini (unduhan baru dicatat, catatan dihapus dari dialog). */
     sessionsRev: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -83,9 +78,6 @@ fun LainnyaScreen(
     val histCount = remember(dataRev) { History.load(ctx).size }
     val sessions = remember(dataRev, sessionsRev) { Sessions.load(ctx) }
     val sessCount = sessions.size
-    // Lanjutkan hanya untuk mode zip (catatan juga cuma dibuat di mode zip); dibaca ulang bersama penghitung
-    val zipMode = remember(dataRev) { !Prefs.toFolder(ctx) }
-    var showAllSessions by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         teraIn = CookieStore.load(ctx).isNotEmpty()
         googleIn = DriveAuth.signedIn(ctx)
@@ -205,51 +197,13 @@ fun LainnyaScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (sessions.isNotEmpty()) {
+            // v0.35.58: daftar riwayat unduhan pindah ke tab Antrean (Lanjutkan itu aksi unduh); di sini tinggal hitungan dan hapus
+            if (sessCount > 0) {
                 Text(
-                    text = stringResource(R.string.data_sessions_list_title),
-                    style = MaterialTheme.typography.titleSmall,
+                    text = stringResource(R.string.data_sessions_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                val shown = if (showAllSessions) sessions else sessions.take(SESSIONS_PREVIEW)
-                for (s in shown) {
-                    key(s.zipUri, s.link) {
-                        SessionRow(
-                            s = s,
-                            // zip hanya dilanjutkan dari mode zip (seperti tombol di Antrean); folder dari mode mana pun
-                            canResume = !busy && (s.folder || zipMode),
-                            onResume = { onResumeSession(s) },
-                            onRemove = {
-                                Sessions.removeSession(ctx, s)
-                                dataRev++
-                                Toast.makeText(ctx, R.string.data_session_removed, Toast.LENGTH_SHORT).show()
-                            },
-                        )
-                    }
-                }
-                if (sessions.size > SESSIONS_PREVIEW) {
-                    TextButton(onClick = { showAllSessions = !showAllSessions }) {
-                        Text(
-                            if (showAllSessions) {
-                                stringResource(R.string.data_sessions_less)
-                            } else {
-                                stringResource(R.string.data_sessions_more, sessions.size)
-                            },
-                        )
-                    }
-                }
-                if (!zipMode && sessions.any { !it.folder }) {
-                    Text(
-                        text = stringResource(R.string.data_sessions_tofolder),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else if (busy) {
-                    Text(
-                        text = stringResource(R.string.account_busy),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
             OutlinedButton(onClick = { askLogout = "history" }, enabled = histCount > 0) {
                 Text(stringResource(R.string.data_clear_history))
@@ -336,47 +290,7 @@ private fun AccountCard(
     }
 }
 
-/** Satu catatan unduhan: judul, jumlah file dan kapan, dengan Lanjutkan dan Hapus catatan. */
-@Composable
-private fun SessionRow(s: DlSession, canResume: Boolean, onResume: () -> Unit, onRemove: () -> Unit) {
-    val replaced = s.replacedBy.isNotEmpty()
-    val ago = remember(s) {
-        DateUtils.getRelativeTimeSpanString(s.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-    }
-    Column {
-        SessionKind(s.folder)
-        Text(
-            text = s.title.ifEmpty { s.zipName.ifEmpty { s.link } },
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = if (s.folder) {
-                stringResource(R.string.data_session_info_folder, s.paths.size, s.zipName.ifEmpty { "-" }, ago)
-            } else {
-                stringResource(R.string.data_session_info, s.paths.size, ago)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (replaced) {
-            Text(
-                text = stringResource(R.string.data_session_replaced),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Row {
-            if (!replaced) {
-                TextButton(onClick = onResume, enabled = canResume) { Text(stringResource(R.string.data_session_resume)) }
-            }
-            TextButton(onClick = onRemove) { Text(stringResource(R.string.data_session_remove)) }
-        }
-    }
-}
-
-/** v0.35.52: penanda jenis catatan (ikon + label), supaya catatan zip dan catatan folder tidak tertukar. */
+/** v0.35.52: penanda jenis riwayat (ikon + label), supaya riwayat zip dan riwayat folder tidak tertukar. */
 @Composable
 internal fun SessionKind(folder: Boolean) {
     val color = if (folder) MaterialTheme.colorScheme.primary else Color(0xFFB69CFF)
