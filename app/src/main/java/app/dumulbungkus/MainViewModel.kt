@@ -152,6 +152,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Satu kali: pemilih lokasi berikutnya langsung pemilih folder (Lanjutkan catatan folder, user memilih folder lain). */
     var forcePickFolder: Boolean = false
 
+    /**
+     * v0.35.54: dialog ringkasan Lanjutkan folder yang baru ditutup karena user memilih Lanjutkan atau Pilih folder lain.
+     * Dibawa ke [pickBack] kalau pemilih folder benar-benar dibuka; [openPicker] mengosongkannya tiap kali dipanggil.
+     */
+    var resumeBack: PendingDialog.ResumeFolder? = null
+
+    /** v0.35.54: dialog yang dimunculkan lagi kalau pemilih folder Lanjutkan ditutup (Back); dipakai sekali. */
+    var pickBack: PendingDialog.ResumeFolder? = null
+
     /** Folder tujuan unduhan yang dilanjutkan dari catatan (mode folder); dipakai sekali oleh pemilih lokasi lalu dikosongkan. */
     var resumeFolder: android.net.Uri? = null
 

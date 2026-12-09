@@ -191,7 +191,17 @@ class ComposeHostActivity : ComponentActivity() {
     /** Pemilih folder tujuan (mode tanpa zip). Di Android 11+ folder Download dan root penyimpanan tidak bisa dipilih. */
     private val pickFolder = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
-    ) { uri -> if (uri != null) flow.startFolder(uri) else vm.resumeCtx = null }
+    ) { uri ->
+        // v0.35.54: Back dari pemilih folder Lanjutkan balik ke dialog ringkasan; hilang hanya lewat Batal di dialog
+        val back = vm.pickBack
+        vm.pickBack = null
+        if (uri != null) {
+            flow.startFolder(uri)
+        } else {
+            vm.resumeCtx = null
+            if (back != null) vm.pendingDialog = back
+        }
+    }
 
     /** Pemilih folder zip (mode zip tanpa tanya lokasi): folder diingat, zip berikutnya langsung dibuat di sana. */
     private val pickZipFolder = registerForActivityResult(
@@ -239,10 +249,19 @@ class ComposeHostActivity : ComponentActivity() {
         vm.resumeFolder = null
         val forcePick = vm.forcePickFolder
         vm.forcePickFolder = false
+        val back = vm.resumeBack // v0.35.54: hanya dua jalan Lanjutkan di bawah yang boleh membawanya ke pemilih
+        vm.resumeBack = null
+        vm.pickBack = null
         when {
-            forcePick -> pickFolder.launch(null)
+            forcePick -> {
+                vm.pickBack = back
+                pickFolder.launch(null)
+            }
             // Lanjutkan dari catatan mode folder: folder dari catatan (kalau tidak bisa dipakai lagi: pemilih folder)
-            resumeFolder != null -> flow.startFolderAt(resumeFolder) { pickFolder.launch(null) }
+            resumeFolder != null -> flow.startFolderAt(resumeFolder) {
+                vm.pickBack = back
+                pickFolder.launch(null)
+            }
             retry != null && retry.folder -> {
                 vm.retryInfo = null
                 flow.startFolderRetry(retry)
