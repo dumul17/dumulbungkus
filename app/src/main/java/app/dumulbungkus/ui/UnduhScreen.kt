@@ -357,18 +357,19 @@ fun UnduhScreen(
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
-        if (chk.info != null) {
-            DownloadBar(
-                count = tree.selectedCount,
-                bytes = tree.selectedBytes,
-                hasUnknown = tree.selectedUnknown > 0,
-                enabled = !chk.loading && tree.selectedCount > 0,
-                running = running,
-                onOptions = { showOptions = true },
-                onDownload = onDownload,
-                onOpenAntrean = onOpenAntrean,
-            )
-        }
+        // v0.35.62: Opsi dan Download tampil sejak sebelum Cek link supaya Opsi gampang diutak-atik; Download abu-abu
+        // (nonaktif) sampai ada file terpilih
+        DownloadBar(
+            count = tree.selectedCount,
+            bytes = tree.selectedBytes,
+            hasUnknown = tree.selectedUnknown > 0,
+            hasLink = chk.info != null,
+            enabled = chk.info != null && !chk.loading && tree.selectedCount > 0,
+            running = running,
+            onOptions = { showOptions = true },
+            onDownload = onDownload,
+            onOpenAntrean = onOpenAntrean,
+        )
     }
     if (showOptions) {
         OptionsSheet(onDismiss = {
@@ -1048,6 +1049,7 @@ private fun DownloadBar(
     count: Int,
     bytes: Long,
     hasUnknown: Boolean,
+    hasLink: Boolean,
     enabled: Boolean,
     running: Boolean,
     onOptions: () -> Unit,
@@ -1078,10 +1080,10 @@ private fun DownloadBar(
             }
             Button(enabled = enabled, onClick = onDownload, modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (count > 0) {
-                        stringResource(R.string.compose_btn_download_sel, count, formatSizePartial(bytes, hasUnknown))
-                    } else {
-                        stringResource(R.string.compose_btn_download_none)
+                    text = when {
+                        !hasLink -> stringResource(R.string.compose_btn_download_nolink)
+                        count > 0 -> stringResource(R.string.compose_btn_download_sel, count, formatSizePartial(bytes, hasUnknown))
+                        else -> stringResource(R.string.compose_btn_download_none)
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1103,6 +1105,7 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
     var smallFirst by remember { mutableStateOf(Prefs.smallFirst(ctx)) }
     var toFolder by remember { mutableStateOf(Prefs.toFolder(ctx)) }
     var askZip by remember { mutableStateOf(Prefs.askZipLocation(ctx)) }
+    var askFolder by remember { mutableStateOf(Prefs.askFolderLocation(ctx)) }
     var wifi by remember { mutableStateOf(Prefs.wifiOnly(ctx)) }
     var autoDelete by remember { mutableStateOf(Prefs.autoDeleteOldZip(ctx)) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
@@ -1125,10 +1128,17 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
                 toFolder = it
                 Prefs.setToFolder(ctx, it)
             }
+            // v0.35.62: tanya folder tiap kali (mode folder), setara "Tanya lokasi zip tiap kali" di mode zip
+            if (toFolder) {
+                OptionRow(R.string.ask_folder_location, askFolder) {
+                    askFolder = it
+                    Prefs.setAskFolderLocation(ctx, it)
+                }
+            }
             // folder tujuan yang diingat: Download berikutnya langsung ke sana; Ganti folder = tanya pemilih lagi
             var savedFolder by remember { mutableStateOf(Prefs.lastFolder(ctx)) }
             val shownFolder = savedFolder
-            if (toFolder && shownFolder != null) {
+            if (toFolder && !askFolder && shownFolder != null) {
                 val folderName = remember(shownFolder) {
                     val n: String? = try {
                         DocumentFile.fromTreeUri(ctx, Uri.parse(shownFolder))?.name
