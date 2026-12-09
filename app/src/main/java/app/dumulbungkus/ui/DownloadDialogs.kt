@@ -198,10 +198,9 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
                                 Text(stringResource(if (none) R.string.resume_folder_all else R.string.resume_go))
                             }
                         }
-                        if (!allDone) {
-                            TextButton(onClick = { flow.resumeFolderReselect(d) }) {
-                                Text(stringResource(R.string.resume_folder_reselect))
-                            }
+                        // v0.35.56: Pilih ulang juga saat sudah lengkap (mau menambah file), bukan hanya saat masih ada sisa
+                        TextButton(onClick = { flow.resumeFolderReselect(d) }) {
+                            Text(stringResource(R.string.resume_folder_reselect))
                         }
                         TextButton(onClick = { flow.resumeFolderPickOther(d) }) {
                             Text(stringResource(if (d.folderName == null) R.string.resume_folder_pick else R.string.resume_folder_pick_other))
