@@ -335,6 +335,7 @@ private fun InterruptedCard(s: DlSession, canResume: Boolean, needZip: Boolean, 
     }
     Section {
         Text(text = stringResource(R.string.antrean_interrupted_title), style = MaterialTheme.typography.titleMedium)
+        SessionKind(s.folder)
         Text(
             text = s.title.ifEmpty { s.zipName.ifEmpty { s.link } },
             style = MaterialTheme.typography.bodyMedium,
