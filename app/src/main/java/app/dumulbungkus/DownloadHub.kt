@@ -161,6 +161,19 @@ object DownloadHub {
 
     private val main: Slot get() = slot(MAIN)
 
+    /**
+     * v0.35.71 (5c-4): slot yang dibaca layar untuk unduhan sumber [sourceId]. Service masih satu jalur untuk semua
+     * sumber (slot [MAIN]), jadi untuk sekarang semua sumber menunjuk slot yang sama. Di 5c-5 baris ini jadi
+     * `slot(sourceId)`; pembaca yang sudah lewat sini tidak perlu diubah lagi.
+     */
+    fun slotFor(@Suppress("UNUSED_PARAMETER") sourceId: String): Slot = main
+
+    /** Kosongkan pesan hasil lama di semua slot yang tidak sedang berjalan (dulu `if (!isRunning) set(Idle)`). */
+    fun clearIdle() {
+        main // pastikan slot MAIN ada
+        slots.values.forEach { if (!it.isRunning) it.set(DownloadUi.Idle) }
+    }
+
     // ---- Pintu lama: meneruskan ke slot MAIN (dihapus bertahap di Fase 5b/5c) ----
 
     val state: StateFlow<DownloadUi> get() = main.state
@@ -177,7 +190,8 @@ object DownloadHub {
 
     fun set(s: DownloadUi) = main.set(s)
 
-    val isRunning: Boolean get() = main.isRunning
+    /** Ada slot yang berjalan (v0.35.71: semua slot, bukan hanya [MAIN]). */
+    val isRunning: Boolean get() = slots.values.any { it.isRunning }
 
     // ---- Antrean berurutan (v0.35.14, Fase 5b) ----
 
@@ -202,7 +216,7 @@ object DownloadHub {
 
     /**
      * Pintu lama: item aktif pertama (null kalau tidak ada). Dipertahankan untuk pembaca yang belum pindah ke
-     * [activeItems]; dihapus bertahap di 5c-4.
+     * [activeItems] (tersisa: UnduhScreen dan BerkasScreen, tahap 5c-4b).
      */
     val active: StateFlow<QueueItem?> = _active
 

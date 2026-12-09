@@ -77,19 +77,17 @@ fun AntreanScreen(
     onResumeSession: (DlSession) -> Unit,
     onRemoveQueued: (Long) -> Unit,
     onClearQueued: () -> Unit,
-    onCancelActive: () -> Unit,
+    onCancelActive: (Long) -> Unit,
     onCancelPrepare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
     val prep = vm.preparing // v0.35.55: dibaca di sini supaya layar ikut berubah
     val chk by vm.check.collectAsStateWithLifecycle()
-    val dl by DownloadHub.state.collectAsStateWithLifecycle()
     val queue by DownloadHub.queue.collectAsStateWithLifecycle()
-    val active by DownloadHub.active.collectAsStateWithLifecycle()
+    val actives by DownloadHub.activeItems.collectAsStateWithLifecycle() // v0.35.71 (5c-4a): per sumber, bukan pintu lama
     val results by DownloadHub.results.collectAsStateWithLifecycle()
-    val running = dl is DownloadUi.Running
-    val busy = running || active != null || queue.isNotEmpty()
+    val busy = actives.isNotEmpty() || queue.isNotEmpty()
     // Lanjutkan dari zip lama hanya untuk mode zip; dibaca ulang tiap layar kembali terlihat (mis. setelah Opsi diubah)
     var toFolder by remember { mutableStateOf(Prefs.toFolder(ctx)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { toFolder = Prefs.toFolder(ctx) }
@@ -124,7 +122,7 @@ fun AntreanScreen(
     }
     // v0.35.59: riwayat yang tujuannya sedang berjalan atau antre: ikon Lanjutkan-nya nonaktif (pintu launch tetap penjaga terakhir);
     // v0.35.60: sesi di kartu hasil dinilai sama
-    val destBusy = remember(active, queue, history, cardSessions) {
+    val destBusy = remember(actives, queue, history, cardSessions) {
         destBusySessions(history + cardSessions.values, DownloadHub.inFlight())
     }
     val histOpen = remember { mutableStateMapOf<String, Boolean>() }
@@ -146,7 +144,7 @@ fun AntreanScreen(
             dismissButton = { TextButton(onClick = { askRemove = null }) { Text(stringResource(R.string.btn_cancel)) } },
         )
     }
-    val groups = remember(active, queue, results, history) { buildGroups(active, queue, results, history) }
+    val groups = remember(actives, queue, results, history) { buildGroups(actives, queue, results, history) }
     val anyActive = groups.any { it.active != null }
     // lipatan yang diubah user menang; bawaan: terbuka kalau sumbernya sedang aktif, atau kalau tidak ada yang berjalan
     val toggled = remember { mutableStateMapOf<String, Boolean>() }
@@ -194,13 +192,15 @@ fun AntreanScreen(
             val a = g.active
             if (a != null) {
                 item(key = "a:" + a.id) {
-                    val st = dl
-                    if (st is DownloadUi.Running) {
+                    val slot = DownloadHub.slotFor(a.sourceId)
+                    val st by slot.state.collectAsStateWithLifecycle()
+                    val cur = st
+                    if (cur is DownloadUi.Running) {
                         DownloadJobCard(
-                            state = st,
+                            state = cur,
                             canRetry = false,
-                            onPause = { DownloadHub.requestPaused(!DownloadHub.paused) },
-                            onCancel = onCancelActive, // v0.35.26: dialog konfirmasi di DownloadFlow, satu pintu untuk zip dan folder
+                            onPause = { slot.requestPaused(!slot.paused) },
+                            onCancel = { onCancelActive(a.id) }, // v0.35.26: dialog konfirmasi di DownloadFlow, satu pintu untuk zip dan folder
                             onRetry = {},
                             label = a.pending.label,
                         )
@@ -317,18 +317,18 @@ private class SourceGroup(
 
 /** Kelompokkan per sumber: yang sedang aktif paling atas, lalu urutan sumber terdaftar, lalu sumber lain. */
 private fun buildGroups(
-    active: QueueItem?,
+    actives: Map<String, QueueItem>,
     queue: List<QueueItem>,
     results: List<ResultItem>,
     history: List<DlSession>,
 ): List<SourceGroup> {
     val ids = LinkedHashSet<String>()
     for (src in Sources.all) {
-        val used = active?.sourceId == src.id || queue.any { it.sourceId == src.id } ||
+        val used = actives.containsKey(src.id) || queue.any { it.sourceId == src.id } ||
             results.any { it.sourceId == src.id } || history.any { it.source == src.id }
         if (used) ids.add(src.id)
     }
-    active?.let { ids.add(it.sourceId) }
+    actives.keys.forEach { ids.add(it) }
     queue.forEach { ids.add(it.sourceId) }
     results.forEach { ids.add(it.sourceId) }
     history.forEach { ids.add(it.source) }
@@ -336,7 +336,7 @@ private fun buildGroups(
         .map { id ->
             SourceGroup(
                 id = id,
-                active = active?.takeIf { it.sourceId == id },
+                active = actives[id],
                 queued = queue.filter { it.sourceId == id },
                 results = results.filter { it.sourceId == id }.asReversed(),
                 history = history.filter { it.source == id },
