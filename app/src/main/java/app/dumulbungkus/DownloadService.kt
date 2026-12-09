@@ -165,7 +165,7 @@ class DownloadService : Service() {
                 releaseWakeLock(sourceId)
                 workerSources.remove(sourceId)
                 if (workerSources.isEmpty()) {
-                    Notifications.cancelLanes(this)
+                    Notifications.cancelLanes(this@DownloadService)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 } else {
