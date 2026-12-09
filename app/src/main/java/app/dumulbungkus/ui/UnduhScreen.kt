@@ -900,7 +900,7 @@ private fun iconForRow(row: TreeRow): Int {
     }
 }
 
-/** Isi kotak gambar: ikon jenis (folder cyan), ditimpa thumbnail kalau sumbernya menyediakan. */
+/** Isi kotak gambar: ikon jenis (folder hijau), ditimpa thumbnail kalau sumbernya menyediakan. */
 @Composable
 private fun HomeTile(row: TreeRow, iconSize: Int) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
