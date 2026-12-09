@@ -9,6 +9,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
 import android.util.LruCache
+import java.io.DataInputStream
 import java.io.FileInputStream
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -102,6 +103,7 @@ import app.dumulbungkus.ZipRead
 import app.dumulbungkus.formatSize
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -568,7 +570,7 @@ private object Thumbs {
 }
 
 /** Keadaan satu zip untuk penanda di Berkas. */
-private enum class Mark { OK, INCOMPLETE, TRUNCATED, UNCHECKED, SISA }
+private enum class Mark { OK, INCOMPLETE, TRUNCATED, UNCHECKED, SISA, SISA_PART }
 
 /** [done] dari [total] file dari catatan (keduanya 0 kalau tidak ada catatan atau jumlahnya tidak bisa dihitung). */
 private class ZipMark(val kind: Mark, val done: Int, val total: Int)
@@ -660,6 +662,89 @@ private suspend fun findSisa(
         if (best != null) hits.add(SisaHit(z.e, z.rec, best.e))
     }
     return hits
+}
+
+/** v0.35.51: `.part` [e] yang sisa: isinya sama persis dengan awal file jadi di folder yang sama. */
+private class PartSisa(val e: Entry)
+
+/** Hasil banding `.part` dengan file jadinya; kunci memuat ukuran dan tanggal ubah keduanya. Dikosongkan tarik-ke-bawah. */
+private val partPrefixCache = LruCache<String, Boolean>(128)
+
+/** Nama file jadi yang mungkin untuk `.part` [e]: nama tanpa `.part`, dan untuk yang disisihkan juga tanpa `(lama)`. */
+private fun finalNamesFor(e: Entry): List<String> {
+    val base = e.name.dropLast(".part".length)
+    return listOf(base, ASIDE_NAME.replace(base) { it.groupValues[2] }).distinct()
+}
+
+/** True hanya kalau [part] tidak kosong dan tiap byte-nya sama dengan awal [full]; ragu atau gagal baca = false. */
+private suspend fun isPrefixOf(ctx: Context, tree: Uri, part: Entry, full: Entry): Boolean {
+    return try {
+        val x = ctx.contentResolver.openInputStream(docUri(tree, part)) ?: return false
+        x.use {
+            val y = ctx.contentResolver.openInputStream(docUri(tree, full)) ?: return false
+            y.use {
+                val other = DataInputStream(y)
+                val p = ByteArray(64 * 1024)
+                val q = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val n = x.read(p)
+                    if (n < 0) break
+                    other.readFully(q, 0, n) // file jadi lebih pendek = galat = bukan sisa
+                    for (k in 0 until n) if (p[k] != q[k]) return false
+                    total += n
+                }
+                total > 0L
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+}
+
+/**
+ * v0.35.51: `.part` di [list] yang sisa. Dasarnya isi file, bukan nama atau ukuran saja: `.part` tanpa file jadi, atau
+ * yang isinya beda, adalah bahan Lanjutkan dan tidak pernah ikut. Selama ada unduhan mode folder yang jalan atau antre
+ * ([folderBusy]) tidak ada `.part` yang dinilai, karena yang sedang ditulis bisa saja masih sama dengan file lama.
+ */
+private suspend fun findSisaPart(
+    ctx: Context,
+    tree: Uri,
+    list: List<Entry>,
+    folderBusy: Boolean,
+    useCache: Boolean,
+): List<PartSisa> {
+    if (folderBusy) return emptyList()
+    val files = list.filter { !it.isDir && !it.isPart }.associateBy { it.name }
+    val hits = ArrayList<PartSisa>()
+    for (e in list) {
+        if (!e.isPart) continue
+        for (name in finalNamesFor(e)) {
+            val full = files[name] ?: continue
+            val key = "${docUri(tree, e)}|${e.size}|${e.modified}|${full.docId}|${full.size}|${full.modified}"
+            val same = (if (useCache) partPrefixCache.get(key) else null)
+                ?: withContext(Dispatchers.IO) { isPrefixOf(ctx, tree, e, full) }.also { partPrefixCache.put(key, it) }
+            if (same) {
+                hits.add(PartSisa(e))
+                break
+            }
+        }
+    }
+    return hits
+}
+
+/** Buang identitas ([PartIdentity]) `.part` [e] yang baru dihapus. */
+private fun forgetPartIdentity(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSession>) {
+    for (s in sessions) {
+        if (!s.folder) continue
+        val id = treeIdOf(s, tree) ?: continue
+        val prefix = if (id.endsWith("/") || id.endsWith(":")) id else "$id/"
+        if (!e.docId.startsWith(prefix)) continue
+        PartIdentity.remove(ctx, "${s.zipUri}|${e.docId.removePrefix(prefix).removeSuffix(".part")}")
+    }
 }
 
 /** Baris chip "Sisa (N)" di atas daftar; Hapus sisa muncul kalau filter menyala (yang akan dihapus terlihat dulu). */
@@ -934,12 +1019,13 @@ private fun ZipMarkText(m: ZipMark) {
         Mark.TRUNCATED -> stringResource(R.string.berkas_mark_truncated)
         Mark.UNCHECKED -> stringResource(R.string.berkas_mark_unchecked)
         Mark.SISA -> stringResource(R.string.berkas_mark_sisa)
+        Mark.SISA_PART -> stringResource(R.string.berkas_mark_sisa_part)
     }
     val color = when (m.kind) {
         Mark.OK -> MaterialTheme.colorScheme.primary
         Mark.INCOMPLETE, Mark.TRUNCATED -> MaterialTheme.colorScheme.error
         Mark.UNCHECKED -> MaterialTheme.colorScheme.onSurfaceVariant
-        Mark.SISA -> SISA_COLOR
+        Mark.SISA, Mark.SISA_PART -> SISA_COLOR
     }
     Text(text = text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
@@ -1637,8 +1723,21 @@ internal fun BerkasScreen(
         val list = entries
         sisa = if (t == null || list == null) emptyList() else findSisa(ctx, t, list, sessions, busyZips)
     }
-    val sisaIds = remember(sisa) { sisa.map { it.e.docId }.toSet() }
-    val sisaOn = sisaOnly && sisa.isNotEmpty()
+    // v0.35.51: `.part` sisa dihitung terpisah (membaca isi file, bisa lama untuk file besar)
+    val folderBusy = remember(activeItem, queuedItems) { DownloadHub.inFlight().any { it.toFolder } }
+    var partFound by remember { mutableStateOf<List<PartSisa>>(emptyList()) }
+    LaunchedEffect(entries, folderBusy, t) {
+        val list = entries
+        partFound = if (t == null || list == null) emptyList() else findSisaPart(ctx, t, list, folderBusy, true)
+    }
+    // hasil folder sebelumnya atau sebelum unduhan mulai tidak ikut terhitung
+    val sisaPart = remember(partFound, entries, folderBusy) {
+        val here = entries.orEmpty().mapTo(HashSet()) { it.docId }
+        if (folderBusy) emptyList() else partFound.filter { it.e.docId in here }
+    }
+    val sisaCount = sisa.size + sisaPart.size
+    val sisaIds = remember(sisa, sisaPart) { (sisa.map { it.e.docId } + sisaPart.map { it.e.docId }).toSet() }
+    val sisaOn = sisaOnly && sisaCount > 0
     LaunchedEffect(t, curId, scanQ, deep) {
         hits = emptyList()
         hitsCapped = false
@@ -1831,9 +1930,9 @@ internal fun BerkasScreen(
                         onSelect = { selecting = true },
                     )
                 }
-                if (sisa.isNotEmpty() && !selecting && !BerkasNav.searchOn && !deep) {
+                if (sisaCount > 0 && !selecting && !BerkasNav.searchOn && !deep) {
                     SisaBar(
-                        count = sisa.size,
+                        count = sisaCount,
                         on = sisaOn,
                         onToggle = { sisaOnly = !sisaOnly },
                         onDelete = { confirmSisa = true },
@@ -1846,6 +1945,7 @@ internal fun BerkasScreen(
                         Log.i("ZipMarks", "tarik-ke-bawah: cache label dikosongkan, daftar dibaca ulang")
                         pulled = true
                         ZipMarks.clear()
+                        partPrefixCache.evictAll()
                         rev++
                     },
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -1898,6 +1998,8 @@ internal fun BerkasScreen(
                                 val mark = if (e.isZip) {
                                     val m0 = recFor(t, e, sessions).let { r -> rememberZipMark(t, e, r, r != null && r.zipUri in busyZips) }
                                     if (e.docId in sisaIds) ZipMark(Mark.SISA, 0, 0) else m0
+                                } else if (e.isPart && e.docId in sisaIds) {
+                                    ZipMark(Mark.SISA_PART, 0, 0)
                                 } else {
                                     null
                                 }
@@ -1918,6 +2020,8 @@ internal fun BerkasScreen(
                                 val mark = if (e.isZip) {
                                     val m0 = recFor(t, e, sessions).let { r -> rememberZipMark(t, e, r, r != null && r.zipUri in busyZips) }
                                     if (e.docId in sisaIds) ZipMark(Mark.SISA, 0, 0) else m0
+                                } else if (e.isPart && e.docId in sisaIds) {
+                                    ZipMark(Mark.SISA_PART, 0, 0)
                                 } else {
                                     null
                                 }
@@ -2017,12 +2121,13 @@ internal fun BerkasScreen(
                 )
             }
             if (confirmSisa) {
-                val nama = sisa.map { it.e.name }
+                val nama = sisa.map { it.e.name } + sisaPart.map { it.e.name }
+                val totalSisa = sisa.sumOf { it.e.size.coerceAtLeast(0L) } + sisaPart.sumOf { it.e.size.coerceAtLeast(0L) }
                 val daftar = nama.take(8).joinToString("\n") { "\u2022 $it" } + if (nama.size > 8) "\n\u2026" else ""
                 AlertDialog(
                     onDismissRequest = { confirmSisa = false },
-                    title = { Text(stringResource(R.string.berkas_sisa_title, sisa.size)) },
-                    text = { Text(stringResource(R.string.berkas_sisa_msg, formatSize(sisa.sumOf { it.e.size }), daftar)) },
+                    title = { Text(stringResource(R.string.berkas_sisa_title, nama.size)) },
+                    text = { Text(stringResource(R.string.berkas_sisa_msg, formatSize(totalSisa), daftar)) },
                     confirmButton = {
                         TextButton(
                             onClick = {
@@ -2035,6 +2140,14 @@ internal fun BerkasScreen(
                                         entries.orEmpty(),
                                         withContext(Dispatchers.IO) { Sessions.load(ctx) },
                                         DownloadHub.busyZips(),
+                                    )
+                                    // `.part` dibandingkan ulang byte demi byte dari daftar folder yang baru dibaca
+                                    val freshPart = findSisaPart(
+                                        ctx,
+                                        t,
+                                        withContext(Dispatchers.IO) { curId?.let { listDir(ctx, t, it) } }.orEmpty(),
+                                        DownloadHub.inFlight().any { it.toFolder },
+                                        false,
                                     )
                                     var ok = 0
                                     var failed = 0
@@ -2058,10 +2171,30 @@ internal fun BerkasScreen(
                                             }
                                         }
                                     }
+                                    for (h in freshPart) {
+                                        // unduhan folder yang mulai di tengah penghapusan: `.part` tidak disentuh lagi
+                                        if (denied || DownloadHub.inFlight().any { it.toFolder }) {
+                                            failed++
+                                            continue
+                                        }
+                                        val res = withContext(Dispatchers.IO) {
+                                            deleteEntry(ctx, t, h.e).also { r0 ->
+                                                if (r0 == OpResult.OK) forgetPartIdentity(ctx, t, h.e, Sessions.load(ctx))
+                                            }
+                                        }
+                                        when (res) {
+                                            OpResult.OK -> ok++
+                                            OpResult.NO_PERMISSION -> {
+                                                denied = true
+                                                failed++
+                                            }
+                                            OpResult.FAILED -> failed++
+                                        }
+                                    }
                                     sisaOnly = false
                                     rev++
                                     val msg = when {
-                                        fresh.isEmpty() -> ctx.getString(R.string.berkas_sisa_none)
+                                        fresh.isEmpty() && freshPart.isEmpty() -> ctx.getString(R.string.berkas_sisa_none)
                                         denied && ok == 0 -> ctx.getString(R.string.berkas_no_write)
                                         ok == 0 -> ctx.getString(R.string.berkas_delete_fail)
                                         failed == 0 -> ctx.getString(R.string.berkas_deleted_many, ok)
