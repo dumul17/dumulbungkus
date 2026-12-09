@@ -190,10 +190,26 @@ object DownloadHub {
     /** Item yang menunggu giliran, urutan = urutan masuk. */
     val queue: StateFlow<List<QueueItem>> = _queue
 
+    private val _activeMap = MutableStateFlow<Map<String, QueueItem>>(emptyMap())
+
+    /**
+     * v0.35.68 (5c-1): item yang sedang diproses, satu per sumber ([QueueItem.sourceId]). Terisi sejak [pollNext],
+     * sebelum state jadi Running. Sekarang service hanya menjalankan satu jalur, jadi isinya paling banyak satu.
+     */
+    val activeItems: StateFlow<Map<String, QueueItem>> = _activeMap
+
     private val _active = MutableStateFlow<QueueItem?>(null)
 
-    /** Item yang sedang diproses service (null kalau tidak ada). Terisi sejak [pollNext], sebelum state jadi Running. */
+    /**
+     * Pintu lama: item aktif pertama (null kalau tidak ada). Dipertahankan untuk pembaca yang belum pindah ke
+     * [activeItems]; dihapus bertahap di 5c-4.
+     */
     val active: StateFlow<QueueItem?> = _active
+
+    private fun setActiveMap(m: Map<String, QueueItem>) {
+        _activeMap.value = m
+        _active.value = m.values.firstOrNull()
+    }
 
     private val _results = MutableStateFlow<List<ResultItem>>(emptyList())
 
@@ -201,7 +217,7 @@ object DownloadHub {
     val results: StateFlow<List<ResultItem>> = _results
 
     /** Ada unduhan yang berjalan, sedang diambil service, atau menunggu giliran. */
-    val isBusy: Boolean get() = isRunning || _active.value != null || _queue.value.isNotEmpty()
+    val isBusy: Boolean get() = isRunning || _activeMap.value.isNotEmpty() || _queue.value.isNotEmpty()
 
     /**
      * Pesanan yang sedang berjalan (kalau ada) lalu yang menunggu, urutan antrean (v0.35.30: dipindah dari DownloadFlow
@@ -210,7 +226,7 @@ object DownloadHub {
     fun inFlight(): List<PendingDownload> {
         val q = _queue.value
         val out = ArrayList<PendingDownload>(q.size + 1)
-        _active.value?.let { out.add(it.pending) }
+        _activeMap.value.values.forEach { out.add(it.pending) }
         q.forEach { out.add(it.pending) }
         return out
     }
@@ -251,20 +267,30 @@ object DownloadHub {
         item
     }
 
-    /** Ambil item paling depan dan tandai aktif; null kalau antrean kosong. Hanya dipanggil service. */
-    fun pollNext(): QueueItem? = synchronized(lock) {
+    /**
+     * Ambil item paling depan dan tandai aktif; null kalau antrean kosong. Hanya dipanggil service.
+     * [sourceId] (v0.35.68): hanya ambil item sumber itu (null = item paling depan dari sumber mana pun, seperti dulu);
+     * null juga dikembalikan kalau sumber itu sudah punya item aktif (satu unduhan aktif per sumber).
+     */
+    fun pollNext(sourceId: String? = null): QueueItem? = synchronized(lock) {
         val cur = _queue.value
-        val first = cur.firstOrNull()
-        if (first != null) {
-            _queue.value = cur.drop(1)
-            _active.value = first
+        val act = _activeMap.value
+        val first = cur.firstOrNull { sourceId == null || it.sourceId == sourceId }
+        if (first != null && !act.containsKey(first.sourceId)) {
+            _queue.value = cur.filter { it.id != first.id }
+            setActiveMap(act + (first.sourceId to first))
+            first
+        } else {
+            null
         }
-        first
     }
 
-    /** Service selesai dengan item aktif (apa pun hasilnya). */
-    fun endActive() {
-        _active.value = null
+    /**
+     * Service selesai dengan item aktif (apa pun hasilnya). [sourceId] (v0.35.68): hanya lepas item sumber itu;
+     * null (bawaan, perilaku lama) melepas semuanya.
+     */
+    fun endActive(sourceId: String? = null) = synchronized(lock) {
+        setActiveMap(if (sourceId == null) emptyMap() else _activeMap.value - sourceId)
     }
 
     /** Buang satu item yang masih menunggu (belum berjalan); null kalau sudah diambil service atau tidak ada. */
