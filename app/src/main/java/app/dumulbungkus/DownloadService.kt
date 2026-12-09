@@ -255,7 +255,7 @@ class DownloadService : Service() {
             // sistem di tengah jalan, penanda tinggal supaya Antrean menawarkan Lanjutkan
             val endState = DownloadHub.state.value
             if (endState is DownloadUi.Finished || endState is DownloadUi.Failed || (endState is DownloadUi.Cancelled && userCancelled)) {
-                Sessions.clearActive(this)
+                Sessions.clearActive(this, p.uri.toString(), p.toFolder)
             }
             Log.i(TAG, "run selesai, state akhir=${DownloadHub.state.value::class.simpleName}")
             DownloadHub.endActive()
