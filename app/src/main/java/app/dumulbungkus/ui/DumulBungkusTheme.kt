@@ -45,6 +45,18 @@ private val DumulBungkusColors = darkColorScheme(
     onSurfaceVariant = Color(0xFFB3C2B6),
     outline = Cyber.Outline,
     outlineVariant = Cyber.OutlineVariant,
+    // peran permukaan M3 (menu, dialog, kartu bawaan): tanpa ini jatuh ke abu-ungu bawaan Material
+    surfaceTint = Cyber.Green,
+    surfaceDim = Cyber.Background,
+    surfaceBright = Color(0xFF2D3B31),
+    surfaceContainerLowest = Color(0xFF0A100C),
+    surfaceContainerLow = Cyber.Surface,
+    surfaceContainer = Cyber.SurfaceVariant,
+    surfaceContainerHigh = Color(0xFF263329),
+    surfaceContainerHighest = Color(0xFF2D3B31),
+    inverseSurface = Color(0xFFE6EDE7),
+    inverseOnSurface = Cyber.Background,
+    inversePrimary = Color(0xFF2E7D32),
 )
 
 @Composable
