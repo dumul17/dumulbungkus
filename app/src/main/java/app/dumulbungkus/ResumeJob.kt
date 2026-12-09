@@ -24,6 +24,12 @@ sealed interface ResumeUi {
     /** Ringkasan folder sedang dihitung (2-3 detik di share besar); layar induk menghitungnya, aman diulang. */
     class CheckingFolder(override val req: ResumeRequest, val ctx: ResumeCtx) : ResumeUi
 
+    /**
+     * v0.35.65: sumber minta verifikasi dan WebView tanpa jendela ([HeadlessFetch]) gagal: layar web dibuka dari sini
+     * (efek di ComposeHostActivity, sekali per instance). Hasilnya jadi [Checked]; ditutup tanpa hasil jadi [Failed].
+     */
+    class Web(override val req: ResumeRequest, val message: String, val detail: String?) : ResumeUi
+
     /** Cek gagal. [verify]: sumber minta verifikasi (butuh halaman web, yang untuk sementara hanya ada di Beranda). */
     class Failed(override val req: ResumeRequest, val message: String, val detail: String?, val verify: Boolean) : ResumeUi
 }

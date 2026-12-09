@@ -316,6 +316,7 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="resume_busy">Lanjutkan lain sedang diperiksa, tunggu sebentar</string>
     <string name="resume_panel_title">Menyiapkan Lanjutkan</string>
     <string name="resume_panel_link">Memeriksa link\u2026</string>
+    <string name="resume_panel_web">Menunggu halaman web verifikasi\u2026</string>
     <string name="resume_panel_sizing">Mengukur ukuran file\u2026</string>
     <string name="resume_fail_title">Link belum bisa diperiksa</string>
     <string name="resume_fail_verify_hint">Buka di Beranda untuk menyelesaikannya lewat halaman web.</string>

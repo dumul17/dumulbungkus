@@ -247,7 +247,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val extractor = extractors.forUrl(link.trim())
                 var info = known ?: run {
                     CheckProgress.set("")
-                    (extractor ?: extractors.fallback).fetch(link)
+                    fetchHeadlessAware(extractor ?: extractors.fallback, link)
                 }
                 val wanted = req.session.paths.toHashSet()
                 val todo = info.files.filter { it.sizeUnknown && it.path in wanted }
@@ -265,11 +265,56 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 val f = ErrorMessages.from(getApplication<Application>(), e)
-                resumeUi = ResumeUi.Failed(req, f.message, f.detail, e is VerifyException)
+                resumeUi = if (e is VerifyException) {
+                    ResumeUi.Web(req, f.message, f.detail) // headless gagal: layar web dibuka dari panel (v0.35.65)
+                } else {
+                    ResumeUi.Failed(req, f.message, f.detail, false)
+                }
             } finally {
                 if (!_check.value.loading) CheckProgress.set("")
             }
         }
+    }
+
+    /**
+     * v0.35.65: seperti `extractor.fetch(link)`, tapi kalau sumber minta verifikasi dicoba dulu lewat [HeadlessFetch]
+     * (cara yang sama dengan Cek Beranda). Gagal = [VerifyException] dengan alasannya di pesan, supaya panel Lanjutkan
+     * membuka layar web ([ResumeUi.Web]) tanpa lewat Beranda.
+     */
+    private suspend fun fetchHeadlessAware(extractor: Extractor, link: String): ShareInfo = try {
+        extractor.fetch(link)
+    } catch (v: VerifyException) {
+        CheckProgress.set("Memverifikasi lewat halaman web…")
+        val l = (LinkFinder.find(link) ?: link).trim()
+        try {
+            HeadlessFetch.fetch(getApplication<Application>(), if (l.startsWith("http", ignoreCase = true)) l else "https://$l")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val why = (e as? HeadlessFailed)?.reason ?: e.message.orEmpty()
+            throw VerifyException("${v.message} | web tanpa jendela gagal ($why)")
+        } finally {
+            CheckProgress.set("")
+        }
+    }
+
+    private var resumeWebFor: ResumeUi.Web? = null // panel Web yang layar webnya sudah dibuka
+
+    /** True hanya sekali untuk tiap [ResumeUi.Web] (di ViewModel supaya selamat dari recreate Activity). */
+    fun claimResumeWeb(u: ResumeUi.Web): Boolean {
+        if (u === resumeWebFor) return false
+        resumeWebFor = u
+        return true
+    }
+
+    /** Layar web (dibuka dari panel Lanjutkan) memberi daftar file: lanjut seperti hasil Cek biasa. */
+    fun resumeWebInfo(u: ResumeUi.Web, info: ShareInfo) {
+        if (resumeUi === u) resumeUi = ResumeUi.Checked(u.req, info)
+    }
+
+    /** Layar web ditutup tanpa hasil: panel gagal (Coba lagi / Buka di Beranda / Tutup). */
+    fun resumeWebFailed(u: ResumeUi.Web) {
+        if (resumeUi === u) resumeUi = ResumeUi.Failed(u.req, u.message, u.detail, true)
     }
 
     /** Batal di panel proses (atau Tutup di panel gagal): hentikan Cek-nya dan tutup panel. */
