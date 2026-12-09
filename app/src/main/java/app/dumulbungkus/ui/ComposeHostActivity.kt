@@ -29,6 +29,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.DisposableEffect
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -600,10 +604,22 @@ private fun HostScreen(
     // landscape: tinggi layar sempit, jadi tab pindah dari bawah ke rel di sisi kiri
     val cfg = LocalConfiguration.current
     val landscape = cfg.screenWidthDp > cfg.screenHeightDp
+    // keyboard terbuka: di landscape keyboard menutup lebih dari separuh layar, jadi top bar dan rel disembunyikan sementara
+    var imeOpen by remember { mutableStateOf(false) }
+    val rootView = LocalView.current
+    DisposableEffect(rootView) {
+        val decor = rootView.rootView
+        ViewCompat.setOnApplyWindowInsetsListener(decor) { v, insets ->
+            imeOpen = insets.isVisible(WindowInsetsCompat.Type.ime())
+            ViewCompat.onApplyWindowInsets(v, insets)
+        }
+        onDispose { ViewCompat.setOnApplyWindowInsetsListener(decor, null) }
+    }
+    val hideChrome = landscape && imeOpen
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            if (!hideChrome) TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 navigationIcon = {
                     Icon(
@@ -683,7 +699,7 @@ private fun HostScreen(
         // beyondViewportPageCount = 0: halaman sebelah baru disusun saat digeser (Beranda berat: daftar file + thumbnail).
         // Dialog dan sheet adalah jendela sendiri, jadi tidak ikut tergeser.
         Row(Modifier.padding(padding).fillMaxSize()) {
-        if (landscape) {
+        if (landscape && !hideChrome) {
             NavigationRail(
                 containerColor = MaterialTheme.colorScheme.surface,
                 windowInsets = WindowInsets(0, 0, 0, 0),
