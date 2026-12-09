@@ -1137,9 +1137,11 @@ class DownloadFlow(
      * dialog terbuka. Dialog lain yang sedang menunggu keputusan tidak ditimpa.
      */
     fun askCancel(itemId: Long? = null) {
-        // v0.35.71: tombol di kartu membawa id item-nya; notifikasi (tanpa id) membatalkan item aktif pertama
-        val act = DownloadHub.activeItems.value.values
-        val a = (if (itemId != null) act.firstOrNull { it.id == itemId } else act.firstOrNull()) ?: return
+        // v0.35.71: tombol di kartu membawa id item-nya. v0.35.73: notifikasi juga membawa id item yang diwakilinya; id yang
+        // sudah bukan item aktif (selesai sementara notifikasi belum diperbarui) diabaikan, jangan membatalkan item lain.
+        // Tanpa id: item aktif pertama (Hub.primaryActive)
+        val a = (if (itemId != null) DownloadHub.activeItems.value.values.firstOrNull { it.id == itemId } else DownloadHub.primaryActive())
+            ?: return
         if (vm.pendingDialog != null) return
         vm.pendingDialog = PendingDialog.CancelActive(a.id, a.pending.toFolder, a.pending.label)
     }

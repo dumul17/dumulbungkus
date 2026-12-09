@@ -54,6 +54,7 @@ object Notifications {
         paused: Boolean = false,
         slow: Bandwidth.Slow = Bandwidth.Slow.NONE,
         queued: Int = 0, // jumlah unduhan yang menunggu di antrean (v0.35.14)
+        itemId: Long = -1L, // v0.35.73: item yang diwakili notifikasi ini; Batal dan Jeda hanya mengenai item itu (-1 = item aktif pertama)
     ): Notification {
         // v0.35.26: Batal membuka app di tab Antrean dengan dialog konfirmasi (simpan progres atau hapus), tidak langsung membatalkan
         val cancel = PendingIntent.getActivity(
@@ -61,13 +62,15 @@ object Notifications {
             Intent(ctx, ComposeHostActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra(ComposeHostActivity.EXTRA_OPEN_QUEUE, true)
-                .putExtra(ComposeHostActivity.EXTRA_ASK_CANCEL, true),
+                .putExtra(ComposeHostActivity.EXTRA_ASK_CANCEL, true)
+                .putExtra(ComposeHostActivity.EXTRA_CANCEL_ITEM, itemId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val toggle = PendingIntent.getService(
             ctx, 2,
             Intent(ctx, DownloadService::class.java)
-                .setAction(if (paused) DownloadService.ACTION_RESUME else DownloadService.ACTION_PAUSE),
+                .setAction(if (paused) DownloadService.ACTION_RESUME else DownloadService.ACTION_PAUSE)
+                .putExtra(DownloadService.EXTRA_ITEM, itemId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val b = NotificationCompat.Builder(ctx, CH_PROGRESS)
@@ -112,10 +115,11 @@ object Notifications {
         paused: Boolean = false,
         slow: Bandwidth.Slow = Bandwidth.Slow.NONE,
         queued: Int = 0,
+        itemId: Long = -1L,
     ) {
         try {
             ctx.getSystemService(NotificationManager::class.java)
-                .notify(ID_PROGRESS, progress(ctx, p, speedBps, paused, slow, queued))
+                .notify(ID_PROGRESS, progress(ctx, p, speedBps, paused, slow, queued, itemId))
         } catch (_: Exception) {
         }
     }
