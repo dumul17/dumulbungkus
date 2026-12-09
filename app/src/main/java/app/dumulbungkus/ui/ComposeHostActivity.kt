@@ -105,7 +105,15 @@ class ComposeHostActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult(),
     ) { r ->
         val info = WebFetchHub.take()
-        if (r.resultCode == RESULT_OK && info != null) vm.useWebInfo(info) else vm.webFailed()
+        val ru = vm.resumeUi
+        if (ru is ResumeUi.Web) {
+            // dibuka dari panel Lanjutkan (v0.35.65): hasilnya kembali ke panel, bukan ke Beranda
+            if (r.resultCode == RESULT_OK && info != null) vm.resumeWebInfo(ru, info) else vm.resumeWebFailed(ru)
+        } else if (r.resultCode == RESULT_OK && info != null) {
+            vm.useWebInfo(info)
+        } else {
+            vm.webFailed()
+        }
     }
 
     /** Naik tiap status login Google berubah: layar membaca ulang ikon akunnya. */
@@ -512,6 +520,10 @@ private fun HostScreen(
         when (resume) {
             is ResumeUi.Checked -> flow.onResumeChecked(resume)
             is ResumeUi.CheckingFolder -> flow.runFolderSummary(resume)
+            is ResumeUi.Web -> if (vm.claimResumeWeb(resume)) {
+                val raw = (app.dumulbungkus.LinkFinder.find(resume.req.session.link) ?: resume.req.session.link).trim()
+                onLaunchWeb(if (raw.startsWith("http", ignoreCase = true)) raw else "https://$raw")
+            }
             else -> Unit
         }
     }

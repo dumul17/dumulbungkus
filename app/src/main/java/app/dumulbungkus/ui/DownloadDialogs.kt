@@ -288,6 +288,7 @@ fun ResumePanelHost(vm: MainViewModel, flow: DownloadFlow) {
             val label = when {
                 u is ResumeUi.CheckingFolder -> R.string.resume_checking_folder
                 u is ResumeUi.Checking && u.sizing -> R.string.resume_panel_sizing
+                u is ResumeUi.Web -> R.string.resume_panel_web
                 else -> R.string.resume_panel_link
             }
             AlertDialog(
