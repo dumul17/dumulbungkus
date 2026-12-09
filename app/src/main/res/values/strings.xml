@@ -220,7 +220,7 @@
     <string name="data_sessions_less">Ringkas</string>
     <string name="riwayat_remove_title">Hapus riwayat ini?</string>
     <string name="riwayat_remove_msg">File di penyimpanan tidak ikut terhapus, tapi unduhan ini tidak bisa dilanjutkan lagi dari app (termasuk sisa .part).</string>
-    <string name="riwayat_busy">Lanjutkan dari riwayat belum bisa selama ada unduhan berjalan.</string>
+    <string name="riwayat_dest_busy">Sedang diunduh atau menunggu di antrean</string>
     <string name="data_sessions_hint">Daftar riwayat unduhan ada di tab Antrean.</string>
     <string name="data_sessions_tofolder">Lanjutkan unduhan zip hanya bisa saat mode zip. Matikan "Simpan ke folder" di Opsi (tab Beranda) dulu.</string>
     <string name="resume_gone_title">Zip tidak ditemukan</string>
