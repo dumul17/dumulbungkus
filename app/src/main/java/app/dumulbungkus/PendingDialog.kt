@@ -22,6 +22,7 @@ sealed interface PendingDialog {
         val needed: Long,
         val free: Long,
         val toFolder: Boolean = false, // [uri] adalah folder pilihan user, bukan zip kosong buatan pemilih lokasi
+        val ctx: ResumeCtx? = null, // v0.35.50: bahan Lanjutkan (link catatan), dibawa sampai unduhan masuk antrean
     ) : PendingDialog
 
     /** Opsi "hanya Wi-Fi" aktif tapi sedang di data seluler. */
@@ -31,6 +32,7 @@ sealed interface PendingDialog {
         val retry: RetryPlan?,
         val toFolder: Boolean,
         val items: List<FailedFile>?,
+        val ctx: ResumeCtx? = null,
     ) : PendingDialog
 
     /** Layar Compose: penjelasan Lanjutkan dari zip lama, sebelum pemilih zip dibuka. */
@@ -62,6 +64,7 @@ sealed interface PendingDialog {
         val total: Int,
         val done: Int,
         val remaining: Long,
+        val ctx: ResumeCtx? = null, // v0.35.50: null = dari alur lama lewat centangan Beranda
     ) : PendingDialog
 
     /**
@@ -71,5 +74,11 @@ sealed interface PendingDialog {
     class CancelActive(val itemId: Long, val toFolder: Boolean, val label: String) : PendingDialog
 
     /** Setelan struktur folder sekarang beda dari zip lama. */
-    class Structure(val old: Uri, val current: List<FailedFile>, val other: List<FailedFile>, val keep: Boolean) : PendingDialog
+    class Structure(
+        val old: Uri,
+        val current: List<FailedFile>,
+        val other: List<FailedFile>,
+        val keep: Boolean,
+        val ctx: ResumeCtx? = null,
+    ) : PendingDialog
 }

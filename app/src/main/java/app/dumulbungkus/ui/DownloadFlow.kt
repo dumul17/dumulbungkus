@@ -30,7 +30,10 @@ import app.dumulbungkus.QueueItem
 import app.dumulbungkus.Prefs
 import app.dumulbungkus.R
 import app.dumulbungkus.ResultItem
+import app.dumulbungkus.ResumeCtx
+import app.dumulbungkus.ResumeJob
 import app.dumulbungkus.ResumeRequest
+import app.dumulbungkus.ResumeUi
 import app.dumulbungkus.RetryPlan
 import app.dumulbungkus.Sessions
 import app.dumulbungkus.ShareInfo
@@ -69,8 +72,10 @@ class DownloadFlow(
      * Selama itu Lanjutkan dan Download lain diabaikan dengan toast, supaya tidak ada dua alur membuka dialog.
      */
     private fun ignoreWhileChecking(): Boolean {
-        if (!vm.checkingFolder) return false
-        Toast.makeText(activity, R.string.resume_checking_folder, Toast.LENGTH_SHORT).show()
+        val u = vm.resumeUi ?: return false
+        // v0.35.50: sama untuk seluruh tahap panel proses Lanjutkan (Cek link, ukuran, folder, gagal)
+        val msg = if (u is ResumeUi.CheckingFolder) R.string.resume_checking_folder else R.string.resume_busy
+        Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
         return true
     }
 
@@ -86,14 +91,17 @@ class DownloadFlow(
     fun startZip(uri: Uri) {
         val retry = vm.retryInfo
         vm.retryInfo = null
+        // v0.35.50: bahan Lanjutkan dari ResumeJob (link dan judul catatan); dipakai sekali
+        val ctx = vm.resumeCtx
+        vm.resumeCtx = null
         // v0.35.29: Unduh penuh ulang (zip lama hilang): rencana penuh dari catatan diunduh ke zip baru, bukan digabung.
-        // Cek link catatan sudah selesai di alur Lanjutkan, jadi judul share dan link (vm.currentLink) sudah yang asli.
+        // Cek link catatan sudah selesai di alur Lanjutkan, jadi judul share dan link sudah yang asli (ctx; alur lama: Beranda).
         val redo = retry != null && retry.full && vm.redoSource == retry.source
         vm.redoName = null
         vm.redoSource = null
         val merge = if (redo) null else retry
         val info = if (retry != null) {
-            ShareInfo(title = if (redo) vm.check.value.info?.title.orEmpty() else "", files = retry.failed.map { it.file })
+            ShareInfo(title = if (redo) (ctx?.title ?: vm.check.value.info?.title.orEmpty()) else "", files = retry.failed.map { it.file })
         } else {
             vm.selectedInfo() ?: return
         }
@@ -107,9 +115,9 @@ class DownloadFlow(
                 (if (merge != null && !merge.full) withContext(Dispatchers.IO) { sizeOf(merge.source) } else 0L)
             val free = withContext(Dispatchers.IO) { freeBytesAt(uri) }
             if (free == null || free >= needed) {
-                begin(uri, info, merge)
+                begin(uri, info, merge, ctx = ctx)
             } else {
-                vm.pendingDialog = PendingDialog.Space(uri, info, merge, needed, free)
+                vm.pendingDialog = PendingDialog.Space(uri, info, merge, needed, free, ctx = ctx)
             }
         }
     }
@@ -236,6 +244,7 @@ class DownloadFlow(
             }
             if (fresh == null) {
                 vm.retryInfo = null
+                vm.resumeCtx = null
                 Toast.makeText(activity, R.string.zip_create_fail, Toast.LENGTH_LONG).show()
                 return@launch
             }
@@ -379,7 +388,10 @@ class DownloadFlow(
      * sebelum menanyakan.
      */
     fun startFolder(tree: Uri) {
-        val info = vm.selectedInfo() ?: return
+        // v0.35.50: bahan Lanjutkan dari ResumeJob (file, link, dan judul catatan); dipakai sekali
+        val ctx = vm.resumeCtx
+        vm.resumeCtx = null
+        val info = ctx?.info ?: vm.selectedInfo() ?: return
         activity.lifecycleScope.launch {
             val reserve = withContext(Dispatchers.IO) { reservedBytes(tree, toFolder = true) } // v0.35.21
             val total = info.files.sumOf { it.size } + 64L * 1024 + reserve
@@ -388,14 +400,14 @@ class DownloadFlow(
             if (other > 0) Toast.makeText(activity, activity.getString(R.string.folder_structure_differs, other), Toast.LENGTH_LONG).show()
             val free = withContext(Dispatchers.IO) { freeBytesAtFolder(tree) }
             if (free == null || free >= total) {
-                begin(tree, info, toFolder = true)
+                begin(tree, info, toFolder = true, ctx = ctx)
                 return@launch
             }
             val needed = withContext(Dispatchers.IO) { remainingBytes(tree, info) }?.plus(reserve) ?: total
             if (free >= needed) {
-                begin(tree, info, toFolder = true)
+                begin(tree, info, toFolder = true, ctx = ctx)
             } else {
-                vm.pendingDialog = PendingDialog.Space(tree, info, null, needed, free, toFolder = true)
+                vm.pendingDialog = PendingDialog.Space(tree, info, null, needed, free, toFolder = true, ctx = ctx)
             }
         }
     }
@@ -475,20 +487,21 @@ class DownloadFlow(
         retry: RetryPlan? = null,
         toFolder: Boolean = false,
         items: List<FailedFile>? = null,
+        ctx: ResumeCtx? = null,
     ) {
         val wifiOnly = Prefs.wifiOnly(activity)
         if (!wifiOnly || !NetworkCheck.notOnWifi(activity)) {
-            launch(uri, info, wifiOnly, retry, toFolder, items)
+            launch(uri, info, wifiOnly, retry, toFolder, items, ctx)
             return
         }
-        vm.pendingDialog = PendingDialog.Wifi(uri, info, retry, toFolder, items)
+        vm.pendingDialog = PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx)
     }
 
     // ---------- keputusan dari dialog ----------
 
     fun spaceContinue(d: PendingDialog.Space) {
         vm.pendingDialog = null
-        begin(d.uri, d.info, d.retry, d.toFolder)
+        begin(d.uri, d.info, d.retry, d.toFolder, ctx = d.ctx)
     }
 
     fun spaceCancel(d: PendingDialog.Space) {
@@ -501,7 +514,7 @@ class DownloadFlow(
     /** [wifiOnly] true = tunggu Wi-Fi; false = pakai data seluler untuk unduhan ini saja. */
     fun wifiChoose(d: PendingDialog.Wifi, wifiOnly: Boolean) {
         vm.pendingDialog = null
-        launch(d.uri, d.info, wifiOnly, d.retry, d.toFolder, d.items)
+        launch(d.uri, d.info, wifiOnly, d.retry, d.toFolder, d.items, d.ctx)
     }
 
     fun wifiCancel(d: PendingDialog.Wifi) {
@@ -739,79 +752,116 @@ class DownloadFlow(
         }
     }
 
-    /** Pakai daftar dari catatan: kalau hasil Cek link itu belum ada, Cek dulu, lanjutannya di [onCheckChanged]. */
+    /**
+     * Pakai daftar dari catatan. v0.35.50 (ResumeJob): Cek link catatan dikerjakan [MainViewModel.startResumeJob] lepas
+     * dari Cek dan centangan Beranda (tidak pindah tab, pilihan user di Beranda tidak ditimpa); panel proses tampil di
+     * tab mana pun ([ResumePanelHost]) dan kelanjutannya digerakkan layar induk lewat [onResumeChecked].
+     */
     private fun startAutoResume(old: Uri, session: DlSession) {
+        if (vm.resumeUi != null) return
         val c = vm.check.value
-        if (c.loading) {
+        // hasil Cek Beranda untuk link yang sama sudah ada: dipakai langsung, tanpa Cek ulang
+        val known = c.info?.takeIf { !c.loading && Sessions.sameLink(session.link, vm.currentLink) }
+        vm.startResumeJob(ResumeRequest(old, session), known)
+    }
+
+    /** Batal di panel proses: hentikan Cek-nya. */
+    fun resumeCancel() {
+        vm.cancelResumeJob()
+    }
+
+    /** Panel gagal, Coba lagi: Cek link catatan diulang. */
+    fun resumeRetry(u: ResumeUi.Failed) {
+        vm.startResumeJob(u.req, null)
+    }
+
+    /**
+     * Panel gagal, Buka di Beranda: jalan lama (Cek di Beranda, jadi spinner, galat, dan halaman web verifikasi kelihatan
+     * di sana); begitu hasil Cek ada, Lanjutkan diteruskan lewat panel proses yang sama ([onCheckChanged]).
+     */
+    fun resumeViaHome(u: ResumeUi.Failed) {
+        vm.resumeUi = null
+        if (vm.check.value.loading) {
             Toast.makeText(activity, R.string.resume_wait_check, Toast.LENGTH_SHORT).show()
             return
         }
-        val req = ResumeRequest(old, session)
-        if (c.info != null && Sessions.sameLink(session.link, vm.currentLink)) {
-            finishAutoResume(req)
-        } else {
-            vm.pendingResume = req // dilanjutkan oleh onCheckChanged begitu hasil Cek link ini sudah ada
-            vm.tabRequest = TabRequest(HostTab.Beranda.ordinal) // Cek (spinner, galat, verifikasi web) kelihatan di Beranda
-            vm.clipOffer = null
-            vm.linkText = session.link
-            if (!DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle) // hapus pesan unduhan lama
-            vm.check(session.link)
-        }
+        vm.pendingResume = u.req
+        vm.tabRequest = TabRequest(HostTab.Beranda.ordinal) // Cek (spinner, galat, verifikasi web) kelihatan di Beranda
+        vm.clipOffer = null
+        vm.linkText = u.req.session.link
+        if (!DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle) // hapus pesan unduhan lama
+        vm.check(u.req.session.link)
     }
 
-    /** Dipanggil layar tiap hasil Cek berubah: kalau ada zip lama yang menunggu Cek link-nya, lanjutkan. */
+    /**
+     * Dipanggil layar tiap hasil Cek Beranda berubah: Cek lewat Beranda yang menunggu ([resumeViaHome]) diteruskan ke
+     * panel proses, dan Pilih ulang yang menunggu Cek link-nya mencentang file catatan lalu memasang spanduknya.
+     */
     fun onCheckChanged(c: CheckUi) {
-        val req = vm.pendingResume ?: return
+        val req = vm.pendingResume
+        if (req != null) {
+            when {
+                c.info != null && !c.loading -> {
+                    vm.pendingResume = null
+                    if (Sessions.sameLink(req.session.link, vm.currentLink)) vm.startResumeJob(req, c.info)
+                }
+                c.error != null && !c.needsWeb && !c.loading -> vm.pendingResume = null // Cek gagal: pesannya sudah tampil
+            }
+        }
+        val re = vm.pendingReselect ?: return
         when {
             c.info != null && !c.loading -> {
-                vm.pendingResume = null
-                if (Sessions.sameLink(req.session.link, vm.currentLink)) finishAutoResume(req)
+                vm.pendingReselect = null
+                if (Sessions.sameLink(re.session.link, vm.currentLink)) {
+                    vm.selectOnly(re.session.paths)
+                    vm.reselect = re
+                }
             }
-            c.error != null && !c.needsWeb && !c.loading -> vm.pendingResume = null // Cek gagal: pesannya sudah tampil
-        }
-    }
-
-    /** Hasil Cek link zip lama sudah ada: centang file dari catatan (yang masih ada di link), lalu lanjutkan. */
-    private fun finishAutoResume(req: ResumeRequest) {
-        val paths = req.session.paths
-        val hit = vm.selectOnly(paths)
-        if (hit == 0) {
-            Toast.makeText(activity, R.string.resume_none_match, Toast.LENGTH_LONG).show()
-            return
-        }
-        if (hit < paths.size) {
-            Toast.makeText(activity, activity.getString(R.string.resume_some_missing, paths.size - hit), Toast.LENGTH_LONG).show()
-        }
-        if (req.session.folder) {
-            finishFolderResume(req)
-        } else {
-            continueResume(req.old, req.session.keepFolders)
+            c.error != null && !c.needsWeb && !c.loading -> vm.pendingReselect = null
         }
     }
 
     /**
-     * Lanjutkan mode folder: setelan struktur folder mengikuti catatan, lalu ringkasan dulu (berapa file sudah utuh di
-     * folder, berapa yang akan diunduh, atau folder tidak bisa dipakai) supaya user tahu sebelum apa pun diunduh.
+     * Hasil Cek link catatan sudah ada (panel [ResumeUi.Checked], dipanggil layar induk): pilih file catatan yang masih
+     * ada di link, lalu zip lanjut ke [continueResume] dan folder ke ringkasan ([ResumeUi.CheckingFolder]). Centangan
+     * Beranda tidak disentuh.
      */
-    private fun finishFolderResume(req: ResumeRequest) {
-        if (vm.checkingFolder) return
-        val keepBefore = Prefs.keepFolders(activity)
-        applyKeepFromSession(req.session.keepFolders)
-        // v0.35.37: setelan struktur berubah, jadi chip Beranda (dihitung dengan setelan lama) dihitung ulang
-        if (Prefs.keepFolders(activity) != keepBefore) vm.rescan()
-        val info = vm.selectedInfo() ?: return
-        val keep = Prefs.keepFolders(activity)
-        vm.checkingFolder = true
-        activity.lifecycleScope.launch {
-            val t0 = System.nanoTime()
-            try {
-                val sum = withContext(Dispatchers.IO) { folderSummary(req.old, info, keep) }
-                Log.i("FolderSummary", "files=${sum.total} done=${sum.done} ms=${(System.nanoTime() - t0) / 1_000_000}")
-                vm.pendingDialog = PendingDialog.ResumeFolder(req.old, req.session, sum.name, sum.total, sum.done, sum.remaining)
-            } finally {
-                vm.checkingFolder = false
-            }
+    fun onResumeChecked(u: ResumeUi.Checked) {
+        val session = u.req.session
+        val sel = ResumeJob.select(u.info, session)
+        val ctx = sel.ctx
+        if (ctx == null) {
+            vm.resumeUi = null
+            Toast.makeText(activity, R.string.resume_none_match, Toast.LENGTH_LONG).show()
+            return
         }
+        if (sel.hit < sel.wanted) {
+            Toast.makeText(activity, activity.getString(R.string.resume_some_missing, sel.wanted - sel.hit), Toast.LENGTH_LONG).show()
+        }
+        if (session.folder) {
+            // setelan struktur folder mengikuti catatan (v0.35.24); berubah = chip Beranda dihitung ulang (v0.35.37)
+            val keepBefore = Prefs.keepFolders(activity)
+            applyKeepFromSession(session.keepFolders)
+            if (Prefs.keepFolders(activity) != keepBefore) vm.rescan()
+            vm.resumeUi = ResumeUi.CheckingFolder(u.req, ctx)
+        } else {
+            vm.resumeUi = null
+            continueResume(u.req.old, session.keepFolders, ctx)
+        }
+    }
+
+    /**
+     * Lanjutkan mode folder: ringkasan dulu (berapa file sudah utuh di folder, berapa yang akan diunduh, atau folder tidak
+     * bisa dipakai) supaya user tahu sebelum apa pun diunduh. Dijalankan efek layar induk selama panel
+     * [ResumeUi.CheckingFolder] tampil; hanya membaca, jadi aman diulang kalau layar dibuat ulang di tengah jalan.
+     */
+    suspend fun runFolderSummary(u: ResumeUi.CheckingFolder) {
+        val keep = Prefs.keepFolders(activity)
+        val t0 = System.nanoTime()
+        val sum = withContext(Dispatchers.IO) { folderSummary(u.req.old, u.ctx.info, keep) }
+        Log.i("FolderSummary", "files=${sum.total} done=${sum.done} ms=${(System.nanoTime() - t0) / 1_000_000}")
+        vm.pendingDialog = PendingDialog.ResumeFolder(u.req.old, u.req.session, sum.name, sum.total, sum.done, sum.remaining, u.ctx)
+        vm.resumeUi = null
     }
 
     /** Lanjutkan memakai setelan struktur dari catatan; kalau beda dari Opsi, Opsi diubah dan user diberi tahu (v0.35.24). */
@@ -922,25 +972,44 @@ class DownloadFlow(
         vm.pendingDialog = null
         vm.retryInfo = null
         vm.resumeFolder = d.old
+        vm.resumeCtx = d.ctx // v0.35.50: link dan file catatan dipakai startFolder sesudah pemilih
         askThenPick()
     }
 
     /**
-     * Dialog ringkasan: pilih ulang file. Centangan dari catatan dibiarkan, user dibawa ke Beranda untuk menambah atau
-     * mengurangi file/folder; Download di sana (lewat alur biasa) dilanjutkan ke folder catatan ([MainViewModel.reselect]).
+     * Dialog ringkasan: pilih ulang file. Satu-satunya jalan Lanjutkan yang pindah ke Beranda (v0.35.50): file catatan
+     * dicentang di sana, user menambah atau mengurangi, lalu Download (lewat alur biasa) dilanjutkan ke folder catatan
+     * ([MainViewModel.reselect]). Beranda belum memuat link catatan: Cek dulu, sisanya di [onCheckChanged].
      */
     fun resumeFolderReselect(d: PendingDialog.ResumeFolder) {
         vm.pendingDialog = null
+        val req = ResumeRequest(d.old, d.session)
+        val c = vm.check.value
         vm.reselectFolder = d.folderName ?: d.session.zipName.ifEmpty { "-" }
-        vm.reselect = ResumeRequest(d.old, d.session)
+        if (c.info != null && !c.loading && Sessions.sameLink(d.session.link, vm.currentLink)) {
+            vm.selectOnly(d.session.paths)
+            vm.reselect = req
+            vm.tabRequest = TabRequest(HostTab.Beranda.ordinal)
+            return
+        }
+        if (c.loading) {
+            Toast.makeText(activity, R.string.resume_wait_check, Toast.LENGTH_SHORT).show()
+            return
+        }
+        vm.pendingReselect = req
         vm.tabRequest = TabRequest(HostTab.Beranda.ordinal)
+        vm.clipOffer = null
+        vm.linkText = d.session.link
+        if (!DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle)
+        vm.check(d.session.link)
     }
 
     /** Dialog ringkasan: pilih folder lain (mis. folder dipindah); file utuh di sana tetap dilewati. */
-    fun resumeFolderPickOther() {
+    fun resumeFolderPickOther(d: PendingDialog.ResumeFolder) {
         vm.pendingDialog = null
         vm.retryInfo = null
         vm.forcePickFolder = true
+        vm.resumeCtx = d.ctx // v0.35.50
         askThenPick()
     }
 
@@ -962,8 +1031,9 @@ class DownloadFlow(
      * Rencana unduhan dari centangan sekarang. [forceKeep]: setelan struktur folder zip lama kalau diketahui dari
      * catatan (setelannya disimpan); kalau null, ditebak dari nama entry di zip lama dan user ditanya kalau beda.
      */
-    private fun continueResume(old: Uri, forceKeep: Boolean? = null) {
-        val info = vm.selectedInfo() ?: return
+    private fun continueResume(old: Uri, forceKeep: Boolean? = null, ctx: ResumeCtx? = null) {
+        // v0.35.50: ctx (ResumeJob) membawa file catatan sendiri; tanpa ctx = centangan Beranda seperti dulu
+        val info = ctx?.info ?: vm.selectedInfo() ?: return
         if (forceKeep != null) applyKeepFromSession(forceKeep)
         activity.lifecycleScope.launch {
             val dl = ZipDownloader()
@@ -971,7 +1041,7 @@ class DownloadFlow(
             val plan = dl.plan(info, keep)
             if (plan.isEmpty()) return@launch
             if (forceKeep != null) {
-                resumeWithPlan(old, plan)
+                resumeWithPlan(old, plan, ctx)
                 return@launch
             }
             // nama entry di zip lama lebih cocok dengan setelan struktur folder yang berlawanan? Kasih tahu, user yang memilih
@@ -986,16 +1056,17 @@ class DownloadFlow(
             val here = plan.map { it.name }.toSet()
             val there = other.map { it.name }.toSet()
             if (names.count { it in there } > names.count { it in here }) {
-                vm.pendingDialog = PendingDialog.Structure(old, plan, other, keep)
+                vm.pendingDialog = PendingDialog.Structure(old, plan, other, keep, ctx)
             } else {
-                resumeWithPlan(old, plan)
+                resumeWithPlan(old, plan, ctx)
             }
         }
     }
 
     /** Lanjutkan dari zip lama dengan rencana [plan] (nama entry sudah mengikuti setelan struktur folder yang dipilih). */
-    private fun resumeWithPlan(old: Uri, plan: List<FailedFile>) {
+    private fun resumeWithPlan(old: Uri, plan: List<FailedFile>, ctx: ResumeCtx? = null) {
         vm.retryInfo = RetryPlan(old, plan, full = true)
+        vm.resumeCtx = ctx // v0.35.50: link dan judul catatan dipakai startZip sesudah pemilih
         vm.pendingName = vm.redoName?.takeIf { vm.redoSource == old }?.let { redoZipName(it) } ?: retryZipName(old)
         askThenPick()
     }
@@ -1003,12 +1074,12 @@ class DownloadFlow(
     fun structureUseZip(d: PendingDialog.Structure) {
         vm.pendingDialog = null
         Prefs.setKeepFolders(activity, !d.keep)
-        resumeWithPlan(d.old, d.other)
+        resumeWithPlan(d.old, d.other, d.ctx)
     }
 
     fun structureKeepNow(d: PendingDialog.Structure) {
         vm.pendingDialog = null
-        resumeWithPlan(d.old, d.current)
+        resumeWithPlan(d.old, d.current, d.ctx)
     }
 
     // ---------- batal unduhan aktif (v0.35.26): satu pintu untuk zip dan folder ----------
@@ -1161,11 +1232,14 @@ class DownloadFlow(
         retry: RetryPlan? = null,
         toFolder: Boolean = false,
         items: List<FailedFile>? = null,
+        ctx: ResumeCtx? = null,
     ) {
+        // v0.35.50: Lanjutkan dari ResumeJob memakai link catatan, bukan link Cek terakhir di Beranda
+        val curLink = ctx?.link ?: vm.currentLink
         // v0.35.35: pintu terakhir mode zip (ketuk dua kali cepat, atau dua pintu sekaligus): link dan file sudah tercakup
         // item lain, jadi zip kosong yang baru dibuat pemilih dibuang. Coba ulang sebagian (retry bukan full) tidak dicek.
         if (!toFolder && (retry == null || retry.full)) {
-            val dup = zipDuplicateOf(vm.currentLink, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(activity))
+            val dup = zipDuplicateOf(curLink, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(activity))
             if (dup != null) {
                 vm.autoMerge = null
                 discardEmptyZip(uri)
@@ -1174,7 +1248,7 @@ class DownloadFlow(
             }
         }
         // v0.35.15: Download yang sama ke folder yang sama tidak ditumpuk di antrean (zip: lokasi selalu baru, tidak dicek)
-        if (toFolder && inQueue(uri, vm.currentLink, true, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(activity))) {
+        if (toFolder && inQueue(uri, curLink, true, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(activity))) {
             Toast.makeText(activity, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
             return
         }
@@ -1187,11 +1261,11 @@ class DownloadFlow(
             // tidak semua penyedia dokumen mendukung izin permanen; izin sementara sudah cukup
         }
         if (!toFolder) {
-            recordSession(uri, info, retry)
+            recordSession(uri, info, retry, ctx)
         } else {
             Prefs.setLastFolder(activity, uri.toString())
             // coba ulang folder hanya membawa file yang gagal: daftar lengkapnya tidak ditimpa
-            if (items == null) recordFolderSession(uri, info)
+            if (items == null) recordFolderSession(uri, info, ctx)
         }
         vm.sessionsRev++
         val finalName = vm.autoMerge?.takeIf { it.first == uri }?.second
@@ -1200,7 +1274,7 @@ class DownloadFlow(
         val busy = DownloadHub.isBusy
         // coba ulang membawa bahan share lamanya sendiri: link dan judul diambil dari catatannya, bukan dari Cek terakhir
         val prev = if (retry != null && !retry.full) Sessions.find(activity, retry.source.toString(), null) else null
-        val link = prev?.link ?: vm.currentLink
+        val link = prev?.link ?: curLink
         val label = info.title.ifBlank { prev?.title.orEmpty().ifBlank { displayNameOf(uri).orEmpty() } }
         DownloadHub.enqueue(
             PendingDownload(
@@ -1219,16 +1293,16 @@ class DownloadFlow(
     }
 
     /** Catat daftar unduhan zip ini supaya "Lanjutkan dari zip lama" mengenalinya tanpa Cek dan memilih file lagi. */
-    private fun recordSession(uri: Uri, info: ShareInfo, retry: RetryPlan?) {
+    private fun recordSession(uri: Uri, info: ShareInfo, retry: RetryPlan?, ctx: ResumeCtx?) {
         // coba ulang biasa hanya membawa file yang gagal: daftar lengkapnya diwarisi dari catatan zip lama
         val prev = retry?.let { Sessions.find(activity, it.source.toString(), null) }
         val full = retry == null || retry.full
         val paths = if (full || prev == null) info.files.map { it.path } else prev.paths
-        val link = if (full) vm.currentLink else prev?.link ?: vm.currentLink
+        val link = if (full) (ctx?.link ?: vm.currentLink) else prev?.link ?: vm.currentLink
         val keep = if (full) Prefs.keepFolders(activity) else prev?.keepFolders ?: Prefs.keepFolders(activity)
         val title = when {
             retry == null -> info.title
-            retry.full -> vm.check.value.info?.title.orEmpty()
+            retry.full -> ctx?.title ?: vm.check.value.info?.title.orEmpty()
             else -> prev?.title.orEmpty()
         }
         runCatching {
@@ -1240,7 +1314,7 @@ class DownloadFlow(
     }
 
     /** Catat unduhan mode folder supaya bisa dilanjutkan dari kartu Data (Cek link, centang file, unduh ke folder yang sama). */
-    private fun recordFolderSession(tree: Uri, info: ShareInfo) {
+    private fun recordFolderSession(tree: Uri, info: ShareInfo, ctx: ResumeCtx?) {
         runCatching {
             val name = DocumentFile.fromTreeUri(activity, tree)?.name.orEmpty()
             Sessions.add(
@@ -1248,7 +1322,7 @@ class DownloadFlow(
                 DlSession(
                     zipUri = tree.toString(),
                     zipName = name,
-                    link = vm.currentLink,
+                    link = ctx?.link ?: vm.currentLink,
                     title = info.title,
                     paths = info.files.map { it.path },
                     keepFolders = Prefs.keepFolders(activity),

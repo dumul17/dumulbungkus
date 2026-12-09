@@ -79,6 +79,7 @@ import app.dumulbungkus.Sessions
 import app.dumulbungkus.Sources
 import app.dumulbungkus.TabRequest
 import app.dumulbungkus.R
+import app.dumulbungkus.ResumeUi
 import app.dumulbungkus.RetryPlan
 import app.dumulbungkus.WebFetchActivity
 import app.dumulbungkus.WebFetchHub
@@ -178,13 +179,19 @@ class ComposeHostActivity : ComponentActivity() {
     private val pickZip = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
-        if (uri != null) flow.startZip(uri) else vm.retryInfo = null // batal memilih lokasi
+        if (uri != null) {
+            flow.startZip(uri)
+        } else {
+            // batal memilih lokasi
+            vm.retryInfo = null
+            vm.resumeCtx = null
+        }
     }
 
     /** Pemilih folder tujuan (mode tanpa zip). Di Android 11+ folder Download dan root penyimpanan tidak bisa dipilih. */
     private val pickFolder = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
-    ) { uri -> if (uri != null) flow.startFolder(uri) }
+    ) { uri -> if (uri != null) flow.startFolder(uri) else vm.resumeCtx = null }
 
     /** Pemilih folder zip (mode zip tanpa tanya lokasi): folder diingat, zip berikutnya langsung dibuat di sana. */
     private val pickZipFolder = registerForActivityResult(
@@ -204,6 +211,7 @@ class ComposeHostActivity : ComponentActivity() {
         val info = vm.check.value.info ?: return
         if (vm.selectedInfo() == null) return
         vm.retryInfo = null // unduhan baru, bukan coba ulang
+        vm.resumeCtx = null // dan bukan Lanjutkan dari catatan (v0.35.50)
         // v0.35.16: zip yang sama sudah berjalan atau menunggu: tahan sebelum pemilih lokasi (tidak ada zip kembar)
         if (vm.reselect?.let { Sessions.sameLink(it.session.link, vm.currentLink) } != true && flow.isZipDuplicate()) {
             Toast.makeText(this, R.string.queue_duplicate_zip, Toast.LENGTH_SHORT).show()
@@ -255,6 +263,7 @@ class ComposeHostActivity : ComponentActivity() {
 
     /** Tombol Coba ulang di kartu hasil: bahan coba ulang dari hasil itu, lalu izin notifikasi dan pemilih. */
     private fun onRetry(retry: RetryPlan) {
+        vm.resumeCtx = null // v0.35.50: bahan Lanjutkan yang tersisa (batal di tengah jalan) tidak ikut Coba ulang
         if (retry.gone) { // v0.35.29: zip sumber hilang, Unduh penuh ulang lewat catatan unduhan
             flow.redoFull(retry)
             return
@@ -474,6 +483,17 @@ private fun HostScreen(
     // zip lama yang menunggu Cek link-nya (Lanjutkan dari zip lama, otomatis): lanjutkan begitu hasil Cek ada
     val chk by vm.check.collectAsStateWithLifecycle()
     LaunchedEffect(chk) { flow.onCheckChanged(chk) }
+    // v0.35.50 (ResumeJob): kelanjutan panel proses Lanjutkan. Di sini (bukan di ViewModel) karena butuh dialog, pemilih
+    // lokasi, dan toast; kunci efek = keadaan panel, jadi layar yang dibuat ulang di tengah jalan memulai tahap itu lagi
+    // (ringkasan folder hanya membaca, aman diulang)
+    val resume = vm.resumeUi
+    LaunchedEffect(resume) {
+        when (resume) {
+            is ResumeUi.Checked -> flow.onResumeChecked(resume)
+            is ResumeUi.CheckingFolder -> flow.runFolderSummary(resume)
+            else -> Unit
+        }
+    }
     // sekali per hasil Cek yang butuh verifikasi: buka halaman web (penandanya di ViewModel). Di sini, bukan di
     // Beranda, supaya tetap jalan kalau Cek dimulai saat tab lain yang terbuka
     LaunchedEffect(chk) {
@@ -595,13 +615,11 @@ private fun HostScreen(
         },
     ) { padding ->
         PendingDialogHost(vm = vm, flow = flow)
+        ResumePanelHost(vm = vm, flow = flow)
         // beyondViewportPageCount = 0: halaman sebelah baru disusun saat digeser (Beranda berat: daftar file + thumbnail).
         // Dialog dan sheet adalah jendela sendiri, jadi tidak ikut tergeser.
         Column(Modifier.padding(padding).fillMaxSize()) {
-        // v0.35.42: spanduk tetap, pengganti toast yang terlalu cepat dibaca
-        if (vm.checkingFolder) {
-            Text(stringResource(R.string.resume_checking_folder), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        }
+        // v0.35.50: "Memeriksa folder..." sekarang tahap panel proses Lanjutkan (ResumePanelHost), bukan spanduk
         if (vm.reselect != null && tabs[pagerState.currentPage] == HostTab.Beranda) {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Text(stringResource(R.string.resume_reselect_hint, vm.reselectFolder))

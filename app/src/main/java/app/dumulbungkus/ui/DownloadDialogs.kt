@@ -2,19 +2,32 @@ package app.dumulbungkus.ui
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.dumulbungkus.CheckProgress
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.PendingDialog
 import app.dumulbungkus.R
+import app.dumulbungkus.ResumeUi
 import app.dumulbungkus.TabRequest
 import app.dumulbungkus.describeNetwork
 import app.dumulbungkus.formatSize
@@ -190,7 +203,7 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
                                 Text(stringResource(R.string.resume_folder_reselect))
                             }
                         }
-                        TextButton(onClick = { flow.resumeFolderPickOther() }) {
+                        TextButton(onClick = { flow.resumeFolderPickOther(d) }) {
                             Text(stringResource(if (d.folderName == null) R.string.resume_folder_pick else R.string.resume_folder_pick_other))
                         }
                     }
@@ -238,5 +251,78 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
             dismissButton = { TextButton(onClick = { flow.dismissDialog() }) { Text(stringResource(R.string.btn_cancel)) } },
         )
         else -> Unit
+    }
+}
+
+/**
+ * v0.35.50 (ResumeJob): panel proses Lanjutkan, modal di tab mana pun. Selama Cek link, pengukuran ukuran, atau ringkasan
+ * folder berjalan, ketukan di belakangnya diblokir dan hanya Batal yang menutupnya (Kembali dan ketuk di luar tidak).
+ * Cek gagal: panel gagal dengan Coba lagi, Buka di Beranda (jalan lama, tempat halaman web verifikasi), dan Tutup.
+ * Dialog hasilnya (Lanjutkan, Pilih ulang, Pilih folder lain, zip dikenali, struktur) tetap lewat [PendingDialogHost].
+ */
+@Composable
+fun ResumePanelHost(vm: MainViewModel, flow: DownloadFlow) {
+    val u = vm.resumeUi ?: return
+    when (u) {
+        is ResumeUi.Failed -> AlertDialog(
+            onDismissRequest = { flow.resumeCancel() },
+            title = { Text(stringResource(R.string.resume_fail_title)) },
+            text = {
+                Column {
+                    Text(u.message)
+                    if (u.verify) {
+                        Text(stringResource(R.string.resume_fail_verify_hint), Modifier.padding(top = 8.dp))
+                    }
+                }
+            },
+            // pilihan ditumpuk: label panjang tidak muat sebaris di layar sempit
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { flow.resumeRetry(u) }) { Text(stringResource(R.string.resume_retry)) }
+                    TextButton(onClick = { flow.resumeViaHome(u) }) { Text(stringResource(R.string.resume_open_home)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { flow.resumeCancel() }) { Text(stringResource(R.string.resume_close)) } },
+        )
+        else -> {
+            val progress by CheckProgress.text.collectAsStateWithLifecycle()
+            val label = when {
+                u is ResumeUi.CheckingFolder -> R.string.resume_checking_folder
+                u is ResumeUi.Checking && u.sizing -> R.string.resume_panel_sizing
+                else -> R.string.resume_panel_link
+            }
+            AlertDialog(
+                onDismissRequest = {}, // modal: hanya tombol Batal yang menutup
+                properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+                title = { Text(stringResource(R.string.resume_panel_title)) },
+                text = {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(16.dp))
+                            Text(stringResource(label))
+                        }
+                        val name = u.req.session.zipName.ifBlank { u.req.session.title }
+                        if (name.isNotBlank()) {
+                            Text(
+                                name,
+                                Modifier.padding(top = 12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (progress.isNotBlank() && u !is ResumeUi.CheckingFolder) {
+                            Text(
+                                progress,
+                                Modifier.padding(top = 4.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { flow.resumeCancel() }) { Text(stringResource(R.string.btn_cancel)) } },
+            )
+        }
     }
 }
