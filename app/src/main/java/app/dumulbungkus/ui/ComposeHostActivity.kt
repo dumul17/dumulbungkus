@@ -702,7 +702,7 @@ private fun HostScreen(
                     onResumeSession = { flow.resumeFromSession(it) },
                     onRemoveQueued = { flow.removeQueued(it) },
                     onClearQueued = { flow.clearQueued() },
-                    onCancelActive = { flow.askCancel() },
+                    onCancelActive = { id -> flow.askCancel(id) },
                     onCancelPrepare = { flow.prepareCancel() },
                     modifier = Modifier.fillMaxSize(),
                 )

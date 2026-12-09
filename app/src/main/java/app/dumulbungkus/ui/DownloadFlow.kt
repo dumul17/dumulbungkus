@@ -464,9 +464,9 @@ class DownloadFlow(
             return theirs == mine
         }
         var sum = 0L
-        DownloadHub.active.value?.let { q ->
+        DownloadHub.activeItems.value.values.forEach { q ->
             if (sameVolume(q.pending)) {
-                val prog = (DownloadHub.state.value as? DownloadUi.Running)?.progress
+                val prog = (DownloadHub.slotFor(q.sourceId).state.value as? DownloadUi.Running)?.progress
                 sum += if (prog != null) (prog.overallTotal - prog.overallBytes).coerceAtLeast(0L)
                 else q.pending.info.files.sumOf { it.size }
             }
@@ -828,7 +828,7 @@ class DownloadFlow(
         vm.tabRequest = TabRequest(HostTab.Beranda.ordinal) // Cek (spinner, galat, verifikasi web) kelihatan di Beranda
         vm.clipOffer = null
         vm.linkText = u.req.session.link
-        if (!DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle) // hapus pesan unduhan lama
+        DownloadHub.clearIdle() // hapus pesan unduhan lama (slot yang berjalan tidak disentuh)
         vm.check(u.req.session.link)
     }
 
@@ -1040,7 +1040,7 @@ class DownloadFlow(
         vm.tabRequest = TabRequest(HostTab.Beranda.ordinal)
         vm.clipOffer = null
         vm.linkText = d.session.link
-        if (!DownloadHub.isRunning) DownloadHub.set(DownloadUi.Idle)
+        DownloadHub.clearIdle()
         vm.check(d.session.link)
     }
 
@@ -1136,8 +1136,10 @@ class DownloadFlow(
      * Tombol Batal (di Antrean atau notifikasi): tanya dulu, jangan langsung membatalkan. Unduhan tetap berjalan selama
      * dialog terbuka. Dialog lain yang sedang menunggu keputusan tidak ditimpa.
      */
-    fun askCancel() {
-        val a = DownloadHub.active.value ?: return
+    fun askCancel(itemId: Long? = null) {
+        // v0.35.71: tombol di kartu membawa id item-nya; notifikasi (tanpa id) membatalkan item aktif pertama
+        val act = DownloadHub.activeItems.value.values
+        val a = (if (itemId != null) act.firstOrNull { it.id == itemId } else act.firstOrNull()) ?: return
         if (vm.pendingDialog != null) return
         vm.pendingDialog = PendingDialog.CancelActive(a.id, a.pending.toFolder, a.pending.label)
     }
@@ -1232,7 +1234,7 @@ class DownloadFlow(
 
     /** Toast duplikat yang menyebut nama unduhan dan keadaannya (sedang jalan atau menunggu), bukan sekadar "duplikat". */
     private fun toastZipDuplicate(p: PendingDownload) {
-        val running = DownloadHub.active.value?.pending === p
+        val running = DownloadHub.activeItems.value.values.any { it.pending === p }
         val name = p.label.ifBlank { activity.getString(R.string.queue_unnamed) }
         val res = if (running) R.string.queue_dup_link_running else R.string.queue_dup_link_waiting
         Toast.makeText(activity, activity.getString(res, name), Toast.LENGTH_LONG).show()
@@ -1335,7 +1337,7 @@ class DownloadFlow(
             val waiting = DownloadHub.queue.value.size
             Toast.makeText(activity, activity.getString(R.string.queue_added, waiting), Toast.LENGTH_SHORT).show()
         } else {
-            DownloadHub.set(DownloadUi.Idle) // tidak ada unduhan lain: kosongkan state hasil lama
+            DownloadHub.clearIdle() // tidak ada unduhan lain: kosongkan state hasil lama
         }
         ContextCompat.startForegroundService(activity, Intent(activity, DownloadService::class.java))
     }
