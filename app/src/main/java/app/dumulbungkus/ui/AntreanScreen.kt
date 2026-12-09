@@ -91,11 +91,15 @@ fun AntreanScreen(
     // Lanjutkan dari zip lama hanya untuk mode zip; dibaca ulang tiap layar kembali terlihat (mis. setelah Opsi diubah)
     var toFolder by remember { mutableStateOf(Prefs.toFolder(ctx)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { toFolder = Prefs.toFolder(ctx) }
-    // unduhan yang terputus karena proses lamanya mati (mis. app diperbarui): hanya ditawarkan saat tidak ada unduhan,
-    // antrean, atau hasil di layar; Abaikan hanya melepas penandanya, riwayat unduhannya tetap ada di Antrean
+    // unduhan yang terputus karena proses lamanya mati (mis. app diperbarui): satu kartu per unduhan (v0.35.74, bisa lebih
+    // dari satu kalau dua jalur mati bersamaan). Tetap tampil selagi unduhan lain jalan; yang tujuannya sudah diantrekan
+    // atau berjalan disembunyikan. Abaikan hanya melepas penanda kartunya, riwayat unduhannya tetap ada di Antrean
     var ignoredRev by remember { mutableIntStateOf(0) }
-    val idle = !busy && results.isEmpty() && prep == null
-    val interrupted = remember(idle, vm.sessionsRev, ignoredRev) { if (idle) Sessions.interrupted(ctx) else null }
+    val interruptedAll = remember(vm.sessionsRev, ignoredRev, actives, queue, results) { Sessions.interruptedAll(ctx) }
+    val interrupted = remember(interruptedAll, actives, queue) {
+        val busyNow = destBusySessions(interruptedAll, DownloadHub.inFlight())
+        interruptedAll.filterNot { it in busyNow }
+    }
 
     // v0.35.58: riwayat unduhan (catatan Lanjutkan) per sumber; yang sedang tampil di kartu "terputus" tidak diulang di daftar
     val allSessions = remember(vm.sessionsRev) { Sessions.load(ctx) }
@@ -115,9 +119,9 @@ fun AntreanScreen(
     }
     val history = remember(allSessions, interrupted, cardSessions) {
         allSessions.filterNot { h ->
-            (interrupted != null && h.zipUri == interrupted.zipUri && h.folder == interrupted.folder &&
-                (!h.folder || Sessions.sameLink(h.link, interrupted.link))) ||
-                cardSessions.containsValue(h)
+            interrupted.any { i ->
+                h.zipUri == i.zipUri && h.folder == i.folder && (!h.folder || Sessions.sameLink(h.link, i.link))
+            } || cardSessions.containsValue(h)
         }
     }
     // v0.35.59: riwayat yang tujuannya sedang berjalan atau antre: ikon Lanjutkan-nya nonaktif (pintu launch tetap penjaga terakhir);
@@ -164,19 +168,17 @@ fun AntreanScreen(
                 )
             }
         }
-        if (interrupted != null) {
-            item(key = "interrupted") {
-                InterruptedCard(
-                    s = interrupted,
-                    canResume = !chk.loading && (interrupted.folder || !toFolder),
-                    needZip = !interrupted.folder && toFolder,
-                    onResume = { onResumeSession(interrupted) },
-                    onIgnore = {
-                        Sessions.clearActive(ctx)
-                        ignoredRev++
-                    },
-                )
-            }
+        items(interrupted, key = { "i:" + it.folder + ":" + it.zipUri + ":" + it.time }) { s ->
+            InterruptedCard(
+                s = s,
+                canResume = prep == null && !chk.loading && (s.folder || !toFolder),
+                needZip = !s.folder && toFolder,
+                onResume = { onResumeSession(s) },
+                onIgnore = {
+                    Sessions.ignoreInterrupted(ctx, s)
+                    ignoredRev++
+                },
+            )
         }
         for (g in groups) {
             val open = toggled[g.id] ?: (g.active != null || !anyActive)
@@ -277,7 +279,7 @@ fun AntreanScreen(
                 }
             }
         }
-        if (groups.isEmpty() && interrupted == null && prep == null) {
+        if (groups.isEmpty() && interrupted.isEmpty() && prep == null) {
             item(key = "empty") {
                 Text(
                     text = stringResource(R.string.antrean_empty),

@@ -121,7 +121,7 @@ class ResultItem(
  * ([pollNext], satu unduhan aktif) dan mencatat tiap hasil ke [results]. Antrean hanya di memori: kalau proses mati,
  * item yang belum berjalan hilang (yang sedang berjalan tetap ditandai "terputus" lewat [Sessions]).
  * Kalau proses mati, unduhan memang ikut berhenti dan state ini hilang; yang disimpan hanya penanda "terputus"
- * ([Sessions.markActive] / [Sessions.interrupted]) supaya Antrean menawarkan Lanjutkan.
+ * ([Sessions.markActive] / [Sessions.interruptedAll]) supaya Antrean menawarkan Lanjutkan.
  */
 object DownloadHub {
     /** Keadaan satu unduhan: dulu semuanya global di [DownloadHub]. */
