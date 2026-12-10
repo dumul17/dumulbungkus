@@ -153,7 +153,7 @@ class TeraBoxExtractor(
         var uk = field(info, "uk")
         var sign = field(info, "sign")
         var ts = field(info, "timestamp")
-        if (shareid.isEmpty() || uk.isEmpty() || sign.isEmpty() || ts.isEmpty()) {
+        if (shareid.isEmpty() || uk.isEmpty()) {
             val root = try {
                 getJson(
                     "$base/share/list?$common&by=name&order=asc&site_referer=&shorturl=$shorturl&root=1",
@@ -167,13 +167,24 @@ class TeraBoxExtractor(
             if (uk.isEmpty()) uk = field(root, "uk")
             if (sign.isEmpty()) sign = field(root, "sign")
             if (ts.isEmpty()) ts = field(root, "timestamp")
-            if (shareid.isEmpty() || uk.isEmpty() || sign.isEmpty() || ts.isEmpty()) {
+            if (shareid.isEmpty() || uk.isEmpty()) {
                 throw IOException(
-                    "Data share kurang (shareid=${shareid.isNotEmpty()} uk=${uk.isNotEmpty()} sign=${sign.isNotEmpty()} " +
-                        "timestamp=${ts.isNotEmpty()}) $diag kunci_info=${info.keys().asSequence().joinToString(",")} " +
+                    "Data share kurang (shareid=${shareid.isNotEmpty()} uk=${uk.isNotEmpty()}) $diag " +
                         "kunci_list=${root.keys().asSequence().joinToString(",")}",
                 )
             }
+        }
+        // v0.35.100: sign dan timestamp tidak ada di balasan API (hanya shareid dan uk); coba ambil dari HTML halaman share
+        if (sign.isEmpty()) sign = HTML_SIGN.find(html)?.groupValues?.get(1).orEmpty()
+        if (ts.isEmpty()) ts = HTML_TS.find(html)?.groupValues?.get(1).orEmpty()
+        val signDiag = if (sign.isEmpty() || ts.isEmpty()) {
+            // jejak tanpa nilai rahasia: konteks di sekitar kata "sign" dengan deretan huruf-angka panjang dikaburkan
+            val i = html.indexOf("sign", ignoreCase = true)
+            val ctx = if (i < 0) "tak_ada_kata_sign" else html.substring(maxOf(0, i - 30), minOf(html.length, i + 60))
+                .replace(Regex("[A-Za-z0-9+/=_-]{12,}"), "…").replace('\n', ' ')
+            " sign_di_html=[$ctx] html=${html.length}B info_errno=${field(info, "errno")}"
+        } else {
+            ""
         }
 
         val headers = mutableMapOf<String, String>("Referer" to clean)
@@ -198,7 +209,7 @@ class TeraBoxExtractor(
                 errors += "$type: ${e.message}"
             }
         }
-        throw IOException("HLS ditolak: ${errors.joinToString(" | ")}")
+        throw IOException("HLS ditolak (sign=${sign.isNotEmpty()} timestamp=${ts.isNotEmpty()}): ${errors.joinToString(" | ")}$signDiag")
     }
 
     // ---------- internal ----------
@@ -377,6 +388,10 @@ class TeraBoxExtractor(
             val e = data.indexOf(last, start)
             return if (e == -1) null else data.substring(start, e)
         }
+
+        // v0.35.100: sign dan timestamp share di HTML halaman (bentuk biasa atau ber-escape dalam string JSON)
+        private val HTML_SIGN = Regex("sign\\\\?\"\\s*:\\s*\\\\?\"([A-Za-z0-9+/=_-]{8,})")
+        private val HTML_TS = Regex("timestamp\\\\?\"\\s*:\\s*\\\\?\"?(\\d{9,})")
 
         private val QUERY_SURL = Regex("[?&]surl=([A-Za-z0-9_-]+)")
         private val PATH_SURL = Regex("/s/([A-Za-z0-9_-]+)")
