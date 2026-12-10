@@ -101,4 +101,8 @@
     <string name="play_mode_hls">Streaming 480p (HLS)</string>
     <string name="play_mode_proxy">File asli (lewat proxy)</string>
     <string name="play_mode_direct">File asli (langsung)</string>
+    <string name="play_pick_player">Pemutar: %1$s</string>
+    <string name="play_player_ask">Tanya tiap kali</string>
+    <string name="play_player_title">Pilih pemutar</string>
+    <string name="play_player_none">Tidak ada pemutar video yang terdeteksi</string>
 </resources>

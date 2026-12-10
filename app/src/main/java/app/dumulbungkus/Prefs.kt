@@ -26,6 +26,7 @@ object Prefs {
     private const val KEY_PARALLEL_CHUNK = "parallel_chunk_mb"
     private const val KEY_PARALLEL_RATE = "parallel_rate_mb"
     private const val KEY_SPEED_LINK = "speedtest_link"
+    private const val KEY_PLAYER_PKG = "player_pkg"
 
     /** v0.35.93 (Paralel Drive, P4): pilihan ukuran potongan (MB) dan batas laju total (MB/s, 0 = tanpa batas). */
     val PARALLEL_CHUNK_CHOICES: List<Int> = listOf(4, 8, 16)
@@ -112,6 +113,16 @@ object Prefs {
     fun setSmallFirst(ctx: Context, value: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_SMALL_FIRST, value).apply()
+    }
+
+    /** v0.35.103: paket pemutar video pilihan untuk menu putar; null = tanya lewat chooser tiap kali (bawaan). */
+    fun playerPkg(ctx: Context): String? =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_PLAYER_PKG, null)?.takeIf { it.isNotBlank() }
+
+    fun setPlayerPkg(ctx: Context, pkg: String?) {
+        val e = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+        if (pkg.isNullOrBlank()) e.remove(KEY_PLAYER_PKG) else e.putString(KEY_PLAYER_PKG, pkg)
+        e.apply()
     }
 
     /** Simpan langsung ke folder (tanpa zip). Bawaan: tidak, tetap zip. */
