@@ -13,4 +13,10 @@
         <item name="android:statusBarColor">@color/dt_background</item>
         <item name="android:navigationBarColor">@color/dt_surface</item>
     </style>
+
+    <!-- v0.35.111: layar pembaca clipboard dari gelembung: transparan, tanpa animasi -->
+    <style name="Theme.DumulBungkus.ClipPaste" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
 </resources>

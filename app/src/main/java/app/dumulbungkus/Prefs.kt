@@ -29,6 +29,9 @@ object Prefs {
     private const val KEY_SPEED_LINK = "speedtest_link"
     private const val KEY_HLS_QUALITY = "hls_quality"
     private const val KEY_HLS_FALLBACK = "hls_fallback"
+    private const val KEY_BUBBLE_ON = "bubble_on"
+    private const val KEY_BUBBLE_Y = "bubble_y"
+    private const val KEY_BUBBLE_RIGHT = "bubble_right"
 
     /** v0.35.108: resolusi (p) yang diminta untuk Streaming HLS. Akun gratis TeraBox biasanya hanya diberi 480. */
     val HLS_QUALITY_CHOICES: List<Int> = listOf(240, 360, 480, 720, 1080)
@@ -51,6 +54,30 @@ object Prefs {
     /** v0.35.93 (Paralel Drive, P4): pilihan ukuran potongan (MB) dan batas laju total (MB/s, 0 = tanpa batas). */
     val PARALLEL_CHUNK_CHOICES: List<Int> = listOf(4, 8, 16)
     val PARALLEL_RATE_CHOICES: List<Int> = listOf(0, 1, 2, 5, 10)
+
+    /** v0.35.111: gelembung tempel link menyala? Bawaan mati (perlu izin "Tampil di atas app lain"). */
+    fun bubbleOn(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_BUBBLE_ON, false)
+
+    fun setBubbleOn(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_ON, value).apply()
+    }
+
+    /** Tinggi gelembung (piksel dari atas layar); -1 = belum pernah digeser (bawaan sekitar 40% tinggi layar). */
+    fun bubbleY(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_BUBBLE_Y, -1)
+
+    fun setBubbleY(ctx: Context, value: Int) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_BUBBLE_Y, value).apply()
+    }
+
+    /** Gelembung menempel di tepi kanan (bawaan) atau kiri. */
+    fun bubbleRight(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_BUBBLE_RIGHT, true)
+
+    fun setBubbleRight(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_BUBBLE_RIGHT, value).apply()
+    }
 
     fun wifiOnly(ctx: Context): Boolean =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_WIFI_ONLY, false)

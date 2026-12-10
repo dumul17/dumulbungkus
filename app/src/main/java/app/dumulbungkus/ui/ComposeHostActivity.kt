@@ -417,6 +417,7 @@ class ComposeHostActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         flow.sweepEmptyZips() // v0.35.17: zip 0B sisa proses yang mati (sekali per proses)
+        app.dumulbungkus.BubbleService.restoreIfOn(this) // v0.35.111: pulihkan gelembung kalau saklarnya menyala
         // dibuka lewat menu Bagikan; hanya saat pertama dibuat supaya tidak diulang setelah recreate
         if (savedInstanceState == null) {
             handleShare(intent)

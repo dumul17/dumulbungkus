@@ -2,6 +2,7 @@ package app.dumulbungkus.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
@@ -48,6 +49,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
+import app.dumulbungkus.BubbleService
 import app.dumulbungkus.CookieStore
 import app.dumulbungkus.DlSession
 import app.dumulbungkus.DriveAuth
@@ -207,6 +209,7 @@ fun LainnyaScreen(
         }
         ModeUnduhSection()
         HlsSection()
+        BubbleSection()
         Section {
             Text(text = stringResource(R.string.data_title), style = MaterialTheme.typography.titleMedium)
             Text(
@@ -373,6 +376,55 @@ private fun UpdateSwitchRow(@androidx.annotation.StringRes label: Int, checked: 
             modifier = Modifier.weight(1f).padding(end = 12.dp),
         )
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/**
+ * v0.35.111: saklar gelembung tempel link. Menyalakannya meminta izin "Tampil di atas app lain" (layar sistem); setelah
+ * kembali dari sana, gelembung otomatis menyala kalau izinnya diberikan. Mematikan lewat notifikasi ikut tercermin di sini.
+ */
+@Composable
+private fun BubbleSection() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(Prefs.bubbleOn(ctx) && Settings.canDrawOverlays(ctx)) }
+    var waiting by remember { mutableStateOf(false) } // layar izin sudah dibuka, menunggu user kembali
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (waiting) {
+            waiting = false
+            if (Settings.canDrawOverlays(ctx)) {
+                Prefs.setBubbleOn(ctx, true)
+                BubbleService.start(ctx)
+            }
+        }
+        on = Prefs.bubbleOn(ctx) && Settings.canDrawOverlays(ctx)
+    }
+    Section {
+        Text(text = stringResource(R.string.bubble_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = stringResource(R.string.bubble_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        UpdateSwitchRow(R.string.bubble_switch, on) { want ->
+            if (!want) {
+                Prefs.setBubbleOn(ctx, false)
+                on = false
+                BubbleService.stop(ctx)
+            } else if (Settings.canDrawOverlays(ctx)) {
+                Prefs.setBubbleOn(ctx, true)
+                on = true
+                BubbleService.start(ctx)
+            } else {
+                waiting = true
+                Toast.makeText(ctx, R.string.bubble_need_perm, Toast.LENGTH_LONG).show()
+                try {
+                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)))
+                } catch (e: Exception) {
+                    waiting = false
+                    Toast.makeText(ctx, R.string.bubble_perm_fail, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 }
 
