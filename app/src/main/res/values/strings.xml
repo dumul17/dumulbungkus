@@ -90,7 +90,7 @@
     <string name="notif_done_text_failed">%1$d file masuk, %2$d gagal.</string>
 
     <!-- share & clipboard -->
-    <string name="share_no_link">Tidak ada link TeraBox di teks yang dibagikan</string>
+    <string name="share_no_link">Tidak ada link di teks yang dibagikan</string>
     <string name="busy_wait">Tunggu unduhan yang sedang berjalan selesai dulu</string>
     <string name="clip_found">Link %1$s ada di clipboard</string>
     <string name="clip_use">Pakai</string>
@@ -392,7 +392,7 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="update_opt_auto">Cek otomatis saat app dibuka</string>
     <string name="update_opt_beta">Sertakan versi beta</string>
     <string name="parallel_title">Mode unduh</string>
-    <string name="parallel_desc">Untuk file Google Drive. TeraBox selalu satu koneksi. Perubahan berlaku mulai file berikutnya.</string>
+    <string name="parallel_desc">Untuk Google Drive dan link langsung. TeraBox selalu satu koneksi. Perubahan berlaku mulai file berikutnya.</string>
     <string name="parallel_mode_single">Satu koneksi</string>
     <string name="parallel_mode_multi">Paralel (uji coba)</string>
     <string name="parallel_conn_label">Koneksi per file</string>

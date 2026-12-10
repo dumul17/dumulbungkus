@@ -136,7 +136,8 @@ object Sources {
     /** Sumber bawaan: untuk data lama (sebelum ada `source`) dan cadangan kalau link tidak dikenali. */
     const val DEFAULT_ID = "terabox"
 
-    val all: List<LinkSource> = listOf(TeraBoxSource, DriveSource)
+    // DirectSource menerima alamat http(s) apa saja (v0.35.110), jadi HARUS paling akhir: sumber yang lebih khusus menang dulu
+    val all: List<LinkSource> = listOf(TeraBoxSource, DriveSource, DirectSource)
 
     fun forUrl(url: String): LinkSource? = all.firstOrNull { it.canHandle(url) }
 
@@ -163,6 +164,7 @@ class Extractors(ctx: Context) {
         TeraBoxExtractor { CookieStore.load(ctx) },
         // login Google (Drive privat): status dan token dibaca lewat ctx hanya saat dipakai, bukan saat dibuat
         DriveExtractor(signedIn = { DriveAuth.signedIn(ctx) }, token = { DriveAuth.accessToken(ctx) }),
+        DirectExtractor(), // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja)
     )
 
     fun forUrl(url: String): Extractor? = all.firstOrNull { it.canHandle(url) }

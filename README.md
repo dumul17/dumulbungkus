@@ -25,6 +25,7 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
   - **TeraBox**: login lewat WebView, cookie disimpan hanya di HP.
   - **Google Drive publik**: file dan folder yang bisa dibuka "siapa saja yang punya link", tanpa login.
   - **Google Drive privat**: login Google lewat browser (OAuth 2.0 + PKCE, tanpa Google Play services, jadi jalan juga di HP tanpa GApps). Token disimpan hanya di HP.
+  - **Link langsung** (v0.35.110): alamat `https://` ke satu file (zip, video, apk, dan sebagainya), tanpa login. Cek link membaca ukuran, nama, dan dukungan Range dari server; kalau server mendukung Range, mode paralel (Lainnya) berlaku seperti di Drive. Belum didukung: `http://` tanpa enkripsi, link yang butuh cookie atau hanya hidup di sesi browser, playlist HLS
 - Cookie dan token ada di penyimpanan privat app dan tidak ikut backup sistem Android. Satu-satunya jalan keluar adalah **Cadangan** buatanmu sendiri (lihat bagian Lainnya), dan di sana login ikut hanya kalau kamu memilihnya, terenkripsi dengan kata sandi
 - Link bisa dari tiga jalan: ditempel, dibagikan dari app lain lewat menu **Bagikan** (langsung di-Cek), atau ditawarkan otomatis kalau ada link baru di clipboard (tombol **Pakai**)
 - Riwayat link: link yang berhasil di-Cek disimpan (30 terakhir, hanya di HP). Tombol **Riwayat** di Beranda membukanya: ketuk untuk Cek lagi, tahan untuk hapus satu, atau **Hapus semua**
