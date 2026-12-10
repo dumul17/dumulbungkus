@@ -26,6 +26,9 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.ui.ComposeHostActivity
@@ -33,7 +36,11 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONArray
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONTokener
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * v0.36.0: browser mini dengan pelacak sumber daya. Hanya satu halaman (tanpa tab, bookmark, atau riwayat sendiri), tugasnya satu:
@@ -41,13 +48,19 @@ import org.json.JSONTokener
  *
  * Penyerahan memakai jalur Bagikan yang sudah ada (ACTION_SEND ke [ComposeHostActivity]): link terisi dan langsung dicek, lalu
  * user memilih lokasi simpan seperti biasa. Header halaman (User-Agent, Referer, Cookie) dititipkan lewat [SniffHeaders] dan
- * dipakai [DirectExtractor]. Stream HLS/DASH terdeteksi tapi belum bisa diunduh: ketukannya menyalin alamatnya.
+ * dipakai [DirectExtractor]. v0.36.3: ukuran tiap temuan diukur di latar (daftar terbesar dulu, yang kecil disembunyikan) dan spanduk
+ * "Unduh" muncul sendiri untuk temuan terbesar. Stream HLS/DASH terdeteksi tapi belum bisa diunduh: ketukannya menyalin alamatnya.
  *
  * Cookie WebView dipakai bersama dengan layar login TeraBox (satu penyimpanan per app), jadi login situs tetap ada antar sesi.
  */
 class BrowserActivity : AppCompatActivity() {
 
-    private class Hit(val url: String, val kind: SniffKind, val referer: String)
+    /** [size]: -1 belum diukur, 0 tidak diketahui. [probed]: pengukuran selesai (berhasil atau tidak). [hidden]: terlalu kecil / bukan media. */
+    private class Hit(val url: String, val kind: SniffKind, val referer: String, val key: String, val seq: Int) {
+        var size = -1L
+        var probed = false
+        var hidden = false
+    }
 
     private lateinit var web: WebView
     private lateinit var urlBox: EditText
@@ -59,6 +72,20 @@ class BrowserActivity : AppCompatActivity() {
 
     @Volatile
     private var pageUrl = ""
+
+    private var hitSeq = 0
+    private val dismissed = HashSet<String>() // temuan yang spanduknya sudah ditutup user (per halaman)
+    private var bannerHit: Hit? = null
+    private lateinit var banner: LinearLayout
+    private lateinit var bannerText: TextView
+
+    // pengukuran ukuran di latar (v0.36.3): dua utas cukup, permintaannya hanya Range 0-0
+    private val probePool = Executors.newFixedThreadPool(2)
+    private val probeClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -137,6 +164,35 @@ class BrowserActivity : AppCompatActivity() {
         }
         updateButton()
 
+        // spanduk "Unduh" ala IDM: muncul sendiri di atas tombol Temuan untuk media terbesar yang terdeteksi
+        bannerText = TextView(this).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(ink)
+        }
+        val bannerGo = MaterialButton(this).apply {
+            text = "Unduh"
+            setOnClickListener { bannerHit?.let { handoff(it.url, it.referer) } }
+        }
+        val bannerClose = iconButton(R.drawable.ic_close, "Tutup") {
+            bannerHit?.let { dismissed.add(it.key) }
+            updateBanner()
+        }
+        banner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((16 * dp).toInt(), 0, 0, 0)
+            background = GradientDrawable().apply {
+                cornerRadius = 16 * dp
+                setColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY))
+            }
+            elevation = 8 * dp
+            visibility = View.GONE
+            addView(bannerText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(bannerGo)
+            addView(bannerClose)
+        }
+
         val content = FrameLayout(this).apply {
             addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(
@@ -144,6 +200,13 @@ class BrowserActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.BOTTOM or Gravity.END
                     setMargins(0, 0, (16 * dp).toInt(), (16 * dp).toInt())
+                },
+            )
+            addView(
+                banner,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    gravity = Gravity.BOTTOM
+                    setMargins((16 * dp).toInt(), 0, (16 * dp).toInt(), (72 * dp).toInt()) // di atas tombol Temuan
                 },
             )
         }
@@ -199,6 +262,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        probePool.shutdownNow()
         (web.parent as? ViewGroup)?.removeView(web)
         web.destroy()
         super.onDestroy()
@@ -238,7 +302,8 @@ class BrowserActivity : AppCompatActivity() {
             pageUrl = url.orEmpty()
             // temuan halaman sebelumnya sudah basi (link bertanda tangan, bukan video halaman ini)
             hits.clear()
-            updateButton()
+            dismissed.clear()
+            refresh()
             if (!urlBox.hasFocus()) urlBox.setText(url)
         }
 
@@ -251,14 +316,83 @@ class BrowserActivity : AppCompatActivity() {
     private fun addHit(url: String, kind: SniffKind, referer: String) {
         val key = MediaSniffer.keyOf(url)
         if (hits.containsKey(key)) return
-        hits[key] = Hit(url, kind, referer)
+        val h = Hit(url, kind, referer, key, ++hitSeq)
+        hits[key] = h
         while (hits.size > MAX_HITS) hits.remove(hits.keys.first())
+        if (kind.direct) {
+            // header diambil di sini (utas utama), pengukurannya di latar
+            val headers = LinkedHashMap<String, String>()
+            headers["User-Agent"] = web.settings.userAgentString
+            val ref = referer.ifEmpty { pageUrl }
+            if (ref.isNotEmpty()) headers["Referer"] = ref
+            CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
+            probe(h, headers)
+        } else {
+            h.probed = true // stream: tidak diukur
+        }
+        refresh()
+    }
+
+    /** Ukur [h] dengan satu permintaan `Range: bytes=0-0`. Balasan halaman web atau file sangat kecil (iklan, pelacak) disembunyikan. */
+    private fun probe(h: Hit, headers: Map<String, String>) {
+        try {
+            probePool.execute {
+                var size = 0L
+                var bad = false
+                try {
+                    val req = Request.Builder().url(h.url)
+                        .apply { for ((n, v) in headers) header(n, v) }
+                        .header("Accept-Encoding", "identity")
+                        .header("Range", "bytes=0-0")
+                        .build()
+                    probeClient.newCall(req).execute().use { r ->
+                        if (r.header("Content-Type").orEmpty().lowercase().startsWith("text/html")) bad = true
+                        size = if (r.code == 206) {
+                            r.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: 0L
+                        } else {
+                            r.body?.contentLength()?.coerceAtLeast(0L) ?: 0L
+                        }
+                    }
+                } catch (_: Exception) {
+                    // gagal mengukur: temuan tetap tampil dengan ukuran tak diketahui
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    h.size = size
+                    h.probed = true
+                    if (bad || size in 1 until MIN_SIZE) h.hidden = true
+                    refresh()
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // activity sedang ditutup
+        }
+    }
+
+    private fun refresh() {
         updateButton()
+        updateBanner()
     }
 
     private fun updateButton() {
-        found.text = "Temuan (${hits.size})"
-        found.alpha = if (hits.isEmpty()) 0.6f else 1f
+        val n = hits.values.count { !it.hidden }
+        found.text = "Temuan ($n)"
+        found.alpha = if (n == 0) 0.6f else 1f
+    }
+
+    /** Spanduk untuk temuan terbesar yang sudah selesai diukur dan belum ditutup; ukuran tak diketahui dihitung terkecil. */
+    private fun updateBanner() {
+        val best = hits.values
+            .filter { it.kind.direct && it.probed && !it.hidden && it.key !in dismissed }
+            .maxWithOrNull(compareBy<Hit>({ it.size.coerceAtLeast(0L) }, { it.seq }))
+        bannerHit = best
+        if (best == null) {
+            banner.visibility = View.GONE
+            return
+        }
+        bannerText.text = "[${best.kind.label}] ${MediaSniffer.displayName(best.url)}" +
+            if (best.size > 0) " · ${formatSize(best.size)}" else ""
+        banner.visibility = View.VISIBLE
     }
 
     /**
@@ -293,12 +427,17 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showList() {
         if (isFinishing) return
-        val list = hits.values.reversed() // terbaru di atas
+        // terbesar dulu (yang ukurannya diketahui), lalu sisanya dari yang terbaru
+        val visible = hits.values.filter { !it.hidden }.reversed()
+        val list = visible.filter { it.size > 0 }.sortedByDescending { it.size } + visible.filter { it.size <= 0 }
         if (list.isEmpty()) {
             Toast.makeText(this, "Belum ada video atau audio terdeteksi. Putar dulu videonya, lalu coba lagi.", Toast.LENGTH_LONG).show()
             return
         }
-        val items = list.map { "[${it.kind.label}] ${MediaSniffer.displayName(it.url)}\n${hostOf(it.url)}" }.toTypedArray()
+        val items = list.map {
+            val sz = if (it.size > 0) " · ${formatSize(it.size)}" else ""
+            "[${it.kind.label}] ${MediaSniffer.displayName(it.url)}\n${hostOf(it.url)}$sz"
+        }.toTypedArray()
         MaterialAlertDialogBuilder(this)
             .setTitle("Temuan (${list.size})")
             .setItems(items) { _, i -> pick(list[i]) }
@@ -347,6 +486,9 @@ class BrowserActivity : AppCompatActivity() {
         const val EXTRA_URL = "url"
         private const val HOME = "https://duckduckgo.com/"
         private const val MAX_HITS = 100
+
+        /** Temuan yang ukurannya diketahui dan lebih kecil dari ini disembunyikan (piksel pelacak, klip iklan, efek suara). */
+        private const val MIN_SIZE = 64L * 1024
 
         /** Hasil: JSON `[["alamat","v"|"a"], ...]` untuk elemen media di halaman utama (iframe lintas situs tidak terbaca). */
         private const val SCAN_JS =
