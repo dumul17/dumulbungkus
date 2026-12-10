@@ -6,7 +6,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import java.io.IOException
 import java.util.Collections
@@ -20,10 +22,13 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * v0.35.94 (Paralel Drive, P5): tes laju satu koneksi lawan N koneksi untuk satu file Drive yang ditempel user.
  *
- * Urutannya: 1 koneksi pada rentang pertama, N koneksi (potongan sesuai pengaturan) pada rentang kedua, lalu 1 koneksi
- * lagi pada rentang ketiga kalau filenya cukup besar. Rentangnya sengaja beda-beda supaya tidak membaca byte yang sama
- * dari cache Google, dan satu koneksi diukur dua kali (mengapit paralel) supaya naik-turunnya jaringan kelihatan.
- * Byte hanya dihitung lalu dibuang: tidak ada yang ditulis ke penyimpanan dan memori tetap kecil.
+ * v0.35.96: putaran paralel dijalankan dua kali. Pertama lewat HTTP/2 seperti unduhan sungguhan (OkHttp bisa membuat
+ * N permintaan itu jadi N stream di SATU koneksi TCP), kedua lewat HTTP/1.1 dengan kolam koneksi sendiri (N koneksi TCP
+ * terpisah, seperti tes curl di plan). Selisih keduanya menjawab apakah HTTP/2 yang membuat paralel tidak menolong.
+ *
+ * Urutannya: 1 koneksi, N lewat HTTP/2, N lewat HTTP/1.1, lalu 1 koneksi lagi kalau filenya cukup besar. Tiap putaran
+ * memakai rentang byte yang beda supaya tidak membaca byte yang sama dari cache Google, dan satu koneksi diukur dua kali
+ * (mengapit paralel) supaya naik-turunnya jaringan kelihatan. Byte hanya dihitung lalu dibuang.
  * Log: `logcat -s BungkusTesLaju`.
  */
 object SpeedTest {
@@ -37,9 +42,9 @@ object SpeedTest {
     private const val FASTER_RATIO = 1.25
     private const val SLOWER_RATIO = 0.85
 
-    enum class Phase { LIST, SINGLE, PARALLEL, SINGLE_AGAIN }
+    enum class Phase { LIST, SINGLE, PARALLEL_H2, PARALLEL_H1, SINGLE_AGAIN }
 
-    enum class Verdict { FASTER, SAME, SLOWER, FAILED }
+    enum class Verdict { FASTER, H1_ONLY, SAME, SLOWER, FAILED }
 
     class Result(
         val fileName: String,
@@ -48,16 +53,19 @@ object SpeedTest {
         val chunkMb: Int,
         /** Laju tiap tes satu koneksi (byte/detik): satu atau dua angka. */
         val singleBps: List<Long>,
-        /** Laju N koneksi (byte/detik); 0 kalau gagal. */
-        val parallelBps: Long,
+        /** Laju N koneksi lewat HTTP/2 (byte/detik); 0 kalau gagal. */
+        val h2Bps: Long,
+        val h2Failure: String,
+        /** Laju N koneksi lewat HTTP/1.1 terpisah (byte/detik); 0 kalau gagal. */
+        val h1Bps: Long,
+        val h1Failure: String,
         val verdict: Verdict,
-        /** Alasan paralel gagal; kosong kalau tidak ada. */
-        val failure: String,
-        /** Protokol yang dinegosiasikan server (mis. h2 atau http/1.1). */
+        /** Protokol yang benar-benar dinegosiasikan di putaran HTTP/2 (biasanya h2). */
         val protocol: String,
     ) {
         val singleAvg: Long get() = singleBps.sum() / singleBps.size
-        val ratio: Double get() = if (singleAvg > 0 && parallelBps > 0) parallelBps.toDouble() / singleAvg else 0.0
+        val h2Ratio: Double get() = if (singleAvg > 0 && h2Bps > 0) h2Bps.toDouble() / singleAvg else 0.0
+        val h1Ratio: Double get() = if (singleAvg > 0 && h1Bps > 0) h1Bps.toDouble() / singleAvg else 0.0
         val noisy: Boolean
             get() = singleBps.size == 2 && singleBps.min() > 0 && singleBps.max().toDouble() / singleBps.min() > NOISY_RATIO
     }
@@ -71,11 +79,18 @@ object SpeedTest {
             .build()
     }
 
+    /** Hanya HTTP/1.1 dan kolam koneksi sendiri, supaya tiap pekerja benar-benar punya koneksi TCP sendiri. */
+    private val clientH1: OkHttpClient by lazy {
+        client.newBuilder()
+            .protocols(listOf(Protocol.HTTP_1_1))
+            .connectionPool(ConnectionPool(8, 30, TimeUnit.SECONDS))
+            .build()
+    }
+
     /** Pemantau satu kali jalan: bendera batal bersama dan daftar panggilan yang berjalan (dibatalkan saat tes dibatalkan). */
     private class Ctl {
         val cancelled = AtomicBoolean(false)
         val calls: MutableSet<Call> = Collections.newSetFromMap(ConcurrentHashMap<Call, Boolean>())
-        val protocol = AtomicReference("")
         fun cancelAll() {
             cancelled.set(true)
             for (c in calls) c.cancel()
@@ -85,7 +100,7 @@ object SpeedTest {
     /**
      * Jalankan tes. [extractor] harus sumber yang mengizinkan paralel (Drive). Melempar [IOException] kalau tes tidak
      * bisa jalan (link salah, file terlalu kecil, satu koneksi pun gagal); kegagalan paralel saja tidak melempar,
-     * melainkan menjadi [Verdict.FAILED] beserta alasannya.
+     * melainkan tercatat di hasil beserta alasannya.
      */
     suspend fun run(
         extractor: Extractor,
@@ -107,47 +122,69 @@ object SpeedTest {
             ).toInt()
             val sample = nChunks * chunkBytes
             val files = info.files.filter { !it.sizeUnknown && it.size > 0 }
-            val file = files.firstOrNull { it.size >= 3 * sample }
-                ?: files.firstOrNull { it.size >= 2 * sample }
-                ?: throw IOException("File di link ini terlalu kecil untuk tes. Pakai file Drive minimal ${2 * sample / MB} MB.")
+            val file = files.firstOrNull { it.size >= 4 * sample }
+                ?: files.firstOrNull { it.size >= 3 * sample }
+                ?: throw IOException("File di link ini terlalu kecil untuk tes. Pakai file Drive minimal ${3 * sample / MB} MB.")
             val src = extractor.resolveDownload(file, HeadProbe { _, _ -> null }).firstOrNull()
                 ?: throw IOException("Alamat unduh file tidak ditemukan.")
             Log.i(LOG, "mulai conns=$conns potongan=${nChunks}x${chunkMb}MB sampel=$sample file=${file.size} tag=${src.tag} n=${file.name}")
 
             val singles = ArrayList<Long>(2)
+            val protoSingle = AtomicReference("")
             progress(Phase.SINGLE)
-            singles += pass(src, 0L, 1, sample, 1, ctl)
+            singles += pass(client, src, 0L, 1, sample, 1, ctl, protoSingle)
             ensureActive()
 
-            progress(Phase.PARALLEL)
-            var par = 0L
-            var failure = ""
+            val protoH2 = AtomicReference("")
+            progress(Phase.PARALLEL_H2)
+            var h2 = 0L
+            var h2Fail = ""
             try {
-                par = pass(src, sample, nChunks, chunkBytes, conns, ctl)
+                h2 = pass(client, src, sample, nChunks, chunkBytes, conns, ctl, protoH2)
             } catch (e: IOException) {
                 ensureActive() // pembatalan bukan kegagalan paralel
-                failure = e.message.orEmpty().ifBlank { e.javaClass.simpleName }
+                h2Fail = e.message.orEmpty().ifBlank { e.javaClass.simpleName }
+            }
+            ensureActive()
+
+            val protoH1 = AtomicReference("")
+            progress(Phase.PARALLEL_H1)
+            var h1 = 0L
+            var h1Fail = ""
+            try {
+                h1 = pass(clientH1, src, 2 * sample, nChunks, chunkBytes, conns, ctl, protoH1)
+            } catch (e: IOException) {
+                ensureActive()
+                h1Fail = e.message.orEmpty().ifBlank { e.javaClass.simpleName }
             }
 
-            if (file.size >= 3 * sample) {
+            if (file.size >= 4 * sample) {
                 progress(Phase.SINGLE_AGAIN)
                 try {
-                    singles += pass(src, 2 * sample, 1, sample, 1, ctl)
+                    singles += pass(client, src, 3 * sample, 1, sample, 1, ctl, protoSingle)
                 } catch (e: IOException) {
                     ensureActive()
                     Log.i(LOG, "satu koneksi kedua gagal: ${e.message}")
                 }
             }
 
-            val r = Result(file.name, sample, conns, chunkMb, singles, par, Verdict.SAME, failure, ctl.protocol.get())
+            val avg = singles.sum() / singles.size
+            val r2 = if (avg > 0 && h2 > 0) h2.toDouble() / avg else 0.0
+            val r1 = if (avg > 0 && h1 > 0) h1.toDouble() / avg else 0.0
+            val best = maxOf(r1, r2)
             val verdict = when {
-                par <= 0L -> Verdict.FAILED
-                r.ratio >= FASTER_RATIO -> Verdict.FASTER
-                r.ratio <= SLOWER_RATIO -> Verdict.SLOWER
+                h2 <= 0L && h1 <= 0L -> Verdict.FAILED
+                r1 >= FASTER_RATIO && r2 < FASTER_RATIO -> Verdict.H1_ONLY
+                best >= FASTER_RATIO -> Verdict.FASTER
+                best <= SLOWER_RATIO -> Verdict.SLOWER
                 else -> Verdict.SAME
             }
-            Log.i(LOG, "akhir satu=$singles paralel=$par rasio=${"%.2f".format(r.ratio)} hasil=$verdict protokol=${r.protocol} gagal=${failure.ifEmpty { "-" }}")
-            Result(file.name, sample, conns, chunkMb, singles, par, verdict, failure, ctl.protocol.get())
+            Log.i(
+                LOG,
+                "akhir satu=$singles h2=$h2(${"%.2f".format(r2)}x,${protoH2.get()}) h1=$h1(${"%.2f".format(r1)}x,${protoH1.get()}) " +
+                    "hasil=$verdict gagalH2=${h2Fail.ifEmpty { "-" }} gagalH1=${h1Fail.ifEmpty { "-" }}",
+            )
+            Result(file.name, sample, conns, chunkMb, singles, h2, h2Fail, h1, h1Fail, verdict, protoH2.get())
         } finally {
             handle?.dispose()
             ctl.cancelAll()
@@ -155,10 +192,20 @@ object SpeedTest {
     }
 
     /**
-     * Tarik [chunks] potongan sebesar [chunkBytes] mulai byte [from] dengan [workers] pekerja, hasilnya byte/detik
-     * (waktu dinding, sudah termasuk jabat tangan koneksi, seperti unduhan sungguhan). Gagal = [IOException].
+     * Tarik [chunks] potongan sebesar [chunkBytes] mulai byte [from] dengan [workers] pekerja lewat [http], hasilnya
+     * byte/detik (waktu dinding, sudah termasuk jabat tangan koneksi, seperti unduhan sungguhan). Gagal = [IOException].
+     * [proto] diisi protokol yang dinegosiasikan permintaan pertama yang selesai.
      */
-    private fun pass(src: DownloadSource, from: Long, chunks: Int, chunkBytes: Long, workers: Int, ctl: Ctl): Long {
+    private fun pass(
+        http: OkHttpClient,
+        src: DownloadSource,
+        from: Long,
+        chunks: Int,
+        chunkBytes: Long,
+        workers: Int,
+        ctl: Ctl,
+        proto: AtomicReference<String>,
+    ): Long {
         val total = AtomicLong(0)
         val next = AtomicInteger(0)
         val failure = AtomicReference<IOException?>(null)
@@ -171,7 +218,7 @@ object SpeedTest {
                     val k = next.getAndIncrement()
                     if (k >= chunks) break
                     val a = from + k * chunkBytes
-                    fetch(src, a, a + chunkBytes - 1, buf, total, ctl, halt)
+                    fetch(http, src, a, a + chunkBytes - 1, buf, total, ctl, halt, proto)
                 }
             } catch (e: IOException) {
                 failure.compareAndSet(null, e)
@@ -192,17 +239,27 @@ object SpeedTest {
     }
 
     /** Satu permintaan Range [a]..[b]: balasan harus 206 dengan Content-Range yang cocok; isinya dihitung lalu dibuang. */
-    private fun fetch(src: DownloadSource, a: Long, b: Long, buf: ByteArray, total: AtomicLong, ctl: Ctl, halt: AtomicBoolean) {
+    private fun fetch(
+        http: OkHttpClient,
+        src: DownloadSource,
+        a: Long,
+        b: Long,
+        buf: ByteArray,
+        total: AtomicLong,
+        ctl: Ctl,
+        halt: AtomicBoolean,
+        proto: AtomicReference<String>,
+    ) {
         val req = Request.Builder().url(src.url)
             .header("User-Agent", UA)
             .apply { for ((name, value) in src.headers) header(name, value) }
             .header("Range", "bytes=$a-$b")
             .build()
-        val call = client.newCall(req)
+        val call = http.newCall(req)
         ctl.calls.add(call)
         try {
             call.execute().use { r ->
-                ctl.protocol.compareAndSet("", r.protocol.toString())
+                proto.compareAndSet("", r.protocol.toString())
                 val body = r.body
                 val html = (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)
                 val explain = src.explainHtml

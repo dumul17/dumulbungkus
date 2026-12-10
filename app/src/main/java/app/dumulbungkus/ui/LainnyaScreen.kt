@@ -505,7 +505,8 @@ private fun ColumnScope.SpeedTestBlock(conns: Int, chunkMb: Int) {
     if (running) {
         val label = when (phase) {
             SpeedTest.Phase.SINGLE -> stringResource(R.string.speedtest_phase_single)
-            SpeedTest.Phase.PARALLEL -> stringResource(R.string.speedtest_phase_parallel, conns)
+            SpeedTest.Phase.PARALLEL_H2 -> stringResource(R.string.speedtest_phase_parallel_h2, conns)
+            SpeedTest.Phase.PARALLEL_H1 -> stringResource(R.string.speedtest_phase_parallel_h1, conns)
             SpeedTest.Phase.SINGLE_AGAIN -> stringResource(R.string.speedtest_phase_single_again)
             else -> stringResource(R.string.speedtest_phase_list)
         }
@@ -517,10 +518,18 @@ private fun ColumnScope.SpeedTestBlock(conns: Int, chunkMb: Int) {
     result?.let { r ->
         Text(text = stringResource(R.string.speedtest_res_single, formatSize(r.singleAvg) + "/s"), style = MaterialTheme.typography.bodyMedium)
         Text(
-            text = if (r.parallelBps > 0) {
-                stringResource(R.string.speedtest_res_parallel, r.conns, formatSize(r.parallelBps) + "/s", r.ratio)
+            text = if (r.h2Bps > 0) {
+                stringResource(R.string.speedtest_res_h2, r.conns, formatSize(r.h2Bps) + "/s", r.h2Ratio)
             } else {
-                stringResource(R.string.speedtest_res_parallel_fail, r.conns, r.failure)
+                stringResource(R.string.speedtest_res_h2_fail, r.conns, r.h2Failure)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            text = if (r.h1Bps > 0) {
+                stringResource(R.string.speedtest_res_h1, r.conns, formatSize(r.h1Bps) + "/s", r.h1Ratio)
+            } else {
+                stringResource(R.string.speedtest_res_h1_fail, r.conns, r.h1Failure)
             },
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -528,6 +537,7 @@ private fun ColumnScope.SpeedTestBlock(conns: Int, chunkMb: Int) {
             text = stringResource(
                 when (r.verdict) {
                     SpeedTest.Verdict.FASTER -> R.string.speedtest_verdict_faster
+                    SpeedTest.Verdict.H1_ONLY -> R.string.speedtest_verdict_h1_only
                     SpeedTest.Verdict.SAME -> R.string.speedtest_verdict_same
                     SpeedTest.Verdict.SLOWER -> R.string.speedtest_verdict_slower
                     SpeedTest.Verdict.FAILED -> R.string.speedtest_verdict_failed
