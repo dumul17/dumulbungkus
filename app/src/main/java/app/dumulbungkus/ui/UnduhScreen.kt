@@ -155,6 +155,7 @@ fun UnduhScreen(
     // sengaja di-remember: fungsi yang sama tiap recompose + data baris yang stabil = baris tak berubah dilewati
     val onRowClick = remember(vm) { { row: TreeRow -> vm.onRowClick(row) } }
     val onRowCheck = remember(vm) { { row: TreeRow -> vm.onCheck(row) } }
+    val onRowPlay = remember(vm) { { row: TreeRow -> vm.playExternal(row) } }
     val running by DownloadHub.anyRunning.collectAsStateWithLifecycle() // v0.35.72: tidak lagi lewat pintu lama
     val scan by vm.scan.collectAsStateWithLifecycle()
     // chip per file hanya kalau di folder tujuan sudah ada yang utuh atau sebagian (kalau tidak, semua baris "Belum" = bising)
@@ -362,6 +363,7 @@ fun UnduhScreen(
                         row = row,
                         onClick = onRowClick,
                         onCheck = onRowCheck,
+                        onPlay = onRowPlay,
                         state = if (row.isFolder) null else fileStates?.get(row.key),
                     )
                 }
@@ -958,7 +960,13 @@ private fun rowSubtitle(row: TreeRow, state: FileState?): AnnotatedString {
  * file dicentang. Ketuk checkbox: centang (folder = semua isinya).
  */
 @Composable
-private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (TreeRow) -> Unit, state: FileState? = null) {
+private fun TreeRowItem(
+    row: TreeRow,
+    onClick: (TreeRow) -> Unit,
+    onCheck: (TreeRow) -> Unit,
+    state: FileState? = null,
+    onPlay: ((TreeRow) -> Unit)? = null,
+) {
     val subtitle = rowSubtitle(row, state)
     Row(
         modifier = Modifier
@@ -991,6 +999,16 @@ private fun TreeRowItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (Tree
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        // v0.35.97: video bisa langsung diputar dari link lewat pemutar luar (tanpa unduh)
+        if (onPlay != null && !row.isFolder && FileKind.of(row.name) == FileKind.VIDEO) {
+            IconButton(onClick = { onPlay(row) }) {
+                Icon(
+                    painterResource(R.drawable.ic_play_arrow),
+                    contentDescription = stringResource(R.string.play_external),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
     }
 }
