@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import android.net.Uri
+import android.util.Log
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -230,6 +231,8 @@ object PlayProxy {
         private fun serveHls(out: OutputStream, rest: String, range: String?, head: Boolean) {
             val h = currentHls() ?: run { reply(out, "502 Bad Gateway"); return }
             if (rest.startsWith("index.m3u8")) {
+                val firstRef = h.text.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+                Log.i("BungkusHls", "index.m3u8 diminta: ${h.text.length}B, ref pertama=${firstRef?.substringBefore('?')?.take(90)}")
                 playlistReply(out, rewrite(h.text, h.url), head)
                 return
             }
@@ -240,8 +243,16 @@ object PlayProxy {
             }
             if (rest.startsWith("p?")) {
                 // playlist anak (kualitas, audio): ambil lalu tulis ulang seperti playlist utama
-                val r = try { call(DownloadSource("hls", u, h.headers), null, false) } catch (_: IOException) { null }
-                val text = r?.use { if (it.isSuccessful) it.body?.string().orEmpty() else "" }.orEmpty()
+                val r = try {
+                    call(DownloadSource("hls", u, h.headers), null, false)
+                } catch (e: IOException) {
+                    Log.w("BungkusHls", "playlist anak galat host=${hostOf(u)}: ${e.message}")
+                    null
+                }
+                val text = r?.use {
+                    if (!it.isSuccessful) Log.w("BungkusHls", "playlist anak HTTP ${it.code} host=${hostOf(u)}")
+                    if (it.isSuccessful) it.body?.string().orEmpty() else ""
+                }.orEmpty()
                 if (!text.trimStart().startsWith("#EXTM3U")) {
                     reply(out, "502 Bad Gateway")
                     return
@@ -250,15 +261,30 @@ object PlayProxy {
                 return
             }
             // segmen atau kunci: diteruskan apa adanya (Range ikut)
-            val r = try { call(DownloadSource("seg", u), range, head) } catch (_: IOException) { null }
+            // v0.35.101: segmen di host yang sama dengan playlist (mis. dm.1024tera.com) ikut membawa Cookie dan Referer;
+            // host CDN lain tetap tanpa header (cookie tidak dikirim ke luar)
+            val segHeaders = if (hostOf(u) != null && hostOf(u) == hostOf(h.url)) h.headers else emptyMap()
+            val r = try {
+                call(DownloadSource("seg", u, segHeaders), range, head)
+            } catch (e: IOException) {
+                Log.w("BungkusHls", "segmen galat host=${hostOf(u)}: ${e.message}")
+                null
+            }
             if (r == null) {
                 reply(out, "502 Bad Gateway")
                 return
             }
             r.use {
-                if (it.code in 200..299 || it.code == 416) writeResponse(out, it, head) else reply(out, "502 Bad Gateway")
+                if (it.code in 200..299 || it.code == 416) {
+                    writeResponse(out, it, head)
+                } else {
+                    Log.w("BungkusHls", "segmen HTTP ${it.code} host=${hostOf(u)} header=${segHeaders.isNotEmpty()} range=$range")
+                    reply(out, "502 Bad Gateway")
+                }
             }
         }
+
+        private fun hostOf(url: String): String? = try { url.toHttpUrl().host } catch (_: Exception) { null }
 
         private fun route(kind: String, abs: String): String =
             "http://127.0.0.1:$port/$token/$kind?u=${URLEncoder.encode(abs, "UTF-8")}"
