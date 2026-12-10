@@ -164,7 +164,7 @@ class Extractors(ctx: Context) {
         TeraBoxExtractor { CookieStore.load(ctx) },
         // login Google (Drive privat): status dan token dibaca lewat ctx hanya saat dipakai, bukan saat dibuat
         DriveExtractor(signedIn = { DriveAuth.signedIn(ctx) }, token = { DriveAuth.accessToken(ctx) }),
-        DirectExtractor(), // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja)
+        DirectExtractor { SniffHeaders.get(ctx, it) }, // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja). v0.36.0: header titipan browser mini
     )
 
     fun forUrl(url: String): Extractor? = all.firstOrNull { it.canHandle(url) }

@@ -121,10 +121,13 @@ object DirectSource : LinkSource {
  * (`Content-Range`), dukungan Range, nama (Content-Disposition atau ujung alamat) dan jenis isi. Unduhannya memakai mesin yang
  * sama dengan Drive: satu koneksi, atau beberapa potongan sekaligus kalau server mendukung Range dan user memintanya.
  *
- * Yang BELUM ada: login, cookie, dan Referer dari browser. Link yang hanya hidup di dalam sesi browser (bertanda tangan,
- * kedaluwarsa cepat, atau butuh cookie) akan gagal dengan pesan jelas; itu urusan jalur WebView.
+ * Link biasa tidak membawa login, cookie, atau Referer. Link temuan browser mini ([BrowserActivity]) membawanya lewat
+ * [SniffHeaders]; link bertanda tangan yang sudah kedaluwarsa tetap gagal dengan pesan jelas.
  */
-class DirectExtractor : Extractor {
+class DirectExtractor(
+    /** v0.36.0: header titipan browser mini ([SniffHeaders]) untuk sebuah alamat; kosong = tidak ada (link biasa). */
+    private val headersFor: (String) -> Map<String, String> = { emptyMap() },
+) : Extractor {
 
     override val id: String get() = DirectSource.id
     override val label: String get() = DirectSource.label
@@ -153,7 +156,7 @@ class DirectExtractor : Extractor {
         if (u.scheme != "https") {
             throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung. Coba ganti awalannya jadi https://")
         }
-        val p = probe(u)
+        val p = probe(u, headersFor(u.toString()))
 
         val type = p.type.substringBefore(';').trim().lowercase(Locale.ROOT)
         val attachment = p.disposition?.contains("attachment", ignoreCase = true) == true
@@ -183,18 +186,19 @@ class DirectExtractor : Extractor {
 
     override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> {
         // identity: OkHttp tidak menambah gzip sendiri, jadi ukuran dan Range selalu menyangkut byte file yang asli
-        val headers = mapOf("Accept-Encoding" to "identity")
+        // header browser mini (UA, Referer, Cookie) lebih dulu; identity tetap menang supaya ukuran dan Range menyangkut byte asli
+        val headers = headersFor(file.dlink) + mapOf("Accept-Encoding" to "identity")
         // file yang memang .html tidak ditolak sebagai "halaman web"
         val html = file.name.endsWith(".html", ignoreCase = true) || file.name.endsWith(".htm", ignoreCase = true)
         return listOf(DownloadSource("langsung", file.dlink, headers, if (html) null else DirectSource::explainHtml))
     }
 
     /** Satu permintaan `Range: bytes=0-0`. Server yang menolak Range (416) diulang tanpa Range; isinya tidak pernah dibaca. */
-    private fun probe(u: HttpUrl): Probe {
+    private fun probe(u: HttpUrl, extra: Map<String, String>): Probe {
         var lastIo: IOException? = null
         for (attempt in 0 until 2) {
             try {
-                return probeOnce(u, withRange = true) ?: probeOnce(u, withRange = false)
+                return probeOnce(u, extra, withRange = true) ?: probeOnce(u, extra, withRange = false)
                     ?: throw FriendlyException("Server menolak permintaan ukuran file")
             } catch (e: FriendlyException) {
                 throw e
@@ -210,9 +214,10 @@ class DirectExtractor : Extractor {
     }
 
     /** Null = 416 saat memakai Range (ulangi tanpa Range). Galat HTTP lain dilempar sebagai [FriendlyException]. */
-    private fun probeOnce(u: HttpUrl, withRange: Boolean): Probe? {
+    private fun probeOnce(u: HttpUrl, extra: Map<String, String>, withRange: Boolean): Probe? {
         val req = Request.Builder().url(u)
             .header("User-Agent", UA)
+            .apply { for ((n, v) in extra) header(n, v) }
             .header("Accept-Encoding", "identity")
             .apply { if (withRange) header("Range", "bytes=0-0") }
             .build()

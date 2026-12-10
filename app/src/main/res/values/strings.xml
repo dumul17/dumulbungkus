@@ -440,4 +440,8 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="speedtest_noisy">Dua tes 1 koneksi hasilnya berbeda jauh, jadi perbandingan ini kurang bisa dipercaya. Ulangi tes.</string>
     <string name="speedtest_single_only">Filenya hanya cukup untuk satu pembanding 1 koneksi, hasilnya kurang pasti.</string>
     <string name="speedtest_caveat">Laju berubah tiap waktu dan tiap file; ini gambaran saat tes saja.</string>
+
+    <string name="browser_title">Browser mini</string>
+    <string name="browser_desc">Buka situs, putar videonya, lalu ketuk Temuan untuk melihat video dan audio yang terdeteksi. Pilih satu untuk langsung dicek dan diunduh seperti link lain. Streaming HLS/DASH terdeteksi tapi belum bisa diunduh; video yang dilindungi DRM tidak bisa.</string>
+    <string name="browser_open">Buka browser mini</string>
 </resources>

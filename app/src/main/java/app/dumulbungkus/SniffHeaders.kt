@@ -1,0 +1,71 @@
+package app.dumulbungkus
+
+import android.content.Context
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONObject
+
+/**
+ * v0.36.0: header (User-Agent, Referer, Cookie) milik temuan browser mini ([BrowserActivity]), disimpan per alamat file.
+ *
+ * Banyak CDN menolak (403) permintaan yang tidak membawa Referer atau cookie halaman asalnya. Browser mini menitipkan header itu
+ * di sini sebelum menyerahkan link ke alur unduh biasa; [DirectExtractor] membacanya lagi saat Cek dan tiap percobaan unduh
+ * (termasuk Lanjutkan setelah app dimatikan, makanya disimpan di SharedPreferences, bukan di memori). Dibatasi [MAX] alamat
+ * terakhir supaya cookie situs lain tidak menumpuk.
+ */
+object SniffHeaders {
+    private const val PREF = "dumulbungkus_sniff"
+    private const val KEY = "headers"
+    private const val KEY_LAST = "last_url"
+    private const val MAX = 30
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+
+    /** Kunci alamat: sama untuk simpan dan baca (HttpUrl menormalkan bentuknya), tanpa #fragment. */
+    fun keyOf(url: String): String =
+        url.trim().toHttpUrlOrNull()?.newBuilder()?.fragment(null)?.build()?.toString() ?: url.trim()
+
+    @Synchronized
+    fun put(ctx: Context, url: String, headers: Map<String, String>) {
+        val all = readAll(ctx)
+        val k = keyOf(url)
+        all.remove(k) // masuk lagi di ujung = paling baru
+        val o = JSONObject()
+        // OkHttp menolak header berisi karakter di luar ASCII tercetak (IllegalArgumentException): nilai begitu dibuang
+        for ((n, v) in headers) if (v.isNotEmpty() && v.all { it == '\t' || it in ' '..'~' }) o.put(n, v)
+        all.put(k, o)
+        while (all.length() > MAX) {
+            val oldest = all.keys().asSequence().firstOrNull() ?: break
+            all.remove(oldest)
+        }
+        prefs(ctx).edit().putString(KEY, all.toString()).apply()
+    }
+
+    /** Header yang dititipkan untuk [url], atau kosong. */
+    @Synchronized
+    fun get(ctx: Context, url: String): Map<String, String> {
+        val o = readAll(ctx).optJSONObject(keyOf(url)) ?: return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (n in o.keys()) out[n] = o.optString(n)
+        return out
+    }
+
+    /** Halaman terakhir yang dibuka di browser mini, supaya kembali ke sana setelah menyerahkan link ke antrean. */
+    fun lastPage(ctx: Context): String = prefs(ctx).getString(KEY_LAST, "") ?: ""
+
+    fun setLastPage(ctx: Context, url: String) {
+        prefs(ctx).edit().putString(KEY_LAST, url).apply()
+    }
+
+    /** Buang semua header titipan (cookie situs lain ikut hilang). */
+    @Synchronized
+    fun clear(ctx: Context) {
+        prefs(ctx).edit().remove(KEY).apply()
+    }
+
+    private fun readAll(ctx: Context): JSONObject =
+        try {
+            JSONObject(prefs(ctx).getString(KEY, null) ?: "{}")
+        } catch (_: Exception) {
+            JSONObject()
+        }
+}
