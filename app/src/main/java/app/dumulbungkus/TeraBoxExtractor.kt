@@ -393,7 +393,7 @@ class TeraBoxExtractor(
             "4funbox.com", "terabox.app", "terabox.com", "1024tera.co", "momerybox.com",
             "teraboxapp.com", "tibibox.com", "teraboxlink.com", "terasharelink.com",
             "terafileshare.com", "teraboxshare.com", "terabox.club", "teraboxurl.com",
-            "terasharefile.com", "terabox.fun", "gibibox.com", "terabox1024.com",
+            "terasharefile.com", "terabox.fun", "gibibox.com", "terabox1024.com", "1024terabox.com",
         )
 
         fun isValidTeraBoxUrl(url: String): Boolean =

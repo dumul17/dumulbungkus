@@ -104,6 +104,8 @@
                 <data android:host="*.gibibox.com" />
                 <data android:host="terabox1024.com" />
                 <data android:host="*.terabox1024.com" />
+                <data android:host="1024terabox.com" />
+                <data android:host="*.1024terabox.com" />
             </intent-filter>
         </activity>
         <provider
