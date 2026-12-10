@@ -219,6 +219,7 @@ internal fun parseWebFiles(o: JSONObject): List<RemoteFile> {
             size = f.optLong("size", 0L),
             dlink = f.optString("dlink"),
             thumb = f.optString("thumb"),
+            fsid = f.optString("fsid"),
         )
     }
     return files
@@ -449,6 +450,7 @@ internal const val SCRIPT = """
             name: n.server_filename || n.path.split('/').pop(),
             size: parseInt(n.size || '0', 10) || 0,
             dlink: n.dlink,
+            fsid: String(n.fs_id || ''),
             thumb: (n.thumbs && (n.thumbs.url2 || n.thumbs.url3 || n.thumbs.url1)) || ''
           });
         }

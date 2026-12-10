@@ -1,11 +1,14 @@
 package app.dumulbungkus
 
+import android.net.Uri
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.BufferedInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -20,10 +23,14 @@ import java.util.concurrent.atomic.AtomicInteger
  * biasa; permintaan ke server (User-Agent browser, Cookie, header Range) dibuat di sini, persis seperti pengunduh.
  * Satu sesi pada satu waktu (memutar yang baru menutup yang lama); sesi berhenti sendiri kalau menganggur.
  * Tanpa library baru. Alamat lokal diberi token acak supaya app lain di HP tidak bisa ikut memakainya.
+ *
+ * v0.35.99: sesi HLS ([startHls]): playlist M3U8 dari TeraBox ditulis ulang supaya semua segmen dan playlist anak
+ * lewat proxy ini juga (pemutar tidak perlu header apa pun).
  */
 object PlayProxy {
     private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     private const val IDLE_MS = 15 * 60_000L
+    private const val HLS_REFRESH_MS = 8 * 60_000L
     private const val BUF = 64 * 1024
 
     private val client: OkHttpClient by lazy {
@@ -46,7 +53,7 @@ object PlayProxy {
         current?.stop()
         current = null
         return try {
-            val s = Session(first, refresh, mime)
+            val s = Session(first, refresh, mime, null, null)
             current = s
             s.begin()
             val file = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
@@ -57,10 +64,28 @@ object PlayProxy {
         }
     }
 
+    /** v0.35.99: sesi HLS. [first] = playlist yang sudah didapat; [refresh] = ambil lagi (link bertanda tangan kedaluwarsa). */
+    @Synchronized
+    fun startHls(first: HlsPlaylist, refresh: () -> HlsPlaylist): String? {
+        current?.stop()
+        current = null
+        return try {
+            val s = Session(emptyList(), { emptyList() }, "video/mp2t", first, refresh)
+            current = s
+            s.begin()
+            "http://127.0.0.1:${s.port}/${s.token}/index.m3u8"
+        } catch (_: Exception) {
+            current = null
+            null
+        }
+    }
+
     private class Session(
         sources: List<DownloadSource>,
         private val refresh: () -> List<DownloadSource>,
         private val mime: String,
+        hls: HlsPlaylist?,
+        private val hlsRefresh: (() -> HlsPlaylist)?,
     ) {
         private val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
         val port: Int get() = server.localPort
@@ -71,6 +96,8 @@ object PlayProxy {
         }
 
         @Volatile private var srcs: List<DownloadSource> = sources
+        @Volatile private var hlsCur: HlsPlaylist? = hls
+        @Volatile private var hlsAt = System.currentTimeMillis()
         @Volatile private var last = System.currentTimeMillis()
         @Volatile private var stopped = false
         private val active = AtomicInteger(0)
@@ -145,36 +172,139 @@ object PlayProxy {
                 if (i > 0 && l.substring(0, i).trim().equals("range", ignoreCase = true)) range = l.substring(i + 1).trim()
             }
             last = System.currentTimeMillis()
-            val resp = openUpstream(range, method == "HEAD")
+            val isHead = method == "HEAD"
+            if (hlsCur != null) {
+                serveHls(out, first[1].removePrefix("/$token/"), range, isHead)
+                return
+            }
+            val resp = openUpstream(range, isHead)
             if (resp == null) {
                 reply(out, "502 Bad Gateway")
                 return
             }
-            resp.use { r ->
-                val ct = r.header("Content-Type")
-                    ?.takeIf { it.isNotBlank() && !it.startsWith("application/octet-stream", ignoreCase = true) }
-                    ?: mime
-                val sb = StringBuilder("HTTP/1.1 ${r.code} ${if (r.code == 206) "Partial Content" else if (r.code == 416) "Range Not Satisfiable" else "OK"}\r\n")
-                sb.append("Content-Type: ").append(ct).append("\r\n")
-                r.header("Content-Length")?.let { sb.append("Content-Length: ").append(it).append("\r\n") }
-                r.header("Content-Range")?.let { sb.append("Content-Range: ").append(it).append("\r\n") }
-                sb.append("Accept-Ranges: bytes\r\nConnection: close\r\n\r\n")
-                out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
-                out.flush()
-                if (method == "HEAD") return
-                val body = r.body ?: return
-                val buf = ByteArray(BUF)
-                body.byteStream().use { ins ->
-                    while (true) {
-                        val n = ins.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        last = System.currentTimeMillis()
-                    }
+            resp.use { r -> writeResponse(out, r, isHead) }
+        }
+
+        /** Tulis status, header, dan isi balasan server ke pemutar. */
+        private fun writeResponse(out: OutputStream, r: Response, head: Boolean) {
+            val ct = r.header("Content-Type")
+                ?.takeIf { it.isNotBlank() && !it.startsWith("application/octet-stream", ignoreCase = true) }
+                ?: mime
+            val sb = StringBuilder("HTTP/1.1 ${r.code} ${if (r.code == 206) "Partial Content" else if (r.code == 416) "Range Not Satisfiable" else "OK"}\r\n")
+            sb.append("Content-Type: ").append(ct).append("\r\n")
+            r.header("Content-Length")?.let { sb.append("Content-Length: ").append(it).append("\r\n") }
+            r.header("Content-Range")?.let { sb.append("Content-Range: ").append(it).append("\r\n") }
+            sb.append("Accept-Ranges: bytes\r\nConnection: close\r\n\r\n")
+            out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
+            out.flush()
+            if (head) return
+            val body = r.body ?: return
+            val buf = ByteArray(BUF)
+            body.byteStream().use { ins ->
+                while (true) {
+                    val n = ins.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    last = System.currentTimeMillis()
                 }
-                out.flush()
+            }
+            out.flush()
+        }
+
+        // ---------- HLS (v0.35.99) ----------
+
+        private fun currentHls(): HlsPlaylist? {
+            val cur = hlsCur ?: return null
+            val ref = hlsRefresh
+            if (ref != null && System.currentTimeMillis() - hlsAt > HLS_REFRESH_MS) {
+                try {
+                    hlsCur = ref()
+                    hlsAt = System.currentTimeMillis()
+                } catch (_: Exception) {
+                    // pakai yang lama; kalau memang kedaluwarsa, permintaan berikutnya gagal dan pemutar berhenti
+                }
+            }
+            return hlsCur ?: cur
+        }
+
+        private fun serveHls(out: OutputStream, rest: String, range: String?, head: Boolean) {
+            val h = currentHls() ?: run { reply(out, "502 Bad Gateway"); return }
+            if (rest.startsWith("index.m3u8")) {
+                playlistReply(out, rewrite(h.text, h.url), head)
+                return
+            }
+            val u = Uri.parse("http://x/$rest").getQueryParameter("u")
+            if (u == null || !(u.startsWith("https://") || u.startsWith("http://"))) {
+                reply(out, "400 Bad Request")
+                return
+            }
+            if (rest.startsWith("p?")) {
+                // playlist anak (kualitas, audio): ambil lalu tulis ulang seperti playlist utama
+                val r = try { call(DownloadSource("hls", u, h.headers), null, false) } catch (_: IOException) { null }
+                val text = r?.use { if (it.isSuccessful) it.body?.string().orEmpty() else "" }.orEmpty()
+                if (!text.trimStart().startsWith("#EXTM3U")) {
+                    reply(out, "502 Bad Gateway")
+                    return
+                }
+                playlistReply(out, rewrite(text, u), head)
+                return
+            }
+            // segmen atau kunci: diteruskan apa adanya (Range ikut)
+            val r = try { call(DownloadSource("seg", u), range, head) } catch (_: IOException) { null }
+            if (r == null) {
+                reply(out, "502 Bad Gateway")
+                return
+            }
+            r.use {
+                if (it.code in 200..299 || it.code == 416) writeResponse(out, it, head) else reply(out, "502 Bad Gateway")
             }
         }
+
+        private fun route(kind: String, abs: String): String =
+            "http://127.0.0.1:$port/$token/$kind?u=${URLEncoder.encode(abs, "UTF-8")}"
+
+        /** Tulis ulang playlist: setiap alamat (relatif atau absolut) menjadi alamat proxy ini. */
+        private fun rewrite(text: String, baseUrl: String): String {
+            val base = try { baseUrl.toHttpUrl() } catch (_: Exception) { null }
+            fun abs(ref: String): String = base?.resolve(ref.trim())?.toString() ?: ref.trim()
+            val uriAttr = Regex("URI=\"([^\"]+)\"")
+            val sb = StringBuilder()
+            var nextIsPlaylist = false
+            for (raw in text.lines()) {
+                val line = raw.trimEnd('\r')
+                when {
+                    line.startsWith("#EXT-X-STREAM-INF") -> {
+                        nextIsPlaylist = true
+                        sb.append(line)
+                    }
+                    line.startsWith("#") -> {
+                        val kind = if (line.startsWith("#EXT-X-MEDIA") || line.startsWith("#EXT-X-I-FRAME")) "p" else "s"
+                        sb.append(uriAttr.replace(line) { m -> "URI=\"" + route(kind, abs(m.groupValues[1])) + "\"" })
+                    }
+                    line.isBlank() -> sb.append(line)
+                    else -> {
+                        val a = abs(line)
+                        val kind = if (nextIsPlaylist || a.substringBefore('?').endsWith(".m3u8")) "p" else "s"
+                        sb.append(route(kind, a))
+                        nextIsPlaylist = false
+                    }
+                }
+                sb.append('\n')
+            }
+            return sb.toString()
+        }
+
+        private fun playlistReply(out: OutputStream, text: String, head: Boolean) {
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            out.write(
+                ("HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\n" +
+                    "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray(Charsets.ISO_8859_1),
+            )
+            if (!head) out.write(bytes)
+            out.flush()
+        }
+
+        // ---------- file biasa ----------
 
         /** Buka alamat dari server: coba tiap sumber berurutan; kalau semua gagal, hitung ulang alamat sekali lalu ulangi. */
         private fun openUpstream(range: String?, head: Boolean): Response? {
@@ -222,7 +352,7 @@ object PlayProxy {
             return null
         }
 
-        private fun reply(out: java.io.OutputStream, status: String) {
+        private fun reply(out: OutputStream, status: String) {
             out.write("HTTP/1.1 $status\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
             out.flush()
         }
