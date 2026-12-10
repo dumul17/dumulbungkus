@@ -569,28 +569,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * v0.35.97: putar file video dari link lewat pemutar luar (tanpa unduh). Alamat dihitung saat ditekan, di thread IO.
-     * Hanya untuk file hasil Cek di Beranda ([currentLink]).
+     * Hanya untuk file hasil Cek di Beranda ([currentLink]). v0.35.98: [viaProxy] (bawaan) = lewat proxy lokal
+     * ([PlayProxy]); false = alamat langsung ke server seperti v0.35.97. Proxy gagal mulai = jatuh ke alamat langsung.
      */
-    fun playExternal(row: Row) {
+    fun playExternal(row: Row, viaProxy: Boolean = true) {
         if (row.isFolder) return
         val file = _check.value.info?.files?.firstOrNull { it.path == row.key } ?: return
         val url = lastUrl.trim()
         val extractor = extractors.forUrl(url) ?: extractors.fallback
         viewModelScope.launch {
             toast(R.string.play_resolving)
-            val src = try {
-                withContext(Dispatchers.IO) { ExternalPlay.resolve(extractor, file) }
+            val resolve = { ExternalPlay.resolveAll(extractor, file) }
+            val list = try {
+                withContext(Dispatchers.IO) { resolve() }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                null
+                emptyList()
             }
-            if (src == null) {
+            if (list.isEmpty()) {
                 toast(R.string.play_fail)
                 return@launch
             }
+            val proxied = if (viaProxy) {
+                withContext(Dispatchers.IO) { PlayProxy.start(list, resolve, file.name, ExternalPlay.mimeOf(file.name)) }
+            } else {
+                null
+            }
             try {
-                ExternalPlay.launch(getApplication<Application>(), src, file.name)
+                val ctx = getApplication<Application>()
+                if (proxied != null) ExternalPlay.launchUrl(ctx, proxied, file.name, emptyMap()) else ExternalPlay.launch(ctx, list.first(), file.name)
             } catch (_: Exception) {
                 toast(R.string.play_no_player)
             }

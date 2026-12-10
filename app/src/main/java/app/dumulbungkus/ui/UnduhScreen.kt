@@ -155,7 +155,7 @@ fun UnduhScreen(
     // sengaja di-remember: fungsi yang sama tiap recompose + data baris yang stabil = baris tak berubah dilewati
     val onRowClick = remember(vm) { { row: TreeRow -> vm.onRowClick(row) } }
     val onRowCheck = remember(vm) { { row: TreeRow -> vm.onCheck(row) } }
-    val onRowPlay = remember(vm) { { row: TreeRow -> vm.playExternal(row) } }
+    val onRowPlay = remember(vm) { { row: TreeRow, proxy: Boolean -> vm.playExternal(row, proxy) } }
     val running by DownloadHub.anyRunning.collectAsStateWithLifecycle() // v0.35.72: tidak lagi lewat pintu lama
     val scan by vm.scan.collectAsStateWithLifecycle()
     // chip per file hanya kalau di folder tujuan sudah ada yang utuh atau sebagian (kalau tidak, semua baris "Belum" = bising)
@@ -959,13 +959,14 @@ private fun rowSubtitle(row: TreeRow, state: FileState?): AnnotatedString {
  * folder tujuan (Utuh, Sebagian, Belum) ikut di subjudul sebagai teks berwarna, bukan pil. Ketuk baris: folder dimasuki,
  * file dicentang. Ketuk checkbox: centang (folder = semua isinya).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TreeRowItem(
     row: TreeRow,
     onClick: (TreeRow) -> Unit,
     onCheck: (TreeRow) -> Unit,
     state: FileState? = null,
-    onPlay: ((TreeRow) -> Unit)? = null,
+    onPlay: ((TreeRow, Boolean) -> Unit)? = null,
 ) {
     val subtitle = rowSubtitle(row, state)
     Row(
@@ -1002,7 +1003,14 @@ private fun TreeRowItem(
         }
         // v0.35.97: video bisa langsung diputar dari link lewat pemutar luar (tanpa unduh)
         if (onPlay != null && !row.isFolder && FileKind.of(row.name) == FileKind.VIDEO) {
-            IconButton(onClick = { onPlay(row) }) {
+            // ketuk = lewat proxy lokal (v0.35.98); tahan = alamat langsung ke server (cara v0.35.97)
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .combinedClickable(onClick = { onPlay(row, true) }, onLongClick = { onPlay(row, false) }),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     painterResource(R.drawable.ic_play_arrow),
                     contentDescription = stringResource(R.string.play_external),
