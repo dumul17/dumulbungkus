@@ -207,17 +207,6 @@ fun LainnyaScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Section {
-            Text(text = stringResource(R.string.browser_title), style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = stringResource(R.string.browser_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(onClick = { ctx.startActivity(Intent(ctx, app.dumulbungkus.BrowserActivity::class.java)) }) {
-                Text(stringResource(R.string.browser_open))
-            }
-        }
         ModeUnduhSection()
         HlsSection()
         BubbleSection()

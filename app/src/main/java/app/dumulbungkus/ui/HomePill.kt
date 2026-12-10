@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
 
 /**
- * Pill di top bar Beranda: ikon Riwayat dan lonceng, dipisah garis tipis. Lonceng membuka menu changelog rilis:
+ * Pill di top bar Beranda: ikon Browser mini (v0.36.1), Riwayat, dan lonceng, dipisah garis tipis. [onBrowser] membuka pelacak video/audio. Lonceng membuka menu changelog rilis:
  * ketuk memanggil [onBell], dan [bellMenu] (lihat [BellMenu]) ditaruh di Box yang sama supaya muncul di bawahnya.
  * [bellBadge] menyalakan titik penanda di lonceng. Akun (status, Login, Keluar) hanya dikelola di tab Lainnya.
  */
@@ -30,6 +30,7 @@ import app.dumulbungkus.R
 fun HomePill(
     historyEnabled: Boolean,
     onHistory: () -> Unit,
+    onBrowser: () -> Unit,
     modifier: Modifier = Modifier,
     bellBadge: Boolean = false,
     onBell: () -> Unit = {},
@@ -37,6 +38,14 @@ fun HomePill(
 ) {
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBrowser, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_browser),
+                    contentDescription = stringResource(R.string.btn_browser),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outlineVariant))
             IconButton(onClick = onHistory, enabled = historyEnabled, modifier = Modifier.size(44.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_history),
