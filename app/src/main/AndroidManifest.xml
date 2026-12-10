@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- v0.35.111: gelembung tempel link (opsional, mati bawaan): melayang di atas app lain, jalan sebagai foreground service -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- pembaruan dari dalam app (Updater): menyerahkan APK dari Release GitHub ke installer sistem -->
@@ -121,6 +124,22 @@
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".BubbleService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Gelembung melayang di atas app lain untuk menempel link dari clipboard" />
+        </service>
+        <!-- layar transparan sesaat: membaca clipboard (hanya boleh saat punya fokus), meneruskan link ke layar utama, menutup diri -->
+        <activity
+            android:name=".ClipPasteActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.DumulBungkus.ClipPaste" />
     </application>
 
 </manifest>

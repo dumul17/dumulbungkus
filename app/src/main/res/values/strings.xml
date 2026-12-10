@@ -80,6 +80,17 @@
     <!-- notifikasi -->
     <string name="ch_progress">Progres unduhan</string>
     <string name="ch_done">Unduhan selesai</string>
+    <string name="ch_bubble">Gelembung tempel link</string>
+    <string name="bubble_notif_title">Gelembung tempel link aktif</string>
+    <string name="bubble_notif_text">Salin link, lalu ketuk gelembung di layar</string>
+    <string name="bubble_notif_off">Matikan</string>
+    <string name="bubble_cd">Tempel link dari clipboard ke Bungkus</string>
+    <string name="bubble_no_link">Tidak ada link di clipboard</string>
+    <string name="bubble_title">Gelembung tempel link</string>
+    <string name="bubble_desc">Gelembung kecil yang melayang di atas app lain. Salin link di mana saja, ketuk gelembung, dan Bungkus langsung Cek link itu. Geser untuk memindahkan; dilepas, ia menempel ke tepi layar. Kalau sistem mematikan Bungkus, gelembung hilang sampai Bungkus dibuka lagi.</string>
+    <string name="bubble_switch">Tampilkan gelembung</string>
+    <string name="bubble_need_perm">Izinkan "Tampil di atas app lain" untuk Bungkus, lalu kembali ke sini</string>
+    <string name="bubble_perm_fail">Tidak bisa membuka pengaturan izin. Buka Pengaturan > Aplikasi > Bungkus > Tampil di atas app lain.</string>
     <string name="notif_title">Bungkus mengunduh</string>
     <string name="notif_title_source">Bungkus mengunduh · %1$s</string>
     <string name="notif_preparing">Menyiapkan…</string>
