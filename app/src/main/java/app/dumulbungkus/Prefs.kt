@@ -21,6 +21,7 @@ object Prefs {
     private const val KEY_UPDATE_BETA = "update_beta"
     private const val KEY_UPDATE_LAST = "update_last_check"
     private const val KEY_UPDATE_SKIP = "update_skip"
+    private const val KEY_PARALLEL = "parallel_conn"
 
     fun wifiOnly(ctx: Context): Boolean =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_WIFI_ONLY, false)
@@ -28,6 +29,18 @@ object Prefs {
     fun setWifiOnly(ctx: Context, value: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_WIFI_ONLY, value).apply()
+    }
+
+    /**
+     * v0.35.92 (Paralel Drive, P3): koneksi per file untuk sumber yang mengizinkan (Drive). 1 = satu koneksi (bawaan).
+     * Layar pengaturannya menyusul di P4; sementara nilainya diubah lewat berkas prefs (kunci `parallel_conn`, int).
+     */
+    fun parallelConnections(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_PARALLEL, 1).coerceIn(1, 6)
+
+    fun setParallelConnections(ctx: Context, value: Int) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_PARALLEL, value.coerceIn(1, 6)).apply()
     }
 
     /** Struktur folder dipertahankan di dalam zip (bawaan: ya). Kalau mati, semua file ditaruh rata. */
