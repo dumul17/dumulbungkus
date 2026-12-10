@@ -98,6 +98,10 @@ class ZipDownloader(
      * Dibaca tiap file; dibatasi lagi oleh [Extractor.maxConnections] sumbernya.
      */
     private val parallelConnections: () -> Int = { 1 },
+    /** v0.35.93 (P4): ukuran potongan pilihan user dalam MB (4, 8, atau 16). Dibaca tiap file. */
+    private val chunkMb: () -> Int = { 4 },
+    /** v0.35.93 (P4): batas laju total unduhan paralel dalam MB/s; 0 = tanpa batas. Dibaca tiap file. */
+    private val rateMbPerSec: () -> Int = { 0 },
 ) {
 
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -766,6 +770,31 @@ class ZipDownloader(
     }
 
     /**
+     * v0.35.93 (P4): ukuran potongan untuk [conns] koneksi. Pilihan user (4, 8, 16 MB) dikecilkan setengah-setengah
+     * sampai ([conns] + 1) potongan tidak melewati [BUFFER_CAP_BYTES], karena sebanyak itu yang bisa menumpuk di memori.
+     */
+    private fun chunkBytesFor(conns: Int): Long {
+        val mb = try {
+            chunkMb()
+        } catch (_: Exception) {
+            4
+        }
+        var bytes = mb.coerceIn(4, 16) * 1024L * 1024
+        while (bytes > CHUNK_BYTES && (conns + 1) * bytes > BUFFER_CAP_BYTES) bytes /= 2
+        return maxOf(bytes, CHUNK_BYTES)
+    }
+
+    /** v0.35.93 (P4): pembatas laju total semua koneksi satu file, atau null kalau user tidak memasang batas. */
+    private fun rateLimiter(): RateLimiter? {
+        val mb = try {
+            rateMbPerSec()
+        } catch (_: Exception) {
+            0
+        }
+        return if (mb > 0) RateLimiter(mb * 1024L * 1024) else null
+    }
+
+    /**
      * v0.35.92 (Paralel Drive, P3): satu file ditarik per potongan ([CHUNK_BYTES]) oleh [conns] koneksi sekaligus, tapi
      * ditulis ke [EntrySink] satu per satu menurut urutan byte oleh thread ini saja. [Entry.done] hanya naik untuk byte
      * yang sudah tertulis berurutan, jadi Lanjutkan, `.part`, dan identitasnya sama seperti satu koneksi. Potongan yang
@@ -775,7 +804,9 @@ class ZipDownloader(
     private fun pumpChunked(c: Ctx, f: RemoteFile, e: Entry, src: DownloadSource, conns: Int): Pump {
         val start = e.done
         val size = f.size
-        val count = ((size - start + CHUNK_BYTES - 1) / CHUNK_BYTES).toInt()
+        val chunkBytes = chunkBytesFor(conns)
+        val limiter = rateLimiter()
+        val count = ((size - start + chunkBytes - 1) / chunkBytes).toInt()
         val window = conns + 1
         val ready = ConcurrentHashMap<Int, ByteArray>()
         val nextClaim = AtomicInteger(0)
@@ -784,7 +815,7 @@ class ZipDownloader(
         val failure = AtomicReference<String?>(null)
         val t0 = System.currentTimeMillis()
         val b0 = e.done
-        Log.i(PARALEL, "mulai conns=$conns potongan=$count mulai=$start ukuran=$size tag=${src.tag} n=${e.name}")
+        Log.i(PARALEL, "mulai conns=$conns potongan=$count mb=${chunkBytes shr 20} batas=${limiter?.mbPerSec ?: 0} mulai=$start ukuran=$size tag=${src.tag} n=${e.name}")
 
         val worker = Runnable {
             try {
@@ -796,9 +827,9 @@ class ZipDownloader(
                         continue
                     }
                     if (!nextClaim.compareAndSet(k, k + 1)) continue
-                    val a = start + k.toLong() * CHUNK_BYTES
-                    val b = minOf(a + CHUNK_BYTES, size) - 1
-                    ready[k] = fetchChunk(src, a, b, stop)
+                    val a = start + k.toLong() * chunkBytes
+                    val b = minOf(a + chunkBytes, size) - 1
+                    ready[k] = fetchChunk(src, a, b, stop, limiter)
                 }
             } catch (t: Throwable) {
                 if (!stop.get()) failure.compareAndSet(null, "${t.javaClass.simpleName} ${t.message.orEmpty()}".trim())
@@ -857,7 +888,7 @@ class ZipDownloader(
     }
 
     /** Tarik byte [a]..[b] (termasuk) lewat header Range. Diulang [CHUNK_TRIES] kali untuk putus di tengah; balasan yang salah langsung menyerah. */
-    private fun fetchChunk(src: DownloadSource, a: Long, b: Long, stop: AtomicBoolean): ByteArray {
+    private fun fetchChunk(src: DownloadSource, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?): ByteArray {
         val len = (b - a + 1).toInt()
         var last: IOException? = null
         for (attempt in 0 until CHUNK_TRIES) {
@@ -890,9 +921,11 @@ class ZipDownloader(
                     val input = body.byteStream()
                     while (off < len) {
                         if (stop.get()) throw IOException("dihentikan")
-                        val n = input.read(buf, off, len - off)
+                        val want = if (limiter != null) minOf(len - off, LIMIT_READ_STEP) else len - off
+                        val n = input.read(buf, off, want)
                         if (n == -1) break
                         off += n
+                        limiter?.acquire(n, stop)
                     }
                     if (off != len) throw IOException("potongan pendek: $off dari $len byte")
                     return buf
@@ -974,7 +1007,9 @@ class ZipDownloader(
         const val MAX_ATTEMPTS = 3
         const val UKUR = "BungkusUkur"
         const val PARALEL = "BungkusParalel" // logcat -s BungkusParalel: mulai/akhir tiap file yang diunduh paralel
-        const val CHUNK_BYTES = 4L * 1024 * 1024 // v0.35.92: ukuran potongan; pilihan user menyusul di P4
+        const val CHUNK_BYTES = 4L * 1024 * 1024 // ukuran potongan terkecil/bawaan; pilihan user (4/8/16 MB) lewat chunkMb
+        const val BUFFER_CAP_BYTES = 64L * 1024 * 1024 // v0.35.93: batas atas potongan yang menumpuk di memori
+        const val LIMIT_READ_STEP = 32 * 1024 // baca per sekian byte kalau ada batas laju, supaya jedanya halus
         const val CHUNK_MIN_BYTES = 32L * 1024 * 1024 // sisa file di bawah ini tidak dibelah
         const val CHUNK_TRIES = 2
         const val WRITE_STEP = 64 * 1024
@@ -1021,3 +1056,29 @@ class ZipDownloader(
 
 /** Balasan yang salah untuk permintaan Range (bukan 206, Content-Range tidak cocok, halaman web): jangan diulang, turun ke satu koneksi. */
 private class ChunkFatal(message: String) : IOException(message)
+
+/**
+ * v0.35.93 (Paralel Drive, P4): pembatas laju yang dipakai bersama semua koneksi satu file. Tiap pembacaan memesan
+ * jatah waktu; yang kelebihan tidur. Jatah tidak menumpuk saat sepi, jadi tidak ada ledakan setelah jeda.
+ */
+private class RateLimiter(private val bytesPerSec: Long) {
+    val mbPerSec: Long get() = bytesPerSec shr 20
+    private var nextFree = System.nanoTime()
+
+    @Synchronized
+    private fun reserve(n: Int): Long {
+        val now = System.nanoTime()
+        val start = maxOf(now, nextFree)
+        nextFree = start + n * 1_000_000_000L / bytesPerSec
+        return start - now
+    }
+
+    fun acquire(n: Int, stop: AtomicBoolean) {
+        var waitMs = reserve(n) / 1_000_000L
+        while (waitMs > 0 && !stop.get()) {
+            val s = minOf(waitMs, 100L)
+            Thread.sleep(s)
+            waitMs -= s
+        }
+    }
+}

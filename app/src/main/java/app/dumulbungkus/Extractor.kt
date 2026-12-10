@@ -145,6 +145,9 @@ class Extractors(ctx: Context) {
 
     fun byId(id: String): Extractor? = all.firstOrNull { it.id == id }
 
+    /** Koneksi per file terbanyak yang diizinkan salah satu sumber. 1 = tak ada yang mendukung paralel (bagian "Mode unduh" disembunyikan). */
+    val maxParallel: Int get() = all.maxOf { it.maxConnections }
+
     /** Untuk link yang tidak dikenali: sumber bawaan, supaya pesan galatnya sama seperti dulu. */
     val fallback: Extractor get() = all.first()
 }
