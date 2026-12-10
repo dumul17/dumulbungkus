@@ -361,7 +361,7 @@ class ComposeHostActivity : ComponentActivity() {
     private fun handleShare(intent: Intent?) {
         val i = intent ?: return
         val link = when (i.action) {
-            Intent.ACTION_SEND -> LinkFinder.find(i.getStringExtra(Intent.EXTRA_TEXT))
+            Intent.ACTION_SEND -> LinkFinder.findAny(i.getStringExtra(Intent.EXTRA_TEXT)) // v0.35.110: link biasa (bukan hanya TeraBox/Drive) ikut diterima
             Intent.ACTION_VIEW -> LinkFinder.find(i.dataString)
             else -> return
         }

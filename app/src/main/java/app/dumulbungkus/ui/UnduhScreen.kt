@@ -187,7 +187,7 @@ fun UnduhScreen(
         if (text.isNullOrEmpty()) {
             Toast.makeText(ctx, R.string.paste_empty, Toast.LENGTH_SHORT).show()
         } else {
-            vm.linkText = LinkFinder.find(text) ?: text
+            vm.linkText = LinkFinder.findAny(text) ?: text
             emptyError = false
         }
     }
