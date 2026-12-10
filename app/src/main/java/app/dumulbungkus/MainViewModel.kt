@@ -695,6 +695,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         publish()
     }
 
+    /** Lepas semua centang (tombol Kembali di Beranda setelah Cek link). Hasil Cek dan folder yang dibuka tidak berubah. */
+    fun clearSelection() {
+        if (selected.isEmpty()) return
+        selected = emptySet()
+        publish()
+    }
+
     fun toggleAll() {
         val t = fileTree ?: return
         val paths = visibleFiles(t).map { it.path }

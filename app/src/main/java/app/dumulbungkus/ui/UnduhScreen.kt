@@ -203,6 +203,10 @@ fun UnduhScreen(
     // pesan "link kosong" hanya selama kolomnya memang masih kosong
     val showEmptyError = emptyError && vm.linkText.isBlank()
 
+    // Kembali saat ada file tercentang (mis. semua otomatis tercentang setelah Cek) = batal pilih semua, bukan keluar app.
+    // Didaftarkan SEBELUM handler naik-folder di bawah, jadi di dalam sub-folder Kembali tetap naik dulu
+    BackHandler(enabled = tree.selectedCount > 0) { vm.clearSelection() }
+
     // v0.35.9: Kembali di dalam sub-folder = naik satu tingkat (didaftarkan di sini, jadi menang atas Kembali tab induk)
     BackHandler(enabled = tree.path.isNotEmpty() && !tree.searching) { vm.goUp() }
 
