@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -61,6 +62,7 @@ import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
@@ -1007,6 +1009,7 @@ private fun TreeRowItem(
         if (onPlay != null && !row.isFolder && FileKind.of(row.name) == FileKind.VIDEO) {
             // v0.35.99: ketuk membuka pilihan cara memutar (HLS 480p, file asli lewat proxy, file asli langsung)
             var playMenu by remember { mutableStateOf(false) }
+            var pickPlayer by remember { mutableStateOf(false) }
             Box(
                 modifier = Modifier
                     .size(48.dp)
@@ -1032,10 +1035,66 @@ private fun TreeRowItem(
                         text = { Text(stringResource(R.string.play_mode_direct)) },
                         onClick = { playMenu = false; onPlay(row, PlayMode.DIRECT) },
                     )
+                    // v0.35.103: pemutar pilihan (langsung tanpa chooser); label dihitung hanya saat menu terbuka
+                    val menuCtx = LocalContext.current
+                    val playerLabel = remember {
+                        val pkg = Prefs.playerPkg(menuCtx)
+                        if (pkg == null) {
+                            menuCtx.getString(R.string.play_player_ask)
+                        } else {
+                            ExternalPlay.players(menuCtx).firstOrNull { it.pkg == pkg }?.label ?: pkg
+                        }
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.play_pick_player, playerLabel)) },
+                        onClick = { playMenu = false; pickPlayer = true },
+                    )
                 }
+                if (pickPlayer) PlayerPickDialog(onDismiss = { pickPlayer = false })
             }
         }
     }
+}
+
+/** v0.35.103: pilih pemutar video yang dipakai menu putar. Langsung tersimpan ke [Prefs]; "Tanya tiap kali" = chooser. */
+@Composable
+private fun PlayerPickDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val apps = remember { ExternalPlay.players(ctx) }
+    var current by remember { mutableStateOf(Prefs.playerPkg(ctx)) }
+    fun choose(pkg: String?) {
+        Prefs.setPlayerPkg(ctx, pkg)
+        current = pkg
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.play_player_title)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                @Composable
+                fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = selected, onClick = null)
+                        Text(text = label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+                Choice(stringResource(R.string.play_player_ask), current == null) { choose(null) }
+                apps.forEach { a -> Choice(a.label, current == a.pkg) { choose(a.pkg) } }
+                if (apps.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.play_player_none),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.result_dismiss)) } },
+    )
 }
 
 /** Baris ".." di atas daftar sub-folder: naik satu tingkat (seperti di tab Berkas); sejajar dengan baris lain. */
