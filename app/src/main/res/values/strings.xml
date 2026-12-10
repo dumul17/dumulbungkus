@@ -3,12 +3,8 @@
     <string name="app_name">Bungkus</string>
 
     <!-- layar utama -->
-    <!-- ikon login di pill top bar Beranda: contentDescription (TalkBack dan kontrak label tes) -->
-    <string name="login_cd_ok">Login TeraBox, tersimpan</string>
-    <string name="login_cd_no">Login TeraBox, belum login</string>
-    <!-- login Google (Drive privat): ikon akun yang sama, label menyesuaikan sumber link -->
-    <string name="login_google_cd_ok">Login Google, tersimpan</string>
-    <string name="login_google_cd_no">Login Google, belum login</string>
+    <!-- lonceng di pill top bar Beranda: tempat pengumuman/changelog rilis (isi menyusul) -->
+    <string name="btn_announcements">Pengumuman</string>
     <string name="google_login_ok">Login Google berhasil. Cek lagi link Drive-nya.</string>
     <string name="google_login_fail">Login Google gagal: %1$s</string>
     <string name="google_login_cancelled">izin tidak diberikan</string>
@@ -174,10 +170,6 @@
     <string name="terabox_logout_title">Keluar dari TeraBox?</string>
     <string name="terabox_logout_msg">Sesi login TeraBox dihapus dari app ini. Link yang butuh login perlu login lagi.</string>
     <string name="account_busy">Tidak bisa diubah selama ada unduhan berjalan.</string>
-    <string name="account_menu_header">AKUN</string>
-    <string name="account_menu_manage">Kelola akun</string>
-    <string name="account_status_ok">Login tersimpan</string>
-    <string name="account_status_no">Belum login</string>
     <string name="data_title">Data</string>
     <string name="data_desc">Riwayat link: %1$d. Riwayat unduhan (untuk Lanjutkan): %2$d.</string>
     <string name="data_clear_history">Hapus riwayat link</string>

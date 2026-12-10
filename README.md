@@ -12,7 +12,7 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 
 | Tab | Isinya |
 | --- | --- |
-| **Beranda** | Link, Cek, memilih file, Opsi dan tombol Download. Di pojok kanan atas: Riwayat link dan menu akun (lonceng, titik menunjukkan status login) |
+| **Beranda** | Link, Cek, memilih file, Opsi dan tombol Download. Di pojok kanan atas: Riwayat link dan lonceng (disiapkan untuk pengumuman/changelog, belum ada isinya) |
 | **Antrean** | Unduhan yang berjalan atau menunggu, hasil (selesai, gagal, dibatalkan), dan Riwayat unduhan yang bisa dilanjutkan |
 | **Berkas** | Penjelajah folder hasil unduhan: cari, buat, salin, potong, tempel, hapus, ganti nama, penanda zip, Lanjutkan |
 | **Lainnya** | Akun, Data, Cadangan, Tentang, Lisensi |
@@ -74,7 +74,7 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 
 **Lainnya**
 
-- **Akun**: status dan tombol Login/Keluar untuk TeraBox dan Google. Menu akun juga bisa dibuka dari lonceng di Beranda. Login, Keluar, dan Hapus sesi terkunci selama ada unduhan
+- **Akun**: status dan tombol Login/Keluar untuk TeraBox dan Google. Login, Keluar, dan Hapus sesi terkunci selama ada unduhan
 - **Streaming (HLS)**: resolusi yang diminta untuk Streaming di Beranda (240p sampai 1080p, bawaan 480p; akun gratis TeraBox biasanya dikunci 480p). Saklar **Turun otomatis** mati = mode ketat untuk mengetes: kalau server menolak resolusi itu, muncul pesan galatnya. Tiap putar, pemberitahuan menyebut resolusi yang benar-benar didapat
 - **Data**: jumlah riwayat link dan riwayat unduhan, dengan tombol hapus
 - **Cadangan**: ekspor pengaturan dan riwayat link ke satu berkas, impor di HP lain atau setelah keluar akun. Login bisa ikut; kalau ikut, seluruh isi dienkripsi (AES-256-GCM, kunci dari kata sandi minimal 6 karakter lewat PBKDF2). Kata sandi tidak disimpan di mana pun
@@ -87,7 +87,7 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 
 ## Cara pakai
 
-1. Buka app. Untuk TeraBox: ketuk lonceng di Beranda (atau tab Lainnya), pilih **Login TeraBox**, login dengan email/password, lalu tekan **Saya sudah login, simpan**. Untuk Drive privat: **Login Google** di tempat yang sama. Link publik (TeraBox publik atau Drive publik) tidak perlu login
+1. Buka app. Untuk TeraBox: buka tab Lainnya, pilih **Login TeraBox**, login dengan email/password, lalu tekan **Saya sudah login, simpan**. Untuk Drive privat: **Login Google** di tempat yang sama. Link publik (TeraBox publik atau Drive publik) tidak perlu login
 2. Masukkan link: tempel lalu tekan **Cek**, atau bagikan link dari app lain, atau tekan **Pakai** saat app menawarkan link dari clipboard
 3. Centang file atau folder yang mau diunduh, lalu tekan tombol **Download** (isinya jumlah dan ukuran terpilih). Lewat **Opsi** kamu mengatur struktur folder, mode zip atau folder, Wi-Fi saja, dan lokasi simpan
 4. Pertama kali di mode zip atau folder, pilih folder tujuan (di Android 13+ app juga meminta izin notifikasi; kalau ditolak, unduhan tetap jalan tanpa notifikasi). Berikutnya folder itu diingat
@@ -167,7 +167,7 @@ Semua di `app/src/main/java/app/dumulbungkus/`; UI Compose di subpaket `ui`.
 | `Prefs`, `NetworkCheck` | Pengaturan (Wi-Fi saja, mode folder, folder tersimpan, tampilan Beranda) dan pengecekan jenis koneksi |
 | `ErrorMessages`, `LinkFinder` | Pesan error ramah dan pencari link sumber yang didukung di teks |
 | `PendingDialog`, `ResumeJob` | Dialog yang menunggu keputusan (disimpan di ViewModel supaya selamat dari recreate layar) dan bahan untuk Lanjutkan |
-| `ui/ComposeHostActivity`, `ui/UnduhScreen`, `ui/AntreanScreen`, `ui/BerkasScreen`, `ui/LainnyaScreen` | UI Compose, satu-satunya UI dan launcher (tema gelap cyberpunk, 4 tab). **Beranda** (`UnduhScreen`): link, Cek, daftar file, bar Opsi + Download. **Antrean** (`AntreanScreen`): kartu unduhan (`DownloadJobCard`), antrean, riwayat unduhan, Lanjutkan dari zip lama. **Berkas** (`BerkasScreen`): penjelajah folder unduhan. **Lainnya** (`LainnyaScreen`, `AccountMenu`, `BackupCard`). `ComposeHostActivity` juga menerima menu Bagikan (pindah ke Beranda) |
+| `ui/ComposeHostActivity`, `ui/UnduhScreen`, `ui/AntreanScreen`, `ui/BerkasScreen`, `ui/LainnyaScreen` | UI Compose, satu-satunya UI dan launcher (tema gelap cyberpunk, 4 tab). **Beranda** (`UnduhScreen`): link, Cek, daftar file, bar Opsi + Download. **Antrean** (`AntreanScreen`): kartu unduhan (`DownloadJobCard`), antrean, riwayat unduhan, Lanjutkan dari zip lama. **Berkas** (`BerkasScreen`): penjelajah folder unduhan. **Lainnya** (`LainnyaScreen`, `BackupCard`). `ComposeHostActivity` juga menerima menu Bagikan (pindah ke Beranda) |
 | `ui/DownloadFlow`, `ui/DownloadDialogs`, `ui/DumulBungkusTheme`, `ui/HomePill` | Alur memulai unduhan (pemilih lokasi, ruang, Wi-Fi, gabung zip), dialognya, tema, dan ikon di pojok kanan atas Beranda |
 
 ## Teknologi
