@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.res.ColorStateList
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.graphics.Bitmap
 import android.os.Bundle
@@ -30,12 +31,19 @@ import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.documentfile.provider.DocumentFile
 import androidx.appcompat.app.AppCompatActivity
-import app.dumulbungkus.ui.ComposeHostActivity
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONArray
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONTokener
@@ -46,9 +54,10 @@ import java.util.concurrent.TimeUnit
  * v0.36.0: browser mini dengan pelacak sumber daya. Hanya satu halaman (tanpa tab, bookmark, atau riwayat sendiri), tugasnya satu:
  * mengintip request halaman, mencatat yang berupa video/audio ([MediaSniffer]), lalu menyerahkan pilihan user ke alur unduh biasa.
  *
- * Penyerahan memakai jalur Bagikan yang sudah ada (ACTION_SEND ke [ComposeHostActivity]): link terisi dan langsung dicek, lalu
- * user memilih lokasi simpan seperti biasa. Header halaman (User-Agent, Referer, Cookie) dititipkan lewat [SniffHeaders] dan
- * dipakai [DirectExtractor]. v0.36.3: ukuran tiap temuan diukur di latar (daftar terbesar dulu, yang kecil disembunyikan) dan spanduk
+ * v0.36.4: Unduh (spanduk atau panel Temuan, boleh banyak sekaligus) langsung masuk antrean [DownloadHub] ke folder simpan
+ * ([Prefs.lastFolder], ditanya sekali kalau belum ada) dan jalan di [DownloadService]; browser tetap terbuka, kendalinya lewat
+ * notifikasi dan tab Antrean. Header halaman (User-Agent, Referer, Cookie) dititipkan lewat [SniffHeaders] dan dipakai
+ * [DirectExtractor]. v0.36.3: ukuran tiap temuan diukur di latar (daftar terbesar dulu, yang kecil disembunyikan) dan spanduk
  * "Unduh" muncul sendiri untuk temuan terbesar. Stream HLS/DASH terdeteksi tapi belum bisa diunduh: ketukannya menyalin alamatnya.
  *
  * Cookie WebView dipakai bersama dengan layar login TeraBox (satu penyimpanan per app), jadi login situs tetap ada antar sesi.
@@ -60,6 +69,7 @@ class BrowserActivity : AppCompatActivity() {
         var size = -1L
         var probed = false
         var hidden = false
+        var queued = false // sudah dimasukkan ke antrean unduhan dari browser ini
     }
 
     private lateinit var web: WebView
@@ -74,6 +84,29 @@ class BrowserActivity : AppCompatActivity() {
     private var pageUrl = ""
 
     private var hitSeq = 0
+
+    /** Pekerjaan Cek link + masuk antrean: sengaja tidak ikut dibatalkan saat browser ditutup (unduhan sudah diminta user). */
+    private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Aksi yang menunggu folder simpan dipilih (unduhan pertama, atau izin folder lama sudah hilang). */
+    private var afterFolder: (() -> Unit)? = null
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val next = afterFolder
+        afterFolder = null
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            } catch (_: Exception) {
+                // izin sementara sudah cukup untuk sesi ini
+            }
+            Prefs.setLastFolder(this, uri.toString())
+            Toast.makeText(this, "Folder simpan: ${folderName(uri)}", Toast.LENGTH_SHORT).show()
+            next?.invoke()
+        }
+    }
     private val dismissed = HashSet<String>() // temuan yang spanduknya sudah ditutup user (per halaman)
     private var bannerHit: Hit? = null
     private lateinit var banner: LinearLayout
@@ -129,6 +162,7 @@ class BrowserActivity : AppCompatActivity() {
                 if (web.canGoBack()) web.goBack() else finish()
             })
             addView(urlBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(iconButton(R.drawable.ic_folder, "Folder simpan") { choosePickFolder(null) })
             addView(iconButton(R.drawable.ic_close, "Tutup browser") { finish() })
         }
 
@@ -152,7 +186,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             // tautan yang memang unduhan (Content-Disposition: attachment, dll.) diperlakukan seperti temuan
-            setDownloadListener { url, _, _, _, _ -> handoff(url, pageUrl) }
+            setDownloadListener { url, _, _, _, _ -> downloadLink(url) }
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -172,7 +206,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         val bannerGo = MaterialButton(this).apply {
             text = "Unduh"
-            setOnClickListener { bannerHit?.let { handoff(it.url, it.referer) } }
+            setOnClickListener { bannerHit?.let { enqueueHits(listOf(it)) } }
         }
         val bannerClose = iconButton(R.drawable.ic_close, "Tutup") {
             bannerHit?.let { dismissed.add(it.key) }
@@ -436,43 +470,188 @@ class BrowserActivity : AppCompatActivity() {
         }
         val items = list.map {
             val sz = if (it.size > 0) " · ${formatSize(it.size)}" else ""
-            "[${it.kind.label}] ${MediaSniffer.displayName(it.url)}\n${hostOf(it.url)}$sz"
+            val note = when {
+                it.queued -> "  ✓ di antrean"
+                !it.kind.direct -> "  (belum bisa diunduh)"
+                else -> ""
+            }
+            "[${it.kind.label}] ${MediaSniffer.displayName(it.url)}\n${hostOf(it.url)}$sz$note"
         }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
+        // ketuk = centang; yang sudah di antrean tidak ikut tercentang. Tombol Unduh memasukkan semua yang tercentang ke antrean
+        val checked = BooleanArray(list.size)
+        val dialog = MaterialAlertDialogBuilder(this)
             .setTitle("Temuan (${list.size})")
-            .setItems(items) { _, i -> pick(list[i]) }
+            .setMultiChoiceItems(items, checked) { d, i, on ->
+                checked[i] = on
+                (d as androidx.appcompat.app.AlertDialog).getButton(android.content.DialogInterface.BUTTON_POSITIVE).apply {
+                    val n = checked.count { it }
+                    text = if (n > 0) "Unduh ($n)" else "Unduh"
+                    isEnabled = n > 0
+                }
+            }
+            .setPositiveButton("Unduh", null)
+            .setNeutralButton("Semua", null)
             .setNegativeButton("Tutup", null)
-            .show()
-    }
-
-    private fun pick(h: Hit) {
-        if (!h.kind.direct) {
-            // HLS/DASH: alamatnya playlist, bukan file; belum bisa diunduh di sini
-            getSystemService(ClipboardManager::class.java)
-                ?.setPrimaryClip(ClipData.newPlainText("stream", h.url))
-            Toast.makeText(this, "Ini streaming ${h.kind.label}, belum bisa diunduh di sini. Alamatnya disalin.", Toast.LENGTH_LONG).show()
-            return
+            .create()
+        dialog.setOnShowListener {
+            val go = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+            go.isEnabled = false
+            go.setOnClickListener {
+                val picked = list.filterIndexed { i, _ -> checked[i] }
+                dialog.dismiss()
+                val direct = picked.filter { it.kind.direct }
+                val streams = picked.filter { !it.kind.direct }
+                if (streams.isNotEmpty()) {
+                    // HLS/DASH: alamatnya playlist, bukan file; belum bisa diunduh di sini
+                    getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("stream", streams.first().url))
+                    Toast.makeText(this, "Streaming ${streams.first().kind.label} belum bisa diunduh. Alamatnya disalin.", Toast.LENGTH_LONG).show()
+                }
+                if (direct.isNotEmpty()) enqueueHits(direct)
+            }
+            // "Semua": centang semua yang bisa diunduh dan belum di antrean (bisa dibalik); dialog tidak ditutup
+            dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+                val eligible = list.indices.filter { list[it].kind.direct && !list[it].queued }
+                val allOn = eligible.isNotEmpty() && eligible.all { checked[it] }
+                for (i in eligible) {
+                    checked[i] = !allOn
+                    dialog.listView.setItemChecked(i, !allOn)
+                }
+                val n = checked.count { it }
+                go.text = if (n > 0) "Unduh ($n)" else "Unduh"
+                go.isEnabled = n > 0
+            }
         }
-        handoff(h.url, h.referer)
+        dialog.show()
     }
 
-    /** Titipkan header lalu serahkan alamat ke layar utama lewat jalur Bagikan (isi kolom + Cek otomatis). */
-    private fun handoff(url: String, referer: String) {
+    // ---------- antrean langsung dari browser (v0.36.4) ----------
+
+    private fun headersFor(url: String, referer: String): Map<String, String> {
         val headers = LinkedHashMap<String, String>()
         headers["User-Agent"] = web.settings.userAgentString
         val ref = referer.ifEmpty { pageUrl }
         if (ref.isNotEmpty()) headers["Referer"] = ref
         CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
-        SniffHeaders.put(this, url, headers)
-        if (pageUrl.startsWith("http")) SniffHeaders.setLastPage(this, pageUrl)
-        startActivity(
-            Intent(this, ComposeHostActivity::class.java)
-                .setAction(Intent.ACTION_SEND)
-                .setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, url)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        )
-        finish()
+        return headers
+    }
+
+    /** Folder simpan yang izinnya masih berlaku (dipakai bersama mode folder di Beranda: [Prefs.lastFolder]), atau null. */
+    private fun savedFolder(): Uri? {
+        val u = Prefs.lastFolder(this)?.let { Uri.parse(it) } ?: return null
+        val ok = contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission }
+        return if (ok) u else null
+    }
+
+    private fun folderName(uri: Uri): String =
+        runCatching { DocumentFile.fromTreeUri(this, uri)?.name }.getOrNull().orEmpty().ifEmpty { "folder terpilih" }
+
+    /** Buka pemilih folder; [then] dijalankan kalau user memilih. */
+    private fun choosePickFolder(then: (() -> Unit)?) {
+        afterFolder = then
+        try {
+            pickFolder.launch(savedFolder() ?: Prefs.lastFolder(this)?.let { Uri.parse(it) })
+        } catch (_: Exception) {
+            afterFolder = null
+            Toast.makeText(this, "Tidak bisa membuka pemilih folder", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Alamat unduhan biasa dari halaman (bukan temuan pengintai): perlakukan seperti temuan video. */
+    private fun downloadLink(url: String) {
+        val key = MediaSniffer.keyOf(url)
+        val h = hits[key] ?: Hit(url, SniffKind.VIDEO, pageUrl, key, ++hitSeq)
+        enqueueHits(listOf(h))
+    }
+
+    /**
+     * Masukkan temuan ke antrean unduhan app (folder simpan, satu per satu di latar). Browser tetap terbuka: progres dan
+     * Jeda/Batal lewat notifikasi dan tab Antrean. Cek link (satu permintaan Range) dilakukan di latar untuk nama dan ukuran asli.
+     */
+    private fun enqueueHits(list: List<Hit>) {
+        val folder = savedFolder()
+        if (folder == null) {
+            choosePickFolder { enqueueHits(list) }
+            return
+        }
+        val todo = list.filter { !it.queued }
+        if (todo.isEmpty()) {
+            Toast.makeText(this, "Sudah di antrean", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val app = applicationContext
+        // header diambil sekarang (utas utama): cookie paling baru, dan tersimpan untuk Cek, unduh, dan Lanjutkan
+        for (h in todo) {
+            SniffHeaders.put(app, h.url, headersFor(h.url, h.referer))
+            h.queued = true
+            dismissed.add(h.key)
+        }
+        refresh()
+        val keep = Prefs.keepFolders(app)
+        val wifi = Prefs.wifiOnly(app)
+        bg.launch {
+            val extractor = DirectExtractor { SniffHeaders.get(app, it) }
+            for (h in todo) {
+                try {
+                    val info = extractor.fetch(h.url)
+                    withContext(Dispatchers.Main) { queueOne(app, folder, h.url, info, keep, wifi) }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        h.queued = false // boleh dicoba lagi
+                        refreshIfAlive()
+                        Toast.makeText(app, "${MediaSniffer.displayName(h.url)}: ${e.message ?: "gagal dicek"}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun refreshIfAlive() {
+        if (!isFinishing && !isDestroyed) refresh()
+    }
+
+    /** Jalan di utas utama: catat sesi, masuk antrean, nyalakan service. Tidak memakai activity (browser boleh sudah ditutup). */
+    private fun queueOne(app: android.content.Context, folder: Uri, link: String, info: ShareInfo, keep: Boolean, wifi: Boolean) {
+        val label = info.files.firstOrNull()?.name ?: info.title
+        val dup = DownloadHub.inFlight().any { it.toFolder && it.uri == folder && it.link == link }
+        if (dup) {
+            Toast.makeText(app, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching {
+            // catatan folder supaya Lanjutkan di Antrean mengenali unduhan ini (sama seperti DownloadFlow.recordFolderSession)
+            Sessions.add(
+                app,
+                DlSession(
+                    zipUri = folder.toString(),
+                    zipName = runCatching { DocumentFile.fromTreeUri(app, folder)?.name }.getOrNull().orEmpty(),
+                    link = link,
+                    title = info.title,
+                    paths = info.files.map { it.path },
+                    keepFolders = keep,
+                    time = System.currentTimeMillis(),
+                    folder = true,
+                ),
+            )
+        }
+        DownloadHub.touchSessions()
+        val pending = PendingDownload(info, folder, wifi, keep, toFolder = true, link = link, label = label)
+        val sid = pending.sourceId
+        val laneBusy = DownloadHub.activeItems.value.containsKey(sid) || DownloadHub.queue.value.any { it.sourceId == sid }
+        DownloadHub.enqueue(pending)
+        if (laneBusy) {
+            val waiting = DownloadHub.queue.value.count { it.sourceId == sid }
+            Toast.makeText(app, app.getString(R.string.queue_added, waiting) + ": $label", Toast.LENGTH_SHORT).show()
+        } else {
+            DownloadHub.clearIdle()
+            Toast.makeText(app, "Mulai mengunduh: $label", Toast.LENGTH_SHORT).show()
+        }
+        try {
+            ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
+        } catch (e: Exception) {
+            // Android 12+ menolak service foreground dari app yang sedang di latar: antrean tetap tersimpan sampai app dibuka
+            Toast.makeText(app, "Buka DumulBungkus untuk memulai unduhan di antrean", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun hostOf(url: String): String =
