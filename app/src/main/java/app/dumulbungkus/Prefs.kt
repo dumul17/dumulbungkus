@@ -25,6 +25,7 @@ object Prefs {
     private const val KEY_PARALLEL_ON = "parallel_on"
     private const val KEY_PARALLEL_CHUNK = "parallel_chunk_mb"
     private const val KEY_PARALLEL_RATE = "parallel_rate_mb"
+    private const val KEY_SPEED_LINK = "speedtest_link"
 
     /** v0.35.93 (Paralel Drive, P4): pilihan ukuran potongan (MB) dan batas laju total (MB/s, 0 = tanpa batas). */
     val PARALLEL_CHUNK_CHOICES: List<Int> = listOf(4, 8, 16)
@@ -85,6 +86,14 @@ object Prefs {
     fun setParallelRateMb(ctx: Context, value: Int) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putInt(KEY_PARALLEL_RATE, if (value in PARALLEL_RATE_CHOICES) value else 0).apply()
+    }
+
+    /** v0.35.94 (P5): link file Drive yang terakhir dipakai di Tes laju, supaya tidak perlu ditempel ulang. */
+    fun speedTestLink(ctx: Context): String =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_SPEED_LINK, null).orEmpty()
+
+    fun setSpeedTestLink(ctx: Context, value: String) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY_SPEED_LINK, value.trim()).apply()
     }
 
     /** Struktur folder dipertahankan di dalam zip (bawaan: ya). Kalau mati, semua file ditaruh rata. */

@@ -399,4 +399,26 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="parallel_mb_fmt">%1$d MB</string>
     <string name="parallel_rate_fmt">%1$d MB/s</string>
     <string name="parallel_warn">Pakai VPN atau proxy bisa membuat paralel lebih lambat atau memutus koneksi. Paralel hanya dipakai untuk file sekitar 32 MB ke atas; kalau ada masalah, file itu otomatis turun ke satu koneksi.</string>
+    <string name="speedtest_title">Tes laju</string>
+    <string name="speedtest_hint">Tempel link satu file Google Drive yang besar (idealnya 100 MB ke atas). Tes menarik beberapa puluh MB dengan 1 koneksi, lalu dengan %1$d koneksi sesuai pengaturan di atas. Datanya tidak disimpan. Paling akurat kalau tidak ada unduhan lain yang jalan.</string>
+    <string name="speedtest_link_label">Link file Google Drive</string>
+    <string name="speedtest_run">Tes laju</string>
+    <string name="speedtest_cancel">Batal</string>
+    <string name="speedtest_phase_list">Membaca link…</string>
+    <string name="speedtest_phase_single">Menguji 1 koneksi…</string>
+    <string name="speedtest_phase_parallel">Menguji %1$d koneksi…</string>
+    <string name="speedtest_phase_single_again">Menguji 1 koneksi lagi sebagai pembanding…</string>
+    <string name="speedtest_err_not_drive">Tes ini hanya untuk link Google Drive.</string>
+    <string name="speedtest_err">Tes gagal: %1$s</string>
+    <string name="speedtest_res_single">1 koneksi: %1$s</string>
+    <string name="speedtest_res_parallel">%1$d koneksi: %2$s (%3$.1f×)</string>
+    <string name="speedtest_res_parallel_fail">%1$d koneksi gagal: %2$s</string>
+    <string name="speedtest_res_meta">Sampel %1$s, potongan %2$d MB, protokol %3$s</string>
+    <string name="speedtest_verdict_faster">Paralel lebih cepat di sini. Layak dicoba untuk file besar.</string>
+    <string name="speedtest_verdict_same">Hampir tidak beda. Tetap Satu koneksi saja.</string>
+    <string name="speedtest_verdict_slower">Paralel malah lebih lambat di sini. Tetap Satu koneksi.</string>
+    <string name="speedtest_verdict_failed">Paralel ditolak atau putus. Tetap Satu koneksi.</string>
+    <string name="speedtest_noisy">Dua tes 1 koneksi hasilnya berbeda jauh, jadi perbandingan ini kurang bisa dipercaya. Ulangi tes.</string>
+    <string name="speedtest_single_only">Filenya hanya cukup untuk satu pembanding 1 koneksi, hasilnya kurang pasti.</string>
+    <string name="speedtest_caveat">Laju berubah tiap waktu dan tiap file; ini gambaran saat tes saja.</string>
 </resources>

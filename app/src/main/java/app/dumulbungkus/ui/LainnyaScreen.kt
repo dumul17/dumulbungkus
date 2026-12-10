@@ -22,6 +22,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +33,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +45,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 import app.dumulbungkus.CookieStore
 import app.dumulbungkus.DlSession
 import app.dumulbungkus.DriveAuth
@@ -51,6 +56,8 @@ import app.dumulbungkus.History
 import app.dumulbungkus.LoginActivity
 import app.dumulbungkus.Prefs
 import app.dumulbungkus.R
+import app.dumulbungkus.SpeedTest
+import app.dumulbungkus.formatSize
 import app.dumulbungkus.Sessions
 
 private const val REPO_URL = "https://github.com/dumul17/dumulbungkus"
@@ -431,6 +438,116 @@ private fun ModeUnduhSection() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        SpeedTestBlock(conns = count, chunkMb = chunk)
+    }
+}
+
+/**
+ * v0.35.94 (Paralel Drive, P5): tombol Tes laju di bawah pengaturan Mode unduh. Memakai jumlah koneksi dan ukuran
+ * potongan yang terpilih (walau mode paralel belum menyala), dan file Drive dari link yang ditempel user.
+ */
+@Composable
+private fun ColumnScope.SpeedTestBlock(conns: Int, chunkMb: Int) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var link by remember { mutableStateOf(Prefs.speedTestLink(ctx)) }
+    var running by remember { mutableStateOf(false) }
+    var phase by remember { mutableStateOf<SpeedTest.Phase?>(null) }
+    var result by remember { mutableStateOf<SpeedTest.Result?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    Text(text = stringResource(R.string.speedtest_title), style = MaterialTheme.typography.titleSmall)
+    Text(
+        text = stringResource(R.string.speedtest_hint, conns),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OutlinedTextField(
+        value = link,
+        onValueChange = { link = it },
+        label = { Text(stringResource(R.string.speedtest_link_label)) },
+        singleLine = true,
+        enabled = !running,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(
+            enabled = !running && link.isNotBlank(),
+            onClick = {
+                val url = link.trim()
+                Prefs.setSpeedTestLink(ctx, url)
+                result = null
+                error = null
+                running = true
+                job = scope.launch {
+                    try {
+                        val ex = Extractors(ctx).forUrl(url)
+                        if (ex == null || ex.maxConnections <= 1) {
+                            error = ctx.getString(R.string.speedtest_err_not_drive)
+                        } else {
+                            result = SpeedTest.run(ex, url, conns, chunkMb) { phase = it }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = ctx.getString(R.string.speedtest_err, e.message.orEmpty().ifBlank { e.javaClass.simpleName })
+                    } finally {
+                        running = false
+                        phase = null
+                    }
+                }
+            },
+        ) { Text(stringResource(R.string.speedtest_run)) }
+        if (running) {
+            TextButton(onClick = { job?.cancel() }) { Text(stringResource(R.string.speedtest_cancel)) }
+        }
+    }
+    if (running) {
+        val label = when (phase) {
+            SpeedTest.Phase.SINGLE -> stringResource(R.string.speedtest_phase_single)
+            SpeedTest.Phase.PARALLEL -> stringResource(R.string.speedtest_phase_parallel, conns)
+            SpeedTest.Phase.SINGLE_AGAIN -> stringResource(R.string.speedtest_phase_single_again)
+            else -> stringResource(R.string.speedtest_phase_list)
+        }
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+    }
+    error?.let {
+        Text(text = it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    }
+    result?.let { r ->
+        Text(text = stringResource(R.string.speedtest_res_single, formatSize(r.singleAvg) + "/s"), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = if (r.parallelBps > 0) {
+                stringResource(R.string.speedtest_res_parallel, r.conns, formatSize(r.parallelBps) + "/s", r.ratio)
+            } else {
+                stringResource(R.string.speedtest_res_parallel_fail, r.conns, r.failure)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            text = stringResource(
+                when (r.verdict) {
+                    SpeedTest.Verdict.FASTER -> R.string.speedtest_verdict_faster
+                    SpeedTest.Verdict.SAME -> R.string.speedtest_verdict_same
+                    SpeedTest.Verdict.SLOWER -> R.string.speedtest_verdict_slower
+                    SpeedTest.Verdict.FAILED -> R.string.speedtest_verdict_failed
+                },
+            ),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (r.noisy) Text(text = stringResource(R.string.speedtest_noisy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        if (r.singleBps.size == 1) Text(text = stringResource(R.string.speedtest_single_only), style = MaterialTheme.typography.bodySmall)
+        Text(
+            text = stringResource(R.string.speedtest_res_meta, formatSize(r.sampleBytes), r.chunkMb, r.protocol.ifEmpty { "?" }),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.speedtest_caveat),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
