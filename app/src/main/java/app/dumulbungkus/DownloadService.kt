@@ -73,7 +73,7 @@ class DownloadService : Service() {
 
     private fun laneFor(sourceId: String): Lane = lanes.getOrPut(sourceId) {
         val s = DownloadHub.slotFor(sourceId)
-        Lane(sourceId, s, ZipDownloader({ f -> extractors.byId(f.source) }, { s.paused }, { !noNetwork(this) }))
+        Lane(sourceId, s, ZipDownloader({ f -> extractors.byId(f.source) }, { s.paused }, { !noNetwork(this) }, { Prefs.parallelConnections(this) }))
     }
 
     /** Jalur yang sedang menjalankan item [itemId]; -1 = jalur item aktif pertama. Null kalau tidak ada. */
