@@ -117,6 +117,32 @@ object DirectSource : LinkSource {
 }
 
 /**
+ * v0.36.5: jalur unduhan tambahan untuk link langsung. Satu jalur = satu unduhan aktif ([DownloadHub] membatasi satu item aktif
+ * per sumber), jadi beberapa file dari browser mini baru jalan bersamaan kalau tiap file mendapat "sumber" sendiri. Jalur
+ * tambahan tidak menerima link apa pun ([canHandle] selalu false); mereka hanya dipakai lewat [RemoteFile.source].
+ * [DirectSource] tetap jalur utama (Beranda, Bagikan, Lanjutkan).
+ */
+class DirectLaneSource(override val id: String, override val label: String) : LinkSource {
+    override val needsLogin: Boolean = false
+    override fun canHandle(url: String): Boolean = false
+    override fun keyOf(url: String): String = DirectSource.keyOf(url)
+}
+
+object DirectLanes {
+    /** Jumlah jalur yang didaftarkan (batas atas pilihan user), termasuk jalur utama. */
+    const val MAX = 6
+
+    /** Jalur tambahan (tanpa yang utama). Semua didaftarkan; yang dipakai browser hanya sebanyak [Prefs.directLanes]. */
+    val extra: List<DirectLaneSource> = (2..MAX).map { DirectLaneSource("direct$it", "Link langsung $it") }
+
+    /** Semua id jalur, yang utama dulu. */
+    val ids: List<String> = listOf(DirectSource.id) + extra.map { it.id }
+
+    /** Jalur yang dipakai untuk file baru dari browser mini: [Prefs.directLanes] jalur pertama. */
+    fun active(ctx: android.content.Context): List<String> = ids.take(Prefs.directLanes(ctx))
+}
+
+/**
  * Sumber "link langsung": satu file di alamat http(s) biasa. Cek link = satu permintaan `Range: bytes=0-0` yang memberi ukuran
  * (`Content-Range`), dukungan Range, nama (Content-Disposition atau ujung alamat) dan jenis isi. Unduhannya memakai mesin yang
  * sama dengan Drive: satu koneksi, atau beberapa potongan sekaligus kalau server mendukung Range dan user memintanya.
@@ -125,15 +151,18 @@ object DirectSource : LinkSource {
  * [SniffHeaders]; link bertanda tangan yang sudah kedaluwarsa tetap gagal dengan pesan jelas.
  */
 class DirectExtractor(
+    /** v0.36.5: jalur yang dilayani instance ini ([DirectSource.id] = jalur utama, atau salah satu [DirectLanes.extra]). */
+    private val laneId: String = DirectSource.id,
     /** v0.36.0: header titipan browser mini ([SniffHeaders]) untuk sebuah alamat; kosong = tidak ada (link biasa). */
     private val headersFor: (String) -> Map<String, String> = { emptyMap() },
 ) : Extractor {
 
-    override val id: String get() = DirectSource.id
-    override val label: String get() = DirectSource.label
+    override val id: String get() = laneId
+    override val label: String get() = Sources.byId(laneId)?.label ?: DirectSource.label
     override val needsLogin: Boolean get() = DirectSource.needsLogin
     override val maxConnections: Int get() = MAX_CONNECTIONS
-    override fun canHandle(url: String): Boolean = DirectSource.canHandle(url)
+    // hanya jalur utama yang menerima link; jalur tambahan dipilih lewat RemoteFile.source
+    override fun canHandle(url: String): Boolean = laneId == DirectSource.id && DirectSource.canHandle(url)
     override fun keyOf(url: String): String = DirectSource.keyOf(url)
 
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -174,7 +203,7 @@ class DirectExtractor(
             name = name,
             size = if (unknown) 0L else p.size,
             dlink = u.toString(),
-            source = DirectSource.id,
+            source = laneId,
             sizeUnknown = unknown,
         )
         ShareInfo(

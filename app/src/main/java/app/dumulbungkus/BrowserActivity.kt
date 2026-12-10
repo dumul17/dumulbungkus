@@ -25,11 +25,14 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ProgressBar
+import android.widget.SeekBar
 import android.widget.Toast
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.TextView
+import android.text.format.DateUtils
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -159,11 +162,14 @@ class BrowserActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(iconButton(R.drawable.ic_arrow_back, "Kembali") {
-                if (web.canGoBack()) web.goBack() else finish()
+                if (web.canGoBack()) web.goBack() else minimize()
             })
             addView(urlBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(iconButton(R.drawable.ic_folder, "Folder simpan") { choosePickFolder(null) })
-            addView(iconButton(R.drawable.ic_close, "Tutup browser") { finish() })
+            val menuBtn = iconButton(R.drawable.ic_more_vert, "Menu") {}
+            menuBtn.setOnClickListener { showMenu(menuBtn) }
+            addView(menuBtn)
+            addView(iconButton(R.drawable.ic_minimize, "Minimalkan browser") { minimize() })
+            addView(iconButton(R.drawable.ic_close, "Tutup browser") { closeBrowser() })
         }
 
         loadBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -258,23 +264,20 @@ class BrowserActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (web.canGoBack()) {
-                        web.goBack()
-                    } else {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                    }
+                    if (web.canGoBack()) web.goBack() else minimize()
                 }
             },
         )
 
+        val parked = BrowserStore.minimized
+        BrowserStore.minimized = null
+        val given = intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith("http") }
         if (savedInstanceState != null) {
             web.restoreState(savedInstanceState)
+        } else if (given == null && parked != null && web.restoreState(parked) != null) {
+            // dibuka lagi setelah diminimalkan: daftar Kembali/Maju dan posisi gulir kembali
         } else {
-            val start = intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith("http") }
-                ?: SniffHeaders.lastPage(this).takeIf { it.startsWith("http") }
-                ?: HOME
-            go(start)
+            go(given ?: SniffHeaders.lastPage(this).takeIf { it.startsWith("http") } ?: HOME)
         }
     }
 
@@ -300,6 +303,123 @@ class BrowserActivity : AppCompatActivity() {
         (web.parent as? ViewGroup)?.removeView(web)
         web.destroy()
         super.onDestroy()
+    }
+
+    // ---------- menu, minimalkan, riwayat, setelan (v0.36.5) ----------
+
+    private fun showMenu(anchor: View) {
+        PopupMenu(this, anchor).apply {
+            menu.add(0, 1, 0, "Riwayat")
+            menu.add(0, 2, 1, "Muat ulang")
+            menu.add(0, 3, 2, "Folder simpan")
+            menu.add(0, 4, 3, "Setelan unduhan")
+            setOnMenuItemClickListener {
+                when (it.itemId) {
+                    1 -> showHistory()
+                    2 -> web.reload()
+                    3 -> choosePickFolder(null)
+                    4 -> showSettings()
+                }
+                true
+            }
+            show()
+        }
+    }
+
+    /**
+     * Minimalkan: browser ditutup tapi keadaannya (halaman, Kembali/Maju, gulir) dititipkan di [BrowserStore.minimized];
+     * tombol Browser di Beranda membukanya lagi persis di situ. Unduhan tetap jalan di service, kendalinya di tab Antrean.
+     */
+    private fun minimize() {
+        val b = Bundle()
+        web.saveState(b)
+        BrowserStore.minimized = b
+        finish()
+    }
+
+    /** Tutup sungguhan: tidak ada keadaan yang dititipkan, buka berikutnya mulai dari halaman terakhir. */
+    private fun closeBrowser() {
+        BrowserStore.minimized = null
+        finish()
+    }
+
+    private fun showHistory() {
+        val list = BrowserStore.history(this)
+        if (list.isEmpty()) {
+            Toast.makeText(this, "Riwayat masih kosong", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val now = System.currentTimeMillis()
+        val items = list.map {
+            val head = it.title.ifEmpty { hostOf(it.url).ifEmpty { it.url } }
+            val ago = DateUtils.getRelativeTimeSpanString(it.time, now, DateUtils.MINUTE_IN_MILLIS)
+            "$head\n${it.url.substringAfter("://").take(80)} · $ago"
+        }.toTypedArray()
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("Riwayat (${list.size})")
+            .setItems(items) { _, i -> go(list[i].url) }
+            .setNeutralButton("Hapus semua") { _, _ ->
+                MaterialAlertDialogBuilder(this)
+                    .setMessage("Hapus semua riwayat browser?")
+                    .setPositiveButton("Hapus") { _, _ -> BrowserStore.clear(this) }
+                    .setNegativeButton("Batal", null)
+                    .show()
+            }
+            .setNegativeButton("Tutup", null)
+            .create()
+        dialog.setOnShowListener {
+            // tahan lama = hapus satu entri, lalu daftar dibuka lagi
+            dialog.listView.setOnItemLongClickListener { _, _, pos, _ ->
+                BrowserStore.remove(this, list[pos].url)
+                dialog.dismiss()
+                showHistory()
+                true
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showSettings() {
+        val dp = resources.displayMetrics.density
+        val pad = (24 * dp).toInt()
+        val label = TextView(this).apply { textSize = 16f }
+        val seek = SeekBar(this).apply {
+            max = DirectLanes.MAX - 1
+            progress = Prefs.directLanes(this@BrowserActivity) - 1
+        }
+        fun renderLabel(n: Int) {
+            label.text = "File diunduh bersamaan: $n"
+        }
+        renderLabel(seek.progress + 1)
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                renderLabel(p + 1)
+                if (fromUser) Prefs.setDirectLanes(this@BrowserActivity, p + 1)
+            }
+
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        val note = TextView(this).apply {
+            text = "Berlaku mulai file berikutnya. Tiap file memakai sebanyak koneksi di Lainnya > Mode unduh " +
+                "(kalau server mengizinkan), jadi total koneksi = file bersamaan x koneksi per file. " +
+                "Angka besar bisa membuat server menolak atau menurunkan kecepatan."
+            textSize = 13f
+            alpha = 0.7f
+            setPadding(0, (12 * dp).toInt(), 0, 0)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (16 * dp).toInt(), pad, 0)
+            addView(label)
+            addView(seek)
+            addView(note)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Setelan unduhan browser")
+            .setView(box)
+            .setPositiveButton("Selesai", null)
+            .show()
     }
 
     /** Teks kolom alamat -> alamat: sudah berskema dipakai apa adanya, mirip domain ditambah https://, selain itu dicari. */
@@ -342,7 +462,10 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
-            if (!url.isNullOrEmpty() && url.startsWith("http")) SniffHeaders.setLastPage(this@BrowserActivity, url)
+            if (!url.isNullOrEmpty() && url.startsWith("http")) {
+                SniffHeaders.setLastPage(this@BrowserActivity, url)
+                BrowserStore.record(this@BrowserActivity, url, view?.title)
+            }
             scanDom(null)
         }
     }
@@ -610,6 +733,18 @@ class BrowserActivity : AppCompatActivity() {
         if (!isFinishing && !isDestroyed) refresh()
     }
 
+    /**
+     * Jalur link langsung dengan paling sedikit item (aktif + menunggu) di antara [Prefs.directLanes] jalur pertama; seri
+     * dimenangkan jalur yang lebih depan. Item lama di jalur yang kini tidak terpilih tetap jalan sampai habis.
+     */
+    private fun pickLane(app: android.content.Context): String {
+        val active = DownloadHub.activeItems.value
+        val queued = DownloadHub.queue.value
+        return DirectLanes.active(app).minByOrNull { id ->
+            (if (active.containsKey(id)) 1 else 0) + queued.count { it.sourceId == id }
+        } ?: DirectSource.id
+    }
+
     /** Jalan di utas utama: catat sesi, masuk antrean, nyalakan service. Tidak memakai activity (browser boleh sudah ditutup). */
     private fun queueOne(app: android.content.Context, folder: Uri, link: String, info: ShareInfo, keep: Boolean, wifi: Boolean) {
         val label = info.files.firstOrNull()?.name ?: info.title
@@ -618,6 +753,9 @@ class BrowserActivity : AppCompatActivity() {
             Toast.makeText(app, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
             return
         }
+        // v0.36.5: tiap file ke jalur link langsung yang paling lengang, supaya beberapa file jalan bersamaan (bukan antre satu-satu)
+        val lane = pickLane(app)
+        val moved = info.copy(files = info.files.map { it.copy(source = lane) })
         runCatching {
             // catatan folder supaya Lanjutkan di Antrean mengenali unduhan ini (sama seperti DownloadFlow.recordFolderSession)
             Sessions.add(
@@ -627,7 +765,7 @@ class BrowserActivity : AppCompatActivity() {
                     zipName = runCatching { DocumentFile.fromTreeUri(app, folder)?.name }.getOrNull().orEmpty(),
                     link = link,
                     title = info.title,
-                    paths = info.files.map { it.path },
+                    paths = moved.files.map { it.path },
                     keepFolders = keep,
                     time = System.currentTimeMillis(),
                     folder = true,
@@ -635,7 +773,7 @@ class BrowserActivity : AppCompatActivity() {
             )
         }
         DownloadHub.touchSessions()
-        val pending = PendingDownload(info, folder, wifi, keep, toFolder = true, link = link, label = label)
+        val pending = PendingDownload(moved, folder, wifi, keep, toFolder = true, link = link, label = label)
         val sid = pending.sourceId
         val laneBusy = DownloadHub.activeItems.value.containsKey(sid) || DownloadHub.queue.value.any { it.sourceId == sid }
         DownloadHub.enqueue(pending)

@@ -29,6 +29,7 @@ object Prefs {
     private const val KEY_SPEED_LINK = "speedtest_link"
     private const val KEY_HLS_QUALITY = "hls_quality"
     private const val KEY_HLS_FALLBACK = "hls_fallback"
+    private const val KEY_DIRECT_LANES = "direct_lanes"
     private const val KEY_BUBBLE_ON = "bubble_on"
     private const val KEY_BUBBLE_Y = "bubble_y"
     private const val KEY_BUBBLE_RIGHT = "bubble_right"
@@ -54,6 +55,17 @@ object Prefs {
     /** v0.35.93 (Paralel Drive, P4): pilihan ukuran potongan (MB) dan batas laju total (MB/s, 0 = tanpa batas). */
     val PARALLEL_CHUNK_CHOICES: List<Int> = listOf(4, 8, 16)
     val PARALLEL_RATE_CHOICES: List<Int> = listOf(0, 1, 2, 5, 10)
+
+    /**
+     * v0.36.5: berapa file dari browser mini yang diunduh bersamaan (1 sampai [DirectLanes.MAX], bawaan 3). Tiap file memakai
+     * sebanyak koneksi Mode unduh, jadi total koneksi = file bersamaan x koneksi per file.
+     */
+    fun directLanes(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_DIRECT_LANES, 3).coerceIn(1, DirectLanes.MAX)
+
+    fun setDirectLanes(ctx: Context, value: Int) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_DIRECT_LANES, value.coerceIn(1, DirectLanes.MAX)).apply()
+    }
 
     /** v0.35.111: gelembung tempel link menyala? Bawaan mati (perlu izin "Tampil di atas app lain"). */
     fun bubbleOn(ctx: Context): Boolean =
