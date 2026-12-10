@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -20,15 +22,16 @@ import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
 
 /**
- * Pill di top bar Beranda: ikon Riwayat dan lonceng, dipisah garis tipis. Lonceng disiapkan untuk pengumuman atau
- * changelog rilis: ketuk memanggil [onBell], dan [bellMenu] (menu atau popup) ditaruh di Box yang sama supaya muncul
- * di bawahnya. Belum ada isinya. Akun (status, Login, Keluar) hanya dikelola di tab Lainnya.
+ * Pill di top bar Beranda: ikon Riwayat dan lonceng, dipisah garis tipis. Lonceng membuka menu changelog rilis:
+ * ketuk memanggil [onBell], dan [bellMenu] (lihat [BellMenu]) ditaruh di Box yang sama supaya muncul di bawahnya.
+ * [bellBadge] menyalakan titik penanda di lonceng. Akun (status, Login, Keluar) hanya dikelola di tab Lainnya.
  */
 @Composable
 fun HomePill(
     historyEnabled: Boolean,
     onHistory: () -> Unit,
     modifier: Modifier = Modifier,
+    bellBadge: Boolean = false,
     onBell: () -> Unit = {},
     bellMenu: @Composable () -> Unit = {},
 ) {
@@ -44,11 +47,13 @@ fun HomePill(
             Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outlineVariant))
             Box {
                 IconButton(onClick = onBell, modifier = Modifier.size(44.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_notifications),
-                        contentDescription = stringResource(R.string.btn_announcements),
-                        modifier = Modifier.size(22.dp),
-                    )
+                    BadgedBox(badge = { if (bellBadge) Badge() }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_notifications),
+                            contentDescription = stringResource(R.string.btn_announcements),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
                 bellMenu()
             }

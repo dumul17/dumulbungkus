@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -27,6 +28,14 @@ data class UpdateInfo(
     val apkUrl: String,
     val size: Long,
     val sha256: String?,
+    val notes: String,
+    val beta: Boolean,
+)
+
+/** Catatan satu rilis untuk menu lonceng. [date] = YYYY-MM-DD (kosong kalau tidak ada). */
+data class ReleaseNote(
+    val version: String,
+    val date: String,
     val notes: String,
     val beta: Boolean,
 )
@@ -114,6 +123,44 @@ object Updater {
             UpdateCheck.Failed(e.message?.takeIf { it.isNotBlank() } ?: "koneksi gagal")
         } catch (e: Exception) {
             UpdateCheck.Failed("data rilis tidak terbaca")
+        }
+    }
+
+    /**
+     * Catatan rilis terbaru (versi terbaru di depan) untuk menu lonceng; tidak mensyaratkan ada APK. Null kalau gagal
+     * dimuat. BLOKIR (jaringan): dipanggil lewat withContext(IO) di sini.
+     */
+    suspend fun releaseNotes(includeBeta: Boolean): List<ReleaseNote>? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url(API)
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .build()
+            http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) return@withContext null
+                val arr = JSONArray(r.body?.string().orEmpty())
+                val out = ArrayList<ReleaseNote>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    if (o.optBoolean("draft")) continue
+                    val beta = o.optBoolean("prerelease")
+                    if (beta && !includeBeta) continue
+                    val tag = o.optString("tag_name")
+                    if (parseVersion(tag) == null) continue
+                    out += ReleaseNote(
+                        version = tag.removePrefix("v"),
+                        date = o.optString("published_at").take(10),
+                        notes = if (o.isNull("body")) "" else o.optString("body").trim(),
+                        beta = beta,
+                    )
+                }
+                out.sortedWith { a, b -> compareVersions(b.version, a.version) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
         }
     }
 
