@@ -1,7 +1,7 @@
 package app.dumulbungkus
 
 import android.content.Context
-import android.os.Bundle
+import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -10,10 +10,18 @@ import org.json.JSONObject
  *
  * - Riwayat halaman yang dibuka (terbaru di depan, tanpa duplikat alamat, paling banyak [MAX]); disimpan di SharedPreferences
  *   privat milik app, tidak ikut Cadangan.
- * - [minimized]: keadaan WebView (daftar Kembali/Maju, posisi gulir) yang dititipkan saat browser diminimalkan, di memori
- *   proses saja. Dipakai sekali oleh browser berikutnya yang dibuka dari Beranda; hilang kalau proses app dimatikan
- *   (lalu browser kembali ke halaman terakhir lewat [SniffHeaders.lastPage]).
+ * - [parked]: WebView yang masih hidup saat browser diminimalkan, beserta temuan ([hits], [dismissed]); di memori proses saja.
+ *   Dipakai sekali oleh browser berikutnya yang dibuka dari Beranda; hilang kalau proses app dimatikan (lalu browser kembali
+ *   ke halaman terakhir lewat [SniffHeaders.lastPage]) atau browser ditutup lewat X ([reset]).
  */
+/** [size]: -1 belum diukur, 0 tidak diketahui. [probed]: pengukuran selesai (berhasil atau tidak). [hidden]: terlalu kecil / bukan media. */
+class SniffHit(val url: String, val kind: SniffKind, val referer: String, val key: String, val seq: Int) {
+    var size = -1L
+    var probed = false
+    var hidden = false
+    var queued = false // sudah dimasukkan ke antrean unduhan dari browser ini
+}
+
 object BrowserStore {
     class Entry(val url: String, val title: String, val time: Long)
 
@@ -21,8 +29,21 @@ object BrowserStore {
     private const val KEY = "history"
     private const val MAX = 300
 
-    @Volatile
-    var minimized: Bundle? = null
+    /** WebView yang dititipkan; hanya disentuh dari utas utama. */
+    var parked: WebView? = null
+
+    /** Temuan pengintai halaman sekarang (sengaja di sini supaya ikut hidup saat diminimalkan). Utas utama saja. */
+    val hits = LinkedHashMap<String, SniffHit>()
+
+    /** Temuan yang spanduknya sudah ditutup user (per halaman). */
+    val dismissed = HashSet<String>()
+
+    /** Buang keadaan browser yang dititipkan (ditutup lewat X). */
+    fun reset() {
+        parked = null
+        hits.clear()
+        dismissed.clear()
+    }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
