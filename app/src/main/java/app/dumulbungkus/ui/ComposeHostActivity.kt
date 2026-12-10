@@ -89,6 +89,9 @@ import app.dumulbungkus.Prefs
 import app.dumulbungkus.Sessions
 import app.dumulbungkus.Sources
 import app.dumulbungkus.TabRequest
+import app.dumulbungkus.UpdateCheck
+import app.dumulbungkus.UpdateInfo
+import app.dumulbungkus.Updater
 import app.dumulbungkus.R
 import app.dumulbungkus.ResumeUi
 import app.dumulbungkus.RetryPlan
@@ -514,6 +517,33 @@ private fun HostScreen(
         googleIn = DriveAuth.signedIn(ctx)
     }
     LaunchedEffect(googleRev) { googleIn = DriveAuth.signedIn(ctx) }
+    // pembaruan dari GitHub Releases: cek otomatis sekali tiap app dibuka (dibatasi per 6 jam), cek manual dari tab Lainnya
+    var update by remember { mutableStateOf<UpdateInfo?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val now = System.currentTimeMillis()
+        if (Prefs.updateAuto(ctx) && now - Prefs.updateLastCheck(ctx) >= Updater.AUTO_EVERY_MS) {
+            val r = Updater.check(ctx, Prefs.updateBeta(ctx))
+            if (r !is UpdateCheck.Failed) Prefs.setUpdateLastCheck(ctx, now)
+            if (r is UpdateCheck.Available && r.info.version != Prefs.updateSkip(ctx)) update = r.info
+        }
+    }
+    val checkUpdateNow: () -> Unit = {
+        if (!checkingUpdate) {
+            checkingUpdate = true
+            scope.launch {
+                val r = Updater.check(ctx, Prefs.updateBeta(ctx))
+                checkingUpdate = false
+                when (r) {
+                    is UpdateCheck.Available -> update = r.info
+                    UpdateCheck.UpToDate -> Toast.makeText(ctx, R.string.update_uptodate, Toast.LENGTH_SHORT).show()
+                    is UpdateCheck.Failed ->
+                        Toast.makeText(ctx, ctx.getString(R.string.update_check_fail, r.reason), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    update?.let { info -> UpdateDialog(info = info, onClose = { update = null }) }
     val onDrive by remember { derivedStateOf { Sources.idOf(vm.linkText) == DriveSource.id } }
     // permintaan pindah tab dari luar (Bagikan, tap notifikasi, Lanjutkan dari zip lama yang perlu Cek)
     // scrollToPage dulu, baru penanda dikosongkan: mengosongkannya mengganti kunci efek ini dan membatalkannya
@@ -776,6 +806,8 @@ private fun HostScreen(
                         googleIn = DriveAuth.signedIn(ctx)
                     },
                     sessionsRev = vm.sessionsRev,
+                    onCheckUpdate = checkUpdateNow,
+                    checkingUpdate = checkingUpdate,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

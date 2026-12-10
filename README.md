@@ -123,6 +123,17 @@ gh run download -n dumulbungkus-release-apk
 
 Tiap run menghasilkan APK release dan, kalau diminta, debug: `dumulbungkus-release-apk` (R8 + buang resource tak terpakai; lebih kecil dan lebih cepat, ini yang dipakai sehari-hari) dan `dumulbungkus-debug-apk` (untuk investigasi). Keduanya ditandatangani kunci yang sama, jadi bisa saling menimpa tanpa uninstall. Debug hanya dibangun kalau pesan commit memuat `[debug]` atau run manual diberi opsi debug; tanpa itu hanya release, dan kalau release gagal run menjadi merah. `dumulbungkus-mapping` berisi `mapping.txt` untuk membaca stack trace release yang dikaburkan.
 
+### Rilis beta dan pembaruan dari dalam app
+
+Push biasa hanya menghasilkan artifact (tidak bisa diunduh app tanpa login GitHub). Untuk membagikan versi beta, naikkan `versionName` di `app/build.gradle.kts`, commit, lalu beri tag yang sama dan push:
+
+```
+git tag v0.35.89
+git push --follow-tags
+```
+
+Run untuk tag itu membuat GitHub Release bertanda **pre-release** dengan APK release terlampir. Di app, tab Lainnya → Pembaruan: cek otomatis saat app dibuka (maksimal sekali per 6 jam), tombol Cek pembaruan, dan saklar Sertakan versi beta. Workflow menolak tag yang berbeda dari `versionName` supaya app tidak menawarkan update yang sama terus-menerus.
+
 Build lokal (butuh JDK 17 dan Android SDK):
 
 ```
