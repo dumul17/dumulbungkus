@@ -88,6 +88,7 @@ import app.dumulbungkus.UpdateInfo
 import app.dumulbungkus.Updater
 import app.dumulbungkus.R
 import app.dumulbungkus.ResumeUi
+import app.dumulbungkus.ReleaseNote
 import app.dumulbungkus.RetryPlan
 import app.dumulbungkus.WebFetchActivity
 import app.dumulbungkus.WebFetchHub
@@ -532,6 +533,31 @@ private fun HostScreen(
         }
     }
     update?.let { info -> UpdateDialog(info = info, onClose = { update = null }) }
+    // lonceng: menu kecil changelog rilis. Catatan dimuat sekali per app dibuka (kalau cek otomatis nyala) atau saat
+    // lonceng diketuk; titik penanda menyala selama ada rilis lebih baru dari yang terakhir dilihat
+    var bellOpen by remember { mutableStateOf(false) }
+    var releaseNotes by remember { mutableStateOf<List<ReleaseNote>?>(null) }
+    var bellLoading by remember { mutableStateOf(false) }
+    var bellSeen by remember { mutableStateOf(Prefs.bellSeen(ctx)) }
+    val loadNotes: () -> Unit = {
+        if (!bellLoading) {
+            bellLoading = true
+            scope.launch {
+                releaseNotes = Updater.releaseNotes(Prefs.updateBeta(ctx))
+                bellLoading = false
+            }
+        }
+    }
+    LaunchedEffect(Unit) { if (Prefs.updateAuto(ctx)) loadNotes() }
+    LaunchedEffect(bellOpen, releaseNotes) {
+        if (bellOpen) releaseNotes?.firstOrNull()?.let {
+            Prefs.setBellSeen(ctx, it.version)
+            bellSeen = it.version
+        }
+    }
+    val bellUnread = releaseNotes?.firstOrNull()?.let {
+        Updater.compareVersions(it.version, bellSeen ?: Updater.installedVersion(ctx)) > 0
+    } ?: false
     // permintaan pindah tab dari luar (Bagikan, tap notifikasi, Lanjutkan dari zip lama yang perlu Cek)
     // scrollToPage dulu, baru penanda dikosongkan: mengosongkannya mengganti kunci efek ini dan membatalkannya
     LaunchedEffect(vm.tabRequest) {
@@ -623,6 +649,19 @@ private fun HostScreen(
                         HomePill(
                             historyEnabled = !chk.loading,
                             onHistory = { showHistory = true },
+                            bellBadge = bellUnread,
+                            onBell = {
+                                bellOpen = true
+                                if (releaseNotes == null) loadNotes()
+                            },
+                            bellMenu = {
+                                BellMenu(
+                                    expanded = bellOpen,
+                                    onDismiss = { bellOpen = false },
+                                    notes = releaseNotes,
+                                    loading = bellLoading,
+                                )
+                            },
                             modifier = Modifier.padding(end = 12.dp),
                         )
                     }

@@ -21,6 +21,7 @@ object Prefs {
     private const val KEY_UPDATE_BETA = "update_beta"
     private const val KEY_UPDATE_LAST = "update_last_check"
     private const val KEY_UPDATE_SKIP = "update_skip"
+    private const val KEY_BELL_SEEN = "bell_seen"
     private const val KEY_PARALLEL = "parallel_conn"
     private const val KEY_PARALLEL_ON = "parallel_on"
     private const val KEY_PARALLEL_CHUNK = "parallel_chunk_mb"
@@ -252,5 +253,13 @@ object Prefs {
         val e = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
         if (value.isNullOrEmpty()) e.remove(KEY_UPDATE_SKIP) else e.putString(KEY_UPDATE_SKIP, value)
         e.apply()
+    }
+
+    /** Versi rilis terbaru yang sudah dilihat di menu lonceng (titik penanda hilang); null = belum pernah membuka. */
+    fun bellSeen(ctx: Context): String? =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_BELL_SEEN, null)?.takeIf { it.isNotEmpty() }
+
+    fun setBellSeen(ctx: Context, value: String) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY_BELL_SEEN, value).apply()
     }
 }

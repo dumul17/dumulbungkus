@@ -3,8 +3,13 @@
     <string name="app_name">Bungkus</string>
 
     <!-- layar utama -->
-    <!-- lonceng di pill top bar Beranda: tempat pengumuman/changelog rilis (isi menyusul) -->
+    <!-- lonceng di pill top bar Beranda: menu kecil berisi changelog rilis GitHub -->
     <string name="btn_announcements">Pengumuman</string>
+    <string name="bell_title">Apa yang baru</string>
+    <string name="bell_loading">Memuat…</string>
+    <string name="bell_empty">Belum ada pengumuman</string>
+    <string name="bell_fail">Gagal memuat, coba lagi nanti</string>
+    <string name="bell_beta_tag">beta</string>
     <string name="google_login_ok">Login Google berhasil. Cek lagi link Drive-nya.</string>
     <string name="google_login_fail">Login Google gagal: %1$s</string>
     <string name="google_login_cancelled">izin tidak diberikan</string>
