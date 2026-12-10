@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,7 +54,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -71,15 +69,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import net.openid.appauth.AuthorizationService
 import app.dumulbungkus.CookieStore
 import app.dumulbungkus.DriveAuth
-import app.dumulbungkus.DriveSource
 import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.LinkFinder
@@ -87,7 +82,6 @@ import app.dumulbungkus.LoginActivity
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.Prefs
 import app.dumulbungkus.Sessions
-import app.dumulbungkus.Sources
 import app.dumulbungkus.TabRequest
 import app.dumulbungkus.UpdateCheck
 import app.dumulbungkus.UpdateInfo
@@ -508,22 +502,9 @@ private fun HostScreen(
             Toast.makeText(ctx, R.string.back_again, Toast.LENGTH_SHORT).show()
         }
     }
-    // pill top bar (1b-5): dialog Riwayat dibuka dari ikonnya, tampil di UnduhScreen; status login dibaca ulang tiap
-    // layar kembali terlihat (mis. setelah menutup layar Login)
+    // pill top bar (1b-5): dialog Riwayat dibuka dari ikonnya, tampil di UnduhScreen. Akun (status, Login, Keluar)
+    // hanya dikelola di tab Lainnya
     var showHistory by rememberSaveable { mutableStateOf(false) }
-    var loggedIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
-    // login Google (link Drive): ikon akun yang sama, status dan labelnya mengikuti sumber link yang sedang diketik
-    var googleIn by remember { mutableStateOf(DriveAuth.signedIn(ctx)) }
-    var askLogout by remember { mutableStateOf(false) }
-    // menu akun dari lonceng di pill; ditutup kalau pindah dari Beranda supaya tidak terbuka sendiri saat kembali
-    var menuOpen by remember { mutableStateOf(false) }
-    var askTeraLogout by remember { mutableStateOf(false) }
-    LaunchedEffect(onHome) { if (!onHome) menuOpen = false }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        loggedIn = CookieStore.load(ctx).isNotEmpty()
-        googleIn = DriveAuth.signedIn(ctx)
-    }
-    LaunchedEffect(googleRev) { googleIn = DriveAuth.signedIn(ctx) }
     // pembaruan dari GitHub Releases: cek otomatis sekali tiap app dibuka (dibatasi per 6 jam), cek manual dari tab Lainnya
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
@@ -551,7 +532,6 @@ private fun HostScreen(
         }
     }
     update?.let { info -> UpdateDialog(info = info, onClose = { update = null }) }
-    val onDrive by remember { derivedStateOf { Sources.idOf(vm.linkText) == DriveSource.id } }
     // permintaan pindah tab dari luar (Bagikan, tap notifikasi, Lanjutkan dari zip lama yang perlu Cek)
     // scrollToPage dulu, baru penanda dikosongkan: mengosongkannya mengganti kunci efek ini dan membatalkannya
     LaunchedEffect(vm.tabRequest) {
@@ -605,40 +585,6 @@ private fun HostScreen(
             onLaunchWeb(if (raw.startsWith("http", ignoreCase = true)) raw else "https://$raw")
         }
     }
-    if (askLogout) {
-        AlertDialog(
-            onDismissRequest = { askLogout = false },
-            title = { Text(stringResource(R.string.google_logout_title)) },
-            text = { Text(stringResource(R.string.google_logout_msg, DriveAuth.email(ctx).ifEmpty { "Google" })) },
-            confirmButton = {
-                TextButton(onClick = {
-                    DriveAuth.signOut(ctx)
-                    googleIn = false
-                    askLogout = false
-                }) { Text(stringResource(R.string.google_logout_yes)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { askLogout = false }) { Text(stringResource(R.string.btn_cancel)) }
-            },
-        )
-    }
-    if (askTeraLogout) {
-        AlertDialog(
-            onDismissRequest = { askTeraLogout = false },
-            title = { Text(stringResource(R.string.terabox_logout_title)) },
-            text = { Text(stringResource(R.string.terabox_logout_msg)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    CookieStore.signOut(ctx)
-                    loggedIn = false
-                    askTeraLogout = false
-                }) { Text(stringResource(R.string.google_logout_yes)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { askTeraLogout = false }) { Text(stringResource(R.string.btn_cancel)) }
-            },
-        )
-    }
     // landscape: tinggi layar sempit, jadi tab pindah dari bawah ke rel di sisi kiri
     val cfg = LocalConfiguration.current
     val landscape = cfg.screenWidthDp > cfg.screenHeightDp
@@ -675,39 +621,8 @@ private fun HostScreen(
                 actions = {
                     AnimatedVisibility(visible = onHome, enter = fadeIn(), exit = fadeOut()) {
                         HomePill(
-                            loggedIn = if (onDrive) googleIn else loggedIn,
-                            loginCdOk = if (onDrive) R.string.login_google_cd_ok else R.string.login_cd_ok,
-                            loginCdNo = if (onDrive) R.string.login_google_cd_no else R.string.login_cd_no,
                             historyEnabled = !chk.loading,
                             onHistory = { showHistory = true },
-                            onBell = { menuOpen = true },
-                            accountMenu = {
-                                AccountMenu(
-                                    expanded = menuOpen,
-                                    onDismiss = { menuOpen = false },
-                                    teraIn = loggedIn,
-                                    googleIn = googleIn,
-                                    actionsEnabled = !running,
-                                    onTera = {
-                                        menuOpen = false
-                                        if (loggedIn) {
-                                            askTeraLogout = true
-                                        } else {
-                                            val login = Intent(ctx, LoginActivity::class.java)
-                                            if (!onDrive) login.putExtra("url", vm.linkText.trim())
-                                            ctx.startActivity(login)
-                                        }
-                                    },
-                                    onGoogle = {
-                                        menuOpen = false
-                                        if (googleIn) askLogout = true else onGoogleLogin()
-                                    },
-                                    onManage = {
-                                        menuOpen = false
-                                        goTo(HostTab.Lainnya.ordinal)
-                                    },
-                                )
-                            },
                             modifier = Modifier.padding(end = 12.dp),
                         )
                     }
@@ -808,10 +723,7 @@ private fun HostScreen(
                     busy = running,
                     googleRev = googleRev,
                     onGoogleLogin = onGoogleLogin,
-                    onAccountsChanged = {
-                        loggedIn = CookieStore.load(ctx).isNotEmpty()
-                        googleIn = DriveAuth.signedIn(ctx)
-                    },
+                    onAccountsChanged = {},
                     sessionsRev = vm.sessionsRev,
                     onCheckUpdate = checkUpdateNow,
                     checkingUpdate = checkingUpdate,

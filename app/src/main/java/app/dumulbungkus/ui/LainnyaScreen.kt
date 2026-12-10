@@ -74,7 +74,7 @@ fun LainnyaScreen(
     busy: Boolean,
     googleRev: Int,
     onGoogleLogin: () -> Unit,
-    /** Login TeraBox/Google berubah dari tab ini: layar induk membaca ulang status (titik di lonceng, menu akun). */
+    /** Login TeraBox/Google berubah dari tab ini: layar induk diberi tahu. */
     onAccountsChanged: () -> Unit,
     /** Naik tiap riwayat unduhan berubah di luar layar ini (unduhan baru dicatat, catatan dihapus dari dialog). */
     sessionsRev: Int,
