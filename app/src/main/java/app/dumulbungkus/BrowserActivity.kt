@@ -3,6 +3,7 @@ package app.dumulbungkus
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.MutableContextWrapper
 import android.content.res.ColorStateList
 import android.content.Intent
 import android.net.Uri
@@ -53,6 +54,8 @@ import org.json.JSONTokener
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+private typealias Hit = SniffHit
+
 /**
  * v0.36.0: browser mini dengan pelacak sumber daya. Hanya satu halaman (tanpa tab, bookmark, atau riwayat sendiri), tugasnya satu:
  * mengintip request halaman, mencatat yang berupa video/audio ([MediaSniffer]), lalu menyerahkan pilihan user ke alur unduh biasa.
@@ -67,26 +70,22 @@ import java.util.concurrent.TimeUnit
  */
 class BrowserActivity : AppCompatActivity() {
 
-    /** [size]: -1 belum diukur, 0 tidak diketahui. [probed]: pengukuran selesai (berhasil atau tidak). [hidden]: terlalu kecil / bukan media. */
-    private class Hit(val url: String, val kind: SniffKind, val referer: String, val key: String, val seq: Int) {
-        var size = -1L
-        var probed = false
-        var hidden = false
-        var queued = false // sudah dimasukkan ke antrean unduhan dari browser ini
-    }
-
     private lateinit var web: WebView
+
+    /** Ditutup sungguhan lewat X: WebView dibuang. Selain itu WebView dititipkan di [BrowserStore.parked] saat activity hancur. */
+    private var closing = false
     private lateinit var urlBox: EditText
     private lateinit var loadBar: ProgressBar
     private lateinit var found: MaterialButton
 
     // diubah dari thread WebView (shouldInterceptRequest) hanya lewat runOnUiThread; dibaca di thread utama
-    private val hits = LinkedHashMap<String, Hit>()
+    // v0.36.6: dipegang [BrowserStore] supaya temuan ikut hidup saat browser diminimalkan
+    private val hits = BrowserStore.hits
 
     @Volatile
     private var pageUrl = ""
 
-    private var hitSeq = 0
+    private var hitSeq = 0 // dilanjutkan dari temuan yang sudah ada saat browser dibuka lagi
 
     /** Pekerjaan Cek link + masuk antrean: sengaja tidak ikut dibatalkan saat browser ditutup (unduhan sudah diminta user). */
     private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -110,7 +109,7 @@ class BrowserActivity : AppCompatActivity() {
             next?.invoke()
         }
     }
-    private val dismissed = HashSet<String>() // temuan yang spanduknya sudah ditutup user (per halaman)
+    private val dismissed = BrowserStore.dismissed // temuan yang spanduknya sudah ditutup user (per halaman)
     private var bannerHit: Hit? = null
     private lateinit var banner: LinearLayout
     private lateinit var bannerText: TextView
@@ -177,23 +176,29 @@ class BrowserActivity : AppCompatActivity() {
             visibility = android.view.View.GONE
         }
 
-        web = WebView(this).apply {
+        // v0.36.6: WebView hidup lebih lama dari activity (dititipkan di BrowserStore.parked saat diminimalkan), jadi dibuat dengan
+        // konteks pembungkus yang bisa ditukar: activity dipasang saat browser tampil, dilepas saat dititipkan (tidak membocorkan activity)
+        val parked = BrowserStore.parked
+        BrowserStore.parked = null
+        (parked?.parent as? ViewGroup)?.removeView(parked)
+        web = parked ?: WebView(MutableContextWrapper(applicationContext)).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             settings.javaScriptCanOpenWindowsAutomatically = false // tanpa popup
             // "; wv" membuat sebagian situs menganggap ini WebView dan menyajikan halaman lain / menolak
-            settings.userAgentString = WebSettings.getDefaultUserAgent(this@BrowserActivity).replace("; wv", "")
-            webViewClient = Client()
-            webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    loadBar.progress = newProgress
-                    loadBar.visibility = if (newProgress in 1..99) android.view.View.VISIBLE else android.view.View.GONE
-                }
-            }
-            // tautan yang memang unduhan (Content-Disposition: attachment, dll.) diperlakukan seperti temuan
-            setDownloadListener { url, _, _, _, _ -> downloadLink(url) }
+            settings.userAgentString = WebSettings.getDefaultUserAgent(applicationContext).replace("; wv", "")
         }
+        (web.context as? MutableContextWrapper)?.baseContext = this
+        web.webViewClient = Client()
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                loadBar.progress = newProgress
+                loadBar.visibility = if (newProgress in 1..99) android.view.View.VISIBLE else android.view.View.GONE
+            }
+        }
+        // tautan yang memang unduhan (Content-Disposition: attachment, dll.) diperlakukan seperti temuan
+        web.setDownloadListener { url, _, _, _, _ -> downloadLink(url) }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(web, true)
@@ -269,13 +274,18 @@ class BrowserActivity : AppCompatActivity() {
             },
         )
 
-        val parked = BrowserStore.minimized
-        BrowserStore.minimized = null
         val given = intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith("http") }
-        if (savedInstanceState != null) {
+        if (parked != null) {
+            // dibuka lagi setelah diminimalkan: halaman yang sama, masih hidup (tanpa muat ulang)
+            pageUrl = parked.url.orEmpty()
+            urlBox.setText(pageUrl)
+            hitSeq = hits.values.maxOfOrNull { it.seq } ?: 0
+            // pengukuran yang terputus saat diminimalkan diulang
+            for (h in hits.values) if (h.kind.direct && !h.probed) probe(h, headersFor(h.url, h.referer))
+            refresh()
+            if (given != null) go(given)
+        } else if (savedInstanceState != null) {
             web.restoreState(savedInstanceState)
-        } else if (given == null && parked != null && web.restoreState(parked) != null) {
-            // dibuka lagi setelah diminimalkan: daftar Kembali/Maju dan posisi gulir kembali
         } else {
             go(given ?: SniffHeaders.lastPage(this).takeIf { it.startsWith("http") } ?: HOME)
         }
@@ -301,7 +311,17 @@ class BrowserActivity : AppCompatActivity() {
     override fun onDestroy() {
         probePool.shutdownNow()
         (web.parent as? ViewGroup)?.removeView(web)
-        web.destroy()
+        if (closing) {
+            BrowserStore.reset()
+            web.destroy()
+        } else {
+            // minimalkan: WebView dititipkan hidup; klien dan konteks activity dilepas supaya activity ini bisa dibuang
+            web.webViewClient = WebViewClient()
+            web.webChromeClient = null
+            web.setDownloadListener(null)
+            (web.context as? MutableContextWrapper)?.baseContext = applicationContext
+            BrowserStore.parked = web
+        }
         super.onDestroy()
     }
 
@@ -327,19 +347,17 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /**
-     * Minimalkan: browser ditutup tapi keadaannya (halaman, Kembali/Maju, gulir) dititipkan di [BrowserStore.minimized];
-     * tombol Browser di Beranda membukanya lagi persis di situ. Unduhan tetap jalan di service, kendalinya di tab Antrean.
+     * Minimalkan: activity ditutup tapi WebView-nya dititipkan hidup di [BrowserStore.parked] (halaman, Kembali/Maju, gulir,
+     * dan temuan tetap). Tombol Browser di Beranda memasangnya lagi tanpa muat ulang. Unduhan tetap jalan di service,
+     * kendalinya di tab Antrean. Kalau proses app dimatikan sistem, yang tersisa hanya halaman terakhir ([SniffHeaders.lastPage]).
      */
     private fun minimize() {
-        val b = Bundle()
-        web.saveState(b)
-        BrowserStore.minimized = b
         finish()
     }
 
-    /** Tutup sungguhan: tidak ada keadaan yang dititipkan, buka berikutnya mulai dari halaman terakhir. */
+    /** Tutup sungguhan: WebView dan temuan dibuang, buka berikutnya mulai dari halaman terakhir. */
     private fun closeBrowser() {
-        BrowserStore.minimized = null
+        closing = true
         finish()
     }
 
