@@ -49,6 +49,62 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- v0.35.105: buka link TeraBox (mis. dari Telegram) langsung di app ini. Domain tidak bisa diverifikasi
+                 (bukan milik kita), jadi di Android 12+ user perlu mengaktifkannya sekali di Pengaturan > Aplikasi >
+                 DumulBungkus > Buka secara default. Daftar host sama dengan TeraBoxExtractor.HOSTS -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:pathPrefix="/s/" />
+                <data android:pathPrefix="/sharing/" />
+                <data android:host="mirrobox.com" />
+                <data android:host="*.mirrobox.com" />
+                <data android:host="nephobox.com" />
+                <data android:host="*.nephobox.com" />
+                <data android:host="freeterabox.com" />
+                <data android:host="*.freeterabox.com" />
+                <data android:host="1024tera.com" />
+                <data android:host="*.1024tera.com" />
+                <data android:host="4funbox.co" />
+                <data android:host="*.4funbox.co" />
+                <data android:host="4funbox.com" />
+                <data android:host="*.4funbox.com" />
+                <data android:host="terabox.app" />
+                <data android:host="*.terabox.app" />
+                <data android:host="terabox.com" />
+                <data android:host="*.terabox.com" />
+                <data android:host="1024tera.co" />
+                <data android:host="*.1024tera.co" />
+                <data android:host="momerybox.com" />
+                <data android:host="*.momerybox.com" />
+                <data android:host="teraboxapp.com" />
+                <data android:host="*.teraboxapp.com" />
+                <data android:host="tibibox.com" />
+                <data android:host="*.tibibox.com" />
+                <data android:host="teraboxlink.com" />
+                <data android:host="*.teraboxlink.com" />
+                <data android:host="terasharelink.com" />
+                <data android:host="*.terasharelink.com" />
+                <data android:host="terafileshare.com" />
+                <data android:host="*.terafileshare.com" />
+                <data android:host="teraboxshare.com" />
+                <data android:host="*.teraboxshare.com" />
+                <data android:host="terabox.club" />
+                <data android:host="*.terabox.club" />
+                <data android:host="teraboxurl.com" />
+                <data android:host="*.teraboxurl.com" />
+                <data android:host="terasharefile.com" />
+                <data android:host="*.terasharefile.com" />
+                <data android:host="terabox.fun" />
+                <data android:host="*.terabox.fun" />
+                <data android:host="gibibox.com" />
+                <data android:host="*.gibibox.com" />
+                <data android:host="terabox1024.com" />
+                <data android:host="*.terabox1024.com" />
+            </intent-filter>
         </activity>
         <provider
             android:name="androidx.core.content.FileProvider"
