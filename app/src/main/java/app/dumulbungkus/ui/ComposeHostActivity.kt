@@ -359,10 +359,17 @@ class ComposeHostActivity : ComponentActivity() {
         }
     }
 
-    /** Link dari menu Bagikan: isi kolom lalu langsung Cek (dan pindah ke Beranda, tempat Cek terlihat). */
+    /**
+     * Link dari menu Bagikan (ACTION_SEND) atau dari ketukan link TeraBox di app lain (ACTION_VIEW, v0.35.105):
+     * isi kolom lalu langsung Cek (dan pindah ke Beranda, tempat Cek terlihat).
+     */
     private fun handleShare(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
-        val link = LinkFinder.find(intent.getStringExtra(Intent.EXTRA_TEXT))
+        val i = intent ?: return
+        val link = when (i.action) {
+            Intent.ACTION_SEND -> LinkFinder.find(i.getStringExtra(Intent.EXTRA_TEXT))
+            Intent.ACTION_VIEW -> LinkFinder.find(i.dataString)
+            else -> return
+        }
         if (link == null) {
             Toast.makeText(this, R.string.share_no_link, Toast.LENGTH_LONG).show()
             return
