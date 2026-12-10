@@ -107,6 +107,100 @@ class TeraBoxExtractor(
         }
     }
 
+    /**
+     * v0.35.99: playlist HLS dari streaming resmi TeraBox (kualitas rendah, mis. 480p). Endpoint tidak resmi dan belum
+     * terbukti di HP: kalau gagal, pesannya memuat potongan balasan server supaya mudah ditelusuri (logcat -s BungkusHls).
+     */
+    override fun hlsPlaylist(link: String, file: RemoteFile): HlsPlaylist {
+        if (file.fsid.isEmpty()) throw IOException("fs_id file kosong: Cek link ulang dulu")
+        val cookie = cookieProvider()
+        val clean = link.trim()
+        val redirected = followRedirects(clean, 0)
+        val pageUrl = if (redirected != clean) {
+            redirected
+        } else {
+            val surl = extractSurl(clean) ?: throw IOException("Tidak bisa ambil surl dari link")
+            "https://dm.1024tera.com/sharing/link?surl=$surl&clearCache=1"
+        }
+        val pageReq = Request.Builder().url(pageUrl)
+            .header("User-Agent", UA_PAGE)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .apply { if (cookie.isNotEmpty()) header("Cookie", cookie) }
+            .build()
+        val html: String
+        val landed: String
+        client.newCall(pageReq).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("Gagal buka halaman: HTTP ${r.code}")
+            html = r.body?.string().orEmpty()
+            landed = r.request.url.toString()
+        }
+        val logid = findBetween(html, "dp-logid=", "&").orEmpty()
+        val jsToken = findBetween(html, "fn%28%22", "%22%29") ?: throw IOException("jsToken tidak ketemu di halaman")
+        val shorturl = extractSurl(landed) ?: throw IOException("surl tidak ketemu")
+        val base = "https://dm.1024tera.com"
+        val common = "app_id=250528&web=1&channel=dubox&clienttype=0&jsToken=$jsToken&dp-logid=$logid"
+
+        fun field(o: JSONObject, k: String): String = if (o.has(k) && !o.isNull(k)) o.get(k).toString() else ""
+
+        var diag = ""
+        val info = try {
+            getJson("$base/api/shorturlinfo?$common&shorturl=$shorturl&root=1", referer = clean, cookie = cookie)
+        } catch (e: Exception) {
+            diag = "shorturlinfo: ${e.message}"
+            JSONObject()
+        }
+        var shareid = field(info, "shareid").ifEmpty { field(info, "share_id") }
+        var uk = field(info, "uk")
+        var sign = field(info, "sign")
+        var ts = field(info, "timestamp")
+        if (shareid.isEmpty() || uk.isEmpty() || sign.isEmpty() || ts.isEmpty()) {
+            val root = try {
+                getJson(
+                    "$base/share/list?$common&by=name&order=asc&site_referer=&shorturl=$shorturl&root=1",
+                    referer = clean, cookie = cookie,
+                )
+            } catch (e: Exception) {
+                diag += " list: ${e.message}"
+                JSONObject()
+            }
+            if (shareid.isEmpty()) shareid = field(root, "shareid").ifEmpty { field(root, "share_id") }
+            if (uk.isEmpty()) uk = field(root, "uk")
+            if (sign.isEmpty()) sign = field(root, "sign")
+            if (ts.isEmpty()) ts = field(root, "timestamp")
+            if (shareid.isEmpty() || uk.isEmpty() || sign.isEmpty() || ts.isEmpty()) {
+                throw IOException(
+                    "Data share kurang (shareid=${shareid.isNotEmpty()} uk=${uk.isNotEmpty()} sign=${sign.isNotEmpty()} " +
+                        "timestamp=${ts.isNotEmpty()}) $diag kunci_info=${info.keys().asSequence().joinToString(",")} " +
+                        "kunci_list=${root.keys().asSequence().joinToString(",")}",
+                )
+            }
+        }
+
+        val headers = mutableMapOf<String, String>("Referer" to clean)
+        if (cookie.isNotEmpty()) headers["Cookie"] = cookie
+        val errors = mutableListOf<String>()
+        for (type in listOf("M3U8_AUTO_480", "M3U8_FLV_264_480")) {
+            val url = "$base/share/streaming?channel=dubox&clienttype=0&web=1&app_id=250528&uk=$uk&shareid=$shareid" +
+                "&primaryid=$shareid&type=$type&fid=${file.fsid}&sign=$sign&timestamp=$ts&jsToken=$jsToken&dp-logid=$logid"
+            try {
+                val req = Request.Builder().url(url)
+                    .header("User-Agent", UA_API)
+                    .header("Accept", "*/*")
+                    .apply { for ((k, v) in headers) header(k, v) }
+                    .build()
+                val body = client.newCall(req).execute().use { r ->
+                    if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                    r.body?.string().orEmpty()
+                }
+                if (body.trimStart().startsWith("#EXTM3U")) return HlsPlaylist(url, body, headers)
+                errors += "$type: ${body.take(200).replace('\n', ' ')}"
+            } catch (e: IOException) {
+                errors += "$type: ${e.message}"
+            }
+        }
+        throw IOException("HLS ditolak: ${errors.joinToString(" | ")}")
+    }
+
     // ---------- internal ----------
 
     private fun fetchData(url: String): ShareInfo {
@@ -214,6 +308,7 @@ class TeraBoxExtractor(
                 thumb = node.optJSONObject("thumbs")?.let { t ->
                     t.optString("url2").ifEmpty { t.optString("url3") }.ifEmpty { t.optString("url1") }
                 }.orEmpty(),
+                fsid = node.optString("fs_id", ""),
             )
         }
     }

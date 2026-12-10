@@ -14,6 +14,9 @@ import java.util.concurrent.TimeUnit
  * [Extractor.resolveDownload] saat tombol Putar ditekan (link CDN bertanda tangan tidak sempat kedaluwarsa).
  * v0.35.98: bisa lewat [PlayProxy] (alamat lokal; header dibuat app, bukan pemutar).
  */
+/** Cara memutar: streaming HLS resmi (480p), file asli lewat proxy lokal, atau file asli langsung ke server. */
+enum class PlayMode { HLS, PROXY, DIRECT }
+
 object ExternalPlay {
     private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 

@@ -94,8 +94,11 @@
     <string name="berkas_info_where">Lokasi</string>
     <string name="berkas_no_app">Tidak ada app yang bisa membuka file ini</string>
     <!-- v0.35.97: putar dari link lewat pemutar luar -->
-    <string name="play_external">Putar dengan pemutar luar (ketuk: lewat proxy lokal, tahan: alamat langsung)</string>
+    <string name="play_external">Putar dengan pemutar luar</string>
     <string name="play_resolving">Menyiapkan alamat putar…</string>
     <string name="play_fail">Alamat putar tidak didapat. Cek link lagi lalu coba ulang.</string>
     <string name="play_no_player">Tidak ada pemutar yang bisa membuka alamat ini</string>
+    <string name="play_mode_hls">Streaming 480p (HLS)</string>
+    <string name="play_mode_proxy">File asli (lewat proxy)</string>
+    <string name="play_mode_direct">File asli (langsung)</string>
 </resources>

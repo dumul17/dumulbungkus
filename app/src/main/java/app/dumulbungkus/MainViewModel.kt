@@ -569,16 +569,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * v0.35.97: putar file video dari link lewat pemutar luar (tanpa unduh). Alamat dihitung saat ditekan, di thread IO.
-     * Hanya untuk file hasil Cek di Beranda ([currentLink]). v0.35.98: [viaProxy] (bawaan) = lewat proxy lokal
-     * ([PlayProxy]); false = alamat langsung ke server seperti v0.35.97. Proxy gagal mulai = jatuh ke alamat langsung.
+     * Hanya untuk file hasil Cek di Beranda ([currentLink]). v0.35.98: [PlayMode.PROXY] = file asli lewat proxy lokal
+     * ([PlayProxy]); [PlayMode.DIRECT] = alamat langsung ke server (cara v0.35.97). v0.35.99: [PlayMode.HLS] = streaming
+     * resmi sumbernya (playlist M3U8 lewat proxy lokal). Proxy gagal mulai = jatuh ke alamat langsung.
      */
-    fun playExternal(row: Row, viaProxy: Boolean = true) {
+    fun playExternal(row: Row, mode: PlayMode = PlayMode.PROXY) {
         if (row.isFolder) return
         val file = _check.value.info?.files?.firstOrNull { it.path == row.key } ?: return
         val url = lastUrl.trim()
         val extractor = extractors.forUrl(url) ?: extractors.fallback
         viewModelScope.launch {
             toast(R.string.play_resolving)
+            val ctx = getApplication<Application>()
+            if (mode == PlayMode.HLS) {
+                val hls = try {
+                    withContext(Dispatchers.IO) { extractor.hlsPlaylist(url, file) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("BungkusHls", "gagal: ${e.message}", e)
+                    toastText("HLS gagal: " + (e.message ?: e.javaClass.simpleName).take(160))
+                    return@launch
+                }
+                val local = withContext(Dispatchers.IO) {
+                    PlayProxy.startHls(hls) { extractor.hlsPlaylist(url, file) }
+                }
+                if (local == null) {
+                    toast(R.string.play_fail)
+                    return@launch
+                }
+                try {
+                    ExternalPlay.launchUrl(ctx, local, file.name, emptyMap())
+                } catch (_: Exception) {
+                    toast(R.string.play_no_player)
+                }
+                return@launch
+            }
             val resolve = { ExternalPlay.resolveAll(extractor, file) }
             val list = try {
                 withContext(Dispatchers.IO) { resolve() }
@@ -591,18 +617,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 toast(R.string.play_fail)
                 return@launch
             }
-            val proxied = if (viaProxy) {
+            val proxied = if (mode == PlayMode.PROXY) {
                 withContext(Dispatchers.IO) { PlayProxy.start(list, resolve, file.name, ExternalPlay.mimeOf(file.name)) }
             } else {
                 null
             }
             try {
-                val ctx = getApplication<Application>()
                 if (proxied != null) ExternalPlay.launchUrl(ctx, proxied, file.name, emptyMap()) else ExternalPlay.launch(ctx, list.first(), file.name)
             } catch (_: Exception) {
                 toast(R.string.play_no_player)
             }
         }
+    }
+
+    private fun toastText(text: String) {
+        android.widget.Toast.makeText(getApplication<Application>(), text, android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun toast(res: Int) {

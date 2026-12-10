@@ -16,7 +16,15 @@ data class RemoteFile(
     val source: String = Sources.DEFAULT_ID,
     /** Ukuran belum diketahui (diukur menyusul lewat [Extractor.fillSizes]); [size] 0 belum berarti file kosong. */
     val sizeUnknown: Boolean = false,
+    /** v0.35.99: id file di sumbernya (TeraBox: fs_id), dipakai untuk streaming HLS. Kosong = tidak diketahui. */
+    val fsid: String = "",
 )
+
+/**
+ * v0.35.99: playlist HLS (M3U8) hasil [Extractor.hlsPlaylist]. [url] = alamat playlist (untuk menyelesaikan alamat relatif),
+ * [text] = isinya, [headers] = header untuk mengambil ulang playlist (mis. Cookie).
+ */
+class HlsPlaylist(val url: String, val text: String, val headers: Map<String, String> = emptyMap())
 
 data class ShareInfo(
     val title: String,
@@ -91,6 +99,12 @@ interface Extractor : LinkSource {
      * ditambahkan pengunduh.
      */
     fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource>
+
+    /**
+     * v0.35.99: playlist HLS (streaming resmi sumbernya, kualitas rendah) untuk [file] dari share [link]. Dipanggil dari
+     * thread IO. Gagal = IOException dengan alasan. Bawaan: sumber ini tidak mendukung.
+     */
+    fun hlsPlaylist(link: String, file: RemoteFile): HlsPlaylist = throw IOException("Sumber ini belum mendukung streaming HLS")
 
     /**
      * Ukur file yang [RemoteFile.sizeUnknown], menyusul setelah daftar tampil. Tiap ukuran yang berhasil didapat

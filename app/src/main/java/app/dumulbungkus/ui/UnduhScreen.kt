@@ -51,6 +51,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -106,6 +107,7 @@ import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.Sources
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.FileKind
+import app.dumulbungkus.PlayMode
 import app.dumulbungkus.FileState
 import app.dumulbungkus.History
 import app.dumulbungkus.HomeSort
@@ -155,7 +157,7 @@ fun UnduhScreen(
     // sengaja di-remember: fungsi yang sama tiap recompose + data baris yang stabil = baris tak berubah dilewati
     val onRowClick = remember(vm) { { row: TreeRow -> vm.onRowClick(row) } }
     val onRowCheck = remember(vm) { { row: TreeRow -> vm.onCheck(row) } }
-    val onRowPlay = remember(vm) { { row: TreeRow, proxy: Boolean -> vm.playExternal(row, proxy) } }
+    val onRowPlay = remember(vm) { { row: TreeRow, mode: PlayMode -> vm.playExternal(row, mode) } }
     val running by DownloadHub.anyRunning.collectAsStateWithLifecycle() // v0.35.72: tidak lagi lewat pintu lama
     val scan by vm.scan.collectAsStateWithLifecycle()
     // chip per file hanya kalau di folder tujuan sudah ada yang utuh atau sebagian (kalau tidak, semua baris "Belum" = bising)
@@ -966,7 +968,7 @@ private fun TreeRowItem(
     onClick: (TreeRow) -> Unit,
     onCheck: (TreeRow) -> Unit,
     state: FileState? = null,
-    onPlay: ((TreeRow, Boolean) -> Unit)? = null,
+    onPlay: ((TreeRow, PlayMode) -> Unit)? = null,
 ) {
     val subtitle = rowSubtitle(row, state)
     Row(
@@ -1003,12 +1005,13 @@ private fun TreeRowItem(
         }
         // v0.35.97: video bisa langsung diputar dari link lewat pemutar luar (tanpa unduh)
         if (onPlay != null && !row.isFolder && FileKind.of(row.name) == FileKind.VIDEO) {
-            // ketuk = lewat proxy lokal (v0.35.98); tahan = alamat langsung ke server (cara v0.35.97)
+            // v0.35.99: ketuk membuka pilihan cara memutar (HLS 480p, file asli lewat proxy, file asli langsung)
+            var playMenu by remember { mutableStateOf(false) }
             Box(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .combinedClickable(onClick = { onPlay(row, true) }, onLongClick = { onPlay(row, false) }),
+                    .clickable { playMenu = true },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1016,6 +1019,20 @@ private fun TreeRowItem(
                     contentDescription = stringResource(R.string.play_external),
                     tint = MaterialTheme.colorScheme.primary,
                 )
+                DropdownMenu(expanded = playMenu, onDismissRequest = { playMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.play_mode_hls)) },
+                        onClick = { playMenu = false; onPlay(row, PlayMode.HLS) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.play_mode_proxy)) },
+                        onClick = { playMenu = false; onPlay(row, PlayMode.PROXY) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.play_mode_direct)) },
+                        onClick = { playMenu = false; onPlay(row, PlayMode.DIRECT) },
+                    )
+                }
             }
         }
     }
