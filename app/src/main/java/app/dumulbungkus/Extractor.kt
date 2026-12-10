@@ -98,6 +98,13 @@ interface Extractor : LinkSource {
      * Bawaan: tidak melakukan apa-apa (sumber yang ukurannya sudah ada di daftar).
      */
     suspend fun fillSizes(files: List<RemoteFile>, report: (path: String, size: Long) -> Unit) {}
+
+    /**
+     * v0.35.90 (Paralel Drive, P1): paling banyak berapa koneksi untuk SATU file. 1 = selalu satu koneksi (bawaan).
+     * TeraBox tetap 1: akun gratis dibatasi per akun dan tes chunk menunjukkan potongan tidak menambah laju.
+     * Belum dipakai pengunduh (baru P3), jadi nilai ini belum mengubah perilaku apa pun.
+     */
+    val maxConnections: Int get() = 1
 }
 
 /** Daftar [LinkSource] yang dikenal (versi murni, tanpa Context). Sumber baru didaftarkan di sini dan di [Extractors]. */
