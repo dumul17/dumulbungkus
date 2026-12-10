@@ -567,6 +567,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (row.isFolder) toggleFolder(row.key) else toggleFile(row.key)
     }
 
+    /**
+     * v0.35.97: putar file video dari link lewat pemutar luar (tanpa unduh). Alamat dihitung saat ditekan, di thread IO.
+     * Hanya untuk file hasil Cek di Beranda ([currentLink]).
+     */
+    fun playExternal(row: Row) {
+        if (row.isFolder) return
+        val file = _check.value.info?.files?.firstOrNull { it.path == row.key } ?: return
+        val url = lastUrl.trim()
+        val extractor = extractors.forUrl(url) ?: extractors.fallback
+        viewModelScope.launch {
+            toast(R.string.play_resolving)
+            val src = try {
+                withContext(Dispatchers.IO) { ExternalPlay.resolve(extractor, file) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (src == null) {
+                toast(R.string.play_fail)
+                return@launch
+            }
+            try {
+                ExternalPlay.launch(getApplication<Application>(), src, file.name)
+            } catch (_: Exception) {
+                toast(R.string.play_no_player)
+            }
+        }
+    }
+
+    private fun toast(res: Int) {
+        android.widget.Toast.makeText(getApplication<Application>(), res, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     fun onRowClick(row: Row) {
         when {
             !row.isFolder -> toggleFile(row.key)
