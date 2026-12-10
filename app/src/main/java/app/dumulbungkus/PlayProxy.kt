@@ -1,0 +1,230 @@
+package app.dumulbungkus
+
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.BufferedInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLEncoder
+import java.security.SecureRandom
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * v0.35.98: proxy HTTP mini di 127.0.0.1 untuk memutar video lewat pemutar luar. Pemutar hanya melihat alamat lokal
+ * biasa; permintaan ke server (User-Agent browser, Cookie, header Range) dibuat di sini, persis seperti pengunduh.
+ * Satu sesi pada satu waktu (memutar yang baru menutup yang lama); sesi berhenti sendiri kalau menganggur.
+ * Tanpa library baru. Alamat lokal diberi token acak supaya app lain di HP tidak bisa ikut memakainya.
+ */
+object PlayProxy {
+    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+    private const val IDLE_MS = 15 * 60_000L
+    private const val BUF = 64 * 1024
+
+    private val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    private var current: Session? = null
+
+    /**
+     * Mulai sesi untuk satu file. [first] = alamat yang sudah didapat; [refresh] = hitung ulang alamat (dipakai kalau
+     * semuanya gagal, mis. link bertanda tangan kedaluwarsa). Mengembalikan alamat lokal, atau null kalau gagal mulai.
+     */
+    @Synchronized
+    fun start(first: List<DownloadSource>, refresh: () -> List<DownloadSource>, name: String, mime: String): String? {
+        current?.stop()
+        current = null
+        return try {
+            val s = Session(first, refresh, mime)
+            current = s
+            s.begin()
+            val file = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+            "http://127.0.0.1:${s.port}/${s.token}/$file"
+        } catch (_: Exception) {
+            current = null
+            null
+        }
+    }
+
+    private class Session(
+        sources: List<DownloadSource>,
+        private val refresh: () -> List<DownloadSource>,
+        private val mime: String,
+    ) {
+        private val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+        val port: Int get() = server.localPort
+        val token: String = run {
+            val b = ByteArray(12)
+            SecureRandom().nextBytes(b)
+            b.joinToString("") { "%02x".format(it) }
+        }
+
+        @Volatile private var srcs: List<DownloadSource> = sources
+        @Volatile private var last = System.currentTimeMillis()
+        @Volatile private var stopped = false
+        private val active = AtomicInteger(0)
+        private val pool = Executors.newCachedThreadPool { r -> Thread(r, "PlayProxy").apply { isDaemon = true } }
+
+        fun begin() {
+            pool.execute { acceptLoop() }
+            pool.execute { idleLoop() }
+        }
+
+        fun stop() {
+            stopped = true
+            try { server.close() } catch (_: IOException) {}
+            pool.shutdownNow()
+        }
+
+        private fun acceptLoop() {
+            while (!stopped) {
+                val sock = try { server.accept() } catch (_: IOException) { break }
+                try {
+                    pool.execute { handle(sock) }
+                } catch (_: Exception) {
+                    try { sock.close() } catch (_: IOException) {}
+                }
+            }
+        }
+
+        private fun idleLoop() {
+            while (!stopped) {
+                try { Thread.sleep(30_000) } catch (_: InterruptedException) { return }
+                if (active.get() == 0 && System.currentTimeMillis() - last > IDLE_MS) {
+                    synchronized(PlayProxy) { if (current === this) current = null }
+                    stop()
+                    return
+                }
+            }
+        }
+
+        private fun handle(sock: Socket) {
+            active.incrementAndGet()
+            try {
+                sock.soTimeout = 30_000
+                serve(sock)
+            } catch (_: Exception) {
+                // pemutar menutup koneksi (seek, tutup): wajar
+            } finally {
+                active.decrementAndGet()
+                last = System.currentTimeMillis()
+                try { sock.close() } catch (_: IOException) {}
+            }
+        }
+
+        private fun serve(sock: Socket) {
+            val input = BufferedInputStream(sock.getInputStream())
+            val out = sock.getOutputStream()
+            val head = readHead(input) ?: return
+            val lines = head.split("\r\n")
+            val first = lines[0].split(" ")
+            if (first.size < 2) return
+            val method = first[0]
+            if (!first[1].startsWith("/$token/")) {
+                reply(out, "404 Not Found")
+                return
+            }
+            if (method != "GET" && method != "HEAD") {
+                reply(out, "405 Method Not Allowed")
+                return
+            }
+            var range: String? = null
+            for (l in lines.drop(1)) {
+                val i = l.indexOf(':')
+                if (i > 0 && l.substring(0, i).trim().equals("range", ignoreCase = true)) range = l.substring(i + 1).trim()
+            }
+            last = System.currentTimeMillis()
+            val resp = openUpstream(range, method == "HEAD")
+            if (resp == null) {
+                reply(out, "502 Bad Gateway")
+                return
+            }
+            resp.use { r ->
+                val ct = r.header("Content-Type")
+                    ?.takeIf { it.isNotBlank() && !it.startsWith("application/octet-stream", ignoreCase = true) }
+                    ?: mime
+                val sb = StringBuilder("HTTP/1.1 ${r.code} ${if (r.code == 206) "Partial Content" else if (r.code == 416) "Range Not Satisfiable" else "OK"}\r\n")
+                sb.append("Content-Type: ").append(ct).append("\r\n")
+                r.header("Content-Length")?.let { sb.append("Content-Length: ").append(it).append("\r\n") }
+                r.header("Content-Range")?.let { sb.append("Content-Range: ").append(it).append("\r\n") }
+                sb.append("Accept-Ranges: bytes\r\nConnection: close\r\n\r\n")
+                out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
+                out.flush()
+                if (method == "HEAD") return
+                val body = r.body ?: return
+                val buf = ByteArray(BUF)
+                body.byteStream().use { ins ->
+                    while (true) {
+                        val n = ins.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        last = System.currentTimeMillis()
+                    }
+                }
+                out.flush()
+            }
+        }
+
+        /** Buka alamat dari server: coba tiap sumber berurutan; kalau semua gagal, hitung ulang alamat sekali lalu ulangi. */
+        private fun openUpstream(range: String?, head: Boolean): Response? {
+            var list = srcs
+            for (attempt in 0..1) {
+                for (src in list) {
+                    val r = try { call(src, range, head) } catch (_: IOException) { null } ?: continue
+                    val html = (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)
+                    if (r.code == 416 || (r.code in 200..299 && !html)) {
+                        srcs = listOf(src) + list.filter { it !== src }
+                        return r
+                    }
+                    r.close()
+                }
+                if (attempt == 0) {
+                    list = try { refresh() } catch (_: Exception) { emptyList() }
+                    if (list.isEmpty()) return null
+                    srcs = list
+                }
+            }
+            return null
+        }
+
+        private fun call(src: DownloadSource, range: String?, head: Boolean): Response {
+            val req = Request.Builder().url(src.url)
+                .header("User-Agent", UA)
+                .header("Accept-Encoding", "identity")
+                .apply {
+                    for ((k, v) in src.headers) header(k, v)
+                    if (range != null) header("Range", range)
+                    if (head) head()
+                }
+                .build()
+            return client.newCall(req).execute()
+        }
+
+        private fun readHead(input: InputStream): String? {
+            val sb = StringBuilder()
+            while (sb.length < 16 * 1024) {
+                val b = input.read()
+                if (b < 0) return null
+                sb.append(b.toChar())
+                if (sb.length >= 4 && sb.endsWith("\r\n\r\n")) return sb.toString()
+            }
+            return null
+        }
+
+        private fun reply(out: java.io.OutputStream, status: String) {
+            out.write("HTTP/1.1 $status\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+            out.flush()
+        }
+    }
+}

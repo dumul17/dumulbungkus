@@ -3,6 +3,7 @@ package app.dumulbungkus
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.webkit.MimeTypeMap
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -11,6 +12,7 @@ import java.util.concurrent.TimeUnit
  * v0.35.97: putar video langsung dari link (tanpa unduh dulu) lewat pemutar luar (MiXplorer, MX Player, VLC, dll.).
  * Tidak ada library pemutar di app, jadi ukuran APK tidak bertambah. Alamat dihitung lewat
  * [Extractor.resolveDownload] saat tombol Putar ditekan (link CDN bertanda tangan tidak sempat kedaluwarsa).
+ * v0.35.98: bisa lewat [PlayProxy] (alamat lokal; header dibuat app, bukan pemutar).
  */
 object ExternalPlay {
     private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
@@ -36,23 +38,26 @@ object ExternalPlay {
         }
     }
 
-    /** Alamat pertama yang diberi [extractor] untuk [file]; null kalau tidak ada. Panggil dari thread IO. */
-    fun resolve(extractor: Extractor, file: RemoteFile): DownloadSource? =
-        extractor.resolveDownload(file, probe).firstOrNull { it.url.startsWith("http", ignoreCase = true) }
+    /** Semua alamat http(s) untuk [file], urut dari yang dicoba lebih dulu. Panggil dari thread IO. */
+    fun resolveAll(extractor: Extractor, file: RemoteFile): List<DownloadSource> =
+        extractor.resolveDownload(file, probe).filter { it.url.startsWith("http", ignoreCase = true) }
 
-    /**
-     * Buka dialog "Putar dengan". Kalau alamat butuh header (mis. Cookie), dikirim lewat extra `headers` yang dikenal
-     * MX Player; pemutar lain mengabaikannya.
-     */
-    fun launch(ctx: Context, src: DownloadSource, title: String) {
+    /** Jenis media dari nama file; bawaan video/mp4. */
+    fun mimeOf(name: String): String =
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "video/mp4"
+
+    /** Alamat langsung ke server. Kalau perlu header (mis. Cookie), dikirim lewat extra `headers` yang dikenal MX Player. */
+    fun launch(ctx: Context, src: DownloadSource, title: String) = launchUrl(ctx, src.url, title, src.headers)
+
+    /** Buka dialog "Putar dengan" untuk [url]. */
+    fun launchUrl(ctx: Context, url: String, title: String, headers: Map<String, String>) {
         val view = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(Uri.parse(src.url), "video/*")
+            setDataAndType(Uri.parse(url), "video/*")
             putExtra("title", title)
-            if (src.headers.isNotEmpty()) {
-                putExtra("headers", src.headers.flatMap { listOf(it.key, it.value) }.toTypedArray())
+            if (headers.isNotEmpty()) {
+                putExtra("headers", headers.flatMap { listOf(it.key, it.value) }.toTypedArray())
             }
         }
-        val chooser = Intent.createChooser(view, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ctx.startActivity(chooser)
+        ctx.startActivity(Intent.createChooser(view, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
