@@ -13,6 +13,8 @@ import java.io.BufferedOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
@@ -141,13 +143,17 @@ class ZipDownloader(
         return false
     }
 
-    /** Koneksi yang sedang dipakai; diputus oleh [abortActive] supaya Jeda/Batal tidak menunggu timeout baca. */
-    @Volatile
-    private var activeCall: Call? = null
+    /**
+     * Koneksi yang sedang dipakai; diputus oleh [abortActive] supaya Jeda/Batal tidak menunggu timeout baca.
+     * v0.35.91 (Paralel Drive, P2): sekumpulan, bukan satu, supaya nanti beberapa koneksi untuk satu file (P3) ikut
+     * terputus. Tiap koneksi didaftarkan sebelum dijalankan dan dikeluarkan lagi saat selesai (apa pun hasilnya).
+     * Sekarang tetap paling banyak satu koneksi sekaligus, jadi perilakunya belum berubah.
+     */
+    private val activeCalls: MutableSet<Call> = Collections.newSetFromMap(ConcurrentHashMap<Call, Boolean>())
 
-    /** Putuskan koneksi yang sedang berjalan (aman dipanggil dari thread mana pun). */
+    /** Putuskan semua koneksi yang sedang berjalan (aman dipanggil dari thread mana pun). */
     fun abortActive() {
-        activeCall?.cancel()
+        for (call in activeCalls) call.cancel()
     }
 
     /** Status satu file yang sedang ditulis ke zip. */
@@ -562,7 +568,15 @@ class ZipDownloader(
     /** Alirkan isi respons ke zip. Mengembalikan hasilnya; error tulis ke zip dilempar ke atas. */
     private fun pump(c: Ctx, req: Request, e: Entry, tag: String, explainHtml: ((String) -> String)? = null): Pump {
         val call = client.newCall(req)
-        activeCall = call // didaftarkan dulu, jadi Jeda/Batal yang datang saat menghubungi server ikut memutusnya
+        activeCalls.add(call) // didaftarkan dulu, jadi Jeda/Batal yang datang saat menghubungi server ikut memutusnya
+        try {
+            return pumpCall(c, call, e, tag, explainHtml)
+        } finally {
+            activeCalls.remove(call)
+        }
+    }
+
+    private fun pumpCall(c: Ctx, call: Call, e: Entry, tag: String, explainHtml: ((String) -> String)? = null): Pump {
         c.check()
         if (isPaused()) return Pump.PAUSED
         val resp = try {
@@ -756,8 +770,12 @@ class ZipDownloader(
                 .apply { for ((name, value) in headers) header(name, value) }
                 .build()
             val call = noRedirectClient.newCall(req)
-            activeCall = call // supaya Jeda/Batal yang datang saat menghubungi server ikut memutusnya
-            call.execute().use { r -> r.header("Location")?.takeIf { it.isNotEmpty() } }
+            activeCalls.add(call) // supaya Jeda/Batal yang datang saat menghubungi server ikut memutusnya
+            try {
+                call.execute().use { r -> r.header("Location")?.takeIf { it.isNotEmpty() } }
+            } finally {
+                activeCalls.remove(call)
+            }
         } catch (_: Exception) {
             null
         }
