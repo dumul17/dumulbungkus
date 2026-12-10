@@ -368,4 +368,23 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="scan_state_done">Utuh</string>
     <string name="scan_state_part">Sebagian</string>
     <string name="scan_state_none">Belum</string>
+
+    <!-- pembaruan dari dalam app (Updater, GitHub Releases) -->
+    <string name="update_title">Update tersedia</string>
+    <string name="update_version_fmt">%1$s → %2$s</string>
+    <string name="update_beta_tag">beta</string>
+    <string name="update_size_fmt">Ukuran %1$s</string>
+    <string name="update_now">Perbarui</string>
+    <string name="update_later">Nanti</string>
+    <string name="update_skip">Lewati versi ini</string>
+    <string name="update_downloading">Mengunduh pembaruan…</string>
+    <string name="update_need_permission">Izinkan Bungkus memasang app, lalu kembali dan tekan Perbarui lagi.</string>
+    <string name="update_fail">Gagal memperbarui: %1$s</string>
+    <string name="update_uptodate">Sudah versi terbaru</string>
+    <string name="update_check_fail">Gagal mengecek pembaruan (%1$s)</string>
+    <string name="update_section_title">Pembaruan</string>
+    <string name="update_check_btn">Cek pembaruan</string>
+    <string name="update_checking">Mengecek…</string>
+    <string name="update_opt_auto">Cek otomatis saat app dibuka</string>
+    <string name="update_opt_beta">Sertakan versi beta</string>
 </resources>

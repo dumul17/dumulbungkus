@@ -17,6 +17,10 @@ object Prefs {
     private const val KEY_HOME_GRID = "home_grid"
     private const val KEY_HOME_SORT = "home_sort"
     private const val KEY_HOME_DESC = "home_desc"
+    private const val KEY_UPDATE_AUTO = "update_auto"
+    private const val KEY_UPDATE_BETA = "update_beta"
+    private const val KEY_UPDATE_LAST = "update_last_check"
+    private const val KEY_UPDATE_SKIP = "update_skip"
 
     fun wifiOnly(ctx: Context): Boolean =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_WIFI_ONLY, false)
@@ -128,5 +132,39 @@ object Prefs {
     fun setAutoDeleteOldZip(ctx: Context, value: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_AUTO_DELETE_OLD, value).apply()
+    }
+
+    /** Cek pembaruan otomatis saat app dibuka (paling sering sekali per [Updater.AUTO_EVERY_MS]). Bawaan: ya. */
+    fun updateAuto(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_UPDATE_AUTO, true)
+
+    fun setUpdateAuto(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_UPDATE_AUTO, value).apply()
+    }
+
+    /** Tawarkan juga rilis pre-release (beta). Bawaan: ya, selama semua rilis masih beta. */
+    fun updateBeta(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_UPDATE_BETA, true)
+
+    fun setUpdateBeta(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_UPDATE_BETA, value).apply()
+    }
+
+    /** Waktu (ms) cek pembaruan otomatis terakhir yang berhasil menghubungi GitHub; 0 = belum pernah. */
+    fun updateLastCheck(ctx: Context): Long =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getLong(KEY_UPDATE_LAST, 0L)
+
+    fun setUpdateLastCheck(ctx: Context, value: Long) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putLong(KEY_UPDATE_LAST, value).apply()
+    }
+
+    /** Versi yang dipilih "Lewati" (cek otomatis tidak menawarkannya lagi; cek manual tetap). */
+    fun updateSkip(ctx: Context): String? =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_UPDATE_SKIP, null)?.takeIf { it.isNotEmpty() }
+
+    fun setUpdateSkip(ctx: Context, value: String?) {
+        val e = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+        if (value.isNullOrEmpty()) e.remove(KEY_UPDATE_SKIP) else e.putString(KEY_UPDATE_SKIP, value)
+        e.apply()
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,6 +67,9 @@ fun LainnyaScreen(
     onAccountsChanged: () -> Unit,
     /** Naik tiap riwayat unduhan berubah di luar layar ini (unduhan baru dicatat, catatan dihapus dari dialog). */
     sessionsRev: Int,
+    /** Cek pembaruan manual (hasilnya ditangani layar induk: dialog update atau toast). */
+    onCheckUpdate: () -> Unit,
+    checkingUpdate: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -222,6 +226,22 @@ fun LainnyaScreen(
             },
         )
         Section {
+            var autoUpdate by remember { mutableStateOf(Prefs.updateAuto(ctx)) }
+            var betaUpdate by remember { mutableStateOf(Prefs.updateBeta(ctx)) }
+            Text(text = stringResource(R.string.update_section_title), style = MaterialTheme.typography.titleMedium)
+            UpdateSwitchRow(R.string.update_opt_auto, autoUpdate) {
+                autoUpdate = it
+                Prefs.setUpdateAuto(ctx, it)
+            }
+            UpdateSwitchRow(R.string.update_opt_beta, betaUpdate) {
+                betaUpdate = it
+                Prefs.setUpdateBeta(ctx, it)
+            }
+            OutlinedButton(onClick = onCheckUpdate, enabled = !checkingUpdate) {
+                Text(stringResource(if (checkingUpdate) R.string.update_checking else R.string.update_check_btn))
+            }
+        }
+        Section {
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineSmall,
@@ -327,5 +347,18 @@ internal fun Section(content: @Composable ColumnScope.() -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content,
         )
+    }
+}
+
+/** Satu baris saklar untuk opsi pembaruan. */
+@Composable
+private fun UpdateSwitchRow(@androidx.annotation.StringRes label: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(label),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+        )
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
