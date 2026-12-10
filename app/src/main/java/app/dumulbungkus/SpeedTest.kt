@@ -32,6 +32,7 @@ object SpeedTest {
     private const val TARGET_MB = 20L // sampel yang dituju (rencana: sekitar 20 MB)
     private const val MAX_MB = 64L // batas atas sampel kalau potongan besar
     private const val READ_BUF = 64 * 1024
+    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" // sama dengan ZipDownloader (di sana private)
     private const val NOISY_RATIO = 1.25 // dua tes satu koneksi berbeda lebih dari ini = hasilnya tidak bisa dipercaya
     private const val FASTER_RATIO = 1.25
     private const val SLOWER_RATIO = 0.85
@@ -193,7 +194,7 @@ object SpeedTest {
     /** Satu permintaan Range [a]..[b]: balasan harus 206 dengan Content-Range yang cocok; isinya dihitung lalu dibuang. */
     private fun fetch(src: DownloadSource, a: Long, b: Long, buf: ByteArray, total: AtomicLong, ctl: Ctl, halt: AtomicBoolean) {
         val req = Request.Builder().url(src.url)
-            .header("User-Agent", ZipDownloader.UA)
+            .header("User-Agent", UA)
             .apply { for ((name, value) in src.headers) header(name, value) }
             .header("Range", "bytes=$a-$b")
             .build()
