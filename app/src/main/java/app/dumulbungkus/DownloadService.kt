@@ -375,6 +375,17 @@ class DownloadService : Service() {
             r.resumeFolder = p.toFolder
             r.resumeLink = p.link
         }
+        // v0.35.109: hasil dicatat di riwayat unduhan (label Selesai / Gagal / Batal / Progres disimpan)
+        val status = when (state) {
+            is DownloadUi.Finished -> if (state.failed == 0) SessionStatus.DONE else SessionStatus.PARTIAL
+            is DownloadUi.Failed -> SessionStatus.FAILED
+            is DownloadUi.Cancelled -> if (state.kept) SessionStatus.KEPT else SessionStatus.CANCELLED
+            else -> null
+        }
+        if (status != null) {
+            val failedN = (state as? DownloadUi.Finished)?.failed ?: 0
+            if (Sessions.setStatus(this, p.uri.toString(), p.toFolder, p.link, status, failedN)) DownloadHub.touchSessions()
+        }
         lane.slot.set(state)
         DownloadHub.addResult(r)
     }

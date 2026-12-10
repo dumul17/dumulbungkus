@@ -13,6 +13,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -65,6 +69,7 @@ import app.dumulbungkus.QueueItem
 import app.dumulbungkus.R
 import app.dumulbungkus.ResultItem
 import app.dumulbungkus.RetryPlan
+import app.dumulbungkus.SessionStatus
 import app.dumulbungkus.Sessions
 import app.dumulbungkus.Sources
 import app.dumulbungkus.formatSizePartial
@@ -139,6 +144,14 @@ fun AntreanScreen(
     // v0.35.60: sesi di kartu hasil dinilai sama
     val destBusy = remember(actives, queue, history, cardSessions) {
         destBusySessions(history + cardSessions.values, DownloadHub.inFlight())
+    }
+    // v0.35.109: zip / folder tujuan yang sudah tidak ada (dihapus atau dipindah) ditandai di riwayat; dicek di latar,
+    // dibaca ulang saat layar kembali terlihat atau daftar riwayat berubah
+    var resumeRev by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeRev++ }
+    var gone by remember { mutableStateOf<Set<DlSession>>(emptySet()) }
+    LaunchedEffect(allSessions, resumeRev) {
+        gone = withContext(Dispatchers.IO) { allSessions.filter { it.replacedBy.isEmpty() && targetGone(ctx, it) }.toSet() }
     }
     val histOpen = remember { mutableStateMapOf<String, Boolean>() }
     val histAll = remember { mutableStateMapOf<String, Boolean>() }
@@ -265,6 +278,7 @@ fun AntreanScreen(
                             // jalan atau antre. Zip hanya dilanjutkan dari mode zip.
                             canResume = !chk.loading && (h.folder || !toFolder) && h !in destBusy,
                             destBusy = h in destBusy,
+                            gone = h in gone,
                             onResume = { onResumeSession(h) },
                             onRemove = { askRemove = h },
                         )
@@ -638,7 +652,7 @@ private fun destBusySessions(history: List<DlSession>, inFlight: List<PendingDow
 
 /** Satu riwayat unduhan: jenis, judul, jumlah file dan kapan; Lanjutkan dan Hapus berupa ikon (v0.35.58). */
 @Composable
-private fun RiwayatRow(s: DlSession, canResume: Boolean, destBusy: Boolean, onResume: () -> Unit, onRemove: () -> Unit) {
+private fun RiwayatRow(s: DlSession, canResume: Boolean, destBusy: Boolean, gone: Boolean, onResume: () -> Unit, onRemove: () -> Unit) {
     val replaced = s.replacedBy.isNotEmpty()
     val ago = remember(s) {
         DateUtils.getRelativeTimeSpanString(s.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
@@ -652,7 +666,10 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, destBusy: Boolean, onRe
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SessionKind(s.folder, s.zipName)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.weight(1f, fill = false)) { SessionKind(s.folder, s.zipName) }
+                    if (!replaced) StatusChip(s, gone)
+                }
                 Text(
                     text = s.title.ifEmpty { s.zipName.ifEmpty { s.link } },
                     style = MaterialTheme.typography.bodyMedium,
@@ -688,4 +705,48 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, destBusy: Boolean, onRe
             }
         }
     }
+}
+
+/** Zip (atau folder tujuan) catatan [s] sudah tidak ada / tidak bisa dibuka lagi. Dipanggil di latar. */
+private fun targetGone(ctx: Context, s: DlSession): Boolean {
+    // gagal / batal tanpa simpan: zip setengah jadi memang sudah dihapus, itu bukan "hilang"
+    if (s.status == SessionStatus.FAILED || s.status == SessionStatus.CANCELLED) return false
+    return try {
+        val uri = Uri.parse(s.zipUri)
+        val f = if (s.folder) DocumentFile.fromTreeUri(ctx, uri) else DocumentFile.fromSingleUri(ctx, uri)
+        f == null || !f.exists()
+    } catch (e: Exception) {
+        true
+    }
+}
+
+/** Label hasil satu riwayat unduhan (v0.35.109): Selesai, Selesai + N gagal, Gagal, Dibatalkan, Progres disimpan, Zip/Folder hilang. */
+@Composable
+private fun StatusChip(s: DlSession, gone: Boolean) {
+    val cs = MaterialTheme.colorScheme
+    val (text, bg, fg) = when {
+        gone -> Triple(
+            stringResource(if (s.folder) R.string.status_gone_folder else R.string.status_gone_zip),
+            cs.errorContainer,
+            cs.onErrorContainer,
+        )
+        s.status == SessionStatus.DONE -> Triple(stringResource(R.string.status_done), cs.primaryContainer, cs.onPrimaryContainer)
+        s.status == SessionStatus.PARTIAL -> Triple(
+            stringResource(R.string.status_partial, s.failedCount),
+            cs.tertiaryContainer,
+            cs.onTertiaryContainer,
+        )
+        s.status == SessionStatus.FAILED -> Triple(stringResource(R.string.status_failed), cs.errorContainer, cs.onErrorContainer)
+        s.status == SessionStatus.KEPT -> Triple(stringResource(R.string.status_kept), cs.secondaryContainer, cs.onSecondaryContainer)
+        s.status == SessionStatus.CANCELLED -> Triple(stringResource(R.string.status_cancelled), cs.surface, cs.onSurfaceVariant)
+        else -> return // catatan lama / baru dimulai: belum ada hasil
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = fg,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.background(bg, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }

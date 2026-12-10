@@ -27,7 +27,23 @@ data class DlSession(
      * memakainya), hanya disembunyikan dari menu Lanjutkan.
      */
     val replacedBy: String = "",
+    /**
+     * Hasil unduhan terakhir catatan ini ([SessionStatus]); kosong = belum diketahui (catatan lama, atau unduhannya
+     * baru dimulai). Diisi service saat unduhan berakhir, dipakai label di riwayat unduhan Antrean.
+     */
+    val status: String = "",
+    /** Jumlah file gagal pada unduhan terakhir (hanya bermakna untuk [SessionStatus.PARTIAL]). */
+    val failedCount: Int = 0,
 )
+
+/** Nilai [DlSession.status]. */
+object SessionStatus {
+    const val DONE = "done" // selesai, semua file utuh
+    const val PARTIAL = "partial" // selesai, tapi ada file gagal
+    const val FAILED = "failed" // gagal total (galat)
+    const val CANCELLED = "cancelled" // dibatalkan, progres dibuang
+    const val KEPT = "kept" // dibatalkan, progres disimpan (bisa Lanjutkan)
+}
 
 /** Zip lama yang dipilih user untuk dilanjutkan, menunggu hasil Cek link-nya. */
 class ResumeRequest(val old: Uri, val session: DlSession)
@@ -72,6 +88,8 @@ object Sessions {
                         source = o.optString("source").ifEmpty { Sources.DEFAULT_ID },
                         folder = o.optBoolean("folder", false),
                         replacedBy = o.optString("replacedBy"),
+                        status = o.optString("status"),
+                        failedCount = o.optInt("failedCount", 0),
                     )
                 }
             }
@@ -125,6 +143,18 @@ object Sessions {
         val all = load(ctx)
         if (all.none { !it.folder && it.zipUri == oldUri && it.replacedBy != newUri }) return false
         save(ctx, all.map { if (!it.folder && it.zipUri == oldUri) it.copy(replacedBy = newUri) else it })
+        return true
+    }
+
+    /**
+     * Catat hasil unduhan ke [uri] ([folder]: tujuan folder, dicocokkan juga lewat [link]) di catatannya. Tidak ada
+     * catatan yang cocok (mis. sudah dibuang) = tidak melakukan apa-apa. Mengembalikan true kalau ada yang berubah.
+     */
+    fun setStatus(ctx: Context, uri: String, folder: Boolean, link: String, status: String, failed: Int = 0): Boolean {
+        val all = load(ctx)
+        fun hit(s: DlSession) = s.zipUri == uri && s.folder == folder && (!folder || sameLink(s.link, link))
+        if (all.none { hit(it) }) return false
+        save(ctx, all.map { if (hit(it)) it.copy(status = status, failedCount = failed) else it })
         return true
     }
 
@@ -243,7 +273,9 @@ object Sessions {
                     .put("time", s.time)
                     .put("source", s.source)
                     .put("folder", s.folder)
-                    .apply { if (s.replacedBy.isNotEmpty()) put("replacedBy", s.replacedBy) },
+                    .apply { if (s.replacedBy.isNotEmpty()) put("replacedBy", s.replacedBy) }
+                    .apply { if (s.status.isNotEmpty()) put("status", s.status) }
+                    .apply { if (s.failedCount > 0) put("failedCount", s.failedCount) },
             )
         }
         prefs(ctx).edit().putString(KEY, arr.toString()).apply()
