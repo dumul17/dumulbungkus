@@ -17,9 +17,6 @@ import java.util.concurrent.TimeUnit
 /** Cara memutar: streaming HLS resmi (480p), file asli lewat proxy lokal, atau file asli langsung ke server. */
 enum class PlayMode { HLS, PROXY, DIRECT }
 
-/** v0.35.103: satu pemutar video terpasang yang bisa membuka alamat http. */
-class PlayerApp(val pkg: String, val label: String)
-
 object ExternalPlay {
     private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
@@ -55,24 +52,10 @@ object ExternalPlay {
     /** Alamat langsung ke server. Kalau perlu header (mis. Cookie), dikirim lewat extra `headers` yang dikenal MX Player. */
     fun launch(ctx: Context, src: DownloadSource, title: String) = launchUrl(ctx, src.url, title, src.headers)
 
-    /** v0.35.103: pemutar video terpasang yang bisa membuka alamat http (selain app ini), urut nama. */
-    fun players(ctx: Context): List<PlayerApp> {
-        val pm = ctx.packageManager
-        val probe = Intent(Intent.ACTION_VIEW).apply { setDataAndType(Uri.parse("http://127.0.0.1/video.mp4"), "video/*") }
-        return try {
-            pm.queryIntentActivities(probe, 0)
-                .filter { it.activityInfo.packageName != ctx.packageName }
-                .distinctBy { it.activityInfo.packageName }
-                .map { PlayerApp(it.activityInfo.packageName, it.loadLabel(pm).toString()) }
-                .sortedBy { it.label.lowercase() }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
     /**
-     * Buka [url] di pemutar. v0.35.103: kalau user sudah memilih pemutar ([Prefs.playerPkg]) langsung ke sana tanpa
-     * chooser; kalau pemutar itu sudah dihapus atau gagal dibuka, jatuh ke dialog "Putar dengan" seperti biasa.
+     * Buka [url] di pemutar. v0.35.104: intent ACTION_VIEW dikirim langsung (tanpa Intent.createChooser), jadi dialog
+     * bawaan Android muncul dengan tombol "Sekali ini saja" dan "Selalu"; pilihan "Selalu" diingat sistem (ganti lewat
+     * Pengaturan Android > Aplikasi > Buka secara default). Tidak ada pemutar = ActivityNotFoundException, ditangani pemanggil.
      */
     fun launchUrl(ctx: Context, url: String, title: String, headers: Map<String, String>) {
         val view = Intent(Intent.ACTION_VIEW).apply {
@@ -82,15 +65,6 @@ object ExternalPlay {
                 putExtra("headers", headers.flatMap { listOf(it.key, it.value) }.toTypedArray())
             }
         }
-        val pkg = Prefs.playerPkg(ctx)
-        if (pkg != null) {
-            try {
-                ctx.startActivity(Intent(view).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                return
-            } catch (_: Exception) {
-                // pemutar pilihan tidak ada lagi atau menolak: lanjut ke chooser
-            }
-        }
-        ctx.startActivity(Intent.createChooser(view, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        ctx.startActivity(view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
