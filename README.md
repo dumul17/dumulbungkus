@@ -14,7 +14,7 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 | --- | --- |
 | **Beranda** | Link, Cek, memilih file, Opsi dan tombol Download. Di pojok kanan atas: Riwayat link dan menu akun (lonceng, titik menunjukkan status login) |
 | **Antrean** | Unduhan yang berjalan atau menunggu, hasil (selesai, gagal, dibatalkan), dan Riwayat unduhan yang bisa dilanjutkan |
-| **Berkas** | Penjelajah folder hasil unduhan: cari, hapus, ganti nama, penanda zip, Lanjutkan |
+| **Berkas** | Penjelajah folder hasil unduhan: cari, buat, salin, potong, tempel, hapus, ganti nama, penanda zip, Lanjutkan |
 | **Lainnya** | Akun, Data, Cadangan, Tentang, Lisensi |
 
 ## Fitur
@@ -66,7 +66,8 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 
 **Berkas**
 
-- Pilih folder unduhanmu sekali (diingat). Tampilan Daftar atau Grid, kolom cari (menjangkau subfolder), kategori Video/Audio/Foto/Dokumen, urutan, saklar **Subfolder** untuk daftar datar, thumbnail foto
+- Pilih folder unduhanmu sekali (diingat). Tampilan Daftar atau Grid, kolom cari (menjangkau subfolder), kategori Video/Audio/Foto/Dokumen, urutan, saklar **Subfolder** untuk daftar datar, thumbnail foto dan video
+- **Ketuk gambar mini = tandai** file/folder (masuk mode Pilih-Banyak); **ketuk namanya = buka**. Di mode Pilih-Banyak ada ikon **Salin**, **Potong**, dan Hapus; lembar aksi tahan-lama juga punya Salin dan Potong. Setelah itu buka folder tujuan dan ketuk **Tempel** di bilah yang muncul. **⋮ → Buat baru** membuat folder atau file kosong. Buat dan Tempel tidak tersedia saat saklar Subfolder atau cari aktif (tujuannya jadi tidak jelas). `.part` dan zip yang sedang dipakai unduhan tidak bisa disalin atau dipotong
 - Ketuk video, audio, atau foto = lembar aksi singkat (Buka, Buka dengan, Bagikan); file lain langsung ditawari Buka dengan. Semuanya dibuka lewat aplikasi lain; Bungkus tidak punya pemutar atau penampil sendiri. Tahan lama = lembar aksi lengkap (hapus, ganti nama, Informasi) dan mode **Pilih banyak** untuk hapus beberapa sekaligus. File `.part` tidak bisa dihapus atau diganti namanya dari sini
 - Zip diberi penanda **Utuh**, **Belum lengkap (x dari y file)**, **Terpotong**, atau **Tidak bisa dicek**; zip atau `.part` yang belum utuh bisa langsung **Dilanjutkan**
 - Chip **Sisa (N)** mengumpulkan zip yang sudah punya zip lain yang utuh dan `.part` yang isinya sama dengan awal file jadinya; **Hapus sisa** membuangnya (tidak pernah otomatis)

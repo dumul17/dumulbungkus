@@ -5,10 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Point
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
 import android.util.LruCache
+import android.webkit.MimeTypeMap
 import java.io.DataInputStream
 import java.io.FileInputStream
 import android.widget.Toast
@@ -47,6 +49,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -104,6 +107,8 @@ import app.dumulbungkus.formatSize
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -126,6 +131,11 @@ import kotlinx.coroutines.withContext
  * Hapus dan ganti nama satu per satu (v0.35.0), dengan konfirmasi untuk hapus. Pilih-Banyak (v0.35.2, ⋮): centang beberapa
  * file/folder lalu hapus sekaligus (satu konfirmasi, hasil "N terhapus, M gagal"; ganti nama tetap satu per satu). File `.part` tidak bisa disentuh dari sini
  * supaya tidak mengganggu unduhan yang menulis di folder yang sama (kunci penuh menunggu Fase 5).
+ *
+ * v0.35.107: (1) ketuk gambar mini = tandai (masuk mode Pilih-Banyak), ketuk teks nama = buka seperti biasa; (2) video
+ * punya gambar mini (satu frame lewat MediaMetadataRetriever kalau penyedia dokumen tidak memberi); (3) Buat folder/file
+ * (⋮ → Buat baru), Salin dan Potong (bilah Pilih-Banyak atau lembar aksi), Tempel (bilah Tempel di atas daftar, tujuannya
+ * folder yang sedang terbuka). Papan klip ([BerkasClip]) hidup selama proses hidup, tidak ikut hilang saat pindah folder.
  *
  * Penanda zip dan Lanjutkan (v0.35.4): zip yang kelihatan di layar dibaca ujungnya ([ZipDirectory], maksimal ±64 KB untuk
  * penutupnya, hasilnya di-cache) lalu diberi penanda Utuh, Belum lengkap (x dari y file), Terpotong, atau Tidak bisa dicek;
@@ -230,6 +240,9 @@ private class Entry(
     /** Hanya hasil cari rekursif: jalur folder induk relatif terhadap folder yang dicari (kosong = folder itu sendiri). */
     var parentPath: String = ""
 
+    /** Id dokumen folder induk (diisi [listDir]); dipakai Potong (pindah) dan Salin. */
+    var parentId: String = ""
+
     val canThumb: Boolean get() = !isDir && (flags and DocumentsContract.Document.FLAG_SUPPORTS_THUMBNAIL) != 0
     val isDir: Boolean get() = mime == DocumentsContract.Document.MIME_TYPE_DIR
     val isPart: Boolean get() = !isDir && name.endsWith(".part", ignoreCase = true)
@@ -246,6 +259,7 @@ private class Entry(
             }
         }
     val isMedia: Boolean get() = !isDir && !isPart && (cat == Cat.Video || cat == Cat.Audio)
+    val isVideo: Boolean get() = !isDir && !isPart && cat == Cat.Video
     val isZip: Boolean get() = !isDir && !isPart && name.endsWith(".zip", ignoreCase = true)
 
     /** Ketuk membuka lembar aksi singkat (video, audio, foto), bukan dialog Buka dengan. */
@@ -280,7 +294,7 @@ private fun listDir(ctx: Context, tree: Uri, parentId: String): List<Entry>? {
                         if (c.isNull(3)) -1L else c.getLong(3),
                         if (c.isNull(4)) 0L else c.getLong(4),
                         if (c.isNull(5)) 0 else c.getInt(5),
-                    ),
+                    ).also { it.parentId = parentId },
                 )
             }
         }
@@ -476,6 +490,141 @@ private fun deleteMany(ctx: Context, tree: Uri, list: List<Entry>): BatchResult 
     return BatchResult(okIds.size, failed, false, okIds)
 }
 
+private enum class ClipOp { COPY, CUT }
+
+/** Satu item di papan klip: id dokumen, folder induknya (untuk pindah), nama, dan jenis. */
+private class ClipItem(val docId: String, val parentId: String, val name: String, val mime: String) {
+    val isDir: Boolean get() = mime == DocumentsContract.Document.MIME_TYPE_DIR
+}
+
+/** Papan klip Berkas: hidup selama proses hidup (tidak hilang saat pindah folder atau tab); ikut folder utama yang sama. */
+private object BerkasClip {
+    var op by mutableStateOf(ClipOp.COPY)
+    var treeKey by mutableStateOf("")
+    val items = mutableStateListOf<ClipItem>()
+    var pasting by mutableStateOf(false)
+
+    /** Tempel jalan di sini, bukan di komposisi: menggeser tab membuang layar ini, dan tempel yang besar tidak boleh ikut batal. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun set(op: ClipOp, treeKey: String, list: List<ClipItem>) {
+        this.op = op
+        this.treeKey = treeKey
+        items.clear()
+        items.addAll(list)
+    }
+
+    fun clear() {
+        items.clear()
+        treeKey = ""
+    }
+}
+
+private class PasteResult(val ok: Int, val failed: Int, val skipped: Int, val noPermission: Boolean)
+
+/** Salin isi satu dokumen ke [destParent] lewat baca-tulis biasa (folder ikut isinya). Nama bentrok dibuat unik oleh penyedia. Jalankan di IO. */
+private fun copyManual(ctx: Context, tree: Uri, srcId: String, name: String, mime: String, destParent: Uri): Boolean {
+    val r = ctx.contentResolver
+    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+        val dir = DocumentsContract.createDocument(r, destParent, mime, name) ?: return false
+        val kids = listDir(ctx, tree, srcId) ?: return false
+        var ok = true
+        for (k in kids) if (!copyManual(ctx, tree, k.docId, k.name, k.mime, dir)) ok = false
+        return ok
+    }
+    val src = DocumentsContract.buildDocumentUriUsingTree(tree, srcId)
+    val dst = DocumentsContract.createDocument(r, destParent, mime.ifEmpty { "application/octet-stream" }, name) ?: return false
+    val done = try {
+        val input = r.openInputStream(src)
+        val output = r.openOutputStream(dst, "w")
+        if (input == null || output == null) {
+            input?.close()
+            output?.close()
+            false
+        } else {
+            input.use { i -> output.use { o -> i.copyTo(o, 256 * 1024) } }
+            true
+        }
+    } catch (e: SecurityException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+    if (!done) runCatching { DocumentsContract.deleteDocument(r, dst) } // jangan tinggalkan file separuh
+    return done
+}
+
+/**
+ * Tempel [items] ke folder [destId]. Salin: coba salin bawaan penyedia (cepat), kalau gagal (termasuk nama sudah ada)
+ * salin manual dengan nama unik "nama (1)". Potong: coba pindah bawaan penyedia, kalau gagal salin manual lalu hapus asal.
+ * Potong ke folder asal sendiri dilewati. Berhenti di izin tulis yang ditolak. Jalankan di IO.
+ */
+private fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, items: List<ClipItem>): PasteResult {
+    val r = ctx.contentResolver
+    val dest = DocumentsContract.buildDocumentUriUsingTree(tree, destId)
+    var ok = 0
+    var failed = 0
+    var skipped = 0
+    for ((idx, it) in items.withIndex()) {
+        val src = DocumentsContract.buildDocumentUriUsingTree(tree, it.docId)
+        try {
+            if (op == ClipOp.CUT) {
+                if (it.parentId == destId) {
+                    skipped++
+                    continue
+                }
+                val moved = if (it.parentId.isEmpty()) {
+                    null
+                } else {
+                    try {
+                        DocumentsContract.moveDocument(r, src, DocumentsContract.buildDocumentUriUsingTree(tree, it.parentId), dest)
+                    } catch (e: SecurityException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                if (moved != null) {
+                    ok++
+                } else if (copyManual(ctx, tree, it.docId, it.name, it.mime, dest) && DocumentsContract.deleteDocument(r, src)) {
+                    ok++
+                } else {
+                    failed++
+                }
+            } else {
+                val copied = try {
+                    DocumentsContract.copyDocument(r, src, dest)
+                } catch (e: SecurityException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                if (copied != null || copyManual(ctx, tree, it.docId, it.name, it.mime, dest)) ok++ else failed++
+            }
+        } catch (e: SecurityException) {
+            return PasteResult(ok, failed + (items.size - idx), skipped, true)
+        } catch (e: Exception) {
+            failed++
+        }
+    }
+    return PasteResult(ok, failed, skipped, false)
+}
+
+/** Buat folder atau file kosong di [parentId]. Nama bentrok dibuat unik oleh penyedia, jadi pemanggil memeriksanya dulu. Jalankan di IO. */
+private fun createEntry(ctx: Context, tree: Uri, parentId: String, name: String, folder: Boolean): OpResult = try {
+    val parent = DocumentsContract.buildDocumentUriUsingTree(tree, parentId)
+    val mime = if (folder) {
+        DocumentsContract.Document.MIME_TYPE_DIR
+    } else {
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+    }
+    if (DocumentsContract.createDocument(ctx.contentResolver, parent, mime, name) != null) OpResult.OK else OpResult.FAILED
+} catch (ex: SecurityException) {
+    OpResult.NO_PERMISSION
+} catch (ex: Exception) {
+    OpResult.FAILED
+}
+
 private fun openWith(ctx: Context, tree: Uri, e: Entry) {
     try {
         ctx.startActivity(Intent.createChooser(viewIntent(tree, e), null))
@@ -561,18 +710,50 @@ private object Thumbs {
     }
     private val failed = HashSet<String>()
 
+    // v0.35.107: membuka video itu berat; paling banyak dua frame diambil bersamaan, sisanya antre
+    private val videoGate = java.util.concurrent.Semaphore(2)
+
     fun peek(key: String): Bitmap? = cache.get(key)
 
-    fun load(ctx: Context, uri: Uri, key: String): Bitmap? {
+    fun load(ctx: Context, uri: Uri, key: String, video: Boolean = false): Bitmap? {
         cache.get(key)?.let { return it }
         synchronized(failed) { if (key in failed) return null }
-        val bmp = try {
+        var bmp: Bitmap? = try {
             DocumentsContract.getDocumentThumbnail(ctx.contentResolver, uri, Point(320, 320), null)
         } catch (e: Exception) {
             null
         }
+        // video: kebanyakan penyedia (termasuk penyimpanan internal) tidak memberi gambar mini, jadi ambil satu frame sendiri
+        if (bmp == null && video) bmp = videoFrame(ctx, uri)
         if (bmp != null) cache.put(key, bmp) else synchronized(failed) { failed.add(key) }
         return bmp
+    }
+
+    /** Satu frame dari video (sekitar 10% dari durasi, paling jauh detik ke-3: menghindari frame hitam di awal), dikecilkan ke 320 px. */
+    private fun videoFrame(ctx: Context, uri: Uri): Bitmap? {
+        videoGate.acquireUninterruptibly()
+        val mmr = MediaMetadataRetriever()
+        return try {
+            mmr.setDataSource(ctx, uri)
+            val ms = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val atUs = if (ms > 0L) minOf(ms * 100L, 3_000_000L) else 0L
+            val f = mmr.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: mmr.getFrameAtTime()
+            f?.let { shrink(it, 320) }
+        } catch (e: Exception) {
+            null
+        } finally {
+            runCatching { mmr.release() }
+            videoGate.release()
+        }
+    }
+
+    private fun shrink(b: Bitmap, max: Int): Bitmap {
+        val m = maxOf(b.width, b.height)
+        if (m <= max) return b
+        val k = max.toFloat() / m
+        val out = Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
+        if (out !== b) b.recycle()
+        return out
     }
 }
 
@@ -1075,8 +1256,8 @@ private fun rememberThumb(tree: Uri, e: Entry): ImageBitmap? {
     val ctx = LocalContext.current
     val key = docUri(tree, e).toString()
     val thumb by produceState<ImageBitmap?>(Thumbs.peek(key)?.asImageBitmap(), key) {
-        if (value == null && e.canThumb) {
-            value = withContext(Dispatchers.IO) { Thumbs.load(ctx, docUri(tree, e), key)?.asImageBitmap() }
+        if (value == null && (e.canThumb || e.isVideo)) {
+            value = withContext(Dispatchers.IO) { Thumbs.load(ctx, docUri(tree, e), key, e.isVideo)?.asImageBitmap() }
         }
     }
     return thumb
@@ -1136,40 +1317,41 @@ private fun GridCell(
     tree: Uri,
     e: Entry,
     onClick: () -> Unit,
+    onMark: () -> Unit,
     onLongClick: () -> Unit,
     selecting: Boolean = false,
     checked: Boolean = false,
     mark: ZipMark? = null,
 ) {
     val thumb = rememberThumb(tree, e)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // gambar mini = tandai (v0.35.107); teks di bawahnya = buka seperti sebelumnya
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant),
+                .background(if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                .combinedClickable(onClick = onMark, onLongClick = onLongClick),
         ) {
             TileContent(e, thumb, iconSize = if (e.isDir) 56 else 40, badge = 30)
             if (selecting) {
                 Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
             }
         }
-        Text(
-            text = e.name,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        val sub = if (e.isPart) stringResource(R.string.berkas_part_tag) else subtitleOf(e)
-        if (sub.isNotEmpty()) MetaLine(sub, e.isPart)
-        if (mark != null) ZipMarkText(mark)
+        Column(modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+            Text(
+                text = e.name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            val sub = if (e.isPart) stringResource(R.string.berkas_part_tag) else subtitleOf(e)
+            if (sub.isNotEmpty()) MetaLine(sub, e.isPart)
+            if (mark != null) ZipMarkText(mark)
+        }
     }
 }
 
@@ -1180,6 +1362,7 @@ private fun ListRow(
     tree: Uri,
     e: Entry,
     onClick: () -> Unit,
+    onMark: () -> Unit,
     onLongClick: () -> Unit,
     selecting: Boolean = false,
     checked: Boolean = false,
@@ -1189,24 +1372,30 @@ private fun ListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .background(if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selecting) {
-            Checkbox(checked = checked, onCheckedChange = null)
+            Box(modifier = Modifier.clickable(onClick = onMark)) { Checkbox(checked = checked, onCheckedChange = null) }
             Spacer(Modifier.width(8.dp))
         }
+        // gambar mini = tandai (v0.35.107); teks di sebelahnya = buka seperti sebelumnya
         Box(
             modifier = Modifier
                 .size(56.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .combinedClickable(onClick = onMark, onLongClick = onLongClick),
         ) {
             TileContent(e, thumb, iconSize = if (e.isDir) 36 else 30, badge = 22)
         }
-        Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
             Text(
                 text = e.name,
                 style = MaterialTheme.typography.bodyLarge,
@@ -1295,6 +1484,8 @@ private fun FileSheet(
     onOpenWith: () -> Unit,
     onInfo: () -> Unit,
     onShare: () -> Unit,
+    onCopy: () -> Unit,
+    onCut: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onResume: () -> Unit,
@@ -1349,6 +1540,16 @@ private fun FileSheet(
                     SheetRow(R.drawable.ic_share, R.string.berkas_menu_share) {
                         onDismiss()
                         onShare()
+                    }
+                }
+                SheetRow(R.drawable.ic_content_copy, R.string.berkas_copy) {
+                    onDismiss()
+                    onCopy()
+                }
+                if (req.e.canDelete) {
+                    SheetRow(R.drawable.ic_content_cut, R.string.berkas_cut) {
+                        onDismiss()
+                        onCut()
                     }
                 }
                 if (req.e.canRename) {
@@ -1447,6 +1648,8 @@ private fun BerkasBar(
     onDesc: () -> Unit,
     onChangeFolder: () -> Unit,
     onSelect: () -> Unit,
+    canCreate: Boolean,
+    onCreate: () -> Unit,
 ) {
     var jump by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf(false) }
@@ -1516,6 +1719,15 @@ private fun BerkasBar(
                 Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.berkas_menu_more))
             }
             DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                if (canCreate) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.berkas_create)) },
+                        onClick = {
+                            more = false
+                            onCreate()
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.berkas_select)) },
                     onClick = {
@@ -1598,7 +1810,15 @@ private fun OptCell(@DrawableRes icon: Int?, @StringRes label: Int, on: Boolean,
 
 /** Bilah atas mode Pilih-Banyak: keluar (X), jumlah dipilih, Pilih semua / Kosongkan, Hapus. */
 @Composable
-private fun SelectBar(count: Int, allPicked: Boolean, onExit: () -> Unit, onAll: () -> Unit, onDelete: () -> Unit) {
+private fun SelectBar(
+    count: Int,
+    allPicked: Boolean,
+    onExit: () -> Unit,
+    onAll: () -> Unit,
+    onCopy: () -> Unit,
+    onCut: () -> Unit,
+    onDelete: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1611,8 +1831,63 @@ private fun SelectBar(count: Int, allPicked: Boolean, onExit: () -> Unit, onAll:
             modifier = Modifier.weight(1f),
         )
         TextButton(onClick = onAll) { Text(stringResource(if (allPicked) R.string.berkas_select_none else R.string.berkas_select_all)) }
+        IconButton(onClick = onCopy, enabled = count > 0) { Icon(painterResource(R.drawable.ic_content_copy), stringResource(R.string.berkas_copy)) }
+        IconButton(onClick = onCut, enabled = count > 0) { Icon(painterResource(R.drawable.ic_content_cut), stringResource(R.string.berkas_cut)) }
         IconButton(onClick = onDelete, enabled = count > 0) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.berkas_delete)) }
     }
+}
+
+/** Bilah Tempel: muncul di atas daftar selama papan klip berisi (Salin atau Potong); tujuannya folder yang sedang terbuka. */
+@Composable
+private fun PasteBar(cut: Boolean, count: Int, canPaste: Boolean, onPaste: () -> Unit, onClear: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        Row(modifier = Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(if (cut) R.string.berkas_clip_cut else R.string.berkas_clip_copy, count),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onPaste, enabled = canPaste) { Text(stringResource(R.string.berkas_paste)) }
+            IconButton(onClick = onClear) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.berkas_clip_clear)) }
+        }
+    }
+}
+
+/** Dialog Buat baru: pilih Folder atau File, lalu nama. */
+@Composable
+private fun CreateDialog(onDismiss: () -> Unit, onConfirm: (name: String, folder: Boolean) -> Unit) {
+    var folder by remember { mutableStateOf(true) }
+    var name by remember { mutableStateOf("") }
+    val ok = name.isNotBlank() && '/' !in name
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.berkas_create_title)) },
+        text = {
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                    FilterChip(selected = folder, onClick = { folder = true }, label = { Text(stringResource(R.string.berkas_create_folder)) })
+                    FilterChip(selected = !folder, onClick = { folder = false }, label = { Text(stringResource(R.string.berkas_create_file)) })
+                }
+                CompactField(
+                    value = name,
+                    onValueChange = { name = it },
+                    placeholder = stringResource(R.string.berkas_create_hint),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ok, onClick = { onConfirm(name.trim(), folder) }) { Text(stringResource(R.string.berkas_create_ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) } },
+    )
 }
 
 /** Mode cari: kolom penelusuran dengan X (menutup mode cari) dan baris chip kategori berwarna di bawahnya. */
@@ -1703,6 +1978,7 @@ internal fun BerkasScreen(
     var selecting by remember { mutableStateOf(false) } // mode Pilih-Banyak
     val picked = remember { mutableStateMapOf<String, Entry>() } // docId -> item yang dicentang
     var confirmMany by remember { mutableStateOf(false) } // konfirmasi hapus banyak
+    var creating by remember { mutableStateOf(false) } // dialog Buat baru
     var sisa by remember { mutableStateOf<List<SisaHit>>(emptyList()) } // v0.35.46: zip sisa di folder yang terbuka
     var sisaOnly by remember { mutableStateOf(false) } // filter chip Sisa
     var confirmSisa by remember { mutableStateOf(false) } // konfirmasi Hapus sisa
@@ -1805,6 +2081,7 @@ internal fun BerkasScreen(
                 }
             }
             BerkasStore.save(ctx, uri)
+            if (BerkasClip.treeKey != uri.toString()) BerkasClip.clear() // id dokumen papan klip hanya berlaku di folder utama yang sama
             BerkasNav.reset()
             tree = uri
         }
@@ -1885,6 +2162,61 @@ internal fun BerkasScreen(
             }
             val selectable = shown?.filter { !it.isPart }.orEmpty()
             val allPicked = selectable.isNotEmpty() && selectable.all { picked.containsKey(it.docId) }
+            // v0.35.107: ketuk gambar mini = tandai (masuk mode Pilih-Banyak kalau belum); `.part` tetap tidak bisa dipilih
+            val onMarkEntry: (Entry) -> Unit = { m ->
+                if (!m.isPart) selecting = true
+                toggle(m)
+            }
+            // Salin / Potong: isi papan klip (tanpa `.part`, tanpa zip yang sedang dipakai unduhan, tanpa item di dalam folder yang ikut terpilih)
+            val startClip: (List<Entry>, ClipOp) -> Unit = { list, op ->
+                val usable = pruneNested(list).filter { m ->
+                    !m.isPart && !(m.isZip && recFor(t, m, sessions)?.zipUri?.let { u -> u in busyZips } == true)
+                }
+                if (usable.isEmpty()) {
+                    Toast.makeText(ctx, R.string.berkas_clip_busy, Toast.LENGTH_SHORT).show()
+                } else {
+                    BerkasClip.set(op, t.toString(), usable.map { ClipItem(it.docId, it.parentId.ifEmpty { curId.orEmpty() }, it.name, it.mime) })
+                    val msg = if (op == ClipOp.CUT) R.string.berkas_clip_cut_done else R.string.berkas_clip_copy_done
+                    Toast.makeText(ctx, ctx.getString(msg, usable.size), Toast.LENGTH_SHORT).show()
+                }
+            }
+            val clipOn = BerkasClip.items.isNotEmpty() && BerkasClip.treeKey == t.toString()
+            val doPaste: () -> Unit = paste@{
+                val dest = curId ?: return@paste
+                val items = BerkasClip.items.toList()
+                if (BerkasClip.pasting || items.isEmpty()) return@paste
+                // folder tidak boleh ditempel ke dirinya sendiri atau ke dalam isinya (folder terbuka = dia atau salah satu induk di tumpukan)
+                if (items.any { it.isDir && (it.docId == dest || stack.any { s -> s.first == it.docId }) }) {
+                    Toast.makeText(ctx, R.string.berkas_paste_into_self, Toast.LENGTH_LONG).show()
+                    return@paste
+                }
+                val op = BerkasClip.op
+                val app = ctx.applicationContext
+                val tr: Uri = t
+                BerkasClip.pasting = true
+                BerkasClip.scope.launch {
+                    val res = try {
+                        pasteItems(app, tr, dest, op, items)
+                    } catch (e: Exception) {
+                        PasteResult(0, items.size, 0, false)
+                    }
+                    withContext(Dispatchers.Main) {
+                        BerkasClip.pasting = false
+                        if (op == ClipOp.CUT) BerkasClip.clear() // yang dipotong sudah pindah (atau gagal): tidak dipakai ulang
+                        rev++
+                        val denied = res.ok == 0 && res.noPermission
+                        val msg = when {
+                            denied -> app.getString(R.string.berkas_no_write)
+                            res.ok == 0 && res.failed == 0 && res.skipped > 0 -> app.getString(R.string.berkas_paste_same)
+                            res.ok == 0 -> app.getString(R.string.berkas_paste_fail)
+                            res.failed == 0 ->
+                                app.getString(if (op == ClipOp.CUT) R.string.berkas_moved_many else R.string.berkas_copied_many, res.ok)
+                            else -> app.getString(R.string.berkas_paste_some, res.ok, res.failed)
+                        }
+                        Toast.makeText(app, msg, if (denied) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
 
             Column(modifier = Modifier.fillMaxSize()) {
                 if (selecting) {
@@ -1898,6 +2230,14 @@ internal fun BerkasScreen(
                             } else {
                                 selectable.forEach { picked[it.docId] = it }
                             }
+                        },
+                        onCopy = {
+                            startClip(picked.values.toList(), ClipOp.COPY)
+                            exitSelect()
+                        },
+                        onCut = {
+                            startClip(picked.values.toList(), ClipOp.CUT)
+                            exitSelect()
                         },
                         onDelete = { if (picked.isNotEmpty()) confirmMany = true },
                     )
@@ -1938,6 +2278,8 @@ internal fun BerkasScreen(
                         },
                         onChangeFolder = { picker.launch(null) },
                         onSelect = { selecting = true },
+                        canCreate = !deep && curId != null,
+                        onCreate = { creating = true },
                     )
                 }
                 if (sisaCount > 0 && !selecting && !BerkasNav.searchOn && !deep) {
@@ -1946,6 +2288,15 @@ internal fun BerkasScreen(
                         on = sisaOn,
                         onToggle = { sisaOnly = !sisaOnly },
                         onDelete = { confirmSisa = true },
+                    )
+                }
+                if (clipOn && !selecting) {
+                    PasteBar(
+                        cut = BerkasClip.op == ClipOp.CUT,
+                        count = BerkasClip.items.size,
+                        canPaste = !deep && !BerkasClip.pasting,
+                        onPaste = doPaste,
+                        onClear = { BerkasClip.clear() },
                     )
                 }
                 // v0.35.49: tarik ke bawah = kosongkan cache label zip dan baca ulang daftar (isi di bawah tidak digeser/di-indent)
@@ -2016,6 +2367,7 @@ internal fun BerkasScreen(
                                     tree = t,
                                     e = e,
                                     onClick = { if (selecting) toggle(e) else tap(ctx, t, e, resumeOf(e), busy, active, onEnter, onMedia, onPartNoRec) },
+                                    onMark = { onMarkEntry(e) },
                                     onLongClick = { if (selecting) toggle(e) else onMenu(e) },
                                     selecting = selecting,
                                     checked = picked.containsKey(e.docId),
@@ -2038,6 +2390,7 @@ internal fun BerkasScreen(
                                     tree = t,
                                     e = e,
                                     onClick = { if (selecting) toggle(e) else tap(ctx, t, e, resumeOf(e), busy, active, onEnter, onMedia, onPartNoRec) },
+                                    onMark = { onMarkEntry(e) },
                                     onLongClick = { if (selecting) toggle(e) else onMenu(e) },
                                     selecting = selecting,
                                     checked = picked.containsKey(e.docId),
@@ -2057,6 +2410,8 @@ internal fun BerkasScreen(
                     onOpenWith = { openWith(ctx, t, r.e) },
                     onInfo = { info = r.e },
                     onShare = { share(ctx, t, r.e) },
+                    onCopy = { startClip(listOf(r.e), ClipOp.COPY) },
+                    onCut = { startClip(listOf(r.e), ClipOp.CUT) },
                     onRename = { renaming = r.e },
                     onDelete = { confirmDel = r.e },
                     onResume = { r.resume?.let(onResumeSession) },
@@ -2235,7 +2590,10 @@ internal fun BerkasScreen(
                                         hits = if (newId != null) {
                                             hits.map {
                                                 if (it.docId == e.docId) {
-                                                    Entry(newId, n, e.mime, e.size, e.modified, e.flags).also { x -> x.parentPath = e.parentPath }
+                                                    Entry(newId, n, e.mime, e.size, e.modified, e.flags).also { x ->
+                                                        x.parentPath = e.parentPath
+                                                        x.parentId = e.parentId
+                                                    }
                                                 } else {
                                                     it
                                                 }
@@ -2293,6 +2651,47 @@ internal fun BerkasScreen(
                         ) { Text(stringResource(R.string.berkas_delete)) }
                     },
                     dismissButton = { TextButton(onClick = { confirmMany = false }) { Text(stringResource(R.string.btn_cancel)) } },
+                )
+            }
+            if (creating) {
+                CreateDialog(
+                    onDismiss = { creating = false },
+                    onConfirm = { n, folder ->
+                        creating = false
+                        val parent = curId
+                        when {
+                            parent == null -> {}
+                            n.endsWith(".part", ignoreCase = true) ->
+                                Toast.makeText(ctx, R.string.berkas_name_part, Toast.LENGTH_SHORT).show()
+                            entries?.any { it.name.equals(n, ignoreCase = true) } == true ->
+                                Toast.makeText(ctx, R.string.berkas_name_exists, Toast.LENGTH_SHORT).show()
+                            else -> scope.launch {
+                                when (withContext(Dispatchers.IO) { createEntry(ctx, t, parent, n, folder) }) {
+                                    OpResult.OK -> {
+                                        rev++
+                                        Toast.makeText(ctx, R.string.berkas_created, Toast.LENGTH_SHORT).show()
+                                    }
+                                    OpResult.NO_PERMISSION ->
+                                        Toast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
+                                    OpResult.FAILED ->
+                                        Toast.makeText(ctx, R.string.berkas_create_fail, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+            if (BerkasClip.pasting) {
+                AlertDialog(
+                    onDismissRequest = {},
+                    confirmButton = {},
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                            Spacer(Modifier.width(16.dp))
+                            Text(stringResource(R.string.berkas_pasting))
+                        }
+                    },
                 )
             }
             info?.let { e ->
