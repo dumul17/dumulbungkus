@@ -594,13 +594,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val local = withContext(Dispatchers.IO) {
                     PlayProxy.startHls(hls) { extractor.hlsPlaylist(url, file) }
                 }
+                android.util.Log.i("BungkusHls", "proxy HLS mulai: ${local != null}")
                 if (local == null) {
                     toast(R.string.play_fail)
                     return@launch
                 }
                 try {
                     ExternalPlay.launchUrl(ctx, local, file.name, emptyMap())
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    android.util.Log.w("BungkusHls", "pemutar gagal dibuka: ${e.message}")
                     toast(R.string.play_no_player)
                 }
                 return@launch

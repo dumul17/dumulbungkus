@@ -112,6 +112,24 @@ class TeraBoxExtractor(
      * terbukti di HP: kalau gagal, pesannya memuat potongan balasan server supaya mudah ditelusuri (logcat -s BungkusHls).
      */
     override fun hlsPlaylist(link: String, file: RemoteFile): HlsPlaylist {
+        // v0.35.101: Cek link sendiri butuh sampai 3 percobaan karena scraping halaman kadang meleset; HLS dulu hanya sekali
+        var last: IOException? = null
+        for (attempt in 1..3) {
+            try {
+                val p = hlsPlaylistOnce(link, file)
+                android.util.Log.i("BungkusHls", "playlist ok (percobaan $attempt, ${p.text.length}B)")
+                return p
+            } catch (e: IOException) {
+                last = e
+                android.util.Log.w("BungkusHls", "percobaan $attempt gagal: ${e.message}")
+                if (e.message?.startsWith("fs_id") == true) throw e
+                if (attempt < 3) Thread.sleep(1500L * attempt)
+            }
+        }
+        throw last ?: IOException("HLS gagal")
+    }
+
+    private fun hlsPlaylistOnce(link: String, file: RemoteFile): HlsPlaylist {
         if (file.fsid.isEmpty()) throw IOException("fs_id file kosong: Cek link ulang dulu")
         val cookie = cookieProvider()
         val clean = link.trim()
