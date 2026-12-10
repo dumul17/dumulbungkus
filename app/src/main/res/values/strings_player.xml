@@ -122,7 +122,15 @@
     <string name="play_resolving">Menyiapkan alamat putar…</string>
     <string name="play_fail">Alamat putar tidak didapat. Cek link lagi lalu coba ulang.</string>
     <string name="play_no_player">Tidak ada pemutar yang bisa membuka alamat ini</string>
-    <string name="play_mode_hls">Streaming 480p (HLS)</string>
+    <string name="play_mode_hls">Streaming %1$dp (HLS)</string>
+    <string name="hls_title">Streaming (HLS)</string>
+    <string name="hls_desc">Resolusi yang diminta saat memutar lewat ▶ → Streaming di Beranda. Akun gratis TeraBox biasanya dikunci di 480p; server bisa menolak resolusi lebih tinggi atau menurunkannya sendiri.</string>
+    <string name="hls_q_fmt">%1$dp</string>
+    <string name="hls_fallback">Turun otomatis ke resolusi lebih rendah kalau ditolak</string>
+    <string name="hls_note">Matikan turun otomatis untuk mengetes: kalau server menolak, muncul pesan galatnya. Tiap kali memutar, pemberitahuan singkat menyebut resolusi yang benar-benar didapat. Log: logcat -s BungkusHls</string>
+    <string name="hls_got">Streaming %1$dp</string>
+    <string name="hls_got_h">Streaming %1$dp (playlist menyebut %2$dp)</string>
+    <string name="hls_downgraded">Server menolak %1$dp. %2$s</string>
     <string name="play_mode_proxy">File asli (lewat proxy)</string>
     <string name="play_mode_direct">File asli (langsung)</string>
 </resources>

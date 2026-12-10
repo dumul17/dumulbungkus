@@ -24,7 +24,16 @@ data class RemoteFile(
  * v0.35.99: playlist HLS (M3U8) hasil [Extractor.hlsPlaylist]. [url] = alamat playlist (untuk menyelesaikan alamat relatif),
  * [text] = isinya, [headers] = header untuk mengambil ulang playlist (mis. Cookie).
  */
-class HlsPlaylist(val url: String, val text: String, val headers: Map<String, String> = emptyMap())
+class HlsPlaylist(
+    val url: String,
+    val text: String,
+    val headers: Map<String, String> = emptyMap(),
+    /** v0.35.108: resolusi (p) dari jenis streaming yang diterima server, dan jenisnya (mis. M3U8_AUTO_720); 0/kosong = tidak diketahui. */
+    val quality: Int = 0,
+    val type: String = "",
+    /** Tinggi video terbesar yang tertulis di playlist (RESOLUTION=WxH); 0 = playlist tidak menyebutnya. */
+    val height: Int = 0,
+)
 
 data class ShareInfo(
     val title: String,
@@ -104,7 +113,8 @@ interface Extractor : LinkSource {
      * v0.35.99: playlist HLS (streaming resmi sumbernya, kualitas rendah) untuk [file] dari share [link]. Dipanggil dari
      * thread IO. Gagal = IOException dengan alasan. Bawaan: sumber ini tidak mendukung.
      */
-    fun hlsPlaylist(link: String, file: RemoteFile): HlsPlaylist = throw IOException("Sumber ini belum mendukung streaming HLS")
+    fun hlsPlaylist(link: String, file: RemoteFile, quality: Int = 480, fallback: Boolean = true): HlsPlaylist =
+        throw IOException("Sumber ini belum mendukung streaming HLS")
 
     /**
      * Ukur file yang [RemoteFile.sizeUnknown], menyusul setelah daftar tampil. Tiap ukuran yang berhasil didapat

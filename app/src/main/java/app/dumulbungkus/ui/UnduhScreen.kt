@@ -1021,7 +1021,7 @@ private fun TreeRowItem(
                 )
                 DropdownMenu(expanded = playMenu, onDismissRequest = { playMenu = false }) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.play_mode_hls)) },
+                        text = { Text(stringResource(R.string.play_mode_hls, Prefs.hlsQuality(LocalContext.current))) },
                         onClick = { playMenu = false; onPlay(row, PlayMode.HLS) },
                     )
                     DropdownMenuItem(

@@ -111,25 +111,48 @@ class TeraBoxExtractor(
      * v0.35.99: playlist HLS dari streaming resmi TeraBox (kualitas rendah, mis. 480p). Endpoint tidak resmi dan belum
      * terbukti di HP: kalau gagal, pesannya memuat potongan balasan server supaya mudah ditelusuri (logcat -s BungkusHls).
      */
-    override fun hlsPlaylist(link: String, file: RemoteFile): HlsPlaylist {
+    override fun hlsPlaylist(link: String, file: RemoteFile, quality: Int, fallback: Boolean): HlsPlaylist {
         // v0.35.101: Cek link sendiri butuh sampai 3 percobaan karena scraping halaman kadang meleset; HLS dulu hanya sekali
         var last: IOException? = null
         for (attempt in 1..3) {
             try {
-                val p = hlsPlaylistOnce(link, file)
+                val p = hlsPlaylistOnce(link, file, quality, fallback)
                 android.util.Log.i("BungkusHls", "playlist ok (percobaan $attempt, ${p.text.length}B)")
                 return p
             } catch (e: IOException) {
                 last = e
                 android.util.Log.w("BungkusHls", "percobaan $attempt gagal: ${e.message}")
                 if (e.message?.startsWith("fs_id") == true) throw e
+                // v0.35.108: mode ketat (tanpa turun otomatis): server sudah menolak resolusi itu, mengulang tidak ada gunanya
+                if (!fallback && e.message?.startsWith("HLS ditolak") == true) throw e
                 if (attempt < 3) Thread.sleep(1500L * attempt)
             }
         }
         throw last ?: IOException("HLS gagal")
     }
 
-    private fun hlsPlaylistOnce(link: String, file: RemoteFile): HlsPlaylist {
+    /**
+     * v0.35.108: jenis streaming yang dicoba, berurutan, untuk resolusi minta [q]. [fallback] = lanjut turun ke resolusi
+     * di bawahnya kalau ditolak; mati = hanya jenis di resolusi [q] itu sendiri (untuk mengetes apa yang ditolak server).
+     */
+    private fun hlsTypes(q: Int, fallback: Boolean): List<Pair<Int, String>> {
+        val all = listOf(
+            1080 to "M3U8_AUTO_1080",
+            720 to "M3U8_AUTO_720",
+            480 to "M3U8_AUTO_480",
+            480 to "M3U8_FLV_264_480",
+            360 to "M3U8_AUTO_360",
+            240 to "M3U8_AUTO_240",
+        )
+        val from = all.filter { it.first <= q }
+        return if (fallback) from else from.filter { it.first == q }
+    }
+
+    /** Tinggi terbesar dari baris RESOLUTION=WxH di playlist (playlist induk); 0 kalau tidak ada. */
+    private fun maxHeight(m3u8: String): Int =
+        Regex("RESOLUTION=\\d+x(\\d+)").findAll(m3u8).maxOfOrNull { it.groupValues[1].toIntOrNull() ?: 0 } ?: 0
+
+    private fun hlsPlaylistOnce(link: String, file: RemoteFile, quality: Int, fallback: Boolean): HlsPlaylist {
         if (file.fsid.isEmpty()) throw IOException("fs_id file kosong: Cek link ulang dulu")
         val cookie = cookieProvider()
         val clean = link.trim()
@@ -208,7 +231,7 @@ class TeraBoxExtractor(
         val headers = mutableMapOf<String, String>("Referer" to clean)
         if (cookie.isNotEmpty()) headers["Cookie"] = cookie
         val errors = mutableListOf<String>()
-        for (type in listOf("M3U8_AUTO_480", "M3U8_FLV_264_480")) {
+        for ((qp, type) in hlsTypes(quality, fallback)) {
             val url = "$base/share/streaming?channel=dubox&clienttype=0&web=1&app_id=250528&uk=$uk&shareid=$shareid" +
                 "&primaryid=$shareid&type=$type&fid=${file.fsid}&sign=$sign&timestamp=$ts&jsToken=$jsToken&dp-logid=$logid"
             try {
@@ -221,7 +244,7 @@ class TeraBoxExtractor(
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                     r.body?.string().orEmpty()
                 }
-                if (body.trimStart().startsWith("#EXTM3U")) return HlsPlaylist(url, body, headers)
+                if (body.trimStart().startsWith("#EXTM3U")) return HlsPlaylist(url, body, headers, qp, type, maxHeight(body))
                 errors += "$type: ${body.take(200).replace('\n', ' ')}"
             } catch (e: IOException) {
                 errors += "$type: ${e.message}"

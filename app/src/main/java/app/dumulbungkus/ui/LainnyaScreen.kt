@@ -206,6 +206,7 @@ fun LainnyaScreen(
             )
         }
         ModeUnduhSection()
+        HlsSection()
         Section {
             Text(text = stringResource(R.string.data_title), style = MaterialTheme.typography.titleMedium)
             Text(
@@ -372,6 +373,38 @@ private fun UpdateSwitchRow(@androidx.annotation.StringRes label: Int, checked: 
             modifier = Modifier.weight(1f).padding(end = 12.dp),
         )
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/**
+ * v0.35.108: resolusi Streaming HLS (menu ▶ di Beranda). Akun gratis TeraBox biasanya dikunci di 480p; di sini resolusi yang
+ * diminta bisa dinaikkan untuk mengetes apa yang diberi server. Turun otomatis mati = mode ketat: ditolak = pesan galat.
+ */
+@Composable
+private fun HlsSection() {
+    val ctx = LocalContext.current
+    var q by remember { mutableIntStateOf(Prefs.hlsQuality(ctx)) }
+    var fallback by remember { mutableStateOf(Prefs.hlsFallback(ctx)) }
+    Section {
+        Text(text = stringResource(R.string.hls_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = stringResource(R.string.hls_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ChipRow(options = Prefs.HLS_QUALITY_CHOICES, selected = q, label = { stringResource(R.string.hls_q_fmt, it) }) {
+            q = it
+            Prefs.setHlsQuality(ctx, it)
+        }
+        UpdateSwitchRow(R.string.hls_fallback, fallback) {
+            fallback = it
+            Prefs.setHlsFallback(ctx, it)
+        }
+        Text(
+            text = stringResource(R.string.hls_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

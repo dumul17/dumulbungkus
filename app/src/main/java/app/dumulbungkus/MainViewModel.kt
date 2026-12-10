@@ -582,8 +582,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             toast(R.string.play_resolving)
             val ctx = getApplication<Application>()
             if (mode == PlayMode.HLS) {
+                val wantQ = Prefs.hlsQuality(ctx)
+                val fallback = Prefs.hlsFallback(ctx)
                 val hls = try {
-                    withContext(Dispatchers.IO) { extractor.hlsPlaylist(url, file) }
+                    withContext(Dispatchers.IO) { extractor.hlsPlaylist(url, file, wantQ, fallback) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -592,7 +594,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 val local = withContext(Dispatchers.IO) {
-                    PlayProxy.startHls(hls) { extractor.hlsPlaylist(url, file) }
+                    PlayProxy.startHls(hls) { extractor.hlsPlaylist(url, file, wantQ, fallback) }
+                }
+                android.util.Log.i("BungkusHls", "diminta ${wantQ}p fallback=$fallback -> dapat ${hls.quality}p type=${hls.type} tinggi_playlist=${hls.height}")
+                // v0.35.108: kabari resolusi yang benar-benar diterima server (berguna untuk mengetes akun gratis)
+                if (hls.quality > 0) {
+                    val got = if (hls.height > 0) ctx.getString(R.string.hls_got_h, hls.quality, hls.height) else ctx.getString(R.string.hls_got, hls.quality)
+                    toastText(if (hls.quality < wantQ) ctx.getString(R.string.hls_downgraded, wantQ, got) else got)
                 }
                 android.util.Log.i("BungkusHls", "proxy HLS mulai: ${local != null}")
                 if (local == null) {
