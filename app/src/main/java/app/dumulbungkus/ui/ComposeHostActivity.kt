@@ -650,6 +650,7 @@ private fun HostScreen(
                         HomePill(
                             historyEnabled = !chk.loading,
                             onHistory = { showHistory = true },
+                            onBrowser = { startActivity(Intent(this@ComposeHostActivity, app.dumulbungkus.BrowserActivity::class.java)) },
                             bellBadge = bellUnread,
                             onBell = {
                                 bellOpen = true
