@@ -41,6 +41,7 @@ class TeraBoxExtractor(
     override val id: String get() = TeraBoxSource.id
     override val label: String get() = TeraBoxSource.label
     override val needsLogin: Boolean get() = TeraBoxSource.needsLogin
+    override val maxConnections: Int get() = 1 // akun gratis dibatasi per akun: potongan paralel tidak menambah laju (tes chunk)
     override fun canHandle(url: String): Boolean = TeraBoxSource.canHandle(url)
     override fun keyOf(url: String): String = TeraBoxSource.keyOf(url)
 

@@ -175,6 +175,7 @@ class DriveExtractor(
     override val id: String get() = DriveSource.id
     override val label: String get() = DriveSource.label
     override val needsLogin: Boolean get() = DriveSource.needsLogin
+    override val maxConnections: Int get() = MAX_CONNECTIONS
     override fun canHandle(url: String): Boolean = DriveSource.canHandle(url)
     override fun keyOf(url: String): String = DriveSource.keyOf(url)
 
@@ -601,5 +602,8 @@ class DriveExtractor(
         private const val MSG_EMPTY = "Folder ini kosong, atau bukan publik (aksesnya harus \"Siapa saja yang memiliki link\")."
         private const val MSG_ONLY_NATIVE = "Folder ini hanya berisi Google Docs, Sheets, atau Slides, yang belum didukung."
         private const val MSG_NATIVE = "Google Docs, Sheets, dan Slides belum didukung. Link file atau folder biasa bisa dipakai."
+
+        /** v0.35.90 (Paralel Drive, P1): batas atas koneksi per file. Pilihan user (P4) tidak boleh melewatinya. */
+        const val MAX_CONNECTIONS = 6
     }
 }
