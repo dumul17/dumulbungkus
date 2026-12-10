@@ -75,6 +75,7 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 **Lainnya**
 
 - **Akun**: status dan tombol Login/Keluar untuk TeraBox dan Google. Menu akun juga bisa dibuka dari lonceng di Beranda. Login, Keluar, dan Hapus sesi terkunci selama ada unduhan
+- **Streaming (HLS)**: resolusi yang diminta untuk Streaming di Beranda (240p sampai 1080p, bawaan 480p; akun gratis TeraBox biasanya dikunci 480p). Saklar **Turun otomatis** mati = mode ketat untuk mengetes: kalau server menolak resolusi itu, muncul pesan galatnya. Tiap putar, pemberitahuan menyebut resolusi yang benar-benar didapat
 - **Data**: jumlah riwayat link dan riwayat unduhan, dengan tombol hapus
 - **Cadangan**: ekspor pengaturan dan riwayat link ke satu berkas, impor di HP lain atau setelah keluar akun. Login bisa ikut; kalau ikut, seluruh isi dienkripsi (AES-256-GCM, kunci dari kata sandi minimal 6 karakter lewat PBKDF2). Kata sandi tidak disimpan di mana pun
 - **Tentang**, **Lisensi** (GPL-3.0), dan atribusi pustaka

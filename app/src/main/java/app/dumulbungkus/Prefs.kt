@@ -26,6 +26,26 @@ object Prefs {
     private const val KEY_PARALLEL_CHUNK = "parallel_chunk_mb"
     private const val KEY_PARALLEL_RATE = "parallel_rate_mb"
     private const val KEY_SPEED_LINK = "speedtest_link"
+    private const val KEY_HLS_QUALITY = "hls_quality"
+    private const val KEY_HLS_FALLBACK = "hls_fallback"
+
+    /** v0.35.108: resolusi (p) yang diminta untuk Streaming HLS. Akun gratis TeraBox biasanya hanya diberi 480. */
+    val HLS_QUALITY_CHOICES: List<Int> = listOf(240, 360, 480, 720, 1080)
+
+    fun hlsQuality(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_HLS_QUALITY, 480).let { if (it in HLS_QUALITY_CHOICES) it else 480 }
+
+    fun setHlsQuality(ctx: Context, value: Int) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_HLS_QUALITY, value).apply()
+    }
+
+    /** Kalau resolusi diminta ditolak server: turun otomatis ke resolusi di bawahnya (bawaan: ya). Mati = mode ketat untuk mengetes. */
+    fun hlsFallback(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_HLS_FALLBACK, true)
+
+    fun setHlsFallback(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_HLS_FALLBACK, value).apply()
+    }
 
     /** v0.35.93 (Paralel Drive, P4): pilihan ukuran potongan (MB) dan batas laju total (MB/s, 0 = tanpa batas). */
     val PARALLEL_CHUNK_CHOICES: List<Int> = listOf(4, 8, 16)
