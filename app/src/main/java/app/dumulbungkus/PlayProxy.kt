@@ -102,6 +102,7 @@ object PlayProxy {
         @Volatile private var last = System.currentTimeMillis()
         @Volatile private var stopped = false
         private val active = AtomicInteger(0)
+        private val reqCount = AtomicInteger(0)
         private val pool = Executors.newCachedThreadPool { r -> Thread(r, "PlayProxy").apply { isDaemon = true } }
 
         fun begin() {
@@ -142,8 +143,9 @@ object PlayProxy {
             try {
                 sock.soTimeout = 30_000
                 serve(sock)
-            } catch (_: Exception) {
-                // pemutar menutup koneksi (seek, tutup): wajar
+            } catch (e: Exception) {
+                // pemutar menutup koneksi (seek, tutup): wajar; v0.35.102: tetap dicatat singkat untuk diagnosa HLS
+                if (hlsCur != null) Log.i("BungkusHls", "koneksi putus: ${e.javaClass.simpleName} ${e.message?.take(60)}")
             } finally {
                 active.decrementAndGet()
                 last = System.currentTimeMillis()
@@ -160,17 +162,28 @@ object PlayProxy {
             if (first.size < 2) return
             val method = first[0]
             if (!first[1].startsWith("/$token/")) {
+                if (hlsCur != null) Log.w("BungkusHls", "404 jalur salah: ${first[1].substringBefore('?').take(40)}")
                 reply(out, "404 Not Found")
                 return
             }
             if (method != "GET" && method != "HEAD") {
+                if (hlsCur != null) Log.w("BungkusHls", "405 metode $method")
                 reply(out, "405 Method Not Allowed")
                 return
             }
             var range: String? = null
+            var ua = ""
             for (l in lines.drop(1)) {
                 val i = l.indexOf(':')
                 if (i > 0 && l.substring(0, i).trim().equals("range", ignoreCase = true)) range = l.substring(i + 1).trim()
+                if (i > 0 && l.substring(0, i).trim().equals("user-agent", ignoreCase = true)) ua = l.substring(i + 1).trim()
+            }
+            if (hlsCur != null) {
+                // permintaan pertama (dan semua non-segmen) dicatat lengkap dengan User-Agent pemutar; segmen hanya 5 pertama
+                val kind = first[1].removePrefix("/$token/").substringBefore('?').take(12)
+                if (kind != "s" || reqCount.incrementAndGet() <= 5) {
+                    Log.i("BungkusHls", "req $method $kind range=$range ua=${ua.take(60)}")
+                }
             }
             last = System.currentTimeMillis()
             val isHead = method == "HEAD"
