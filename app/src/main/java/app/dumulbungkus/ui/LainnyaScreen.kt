@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -16,6 +17,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,6 +46,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import app.dumulbungkus.CookieStore
 import app.dumulbungkus.DlSession
 import app.dumulbungkus.DriveAuth
+import app.dumulbungkus.Extractors
 import app.dumulbungkus.History
 import app.dumulbungkus.LoginActivity
 import app.dumulbungkus.Prefs
@@ -194,6 +198,7 @@ fun LainnyaScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        ModeUnduhSection()
         Section {
             Text(text = stringResource(R.string.data_title), style = MaterialTheme.typography.titleMedium)
             Text(
@@ -360,5 +365,90 @@ private fun UpdateSwitchRow(@androidx.annotation.StringRes label: Int, checked: 
             modifier = Modifier.weight(1f).padding(end = 12.dp),
         )
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/**
+ * v0.35.93 (Paralel Drive, P4): pengaturan mode unduh. Hanya tampil kalau ada sumber yang mengizinkan lebih dari satu
+ * koneksi per file ([Extractors.maxParallel]); TeraBox tetap satu koneksi. Perubahan berlaku mulai file berikutnya.
+ */
+@Composable
+private fun ModeUnduhSection() {
+    val ctx = LocalContext.current
+    val maxConn = remember { Extractors(ctx).maxParallel }
+    if (maxConn <= 1) return
+    var on by remember { mutableStateOf(Prefs.parallelOn(ctx)) }
+    var count by remember { mutableIntStateOf(Prefs.parallelCount(ctx).coerceAtMost(maxConn)) }
+    var chunk by remember { mutableIntStateOf(Prefs.parallelChunkMb(ctx)) }
+    var rate by remember { mutableIntStateOf(Prefs.parallelRateMb(ctx)) }
+    Section {
+        Text(text = stringResource(R.string.parallel_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = stringResource(R.string.parallel_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ChipRow(
+            options = listOf(0, 1),
+            selected = if (on) 1 else 0,
+            label = { stringResource(if (it == 1) R.string.parallel_mode_multi else R.string.parallel_mode_single) },
+        ) {
+            on = it == 1
+            Prefs.setParallelOn(ctx, on)
+        }
+        if (on) {
+            Text(text = stringResource(R.string.parallel_conn_label), style = MaterialTheme.typography.labelLarge)
+            ChipRow(options = (2..maxConn).toList(), selected = count, label = { it.toString() }) {
+                count = it
+                Prefs.setParallelCount(ctx, it)
+            }
+            Text(text = stringResource(R.string.parallel_chunk_label), style = MaterialTheme.typography.labelLarge)
+            ChipRow(
+                options = Prefs.PARALLEL_CHUNK_CHOICES,
+                selected = chunk,
+                label = { stringResource(R.string.parallel_mb_fmt, it) },
+            ) {
+                chunk = it
+                Prefs.setParallelChunkMb(ctx, it)
+            }
+            Text(
+                text = stringResource(R.string.parallel_chunk_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(text = stringResource(R.string.parallel_rate_label), style = MaterialTheme.typography.labelLarge)
+            ChipRow(
+                options = Prefs.PARALLEL_RATE_CHOICES,
+                selected = rate,
+                label = { if (it == 0) stringResource(R.string.parallel_rate_none) else stringResource(R.string.parallel_rate_fmt, it) },
+            ) {
+                rate = it
+                Prefs.setParallelRateMb(ctx, it)
+            }
+            Text(
+                text = stringResource(R.string.parallel_warn),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Baris chip pilihan tunggal; bisa digeser ke samping kalau layar sempit. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChipRow(
+    options: List<Int>,
+    selected: Int,
+    label: @Composable (Int) -> String,
+    onPick: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (o in options) {
+            FilterChip(selected = o == selected, onClick = { onPick(o) }, label = { Text(label(o)) })
+        }
     }
 }

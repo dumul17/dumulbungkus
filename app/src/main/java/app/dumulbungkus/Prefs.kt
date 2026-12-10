@@ -22,6 +22,13 @@ object Prefs {
     private const val KEY_UPDATE_LAST = "update_last_check"
     private const val KEY_UPDATE_SKIP = "update_skip"
     private const val KEY_PARALLEL = "parallel_conn"
+    private const val KEY_PARALLEL_ON = "parallel_on"
+    private const val KEY_PARALLEL_CHUNK = "parallel_chunk_mb"
+    private const val KEY_PARALLEL_RATE = "parallel_rate_mb"
+
+    /** v0.35.93 (Paralel Drive, P4): pilihan ukuran potongan (MB) dan batas laju total (MB/s, 0 = tanpa batas). */
+    val PARALLEL_CHUNK_CHOICES: List<Int> = listOf(4, 8, 16)
+    val PARALLEL_RATE_CHOICES: List<Int> = listOf(0, 1, 2, 5, 10)
 
     fun wifiOnly(ctx: Context): Boolean =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_WIFI_ONLY, false)
@@ -32,15 +39,52 @@ object Prefs {
     }
 
     /**
-     * v0.35.92 (Paralel Drive, P3): koneksi per file untuk sumber yang mengizinkan (Drive). 1 = satu koneksi (bawaan).
-     * Layar pengaturannya menyusul di P4; sementara nilainya diubah lewat berkas prefs (kunci `parallel_conn`, int).
+     * v0.35.93 (Paralel Drive, P4): mode paralel menyala? Bawaan mati (satu koneksi). Prefs v0.35.92 yang sudah diisi
+     * `parallel_conn` > 1 lewat berkas dianggap menyala, supaya pengaturan lama tidak diam-diam mati.
      */
-    fun parallelConnections(ctx: Context): Int =
-        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_PARALLEL, 1).coerceIn(1, 6)
+    fun parallelOn(ctx: Context): Boolean {
+        val p = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        return p.getBoolean(KEY_PARALLEL_ON, p.getInt(KEY_PARALLEL, 1) > 1)
+    }
 
-    fun setParallelConnections(ctx: Context, value: Int) {
+    fun setParallelOn(ctx: Context, value: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-            .edit().putInt(KEY_PARALLEL, value.coerceIn(1, 6)).apply()
+            .edit().putBoolean(KEY_PARALLEL_ON, value).apply()
+    }
+
+    /** Jumlah koneksi pilihan user (2 sampai 6, bawaan 3); dipakai kalau mode paralel menyala. */
+    fun parallelCount(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_PARALLEL, 3).coerceIn(2, 6)
+
+    fun setParallelCount(ctx: Context, value: Int) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_PARALLEL, value.coerceIn(2, 6)).apply()
+    }
+
+    /**
+     * Koneksi per file yang diminta ke pengunduh: 1 kalau mode paralel mati, kalau menyala sebanyak [parallelCount].
+     * Pengunduh masih membatasi lagi lewat Extractor.maxConnections tiap sumber (TeraBox selalu 1).
+     */
+    fun parallelConnections(ctx: Context): Int = if (parallelOn(ctx)) parallelCount(ctx) else 1
+
+    /** Ukuran potongan paralel dalam MB (4, 8, atau 16; bawaan 4). */
+    fun parallelChunkMb(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_PARALLEL_CHUNK, 4)
+            .let { if (it in PARALLEL_CHUNK_CHOICES) it else 4 }
+
+    fun setParallelChunkMb(ctx: Context, value: Int) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_PARALLEL_CHUNK, if (value in PARALLEL_CHUNK_CHOICES) value else 4).apply()
+    }
+
+    /** Batas laju total unduhan paralel dalam MB/s; 0 = tanpa batas (bawaan). */
+    fun parallelRateMb(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_PARALLEL_RATE, 0)
+            .let { if (it in PARALLEL_RATE_CHOICES) it else 0 }
+
+    fun setParallelRateMb(ctx: Context, value: Int) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_PARALLEL_RATE, if (value in PARALLEL_RATE_CHOICES) value else 0).apply()
     }
 
     /** Struktur folder dipertahankan di dalam zip (bawaan: ya). Kalau mati, semua file ditaruh rata. */
