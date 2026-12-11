@@ -12,8 +12,10 @@ import org.json.JSONObject
  * - Riwayat halaman yang dibuka (terbaru di depan, tanpa duplikat alamat, paling banyak [MAX]); disimpan di SharedPreferences
  *   privat milik app, tidak ikut Cadangan.
  * - [parked]: WebView yang masih hidup saat browser diminimalkan, beserta temuan ([hits], [dismissed]); di memori proses saja.
- *   Dipakai sekali oleh browser berikutnya yang dibuka dari Beranda; hilang kalau proses app dimatikan (lalu browser kembali
- *   ke halaman terakhir lewat [SniffHeaders.lastPage]) atau browser ditutup lewat X ([reset]).
+ *   Dipakai sekali oleh browser berikutnya yang dibuka dari Beranda; hilang kalau proses app dimatikan atau browser ditutup
+ *   lewat X ([reset]).
+ * - v0.36.14: daftar tab (alamat, judul, mode desktop) juga disimpan ke SharedPreferences ([saveTabs]) dan dipulihkan
+ *   ([restoreTabs]) kalau memori kosong, jadi tab tidak hilang walau Android mematikan app atau browser ditutup lewat X.
  */
 /** [size]: -1 belum diukur, 0 tidak diketahui. [probed]: pengukuran selesai (berhasil atau tidak). [hidden]: terlalu kecil / bukan media. */
 class SniffHit(val url: String, val kind: SniffKind, val referer: String, val key: String, val seq: Int) {
@@ -35,7 +37,8 @@ object BrowserStore {
     /**
      * v0.36.11: satu tab browser. Hanya tab aktif ([cur]) yang punya WebView hidup (lihat [parked]); tab lain dibekukan:
      * keadaannya (halaman, Kembali/Maju, gulir) disimpan di [state] dan WebView-nya dibuang, supaya RAM tetap kecil.
-     * Membuka tab beku memuat ulang halamannya. Di memori proses saja, hilang bersama [parked] kalau app dimatikan sistem.
+     * Membuka tab beku memuat ulang halamannya. [state] (Kembali/Maju, gulir) di memori proses saja, hilang bersama [parked]
+     * kalau app dimatikan sistem; alamat, judul, [desktop], dan [fromLink] ikut disimpan ([saveTabs]) dan tab dimuat ulang dari alamatnya.
      */
     class Tab {
         var url = ""
@@ -67,7 +70,53 @@ object BrowserStore {
     /** v0.36.10: kunci share ([SourceRouter.Match.key]) yang spanduk "Ambil file"-nya sudah ditutup user. Utas utama saja. */
     val grabDismissed = HashSet<String>()
 
-    /** Buang keadaan browser yang dititipkan (ditutup lewat X). */
+    private const val KEY_TABS = "tabs"
+
+    /**
+     * v0.36.14: simpan daftar tab dan indeks tab aktif. Murah (paling banyak [MAX_TABS] tab, `apply()` di latar), jadi boleh
+     * dipanggil tiap halaman selesai dimuat dan tiap tab berubah. Alamat selain http(s) disimpan kosong (tab baru).
+     */
+    fun saveTabs(ctx: Context) {
+        if (tabs.isEmpty()) return
+        val a = JSONArray()
+        for (t in tabs) {
+            a.put(
+                JSONObject()
+                    .put("u", t.url.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: "")
+                    .put("t", t.title)
+                    .put("d", t.desktop)
+                    .put("l", t.fromLink),
+            )
+        }
+        prefs(ctx).edit().putString(KEY_TABS, JSONObject().put("cur", cur).put("tabs", a).toString()).apply()
+    }
+
+    /** Isi [tabs] dan [cur] dari simpanan kalau daftar di memori kosong. true = ada tab yang dipulihkan. Utas utama saja. */
+    fun restoreTabs(ctx: Context): Boolean {
+        if (tabs.isNotEmpty()) return false
+        try {
+            val o = JSONObject(prefs(ctx).getString(KEY_TABS, null) ?: return false)
+            val a = o.optJSONArray("tabs") ?: return false
+            for (i in 0 until minOf(a.length(), MAX_TABS)) {
+                val e = a.optJSONObject(i) ?: continue
+                tabs.add(
+                    Tab().also {
+                        it.url = e.optString("u")
+                        it.title = e.optString("t")
+                        it.desktop = e.optBoolean("d")
+                        it.fromLink = e.optBoolean("l")
+                    },
+                )
+            }
+            cur = o.optInt("cur").coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+        } catch (_: Exception) {
+            tabs.clear() // simpanan rusak: mulai dari satu tab baru
+            cur = 0
+        }
+        return tabs.isNotEmpty()
+    }
+
+    /** Buang keadaan browser yang dititipkan (ditutup lewat X). Tab yang tersimpan di disk tetap ada ([restoreTabs]). */
     fun reset() {
         parked = null
         hits.clear()

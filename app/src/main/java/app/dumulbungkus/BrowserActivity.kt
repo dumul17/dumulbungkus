@@ -245,8 +245,11 @@ class BrowserActivity : AppCompatActivity() {
         val parked = BrowserStore.parked
         BrowserStore.parked = null
         (parked?.parent as? ViewGroup)?.removeView(parked)
+        // v0.36.14: memori kosong (app dimatikan sistem, atau browser ditutup lewat X) -> pulihkan tab dari simpanan
+        val restored = BrowserStore.restoreTabs(this)
         if (BrowserStore.tabs.isEmpty()) BrowserStore.tabs.add(BrowserStore.Tab())
         web = parked ?: newWebView()
+        if (parked == null && curTab().desktop) applyDesktop(web, true) // sebelum memuat apa pun
         attachWeb(web)
 
         found = MaterialButton(this).apply {
@@ -420,10 +423,15 @@ class BrowserActivity : AppCompatActivity() {
             for (h in hits.values) if (h.kind.direct && !h.probed) probe(h, headersFor(h.url, h.referer))
             refresh()
             if (given != null) go(given)
-        } else if (savedInstanceState != null) {
-            web.restoreState(savedInstanceState)
         } else {
-            go(given ?: SniffHeaders.lastPage(this).takeIf { it.startsWith("http") } ?: HOME)
+            val cu = curTab().url
+            when {
+                savedInstanceState != null && web.restoreState(savedInstanceState) != null -> {} // Kembali/Maju dan gulir ikut pulih
+                given != null -> go(given)
+                cu.startsWith("http") -> web.loadUrl(cu) // tab yang tersimpan
+                restored -> go(HOME) // tab baru yang tersimpan (belum punya alamat)
+                else -> go(SniffHeaders.lastPage(this).takeIf { it.startsWith("http") } ?: HOME)
+            }
         }
         updateTabCount()
     }
@@ -544,6 +552,9 @@ class BrowserActivity : AppCompatActivity() {
         web.title?.takeIf { it.isNotEmpty() }?.let { t.title = it }
     }
 
+    /** v0.36.14: simpan daftar tab ke disk (alamat, judul, mode desktop) supaya bertahan kalau app dimatikan sistem. */
+    private fun persistTabs() = BrowserStore.saveTabs(this)
+
     private fun updateTabCount() {
         tabBtn.text = BrowserStore.tabs.size.toString()
     }
@@ -603,6 +614,7 @@ class BrowserActivity : AppCompatActivity() {
         BrowserStore.tabs.add(BrowserStore.Tab().also { it.fromLink = fromLink })
         BrowserStore.cur = BrowserStore.tabs.lastIndex
         openCurrent(url)
+        persistTabs()
     }
 
     // ---------- layar penuh, cari di halaman, mode desktop (v0.36.12) ----------
@@ -655,6 +667,7 @@ class BrowserActivity : AppCompatActivity() {
         t.desktop = !t.desktop
         applyDesktop(web, t.desktop)
         web.reload()
+        persistTabs()
     }
 
     /** Geser kolom alamat: pindah ke tab sebelah ([dir] 1 = berikutnya, -1 = sebelumnya). Di ujung tidak berputar. */
@@ -686,6 +699,7 @@ class BrowserActivity : AppCompatActivity() {
         freezeCurrent(keep = true)
         BrowserStore.cur = i
         openCurrent(null)
+        persistTabs()
     }
 
     /** Tutup tab [i]. Tab terakhir yang ditutup diganti satu tab baru (halaman awal). */
@@ -705,6 +719,7 @@ class BrowserActivity : AppCompatActivity() {
             if (i < BrowserStore.cur) BrowserStore.cur--
             updateTabCount()
         }
+        persistTabs()
     }
 
     /**
@@ -774,6 +789,8 @@ class BrowserActivity : AppCompatActivity() {
         // video tidak boleh terus berbunyi saat layar ditinggalkan; cookie disimpan ke disk
         web.onPause()
         CookieManager.getInstance().flush()
+        syncTab() // alamat/judul terbaru (halaman satu-layar berganti alamat tanpa onPageFinished)
+        persistTabs()
         super.onPause()
     }
 
@@ -842,13 +859,13 @@ class BrowserActivity : AppCompatActivity() {
     /**
      * Minimalkan: activity ditutup tapi WebView-nya dititipkan hidup di [BrowserStore.parked] (halaman, Kembali/Maju, gulir,
      * dan temuan tetap). Tombol Browser di Beranda memasangnya lagi tanpa muat ulang. Unduhan tetap jalan di service,
-     * kendalinya di tab Antrean. Kalau proses app dimatikan sistem, yang tersisa hanya halaman terakhir ([SniffHeaders.lastPage]).
+     * kendalinya di tab Antrean. Kalau proses app dimatikan sistem, tab dipulihkan dari simpanan ([BrowserStore.restoreTabs]) dan dimuat ulang dari alamatnya (Kembali/Maju tab selain yang aktif tidak ikut).
      */
     private fun minimize() {
         finish()
     }
 
-    /** Tutup sungguhan: WebView dan temuan dibuang, buka berikutnya mulai dari halaman terakhir. */
+    /** Tutup sungguhan: WebView dan temuan dibuang (RAM lepas); tab tetap tersimpan, buka berikutnya memulihkan semuanya lalu memuat tab aktif. */
     private fun closeBrowser() {
         closing = true
         finish()
@@ -1024,6 +1041,7 @@ class BrowserActivity : AppCompatActivity() {
                     this.url = url
                     view?.title?.takeIf { it.isNotEmpty() }?.let { title = it }
                 }
+                persistTabs()
             }
             scanDom(null)
         }
