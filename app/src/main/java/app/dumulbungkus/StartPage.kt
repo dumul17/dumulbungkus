@@ -3,7 +3,10 @@ package app.dumulbungkus
 import android.app.Activity
 import android.content.ClipboardManager
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -13,13 +16,17 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
+import androidx.core.graphics.ColorUtils
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
  * Halaman tab kosong / Beranda browser mini ([BrowserActivity]), versi minimalis: logo app, kolom link TeraBox / Drive,
- * tombol Tempel & buka (ikon saja) dan Buka. Pintasan, bookmark, dan riwayat tidak lagi di sini (bookmark dan riwayat ada di menu).
+ * tombol Tempel & buka (ikon saja) dan Buka, lalu pintasan (v0.36.38, tanpa judul; daftar di [BrowserStore.shortcuts], ditambah dari
+ * menu "Tambah pintasan", tahan = hapus). Bookmark dan riwayat tidak di sini (ada di menu).
  * Tampil menutupi WebView selagi tab belum punya alamat; [onOpen] memuat link di tab ini dan halaman ini hilang.
  * Link TeraBox / Drive yang dibuka dari sini otomatis memunculkan spanduk "Ambil file" seperti biasa.
  */
@@ -29,6 +36,9 @@ class StartPage(
 ) {
     private val dp = act.resources.displayMetrics.density
     private val paper = MaterialColors.getColor(act, com.google.android.material.R.attr.colorSurface, Color.WHITE)
+    private val ink = MaterialColors.getColor(act, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
+    private val faint = ColorUtils.setAlphaComponent(ink, 28)
+    private val shortcutArea = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
 
     private fun px(v: Int) = (v * dp).toInt()
 
@@ -92,13 +102,79 @@ class StartPage(
                     },
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(12) },
                 )
+                addView(
+                    shortcutArea,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(20) },
+                )
             },
         )
     }
 
-    /** Dipanggil tiap halaman ini ditampilkan: kembali ke atas. */
+    /** Dipanggil tiap halaman ini ditampilkan (dan setelah pintasan dihapus): kembali ke atas, pintasan disusun ulang. */
     fun refresh() {
         view.scrollTo(0, 0)
+        fillShortcuts()
+    }
+
+    private fun hostOf(url: String): String = Uri.parse(url).host.orEmpty().removePrefix("www.")
+
+    /** Kisi [COLS] kolom; kosong = tidak ada apa-apa (tanpa judul atau petunjuk, supaya halaman tetap minimalis). */
+    private fun fillShortcuts() {
+        shortcutArea.removeAllViews()
+        for (rowItems in BrowserStore.shortcuts(act).chunked(COLS)) {
+            val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            for (e in rowItems) row.addView(tile(e), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            repeat(COLS - rowItems.size) { row.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f)) } // kolom kosong supaya lebar kotak sama
+            shortcutArea.addView(row)
+        }
+    }
+
+    private fun tile(e: BrowserStore.Entry): View {
+        val name = e.title.ifEmpty { hostOf(e.url).ifEmpty { e.url } }
+        val circle = TextView(act).apply {
+            gravity = Gravity.CENTER
+            text = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+            textSize = 20f
+            setTextColor(ink)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(faint)
+            }
+        }
+        val caption = TextView(act).apply {
+            text = name
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(ink)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        return LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(px(4), px(8), px(4), px(8))
+            addView(circle, LinearLayout.LayoutParams(px(52), px(52)))
+            addView(
+                caption,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6) },
+            )
+            setOnClickListener { onOpen(e.url) }
+            setOnLongClickListener {
+                MaterialAlertDialogBuilder(act)
+                    .setMessage("Hapus pintasan \"$name\"?")
+                    .setPositiveButton("Hapus") { _, _ ->
+                        BrowserStore.removeShortcut(act, e.url)
+                        refresh()
+                    }
+                    .setNegativeButton("Batal", null)
+                    .show()
+                true
+            }
+        }
+    }
+
+    private companion object {
+        const val COLS = 4
     }
 
     private fun hideKeyboard() {
