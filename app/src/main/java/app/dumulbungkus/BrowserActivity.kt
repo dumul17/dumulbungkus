@@ -102,6 +102,19 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var start: StartPage
     private var onStart = false
 
+    /** v0.36.36: keyboard sedang tampil atau tidak (pantauan terakhir), untuk melepas fokus kolom alamat saat keyboard ditutup. */
+    private var imeShown = false
+
+    private fun imeVisible(): Boolean {
+        val d = window.decorView
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            return androidx.core.view.ViewCompat.getRootWindowInsets(d)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        }
+        val r = android.graphics.Rect()
+        d.getWindowVisibleDisplayFrame(r)
+        return d.rootView.height - r.bottom > d.rootView.height * 0.15f
+    }
+
     // v0.36.12: cari di halaman
     private lateinit var findBar: LinearLayout
     private lateinit var findInput: EditText
@@ -490,6 +503,14 @@ class BrowserActivity : AppCompatActivity() {
                 override fun handleOnBackPressed() = goBackOrLeave()
             },
         )
+
+        // v0.36.36: keyboard ditutup lewat tombol Kembali sistem tidak melepas fokus kolom alamat, jadi kursornya tertinggal dan geser tab
+        // mati (SwipeBar nonaktif selama kolom alamat berfokus). Begitu keyboard hilang, fokusnya dilepas.
+        window.decorView.viewTreeObserver.addOnGlobalLayoutListener {
+            val ime = imeVisible()
+            if (imeShown && !ime && urlBox.hasFocus()) urlBox.clearFocus()
+            imeShown = ime
+        }
 
         val given = intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith("http") }
         if (parked != null) {
@@ -913,6 +934,9 @@ class BrowserActivity : AppCompatActivity() {
         private var dragging = false
         private var tracking = false
         private var busy = false
+
+        /** v0.36.36: sentuhan dimulai di kolom alamat (di luar tombol Temuan) selagi tidak berfokus: ditangani bar, bukan kolom alamat. */
+        private var onPill = false
         private var vt: android.view.VelocityTracker? = null
         private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
         private val dens = ctx.resources.displayMetrics.density
@@ -922,6 +946,7 @@ class BrowserActivity : AppCompatActivity() {
             downY = ev.y
             dragging = false
             tracking = !busy && !urlBox.hasFocus()
+            onPill = tracking && hitsPill(ev)
             vt?.recycle()
             vt = android.view.VelocityTracker.obtain().also { it.addMovement(ev) }
         }
@@ -931,17 +956,39 @@ class BrowserActivity : AppCompatActivity() {
             vt = null
             dragging = false
             tracking = false
+            onPill = false
+        }
+
+        /** Titik sentuh ada di kolom alamat tapi bukan di tombol Temuan (yang tinggal di dalamnya dan tetap menerima ketukan sendiri). */
+        private fun hitsPill(ev: MotionEvent): Boolean {
+            val p = pill ?: return false
+            val x = ev.x.toInt()
+            val y = ev.y.toInt()
+            if (x < p.left || x > p.right || y < p.top || y > p.bottom) return false
+            if (found.visibility == View.VISIBLE) {
+                val r = android.graphics.Rect()
+                found.getHitRect(r)
+                r.offset(p.left, p.top)
+                if (r.contains(x, y)) return false
+            }
+            return true
         }
 
         private fun isHorizontal(ev: MotionEvent): Boolean {
             val dx = ev.x - downX
             val dy = ev.y - downY
-            return Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.5f
+            return Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)
         }
 
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
             when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> begin(ev)
+                MotionEvent.ACTION_DOWN -> {
+                    begin(ev)
+                    // v0.36.36: di kolom alamat yang belum berfokus, bar mengambil seluruh sentuhan sejak awal: geser = pindah tab,
+                    // ketukan bersih = fokus + keyboard (lihat onTouchEvent). Dulu kolom alamat menerima sentuhan dulu, jadi geseran yang
+                    // sedikit miring (jari lepas sebelum cukup horizontal) terbaca sebagai ketukan dan kolom alamat berfokus tanpa sengaja.
+                    if (onPill) return true
+                }
                 MotionEvent.ACTION_MOVE -> {
                     vt?.addMovement(ev)
                     if (tracking && !dragging && isHorizontal(ev)) {
@@ -975,9 +1022,11 @@ class BrowserActivity : AppCompatActivity() {
                     vt?.computeCurrentVelocity(1000)
                     val vx = vt?.xVelocity ?: 0f
                     val dx = ev.x - downX
+                    val dy = ev.y - downY
                     val was = dragging
+                    val tap = onPill && !was && Math.abs(dx) <= slop && Math.abs(dy) <= slop
                     cleanup()
-                    if (was) finish(dx, vx)
+                    if (was) finish(dx, vx) else if (tap) focusUrl()
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     val was = dragging
@@ -986,6 +1035,12 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             return true
+        }
+
+        /** Ketukan bersih di kolom alamat: fokus, pilih semua (bawaan kolom), dan tampilkan keyboard. */
+        private fun focusUrl() {
+            urlBox.requestFocus()
+            getSystemService(InputMethodManager::class.java)?.showSoftInput(urlBox, InputMethodManager.SHOW_IMPLICIT)
         }
 
         private fun bounce() {
