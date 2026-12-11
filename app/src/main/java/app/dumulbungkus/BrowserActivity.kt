@@ -105,6 +105,24 @@ class BrowserActivity : AppCompatActivity() {
     /** v0.36.36: keyboard sedang tampil atau tidak (pantauan terakhir), untuk melepas fokus kolom alamat saat keyboard ditutup. */
     private var imeShown = false
 
+    /** v0.36.39: panel Zoom halaman ([ZoomPanel]); zoom disimpan per situs di [BrowserStore.zoomFor]. */
+    private lateinit var zoomPanel: ZoomPanel
+
+    private fun zoomHost(): String = hostOf(web.url.orEmpty().ifEmpty { pageUrl })
+
+    private fun setPageZoom(pct: Int) {
+        web.settings.textZoom = pct
+        BrowserStore.setZoom(this, zoomHost(), pct)
+    }
+
+    private fun showZoom() {
+        if (onStart || web.url.isNullOrEmpty()) {
+            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            return
+        }
+        zoomPanel.show()
+    }
+
     private fun imeVisible(): Boolean {
         val d = window.decorView
         if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -487,6 +505,7 @@ class BrowserActivity : AppCompatActivity() {
                 },
             )
         }
+        zoomPanel = ZoomPanel(this, content, get = { BrowserStore.zoomFor(this, zoomHost()) }, set = { setPageZoom(it) })
         setContentView(
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -790,6 +809,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /** Pasang WebView baru untuk tab aktif: muat [url] kalau diberikan, selain itu pulihkan keadaan bekunya, atau halaman awal. */
     private fun openCurrent(url: String?) {
+        zoomPanel.dismiss() // panel zoom milik tab sebelumnya
         val t = curTab()
         val w = newWebView()
         if (t.desktop || t.ua != 0) applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
@@ -1247,6 +1267,11 @@ class BrowserActivity : AppCompatActivity() {
         ),
         MenuDef("muat_ulang", "Muat ulang", BrowserPanels.MenuItem(R.drawable.ic_refresh, "Muat ulang") { web.reload() }),
         MenuDef("cari", "Cari di halaman", BrowserPanels.MenuItem(R.drawable.ic_search, "Cari di halaman") { showFind() }),
+        MenuDef(
+            "zoom",
+            "Zoom halaman",
+            BrowserPanels.MenuItem(R.drawable.ic_zoom_in, "Zoom halaman", web.settings.textZoom != 100) { showZoom() },
+        ),
         MenuDef("sumber", "Lihat sumber", BrowserPanels.MenuItem(R.drawable.ic_code, "Lihat sumber") { showSource() }),
         MenuDef("log", "Log jaringan", BrowserPanels.MenuItem(R.drawable.ic_swap_vert, "Log jaringan") { BrowserTools.showNetLog(this) }),
         MenuDef("desktop", "Mode desktop", BrowserPanels.MenuItem(R.drawable.ic_desktop, "Mode desktop", curTab().desktop) { toggleDesktop() }),
@@ -1536,6 +1561,11 @@ class BrowserActivity : AppCompatActivity() {
             NetLog.clear() // v0.36.29: log jaringan per halaman
             pageUrl = url.orEmpty()
             if (pageUrl.isNotEmpty()) curTab().url = pageUrl
+            // v0.36.39: zoom tersimpan situs ini dipasang sebelum halaman digambar (100 kalau belum pernah diatur)
+            view?.let { v ->
+                val z = BrowserStore.zoomFor(this@BrowserActivity, hostOf(pageUrl))
+                if (v.settings.textZoom != z) v.settings.textZoom = z
+            }
             // temuan halaman sebelumnya sudah basi (link bertanda tangan, bukan video halaman ini)
             hits.clear()
             fbTracks.clear()

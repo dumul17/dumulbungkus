@@ -98,6 +98,21 @@ object BrowserStore {
 
     private const val KEY_TABS = "tabs"
 
+    // ---------- zoom halaman per situs (v0.36.39) ----------
+
+    private const val ZOOM_PREFIX = "zoom_"
+
+    /** Persen ukuran teks halaman untuk [host] (100 = bawaan). */
+    fun zoomFor(ctx: Context, host: String): Int = if (host.isEmpty()) 100 else prefs(ctx).getInt(ZOOM_PREFIX + host, 100)
+
+    /** Simpan zoom [host]; 100 menghapus catatannya supaya simpanan tidak menumpuk. */
+    fun setZoom(ctx: Context, host: String, pct: Int) {
+        if (host.isEmpty()) return
+        val e = prefs(ctx).edit()
+        if (pct == 100) e.remove(ZOOM_PREFIX + host) else e.putInt(ZOOM_PREFIX + host, pct)
+        e.apply()
+    }
+
     // ---------- pintasan halaman tab baru (v0.36.15): daftar sendiri, terpisah dari bookmark ----------
 
     private const val KEY_SC = "shortcuts"
