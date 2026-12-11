@@ -10,13 +10,15 @@
     <string name="berkas_loading">Membaca folder…</string>
     <string name="berkas_empty">Folder ini kosong</string>
     <string name="berkas_fail">Folder tidak bisa dibaca (dipindah, dihapus, atau izin hilang). Pilih folder lagi lewat Ganti folder.</string>
-    <string name="berkas_part">Unduhan ini belum selesai (.part) dan tidak ada catatan yang memuat nama filenya; Cek link-nya di Beranda lalu Download ke folder yang sama</string>
+    <string name="berkas_part">Unduhan ini belum selesai (.part) dan tidak ada catatan yang memuat nama filenya; Cek link-nya di Beranda lalu Download ke folder yang sama, atau tahan lama untuk menghapusnya</string>
     <string name="berkas_part_from">Lanjut dari: %1$s</string>
     <string name="berkas_part_active">Sedang diunduh (%1$d%%); lihat progres di Antrean</string>
-    <string name="berkas_part_wait">Unduhan ini belum selesai (.part); belum ada catatan unduhannya; lanjutkan lewat Download di Beranda</string>
+    <string name="berkas_part_wait">Unduhan ini belum selesai (.part); belum ada catatan unduhannya; lanjutkan lewat Download di Beranda, atau tahan lama untuk menghapusnya</string>
     <string name="berkas_part_pick_title">Lanjutkan dari link mana?</string>
     <string name="berkas_part_pick_msg">%1$s belum punya catatan identitas (dari versi lama), jadi app tidak menebak link asalnya. Pilih link yang benar; sesudah dilanjutkan, identitasnya dicatat.</string>
     <string name="berkas_part_tag">belum utuh (.part)</string>
+    <string name="berkas_part_del_title">Hapus sisa unduhan?</string>
+    <string name="berkas_part_del_msg">“%1$s” (%2$s) dihapus permanen. Unduhan ini tidak bisa dilanjutkan lagi dari sisa ini dan harus mulai dari awal. Tidak bisa dikembalikan.</string>
     <string name="berkas_resume">Lanjutkan unduhan</string>
     <string name="berkas_mark_ok">Utuh</string>
     <string name="berkas_mark_incomplete">Belum lengkap (%1$d dari %2$d file)</string>
@@ -105,6 +107,8 @@
     <string name="berkas_paste_same">Item ini sudah ada di folder ini</string>
     <string name="berkas_paste_fail">Gagal menempel</string>
     <string name="berkas_paste_some">%1$d berhasil, %2$d gagal</string>
+    <string name="berkas_paste_fail_kept">Gagal menempel; item tetap di papan klip, ketuk Tempel untuk coba lagi</string>
+    <string name="berkas_paste_some_kept">%1$d berhasil, %2$d gagal; yang gagal tetap di papan klip, ketuk Tempel untuk coba lagi</string>
     <string name="berkas_copied_many">%1$d disalin</string>
     <string name="berkas_moved_many">%1$d dipindahkan</string>
     <string name="berkas_back">Kembali</string>
