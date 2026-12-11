@@ -11,7 +11,6 @@ import android.webkit.ValueCallback
 import android.graphics.Color
 import android.graphics.Bitmap
 import android.os.Bundle
-import android.view.GestureDetector
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -232,23 +231,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
         }
-        // geser kolom alamat ke kiri/kanan = pindah ke tab sebelah (ala Brave); tidak aktif saat mengetik alamat
-        val swipe = GestureDetector(
-            this,
-            object : GestureDetector.SimpleOnGestureListener() {
-                override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-                    if (urlBox.hasFocus() || Math.abs(vx) < 900f || Math.abs(vx) < Math.abs(vy) * 2) return false
-                    swipeTab(if (vx < 0) 1 else -1)
-                    return true
-                }
-            },
-        )
-        @SuppressLint("ClickableViewAccessibility")
-        urlBox.setOnTouchListener { v, ev ->
-            val hit = swipe.onTouchEvent(ev)
-            if (hit) v.cancelLongPress()
-            hit
-        }
+        // v0.36.30: geser ke kiri/kanan di seluruh bar bawah = pindah tab, ditangani [SwipeBar] (bukan lagi fling di kolom alamat)
         // v0.36.11: lencana pengintai media (tombol Temuan) tinggal di dalam kolom alamat, di kanan; teks diberi ruang supaya tidak tertutup
         // v0.36.12: kolom alamat jadi pil bulat tanpa garis bawah, supaya lencana di dalamnya tidak lagi menimpa tepi kolom
         urlBox.background = null
@@ -277,7 +260,8 @@ class BrowserActivity : AppCompatActivity() {
             }
             setOnClickListener { showTabs() }
         }
-        val bar = LinearLayout(this).apply {
+        val bar = SwipeBar(this).apply {
+            pill = urlWrap
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // v0.36.12: bar pindah ke bawah (ala Brave); warnanya dibedakan dari halaman, dan naik bersama keyboard (adjustResize)
@@ -884,17 +868,136 @@ class BrowserActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Geser kolom alamat: pindah ke tab sebelah ([dir] 1 = berikutnya, -1 = sebelumnya). Di ujung tidak berputar. */
+    private fun canSwipeTab(dir: Int): Boolean = (BrowserStore.cur + dir) in BrowserStore.tabs.indices
+
+    private var swipeToast: Toast? = null
+
+    /** Pindah ke tab sebelah ([dir] 1 = berikutnya, -1 = sebelumnya). Di ujung tidak berputar. Dipanggil dari [SwipeBar]. */
     private fun swipeTab(dir: Int) {
         val i = BrowserStore.cur + dir
         if (i !in BrowserStore.tabs.indices) return
         switchTab(i)
         val t = curTab()
-        Toast.makeText(
+        swipeToast?.cancel() // geser beruntun: toast lama diganti, tidak antre
+        swipeToast = Toast.makeText(
             this,
             "${i + 1}/${BrowserStore.tabs.size} · " + t.title.ifEmpty { hostOf(t.url).ifEmpty { "Tab baru" } },
             Toast.LENGTH_SHORT,
-        ).show()
+        ).also { it.show() }
+    }
+
+    /**
+     * v0.36.30: geser di seluruh bar bawah (tombol, kolom alamat, celah) = pindah tab.
+     * Dulu hanya kolom alamat dan hanya kalau gerakannya cukup ngebut (fling); sekarang cukup digeser melewati jarak tertentu.
+     * Selama digeser, kolom alamat ikut jari (lebih berat kalau di ujung daftar tab), lalu meluncur keluar, tab ditukar, dan
+     * kolom alamat masuk dari sisi seberang. Penukaran tab dikerjakan sesudah jari lepas (bukan di dalam rangkaian sentuhan),
+     * dan geseran baru diabaikan selama animasi berjalan supaya WebView tidak dibuat-dibuang beruntun. Tidak aktif saat mengetik alamat.
+     */
+    private inner class SwipeBar(ctx: android.content.Context) : LinearLayout(ctx) {
+        var pill: View? = null
+        private var downX = 0f
+        private var downY = 0f
+        private var dragging = false
+        private var tracking = false
+        private var busy = false
+        private var vt: android.view.VelocityTracker? = null
+        private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
+        private val dens = ctx.resources.displayMetrics.density
+
+        private fun begin(ev: MotionEvent) {
+            downX = ev.x
+            downY = ev.y
+            dragging = false
+            tracking = !busy && !urlBox.hasFocus()
+            vt?.recycle()
+            vt = android.view.VelocityTracker.obtain().also { it.addMovement(ev) }
+        }
+
+        private fun cleanup() {
+            vt?.recycle()
+            vt = null
+            dragging = false
+            tracking = false
+        }
+
+        private fun isHorizontal(ev: MotionEvent): Boolean {
+            val dx = ev.x - downX
+            val dy = ev.y - downY
+            return Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.5f
+        }
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> begin(ev)
+                MotionEvent.ACTION_MOVE -> {
+                    vt?.addMovement(ev)
+                    if (tracking && !dragging && isHorizontal(ev)) {
+                        dragging = true
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        return true // tombol di bar menerima CANCEL, jadi tidak ada ketukan nyasar
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> cleanup()
+            }
+            return false
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    begin(ev)
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    vt?.addMovement(ev)
+                    if (!dragging && tracking && isHorizontal(ev)) dragging = true
+                    if (dragging) {
+                        val dx = ev.x - downX
+                        val ok = canSwipeTab(if (dx < 0) 1 else -1)
+                        pill?.translationX = dx * (if (ok) 0.7f else 0.25f)
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    vt?.addMovement(ev)
+                    vt?.computeCurrentVelocity(1000)
+                    val vx = vt?.xVelocity ?: 0f
+                    val dx = ev.x - downX
+                    val was = dragging
+                    cleanup()
+                    if (was) finish(dx, vx)
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    val was = dragging
+                    cleanup()
+                    if (was) bounce()
+                }
+            }
+            return true
+        }
+
+        private fun bounce() {
+            pill?.animate()?.translationX(0f)?.setDuration(180)?.setInterpolator(android.view.animation.OvershootInterpolator())?.start()
+        }
+
+        private fun finish(dx: Float, vx: Float) {
+            val dir = if (dx < 0) 1 else -1
+            val far = Math.abs(dx) > 64 * dens || (Math.abs(vx) > 700f && Math.abs(dx) > 16 * dens && (vx < 0) == (dx < 0))
+            val p = pill
+            if (p == null || !far || !canSwipeTab(dir)) {
+                bounce()
+                return
+            }
+            busy = true
+            val w = (if (p.width > 0) p.width else (240 * dens).toInt()) * 0.6f
+            p.animate().translationX(-dir * w).alpha(0f).setDuration(90).withEndAction {
+                if (!isFinishing) swipeTab(dir)
+                p.translationX = dir * w
+                p.animate().translationX(0f).alpha(1f).setDuration(150)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .withEndAction { busy = false }
+                    .start()
+            }.start()
+        }
     }
 
     /** v0.36.21: bersihkan riwayat WebView begitu halaman hasil Kembali cadangan selesai dimuat ([goBackOrLeave]). */
