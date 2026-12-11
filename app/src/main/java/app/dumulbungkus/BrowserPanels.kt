@@ -320,7 +320,7 @@ object BrowserPanels {
                 (box.getChildAt(1) as TextView).text = e.name
                 box.alpha = if (position < rows.indexOf(H2)) 1f else 0.55f
                 box.setOnClickListener {
-                    val i = holder.bindingAdapterPosition
+                    val i = holder.adapterPosition
                     if (i == RecyclerView.NO_POSITION || rows[i].startsWith("#")) return@setOnClickListener
                     val h2 = rows.indexOf(H2)
                     val item = rows.removeAt(i)
@@ -346,14 +346,14 @@ object BrowserPanels {
         }
         ItemTouchHelper(object : ItemTouchHelper.Callback() {
             override fun getMovementFlags(recyclerView: RecyclerView, vh: RecyclerView.ViewHolder): Int {
-                val pos = vh.bindingAdapterPosition
+                val pos = vh.adapterPosition
                 if (pos == RecyclerView.NO_POSITION || rows[pos].startsWith("#")) return 0
                 return makeMovementFlags(ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT, 0)
             }
 
             override fun onMove(recyclerView: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
-                val from = vh.bindingAdapterPosition
-                val to = target.bindingAdapterPosition
+                val from = vh.adapterPosition
+                val to = target.adapterPosition
                 if (from == RecyclerView.NO_POSITION || to <= 0) return false // tidak boleh di atas kepala 1
                 rows.add(to, rows.removeAt(from))
                 rowsAdapter.notifyItemMoved(from, to)
@@ -361,13 +361,13 @@ object BrowserPanels {
             }
 
             override fun canDropOver(recyclerView: RecyclerView, current: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean =
-                target.bindingAdapterPosition > 0
+                target.adapterPosition > 0
 
             override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {}
 
             override fun clearView(recyclerView: RecyclerView, vh: RecyclerView.ViewHolder) {
                 super.clearView(recyclerView, vh)
-                val pos = vh.bindingAdapterPosition
+                val pos = vh.adapterPosition
                 if (pos != RecyclerView.NO_POSITION) vh.itemView.alpha = if (pos < rows.indexOf(H2)) 1f else 0.55f
                 commit()
             }
