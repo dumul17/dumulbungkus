@@ -80,6 +80,15 @@ object BrowserStore {
         var incognito = false
     }
 
+    /**
+     * Tab yang baru ditutup dari daftar tab (v0.36.42), untuk tombol Urungkan: [index] posisi semula, [wasCur] tab itu yang aktif
+     * saat ditutup (dibuka lagi dan jadi aktif). Tab penyamaran tidak pernah masuk sini. Di memori proses saja, paling banyak [MAX_CLOSED].
+     */
+    class Closed(val index: Int, val tab: Tab, val wasCur: Boolean)
+
+    val closed = ArrayList<Closed>()
+    const val MAX_CLOSED = 5
+
     const val MAX_TABS = 6
     const val MAX_BACK = 30
 
@@ -233,6 +242,7 @@ object BrowserStore {
         dismissed.clear()
         grabDismissed.clear()
         tabs.clear()
+        closed.clear()
         cur = 0
     }
 

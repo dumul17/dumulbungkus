@@ -868,12 +868,8 @@ class BrowserActivity : AppCompatActivity() {
 
     // ---------- mode penyamaran (v0.36.41) ----------
 
-    /** Menu Mode penyamaran: di tab biasa = buka tab penyamaran baru; di tab penyamaran = tanya dulu lalu keluar. */
-    private fun toggleIncognito() {
-        if (curTab().incognito) {
-            confirmExitIncognito()
-            return
-        }
+    /** Tombol Penyamaran di daftar tab: buka tab penyamaran baru (di HP tanpa profil WebView terpisah, tanya dulu). */
+    private fun openIncognitoTab() {
         if (Incognito.supported()) {
             newTab(incognito = true)
             return
@@ -888,9 +884,9 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun confirmExitIncognito() {
         MaterialAlertDialogBuilder(this)
-            .setTitle("Keluar dari penyamaran?")
+            .setTitle("Tutup semua tab penyamaran?")
             .setMessage("Semua tab penyamaran ditutup dan cookie serta data situsnya dihapus.")
-            .setPositiveButton("Keluar") { _, _ -> exitIncognito() }
+            .setPositiveButton("Tutup") { _, _ -> exitIncognito() }
             .setNegativeButton("Batal", null)
             .show()
     }
@@ -1178,7 +1174,7 @@ class BrowserActivity : AppCompatActivity() {
                 wipeHistory = true
                 go(u)
             }
-            curTab().fromLink && BrowserStore.tabs.size > 1 -> closeTab(BrowserStore.cur)
+            curTab().fromLink && BrowserStore.tabs.size > 1 -> closeTab(BrowserStore.cur, undoable = false)
             else -> minimize()
         }
     }
@@ -1191,10 +1187,26 @@ class BrowserActivity : AppCompatActivity() {
         persistTabs()
     }
 
-    /** Tutup tab [i]. Tab terakhir yang ditutup diganti satu tab baru (halaman awal). */
-    private fun closeTab(i: Int) {
+    /**
+     * Tutup tab [i]. Tab terakhir yang ditutup diganti satu tab baru (halaman awal). [undoable]: tab biasa yang punya halaman
+     * dicatat di [BrowserStore.closed] supaya bisa diurungkan ([undoCloseTab]); tab penyamaran tidak pernah dicatat.
+     */
+    private fun closeTab(i: Int, undoable: Boolean = true) {
         val tabs = BrowserStore.tabs
         if (i !in tabs.indices) return
+        val gone = tabs[i]
+        if (undoable && !gone.incognito && (gone.url.isNotEmpty() || gone.state != null)) {
+            if (i == BrowserStore.cur) {
+                // WebView-nya sebentar lagi dibuang: simpan halaman dan riwayat Kembali/Maju-nya di tab dulu
+                syncTab()
+                gone.snap = effectiveBack(gone)
+                val b = Bundle()
+                web.saveState(b)
+                gone.state = b
+            }
+            BrowserStore.closed.add(BrowserStore.Closed(i, gone, i == BrowserStore.cur))
+            while (BrowserStore.closed.size > BrowserStore.MAX_CLOSED) BrowserStore.closed.removeAt(0)
+        }
         if (i == BrowserStore.cur) {
             val wasLink = curTab().fromLink
             freezeCurrent(keep = false)
@@ -1209,6 +1221,29 @@ class BrowserActivity : AppCompatActivity() {
             updateTabCount()
         }
         if (tabs.none { it.incognito }) Incognito.wipe() // tab penyamaran terakhir tertutup: cookie dan data situsnya ikut hilang
+        persistTabs()
+    }
+
+    /** Urungkan penutupan tab terakhir dari daftar tab: kembali di posisi semula; kalau dulu tab aktif, jadi tab aktif lagi. */
+    private fun undoCloseTab() {
+        val tabs = BrowserStore.tabs
+        val c = BrowserStore.closed.lastOrNull() ?: return
+        if (tabs.size >= BrowserStore.MAX_TABS) {
+            Toast.makeText(this, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
+            return
+        }
+        BrowserStore.closed.removeAt(BrowserStore.closed.lastIndex)
+        val at = c.index.coerceIn(0, tabs.size)
+        if (c.wasCur) {
+            freezeCurrent(keep = true)
+            tabs.add(at, c.tab)
+            BrowserStore.cur = at
+            openCurrent(null)
+        } else {
+            tabs.add(at, c.tab)
+            if (at <= BrowserStore.cur) BrowserStore.cur++
+            updateTabCount()
+        }
         persistTabs()
     }
 
@@ -1248,7 +1283,18 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showTabs() {
         syncTab()
-        BrowserPanels.showTabs(this, onPick = { switchTab(it) }, onClose = { closeTab(it) }, onNew = { newTab() })
+        BrowserPanels.showTabs(
+            this,
+            onPick = { switchTab(it) },
+            onClose = { closeTab(it) },
+            onNew = { newTab(incognito = false) },
+            onNewIncognito = { openIncognitoTab() },
+            onCloseIncognito = { confirmExitIncognito() },
+            undoLabel = {
+                BrowserStore.closed.lastOrNull()?.tab?.let { t -> t.title.ifEmpty { hostOf(t.url) }.ifEmpty { "Tab" } }
+            },
+            onUndo = { undoCloseTab() },
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1317,7 +1363,6 @@ class BrowserActivity : AppCompatActivity() {
     /** Urutan di sini = susunan bawaan (halaman 1 lalu halaman 2). Jangan ubah id yang sudah ada: id dipakai di simpanan. */
     private fun menuDefs(bookmarked: Boolean): List<MenuDef> = listOf(
         MenuDef("tab_baru", "Tab baru", BrowserPanels.MenuItem(R.drawable.ic_add, "Tab baru") { newTab() }),
-        MenuDef("penyamaran", "Mode penyamaran", BrowserPanels.MenuItem(R.drawable.ic_incognito, "Mode penyamaran", curTab().incognito) { toggleIncognito() }),
         MenuDef("riwayat", "Riwayat", BrowserPanels.MenuItem(R.drawable.ic_history, "Riwayat") { showHistory() }),
         MenuDef("bookmark", "Bookmark", BrowserPanels.MenuItem(R.drawable.ic_bookmark_border, "Bookmark") { showBookmarks() }),
         MenuDef(

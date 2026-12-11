@@ -32,6 +32,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
@@ -41,7 +42,7 @@ import java.util.Locale
 /**
  * v0.36.18: panel browser mini yang disederhanakan ala browser Via, menggantikan PopupMenu dan dialog daftar lama:
  * - [showMenu]: lembar bawah berisi kisi ikon 5 kolom (ikon di atas, nama di bawah), tombol Tutup browser dan Lipat di dasarnya.
- * - [showTabs]: lembar bawah berisi daftar tab satu baris (ikon globe, judul, X), tab aktif berwarna; tombol + di bawahnya.
+ * - [showTabs]: lembar bawah berisi daftar tab satu baris (ikon globe atau hantu, judul, X; geser = tutup, lalu Urungkan), tab aktif berwarna; tombol Tab baru dan Penyamaran di bawahnya.
  * - [showLibrary]: panel layar penuh Bookmark / Riwayat dengan kolom Cari, riwayat dikelompokkan per hari, Hapus semua dan Edit di dasarnya.
  * Semuanya hanya tampilan: aksinya (pindah tab, buka alamat, tutup tab) tetap dikerjakan [BrowserActivity] lewat callback,
  * dan datanya tetap di [BrowserStore].
@@ -429,15 +430,57 @@ object BrowserPanels {
 
     /**
      * Daftar tab dibaca langsung dari [BrowserStore] (activity memanggil syncTab dulu). Ketuk baris = [onPick] lalu lembar menutup;
-     * X = [onClose] lalu daftar dibangun ulang di tempat (lembar tetap terbuka); + = [onNew] lalu lembar menutup.
+     * X atau geser baris ke samping = [onClose] lalu daftar dibangun ulang di tempat (lembar tetap terbuka); setelah tab ditutup
+     * muncul baris "Ditutup: nama tab · Urungkan" ([undoLabel] / [onUndo]). Di dasar: Tab baru ([onNew]) dan Penyamaran ([onNewIncognito]),
+     * keduanya lalu menutup lembar; kalau ada tab penyamaran, ada juga "Tutup semua tab penyamaran" ([onCloseIncognito]).
      */
-    fun showTabs(a: AppCompatActivity, onPick: (Int) -> Unit, onClose: (Int) -> Unit, onNew: () -> Unit) {
+    fun showTabs(
+        a: AppCompatActivity,
+        onPick: (Int) -> Unit,
+        onClose: (Int) -> Unit,
+        onNew: () -> Unit,
+        onNewIncognito: () -> Unit,
+        onCloseIncognito: () -> Unit,
+        undoLabel: () -> String?,
+        onUndo: () -> Unit,
+    ) {
         val l = Look(a)
         val dlg = BottomSheetDialog(a)
         val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(a).apply { addView(list, ViewGroup.LayoutParams(MATCH, WRAP)) }
+        val undoBar = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(l.px(20), 0, l.px(8), 0)
+            visibility = View.GONE
+        }
+        val undoBtn = l.text("Urungkan", 14f, l.primary).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(l.px(16), 0, l.px(16), 0)
+            l.pressable(this)
+        }
+        val undoText = l.text("", 14f).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        undoBar.addView(undoText, l.lp(0, WRAP, 1f))
+        undoBar.addView(undoBtn, l.lp(WRAP, l.px(48)))
+        val closeIncog = l.text("Tutup semua tab penyamaran", 14f, l.primary).apply {
+            gravity = Gravity.CENTER
+            l.pressable(this)
+            setOnClickListener {
+                dlg.dismiss()
+                onCloseIncognito()
+            }
+        }
+
         fun render() {
             list.removeAllViews()
+            val last = undoLabel()
+            undoBar.visibility = if (last != null) View.VISIBLE else View.GONE
+            if (last != null) undoText.text = "Ditutup: $last"
+            closeIncog.visibility = if (BrowserStore.tabs.any { it.incognito }) View.VISIBLE else View.GONE
             BrowserStore.tabs.forEachIndexed { i, t ->
                 val isCur = i == BrowserStore.cur
                 val color = if (isCur) l.primary else l.ink
@@ -473,27 +516,103 @@ object BrowserPanels {
                     }
                 }
                 row.addView(x, l.lp(l.px(48), l.px(48)))
+                swipeToClose(row) {
+                    onClose(i)
+                    render()
+                }
                 list.addView(row, l.lp(MATCH, WRAP))
             }
         }
+        undoBtn.setOnClickListener {
+            onUndo()
+            render()
+        }
         render()
-        val plus = l.icon(R.drawable.ic_add).apply {
-            contentDescription = "Tab baru"
-            setPadding(l.px(12), l.px(12), l.px(12), l.px(12))
-            l.pressable(this)
-            setOnClickListener {
-                dlg.dismiss()
-                onNew()
+
+        fun pill(label: String, icon: Int, go: () -> Unit) =
+            MaterialButton(a, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = label
+                isAllCaps = false
+                setIconResource(icon)
+                iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+                setOnClickListener {
+                    dlg.dismiss()
+                    go()
+                }
             }
+        val buttons = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(l.px(16), 0, l.px(16), 0)
+            addView(pill("Tab baru", R.drawable.ic_add, onNew), l.lp(0, l.px(48), 1f).apply { marginEnd = l.px(8) })
+            addView(pill("Penyamaran", R.drawable.ic_incognito, onNewIncognito), l.lp(0, l.px(48), 1f).apply { marginStart = l.px(8) })
         }
         val root = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, l.px(12), 0, l.px(8))
         }
         root.addView(scroll, l.lp(MATCH, WRAP))
-        root.addView(plus, l.lp(l.px(48), l.px(48)).apply { topMargin = l.px(4) })
+        root.addView(undoBar, l.lp(MATCH, l.px(48)))
+        root.addView(closeIncog, l.lp(MATCH, l.px(44)))
+        root.addView(buttons, l.lp(MATCH, WRAP).apply { topMargin = l.px(4) })
         openSheet(dlg, root)
+    }
+
+    /**
+     * Geser baris ke kiri atau kanan melewati sepertiga lebarnya = [onDismiss] (baris meluncur keluar dulu); kurang dari itu
+     * baris kembali. Selagi menggeser, gulir dan tarik-turun lembar dimatikan; ketukan biasa tetap sampai ke baris.
+     */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun swipeToClose(row: View, onDismiss: () -> Unit) {
+        val slop = android.view.ViewConfiguration.get(row.context).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var dragging = false
+        row.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX
+                    downY = e.rawY
+                    dragging = false
+                    false
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    if (!dragging && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                        dragging = true
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                        // batalkan ketukan yang sedang menunggu (riak, tekan-lama)
+                        val cancel = android.view.MotionEvent.obtain(e)
+                        cancel.action = android.view.MotionEvent.ACTION_CANCEL
+                        v.onTouchEvent(cancel)
+                        cancel.recycle()
+                    }
+                    if (dragging) {
+                        v.translationX = dx
+                        v.alpha = (1f - Math.abs(dx) / v.width).coerceIn(0.2f, 1f)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    if (!dragging) {
+                        false
+                    } else {
+                        dragging = false
+                        val dx = v.translationX
+                        if (e.actionMasked == android.view.MotionEvent.ACTION_UP && Math.abs(dx) > v.width / 3f) {
+                            v.animate().translationX(if (dx > 0) v.width.toFloat() else -v.width.toFloat()).alpha(0f).setDuration(120)
+                                .withEndAction { onDismiss() }.start()
+                        } else {
+                            v.animate().translationX(0f).alpha(1f).setDuration(120).start()
+                        }
+                        true
+                    }
+                }
+                else -> false
+            }
+        }
     }
 
     // ---------- bookmark dan riwayat ----------
