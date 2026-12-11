@@ -43,6 +43,8 @@ data class ZipProgress(
     val fileTotal: Long,
     val overallBytes: Long,
     val overallTotal: Long,
+    /** v0.36.24: >= 0 = file ini sudah utuh dan sedang diubah ke MP4 (persen pengubahan); -1 = unduhan biasa. */
+    val remuxPercent: Int = -1,
 ) {
     val filePercent: Int
         get() = if (fileTotal > 0) (fileBytes * 100 / fileTotal).toInt().coerceIn(0, 100) else 0
@@ -71,9 +73,10 @@ interface EntrySink {
 
     /**
      * v0.36.23: dipanggil sesudah [complete] berhasil, untuk pekerjaan lanjutan di file yang baru utuh (mode folder: ubah .ts HLS
-     * ke MP4). [cancelled] true = user membatalkan, hentikan secepatnya. Tidak boleh gagal ke luar: file utuh tetap utuh.
+     * ke MP4). [onPct] 0..100 hanya dipanggil kalau ada yang benar-benar dikerjakan (layar menampilkan "Mengubah ke MP4").
+     * [cancelled] true = user membatalkan, hentikan secepatnya. Tidak boleh gagal ke luar: file utuh tetap utuh.
      */
-    fun afterComplete(cancelled: () -> Boolean) {}
+    fun afterComplete(onPct: (Int) -> Unit, cancelled: () -> Boolean) {}
 }
 
 /** Menulis ke satu zip yang sedang dialirkan. */
@@ -189,6 +192,10 @@ class ZipDownloader(
         var complete = false
         var lastError = "" // alasan gagal percobaan terakhir, untuk diagnosa
         var emitAt = 0L // v0.36.7: kapan progres terakhir dikirim (HLS membatasi 5x per detik)
+
+        /** v0.36.24: hanya untuk tampilan. Byte yang sudah sampai dari jaringan tapi belum tertulis berurutan (unduhan paralel). [done] tidak pernah memuatnya. */
+        @Volatile
+        var ahead = 0L
     }
 
     /** Konteks bersama selama satu file diunduh (supaya parameter fungsi tidak kepanjangan). */
@@ -616,7 +623,28 @@ class ZipDownloader(
             // v0.36.23: HLS .ts yang baru utuh diubah ke MP4 (mode folder; mode zip tidak berbuat apa-apa). Batal dari user
             // menghentikan pengubahan, lalu diteruskan ke atas seperti biasa.
             var cancel: CancellationException? = null
-            c.sink.afterComplete {
+            var lastPct = -1
+            var lastAt = 0L
+            val onPct: (Int) -> Unit = { pct ->
+                val now = System.currentTimeMillis()
+                if (pct != lastPct && (pct <= 0 || pct >= 100 || now - lastAt > 200)) {
+                    lastPct = pct
+                    lastAt = now
+                    c.onProgress(
+                        ZipProgress(
+                            index = c.index,
+                            total = c.total,
+                            name = e.name,
+                            fileBytes = e.done,
+                            fileTotal = maxOf(e.expected, e.done),
+                            overallBytes = c.completedBefore + e.done,
+                            overallTotal = c.overallTotal,
+                            remuxPercent = pct.coerceIn(0, 100),
+                        ),
+                    )
+                }
+            }
+            c.sink.afterComplete(onPct) {
                 try {
                     c.check()
                     false
@@ -1312,6 +1340,10 @@ class ZipDownloader(
         val written = AtomicInteger(0)
         val stop = AtomicBoolean(false)
         val failure = AtomicReference<String?>(null)
+        // v0.36.24: byte yang sudah sampai dari jaringan (potongan yang belum tertulis ikut), supaya bilah bergerak mulus
+        // dan tidak melompat per potongan; hanya untuk tampilan
+        val fetched = AtomicLong(0)
+        val syncAhead = { e.ahead = (minOf(size, start + fetched.get()) - e.done).coerceAtLeast(0L) }
         val t0 = System.currentTimeMillis()
         val b0 = e.done
         Log.i(PARALEL, "mulai conns=$conns potongan=$count mb=${chunkBytes shr 20} batas=${limiter?.mbPerSec ?: 0} mulai=$start ukuran=$size tag=${src.tag} n=${e.name}")
@@ -1328,7 +1360,7 @@ class ZipDownloader(
                     if (!nextClaim.compareAndSet(k, k + 1)) continue
                     val a = start + k.toLong() * chunkBytes
                     val b = minOf(a + chunkBytes, size) - 1
-                    ready[k] = fetchChunk(src, a, b, stop, limiter)
+                    ready[k] = fetchChunk(src, a, b, stop, limiter) { n -> fetched.addAndGet(n.toLong()) }
                 }
             } catch (t: Throwable) {
                 if (!stop.get()) failure.compareAndSet(null, "${t.javaClass.simpleName} ${t.message.orEmpty()}".trim())
@@ -1339,6 +1371,7 @@ class ZipDownloader(
         try {
             repeat(conns) { pool.execute(worker) }
             var k = 0
+            var lastWait = 0L
             while (k < count) {
                 var data = ready.remove(k)
                 while (data == null) {
@@ -1347,6 +1380,12 @@ class ZipDownloader(
                     if (stop.get()) {
                         data = ready.remove(k)
                         break
+                    }
+                    val nowW = System.currentTimeMillis()
+                    if (nowW - lastWait > 200) {
+                        lastWait = nowW
+                        syncAhead()
+                        emit(c, e)
                     }
                     Thread.sleep(40)
                     data = ready.remove(k)
@@ -1368,9 +1407,11 @@ class ZipDownloader(
                     val now = System.currentTimeMillis()
                     if (now - lastEmit > 200) {
                         lastEmit = now
+                        syncAhead()
                         emit(c, e)
                     }
                 }
+                syncAhead()
                 emit(c, e)
                 written.incrementAndGet()
                 k++
@@ -1379,6 +1420,7 @@ class ZipDownloader(
             note(e, "paralel", failure.get() ?: "berhenti di ${e.done} dari $size byte")
             return Pump.INTERRUPTED
         } finally {
+            e.ahead = 0L
             stop.set(true)
             abortActive()
             pool.shutdownNow()
@@ -1387,7 +1429,7 @@ class ZipDownloader(
     }
 
     /** Tarik byte [a]..[b] (termasuk) lewat header Range. Diulang [CHUNK_TRIES] kali untuk putus di tengah; balasan yang salah langsung menyerah. */
-    private fun fetchChunk(src: DownloadSource, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?): ByteArray {
+    private fun fetchChunk(src: DownloadSource, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?, onBytes: (Int) -> Unit = {}): ByteArray {
         val len = (b - a + 1).toInt()
         var last: IOException? = null
         for (attempt in 0 until CHUNK_TRIES) {
@@ -1400,6 +1442,7 @@ class ZipDownloader(
                 .build()
             val call = client.newCall(req)
             activeCalls.add(call)
+            var counted = 0 // byte percobaan ini yang sudah dilaporkan; ditarik lagi kalau percobaannya putus
             try {
                 call.execute().use { r ->
                     val body = r.body
@@ -1424,6 +1467,8 @@ class ZipDownloader(
                         val n = input.read(buf, off, want)
                         if (n == -1) break
                         off += n
+                        counted += n
+                        onBytes(n)
                         limiter?.acquire(n, stop)
                     }
                     if (off != len) throw IOException("potongan pendek: $off dari $len byte")
@@ -1433,6 +1478,7 @@ class ZipDownloader(
                 throw fatal
             } catch (io: IOException) {
                 last = io
+                if (counted > 0) onBytes(-counted)
                 if (stop.get()) throw io
             } finally {
                 activeCalls.remove(call)
@@ -1466,9 +1512,9 @@ class ZipDownloader(
                 index = c.index,
                 total = c.total,
                 name = e.name,
-                fileBytes = e.done,
+                fileBytes = e.done + e.ahead,
                 fileTotal = e.expected,
-                overallBytes = c.completedBefore + e.done,
+                overallBytes = c.completedBefore + e.done + e.ahead,
                 overallTotal = c.overallTotal,
             ),
         )

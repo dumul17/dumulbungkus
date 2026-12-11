@@ -239,7 +239,7 @@ class DownloadService : Service() {
                     val now = SystemClock.elapsedRealtime()
                     val speed = meter.update(prog.overallBytes, now)
                     val paused = slot.paused
-                    val rawSlow = if (paused || prog.index == 0) Bandwidth.Slow.NONE
+                    val rawSlow = if (paused || prog.index == 0 || prog.remuxPercent >= 0) Bandwidth.Slow.NONE
                     else Bandwidth.raw(throttleable, prog.fileTotal, prog.fileBytes, speed)
                     val slow = detector.update(rawSlow, now)
                     slot.set(DownloadUi.Running(prog, speed, paused, slow))
@@ -268,7 +268,7 @@ class DownloadService : Service() {
                     val items = p.items ?: downloader.plan(p.info, p.keepFolders).let { all ->
                         if (p.smallFirst) Bandwidth.smallFirst(all) { it.file } else all
                     }
-                    downloader.downloadToFolder(items, FolderSink(this@DownloadService, p.uri, Sources.keyOf(p.link).takeIf { p.link.isNotBlank() }.orEmpty()), gate::allowed, onProg)
+                    downloader.downloadToFolder(items, FolderSink(this@DownloadService, p.uri, Sources.keyOf(p.link).takeIf { p.link.isNotBlank() }.orEmpty(), p.convertMp4 && Prefs.autoMp4(this@DownloadService)), gate::allowed, onProg)
                 } else {
                     val m = p.merge
                     if (m == null) {
