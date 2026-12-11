@@ -453,7 +453,7 @@ object BrowserPanels {
                         onPick(i)
                     }
                 }
-                row.addView(l.icon(R.drawable.ic_public, color), l.lp(l.px(24), l.px(24)))
+                row.addView(l.icon(if (t.incognito) R.drawable.ic_incognito else R.drawable.ic_public, color), l.lp(l.px(24), l.px(24)))
                 val name = l.text(title, 16f, color).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END

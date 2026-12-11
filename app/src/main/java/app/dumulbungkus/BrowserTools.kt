@@ -21,7 +21,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import android.webkit.CookieManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowInsetsControllerCompat
@@ -242,7 +241,7 @@ object BrowserTools {
     // ---------- lihat sumber ----------
 
     /** Ambil sumber asli halaman lewat HTTP (cookie WebView ikut). Mengembalikan null kalau gagal atau bukan teks. Jalankan di utas latar. */
-    private fun fetchSource(url: String, ua: String): String? {
+    private fun fetchSource(url: String, ua: String, incognito: Boolean): String? {
         var c: HttpURLConnection? = null
         return try {
             c = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -252,7 +251,7 @@ object BrowserTools {
                 setRequestProperty("User-Agent", ua)
                 setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 setRequestProperty("Accept-Language", "id,en;q=0.8")
-                CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotEmpty() }?.let { setRequestProperty("Cookie", it) }
+                Incognito.cookies(incognito).getCookie(url)?.takeIf { it.isNotEmpty() }?.let { setRequestProperty("Cookie", it) }
             }
             if (c.responseCode != 200) return null
             val type = c.contentType.orEmpty().lowercase()
@@ -282,7 +281,7 @@ object BrowserTools {
     }
 
     /** [dom] dipanggil kalau pengambilan gagal: harus memberi DOM halaman saat ini lewat callback (boleh null). */
-    fun showSource(a: AppCompatActivity, url: String, ua: String, dom: ((String?) -> Unit) -> Unit) {
+    fun showSource(a: AppCompatActivity, url: String, ua: String, incognito: Boolean = false, dom: ((String?) -> Unit) -> Unit) {
         val l = BrowserPanels.Look(a)
         val dlg = Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar)
         var wrap = true
@@ -354,7 +353,7 @@ object BrowserTools {
             dom { d -> a.runOnUiThread { show(d, "DOM halaman saat ini") } }
         } else {
             Thread {
-                val src = fetchSource(url, ua)
+                val src = fetchSource(url, ua, incognito)
                 a.runOnUiThread {
                     if (src != null) {
                         show(src, "Sumber asli")
