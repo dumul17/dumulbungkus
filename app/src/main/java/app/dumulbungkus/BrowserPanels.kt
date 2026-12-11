@@ -18,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -25,6 +26,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.color.MaterialColors
@@ -51,7 +54,7 @@ object BrowserPanels {
         val onClick: () -> Unit,
     )
 
-    private class Look(val a: AppCompatActivity) {
+    internal class Look(val a: AppCompatActivity) {
         val dp = a.resources.displayMetrics.density
         val ink = MaterialColors.getColor(a, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
         val surface = MaterialColors.getColor(a, com.google.android.material.R.attr.colorSurface, Color.WHITE)
@@ -103,47 +106,99 @@ object BrowserPanels {
 
     // ---------- menu ----------
 
-    /** [onPower] = tombol Tutup browser (ikon daya) di dasar lembar; tombol panah bawah di sebelahnya hanya melipat lembar. */
+    /**
+     * v0.36.29: kisi menu dibatasi 2 baris x 5 kolom per halaman; sisanya digeser ke samping (ViewPager2) dengan titik halaman
+     * di dasar lembar, seperti Via. [onPower] = tombol Tutup browser (ikon daya); tombol panah bawah di sebelahnya hanya melipat lembar.
+     */
     fun showMenu(a: AppCompatActivity, items: List<MenuItem>, onPower: () -> Unit) {
         val l = Look(a)
         val dlg = BottomSheetDialog(a)
-        val root = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(l.px(8), l.px(16), l.px(8), l.px(8))
-        }
         val cols = 5
-        for (row in items.chunked(cols)) {
-            val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-            for (item in row) {
-                val color = if (item.active) l.primary else l.ink
-                val cell = LinearLayout(a).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    setPadding(l.px(2), l.px(10), l.px(2), l.px(10))
-                    l.pressable(this)
-                    contentDescription = item.label
-                    setOnClickListener {
-                        dlg.dismiss()
-                        item.onClick()
+        val pages = items.chunked(cols * 2)
+        val rowH = l.px(84)
+
+        fun buildPage(page: List<MenuItem>): View {
+            val col = LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = ViewGroup.LayoutParams(MATCH, MATCH)
+            }
+            for (row in page.chunked(cols)) {
+                val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+                for (item in row) {
+                    val color = if (item.active) l.primary else l.ink
+                    val cell = LinearLayout(a).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        setPadding(l.px(2), l.px(10), l.px(2), l.px(10))
+                        l.pressable(this)
+                        contentDescription = item.label
+                        setOnClickListener {
+                            dlg.dismiss()
+                            item.onClick()
+                        }
+                    }
+                    cell.addView(l.icon(item.icon, color), l.lp(l.px(24), l.px(24)))
+                    val label = l.text(item.label, 11f, color).apply {
+                        gravity = Gravity.CENTER
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                    }
+                    cell.addView(label, l.lp(MATCH, WRAP).apply { topMargin = l.px(6) })
+                    r.addView(cell, l.lp(0, MATCH, 1f))
+                }
+                // baris yang tidak penuh: sisanya diisi kotak kosong supaya lebar kolom tetap sama
+                repeat(cols - row.size) { r.addView(View(a), l.lp(0, 1, 1f)) }
+                col.addView(r, l.lp(MATCH, rowH))
+            }
+            return col
+        }
+
+        val pager = ViewPager2(a).apply {
+            adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
+                    object : RecyclerView.ViewHolder(
+                        FrameLayout(a).apply { layoutParams = ViewGroup.LayoutParams(MATCH, MATCH) },
+                    ) {}
+
+                override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                    val box = holder.itemView as FrameLayout
+                    box.removeAllViews()
+                    box.addView(buildPage(pages[position]))
+                }
+
+                override fun getItemCount(): Int = pages.size
+            }
+        }
+
+        val dots = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun paintDots(sel: Int) {
+            dots.removeAllViews()
+            if (pages.size < 2) return
+            for (i in pages.indices) {
+                val d = View(a).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(if (i == sel) l.ink else ColorUtils.setAlphaComponent(l.ink, 90))
                     }
                 }
-                cell.addView(l.icon(item.icon, color), l.lp(l.px(24), l.px(24)))
-                val label = l.text(item.label, 11f, color).apply {
-                    gravity = Gravity.CENTER
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                }
-                cell.addView(label, l.lp(MATCH, WRAP).apply { topMargin = l.px(6) })
-                r.addView(cell, l.lp(0, WRAP, 1f))
+                dots.addView(d, l.lp(l.px(6), l.px(6)).apply { setMargins(l.px(4), 0, l.px(4), 0) })
             }
-            // baris terakhir yang tidak penuh: sisanya diisi kotak kosong supaya lebar kolom tetap sama
-            repeat(cols - row.size) { r.addView(View(a), l.lp(0, 1, 1f)) }
-            root.addView(r, l.lp(MATCH, WRAP))
         }
+        paintDots(0)
+        pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) = paintDots(position)
+        })
+
         val foot = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
         }
+        // penyeimbang selebar dua tombol di kanan, supaya titik halaman tepat di tengah
+        foot.addView(View(a), l.lp(l.px(96), 1))
+        foot.addView(dots, l.lp(0, WRAP, 1f))
         fun footBtn(res: Int, desc: String, click: () -> Unit) {
             val b = l.icon(res).apply {
                 contentDescription = desc
@@ -158,6 +213,13 @@ object BrowserPanels {
         }
         footBtn(R.drawable.ic_power, "Tutup browser", onPower)
         footBtn(R.drawable.ic_expand_more, "Lipat menu") {}
+
+        val root = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(l.px(8), l.px(16), l.px(8), l.px(8))
+        }
+        val rows = if (items.size > cols) 2 else 1
+        root.addView(pager, l.lp(MATCH, rowH * rows))
         root.addView(foot, l.lp(MATCH, WRAP).apply { topMargin = l.px(4) })
         openSheet(dlg, root)
     }

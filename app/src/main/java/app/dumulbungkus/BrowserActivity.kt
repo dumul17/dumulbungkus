@@ -1036,6 +1036,7 @@ class BrowserActivity : AppCompatActivity() {
     @Suppress("UNUSED_PARAMETER")
     private fun showMenu(anchor: View) {
         val bookmarked = web.url?.let { BrowserStore.isBookmarked(this, it) } == true
+        // v0.36.29: urutan = halaman 1 (2 baris x 5: yang paling sering dipakai), halaman 2 (sisanya)
         val items = listOf(
             BrowserPanels.MenuItem(R.drawable.ic_add, "Tab baru") { newTab() },
             BrowserPanels.MenuItem(R.drawable.ic_history, "Riwayat") { showHistory() },
@@ -1045,19 +1046,33 @@ class BrowserActivity : AppCompatActivity() {
                 if (bookmarked) "Hapus bookmark" else "Tambah bookmark",
                 bookmarked,
             ) { toggleBookmark() },
-            BrowserPanels.MenuItem(R.drawable.ic_apps, "Tambah pintasan") { addShortcut() },
-            BrowserPanels.MenuItem(R.drawable.ic_videocam, "Pengintai media", sniffOn) { toggleSniff() },
-            BrowserPanels.MenuItem(R.drawable.ic_shield, "Adblock", AdBlock.enabled) { showAdblock() },
             BrowserPanels.MenuItem(R.drawable.ic_refresh, "Muat ulang") { web.reload() },
             BrowserPanels.MenuItem(R.drawable.ic_search, "Cari di halaman") { showFind() },
+            BrowserPanels.MenuItem(R.drawable.ic_code, "Lihat sumber") { showSource() },
+            BrowserPanels.MenuItem(R.drawable.ic_swap_vert, "Log jaringan") { BrowserTools.showNetLog(this) },
             BrowserPanels.MenuItem(R.drawable.ic_desktop, "Mode desktop", curTab().desktop) { toggleDesktop() },
             BrowserPanels.MenuItem(R.drawable.ic_phone, "Agen pengguna", curTab().ua != 0) { showUserAgent() },
+            BrowserPanels.MenuItem(R.drawable.ic_videocam, "Pengintai media", sniffOn) { toggleSniff() },
+            BrowserPanels.MenuItem(R.drawable.ic_shield, "Adblock", AdBlock.enabled) { showAdblock() },
+            BrowserPanels.MenuItem(R.drawable.ic_apps, "Tambah pintasan") { addShortcut() },
             BrowserPanels.MenuItem(R.drawable.ic_folder, "Folder simpan") { choosePickFolder(null) },
             BrowserPanels.MenuItem(R.drawable.ic_tune, "Setelan unduhan") { showSettings() },
             BrowserPanels.MenuItem(R.drawable.ic_download, "Antrean unduhan") { openHost(queue = true) },
             BrowserPanels.MenuItem(R.drawable.ic_home, "Layar utama") { openHost(queue = false) },
         )
         BrowserPanels.showMenu(this, items, onPower = { closeBrowser() })
+    }
+
+    /** v0.36.29: sumber HTML halaman aktif ([BrowserTools.showSource]); DOM dipakai kalau pengambilan ulang gagal. */
+    private fun showSource() {
+        val url = web.url.orEmpty()
+        if (url.isEmpty()) {
+            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            return
+        }
+        BrowserTools.showSource(this, url, web.settings.userAgentString.orEmpty()) { cb ->
+            web.evaluateJavascript("document.documentElement.outerHTML") { cb(BrowserTools.decodeJsString(it)) }
+        }
     }
 
     /**
@@ -1207,8 +1222,10 @@ class BrowserActivity : AppCompatActivity() {
         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
             val r = request ?: return null
             val u = r.url.toString()
+            val blockedByAd = !r.isForMainFrame && AdBlock.shouldBlock(u, pageHost)
+            NetLog.add(r.method.orEmpty(), u, r.isForMainFrame, blockedByAd) // v0.36.29: log jaringan
             // v0.36.17: adblock lebih dulu, jadi iklan tidak pernah sampai ke pengintai media (halaman utama tidak pernah diblokir di sini)
-            if (!r.isForMainFrame && AdBlock.shouldBlock(u, pageHost)) {
+            if (blockedByAd) {
                 AdBlock.blockedOnPage.incrementAndGet()
                 return AdBlock.emptyResponse()
             }
@@ -1272,6 +1289,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             hideAds(view, url)
             AdBlock.blockedOnPage.set(0)
+            NetLog.clear() // v0.36.29: log jaringan per halaman
             pageUrl = url.orEmpty()
             if (pageUrl.isNotEmpty()) curTab().url = pageUrl
             // temuan halaman sebelumnya sudah basi (link bertanda tangan, bukan video halaman ini)

@@ -14,8 +14,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 231
-        versionName = "0.36.28"
+        versionCode = 232
+        versionName = "0.36.29"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -88,6 +88,8 @@ dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     // v0.36.11: tarik-ke-bawah untuk muat ulang halaman di browser
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    // v0.36.29: menu browser 2 baris yang bisa digeser (sudah ikut lewat Material, dipasang eksplisit supaya jelas)
+    implementation("androidx.viewpager2:viewpager2:1.1.0")
     // login Google untuk Drive privat: OAuth 2.0 + PKCE lewat browser, tanpa Play services (HP tanpa GApps)
     implementation("net.openid:appauth:0.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
