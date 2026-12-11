@@ -448,7 +448,7 @@ class BrowserActivity : AppCompatActivity() {
             addView(iconButton(R.drawable.ic_close, "Tutup pencarian") { closeFind() })
         }
 
-        start = StartPage(this, onOpen = { go(it) }, onAllBookmarks = { showBookmarks() }, onHistory = { showHistory() })
+        start = StartPage(this, onOpen = { go(it) })
         content = FrameLayout(this).apply {
             addView(wrap(web), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             // tepat di atas WebView (indeks 1), di bawah spanduk; pembungkus WebView tab baru selalu masuk di indeks 0
@@ -681,9 +681,22 @@ class BrowserActivity : AppCompatActivity() {
         web.title?.takeIf { it.isNotEmpty() }?.let { t.title = it }
     }
 
+    /** Beranda dari menu: halaman kosong ditaruh di atas halaman tab ini; Kembali menutupnya dan halaman semula tampil lagi. */
+    private var homeOver = false
+
+    /** Menu Beranda: tab ini jadi halaman kosong ([StartPage]). Halaman sebelumnya tetap di riwayat tab, Kembali membukanya lagi. */
+    private fun goHome() {
+        closeFind()
+        if (onStart) return
+        syncTab()
+        showStart(true)
+        homeOver = true
+    }
+
     /** Tampilkan atau sembunyikan halaman tab baru. Selagi tampil: tombol Temuan disembunyikan dan kolom alamat dikosongkan. */
     private fun showStart(on: Boolean) {
         onStart = on
+        if (!on) homeOver = false
         start.view.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {
             start.refresh()
@@ -1008,6 +1021,13 @@ class BrowserActivity : AppCompatActivity() {
         when {
             customView != null -> exitFullscreen()
             findBar.visibility == View.VISIBLE -> closeFind()
+            onStart && homeOver -> {
+                // Beranda ditutup: halaman semula tampil lagi
+                showStart(false)
+                pageUrl = web.url.orEmpty()
+                if (!urlBox.hasFocus()) urlBox.setText(pageUrl)
+                refresh()
+            }
             web.canGoBack() -> web.goBack()
             curTab().base.isNotEmpty() -> {
                 // v0.36.21: riwayat WebView habis tapi halaman sebelumnya masih diingat: muat itu, lalu riwayat dibersihkan
@@ -1177,7 +1197,8 @@ class BrowserActivity : AppCompatActivity() {
         MenuDef("folder", "Folder simpan", BrowserPanels.MenuItem(R.drawable.ic_folder, "Folder simpan") { choosePickFolder(null) }),
         MenuDef("setelan", "Setelan unduhan", BrowserPanels.MenuItem(R.drawable.ic_tune, "Setelan unduhan") { showSettings() }),
         MenuDef("antrean", "Antrean unduhan", BrowserPanels.MenuItem(R.drawable.ic_download, "Antrean unduhan") { openHost(queue = true) }),
-        MenuDef("layar_utama", "Layar utama", BrowserPanels.MenuItem(R.drawable.ic_home, "Layar utama") { openHost(queue = false) }),
+        // id "layar_utama" dipertahankan (dipakai di simpanan Sesuaikan menu); sejak v0.36.35 isinya Beranda browser (tab kosong), bukan layar utama app
+        MenuDef("layar_utama", "Beranda", BrowserPanels.MenuItem(R.drawable.ic_home, "Beranda") { goHome() }),
         // bawaan tersembunyi: baru muncul kalau ditambahkan lewat Sesuaikan menu
         MenuDef("bagikan", "Bagikan", BrowserPanels.MenuItem(R.drawable.ic_share, "Bagikan") { shareUrl() }),
         MenuDef("salin_link", "Salin link", BrowserPanels.MenuItem(R.drawable.ic_content_copy, "Salin link") { copyPageUrl() }),
