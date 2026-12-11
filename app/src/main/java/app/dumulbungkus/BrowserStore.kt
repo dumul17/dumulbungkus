@@ -29,6 +29,8 @@ object BrowserStore {
     private const val PREF = "dumulbungkus_browser"
     private const val KEY = "history"
     private const val MAX = 300
+    private const val KEY_BM = "bookmarks"
+    private const val MAX_BM = 200
 
     /**
      * v0.36.11: satu tab browser. Hanya tab aktif ([cur]) yang punya WebView hidup (lihat [parked]); tab lain dibekukan:
@@ -109,6 +111,54 @@ object BrowserStore {
     @Synchronized
     fun clear(ctx: Context) {
         prefs(ctx).edit().remove(KEY).apply()
+    }
+
+    // ---------- bookmark (v0.36.13): satu daftar di SharedPreferences privat yang sama dengan riwayat, terbaru di depan ----------
+
+    private fun norm(u: String) = u.trim().trimEnd('/')
+
+    /** Bookmark, terbaru dulu. [Entry.time] = kapan ditambahkan. */
+    @Synchronized
+    fun bookmarks(ctx: Context): List<Entry> {
+        val a = try {
+            JSONArray(prefs(ctx).getString(KEY_BM, null) ?: "[]")
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        return (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val u = o.optString("u")
+            if (u.isEmpty()) null else Entry(u, o.optString("t"), o.optLong("s"))
+        }
+    }
+
+    @Synchronized
+    fun isBookmarked(ctx: Context, url: String): Boolean = bookmarks(ctx).any { norm(it.url) == norm(url) }
+
+    /** Tambah [url] kalau belum ada, buang kalau sudah. Mengembalikan true kalau sekarang tertandai. */
+    @Synchronized
+    fun toggleBookmark(ctx: Context, url: String, title: String?): Boolean {
+        val old = bookmarks(ctx)
+        if (old.any { norm(it.url) == norm(url) }) {
+            writeBookmarks(ctx, old.filter { norm(it.url) != norm(url) })
+            return false
+        }
+        val out = ArrayList<Entry>(old.size + 1)
+        out.add(Entry(url, title?.trim().orEmpty().let { if (it == url) "" else it }, System.currentTimeMillis()))
+        out.addAll(old)
+        writeBookmarks(ctx, out.take(MAX_BM))
+        return true
+    }
+
+    @Synchronized
+    fun removeBookmark(ctx: Context, url: String) {
+        writeBookmarks(ctx, bookmarks(ctx).filter { norm(it.url) != norm(url) })
+    }
+
+    private fun writeBookmarks(ctx: Context, list: List<Entry>) {
+        val a = JSONArray()
+        for (e in list) a.put(JSONObject().put("u", e.url).put("t", e.title).put("s", e.time))
+        prefs(ctx).edit().putString(KEY_BM, a.toString()).apply()
     }
 
     private fun write(ctx: Context, list: List<Entry>) {

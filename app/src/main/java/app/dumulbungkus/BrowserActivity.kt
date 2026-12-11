@@ -814,6 +814,8 @@ class BrowserActivity : AppCompatActivity() {
         PopupMenu(this, anchor).apply {
             menu.add(0, 5, 0, "Tab baru") // order 0 (tidak boleh negatif); item pertama yang ditambahkan = paling atas
             menu.add(0, 1, 0, "Riwayat")
+            menu.add(0, 9, 0, "Bookmark")
+            menu.add(0, 8, 0, if (web.url?.let { BrowserStore.isBookmarked(this@BrowserActivity, it) } == true) "Hapus bookmark" else "Tambah bookmark")
             menu.add(0, 2, 1, "Muat ulang")
             menu.add(0, 6, 1, "Cari di halaman")
             menu.add(0, 7, 1, if (curTab().desktop) "Mode seluler" else "Mode desktop")
@@ -828,6 +830,8 @@ class BrowserActivity : AppCompatActivity() {
                     5 -> newTab()
                     6 -> showFind()
                     7 -> toggleDesktop()
+                    8 -> toggleBookmark()
+                    9 -> showBookmarks()
                 }
                 true
             }
@@ -848,6 +852,44 @@ class BrowserActivity : AppCompatActivity() {
     private fun closeBrowser() {
         closing = true
         finish()
+    }
+
+    /** Tandai atau lepas tanda halaman yang sedang dibuka. */
+    private fun toggleBookmark() {
+        val u = web.url?.takeIf { it.startsWith("http", ignoreCase = true) }
+        if (u == null) {
+            Toast.makeText(this, "Belum ada halaman untuk ditandai", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val now = BrowserStore.toggleBookmark(this, u, web.title)
+        Toast.makeText(this, if (now) "Bookmark ditambahkan" else "Bookmark dihapus", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Daftar bookmark: ketuk = buka di tab ini, tahan lama = hapus satu. */
+    private fun showBookmarks() {
+        val list = BrowserStore.bookmarks(this)
+        if (list.isEmpty()) {
+            Toast.makeText(this, "Bookmark masih kosong", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val items = list.map {
+            val head = it.title.ifEmpty { hostOf(it.url).ifEmpty { it.url } }
+            "$head\n${it.url.substringAfter("://").take(80)}"
+        }.toTypedArray()
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("Bookmark (${list.size}) · tahan = hapus")
+            .setItems(items) { _, i -> go(list[i].url) }
+            .setNegativeButton("Tutup", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.listView.setOnItemLongClickListener { _, _, pos, _ ->
+                BrowserStore.removeBookmark(this, list[pos].url)
+                dialog.dismiss()
+                showBookmarks()
+                true
+            }
+        }
+        dialog.show()
     }
 
     private fun showHistory() {
