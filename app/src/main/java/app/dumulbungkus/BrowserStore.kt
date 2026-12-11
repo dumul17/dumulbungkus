@@ -55,6 +55,15 @@ object BrowserStore {
         var ua = 0
 
         /**
+         * Halaman sebelumnya yang riwayat WebView-nya sudah hilang (v0.36.21): tab dipulihkan setelah app dimatikan sistem, atau
+         * WebView-nya dibuang karena prosesnya mati. Kembali memakai ini kalau Kembali bawaan WebView sudah habis. Paling lama [MAX_BACK].
+         */
+        val base = ArrayList<String>()
+
+        /** Gambaran daftar Kembali (base + riwayat WebView) yang ikut disimpan ([saveTabs]); diisi activity sebelum menyimpan. */
+        var snap: List<String> = emptyList()
+
+        /**
          * Pengintai media (v0.36.16): sengaja mati bawaan di tiap tab, user menyalakannya sendiri lewat tombol mengambang.
          * Per tab, di memori saja (tidak ikut [saveTabs]): tab yang dipulihkan mulai dengan pengintai mati.
          */
@@ -62,6 +71,7 @@ object BrowserStore {
     }
 
     const val MAX_TABS = 6
+    const val MAX_BACK = 30
 
     /** Daftar tab (tidak pernah kosong selagi browser dibuka) dan indeks tab aktif. Utas utama saja. */
     val tabs = ArrayList<Tab>()
@@ -145,6 +155,7 @@ object BrowserStore {
                     .put("t", t.title)
                     .put("d", t.desktop)
                     .put("a", t.ua)
+                    .put("b", JSONArray(t.snap))
                     .put("l", t.fromLink),
             )
         }
@@ -165,6 +176,11 @@ object BrowserStore {
                         it.title = e.optString("t")
                         it.desktop = e.optBoolean("d")
                         it.ua = e.optInt("a").takeIf { i -> i in UserAgents.presets.indices } ?: 0
+                        val b = e.optJSONArray("b")
+                        if (b != null) {
+                            for (k in 0 until minOf(b.length(), MAX_BACK)) b.optString(k).takeIf { u -> u.startsWith("http") }?.let { u -> it.base.add(u) }
+                        }
+                        it.snap = it.base.toList()
                         it.fromLink = e.optBoolean("l")
                     },
                 )
