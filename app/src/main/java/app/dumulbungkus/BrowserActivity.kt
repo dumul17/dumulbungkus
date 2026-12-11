@@ -707,7 +707,34 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /** v0.36.14: simpan daftar tab ke disk (alamat, judul, mode desktop) supaya bertahan kalau app dimatikan sistem. */
-    private fun persistTabs() = BrowserStore.saveTabs(this)
+    private fun persistTabs() {
+        snapshotBack()
+        BrowserStore.saveTabs(this)
+    }
+
+    /**
+     * v0.36.21: daftar halaman "Kembali" tab [t]: [BrowserStore.Tab.base] (riwayat yang sudah hilang) lalu halaman-halaman
+     * sebelum halaman sekarang di riwayat WebView. Tanpa duplikat berurutan, paling lama [BrowserStore.MAX_BACK].
+     */
+    private fun effectiveBack(t: BrowserStore.Tab): List<String> {
+        val out = ArrayList<String>(t.base)
+        try {
+            val l = web.copyBackForwardList()
+            for (i in 0 until l.currentIndex) {
+                val u = l.getItemAtIndex(i)?.url ?: continue
+                if (u.startsWith("http") && out.lastOrNull() != u) out.add(u)
+            }
+        } catch (_: Exception) {
+            // WebView sedang tidak bisa ditanya: pakai yang ada
+        }
+        return out.takeLast(BrowserStore.MAX_BACK)
+    }
+
+    private fun snapshotBack() {
+        if (BrowserStore.tabs.isEmpty()) return
+        val t = curTab()
+        t.snap = effectiveBack(t)
+    }
 
     private fun updateTabCount() {
         tabBtn.text = BrowserStore.tabs.size.toString()
@@ -720,6 +747,7 @@ class BrowserActivity : AppCompatActivity() {
         closeFind()
         if (keep) {
             syncTab()
+            t.snap = effectiveBack(t) // tab beku tetap punya daftar Kembali untuk disimpan ke disk
             val b = Bundle()
             web.saveState(b)
             t.state = b
@@ -864,12 +892,23 @@ class BrowserActivity : AppCompatActivity() {
         ).show()
     }
 
+    /** v0.36.21: bersihkan riwayat WebView begitu halaman hasil Kembali cadangan selesai dimuat ([goBackOrLeave]). */
+    private var wipeHistory = false
+
     /** Kembali di halaman; kalau sudah di halaman pertama: tab dari link ditutup (balik ke tab sebelumnya), selain itu minimalkan. */
     private fun goBackOrLeave() {
         when {
             customView != null -> exitFullscreen()
             findBar.visibility == View.VISIBLE -> closeFind()
             web.canGoBack() -> web.goBack()
+            curTab().base.isNotEmpty() -> {
+                // v0.36.21: riwayat WebView habis tapi halaman sebelumnya masih diingat: muat itu, lalu riwayat dibersihkan
+                // setelah selesai dimuat supaya Kembali berikutnya tidak berputar balik ke halaman yang baru ditinggalkan
+                val t = curTab()
+                val u = t.base.removeAt(t.base.lastIndex)
+                wipeHistory = true
+                go(u)
+            }
             curTab().fromLink && BrowserStore.tabs.size > 1 -> closeTab(BrowserStore.cur)
             else -> minimize()
         }
@@ -1191,6 +1230,10 @@ class BrowserActivity : AppCompatActivity() {
             if (view !== web) return true
             view?.post {
                 if (view !== web || isFinishing) return@post
+                val t = curTab()
+                val back = effectiveBack(t)
+                t.base.clear()
+                t.base.addAll(back) // riwayat WebView yang mati diingat supaya Kembali tetap jalan di WebView baru
                 freezeCurrent(keep = false)
                 openCurrent(null)
                 Toast.makeText(this@BrowserActivity, "Halaman dimatikan sistem (memori sempit), dimuat ulang", Toast.LENGTH_SHORT).show()
@@ -1217,6 +1260,10 @@ class BrowserActivity : AppCompatActivity() {
 
         override fun onPageFinished(view: WebView?, url: String?) {
             (view?.parent as? SwipeRefreshLayout)?.isRefreshing = false
+            if (wipeHistory && view === web) {
+                wipeHistory = false
+                view?.clearHistory()
+            }
             updateNav()
             if (!url.isNullOrEmpty() && url.startsWith("http")) {
                 SniffHeaders.setLastPage(this@BrowserActivity, url)
