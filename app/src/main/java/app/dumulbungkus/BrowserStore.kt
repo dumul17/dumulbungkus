@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import android.content.Context
+import android.os.Bundle
 import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,6 +30,23 @@ object BrowserStore {
     private const val KEY = "history"
     private const val MAX = 300
 
+    /**
+     * v0.36.11: satu tab browser. Hanya tab aktif ([cur]) yang punya WebView hidup (lihat [parked]); tab lain dibekukan:
+     * keadaannya (halaman, Kembali/Maju, gulir) disimpan di [state] dan WebView-nya dibuang, supaya RAM tetap kecil.
+     * Membuka tab beku memuat ulang halamannya. Di memori proses saja, hilang bersama [parked] kalau app dimatikan sistem.
+     */
+    class Tab {
+        var url = ""
+        var title = ""
+        var state: Bundle? = null
+    }
+
+    const val MAX_TABS = 6
+
+    /** Daftar tab (tidak pernah kosong selagi browser dibuka) dan indeks tab aktif. Utas utama saja. */
+    val tabs = ArrayList<Tab>()
+    var cur = 0
+
     /** WebView yang dititipkan; hanya disentuh dari utas utama. */
     var parked: WebView? = null
 
@@ -47,6 +65,8 @@ object BrowserStore {
         hits.clear()
         dismissed.clear()
         grabDismissed.clear()
+        tabs.clear()
+        cur = 0
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
