@@ -21,6 +21,8 @@ class FolderSink(
     private val treeUri: Uri,
     /** v0.35.43: kunci link share ([Sources.keyOf]) unduhan ini; kosong = identitas `.part` tidak dicatat dan tidak dicek. */
     private val linkKey: String = "",
+    /** v0.36.24: false = unduhan ini tidak mengubah HLS .ts ke MP4 (pilihan user di dialog, atau saklar Opsi mati). */
+    private val convertTs: Boolean = true,
 ) : EntrySink {
 
     private val root: DocumentFile = DocumentFile.fromTreeUri(ctx, treeUri)
@@ -219,11 +221,11 @@ class FolderSink(
      * hanya kalau MP4-nya jadi dan tidak kosong. Nama MP4 sudah dipakai = tidak menimpa, `.ts` tetap. Gagal atau dibatalkan =
      * MP4 setengah jadi dibuang, `.ts` tetap utuh (bisa diubah manual dari tab Berkas). Tidak pernah melempar.
      */
-    override fun afterComplete(cancelled: () -> Boolean) {
+    override fun afterComplete(onPct: (Int) -> Unit, cancelled: () -> Boolean) {
         val dir = doneDir ?: return
         val name = doneName
         doneDir = null
-        if (!Prefs.autoMp4(ctx) || !name.endsWith(".ts", ignoreCase = true)) return
+        if (!convertTs || !name.endsWith(".ts", ignoreCase = true)) return
         val src = dir.findFile(name)?.takeIf { it.isFile && it.length() > 0L } ?: return
         val outName = name.dropLast(3) + ".mp4"
         if (dir.findFile(outName) != null) return
@@ -232,7 +234,8 @@ class FolderSink(
         try {
             val d = dir.createFile("video/mp4", outName) ?: return
             made = d
-            TsRemux.remux(ctx, src.uri, d.uri, src.length(), {}, cancelled)
+            onPct(0)
+            TsRemux.remux(ctx, src.uri, d.uri, src.length(), onPct, cancelled)
             good = d.length() > 0L
             if (good && !src.delete()) Log.w(TAG, ".ts tidak bisa dihapus sesudah jadi MP4: $name")
         } catch (e: Exception) {

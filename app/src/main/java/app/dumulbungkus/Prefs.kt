@@ -9,6 +9,7 @@ object Prefs {
     private const val KEY_KEEP_FOLDERS = "keep_folders"
     private const val KEY_SMALL_FIRST = "small_first"
     private const val KEY_AUTO_MP4 = "auto_mp4"
+    private const val KEY_MP4_INFORMED = "mp4_informed"
     private const val KEY_TO_FOLDER = "to_folder"
     private const val KEY_AUTO_DELETE_OLD = "auto_delete_old_zip"
     private const val KEY_LAST_FOLDER = "last_folder"
@@ -182,6 +183,15 @@ object Prefs {
     fun setAutoMp4(ctx: Context, value: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_AUTO_MP4, value).apply()
+    }
+
+    /** v0.36.24: user sudah memilih Lanjut di dialog pemberitahuan "HLS jadi MP4" (tidak ditanya lagi). */
+    fun mp4Informed(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_MP4_INFORMED, false)
+
+    fun setMp4Informed(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_MP4_INFORMED, value).apply()
     }
 
     /** Simpan langsung ke folder (tanpa zip). Bawaan: tidak, tetap zip. */

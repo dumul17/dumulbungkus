@@ -33,6 +33,17 @@ sealed interface PendingDialog {
         val toFolder: Boolean,
         val items: List<FailedFile>?,
         val ctx: ResumeCtx? = null,
+        val convertMp4: Boolean = true,
+    ) : PendingDialog
+
+    /** v0.36.24: unduhan ini memuat video HLS (.ts) yang akan diubah ke MP4 otomatis; beri tahu akibatnya sebelum jalan. */
+    class Mp4(
+        val uri: Uri,
+        val info: ShareInfo,
+        val retry: RetryPlan?,
+        val toFolder: Boolean,
+        val items: List<FailedFile>?,
+        val ctx: ResumeCtx? = null,
     ) : PendingDialog
 
     /** Layar Compose: penjelasan Lanjutkan dari zip lama, sebelum pemilih zip dibuka. */

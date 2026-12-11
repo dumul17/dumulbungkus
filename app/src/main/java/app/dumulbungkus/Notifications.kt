@@ -100,13 +100,17 @@ object Notifications {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
         // Jeda hanya bermakna setelah unduhan file dimulai (bukan saat menyiapkan / menyalin zip lama)
-        if (p != null && p.index != 0) {
+        if (p != null && p.index != 0 && p.remuxPercent < 0) {
             b.addAction(0, ctx.getString(if (paused) R.string.btn_resume else R.string.btn_pause), toggle)
         }
         b.addAction(0, ctx.getString(R.string.btn_cancel), cancel)
         if (p == null || p.index == 0) {
             b.setContentText(ctx.getString(R.string.notif_preparing))
             b.setProgress(0, 0, true)
+        } else if (p.remuxPercent >= 0) {
+            val text = ctx.getString(R.string.notif_remux, p.index, p.total, p.remuxPercent)
+            b.setContentText(if (queued > 0) text + " \u00b7 " + ctx.getString(R.string.notif_queued, queued) else text)
+            b.setProgress(100, p.remuxPercent, false)
         } else {
             val speedText = if (paused) null else speedEtaText(ctx, p, speedBps)
             val extra = when {

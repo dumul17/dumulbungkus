@@ -56,6 +56,13 @@
     <string name="prepare_stage_zip">Menyiapkan zip tujuan…</string>
     <string name="progress_title">Mengunduh %1$d/%2$d</string>
     <string name="progress_file_detail">File ini: %1$d%% · %2$s / %3$s</string>
+    <string name="progress_remux_title">Mengubah ke MP4 · file %1$d dari %2$d</string>
+    <string name="progress_remux_detail">Mengubah ke MP4: %1$d%%</string>
+    <string name="notif_remux">Mengubah ke MP4 · %1$d/%2$d file · %3$d%%</string>
+    <string name="mp4_title">Video HLS akan diubah ke MP4</string>
+    <string name="mp4_msg">Unduhan ini memuat video HLS (.ts). Begitu selesai, tiap video otomatis diubah ke MP4 dan file .ts-nya dihapus kalau MP4-nya jadi (bisa agak lama untuk file besar).\n\nAkibatnya, Cek link yang sama berikutnya tidak mengenali video itu sudah ada (namanya berubah jadi .mp4), jadi bisa ditawarkan unduh lagi. Saklarnya ada di Opsi.</string>
+    <string name="mp4_continue">Lanjut, ubah ke MP4</string>
+    <string name="mp4_skip">Unduh saja, tanpa ubah ke MP4</string>
     <string name="progress_overall">Total: %1$d%% · %2$s / %3$s</string>
 
     <!-- pesan hasil -->

@@ -22,6 +22,7 @@ import app.dumulbungkus.DownloadService
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.FailedFile
 import app.dumulbungkus.FolderSink
+import app.dumulbungkus.HlsMark
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.NetworkCheck
 import app.dumulbungkus.PendingDialog
@@ -527,13 +528,22 @@ class DownloadFlow(
         toFolder: Boolean = false,
         items: List<FailedFile>? = null,
         ctx: ResumeCtx? = null,
+        convertMp4: Boolean = true,
+        mp4Asked: Boolean = false,
     ) {
-        val wifiOnly = Prefs.wifiOnly(activity)
-        if (!wifiOnly || !NetworkCheck.notOnWifi(activity)) {
-            launch(uri, info, wifiOnly, retry, toFolder, items, ctx)
+        // v0.36.24: HLS .ts ke folder akan diubah ke MP4 dan .ts dihapus: beri tahu sekali sebelum jalan
+        if (toFolder && !mp4Asked && Prefs.autoMp4(activity) && !Prefs.mp4Informed(activity) &&
+            (items?.map { it.file } ?: info.files).any { HlsMark.isMarked(it.dlink) && it.name.endsWith(".ts", ignoreCase = true) }
+        ) {
+            vm.pendingDialog = PendingDialog.Mp4(uri, info, retry, toFolder, items, ctx)
             return
         }
-        vm.pendingDialog = PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx)
+        val wifiOnly = Prefs.wifiOnly(activity)
+        if (!wifiOnly || !NetworkCheck.notOnWifi(activity)) {
+            launch(uri, info, wifiOnly, retry, toFolder, items, ctx, convertMp4)
+            return
+        }
+        vm.pendingDialog = PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx, convertMp4)
     }
 
     // ---------- keputusan dari dialog ----------
@@ -553,7 +563,20 @@ class DownloadFlow(
     /** [wifiOnly] true = tunggu Wi-Fi; false = pakai data seluler untuk unduhan ini saja. */
     fun wifiChoose(d: PendingDialog.Wifi, wifiOnly: Boolean) {
         vm.pendingDialog = null
-        launch(d.uri, d.info, wifiOnly, d.retry, d.toFolder, d.items, d.ctx)
+        launch(d.uri, d.info, wifiOnly, d.retry, d.toFolder, d.items, d.ctx, d.convertMp4)
+    }
+
+    /** [convert] true = Lanjut dan diingat (tidak ditanya lagi); false = unduhan ini saja tanpa ubah ke MP4. */
+    fun mp4Choose(d: PendingDialog.Mp4, convert: Boolean) {
+        vm.pendingDialog = null
+        if (convert) Prefs.setMp4Informed(activity, true)
+        begin(d.uri, d.info, d.retry, d.toFolder, d.items, d.ctx, convertMp4 = convert, mp4Asked = true)
+    }
+
+    /** Batal dari dialog MP4 (hanya mode folder, folder pilihan user tidak pernah dihapus). */
+    fun mp4Cancel(d: PendingDialog.Mp4) {
+        vm.pendingDialog = null
+        vm.autoMerge = null
     }
 
     fun wifiCancel(d: PendingDialog.Wifi) {
@@ -1285,6 +1308,7 @@ class DownloadFlow(
         toFolder: Boolean = false,
         items: List<FailedFile>? = null,
         ctx: ResumeCtx? = null,
+        convertMp4: Boolean = true,
     ) {
         // v0.35.50: Lanjutkan dari ResumeJob memakai link catatan, bukan link Cek terakhir di Beranda
         val curLink = ctx?.link ?: vm.currentLink
@@ -1329,7 +1353,7 @@ class DownloadFlow(
         val label = info.title.ifBlank { prev?.title.orEmpty().ifBlank { displayNameOf(uri).orEmpty() } }
         val pending = PendingDownload(
             info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items, finalName,
-            smallFirst = Prefs.smallFirst(activity), link = link, label = label,
+            smallFirst = Prefs.smallFirst(activity), link = link, label = label, convertMp4 = convertMp4,
         )
         // v0.35.74 (5c-5b): "antre" hanya kalau jalur sumbernya sendiri sedang dipakai; sumber lain yang bebas langsung jalan
         val sid = pending.sourceId

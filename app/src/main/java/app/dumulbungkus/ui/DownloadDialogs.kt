@@ -65,6 +65,19 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
             },
             dismissButton = { TextButton(onClick = { flow.wifiCancel(d) }) { Text(stringResource(R.string.btn_cancel)) } },
         )
+        is PendingDialog.Mp4 -> AlertDialog(
+            onDismissRequest = { flow.mp4Cancel(d) },
+            title = { Text(stringResource(R.string.mp4_title)) },
+            text = { Text(stringResource(R.string.mp4_msg)) },
+            // dua pilihan ditumpuk: label panjang tidak muat sebaris di layar sempit
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { flow.mp4Choose(d, convert = true) }) { Text(stringResource(R.string.mp4_continue)) }
+                    TextButton(onClick = { flow.mp4Choose(d, convert = false) }) { Text(stringResource(R.string.mp4_skip)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { flow.mp4Cancel(d) }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
         is PendingDialog.OldZip -> AlertDialog(
             onDismissRequest = { flow.oldZipKeep() },
             title = { Text(stringResource(R.string.old_zip_title)) },

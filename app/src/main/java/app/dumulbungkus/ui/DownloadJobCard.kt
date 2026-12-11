@@ -131,17 +131,29 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
     val p = state.progress
     val preparing = p.index == 0
     val determinate = !preparing || p.fileTotal > 0
+    val remuxing = p.remuxPercent >= 0 // v0.36.24: file sudah utuh, sedang diubah ke MP4
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = if (preparing) stringResource(R.string.progress_prepare) else stringResource(R.string.progress_title, p.index, p.total),
+                text = when {
+                    preparing -> stringResource(R.string.progress_prepare)
+                    remuxing -> stringResource(R.string.progress_remux_title, p.index, p.total)
+                    else -> stringResource(R.string.progress_title, p.index, p.total)
+                },
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            if (determinate) {
+            if (remuxing) {
+                GradientProgress(progress = p.remuxPercent / 100f)
+                Text(
+                    text = stringResource(R.string.progress_remux_detail, p.remuxPercent),
+                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else if (determinate) {
                 GradientProgress(progress = p.overallPercent / 100f)
                 Text(
                     text = stringResource(R.string.progress_overall, p.overallPercent, formatSize(p.overallBytes), formatSize(p.overallTotal)),
@@ -151,11 +163,11 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
             } else {
                 GradientProgress(progress = null)
             }
-            val speed = if (preparing || state.paused) null else speedEtaText(ctx, p, state.speedBps)
+            val speed = if (preparing || state.paused || remuxing) null else speedEtaText(ctx, p, state.speedBps)
             if (speed != null) {
                 Text(text = speed, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (!preparing && !state.paused && state.slow != Bandwidth.Slow.NONE) {
+            if (!preparing && !state.paused && !remuxing && state.slow != Bandwidth.Slow.NONE) {
                 Text(
                     text = stringResource(if (state.slow == Bandwidth.Slow.SERVER) R.string.slow_server else R.string.slow_network),
                     style = MaterialTheme.typography.bodySmall,
@@ -171,7 +183,7 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (determinate) {
+            if (determinate && !remuxing) {
                 Text(
                     text = stringResource(R.string.progress_file_detail, p.filePercent, formatSize(p.fileBytes), formatSize(p.fileTotal)),
                     style = MaterialTheme.typography.bodySmall,
@@ -180,7 +192,7 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 if (!preparing) {
-                    OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = onPause, enabled = !remuxing, modifier = Modifier.weight(1f)) {
                         Text(stringResource(if (state.paused) R.string.btn_resume else R.string.btn_pause))
                     }
                 }
