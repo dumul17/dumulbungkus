@@ -126,6 +126,14 @@ class BrowserActivity : AppCompatActivity() {
 
     @Volatile
     private var pageUrl = ""
+        set(value) {
+            field = value
+            pageHost = AdBlock.hostOf(value)
+        }
+
+    /** v0.36.17: host halaman yang sedang dibuka ([AdBlock.hostOf]), ikut berubah bersama [pageUrl]; dibaca adblock dari utas WebView. */
+    @Volatile
+    private var pageHost = ""
 
     private var hitSeq = 0 // dilanjutkan dari temuan yang sudah ada saat browser dibuka lagi
 
@@ -175,6 +183,7 @@ class BrowserActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AdBlock.load(applicationContext) // daftar host iklan + saklar; murah, dan tidak memuat ulang daftar kalau sudah ada
         val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
         val tint = ColorStateList.valueOf(ink)
         val dp = resources.displayMetrics.density
@@ -564,10 +573,12 @@ class BrowserActivity : AppCompatActivity() {
                 fun take(u: String?) {
                     if (done || u.isNullOrEmpty() || !u.startsWith("http", ignoreCase = true)) return
                     done = true
+                    val ad = AdBlock.shouldBlock(u, pageHost) // popup ke host iklan: dibuang, tidak jadi tab
+                    if (ad) AdBlock.blockedOnPage.incrementAndGet()
                     tmp.post {
                         tmp.stopLoading()
                         tmp.destroy()
-                        newTab(u, fromLink = true)
+                        if (!ad) newTab(u, fromLink = true)
                     }
                 }
                 tmp.webViewClient = object : WebViewClient() {
@@ -900,6 +911,7 @@ class BrowserActivity : AppCompatActivity() {
             menu.add(0, 8, 0, if (web.url?.let { BrowserStore.isBookmarked(this@BrowserActivity, it) } == true) "Hapus bookmark" else "Tambah bookmark")
             menu.add(0, 10, 0, "Tambah pintasan")
             menu.add(0, 11, 1, if (sniffOn) "Matikan pengintai media" else "Nyalakan pengintai media")
+            menu.add(0, 12, 1, "Adblock: " + if (AdBlock.enabled) "nyala · ${AdBlock.blockedOnPage.get()} diblokir" else "mati")
             menu.add(0, 2, 1, "Muat ulang")
             menu.add(0, 6, 1, "Cari di halaman")
             menu.add(0, 7, 1, if (curTab().desktop) "Mode seluler" else "Mode desktop")
@@ -918,6 +930,7 @@ class BrowserActivity : AppCompatActivity() {
                     9 -> showBookmarks()
                     10 -> addShortcut()
                     11 -> toggleSniff()
+                    12 -> showAdblock()
                 }
                 true
             }
@@ -949,6 +962,28 @@ class BrowserActivity : AppCompatActivity() {
         }
         val now = BrowserStore.toggleBookmark(this, u, web.title)
         Toast.makeText(this, if (now) "Bookmark ditambahkan" else "Bookmark dihapus", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Adblock: nyala/mati untuk semua situs, dan izinkan/blokir iklan di situs yang sedang dibuka. Halaman dimuat ulang setelah berubah. */
+    private fun showAdblock() {
+        val host = AdBlock.hostOf(pageUrl)
+        val allowed = host.isNotEmpty() && AdBlock.isAllowed(host)
+        val items = ArrayList<String>()
+        val acts = ArrayList<() -> Unit>()
+        items.add(if (AdBlock.enabled) "Matikan adblock (semua situs)" else "Nyalakan adblock")
+        acts.add { AdBlock.setEnabled(this, !AdBlock.enabled) }
+        if (AdBlock.enabled && host.isNotEmpty()) {
+            items.add(if (allowed) "Blokir iklan lagi di $host" else "Izinkan iklan di $host")
+            acts.add { AdBlock.setAllowed(this, host, !allowed) }
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Adblock · ${AdBlock.blockedOnPage.get()} diblokir di halaman ini")
+            .setItems(items.toTypedArray()) { _, i ->
+                acts[i]()
+                if (!onStart && web.url != null) web.reload()
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     /** Tambah halaman yang sedang dibuka ke pintasan halaman tab baru. */
@@ -1088,9 +1123,14 @@ class BrowserActivity : AppCompatActivity() {
 
     private inner class Client : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-            if (!sniffOn) return null // pengintai mati (bawaan): tidak ada yang dicatat atau diukur
             val r = request ?: return null
             val u = r.url.toString()
+            // v0.36.17: adblock lebih dulu, jadi iklan tidak pernah sampai ke pengintai media (halaman utama tidak pernah diblokir di sini)
+            if (!r.isForMainFrame && AdBlock.shouldBlock(u, pageHost)) {
+                AdBlock.blockedOnPage.incrementAndGet()
+                return AdBlock.emptyResponse()
+            }
+            if (!sniffOn) return null // pengintai mati (bawaan): tidak ada yang dicatat atau diukur
             val kind = MediaSniffer.classify(u)
             if (kind != null) {
                 val ref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
@@ -1103,10 +1143,17 @@ class BrowserActivity : AppCompatActivity() {
         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
             // skema selain http(s) (intent:, market:, dll.) tidak dibuka: situs tidak boleh melempar user keluar ke app lain
             val s = request?.url?.scheme?.lowercase()
-            return s != "http" && s != "https"
+            if (s != "http" && s != "https") return true
+            // v0.36.17: halaman melempar ke host iklan (redirect, popunder): ditahan. Alamat dari kolom alamat (loadUrl) tidak lewat sini
+            if (request != null && request.isForMainFrame && AdBlock.shouldBlock(request.url.toString(), pageHost)) {
+                AdBlock.blockedOnPage.incrementAndGet()
+                return true
+            }
+            return false
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            AdBlock.blockedOnPage.set(0)
             pageUrl = url.orEmpty()
             if (pageUrl.isNotEmpty()) curTab().url = pageUrl
             // temuan halaman sebelumnya sudah basi (link bertanda tangan, bukan video halaman ini)
