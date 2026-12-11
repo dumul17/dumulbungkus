@@ -1,32 +1,30 @@
 package app.dumulbungkus
 
 import android.app.Activity
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
-import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
- * Halaman tab kosong / Beranda browser mini ([BrowserActivity]), versi minimalis: logo app, kolom link TeraBox / Drive,
- * tombol Tempel & buka (ikon saja) dan Buka, lalu pintasan (v0.36.38, tanpa judul; daftar di [BrowserStore.shortcuts], ditambah dari
- * menu "Tambah pintasan", tahan = hapus). Bookmark dan riwayat tidak di sini (ada di menu).
+ * Halaman tab kosong / Beranda browser mini ([BrowserActivity]), v0.36.40: logo app jadi watermark pudar di belakang,
+ * pintasan (daftar di [BrowserStore.shortcuts], ditambah dari menu "Tambah pintasan", tahan = hapus) menempel di bawah
+ * supaya terjangkau jempol, dan satu chip "Buka" muncul di atasnya hanya kalau papan klip berisi link.
+ * Tidak ada kolom tempel lagi: bilah alamat browser satu-satunya pintu masuk. Bookmark dan riwayat ada di menu.
  * Tampil menutupi WebView selagi tab belum punya alamat; [onOpen] memuat link di tab ini dan halaman ini hilang.
  * Link TeraBox / Drive yang dibuka dari sini otomatis memunculkan spanduk "Ambil file" seperti biasa.
  */
@@ -40,85 +38,85 @@ class StartPage(
     private val faint = ColorUtils.setAlphaComponent(ink, 28)
     private val shortcutArea = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
 
+    /** Link papan klip yang sudah dibuka lewat chip; tidak ditawarkan lagi sampai papan klip berganti. */
+    private var usedClip: String? = null
+
     private fun px(v: Int) = (v * dp).toInt()
 
-    private val box = EditText(act).apply {
-        setSingleLine()
-        hint = "Tempel link TeraBox atau Google Drive"
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        imeOptions = EditorInfo.IME_ACTION_GO
-        setOnEditorActionListener { _, action, _ ->
-            if (action == EditorInfo.IME_ACTION_GO) {
-                openFromBox()
-                true
-            } else {
-                false
-            }
-        }
+    private val clipChip = MaterialButton(act).apply {
+        setIconResource(R.drawable.ic_paste)
+        iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+        isAllCaps = false
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.MIDDLE
+        visibility = View.GONE
     }
 
-    val view: ScrollView = ScrollView(act).apply {
+    val view: FrameLayout = FrameLayout(act).apply {
         setBackgroundColor(paper)
-        isFillViewport = true
         visibility = View.GONE
+        // watermark: logo besar dan pudar di belakang pintasan, tidak menangkap sentuhan
         addView(
-            LinearLayout(act).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
-                setPadding(px(24), px(16), px(24), px(72)) // bawah lebih tebal: isi sedikit di atas tengah
-                addView(
-                    ImageView(act).apply {
-                        setImageResource(R.drawable.ic_launcher_foreground)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    },
-                    // kanvas ikon 108 dp punya ruang kosong di sekeliling gambar; margin negatif merapatkannya
-                    LinearLayout.LayoutParams(px(140), px(140)).apply {
-                        topMargin = px(-16)
-                        bottomMargin = px(-8)
-                    },
-                )
-                addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            ImageView(act).apply {
+                setImageResource(R.drawable.ic_launcher_foreground)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                alpha = 0.10f
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            FrameLayout.LayoutParams(px(260), px(260)).apply { gravity = Gravity.CENTER },
+        )
+        addView(
+            ScrollView(act).apply {
+                isFillViewport = true
                 addView(
                     LinearLayout(act).apply {
-                        orientation = LinearLayout.HORIZONTAL
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.BOTTOM
+                        setPadding(px(16), px(16), px(16), px(12))
                         addView(
-                            MaterialButton(act).apply {
-                                setIconResource(R.drawable.ic_paste)
-                                iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
-                                iconPadding = 0
-                                contentDescription = "Tempel & buka"
-                                setOnClickListener { pasteAndOpen() }
+                            clipChip,
+                            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(44)).apply {
+                                gravity = Gravity.CENTER_HORIZONTAL
+                                bottomMargin = px(12)
                             },
-                            LinearLayout.LayoutParams(px(72), px(52)).apply { marginEnd = px(8) },
                         )
-                        addView(
-                            MaterialButton(act).apply {
-                                text = "Buka"
-                                setOnClickListener { openFromBox() }
-                            },
-                            LinearLayout.LayoutParams(0, px(52), 1f),
-                        )
+                        addView(shortcutArea, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                     },
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(12) },
-                )
-                addView(
-                    shortcutArea,
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(20) },
+                    ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
                 )
             },
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
     }
 
-    /** Dipanggil tiap halaman ini ditampilkan (dan setelah pintasan dihapus): kembali ke atas, pintasan disusun ulang. */
+    /** Dipanggil tiap halaman ini ditampilkan (dan setelah pintasan dihapus): pintasan disusun ulang, chip papan klip dicek. */
     fun refresh() {
-        view.scrollTo(0, 0)
         fillShortcuts()
+        updateClipChip()
+    }
+
+    /** Chip hanya muncul kalau papan klip berisi teks dengan link TeraBox / Drive (atau link lain) yang belum dipakai. */
+    private fun updateClipChip() {
+        clipChip.visibility = View.GONE
+        val cm = act.getSystemService(ClipboardManager::class.java) ?: return
+        val clip = cm.primaryClip?.takeIf { it.itemCount > 0 } ?: return
+        if (cm.primaryClipDescription?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) != true) return
+        val text = clip.getItemAt(0).coerceToText(act)?.toString().orEmpty()
+        val link = LinkFinder.findAny(text) ?: return
+        if (link == usedClip) return
+        val shown = link.removePrefix("https://").removePrefix("http://").removePrefix("www.")
+        clipChip.text = (if (shown.length > 30) shown.take(30) + "…" else shown) + "  ·  Buka"
+        clipChip.setOnClickListener {
+            usedClip = link
+            clipChip.visibility = View.GONE
+            onOpen(link)
+        }
+        clipChip.visibility = View.VISIBLE
     }
 
     private fun hostOf(url: String): String = Uri.parse(url).host.orEmpty().removePrefix("www.")
 
-    /** Kisi [COLS] kolom; kosong = tidak ada apa-apa (tanpa judul atau petunjuk, supaya halaman tetap minimalis). */
+    /** Kisi [COLS] kolom; kosong = tidak ada apa-apa (tanpa judul atau petunjuk, supaya halaman tetap minimalis). Nama satu baris, dipotong di tengah. */
     private fun fillShortcuts() {
         shortcutArea.removeAllViews()
         for (rowItems in BrowserStore.shortcuts(act).chunked(COLS)) {
@@ -147,7 +145,7 @@ class StartPage(
             gravity = Gravity.CENTER
             setTextColor(ink)
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MIDDLE
         }
         return LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
@@ -175,38 +173,5 @@ class StartPage(
 
     private companion object {
         const val COLS = 4
-    }
-
-    private fun hideKeyboard() {
-        act.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(box.windowToken, 0)
-        box.clearFocus()
-    }
-
-    /** Isi kotak (link di dalam teks bebas diambil, selain itu teksnya dipakai apa adanya: alamat tanpa skema atau kata pencarian). */
-    private fun openFromBox() {
-        val t = box.text.toString().trim()
-        if (t.isEmpty()) return
-        hideKeyboard()
-        box.text.clear()
-        onOpen(LinkFinder.findAny(t) ?: t)
-    }
-
-    /** Baca papan klip: ada link -> langsung buka; tidak ada -> teksnya ditaruh di kotak supaya bisa diperiksa dulu. */
-    private fun pasteAndOpen() {
-        val cm = act.getSystemService(ClipboardManager::class.java)
-        val text = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(act)?.toString()
-        if (text.isNullOrBlank()) {
-            Toast.makeText(act, "Papan klip kosong", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val link = LinkFinder.findAny(text)
-        if (link != null) {
-            hideKeyboard()
-            onOpen(link)
-        } else {
-            box.setText(text.trim())
-            box.setSelection(box.text.length)
-            Toast.makeText(act, "Tidak ada link di papan klip; teksnya ditaruh di kotak", Toast.LENGTH_SHORT).show()
-        }
     }
 }
