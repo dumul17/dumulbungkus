@@ -80,6 +80,9 @@ private typealias Hit = SniffHit
  * v0.36.11: tombol Maju, tarik-ke-bawah untuk muat ulang, lencana pengintai pindah ke dalam kolom alamat (tombol mengambang
  * dihapus), dan tombol Minimalkan dihapus (Kembali di halaman pertama tetap meminimalkan lewat [goBackOrLeave]).
  *
+ * v0.36.12: bar (kolom alamat berbentuk pil, Kembali/Maju, Tab, Menu) pindah ke bawah ala Brave, tombol Tutup pindah ke menu,
+ * dan menu punya jalan ke Antrean dan layar utama.
+ *
  * Cookie WebView dipakai bersama dengan layar login TeraBox (satu penyimpanan per app), jadi login situs tetap ada antar sesi.
  */
 class BrowserActivity : AppCompatActivity() {
@@ -239,9 +242,21 @@ class BrowserActivity : AppCompatActivity() {
             hit
         }
         // v0.36.11: lencana pengintai media (tombol Temuan) tinggal di dalam kolom alamat, di kanan; teks diberi ruang supaya tidak tertutup
-        urlBox.setPaddingRelative(urlBox.paddingStart, urlBox.paddingTop, (44 * dp).toInt(), urlBox.paddingBottom)
+        // v0.36.12: kolom alamat jadi pil bulat tanpa garis bawah, supaya lencana di dalamnya tidak lagi menimpa tepi kolom
+        urlBox.background = null
+        urlBox.minHeight = 0
+        urlBox.textSize = 15f
+        urlBox.setPaddingRelative((16 * dp).toInt(), (10 * dp).toInt(), (44 * dp).toInt(), (10 * dp).toInt())
+        val pillColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY)
         val urlWrap = FrameLayout(this).apply {
-            addView(urlBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            background = GradientDrawable().apply {
+                cornerRadius = 22 * dp
+                setColor(pillColor)
+            }
+            addView(
+                urlBox,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL),
+            )
         }
         tabBtn = TextView(this).apply {
             gravity = Gravity.CENTER
@@ -257,10 +272,17 @@ class BrowserActivity : AppCompatActivity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            // v0.36.12: bar pindah ke bawah (ala Brave); warnanya dibedakan dari halaman, dan naik bersama keyboard (adjustResize)
+            setBackgroundColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurface, Color.BLACK))
+            elevation = 4 * dp
+            setPadding((4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt())
             addView(iconButton(R.drawable.ic_arrow_back, "Kembali", pad = 10) { goBackOrLeave() })
             forwardBtn = iconButton(R.drawable.ic_arrow_forward, "Maju", pad = 10) { if (web.canGoForward()) web.goForward() }
             addView(forwardBtn)
-            addView(urlWrap, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(
+                urlWrap,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins((4 * dp).toInt(), 0, (4 * dp).toInt(), 0) },
+            )
             addView(
                 tabBtn,
                 LinearLayout.LayoutParams((26 * dp).toInt(), (26 * dp).toInt()).apply { setMargins((6 * dp).toInt(), 0, (6 * dp).toInt(), 0) },
@@ -268,7 +290,6 @@ class BrowserActivity : AppCompatActivity() {
             val menuBtn = iconButton(R.drawable.ic_more_vert, "Menu", pad = 10) {}
             menuBtn.setOnClickListener { showMenu(menuBtn) }
             addView(menuBtn)
-            addView(iconButton(R.drawable.ic_close, "Tutup browser", pad = 10) { closeBrowser() })
         }
 
         loadBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -315,13 +336,13 @@ class BrowserActivity : AppCompatActivity() {
                 toggleSniff()
                 true
             }
-            addView(foundIcon, FrameLayout.LayoutParams((22 * dp).toInt(), (22 * dp).toInt(), Gravity.CENTER))
+            addView(foundIcon, FrameLayout.LayoutParams((20 * dp).toInt(), (20 * dp).toInt(), Gravity.CENTER))
             addView(foundBadge, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
         }
         urlWrap.addView(
             found,
-            FrameLayout.LayoutParams((36 * dp).toInt(), (36 * dp).toInt(), Gravity.END or Gravity.CENTER_VERTICAL).apply {
-                marginEnd = (4 * dp).toInt()
+            FrameLayout.LayoutParams((32 * dp).toInt(), (32 * dp).toInt(), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                marginEnd = (5 * dp).toInt()
             },
         )
         updateButton()
@@ -465,9 +486,9 @@ class BrowserActivity : AppCompatActivity() {
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 fitsSystemWindows = true
-                addView(bar)
-                addView(loadBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (3 * dp).toInt()))
                 addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                addView(loadBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (3 * dp).toInt()))
+                addView(bar)
             },
         )
 
@@ -961,6 +982,9 @@ class BrowserActivity : AppCompatActivity() {
             menu.add(0, 7, 1, if (curTab().desktop) "Mode seluler" else "Mode desktop")
             menu.add(0, 3, 2, "Folder simpan")
             menu.add(0, 4, 3, "Setelan unduhan")
+            menu.add(0, 14, 3, "Antrean unduhan") // v0.36.12: jalan ke layar utama dari browser
+            menu.add(0, 15, 3, "Layar utama (Beranda, Berkas, Lainnya)")
+            menu.add(0, 13, 3, "Tutup browser")
             setOnMenuItemClickListener {
                 when (it.itemId) {
                     1 -> showHistory()
@@ -975,6 +999,9 @@ class BrowserActivity : AppCompatActivity() {
                     10 -> addShortcut()
                     11 -> toggleSniff()
                     12 -> showAdblock()
+                    13 -> closeBrowser()
+                    14 -> openHost(queue = true)
+                    15 -> openHost(queue = false)
                 }
                 true
             }
@@ -989,6 +1016,16 @@ class BrowserActivity : AppCompatActivity() {
      */
     private fun minimize() {
         finish()
+    }
+
+    /**
+     * v0.36.12: buka layar utama dari menu. Layar utama singleTask, jadi browser ini ikut ditutup dan WebView-nya dititipkan hidup
+     * di [BrowserStore.parked] (sama seperti [grabFiles]): tombol Browser di Beranda memasangnya lagi tanpa muat ulang.
+     */
+    private fun openHost(queue: Boolean) {
+        val i = Intent(this, ComposeHostActivity::class.java)
+        if (queue) i.putExtra(ComposeHostActivity.EXTRA_OPEN_QUEUE, true)
+        startActivity(i)
     }
 
     /** Tutup sungguhan: WebView dan temuan dibuang (RAM lepas); tab tetap tersimpan, buka berikutnya memulihkan semuanya lalu memuat tab aktif. */
