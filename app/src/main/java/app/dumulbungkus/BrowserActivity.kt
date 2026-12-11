@@ -30,7 +30,6 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.Toast
@@ -38,7 +37,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.TextView
 import app.dumulbungkus.ui.ComposeHostActivity
-import android.text.format.DateUtils
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -82,6 +80,9 @@ private typealias Hit = SniffHit
  *
  * v0.36.12: bar (kolom alamat berbentuk pil, Kembali/Maju, Tab, Menu) pindah ke bawah ala Brave, tombol Tutup pindah ke menu,
  * dan menu punya jalan ke Antrean dan layar utama.
+ *
+ * v0.36.18: menu, daftar tab, serta Riwayat dan Bookmark disederhanakan ala Via ([BrowserPanels]): menu berupa kisi ikon,
+ * tab berupa daftar satu baris dengan X, Riwayat dan Bookmark satu panel layar penuh dengan kolom Cari.
  *
  * Cookie WebView dipakai bersama dengan layar login TeraBox (satu penyimpanan per app), jadi login situs tetap ada antar sesi.
  */
@@ -287,7 +288,7 @@ class BrowserActivity : AppCompatActivity() {
                 tabBtn,
                 LinearLayout.LayoutParams((26 * dp).toInt(), (26 * dp).toInt()).apply { setMargins((6 * dp).toInt(), 0, (6 * dp).toInt(), 0) },
             )
-            val menuBtn = iconButton(R.drawable.ic_more_vert, "Menu", pad = 10) {}
+            val menuBtn = iconButton(R.drawable.ic_menu, "Menu", pad = 10) {}
             menuBtn.setOnClickListener { showMenu(menuBtn) }
             addView(menuBtn)
         }
@@ -899,26 +900,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showTabs() {
         syncTab()
-        val tabs = BrowserStore.tabs
-        val items = tabs.mapIndexed { i, t ->
-            val head = t.title.ifEmpty { hostOf(t.url).ifEmpty { "Tab baru" } }
-            (if (i == BrowserStore.cur) "● " else "") + head + "\n" + t.url.substringAfter("://").take(80)
-        }.toTypedArray()
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle("Tab (${tabs.size}/${BrowserStore.MAX_TABS}) · tahan = tutup")
-            .setItems(items) { _, i -> switchTab(i) }
-            .setPositiveButton("Tab baru") { _, _ -> newTab() }
-            .setNegativeButton("Tutup", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.listView.setOnItemLongClickListener { _, _, pos, _ ->
-                dialog.dismiss()
-                closeTab(pos)
-                showTabs()
-                true
-            }
-        }
-        dialog.show()
+        BrowserPanels.showTabs(this, onPick = { switchTab(it) }, onClose = { closeTab(it) }, onNew = { newTab() })
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -968,45 +950,30 @@ class BrowserActivity : AppCompatActivity() {
 
     // ---------- menu, minimalkan, riwayat, setelan (v0.36.5) ----------
 
+    @Suppress("UNUSED_PARAMETER")
     private fun showMenu(anchor: View) {
-        PopupMenu(this, anchor).apply {
-            menu.add(0, 5, 0, "Tab baru") // order 0 (tidak boleh negatif); item pertama yang ditambahkan = paling atas
-            menu.add(0, 1, 0, "Riwayat")
-            menu.add(0, 9, 0, "Bookmark")
-            menu.add(0, 8, 0, if (web.url?.let { BrowserStore.isBookmarked(this@BrowserActivity, it) } == true) "Hapus bookmark" else "Tambah bookmark")
-            menu.add(0, 10, 0, "Tambah pintasan")
-            menu.add(0, 11, 1, if (sniffOn) "Matikan pengintai media" else "Nyalakan pengintai media")
-            menu.add(0, 12, 1, "Adblock: " + if (AdBlock.enabled) "nyala · ${AdBlock.blockedOnPage.get()} diblokir" else "mati")
-            menu.add(0, 2, 1, "Muat ulang")
-            menu.add(0, 6, 1, "Cari di halaman")
-            menu.add(0, 7, 1, if (curTab().desktop) "Mode seluler" else "Mode desktop")
-            menu.add(0, 3, 2, "Folder simpan")
-            menu.add(0, 4, 3, "Setelan unduhan")
-            menu.add(0, 14, 3, "Antrean unduhan") // v0.36.12: jalan ke layar utama dari browser
-            menu.add(0, 15, 3, "Layar utama (Beranda, Berkas, Lainnya)")
-            menu.add(0, 13, 3, "Tutup browser")
-            setOnMenuItemClickListener {
-                when (it.itemId) {
-                    1 -> showHistory()
-                    2 -> web.reload()
-                    3 -> choosePickFolder(null)
-                    4 -> showSettings()
-                    5 -> newTab()
-                    6 -> showFind()
-                    7 -> toggleDesktop()
-                    8 -> toggleBookmark()
-                    9 -> showBookmarks()
-                    10 -> addShortcut()
-                    11 -> toggleSniff()
-                    12 -> showAdblock()
-                    13 -> closeBrowser()
-                    14 -> openHost(queue = true)
-                    15 -> openHost(queue = false)
-                }
-                true
-            }
-            show()
-        }
+        val bookmarked = web.url?.let { BrowserStore.isBookmarked(this, it) } == true
+        val items = listOf(
+            BrowserPanels.MenuItem(R.drawable.ic_add, "Tab baru") { newTab() },
+            BrowserPanels.MenuItem(R.drawable.ic_history, "Riwayat") { showHistory() },
+            BrowserPanels.MenuItem(R.drawable.ic_bookmark_border, "Bookmark") { showBookmarks() },
+            BrowserPanels.MenuItem(
+                if (bookmarked) R.drawable.ic_star else R.drawable.ic_star_border,
+                if (bookmarked) "Hapus bookmark" else "Tambah bookmark",
+                bookmarked,
+            ) { toggleBookmark() },
+            BrowserPanels.MenuItem(R.drawable.ic_apps, "Tambah pintasan") { addShortcut() },
+            BrowserPanels.MenuItem(R.drawable.ic_videocam, "Pengintai media", sniffOn) { toggleSniff() },
+            BrowserPanels.MenuItem(R.drawable.ic_shield, "Adblock", AdBlock.enabled) { showAdblock() },
+            BrowserPanels.MenuItem(R.drawable.ic_refresh, "Muat ulang") { web.reload() },
+            BrowserPanels.MenuItem(R.drawable.ic_search, "Cari di halaman") { showFind() },
+            BrowserPanels.MenuItem(R.drawable.ic_desktop, "Mode desktop", curTab().desktop) { toggleDesktop() },
+            BrowserPanels.MenuItem(R.drawable.ic_folder, "Folder simpan") { choosePickFolder(null) },
+            BrowserPanels.MenuItem(R.drawable.ic_tune, "Setelan unduhan") { showSettings() },
+            BrowserPanels.MenuItem(R.drawable.ic_download, "Antrean unduhan") { openHost(queue = true) },
+            BrowserPanels.MenuItem(R.drawable.ic_home, "Layar utama") { openHost(queue = false) },
+        )
+        BrowserPanels.showMenu(this, items, onPower = { closeBrowser() })
     }
 
     /**
@@ -1082,68 +1049,10 @@ class BrowserActivity : AppCompatActivity() {
         ).show()
     }
 
-    /** Daftar bookmark: ketuk = buka di tab ini, tahan lama = hapus satu. */
-    private fun showBookmarks() {
-        val list = BrowserStore.bookmarks(this)
-        if (list.isEmpty()) {
-            Toast.makeText(this, "Bookmark masih kosong", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val items = list.map {
-            val head = it.title.ifEmpty { hostOf(it.url).ifEmpty { it.url } }
-            "$head\n${it.url.substringAfter("://").take(80)}"
-        }.toTypedArray()
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle("Bookmark (${list.size}) · tahan = hapus")
-            .setItems(items) { _, i -> go(list[i].url) }
-            .setNegativeButton("Tutup", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.listView.setOnItemLongClickListener { _, _, pos, _ ->
-                BrowserStore.removeBookmark(this, list[pos].url)
-                dialog.dismiss()
-                showBookmarks()
-                true
-            }
-        }
-        dialog.show()
-    }
+    /** Bookmark dan Riwayat: satu panel layar penuh ([BrowserPanels.showLibrary]); ketuk = buka di tab ini. */
+    private fun showBookmarks() = BrowserPanels.showLibrary(this, startOnBookmarks = true) { go(it) }
 
-    private fun showHistory() {
-        val list = BrowserStore.history(this)
-        if (list.isEmpty()) {
-            Toast.makeText(this, "Riwayat masih kosong", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val now = System.currentTimeMillis()
-        val items = list.map {
-            val head = it.title.ifEmpty { hostOf(it.url).ifEmpty { it.url } }
-            val ago = DateUtils.getRelativeTimeSpanString(it.time, now, DateUtils.MINUTE_IN_MILLIS)
-            "$head\n${it.url.substringAfter("://").take(80)} · $ago"
-        }.toTypedArray()
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle("Riwayat (${list.size})")
-            .setItems(items) { _, i -> go(list[i].url) }
-            .setNeutralButton("Hapus semua") { _, _ ->
-                MaterialAlertDialogBuilder(this)
-                    .setMessage("Hapus semua riwayat browser?")
-                    .setPositiveButton("Hapus") { _, _ -> BrowserStore.clear(this) }
-                    .setNegativeButton("Batal", null)
-                    .show()
-            }
-            .setNegativeButton("Tutup", null)
-            .create()
-        dialog.setOnShowListener {
-            // tahan lama = hapus satu entri, lalu daftar dibuka lagi
-            dialog.listView.setOnItemLongClickListener { _, _, pos, _ ->
-                BrowserStore.remove(this, list[pos].url)
-                dialog.dismiss()
-                showHistory()
-                true
-            }
-        }
-        dialog.show()
-    }
+    private fun showHistory() = BrowserPanels.showLibrary(this, startOnBookmarks = false) { go(it) }
 
     private fun showSettings() {
         val dp = resources.displayMetrics.density
