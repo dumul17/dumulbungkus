@@ -6,14 +6,19 @@ import android.os.Bundle
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONObject
 import java.util.UUID
 
@@ -33,12 +38,18 @@ object WebFetchHub {
  * Cadangan kalau TeraBox minta verifikasi ("need verify") untuk request dari app:
  * buka link di WebView, lalu daftar file diambil oleh JavaScript di dalam halaman itu sendiri,
  * jadi request-nya sama seperti dari browser (cookie, UA, dan sidik jari ikut).
+ *
+ * v0.36.27: tampilan diseragamkan dengan browser. Status dan tombol "Ambil file" kini ada di spanduk melayang [WebBanner]
+ * (sama dengan spanduk "Ambil file" di browser); galat panjang (diagnosis) dibuka lewat ikon info di spanduk, bukan
+ * memenuhi layar, dan tetap disalin otomatis ke clipboard.
  */
 class WebFetchActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
-    private lateinit var status: TextView
-    private lateinit var button: Button
+    private lateinit var banner: WebBanner
+    private lateinit var infoBtn: ImageButton
+    private lateinit var loadBar: ProgressBar
+    private var detail = "" // teks lengkap galat terakhir (kosong = tidak ada); dibuka lewat [showDetail]
     private val nonce = UUID.randomUUID().toString()
     private var busy = false
     private var autoTried = false
@@ -53,9 +64,10 @@ class WebFetchActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        status = TextView(this).apply {
-            text = "Membuka halaman link…"
-            setPadding(24, 16, 24, 16)
+        val dp = resources.displayMetrics.density
+        loadBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
         }
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -67,6 +79,12 @@ class WebFetchActivity : AppCompatActivity() {
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
             addJavascriptInterface(Bridge(), "Android")
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    loadBar.progress = newProgress
+                    loadBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     // tunggu sebentar supaya redirect dan skrip halaman selesai, sekali saja
@@ -81,24 +99,29 @@ class WebFetchActivity : AppCompatActivity() {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(web, true)
         }
-        button = Button(this).apply {
-            text = "Ambil daftar file"
-            setOnClickListener { fetchList() }
-        }
 
+        banner = WebBanner(this, "Ambil file") { fetchList() }
+        banner.setText("Membuka halaman link…")
+        banner.message.setOnClickListener { if (detail.isNotEmpty()) showDetail() }
+        infoBtn = banner.addIcon(R.drawable.ic_info, "Detail galat") { showDetail() }.apply { visibility = View.GONE }
+        banner.addIcon(R.drawable.ic_close, "Tutup") { finish() }
+
+        val content = FrameLayout(this).apply {
+            addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(banner.view, banner.params())
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
-            addView(status)
-            addView(web, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-            addView(button)
+            addView(loadBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (3 * dp).toInt()))
+            addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         setContentView(root)
 
         val url = intent.getStringExtra("url")?.takeIf { it.startsWith("http") }
         if (url == null) {
-            status.text = "Link tidak valid"
-            button.visibility = View.GONE
+            banner.setText("Link tidak valid")
+            banner.action.visibility = View.GONE
             return
         }
         CookieStore.restoreToWebView(this) // cookie sesi hilang setelah app dimatikan: kembalikan dulu
@@ -112,8 +135,10 @@ class WebFetchActivity : AppCompatActivity() {
     private fun fetchList() {
         if (busy || isFinishing) return
         busy = true
-        button.isEnabled = false
-        status.text = "Mengambil daftar file…"
+        banner.action.isEnabled = false
+        detail = ""
+        infoBtn.visibility = View.GONE
+        banner.setText("Mengambil daftar file…")
         web.evaluateJavascript(SCRIPT.replace("__NONCE__", nonce), null)
     }
 
@@ -127,18 +152,18 @@ class WebFetchActivity : AppCompatActivity() {
 
     private fun handle(json: String) {
         busy = false
-        button.isEnabled = true
+        banner.action.isEnabled = true
         val o = try {
             JSONObject(json)
         } catch (e: Exception) {
-            status.text = "Balasan tidak terbaca: ${e.message}"
+            banner.setText("Balasan tidak terbaca: ${e.message}")
             return
         }
 
         if (o.optBoolean("ok")) {
             val files = parseWebFiles(o)
             if (files.isEmpty()) {
-                status.text = "Tidak ada file yang bisa diunduh di link ini."
+                banner.setText("Tidak ada file yang bisa diunduh di link ini.")
                 return
             }
             WebFetchHub.info = ShareInfo(
@@ -162,21 +187,46 @@ class WebFetchActivity : AppCompatActivity() {
                 "Daftar file terbaca, tapi TeraBox tidak memberi link unduhan.\n\n" +
                     "Biasanya sesi login dibuat di jaringan yang berbeda (pindah Wi-Fi/data seluler, " +
                     "atau VPN dinyalakan/dimatikan). Coba samakan koneksi seperti saat login, " +
-                    "atau tutup layar ini, buka Login TeraBox, tekan Hapus sesi lama, lalu login ulang."
+                    "atau tutup layar ini, buka Login TeraBox, pilih Hapus sesi di menu titik tiga, lalu login ulang."
             else -> "Gagal: ${o.optString("error")}"
         }
-        val detail = listOf("resp", "hook", "frames", "state", "synth", "stats", "itemKeys", "rootKeys", "stateKeys", "stateList", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
+        val detailLines = listOf("resp", "hook", "frames", "state", "synth", "stats", "itemKeys", "rootKeys", "stateKeys", "stateList", "calls", "all", "perf", "dirErrors", "title", "text", "msg", "page")
             .filter { o.has(it) && o.optString(it).isNotEmpty() }
             .joinToString("\n") { "$it = ${o.optString(it)}" }
-        status.text = head + "\n\n" + cookieDiag() + "\n" + detail
-        status.textSize = 11f
-        status.maxLines = 14
-        status.movementMethod = android.text.method.ScrollingMovementMethod()
+        val full = head + "\n\n" + cookieDiag() + "\n" + detailLines
+        // spanduk hanya memuat paragraf pertama; sisanya (saran + diagnosis) lewat ikon info atau ketuk teks spanduk
+        detail = full
+        banner.setText(head.substringBefore("\n\n"))
+        infoBtn.visibility = View.VISIBLE
         // salin otomatis supaya gampang ditempel ke chat (sensor surl/token dulu)
         try {
             (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                .setPrimaryClip(android.content.ClipData.newPlainText("debug", status.text))
+                .setPrimaryClip(android.content.ClipData.newPlainText("debug", full))
         } catch (_: Exception) {}
+    }
+
+    /** Dialog berisi teks galat lengkap (bisa digulir dan dipilih), dengan tombol Salin. */
+    private fun showDetail() {
+        if (detail.isEmpty() || isFinishing) return
+        val dp = resources.displayMetrics.density
+        val pad = (20 * dp).toInt()
+        val body = TextView(this).apply {
+            text = detail
+            textSize = 11f
+            setTextIsSelectable(true)
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Detail galat")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("Salin") { _, _ ->
+                try {
+                    (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("debug", detail))
+                } catch (_: Exception) {}
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     /** Jumlah file tanpa link unduhan dari ringkasan JS ("... tanpa dlink=184"), 0 kalau tidak ada. */

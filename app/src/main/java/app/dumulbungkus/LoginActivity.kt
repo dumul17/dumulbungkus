@@ -6,14 +6,17 @@ import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.ProgressBar
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONObject
 
 /** Penyimpanan cookie login, hanya di HP ini (SharedPreferences privat milik app). */
@@ -129,10 +132,14 @@ object CookieStore {
  * Layar login: buka situs TeraBox di WebView, user login sendiri,
  * lalu tekan "simpan" untuk mengambil cookie-nya.
  * Catatan: login Google biasanya diblokir di WebView, pakai login email/password.
+ *
+ * v0.36.27: tampilan diseragamkan dengan browser. Baris tombol di bawah diganti spanduk melayang [WebBanner]
+ * (teks + "Simpan" + menu titik tiga berisi Halaman login, Link share, Hapus sesi) dan ada garis kemajuan muat di atas.
  */
 class LoginActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
+    private lateinit var loadBar: ProgressBar
     private var failedOnce = false
     private var startUrl: String = LOGIN_URL
     private var hintedJson = false
@@ -148,6 +155,10 @@ class LoginActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        loadBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+        }
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -158,6 +169,12 @@ class LoginActivity : AppCompatActivity() {
             settings.setSupportZoom(true)
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    loadBar.progress = newProgress
+                    loadBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     // link share kadang membalas kode error (JSON) tanpa form login sama sekali
@@ -169,7 +186,7 @@ class LoginActivity : AppCompatActivity() {
                             hintedJson = true
                             Toast.makeText(
                                 this@LoginActivity,
-                                "Halaman ini hanya membalas kode error. Tekan \"Halaman login\" untuk login dulu.",
+                                "Halaman ini hanya membalas kode error. Buka menu titik tiga, pilih \"Halaman login\" untuk login dulu.",
                                 Toast.LENGTH_LONG,
                             ).show()
                         }
@@ -186,77 +203,50 @@ class LoginActivity : AppCompatActivity() {
         // link TeraBox dari layar utama (halaman share punya tombol Log in); kosong = halaman utama
         startUrl = intent.getStringExtra("url")?.takeIf { it.startsWith("http") } ?: LOGIN_URL
 
-        // v0.35.67: kontrol dipadatkan. WebView dapat ruang paling besar; saat keyboard terbuka hanya tombol simpan yang
-        // tersisa (baris tombol lain disembunyikan). Hapus sesi minta konfirmasi karena sekarang berdampingan dengan tombol lain.
+        // v0.36.27: kontrol dipindah ke spanduk melayang yang sama dengan browser. WebView dapat seluruh layar; Hapus sesi tetap
+        // minta konfirmasi (sekarang ada di menu titik tiga, dekat tombol lain).
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val dp = resources.displayMetrics.density
-        fun px(v: Int) = (v * dp).toInt()
 
-        fun smallButton(label: String, onClick: () -> Unit) = Button(this).apply {
-            text = label
-            setAllCaps(false)
-            textSize = 12f
-            minHeight = 0
-            minimumHeight = px(40)
-            setPadding(px(4), 0, px(4), 0)
-            setOnClickListener { onClick() }
+        val banner = WebBanner(this, "Simpan") { saveCookies() }
+        banner.setText("Login TeraBox, lalu tekan Simpan")
+        banner.addIcon(R.drawable.ic_more_vert, "Menu") { showMenu(it) }
+
+        val content = FrameLayout(this).apply {
+            addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(banner.view, banner.params())
         }
-
-        val saveButton = Button(this).apply {
-            text = "Saya sudah login, simpan"
-            minimumHeight = px(48)
-            setOnClickListener { saveCookies() }
-        }
-
-        val loginPage = smallButton("Halaman login") { web.loadUrl(LOGIN_URL) }
-        val sharePage = smallButton("Link share") { web.loadUrl(startUrl) }.apply { isEnabled = startUrl != LOGIN_URL }
-        val resetButton = smallButton("Hapus sesi") {
-            AlertDialog.Builder(this@LoginActivity)
-                .setTitle("Hapus sesi lama?")
-                .setMessage("Login TeraBox yang tersimpan dihapus, lalu login dimulai dari awal.")
-                .setPositiveButton("Hapus") { _, _ -> clearSession() }
-                .setNegativeButton("Batal", null)
-                .show()
-        }
-
-        val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
-        val navRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            for (b in listOf(loginPage, sharePage, resetButton)) addView(b, LinearLayout.LayoutParams(0, wrap, 1f))
-        }
-
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(px(8), px(2), px(8), px(4))
-            addView(navRow)
-            addView(saveButton)
-        }
-
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
-            addView(
-                web,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    0,
-                    1f,
-                ),
-            )
-            addView(controls)
-        }
-        // keyboard terbuka = tinggi layar turun jauh dari yang pernah terlihat: sembunyikan baris tombol kedua
-        var maxH = 0
-        root.viewTreeObserver.addOnGlobalLayoutListener {
-            val h = root.height
-            if (h > maxH) maxH = h
-            val keyboard = maxH > 0 && h < maxH * 0.8f
-            val want = if (keyboard) View.GONE else View.VISIBLE
-            if (navRow.visibility != want) navRow.visibility = want
+            addView(loadBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (3 * dp).toInt()))
+            addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         setContentView(root)
 
         web.loadUrl(startUrl)
+    }
+
+    /** Menu titik tiga di spanduk: pindah halaman atau hapus sesi (yang terakhir minta konfirmasi dulu). */
+    private fun showMenu(anchor: View) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add(0, 1, 0, "Halaman login")
+        menu.menu.add(0, 2, 1, "Link share").isEnabled = startUrl != LOGIN_URL
+        menu.menu.add(0, 3, 2, "Hapus sesi")
+        menu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> web.loadUrl(LOGIN_URL)
+                2 -> web.loadUrl(startUrl)
+                3 -> MaterialAlertDialogBuilder(this)
+                    .setTitle("Hapus sesi lama?")
+                    .setMessage("Login TeraBox yang tersimpan dihapus, lalu login dimulai dari awal.")
+                    .setPositiveButton("Hapus") { _, _ -> clearSession() }
+                    .setNegativeButton("Batal", null)
+                    .show()
+            }
+            true
+        }
+        menu.show()
     }
 
     /**
