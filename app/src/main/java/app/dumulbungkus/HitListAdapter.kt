@@ -21,13 +21,13 @@ import com.google.android.material.color.MaterialColors
 /**
  * v0.36.26: baris daftar Temuan dengan gambar mini ([HitThumbs]), pengganti `setMultiChoiceItems` yang hanya teks.
  * Dipasang di ListView dialog dengan mode pilih banyak: baris ini [Checkable], jadi centang, "Semua", dan hitungan
- * "Unduh (n)" tetap dikelola dialognya. [title] = baris atas, [subtitle] = baris bawah (diberi durasi dalam ms, 0 = belum tahu).
+ * "Unduh (n)" tetap dikelola dialognya. [title] = baris atas, [subtitle] = baris bawah (diberi hasil gambar mini, null = belum diambil).
  */
 class HitListAdapter(
     private val ctx: Context,
     private val list: List<SniffHit>,
     private val title: (SniffHit) -> String,
-    private val subtitle: (SniffHit, Long) -> String,
+    private val subtitle: (SniffHit, HitThumbs.Thumb?) -> String,
 ) : BaseAdapter() {
 
     override fun getCount(): Int = list.size
@@ -40,7 +40,7 @@ class HitListAdapter(
         val row = (convertView as? Row) ?: Row(ctx)
         val h = list[position]
         val t = HitThumbs.peek(h.key)
-        row.bind(title(h), subtitle(h, t?.durationMs ?: 0L), t?.bitmap, h.kind == SniffKind.AUDIO)
+        row.bind(title(h), subtitle(h, t), t?.bitmap, h.kind == SniffKind.AUDIO)
         return row
     }
 

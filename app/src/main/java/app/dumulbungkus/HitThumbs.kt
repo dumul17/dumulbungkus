@@ -3,7 +3,9 @@ package app.dumulbungkus
 import android.graphics.Bitmap
 import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
+import android.util.Log
 import android.util.LruCache
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -20,16 +22,35 @@ import java.util.concurrent.TimeUnit
  * dipaksakan, dan header pasti ikut. Hasilnya (termasuk "gagal") disimpan per temuan, jadi tidak diambil dua kali.
  * Dipanggil hanya saat dialog Temuan dibuka, di utas latar (pool pengukuran), bukan setiap request yang kena pengintai.
  *
- * Yang bisa: file langsung (mp4/webm/dll.) dan trek video Facebook (fMP4). HLS, DASH, dan audio tidak dicoba (ikon biasa).
+ * Yang bisa: file langsung (mp4/webm/dll.), trek video Facebook (fMP4), dan (v0.36.27) HLS ([grabHls]). DASH dan audio tidak
+ * dicoba (ikon biasa).
+ *
+ * v0.36.27: batas data file langsung turun dari 12 MB ke 4 MB, frame diambil paling jauh di detik ke-1, byte yang terpakai
+ * per gambar dicatat ([Thumb.bytes], Log.d "HitThumbs"), dan HLS dapat gambar dari segmen pertama kualitas terendah.
  */
 object HitThumbs {
-    /** [bitmap] null = tidak ada gambar (gagal atau memang tidak ada); [durationMs] 0 = tidak diketahui. */
-    class Thumb(val bitmap: Bitmap?, val durationMs: Long)
+    /**
+     * [bitmap] null = tidak ada gambar (gagal atau memang tidak ada); [durationMs] 0 = tidak diketahui;
+     * [bytes] = jumlah byte yang dibaca untuk temuan ini (playlist, bagian inisialisasi, dan data video).
+     */
+    class Thumb(val bitmap: Bitmap?, val durationMs: Long, val bytes: Long = 0L)
 
+    /** true = daftar Temuan menampilkan byte yang terpakai per gambar (untuk mengukur); false = disembunyikan. */
+    const val SHOW_COST = true
+
+    private const val TAG = "HitThumbs"
     private const val MAX_PX = 160
     private const val TOTAL_MS = 10_000L // batas waktu seluruh pengambilan satu gambar
-    private const val BUDGET = 12L * 1024 * 1024 // paling banyak data yang dibaca untuk satu gambar
+    private const val BUDGET = 4L * 1024 * 1024 // paling banyak data yang dibaca untuk satu gambar (file langsung)
     private const val CHUNK = 128 * 1024
+    private const val FRAME_US = 1_000_000L // frame sekitar 10% durasi, paling jauh detik ke-1
+    private const val HLS_CAP = 2 * 1024 * 1024 // HLS: bagian inisialisasi + awal segmen pertama
+    private const val INIT_CAP = 256 * 1024
+    private const val PLAYLIST_MAX = 1024L * 1024
+
+    private class Spend {
+        var bytes = 0L
+    }
 
     private val cache = object : LruCache<String, Thumb>(3 * 1024) { // satuan KB; yang gagal dihitung 1 KB
         override fun sizeOf(key: String, value: Thumb): Int = ((value.bitmap?.byteCount ?: 0) / 1024).coerceAtLeast(1)
@@ -39,22 +60,34 @@ object HitThumbs {
     /** Hasil yang sudah ada untuk temuan [key], atau null kalau belum pernah diambil. */
     fun peek(key: String): Thumb? = cache.get(key)
 
-    /** Ambil (memblokir; jangan di utas utama). Sudah ada hasilnya atau sedang diambil utas lain = langsung kembali. */
-    fun load(client: OkHttpClient, key: String, url: String, headers: Map<String, String>) {
+    /**
+     * Ambil (memblokir; jangan di utas utama). Sudah ada hasilnya atau sedang diambil utas lain = langsung kembali.
+     * [hls] = [url] adalah playlist .m3u8 (master atau media).
+     */
+    fun load(client: OkHttpClient, key: String, url: String, headers: Map<String, String>, hls: Boolean = false) {
         synchronized(inflight) {
             if (cache.get(key) != null || !inflight.add(key)) return
         }
+        val spend = Spend()
+        val t0 = System.nanoTime()
         var out = Thumb(null, 0L)
         try {
-            out = grab(client, url, headers)
+            out = if (hls) grabHls(client, url, headers, spend) else grab(client, url, headers, spend)
         } catch (_: Exception) {
             // gagal: dicatat sebagai "tanpa gambar" supaya tidak dicoba lagi
         } catch (_: OutOfMemoryError) {
             // RAM sempit: sama
         } finally {
+            out = Thumb(out.bitmap, out.durationMs, spend.bytes)
             cache.put(key, out)
             synchronized(inflight) { inflight.remove(key) }
         }
+        val ms = (System.nanoTime() - t0) / 1_000_000L
+        Log.d(
+            TAG,
+            "${if (hls) "hls" else "file"} ${url.toHttpUrlOrNull()?.host} bytes=${spend.bytes} ms=$ms " +
+                "gambar=${out.bitmap != null} durasi=${out.durationMs}",
+        )
     }
 
     /** "0:32", "12:05", atau "1:02:03". */
@@ -67,16 +100,22 @@ object HitThumbs {
         else String.format(Locale.ROOT, "%d:%02d", m, sec)
     }
 
-    private fun grab(client: OkHttpClient, url: String, headers: Map<String, String>): Thumb {
-        val src = RangeSource(client, url, headers)
+    private fun grab(client: OkHttpClient, url: String, headers: Map<String, String>, spend: Spend): Thumb =
+        frameOf(RangeSource(client, url, headers, spend), 0L, readDuration = true, seek = true)
+
+    /**
+     * Satu frame dari [src]. [readDuration] = durasi dibaca dari berkasnya (file langsung); kalau false, [knownMs] dari playlist
+     * dipakai apa adanya (potongan HLS yang terpotong tidak punya durasi yang benar). [seek] = frame diambil di sekitar 10%
+     * durasi (paling jauh detik ke-1); false = frame pertama.
+     */
+    private fun frameOf(src: MediaDataSource, knownMs: Long, readDuration: Boolean, seek: Boolean): Thumb {
         val mmr = MediaMetadataRetriever()
-        var ms = 0L
+        var ms = knownMs
         return try {
             mmr.setDataSource(src)
-            ms = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            // frame sekitar 10% durasi, paling jauh detik ke-2 (menghindari frame hitam di awal tanpa membaca terlalu jauh)
-            val atUs = if (ms > 0L) minOf(ms * 100L, 2_000_000L) else 0L
-            val f = mmr.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: mmr.getFrameAtTime()
+            if (readDuration) ms = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val atUs = if (seek && ms > 0L) minOf(ms * 100L, FRAME_US) else 0L
+            val f = mmr.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_PREVIOUS_SYNC) ?: mmr.getFrameAtTime()
             Thumb(f?.let { shrink(it) }, ms.coerceAtLeast(0L))
         } catch (_: Exception) {
             Thumb(null, ms.coerceAtLeast(0L)) // durasi sempat terbaca walau frame gagal
@@ -84,6 +123,101 @@ object HitThumbs {
             runCatching { mmr.release() }
             runCatching { src.close() }
         }
+    }
+
+    /**
+     * v0.36.27: HLS. Playlist master: dipilih kualitas video dengan laju bit terendah (gambarnya tetap 160 px, datanya paling
+     * sedikit). Dari playlist media diambil bagian inisialisasi (kalau ada EXT-X-MAP) dan awal segmen pertama (paling banyak
+     * [HLS_CAP] byte), lalu satu frame dari situ. Durasi diambil dari jumlah EXTINF playlist (kosong untuk siaran langsung).
+     * Segmen terenkripsi (AES-128), DRM, playlist subtitle, dan audio saja: tanpa gambar.
+     */
+    private fun grabHls(client: OkHttpClient, url: String, headers: Map<String, String>, spend: Spend): Thumb {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TOTAL_MS)
+        val start = url.substringBefore('#')
+        val baseHost = start.toHttpUrlOrNull()?.host
+        var cur = start
+        var text = fetchText(client, cur, HlsIo.headersFor(headers, baseHost, cur), deadline, spend)
+        if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L)
+        val variants = HlsParser.parseMaster(text, cur)
+        if (variants != null) {
+            val pick = variants.filter { it.height > 0 }
+                .ifEmpty { variants.filter { !it.codecs.startsWith("mp4a") } }
+                .minByOrNull { if (it.bandwidth > 0L) it.bandwidth else Long.MAX_VALUE }
+                ?: return Thumb(null, 0L)
+            cur = pick.url
+            text = fetchText(client, cur, HlsIo.headersFor(headers, baseHost, cur), deadline, spend)
+            if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L)
+        }
+        val media = HlsParser.parseMedia(text, cur)
+        val durMs = if (!media.live && media.durationSec > 0.0) (media.durationSec * 1000.0).toLong() else 0L
+        if (media.problem != null || (media.ext != "ts" && media.ext != "mp4")) return Thumb(null, durMs)
+        if (media.units.any { it.key != null }) return Thumb(null, durMs)
+        val hasMap = text.contains("#EXT-X-MAP:")
+        val initUnit = if (hasMap) media.units.getOrNull(0) else null
+        val segUnit = media.units.getOrNull(if (hasMap) 1 else 0) ?: return Thumb(null, durMs)
+        val head = if (initUnit != null) {
+            slice(client, initUnit, HlsIo.headersFor(headers, baseHost, initUnit.url), deadline, spend, INIT_CAP)
+        } else {
+            ByteArray(0)
+        }
+        val body = slice(client, segUnit, HlsIo.headersFor(headers, baseHost, segUnit.url), deadline, spend, HLS_CAP - head.size)
+        return frameOf(BytesSource(head + body), durMs, readDuration = false, seek = false)
+    }
+
+    /** Isi sebuah playlist (paling banyak [PLAYLIST_MAX] byte), memakai sisa waktu dari [deadline]. */
+    private fun fetchText(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend): String {
+        val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+        if (left <= 0L) throw IOException("waktu habis")
+        val req = Request.Builder().url(url)
+            .apply { for ((n, v) in headers) header(n, v) }
+            .header("Accept-Encoding", "identity")
+            .build()
+        client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            val body = r.body ?: throw IOException("balasan kosong")
+            val bytes = HlsIo.readLimited(body.byteStream(), PLAYLIST_MAX)
+            spend.bytes += bytes.size
+            return String(bytes, Charsets.UTF_8)
+        }
+    }
+
+    /** Awal sebuah potongan HLS ([u]): paling banyak [cap] byte (permintaan Range; server tanpa Range hanya cocok untuk awal file). */
+    private fun slice(client: OkHttpClient, u: HlsUnit, headers: Map<String, String>, deadline: Long, spend: Spend, cap: Int): ByteArray {
+        if (cap <= 0) throw IOException("melebihi batas data")
+        val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+        if (left <= 0L) throw IOException("waktu habis")
+        val from = if (u.rangeLen >= 0L) u.rangeStart.coerceAtLeast(0L) else 0L
+        val want = if (u.rangeLen >= 0L) minOf(u.rangeLen, cap.toLong()) else cap.toLong()
+        if (want <= 0L) throw IOException("potongan kosong")
+        val req = Request.Builder().url(u.url)
+            .apply { for ((n, v) in headers) header(n, v) }
+            .header("Accept-Encoding", "identity")
+            .header("Range", "bytes=$from-${from + want - 1L}")
+            .build()
+        client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req).execute().use { r ->
+            if (r.header("Content-Type").orEmpty().lowercase(Locale.ROOT).startsWith("text/html")) throw IOException("bukan media")
+            val body = r.body ?: throw IOException("balasan kosong")
+            when (r.code) {
+                206 -> {}
+                200 -> if (from != 0L) throw IOException("server tanpa Range")
+                else -> throw IOException("HTTP ${r.code}")
+            }
+            val data = HitThumbs.readUpTo(body.byteStream(), want.toInt())
+            if (data.isEmpty()) throw IOException("data kosong")
+            spend.bytes += data.size
+            return data
+        }
+    }
+
+    private fun readUpTo(s: InputStream, max: Int): ByteArray {
+        val out = ByteArray(max)
+        var n = 0
+        while (n < max) {
+            val r = s.read(out, n, max - n)
+            if (r < 0) break
+            n += r
+        }
+        return if (n == max) out else out.copyOf(n)
     }
 
     private fun shrink(b: Bitmap): Bitmap {
@@ -95,6 +229,20 @@ object HitThumbs {
         return out
     }
 
+    /** Sumber data dari byte yang sudah ada di memori (HLS: bagian inisialisasi + awal segmen). */
+    private class BytesSource(private val data: ByteArray) : MediaDataSource() {
+        override fun getSize(): Long = data.size.toLong()
+
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+            if (position < 0L || position >= data.size) return -1
+            val n = minOf(size.toLong(), data.size - position).toInt()
+            System.arraycopy(data, position.toInt(), buffer, offset, n)
+            return n
+        }
+
+        override fun close() {}
+    }
+
     /**
      * Sumber data untuk MediaMetadataRetriever yang membaca lewat permintaan `Range` (potongan [CHUNK] byte, satu potongan
      * disimpan). Server yang tidak mendukung Range, balasan halaman web, melewati [TOTAL_MS], atau membaca lebih dari [BUDGET]
@@ -104,12 +252,12 @@ object HitThumbs {
         private val client: OkHttpClient,
         private val url: String,
         private val headers: Map<String, String>,
+        private val spend: Spend,
     ) : MediaDataSource() {
         private val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TOTAL_MS)
         private var total = -1L
         private var bufStart = 0L
         private var buf = ByteArray(0)
-        private var spent = 0L
         private var noRange = false // server membalas 200 (tanpa Range): hanya awal file yang bisa dibaca
 
         @Volatile
@@ -151,7 +299,7 @@ object HitThumbs {
             if (closed) throw IOException("ditutup")
             val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
             if (left <= 0L) throw IOException("waktu habis")
-            if (spent >= BUDGET) throw IOException("melebihi batas data")
+            if (spend.bytes >= BUDGET) throw IOException("melebihi batas data")
             if (noRange && pos != 0L) throw IOException("server tanpa Range")
             val last = if (total > 0L) minOf(pos + CHUNK - 1, total - 1) else pos + CHUNK - 1
             val req = Request.Builder().url(url)
@@ -178,19 +326,8 @@ object HitThumbs {
                 if (data.isEmpty()) throw IOException("data kosong")
                 buf = data
                 bufStart = pos
-                spent += data.size
+                spend.bytes += data.size
             }
-        }
-
-        private fun readUpTo(s: InputStream, max: Int): ByteArray {
-            val out = ByteArray(max)
-            var n = 0
-            while (n < max) {
-                val r = s.read(out, n, max - n)
-                if (r < 0) break
-                n += r
-            }
-            return if (n == max) out else out.copyOf(n)
         }
     }
 }

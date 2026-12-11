@@ -1515,15 +1515,17 @@ class BrowserActivity : AppCompatActivity() {
             this,
             list,
             { "[${it.kind.label}] ${hitName(it)}" },
-        ) { h, ms ->
+        ) { h, t ->
             val sz = if (h.size > 0) " · ${formatSize(h.size)}" else ""
+            val ms = t?.durationMs ?: 0L
             val dur = if (ms > 0L) " · ${HitThumbs.durText(ms)}" else ""
+            val cost = if (HitThumbs.SHOW_COST && t != null && t.bytes > 0L) " · gambar ${formatSize(t.bytes)}" else ""
             val note = when {
                 h.queued -> "  ✓ di antrean"
                 !h.kind.direct -> "  (belum bisa diunduh)"
                 else -> ""
             }
-            "${hostOf(h.url)}$sz$dur$note"
+            "${hostOf(h.url)}$sz$dur$cost$note"
         }
         // ketuk = centang; yang sudah di antrean tidak ikut tercentang. Tombol Unduh memasukkan semua yang tercentang ke antrean
         val checked = BooleanArray(list.size)
@@ -1588,13 +1590,13 @@ class BrowserActivity : AppCompatActivity() {
     private fun loadThumbs(list: List<Hit>, adapter: BaseAdapter) {
         val gen = ++thumbGen
         for (h in list) {
-            if (h.kind != SniffKind.VIDEO && h.kind != SniffKind.FBDASH) continue
+            if (h.kind != SniffKind.VIDEO && h.kind != SniffKind.FBDASH && h.kind != SniffKind.HLS) continue
             if (HitThumbs.peek(h.key) != null) continue
             val headers = headersFor(h.url, h.referer) // utas utama: cookie paling baru
             try {
                 probePool.execute {
                     if (gen != thumbGen || isFinishing || isDestroyed) return@execute
-                    HitThumbs.load(probeClient, h.key, h.url, headers)
+                    HitThumbs.load(probeClient, h.key, h.url, headers, h.kind == SniffKind.HLS)
                     runOnUiThread {
                         if (gen == thumbGen && !isFinishing && !isDestroyed) adapter.notifyDataSetChanged()
                     }
