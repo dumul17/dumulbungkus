@@ -174,18 +174,17 @@ object BrowserPanels {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        fun paintDots(sel: Int) {
-            dots.removeAllViews()
-            if (pages.size < 2) return
-            for (i in pages.indices) {
-                val d = View(a).apply {
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(if (i == sel) l.ink else ColorUtils.setAlphaComponent(l.ink, 90))
-                    }
-                }
+        // v0.36.31: titik dibuat sekali saja, lalu hanya warnanya yang diganti. Dulu titik dibuang dan dibuat ulang tiap halaman terpilih;
+        // pemanggilan pertama jatuh di tengah proses tata letak ViewPager2, jadi titiknya tidak pernah terukur (kosong) sampai digeser
+        val dotBgs = pages.indices.map { GradientDrawable().apply { shape = GradientDrawable.OVAL } }
+        if (pages.size > 1) {
+            for (bg in dotBgs) {
+                val d = View(a).apply { background = bg }
                 dots.addView(d, l.lp(l.px(6), l.px(6)).apply { setMargins(l.px(4), 0, l.px(4), 0) })
             }
+        }
+        fun paintDots(sel: Int) {
+            dotBgs.forEachIndexed { i, bg -> bg.setColor(if (i == sel) l.ink else ColorUtils.setAlphaComponent(l.ink, 90)) }
         }
         paintDots(0)
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
