@@ -133,4 +133,14 @@
     <string name="hls_downgraded">Server menolak %1$dp. %2$s</string>
     <string name="play_mode_proxy">File asli (lewat proxy)</string>
     <string name="play_mode_direct">File asli (langsung)</string>
+    <!-- v0.36.9: ubah .ts (unduhan HLS) ke .mp4 -->
+    <string name="berkas_remux">Ubah ke MP4</string>
+    <string name="berkas_remux_title">Mengubah ke MP4</string>
+    <string name="berkas_remux_note">Isi video tidak disandi ulang, jadi cepat. File .ts asli tidak diubah.</string>
+    <string name="berkas_remux_done">Selesai. File MP4 ada di folder yang sama.</string>
+    <string name="berkas_remux_fail">Gagal mengubah ke MP4: %1$s</string>
+    <string name="berkas_remux_cancelled">Dibatalkan</string>
+    <string name="berkas_remux_busy">Masih ada pengubahan ke MP4 yang berjalan</string>
+    <string name="berkas_remux_no_parent">Folder file ini tidak diketahui. Buka file dari daftar folder biasa.</string>
+    <string name="berkas_remux_no_target">file tujuan tidak bisa dibuat</string>
 </resources>
