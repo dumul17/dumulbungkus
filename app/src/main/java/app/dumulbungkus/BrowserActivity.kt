@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -43,6 +44,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.documentfile.provider.DocumentFile
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
@@ -537,9 +540,20 @@ class BrowserActivity : AppCompatActivity() {
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         settings.javaScriptCanOpenWindowsAutomatically = false // tanpa popup yang tidak diminta user (lihat onCreateWindow)
         settings.setSupportMultipleWindows(true) // target=_blank dan window.open dari ketukan user -> tab baru
-        // "; wv" membuat sebagian situs menganggap ini WebView dan menyajikan halaman lain / menolak
-        settings.userAgentString = WebSettings.getDefaultUserAgent(applicationContext).replace("; wv", "")
+        // v0.36.19: UA dibuat sama persis dengan Chrome seluler ([chromeUa]); header X-Requested-With (berisi nama paket app, penanda
+        // WebView yang dibaca Cloudflare dkk.) tidak dikirim ke situs mana pun
+        settings.userAgentString = chromeUa()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+        }
     }
+
+    /**
+     * UA bawaan WebView dibersihkan jadi bentuk Chrome seluler: "; wv" membuat sebagian situs menganggap ini WebView dan
+     * menyajikan halaman lain / menolak, dan token " Version/4.0" hanya ada di WebView (Chrome asli tidak punya).
+     */
+    private fun chromeUa(): String =
+        WebSettings.getDefaultUserAgent(applicationContext).replace("; wv", "").replace(" Version/4.0", "")
 
     /**
      * v0.36.6: WebView hidup lebih lama dari activity (dititipkan di BrowserStore.parked saat diminimalkan), jadi konteksnya
@@ -792,7 +806,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /** Alamat browser: [desktop] = Chrome Linux (tanpa "Android" dan "Mobile"), selain itu bawaan WebView tanpa "; wv". */
     private fun uaFor(desktop: Boolean): String {
-        val base = WebSettings.getDefaultUserAgent(applicationContext).replace("; wv", "")
+        val base = chromeUa()
         if (!desktop) return base
         val chrome = Regex("Chrome/[\\d.]+").find(base)?.value ?: "Chrome/120.0.0.0"
         return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Safari/537.36"
@@ -1140,6 +1154,22 @@ class BrowserActivity : AppCompatActivity() {
                 return true
             }
             return false
+        }
+
+        /**
+         * v0.36.19: proses render WebView mati (biasanya dimatikan sistem karena memori sempit, apalagi saat halaman berat seperti
+         * verifikasi Cloudflare dibiarkan lama). Tanpa penanganan ini seluruh app ikut mati. Di sini WebView yang mati dibuang dan
+         * tab aktif dimuat ulang dari alamatnya.
+         */
+        override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+            if (view !== web) return true
+            view?.post {
+                if (view !== web || isFinishing) return@post
+                freezeCurrent(keep = false)
+                openCurrent(null)
+                Toast.makeText(this@BrowserActivity, "Halaman dimatikan sistem (memori sempit), dimuat ulang", Toast.LENGTH_SHORT).show()
+            }
+            return true
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
