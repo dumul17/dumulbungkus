@@ -14,8 +14,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 243
-        versionName = "0.36.40"
+        versionCode = 244
+        versionName = "0.36.41"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -85,7 +85,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil:2.7.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("androidx.webkit:webkit:1.11.0")
+    implementation("androidx.webkit:webkit:1.12.1")
     // v0.36.11: tarik-ke-bawah untuk muat ulang halaman di browser
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     // v0.36.29: menu browser 2 baris yang bisa digeser (sudah ikut lewat Material, dipasang eksplisit supaya jelas)

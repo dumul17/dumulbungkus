@@ -112,7 +112,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun setPageZoom(pct: Int) {
         web.settings.textZoom = pct
-        BrowserStore.setZoom(this, zoomHost(), pct)
+        if (!curTab().incognito) BrowserStore.setZoom(this, zoomHost(), pct) // penyamaran: zoom tidak dicatat per situs
     }
 
     private fun showZoom() {
@@ -328,7 +328,9 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.14: memori kosong (app dimatikan sistem, atau browser ditutup lewat X) -> pulihkan tab dari simpanan
         val restored = BrowserStore.restoreTabs(this)
         if (BrowserStore.tabs.isEmpty()) BrowserStore.tabs.add(BrowserStore.Tab())
-        web = parked ?: newWebView()
+        // v0.36.41: tidak ada tab penyamaran yang hidup = sisa profil penyamaran (proses dimatikan sistem) dibuang sebelum dipakai lagi
+        if (BrowserStore.tabs.none { it.incognito }) Incognito.wipe()
+        web = parked ?: newWebView(curTab().incognito)
         if (parked == null && (curTab().desktop || curTab().ua != 0)) applyAgent(web, curTab()) // sebelum memuat apa pun
         attachWeb(web)
 
@@ -567,7 +569,8 @@ class BrowserActivity : AppCompatActivity() {
 
     /** WebView baru dengan setelan browser. Konteksnya pembungkus yang bisa ditukar (lihat [attachWeb]). */
     @SuppressLint("SetJavaScriptEnabled")
-    private fun newWebView() = WebView(MutableContextWrapper(applicationContext)).apply {
+    private fun newWebView(incognito: Boolean = false) = WebView(MutableContextWrapper(applicationContext)).apply {
+        if (incognito) Incognito.attach(this) // sebelum apa pun, WebView belum boleh memuat
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -678,7 +681,7 @@ class BrowserActivity : AppCompatActivity() {
         w.setFindListener { active, total, _ -> findCount.text = if (total == 0) "0" else "${active + 1}/$total" }
         // tautan yang memang unduhan (Content-Disposition: attachment, dll.) diperlakukan seperti temuan
         w.setDownloadListener { url, _, _, _, _ -> downloadLink(url) }
-        CookieManager.getInstance().apply {
+        Incognito.cookies(curTab().incognito).apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(w, true)
         }
@@ -744,7 +747,7 @@ class BrowserActivity : AppCompatActivity() {
         if (!on) homeOver = false
         start.view.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {
-            start.refresh()
+            start.refresh(curTab().incognito)
             pageUrl = ""
             loadBar.visibility = View.GONE
             if (!urlBox.hasFocus()) urlBox.setText("")
@@ -784,6 +787,17 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updateTabCount() {
         tabBtn.text = BrowserStore.tabs.size.toString()
+        // tab penyamaran: kotak hitungan tab diisi warna utama supaya jelas sedang di mode penyamaran
+        val inc = BrowserStore.tabs.getOrNull(BrowserStore.cur)?.incognito == true
+        val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
+        val primary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorPrimary, Color.BLUE)
+        val onPrimary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE)
+        tabBtn.setTextColor(if (inc) onPrimary else ink)
+        tabBtn.background = GradientDrawable().apply {
+            setStroke((2 * resources.displayMetrics.density).toInt(), if (inc) primary else ink)
+            cornerRadius = 4 * resources.displayMetrics.density
+            if (inc) setColor(primary)
+        }
     }
 
     /** Lepas WebView tab aktif. [keep]: simpan keadaannya di tab (beku); false = tab ini dibuang. */
@@ -811,7 +825,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun openCurrent(url: String?) {
         zoomPanel.dismiss() // panel zoom milik tab sebelumnya
         val t = curTab()
-        val w = newWebView()
+        val w = newWebView(t.incognito)
         if (t.desktop || t.ua != 0) applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
         attachWeb(w)
         web = w
@@ -836,16 +850,63 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /** [fromLink]: dibuka dari link di halaman (bukan tombol Tab baru), jadi Kembali di halaman pertamanya menutup tab ini. */
-    private fun newTab(url: String? = null, fromLink: Boolean = false) {
+    private fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = curTab().incognito) {
         if (BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
             // penuh: link tetap terbuka, di tab yang sama
             if (url != null) go(url) else Toast.makeText(this, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
             return
         }
         freezeCurrent(keep = true)
-        BrowserStore.tabs.add(BrowserStore.Tab().also { it.fromLink = fromLink })
+        BrowserStore.tabs.add(BrowserStore.Tab().also {
+            it.fromLink = fromLink
+            it.incognito = incognito // tab baru dari tab penyamaran (tombol +, link) ikut penyamaran
+        })
         BrowserStore.cur = BrowserStore.tabs.lastIndex
         openCurrent(url)
+        persistTabs()
+    }
+
+    // ---------- mode penyamaran (v0.36.41) ----------
+
+    /** Menu Mode penyamaran: di tab biasa = buka tab penyamaran baru; di tab penyamaran = tanya dulu lalu keluar. */
+    private fun toggleIncognito() {
+        if (curTab().incognito) {
+            confirmExitIncognito()
+            return
+        }
+        if (Incognito.supported()) {
+            newTab(incognito = true)
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Mode penyamaran")
+            .setMessage("WebView di HP ini belum bisa memisahkan cookie. Tab penyamaran tetap tanpa riwayat dan tidak disimpan, tapi cookie dan login-nya tercampur dengan tab biasa. Perbarui Android System WebView supaya terpisah sepenuhnya.")
+            .setPositiveButton("Lanjut") { _, _ -> newTab(incognito = true) }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun confirmExitIncognito() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Keluar dari penyamaran?")
+            .setMessage("Semua tab penyamaran ditutup dan cookie serta data situsnya dihapus.")
+            .setPositiveButton("Keluar") { _, _ -> exitIncognito() }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    /** Tutup semua tab penyamaran, hapus profilnya, lalu pindah ke tab biasa terdekat sebelum kelompok penyamaran. */
+    private fun exitIncognito() {
+        val tabs = BrowserStore.tabs
+        if (tabs.none { it.incognito }) return
+        val before = tabs.take(BrowserStore.cur + 1).count { !it.incognito }
+        val wasIncognito = curTab().incognito
+        if (wasIncognito) freezeCurrent(keep = false)
+        tabs.removeAll { it.incognito }
+        if (tabs.isEmpty()) tabs.add(BrowserStore.Tab())
+        BrowserStore.cur = (before - 1).coerceIn(0, tabs.lastIndex)
+        if (wasIncognito) openCurrent(null) else updateTabCount()
+        Incognito.wipe()
         persistTabs()
     }
 
@@ -1147,6 +1208,7 @@ class BrowserActivity : AppCompatActivity() {
             if (i < BrowserStore.cur) BrowserStore.cur--
             updateTabCount()
         }
+        if (tabs.none { it.incognito }) Incognito.wipe() // tab penyamaran terakhir tertutup: cookie dan data situsnya ikut hilang
         persistTabs()
     }
 
@@ -1220,6 +1282,7 @@ class BrowserActivity : AppCompatActivity() {
         if (closing) {
             BrowserStore.reset()
             web.destroy()
+            Incognito.wipe() // ditutup lewat X: sesi penyamaran berakhir
         } else {
             // minimalkan: WebView dititipkan hidup; klien dan konteks activity dilepas supaya activity ini bisa dibuang
             web.webViewClient = WebViewClient()
@@ -1254,6 +1317,7 @@ class BrowserActivity : AppCompatActivity() {
     /** Urutan di sini = susunan bawaan (halaman 1 lalu halaman 2). Jangan ubah id yang sudah ada: id dipakai di simpanan. */
     private fun menuDefs(bookmarked: Boolean): List<MenuDef> = listOf(
         MenuDef("tab_baru", "Tab baru", BrowserPanels.MenuItem(R.drawable.ic_add, "Tab baru") { newTab() }),
+        MenuDef("penyamaran", "Mode penyamaran", BrowserPanels.MenuItem(R.drawable.ic_incognito, "Mode penyamaran", curTab().incognito) { toggleIncognito() }),
         MenuDef("riwayat", "Riwayat", BrowserPanels.MenuItem(R.drawable.ic_history, "Riwayat") { showHistory() }),
         MenuDef("bookmark", "Bookmark", BrowserPanels.MenuItem(R.drawable.ic_bookmark_border, "Bookmark") { showBookmarks() }),
         MenuDef(
@@ -1339,7 +1403,7 @@ class BrowserActivity : AppCompatActivity() {
             Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
             return
         }
-        BrowserTools.showSource(this, url, web.settings.userAgentString.orEmpty()) { cb ->
+        BrowserTools.showSource(this, url, web.settings.userAgentString.orEmpty(), curTab().incognito) { cb ->
             web.evaluateJavascript("document.documentElement.outerHTML") { cb(BrowserTools.decodeJsString(it)) }
         }
     }
@@ -1589,8 +1653,10 @@ class BrowserActivity : AppCompatActivity() {
             }
             updateNav()
             if (!url.isNullOrEmpty() && url.startsWith("http")) {
-                SniffHeaders.setLastPage(this@BrowserActivity, url)
-                BrowserStore.record(this@BrowserActivity, url, view?.title)
+                if (!curTab().incognito) { // penyamaran: tidak ada riwayat dan halaman terakhir tidak dicatat
+                    SniffHeaders.setLastPage(this@BrowserActivity, url)
+                    BrowserStore.record(this@BrowserActivity, url, view?.title)
+                }
                 curTab().apply {
                     this.url = url
                     view?.title?.takeIf { it.isNotEmpty() }?.let { title = it }
@@ -1647,7 +1713,7 @@ class BrowserActivity : AppCompatActivity() {
             headers["User-Agent"] = web.settings.userAgentString
             val ref = referer.ifEmpty { pageUrl }
             if (ref.isNotEmpty()) headers["Referer"] = ref
-            CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
+            Incognito.cookies(curTab().incognito).getCookie(url)?.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
             probe(h, headers)
         } else {
             h.probed = true // stream (HLS/DASH): tidak diukur, playlist-nya cuma beberapa KB (jangan sampai disembunyikan sebagai "terlalu kecil")
@@ -1925,7 +1991,7 @@ class BrowserActivity : AppCompatActivity() {
         headers["User-Agent"] = web.settings.userAgentString
         val ref = referer.ifEmpty { pageUrl }
         if (ref.isNotEmpty()) headers["Referer"] = ref
-        CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
+        Incognito.cookies(curTab().incognito).getCookie(url)?.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
         return headers
     }
 

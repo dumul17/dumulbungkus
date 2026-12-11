@@ -72,6 +72,12 @@ object BrowserStore {
          * Per tab, di memori saja (tidak ikut [saveTabs]): tab yang dipulihkan mulai dengan pengintai mati.
          */
         var sniff = false
+
+        /**
+         * Tab penyamaran (v0.36.41): tanpa riwayat, tidak ikut disimpan ke disk ([saveTabs]), cookie di profil WebView terpisah
+         * ([Incognito]). Hilang kalau browser ditutup lewat X atau proses app dimatikan sistem.
+         */
+        var incognito = false
     }
 
     const val MAX_TABS = 6
@@ -169,8 +175,11 @@ object BrowserStore {
      */
     fun saveTabs(ctx: Context) {
         if (tabs.isEmpty()) return
+        // tab penyamaran tidak pernah ditulis ke disk; kalau semua tab penyamaran, simpanan terakhir dibiarkan
+        val keep = tabs.filter { !it.incognito }
+        if (keep.isEmpty()) return
         val a = JSONArray()
-        for (t in tabs) {
+        for (t in keep) {
             a.put(
                 JSONObject()
                     .put("u", t.url.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: "")
@@ -181,7 +190,9 @@ object BrowserStore {
                     .put("l", t.fromLink),
             )
         }
-        prefs(ctx).edit().putString(KEY_TABS, JSONObject().put("cur", cur).put("tabs", a).toString()).apply()
+        // indeks tab aktif dihitung di antara tab biasa; kalau yang aktif tab penyamaran, tab biasa terdekat sebelumnya
+        val saveCur = (tabs.take(cur + 1).count { !it.incognito } - 1).coerceIn(0, keep.lastIndex)
+        prefs(ctx).edit().putString(KEY_TABS, JSONObject().put("cur", saveCur).put("tabs", a).toString()).apply()
     }
 
     /** Isi [tabs] dan [cur] dari simpanan kalau daftar di memori kosong. true = ada tab yang dipulihkan. Utas utama saja. */

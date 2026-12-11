@@ -3,6 +3,7 @@ package app.dumulbungkus
 import android.app.Activity
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -43,6 +44,15 @@ class StartPage(
 
     private fun px(v: Int) = (v * dp).toInt()
 
+    /** Watermark di belakang: logo app, atau hantu kalau tab ini tab penyamaran. */
+    private val mark = ImageView(act).apply {
+        setImageResource(R.drawable.ic_launcher_foreground)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        alpha = 0.10f
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    private var incog = false
+
     private val clipChip = MaterialButton(act).apply {
         setIconResource(R.drawable.ic_paste)
         iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
@@ -56,15 +66,7 @@ class StartPage(
         setBackgroundColor(paper)
         visibility = View.GONE
         // watermark: logo besar dan pudar di belakang pintasan, tidak menangkap sentuhan
-        addView(
-            ImageView(act).apply {
-                setImageResource(R.drawable.ic_launcher_foreground)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                alpha = 0.10f
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            },
-            FrameLayout.LayoutParams(px(260), px(260)).apply { gravity = Gravity.CENTER },
-        )
+        addView(mark, FrameLayout.LayoutParams(px(260), px(260)).apply { gravity = Gravity.CENTER })
         addView(
             ScrollView(act).apply {
                 isFillViewport = true
@@ -90,7 +92,17 @@ class StartPage(
     }
 
     /** Dipanggil tiap halaman ini ditampilkan (dan setelah pintasan dihapus): pintasan disusun ulang, chip papan klip dicek. */
-    fun refresh() {
+    fun refresh(incognito: Boolean = incog) {
+        incog = incognito
+        if (incognito) {
+            mark.setImageResource(R.drawable.ic_incognito)
+            mark.imageTintList = ColorStateList.valueOf(ink)
+            mark.alpha = 0.16f
+        } else {
+            mark.setImageResource(R.drawable.ic_launcher_foreground)
+            mark.imageTintList = null
+            mark.alpha = 0.10f
+        }
         fillShortcuts()
         updateClipChip()
     }
