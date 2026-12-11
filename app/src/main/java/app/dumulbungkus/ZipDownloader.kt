@@ -20,6 +20,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.Cipher
 import javax.crypto.CipherInputStream
@@ -543,10 +544,11 @@ class ZipDownloader(
 
             val sources = extractor.resolveDownload(f, headProbe)
 
-            // v0.36.7: playlist HLS tidak lewat jalur Range/paralel; segmennya diambil satu per satu dan disambung
+            // v0.36.7: playlist HLS tidak lewat jalur Range per file; segmennya diambil lalu disambung berurutan.
+            // v0.36.8: jumlah koneksi mengikuti setelan paralel (dibatasi sumbernya); 1 = satu per satu seperti v0.36.7
             val hlsSrc = sources.firstOrNull { it.hls }
             if (hlsSrc != null) {
-                val r = pumpHls(c, e, hlsSrc)
+                val r = pumpHls(c, e, hlsSrc, hlsConnections(extractor))
                 if (r == Pump.COMPLETE) {
                     e.complete = true
                     break
@@ -787,10 +789,13 @@ class ZipDownloader(
      * [Entry.done] diunduh ulang, dan byte di depannya dibuang (kalau enkripsi, setelah dibuka, karena ukuran yang tertulis adalah
      * ukuran hasil buka). Catatan hilang = potongan diunduh dan dihitung ulang sampai [Entry.done] terlewati.
      *
+     * v0.36.8: kalau [conns] > 1, potongan diambil beberapa sekaligus ([hlsParallel]) tapi tetap ditulis berurutan, jadi semua
+     * aturan Lanjutkan di atas berlaku sama.
+     *
      * [RemoteFile.size] di sini hanya perkiraan (laju bit x durasi); ukuran sebenarnya baru ketahuan di ujung, lalu [Entry.expected]
      * disetel ke situ supaya progres berhenti di 100%.
      */
-    private fun pumpHls(c: Ctx, e: Entry, src: DownloadSource): Pump {
+    private fun pumpHls(c: Ctx, e: Entry, src: DownloadSource, conns: Int = 1): Pump {
         val loaded = try {
             HlsLoader.load(src.url) { u -> String(hlsGet(u, src.headers, HLS_PLAYLIST_MAX), Charsets.UTF_8) }
         } catch (ex: IOException) {
@@ -818,7 +823,19 @@ class ZipDownloader(
         var finished = 0
         var ok = false
         try {
+            // v0.36.8: beberapa koneksi sekaligus. FALLBACK (potongan terlalu besar untuk ditahan di memori) = lanjut satu per satu
+            // dari yang sudah tertulis; hasil lain (PAUSED/INTERRUPTED) langsung dikembalikan seperti jalur satu per satu.
+            if (conns > 1 && units.size > 1) {
+                val pr = hlsParallel(c, e, units, sizes, src, host, conns, idxKey)
+                if (pr == Pump.COMPLETE) {
+                    cum = sizes.sum()
+                    finished = units.size
+                } else if (pr != null) {
+                    return pr
+                }
+            }
             for (i in units.indices) {
+                if (finished >= units.size) break
                 c.check()
                 val known = sizes[i]
                 if (known >= 0L && cum + known <= e.done) {
@@ -959,6 +976,229 @@ class ZipDownloader(
         } finally {
             activeCalls.remove(call)
         }
+    }
+
+    /**
+     * v0.36.8: berapa koneksi untuk potongan HLS. Sama dengan setelan paralel file biasa ([parallelConnections]), dibatasi
+     * [Extractor.maxConnections] sumbernya. 1 = satu per satu seperti v0.36.7. Tidak butuh dukungan Range: tiap koneksi mengambil
+     * satu segmen utuh (segmen HLS memang file terpisah).
+     */
+    private fun hlsConnections(x: Extractor): Int {
+        val asked = try {
+            parallelConnections()
+        } catch (_: Exception) {
+            1
+        }
+        return minOf(asked, x.maxConnections).coerceAtLeast(1)
+    }
+
+    /**
+     * v0.36.8: unduh potongan HLS oleh [conns] koneksi sekaligus. Pekerja mengambil dan membuka (AES-128) tiap potongan utuh ke
+     * memori; thread ini saja yang menulis ke [Ctx.sink], menurut urutan playlist. [Entry.done] hanya naik untuk byte yang sudah
+     * tertulis berurutan, jadi Jeda, Batal, `.part`, zip, folder, dan Lanjutkan ([HlsIndex]) sama seperti satu koneksi.
+     * Yang sudah tertarik tapi belum tertulis paling banyak [conns] + 1 potongan dan [BUFFER_CAP_BYTES] byte.
+     *
+     * Hasil: COMPLETE (semua tertulis), PAUSED, INTERRUPTED (satu potongan gagal setelah [HLS_UNIT_TRIES] percobaan; yang sebelumnya
+     * sudah tertulis), atau null = ada potongan lebih besar dari [HLS_UNIT_MAX_BYTES] (tidak aman ditahan di memori): panggil
+     * lanjutkan satu per satu dari yang sudah tertulis.
+     */
+    private fun hlsParallel(
+        c: Ctx,
+        e: Entry,
+        units: List<HlsUnit>,
+        sizes: LongArray,
+        src: DownloadSource,
+        host: String?,
+        conns: Int,
+        idxKey: String,
+    ): Pump? {
+        // potongan di depan yang seluruhnya sudah tertulis (catatan ukuran ada) dilewati tanpa unduh
+        var first = 0
+        var cum = 0L
+        while (first < units.size && sizes[first] >= 0L && cum + sizes[first] <= e.done) {
+            cum += sizes[first]
+            first++
+        }
+        val count = units.size - first
+        if (count <= 0) return Pump.COMPLETE
+        val workers = minOf(conns, count)
+        val limiter = rateLimiter()
+        val window = workers + 1
+        val ready = ConcurrentHashMap<Int, ByteArray>()
+        val buffered = AtomicLong(0L) // byte potongan yang sudah tertarik tapi belum tertulis
+        val nextClaim = AtomicInteger(0)
+        val written = AtomicInteger(0)
+        val stop = AtomicBoolean(false)
+        val tooBig = AtomicBoolean(false)
+        val failure = AtomicReference<String?>(null)
+        val keys = HashMap<String, ByteArray>()
+        val t0 = System.currentTimeMillis()
+        val b0 = e.done
+        Log.i(PARALEL, "mulai hls conns=$workers potongan=$count dari=$first mulai=${e.done} n=${e.name}")
+
+        val worker = Runnable {
+            var k = -1
+            try {
+                while (!stop.get()) {
+                    val next = nextClaim.get()
+                    if (next >= count) break
+                    val ahead = next - written.get()
+                    // potongan yang paling dekat ditulis tidak pernah ditahan, jadi tidak mungkin saling menunggu selamanya
+                    if (ahead >= window || (ahead > 0 && buffered.get() > BUFFER_CAP_BYTES)) {
+                        Thread.sleep(30)
+                        continue
+                    }
+                    if (!nextClaim.compareAndSet(next, next + 1)) continue
+                    k = next
+                    val data = hlsFetchUnit(units[first + k], src.headers, host, keys, limiter, stop)
+                    buffered.addAndGet(data.size.toLong())
+                    ready[k] = data
+                    k = -1
+                }
+            } catch (t: HlsTooBig) {
+                tooBig.set(true)
+                stop.set(true)
+            } catch (t: Throwable) {
+                if (!stop.get()) {
+                    failure.compareAndSet(null, "potongan ${first + k + 1} dari ${units.size}: ${t.message.orEmpty()}".trim())
+                }
+                stop.set(true)
+            }
+        }
+        val pool = Executors.newFixedThreadPool(workers)
+        var finished = first
+        try {
+            repeat(workers) { pool.execute(worker) }
+            var k = 0
+            while (k < count) {
+                var data = ready.remove(k)
+                while (data == null) {
+                    c.check()
+                    if (isPaused()) return Pump.PAUSED
+                    if (stop.get()) {
+                        data = ready.remove(k)
+                        break
+                    }
+                    Thread.sleep(40)
+                    data = ready.remove(k)
+                }
+                val chunk = data ?: break // potongan k gagal atau kebesaran: yang sebelumnya sudah tertulis tetap dipakai
+                buffered.addAndGet(-chunk.size.toLong())
+                waitUntilAllowed(c, e)
+                var off = (e.done - cum).coerceIn(0L, chunk.size.toLong()).toInt() // byte potongan ini yang sudah tertulis (Lanjutkan)
+                if (off < chunk.size && !e.open) {
+                    c.sink.begin(e.name, e.done)
+                    e.open = true
+                }
+                var lastEmit = 0L
+                while (off < chunk.size) {
+                    c.check()
+                    val n = minOf(WRITE_STEP, chunk.size - off)
+                    c.sink.write(chunk, off, n)
+                    e.done += n
+                    off += n
+                    val now = System.currentTimeMillis()
+                    if (now - lastEmit > 200) {
+                        lastEmit = now
+                        emit(c, e)
+                    }
+                }
+                sizes[first + k] = chunk.size.toLong()
+                cum += chunk.size
+                finished++
+                written.incrementAndGet()
+                k++
+                if (finished % 25 == 0) HlsIndex.save(idxKey, sizes)
+                if (finished >= 3 && finished < units.size) {
+                    e.expected = maxOf(e.done, cum * units.size / finished)
+                }
+                emit(c, e)
+            }
+            if (k >= count) return Pump.COMPLETE
+            if (tooBig.get()) {
+                note(e, "hls", "ada potongan lebih besar dari ${HLS_UNIT_MAX_BYTES shr 20} MB, lanjut satu koneksi")
+                return null
+            }
+            note(e, "hls", failure.get() ?: "berhenti di potongan ${first + k + 1} dari ${units.size}")
+            return Pump.INTERRUPTED
+        } finally {
+            stop.set(true)
+            abortActive()
+            pool.shutdownNow()
+            ready.clear()
+            Log.i(PARALEL, "akhir hls conns=$workers b=${e.done - b0} ms=${System.currentTimeMillis() - t0} gagal=${failure.get() ?: "-"} n=${e.name}")
+        }
+    }
+
+    /**
+     * v0.36.8: ambil satu potongan HLS utuh ke memori dan buka kalau AES-128 (dipanggil dari thread pekerja, jadi tidak memakai
+     * [Ctx.buf]). Diulang [HLS_UNIT_TRIES] kali untuk galat jaringan. Lebih dari [HLS_UNIT_MAX_BYTES] = [HlsTooBig].
+     */
+    private fun hlsFetchUnit(
+        u: HlsUnit,
+        headers: Map<String, String>,
+        host: String?,
+        keys: HashMap<String, ByteArray>,
+        limiter: RateLimiter?,
+        stop: AtomicBoolean,
+    ): ByteArray {
+        val httpUrl = u.url.toHttpUrlOrNull() ?: throw IOException("alamat potongan tidak valid")
+        val hdr = HlsIo.headersFor(headers, host, u.url)
+        var last: IOException? = null
+        for (attempt in 0 until HLS_UNIT_TRIES) {
+            if (stop.get() || isPaused()) throw IOException("dihentikan")
+            if (attempt > 0) Thread.sleep(800L * attempt)
+            var call: Call? = null
+            try {
+                val cipher: Cipher? = u.key?.let { k ->
+                    val iv = u.iv ?: throw HlsFatal("IV enkripsi tidak ada")
+                    val kb = synchronized(keys) {
+                        keys[k.url] ?: hlsGet(k.url, HlsIo.headersFor(headers, host, k.url), HLS_KEY_MAX).also { keys[k.url] = it }
+                    }
+                    if (kb.size != 16) throw HlsFatal("kunci enkripsi bukan 16 byte (${kb.size})")
+                    val ci = Cipher.getInstance("AES/CBC/PKCS5Padding")
+                    ci.init(Cipher.DECRYPT_MODE, SecretKeySpec(kb, "AES"), IvParameterSpec(iv))
+                    ci
+                }
+                val rb = Request.Builder().url(httpUrl).header("User-Agent", UA)
+                for ((n, v) in hdr) rb.header(n, v)
+                if (u.rangeLen >= 0L) rb.header("Range", "bytes=${u.rangeStart}-${u.rangeStart + u.rangeLen - 1}")
+                val cl = client.newCall(rb.build())
+                call = cl
+                activeCalls.add(cl)
+                return cl.execute().use { r ->
+                    if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                    val body = r.body ?: throw IOException("balasan kosong")
+                    var raw: InputStream = body.byteStream()
+                    if (u.rangeLen >= 0L) {
+                        if (r.code == 200 && u.rangeStart > 0L) skipFully(raw, u.rangeStart)
+                        raw = HlsLimit(raw, u.rangeLen)
+                    }
+                    val input: InputStream = if (cipher != null) CipherInputStream(raw, cipher) else raw
+                    val out = java.io.ByteArrayOutputStream(if (u.rangeLen in 1..HLS_UNIT_MAX_BYTES) u.rangeLen.toInt() else 256 * 1024)
+                    val buf = ByteArray(32 * 1024)
+                    while (true) {
+                        if (stop.get()) throw IOException("dihentikan")
+                        val n = input.read(buf)
+                        if (n == -1) break
+                        if (out.size() + n > HLS_UNIT_MAX_BYTES) throw HlsTooBig()
+                        out.write(buf, 0, n)
+                        limiter?.acquire(n, stop)
+                    }
+                    out.toByteArray()
+                }
+            } catch (big: HlsTooBig) {
+                throw big
+            } catch (fatal: HlsFatal) {
+                throw fatal
+            } catch (io: IOException) {
+                last = io
+                if (stop.get()) throw io
+            } finally {
+                call?.let { activeCalls.remove(it) }
+            }
+        }
+        throw last ?: IOException("potongan gagal")
     }
 
     /** Ambil isi [url] (playlist atau kunci) ke memori, paling banyak [max] byte. Ikut diputus oleh Jeda/Batal. */
@@ -1254,6 +1494,7 @@ class ZipDownloader(
         const val HLS_PAUSED = -2L // hasil hlsUnit: dijeda
         const val HLS_PLAYLIST_MAX = 8L * 1024 * 1024
         const val HLS_KEY_MAX = 4096L
+        const val HLS_UNIT_MAX_BYTES = 24L * 1024 * 1024 // v0.36.8: potongan lebih besar dari ini tidak ditahan di memori (jalur paralel menyerah)
         const val WRITE_STEP = 64 * 1024
         const val OFFLINE_GRACE_MS = 10_000L
         const val WAIT_LABEL = "Menunggu Wi-Fi…"
@@ -1317,6 +1558,12 @@ private class HlsLimit(private val inp: InputStream, private var left: Long) : I
 
 /** Balasan yang salah untuk permintaan Range (bukan 206, Content-Range tidak cocok, halaman web): jangan diulang, turun ke satu koneksi. */
 private class ChunkFatal(message: String) : IOException(message)
+
+/** v0.36.8: potongan HLS kebesaran untuk ditahan di memori (jalur paralel turun ke satu per satu). */
+private class HlsTooBig : IOException("potongan HLS terlalu besar")
+
+/** v0.36.8: galat potongan HLS yang tidak ada gunanya diulang (kunci atau IV salah). */
+private class HlsFatal(message: String) : IOException(message)
 
 /**
  * v0.35.93 (Paralel Drive, P4): pembatas laju yang dipakai bersama semua koneksi satu file. Tiap pembacaan memesan
