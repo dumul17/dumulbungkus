@@ -188,6 +188,8 @@ class DirectExtractor(
         if (u.scheme != "https") {
             throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung. Coba ganti awalannya jadi https://")
         }
+        // v0.36.25: video + suara DASH Facebook (penanda #dash=) jadi satu file sementara
+        if (DashMark.isMarked(url)) return@withContext fetchDash(url)
         // v0.36.7: playlist HLS yang jelas (penanda #hls atau ujung .m3u8) langsung dibaca, tanpa Cek ukuran
         if (HlsMark.isMarked(url) || isPlaylistPath(u)) return@withContext fetchHls(u, null)
 
@@ -228,6 +230,14 @@ class DirectExtractor(
     }
 
     override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> {
+        // v0.36.25: DASH Facebook: trek video (dan suara) diunduh berurutan ke satu file `.dash`; header browser mini dipakai untuk keduanya
+        if (DashMark.isMarked(file.dlink)) {
+            val parts = DashMark.parse(file.dlink)
+            if (parts != null) {
+                val hdr = headersFor(file.dlink) + mapOf("Accept-Encoding" to "identity")
+                return listOf(DownloadSource("dash", parts.video, hdr, null, dash = true, dashAudio = parts.audio))
+            }
+        }
         // v0.36.7: playlist HLS: alamat dasar tanpa penanda, header browser mini tetap ikut (Referer dan cookie sering wajib)
         if (HlsMark.isMarked(file.dlink)) {
             val hdr = headersFor(file.dlink) + mapOf("Accept-Encoding" to "identity")
@@ -239,6 +249,48 @@ class DirectExtractor(
         // file yang memang .html tidak ditolak sebagai "halaman web"
         val html = file.name.endsWith(".html", ignoreCase = true) || file.name.endsWith(".htm", ignoreCase = true)
         return listOf(DownloadSource("langsung", file.dlink, headers, if (html) null else DirectSource::explainHtml))
+    }
+
+    // ---------- DASH Facebook (v0.36.25) ----------
+
+    /**
+     * Cek trek video (dan suara) dari [full] (alamat berpenanda [DashMark]) dengan satu permintaan Range tiap trek. Hasilnya SATU
+     * file `nama.dash` (video lalu suara, berurutan); [FolderSink.afterComplete] menggabungkannya jadi `nama.mp4` sesudah utuh.
+     */
+    private fun fetchDash(full: String): ShareInfo {
+        val parts = DashMark.parse(full) ?: throw FriendlyException("Alamat video Facebook tidak valid")
+        val headers = headersFor(full)
+        val vUrl = DirectLinks.parse(parts.video) ?: throw FriendlyException("Alamat video Facebook tidak valid")
+        if (vUrl.scheme != "https") throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung.")
+        val pv = probe(vUrl, headers)
+        if (pv.type.substringBefore(';').trim().lowercase(Locale.ROOT) == "text/html") throw FriendlyException(MSG_HTML)
+        var total = pv.size
+        var unknown = pv.size <= 0L
+        var audioSize = -1L
+        val aRaw = parts.audio
+        if (aRaw != null) {
+            val aUrl = DirectLinks.parse(aRaw) ?: throw FriendlyException("Alamat suara Facebook tidak valid")
+            if (aUrl.scheme != "https") throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung.")
+            val pa = probe(aUrl, headers)
+            if (pa.type.substringBefore(';').trim().lowercase(Locale.ROOT) == "text/html") throw FriendlyException(MSG_HTML)
+            audioSize = pa.size
+            if (pa.size <= 0L) unknown = true else total += pa.size
+        }
+        val base = DirectLinks.cleanName(parts.title).ifEmpty { "facebook-video" }
+        val name = DirectLinks.cleanName("$base.${DashMark.EXT}")
+        val file = RemoteFile(
+            path = "/$name",
+            name = name,
+            size = if (unknown) 0L else total,
+            dlink = full,
+            source = laneId,
+            sizeUnknown = unknown,
+        )
+        return ShareInfo(
+            title = "/$name",
+            files = listOf(file),
+            debug = "[dash: video=${pv.size}, suara=${if (aRaw == null) "tidak ada" else audioSize.toString()}, host=${vUrl.host}]",
+        )
     }
 
     // ---------- HLS (v0.36.7) ----------

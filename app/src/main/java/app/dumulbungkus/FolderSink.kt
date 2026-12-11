@@ -225,6 +225,10 @@ class FolderSink(
         val dir = doneDir ?: return
         val name = doneName
         doneDir = null
+        if (name.endsWith(".${DashMark.EXT}", ignoreCase = true)) {
+            afterDash(dir, name, onPct, cancelled) // v0.36.25: video + suara Facebook; tidak ikut saklar convertTs (file .dash tidak bisa diputar)
+            return
+        }
         if (!convertTs || !name.endsWith(".ts", ignoreCase = true)) return
         val src = dir.findFile(name)?.takeIf { it.isFile && it.length() > 0L } ?: return
         val outName = name.dropLast(3) + ".mp4"
@@ -242,6 +246,80 @@ class FolderSink(
             Log.w(TAG, "ubah ke MP4 gagal, .ts dibiarkan: $name (${e.message})")
         } finally {
             if (!good) runCatching { made?.delete() }
+        }
+    }
+
+    /** Nama bebas di [dir]: `base.ext`, atau `base (2).ext` dan seterusnya kalau sudah dipakai. */
+    private fun freeName(dir: DocumentFile, base: String, ext: String): String {
+        var n = "$base.$ext"
+        var i = 2
+        while (dir.findFile(n) != null && i < 100) {
+            n = "$base ($i).$ext"
+            i++
+        }
+        return n
+    }
+
+    /**
+     * v0.36.25: file `.dash` (MP4 video lalu MP4 suara dari Facebook, berurutan) digabung jadi `nama.mp4` ([TsRemux.muxDash]); `.dash`
+     * dihapus hanya kalau MP4-nya jadi dan tidak kosong. Isinya cuma satu MP4 (video tanpa suara) = cukup diganti namanya. Gabung
+     * gagal (mis. codec VP9 tidak diterima MP4 bawaan Android) = dipecah jadi `nama video.mp4` dan `nama suara.m4a` yang bisa
+     * diputar sendiri-sendiri, supaya unduhan tidak sia-sia. Dibatalkan = `.dash` dibiarkan. Tidak pernah melempar.
+     */
+    private fun afterDash(dir: DocumentFile, name: String, onPct: (Int) -> Unit, cancelled: () -> Boolean) {
+        val src = dir.findFile(name)?.takeIf { it.isFile && it.length() > 0L } ?: return
+        val base = name.dropLast(DashMark.EXT.length + 1)
+        val size = src.length()
+        var made: DocumentFile? = null
+        var good = false
+        var stop = false
+        try {
+            val parts = DashFile.parts(ctx, src.uri, size)
+            if (parts.size < 2) {
+                if (src.renameTo(freeName(dir, base, "mp4"))) onPct(100)
+                return
+            }
+            val d = dir.createFile("video/mp4", freeName(dir, base, "mp4")) ?: return
+            made = d
+            onPct(0)
+            TsRemux.muxDash(ctx, src.uri, parts, d.uri, size, onPct, cancelled)
+            good = d.length() > 0L
+            if (good && !src.delete()) Log.w(TAG, ".dash tidak bisa dihapus sesudah jadi MP4: $name")
+        } catch (e: TsRemux.Cancelled) {
+            stop = true
+        } catch (e: Exception) {
+            Log.w(TAG, "gabung video dan suara gagal: $name (${e.message})")
+        } finally {
+            if (!good) runCatching { made?.delete() }
+        }
+        if (!good && !stop) splitDash(dir, src, base, size, cancelled)
+    }
+
+    /** Cadangan [afterDash]: tiap MP4 di dalam `.dash` disalin jadi file sendiri; `.dash` dihapus hanya kalau semuanya berhasil. */
+    private fun splitDash(dir: DocumentFile, src: DocumentFile, base: String, size: Long, cancelled: () -> Boolean) {
+        val parts = try {
+            DashFile.parts(ctx, src.uri, size)
+        } catch (_: Exception) {
+            return
+        }
+        if (parts.size < 2) return
+        val made = ArrayList<DocumentFile>()
+        try {
+            for ((i, p) in parts.withIndex()) {
+                val created = if (i == 0) {
+                    dir.createFile("video/mp4", freeName(dir, "$base video", "mp4"))
+                } else {
+                    dir.createFile("application/octet-stream", freeName(dir, "$base suara", "m4a"))
+                }
+                val d = created ?: throw failure()
+                made.add(d)
+                DashFile.copyRange(ctx, src.uri, p[0], p[1], d.uri, cancelled)
+            }
+            if (!src.delete()) Log.w(TAG, ".dash tidak bisa dihapus sesudah dipecah: $base")
+            Log.i(TAG, "gabung gagal, dipecah jadi video dan suara: $base")
+        } catch (e: Exception) {
+            for (d in made) runCatching { d.delete() }
+            Log.w(TAG, "memecah .dash gagal, .dash dibiarkan: $base (${e.message})")
         }
     }
 

@@ -14,6 +14,9 @@ enum class SniffKind(val label: String, val direct: Boolean) {
     AUDIO("AUDIO", true),
     HLS("HLS", true),
     DASH("DASH", false),
+
+    /** v0.36.25: video Facebook (DASH: video dan suara dua file terpisah), digabung jadi satu MP4 ([FbDash], [DashMark]). */
+    FBDASH("FB", true),
 }
 
 /**

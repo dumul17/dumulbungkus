@@ -135,6 +135,7 @@ class BrowserActivity : AppCompatActivity() {
     // diubah dari thread WebView (shouldInterceptRequest) hanya lewat runOnUiThread; dibaca di thread utama
     // v0.36.6: dipegang [BrowserStore] supaya temuan ikut hidup saat browser diminimalkan
     private val hits = BrowserStore.hits
+    private val fbTracks = BrowserStore.fbTracks // v0.36.25: trek DASH Facebook yang terlihat (ikut hidup saat diminimalkan)
 
     @Volatile
     private var pageUrl = ""
@@ -770,6 +771,7 @@ class BrowserActivity : AppCompatActivity() {
         web = w
         content.addView(wrap(w), 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         hits.clear() // temuan halaman tab sebelumnya tidak berlaku; halaman ini mencari sendiri saat dimuat
+        fbTracks.clear()
         dismissed.clear()
         sniffOn = t.sniff // pengintai per tab: tab lain tidak ikut menyala
         pageUrl = t.url
@@ -1200,6 +1202,13 @@ class BrowserActivity : AppCompatActivity() {
                 return AdBlock.emptyResponse()
             }
             if (!sniffOn) return null // pengintai mati (bawaan): tidak ada yang dicatat atau diukur
+            // v0.36.25: trek DASH Facebook (potongan dengan bytestart/byteend) dicatat sebagai satu trek utuh, bukan ratusan temuan
+            val fb = FbDash.track(u)
+            if (fb != null) {
+                val fref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
+                runOnUiThread { if (view === web) addFbTrack(fb, fref) }
+                return null
+            }
             val kind = MediaSniffer.classify(u)
             if (kind != null) {
                 val ref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
@@ -1247,6 +1256,7 @@ class BrowserActivity : AppCompatActivity() {
             if (pageUrl.isNotEmpty()) curTab().url = pageUrl
             // temuan halaman sebelumnya sudah basi (link bertanda tangan, bukan video halaman ini)
             hits.clear()
+            fbTracks.clear()
             dismissed.clear()
             refresh()
             if (!urlBox.hasFocus()) urlBox.setText(url)
@@ -1277,6 +1287,39 @@ class BrowserActivity : AppCompatActivity() {
             if (sniffOn) scanDom(null)
         }
     }
+
+    /**
+     * v0.36.25: satu trek DASH Facebook terlihat. Trek video jadi satu temuan ([SniffKind.FBDASH]) dengan alamat seluruh trek;
+     * trek suara hanya dicatat dan dipasangkan saat diunduh ([fbAudioFor]), karena suaranya bisa baru terlihat sesudah videonya.
+     */
+    private fun addFbTrack(t: FbDash.Found, referer: String) {
+        if (!sniffOn) return
+        val key = MediaSniffer.keyOf(t.url)
+        if (fbTracks.any { it.key == key }) return
+        fbTracks.add(FbTrack(key, t.url, t.audio, t.label, (fbTracks.maxOfOrNull { it.seq } ?: 0) + 1))
+        while (fbTracks.size > MAX_FB_TRACKS) fbTracks.removeAt(0)
+        if (t.audio) return
+        addHit(t.url, SniffKind.FBDASH, referer)
+        hits[key]?.let { if (it.title.isEmpty()) it.title = fbTitle(t.label) }
+    }
+
+    /** Judul halaman tanpa embel-embel situs, ditambah kualitas: "Judul (720p)". Dipakai di daftar dan sebagai nama file. */
+    private fun fbTitle(label: String): String {
+        val page = web.title.orEmpty().trim()
+            .removeSuffix("| Facebook").removeSuffix("- Facebook").trim()
+            .ifEmpty { "Facebook" }
+        return "$page ($label)"
+    }
+
+    /** Trek suara yang paling dekat urutan terlihatnya dengan trek video [h], atau null (belum terlihat atau video tanpa suara). */
+    private fun fbAudioFor(h: Hit): String? {
+        val v = fbTracks.firstOrNull { !it.audio && it.key == h.key } ?: return null
+        return fbTracks.filter { it.audio }.minByOrNull { Math.abs(it.seq - v.seq) }?.url
+    }
+
+    /** Nama temuan untuk daftar dan spanduk: judul untuk FBDASH, selain itu ujung alamatnya. */
+    private fun hitName(h: Hit): String =
+        if (h.kind == SniffKind.FBDASH && h.title.isNotEmpty()) h.title else MediaSniffer.displayName(h.url)
 
     private fun addHit(url: String, kind: SniffKind, referer: String) {
         if (!sniffOn) return
@@ -1326,7 +1369,7 @@ class BrowserActivity : AppCompatActivity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     h.size = size
                     h.probed = true
-                    if (bad || size in 1 until MIN_SIZE) h.hidden = true
+                    if ((bad || size in 1 until MIN_SIZE) && h.kind != SniffKind.FBDASH) h.hidden = true // FB: tetap tampil, supaya galat (mis. 403) kelihatan saat Unduh
                     refresh()
                 }
             }
@@ -1400,6 +1443,7 @@ class BrowserActivity : AppCompatActivity() {
         sniffOn = on
         curTab().sniff = on
         hits.clear()
+        fbTracks.clear()
         dismissed.clear()
         if (on) {
             Toast.makeText(this, "Pengintai media nyala di tab ini. Putar videonya; kalau belum muncul, muat ulang halaman.", Toast.LENGTH_LONG).show()
@@ -1420,7 +1464,7 @@ class BrowserActivity : AppCompatActivity() {
             banner.visibility = View.GONE
             return
         }
-        bannerText.text = "[${best.kind.label}] ${MediaSniffer.displayName(best.url)}" +
+        bannerText.text = "[${best.kind.label}] ${hitName(best)}" +
             if (best.size > 0) " · ${formatSize(best.size)}" else ""
         banner.visibility = View.VISIBLE
     }
@@ -1471,7 +1515,7 @@ class BrowserActivity : AppCompatActivity() {
                 !it.kind.direct -> "  (belum bisa diunduh)"
                 else -> ""
             }
-            "[${it.kind.label}] ${MediaSniffer.displayName(it.url)}\n${hostOf(it.url)}$sz$note"
+            "[${it.kind.label}] ${hitName(it)}\n${hostOf(it.url)}$sz$note"
         }.toTypedArray()
         // ketuk = centang; yang sudah di antrean tidak ikut tercentang. Tombol Unduh memasukkan semua yang tercentang ke antrean
         val checked = BooleanArray(list.size)
@@ -1578,10 +1622,19 @@ class BrowserActivity : AppCompatActivity() {
         }
         val app = applicationContext
         // header diambil sekarang (utas utama): cookie paling baru, dan tersimpan untuk Cek, unduh, dan Lanjutkan
+        // v0.36.25: temuan Facebook: alamat yang diantrekan memuat alamat suaranya ([DashMark]); dipasangkan sekarang (utas utama)
+        val fbLinks = HashMap<String, String>()
         for (h in todo) {
             SniffHeaders.put(app, h.url, headersFor(h.url, h.referer))
             h.queued = true
             dismissed.add(h.key)
+            if (h.kind == SniffKind.FBDASH) {
+                val audio = fbAudioFor(h)
+                if (audio == null) {
+                    Toast.makeText(app, "Trek suara belum terlihat: hanya videonya yang diunduh (tanpa suara). Putar videonya lebih lama lalu coba lagi kalau perlu suara.", Toast.LENGTH_LONG).show()
+                }
+                fbLinks[h.key] = DashMark.make(h.url, audio, h.title)
+            }
         }
         refresh()
         val keep = Prefs.keepFolders(app)
@@ -1590,7 +1643,7 @@ class BrowserActivity : AppCompatActivity() {
             val extractor = DirectExtractor { SniffHeaders.get(app, it) }
             for (h in todo) {
                 try {
-                    var link = h.url
+                    var link = fbLinks[h.key] ?: h.url
                     if (h.kind == SniffKind.HLS) {
                         // v0.36.7: playlist HLS: pilih kualitas dulu; alamat yang diantrekan adalah alamat kualitas itu (berpenanda)
                         val picked = chooseHls(app, h, extractor)
@@ -1609,7 +1662,7 @@ class BrowserActivity : AppCompatActivity() {
                     withContext(Dispatchers.Main) {
                         h.queued = false // boleh dicoba lagi
                         refreshIfAlive()
-                        Toast.makeText(app, "${MediaSniffer.displayName(h.url)}: ${e.message ?: "gagal dicek"}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(app, "${hitName(h)}: ${e.message ?: "gagal dicek"}", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -1723,6 +1776,7 @@ class BrowserActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URL = "url"
         private const val MAX_HITS = 100
+        private const val MAX_FB_TRACKS = 60
 
         /** Temuan yang ukurannya diketahui dan lebih kecil dari ini disembunyikan (piksel pelacak, klip iklan, efek suara). */
         private const val MIN_SIZE = 64L * 1024

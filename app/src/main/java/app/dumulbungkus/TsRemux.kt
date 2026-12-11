@@ -253,6 +253,155 @@ object TsRemux {
         }
     }
 
+    /**
+     * v0.36.25: gabungkan beberapa MP4 yang tertulis berurutan di satu file [src] ([parts] = [offset, panjang] tiap MP4; mis. video
+     * lalu suara hasil DASH Facebook) jadi satu MP4 di [dst] (dokumen kosong yang sudah dibuat pemanggil). Isi dipindah tanpa disandi
+     * ulang, jadi codec yang diterima sama dengan jalur cadangan ([VIDEO_OK], [AUDIO_OK]); sampel dari semua trek diselang-seling
+     * menurut waktunya. [srcSize] hanya untuk persen. Gagal = [Fail] atau [Cancelled]; pemanggil menghapus [dst] yang setengah jadi.
+     */
+    fun muxDash(
+        ctx: Context,
+        src: Uri,
+        parts: List<LongArray>,
+        dst: Uri,
+        srcSize: Long,
+        progress: (Int) -> Unit,
+        cancelled: () -> Boolean,
+    ) {
+        val spfd = try {
+            ctx.contentResolver.openFileDescriptor(src, "r")
+        } catch (e: Exception) {
+            null
+        } ?: throw Fail("file sumber tidak bisa dibuka")
+        spfd.use {
+            val exs = ArrayList<MediaExtractor>()
+            var sink: Sink? = null
+            try {
+                val srcOf = ArrayList<Int>() // extractor milik tiap trek terpilih
+                val trackOf = ArrayList<Int>() // nomor trek di extractor itu
+                val formats = ArrayList<MediaFormat>()
+                var hasVideo = false
+                for (p in parts) {
+                    val ex = MediaExtractor()
+                    exs.add(ex)
+                    try {
+                        ex.setDataSource(spfd.fileDescriptor, p[0], p[1])
+                    } catch (e: Exception) {
+                        throw Fail("isi file tidak terbaca sebagai MP4: ${e.message.orEmpty()}".trim())
+                    }
+                    for (i in 0 until ex.trackCount) {
+                        val f = ex.getTrackFormat(i)
+                        val mime = f.getString(MediaFormat.KEY_MIME)?.lowercase(Locale.ROOT) ?: continue
+                        if (mime.startsWith("video/")) {
+                            if (mime !in VIDEO_OK) throw Fail("codec video $mime tidak didukung MP4 bawaan Android")
+                            hasVideo = true
+                        } else if (mime.startsWith("audio/")) {
+                            if (mime !in AUDIO_OK) throw Fail("codec suara $mime tidak didukung MP4 bawaan Android")
+                        } else {
+                            continue
+                        }
+                        srcOf.add(exs.size - 1)
+                        trackOf.add(i)
+                        formats.add(f)
+                    }
+                }
+                if (!hasVideo) throw Fail("tidak ada trek video di file ini")
+
+                var bufSize = DEFAULT_BUF
+                for (f in formats) {
+                    if (f.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                        bufSize = maxOf(bufSize, minOf(f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE), MAX_BUF))
+                    }
+                }
+
+                val made: Sink = try {
+                    prepare(ctx, dst, formats, direct = true)
+                } catch (e: Exception) {
+                    try {
+                        prepare(ctx, dst, formats, direct = false)
+                    } catch (e2: Exception) {
+                        throw Fail("pembuat MP4 gagal dimulai: ${e2.message.orEmpty()}".trim())
+                    }
+                }
+                sink = made
+                val muxer = made.muxer
+                val toDst = Array(exs.size) { HashMap<Int, Int>() }
+                for (n in srcOf.indices) {
+                    toDst[srcOf[n]][trackOf[n]] = made.map[n]
+                    exs[srcOf[n]].selectTrack(trackOf[n])
+                }
+
+                var buf = ByteBuffer.allocate(bufSize)
+                val info = MediaCodec.BufferInfo()
+                var consumed = 0L
+                var written = 0L
+                var lastPct = -1
+                var lastAt = 0L
+                while (true) {
+                    if (cancelled()) throw Cancelled()
+                    // sampel berikutnya = yang waktunya paling awal di antara semua extractor yang belum habis
+                    var pick = -1
+                    var pickT = Long.MAX_VALUE
+                    for (k in exs.indices) {
+                        if (exs[k].sampleTrackIndex < 0) continue
+                        val t = exs[k].sampleTime
+                        if (pick < 0 || t < pickT) {
+                            pick = k
+                            pickT = t
+                        }
+                    }
+                    if (pick < 0) break
+                    val ex = exs[pick]
+                    val tr = ex.sampleTrackIndex
+                    buf.clear()
+                    var n = ex.readSampleData(buf, 0)
+                    while (n < 0 && buf.capacity() < MAX_BUF && ex.sampleTrackIndex >= 0) {
+                        // sampel lebih besar dari buffer: lebarkan dan baca lagi (membaca tidak memajukan posisi)
+                        buf = ByteBuffer.allocate(minOf(buf.capacity() * 2, MAX_BUF))
+                        n = ex.readSampleData(buf, 0)
+                    }
+                    if (n < 0) throw Fail("ada sampel yang terlalu besar untuk dibaca")
+                    val dstTrack = toDst[pick][tr]
+                    if (dstTrack != null) {
+                        info.set(0, n, pickT.coerceAtLeast(0L), if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                        muxer.writeSampleData(dstTrack, buf, info)
+                        written++
+                    }
+                    consumed += n
+                    ex.advance()
+                    val now = System.currentTimeMillis()
+                    if (now - lastAt > 250 && srcSize > 0L) {
+                        lastAt = now
+                        val pct = (consumed * 100 / srcSize).toInt().coerceIn(0, 99)
+                        if (pct != lastPct) {
+                            lastPct = pct
+                            progress(pct)
+                        }
+                    }
+                }
+                if (written == 0L) throw Fail("tidak ada data video yang terbaca")
+                muxer.stop()
+                muxer.release()
+                sink = null // sudah ditutup baik-baik
+                finish(ctx, dst, made, progress, cancelled)
+            } catch (e: Fail) {
+                throw e
+            } catch (e: Cancelled) {
+                throw e
+            } catch (e: Exception) {
+                throw Fail("${e.javaClass.simpleName}: ${e.message.orEmpty()}".trim())
+            } finally {
+                for (x in exs) {
+                    try {
+                        x.release()
+                    } catch (_: Exception) {
+                    }
+                }
+                sink?.let { discard(it) }
+            }
+        }
+    }
+
     /** Waktu sampel paling awal (mikrodetik) di 400 sampel pertama semua [picks]: TS jarang mulai dari 0, MP4 harus mulai dari 0. */
     private fun firstTime(spfd: ParcelFileDescriptor, picks: List<Int>): Long {
         val ex = MediaExtractor()
