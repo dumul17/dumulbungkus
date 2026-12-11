@@ -12,6 +12,9 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * v0.36.26: gambar mini dan durasi untuk daftar Temuan di browser mini ([BrowserActivity]).
@@ -31,9 +34,10 @@ import java.util.concurrent.TimeUnit
 object HitThumbs {
     /**
      * [bitmap] null = tidak ada gambar (gagal atau memang tidak ada); [durationMs] 0 = tidak diketahui;
-     * [bytes] = jumlah byte yang dibaca untuk temuan ini (playlist, bagian inisialisasi, dan data video).
+     * [bytes] = jumlah byte yang dibaca untuk temuan ini (playlist, bagian inisialisasi, dan data video);
+     * [why] = alasan singkat kalau tidak ada gambar (ditampilkan di daftar selama [SHOW_COST]).
      */
-    class Thumb(val bitmap: Bitmap?, val durationMs: Long, val bytes: Long = 0L)
+    class Thumb(val bitmap: Bitmap?, val durationMs: Long, val bytes: Long = 0L, val why: String = "")
 
     /** true = daftar Temuan menampilkan byte yang terpakai per gambar (untuk mengukur); false = disembunyikan. */
     const val SHOW_COST = true
@@ -46,7 +50,8 @@ object HitThumbs {
     private const val FRAME_US = 1_000_000L // frame sekitar 10% durasi, paling jauh detik ke-1
     private const val HLS_CAP = 2 * 1024 * 1024 // HLS: bagian inisialisasi + awal segmen pertama
     private const val INIT_CAP = 256 * 1024
-    private const val PLAYLIST_MAX = 1024L * 1024
+    private const val PLAYLIST_MAX = 4L * 1024 * 1024 // video panjang: playlist ribuan baris
+    private const val HLS_MS = 15_000L // HLS: 3-4 permintaan berurutan
 
     private class Spend {
         var bytes = 0L
@@ -73,12 +78,13 @@ object HitThumbs {
         var out = Thumb(null, 0L)
         try {
             out = if (hls) grabHls(client, url, headers, spend) else grab(client, url, headers, spend)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // gagal: dicatat sebagai "tanpa gambar" supaya tidak dicoba lagi
+            out = Thumb(null, 0L, 0L, (e.message ?: e.javaClass.simpleName).take(50))
         } catch (_: OutOfMemoryError) {
-            // RAM sempit: sama
+            out = Thumb(null, 0L, 0L, "RAM sempit")
         } finally {
-            out = Thumb(out.bitmap, out.durationMs, spend.bytes)
+            out = Thumb(out.bitmap, out.durationMs, spend.bytes, out.why)
             cache.put(key, out)
             synchronized(inflight) { inflight.remove(key) }
         }
@@ -86,7 +92,7 @@ object HitThumbs {
         Log.d(
             TAG,
             "${if (hls) "hls" else "file"} ${url.toHttpUrlOrNull()?.host} bytes=${spend.bytes} ms=$ms " +
-                "gambar=${out.bitmap != null} durasi=${out.durationMs}",
+                "gambar=${out.bitmap != null} durasi=${out.durationMs} why=${out.why}",
         )
     }
 
@@ -115,10 +121,16 @@ object HitThumbs {
             mmr.setDataSource(src)
             if (readDuration) ms = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             val atUs = if (seek && ms > 0L) minOf(ms * 100L, FRAME_US) else 0L
-            val f = mmr.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_PREVIOUS_SYNC) ?: mmr.getFrameAtTime()
-            Thumb(f?.let { shrink(it) }, ms.coerceAtLeast(0L))
-        } catch (_: Exception) {
-            Thumb(null, ms.coerceAtLeast(0L)) // durasi sempat terbaca walau frame gagal
+            // seek=false (potongan HLS): awal TS sering bukan detik 0, jadi tanpa waktu = frame pertama apa pun
+            val f = if (seek) {
+                mmr.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_PREVIOUS_SYNC) ?: mmr.getFrameAtTime()
+            } else {
+                mmr.getFrameAtTime()
+            }
+            Thumb(f?.let { shrink(it) }, ms.coerceAtLeast(0L), 0L, if (f == null) "frame kosong (codec?)" else "")
+        } catch (e: Exception) {
+            // durasi sempat terbaca walau frame gagal
+            Thumb(null, ms.coerceAtLeast(0L), 0L, "decode: ${e.message ?: e.javaClass.simpleName}".take(50))
         } finally {
             runCatching { mmr.release() }
             runCatching { src.close() }
@@ -132,40 +144,57 @@ object HitThumbs {
      * Segmen terenkripsi (AES-128), DRM, playlist subtitle, dan audio saja: tanpa gambar.
      */
     private fun grabHls(client: OkHttpClient, url: String, headers: Map<String, String>, spend: Spend): Thumb {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TOTAL_MS)
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HLS_MS)
         val start = url.substringBefore('#')
         val baseHost = start.toHttpUrlOrNull()?.host
         var cur = start
         var text = fetchText(client, cur, HlsIo.headersFor(headers, baseHost, cur), deadline, spend)
-        if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L)
+        if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L, 0L, "bukan playlist")
         val variants = HlsParser.parseMaster(text, cur)
         if (variants != null) {
             val pick = variants.filter { it.height > 0 }
                 .ifEmpty { variants.filter { !it.codecs.startsWith("mp4a") } }
                 .minByOrNull { if (it.bandwidth > 0L) it.bandwidth else Long.MAX_VALUE }
-                ?: return Thumb(null, 0L)
+                ?: return Thumb(null, 0L, 0L, "tanpa pilihan video")
             cur = pick.url
             text = fetchText(client, cur, HlsIo.headersFor(headers, baseHost, cur), deadline, spend)
-            if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L)
+            if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L, 0L, "playlist kualitas tidak valid")
         }
         val media = HlsParser.parseMedia(text, cur)
         val durMs = if (!media.live && media.durationSec > 0.0) (media.durationSec * 1000.0).toLong() else 0L
-        if (media.problem != null || (media.ext != "ts" && media.ext != "mp4")) return Thumb(null, durMs)
-        if (media.units.any { it.key != null }) return Thumb(null, durMs)
+        val prob = media.problem
+        if (prob != null) return Thumb(null, durMs, 0L, prob.take(50))
+        if (media.ext != "ts" && media.ext != "mp4") return Thumb(null, durMs, 0L, "jenis ${media.ext}")
         val hasMap = text.contains("#EXT-X-MAP:")
         val initUnit = if (hasMap) media.units.getOrNull(0) else null
-        val segUnit = media.units.getOrNull(if (hasMap) 1 else 0) ?: return Thumb(null, durMs)
+        val segUnit = media.units.getOrNull(if (hasMap) 1 else 0) ?: return Thumb(null, durMs, 0L, "tanpa segmen")
+        if (initUnit?.key != null) return Thumb(null, durMs, 0L, "inisialisasi terenkripsi")
+        // AES-128: kunci diambil, lalu hanya awal segmen yang dibuka (CBC dari awal tidak butuh sisanya)
+        val segKey = segUnit.key
+        var keyBytes: ByteArray? = null
+        if (segKey != null) {
+            if (segUnit.rangeLen >= 0L && segUnit.rangeStart > 0L) return Thumb(null, durMs, 0L, "terenkripsi + byterange")
+            keyBytes = fetchBytes(client, segKey.url, HlsIo.headersFor(headers, baseHost, segKey.url), deadline, spend, 256L)
+            if (keyBytes.size != 16) return Thumb(null, durMs, 0L, "kunci bukan 16 byte")
+        }
         val head = if (initUnit != null) {
             slice(client, initUnit, HlsIo.headersFor(headers, baseHost, initUnit.url), deadline, spend, INIT_CAP)
         } else {
             ByteArray(0)
         }
-        val body = slice(client, segUnit, HlsIo.headersFor(headers, baseHost, segUnit.url), deadline, spend, HLS_CAP - head.size)
+        var body = slice(client, segUnit, HlsIo.headersFor(headers, baseHost, segUnit.url), deadline, spend, HLS_CAP - head.size)
+        if (keyBytes != null) {
+            val n = body.size / 16 * 16
+            if (n == 0) return Thumb(null, durMs, 0L, "data terenkripsi kosong")
+            val c = Cipher.getInstance("AES/CBC/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(segUnit.iv ?: ByteArray(16)))
+            body = c.doFinal(body, 0, n)
+        }
         return frameOf(BytesSource(head + body), durMs, readDuration = false, seek = false)
     }
 
-    /** Isi sebuah playlist (paling banyak [PLAYLIST_MAX] byte), memakai sisa waktu dari [deadline]. */
-    private fun fetchText(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend): String {
+    /** Isi sebuah alamat (paling banyak [max] byte), memakai sisa waktu dari [deadline]. */
+    private fun fetchBytes(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend, max: Long): ByteArray {
         val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
         if (left <= 0L) throw IOException("waktu habis")
         val req = Request.Builder().url(url)
@@ -175,11 +204,15 @@ object HitThumbs {
         client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             val body = r.body ?: throw IOException("balasan kosong")
-            val bytes = HlsIo.readLimited(body.byteStream(), PLAYLIST_MAX)
+            val bytes = HlsIo.readLimited(body.byteStream(), max)
             spend.bytes += bytes.size
-            return String(bytes, Charsets.UTF_8)
+            return bytes
         }
     }
+
+    /** Isi sebuah playlist (paling banyak [PLAYLIST_MAX] byte). */
+    private fun fetchText(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend): String =
+        String(fetchBytes(client, url, headers, deadline, spend, PLAYLIST_MAX), Charsets.UTF_8)
 
     /** Awal sebuah potongan HLS ([u]): paling banyak [cap] byte (permintaan Range; server tanpa Range hanya cocok untuk awal file). */
     private fun slice(client: OkHttpClient, u: HlsUnit, headers: Map<String, String>, deadline: Long, spend: Spend, cap: Int): ByteArray {
