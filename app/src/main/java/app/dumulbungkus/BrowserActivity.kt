@@ -33,6 +33,7 @@ import android.widget.Toast
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.TextView
+import app.dumulbungkus.ui.ComposeHostActivity
 import android.text.format.DateUtils
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -119,6 +120,11 @@ class BrowserActivity : AppCompatActivity() {
     private var qualityDialog: androidx.appcompat.app.AlertDialog? = null
     private lateinit var banner: LinearLayout
     private lateinit var bannerText: TextView
+
+    /** v0.36.10: spanduk "Ambil file" untuk halaman TeraBox / Drive ([SourceRouter]); [grabMatch] = halaman yang sedang ditawarkan. */
+    private lateinit var grab: LinearLayout
+    private lateinit var grabText: TextView
+    private var grabMatch: SourceRouter.Match? = null
 
     // pengukuran ukuran di latar (v0.36.3): dua utas cukup, permintaannya hanya Range 0-0
     private val probePool = Executors.newFixedThreadPool(2)
@@ -244,8 +250,44 @@ class BrowserActivity : AppCompatActivity() {
             addView(bannerClose)
         }
 
+        // spanduk "Ambil file" di atas halaman: link share yang dikenal ekstraktor dioper ke Cek di Beranda (seperti menu Bagikan)
+        grabText = TextView(this).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(ink)
+        }
+        val grabGo = MaterialButton(this).apply {
+            text = "Ambil file"
+            setOnClickListener { grabFiles() }
+        }
+        val grabClose = iconButton(R.drawable.ic_close, "Tutup") {
+            grabMatch?.let { BrowserStore.grabDismissed.add(it.key) }
+            updateGrab(pageUrl)
+        }
+        grab = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((16 * dp).toInt(), 0, 0, 0)
+            background = GradientDrawable().apply {
+                cornerRadius = 16 * dp
+                setColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY))
+            }
+            elevation = 8 * dp
+            visibility = View.GONE
+            addView(grabText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(grabGo)
+            addView(grabClose)
+        }
+
         val content = FrameLayout(this).apply {
             addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(
+                grab,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    gravity = Gravity.TOP
+                    setMargins((16 * dp).toInt(), (8 * dp).toInt(), (16 * dp).toInt(), 0)
+                },
+            )
             addView(
                 found,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -487,6 +529,11 @@ class BrowserActivity : AppCompatActivity() {
             if (!urlBox.hasFocus()) urlBox.setText(url)
         }
 
+        // halaman satu-layar (SPA) berganti alamat tanpa onPageStarted; TeraBox begitu saat membuka share
+        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+            updateGrab(url)
+        }
+
         override fun onPageFinished(view: WebView?, url: String?) {
             if (!url.isNullOrEmpty() && url.startsWith("http")) {
                 SniffHeaders.setLastPage(this@BrowserActivity, url)
@@ -555,6 +602,33 @@ class BrowserActivity : AppCompatActivity() {
     private fun refresh() {
         updateButton()
         updateBanner()
+        updateGrab(pageUrl)
+    }
+
+    /** Tawarkan "Ambil file" kalau [url] link share yang dikenal dan belum ditutup user. */
+    private fun updateGrab(url: String?) {
+        val m = SourceRouter.match(url)?.takeIf { it.key !in BrowserStore.grabDismissed }
+        grabMatch = m
+        if (m == null) {
+            grab.visibility = View.GONE
+            return
+        }
+        grabText.text = "Link ${m.source.label} di halaman ini"
+        grab.visibility = View.VISIBLE
+    }
+
+    /**
+     * Oper link ke Beranda persis seperti menu Bagikan (ACTION_SEND, langsung Cek). Layar utama singleTask, jadi browser ini
+     * ikut ditutup dan WebView-nya dititipkan hidup di [BrowserStore.parked]: kembali ke browser tanpa muat ulang.
+     */
+    private fun grabFiles() {
+        val m = grabMatch ?: return
+        startActivity(
+            Intent(this, ComposeHostActivity::class.java)
+                .setAction(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, m.link),
+        )
     }
 
     private fun updateButton() {

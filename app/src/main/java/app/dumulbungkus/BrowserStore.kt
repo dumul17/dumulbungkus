@@ -38,11 +38,15 @@ object BrowserStore {
     /** Temuan yang spanduknya sudah ditutup user (per halaman). */
     val dismissed = HashSet<String>()
 
+    /** v0.36.10: kunci share ([SourceRouter.Match.key]) yang spanduk "Ambil file"-nya sudah ditutup user. Utas utama saja. */
+    val grabDismissed = HashSet<String>()
+
     /** Buang keadaan browser yang dititipkan (ditutup lewat X). */
     fun reset() {
         parked = null
         hits.clear()
         dismissed.clear()
+        grabDismissed.clear()
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
