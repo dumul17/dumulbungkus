@@ -75,6 +75,8 @@ private typealias Hit = SniffHit
 class BrowserActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
+    private lateinit var content: FrameLayout // wadah halaman: WebView di indeks 0, spanduk dan tombol di atasnya
+    private lateinit var tabBtn: TextView
 
     /** Ditutup sungguhan lewat X: WebView dibuang. Selain itu WebView dititipkan di [BrowserStore.parked] saat activity hancur. */
     private var closing = false
@@ -169,6 +171,17 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
         }
+        tabBtn = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(ink)
+            textSize = 12f
+            contentDescription = "Tab"
+            background = GradientDrawable().apply {
+                setStroke((2 * dp).toInt(), ink)
+                cornerRadius = 4 * dp
+            }
+            setOnClickListener { showTabs() }
+        }
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -176,6 +189,10 @@ class BrowserActivity : AppCompatActivity() {
                 if (web.canGoBack()) web.goBack() else minimize()
             })
             addView(urlBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(
+                tabBtn,
+                LinearLayout.LayoutParams((26 * dp).toInt(), (26 * dp).toInt()).apply { setMargins((6 * dp).toInt(), 0, (6 * dp).toInt(), 0) },
+            )
             val menuBtn = iconButton(R.drawable.ic_more_vert, "Menu") {}
             menuBtn.setOnClickListener { showMenu(menuBtn) }
             addView(menuBtn)
@@ -193,28 +210,9 @@ class BrowserActivity : AppCompatActivity() {
         val parked = BrowserStore.parked
         BrowserStore.parked = null
         (parked?.parent as? ViewGroup)?.removeView(parked)
-        web = parked ?: WebView(MutableContextWrapper(applicationContext)).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            settings.javaScriptCanOpenWindowsAutomatically = false // tanpa popup
-            // "; wv" membuat sebagian situs menganggap ini WebView dan menyajikan halaman lain / menolak
-            settings.userAgentString = WebSettings.getDefaultUserAgent(applicationContext).replace("; wv", "")
-        }
-        (web.context as? MutableContextWrapper)?.baseContext = this
-        web.webViewClient = Client()
-        web.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                loadBar.progress = newProgress
-                loadBar.visibility = if (newProgress in 1..99) android.view.View.VISIBLE else android.view.View.GONE
-            }
-        }
-        // tautan yang memang unduhan (Content-Disposition: attachment, dll.) diperlakukan seperti temuan
-        web.setDownloadListener { url, _, _, _, _ -> downloadLink(url) }
-        CookieManager.getInstance().apply {
-            setAcceptCookie(true)
-            setAcceptThirdPartyCookies(web, true)
-        }
+        if (BrowserStore.tabs.isEmpty()) BrowserStore.tabs.add(BrowserStore.Tab())
+        web = parked ?: newWebView()
+        attachWeb(web)
 
         found = MaterialButton(this).apply {
             setOnClickListener { openList() }
@@ -279,7 +277,7 @@ class BrowserActivity : AppCompatActivity() {
             addView(grabClose)
         }
 
-        val content = FrameLayout(this).apply {
+        content = FrameLayout(this).apply {
             addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(
                 grab,
@@ -337,6 +335,152 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             go(given ?: SniffHeaders.lastPage(this).takeIf { it.startsWith("http") } ?: HOME)
         }
+        updateTabCount()
+    }
+
+    // ---------- tab (v0.36.11) ----------
+
+    /** WebView baru dengan setelan browser. Konteksnya pembungkus yang bisa ditukar (lihat [attachWeb]). */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun newWebView() = WebView(MutableContextWrapper(applicationContext)).apply {
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        settings.javaScriptCanOpenWindowsAutomatically = false // tanpa popup
+        // "; wv" membuat sebagian situs menganggap ini WebView dan menyajikan halaman lain / menolak
+        settings.userAgentString = WebSettings.getDefaultUserAgent(applicationContext).replace("; wv", "")
+    }
+
+    /**
+     * v0.36.6: WebView hidup lebih lama dari activity (dititipkan di BrowserStore.parked saat diminimalkan), jadi konteksnya
+     * pembungkus: activity dipasang saat browser tampil, dilepas saat dititipkan (tidak membocorkan activity).
+     */
+    private fun attachWeb(w: WebView) {
+        (w.context as? MutableContextWrapper)?.baseContext = this
+        w.webViewClient = Client()
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                loadBar.progress = newProgress
+                loadBar.visibility = if (newProgress in 1..99) android.view.View.VISIBLE else android.view.View.GONE
+            }
+        }
+        // tautan yang memang unduhan (Content-Disposition: attachment, dll.) diperlakukan seperti temuan
+        w.setDownloadListener { url, _, _, _, _ -> downloadLink(url) }
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(w, true)
+        }
+    }
+
+    private fun curTab(): BrowserStore.Tab = BrowserStore.tabs[BrowserStore.cur]
+
+    /** Salin alamat dan judul halaman yang tampil ke tab aktif (untuk daftar tab). */
+    private fun syncTab() {
+        val t = curTab()
+        web.url?.let { t.url = it }
+        web.title?.takeIf { it.isNotEmpty() }?.let { t.title = it }
+    }
+
+    private fun updateTabCount() {
+        tabBtn.text = BrowserStore.tabs.size.toString()
+    }
+
+    /** Lepas WebView tab aktif. [keep]: simpan keadaannya di tab (beku); false = tab ini dibuang. */
+    private fun freezeCurrent(keep: Boolean) {
+        val t = curTab()
+        if (keep) {
+            syncTab()
+            val b = Bundle()
+            web.saveState(b)
+            t.state = b
+        }
+        (web.parent as? ViewGroup)?.removeView(web)
+        web.webViewClient = WebViewClient() // panggilan balik terakhir tidak boleh menyentuh layar ini
+        web.webChromeClient = null
+        web.setDownloadListener(null)
+        web.destroy()
+    }
+
+    /** Pasang WebView baru untuk tab aktif: muat [url] kalau diberikan, selain itu pulihkan keadaan bekunya, atau halaman awal. */
+    private fun openCurrent(url: String?) {
+        val t = curTab()
+        val w = newWebView()
+        attachWeb(w)
+        web = w
+        content.addView(w, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        hits.clear() // temuan halaman tab sebelumnya tidak berlaku; halaman ini mencari sendiri saat dimuat
+        dismissed.clear()
+        pageUrl = t.url
+        urlBox.setText(t.url)
+        val st = t.state
+        t.state = null
+        when {
+            url != null -> go(url)
+            st != null && w.restoreState(st) != null -> {}
+            t.url.startsWith("http") -> w.loadUrl(t.url)
+            else -> go(HOME)
+        }
+        refresh()
+        updateTabCount()
+    }
+
+    private fun newTab(url: String? = null) {
+        if (BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
+            Toast.makeText(this, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
+            return
+        }
+        freezeCurrent(keep = true)
+        BrowserStore.tabs.add(BrowserStore.Tab())
+        BrowserStore.cur = BrowserStore.tabs.lastIndex
+        openCurrent(url)
+    }
+
+    private fun switchTab(i: Int) {
+        if (i == BrowserStore.cur || i !in BrowserStore.tabs.indices) return
+        freezeCurrent(keep = true)
+        BrowserStore.cur = i
+        openCurrent(null)
+    }
+
+    /** Tutup tab [i]. Tab terakhir yang ditutup diganti satu tab baru (halaman awal). */
+    private fun closeTab(i: Int) {
+        val tabs = BrowserStore.tabs
+        if (i !in tabs.indices) return
+        if (i == BrowserStore.cur) {
+            freezeCurrent(keep = false)
+            tabs.removeAt(i)
+            if (tabs.isEmpty()) tabs.add(BrowserStore.Tab())
+            BrowserStore.cur = i.coerceAtMost(tabs.lastIndex)
+            openCurrent(null)
+        } else {
+            tabs.removeAt(i)
+            if (i < BrowserStore.cur) BrowserStore.cur--
+            updateTabCount()
+        }
+    }
+
+    private fun showTabs() {
+        syncTab()
+        val tabs = BrowserStore.tabs
+        val items = tabs.mapIndexed { i, t ->
+            val head = t.title.ifEmpty { hostOf(t.url).ifEmpty { "Tab baru" } }
+            (if (i == BrowserStore.cur) "● " else "") + head + "\n" + t.url.substringAfter("://").take(80)
+        }.toTypedArray()
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("Tab (${tabs.size}/${BrowserStore.MAX_TABS}) · tahan = tutup")
+            .setItems(items) { _, i -> switchTab(i) }
+            .setPositiveButton("Tab baru") { _, _ -> newTab() }
+            .setNegativeButton("Tutup", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.listView.setOnItemLongClickListener { _, _, pos, _ ->
+                dialog.dismiss()
+                closeTab(pos)
+                showTabs()
+                true
+            }
+        }
+        dialog.show()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -360,6 +504,7 @@ class BrowserActivity : AppCompatActivity() {
         probePool.shutdownNow()
         qualityDialog?.dismiss()
         qualityDialog = null
+        if (!closing) syncTab()
         (web.parent as? ViewGroup)?.removeView(web)
         if (closing) {
             BrowserStore.reset()
@@ -379,6 +524,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         PopupMenu(this, anchor).apply {
+            menu.add(0, 5, -1, "Tab baru")
             menu.add(0, 1, 0, "Riwayat")
             menu.add(0, 2, 1, "Muat ulang")
             menu.add(0, 3, 2, "Folder simpan")
@@ -389,6 +535,7 @@ class BrowserActivity : AppCompatActivity() {
                     2 -> web.reload()
                     3 -> choosePickFolder(null)
                     4 -> showSettings()
+                    5 -> newTab()
                 }
                 true
             }
@@ -522,6 +669,7 @@ class BrowserActivity : AppCompatActivity() {
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             pageUrl = url.orEmpty()
+            if (pageUrl.isNotEmpty()) curTab().url = pageUrl
             // temuan halaman sebelumnya sudah basi (link bertanda tangan, bukan video halaman ini)
             hits.clear()
             dismissed.clear()
@@ -538,6 +686,10 @@ class BrowserActivity : AppCompatActivity() {
             if (!url.isNullOrEmpty() && url.startsWith("http")) {
                 SniffHeaders.setLastPage(this@BrowserActivity, url)
                 BrowserStore.record(this@BrowserActivity, url, view?.title)
+                curTab().apply {
+                    this.url = url
+                    view?.title?.takeIf { it.isNotEmpty() }?.let { title = it }
+                }
             }
             scanDom(null)
         }
