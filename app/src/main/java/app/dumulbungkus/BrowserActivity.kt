@@ -45,6 +45,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.documentfile.provider.DocumentFile
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
@@ -76,6 +77,9 @@ private typealias Hit = SniffHit
  * "Unduh" muncul sendiri untuk temuan terbesar. v0.36.7: stream HLS (.m3u8) bisa diunduh: playlist master memunculkan dialog
  * pilih kualitas ([askQuality]), hasilnya satu file. DASH terdeteksi tapi belum bisa diunduh: ketukannya menyalin alamatnya.
  *
+ * v0.36.11: tombol Maju, tarik-ke-bawah untuk muat ulang, lencana pengintai pindah ke dalam kolom alamat (tombol mengambang
+ * dihapus), dan tombol Minimalkan dihapus (Kembali di halaman pertama tetap meminimalkan lewat [goBackOrLeave]).
+ *
  * Cookie WebView dipakai bersama dengan layar login TeraBox (satu penyimpanan per app), jadi login situs tetap ada antar sesi.
  */
 class BrowserActivity : AppCompatActivity() {
@@ -83,6 +87,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private lateinit var content: FrameLayout // wadah halaman: WebView di indeks 0, spanduk dan tombol di atasnya
     private lateinit var tabBtn: TextView
+    private lateinit var forwardBtn: ImageButton // v0.36.11: pudar kalau tidak ada halaman di depan
 
     /** v0.36.15: halaman tab baru ([StartPage]); [onStart] = sedang tampil menutupi WebView (tab belum punya alamat). */
     private lateinit var start: StartPage
@@ -188,12 +193,12 @@ class BrowserActivity : AppCompatActivity() {
         val tint = ColorStateList.valueOf(ink)
         val dp = resources.displayMetrics.density
 
-        fun iconButton(res: Int, desc: String, onClick: () -> Unit) = ImageButton(this).apply {
+        fun iconButton(res: Int, desc: String, pad: Int = 12, onClick: () -> Unit) = ImageButton(this).apply {
             setImageResource(res)
             imageTintList = tint
             contentDescription = desc
             background = null
-            setPadding((12 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt())
+            setPadding((pad * dp).toInt(), (pad * dp).toInt(), (pad * dp).toInt(), (pad * dp).toInt())
             setOnClickListener { onClick() }
         }
 
@@ -233,6 +238,11 @@ class BrowserActivity : AppCompatActivity() {
             if (hit) v.cancelLongPress()
             hit
         }
+        // v0.36.11: lencana pengintai media (tombol Temuan) tinggal di dalam kolom alamat, di kanan; teks diberi ruang supaya tidak tertutup
+        urlBox.setPaddingRelative(urlBox.paddingStart, urlBox.paddingTop, (44 * dp).toInt(), urlBox.paddingBottom)
+        val urlWrap = FrameLayout(this).apply {
+            addView(urlBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
         tabBtn = TextView(this).apply {
             gravity = Gravity.CENTER
             setTextColor(ink)
@@ -247,17 +257,18 @@ class BrowserActivity : AppCompatActivity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(iconButton(R.drawable.ic_arrow_back, "Kembali") { goBackOrLeave() })
-            addView(urlBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(iconButton(R.drawable.ic_arrow_back, "Kembali", pad = 10) { goBackOrLeave() })
+            forwardBtn = iconButton(R.drawable.ic_arrow_forward, "Maju", pad = 10) { if (web.canGoForward()) web.goForward() }
+            addView(forwardBtn)
+            addView(urlWrap, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(
                 tabBtn,
                 LinearLayout.LayoutParams((26 * dp).toInt(), (26 * dp).toInt()).apply { setMargins((6 * dp).toInt(), 0, (6 * dp).toInt(), 0) },
             )
-            val menuBtn = iconButton(R.drawable.ic_more_vert, "Menu") {}
+            val menuBtn = iconButton(R.drawable.ic_more_vert, "Menu", pad = 10) {}
             menuBtn.setOnClickListener { showMenu(menuBtn) }
             addView(menuBtn)
-            addView(iconButton(R.drawable.ic_minimize, "Minimalkan browser") { minimize() })
-            addView(iconButton(R.drawable.ic_close, "Tutup browser") { closeBrowser() })
+            addView(iconButton(R.drawable.ic_close, "Tutup browser", pad = 10) { closeBrowser() })
         }
 
         loadBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -277,7 +288,8 @@ class BrowserActivity : AppCompatActivity() {
         if (parked == null && curTab().desktop) applyDesktop(web, true) // sebelum memuat apa pun
         attachWeb(web)
 
-        // v0.36.16: tombol mengambang bulat; ketuk = nyalakan pengintai (kalau mati) atau buka daftar temuan, tahan = nyala/mati
+        // v0.36.16: tombol bulat pengintai; ketuk = nyalakan pengintai (kalau mati) atau buka daftar temuan, tahan = nyala/mati
+        // v0.36.11: tidak lagi mengambang di atas halaman, tapi di dalam kolom alamat (lihat [urlWrap])
         sniffOn = curTab().sniff
         foundBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
         foundIcon = ImageView(this).apply { setImageResource(R.drawable.ic_bungkus) }
@@ -297,19 +309,24 @@ class BrowserActivity : AppCompatActivity() {
         }
         found = FrameLayout(this).apply {
             background = foundBg
-            elevation = 6 * dp
             isClickable = true
             setOnClickListener { onFoundTap() }
             setOnLongClickListener {
                 toggleSniff()
                 true
             }
-            addView(foundIcon, FrameLayout.LayoutParams((30 * dp).toInt(), (30 * dp).toInt(), Gravity.CENTER))
+            addView(foundIcon, FrameLayout.LayoutParams((22 * dp).toInt(), (22 * dp).toInt(), Gravity.CENTER))
             addView(foundBadge, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
         }
+        urlWrap.addView(
+            found,
+            FrameLayout.LayoutParams((36 * dp).toInt(), (36 * dp).toInt(), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                marginEnd = (4 * dp).toInt()
+            },
+        )
         updateButton()
 
-        // spanduk "Unduh" ala IDM: muncul sendiri di atas tombol Temuan untuk media terbesar yang terdeteksi
+        // spanduk "Unduh" ala IDM: muncul sendiri di dasar halaman untuk media terbesar yang terdeteksi
         bannerText = TextView(this).apply {
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -420,8 +437,8 @@ class BrowserActivity : AppCompatActivity() {
 
         start = StartPage(this, onOpen = { go(it) }, onAllBookmarks = { showBookmarks() }, onHistory = { showHistory() })
         content = FrameLayout(this).apply {
-            addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            // tepat di atas WebView (indeks 1), di bawah spanduk dan tombol Temuan; WebView tab baru selalu masuk di indeks 0
+            addView(wrap(web), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            // tepat di atas WebView (indeks 1), di bawah spanduk; pembungkus WebView tab baru selalu masuk di indeks 0
             addView(start.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(
                 grab,
@@ -431,21 +448,14 @@ class BrowserActivity : AppCompatActivity() {
                 },
             )
             addView(
-                found,
-                FrameLayout.LayoutParams((52 * dp).toInt(), (52 * dp).toInt()).apply {
-                    gravity = Gravity.BOTTOM or Gravity.END
-                    setMargins(0, 0, (16 * dp).toInt(), (16 * dp).toInt())
-                },
-            )
-            addView(
                 banner,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.BOTTOM
-                    setMargins((16 * dp).toInt(), 0, (16 * dp).toInt(), (72 * dp).toInt()) // di atas tombol Temuan
+                    setMargins((16 * dp).toInt(), 0, (16 * dp).toInt(), (16 * dp).toInt())
                 },
             )
             addView(
-                findBar, // paling akhir = paling atas, menutupi tombol Temuan selagi mencari
+                findBar, // paling akhir = paling atas, menutupi spanduk selagi mencari
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.BOTTOM
                 },
@@ -520,6 +530,7 @@ class BrowserActivity : AppCompatActivity() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 loadBar.progress = newProgress
                 loadBar.visibility = if (newProgress in 1..99) android.view.View.VISIBLE else android.view.View.GONE
+                if (newProgress >= 100) (view?.parent as? SwipeRefreshLayout)?.isRefreshing = false
             }
 
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
@@ -606,6 +617,39 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun curTab(): BrowserStore.Tab = BrowserStore.tabs[BrowserStore.cur]
 
+    /**
+     * v0.36.11: tiap WebView dibungkus [SwipeRefreshLayout] sendiri: tarik ke bawah dari paling atas halaman = muat ulang.
+     * Pembungkus mengingat targetnya sekali saja, jadi WebView baru (tab lain) selalu dapat pembungkus baru, dan pembungkus lama
+     * dibuang bersama WebView-nya ([unmount]). Halaman yang isinya menggulir sendiri (bukan WebView-nya) tetap dibaca "di paling atas".
+     */
+    private fun wrap(w: WebView): SwipeRefreshLayout = SwipeRefreshLayout(this).apply {
+        setDistanceToTriggerSync((96 * resources.displayMetrics.density).toInt())
+        setProgressBackgroundColorSchemeColor(
+            MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY),
+        )
+        setColorSchemeColors(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorPrimary, Color.BLUE))
+        setOnChildScrollUpCallback { _, _ -> w.canScrollVertically(-1) || customView != null }
+        setOnRefreshListener {
+            w.reload()
+            postDelayed({ isRefreshing = false }, 12_000) // jaring pengaman kalau halaman tidak pernah melapor selesai
+        }
+        addView(w, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    /** Lepas [w] dari layar bersama pembungkus tarik-ke-bawahnya. */
+    private fun unmount(w: WebView) {
+        val p = w.parent as? ViewGroup ?: return
+        p.removeView(w)
+        if (p is SwipeRefreshLayout) content.removeView(p)
+    }
+
+    /** Maju pudar dan mati kalau tidak ada halaman di depan. */
+    private fun updateNav() {
+        val can = web.canGoForward()
+        forwardBtn.isEnabled = can
+        forwardBtn.alpha = if (can) 1f else 0.35f
+    }
+
     /** Salin alamat dan judul halaman yang tampil ke tab aktif (untuk daftar tab). */
     private fun syncTab() {
         val t = curTab()
@@ -644,7 +688,7 @@ class BrowserActivity : AppCompatActivity() {
             web.saveState(b)
             t.state = b
         }
-        (web.parent as? ViewGroup)?.removeView(web)
+        unmount(web)
         web.webViewClient = WebViewClient() // panggilan balik terakhir tidak boleh menyentuh layar ini
         web.webChromeClient = null
         web.setDownloadListener(null)
@@ -660,7 +704,7 @@ class BrowserActivity : AppCompatActivity() {
         if (t.desktop) applyDesktop(w, true) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat desktop
         attachWeb(w)
         web = w
-        content.addView(w, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        content.addView(wrap(w), 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         hits.clear() // temuan halaman tab sebelumnya tidak berlaku; halaman ini mencari sendiri saat dimuat
         dismissed.clear()
         sniffOn = t.sniff // pengintai per tab: tab lain tidak ikut menyala
@@ -1166,9 +1210,12 @@ class BrowserActivity : AppCompatActivity() {
         // halaman satu-layar (SPA) berganti alamat tanpa onPageStarted; TeraBox begitu saat membuka share
         override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
             updateGrab(url)
+            updateNav()
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
+            (view?.parent as? SwipeRefreshLayout)?.isRefreshing = false
+            updateNav()
             if (!url.isNullOrEmpty() && url.startsWith("http")) {
                 SniffHeaders.setLastPage(this@BrowserActivity, url)
                 BrowserStore.record(this@BrowserActivity, url, view?.title)
@@ -1240,6 +1287,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
+        updateNav()
         updateButton()
         updateBanner()
         updateGrab(pageUrl)
