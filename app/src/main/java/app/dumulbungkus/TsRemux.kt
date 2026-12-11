@@ -8,6 +8,8 @@ import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -15,10 +17,15 @@ import java.util.Locale
 
 /**
  * v0.36.9: ubah file `.ts` (hasil unduhan HLS) jadi `.mp4` tanpa menyandi ulang: isi video dan suara dipindah apa adanya
- * ke wadah MP4 lewat [MediaExtractor] dan [MediaMuxer] bawaan Android, jadi cepat dan tanpa library tambahan.
+ * ke wadah MP4, jadi cepat dan tanpa library tambahan.
  *
- * Batasnya ada di codec: MP4 bawaan Android hanya menerima H.264, H.265, MPEG-4, H.263 untuk video dan AAC, AMR untuk suara.
- * Codec lain (mis. AC-3, MP3) ditolak dengan alasannya ([Fail]) dan file `.ts` asli tidak disentuh.
+ * Jalur utama ([TsMp4], untuk H.264 + AAC): pemisah TS dan penulis MP4 sendiri. Jalur ini dibuat karena MediaExtractor untuk TS
+ * menyerahkan satu PES audio sebagai satu sampel (4-8 frame AAC) dan timestamp video kembar di awal, sehingga MP4 hasilnya
+ * ditolak ExoPlayer (Next Player, Fossify Galeri).
+ *
+ * Jalur cadangan ([MediaExtractor] dan [MediaMuxer] bawaan Android) dipakai untuk isi yang tidak cocok dengan jalur utama
+ * (mis. H.265). Batasnya ada di codec: MP4 bawaan Android hanya menerima H.264, H.265, MPEG-4, H.263 untuk video dan AAC, AMR
+ * untuk suara. Codec lain (mis. AC-3, MP3) ditolak dengan alasannya ([Fail]) dan file `.ts` asli tidak disentuh.
  *
  * Penyambung: [remux] dipanggil dari tab Berkas (lembar aksi file `.ts`), dijalankan di thread IO.
  */
@@ -47,6 +54,59 @@ object TsRemux {
      * Gagal = [Fail] atau [Cancelled]; pemanggil menghapus [dst] yang setengah jadi.
      */
     fun remux(
+        ctx: Context,
+        src: Uri,
+        dst: Uri,
+        srcSize: Long,
+        progress: (Int) -> Unit,
+        cancelled: () -> Boolean,
+    ) {
+        if (!viaOwnDemux(ctx, src, dst, srcSize, progress, cancelled)) {
+            remuxViaExtractor(ctx, src, dst, srcSize, progress, cancelled)
+        }
+    }
+
+    /** Jalur utama ([TsMp4]). `true` = selesai; `false` = isinya tidak cocok (bukan H.264 + AAC), pemanggil memakai jalur cadangan. */
+    private fun viaOwnDemux(
+        ctx: Context,
+        src: Uri,
+        dst: Uri,
+        srcSize: Long,
+        progress: (Int) -> Unit,
+        cancelled: () -> Boolean,
+    ): Boolean {
+        val tmp = File(ctx.cacheDir, "remux-${System.nanoTime()}.bin")
+        try {
+            if (srcSize > 0L && ctx.cacheDir.usableSpace < srcSize) {
+                throw Fail("ruang penyimpanan sementara tidak cukup (butuh sekitar ${srcSize / (1024 * 1024)} MB)")
+            }
+            val ins = try {
+                ctx.contentResolver.openInputStream(src)
+            } catch (e: Exception) {
+                null
+            } ?: throw Fail("file sumber tidak bisa dibuka")
+            ins.use { raw ->
+                TsMp4(BufferedInputStream(raw, 1 shl 20), srcSize, tmp, progress, cancelled).convert {
+                    val o = ctx.contentResolver.openOutputStream(dst, "wt") ?: throw Fail("tujuan tidak bisa ditulis")
+                    BufferedOutputStream(o, 1 shl 20)
+                }
+            }
+            return true
+        } catch (u: TsMp4.Unsupported) {
+            return false
+        } catch (f: Fail) {
+            throw f
+        } catch (c: Cancelled) {
+            throw c
+        } catch (e: Exception) {
+            throw Fail("${e.javaClass.simpleName}: ${e.message.orEmpty()}".trim())
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** Jalur cadangan: [MediaExtractor] ke [MediaMuxer]. Tulis langsung ke [dst] (Android 8+) atau lewat file sementara. */
+    private fun remuxViaExtractor(
         ctx: Context,
         src: Uri,
         dst: Uri,
