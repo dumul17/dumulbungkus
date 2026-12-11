@@ -508,7 +508,12 @@ class BrowserActivity : AppCompatActivity() {
         // mati (SwipeBar nonaktif selama kolom alamat berfokus). Begitu keyboard hilang, fokusnya dilepas.
         window.decorView.viewTreeObserver.addOnGlobalLayoutListener {
             val ime = imeVisible()
-            if (imeShown && !ime && urlBox.hasFocus()) urlBox.clearFocus()
+            if (imeShown && !ime && urlBox.hasFocus()) {
+                // v0.36.37: kolom alamat dikembalikan ke alamat halaman (kosong di halaman tab baru): hapus teks lalu tutup keyboard
+                // tanpa menekan Go tidak lagi meninggalkan kolomnya kosong atau berisi ketikan setengah jadi
+                urlBox.clearFocus()
+                urlBox.setText(pageUrl)
+            }
             imeShown = ime
         }
 
