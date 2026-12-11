@@ -95,6 +95,12 @@ class DownloadSource(
      * segmennya jadi satu file ([ZipDownloader.pumpHls]); [explainHtml] dan Range tidak dipakai untuk sumber ini.
      */
     val hls: Boolean = false,
+    /**
+     * v0.36.25: [url] adalah trek video DASH Facebook dan [dashAudio] trek suaranya (boleh null). Dua-duanya diunduh berurutan
+     * ke satu file `.dash` lewat jalur potongan HLS ([ZipDownloader.pumpHls], satu koneksi); digabung jadi MP4 sesudahnya.
+     */
+    val dash: Boolean = false,
+    val dashAudio: String? = null,
 )
 
 /** HEAD tanpa mengikuti redirect: isi header `Location`, atau null kalau tidak ada atau gagal. Disediakan pengunduh. */

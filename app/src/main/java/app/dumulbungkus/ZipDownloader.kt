@@ -526,7 +526,7 @@ class ZipDownloader(
         if (!e.open && e.done == 0L) e.done = c.sink.partialSize(e.name, f.size)
 
         // HLS: f.size hanya perkiraan, jadi "sisa sudah penuh" tidak bisa disimpulkan dari ukuran (pumpHls menilainya dari isi playlist)
-        if (!e.open && f.size > 0L && e.done >= f.size && !HlsMark.isMarked(f.dlink)) {
+        if (!e.open && f.size > 0L && e.done >= f.size && !HlsMark.isMarked(f.dlink) && !DashMark.isMarked(f.dlink)) {
             // sisa dari sesi lalu ternyata sudah penuh: tinggal diresmikan
             c.sink.begin(e.name, e.done)
             e.open = true
@@ -559,9 +559,10 @@ class ZipDownloader(
 
             // v0.36.7: playlist HLS tidak lewat jalur Range per file; segmennya diambil lalu disambung berurutan.
             // v0.36.8: jumlah koneksi mengikuti setelan paralel (dibatasi sumbernya); 1 = satu per satu seperti v0.36.7
-            val hlsSrc = sources.firstOrNull { it.hls }
+            // v0.36.25: DASH Facebook memakai jalur yang sama (dua potongan: video, lalu suara), selalu satu koneksi: potongannya seluruh file
+            val hlsSrc = sources.firstOrNull { it.hls || it.dash }
             if (hlsSrc != null) {
-                val r = pumpHls(c, e, hlsSrc, hlsConnections(extractor))
+                val r = pumpHls(c, e, hlsSrc, if (hlsSrc.dash) 1 else hlsConnections(extractor))
                 if (r == Pump.COMPLETE) {
                     e.complete = true
                     break
@@ -619,7 +620,8 @@ class ZipDownloader(
                 note(e, "simpan", ex.message.orEmpty().ifEmpty { "gagal mengganti nama file" })
             }
         }
-        if (e.complete && HlsMark.isMarked(f.dlink) && e.name.endsWith(".ts", ignoreCase = true)) {
+        val dashDone = DashMark.isMarked(f.dlink) && e.name.endsWith(".${DashMark.EXT}", ignoreCase = true) // v0.36.25: video + suara digabung jadi MP4
+        if (e.complete && ((HlsMark.isMarked(f.dlink) && e.name.endsWith(".ts", ignoreCase = true)) || dashDone)) {
             // v0.36.23: HLS .ts yang baru utuh diubah ke MP4 (mode folder; mode zip tidak berbuat apa-apa). Batal dari user
             // menghentikan pengubahan, lalu diteruskan ke atas seperti biasa.
             var cancel: CancellationException? = null
@@ -845,7 +847,13 @@ class ZipDownloader(
      * disetel ke situ supaya progres berhenti di 100%.
      */
     private fun pumpHls(c: Ctx, e: Entry, src: DownloadSource, conns: Int = 1): Pump {
-        val loaded = try {
+        val loaded = if (src.dash) {
+            // v0.36.25: tanpa playlist: dua "potongan" tanpa Range (seluruh trek video, lalu seluruh trek suara kalau ada)
+            val tracks = ArrayList<HlsUnit>()
+            tracks.add(HlsUnit(src.url, 0L, -1L, null, null))
+            src.dashAudio?.let { tracks.add(HlsUnit(it, 0L, -1L, null, null)) }
+            HlsLoader.Loaded(src.url, HlsMedia(tracks, false, 0.0, null, DashMark.EXT))
+        } else try {
             HlsLoader.load(src.url) { u -> String(hlsGet(u, src.headers, HLS_PLAYLIST_MAX), Charsets.UTF_8) }
         } catch (ex: IOException) {
             if (isPaused()) return Pump.PAUSED

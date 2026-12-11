@@ -23,7 +23,11 @@ class SniffHit(val url: String, val kind: SniffKind, val referer: String, val ke
     var probed = false
     var hidden = false
     var queued = false // sudah dimasukkan ke antrean unduhan dari browser ini
+    var title = "" // v0.36.25: nama untuk daftar dan nama file (hanya temuan FBDASH; yang lain memakai ujung alamatnya)
 }
+
+/** v0.36.25: satu trek DASH Facebook yang pernah terlihat di halaman ini ([FbDash.track]); [seq] = urutan terlihatnya. */
+class FbTrack(val key: String, val url: String, val audio: Boolean, val label: String, val seq: Int)
 
 object BrowserStore {
     class Entry(val url: String, val title: String, val time: Long)
@@ -82,6 +86,9 @@ object BrowserStore {
 
     /** Temuan pengintai halaman sekarang (sengaja di sini supaya ikut hidup saat diminimalkan). Utas utama saja. */
     val hits = LinkedHashMap<String, SniffHit>()
+
+    /** v0.36.25: trek DASH Facebook yang terlihat di halaman ini; video dipasangkan dengan suara terdekat saat diunduh. Utas utama saja. */
+    val fbTracks = ArrayList<FbTrack>()
 
     /** Temuan yang spanduknya sudah ditutup user (per halaman). */
     val dismissed = HashSet<String>()
