@@ -1520,12 +1520,13 @@ class BrowserActivity : AppCompatActivity() {
             val ms = t?.durationMs ?: 0L
             val dur = if (ms > 0L) " · ${HitThumbs.durText(ms)}" else ""
             val cost = if (HitThumbs.SHOW_COST && t != null && t.bytes > 0L) " · gambar ${formatSize(t.bytes)}" else ""
+            val why = if (HitThumbs.SHOW_COST && t != null && t.bitmap == null && t.why.isNotEmpty()) " · tanpa gambar: ${t.why}" else ""
             val note = when {
                 h.queued -> "  ✓ di antrean"
                 !h.kind.direct -> "  (belum bisa diunduh)"
                 else -> ""
             }
-            "${hostOf(h.url)}$sz$dur$cost$note"
+            "${hostOf(h.url)}$sz$dur$cost$why$note"
         }
         // ketuk = centang; yang sudah di antrean tidak ikut tercentang. Tombol Unduh memasukkan semua yang tercentang ke antrean
         val checked = BooleanArray(list.size)
