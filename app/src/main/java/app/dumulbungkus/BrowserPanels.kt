@@ -26,6 +26,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -221,6 +223,206 @@ object BrowserPanels {
         root.addView(pager, l.lp(MATCH, rowH * rows))
         root.addView(foot, l.lp(MATCH, WRAP).apply { topMargin = l.px(4) })
         openSheet(dlg, root)
+    }
+
+    // ---------- sesuaikan menu (v0.36.32) ----------
+
+    /** Satu item yang bisa diatur di layar Sesuaikan menu: [name] = nama tetap (tanpa keadaan seperti "Hapus bookmark"). */
+    class MenuEntry(val id: String, val icon: Int, val name: String)
+
+    private const val H1 = "#h1"
+    private const val H2 = "#h2"
+
+    /**
+     * Layar penuh ala Via: satu kisi berisi kepala 1, item yang tampil di menu, kepala 2, lalu item yang disembunyikan.
+     * Seret (tahan dulu) mengatur ulang; menyeret melewati kepala 2 = menyembunyikan / menambahkan. Ketuk item = pindah antar bagian.
+     * Setiap perubahan langsung dilaporkan lewat [onChange] (untuk disimpan); [onReset] mengembalikan susunan bawaan.
+     */
+    fun showCustomize(
+        a: AppCompatActivity,
+        all: List<MenuEntry>,
+        used: List<String>,
+        hidden: List<String>,
+        onChange: (List<String>, List<String>) -> Unit,
+        onReset: () -> Pair<List<String>, List<String>>,
+    ) {
+        val l = Look(a)
+        val dlg = Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar)
+        val byId = all.associateBy { it.id }
+        val rows = ArrayList<String>()
+        fun fill(u: List<String>, h: List<String>) {
+            rows.clear()
+            rows.add(H1)
+            rows.addAll(u)
+            rows.add(H2)
+            rows.addAll(h)
+        }
+        fill(used, hidden)
+
+        fun commit() {
+            val h2 = rows.indexOf(H2)
+            onChange(rows.subList(1, h2).toList(), rows.subList(h2 + 1, rows.size).toList())
+        }
+
+        lateinit var rowsAdapter: RecyclerView.Adapter<RecyclerView.ViewHolder>
+        rowsAdapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemViewType(position: Int): Int = if (rows[position].startsWith("#")) 0 else 1
+
+            override fun getItemCount(): Int = rows.size
+
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val v: View = if (viewType == 0) {
+                    l.text("", 14f).apply {
+                        alpha = 0.7f
+                        gravity = Gravity.CENTER
+                        setPadding(l.px(16), l.px(18), l.px(16), l.px(10))
+                        layoutParams = ViewGroup.LayoutParams(MATCH, WRAP)
+                    }
+                } else {
+                    LinearLayout(a).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        setPadding(l.px(2), l.px(10), l.px(2), l.px(10))
+                        minimumHeight = l.px(84)
+                        l.pressable(this)
+                        addView(l.icon(R.drawable.ic_add), l.lp(l.px(24), l.px(24)))
+                        addView(
+                            l.text("", 11f).apply {
+                                gravity = Gravity.CENTER
+                                maxLines = 2
+                                ellipsize = TextUtils.TruncateAt.END
+                            },
+                            l.lp(MATCH, WRAP).apply { topMargin = l.px(6) },
+                        )
+                        layoutParams = ViewGroup.LayoutParams(MATCH, WRAP)
+                    }
+                }
+                return object : RecyclerView.ViewHolder(v) {}
+            }
+
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val id = rows[position]
+                val v = holder.itemView
+                if (id == H1) {
+                    (v as TextView).text = "Tahan dan seret untuk mengatur ulang item. Ketuk untuk menyembunyikan."
+                    return
+                }
+                if (id == H2) {
+                    (v as TextView).text = "Tahan dan seret atau ketuk untuk menambahkan item"
+                    return
+                }
+                val e = byId[id] ?: return
+                val box = v as LinearLayout
+                (box.getChildAt(0) as ImageView).apply {
+                    setImageResource(e.icon)
+                    imageTintList = ColorStateList.valueOf(l.ink)
+                }
+                (box.getChildAt(1) as TextView).text = e.name
+                box.alpha = if (position < rows.indexOf(H2)) 1f else 0.55f
+                box.setOnClickListener {
+                    val i = holder.bindingAdapterPosition
+                    if (i == RecyclerView.NO_POSITION || rows[i].startsWith("#")) return@setOnClickListener
+                    val h2 = rows.indexOf(H2)
+                    val item = rows.removeAt(i)
+                    val to = if (i < h2) rows.size else h2 // disembunyikan: ke ujung bawah; ditambahkan: tepat di atas kepala 2
+                    rows.add(to, item)
+                    notifyItemMoved(i, to)
+                    notifyItemChanged(to)
+                    commit()
+                }
+            }
+        }
+
+        val grid = GridLayoutManager(a, 5).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int = if (rows[position].startsWith("#")) 5 else 1
+            }
+        }
+        val rv = RecyclerView(a).apply {
+            layoutManager = grid
+            adapter = rowsAdapter
+            setPadding(l.px(8), 0, l.px(8), l.px(24))
+            clipToPadding = false
+        }
+        ItemTouchHelper(object : ItemTouchHelper.Callback() {
+            override fun getMovementFlags(recyclerView: RecyclerView, vh: RecyclerView.ViewHolder): Int {
+                val pos = vh.bindingAdapterPosition
+                if (pos == RecyclerView.NO_POSITION || rows[pos].startsWith("#")) return 0
+                return makeMovementFlags(ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT, 0)
+            }
+
+            override fun onMove(recyclerView: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
+                val from = vh.bindingAdapterPosition
+                val to = target.bindingAdapterPosition
+                if (from == RecyclerView.NO_POSITION || to <= 0) return false // tidak boleh di atas kepala 1
+                rows.add(to, rows.removeAt(from))
+                rowsAdapter.notifyItemMoved(from, to)
+                return true
+            }
+
+            override fun canDropOver(recyclerView: RecyclerView, current: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean =
+                target.bindingAdapterPosition > 0
+
+            override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {}
+
+            override fun clearView(recyclerView: RecyclerView, vh: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, vh)
+                val pos = vh.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) vh.itemView.alpha = if (pos < rows.indexOf(H2)) 1f else 0.55f
+                commit()
+            }
+        }).attachToRecyclerView(rv)
+
+        val title = l.text("Sesuaikan menu", 17f).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+        }
+        val resetBtn = l.text("SETEL ULANG", 14f).apply {
+            setPadding(l.px(12), l.px(12), l.px(12), l.px(12))
+            l.pressable(this)
+            setOnClickListener {
+                val (u, h) = onReset()
+                fill(u, h)
+                rowsAdapter.notifyDataSetChanged()
+            }
+        }
+        val head = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(l.px(4), l.px(4), l.px(8), l.px(4))
+        }
+        val back = l.icon(R.drawable.ic_arrow_back).apply {
+            contentDescription = "Kembali"
+            setPadding(l.px(12), l.px(12), l.px(12), l.px(12))
+            l.pressable(this)
+            setOnClickListener { dlg.dismiss() }
+        }
+        head.addView(back, l.lp(l.px(48), l.px(48)))
+        head.addView(title, l.lp(0, WRAP, 1f).apply { leftMargin = l.px(8) })
+        head.addView(resetBtn, l.lp(WRAP, WRAP))
+
+        val root = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(l.surface)
+        }
+        root.addView(head, l.lp(MATCH, WRAP))
+        root.addView(
+            View(a).apply { setBackgroundColor(ColorUtils.setAlphaComponent(l.ink, 40)) },
+            l.lp(MATCH, 1),
+        )
+        root.addView(rv, l.lp(MATCH, 0, 1f))
+        dlg.setContentView(root)
+        dlg.window?.let { w ->
+            w.setLayout(MATCH, MATCH)
+            w.setBackgroundDrawable(ColorDrawable(l.surface))
+            w.statusBarColor = l.surface
+            w.navigationBarColor = l.surface
+            val light = MaterialColors.isColorLight(l.surface)
+            val c = WindowInsetsControllerCompat(w, w.decorView)
+            c.isAppearanceLightStatusBars = light
+            c.isAppearanceLightNavigationBars = light
+        }
+        dlg.show()
     }
 
     // ---------- tab ----------
