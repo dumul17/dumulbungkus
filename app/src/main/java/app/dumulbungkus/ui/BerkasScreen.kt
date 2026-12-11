@@ -59,6 +59,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -108,6 +109,7 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -261,6 +263,9 @@ private class Entry(
     val isMedia: Boolean get() = !isDir && !isPart && (cat == Cat.Video || cat == Cat.Audio)
     val isVideo: Boolean get() = !isDir && !isPart && cat == Cat.Video
     val isZip: Boolean get() = !isDir && !isPart && name.endsWith(".zip", ignoreCase = true)
+
+    /** v0.36.9: video MPEG-TS (hasil unduhan HLS) yang bisa diubah ke MP4. */
+    val isTs: Boolean get() = !isDir && !isPart && name.endsWith(".ts", ignoreCase = true)
 
     /** Ketuk membuka lembar aksi singkat (video, audio, foto), bukan dialog Buka dengan. */
     val opensSheet: Boolean get() = !isDir && !isPart && (cat == Cat.Video || cat == Cat.Audio || cat == Cat.Foto)
@@ -491,6 +496,52 @@ private fun deleteMany(ctx: Context, tree: Uri, list: List<Entry>): BatchResult 
 }
 
 private enum class ClipOp { COPY, CUT }
+
+/**
+ * v0.36.9: pengubahan `.ts` ke `.mp4` yang sedang jalan (satu saja). Hidup di sini, bukan di komposisi: menggeser tab membuang
+ * layar Berkas, dan pengubahan yang besar tidak boleh ikut batal.
+ */
+private object BerkasRemux {
+    var name by mutableStateOf<String?>(null)
+    var pct by mutableIntStateOf(0)
+    var job: Job? = null
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+}
+
+private class RemuxOutcome(val ok: Boolean, val cancelled: Boolean = false, val error: String = "")
+
+/** Ubah [e] (`.ts`) jadi `.mp4` di folder yang sama; `.ts` asli tidak disentuh. Hasil setengah jadi dihapus. Jalankan di IO. */
+private fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (Int) -> Unit): RemuxOutcome {
+    if (e.parentId.isEmpty()) return RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_no_parent))
+    val parent = DocumentsContract.buildDocumentUriUsingTree(tree, e.parentId)
+    val outName = e.name.substringBeforeLast('.') + ".mp4"
+    val dst = try {
+        DocumentsContract.createDocument(ctx.contentResolver, parent, "video/mp4", outName)
+    } catch (ex: SecurityException) {
+        return RemuxOutcome(false, error = ctx.getString(R.string.berkas_no_write))
+    } catch (ex: Exception) {
+        null
+    } ?: return RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_fail, ctx.getString(R.string.berkas_remux_no_target)))
+    val dropDst = {
+        try {
+            DocumentsContract.deleteDocument(ctx.contentResolver, dst)
+        } catch (_: Exception) {
+        }
+    }
+    return try {
+        TsRemux.remux(ctx, docUri(tree, e), dst, e.size, onPct) { job?.isActive == false }
+        RemuxOutcome(true)
+    } catch (c: TsRemux.Cancelled) {
+        dropDst()
+        RemuxOutcome(false, cancelled = true)
+    } catch (f: TsRemux.Fail) {
+        dropDst()
+        RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_fail, f.message.orEmpty()))
+    } catch (ex: Exception) {
+        dropDst()
+        RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_fail, ex.message.orEmpty()))
+    }
+}
 
 /** Satu item di papan klip: id dokumen, folder induknya (untuk pindah), nama, dan jenis. */
 private class ClipItem(val docId: String, val parentId: String, val name: String, val mime: String) {
@@ -1489,6 +1540,7 @@ private fun FileSheet(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onResume: () -> Unit,
+    onRemux: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -1532,6 +1584,12 @@ private fun FileSheet(
                 }
             }
             if (req.full) {
+                if (req.e.isTs) {
+                    SheetRow(R.drawable.ic_videocam, R.string.berkas_remux) {
+                        onDismiss()
+                        onRemux()
+                    }
+                }
                 if (!req.e.isDir) {
                     SheetRow(R.drawable.ic_info, R.string.berkas_menu_info) {
                         onDismiss()
@@ -2180,6 +2238,36 @@ internal fun BerkasScreen(
                     Toast.makeText(ctx, ctx.getString(msg, usable.size), Toast.LENGTH_SHORT).show()
                 }
             }
+            // v0.36.9: .ts -> .mp4 (satu per satu; jalan di BerkasRemux.scope supaya tidak ikut batal saat pindah tab)
+            val startRemux: (Entry) -> Unit = start@{ m ->
+                if (BerkasRemux.name != null) {
+                    Toast.makeText(ctx, R.string.berkas_remux_busy, Toast.LENGTH_SHORT).show()
+                    return@start
+                }
+                val app = ctx.applicationContext
+                val tr: Uri = t
+                BerkasRemux.name = m.name
+                BerkasRemux.pct = 0
+                val job = BerkasRemux.scope.launch {
+                    val res = try {
+                        remuxEntry(app, tr, m, kotlin.coroutines.coroutineContext[Job]) { BerkasRemux.pct = it }
+                    } catch (ex: Exception) {
+                        RemuxOutcome(false, error = app.getString(R.string.berkas_remux_fail, ex.message.orEmpty()))
+                    }
+                    withContext(Dispatchers.Main) {
+                        BerkasRemux.name = null
+                        BerkasRemux.job = null
+                        rev++
+                        val msg = when {
+                            res.ok -> app.getString(R.string.berkas_remux_done)
+                            res.cancelled -> app.getString(R.string.berkas_remux_cancelled)
+                            else -> res.error
+                        }
+                        Toast.makeText(app, msg, if (res.ok || res.cancelled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+                    }
+                }
+                BerkasRemux.job = job
+            }
             val clipOn = BerkasClip.items.isNotEmpty() && BerkasClip.treeKey == t.toString()
             val doPaste: () -> Unit = paste@{
                 val dest = curId ?: return@paste
@@ -2415,6 +2503,7 @@ internal fun BerkasScreen(
                     onRename = { renaming = r.e },
                     onDelete = { confirmDel = r.e },
                     onResume = { r.resume?.let(onResumeSession) },
+                    onRemux = { startRemux(r.e) },
                 )
             }
             partPick?.let { pk ->
@@ -2679,6 +2768,33 @@ internal fun BerkasScreen(
                             }
                         }
                     },
+                )
+            }
+            BerkasRemux.name?.let { n ->
+                AlertDialog(
+                    onDismissRequest = {},
+                    title = { Text(stringResource(R.string.berkas_remux_title)) },
+                    text = {
+                        Column {
+                            Text(n, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                            LinearProgressIndicator(
+                                progress = { BerkasRemux.pct / 100f },
+                                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                            )
+                            Text(
+                                text = "${BerkasRemux.pct}%",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.berkas_remux_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { BerkasRemux.job?.cancel() }) { Text(stringResource(R.string.btn_cancel)) } },
                 )
             }
             if (BerkasClip.pasting) {

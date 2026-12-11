@@ -1,0 +1,295 @@
+package app.dumulbungkus
+
+import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.util.Locale
+
+/**
+ * v0.36.9: ubah file `.ts` (hasil unduhan HLS) jadi `.mp4` tanpa menyandi ulang: isi video dan suara dipindah apa adanya
+ * ke wadah MP4 lewat [MediaExtractor] dan [MediaMuxer] bawaan Android, jadi cepat dan tanpa library tambahan.
+ *
+ * Batasnya ada di codec: MP4 bawaan Android hanya menerima H.264, H.265, MPEG-4, H.263 untuk video dan AAC, AMR untuk suara.
+ * Codec lain (mis. AC-3, MP3) ditolak dengan alasannya ([Fail]) dan file `.ts` asli tidak disentuh.
+ *
+ * Penyambung: [remux] dipanggil dari tab Berkas (lembar aksi file `.ts`), dijalankan di thread IO.
+ */
+object TsRemux {
+    /** Gagal dengan alasan yang boleh dibaca user. */
+    class Fail(message: String) : Exception(message)
+
+    /** Dibatalkan user lewat [remux]'s `cancelled`. */
+    class Cancelled : Exception("dibatalkan")
+
+    private val VIDEO_OK = setOf("video/avc", "video/hevc", "video/mp4v-es", "video/3gpp")
+    private val AUDIO_OK = setOf("audio/mp4a-latm", "audio/3gpp", "audio/amr-wb")
+
+    private const val DEFAULT_BUF = 8 * 1024 * 1024
+    private const val MAX_BUF = 64 * 1024 * 1024
+    private const val PRESCAN_SAMPLES = 400
+
+    /** TS membawa sekitar 5-8% byte tambahan (header paket), jadi byte isi dibandingkan dengan ukuran file x ini. */
+    private const val PAYLOAD_RATIO = 0.93
+
+    private class Sink(val muxer: MediaMuxer, val pfd: ParcelFileDescriptor?, val tmp: File?, val map: IntArray)
+
+    /**
+     * Ubah [src] (`.ts`) jadi isi [dst] (dokumen MP4 kosong yang sudah dibuat pemanggil). [srcSize] = ukuran [src], hanya untuk
+     * persen. [progress] dipanggil 0..100 (paling banyak 99 sebelum selesai). [cancelled] dicek tiap sampel.
+     * Gagal = [Fail] atau [Cancelled]; pemanggil menghapus [dst] yang setengah jadi.
+     */
+    fun remux(
+        ctx: Context,
+        src: Uri,
+        dst: Uri,
+        srcSize: Long,
+        progress: (Int) -> Unit,
+        cancelled: () -> Boolean,
+    ) {
+        val cr = ctx.contentResolver
+        val spfd = try {
+            cr.openFileDescriptor(src, "r")
+        } catch (e: Exception) {
+            null
+        } ?: throw Fail("file sumber tidak bisa dibuka")
+        spfd.use {
+            val ex = MediaExtractor()
+            var sink: Sink? = null
+            try {
+                try {
+                    ex.setDataSource(spfd.fileDescriptor)
+                } catch (e: Exception) {
+                    throw Fail("isi file tidak terbaca sebagai video TS: ${e.message.orEmpty()}".trim())
+                }
+
+                // pilih trek yang bisa masuk MP4; trek lain (teks, data) dilewati, tapi video/suara yang tidak didukung = gagal
+                val picks = ArrayList<Int>()
+                val formats = ArrayList<MediaFormat>()
+                val badAudio = ArrayList<String>()
+                val badVideo = ArrayList<String>()
+                var hasVideo = false
+                for (i in 0 until ex.trackCount) {
+                    val f = ex.getTrackFormat(i)
+                    val mime = f.getString(MediaFormat.KEY_MIME)?.lowercase(Locale.ROOT) ?: continue
+                    when {
+                        mime.startsWith("video/") ->
+                            if (mime in VIDEO_OK) {
+                                picks.add(i)
+                                formats.add(f)
+                                hasVideo = true
+                            } else {
+                                badVideo.add(mime)
+                            }
+                        mime.startsWith("audio/") ->
+                            if (mime in AUDIO_OK) {
+                                picks.add(i)
+                                formats.add(f)
+                            } else {
+                                badAudio.add(mime)
+                            }
+                    }
+                }
+                if (!hasVideo) {
+                    throw Fail(
+                        if (badVideo.isNotEmpty()) "codec video ${badVideo.joinToString()} tidak didukung MP4 bawaan Android"
+                        else "tidak ada trek video di file ini",
+                    )
+                }
+                if (badAudio.isNotEmpty()) {
+                    // jangan diam-diam membuang suara: file asli tetap ada, user bisa memutarnya sebagai .ts
+                    throw Fail("codec suara ${badAudio.joinToString()} tidak didukung MP4 bawaan Android")
+                }
+
+                val base = firstTime(spfd, picks)
+                var bufSize = DEFAULT_BUF
+                for (f in formats) {
+                    if (f.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                        bufSize = maxOf(bufSize, minOf(f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE), MAX_BUF))
+                    }
+                }
+
+                // langsung ke dokumen tujuan kalau bisa (Android 8+), kalau tidak lewat file sementara di cache lalu disalin
+                val made: Sink = try {
+                    prepare(ctx, dst, formats, direct = true)
+                } catch (e: Exception) {
+                    try {
+                        prepare(ctx, dst, formats, direct = false)
+                    } catch (e2: Exception) {
+                        throw Fail("pembuat MP4 gagal dimulai: ${e2.message.orEmpty()}".trim())
+                    }
+                }
+                sink = made
+                val muxer = made.muxer
+                val toDst = HashMap<Int, Int>()
+                for ((n, i) in picks.withIndex()) {
+                    toDst[i] = made.map[n]
+                    ex.selectTrack(i)
+                }
+
+                var buf = ByteBuffer.allocate(bufSize)
+                val info = MediaCodec.BufferInfo()
+                var consumed = 0L
+                var written = 0L
+                var lastPct = -1
+                var lastAt = 0L
+                val denom = if (srcSize > 0L) srcSize * PAYLOAD_RATIO else 0.0
+                while (true) {
+                    if (cancelled()) throw Cancelled()
+                    val tr = ex.sampleTrackIndex
+                    if (tr < 0) break
+                    val t = ex.sampleTime
+                    buf.clear()
+                    var n = ex.readSampleData(buf, 0)
+                    while (n < 0 && buf.capacity() < MAX_BUF && ex.sampleTrackIndex >= 0) {
+                        // sampel lebih besar dari buffer: lebarkan dan baca lagi (membaca tidak memajukan posisi)
+                        buf = ByteBuffer.allocate(minOf(buf.capacity() * 2, MAX_BUF))
+                        n = ex.readSampleData(buf, 0)
+                    }
+                    if (n < 0) break
+                    val dstTrack = toDst[tr]
+                    if (dstTrack != null) {
+                        info.set(0, n, (t - base).coerceAtLeast(0L), if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                        muxer.writeSampleData(dstTrack, buf, info)
+                        written++
+                    }
+                    consumed += n
+                    ex.advance()
+                    val now = System.currentTimeMillis()
+                    if (now - lastAt > 250 && denom > 0.0) {
+                        lastAt = now
+                        val pct = (consumed * 100 / denom).toInt().coerceIn(0, 99)
+                        if (pct != lastPct) {
+                            lastPct = pct
+                            progress(pct)
+                        }
+                    }
+                }
+                if (written == 0L) throw Fail("tidak ada data video yang terbaca")
+                muxer.stop()
+                muxer.release()
+                sink = null // sudah ditutup baik-baik
+                finish(ctx, dst, made, progress, cancelled)
+            } catch (e: Fail) {
+                throw e
+            } catch (e: Cancelled) {
+                throw e
+            } catch (e: Exception) {
+                throw Fail("${e.javaClass.simpleName}: ${e.message.orEmpty()}".trim())
+            } finally {
+                try {
+                    ex.release()
+                } catch (_: Exception) {
+                }
+                sink?.let { discard(it) }
+            }
+        }
+    }
+
+    /** Waktu sampel paling awal (mikrodetik) di 400 sampel pertama semua [picks]: TS jarang mulai dari 0, MP4 harus mulai dari 0. */
+    private fun firstTime(spfd: ParcelFileDescriptor, picks: List<Int>): Long {
+        val ex = MediaExtractor()
+        return try {
+            ex.setDataSource(spfd.fileDescriptor)
+            for (i in picks) ex.selectTrack(i)
+            var min = Long.MAX_VALUE
+            var n = 0
+            while (n < PRESCAN_SAMPLES) {
+                val t = ex.sampleTime
+                if (t < 0L) break
+                if (t < min) min = t
+                if (!ex.advance()) break
+                n++
+            }
+            if (min == Long.MAX_VALUE) 0L else min
+        } catch (_: Exception) {
+            0L
+        } finally {
+            try {
+                ex.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun prepare(ctx: Context, dst: Uri, formats: List<MediaFormat>, direct: Boolean): Sink {
+        var pfd: ParcelFileDescriptor? = null
+        var tmp: File? = null
+        var muxer: MediaMuxer? = null
+        try {
+            val m: MediaMuxer
+            if (direct) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) throw IOException("tulis langsung butuh Android 8")
+                val d = ctx.contentResolver.openFileDescriptor(dst, "rw") ?: throw IOException("tujuan tidak bisa dibuka")
+                pfd = d
+                m = MediaMuxer(d.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            } else {
+                val f = File(ctx.cacheDir, "remux-${System.nanoTime()}.mp4")
+                tmp = f
+                m = MediaMuxer(f.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            }
+            muxer = m
+            val map = IntArray(formats.size) { m.addTrack(formats[it]) }
+            m.start()
+            return Sink(m, pfd, tmp, map)
+        } catch (t: Throwable) {
+            try {
+                muxer?.release()
+            } catch (_: Exception) {
+            }
+            try {
+                pfd?.close()
+            } catch (_: Exception) {
+            }
+            tmp?.delete()
+            if (t is Exception) throw t
+            throw IOException(t.message)
+        }
+    }
+
+    /** Muxer sudah di-stop dan di-release: tutup fd, atau salin file sementara ke [dst] lalu hapus. */
+    private fun finish(ctx: Context, dst: Uri, s: Sink, progress: (Int) -> Unit, cancelled: () -> Boolean) {
+        try {
+            s.pfd?.close()
+            val tmp = s.tmp ?: run {
+                progress(100)
+                return
+            }
+            val out = ctx.contentResolver.openOutputStream(dst, "wt") ?: throw Fail("tujuan tidak bisa ditulis")
+            out.use { o ->
+                tmp.inputStream().use { i ->
+                    val b = ByteArray(256 * 1024)
+                    while (true) {
+                        if (cancelled()) throw Cancelled()
+                        val n = i.read(b)
+                        if (n < 0) break
+                        o.write(b, 0, n)
+                    }
+                }
+            }
+            progress(100)
+        } finally {
+            s.tmp?.delete()
+        }
+    }
+
+    /** Buang muxer yang gagal di tengah jalan beserta berkas sementaranya. */
+    private fun discard(s: Sink) {
+        try {
+            s.muxer.release()
+        } catch (_: Exception) {
+        }
+        try {
+            s.pfd?.close()
+        } catch (_: Exception) {
+        }
+        s.tmp?.delete()
+    }
+}
