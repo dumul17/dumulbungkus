@@ -242,6 +242,37 @@ object BrowserStore {
     }
 
     @Synchronized
+    // ---------- susunan menu browser (v0.36.32) ----------
+
+    private const val KEY_MENU_USED = "menu_used"
+    private const val KEY_MENU_HIDDEN = "menu_hidden"
+
+    /**
+     * Susunan menu browser: (item yang tampil berurutan, item yang disembunyikan). [known] = semua id item yang dikenal versi ini
+     * (urutan bawaan); id simpanan yang sudah tidak dikenal dibuang, id baru (dari versi app yang lebih baru) ditambahkan di ujung
+     * daftar tampil, kecuali termasuk [defaultHidden]. Belum pernah diatur = bawaan.
+     */
+    fun menuLayout(ctx: Context, known: List<String>, defaultHidden: List<String>): Pair<List<String>, List<String>> {
+        val sp = prefs(ctx)
+        val usedRaw = sp.getString(KEY_MENU_USED, null)
+        if (usedRaw == null) {
+            val hidden = known.filter { it in defaultHidden }
+            return known.filter { it !in hidden } to hidden
+        }
+        val used = usedRaw.split(',').filter { it.isNotEmpty() && it in known }.distinct()
+        val hidden = sp.getString(KEY_MENU_HIDDEN, "").orEmpty().split(',').filter { it in known && it !in used }.distinct()
+        val fresh = known.filter { it !in used && it !in hidden }
+        return (used + fresh.filter { it !in defaultHidden }) to (hidden + fresh.filter { it in defaultHidden })
+    }
+
+    fun saveMenuLayout(ctx: Context, used: List<String>, hidden: List<String>) {
+        prefs(ctx).edit().putString(KEY_MENU_USED, used.joinToString(",")).putString(KEY_MENU_HIDDEN, hidden.joinToString(",")).apply()
+    }
+
+    fun resetMenuLayout(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_MENU_USED).remove(KEY_MENU_HIDDEN).apply()
+    }
+
     fun clear(ctx: Context) {
         prefs(ctx).edit().remove(KEY).apply()
     }

@@ -1139,31 +1139,91 @@ class BrowserActivity : AppCompatActivity() {
     @Suppress("UNUSED_PARAMETER")
     private fun showMenu(anchor: View) {
         val bookmarked = web.url?.let { BrowserStore.isBookmarked(this, it) } == true
-        // v0.36.29: urutan = halaman 1 (2 baris x 5: yang paling sering dipakai), halaman 2 (sisanya)
-        val items = listOf(
-            BrowserPanels.MenuItem(R.drawable.ic_add, "Tab baru") { newTab() },
-            BrowserPanels.MenuItem(R.drawable.ic_history, "Riwayat") { showHistory() },
-            BrowserPanels.MenuItem(R.drawable.ic_bookmark_border, "Bookmark") { showBookmarks() },
+        val defs = menuDefs(bookmarked)
+        val (used, _) = BrowserStore.menuLayout(this, defs.map { it.id }, MENU_DEFAULT_HIDDEN)
+        val byId = defs.associateBy { it.id }
+        // item "Sesuaikan menu" selalu ada di ujung dan tidak bisa disembunyikan, supaya jalan kembali ke pengaturan tidak pernah hilang
+        val items = used.mapNotNull { byId[it]?.item } +
+            BrowserPanels.MenuItem(R.drawable.ic_widgets, "Sesuaikan menu") { customizeMenu(defs) }
+        BrowserPanels.showMenu(this, items, onPower = { closeBrowser() })
+    }
+
+    /** v0.36.32: satu item menu browser: [id] stabil (disimpan), [name] nama tetap di layar Sesuaikan menu, [item] yang tampil di menu. */
+    private class MenuDef(val id: String, val name: String, val item: BrowserPanels.MenuItem)
+
+    /** Urutan di sini = susunan bawaan (halaman 1 lalu halaman 2). Jangan ubah id yang sudah ada: id dipakai di simpanan. */
+    private fun menuDefs(bookmarked: Boolean): List<MenuDef> = listOf(
+        MenuDef("tab_baru", "Tab baru", BrowserPanels.MenuItem(R.drawable.ic_add, "Tab baru") { newTab() }),
+        MenuDef("riwayat", "Riwayat", BrowserPanels.MenuItem(R.drawable.ic_history, "Riwayat") { showHistory() }),
+        MenuDef("bookmark", "Bookmark", BrowserPanels.MenuItem(R.drawable.ic_bookmark_border, "Bookmark") { showBookmarks() }),
+        MenuDef(
+            "tambah_bookmark",
+            "Tambah bookmark",
             BrowserPanels.MenuItem(
                 if (bookmarked) R.drawable.ic_star else R.drawable.ic_star_border,
                 if (bookmarked) "Hapus bookmark" else "Tambah bookmark",
                 bookmarked,
             ) { toggleBookmark() },
-            BrowserPanels.MenuItem(R.drawable.ic_refresh, "Muat ulang") { web.reload() },
-            BrowserPanels.MenuItem(R.drawable.ic_search, "Cari di halaman") { showFind() },
-            BrowserPanels.MenuItem(R.drawable.ic_code, "Lihat sumber") { showSource() },
-            BrowserPanels.MenuItem(R.drawable.ic_swap_vert, "Log jaringan") { BrowserTools.showNetLog(this) },
-            BrowserPanels.MenuItem(R.drawable.ic_desktop, "Mode desktop", curTab().desktop) { toggleDesktop() },
-            BrowserPanels.MenuItem(R.drawable.ic_phone, "Agen pengguna", curTab().ua != 0) { showUserAgent() },
-            BrowserPanels.MenuItem(R.drawable.ic_videocam, "Pengintai media", sniffOn) { toggleSniff() },
-            BrowserPanels.MenuItem(R.drawable.ic_shield, "Adblock", AdBlock.enabled) { showAdblock() },
-            BrowserPanels.MenuItem(R.drawable.ic_apps, "Tambah pintasan") { addShortcut() },
-            BrowserPanels.MenuItem(R.drawable.ic_folder, "Folder simpan") { choosePickFolder(null) },
-            BrowserPanels.MenuItem(R.drawable.ic_tune, "Setelan unduhan") { showSettings() },
-            BrowserPanels.MenuItem(R.drawable.ic_download, "Antrean unduhan") { openHost(queue = true) },
-            BrowserPanels.MenuItem(R.drawable.ic_home, "Layar utama") { openHost(queue = false) },
+        ),
+        MenuDef("muat_ulang", "Muat ulang", BrowserPanels.MenuItem(R.drawable.ic_refresh, "Muat ulang") { web.reload() }),
+        MenuDef("cari", "Cari di halaman", BrowserPanels.MenuItem(R.drawable.ic_search, "Cari di halaman") { showFind() }),
+        MenuDef("sumber", "Lihat sumber", BrowserPanels.MenuItem(R.drawable.ic_code, "Lihat sumber") { showSource() }),
+        MenuDef("log", "Log jaringan", BrowserPanels.MenuItem(R.drawable.ic_swap_vert, "Log jaringan") { BrowserTools.showNetLog(this) }),
+        MenuDef("desktop", "Mode desktop", BrowserPanels.MenuItem(R.drawable.ic_desktop, "Mode desktop", curTab().desktop) { toggleDesktop() }),
+        MenuDef("agen", "Agen pengguna", BrowserPanels.MenuItem(R.drawable.ic_phone, "Agen pengguna", curTab().ua != 0) { showUserAgent() }),
+        MenuDef("pengintai", "Pengintai media", BrowserPanels.MenuItem(R.drawable.ic_videocam, "Pengintai media", sniffOn) { toggleSniff() }),
+        MenuDef("adblock", "Adblock", BrowserPanels.MenuItem(R.drawable.ic_shield, "Adblock", AdBlock.enabled) { showAdblock() }),
+        MenuDef("pintasan", "Tambah pintasan", BrowserPanels.MenuItem(R.drawable.ic_apps, "Tambah pintasan") { addShortcut() }),
+        MenuDef("folder", "Folder simpan", BrowserPanels.MenuItem(R.drawable.ic_folder, "Folder simpan") { choosePickFolder(null) }),
+        MenuDef("setelan", "Setelan unduhan", BrowserPanels.MenuItem(R.drawable.ic_tune, "Setelan unduhan") { showSettings() }),
+        MenuDef("antrean", "Antrean unduhan", BrowserPanels.MenuItem(R.drawable.ic_download, "Antrean unduhan") { openHost(queue = true) }),
+        MenuDef("layar_utama", "Layar utama", BrowserPanels.MenuItem(R.drawable.ic_home, "Layar utama") { openHost(queue = false) }),
+        // bawaan tersembunyi: baru muncul kalau ditambahkan lewat Sesuaikan menu
+        MenuDef("bagikan", "Bagikan", BrowserPanels.MenuItem(R.drawable.ic_share, "Bagikan") { shareUrl() }),
+        MenuDef("salin_link", "Salin link", BrowserPanels.MenuItem(R.drawable.ic_content_copy, "Salin link") { copyPageUrl() }),
+    )
+
+    private val MENU_DEFAULT_HIDDEN = listOf("bagikan", "salin_link")
+
+    /** v0.36.32: layar Sesuaikan menu ([BrowserPanels.showCustomize]); perubahan langsung disimpan dan berlaku di menu berikutnya. */
+    private fun customizeMenu(defs: List<MenuDef>) {
+        val ids = defs.map { it.id }
+        val (used, hidden) = BrowserStore.menuLayout(this, ids, MENU_DEFAULT_HIDDEN)
+        BrowserPanels.showCustomize(
+            this,
+            defs.map { BrowserPanels.MenuEntry(it.id, it.item.icon, it.name) },
+            used,
+            hidden,
+            onChange = { u, h -> BrowserStore.saveMenuLayout(this, u, h) },
+            onReset = {
+                BrowserStore.resetMenuLayout(this)
+                BrowserStore.menuLayout(this, ids, MENU_DEFAULT_HIDDEN)
+            },
         )
-        BrowserPanels.showMenu(this, items, onPower = { closeBrowser() })
+    }
+
+    private fun shareUrl() {
+        val u = web.url.orEmpty()
+        if (u.isEmpty()) {
+            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(
+            Intent.createChooser(
+                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u),
+                "Bagikan",
+            ),
+        )
+    }
+
+    private fun copyPageUrl() {
+        val u = web.url.orEmpty()
+        if (u.isEmpty()) {
+            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            return
+        }
+        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("link", u))
+        Toast.makeText(this, "Disalin", Toast.LENGTH_SHORT).show()
     }
 
     /** v0.36.29: sumber HTML halaman aktif ([BrowserTools.showSource]); DOM dipakai kalau pengambilan ulang gagal. */
