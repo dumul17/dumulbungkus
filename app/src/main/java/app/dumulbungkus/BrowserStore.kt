@@ -39,6 +39,9 @@ object BrowserStore {
         var url = ""
         var title = ""
         var state: Bundle? = null
+
+        /** Dibuka dari link halaman lain (target=_blank, menu tahan-lama): Kembali di halaman pertamanya menutup tab ini. */
+        var fromLink = false
     }
 
     const val MAX_TABS = 6
