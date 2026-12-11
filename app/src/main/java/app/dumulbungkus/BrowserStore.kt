@@ -241,7 +241,6 @@ object BrowserStore {
         write(ctx, history(ctx).filter { it.url != url })
     }
 
-    @Synchronized
     // ---------- susunan menu browser (v0.36.32) ----------
 
     private const val KEY_MENU_USED = "menu_used"
@@ -273,6 +272,7 @@ object BrowserStore {
         prefs(ctx).edit().remove(KEY_MENU_USED).remove(KEY_MENU_HIDDEN).apply()
     }
 
+    @Synchronized
     fun clear(ctx: Context) {
         prefs(ctx).edit().remove(KEY).apply()
     }
