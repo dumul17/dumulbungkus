@@ -310,7 +310,7 @@ class BrowserActivity : AppCompatActivity() {
         val restored = BrowserStore.restoreTabs(this)
         if (BrowserStore.tabs.isEmpty()) BrowserStore.tabs.add(BrowserStore.Tab())
         web = parked ?: newWebView()
-        if (parked == null && curTab().desktop) applyDesktop(web, true) // sebelum memuat apa pun
+        if (parked == null && (curTab().desktop || curTab().ua != 0)) applyAgent(web, curTab()) // sebelum memuat apa pun
         attachWeb(web)
 
         // v0.36.16: tombol bulat pengintai; ketuk = nyalakan pengintai (kalau mati) atau buka daftar temuan, tahan = nyala/mati
@@ -737,7 +737,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun openCurrent(url: String?) {
         val t = curTab()
         val w = newWebView()
-        if (t.desktop) applyDesktop(w, true) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat desktop
+        if (t.desktop || t.ua != 0) applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
         attachWeb(w)
         web = w
         content.addView(wrap(w), 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -804,26 +804,51 @@ class BrowserActivity : AppCompatActivity() {
         getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(findInput.windowToken, 0)
     }
 
-    /** Alamat browser: [desktop] = Chrome Linux (tanpa "Android" dan "Mobile"), selain itu bawaan WebView tanpa "; wv". */
-    private fun uaFor(desktop: Boolean): String {
+    /**
+     * Alamat browser tab [t]: pilihan Agen pengguna ([UserAgents], v0.36.20) kalau ada; selain itu [BrowserStore.Tab.desktop] = Chrome Linux
+     * (tanpa "Android" dan "Mobile"); selain itu bawaan WebView tanpa "; wv".
+     */
+    private fun uaFor(t: BrowserStore.Tab): String {
         val base = chromeUa()
-        if (!desktop) return base
         val chrome = Regex("Chrome/[\\d.]+").find(base)?.value ?: "Chrome/120.0.0.0"
+        if (t.ua != 0) UserAgents.presets.getOrNull(t.ua)?.let { return it.build(chrome) }
+        if (!t.desktop) return base
         return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Safari/537.36"
     }
 
-    private fun applyDesktop(w: WebView, on: Boolean) {
-        w.settings.userAgentString = uaFor(on)
-        w.settings.useWideViewPort = on // mati = perilaku bawaan sebelum ada mode desktop
-        w.settings.loadWithOverviewMode = on
+    private fun applyAgent(w: WebView, t: BrowserStore.Tab) {
+        val wide = t.desktop || (t.ua != 0 && UserAgents.presets.getOrNull(t.ua)?.wide == true)
+        w.settings.userAgentString = uaFor(t)
+        w.settings.useWideViewPort = wide // mati = perilaku bawaan sebelum ada mode desktop
+        w.settings.loadWithOverviewMode = wide
     }
 
     private fun toggleDesktop() {
         val t = curTab()
         t.desktop = !t.desktop
-        applyDesktop(web, t.desktop)
+        t.ua = 0 // Mode desktop dan pilihan Agen pengguna tidak dipakai bersamaan
+        applyAgent(web, t)
         web.reload()
         persistTabs()
+    }
+
+    /** Dialog pilih Agen pengguna untuk tab ini; halaman dimuat ulang kalau berubah. */
+    private fun showUserAgent() {
+        val t = curTab()
+        val labels = UserAgents.presets.map { it.label }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Agen pengguna")
+            .setSingleChoiceItems(labels, t.ua) { d, which ->
+                d.dismiss()
+                if (which != t.ua) {
+                    t.ua = which
+                    applyAgent(web, t)
+                    if (!onStart && web.url != null) web.reload()
+                    persistTabs()
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     /** Geser kolom alamat: pindah ke tab sebelah ([dir] 1 = berikutnya, -1 = sebelumnya). Di ujung tidak berputar. */
@@ -982,6 +1007,7 @@ class BrowserActivity : AppCompatActivity() {
             BrowserPanels.MenuItem(R.drawable.ic_refresh, "Muat ulang") { web.reload() },
             BrowserPanels.MenuItem(R.drawable.ic_search, "Cari di halaman") { showFind() },
             BrowserPanels.MenuItem(R.drawable.ic_desktop, "Mode desktop", curTab().desktop) { toggleDesktop() },
+            BrowserPanels.MenuItem(R.drawable.ic_phone, "Agen pengguna", curTab().ua != 0) { showUserAgent() },
             BrowserPanels.MenuItem(R.drawable.ic_folder, "Folder simpan") { choosePickFolder(null) },
             BrowserPanels.MenuItem(R.drawable.ic_tune, "Setelan unduhan") { showSettings() },
             BrowserPanels.MenuItem(R.drawable.ic_download, "Antrean unduhan") { openHost(queue = true) },

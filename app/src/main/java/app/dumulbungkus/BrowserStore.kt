@@ -51,6 +51,9 @@ object BrowserStore {
         /** Mode desktop (v0.36.12): alamat browser desktop dan halaman lebar. Per tab, tidak ikut tab lain. */
         var desktop = false
 
+        /** Agen pengguna pilihan (v0.36.20): indeks di [UserAgents.presets]; 0 = Bawaan. Per tab, ikut disimpan ([saveTabs]). */
+        var ua = 0
+
         /**
          * Pengintai media (v0.36.16): sengaja mati bawaan di tiap tab, user menyalakannya sendiri lewat tombol mengambang.
          * Per tab, di memori saja (tidak ikut [saveTabs]): tab yang dipulihkan mulai dengan pengintai mati.
@@ -141,6 +144,7 @@ object BrowserStore {
                     .put("u", t.url.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: "")
                     .put("t", t.title)
                     .put("d", t.desktop)
+                    .put("a", t.ua)
                     .put("l", t.fromLink),
             )
         }
@@ -160,6 +164,7 @@ object BrowserStore {
                         it.url = e.optString("u")
                         it.title = e.optString("t")
                         it.desktop = e.optBoolean("d")
+                        it.ua = e.optInt("a").takeIf { i -> i in UserAgents.presets.indices } ?: 0
                         it.fromLink = e.optBoolean("l")
                     },
                 )
