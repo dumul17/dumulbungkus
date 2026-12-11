@@ -632,7 +632,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         PopupMenu(this, anchor).apply {
-            menu.add(0, 5, -1, "Tab baru")
+            menu.add(0, 5, 0, "Tab baru") // order 0 (tidak boleh negatif); item pertama yang ditambahkan = paling atas
             menu.add(0, 1, 0, "Riwayat")
             menu.add(0, 2, 1, "Muat ulang")
             menu.add(0, 3, 2, "Folder simpan")
