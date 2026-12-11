@@ -5,11 +5,14 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URLDecoder
 import java.util.Locale
 
-/** Jenis temuan browser mini. [direct] = satu file yang bisa langsung masuk alur unduh; stream (HLS/DASH) belum. */
+/**
+ * Jenis temuan browser mini. [direct] = bisa langsung masuk alur unduh. HLS ikut sejak v0.36.7 (disambung jadi satu file,
+ * kualitasnya dipilih di dialog), tapi bukan satu file: tidak diukur dengan Range dan tidak ikut "Semua". DASH belum.
+ */
 enum class SniffKind(val label: String, val direct: Boolean) {
     VIDEO("VIDEO", true),
     AUDIO("AUDIO", true),
-    HLS("HLS", false),
+    HLS("HLS", true),
     DASH("DASH", false),
 }
 

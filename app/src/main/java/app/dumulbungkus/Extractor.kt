@@ -90,6 +90,11 @@ class DownloadSource(
      * Pengunduh membuangnya dan mencatat alasan dari fungsi ini (menerima isi halamannya). Null = tidak diperiksa.
      */
     val explainHtml: ((String) -> String)? = null,
+    /**
+     * v0.36.7: [url] adalah playlist HLS (media atau master), bukan file. Pengunduh membaca playlist-nya lalu menyambung semua
+     * segmennya jadi satu file ([ZipDownloader.pumpHls]); [explainHtml] dan Range tidak dipakai untuk sumber ini.
+     */
+    val hls: Boolean = false,
 )
 
 /** HEAD tanpa mengikuti redirect: isi header `Location`, atau null kalau tidak ada atau gagal. Disediakan pengunduh. */

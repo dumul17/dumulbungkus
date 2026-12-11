@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
  * yang ujungnya berekstensi file yang dikenal, supaya link halaman web biasa tidak ditawarkan terus.
  */
 object DirectLinks {
-    /** Ekstensi file yang dianggap "jelas file" untuk deteksi otomatis. Tanpa m3u8/html: itu halaman atau playlist, bukan file. */
+    /** Ekstensi file yang dianggap "jelas file" untuk deteksi otomatis. Tanpa html: itu halaman, bukan file. m3u8 (HLS) ikut sejak v0.36.7. */
     private val FILE_EXT = setOf(
         "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "iso", "img",
         "apk", "apks", "xapk", "aab", "exe", "msi", "dmg", "deb", "rpm", "jar",
@@ -29,6 +29,7 @@ object DirectLinks {
         "mp3", "m4a", "flac", "wav", "ogg", "opus", "aac",
         "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic",
         "torrent",
+        "m3u8", // v0.36.7: playlist HLS, diunduh dan disambung jadi satu file
     )
 
     /** Content-Type yang umum -> ekstensi, dipakai kalau nama file dari server tidak punya ekstensi. */
@@ -147,6 +148,8 @@ object DirectLanes {
  * (`Content-Range`), dukungan Range, nama (Content-Disposition atau ujung alamat) dan jenis isi. Unduhannya memakai mesin yang
  * sama dengan Drive: satu koneksi, atau beberapa potongan sekaligus kalau server mendukung Range dan user memintanya.
  *
+ * v0.36.7: playlist HLS (.m3u8) juga masuk lewat sini ([fetchHls]); alamat berpenanda [HlsMark] diunduh oleh [ZipDownloader.pumpHls].
+ *
  * Link biasa tidak membawa login, cookie, atau Referer. Link temuan browser mini ([BrowserActivity]) membawanya lewat
  * [SniffHeaders]; link bertanda tangan yang sudah kedaluwarsa tetap gagal dengan pesan jelas.
  */
@@ -185,6 +188,9 @@ class DirectExtractor(
         if (u.scheme != "https") {
             throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung. Coba ganti awalannya jadi https://")
         }
+        // v0.36.7: playlist HLS yang jelas (penanda #hls atau ujung .m3u8) langsung dibaca, tanpa Cek ukuran
+        if (HlsMark.isMarked(url) || isPlaylistPath(u)) return@withContext fetchHls(u, null)
+
         val p = probe(u, headersFor(u.toString()))
 
         val type = p.type.substringBefore(';').trim().lowercase(Locale.ROOT)
@@ -192,8 +198,16 @@ class DirectExtractor(
         if (!attachment && type == "text/html") {
             throw FriendlyException(MSG_HTML)
         }
-        if (!attachment && (type.contains("mpegurl") || u.encodedPath.endsWith(".m3u8", ignoreCase = true))) {
-            throw FriendlyException("Ini playlist streaming (HLS), bukan satu file. Link langsung ke file saja yang didukung.")
+        // alamat playlist tanpa ekstensi dikenali dari Content-Type-nya
+        if (!attachment && type.contains("mpegurl")) return@withContext fetchHls(u, null)
+        // jenis isi yang umum dipakai server untuk playlist yang salah label, dan kecil: intip isinya
+        if (!attachment && mightBePlaylist(u, p, type)) {
+            val text = try {
+                getText(plainUrl(u), headersFor(u.toString()))
+            } catch (_: IOException) {
+                null
+            }
+            if (text != null && HlsParser.isPlaylist(text)) return@withContext fetchHls(u, text)
         }
 
         val name = pickName(u, p)
@@ -214,12 +228,189 @@ class DirectExtractor(
     }
 
     override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> {
+        // v0.36.7: playlist HLS: alamat dasar tanpa penanda, header browser mini tetap ikut (Referer dan cookie sering wajib)
+        if (HlsMark.isMarked(file.dlink)) {
+            val hdr = headersFor(file.dlink) + mapOf("Accept-Encoding" to "identity")
+            return listOf(DownloadSource("hls", HlsMark.plain(file.dlink), hdr, null, hls = true))
+        }
         // identity: OkHttp tidak menambah gzip sendiri, jadi ukuran dan Range selalu menyangkut byte file yang asli
         // header browser mini (UA, Referer, Cookie) lebih dulu; identity tetap menang supaya ukuran dan Range menyangkut byte asli
         val headers = headersFor(file.dlink) + mapOf("Accept-Encoding" to "identity")
         // file yang memang .html tidak ditolak sebagai "halaman web"
         val html = file.name.endsWith(".html", ignoreCase = true) || file.name.endsWith(".htm", ignoreCase = true)
         return listOf(DownloadSource("langsung", file.dlink, headers, if (html) null else DirectSource::explainHtml))
+    }
+
+    // ---------- HLS (v0.36.7) ----------
+
+    private fun plainUrl(u: HttpUrl): String = u.newBuilder().fragment(null).build().toString()
+
+    private fun isPlaylistPath(u: HttpUrl): Boolean {
+        val last = u.pathSegments.lastOrNull().orEmpty().lowercase(Locale.ROOT)
+        return last.endsWith(".m3u8") || last.endsWith(".m3u")
+    }
+
+    /** Server sering melabeli playlist sebagai teks biasa atau biner. Hanya yang kecil dan bukan file berekstensi yang diintip. */
+    private fun mightBePlaylist(u: HttpUrl, p: Probe, type: String): Boolean =
+        p.size in 1L..SNIFF_MAX_BYTES &&
+            (type == "text/plain" || type == "application/octet-stream" || type == "binary/octet-stream") &&
+            !DirectLinks.looksLikeFile(u.toString())
+
+    /** GET sebuah playlist sebagai teks. Galat HTTP dijelaskan dengan bahasa yang sama dengan [probeOnce]. */
+    private fun getText(url: String, headers: Map<String, String>): String {
+        val httpUrl = url.toHttpUrlOrNull() ?: throw FriendlyException("Alamat playlist tidak valid")
+        val req = Request.Builder().url(httpUrl)
+            .header("User-Agent", UA)
+            .apply { for ((n, v) in headers) header(n, v) }
+            .header("Accept-Encoding", "identity")
+            .build()
+        val bytes = try {
+            client.newCall(req).execute().use { r ->
+                val code = r.code
+                when {
+                    code == 401 || code == 403 ->
+                        throw FriendlyException("Server menolak playlist (HTTP $code). Link mungkin butuh login, sudah kedaluwarsa, atau hanya jalan di browser.")
+                    code == 404 || code == 410 ->
+                        throw FriendlyException("Playlist tidak ditemukan (HTTP $code). Link mungkin salah atau sudah dihapus.")
+                    code == 429 ->
+                        throw FriendlyException("Server membatasi permintaan (HTTP 429). Tunggu sebentar lalu Cek lagi.")
+                    !r.isSuccessful -> throw FriendlyException("Server membalas HTTP $code")
+                }
+                val body = r.body ?: throw FriendlyException("Balasan playlist kosong")
+                HlsIo.readLimited(body.byteStream(), MAX_PLAYLIST_BYTES)
+            }
+        } catch (e: UnknownServiceException) {
+            throw FriendlyException("Link ini mengarah ke alamat http:// (tanpa enkripsi), yang tidak didukung.")
+        }
+        return String(bytes, Charsets.UTF_8)
+    }
+
+    /** Nama dasar file hasil: ujung path tanpa ekstensi, melewati nama umum (index, master, playlist...), lalu host. */
+    private fun hlsBaseName(u: HttpUrl): String {
+        val generic = setOf("index", "playlist", "master", "main", "manifest", "chunklist", "media", "stream", "hls", "video", "prog_index")
+        val segs = u.pathSegments.filter { it.isNotEmpty() }
+        for (i in segs.indices.reversed()) {
+            val raw = try {
+                URLDecoder.decode(segs[i].replace("+", "%2B"), "UTF-8")
+            } catch (_: Exception) {
+                segs[i]
+            }
+            val stem = raw.substringBeforeLast('.', raw).trim()
+            if (stem.isNotEmpty() && stem.lowercase(Locale.ROOT) !in generic) {
+                val clean = DirectLinks.cleanName(stem)
+                if (clean.isNotEmpty()) return clean
+            }
+        }
+        return DirectLinks.cleanName(u.host).ifEmpty { "video" }
+    }
+
+    private fun requirePlayable(media: HlsMedia) {
+        media.problem?.let { throw FriendlyException("Playlist HLS ini tidak bisa diunduh: $it") }
+        if (media.live) {
+            throw FriendlyException("Ini siaran langsung (live), tidak bisa diunduh. Hanya playlist yang sudah lengkap (video biasa) yang didukung.")
+        }
+    }
+
+    /**
+     * Baca playlist HLS di [u] ([preloaded] = isinya kalau sudah diambil). Playlist media jadi SATU file. Playlist master jadi
+     * satu file per kualitas (terbaik di depan), supaya daftar file di Beranda sekaligus menjadi pilihan kualitas;
+     * [HlsMark.preselect] mencentang yang terbaik saja. Dalam kedua kasus alamat file diberi penanda [HlsMark].
+     */
+    private fun fetchHls(u: HttpUrl, preloaded: String?): ShareInfo {
+        val url = plainUrl(u)
+        val headers = headersFor(u.toString())
+        val text = preloaded ?: getText(url, headers)
+        if (!HlsParser.isPlaylist(text)) throw FriendlyException("Isinya bukan playlist HLS (tidak diawali #EXTM3U)")
+        val base = hlsBaseName(u)
+
+        val variants = HlsParser.parseMaster(text, url)
+        if (variants == null) {
+            val media = HlsParser.parseMedia(text, url)
+            requirePlayable(media)
+            val name = DirectLinks.cleanName("$base.${media.ext}")
+            val file = RemoteFile(
+                path = "/$name",
+                name = name,
+                size = 0L, // playlist media tidak menyebut laju bit: ukuran baru ketahuan setelah diunduh
+                dlink = HlsMark.mark(url),
+                source = laneId,
+                sizeUnknown = true,
+            )
+            return ShareInfo(
+                title = "/$name",
+                files = listOf(file),
+                debug = "[hls: media, potongan=${media.units.size}, durasi=${media.durationSec.toInt()}s, tipe=${media.ext}]",
+            )
+        }
+
+        val choices = loadChoices(variants, url, headers)
+        val used = HashSet<String>()
+        val files = choices.mapIndexed { i, ch ->
+            val v = ch.variant
+            val tag = when {
+                v.height > 0 -> "${v.height}p"
+                v.bandwidth > 0L -> "${v.bandwidth / 1000}k"
+                else -> "${i + 1}"
+            }
+            val ext = ch.media?.ext ?: "ts"
+            var name = DirectLinks.cleanName("$base ($tag).$ext")
+            var n = 2
+            while (!used.add(name)) name = DirectLinks.cleanName("$base ($tag) ($n).$ext").also { n++ }
+            RemoteFile(
+                path = "/$name",
+                name = name,
+                size = ch.sizeEstimate,
+                dlink = HlsMark.mark(v.url),
+                source = laneId,
+                sizeUnknown = true, // perkiraan, bukan ukuran pasti
+            )
+        }
+        return ShareInfo(title = "/$base", files = files, debug = "[hls: master, kualitas=${files.size}]")
+    }
+
+    /**
+     * Muat playlist media tiap kualitas (paling banyak [MAX_VARIANTS]) untuk durasi dan jenis isinya. Yang tidak bisa diunduh
+     * (DRM, live, gagal dimuat) dibuang; terurut dari yang terbaik. Tidak ada yang tersisa = [FriendlyException] dengan alasannya.
+     */
+    private fun loadChoices(variants: List<HlsVariant>, base: String, headers: Map<String, String>): List<HlsChoice> {
+        val host = base.toHttpUrlOrNull()?.host
+        val sorted = variants.distinctBy { it.url }
+            .sortedWith(compareByDescending<HlsVariant> { it.height }.thenByDescending { it.bandwidth })
+            .take(MAX_VARIANTS)
+        val out = ArrayList<HlsChoice>()
+        var firstProblem: String? = null
+        for (v in sorted) {
+            try {
+                val text = getText(v.url, HlsIo.headersFor(headers, host, v.url))
+                if (!HlsParser.isPlaylist(text)) throw IOException("bukan playlist HLS")
+                val media = HlsParser.parseMedia(text, v.url)
+                val why = media.problem ?: if (media.live) "siaran langsung (live)" else null
+                if (why == null) out.add(HlsChoice(v, media)) else if (firstProblem == null) firstProblem = why
+            } catch (e: IOException) {
+                if (firstProblem == null) firstProblem = e.message ?: "gagal dimuat"
+            }
+        }
+        if (out.isEmpty()) {
+            throw FriendlyException("Tidak ada kualitas yang bisa diunduh" + (firstProblem?.let { ": $it" } ?: ""))
+        }
+        return out
+    }
+
+    /**
+     * Untuk layar pilih kualitas (browser mini): daftar kualitas kalau [url] playlist master, atau null kalau playlist media
+     * (cuma satu kualitas, langsung [fetch]). Playlist yang bukan HLS atau tidak bisa diunduh = [FriendlyException].
+     */
+    suspend fun hlsChoices(url: String): List<HlsChoice>? = withContext(Dispatchers.IO) {
+        val u = DirectLinks.parse(url) ?: throw FriendlyException("Bukan alamat http atau https yang valid")
+        if (u.scheme != "https") {
+            throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung. Coba ganti awalannya jadi https://")
+        }
+        val plain = plainUrl(u)
+        val headers = headersFor(u.toString())
+        val text = getText(plain, headers)
+        if (!HlsParser.isPlaylist(text)) throw FriendlyException("Isinya bukan playlist HLS (tidak diawali #EXTM3U)")
+        val variants = HlsParser.parseMaster(text, plain) ?: return@withContext null
+        loadChoices(variants, plain, headers)
     }
 
     /** Satu permintaan `Range: bytes=0-0`. Server yang menolak Range (416) diulang tanpa Range; isinya tidak pernah dibaca. */
@@ -305,6 +496,11 @@ class DirectExtractor(
 
         /** Batas atas koneksi per file; pilihan user di Lainnya tidak boleh melewatinya. Sama dengan Drive. */
         const val MAX_CONNECTIONS = 6
+
+        /** v0.36.7: playlist yang lebih besar dari ini dianggap salah; kualitas yang dimuat paling banyak sekian (terbaik dulu). */
+        private const val MAX_PLAYLIST_BYTES = 4L * 1024 * 1024
+        private const val MAX_VARIANTS = 10
+        private const val SNIFF_MAX_BYTES = 2L * 1024 * 1024
 
         private const val MSG_HTML =
             "Link ini halaman web, bukan file langsung. Di browser, tahan tombol Unduh lalu pilih \"Salin alamat link\", dan tempel alamat itu di sini."

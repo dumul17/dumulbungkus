@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.BufferedInputStream
@@ -20,6 +21,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -176,6 +181,7 @@ class ZipDownloader(
         var expected = size
         var complete = false
         var lastError = "" // alasan gagal percobaan terakhir, untuk diagnosa
+        var emitAt = 0L // v0.36.7: kapan progres terakhir dikirim (HLS membatasi 5x per detik)
     }
 
     /** Konteks bersama selama satu file diunduh (supaya parameter fungsi tidak kepanjangan). */
@@ -191,7 +197,8 @@ class ZipDownloader(
         val check: () -> Unit,
     )
 
-    private enum class Pump { COMPLETE, BAD, INTERRUPTED, PAUSED }
+    /** FATAL (v0.36.7, HLS): gagal dan tidak ada gunanya diulang (DRM, siaran langsung, sisa .part tidak cocok). */
+    private enum class Pump { COMPLETE, BAD, INTERRUPTED, PAUSED, FATAL }
 
     /**
      * @return file yang gagal / tidak lengkap (kosong kalau semua sukses), supaya bisa dicoba ulang.
@@ -504,7 +511,8 @@ class ZipDownloader(
         c.sink.tag(e.name, f.path, f.size)
         if (!e.open && e.done == 0L) e.done = c.sink.partialSize(e.name, f.size)
 
-        if (!e.open && f.size > 0L && e.done >= f.size) {
+        // HLS: f.size hanya perkiraan, jadi "sisa sudah penuh" tidak bisa disimpulkan dari ukuran (pumpHls menilainya dari isi playlist)
+        if (!e.open && f.size > 0L && e.done >= f.size && !HlsMark.isMarked(f.dlink)) {
             // sisa dari sesi lalu ternyata sudah penuh: tinggal diresmikan
             c.sink.begin(e.name, e.done)
             e.open = true
@@ -534,6 +542,23 @@ class ZipDownloader(
             emit(c, e) // tampilkan nama file dulu, jangan diam di "Menyiapkan…" selama menghubungi server
 
             val sources = extractor.resolveDownload(f, headProbe)
+
+            // v0.36.7: playlist HLS tidak lewat jalur Range/paralel; segmennya diambil satu per satu dan disambung
+            val hlsSrc = sources.firstOrNull { it.hls }
+            if (hlsSrc != null) {
+                val r = pumpHls(c, e, hlsSrc)
+                if (r == Pump.COMPLETE) {
+                    e.complete = true
+                    break
+                }
+                if (r == Pump.PAUSED) {
+                    resumed = true
+                    continue
+                }
+                if (r == Pump.FATAL) break
+                attempt++
+                continue
+            }
 
             // v0.35.92 (Paralel Drive, P3): beberapa koneksi untuk satu file kalau user memintanya dan sumbernya mengizinkan.
             // Apa pun yang salah = turun ke satu koneksi untuk sisa file ini, mulai dari byte terakhir yang tertulis berurutan.
@@ -750,6 +775,219 @@ class ZipDownloader(
             }
         }
         return result
+    }
+
+    /**
+     * v0.36.7: unduh video HLS. Playlist dibaca ([HlsLoader]), lalu tiap potongan (segmen, atau bagian inisialisasi fMP4)
+     * diambil berurutan, dibuka kalau AES-128, dan ditulis ke [Ctx.sink] seperti file biasa, jadi Jeda, Batal, zip, folder, dan
+     * `.part` bekerja seperti biasa. [Entry.done] selalu = byte yang sudah tertulis di tujuan.
+     *
+     * Lanjut dari byte [Entry.done] (jeda, putus, atau `.part` dari sesi lalu): ukuran tiap potongan yang sudah selesai dicatat di
+     * [HlsIndex], jadi potongan yang seluruhnya sudah tertulis dilewati tanpa mengunduh. Hanya potongan yang memuat byte
+     * [Entry.done] diunduh ulang, dan byte di depannya dibuang (kalau enkripsi, setelah dibuka, karena ukuran yang tertulis adalah
+     * ukuran hasil buka). Catatan hilang = potongan diunduh dan dihitung ulang sampai [Entry.done] terlewati.
+     *
+     * [RemoteFile.size] di sini hanya perkiraan (laju bit x durasi); ukuran sebenarnya baru ketahuan di ujung, lalu [Entry.expected]
+     * disetel ke situ supaya progres berhenti di 100%.
+     */
+    private fun pumpHls(c: Ctx, e: Entry, src: DownloadSource): Pump {
+        val loaded = try {
+            HlsLoader.load(src.url) { u -> String(hlsGet(u, src.headers, HLS_PLAYLIST_MAX), Charsets.UTF_8) }
+        } catch (ex: IOException) {
+            if (isPaused()) return Pump.PAUSED
+            note(e, "hls", "playlist: ${ex.message.orEmpty()}".trim())
+            return Pump.BAD
+        }
+        val media = loaded.media
+        val problem = media.problem
+        if (problem != null) {
+            note(e, "hls", problem)
+            return Pump.FATAL
+        }
+        if (media.live) {
+            note(e, "hls", "siaran langsung (live) tidak bisa diunduh")
+            return Pump.FATAL
+        }
+
+        val units = media.units
+        val host = loaded.mediaUrl.toHttpUrlOrNull()?.host
+        val idxKey = HlsIndex.keyOf(e.name, units)
+        val sizes = HlsIndex.load(idxKey, units.size)
+        val keys = HashMap<String, ByteArray>()
+        var cum = 0L // posisi awal potongan ini di file hasil
+        var finished = 0
+        var ok = false
+        try {
+            for (i in units.indices) {
+                c.check()
+                val known = sizes[i]
+                if (known >= 0L && cum + known <= e.done) {
+                    cum += known // sudah seluruhnya tertulis
+                    finished++
+                    continue
+                }
+                var total = -1L
+                var tries = 0
+                while (true) {
+                    try {
+                        total = hlsUnit(c, e, units[i], src.headers, host, keys, cum)
+                        break
+                    } catch (ex: IOException) {
+                        if (isPaused()) {
+                            total = HLS_PAUSED
+                            break
+                        }
+                        tries++
+                        if (tries >= HLS_UNIT_TRIES) {
+                            note(e, "hls", "potongan ${i + 1} dari ${units.size}: ${ex.message.orEmpty()}".trim())
+                            return Pump.INTERRUPTED
+                        }
+                        Thread.sleep(800L * tries)
+                        c.check()
+                    }
+                }
+                if (total == HLS_PAUSED) return Pump.PAUSED
+                sizes[i] = total
+                cum += total
+                finished++
+                if (finished % 25 == 0) HlsIndex.save(idxKey, sizes) // jaga-jaga proses dimatikan paksa (selain itu disimpan di finally)
+                if (finished >= 3 && finished < units.size) {
+                    // perkiraan total dari rata-rata potongan yang sudah ada; tidak pernah di bawah yang sudah tertulis
+                    e.expected = maxOf(e.done, cum * units.size / finished)
+                }
+            }
+            if (e.done > cum) {
+                // .part dari sesi lalu lebih besar dari isi playlist sekarang: ini bukan file yang sama, jangan dibilang utuh
+                note(e, "hls", "sisa unduhan (${e.done} byte) lebih besar dari isi playlist ($cum byte)")
+                return Pump.FATAL
+            }
+            if (!e.open) {
+                // semua sudah tertulis dari sesi lalu: tetap buka supaya complete() meresmikan file-nya
+                c.sink.begin(e.name, e.done)
+                e.open = true
+            }
+            e.expected = e.done
+            emit(c, e)
+            ok = true
+            return Pump.COMPLETE
+        } finally {
+            if (ok) HlsIndex.clear(idxKey) else HlsIndex.save(idxKey, sizes)
+        }
+    }
+
+    /**
+     * Unduh satu potongan, buka kalau terenkripsi, dan tulis byte yang belum ada di tujuan: yang berada sebelum [Entry.done]
+     * dibuang. [cum] = posisi awal potongan ini di file hasil. Hasil: ukuran potongan setelah dibuka, atau [HLS_PAUSED] kalau
+     * dijeda. Gagal = IOException (dan byte yang sudah tertulis tetap sah; percobaan ulang meneruskannya).
+     */
+    private fun hlsUnit(
+        c: Ctx,
+        e: Entry,
+        u: HlsUnit,
+        headers: Map<String, String>,
+        host: String?,
+        keys: HashMap<String, ByteArray>,
+        cum: Long,
+    ): Long {
+        val httpUrl = u.url.toHttpUrlOrNull() ?: throw IOException("alamat potongan tidak valid")
+        val hdr = HlsIo.headersFor(headers, host, u.url)
+
+        val cipher: Cipher? = u.key?.let { k ->
+            val iv = u.iv ?: throw IOException("IV enkripsi tidak ada")
+            val kb = keys.getOrPut(k.url) { hlsGet(k.url, HlsIo.headersFor(headers, host, k.url), HLS_KEY_MAX) }
+            if (kb.size != 16) throw IOException("kunci enkripsi bukan 16 byte (${kb.size})")
+            val ci = Cipher.getInstance("AES/CBC/PKCS5Padding")
+            ci.init(Cipher.DECRYPT_MODE, SecretKeySpec(kb, "AES"), IvParameterSpec(iv))
+            ci
+        }
+
+        val rb = Request.Builder().url(httpUrl).header("User-Agent", UA)
+        for ((n, v) in hdr) rb.header(n, v)
+        if (u.rangeLen >= 0L) rb.header("Range", "bytes=${u.rangeStart}-${u.rangeStart + u.rangeLen - 1}")
+        val call = client.newCall(rb.build())
+        activeCalls.add(call) // supaya Jeda/Batal memutusnya
+        try {
+            return call.execute().use { r ->
+                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                val body = r.body ?: throw IOException("balasan kosong")
+                var raw: InputStream = body.byteStream()
+                if (u.rangeLen >= 0L) {
+                    // server yang mengabaikan Range membalas 200 dengan seluruh isi: lewati sampai awal rentang
+                    if (r.code == 200 && u.rangeStart > 0L) skipFully(raw, u.rangeStart)
+                    raw = HlsLimit(raw, u.rangeLen)
+                }
+                val input: InputStream = if (cipher != null) CipherInputStream(raw, cipher) else raw
+
+                var toSkip = (e.done - cum).coerceAtLeast(0L) // byte potongan ini yang sudah tertulis
+                var total = 0L
+                while (true) {
+                    c.check()
+                    if (isPaused()) return@use HLS_PAUSED
+                    waitUntilAllowed(c, e)
+                    val n = try {
+                        input.read(c.buf)
+                    } catch (ex: IOException) {
+                        if (isPaused()) return@use HLS_PAUSED
+                        throw ex
+                    }
+                    if (n == -1) break
+                    total += n
+                    var off = 0
+                    var len = n
+                    if (toSkip > 0L) {
+                        val s = minOf(toSkip, len.toLong()).toInt()
+                        off += s
+                        len -= s
+                        toSkip -= s
+                    }
+                    if (len > 0) {
+                        if (!e.open) {
+                            c.sink.begin(e.name, e.done)
+                            e.open = true
+                        }
+                        c.sink.write(c.buf, off, len)
+                        e.done += len
+                        val now = System.currentTimeMillis()
+                        if (now - e.emitAt > 200) {
+                            e.emitAt = now
+                            emit(c, e)
+                        }
+                    }
+                }
+                total
+            }
+        } finally {
+            activeCalls.remove(call)
+        }
+    }
+
+    /** Ambil isi [url] (playlist atau kunci) ke memori, paling banyak [max] byte. Ikut diputus oleh Jeda/Batal. */
+    private fun hlsGet(url: String, headers: Map<String, String>, max: Long): ByteArray {
+        val httpUrl = url.toHttpUrlOrNull() ?: throw IOException("alamat tidak valid: ${url.take(80)}")
+        val req = Request.Builder().url(httpUrl).header("User-Agent", UA)
+            .apply { for ((n, v) in headers) header(n, v) }
+            .build()
+        val call = client.newCall(req)
+        activeCalls.add(call)
+        try {
+            return call.execute().use { r ->
+                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                val body = r.body ?: throw IOException("balasan kosong")
+                HlsIo.readLimited(body.byteStream(), max)
+            }
+        } finally {
+            activeCalls.remove(call)
+        }
+    }
+
+    private fun skipFully(input: InputStream, n: Long) {
+        var left = n
+        val b = ByteArray(8 * 1024)
+        while (left > 0L) {
+            val r = input.read(b, 0, minOf(b.size.toLong(), left).toInt())
+            if (r == -1) throw IOException("respons lebih pendek dari rentang yang diminta")
+            left -= r
+        }
     }
 
     /**
@@ -1012,6 +1250,10 @@ class ZipDownloader(
         const val LIMIT_READ_STEP = 32 * 1024 // baca per sekian byte kalau ada batas laju, supaya jedanya halus
         const val CHUNK_MIN_BYTES = 32L * 1024 * 1024 // sisa file di bawah ini tidak dibelah
         const val CHUNK_TRIES = 2
+        const val HLS_UNIT_TRIES = 3 // percobaan per potongan HLS sebelum percobaan file diulang dari playlist
+        const val HLS_PAUSED = -2L // hasil hlsUnit: dijeda
+        const val HLS_PLAYLIST_MAX = 8L * 1024 * 1024
+        const val HLS_KEY_MAX = 4096L
         const val WRITE_STEP = 64 * 1024
         const val OFFLINE_GRACE_MS = 10_000L
         const val WAIT_LABEL = "Menunggu Wi-Fi…"
@@ -1052,6 +1294,25 @@ class ZipDownloader(
             }
         }
     }
+}
+
+/** v0.36.7: batasi [inp] ke [left] byte pertama (server HLS yang mengabaikan Range membalas seluruh isi). */
+private class HlsLimit(private val inp: InputStream, private var left: Long) : InputStream() {
+    override fun read(): Int {
+        if (left <= 0L) return -1
+        val b = inp.read()
+        if (b >= 0) left--
+        return b
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (left <= 0L) return -1
+        val n = inp.read(b, off, minOf(len.toLong(), left).toInt())
+        if (n > 0) left -= n
+        return n
+    }
+
+    override fun close() = inp.close()
 }
 
 /** Balasan yang salah untuk permintaan Range (bukan 206, Content-Range tidak cocok, halaman web): jangan diulang, turun ke satu koneksi. */
