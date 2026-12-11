@@ -50,6 +50,12 @@ object BrowserStore {
 
         /** Mode desktop (v0.36.12): alamat browser desktop dan halaman lebar. Per tab, tidak ikut tab lain. */
         var desktop = false
+
+        /**
+         * Pengintai media (v0.36.16): sengaja mati bawaan di tiap tab, user menyalakannya sendiri lewat tombol mengambang.
+         * Per tab, di memori saja (tidak ikut [saveTabs]): tab yang dipulihkan mulai dengan pengintai mati.
+         */
+        var sniff = false
     }
 
     const val MAX_TABS = 6

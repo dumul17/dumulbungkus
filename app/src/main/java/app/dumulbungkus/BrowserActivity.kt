@@ -28,6 +28,7 @@ import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
@@ -106,7 +107,18 @@ class BrowserActivity : AppCompatActivity() {
     private var closing = false
     private lateinit var urlBox: EditText
     private lateinit var loadBar: ProgressBar
-    private lateinit var found: MaterialButton
+
+    /**
+     * v0.36.16: tombol mengambang pengintai media (ikon app + lencana jumlah temuan), menggantikan tombol "Temuan (n)".
+     * [sniffOn] = cermin [BrowserStore.Tab.sniff] tab aktif, supaya aman dibaca dari utas WebView (shouldInterceptRequest).
+     */
+    private lateinit var found: FrameLayout
+    private lateinit var foundBg: GradientDrawable
+    private lateinit var foundIcon: ImageView
+    private lateinit var foundBadge: TextView
+
+    @Volatile
+    private var sniffOn = false
 
     // diubah dari thread WebView (shouldInterceptRequest) hanya lewat runOnUiThread; dibaca di thread utama
     // v0.36.6: dipegang [BrowserStore] supaya temuan ikut hidup saat browser diminimalkan
@@ -256,8 +268,35 @@ class BrowserActivity : AppCompatActivity() {
         if (parked == null && curTab().desktop) applyDesktop(web, true) // sebelum memuat apa pun
         attachWeb(web)
 
-        found = MaterialButton(this).apply {
-            setOnClickListener { openList() }
+        // v0.36.16: tombol mengambang bulat; ketuk = nyalakan pengintai (kalau mati) atau buka daftar temuan, tahan = nyala/mati
+        sniffOn = curTab().sniff
+        foundBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        foundIcon = ImageView(this).apply { setImageResource(R.drawable.ic_bungkus) }
+        foundBadge = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 10f
+            setTextColor(Color.WHITE)
+            minWidth = (18 * dp).toInt()
+            minHeight = (18 * dp).toInt()
+            setPadding((4 * dp).toInt(), 0, (4 * dp).toInt(), 0)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 9 * dp
+                setColor(0xFFD32F2F.toInt())
+            }
+            visibility = View.GONE
+        }
+        found = FrameLayout(this).apply {
+            background = foundBg
+            elevation = 6 * dp
+            isClickable = true
+            setOnClickListener { onFoundTap() }
+            setOnLongClickListener {
+                toggleSniff()
+                true
+            }
+            addView(foundIcon, FrameLayout.LayoutParams((30 * dp).toInt(), (30 * dp).toInt(), Gravity.CENTER))
+            addView(foundBadge, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
         }
         updateButton()
 
@@ -384,7 +423,7 @@ class BrowserActivity : AppCompatActivity() {
             )
             addView(
                 found,
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                FrameLayout.LayoutParams((52 * dp).toInt(), (52 * dp).toInt()).apply {
                     gravity = Gravity.BOTTOM or Gravity.END
                     setMargins(0, 0, (16 * dp).toInt(), (16 * dp).toInt())
                 },
@@ -613,6 +652,7 @@ class BrowserActivity : AppCompatActivity() {
         content.addView(w, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         hits.clear() // temuan halaman tab sebelumnya tidak berlaku; halaman ini mencari sendiri saat dimuat
         dismissed.clear()
+        sniffOn = t.sniff // pengintai per tab: tab lain tidak ikut menyala
         pageUrl = t.url
         urlBox.setText(t.url)
         val st = t.state
@@ -859,6 +899,7 @@ class BrowserActivity : AppCompatActivity() {
             menu.add(0, 9, 0, "Bookmark")
             menu.add(0, 8, 0, if (web.url?.let { BrowserStore.isBookmarked(this@BrowserActivity, it) } == true) "Hapus bookmark" else "Tambah bookmark")
             menu.add(0, 10, 0, "Tambah pintasan")
+            menu.add(0, 11, 1, if (sniffOn) "Matikan pengintai media" else "Nyalakan pengintai media")
             menu.add(0, 2, 1, "Muat ulang")
             menu.add(0, 6, 1, "Cari di halaman")
             menu.add(0, 7, 1, if (curTab().desktop) "Mode seluler" else "Mode desktop")
@@ -876,6 +917,7 @@ class BrowserActivity : AppCompatActivity() {
                     8 -> toggleBookmark()
                     9 -> showBookmarks()
                     10 -> addShortcut()
+                    11 -> toggleSniff()
                 }
                 true
             }
@@ -1046,12 +1088,14 @@ class BrowserActivity : AppCompatActivity() {
 
     private inner class Client : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+            if (!sniffOn) return null // pengintai mati (bawaan): tidak ada yang dicatat atau diukur
             val r = request ?: return null
             val u = r.url.toString()
             val kind = MediaSniffer.classify(u)
             if (kind != null) {
                 val ref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
-                runOnUiThread { addHit(u, kind, ref) }
+                // view === web: balasan susulan dari WebView tab lain (sudah berganti) tidak boleh masuk daftar tab ini
+                runOnUiThread { if (view === web) addHit(u, kind, ref) }
             }
             return null // tidak mengubah request: halaman jalan seperti biasa
         }
@@ -1087,11 +1131,12 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 persistTabs()
             }
-            scanDom(null)
+            if (sniffOn) scanDom(null)
         }
     }
 
     private fun addHit(url: String, kind: SniffKind, referer: String) {
+        if (!sniffOn) return
         val key = MediaSniffer.keyOf(url)
         if (hits.containsKey(key)) return
         val h = Hit(url, kind, referer, key, ++hitSeq)
@@ -1180,10 +1225,45 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun updateButton() {
-        val n = hits.values.count { !it.hidden }
-        found.text = "Temuan ($n)"
-        found.alpha = if (n == 0) 0.6f else 1f
+        val n = if (sniffOn) hits.values.count { !it.hidden } else 0
+        fun color(attr: Int, fallback: Int) = MaterialColors.getColor(this, attr, fallback)
+        // nyala = warna utama + ikon terang; mati = warna permukaan + ikon biasa, agak pudar
+        foundBg.setColor(
+            if (sniffOn) color(com.google.android.material.R.attr.colorPrimary, Color.DKGRAY)
+            else color(com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY),
+        )
+        foundIcon.imageTintList = ColorStateList.valueOf(
+            if (sniffOn) color(com.google.android.material.R.attr.colorOnPrimary, Color.WHITE)
+            else color(com.google.android.material.R.attr.colorOnSurface, Color.BLACK),
+        )
+        found.alpha = if (sniffOn) 1f else 0.75f
+        foundBadge.text = if (n > 99) "99+" else n.toString()
+        foundBadge.visibility = if (n > 0) View.VISIBLE else View.GONE
+        found.contentDescription = if (sniffOn) "Pengintai media nyala, $n temuan" else "Pengintai media mati, ketuk untuk menyalakan"
         found.visibility = if (onStart) View.GONE else View.VISIBLE
+    }
+
+    /** Ketuk tombol mengambang: pengintai mati -> nyalakan; nyala -> daftar temuan. */
+    private fun onFoundTap() {
+        if (!sniffOn) setSniff(true) else openList()
+    }
+
+    private fun toggleSniff() = setSniff(!sniffOn)
+
+    /** Nyalakan/matikan pengintai untuk tab aktif saja. Mati = daftar temuan, spanduk Unduh, dan pengukuran ukuran dibuang. */
+    private fun setSniff(on: Boolean) {
+        if (sniffOn == on) return
+        sniffOn = on
+        curTab().sniff = on
+        hits.clear()
+        dismissed.clear()
+        if (on) {
+            Toast.makeText(this, "Pengintai media nyala di tab ini. Putar videonya; kalau belum muncul, muat ulang halaman.", Toast.LENGTH_LONG).show()
+            scanDom(null) // video yang sudah ada di halaman
+        } else {
+            Toast.makeText(this, "Pengintai media mati", Toast.LENGTH_SHORT).show()
+        }
+        refresh()
     }
 
     /** Spanduk untuk temuan terbesar yang sudah selesai diukur dan belum ditutup; ukuran tak diketahui dihitung terkecil. */
@@ -1237,7 +1317,7 @@ class BrowserActivity : AppCompatActivity() {
         val visible = hits.values.filter { !it.hidden }.reversed()
         val list = visible.filter { it.size > 0 }.sortedByDescending { it.size } + visible.filter { it.size <= 0 }
         if (list.isEmpty()) {
-            Toast.makeText(this, "Belum ada video atau audio terdeteksi. Putar dulu videonya, lalu coba lagi.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Belum ada video atau audio terdeteksi. Putar dulu videonya (atau muat ulang halaman), lalu coba lagi.", Toast.LENGTH_LONG).show()
             return
         }
         val items = list.map {
