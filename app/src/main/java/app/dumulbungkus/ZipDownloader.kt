@@ -68,6 +68,12 @@ interface EntrySink {
 
     /** File yang barusan ditutup sudah utuh: jadikan hasil akhir (mode folder: ganti nama dari .part). */
     fun complete() {}
+
+    /**
+     * v0.36.23: dipanggil sesudah [complete] berhasil, untuk pekerjaan lanjutan di file yang baru utuh (mode folder: ubah .ts HLS
+     * ke MP4). [cancelled] true = user membatalkan, hentikan secepatnya. Tidak boleh gagal ke luar: file utuh tetap utuh.
+     */
+    fun afterComplete(cancelled: () -> Boolean) {}
 }
 
 /** Menulis ke satu zip yang sedang dialirkan. */
@@ -605,6 +611,21 @@ class ZipDownloader(
                 e.complete = false
                 note(e, "simpan", ex.message.orEmpty().ifEmpty { "gagal mengganti nama file" })
             }
+        }
+        if (e.complete && HlsMark.isMarked(f.dlink) && e.name.endsWith(".ts", ignoreCase = true)) {
+            // v0.36.23: HLS .ts yang baru utuh diubah ke MP4 (mode folder; mode zip tidak berbuat apa-apa). Batal dari user
+            // menghentikan pengubahan, lalu diteruskan ke atas seperti biasa.
+            var cancel: CancellationException? = null
+            c.sink.afterComplete {
+                try {
+                    c.check()
+                    false
+                } catch (ex: CancellationException) {
+                    cancel = ex
+                    true
+                }
+            }
+            cancel?.let { throw it }
         }
         emit(c, e)
         return e.complete
