@@ -1,0 +1,93 @@
+! Aturan sembunyikan elemen iklan untuk browser mini (AdBlock.kt, v0.36.28). Satu aturan per baris, baris berawalan ! diabaikan.
+!   ##selektor                  -> berlaku di semua situs
+!   situs.com##selektor         -> hanya di situs itu (dan subdomainnya); beberapa situs dipisah koma
+! Hanya selektor CSS biasa. Aturan ala EasyList yang butuh skrip (:has-text, :xpath, dst.) dilewati.
+! Sengaja konservatif (nama kelas/id yang persis, bukan potongan kata) supaya tidak ikut menyembunyikan konten.
+! Kalau sebuah situs rusak: menu Adblock > Izinkan iklan di situs itu, atau matikan saklar CSS-nya.
+
+! --- Google AdSense / Ad Manager ---
+##ins.adsbygoogle
+##.adsbygoogle
+##[id^="google_ads_iframe"]
+##[id^="google_ads_frame"]
+##[id^="div-gpt-ad"]
+##[id^="gpt_unit_"]
+##[data-ad-slot]
+##[data-ad-client]
+##[data-google-query-id]
+##[data-adunit]
+##[data-ad-unit]
+##iframe[src*="doubleclick.net"]
+##iframe[src*="googlesyndication.com"]
+##iframe[src*="googleadservices.com"]
+##iframe[src*="amazon-adsystem.com"]
+
+! --- Widget rekomendasi berbayar ---
+##[id^="taboola-"]
+##.trc_related_container
+##.OUTBRAIN
+##[id^="MarketGidComposite"]
+
+! --- Nama kelas umum ---
+##[aria-label="Advertisement"]
+##[aria-label="advertisement"]
+##.ad-banner
+##.ad-container
+##.ad-slot
+##.ad-wrapper
+##.ad-unit
+##.ad-box
+##.ad-placeholder
+##.adbox
+##.adsbox
+##.advert
+##.advertisement
+##.advertisement-banner
+##.banner-ad
+##.banner-ads
+##.ads-banner
+##.ads-container
+##.ads-wrapper
+##.google-ad
+##.google-ads
+##.sponsored-ad
+##.sponsored-ads
+##.textad
+##.text-ad
+##.ad_unit
+##.ad_banner
+##.ad_container
+##.ad_wrapper
+##.top-ad
+##.bottom-ad
+##.sidebar-ad
+##.header-ad
+##.footer-ad
+##.sticky-ad
+##.floating-ad
+##.popup-ad
+##.interstitial-ad
+##.adthrive-ad
+##.adthrive-placeholder
+
+! --- Id umum ---
+###ad-banner
+###ad-container
+###ad-slot
+###ads-banner
+###ads-container
+###ad_banner
+###ad_container
+###adBanner
+###adContainer
+###advertisement
+###google_ads
+###top-ad
+###bottom-ad
+###sidebar-ad
+###header-ad
+###footer-ad
+
+! --- Per situs: tambahkan di bawah, contoh (hapus tanda ! kalau mau dipakai) ---
+! contoh.com##.kotak-promo
+! contoh.com,contoh.net###banner-atas

@@ -1096,7 +1096,10 @@ class BrowserActivity : AppCompatActivity() {
         Toast.makeText(this, if (now) "Bookmark ditambahkan" else "Bookmark dihapus", Toast.LENGTH_SHORT).show()
     }
 
-    /** Adblock: nyala/mati untuk semua situs, dan izinkan/blokir iklan di situs yang sedang dibuka. Halaman dimuat ulang setelah berubah. */
+    /**
+     * Adblock: nyala/mati untuk semua situs, izinkan/blokir iklan di situs yang sedang dibuka, dan saklar sembunyikan elemen iklan (CSS).
+     * Halaman dimuat ulang setelah berubah.
+     */
     private fun showAdblock() {
         val host = AdBlock.hostOf(pageUrl)
         val allowed = host.isNotEmpty() && AdBlock.isAllowed(host)
@@ -1107,6 +1110,11 @@ class BrowserActivity : AppCompatActivity() {
         if (AdBlock.enabled && host.isNotEmpty()) {
             items.add(if (allowed) "Blokir iklan lagi di $host" else "Izinkan iklan di $host")
             acts.add { AdBlock.setAllowed(this, host, !allowed) }
+        }
+        if (AdBlock.enabled) {
+            // v0.36.28: sembunyikan elemen iklan dengan CSS punya saklar sendiri (lebih mungkin salah sembunyi daripada blokir host)
+            items.add(if (AdBlock.cosmetic) "Matikan sembunyikan elemen iklan (CSS)" else "Nyalakan sembunyikan elemen iklan (CSS)")
+            acts.add { AdBlock.setCosmetic(this, !AdBlock.cosmetic) }
         }
         MaterialAlertDialogBuilder(this)
             .setTitle("Adblock · ${AdBlock.blockedOnPage.get()} diblokir di halaman ini")
@@ -1253,7 +1261,16 @@ class BrowserActivity : AppCompatActivity() {
             return true
         }
 
+        /** v0.36.28: pasang CSS penyembunyi iklan ([AdBlock.cosmeticJs]); aman dipanggil berulang, hanya sekali per dokumen. */
+        private fun hideAds(view: WebView?, url: String?) {
+            val js = AdBlock.cosmeticJs(url.orEmpty()) ?: return
+            view?.evaluateJavascript(js, null)
+        }
+
+        override fun onPageCommitVisible(view: WebView?, url: String?) = hideAds(view, url)
+
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            hideAds(view, url)
             AdBlock.blockedOnPage.set(0)
             pageUrl = url.orEmpty()
             if (pageUrl.isNotEmpty()) curTab().url = pageUrl
@@ -1272,6 +1289,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
+            hideAds(view, url) // cadangan kalau pemasangan lebih awal kena dokumen lama
             (view?.parent as? SwipeRefreshLayout)?.isRefreshing = false
             if (wipeHistory && view === web) {
                 wipeHistory = false
