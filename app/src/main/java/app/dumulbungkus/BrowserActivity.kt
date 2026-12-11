@@ -83,6 +83,10 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var content: FrameLayout // wadah halaman: WebView di indeks 0, spanduk dan tombol di atasnya
     private lateinit var tabBtn: TextView
 
+    /** v0.36.15: halaman tab baru ([StartPage]); [onStart] = sedang tampil menutupi WebView (tab belum punya alamat). */
+    private lateinit var start: StartPage
+    private var onStart = false
+
     // v0.36.12: cari di halaman
     private lateinit var findBar: LinearLayout
     private lateinit var findInput: EditText
@@ -366,8 +370,11 @@ class BrowserActivity : AppCompatActivity() {
             addView(iconButton(R.drawable.ic_close, "Tutup pencarian") { closeFind() })
         }
 
+        start = StartPage(this, onOpen = { go(it) }, onAllBookmarks = { showBookmarks() }, onHistory = { showHistory() })
         content = FrameLayout(this).apply {
             addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            // tepat di atas WebView (indeks 1), di bawah spanduk dan tombol Temuan; WebView tab baru selalu masuk di indeks 0
+            addView(start.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(
                 grab,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -418,6 +425,7 @@ class BrowserActivity : AppCompatActivity() {
             // dibuka lagi setelah diminimalkan: halaman yang sama, masih hidup (tanpa muat ulang)
             pageUrl = parked.url.orEmpty()
             urlBox.setText(pageUrl)
+            showStart(pageUrl.isEmpty() && curTab().url.isEmpty()) // tab baru yang belum dipakai diminimalkan: halaman tab baru lagi
             hitSeq = hits.values.maxOfOrNull { it.seq } ?: 0
             // pengukuran yang terputus saat diminimalkan diulang
             for (h in hits.values) if (h.kind.direct && !h.probed) probe(h, headersFor(h.url, h.referer))
@@ -428,9 +436,12 @@ class BrowserActivity : AppCompatActivity() {
             when {
                 savedInstanceState != null && web.restoreState(savedInstanceState) != null -> {} // Kembali/Maju dan gulir ikut pulih
                 given != null -> go(given)
-                cu.startsWith("http") -> web.loadUrl(cu) // tab yang tersimpan
-                restored -> go(HOME) // tab baru yang tersimpan (belum punya alamat)
-                else -> go(SniffHeaders.lastPage(this).takeIf { it.startsWith("http") } ?: HOME)
+                cu.startsWith("http") -> go(cu) // tab yang tersimpan
+                else -> {
+                    // halaman terakhir hanya untuk pemasangan lama yang belum punya tab tersimpan; selain itu halaman tab baru
+                    val last = if (restored) "" else SniffHeaders.lastPage(this)
+                    if (last.startsWith("http")) go(last) else showStart(true)
+                }
             }
         }
         updateTabCount()
@@ -552,6 +563,19 @@ class BrowserActivity : AppCompatActivity() {
         web.title?.takeIf { it.isNotEmpty() }?.let { t.title = it }
     }
 
+    /** Tampilkan atau sembunyikan halaman tab baru. Selagi tampil: tombol Temuan disembunyikan dan kolom alamat dikosongkan. */
+    private fun showStart(on: Boolean) {
+        onStart = on
+        start.view.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) {
+            start.refresh()
+            pageUrl = ""
+            loadBar.visibility = View.GONE
+            if (!urlBox.hasFocus()) urlBox.setText("")
+        }
+        updateButton()
+    }
+
     /** v0.36.14: simpan daftar tab ke disk (alamat, judul, mode desktop) supaya bertahan kalau app dimatikan sistem. */
     private fun persistTabs() = BrowserStore.saveTabs(this)
 
@@ -593,11 +617,12 @@ class BrowserActivity : AppCompatActivity() {
         urlBox.setText(t.url)
         val st = t.state
         t.state = null
+        showStart(false)
         when {
             url != null -> go(url)
             st != null && w.restoreState(st) != null -> {}
             t.url.startsWith("http") -> w.loadUrl(t.url)
-            else -> go(HOME)
+            else -> showStart(true) // tab baru: halaman awal buatan sendiri, tidak lagi langsung ke mesin pencari
         }
         refresh()
         updateTabCount()
@@ -833,6 +858,7 @@ class BrowserActivity : AppCompatActivity() {
             menu.add(0, 1, 0, "Riwayat")
             menu.add(0, 9, 0, "Bookmark")
             menu.add(0, 8, 0, if (web.url?.let { BrowserStore.isBookmarked(this@BrowserActivity, it) } == true) "Hapus bookmark" else "Tambah bookmark")
+            menu.add(0, 10, 0, "Tambah pintasan")
             menu.add(0, 2, 1, "Muat ulang")
             menu.add(0, 6, 1, "Cari di halaman")
             menu.add(0, 7, 1, if (curTab().desktop) "Mode seluler" else "Mode desktop")
@@ -849,6 +875,7 @@ class BrowserActivity : AppCompatActivity() {
                     7 -> toggleDesktop()
                     8 -> toggleBookmark()
                     9 -> showBookmarks()
+                    10 -> addShortcut()
                 }
                 true
             }
@@ -880,6 +907,21 @@ class BrowserActivity : AppCompatActivity() {
         }
         val now = BrowserStore.toggleBookmark(this, u, web.title)
         Toast.makeText(this, if (now) "Bookmark ditambahkan" else "Bookmark dihapus", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Tambah halaman yang sedang dibuka ke pintasan halaman tab baru. */
+    private fun addShortcut() {
+        val u = web.url?.takeIf { it.startsWith("http", ignoreCase = true) }
+        if (u == null) {
+            Toast.makeText(this, "Belum ada halaman untuk dijadikan pintasan", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val ok = BrowserStore.addShortcut(this, u, web.title)
+        Toast.makeText(
+            this,
+            if (ok) "Pintasan ditambahkan" else "Sudah ada di pintasan, atau penuh (maks ${BrowserStore.MAX_SC})",
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     /** Daftar bookmark: ketuk = buka di tab ini, tahan lama = hapus satu. */
@@ -997,6 +1039,8 @@ class BrowserActivity : AppCompatActivity() {
             !t.contains(' ') && t.contains('.') -> "https://$t"
             else -> "https://duckduckgo.com/?q=" + java.net.URLEncoder.encode(t, "UTF-8")
         }
+        showStart(false)
+        curTab().url = url // langsung, supaya tab yang diminimalkan sebelum onPageStarted tidak dikira tab baru
         web.loadUrl(url)
     }
 
@@ -1139,6 +1183,7 @@ class BrowserActivity : AppCompatActivity() {
         val n = hits.values.count { !it.hidden }
         found.text = "Temuan ($n)"
         found.alpha = if (n == 0) 0.6f else 1f
+        found.visibility = if (onStart) View.GONE else View.VISIBLE
     }
 
     /** Spanduk untuk temuan terbesar yang sudah selesai diukur dan belum ditutup; ukuran tak diketahui dihitung terkecil. */
@@ -1453,7 +1498,6 @@ class BrowserActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "url"
-        private const val HOME = "https://duckduckgo.com/"
         private const val MAX_HITS = 100
 
         /** Temuan yang ukurannya diketahui dan lebih kecil dari ini disembunyikan (piksel pelacak, klip iklan, efek suara). */

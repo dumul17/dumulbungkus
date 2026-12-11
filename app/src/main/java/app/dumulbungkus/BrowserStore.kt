@@ -72,6 +72,56 @@ object BrowserStore {
 
     private const val KEY_TABS = "tabs"
 
+    // ---------- pintasan halaman tab baru (v0.36.15): daftar sendiri, terpisah dari bookmark ----------
+
+    private const val KEY_SC = "shortcuts"
+    const val MAX_SC = 12
+
+    private val DEFAULT_SC = listOf(
+        "DuckDuckGo" to "https://duckduckgo.com/",
+        "Google" to "https://www.google.com/",
+        "TeraBox" to "https://www.terabox.com/",
+        "Google Drive" to "https://drive.google.com/",
+        "Internet Archive" to "https://archive.org/",
+    )
+
+    /** Pintasan sesuai urutan ditambahkan. Selama belum pernah diubah user, isinya situs bawaan ([DEFAULT_SC]). */
+    @Synchronized
+    fun shortcuts(ctx: Context): List<Entry> {
+        val raw = prefs(ctx).getString(KEY_SC, null) ?: return DEFAULT_SC.map { Entry(it.second, it.first, 0L) }
+        val a = try {
+            JSONArray(raw)
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        return (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val u = o.optString("u")
+            if (u.isEmpty()) null else Entry(u, o.optString("t"), o.optLong("s"))
+        }
+    }
+
+    /** Tambah di ujung. false = alamat sudah ada atau daftar penuh ([MAX_SC]). */
+    @Synchronized
+    fun addShortcut(ctx: Context, url: String, title: String?): Boolean {
+        val old = shortcuts(ctx)
+        if (old.size >= MAX_SC || old.any { norm(it.url) == norm(url) }) return false
+        val clean = title?.trim().orEmpty().let { if (it == url) "" else it }
+        writeShortcuts(ctx, old + Entry(url, clean, System.currentTimeMillis()))
+        return true
+    }
+
+    @Synchronized
+    fun removeShortcut(ctx: Context, url: String) {
+        writeShortcuts(ctx, shortcuts(ctx).filter { norm(it.url) != norm(url) })
+    }
+
+    private fun writeShortcuts(ctx: Context, list: List<Entry>) {
+        val a = JSONArray()
+        for (e in list) a.put(JSONObject().put("u", e.url).put("t", e.title).put("s", e.time))
+        prefs(ctx).edit().putString(KEY_SC, a.toString()).apply()
+    }
+
     /**
      * v0.36.14: simpan daftar tab dan indeks tab aktif. Murah (paling banyak [MAX_TABS] tab, `apply()` di latar), jadi boleh
      * dipanggil tiap halaman selesai dimuat dan tiap tab berubah. Alamat selain http(s) disimpan kosong (tab baru).
