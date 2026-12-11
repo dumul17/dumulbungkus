@@ -1,5 +1,10 @@
 package app.dumulbungkus.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -22,7 +27,9 @@ import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
 
 /**
- * Pill di top bar Beranda: ikon Browser mini (v0.36.1), Riwayat, dan lonceng, dipisah garis tipis. [onBrowser] membuka pelacak video/audio. Lonceng membuka menu changelog rilis:
+ * Pill di top bar: lonceng, Riwayat, lalu ikon Browser mini di ujung kanan, dipisah garis tipis. v0.36.13: pill selalu tampil di semua tab
+ * dan ikon Browser (urutannya dituker dengan lonceng) tidak ikut hilang; [showExtras] (true di Beranda) menampilkan lonceng dan Riwayat,
+ * di tab lain pill menciut jadi ikon Browser saja. [onBrowser] membuka pelacak video/audio. Lonceng membuka menu changelog rilis:
  * ketuk memanggil [onBell], dan [bellMenu] (lihat [BellMenu]) ditaruh di Box yang sama supaya muncul di bawahnya.
  * [bellBadge] menyalakan titik penanda di lonceng. Akun (status, Login, Keluar) hanya dikelola di tab Lainnya.
  */
@@ -32,39 +39,48 @@ fun HomePill(
     onHistory: () -> Unit,
     onBrowser: () -> Unit,
     modifier: Modifier = Modifier,
+    showExtras: Boolean = true,
     bellBadge: Boolean = false,
     onBell: () -> Unit = {},
     bellMenu: @Composable () -> Unit = {},
 ) {
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            AnimatedVisibility(
+                visible = showExtras,
+                enter = fadeIn() + expandHorizontally(),
+                exit = fadeOut() + shrinkHorizontally(),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        IconButton(onClick = onBell, modifier = Modifier.size(44.dp)) {
+                            BadgedBox(badge = { if (bellBadge) Badge() }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_notifications),
+                                    contentDescription = stringResource(R.string.btn_announcements),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                        bellMenu()
+                    }
+                    Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                    IconButton(onClick = onHistory, enabled = historyEnabled, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_history),
+                            contentDescription = stringResource(R.string.btn_history),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                }
+            }
             IconButton(onClick = onBrowser, modifier = Modifier.size(44.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_browser),
                     contentDescription = stringResource(R.string.btn_browser),
                     modifier = Modifier.size(22.dp),
                 )
-            }
-            Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            IconButton(onClick = onHistory, enabled = historyEnabled, modifier = Modifier.size(44.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_history),
-                    contentDescription = stringResource(R.string.btn_history),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            Box {
-                IconButton(onClick = onBell, modifier = Modifier.size(44.dp)) {
-                    BadgedBox(badge = { if (bellBadge) Badge() }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_notifications),
-                            contentDescription = stringResource(R.string.btn_announcements),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                bellMenu()
             }
         }
     }

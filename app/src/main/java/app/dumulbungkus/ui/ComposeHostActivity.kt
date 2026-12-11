@@ -17,9 +17,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -644,29 +641,29 @@ private fun HostScreen(
                         modifier = Modifier.padding(start = 16.dp, end = 4.dp).size(28.dp),
                     )
                 },
-                // pill hanya di Beranda; selama ada unduhan berjalan atau Cek berjalan, ikonnya nonaktif (seperti tombolnya dulu)
+                // pill selalu ada: ikon Browser tetap di ujung kanan di semua tab (v0.36.13); lonceng dan Riwayat hanya di Beranda.
+                // Selama ada unduhan berjalan atau Cek berjalan, ikon Riwayat nonaktif (seperti tombolnya dulu)
                 actions = {
-                    AnimatedVisibility(visible = onHome, enter = fadeIn(), exit = fadeOut()) {
-                        HomePill(
-                            historyEnabled = !chk.loading,
-                            onHistory = { showHistory = true },
-                            onBrowser = { ctx.startActivity(Intent(ctx, app.dumulbungkus.BrowserActivity::class.java)) },
-                            bellBadge = bellUnread,
-                            onBell = {
-                                bellOpen = true
-                                if (releaseNotes == null) loadNotes()
-                            },
-                            bellMenu = {
-                                BellMenu(
-                                    expanded = bellOpen,
-                                    onDismiss = { bellOpen = false },
-                                    notes = releaseNotes,
-                                    loading = bellLoading,
-                                )
-                            },
-                            modifier = Modifier.padding(end = 12.dp),
-                        )
-                    }
+                    HomePill(
+                        showExtras = onHome,
+                        historyEnabled = !chk.loading,
+                        onHistory = { showHistory = true },
+                        onBrowser = { ctx.startActivity(Intent(ctx, app.dumulbungkus.BrowserActivity::class.java)) },
+                        bellBadge = bellUnread,
+                        onBell = {
+                            bellOpen = true
+                            if (releaseNotes == null) loadNotes()
+                        },
+                        bellMenu = {
+                            BellMenu(
+                                expanded = bellOpen,
+                                onDismiss = { bellOpen = false },
+                                notes = releaseNotes,
+                                loading = bellLoading,
+                            )
+                        },
+                        modifier = Modifier.padding(end = 12.dp),
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
