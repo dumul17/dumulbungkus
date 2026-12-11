@@ -7,6 +7,7 @@ import android.content.MutableContextWrapper
 import android.content.res.ColorStateList
 import android.content.Intent
 import android.net.Uri
+import android.webkit.ValueCallback
 import android.graphics.Color
 import android.graphics.Bitmap
 import android.os.Bundle
@@ -40,6 +41,8 @@ import android.text.format.DateUtils
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
@@ -79,6 +82,21 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private lateinit var content: FrameLayout // wadah halaman: WebView di indeks 0, spanduk dan tombol di atasnya
     private lateinit var tabBtn: TextView
+
+    // v0.36.12: cari di halaman
+    private lateinit var findBar: LinearLayout
+    private lateinit var findInput: EditText
+    private lateinit var findCount: TextView
+
+    // v0.36.12: video layar penuh dan upload file dari halaman
+    private var customView: View? = null
+    private var customCallback: WebChromeClient.CustomViewCallback? = null
+    private var filePicker: ValueCallback<Array<Uri>>? = null
+    private val pickFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val cb = filePicker
+        filePicker = null
+        cb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res.resultCode, res.data)) // batal = null
+    }
 
     /** Ditutup sungguhan lewat X: WebView dibuang. Selain itu WebView dititipkan di [BrowserStore.parked] saat activity hancur. */
     private var closing = false
@@ -294,6 +312,57 @@ class BrowserActivity : AppCompatActivity() {
             addView(grabClose)
         }
 
+        // bilah cari di halaman (muncul dari menu): kolom, hitungan, sebelumnya, berikutnya, tutup
+        fun textButton(label: String, desc: String, onClick: () -> Unit) = TextView(this).apply {
+            text = label
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(ink)
+            contentDescription = desc
+            setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (10 * dp).toInt())
+            setOnClickListener { onClick() }
+        }
+        findInput = EditText(this).apply {
+            setSingleLine()
+            hint = "Cari di halaman"
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    val q = s?.toString().orEmpty()
+                    if (q.isEmpty()) {
+                        web.clearMatches()
+                        findCount.text = ""
+                    } else {
+                        web.findAllAsync(q)
+                    }
+                }
+            })
+            setOnEditorActionListener { _, action, _ ->
+                if (action == EditorInfo.IME_ACTION_SEARCH) {
+                    web.findNext(true)
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        findCount = TextView(this).apply { setTextColor(ink) }
+        findBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((12 * dp).toInt(), 0, 0, 0)
+            setBackgroundColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY))
+            elevation = 8 * dp
+            visibility = View.GONE
+            addView(findInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(findCount)
+            addView(textButton("▲", "Sebelumnya") { web.findNext(false) })
+            addView(textButton("▼", "Berikutnya") { web.findNext(true) })
+            addView(iconButton(R.drawable.ic_close, "Tutup pencarian") { closeFind() })
+        }
+
         content = FrameLayout(this).apply {
             addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(
@@ -315,6 +384,12 @@ class BrowserActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.BOTTOM
                     setMargins((16 * dp).toInt(), 0, (16 * dp).toInt(), (72 * dp).toInt()) // di atas tombol Temuan
+                },
+            )
+            addView(
+                findBar, // paling akhir = paling atas, menutupi tombol Temuan selagi mencari
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    gravity = Gravity.BOTTOM
                 },
             )
         }
@@ -380,6 +455,47 @@ class BrowserActivity : AppCompatActivity() {
                 loadBar.visibility = if (newProgress in 1..99) android.view.View.VISIBLE else android.view.View.GONE
             }
 
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null || customView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                customView = view
+                customCallback = callback
+                (window.decorView as FrameLayout).addView(
+                    view,
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+                )
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+
+            override fun onHideCustomView() = exitFullscreen()
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                cb: ValueCallback<Array<Uri>>?,
+                params: FileChooserParams?,
+            ): Boolean {
+                val intent = try {
+                    params?.createIntent()
+                } catch (_: Exception) {
+                    null
+                }
+                if (cb == null || intent == null) return false
+                filePicker?.onReceiveValue(null) // pilihan sebelumnya yang masih menggantung dibatalkan
+                filePicker = cb
+                try {
+                    pickFile.launch(intent)
+                } catch (_: Exception) {
+                    filePicker = null
+                    cb.onReceiveValue(null)
+                }
+                return true
+            }
+
             override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
                 // popup tanpa ketukan user ditolak; yang lain: WebView sementara hanya untuk menangkap alamatnya, lalu jadi tab baru
                 val msg = resultMsg ?: return false
@@ -410,6 +526,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
         w.setOnLongClickListener { longPress() }
+        w.setFindListener { active, total, _ -> findCount.text = if (total == 0) "0" else "${active + 1}/$total" }
         // tautan yang memang unduhan (Content-Disposition: attachment, dll.) diperlakukan seperti temuan
         w.setDownloadListener { url, _, _, _, _ -> downloadLink(url) }
         CookieManager.getInstance().apply {
@@ -434,6 +551,8 @@ class BrowserActivity : AppCompatActivity() {
     /** Lepas WebView tab aktif. [keep]: simpan keadaannya di tab (beku); false = tab ini dibuang. */
     private fun freezeCurrent(keep: Boolean) {
         val t = curTab()
+        exitFullscreen()
+        closeFind()
         if (keep) {
             syncTab()
             val b = Bundle()
@@ -445,6 +564,7 @@ class BrowserActivity : AppCompatActivity() {
         web.webChromeClient = null
         web.setDownloadListener(null)
         web.setOnLongClickListener(null)
+        web.setFindListener(null)
         web.destroy()
     }
 
@@ -452,6 +572,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun openCurrent(url: String?) {
         val t = curTab()
         val w = newWebView()
+        if (t.desktop) applyDesktop(w, true) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat desktop
         attachWeb(w)
         web = w
         content.addView(w, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -484,6 +605,58 @@ class BrowserActivity : AppCompatActivity() {
         openCurrent(url)
     }
 
+    // ---------- layar penuh, cari di halaman, mode desktop (v0.36.12) ----------
+
+    /** Tutup video layar penuh (tombol Kembali, atau tab ditinggalkan) dan tampilkan lagi bilah sistem. */
+    private fun exitFullscreen() {
+        val v = customView ?: return
+        (v.parent as? ViewGroup)?.removeView(v)
+        customView = null
+        val cb = customCallback
+        customCallback = null
+        cb?.onCustomViewHidden()
+        WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private fun showFind() {
+        findBar.visibility = View.VISIBLE
+        findInput.requestFocus()
+        findInput.selectAll()
+        findInput.post { getSystemService(InputMethodManager::class.java)?.showSoftInput(findInput, InputMethodManager.SHOW_IMPLICIT) }
+        val q = findInput.text.toString()
+        if (q.isNotEmpty()) web.findAllAsync(q)
+    }
+
+    private fun closeFind() {
+        if (findBar.visibility != View.VISIBLE) return
+        web.clearMatches()
+        findCount.text = ""
+        findBar.visibility = View.GONE
+        findInput.clearFocus()
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(findInput.windowToken, 0)
+    }
+
+    /** Alamat browser: [desktop] = Chrome Linux (tanpa "Android" dan "Mobile"), selain itu bawaan WebView tanpa "; wv". */
+    private fun uaFor(desktop: Boolean): String {
+        val base = WebSettings.getDefaultUserAgent(applicationContext).replace("; wv", "")
+        if (!desktop) return base
+        val chrome = Regex("Chrome/[\\d.]+").find(base)?.value ?: "Chrome/120.0.0.0"
+        return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Safari/537.36"
+    }
+
+    private fun applyDesktop(w: WebView, on: Boolean) {
+        w.settings.userAgentString = uaFor(on)
+        w.settings.useWideViewPort = on // mati = perilaku bawaan sebelum ada mode desktop
+        w.settings.loadWithOverviewMode = on
+    }
+
+    private fun toggleDesktop() {
+        val t = curTab()
+        t.desktop = !t.desktop
+        applyDesktop(web, t.desktop)
+        web.reload()
+    }
+
     /** Geser kolom alamat: pindah ke tab sebelah ([dir] 1 = berikutnya, -1 = sebelumnya). Di ujung tidak berputar. */
     private fun swipeTab(dir: Int) {
         val i = BrowserStore.cur + dir
@@ -500,6 +673,8 @@ class BrowserActivity : AppCompatActivity() {
     /** Kembali di halaman; kalau sudah di halaman pertama: tab dari link ditutup (balik ke tab sebelumnya), selain itu minimalkan. */
     private fun goBackOrLeave() {
         when {
+            customView != null -> exitFullscreen()
+            findBar.visibility == View.VISIBLE -> closeFind()
             web.canGoBack() -> web.goBack()
             curTab().fromLink && BrowserStore.tabs.size > 1 -> closeTab(BrowserStore.cur)
             else -> minimize()
@@ -608,6 +783,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        exitFullscreen()
+        filePicker?.onReceiveValue(null)
+        filePicker = null
         probePool.shutdownNow()
         qualityDialog?.dismiss()
         qualityDialog = null
@@ -622,6 +800,8 @@ class BrowserActivity : AppCompatActivity() {
             web.webChromeClient = null
             web.setDownloadListener(null)
             web.setOnLongClickListener(null)
+            web.setFindListener(null)
+            web.clearMatches()
             (web.context as? MutableContextWrapper)?.baseContext = applicationContext
             BrowserStore.parked = web
         }
@@ -635,6 +815,8 @@ class BrowserActivity : AppCompatActivity() {
             menu.add(0, 5, 0, "Tab baru") // order 0 (tidak boleh negatif); item pertama yang ditambahkan = paling atas
             menu.add(0, 1, 0, "Riwayat")
             menu.add(0, 2, 1, "Muat ulang")
+            menu.add(0, 6, 1, "Cari di halaman")
+            menu.add(0, 7, 1, if (curTab().desktop) "Mode seluler" else "Mode desktop")
             menu.add(0, 3, 2, "Folder simpan")
             menu.add(0, 4, 3, "Setelan unduhan")
             setOnMenuItemClickListener {
@@ -644,6 +826,8 @@ class BrowserActivity : AppCompatActivity() {
                     3 -> choosePickFolder(null)
                     4 -> showSettings()
                     5 -> newTab()
+                    6 -> showFind()
+                    7 -> toggleDesktop()
                 }
                 true
             }
