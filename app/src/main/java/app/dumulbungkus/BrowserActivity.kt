@@ -47,11 +47,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONTokener
 import java.util.concurrent.Executors
+import kotlin.coroutines.resume
 import java.util.concurrent.TimeUnit
 
 private typealias Hit = SniffHit
@@ -64,7 +66,8 @@ private typealias Hit = SniffHit
  * ([Prefs.lastFolder], ditanya sekali kalau belum ada) dan jalan di [DownloadService]; browser tetap terbuka, kendalinya lewat
  * notifikasi dan tab Antrean. Header halaman (User-Agent, Referer, Cookie) dititipkan lewat [SniffHeaders] dan dipakai
  * [DirectExtractor]. v0.36.3: ukuran tiap temuan diukur di latar (daftar terbesar dulu, yang kecil disembunyikan) dan spanduk
- * "Unduh" muncul sendiri untuk temuan terbesar. Stream HLS/DASH terdeteksi tapi belum bisa diunduh: ketukannya menyalin alamatnya.
+ * "Unduh" muncul sendiri untuk temuan terbesar. v0.36.7: stream HLS (.m3u8) bisa diunduh: playlist master memunculkan dialog
+ * pilih kualitas ([askQuality]), hasilnya satu file. DASH terdeteksi tapi belum bisa diunduh: ketukannya menyalin alamatnya.
  *
  * Cookie WebView dipakai bersama dengan layar login TeraBox (satu penyimpanan per app), jadi login situs tetap ada antar sesi.
  */
@@ -111,6 +114,9 @@ class BrowserActivity : AppCompatActivity() {
     }
     private val dismissed = BrowserStore.dismissed // temuan yang spanduknya sudah ditutup user (per halaman)
     private var bannerHit: Hit? = null
+
+    /** v0.36.7: dialog pilih kualitas HLS yang sedang tampil (ditutup di [onDestroy] supaya tidak bocor). */
+    private var qualityDialog: androidx.appcompat.app.AlertDialog? = null
     private lateinit var banner: LinearLayout
     private lateinit var bannerText: TextView
 
@@ -310,6 +316,8 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         probePool.shutdownNow()
+        qualityDialog?.dismiss()
+        qualityDialog = null
         (web.parent as? ViewGroup)?.removeView(web)
         if (closing) {
             BrowserStore.reset()
@@ -494,7 +502,7 @@ class BrowserActivity : AppCompatActivity() {
         val h = Hit(url, kind, referer, key, ++hitSeq)
         hits[key] = h
         while (hits.size > MAX_HITS) hits.remove(hits.keys.first())
-        if (kind.direct) {
+        if (kind.direct && kind != SniffKind.HLS) {
             // header diambil di sini (utas utama), pengukurannya di latar
             val headers = LinkedHashMap<String, String>()
             headers["User-Agent"] = web.settings.userAgentString
@@ -503,7 +511,7 @@ class BrowserActivity : AppCompatActivity() {
             CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
             probe(h, headers)
         } else {
-            h.probed = true // stream: tidak diukur
+            h.probed = true // stream (HLS/DASH): tidak diukur, playlist-nya cuma beberapa KB (jangan sampai disembunyikan sebagai "terlalu kecil")
         }
         refresh()
     }
@@ -559,7 +567,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun updateBanner() {
         val best = hits.values
             .filter { it.kind.direct && it.probed && !it.hidden && it.key !in dismissed }
-            .maxWithOrNull(compareBy<Hit>({ it.size.coerceAtLeast(0L) }, { it.seq }))
+            .maxWithOrNull(compareBy<Hit>({ it.size.coerceAtLeast(0L) }, { if (it.kind == SniffKind.HLS) -it.seq else it.seq })) // HLS tak punya ukuran: yang paling awal (biasanya playlist master) menang, bukan playlist anak yang menyusul
         bannerHit = best
         if (best == null) {
             banner.visibility = View.GONE
@@ -652,7 +660,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             // "Semua": centang semua yang bisa diunduh dan belum di antrean (bisa dibalik); dialog tidak ditutup
             dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
-                val eligible = list.indices.filter { list[it].kind.direct && !list[it].queued }
+                val eligible = list.indices.filter { list[it].kind.direct && list[it].kind != SniffKind.HLS && !list[it].queued } // HLS satu per satu: tiap playlist master punya dialog kualitas sendiri
                 val allOn = eligible.isNotEmpty() && eligible.all { checked[it] }
                 for (i in eligible) {
                     checked[i] = !allOn
@@ -701,7 +709,8 @@ class BrowserActivity : AppCompatActivity() {
     /** Alamat unduhan biasa dari halaman (bukan temuan pengintai): perlakukan seperti temuan video. */
     private fun downloadLink(url: String) {
         val key = MediaSniffer.keyOf(url)
-        val h = hits[key] ?: Hit(url, SniffKind.VIDEO, pageUrl, key, ++hitSeq)
+        val kind = if (MediaSniffer.classify(url) == SniffKind.HLS) SniffKind.HLS else SniffKind.VIDEO
+        val h = hits[key] ?: Hit(url, kind, pageUrl, key, ++hitSeq)
         enqueueHits(listOf(h))
     }
 
@@ -734,8 +743,21 @@ class BrowserActivity : AppCompatActivity() {
             val extractor = DirectExtractor { SniffHeaders.get(app, it) }
             for (h in todo) {
                 try {
-                    val info = extractor.fetch(h.url)
-                    withContext(Dispatchers.Main) { queueOne(app, folder, h.url, info, keep, wifi) }
+                    var link = h.url
+                    if (h.kind == SniffKind.HLS) {
+                        // v0.36.7: playlist HLS: pilih kualitas dulu; alamat yang diantrekan adalah alamat kualitas itu (berpenanda)
+                        val picked = chooseHls(app, h, extractor)
+                        if (picked == null) {
+                            withContext(Dispatchers.Main) {
+                                h.queued = false // user membatalkan: boleh dicoba lagi
+                                refreshIfAlive()
+                            }
+                            continue
+                        }
+                        link = picked
+                    }
+                    val info = extractor.fetch(link)
+                    withContext(Dispatchers.Main) { queueOne(app, folder, link, info, keep, wifi) }
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
                         h.queued = false // boleh dicoba lagi
@@ -744,6 +766,40 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * v0.36.7: alamat HLS yang akan di-Cek untuk [h]. Playlist master: user memilih kualitas lewat [askQuality] (kalau hanya satu
+     * yang bisa diunduh, langsung dipakai). Playlist media: apa adanya. Null = user membatalkan. Galat dilempar ke pemanggil.
+     */
+    private suspend fun chooseHls(app: android.content.Context, h: Hit, extractor: DirectExtractor): String? {
+        val choices = extractor.hlsChoices(h.url) ?: return HlsMark.mark(h.url)
+        val picked = if (choices.size == 1) choices[0] else askQuality(h, choices) ?: return null
+        // playlist kualitas dan segmennya butuh Referer dan cookie yang sama dengan playlist master
+        SniffHeaders.put(app, picked.variant.url, SniffHeaders.get(app, h.url))
+        return HlsMark.mark(picked.variant.url)
+    }
+
+    /**
+     * v0.36.7: dialog pilih kualitas (terbaik di atas, sudah terpilih). Null = Batal atau dialog tertutup. Kalau browser sedang
+     * ditutup atau diminimalkan (tidak ada layar untuk dialog), dipakai kualitas terbaik saja daripada unduhannya hilang.
+     */
+    private suspend fun askQuality(h: Hit, choices: List<HlsChoice>): HlsChoice? = withContext(Dispatchers.Main) {
+        if (isFinishing || isDestroyed) return@withContext choices.first()
+        suspendCancellableCoroutine<HlsChoice?> { cont ->
+            var chosen = 0
+            val labels = choices.map { it.label() }.toTypedArray()
+            val dialog = MaterialAlertDialogBuilder(this@BrowserActivity)
+                .setTitle("Pilih kualitas · ${MediaSniffer.displayName(h.url)}")
+                .setSingleChoiceItems(labels, 0) { _, i -> chosen = i }
+                .setPositiveButton("Unduh") { _, _ -> if (cont.isActive) cont.resume(choices[chosen]) }
+                .setNegativeButton("Batal", null)
+                .setOnDismissListener { if (cont.isActive) cont.resume(null) } // Batal, ketuk di luar, atau activity ditutup
+                .create()
+            qualityDialog = dialog
+            cont.invokeOnCancellation { runCatching { dialog.dismiss() } }
+            dialog.show()
         }
     }
 

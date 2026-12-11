@@ -862,7 +862,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun setInfo(info: ShareInfo) {
         val t = FileTree.build(info)
         fileTree = t
-        selected = info.files.map { it.path }.toHashSet()
+        // v0.36.7: playlist HLS dengan beberapa kualitas: hanya yang terbaik tercentang (bukan semua kualitas sekaligus)
+        selected = HlsMark.preselect(info.files)?.toHashSet() ?: info.files.map { it.path }.toHashSet()
         query = ""
         searchText = ""
         // share yang isinya folder bersarang (tiap tingkat hanya satu folder): masuk terus sampai ketemu isinya
