@@ -1196,6 +1196,7 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var keep by remember { mutableStateOf(Prefs.keepFolders(ctx)) }
     var smallFirst by remember { mutableStateOf(Prefs.smallFirst(ctx)) }
+    var autoMp4 by remember { mutableStateOf(Prefs.autoMp4(ctx)) }
     var toFolder by remember { mutableStateOf(Prefs.toFolder(ctx)) }
     var askZip by remember { mutableStateOf(Prefs.askZipLocation(ctx)) }
     var askFolder by remember { mutableStateOf(Prefs.askFolderLocation(ctx)) }
@@ -1226,6 +1227,10 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
                 OptionRow(R.string.ask_folder_location, askFolder) {
                     askFolder = it
                     Prefs.setAskFolderLocation(ctx, it)
+                }
+                OptionRow(R.string.auto_mp4, autoMp4) {
+                    autoMp4 = it
+                    Prefs.setAutoMp4(ctx, it)
                 }
             }
             // folder tujuan yang diingat: Download berikutnya langsung ke sana; Ganti folder = tanya pemilih lagi

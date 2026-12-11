@@ -30,6 +30,8 @@ class FolderSink(
     private var part: DocumentFile? = null // file .part yang sedang/terakhir ditulis
     private var partDir: DocumentFile? = null
     private var finalName = ""
+    private var doneDir: DocumentFile? = null // folder dan nama file yang baru diresmikan [complete], untuk [afterComplete]
+    private var doneName = ""
     private var curName = "" // path relatif file yang sedang ditulis (kunci identitas)
     private val tags = HashMap<String, PartIdentity.Id>() // identitas yang diumumkan downloader per nama file
 
@@ -208,6 +210,36 @@ class FolderSink(
             throw failure()
         }
         PartIdentity.remove(ctx, idKey(curName)) // utuh: identitas tidak diperlukan lagi
+        doneDir = dir
+        doneName = finalName
+    }
+
+    /**
+     * v0.36.23: file HLS `.ts` yang baru utuh diubah ke `.mp4` di folder yang sama ([TsRemux], tanpa sandi ulang); `.ts` dihapus
+     * hanya kalau MP4-nya jadi dan tidak kosong. Nama MP4 sudah dipakai = tidak menimpa, `.ts` tetap. Gagal atau dibatalkan =
+     * MP4 setengah jadi dibuang, `.ts` tetap utuh (bisa diubah manual dari tab Berkas). Tidak pernah melempar.
+     */
+    override fun afterComplete(cancelled: () -> Boolean) {
+        val dir = doneDir ?: return
+        val name = doneName
+        doneDir = null
+        if (!Prefs.autoMp4(ctx) || !name.endsWith(".ts", ignoreCase = true)) return
+        val src = dir.findFile(name)?.takeIf { it.isFile && it.length() > 0L } ?: return
+        val outName = name.dropLast(3) + ".mp4"
+        if (dir.findFile(outName) != null) return
+        var made: DocumentFile? = null
+        var good = false
+        try {
+            val d = dir.createFile("video/mp4", outName) ?: return
+            made = d
+            TsRemux.remux(ctx, src.uri, d.uri, src.length(), {}, cancelled)
+            good = d.length() > 0L
+            if (good && !src.delete()) Log.w(TAG, ".ts tidak bisa dihapus sesudah jadi MP4: $name")
+        } catch (e: Exception) {
+            Log.w(TAG, "ubah ke MP4 gagal, .ts dibiarkan: $name (${e.message})")
+        } finally {
+            if (!good) runCatching { made?.delete() }
+        }
     }
 
     /** True hanya kalau kedua file terbukti sama byte demi byte; ragu atau gagal baca = false. */

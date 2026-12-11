@@ -8,6 +8,7 @@ object Prefs {
     private const val KEY_WIFI_ONLY = "wifi_only"
     private const val KEY_KEEP_FOLDERS = "keep_folders"
     private const val KEY_SMALL_FIRST = "small_first"
+    private const val KEY_AUTO_MP4 = "auto_mp4"
     private const val KEY_TO_FOLDER = "to_folder"
     private const val KEY_AUTO_DELETE_OLD = "auto_delete_old_zip"
     private const val KEY_LAST_FOLDER = "last_folder"
@@ -172,6 +173,15 @@ object Prefs {
     fun setSmallFirst(ctx: Context, value: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_SMALL_FIRST, value).apply()
+    }
+
+    /** v0.36.23: unduhan HLS mode folder yang berakhiran .ts langsung diubah ke MP4 begitu utuh, .ts dihapus kalau MP4 jadi. Bawaan: ya. */
+    fun autoMp4(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_AUTO_MP4, true)
+
+    fun setAutoMp4(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_AUTO_MP4, value).apply()
     }
 
     /** Simpan langsung ke folder (tanpa zip). Bawaan: tidak, tetap zip. */
