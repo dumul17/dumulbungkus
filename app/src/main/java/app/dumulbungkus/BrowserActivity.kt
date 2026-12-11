@@ -10,8 +10,10 @@ import android.net.Uri
 import android.graphics.Color
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.view.GestureDetector
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -171,6 +173,23 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
         }
+        // geser kolom alamat ke kiri/kanan = pindah ke tab sebelah (ala Brave); tidak aktif saat mengetik alamat
+        val swipe = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                    if (urlBox.hasFocus() || Math.abs(vx) < 900f || Math.abs(vx) < Math.abs(vy) * 2) return false
+                    swipeTab(if (vx < 0) 1 else -1)
+                    return true
+                }
+            },
+        )
+        @SuppressLint("ClickableViewAccessibility")
+        urlBox.setOnTouchListener { v, ev ->
+            val hit = swipe.onTouchEvent(ev)
+            if (hit) v.cancelLongPress()
+            hit
+        }
         tabBtn = TextView(this).apply {
             gravity = Gravity.CENTER
             setTextColor(ink)
@@ -185,9 +204,7 @@ class BrowserActivity : AppCompatActivity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(iconButton(R.drawable.ic_arrow_back, "Kembali") {
-                if (web.canGoBack()) web.goBack() else minimize()
-            })
+            addView(iconButton(R.drawable.ic_arrow_back, "Kembali") { goBackOrLeave() })
             addView(urlBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(
                 tabBtn,
@@ -314,9 +331,7 @@ class BrowserActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    if (web.canGoBack()) web.goBack() else minimize()
-                }
+                override fun handleOnBackPressed() = goBackOrLeave()
             },
         )
 
@@ -346,7 +361,8 @@ class BrowserActivity : AppCompatActivity() {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-        settings.javaScriptCanOpenWindowsAutomatically = false // tanpa popup
+        settings.javaScriptCanOpenWindowsAutomatically = false // tanpa popup yang tidak diminta user (lihat onCreateWindow)
+        settings.setSupportMultipleWindows(true) // target=_blank dan window.open dari ketukan user -> tab baru
         // "; wv" membuat sebagian situs menganggap ini WebView dan menyajikan halaman lain / menolak
         settings.userAgentString = WebSettings.getDefaultUserAgent(applicationContext).replace("; wv", "")
     }
@@ -363,7 +379,37 @@ class BrowserActivity : AppCompatActivity() {
                 loadBar.progress = newProgress
                 loadBar.visibility = if (newProgress in 1..99) android.view.View.VISIBLE else android.view.View.GONE
             }
+
+            override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
+                // popup tanpa ketukan user ditolak; yang lain: WebView sementara hanya untuk menangkap alamatnya, lalu jadi tab baru
+                val msg = resultMsg ?: return false
+                val transport = msg.obj as? WebView.WebViewTransport ?: return false
+                if (!isUserGesture) return false
+                val tmp = WebView(applicationContext)
+                var done = false
+                fun take(u: String?) {
+                    if (done || u.isNullOrEmpty() || !u.startsWith("http", ignoreCase = true)) return
+                    done = true
+                    tmp.post {
+                        tmp.stopLoading()
+                        tmp.destroy()
+                        newTab(u, fromLink = true)
+                    }
+                }
+                tmp.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
+                        take(request?.url?.toString())
+                        return true
+                    }
+
+                    override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) = take(url)
+                }
+                transport.webView = tmp
+                msg.sendToTarget()
+                return true
+            }
         }
+        w.setOnLongClickListener { longPress() }
         // tautan yang memang unduhan (Content-Disposition: attachment, dll.) diperlakukan seperti temuan
         w.setDownloadListener { url, _, _, _, _ -> downloadLink(url) }
         CookieManager.getInstance().apply {
@@ -398,6 +444,7 @@ class BrowserActivity : AppCompatActivity() {
         web.webViewClient = WebViewClient() // panggilan balik terakhir tidak boleh menyentuh layar ini
         web.webChromeClient = null
         web.setDownloadListener(null)
+        web.setOnLongClickListener(null)
         web.destroy()
     }
 
@@ -424,15 +471,39 @@ class BrowserActivity : AppCompatActivity() {
         updateTabCount()
     }
 
-    private fun newTab(url: String? = null) {
+    /** [fromLink]: dibuka dari link di halaman (bukan tombol Tab baru), jadi Kembali di halaman pertamanya menutup tab ini. */
+    private fun newTab(url: String? = null, fromLink: Boolean = false) {
         if (BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
-            Toast.makeText(this, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
+            // penuh: link tetap terbuka, di tab yang sama
+            if (url != null) go(url) else Toast.makeText(this, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
             return
         }
         freezeCurrent(keep = true)
-        BrowserStore.tabs.add(BrowserStore.Tab())
+        BrowserStore.tabs.add(BrowserStore.Tab().also { it.fromLink = fromLink })
         BrowserStore.cur = BrowserStore.tabs.lastIndex
         openCurrent(url)
+    }
+
+    /** Geser kolom alamat: pindah ke tab sebelah ([dir] 1 = berikutnya, -1 = sebelumnya). Di ujung tidak berputar. */
+    private fun swipeTab(dir: Int) {
+        val i = BrowserStore.cur + dir
+        if (i !in BrowserStore.tabs.indices) return
+        switchTab(i)
+        val t = curTab()
+        Toast.makeText(
+            this,
+            "${i + 1}/${BrowserStore.tabs.size} · " + t.title.ifEmpty { hostOf(t.url).ifEmpty { "Tab baru" } },
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    /** Kembali di halaman; kalau sudah di halaman pertama: tab dari link ditutup (balik ke tab sebelumnya), selain itu minimalkan. */
+    private fun goBackOrLeave() {
+        when {
+            web.canGoBack() -> web.goBack()
+            curTab().fromLink && BrowserStore.tabs.size > 1 -> closeTab(BrowserStore.cur)
+            else -> minimize()
+        }
     }
 
     private fun switchTab(i: Int) {
@@ -447,16 +518,52 @@ class BrowserActivity : AppCompatActivity() {
         val tabs = BrowserStore.tabs
         if (i !in tabs.indices) return
         if (i == BrowserStore.cur) {
+            val wasLink = curTab().fromLink
             freezeCurrent(keep = false)
             tabs.removeAt(i)
             if (tabs.isEmpty()) tabs.add(BrowserStore.Tab())
-            BrowserStore.cur = i.coerceAtMost(tabs.lastIndex)
+            // tab dari link: kembali ke tab di depannya (pembukanya); selain itu tab yang menggantikan posisinya
+            BrowserStore.cur = (if (wasLink) i - 1 else i).coerceIn(0, tabs.lastIndex)
             openCurrent(null)
         } else {
             tabs.removeAt(i)
             if (i < BrowserStore.cur) BrowserStore.cur--
             updateTabCount()
         }
+    }
+
+    /**
+     * Tahan lama di halaman: link atau gambar. Menu: buka di tab baru, salin, unduh, dan "Ambil file" kalau link-nya
+     * TeraBox/Drive ([SourceRouter]). Mengembalikan true kalau yang ditahan memang link atau gambar (menu tampil).
+     */
+    private fun longPress(): Boolean {
+        val r = web.hitTestResult
+        val url = r.extra?.takeIf { it.startsWith("http", ignoreCase = true) } ?: return false
+        val isImage = r.type == WebView.HitTestResult.IMAGE_TYPE
+        val isLink = r.type == WebView.HitTestResult.SRC_ANCHOR_TYPE || r.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+        if (!isImage && !isLink) return false
+        val share = if (isLink) SourceRouter.match(url) else null
+        val labels = ArrayList<String>()
+        val acts = ArrayList<() -> Unit>()
+        if (share != null) {
+            labels.add("Ambil file (${share.source.label})")
+            acts.add { grabFiles(share) }
+        }
+        labels.add("Buka di tab baru")
+        acts.add { newTab(url, fromLink = true) }
+        labels.add(if (isImage) "Salin alamat gambar" else "Salin link")
+        acts.add {
+            getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("link", url))
+            Toast.makeText(this, "Disalin", Toast.LENGTH_SHORT).show()
+        }
+        labels.add(if (isImage) "Unduh gambar" else "Unduh link")
+        acts.add { downloadLink(url) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(url.substringAfter("://").take(60))
+            .setItems(labels.toTypedArray()) { _, i -> acts[i]() }
+            .setNegativeButton("Batal", null)
+            .show()
+        return true
     }
 
     private fun showTabs() {
@@ -514,6 +621,7 @@ class BrowserActivity : AppCompatActivity() {
             web.webViewClient = WebViewClient()
             web.webChromeClient = null
             web.setDownloadListener(null)
+            web.setOnLongClickListener(null)
             (web.context as? MutableContextWrapper)?.baseContext = applicationContext
             BrowserStore.parked = web
         }
@@ -773,8 +881,8 @@ class BrowserActivity : AppCompatActivity() {
      * Oper link ke Beranda persis seperti menu Bagikan (ACTION_SEND, langsung Cek). Layar utama singleTask, jadi browser ini
      * ikut ditutup dan WebView-nya dititipkan hidup di [BrowserStore.parked]: kembali ke browser tanpa muat ulang.
      */
-    private fun grabFiles() {
-        val m = grabMatch ?: return
+    private fun grabFiles(m: SourceRouter.Match? = grabMatch) {
+        if (m == null) return
         startActivity(
             Intent(this, ComposeHostActivity::class.java)
                 .setAction(Intent.ACTION_SEND)
