@@ -351,6 +351,13 @@ object BrowserStore {
     fun searchUrl(ctx: Context, query: String): String =
         searchEngine(ctx).url.replace("%s", java.net.URLEncoder.encode(query, "UTF-8"))
 
+    /**
+     * Skrip awal dokumen mode malam per WebView ([BrowserActivity.applyNight]); diganti atau dilepas tiap saklar berubah.
+     * Di sini (bukan di activity) karena WebView yang dititipkan ([parked]) hidup lebih lama dari activity, dan penangannya harus tetap terjangkau
+     * supaya skripnya bisa dilepas. Utas utama saja.
+     */
+    val nightScripts = java.util.WeakHashMap<WebView, androidx.webkit.ScriptHandler>()
+
     /** Mode malam halaman ([NightMode]); satu saklar untuk semua tab, diingat antar sesi. */
     fun nightMode(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_NIGHT, false)
 

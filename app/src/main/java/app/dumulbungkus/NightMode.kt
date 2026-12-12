@@ -4,27 +4,41 @@ package app.dumulbungkus
  * v0.36.47: mode malam halaman di browser mini. Dibuat dengan membalik warna halaman lewat CSS (`filter: invert + hue-rotate`),
  * gambar/video/kanvas dibalik sekali lagi supaya tampil normal. Cara ini jalan di semua versi WebView (tidak bergantung pada
  * tema app atau dukungan darkening WebView) dan tidak menyentuh halaman awal ([StartPage]) maupun tampilan app, hanya isi situs.
- * Saklarnya satu untuk semua tab ([BrowserStore.nightMode]); skrip dijalankan lewat `evaluateJavascript` tiap halaman dimuat.
+ * Saklarnya satu untuk semua tab ([BrowserStore.nightMode]).
+ *
+ * Supaya tidak "berkedip" terang dulu: skrip dipasang sebagai skrip awal dokumen (`addDocumentStartJavaScript`, lihat
+ * [BrowserActivity.applyNight]) sehingga jalan sebelum halaman pertama kali digambar; halaman disembunyikan sebentar
+ * (latar hitam) sampai diputuskan perlu dibalik atau tidak. Situs yang memang sudah gelap dibiarkan, tidak dibalik.
+ * Warna situs tidak lagi ikut tema sistem: WebView dipaksa melaporkan tema terang ([BrowserActivity.newWebView]), jadi hasilnya
+ * selalu sama; gelap-terangnya hanya ditentukan saklar ini.
  */
 object NightMode {
     /**
-     * Skrip yang memasang ([on] = true) atau melepas CSS mode malam di dokumen sekarang. Aman dipanggil berulang.
-     * Situs yang sudah gelap sendiri (latar body/html gelap, dicek saat halaman selesai dimuat) dibiarkan: kalau dibalik justru terang.
+     * Skrip yang memasang ([on] = true) atau melepas CSS mode malam di dokumen sekarang. Aman dipanggil berulang (sekali per dokumen).
      */
     fun js(on: Boolean): String = if (on) ON_JS else OFF_JS
 
     private const val OFF_JS = """
 (function () {
-  window.__dumulNightSkip = false;
-  var s = document.getElementById('__dumulNight');
-  if (s) s.remove();
+  window.__dumulNightRun = false;
+  ['__dumulNight', '__dumulNightHide'].forEach(function (i) {
+    var s = document.getElementById(i);
+    if (s) s.remove();
+  });
 })();
 """
 
     private const val ON_JS = """
 (function () {
-  if (window.__dumulNightSkip) return;
-  var id = '__dumulNight', d = document;
+  if (window.top !== window || window.__dumulNightRun) return; // hanya dokumen utama, sekali per dokumen
+  window.__dumulNightRun = true;
+  var d = document, id = '__dumulNight', hid = '__dumulNightHide', decided = false;
+  function put(i, css) {
+    var s = d.createElement('style');
+    s.id = i;
+    s.textContent = css;
+    (d.head || d.documentElement).appendChild(s);
+  }
   function dark() {
     try {
       var els = [d.body, d.documentElement];
@@ -38,25 +52,34 @@ object NightMode {
     } catch (e) {}
     return false;
   }
-  function put() {
-    var old = d.getElementById(id);
-    if (d.readyState === 'complete' && dark()) { // situs sudah gelap: jangan dibalik lagi
-      window.__dumulNightSkip = true;
-      if (old) old.remove();
-      return;
+  function decide() {
+    if (decided) return;
+    decided = true;
+    if (!dark() && !d.getElementById(id)) {
+      put(id, 'html{background:#fff;filter:invert(1) hue-rotate(180deg)!important}' +
+        'img,video,canvas,embed,object{filter:invert(1) hue-rotate(180deg)!important}');
     }
-    if (old) return;
-    var r = d.head || d.documentElement;
-    if (!r) return;
-    var s = d.createElement('style');
-    s.id = id;
-    s.textContent =
-      'html{background:#fff;filter:invert(1) hue-rotate(180deg)!important}' +
-      'img,video,canvas,embed,object{filter:invert(1) hue-rotate(180deg)!important}';
-    r.appendChild(s);
+    var h = d.getElementById(hid);
+    if (h) h.remove();
   }
-  put();
-  if (!d.getElementById(id) && !window.__dumulNightSkip) d.addEventListener('DOMContentLoaded', put, { once: true });
+  function start() {
+    put(hid, 'html{visibility:hidden!important;background:#000!important}'); // tidak ada kilatan terang selagi memutuskan
+    if (d.readyState !== 'loading') { decide(); return; }
+    d.addEventListener('DOMContentLoaded', decide, { once: true });
+    setTimeout(decide, 1500); // jaga-jaga: halaman lambat tidak dibiarkan kosong
+  }
+  // situs yang gelapnya baru terpasang lewat skrip: kalau setelah dimuat ternyata gelap, pembalikannya dilepas
+  window.addEventListener('load', function () {
+    var s = d.getElementById(id);
+    if (s && dark()) s.remove();
+  }, { once: true });
+  if (d.documentElement) start();
+  else {
+    var mo = new MutationObserver(function () {
+      if (d.documentElement) { mo.disconnect(); start(); }
+    });
+    mo.observe(d, { childList: true });
+  }
 })();
 """
 }

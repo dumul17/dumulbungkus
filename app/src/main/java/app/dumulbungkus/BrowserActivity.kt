@@ -47,6 +47,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.appcompat.app.AppCompatActivity
@@ -587,6 +588,35 @@ class BrowserActivity : AppCompatActivity() {
         settings.userAgentString = chromeUa()
         if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
             WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+        }
+        // v0.36.47: situs tidak mengikuti tema sistem (prefers-color-scheme dipaksa terang); gelap-terang halaman hanya ditentukan
+        // saklar Mode malam/siang ([NightMode]). Tanpa ini situs yang punya tema gelap ikut gelap sendiri saat HP mode malam, lalu
+        // bertabrakan dengan pembalikan warna (terang sesaat, lalu gelap).
+        lockLightScheme(settings)
+        applyNight(this, BrowserStore.nightMode(applicationContext))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun lockLightScheme(settings: WebSettings) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            WebSettingsCompat.setForceDark(settings, WebSettingsCompat.FORCE_DARK_OFF)
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false)
+        }
+    }
+
+    /**
+     * v0.36.47: pasang ([on]) atau lepas mode malam di [w]. Skrip awal dokumen jalan sebelum halaman digambar (tanpa kedipan terang)
+     * di setiap halaman baru; latar WebView ikut hitam supaya tidak ada kilatan putih di antara halaman.
+     */
+    private fun applyNight(w: WebView, on: Boolean) {
+        w.setBackgroundColor(if (on) Color.BLACK else Color.WHITE)
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return // cadangan: [Client.applyNight] per halaman
+        try {
+            BrowserStore.nightScripts.remove(w)?.remove()
+            if (on) BrowserStore.nightScripts[w] = WebViewCompat.addDocumentStartJavaScript(w, NightMode.js(true), setOf("*"))
+        } catch (_: Exception) {
         }
     }
 
@@ -1573,7 +1603,8 @@ class BrowserActivity : AppCompatActivity() {
     private fun toggleNight() {
         val on = !BrowserStore.nightMode(this)
         BrowserStore.setNightMode(this, on)
-        web.evaluateJavascript(NightMode.js(on), null)
+        applyNight(web, on)
+        web.evaluateJavascript(NightMode.js(on), null) // halaman yang sudah terbuka berubah sekarang juga
         Toast.makeText(this, if (on) "Mode malam nyala" else "Mode siang", Toast.LENGTH_SHORT).show()
     }
 
