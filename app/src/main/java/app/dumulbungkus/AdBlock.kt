@@ -478,6 +478,27 @@ object AdBlock {
     if (typ && !clickable(root)) { log('tidak ada tombol di ' + desc(root)); return; }
     hide(root);
   }
+  // v0.36.47: kotak melayang ber-z-index nyaris maksimum yang isinya cuma iframe kosong (about:blank/srcdoc, isi ditulis skrip).
+  // Tidak ada teks \"typing\" untuk dikenali, jadi dikenali dari bentuknya: kecil, melayang, tanpa teks sendiri, tanpa video di dalam.
+  function bigFrame(f) {
+    if (!isTop || f.ownerDocument !== document || document.fullscreenElement) return;
+    if ((f.getAttribute('src') || 'about:blank') !== 'about:blank') return; // iframe beralamat: urusan daftar host
+    var anc = null;
+    for (var n = f; n && n !== document.body && n !== document.documentElement; n = n.parentNode || n.host) {
+      if (n.nodeType !== 1) continue;
+      var c = getComputedStyle(n);
+      if ((c.position === 'fixed' || c.position === 'sticky') && parseInt(c.zIndex, 10) >= 2147483000) anc = n;
+    }
+    if (!anc || anc.__dumulHid) return;
+    var r = anc.getBoundingClientRect();
+    if (r.width < 100 || r.width > 480 || r.height < 60 || r.height > 300) return;
+    if ((anc.innerText || '').replace(/\s+/g, '').length > 20) return;
+    try {
+      var d = f.contentDocument;
+      if (d && d.querySelector('video,canvas')) return;
+    } catch (e) {}
+    hide(anc);
+  }
   function visit(root) {
     var w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT), n;
     while ((n = w.nextNode()) && budget-- > 0) {
@@ -486,6 +507,7 @@ object AdBlock {
         if (!n.shadowRoot.__dumulW) { n.shadowRoot.__dumulW = true; watch(n.shadowRoot); }
         visit(n.shadowRoot);
       } else if (n.nodeName === 'IFRAME') {
+        bigFrame(n);
         try {
           var d = n.contentDocument;
           if (d && d.documentElement && !(d.defaultView && d.defaultView.__dumulAdPush)) visit(d.documentElement);
@@ -629,8 +651,13 @@ object AdBlock {
         var ok = 'lintas-situs';
         try { if (n.contentDocument) ok = 'satu-situs' + (n.contentWindow.__dumulAdPush ? ' +pemburu' : ''); } catch (x) {}
         var fa = floatAnc(n);
+        var isi = '';
+        try {
+          var cd = n.contentDocument;
+          if (cd && cd.body) isi = ' isi=[\"' + (cd.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40) + '\" a=' + cd.querySelectorAll('a').length + ' img=' + cd.querySelectorAll('img').length + ' video=' + cd.querySelectorAll('video').length + ' canvas=' + cd.querySelectorAll('canvas').length + ']';
+        } catch (x) {}
         frames.push((n.getAttribute('src') || (n.hasAttribute('srcdoc') ? 'srcdoc' : 'about:blank')).slice(0, 90) + ' ' + rect(n) + ' ' + ok +
-          (fa ? ' float=' + desc(fa) + ' ' + cs(fa).position : '') + (n.__dumulHid || (fa && fa.__dumulHid) ? ' DISEMBUNYIKAN' : ''));
+          isi + (fa ? ' float=' + desc(fa) + ' ' + cs(fa).position : '') + (n.__dumulHid || (fa && fa.__dumulHid) ? ' DISEMBUNYIKAN' : ''));
       }
       if (n.tagName === 'IMG' && imgs.length < 8) {
         var ri = n.getBoundingClientRect();
