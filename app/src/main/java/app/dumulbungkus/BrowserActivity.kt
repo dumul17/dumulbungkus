@@ -55,6 +55,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -237,6 +238,8 @@ class BrowserActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AdBlock.load(applicationContext) // daftar host iklan + saklar; murah, dan tidak memuat ulang daftar kalau sudah ada
+        AdRules.update(applicationContext, false, null) // v0.36.60: aturan dari repo, diam-diam, paling sering tiap 3 hari
+        FrameRef.onPick = pickFromFrame
         FrameRef.onMedia = mediaFromFrame // v0.36.58: media yang dilaporkan frame (termasuk iframe lintas situs) masuk Temuan
         val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
         val tint = ColorStateList.valueOf(ink)
@@ -1404,6 +1407,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         if (FrameRef.onMedia === mediaFromFrame) FrameRef.onMedia = null
+        if (FrameRef.onPick === pickFromFrame) FrameRef.onPick = null
         exitFullscreen()
         filePicker?.onReceiveValue(null)
         filePicker = null
@@ -1711,6 +1715,121 @@ class BrowserActivity : AppCompatActivity() {
         Toast.makeText(this, if (now) "Bookmark ditambahkan" else "Bookmark dihapus", Toast.LENGTH_SHORT).show()
     }
 
+    // ---------- tandai iklan (v0.36.60) ----------
+
+    private var pickActive = false
+
+    /** Hasil pemilih dari halaman utama ([FrameRef.onPick]); hanya diterima kalau pemilih memang sedang dijalankan di tab ini. */
+    private val pickFromFrame: (WebView, String) -> Unit = { view, payload ->
+        if (pickActive && view === web) {
+            pickActive = false
+            onPicked(payload)
+        }
+    }
+
+    private fun startPickAd() {
+        if (!pageUrl.startsWith("http", ignoreCase = true)) {
+            Toast.makeText(this, "Belum ada halaman untuk ditandai", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pickActive = true
+        web.evaluateJavascript(AdRules.PICK_JS) { raw ->
+            if (raw == null || raw.contains("tanpa jembatan")) {
+                pickActive = false
+                Toast.makeText(this, "Tandai iklan belum bisa dipakai di WebView ini", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /** Ringkas hasil ketukan jadi pilihan: blokir sumbernya (host pihak ketiga) dan/atau sembunyikan kotaknya di situs ini. */
+    private fun onPicked(payload: String) {
+        if (payload == "x") return // batal
+        val o = try {
+            JSONObject(payload)
+        } catch (_: Exception) {
+            return
+        }
+        val pageHost = AdBlock.hostOf(pageUrl)
+        val hosts = LinkedHashSet<String>()
+        o.optJSONArray("u")?.let { a ->
+            for (i in 0 until a.length()) {
+                val h = AdBlock.hostOf(a.optString(i))
+                if (h.isNotEmpty() && !AdBlock.sameSite(h, pageHost) && !AdBlock.isNever(h) && AdRules.cleanHost(h) != null) hosts.add(h)
+                if (hosts.size >= 6) break
+            }
+        }
+        val sel = o.optString("s")
+        val size = "${o.optInt("w")}x${o.optInt("h")}"
+        val labels = ArrayList<String>()
+        val kinds = ArrayList<Char>()
+        if (hosts.isNotEmpty()) {
+            labels.add("Blokir sumbernya: " + hosts.joinToString(", "))
+            kinds.add('h')
+        }
+        if (sel.isNotEmpty() && pageHost.isNotEmpty() && AdRules.cleanSel(sel) != null) {
+            labels.add("Sembunyikan kotaknya di $pageHost ($size)")
+            kinds.add('c')
+        }
+        if (labels.isEmpty()) {
+            Toast.makeText(this, "Tidak ada yang bisa ditandai di titik itu. Coba ketuk tepat di iklannya.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val checked = BooleanArray(labels.size) { true }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Buang iklan ini?")
+            .setMultiChoiceItems(labels.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("Simpan") { _, _ ->
+                var n = 0
+                var reload = false
+                for (i in kinds.indices) {
+                    if (!checked[i]) continue
+                    if (kinds[i] == 'h') {
+                        n += AdRules.addUser(this, hosts, null)
+                        reload = true
+                    } else {
+                        n += AdRules.addUser(this, emptyList(), pageHost to sel)
+                        web.evaluateJavascript(
+                            "(function(){try{var q=document.querySelectorAll(" + JSONObject.quote(sel) +
+                                ");for(var i=0;i<q.length;i++)q[i].style.setProperty('display','none','important');}catch(e){}})()",
+                            null,
+                        )
+                    }
+                }
+                Toast.makeText(this, if (n > 0) "Disimpan ($n aturan)" else "Sudah ada di aturan saya", Toast.LENGTH_SHORT).show()
+                if (reload && n > 0 && !onStart && web.url != null) web.reload()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    /** Daftar aturan buatan pengguna; ketuk satu untuk menghapusnya. */
+    private fun showMyRules() {
+        val es = AdRules.userEntries()
+        if (es.isEmpty()) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Aturan iklan saya")
+                .setMessage("Belum ada. Buka Menu > Adblock > Tandai iklan, lalu ketuk iklan di halaman.")
+                .setPositiveButton("Tutup", null)
+                .show()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Aturan iklan saya (${es.size})")
+            .setItems(es.map { it.label }.toTypedArray()) { _, i ->
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("Hapus aturan ini?")
+                    .setMessage(es[i].label)
+                    .setPositiveButton("Hapus") { _, _ ->
+                        AdRules.removeUser(this, es[i])
+                        Toast.makeText(this, "Dihapus (berlaku di muatan berikutnya)", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Batal", null)
+                    .show()
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
     /**
      * Adblock: nyala/mati untuk semua situs, izinkan/blokir iklan di situs yang sedang dibuka, dan saklar sembunyikan elemen iklan (CSS).
      * Halaman dimuat ulang setelah berubah.
@@ -1748,6 +1867,31 @@ class BrowserActivity : AppCompatActivity() {
                 AdBlock.setNavGuard(this, !AdBlock.navGuard)
                 false
             }
+        }
+        // v0.36.60: tandai iklan dengan satu ketukan, aturan sendiri, dan aturan dari repo
+        if (AdBlock.enabled && host.isNotEmpty()) {
+            items.add("Tandai iklan (ketuk iklan di halaman)")
+            acts.add {
+                startPickAd()
+                false
+            }
+        }
+        items.add("Aturan iklan saya (${AdRules.userCount})")
+        acts.add {
+            showMyRules()
+            false
+        }
+        items.add(if (AdRules.remoteCount > 0) "Perbarui aturan dari GitHub (${AdRules.remoteCount} aturan)" else "Unduh aturan iklan dari GitHub")
+        acts.add {
+            Toast.makeText(this, "Mengunduh aturan iklan…", Toast.LENGTH_SHORT).show()
+            AdRules.update(this, true) { n, err ->
+                Toast.makeText(
+                    this,
+                    if (n != null) "Aturan iklan diperbarui: $n aturan (berlaku di muatan berikutnya)" else "Gagal memperbarui aturan iklan: $err",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+            false
         }
         // v0.36.49: laporan struktur halaman + host jaringan, disalin ke papan klip supaya bisa ditempel ke chat
         items.add("Diagnosa iklan melayang (salin laporan)")
@@ -2090,6 +2234,7 @@ class BrowserActivity : AppCompatActivity() {
         disguiseGen++
         DisguisedHls.reset()
         adVideoKeys.clear()
+        pickActive = false
     }
 
     // v0.36.57: video iklan (spanduk video berulang tanpa suara): dikenali dari elemennya, lalu disembunyikan dari Temuan dan spanduk

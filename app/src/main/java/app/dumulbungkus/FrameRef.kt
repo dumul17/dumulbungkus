@@ -104,9 +104,14 @@ object FrameRef {
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         ) return
         try {
-            WebViewCompat.addWebMessageListener(w, NAME, setOf("*")) { view, message, sourceOrigin, _, _ ->
+            WebViewCompat.addWebMessageListener(w, NAME, setOf("*")) { view, message, sourceOrigin, isMainFrame, _ ->
                 val data = message.data
-                if (data != null && data.startsWith("m|")) media(view, data, sourceOrigin.toString()) else note(data, sourceOrigin.toString())
+                when {
+                    data != null && data.startsWith("m|") -> media(view, data, sourceOrigin.toString())
+                    // v0.36.60: hasil "Tandai iklan"; hanya dari halaman utama dan hanya sebesar yang wajar
+                    data != null && data.startsWith("p|") -> if (isMainFrame && data.length < 40_000) onPick?.invoke(view, data.substring(2))
+                    else -> note(data, sourceOrigin.toString())
+                }
             }
             WebViewCompat.addDocumentStartJavaScript(w, JS, setOf("*"))
         } catch (_: Exception) {
@@ -117,6 +122,10 @@ object FrameRef {
      * v0.36.58: dipanggil (utas utama) saat sebuah frame melaporkan media yang diputar: WebView pelapor, alamat, jenis
      * ('v' video, 'a' audio, 'h' playlist HLS), dan origin frame-nya. Dipasang oleh [BrowserActivity].
      */
+    /** v0.36.60: hasil pemilih iklan ([AdRules.PICK_JS]) dari halaman utama; diperiksa dan dikonfirmasi pengguna oleh [BrowserActivity]. */
+    @Volatile
+    var onPick: ((WebView, String) -> Unit)? = null
+
     @Volatile
     var onMedia: ((WebView, String, Char, String) -> Unit)? = null
 

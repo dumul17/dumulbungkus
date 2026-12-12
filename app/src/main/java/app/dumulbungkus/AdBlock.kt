@@ -102,6 +102,7 @@ object AdBlock {
                 emptySet() // daftar tidak terbaca: adblock diam, browser tetap jalan
             }
         }
+        AdRules.load(ctx)
         if (extra.isEmpty()) extra = readExtra(ctx)
         if (cssGlobal.isEmpty() && cssSite.isEmpty()) loadCss(ctx)
     }
@@ -206,6 +207,9 @@ object AdBlock {
 
     private val UNSUPPORTED = listOf(":-abp-", ":has-text(", ":xpath(", ":matches-", ":style(", ":remove(", ":contains(")
 
+    /** v0.36.60: host penting yang tidak boleh diblokir aturan apa pun (daftar unduhan, repo, maupun pengguna). */
+    fun isNever(host: String): Boolean = host in NEVER_EXACT || NEVER.any { host == it || host.endsWith(".$it") }
+
     /** Host tanpa "www." dan huruf kecil; kosong kalau alamatnya tidak punya host. */
     fun hostOf(url: String): String = Uri.parse(url).host.orEmpty().lowercase().removePrefix("www.")
 
@@ -246,13 +250,17 @@ object AdBlock {
     fun shouldBlock(url: String, pageHost: String, media: Boolean = false): Boolean {
         if (!enabled) return false
         // v0.36.59: pola path jaringan iklan yang berganti-ganti domain (hanya pihak ketiga); berlaku juga untuk media
-        if (pathHit(url)) {
+        if (pathHit(url) || AdRules.pathHit(url)) {
             val ph = hostOf(url)
             if (ph.isNotEmpty() && (pageHost.isEmpty() || (!sameSite(ph, pageHost) && !isAllowed(pageHost)))) return true
         }
-        if (hosts.isEmpty() && extra.isEmpty()) return false
         val h = hostOf(url)
-        if (h.isEmpty() || !(inSet(hosts, h) || (!media && inSet(extra, h)))) return false
+        // v0.36.60: aturan dari repo ([AdRules]) dan dari pengguna ("Tandai iklan"): berlaku juga untuk media, karena disaring tangan
+        val byRule = h.isNotEmpty() && AdRules.hostHit(h)
+        if (!byRule) {
+            if (hosts.isEmpty() && extra.isEmpty()) return false
+            if (h.isEmpty() || !(inSet(hosts, h) || (!media && inSet(extra, h)))) return false
+        }
         if (pageHost.isNotEmpty()) {
             if (sameSite(h, pageHost)) return false // situsnya sendiri
             if (isAllowed(pageHost)) return false
@@ -311,6 +319,7 @@ object AdBlock {
         if (host.isEmpty() || isAllowed(host) || SourceRouter.match(pageUrl) != null) return null
         val sel = ArrayList<String>(cssGlobal)
         for ((d, l) in cssSite) if (host == d || host.endsWith(".$d")) sel.addAll(l)
+        sel.addAll(AdRules.css(host)) // v0.36.60: aturan dari repo dan dari "Tandai iklan"
         if (sel.isEmpty()) return PUSH_JS // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
         // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
         val css = sel.joinToString("") { "$it{display:none!important}" }
