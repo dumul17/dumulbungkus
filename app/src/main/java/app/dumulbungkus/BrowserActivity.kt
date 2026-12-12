@@ -595,6 +595,7 @@ class BrowserActivity : AppCompatActivity() {
         lockLightScheme(settings)
         applyNight(this, BrowserStore.nightMode(applicationContext))
         AdBlock.installFrames(this) // v0.36.48: pemburu spanduk di semua frame (termasuk iframe lintas situs)
+        FrameRef.install(this) // v0.36.48: asal frame untuk Referer/Origin media di iframe lintas situs
     }
 
     @Suppress("DEPRECATION")
@@ -2078,12 +2079,7 @@ class BrowserActivity : AppCompatActivity() {
         while (hits.size > MAX_HITS) hits.remove(hits.keys.first())
         if (kind.direct && kind != SniffKind.HLS) {
             // header diambil di sini (utas utama), pengukurannya di latar
-            val headers = LinkedHashMap<String, String>()
-            headers["User-Agent"] = web.settings.userAgentString
-            val ref = referer.ifEmpty { pageUrl }
-            if (ref.isNotEmpty()) headers["Referer"] = ref
-            Incognito.cookies(curTab().incognito).getCookie(url)?.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
-            probe(h, headers)
+            probe(h, headersFor(url, referer))
         } else {
             h.probed = true // stream (HLS/DASH): tidak diukur, playlist-nya cuma beberapa KB (jangan sampai disembunyikan sebagai "terlalu kecil")
         }
@@ -2360,6 +2356,7 @@ class BrowserActivity : AppCompatActivity() {
         headers["User-Agent"] = web.settings.userAgentString
         val ref = referer.ifEmpty { pageUrl }
         if (ref.isNotEmpty()) headers["Referer"] = ref
+        headers.putAll(FrameRef.headersFor(url, pageUrl)) // v0.36.48: iframe lintas situs: Referer/Origin milik frame player, bukan halaman utama
         Incognito.cookies(curTab().incognito).getCookie(url)?.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
         return headers
     }
