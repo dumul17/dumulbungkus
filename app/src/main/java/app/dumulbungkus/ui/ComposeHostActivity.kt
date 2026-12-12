@@ -725,7 +725,7 @@ private fun HostScreen(
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            beyondViewportPageCount = 0,
+            beyondViewportPageCount = 3, // semua tab tetap hidup: geser/ketuk tab tidak lagi menyusun layar dari nol
         ) { page ->
             when (tabs[page]) {
                 HostTab.Beranda -> UnduhScreen(

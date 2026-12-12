@@ -65,8 +65,17 @@ object Sessions {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    // Hasil parse disimpan per isi mentahnya: dipanggil dari komposisi (main thread), jadi parse JSON tidak diulang
+    // kalau datanya tidak berubah. Kunci = string mentah, jadi otomatis basi begitu catatan ditulis ulang.
+    @Volatile private var loadCache: Pair<String, List<DlSession>>? = null
+
     fun load(ctx: Context): List<DlSession> {
         val raw = prefs(ctx).getString(KEY, null) ?: return emptyList()
+        loadCache?.let { if (it.first == raw) return it.second }
+        return parseSessions(raw).also { loadCache = raw to it }
+    }
+
+    private fun parseSessions(raw: String): List<DlSession> {
         return try {
             val arr = JSONArray(raw)
             (0 until arr.length()).mapNotNull { i ->
