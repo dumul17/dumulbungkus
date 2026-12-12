@@ -14,8 +14,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 251
-        versionName = "0.36.48"
+        versionCode = 252
+        versionName = "0.36.49"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -83,6 +83,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // v0.36.49: mesin jaringan Chrome tertanam (sidik jari TLS sama dengan WebView) + adaptor OkHttp; dulu hanya untuk gambar mini HLS
+    implementation("org.chromium.net:cronet-embedded:141.7340.3")
+    implementation("com.google.net.cronet:cronet-okhttp:0.1.0")
     implementation("io.coil-kt:coil:2.7.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.webkit:webkit:1.12.1")
