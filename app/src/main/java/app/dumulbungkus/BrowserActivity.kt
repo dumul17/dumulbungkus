@@ -1889,7 +1889,7 @@ class BrowserActivity : AppCompatActivity() {
     /**
      * Daftar "Aturan iklan saya" (v0.36.77: satu daftar untuk semua aturan, termasuk yang diimpor). Ada kolom cari; ketuk satu
      * aturan untuk menghapusnya (daftar dibuka lagi sesudahnya, dengan pencarian yang sama, supaya bisa menghapus beruntun).
-     * Tambah = ketik atau tempel aturan sendiri, Ekspor = salin seluruh daftar sebagai adrules.json.
+     * Tambah = ketik atau tempel aturan sendiri (ekspor ada di baris panel Adblock).
      */
     private fun showMyRules(query: String = "") {
         val all = AdRules.userEntries()
@@ -1931,7 +1931,6 @@ class BrowserActivity : AppCompatActivity() {
             .setTitle("Aturan iklan saya (${all.size})")
             .setView(box)
             .setPositiveButton("Tambah") { _, _ -> showAddRules() }
-            .setNeutralButton("Ekspor") { _, _ -> exportUserRules() }
             .setNegativeButton("Tutup", null)
             .create()
         input.addTextChangedListener(object : android.text.TextWatcher {
