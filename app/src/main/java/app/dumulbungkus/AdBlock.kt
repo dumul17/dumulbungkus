@@ -359,6 +359,11 @@ object AdBlock {
      * iframe beserta pembungkus melayangnya. (2) Tombol bukan button/a: cukup elemen ber-`cursor:pointer`, `[onclick]`, atau
      * `[role=button]`. (3) Shadow DOM: akarnya ikut dipindai, dan shadow root tertutup dipaksa terbuka (`attachShadow` dibungkus)
      * selagi skrip jalan di awal dokumen. Spasi non-breaking (NBSP) di "is typing" juga dikenali.
+     *
+     * v0.36.49: pengamat juga dipasang di tiap shadow root (isinya sering diisi belakangan), mengamati perubahan teks, memindai dari
+     * `<html>` (bukan hanya `<body>`), memindai iframe satu situs yang skripnya tidak terpasang di dalamnya, dan ada pindai berkala
+     * tiap 3 detik sebagai jaring pengaman. Tiap frame mencatat temuan ke `window.__dumulAdLog` (anak frame meneruskan ke induk
+     * lewat postMessage) untuk [diagJs].
      */
     private const val PUSH_JS = """
 (function () {
@@ -379,18 +384,35 @@ object AdBlock {
     if (!isTop && ao && ao.length) th = new URL(ao[ao.length - 1]).hostname; // situs induk paling atas
     if (CHAT.test(th) || allowed(th)) return;
   } catch (e) {}
-  // shadow root tertutup dipaksa terbuka supaya bisa dipindai (hanya efektif kalau skrip ini jalan di awal dokumen)
+  var typing = /\bis\s+typing\b/i, badge = /^\s*(ad|ads|advertisement|sponsored)\s*$/i;
+  var last = 0, timer = 0, budget = 0, obs = null, LOG = window.__dumulAdLog = [];
+  function desc(e) {
+    try {
+      var c = typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
+      return e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + c;
+    } catch (x) { return '?'; }
+  }
+  // catatan untuk Diagnosa iklan: frame anak meneruskannya ke induk lewat postMessage sampai ke dokumen utama
+  function log(m) {
+    m = String(m).slice(0, 160);
+    if (LOG.length < 40 && LOG.indexOf(m) < 0) LOG.push(m);
+    if (!isTop) { try { parent.postMessage({ __dumulAdLog: m }, '*'); } catch (e) {} }
+  }
+  function watch(root) {
+    try { obs.observe(root, { childList: true, subtree: true, characterData: true }); } catch (e) {}
+  }
+  // shadow root tertutup dipaksa terbuka supaya bisa dipindai, dan langsung diawasi (isinya sering diisi belakangan)
   try {
     var attach = Element.prototype.attachShadow;
     Element.prototype.attachShadow = function (o) {
       var c = {};
       for (var k in o) c[k] = o[k];
       c.mode = 'open';
-      return attach.call(this, c);
+      var r = attach.call(this, c);
+      try { if (obs) { r.__dumulW = true; watch(r); } } catch (e) {}
+      return r;
     };
   } catch (e) {}
-  var typing = /\bis\s+typing\b/i, badge = /^\s*(ad|ads|advertisement|sponsored)\s*$/i;
-  var last = 0, timer = 0, budget = 0;
   function clickable(root) {
     if (root.querySelector('button,a,[role="button"],[onclick],input[type="button"],input[type="submit"]')) return true;
     var all = root.querySelectorAll('*');
@@ -413,12 +435,21 @@ object AdBlock {
   function hide(el) {
     el.__dumulHid = true;
     el.style.setProperty('display', 'none', 'important');
+    log('hid ' + desc(el) + (isTop ? '' : ' @frame'));
   }
   function check(t) {
     var s = (t.nodeValue || '').replace(/[\s\u00a0\u200b]+/g, ' ');
     if (!s || s.length > 80) return;
     var typ = typing.test(s);
     if (!typ && !badge.test(s)) return;
+    var doc = t.ownerDocument;
+    if (doc !== document) {
+      // teks di iframe satu situs yang skripnya tidak terpasang di dalamnya: sembunyikan iframe-nya dari sini
+      var fe = doc.defaultView && doc.defaultView.frameElement;
+      if (typ && fe && !fe.__dumulHid && doc.body && (doc.body.innerText || '').length < 400 && clickable(doc.body)) hide(box(fe, true) || fe);
+      return;
+    }
+    if (typ) log('typing di ' + (isTop ? 'dokumen utama' : 'frame ' + location.hostname) + ': ' + desc(t.parentNode));
     // frame anak yang isinya cuma kotak iklan kecil: sembunyikan isinya dan minta induknya menyembunyikan iframe-nya
     // (induk lintas situs tidak bisa disentuh dari sini, jadi lewat postMessage)
     if (!isTop && typ) {
@@ -430,34 +461,50 @@ object AdBlock {
       return;
     }
     var root = box(t.parentNode, typ);
-    if (!root || root.__dumulHid) return;
-    if (typ && !clickable(root)) return;
+    if (!root) { if (typ) log('tidak ada pembungkus melayang untuk ' + desc(t.parentNode)); return; }
+    if (root.__dumulHid) return;
+    if (typ && !clickable(root)) { log('tidak ada tombol di ' + desc(root)); return; }
     hide(root);
   }
   function visit(root) {
     var w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT), n;
     while ((n = w.nextNode()) && budget-- > 0) {
-      if (n.nodeType === 3) check(n);
-      else if (n.shadowRoot) visit(n.shadowRoot);
+      if (n.nodeType === 3) { check(n); continue; }
+      if (n.shadowRoot) {
+        if (!n.shadowRoot.__dumulW) { n.shadowRoot.__dumulW = true; watch(n.shadowRoot); }
+        visit(n.shadowRoot);
+      } else if (n.nodeName === 'IFRAME') {
+        try {
+          var d = n.contentDocument;
+          if (d && d.documentElement && !(d.defaultView && d.defaultView.__dumulAdPush)) visit(d.documentElement);
+        } catch (e) {}
+      }
     }
   }
   function scan() {
     timer = 0;
     last = Date.now();
-    if (!document.body) return;
+    if (!document.documentElement) return;
     budget = 8000;
-    visit(document.body);
+    visit(document.documentElement);
   }
   function sched() {
     if (timer) return;
     timer = setTimeout(scan, Math.max(300, 1500 - (Date.now() - last)));
   }
-  // anak frame melapor: sembunyikan iframe yang memuatnya (beserta pembungkus melayangnya), lalu teruskan ke atas
   window.addEventListener('message', function (e) {
     var d = e.data;
-    if (!d || d.__dumulAd !== 1) return;
-    var fr = document.getElementsByTagName('iframe');
-    for (var i = 0; i < fr.length; i++) {
+    if (!d || typeof d !== 'object') return;
+    if (d.__dumulAdLog) { log(d.__dumulAdLog); return; }
+    var fr = document.getElementsByTagName('iframe'), i;
+    if (d.__dumulAdPing) {
+      log('pong ' + location.hostname + (isTop ? ' (utama)' : ' (frame)'));
+      for (i = 0; i < fr.length; i++) { try { fr[i].contentWindow.postMessage({ __dumulAdPing: 1 }, '*'); } catch (x) {} }
+      return;
+    }
+    if (d.__dumulAd !== 1) return;
+    // anak frame melapor: sembunyikan iframe yang memuatnya (beserta pembungkus melayangnya), lalu teruskan ke atas
+    for (i = 0; i < fr.length; i++) {
       if (fr[i].contentWindow !== e.source) continue;
       hide(box(fr[i], true) || fr[i]);
       if (!isTop) { try { parent.postMessage({ __dumulAd: 1 }, '*'); } catch (x) {} }
@@ -465,9 +512,85 @@ object AdBlock {
     }
   });
   try {
-    new MutationObserver(sched).observe(document.documentElement, { childList: true, subtree: true });
+    obs = new MutationObserver(sched);
+    obs.observe(document, { childList: true, subtree: true, characterData: true }); // dokumen, bukan <html>: di awal dokumen <html> bisa belum ada
   } catch (e) {}
+  setInterval(function () { if (!document.hidden) sched(); }, 3000); // jaring pengaman: perubahan yang tidak terpantau pengamat
   sched();
 })();
+"""
+
+    // ---------- diagnosa iklan melayang (v0.36.49) ----------
+
+    /** Ping ke semua frame yang punya pemburu; mereka menjawab ke catatan `__dumulAdLog` yang dibaca [diagJs] sesudahnya. */
+    fun diagPingJs(): String = "window.postMessage({__dumulAdPing:1},'*');"
+
+    /** Skrip laporan struktur halaman (teks "typing", iframe, elemen melayang, shadow DOM, catatan pemburu); hasilnya teks. */
+    fun diagJs(): String = DIAG_JS
+
+    private const val DIAG_JS = """
+(function () {
+  var out = [], budget = 20000, shadows = 0, frames = [], floats = [], typing = [];
+  function cs(e) { try { return getComputedStyle(e); } catch (x) { return null; } }
+  function rect(e) {
+    var r = e.getBoundingClientRect();
+    return Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
+  }
+  function desc(e) {
+    var c = typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
+    return e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + c;
+  }
+  function floatAnc(e) {
+    for (var n = e; n && n.nodeType === 1; n = n.parentNode || n.host) {
+      var p = cs(n);
+      if (p && (p.position === 'fixed' || p.position === 'sticky' || p.position === 'absolute')) return n;
+    }
+    return null;
+  }
+  function path(e) {
+    var a = [];
+    for (var n = e, i = 0; n && n.nodeType && i < 5; n = n.parentNode || n.host, i++) if (n.nodeType === 1) a.push(desc(n));
+    return a.join(' < ');
+  }
+  function walk(root) {
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode()) && budget-- > 0) {
+      if (n.nodeType === 3) {
+        var s = n.nodeValue.replace(/[\s\u00a0]+/g, ' ');
+        if (s.length < 120 && /typing|join me|alone today/i.test(s) && typing.length < 6) {
+          var p = n.parentNode, f = p && floatAnc(p);
+          typing.push('"' + s.trim().slice(0, 40) + '" [' + path(p) + ']' + (n.getRootNode() !== document ? ' (shadow)' : '') +
+            (f ? ' float=' + desc(f) + ' ' + cs(f).position + ' ' + rect(f) : ' tanpa-float') +
+            ' tampil=' + (p.getClientRects().length > 0));
+        }
+        continue;
+      }
+      if (n.shadowRoot) { shadows++; walk(n.shadowRoot); }
+      if (n.tagName === 'IFRAME' && frames.length < 12) {
+        var ok = 'lintas-situs';
+        try { if (n.contentDocument) ok = 'satu-situs' + (n.contentWindow.__dumulAdPush ? ' +pemburu' : ''); } catch (x) {}
+        var fa = floatAnc(n);
+        frames.push((n.getAttribute('src') || (n.hasAttribute('srcdoc') ? 'srcdoc' : 'about:blank')).slice(0, 90) + ' ' + rect(n) + ' ' + ok +
+          (fa ? ' float=' + desc(fa) + ' ' + cs(fa).position : '') + (n.__dumulHid || (fa && fa.__dumulHid) ? ' DISEMBUNYIKAN' : ''));
+      }
+      var p2 = cs(n);
+      if (p2 && (p2.position === 'fixed' || p2.position === 'sticky') && p2.display !== 'none' && floats.length < 12) {
+        var r = n.getBoundingClientRect();
+        if (r.width > 60 && r.height > 30) floats.push(desc(n) + ' ' + p2.position + ' z' + p2.zIndex + ' ' + rect(n) + (n.shadowRoot ? ' [shadow]' : '') +
+          ' "' + (n.innerText || '').replace(/\s+/g, ' ').slice(0, 30) + '"');
+      }
+    }
+  }
+  walk(document.documentElement);
+  var patched = false;
+  try { patched = !/native code/.test(Function.prototype.toString.call(Element.prototype.attachShadow)); } catch (x) {}
+  out.push('pemburu=' + (window.__dumulAdPush ? 'ya' : 'TIDAK') + ' attachShadowDibungkus=' + patched + ' allow=' + JSON.stringify(window.__dumulAdAllow || []));
+  out.push('shadowOpen=' + shadows + ' elemen~' + (20000 - budget));
+  out.push('--- teks typing/join me ---'); typing.length ? out.push.apply(out, typing) : out.push('(tidak ada di dokumen utama/shadow terbuka)');
+  out.push('--- iframe ---'); frames.length ? out.push.apply(out, frames) : out.push('(tidak ada)');
+  out.push('--- elemen fixed/sticky (>60x30) ---'); floats.length ? out.push.apply(out, floats) : out.push('(tidak ada)');
+  out.push('--- catatan pemburu (frame lain ikut melapor) ---'); (window.__dumulAdLog || []).length ? out.push.apply(out, window.__dumulAdLog) : out.push('(kosong)');
+  return out.join('\n');
+})()
 """
 }

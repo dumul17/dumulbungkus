@@ -1739,6 +1739,12 @@ class BrowserActivity : AppCompatActivity() {
                 true
             }
         }
+        // v0.36.49: laporan struktur halaman + host jaringan, disalin ke papan klip supaya bisa ditempel ke chat
+        items.add("Diagnosa iklan melayang (salin laporan)")
+        acts.add {
+            adReport()
+            false
+        }
         lastBlockedPopup?.let { u ->
             items.add("Buka popup yang diblokir (${AdBlock.hostOf(u).ifEmpty { "?" }})")
             acts.add {
@@ -1768,6 +1774,36 @@ class BrowserActivity : AppCompatActivity() {
             }
             .setNegativeButton("Tutup", null)
             .show()
+    }
+
+    /**
+     * v0.36.49: diagnosa iklan melayang. Ping dulu ke frame anak yang punya pemburu, tunggu sebentar, lalu ambil laporan struktur
+     * halaman ([AdBlock.diagJs]) dan tambah iframe/host jaringan dari [NetLog]; hasilnya disalin ke papan klip.
+     */
+    private fun adReport() {
+        val w = web
+        w.evaluateJavascript(AdBlock.diagPingJs(), null)
+        w.postDelayed({
+            if (w !== web || isFinishing) return@postDelayed
+            w.evaluateJavascript(AdBlock.diagJs()) { raw ->
+                val sb = StringBuilder()
+                sb.append("Halaman: ").append(w.url).append('\n')
+                sb.append(BrowserTools.decodeJsString(raw) ?: "(JS tidak membalas)").append('\n')
+                val snap = NetLog.snapshot()
+                sb.append("--- iframe/dokumen non-utama (jaringan) ---\n")
+                val docs = snap.filter { !it.main && it.type == "dok" }
+                if (docs.isEmpty()) sb.append("(tidak ada)\n")
+                docs.takeLast(15).forEach { sb.append(if (it.blocked) "[X] " else "").append(it.url.take(140)).append('\n') }
+                sb.append("--- host pihak ketiga ---\n")
+                val third = snap.filter { !it.main }.groupBy { AdBlock.hostOf(it.url) }
+                    .filterKeys { it.isNotEmpty() && !AdBlock.sameSite(it, pageHost) }
+                third.entries.sortedByDescending { it.value.size }.take(25).forEach { (h, l) ->
+                    sb.append(h).append(" x").append(l.size).append(if (l.any { it.blocked }) " [X]" else "").append('\n')
+                }
+                getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("diagnosa", sb.toString().take(6000)))
+                Toast.makeText(this, "Laporan disalin, tempel ke chat", Toast.LENGTH_LONG).show()
+            }
+        }, 900)
     }
 
     /** Tambah halaman yang sedang dibuka ke pintasan halaman tab baru. */
