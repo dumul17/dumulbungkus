@@ -2331,6 +2331,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun loadThumbs(list: List<Hit>, adapter: BaseAdapter) {
         val gen = ++thumbGen
+        WebGet.attach(applicationContext, web.settings.userAgentString) // v0.36.53: cadangan lewat WebView tersembunyi kalau permintaan biasa 403
         for (h in list) {
             if (h.kind != SniffKind.VIDEO && h.kind != SniffKind.FBDASH && h.kind != SniffKind.HLS) continue
             if (HitThumbs.peek(h.key) != null) continue
@@ -2339,37 +2340,12 @@ class BrowserActivity : AppCompatActivity() {
                 probePool.execute {
                     if (gen != thumbGen || isFinishing || isDestroyed) return@execute
                     HitThumbs.load(probeClient, h.key, h.url, headers, h.kind == SniffKind.HLS)
-                    if (h.kind == SniffKind.HLS && HitThumbs.peek(h.key)?.why.orEmpty().startsWith("HTTP 403")) runWebProbe(h)
                     runOnUiThread {
                         if (gen == thumbGen && !isFinishing && !isDestroyed) adapter.notifyDataSetChanged()
                     }
                 }
             } catch (_: java.util.concurrent.RejectedExecutionException) {
                 // activity sedang ditutup
-            }
-        }
-    }
-
-    /**
-     * v0.36.52: UJI sementara ([WebProbe]) untuk HLS yang kena 403: apakah playlist dan segmennya bisa diambil lewat WebView
-     * tersembunyi. Origin calon halaman uji (frame peminta, iframe halaman, halaman utama) dikumpulkan di utas utama. Sekali per temuan.
-     */
-    private fun runWebProbe(h: Hit) {
-        if (!WebProbe.claim(h.key)) return
-        runOnUiThread {
-            if (isFinishing || isDestroyed) return@runOnUiThread
-            val ua = web.settings.userAgentString
-            fun go(frames: List<String>) {
-                val seeds = ArrayList<String>()
-                FrameRef.originOf(h.url)?.let { seeds.add(it) }
-                seeds.addAll(frames)
-                if (pageUrl.isNotEmpty()) seeds.add(pageUrl)
-                WebProbe.run(this@BrowserActivity, h.url, ua, seeds)
-            }
-            try {
-                web.evaluateJavascript(WebProbe.FRAME_JS) { raw -> go(WebProbe.parseOrigins(raw)) }
-            } catch (_: Exception) {
-                go(emptyList())
             }
         }
     }
