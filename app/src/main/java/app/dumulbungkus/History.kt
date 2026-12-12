@@ -26,9 +26,13 @@ object History {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    // Cache per isi mentah (lihat Sessions.load): komposisi tidak mem-parse ulang JSON yang sama
+    @Volatile private var loadCache: Pair<String, List<HistoryItem>>? = null
+
     fun load(ctx: Context): List<HistoryItem> {
         val raw = prefs(ctx).getString(KEY, null) ?: return emptyList()
-        return parse(raw)
+        loadCache?.let { if (it.first == raw) return it.second }
+        return parse(raw).also { loadCache = raw to it }
     }
 
     private fun parse(raw: String): List<HistoryItem> {
