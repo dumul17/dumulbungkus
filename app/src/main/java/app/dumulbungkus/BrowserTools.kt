@@ -170,9 +170,27 @@ object BrowserTools {
             labels.add("Blokir alamat berisi $path")
             acts.add { saveRule(a, emptyList(), listOf(path)) }
         }
+        // v0.36.71: permintaan milik situs sendiri tidak bisa diblokir hostnya, tapi alamat persisnya bisa dijawab kosong (butuh saklar "Jawab kosong" di Adblock)
+        val ownPath = if (!e.main && h.isNotEmpty() && pageHost.isNotEmpty() && AdBlock.sameSite(h, pageHost)) {
+            ("/" + e.url.substringAfter("://").substringAfter('/', "")).substringBefore('?').substringBefore('#').lowercase()
+        } else {
+            null
+        }
+        val site = pageHost.removePrefix("www.")
+        if (ownPath != null && AdRules.cleanPath(ownPath) != null && !AdBlock.isNever(site)) {
+            labels.add("Jawab kosong $ownPath di $site")
+            acts.add {
+                val n = AdRules.addUser(a, emptyList(), null, emptyList(), site to ownPath)
+                Toast.makeText(
+                    a,
+                    if (n > 0) "Disimpan. Nyalakan Adblock > Jawab kosong permintaan iklan situs, lalu muat ulang" else "Sudah ada di aturan saya",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
         val note = when {
             e.main -> "Halaman utama tidak bisa diblokir."
-            host == null -> "Situs ini sendiri atau host yang dilindungi, jadi tidak bisa diblokir."
+            host == null && labels.size == 1 -> "Situs ini sendiri atau host yang dilindungi, jadi tidak bisa diblokir."
             else -> null
         }
         val dlg = MaterialAlertDialogBuilder(a).setTitle(e.url.substringAfter("://").take(70))

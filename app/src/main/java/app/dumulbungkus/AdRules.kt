@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
  *    filesDir. Pengguna tidak perlu melakukan apa-apa; app tidak perlu dirilis ulang untuk menambal jaringan iklan yang ganti domain.
  * 2. **Dari pengguna** ("Tandai iklan" di menu Adblock): disimpan di SharedPreferences, bisa dilihat dan dihapus di "Aturan iklan saya".
  *
- * Bentuk JSON (kunci lain diabaikan): `{"v":1,"hosts":["a.com"],"paths":["/bn/alternative/"],"css":{"*":["sel"],"situs.com":["sel"]}}`.
+ * Bentuk JSON (kunci lain diabaikan): `{"v":1,"hosts":["a.com"],"paths":["/bn/alternative/"],"css":{"*":["sel"],"situs.com":["sel"]},"empty":{"situs.com":["/api/ads"]}}`.
  * `hosts` cocok juga dengan subdomainnya; `paths` = potongan path request pihak ketiga; `css` = selektor yang disembunyikan.
  * Semua isi divalidasi ketat ([cleanHost], [cleanPath], [cleanSel]) dan host penting ([AdBlock.isNever]) dibuang, jadi berkas yang
  * rusak atau salah ketik tidak bisa memblokir TeraBox, Google, dan kawan-kawannya atau menyuntik CSS berbahaya. Tidak ada skrip.
@@ -43,16 +43,22 @@ object AdRules {
         val paths: List<String>,
         val cssGlobal: List<String>,
         val cssSite: Map<String, List<String>>,
+        /** v0.36.71: situs -> alamat (path persis) yang dijawab kosong oleh app, untuk permintaan iklan milik situs itu sendiri. */
+        val empties: Map<String, List<String>> = emptyMap(),
     ) {
-        val size: Int get() = hosts.size + paths.size + cssGlobal.size + cssSite.values.sumOf { it.size }
+        val size: Int get() = hosts.size + paths.size + cssGlobal.size + cssSite.values.sumOf { it.size } + empties.values.sumOf { it.size }
     }
 
-    /** Satu aturan buatan pengguna untuk daftar "Aturan iklan saya": [kind] 'h' = blokir host, 'p' = blokir alamat berisi path, 'c' = sembunyikan elemen di [site]. */
+    /**
+     * Satu aturan buatan pengguna untuk daftar "Aturan iklan saya": [kind] 'h' = blokir host, 'p' = blokir alamat berisi path,
+     * 'e' = jawab kosong alamat itu di [site] (v0.36.71), 'c' = sembunyikan elemen di [site].
+     */
     class Entry(val kind: Char, val site: String, val value: String) {
         val label: String
             get() = when (kind) {
                 'h' -> "Blokir sumber: $value"
                 'p' -> "Blokir alamat berisi: $value"
+                'e' -> "Jawab kosong di $site: $value"
                 else -> "Sembunyikan di $site: $value"
             }
     }
@@ -121,7 +127,22 @@ object AdRules {
                 }
             }
         }
-        Rules(hosts, paths, g, s)
+        val em = LinkedHashMap<String, MutableList<String>>()
+        o.optJSONObject("empty")?.let { c ->
+            var n = 0
+            for (k in c.keys()) {
+                val arr = c.optJSONArray(k) ?: continue
+                val key = k.trim().lowercase().removePrefix("www.")
+                if (!HOST_RE.matches(key)) continue
+                for (i in 0 until arr.length()) {
+                    if (n++ >= MAX_PATHS) break
+                    val pth = cleanPath(arr.optString(i)) ?: continue
+                    val l = em.getOrPut(key) { ArrayList() }
+                    if (pth !in l) l.add(pth)
+                }
+            }
+        }
+        Rules(hosts, paths, g, s, em)
     } catch (_: Exception) {
         null
     }
@@ -135,6 +156,11 @@ object AdRules {
         if (r.cssGlobal.isNotEmpty()) c.put("*", JSONArray(r.cssGlobal))
         for ((d, l) in r.cssSite) c.put(d, JSONArray(l))
         o.put("css", c)
+        if (r.empties.isNotEmpty()) {
+            val e = JSONObject()
+            for ((d, l) in r.empties) e.put(d, JSONArray(l))
+            o.put("empty", e)
+        }
         return o.toString()
     }
 
@@ -225,6 +251,26 @@ object AdRules {
         return r.any { p.contains(it) } || u.any { p.contains(it) }
     }
 
+    /** Bawaan: permintaan iklan preroll Pornhub (`/_xa/ads?...preroll_type=json`; `/_xa/ads_batch` untuk banner tidak ikut, cocoknya persis). */
+    private val BUILTIN_EMPTY: Map<String, List<String>> = mapOf("pornhub.com" to listOf("/_xa/ads"))
+
+    /**
+     * v0.36.71: true kalau permintaan [url] di halaman berhost [pageHost] harus dijawab kosong. Cocok persis pada path-nya
+     * (atau di bawahnya), bukan sepotong, dan hanya untuk situs yang tercantum (bawaan, repo, atau pengguna).
+     */
+    fun emptyHit(pageHost: String, url: String): Boolean {
+        if (pageHost.isEmpty()) return false
+        val p = ("/" + url.substringAfter("://").substringAfter('/', "")).substringBefore('?').substringBefore('#').lowercase()
+        fun match(m: Map<String, List<String>>): Boolean {
+            for ((site, l) in m) {
+                if (pageHost != site && !pageHost.endsWith(".$site")) continue
+                for (r in l) if (p == r || p.startsWith("$r/")) return true
+            }
+            return false
+        }
+        return match(BUILTIN_EMPTY) || match(remote.empties) || match(user.empties)
+    }
+
     /** Selektor yang disembunyikan di situs berhost [host]: aturan semua situs ditambah aturan situs itu, dari kedua sumber. */
     fun css(host: String): List<String> {
         val out = ArrayList<String>()
@@ -242,6 +288,7 @@ object AdRules {
         val out = ArrayList<Entry>()
         for (h in u.hosts.sorted()) out.add(Entry('h', "", h))
         for (p in u.paths) out.add(Entry('p', "", p)) // v0.36.69
+        for ((d, l) in u.empties.toSortedMap()) for (e in l) out.add(Entry('e', d, e)) // v0.36.71
         for ((d, l) in u.cssSite.toSortedMap()) for (s in l) out.add(Entry('c', d, s))
         for (s in u.cssGlobal) out.add(Entry('c', "*", s))
         return out
@@ -252,10 +299,18 @@ object AdRules {
      * [paths] (v0.36.69, dari Log jaringan) = potongan path yang diblokir kalau muncul di permintaan pihak ketiga. Hasil: jumlah yang baru.
      */
     @Synchronized
-    fun addUser(ctx: Context, hosts: Collection<String>, css: Pair<String, String>?, paths: Collection<String> = emptyList()): Int {
+    fun addUser(
+        ctx: Context,
+        hosts: Collection<String>,
+        css: Pair<String, String>?,
+        paths: Collection<String> = emptyList(),
+        empty: Pair<String, String>? = null,
+    ): Int {
         val cur = user
         val nh = LinkedHashSet(cur.hosts)
         val np = ArrayList(cur.paths)
+        val ne = LinkedHashMap<String, MutableList<String>>()
+        for ((d, l) in cur.empties) ne[d] = ArrayList(l)
         val ns = LinkedHashMap<String, MutableList<String>>()
         for ((d, l) in cur.cssSite) ns[d] = ArrayList(l)
         var added = 0
@@ -283,7 +338,19 @@ object AdRules {
                 }
             }
         }
-        if (added > 0) save(ctx, Rules(nh, np, cur.cssGlobal, ns))
+        if (empty != null && cur.size + added < MAX_USER) {
+            // v0.36.71: (situs, path persis) yang dijawab kosong
+            val d = empty.first.trim().lowercase().removePrefix("www.")
+            val pth = cleanPath(empty.second)
+            if (pth != null && HOST_RE.matches(d) && !AdBlock.isNever(d)) {
+                val l = ne.getOrPut(d) { ArrayList() }
+                if (pth !in l) {
+                    l.add(pth)
+                    added++
+                }
+            }
+        }
+        if (added > 0) save(ctx, Rules(nh, np, cur.cssGlobal, ns, ne))
         return added
     }
 
@@ -301,7 +368,12 @@ object AdRules {
         for ((d, l) in cur.cssSite) ns[d] = ArrayList(l)
         var g = cur.cssGlobal
         var np: List<String> = cur.paths
-        if (e.kind == 'h') {
+        val ne = LinkedHashMap<String, MutableList<String>>()
+        for ((d, l) in cur.empties) ne[d] = ArrayList(l)
+        if (e.kind == 'e') {
+            ne[e.site]?.remove(e.value)
+            if (ne[e.site]?.isEmpty() == true) ne.remove(e.site)
+        } else if (e.kind == 'h') {
             nh.remove(e.value)
         } else if (e.kind == 'p') {
             np = np.filter { it != e.value }
@@ -311,7 +383,7 @@ object AdRules {
             ns[e.site]?.remove(e.value)
             if (ns[e.site]?.isEmpty() == true) ns.remove(e.site)
         }
-        save(ctx, Rules(nh, np, g, ns))
+        save(ctx, Rules(nh, np, g, ns, ne))
     }
 
     private fun save(ctx: Context, r: Rules) {

@@ -2057,6 +2057,23 @@ class BrowserActivity : AppCompatActivity() {
                     },
                 )
 
+                // v0.36.71: jawab kosong permintaan iklan milik situs sendiri (preroll Pornhub); ketuk untuk ganti bentuk jawaban
+                val modes = arrayOf("Mati", "204 kosong", "404", "JSON []", "JSON {}")
+                protect.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_close,
+                        title = "Jawab kosong permintaan iklan situs",
+                        desc = "Untuk iklan yang diminta situs dari servernya sendiri (mis. preroll Pornhub): dijawab kosong supaya pemutar langsung ke video. " +
+                            "Ketuk untuk ganti bentuk jawaban kalau video masih macet.",
+                        value = modes[AdBlock.emptyMode],
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setEmptyMode(this, (AdBlock.emptyMode + 1) % modes.size)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+
                 val here = ArrayList<AdblockPanel.Row>()
                 if (host.isNotEmpty()) {
                     // v0.36.60: tandai iklan dengan satu ketukan
@@ -2300,11 +2317,16 @@ class BrowserActivity : AppCompatActivity() {
             val u = r.url.toString()
             // v0.36.44: permintaan yang dikenali pengintai sebagai media (saat pengintai nyala) tidak diblokir daftar unduhan
             val blockedByAd = !r.isForMainFrame && AdBlock.shouldBlock(u, pageHost, sniffOn && MediaSniffer.classify(u) != null)
-            NetLog.add(r.method.orEmpty(), u, r.isForMainFrame, blockedByAd) // v0.36.29: log jaringan
+            val emptied = !blockedByAd && !r.isForMainFrame && AdBlock.answersEmpty(u, pageHost) // v0.36.71: permintaan iklan milik situs sendiri
+            NetLog.add(r.method.orEmpty(), u, r.isForMainFrame, blockedByAd || emptied) // v0.36.29: log jaringan
             // v0.36.17: adblock lebih dulu, jadi iklan tidak pernah sampai ke pengintai media (halaman utama tidak pernah diblokir di sini)
             if (blockedByAd) {
                 AdBlock.blockedOnPage.incrementAndGet()
                 return AdBlock.blockedResponse(u)
+            }
+            if (emptied) {
+                AdBlock.blockedOnPage.incrementAndGet()
+                return AdBlock.answerEmpty()
             }
             if (!sniffOn) return null // pengintai mati (bawaan): tidak ada yang dicatat atau diukur
             // v0.36.25: trek DASH Facebook (potongan dengan bytestart/byteend) dicatat sebagai satu trek utuh, bukan ratusan temuan

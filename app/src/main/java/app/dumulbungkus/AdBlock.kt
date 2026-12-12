@@ -46,6 +46,7 @@ object AdBlock {
     private const val KEY_CSS = "adblock_css"
     private const val KEY_GUARD = "adblock_nav_guard"
     private const val KEY_SWEEP = "adblock_sweep"
+    private const val KEY_EMPTY = "adblock_empty_mode"
 
     @Volatile
     private var hosts: Set<String> = emptySet()
@@ -77,6 +78,15 @@ object AdBlock {
     var sweep = false
         private set
 
+    /**
+     * v0.36.71: cara menjawab permintaan iklan milik situs itu sendiri ([AdRules.emptyHit]), mis. `pornhub.com/_xa/ads` (preroll).
+     * 0 = mati (bawaan), 1 = 204, 2 = 404, 3 = JSON `[]`, 4 = JSON `{}`. Bentuk jawaban yang diterima pemutar situs berbeda-beda,
+     * jadi dibuat bisa diganti dari panel Adblock.
+     */
+    @Volatile
+    var emptyMode = 0
+        private set
+
     /** v0.36.50: tahan pengalihan halaman utama dari skrip tepat setelah ketukan yang bukan pada tautan ([shouldHoldNav]). */
     @Volatile
     var navGuard = true
@@ -98,6 +108,7 @@ object AdBlock {
         cosmetic = p.getBoolean(KEY_CSS, true)
         navGuard = p.getBoolean(KEY_GUARD, true)
         sweep = p.getBoolean(KEY_SWEEP, false)
+        emptyMode = p.getInt(KEY_EMPTY, 0).coerceIn(0, 4)
         allow = try {
             val a = JSONArray(p.getString(KEY_ALLOW, null) ?: "[]")
             (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet()
@@ -321,6 +332,27 @@ object AdBlock {
         for (h in next.sorted()) a.put(h)
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString(KEY_ALLOW, a.toString()).apply()
     }
+
+    fun setEmptyMode(ctx: Context, mode: Int) {
+        emptyMode = mode.coerceIn(0, 4)
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putInt(KEY_EMPTY, emptyMode).apply()
+    }
+
+    /** v0.36.71: permintaan milik situs sendiri yang harus dijawab kosong ([emptyMode] bukan 0, situs tidak diizinkan, aturan cocok). */
+    fun answersEmpty(url: String, pageHost: String): Boolean {
+        if (!enabled || emptyMode == 0 || pageHost.isEmpty() || isAllowed(pageHost)) return false
+        if (!sameSite(hostOf(url), pageHost)) return false
+        return AdRules.emptyHit(pageHost, url)
+    }
+
+    /** Jawaban untuk [answersEmpty] sesuai [emptyMode]. */
+    fun answerEmpty(): WebResourceResponse =
+        when (emptyMode) {
+            1 -> WebResourceResponse("text/plain", "UTF-8", 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            2 -> WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            3 -> WebResourceResponse("application/json", "UTF-8", 200, "OK", emptyMap(), ByteArrayInputStream("[]".toByteArray()))
+            else -> WebResourceResponse("application/json", "UTF-8", 200, "OK", emptyMap(), ByteArrayInputStream("{}".toByteArray()))
+        }
 
     fun setNavGuard(ctx: Context, on: Boolean) {
         navGuard = on
