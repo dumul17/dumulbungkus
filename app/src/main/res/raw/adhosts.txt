@@ -184,3 +184,7 @@ mouseflow.com
 crazyegg.com
 luckyorange.com
 chartbeat.net
+# v0.36.47: domain berganti-ganti yang muncul di Diagnosa iklan (iframe check.html, lompatan klik-di-mana-saja)
+guidepaparazzisurface.com
+nappyonsetstiffness.com
+inkvm.com

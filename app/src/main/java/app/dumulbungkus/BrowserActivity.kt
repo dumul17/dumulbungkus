@@ -1941,7 +1941,7 @@ class BrowserActivity : AppCompatActivity() {
                 if (hold) {
                     AdBlock.blockedOnPage.incrementAndGet()
                     lastBlockedPopup = u
-                    Toast.makeText(this@BrowserActivity, "Pengalihan halaman diblokir (Menu > Adblock untuk membukanya)", Toast.LENGTH_SHORT).show()
+                    // v0.36.47: tanpa toast (tiap ketukan di video memunculkannya); yang ditahan tetap bisa dibuka dari Menu > Adblock
                     return true
                 }
             }
