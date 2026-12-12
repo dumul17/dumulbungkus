@@ -1,0 +1,205 @@
+package app.dumulbungkus
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * v0.36.53: ambil alamat lewat WebView tersembunyi, untuk situs yang menolak (HTTP 403) semua klien di luar WebView.
+ *
+ * Latar: playlist HLS di tnmr.org dibalas 403 untuk OkHttp, Cronet (mesin Chrome), dan curl, apa pun header-nya, tetapi WebView
+ * boleh. Uji v0.36.52 membuktikan `fetch` dari halaman di dalam WebView (origin asal playlist, atau origin player) mendapat master
+ * 200, playlist 200, dan segmen 206. Jadi [get] menjalankan `fetch` di halaman WebView yang tidak dipasang di layar dan
+ * mengirim isinya balik ke app (potongan base64 lewat [Bridge], bukan JS yang dijalankan dari balasan).
+ *
+ * Satu halaman per origin ([loadDataWithBaseURL] beralamat origin itu, jadi `fetch` ke host yang sama = satu origin), dipakai
+ * ulang, dibuang setelah [IDLE_MS] tidak terpakai. Cookie WebView ikut sendiri. Dipanggil dari utas latar (memblokir).
+ * Dipakai sebagai jalan cadangan saat permintaan biasa dibalas 403; belum dipakai untuk unduhan (patch berikutnya).
+ */
+object WebGet {
+    private const val IDLE_MS = 90_000L
+    private const val MAX_PAGES = 3
+
+    /** [code] = kode HTTP balasan; [body] = paling banyak `max` byte pertama. */
+    class Result(val code: Int, val body: ByteArray, val type: String)
+
+    private class Job {
+        val latch = CountDownLatch(1)
+        val buf = ByteArrayOutputStream()
+
+        @Volatile var code = -1
+
+        @Volatile var type = ""
+
+        @Volatile var err = ""
+    }
+
+    private class Page(val web: WebView) {
+        var ready = false
+        val queue = ArrayList<String>()
+        var active = 0
+        var lastUse = SystemClock.elapsedRealtime()
+    }
+
+    private val jobs = ConcurrentHashMap<Int, Job>()
+    private val ids = AtomicInteger()
+    private val pages = LinkedHashMap<String, Page>() // hanya diakses dari utas utama
+    private val main = Handler(Looper.getMainLooper())
+
+    @Volatile private var app: Context? = null
+
+    @Volatile private var ua: String = ""
+
+    /** Dipanggil dari utas utama (mis. browser) supaya WebView tersembunyi memakai Context dan User-Agent yang sama dengan tab. */
+    fun attach(context: Context, userAgent: String) {
+        app = context.applicationContext
+        if (userAgent.isNotEmpty()) ua = userAgent
+    }
+
+    // `fetch` lalu kirim isinya: head(kode, jenis), chunk(base64)..., end(). Tanpa $ supaya aman di string Kotlin.
+    private const val FETCH_JS = """
+function (id, url, range, max) {
+  var P = window.dumulGet;
+  function b64(u8) {
+    var s = '', k = 0x8000;
+    for (var i = 0; i < u8.length; i += k) s += String.fromCharCode.apply(null, u8.subarray(i, Math.min(u8.length, i + k)));
+    return btoa(s);
+  }
+  var o = {};
+  if (range) o.headers = {'Range': range};
+  fetch(url, o).then(function (r) {
+    P.head(id, r.status, r.headers.get('content-type') || '');
+    return r.arrayBuffer();
+  }).then(function (ab) {
+    var u = new Uint8Array(ab), n = Math.min(u.length, max), CH = 196608;
+    for (var i = 0; i < n; i += CH) P.chunk(id, b64(u.subarray(i, Math.min(n, i + CH))));
+    P.end(id);
+  }).catch(function (e) { P.fail(id, String(e).slice(0, 80)); });
+}
+"""
+
+    /** Jembatan dari halaman WebView buatan sendiri ke app: hanya menerima kode, jenis, dan potongan isi. */
+    class Bridge {
+        @JavascriptInterface
+        fun head(id: Int, code: Int, type: String) {
+            jobs[id]?.let {
+                it.code = code
+                it.type = type
+            }
+        }
+
+        @JavascriptInterface
+        fun chunk(id: Int, b64: String) {
+            val j = jobs[id] ?: return
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            synchronized(j.buf) { j.buf.write(bytes) }
+        }
+
+        @JavascriptInterface
+        fun end(id: Int) {
+            jobs[id]?.latch?.countDown()
+        }
+
+        @JavascriptInterface
+        fun fail(id: Int, msg: String) {
+            val j = jobs[id] ?: return
+            j.err = msg
+            j.latch.countDown()
+        }
+    }
+
+    /**
+     * GET [url] lewat WebView (dengan header Range [range] kalau tidak null), paling banyak [max] byte pertama, menunggu paling
+     * lama [timeoutMs]. Memblokir: jangan di utas utama. Kode HTTP bukan 2xx tetap dikembalikan (bukan pengecualian).
+     */
+    fun get(url: String, range: String?, max: Long, timeoutMs: Long): Result {
+        if (Looper.myLooper() == Looper.getMainLooper()) throw IOException("WebGet tidak boleh di utas utama")
+        val ctx = app ?: throw IOException("WebView belum siap")
+        val origin = FrameRef.webOrigin(url) ?: throw IOException("alamat tidak valid")
+        val id = ids.incrementAndGet()
+        val job = Job()
+        jobs[id] = job
+        try {
+            main.post { start(ctx, origin, id, url, range, max) }
+            if (!job.latch.await(timeoutMs, TimeUnit.MILLISECONDS)) throw IOException("waktu habis (WebView)")
+            if (job.err.isNotEmpty()) throw IOException("WebView: ${job.err}")
+            val body = synchronized(job.buf) { job.buf.toByteArray() }
+            return Result(job.code, body, job.type)
+        } finally {
+            jobs.remove(id)
+            main.post { release(origin) }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun start(ctx: Context, origin: String, id: Int, url: String, range: String?, max: Long) {
+        val job = jobs[id] ?: return
+        try {
+            var p = pages[origin]
+            if (p == null) {
+                if (pages.size >= MAX_PAGES) {
+                    val oldest = pages.keys.first()
+                    pages.remove(oldest)?.let { runCatching { it.web.destroy() } }
+                }
+                val w = WebView(ctx)
+                w.settings.javaScriptEnabled = true
+                w.settings.domStorageEnabled = true
+                if (ua.isNotEmpty()) w.settings.userAgentString = ua
+                w.addJavascriptInterface(Bridge(), "dumulGet")
+                w.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String) {
+                        val pg = pages[origin] ?: return
+                        if (pg.ready) return
+                        pg.ready = true
+                        for (s in pg.queue) view.evaluateJavascript(s, null)
+                        pg.queue.clear()
+                    }
+                }
+                w.loadDataWithBaseURL("$origin/", "<!doctype html><html><body></body></html>", "text/html", "utf-8", null)
+                p = Page(w)
+                pages[origin] = p
+            }
+            p.active++
+            p.lastUse = SystemClock.elapsedRealtime()
+            val script = "($FETCH_JS)($id," + JSONObject.quote(url) + "," +
+                (if (range == null) "null" else JSONObject.quote(range)) + ",$max);"
+            if (p.ready) p.web.evaluateJavascript(script, null) else p.queue.add(script)
+        } catch (e: Throwable) {
+            job.err = "${e.javaClass.simpleName}: ${e.message}".take(80)
+            job.latch.countDown()
+        }
+    }
+
+    private fun release(origin: String) {
+        pages[origin]?.let {
+            if (it.active > 0) it.active--
+            it.lastUse = SystemClock.elapsedRealtime()
+        }
+        main.postDelayed({ reap() }, IDLE_MS + 1_000L)
+    }
+
+    private fun reap() {
+        val now = SystemClock.elapsedRealtime()
+        val iter = pages.entries.iterator()
+        while (iter.hasNext()) {
+            val p = iter.next().value
+            if (p.active == 0 && now - p.lastUse > IDLE_MS) {
+                runCatching { p.web.destroy() }
+                iter.remove()
+            }
+        }
+    }
+}

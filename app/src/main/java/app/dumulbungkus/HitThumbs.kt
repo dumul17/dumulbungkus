@@ -202,6 +202,7 @@ object HitThumbs {
             .header("Accept-Encoding", "identity")
             .build()
         client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req).execute().use { r ->
+            if (r.code == 403) return webBytes(url, deadline, spend, max) // v0.36.53: ditolak klien biasa: coba lewat WebView
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             val body = r.body ?: throw IOException("balasan kosong")
             val bytes = HlsIo.readLimited(body.byteStream(), max)
@@ -228,6 +229,7 @@ object HitThumbs {
             .header("Range", "bytes=$from-${from + want - 1L}")
             .build()
         client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req).execute().use { r ->
+            if (r.code == 403) return webSlice(u.url, from, want, deadline, spend) // v0.36.53: ditolak klien biasa: coba lewat WebView
             if (r.header("Content-Type").orEmpty().lowercase(Locale.ROOT).startsWith("text/html")) throw IOException("bukan media")
             val body = r.body ?: throw IOException("balasan kosong")
             when (r.code) {
@@ -240,6 +242,27 @@ object HitThumbs {
             spend.bytes += data.size
             return data
         }
+    }
+
+    /** v0.36.53: isi sebuah alamat lewat [WebGet] (WebView tersembunyi), paling banyak [max] byte; memakai sisa waktu dari [deadline]. */
+    private fun webBytes(url: String, deadline: Long, spend: Spend, max: Long): ByteArray {
+        val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+        if (left <= 0L) throw IOException("waktu habis")
+        val r = WebGet.get(url, null, max, left)
+        if (r.code !in 200..299) throw IOException("HTTP ${r.code} (WebView)")
+        spend.bytes += r.body.size
+        return r.body
+    }
+
+    /** v0.36.53: awal sebuah potongan lewat [WebGet] dengan Range; server yang mengabaikan Range (200) hanya cocok untuk awal file. */
+    private fun webSlice(url: String, from: Long, want: Long, deadline: Long, spend: Spend): ByteArray {
+        val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+        if (left <= 0L) throw IOException("waktu habis")
+        val r = WebGet.get(url, "bytes=$from-${from + want - 1L}", want, left)
+        if (r.code != 206 && !(r.code == 200 && from == 0L)) throw IOException("HTTP ${r.code} (WebView)")
+        if (r.body.isEmpty()) throw IOException("data kosong")
+        spend.bytes += r.body.size
+        return r.body
     }
 
     private fun readUpTo(s: InputStream, max: Int): ByteArray {

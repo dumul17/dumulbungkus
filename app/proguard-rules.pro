@@ -7,7 +7,7 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# v0.36.52: jembatan JS uji sementara (WebProbe) dipanggil dari halaman uji lewat nama metodenya.
--keepclassmembers class app.dumulbungkus.WebProbe$Bridge {
+# v0.36.53: jembatan JS WebGet dipanggil dari halaman WebView tersembunyi lewat nama metodenya.
+-keepclassmembers class app.dumulbungkus.WebGet$Bridge {
     @android.webkit.JavascriptInterface <methods>;
 }
