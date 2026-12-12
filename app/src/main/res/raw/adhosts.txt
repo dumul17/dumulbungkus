@@ -151,6 +151,16 @@ clicksor.com
 onclickads.net
 popunder.net
 exoclick.net
+# tambahan v0.36.47 (jaringan iklan dewasa)
+magsrv.com
+trafficjunky.net
+clickadilla.com
+clickaine.com
+adsco.re
+doublepimp.com
+doublepimpssl.com
+jads.co
+tubecorporate.com
 
 # --- Rusia dan Tiongkok ---
 mc.yandex.ru
