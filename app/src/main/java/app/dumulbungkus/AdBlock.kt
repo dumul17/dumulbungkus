@@ -5,6 +5,10 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import okhttp3.OkHttpClient
@@ -274,10 +278,40 @@ object AdBlock {
         if (host.isEmpty() || isAllowed(host) || SourceRouter.match(pageUrl) != null) return null
         val sel = ArrayList<String>(cssGlobal)
         for ((d, l) in cssSite) if (host == d || host.endsWith(".$d")) sel.addAll(l)
-        if (sel.isEmpty()) return null
+        if (sel.isEmpty()) return PUSH_JS // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
         // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
         val css = sel.joinToString("") { "$it{display:none!important}" }
         return COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + PUSH_JS
+    }
+
+    // ---------- pemburu di semua frame (v0.36.48) ----------
+
+    /** Pendaftaran skrip awal-dokumen per WebView + sidik konfigurasinya, supaya pasang ulang hanya kalau pengaturan berubah. */
+    private val frameScripts = java.util.WeakHashMap<WebView, Pair<ScriptHandler, String>>()
+
+    /** Skrip pemburu + daftar izin situs, untuk dipasang di awal dokumen semua frame; null kalau adblock atau saklar CSS mati. */
+    private fun frameJs(): String? {
+        if (!enabled || !cosmetic) return null
+        return "window.__dumulAdAllow=" + JSONArray(allow.sorted()).toString() + ";" + PUSH_JS
+    }
+
+    /**
+     * Pasang pemburu spanduk di awal dokumen SEMUA frame [w], termasuk iframe lintas situs (yang tidak terjangkau `evaluateJavascript`).
+     * Dipanggil saat WebView dibuat, tiap halaman mulai dimuat, dan setelah pengaturan adblock berubah; tidak melakukan apa-apa kalau
+     * konfigurasinya sama dengan yang terpasang. Tanpa DOCUMENT_START_SCRIPT, pemburu tetap jalan di halaman utama lewat [cosmeticJs].
+     */
+    fun installFrames(w: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        try {
+            val js = frameJs()
+            val key = js ?: ""
+            val cur = frameScripts[w]
+            if (cur != null && cur.second == key) return
+            cur?.first?.remove()
+            frameScripts.remove(w)
+            if (js != null) frameScripts[w] = Pair(WebViewCompat.addDocumentStartJavaScript(w, js, setOf("*")), key)
+        } catch (_: Exception) {
+        }
     }
 
     // Lembar gaya konstruktif dulu (tidak kena CSP style-src halaman), elemen <style> sebagai cadangan.
@@ -315,19 +349,56 @@ object AdBlock {
 
     /**
      * v0.36.47: pemburu spanduk melayang ("in-page push" / chat palsu: "Erika is typing... Join me!" + tombol Continue + label Ad).
-     * Iklan jenis ini sering datang dari skrip yang domainnya berganti-ganti atau lewat domain situs sendiri, jadi daftar host dan
-     * selektor CSS tidak kena. Di sini dikenali dari isinya: elemen melayang (fixed/sticky/absolute) yang memuat teks "... is typing" dan
-     * tombol/link, atau label "Ad" berdiri sendiri di elemen melayang, lalu disembunyikan. Murni tampilan (display:none), tidak
-     * menyentuh jaringan, jadi tidak mempengaruhi pengintai media. Ikut saklar CSS dan izin per situs; situs chat dikecualikan.
-     * Batas: hanya DOM biasa di halaman utama (bukan isi iframe lintas situs atau shadow DOM tertutup).
+     * Iklan jenis ini sering datang dari skrip yang domainnya berganti-ganti, jadi daftar host dan selektor CSS tidak kena. Di sini
+     * dikenali dari isinya: elemen melayang (fixed/sticky/absolute) yang memuat teks "... is typing" dan sesuatu yang bisa diketuk,
+     * atau label "Ad" berdiri sendiri di elemen melayang, lalu disembunyikan. Murni tampilan (display:none), tidak menyentuh
+     * jaringan, jadi tidak mempengaruhi pengintai media. Ikut saklar CSS dan izin per situs; situs chat dikecualikan.
+     *
+     * v0.36.48: tiga lubang ditutup. (1) Iklan di dalam iframe lintas situs: skrip ini sekarang dipasang di awal dokumen SEMUA frame
+     * ([installFrames]); frame iklan menyembunyikan isinya sendiri dan melapor ke induknya lewat postMessage, induk menyembunyikan
+     * iframe beserta pembungkus melayangnya. (2) Tombol bukan button/a: cukup elemen ber-`cursor:pointer`, `[onclick]`, atau
+     * `[role=button]`. (3) Shadow DOM: akarnya ikut dipindai, dan shadow root tertutup dipaksa terbuka (`attachShadow` dibungkus)
+     * selagi skrip jalan di awal dokumen. Spasi non-breaking (NBSP) di "is typing" juga dikenali.
      */
     private const val PUSH_JS = """
 (function () {
   if (window.__dumulAdPush) return;
   window.__dumulAdPush = true;
-  if (/(^|\.)(whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|teams\.microsoft\.com|linkedin\.com|x\.com|twitter\.com|reddit\.com|twitch\.tv)$/.test(location.hostname)) return;
-  var typing = /\bis typing\b/i, badge = /^\s*(ad|ads|advertisement|sponsored)\s*$/i;
-  var last = 0, timer = 0;
+  var CHAT = /(^|\.)(whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|teams\.microsoft\.com|linkedin\.com|x\.com|twitter\.com|reddit\.com|twitch\.tv)$/;
+  var isTop = window.top === window;
+  var allow = window.__dumulAdAllow || [];
+  function allowed(h) {
+    h = (h || '').toLowerCase().replace(/^www\./, '');
+    for (var i = 0; i < allow.length; i++) {
+      if (h === allow[i] || h.slice(-allow[i].length - 1) === '.' + allow[i]) return true;
+    }
+    return false;
+  }
+  try {
+    var th = location.hostname, ao = location.ancestorOrigins;
+    if (!isTop && ao && ao.length) th = new URL(ao[ao.length - 1]).hostname; // situs induk paling atas
+    if (CHAT.test(th) || allowed(th)) return;
+  } catch (e) {}
+  // shadow root tertutup dipaksa terbuka supaya bisa dipindai (hanya efektif kalau skrip ini jalan di awal dokumen)
+  try {
+    var attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (o) {
+      var c = {};
+      for (var k in o) c[k] = o[k];
+      c.mode = 'open';
+      return attach.call(this, c);
+    };
+  } catch (e) {}
+  var typing = /\bis\s+typing\b/i, badge = /^\s*(ad|ads|advertisement|sponsored)\s*$/i;
+  var last = 0, timer = 0, budget = 0;
+  function clickable(root) {
+    if (root.querySelector('button,a,[role="button"],[onclick],input[type="button"],input[type="submit"]')) return true;
+    var all = root.querySelectorAll('*');
+    for (var i = 0; i < all.length && i < 60; i++) {
+      if (getComputedStyle(all[i]).cursor === 'pointer') return true;
+    }
+    return false;
+  }
   // elemen melayang terbesar di sekitar [n] yang teksnya masih pendek (kotak iklan, bukan pembungkus seluruh halaman)
   function box(n, absOk) {
     var root = null;
@@ -339,28 +410,60 @@ object AdBlock {
     }
     return root;
   }
+  function hide(el) {
+    el.__dumulHid = true;
+    el.style.setProperty('display', 'none', 'important');
+  }
+  function check(t) {
+    var s = (t.nodeValue || '').replace(/[\s\u00a0\u200b]+/g, ' ');
+    if (!s || s.length > 80) return;
+    var typ = typing.test(s);
+    if (!typ && !badge.test(s)) return;
+    // frame anak yang isinya cuma kotak iklan kecil: sembunyikan isinya dan minta induknya menyembunyikan iframe-nya
+    // (induk lintas situs tidak bisa disentuh dari sini, jadi lewat postMessage)
+    if (!isTop && typ) {
+      if (document.documentElement.__dumulHid) return;
+      if ((document.body.innerText || '').length < 400 && clickable(document.body)) {
+        hide(document.documentElement);
+        try { parent.postMessage({ __dumulAd: 1 }, '*'); } catch (e) {}
+      }
+      return;
+    }
+    var root = box(t.parentNode, typ);
+    if (!root || root.__dumulHid) return;
+    if (typ && !clickable(root)) return;
+    hide(root);
+  }
+  function visit(root) {
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode()) && budget-- > 0) {
+      if (n.nodeType === 3) check(n);
+      else if (n.shadowRoot) visit(n.shadowRoot);
+    }
+  }
   function scan() {
     timer = 0;
     last = Date.now();
-    var b = document.body;
-    if (!b) return;
-    var w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), t, count = 0;
-    while ((t = w.nextNode()) && count++ < 8000) {
-      var s = t.nodeValue;
-      if (!s || s.length > 80) continue;
-      var typ = typing.test(s);
-      if (!typ && !badge.test(s)) continue;
-      var root = box(t.parentNode, typ);
-      if (!root || root.__dumulHid) continue;
-      if (typ && !root.querySelector('button,a,[role="button"]')) continue;
-      root.__dumulHid = true;
-      root.style.setProperty('display', 'none', 'important');
-    }
+    if (!document.body) return;
+    budget = 8000;
+    visit(document.body);
   }
   function sched() {
     if (timer) return;
     timer = setTimeout(scan, Math.max(300, 1500 - (Date.now() - last)));
   }
+  // anak frame melapor: sembunyikan iframe yang memuatnya (beserta pembungkus melayangnya), lalu teruskan ke atas
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.__dumulAd !== 1) return;
+    var fr = document.getElementsByTagName('iframe');
+    for (var i = 0; i < fr.length; i++) {
+      if (fr[i].contentWindow !== e.source) continue;
+      hide(box(fr[i], true) || fr[i]);
+      if (!isTop) { try { parent.postMessage({ __dumulAd: 1 }, '*'); } catch (x) {} }
+      return;
+    }
+  });
   try {
     new MutationObserver(sched).observe(document.documentElement, { childList: true, subtree: true });
   } catch (e) {}
