@@ -230,7 +230,7 @@ object BrowserTools {
         copyBtn.setOnClickListener {
             val rows = shown()
             if (rows.isEmpty()) return@setOnClickListener
-            copy(a, rows.asReversed().joinToString("\n") { "${it.method} ${it.url}" }, "${rows.size} alamat disalin")
+            copy(a, rows.asReversed().joinToString("\n") { (if (it.blocked) "[BLOK] " else "") + "${it.method} ${it.url}" }, "${rows.size} alamat disalin")
         }
         render()
         dlg.setContentView(root)

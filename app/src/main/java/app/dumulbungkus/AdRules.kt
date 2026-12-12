@@ -295,29 +295,21 @@ object AdRules {
     // ---------- "Tandai iklan" ----------
 
     /**
-     * Skrip pemilih iklan, dijalankan di halaman utama lewat `evaluateJavascript`: pasang lapisan transparan penangkap ketukan (bisa
-     * digulir), lalu dari titik yang diketuk cari elemen teratas (termasuk iframe lintas situs, yang hanya terlihat sebagai kotaknya),
-     * naik sampai pembungkus yang tidak berisi apa-apa lagi, kumpulkan alamat di dalamnya (termasuk isi iframe satu-situs yang
-     * terbaca) dan satu selektor CSS yang khas. Hasilnya dikirim ke app lewat jembatan [FrameRef] sebagai `p|{json}` (`p|x` = batal).
-     * Tidak ada yang diubah di halaman selain lapisan itu.
+     * v0.36.62: pemilih iklan sisi app. Ketukan ditangkap oleh app ([BrowserActivity.startPickAd]) lalu hanya koordinatnya (pecahan
+     * lebar/tinggi WebView) yang dikirim ke halaman lewat `evaluateJavascript`; hasilnya kembali sebagai nilai balik skrip (teks JSON),
+     * tanpa lapisan di halaman dan tanpa jembatan pesan, jadi skrip situs (pop-under, penelan ketukan) tidak bisa mengganggu.
+     * Dari titik itu dicari elemen teratas (termasuk iframe lintas situs, yang hanya terlihat sebagai kotaknya), naik sampai pembungkus
+     * yang tidak berisi apa-apa lagi, lalu dikumpulkan alamat di dalamnya dan satu selektor CSS yang khas. Elemen yang ditemukan diberi
+     * garis merah sebentar. Hasil: `{u:[alamat], s:selektor, t:tag, w:lebar, h:tinggi}`, `{none:1}` kalau tidak ada elemen, atau `{err:..}`.
      */
-    val PICK_JS = """
+    fun pickAtJs(fx: Double, fy: Double): String =
+        PICK_AT_JS.replace("__FX__", String.format(java.util.Locale.US, "%.4f", fx))
+            .replace("__FY__", String.format(java.util.Locale.US, "%.4f", fy))
+
+    private const val PICK_AT_JS = """
 (function () {
-  try { if (window.__dumulPickStop) window.__dumulPickStop(); } catch (e) {}
-  var P = window.dumulFrame;
-  if (!P) return 'tanpa jembatan';
-  var ov = document.createElement('div');
-  ov.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;' +
-    'overflow:visible;background:rgba(255,190,0,.15);touch-action:pan-x pan-y;z-index:2147483647;';
-  var bar = document.createElement('div');
-  bar.textContent = 'Ketuk iklan yang mau dibuang. Ketuk di sini untuk batal.';
-  bar.style.cssText = 'position:absolute;left:0;right:0;top:0;padding:12px;font:14px sans-serif;background:#000;color:#fff;text-align:center;';
-  ov.appendChild(bar);
-  (document.body || document.documentElement).appendChild(ov);
-  // lapisan teratas (top layer): menang atas iklan melayang yang ber-z-index sama dan dipasang belakangan
-  try { if (ov.showPopover) { ov.setAttribute('popover', 'manual'); ov.showPopover(); } } catch (e) {}
-  function stop() { try { ov.remove(); } catch (e) {} window.__dumulPickStop = null; }
-  window.__dumulPickStop = stop;
+  try {
+    var x = __FX__ * window.innerWidth, y = __FY__ * window.innerHeight;
   function esc(s) { return String(s).replace(/[^a-zA-Z0-9_-]/g, function (c) { return '\\' + c; }); }
   function uniq(s) { try { return document.querySelectorAll(s).length === 1; } catch (e) { return false; } }
   function sel(e) {
@@ -371,32 +363,24 @@ object AdRules {
     if (e.tagName === 'IFRAME') { try { var d = e.contentDocument; if (d && d.documentElement) scan(d.documentElement, true); } catch (x) {} }
     return o;
   }
-  function say(o) { try { P.postMessage('p|' + JSON.stringify(o)); } catch (x) {} }
-  function go(ev) {
-    if (ev.target === bar) { setTimeout(stop, 500); P.postMessage('p|x'); return; }
-    var list = document.elementsFromPoint ? document.elementsFromPoint(ev.clientX, ev.clientY) : [document.elementFromPoint(ev.clientX, ev.clientY)];
+    var list = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [document.elementFromPoint(x, y)];
     var e = null;
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
-      if (c && c !== ov && !ov.contains(c) && c !== document.documentElement && c !== document.body) { e = c; break; }
+      if (c && c !== document.documentElement && c !== document.body) { e = c; break; }
     }
-    // lapisan dilepas sesudah 0,5 dtk, supaya 'click' susulan dari ketukan ini tidak menembus ke iklannya
-    setTimeout(stop, 500);
-    if (!e) { P.postMessage('p|x'); return; }
+    if (!e) return JSON.stringify({none: 1});
     var t = up(e), r = t.getBoundingClientRect();
     var big = r.width * r.height > 0.5 * window.innerWidth * window.innerHeight;
-    say({u: urls(t), s: big ? '' : sel(t), t: t.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height)});
+    var out = JSON.stringify({u: urls(t), s: big ? '' : sel(t), t: t.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height)});
+    try {
+      t.style.setProperty('outline', '3px solid #f00', 'important');
+      setTimeout(function () { try { t.style.removeProperty('outline'); } catch (z) {} }, 1500);
+    } catch (z) {}
+    return out;
+  } catch (err) {
+    return JSON.stringify({err: String(err).slice(0, 80)});
   }
-  var done = false;
-  function onTap(ev) {
-    ev.preventDefault(); ev.stopPropagation(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-    if (ev.type === 'click' || done) return; // click hanya ditelan; yang diproses pointerup (tidak bisa dibatalkan skrip iklan)
-    done = true;
-    try { go(ev); } catch (x) { setTimeout(stop, 500); say({err: String(x).slice(0, 80)}); }
-  }
-  ov.addEventListener('pointerup', onTap, true);
-  ov.addEventListener('click', onTap, true);
-  return 'ok';
 })()
 """
 }

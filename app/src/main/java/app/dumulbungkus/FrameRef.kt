@@ -1,7 +1,9 @@
 package app.dumulbungkus
 
+import android.content.Context
 import android.util.Log
 import android.webkit.WebView
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import okhttp3.HttpUrl
@@ -36,25 +38,6 @@ object FrameRef {
 (function () {
   if (window.__dumulFR) return;
   window.__dumulFR = 1;
-  // v0.36.61: bilang ke situs bahwa AV1 tidak didukung, supaya player memilih H.264. HP tanpa dekoder AV1 perangkat keras memutar AV1
-  // lewat perangkat lunak: macet dan buffer lama, dan file AV1 yang diunduh juga sulit diputar di banyak pemutar.
-  try {
-    var av1 = /av01|av1/i;
-    if (window.MediaSource && MediaSource.isTypeSupported) {
-      var ts = MediaSource.isTypeSupported.bind(MediaSource);
-      MediaSource.isTypeSupported = function (t) { try { if (av1.test(String(t))) return false; } catch (e) {} return ts(t); };
-    }
-    var cp = HTMLMediaElement.prototype.canPlayType;
-    HTMLMediaElement.prototype.canPlayType = function (t) { try { if (av1.test(String(t))) return ''; } catch (e) {} return cp.apply(this, arguments); };
-    var mc = navigator.mediaCapabilities;
-    if (mc && mc.decodingInfo) {
-      var di = mc.decodingInfo.bind(mc);
-      mc.decodingInfo = function (c) {
-        try { if (av1.test(JSON.stringify(c))) return Promise.resolve({supported: false, smooth: false, powerEfficient: false}); } catch (e) {}
-        return di(c);
-      };
-    }
-  } catch (e) {}
   var P = window.dumulFrame;
   if (!P || !P.postMessage) return;
   var RE = /\.(m3u8|mpd|mp4|webm|m4v|mov|mkv|mp3|m4a|aac|flac|ogg)(?![a-z0-9])/i, seen = {}, n = 0;
@@ -117,18 +100,88 @@ object FrameRef {
 })();
 """
 
+    /**
+     * v0.36.62: pembohong AV1 dipisah dari [JS] supaya bisa dimatikan ([setHideAv1]). Nyala (bawaan, seperti v0.36.61): situs diberi tahu
+     * AV1 tidak didukung, jadi player memilih H.264. File lebih besar tapi ringan didekode, dan hasil unduhan mudah diputar. Mati: situs
+     * boleh memilih AV1 (file lebih kecil, buffer lebih cepat di jaringan lambat, tapi HP tanpa dekoder perangkat keras bisa macet).
+     */
+    private const val AV1_JS = """
+(function () {
+  if (window.__dumulNoAv1) return;
+  window.__dumulNoAv1 = 1;
+  // v0.36.61: bilang ke situs bahwa AV1 tidak didukung, supaya player memilih H.264. HP tanpa dekoder AV1 perangkat keras memutar AV1
+  // lewat perangkat lunak: macet dan buffer lama, dan file AV1 yang diunduh juga sulit diputar di banyak pemutar.
+  try {
+    var av1 = /av01|av1/i;
+    if (window.MediaSource && MediaSource.isTypeSupported) {
+      var ts = MediaSource.isTypeSupported.bind(MediaSource);
+      MediaSource.isTypeSupported = function (t) { try { if (av1.test(String(t))) return false; } catch (e) {} return ts(t); };
+    }
+    var cp = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (t) { try { if (av1.test(String(t))) return ''; } catch (e) {} return cp.apply(this, arguments); };
+    var mc = navigator.mediaCapabilities;
+    if (mc && mc.decodingInfo) {
+      var di = mc.decodingInfo.bind(mc);
+      mc.decodingInfo = function (c) {
+        try { if (av1.test(JSON.stringify(c))) return Promise.resolve({supported: false, smooth: false, powerEfficient: false}); } catch (e) {}
+        return di(c);
+      };
+    }
+  } catch (e) {}
+})();
+"""
+
+    private const val PREF = "dumulbungkus_browser"
+    private const val KEY_AV1 = "hide_av1"
+
+    @Volatile
+    var hideAv1 = true
+        private set
+
+    private var av1Loaded = false
+    private val av1Webs = java.util.Collections.newSetFromMap(java.util.WeakHashMap<WebView, Boolean>())
+    private val av1Handlers = java.util.WeakHashMap<WebView, ScriptHandler>()
+
+    /** Pasang (atau lepas) skrip AV1 di [w] sesuai setelan. Utas utama. */
+    @Synchronized
+    private fun applyAv1(w: WebView) {
+        if (!av1Loaded) {
+            av1Loaded = true
+            hideAv1 = try {
+                w.context.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE).getBoolean(KEY_AV1, true)
+            } catch (_: Exception) {
+                true
+            }
+        }
+        av1Webs.add(w)
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        try {
+            av1Handlers.remove(w)?.remove()
+            if (hideAv1) av1Handlers[w] = WebViewCompat.addDocumentStartJavaScript(w, AV1_JS, setOf("*"))
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Nyalakan/matikan penyembunyian AV1 untuk semua tab; berlaku di muatan halaman berikutnya. */
+    @Synchronized
+    fun setHideAv1(ctx: Context, on: Boolean) {
+        hideAv1 = on
+        av1Loaded = true
+        ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_AV1, on).apply()
+        for (w in ArrayList(av1Webs)) applyAv1(w)
+    }
+
     /** Pasang pendengar pesan dan skrip awal-dokumen di [w]. Aman dipanggil sekali per WebView; diam kalau WebView tidak mendukung. */
     fun install(w: WebView) {
+        applyAv1(w)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         ) return
         try {
-            WebViewCompat.addWebMessageListener(w, NAME, setOf("*")) { view, message, sourceOrigin, isMainFrame, _ ->
+            WebViewCompat.addWebMessageListener(w, NAME, setOf("*")) { view, message, sourceOrigin, _, _ ->
                 val data = message.data
                 when {
                     data != null && data.startsWith("m|") -> media(view, data, sourceOrigin.toString())
-                    // v0.36.60: hasil "Tandai iklan"; hanya dari halaman utama dan hanya sebesar yang wajar
-                    data != null && data.startsWith("p|") -> if (isMainFrame && data.length < 40_000) onPick?.invoke(view, data.substring(2))
                     else -> note(data, sourceOrigin.toString())
                 }
             }
@@ -141,10 +194,6 @@ object FrameRef {
      * v0.36.58: dipanggil (utas utama) saat sebuah frame melaporkan media yang diputar: WebView pelapor, alamat, jenis
      * ('v' video, 'a' audio, 'h' playlist HLS), dan origin frame-nya. Dipasang oleh [BrowserActivity].
      */
-    /** v0.36.60: hasil pemilih iklan ([AdRules.PICK_JS]) dari halaman utama; diperiksa dan dikonfirmasi pengguna oleh [BrowserActivity]. */
-    @Volatile
-    var onPick: ((WebView, String) -> Unit)? = null
-
     @Volatile
     var onMedia: ((WebView, String, Char, String) -> Unit)? = null
 

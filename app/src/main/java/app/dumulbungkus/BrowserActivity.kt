@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -239,7 +240,6 @@ class BrowserActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         AdBlock.load(applicationContext) // daftar host iklan + saklar; murah, dan tidak memuat ulang daftar kalau sudah ada
         AdRules.update(applicationContext, false, null) // v0.36.60: aturan dari repo, diam-diam, paling sering tiap 3 hari
-        FrameRef.onPick = pickFromFrame
         FrameRef.onMedia = mediaFromFrame // v0.36.58: media yang dilaporkan frame (termasuk iframe lintas situs) masuk Temuan
         val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
         val tint = ColorStateList.valueOf(ink)
@@ -1407,7 +1407,6 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         if (FrameRef.onMedia === mediaFromFrame) FrameRef.onMedia = null
-        if (FrameRef.onPick === pickFromFrame) FrameRef.onPick = null
         exitFullscreen()
         filePicker?.onReceiveValue(null)
         filePicker = null
@@ -1718,27 +1717,79 @@ class BrowserActivity : AppCompatActivity() {
     // ---------- tandai iklan (v0.36.60) ----------
 
     private var pickActive = false
+    private var pickWeb: WebView? = null
 
-    /** Hasil pemilih dari halaman utama ([FrameRef.onPick]); hanya diterima kalau pemilih memang sedang dijalankan di tab ini. */
-    private val pickFromFrame: (WebView, String) -> Unit = { view, payload ->
-        if (pickActive && view === web) {
-            pickActive = false
-            onPicked(payload)
-        }
+    private fun stopPick() {
+        pickActive = false
+        pickWeb?.setOnTouchListener(null)
+        pickWeb = null
     }
 
+    /**
+     * v0.36.62: pemilih iklan sisi app. Selagi aktif, ketukan (bukan geser) pada WebView ditangkap di sini: halaman dikirimi ACTION_CANCEL
+     * supaya tidak menganggapnya klik (tidak membuka iklan), lalu koordinatnya (pecahan lebar/tinggi) dikirim ke [pickAt]. Menggulir tetap
+     * bisa. Aktif sampai satu ketukan, atau sampai halaman baru mulai dimuat.
+     */
+    @SuppressLint("ClickableViewAccessibility")
     private fun startPickAd() {
         if (!pageUrl.startsWith("http", ignoreCase = true)) {
             Toast.makeText(this, "Belum ada halaman untuk ditandai", Toast.LENGTH_SHORT).show()
             return
         }
+        stopPick()
+        val w = web
         pickActive = true
-        web.evaluateJavascript(AdRules.PICK_JS) { raw ->
-            if (raw == null || raw.contains("tanpa jembatan")) {
-                pickActive = false
-                Toast.makeText(this, "Tandai iklan belum bisa dipakai di WebView ini", Toast.LENGTH_LONG).show()
+        pickWeb = w
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var downAt = 0L
+        var moved = false
+        w.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.x
+                    downY = e.y
+                    downAt = e.eventTime
+                    moved = false
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (kotlin.math.abs(e.x - downX) > slop || kotlin.math.abs(e.y - downY) > slop) moved = true
+                    false
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (pickActive && !moved && e.eventTime - downAt < 800 && v.width > 0 && v.height > 0) {
+                        val cancel = MotionEvent.obtain(e)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        w.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        pickAt(w, e.x / v.width, e.y / v.height)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                else -> false
+            }
+        }
+        Toast.makeText(this, "Pemilih aktif: ketuk iklan yang mau dibuang", Toast.LENGTH_LONG).show()
+    }
+
+    /** Tanya halaman elemen apa di titik ketukan ([AdRules.pickAtJs]); jawabannya diteruskan ke [onPicked]. */
+    private fun pickAt(w: WebView, fx: Float, fy: Float) {
+        stopPick()
+        Toast.makeText(this, "Ketukan diterima, mencari iklan…", Toast.LENGTH_SHORT).show()
+        w.evaluateJavascript(AdRules.pickAtJs(fx.toDouble(), fy.toDouble())) { raw ->
+            val payload = try {
+                JSONTokener(raw ?: "null").nextValue() as? String
+            } catch (_: Exception) {
+                null
+            }
+            if (payload == null) {
+                Toast.makeText(this, "Tandai iklan gagal: halaman tidak menjawab", Toast.LENGTH_LONG).show()
             } else {
-                Toast.makeText(this, "Ketuk iklan yang mau dibuang", Toast.LENGTH_SHORT).show()
+                onPicked(payload)
             }
         }
     }
@@ -1749,6 +1800,11 @@ class BrowserActivity : AppCompatActivity() {
         val o = try {
             JSONObject(payload)
         } catch (_: Exception) {
+            Toast.makeText(this, "Tandai iklan gagal: jawaban halaman tidak terbaca", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (o.optInt("none") == 1) {
+            Toast.makeText(this, "Tidak ada elemen di titik itu. Coba ketuk lagi.", Toast.LENGTH_LONG).show()
             return
         }
         o.optString("err").takeIf { it.isNotEmpty() }?.let {
@@ -1886,6 +1942,13 @@ class BrowserActivity : AppCompatActivity() {
         acts.add {
             showMyRules()
             false
+        }
+        // v0.36.62: saklar AV1 (sejak v0.36.61 selalu disembunyikan): H.264 ringan didekode tapi file lebih besar, AV1 sebaliknya
+        items.add(if (FrameRef.hideAv1) "Izinkan video AV1 (file lebih kecil, muat ulang)" else "Sembunyikan AV1 dari situs (pilih H.264, muat ulang)")
+        acts.add {
+            FrameRef.setHideAv1(this, !FrameRef.hideAv1)
+            Toast.makeText(this, if (FrameRef.hideAv1) "AV1 disembunyikan" else "AV1 diizinkan", Toast.LENGTH_SHORT).show()
+            true
         }
         items.add(if (AdRules.remoteCount > 0) "Perbarui aturan dari GitHub (${AdRules.remoteCount} aturan)" else "Unduh aturan iklan dari GitHub")
         acts.add {
@@ -2146,6 +2209,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            if (pickActive) stopPick() // v0.36.62: halaman baru: pemilih iklan batal
             view?.let { AdBlock.installFrames(it) } // pengaturan bisa berubah dari tab lain: segarkan untuk halaman berikutnya
             hideAds(view, url)
             applyNight(view)
