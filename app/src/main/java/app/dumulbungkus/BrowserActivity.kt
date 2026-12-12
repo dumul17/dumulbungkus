@@ -594,6 +594,7 @@ class BrowserActivity : AppCompatActivity() {
         // bertabrakan dengan pembalikan warna (terang sesaat, lalu gelap).
         lockLightScheme(settings)
         applyNight(this, BrowserStore.nightMode(applicationContext))
+        AdBlock.installFrames(this) // v0.36.48: pemburu spanduk di semua frame (termasuk iframe lintas situs)
     }
 
     @Suppress("DEPRECATION")
@@ -1718,12 +1719,14 @@ class BrowserActivity : AppCompatActivity() {
         items.add(if (AdBlock.enabled) "Matikan adblock (semua situs)" else "Nyalakan adblock")
         acts.add {
             AdBlock.setEnabled(this, !AdBlock.enabled)
+            AdBlock.installFrames(web)
             true
         }
         if (AdBlock.enabled && host.isNotEmpty()) {
             items.add(if (allowed) "Blokir iklan lagi di $host" else "Izinkan iklan di $host")
             acts.add {
                 AdBlock.setAllowed(this, host, !allowed)
+                AdBlock.installFrames(web)
                 true
             }
         }
@@ -1732,6 +1735,7 @@ class BrowserActivity : AppCompatActivity() {
             items.add(if (AdBlock.cosmetic) "Matikan sembunyikan elemen iklan (CSS)" else "Nyalakan sembunyikan elemen iklan (CSS)")
             acts.add {
                 AdBlock.setCosmetic(this, !AdBlock.cosmetic)
+                AdBlock.installFrames(web)
                 true
             }
         }
@@ -1921,6 +1925,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            view?.let { AdBlock.installFrames(it) } // pengaturan bisa berubah dari tab lain: segarkan untuk halaman berikutnya
             hideAds(view, url)
             applyNight(view)
             AdBlock.blockedOnPage.set(0)
