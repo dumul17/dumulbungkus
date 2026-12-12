@@ -2338,9 +2338,7 @@ class BrowserActivity : AppCompatActivity() {
             try {
                 probePool.execute {
                     if (gen != thumbGen || isFinishing || isDestroyed) return@execute
-                    // v0.36.49: HLS lewat mesin jaringan Chrome (Cronet): CDN yang menolak sidik jari OkHttp membalas 403
-                    val cl = if (h.kind == SniffKind.HLS) CronetClient.get(applicationContext, probeClient) else probeClient
-                    HitThumbs.load(cl, h.key, h.url, headers, h.kind == SniffKind.HLS)
+                    HitThumbs.load(probeClient, h.key, h.url, headers, h.kind == SniffKind.HLS)
                     runOnUiThread {
                         if (gen == thumbGen && !isFinishing && !isDestroyed) adapter.notifyDataSetChanged()
                     }
