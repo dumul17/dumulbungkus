@@ -721,6 +721,17 @@ class ZipDownloader(
                 return@use
             }
 
+            // lanjutan yang dijawab 206 harus mulai tepat di byte yang diminta. Header tidak ada = dipercaya seperti dulu;
+            // ada tapi mulainya beda = jangan ditempel ke bagian yang sudah ada (file korup), gagal dan coba lagi
+            if (resuming && r.code == 206) {
+                val cr = r.header("Content-Range")?.trim()
+                if (cr != null && !cr.startsWith("bytes ${e.done}-", ignoreCase = true)) {
+                    ukur(c, e, "bad", "code=206 cr=$cr want=${e.done}")
+                    note(e, tag, "Content-Range tidak cocok: $cr (minta mulai dari byte ${e.done})")
+                    return@use
+                }
+            }
+
             // sumber yang memeriksa: halaman web (peringatan, kuota, tidak publik) bukan file, jangan ditulis ke zip
             if (explainHtml != null && (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)) {
                 val page = try {
@@ -898,6 +909,9 @@ class ZipDownloader(
                 if (known >= 0L && cum + known <= e.done) {
                     cum += known // sudah seluruhnya tertulis
                     finished++
+                    // Lanjutkan: potongan yang dilewati juga memperbarui perkiraan total, supaya persen tidak jatuh ke
+                    // perkiraan awal (laju bit puncak, atau 0 kalau ukuran tidak diketahui) sampai potongan baru selesai
+                    if (finished >= 3 && finished < units.size) e.expected = maxOf(e.done, cum * units.size / finished)
                     continue
                 }
                 var total = -1L
@@ -924,7 +938,7 @@ class ZipDownloader(
                 sizes[i] = total
                 cum += total
                 finished++
-                if (finished % 25 == 0) HlsIndex.save(idxKey, sizes) // jaga-jaga proses dimatikan paksa (selain itu disimpan di finally)
+                if (finished % 10 == 0) HlsIndex.save(idxKey, sizes) // jaga-jaga proses dimatikan paksa (selain itu disimpan di finally)
                 if (finished >= 3 && finished < units.size) {
                     // perkiraan total dari rata-rata potongan yang sudah ada; tidak pernah di bawah yang sudah tertulis
                     e.expected = maxOf(e.done, cum * units.size / finished)
@@ -1124,6 +1138,8 @@ class ZipDownloader(
         }
         val pool = Executors.newFixedThreadPool(workers)
         var finished = first
+        // Lanjutkan: perkiraan total dari potongan yang sudah tertulis, sebelum potongan baru selesai (persen tidak loncat turun)
+        if (finished >= 3 && finished < units.size) e.expected = maxOf(e.done, cum * units.size / finished)
         try {
             repeat(workers) { pool.execute(worker) }
             var k = 0
@@ -1165,7 +1181,7 @@ class ZipDownloader(
                 finished++
                 written.incrementAndGet()
                 k++
-                if (finished % 25 == 0) HlsIndex.save(idxKey, sizes)
+                if (finished % 10 == 0) HlsIndex.save(idxKey, sizes)
                 if (finished >= 3 && finished < units.size) {
                     e.expected = maxOf(e.done, cum * units.size / finished)
                 }
