@@ -2339,7 +2339,7 @@ class BrowserActivity : AppCompatActivity() {
                 probePool.execute {
                     if (gen != thumbGen || isFinishing || isDestroyed) return@execute
                     HitThumbs.load(probeClient, h.key, h.url, headers, h.kind == SniffKind.HLS)
-                    if (h.kind == SniffKind.HLS && HitThumbs.peek(h.key)?.why.orEmpty().startsWith("HTTP 403")) runHeaderMatrix(h, headers)
+                    if (h.kind == SniffKind.HLS && HitThumbs.peek(h.key)?.why.orEmpty().startsWith("HTTP 403")) runWebProbe(h)
                     runOnUiThread {
                         if (gen == thumbGen && !isFinishing && !isDestroyed) adapter.notifyDataSetChanged()
                     }
@@ -2351,24 +2351,23 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /**
-     * v0.36.51: UJI sementara ([HeaderMatrix]) untuk HLS yang kena 403: kumpulkan origin calon (frame peminta, iframe halaman,
-     * halaman utama, Referer temuan lain) di utas utama, lalu uji kombinasi header di utas sendiri. Sekali per temuan.
+     * v0.36.52: UJI sementara ([WebProbe]) untuk HLS yang kena 403: apakah playlist dan segmennya bisa diambil lewat WebView
+     * tersembunyi. Origin calon halaman uji (frame peminta, iframe halaman, halaman utama) dikumpulkan di utas utama. Sekali per temuan.
      */
-    private fun runHeaderMatrix(h: Hit, headers: Map<String, String>) {
-        if (!HeaderMatrix.claim(h.key)) return
-        val app = applicationContext
+    private fun runWebProbe(h: Hit) {
+        if (!WebProbe.claim(h.key)) return
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
+            val ua = web.settings.userAgentString
             fun go(frames: List<String>) {
                 val seeds = ArrayList<String>()
                 FrameRef.originOf(h.url)?.let { seeds.add(it) }
                 seeds.addAll(frames)
                 if (pageUrl.isNotEmpty()) seeds.add(pageUrl)
-                for (o in hits.values) if (o.referer.isNotEmpty()) seeds.add(o.referer)
-                HeaderMatrix.run(app, probeClient, h.url, headers, seeds)
+                WebProbe.run(this@BrowserActivity, h.url, ua, seeds)
             }
             try {
-                web.evaluateJavascript(HeaderMatrix.FRAME_JS) { raw -> go(HeaderMatrix.parseOrigins(raw)) }
+                web.evaluateJavascript(WebProbe.FRAME_JS) { raw -> go(WebProbe.parseOrigins(raw)) }
             } catch (_: Exception) {
                 go(emptyList())
             }

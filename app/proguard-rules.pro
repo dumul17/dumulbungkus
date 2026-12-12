@@ -6,3 +6,8 @@
 -keepclassmembers class app.dumulbungkus.WebFetchActivity$Bridge {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# v0.36.52: jembatan JS uji sementara (WebProbe) dipanggil dari halaman uji lewat nama metodenya.
+-keepclassmembers class app.dumulbungkus.WebProbe$Bridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
