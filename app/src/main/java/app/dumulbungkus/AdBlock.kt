@@ -638,6 +638,13 @@ object AdBlock {
      * (kerangka pemuat) atau aria-busy, tidak menyentuh kotak yang memuat feed/artikel, naik paling banyak 2 tingkat,
      * kotak tidak boleh lebih tinggi dari 60% layar, paling banyak 4 kotak sekaligus, dan jaring pengaman: kalau setelah
      * menyembunyikan sesuatu titik tengah layar jadi kosong (hanya body), semuanya dikembalikan dan pemburu dimatikan.
+     *
+     * v0.36.76 (kotak kosong bekas elemen yang disembunyikan CSS tidak hilang): pemindai lama hanya memeriksa div tanpa anak,
+     * dan [filled] ikut menghitung isi yang sudah `display:none`, jadi pembungkus yang semua anaknya sudah disembunyikan
+     * dianggap "terisi" dan lolos. Sekarang ada lintasan "bekas sembunyi": pembungkus yang anak-anaknya semua tidak punya kotak
+     * (display:none) dan tidak punya isi TERLIHAT (`vis`, mengabaikan subpohon yang tersembunyi) disembunyikan juga bersama
+     * pembungkus kosong di atasnya (paling banyak 3 tingkat), asal berlatar warna atau berbingkai, selebar >= 85% layar,
+     * tinggi 16 px sampai 60% layar. Cukup kosong dua pindai berjarak >= 1,5 dtk; dikembalikan sendiri kalau kemudian muncul isi terlihat.
      */
     private const val FB_BOX_JS = """
 (function () {
@@ -648,8 +655,10 @@ object AdBlock {
   for (var a = 0; a < allow.length; a++) {
     if (host === allow[a] || host.slice(-allow[a].length - 1) === '.' + allow[a]) return;
   }
-  var S = window.__dumulFbBox = { n: 0, log: [], off: false, saved: [], runs: 0, seen: new WeakMap() };
-  var DWELL = 6000, MAXN = 4, CLIMB = 2;
+  var S = window.__dumulFbBox = { n: 0, nl: 0, log: [], off: false, saved: [], runs: 0, seen: new WeakMap() };
+  var DWELL = 6000, MAXN = 4, CLIMB = 2, DWELL_LO = 1500, MAXL = 40;
+  var FEEDROOT = '[role="feed"],[data-pagelet*="eed"],[data-type="vscroller"]';
+  var NOVIS = /^(script|style|template|noscript|link|meta|head|title)$/i;
   var FEEDSEL = '[role="feed"],[role="article"],article,[data-pagelet*="eed"],[data-type="vscroller"]';
   function busy(el) {
     try {
@@ -689,6 +698,33 @@ object AdBlock {
     } catch (e) { return true; }
     return false;
   }
+  // isi TERLIHAT: teks, media, atau gambar latar di bagian yang tidak display:none / visibility:hidden (subpohon tersembunyi dilewati)
+  function vis(el) {
+    try {
+      var st = [el], n = 0, e, cs, c;
+      while (st.length) {
+        e = st.pop();
+        if (++n > 250) return true;
+        if (e !== el) {
+          cs = getComputedStyle(e);
+          if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+          if (e.matches(MEDIA) || bg(e)) return true;
+        }
+        for (c = e.firstChild; c; c = c.nextSibling) {
+          if (c.nodeType === 3) { if ((c.nodeValue || '').trim()) return true; }
+          else if (c.nodeType === 1 && !NOVIS.test(c.tagName)) st.push(c);
+        }
+      }
+    } catch (x) { return true; }
+    return false;
+  }
+  function framed(el) {
+    try {
+      if (painted(el)) return true;
+      var cs = getComputedStyle(el);
+      return (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none') || (parseFloat(cs.borderBottomWidth) > 0 && cs.borderBottomStyle !== 'none');
+    } catch (e) { return false; }
+  }
   function describe(el) {
     var s = el.tagName.toLowerCase();
     if (el.id) s += '#' + String(el.id).slice(0, 30);
@@ -696,12 +732,12 @@ object AdBlock {
     if (c) s += '.' + c.slice(0, 30);
     return s;
   }
-  function hide(el, why) {
+  function hide(el, why, lo) {
     if (!el || el.__dumulFb || el === document.body || el === document.documentElement) return;
     el.__dumulFb = 1;
-    S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
+    S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display'), lo ? 1 : 0]);
     el.style.setProperty('display', 'none', 'important');
-    S.n++;
+    if (lo) S.nl++; else S.n++;
     if (S.log.length < 60) S.log.push(why + ': ' + describe(el));
   }
   function restore(i) {
@@ -714,17 +750,18 @@ object AdBlock {
     } catch (e) {}
   }
   var again = false;
-  function candidate(el, why) {
-    if (!el || el.__dumulFb || S.n >= MAXN) return;
+  function candidate(el, why, lo) {
+    if (!el || el.__dumulFb || (lo ? S.nl >= MAXL : S.n >= MAXN)) return;
     try {
       var rr = el.getBoundingClientRect();
       if (rr.height > (window.innerHeight || 1) * 0.6) return;
-      if (el.matches(FEEDSEL) || el.querySelector(FEEDSEL)) return;
+      if (lo) { if (el.matches(FEEDROOT)) return; }
+      else if (el.matches(FEEDSEL) || el.querySelector(FEEDSEL)) return;
     } catch (e) { return; }
     if (busy(el)) { S.seen.delete(el); again = true; return; }
     var now = Date.now(), t = S.seen.get(el);
     if (!t || now - t > 20000) { S.seen.set(el, now); again = true; return; }
-    if (now - t >= DWELL) hide(el, why); else again = true;
+    if (now - t >= (lo ? DWELL_LO : DWELL)) hide(el, why, lo); else again = true;
   }
   function scan() {
     if (S.off || !document.body) return;
@@ -733,11 +770,14 @@ object AdBlock {
     if (document.readyState !== 'complete') { again = true; return; }
     // kotak yang sudah disembunyikan tapi kemudian terisi: kembalikan
     for (i = S.saved.length - 1; i >= 0; i--) {
-      try { if (filled(S.saved[i][0])) { restore(i); S.saved.splice(i, 1); S.n--; } } catch (e) {}
+      try {
+        var en = S.saved[i];
+        if (en[3] ? vis(en[0]) : filled(en[0])) { restore(i); S.saved.splice(i, 1); if (en[3]) S.nl--; else S.n--; }
+      } catch (e) {}
     }
     // jaring pengaman: sudah ada yang disembunyikan tapi tengah layar kosong (hanya body/html) -> kembalikan semua, matikan pemburu
     try {
-      if (S.n > 0) {
+      if (S.n + S.nl > 0) {
         var mid = document.elementsFromPoint(vw * 0.5, vh * 0.5)[0];
         if (!mid || mid === document.body || mid === document.documentElement) {
           var nn = window.__dumulFbBoxUndo();
@@ -783,6 +823,25 @@ object AdBlock {
         if (paint) candidate(box, 'kotak kosong');
       }
     } catch (e) {}
+    // bekas sembunyi: pembungkus yang semua anaknya sudah tidak punya kotak (display:none, mis. kena aturan CSS) dan tanpa isi terlihat
+    try {
+      var q2 = document.querySelectorAll('div,section,li,article'), lim2 = Math.min(q2.length, 4000);
+      for (i = 0; i < lim2; i++) {
+        el = q2[i];
+        var fc = el.firstElementChild;
+        if (!fc || el.__dumulFb || fc.getClientRects().length) continue;
+        r = el.getBoundingClientRect();
+        if (r.width < vw * 0.85 || r.height < 16 || r.height > vh * 0.6) continue;
+        if (vis(el)) continue;
+        var top = el, up2 = el.parentElement, k2 = 0, fr = framed(el);
+        while (up2 && k2 < 3 && up2 !== document.body && up2 !== document.documentElement && !up2.__dumulFb) {
+          if (up2.getBoundingClientRect().height > vh * 0.6 || vis(up2)) break;
+          if (framed(up2)) fr = true;
+          top = up2; up2 = up2.parentElement; k2++;
+        }
+        if (fr) candidate(top, 'bekas sembunyi', true);
+      }
+    } catch (e) {}
   }
   var timer = 0, last = 0;
   function sched(ms) {
@@ -797,7 +856,7 @@ object AdBlock {
     S.off = true;
     var n = S.saved.length;
     for (var i = 0; i < S.saved.length; i++) restore(i);
-    S.saved = []; S.log = []; S.n = 0;
+    S.saved = []; S.log = []; S.n = 0; S.nl = 0;
     return n;
   };
   [1500, 4000, 9000].forEach(function (ms) { setTimeout(function () { sched(0); }, ms); });
