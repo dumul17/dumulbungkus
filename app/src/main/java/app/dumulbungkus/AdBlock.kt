@@ -2,10 +2,16 @@ package app.dumulbungkus
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.webkit.WebResourceResponse
 import org.json.JSONArray
 import org.json.JSONObject
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -22,6 +28,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Bisa dimatikan total ([setEnabled]) atau per situs ([setAllowed]) lewat menu browser, untuk situs yang rusak karenanya.
  * - Iklan yang diblokir tidak pernah masuk daftar Temuan, karena pemblokiran terjadi sebelum pengintai media.
  *
+ * - v0.36.44: daftar tambahan yang diunduh di app ([updateExtra], bawaan Peter Lowe, disimpan di filesDir) dipakai bersama daftar bawaan.
+ *   Aman dari bentrok: host penting ([NEVER]) dibuang dari daftar unduhan, dan permintaan yang dikenali pengintai sebagai media
+ *   ([shouldBlock] parameter media) hanya diblokir oleh daftar bawaan yang disaring tangan, tidak oleh daftar unduhan.
+ *
  * Pengaturan disimpan di SharedPreferences yang sama dengan riwayat browser. Hanya dibaca/diubah dari utas utama; [shouldBlock]
  * aman dipanggil dari utas WebView karena hanya membaca nilai yang `@Volatile`.
  */
@@ -33,6 +43,12 @@ object AdBlock {
 
     @Volatile
     private var hosts: Set<String> = emptySet()
+
+    /** v0.36.44: host dari daftar unduhan ([updateExtra]); kosong kalau belum pernah diperbarui. */
+    @Volatile
+    private var extra: Set<String> = emptySet()
+
+    val extraCount: Int get() = extra.size
 
     @Volatile
     var enabled = true
@@ -75,7 +91,76 @@ object AdBlock {
                 emptySet() // daftar tidak terbaca: adblock diam, browser tetap jalan
             }
         }
+        if (extra.isEmpty()) extra = readExtra(ctx)
         if (cssGlobal.isEmpty() && cssSite.isEmpty()) loadCss(ctx)
+    }
+
+    // ---------- daftar tambahan yang diunduh (v0.36.44) ----------
+
+    private const val EXTRA_FILE = "adhosts-extra.txt"
+    private const val EXTRA_URL = "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext"
+    private const val EXTRA_MAX = 200_000
+
+    /** Domain yang tidak boleh diblokir daftar unduhan (beserta semua subdomainnya): TeraBox, Google, dan CDN umum. */
+    private val NEVER = listOf(
+        "terabox.com", "1024tera.com", "teraboxapp.com", "4funbox.com", "mirrobox.com", "nephobox.com", "momerybox.com",
+        "tibibox.com", "1024terabox.com", "terasharelink.com", "google.com", "googleusercontent.com", "gstatic.com",
+        "googlevideo.com", "youtube.com", "ytimg.com", "facebook.com", "fbcdn.net", "github.com", "githubusercontent.com",
+        "jsdelivr.net", "cloudflare.com", "cdnjs.cloudflare.com",
+    )
+
+    /** Domain induk CDN besar: hanya dirinya sendiri yang dibuang (subdomain spesifik di daftar iklan tetap dipakai). */
+    private val NEVER_EXACT = setOf("cloudfront.net", "amazonaws.com", "fastly.net", "akamaihd.net", "akamaized.net", "azureedge.net")
+
+    /** Satu baris format hosts ("0.0.0.0 host", "127.0.0.1 host", atau host saja) jadi host, atau null kalau tidak layak dipakai. */
+    private fun parseHostLine(raw: String): String? {
+        val line = raw.substringBefore('#').trim().lowercase()
+        if (line.isEmpty()) return null
+        val parts = line.split(Regex("\\s+"))
+        val host = (if (parts.size >= 2 && (parts[0].first().isDigit() || parts[0].contains(':'))) parts[1] else parts[0]).removePrefix("www.")
+        if (host == "localhost" || !host.contains('.') || host.contains('/') || host.contains(':')) return null
+        if (host in NEVER_EXACT || NEVER.any { host == it || host.endsWith(".$it") }) return null
+        return host
+    }
+
+    private fun readExtra(ctx: Context): Set<String> =
+        try {
+            val f = File(ctx.filesDir, EXTRA_FILE)
+            if (f.exists()) f.bufferedReader().useLines { l -> l.mapNotNull { parseHostLine(it) }.toSet() } else emptySet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+
+    /**
+     * Unduh daftar host iklan ([EXTRA_URL]) dan pakai mulai sekarang. Jalan di utas latar; [onDone] dipanggil di utas utama dengan
+     * jumlah host (berhasil) atau pesan galat. Daftar lama tetap dipakai kalau gagal.
+     */
+    fun updateExtra(ctx: Context, onDone: (Int?, String?) -> Unit) {
+        val app = ctx.applicationContext
+        val main = Handler(Looper.getMainLooper())
+        Thread {
+            try {
+                val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+                client.newCall(Request.Builder().url(EXTRA_URL).build()).execute().use { r ->
+                    if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
+                    val set = HashSet<String>()
+                    (r.body ?: throw java.io.IOException("kosong")).byteStream().bufferedReader().useLines { lines ->
+                        for (l in lines) {
+                            parseHostLine(l)?.let { set.add(it) }
+                            if (set.size >= EXTRA_MAX) break
+                        }
+                    }
+                    if (set.size < 500) throw java.io.IOException("daftar terlalu pendek (${set.size})")
+                    val tmp = File(app.filesDir, "$EXTRA_FILE.tmp")
+                    tmp.bufferedWriter().use { w -> for (h in set.sorted()) w.appendLine(h) }
+                    if (!tmp.renameTo(File(app.filesDir, EXTRA_FILE))) throw java.io.IOException("gagal menyimpan")
+                    extra = set
+                    main.post { onDone(set.size, null) }
+                }
+            } catch (e: Exception) {
+                main.post { onDone(null, e.message ?: "gagal") }
+            }
+        }.start()
     }
 
     /**
@@ -113,11 +198,11 @@ object AdBlock {
     /** Host tanpa "www." dan huruf kecil; kosong kalau alamatnya tidak punya host. */
     fun hostOf(url: String): String = Uri.parse(url).host.orEmpty().lowercase().removePrefix("www.")
 
-    /** [host] atau salah satu induk domainnya ada di daftar. Berhenti sebelum tingkat teratas (tanpa titik). */
-    private fun isAdHost(host: String): Boolean {
+    /** [host] atau salah satu induk domainnya ada di [set]. Berhenti sebelum tingkat teratas (tanpa titik). */
+    private fun inSet(set: Set<String>, host: String): Boolean {
         var h = host
         while (true) {
-            if (h in hosts) return true
+            if (h in set) return true
             val i = h.indexOf('.')
             if (i < 0) return false
             h = h.substring(i + 1)
@@ -125,13 +210,17 @@ object AdBlock {
         }
     }
 
-    private fun sameSite(a: String, b: String) = a == b || a.endsWith(".$b") || b.endsWith(".$a")
+    fun sameSite(a: String, b: String) = a == b || a.endsWith(".$b") || b.endsWith(".$a")
 
-    /** true kalau permintaan ke [url] dari halaman berhost [pageHost] ([hostOf]) harus diblokir. */
-    fun shouldBlock(url: String, pageHost: String): Boolean {
-        if (!enabled || hosts.isEmpty()) return false
+    /**
+     * true kalau permintaan ke [url] dari halaman berhost [pageHost] ([hostOf]) harus diblokir. [media]: pengintai mengenali
+     * permintaan ini sebagai media (video, playlist): hanya daftar bawaan yang boleh memblokirnya, supaya Temuan tidak kehilangan
+     * video gara-gara daftar unduhan yang luas.
+     */
+    fun shouldBlock(url: String, pageHost: String, media: Boolean = false): Boolean {
+        if (!enabled || (hosts.isEmpty() && extra.isEmpty())) return false
         val h = hostOf(url)
-        if (h.isEmpty() || !isAdHost(h)) return false
+        if (h.isEmpty() || !(inSet(hosts, h) || (!media && inSet(extra, h)))) return false
         if (pageHost.isNotEmpty()) {
             if (sameSite(h, pageHost)) return false // situsnya sendiri
             if (isAllowed(pageHost)) return false
