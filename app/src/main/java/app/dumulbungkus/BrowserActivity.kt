@@ -156,6 +156,10 @@ class BrowserActivity : AppCompatActivity() {
     /** Ditutup sungguhan lewat X: WebView dibuang. Selain itu WebView dititipkan di [BrowserStore.parked] saat activity hancur. */
     private var closing = false
     private lateinit var urlBox: EditText
+
+    /** v0.36.79: daftar saran alamat di atas bar bawah, tampil selagi mengetik di kolom alamat ([updateSuggestions]). */
+    private lateinit var suggestBox: android.widget.ScrollView
+    private lateinit var suggestList: LinearLayout
     private lateinit var loadBar: ProgressBar
 
     /**
@@ -279,6 +283,15 @@ class BrowserActivity : AppCompatActivity() {
         urlBox.minHeight = 0
         urlBox.textSize = 15f
         urlBox.setPaddingRelative((16 * dp).toInt(), (10 * dp).toInt(), (44 * dp).toInt(), (10 * dp).toInt())
+        // v0.36.79: saran alamat dari bookmark, pintasan, riwayat, dan situs populer selagi mengetik
+        urlBox.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                updateSuggestions(s?.toString().orEmpty())
+            }
+        })
+        urlBox.setOnFocusChangeListener { _, has -> if (!has) hideSuggestions() }
         val pillColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY)
         val urlWrap = FrameLayout(this).apply {
             background = GradientDrawable().apply {
@@ -491,6 +504,18 @@ class BrowserActivity : AppCompatActivity() {
             addView(iconButton(R.drawable.ic_close, "Tutup pencarian") { closeFind() })
         }
 
+        suggestList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        suggestBox = android.widget.ScrollView(this).apply {
+            visibility = View.GONE
+            isVerticalScrollBarEnabled = false
+            elevation = 8 * dp
+            background = GradientDrawable().apply {
+                val r = 16 * dp
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurface, Color.BLACK))
+            }
+            addView(suggestList, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
         start = StartPage(this, onOpen = { go(it) })
         content = FrameLayout(this).apply {
             addView(wrap(web), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -508,6 +533,12 @@ class BrowserActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.BOTTOM
                     setMargins((16 * dp).toInt(), 0, (16 * dp).toInt(), (16 * dp).toInt())
+                },
+            )
+            addView(
+                suggestBox, // v0.36.79: saran alamat, tepat di atas bar bawah
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    gravity = Gravity.BOTTOM
                 },
             )
             addView(
@@ -957,15 +988,20 @@ class BrowserActivity : AppCompatActivity() {
     // ---------- mode penyamaran (v0.36.41) ----------
 
     /** Tombol Penyamaran di daftar tab: buka tab penyamaran baru (di HP tanpa profil WebView terpisah, tanya dulu). */
-    private fun openIncognitoTab() {
+    private fun openIncognitoTab(url: String? = null) {
+        // v0.36.79: dengan [url] (tahan link > Buka di tab Privat). Tab penuh: jangan jatuh ke tab biasa, karena itu membocorkan penyamaran
+        if (url != null && BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
+            Toast.makeText(this, "Maksimal ${BrowserStore.MAX_TABS} tab, tutup satu dulu", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (Incognito.supported()) {
-            newTab(incognito = true)
+            newTab(url, fromLink = url != null, incognito = true)
             return
         }
         MaterialAlertDialogBuilder(this)
             .setTitle("Mode penyamaran")
             .setMessage("WebView di HP ini belum bisa memisahkan cookie. Tab penyamaran tetap tanpa riwayat dan tidak disimpan, tapi cookie dan login-nya tercampur dengan tab biasa. Perbarui Android System WebView supaya terpisah sepenuhnya.")
-            .setPositiveButton("Lanjut") { _, _ -> newTab(incognito = true) }
+            .setPositiveButton("Lanjut") { _, _ -> newTab(url, fromLink = url != null, incognito = true) }
             .setNegativeButton("Batal", null)
             .show()
     }
@@ -1336,8 +1372,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /**
-     * Tahan lama di halaman: link atau gambar. Menu: buka di tab baru, salin, unduh, dan "Ambil file" kalau link-nya
-     * TeraBox/Drive ([SourceRouter]). Mengembalikan true kalau yang ditahan memang link atau gambar (menu tampil).
+     * Tahan lama di halaman: link atau gambar. v0.36.79: panel bergaya Brave (judul + alamat, lalu daftar aksi): buka di tab baru,
+     * buka di tab Privat, salin URL, salin tautan yang bersih (kalau ada pelacaknya), salin teks link, unduh, bagikan, dan
+     * "Ambil file" kalau link-nya TeraBox/Drive ([SourceRouter]). Mengembalikan true kalau yang ditahan memang link atau gambar.
      */
     private fun longPress(): Boolean {
         val r = web.hitTestResult
@@ -1345,28 +1382,210 @@ class BrowserActivity : AppCompatActivity() {
         val isImage = r.type == WebView.HitTestResult.IMAGE_TYPE
         val isLink = r.type == WebView.HitTestResult.SRC_ANCHOR_TYPE || r.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
         if (!isImage && !isLink) return false
-        val share = if (isLink) SourceRouter.match(url) else null
+        if (!isLink) {
+            showLinkPanel(url, true, "")
+            return true
+        }
+        // teks link ("Salin teks link" dan judul panel) ditanyakan ke WebView; kalau jawabannya tidak datang, panel tetap tampil
+        var shown = false
+        val main = android.os.Looper.getMainLooper()
+        val h = android.os.Handler(main) { m ->
+            if (!shown) {
+                shown = true
+                showLinkPanel(url, false, m.data?.getString("title").orEmpty())
+            }
+            true
+        }
+        web.requestFocusNodeHref(h.obtainMessage())
+        android.os.Handler(main).postDelayed(
+            {
+                if (!shown) {
+                    shown = true
+                    showLinkPanel(url, false, "")
+                }
+            },
+            500,
+        )
+        return true
+    }
+
+    private fun showLinkPanel(url: String, isImage: Boolean, linkText: String) {
+        if (isFinishing) return
+        val dp = resources.displayMetrics.density
+        val share = if (isImage) null else SourceRouter.match(url)
         val labels = ArrayList<String>()
         val acts = ArrayList<() -> Unit>()
-        if (share != null) {
-            labels.add("Ambil file (${share.source.label})")
-            acts.add { grabFiles(share) }
+        fun add(label: String, act: () -> Unit) {
+            labels.add(label)
+            acts.add(act)
         }
-        labels.add("Buka di tab baru")
-        acts.add { newTab(url, fromLink = true) }
-        labels.add(if (isImage) "Salin alamat gambar" else "Salin link")
-        acts.add {
-            getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("link", url))
-            Toast.makeText(this, "Disalin", Toast.LENGTH_SHORT).show()
+        if (share != null) add("Ambil file (${share.source.label})") { grabFiles(share) }
+        add(if (isImage) "Buka gambar di tab baru" else "Buka di tab baru") { newTab(url, fromLink = true) }
+        add("Buka di tab Privat") { openIncognitoTab(url) }
+        add(if (isImage) "Salin alamat gambar" else "Salin URL") { copyText(url) }
+        val clean = LinkClean.clean(url)
+        if (clean != url) add("Salin tautan yang bersih") { copyText(clean) }
+        if (!isImage && linkText.isNotBlank()) add("Salin teks link") { copyText(linkText.trim()) }
+        add(if (isImage) "Unduh gambar" else "Unduh link") { downloadLink(url) }
+        add(if (isImage) "Bagikan alamat gambar" else "Bagikan link") { shareText(url) }
+        val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.WHITE)
+        val dim = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.GRAY)
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((24 * dp).toInt(), (20 * dp).toInt(), (24 * dp).toInt(), (12 * dp).toInt())
+            addView(
+                TextView(this@BrowserActivity).apply {
+                    setText(linkText.trim().ifEmpty { hostOf(url) }.ifEmpty { url })
+                    setTextColor(ink)
+                    textSize = 16f
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                },
+            )
+            addView(
+                TextView(this@BrowserActivity).apply {
+                    setText(url)
+                    setTextColor(dim)
+                    textSize = 12f
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                },
+            )
         }
-        labels.add(if (isImage) "Unduh gambar" else "Unduh link")
-        acts.add { downloadLink(url) }
         MaterialAlertDialogBuilder(this)
-            .setTitle(url.substringAfter("://").take(60))
+            .setCustomTitle(head)
             .setItems(labels.toTypedArray()) { _, i -> acts[i]() }
-            .setNegativeButton("Batal", null)
             .show()
-        return true
+    }
+
+    private fun copyText(t: String) {
+        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("link", t))
+        Toast.makeText(this, "Disalin", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareText(t: String) {
+        startActivity(
+            Intent.createChooser(
+                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t),
+                "Bagikan",
+            ),
+        )
+    }
+
+    // ---------- saran alamat di kolom URL (v0.36.79) ----------
+
+    private fun hideSuggestions() {
+        if (::suggestBox.isInitialized) suggestBox.visibility = View.GONE
+    }
+
+    /**
+     * Tampilkan saran untuk [raw] yang sedang diketik. Hanya selagi kolom alamat berfokus dan isinya berbeda dari alamat halaman
+     * (jadi tidak muncul saat kolom baru diketuk, atau saat aplikasi mengisi alamat sendiri). Susunan dari atas: saran terburuk
+     * ... saran terbaik, lalu baris Cari/Buka tepat di atas bar, seperti Brave dengan bar di bawah.
+     */
+    private fun updateSuggestions(raw: String) {
+        if (!::suggestBox.isInitialized) return
+        val q = raw.trim()
+        if (!urlBox.hasFocus() || q.isEmpty() || q == pageUrl.trim()) {
+            hideSuggestions()
+            return
+        }
+        val cands = ArrayList<UrlSuggest.Cand>()
+        for (e in BrowserStore.bookmarks(this)) cands.add(UrlSuggest.Cand(e.url, e.title, 'b'))
+        for (e in BrowserStore.shortcuts(this)) cands.add(UrlSuggest.Cand(e.url, e.title, 's'))
+        for (e in BrowserStore.history(this)) cands.add(UrlSuggest.Cand(e.url, e.title, 'h'))
+        for (d in UrlSuggest.POPULAR) cands.add(UrlSuggest.Cand("https://$d", "", 'p'))
+        val items = UrlSuggest.suggest(q, cands, 6)
+        suggestList.removeAllViews()
+        val dp = resources.displayMetrics.density
+        val rowH = (56 * dp).toInt()
+        for (it0 in items.asReversed()) {
+            val host = UrlSuggest.hostOf(it0.url)
+            val shownUrl = UrlSuggest.norm(it0.url)
+            suggestList.addView(
+                suggestRow(
+                    it0.title.trim().ifEmpty { host },
+                    (if (it0.kind == 'b') "★ " else "") + shownUrl.take(90),
+                    { pickSuggestion(it0.url) },
+                    {
+                        urlBox.setText(it0.url)
+                        urlBox.setSelection(urlBox.text.length)
+                    },
+                ),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowH),
+            )
+        }
+        val goLabel = if (UrlSuggest.looksLikeUrl(q)) "Buka $q" else "Cari \u201C$q\u201D"
+        val engine = if (UrlSuggest.looksLikeUrl(q)) "" else BrowserStore.searchEngine(this).name
+        suggestList.addView(suggestRow(goLabel, engine, { pickSuggestion(q) }, null), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowH))
+        val lp = suggestBox.layoutParams as FrameLayout.LayoutParams
+        val avail = (content.height * 0.96f).toInt()
+        val want = suggestList.childCount * rowH
+        lp.height = if (avail > 0) minOf(want, avail) else want
+        suggestBox.layoutParams = lp
+        suggestBox.visibility = View.VISIBLE
+        suggestBox.post { suggestBox.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun pickSuggestion(input: String) {
+        hideSuggestions()
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(urlBox.windowToken, 0)
+        urlBox.clearFocus()
+        go(input)
+    }
+
+    /** Satu baris saran: judul, alamat kecil di bawahnya, dan (kalau [onFill] ada) panah serong untuk memasukkannya ke kolom alamat. */
+    private fun suggestRow(heading: String, sub: String, onPick: () -> Unit, onFill: (() -> Unit)?): View {
+        val dp = resources.displayMetrics.density
+        val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.WHITE)
+        val dim = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.GRAY)
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(
+                TextView(this@BrowserActivity).apply {
+                    setText(heading)
+                    setTextColor(ink)
+                    textSize = 15f
+                    setSingleLine()
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                },
+            )
+            if (sub.isNotEmpty()) {
+                addView(
+                    TextView(this@BrowserActivity).apply {
+                        setText(sub)
+                        setTextColor(dim)
+                        textSize = 12f
+                        setSingleLine()
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    },
+                )
+            }
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((16 * dp).toInt(), 0, (4 * dp).toInt(), 0)
+            isClickable = true
+            val tv = android.util.TypedValue()
+            if (theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) setBackgroundResource(tv.resourceId)
+            setOnClickListener { onPick() }
+            addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (onFill != null) {
+                addView(
+                    ImageButton(this@BrowserActivity).apply {
+                        setImageResource(R.drawable.ic_arrow_back)
+                        rotation = 45f // panah kiri diputar jadi serong ke kiri-atas
+                        setColorFilter(dim)
+                        background = null
+                        contentDescription = "Masukkan ke kolom alamat"
+                        setOnClickListener { onFill() }
+                    },
+                    LinearLayout.LayoutParams((48 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT),
+                )
+            }
+        }
     }
 
     private fun showTabs() {

@@ -1,0 +1,113 @@
+package app.dumulbungkus
+
+/**
+ * v0.36.79: saran alamat di kolom URL browser. Murni logika (tanpa Android), supaya mudah diuji.
+ *
+ * Sumber saran, urut kepentingan: bookmark, pintasan Beranda, riwayat (terbaru dulu), lalu daftar situs populer bawaan.
+ * Yang cocok diawal host paling atas, lalu yang memuat teksnya di host, di alamat, di judul. Halaman utama situs
+ * naik di atas tautan dalam yang sama-sama cocok. Satu host paling banyak dua baris.
+ */
+object UrlSuggest {
+    /** [kind]: 'b' bookmark, 's' pintasan, 'h' riwayat, 'p' populer bawaan. */
+    class Cand(val url: String, val title: String, val kind: Char)
+
+    class Item(val url: String, val title: String, val kind: Char)
+
+    val POPULAR = listOf(
+        "google.com", "youtube.com", "facebook.com", "instagram.com", "tiktok.com", "x.com", "whatsapp.com",
+        "wikipedia.org", "github.com", "reddit.com", "netflix.com", "twitch.tv", "spotify.com", "soundcloud.com",
+        "pinterest.com", "linkedin.com", "telegram.org", "mediafire.com", "terabox.com", "drive.google.com",
+        "mail.google.com", "maps.google.com", "translate.google.com", "bing.com", "duckduckgo.com", "chatgpt.com",
+        "claude.ai", "tokopedia.com", "shopee.co.id", "bukalapak.com", "detik.com", "kompas.com", "cnnindonesia.com",
+        "liputan6.com", "kumparan.com", "tribunnews.com", "traveloka.com", "tiket.com", "gojek.com", "vidio.com",
+    )
+
+    /** Alamat tanpa skema, tanpa "www.", tanpa garis miring penutup, huruf kecil: dipakai untuk membandingkan. */
+    fun norm(u: String): String = u.trim().lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
+
+    fun hostOf(u: String): String = norm(u).substringBefore('/').substringBefore('?').substringBefore('#')
+
+    /** Teks yang diketik terlihat seperti alamat (tanpa spasi, ada titik): Enter membukanya, bukan mencarinya. */
+    fun looksLikeUrl(q: String): Boolean {
+        val t = q.trim()
+        return t.isNotEmpty() && !t.contains(' ') && t.contains('.')
+    }
+
+    fun suggest(query: String, cands: List<Cand>, limit: Int = 6): List<Item> {
+        val q = norm(query)
+        if (q.isEmpty()) return emptyList()
+        val tokens = q.split(' ').filter { it.isNotEmpty() }
+        class Scored(val c: Cand, val key: String, val score: Int, val idx: Int)
+        val scored = ArrayList<Scored>()
+        for ((i, c) in cands.withIndex()) {
+            val u = norm(c.url)
+            if (u.isEmpty()) continue
+            val host = u.substringBefore('/')
+            val title = c.title.lowercase()
+            var s = -1
+            if (host.startsWith(q) || u.startsWith(q)) {
+                s = 100
+            } else if (host.contains(q)) {
+                s = 70
+            } else if (u.contains(q)) {
+                s = 50
+            } else if (title.contains(q)) {
+                s = 40
+            } else if (tokens.size > 1 && tokens.all { title.contains(it) || u.contains(it) }) {
+                s = 35
+            }
+            if (s < 0) continue
+            s += when (c.kind) {
+                'b' -> 15
+                's' -> 10
+                'p' -> -10
+                else -> 0
+            }
+            s -= minOf(u.length, 100) / 10
+            if (u != host) s -= 12 // tautan dalam di bawah halaman utama situs yang sama-sama cocok
+            scored.add(Scored(c, u, s, i))
+        }
+        scored.sortWith(compareByDescending<Scored> { it.score }.thenBy { it.idx })
+        val seen = HashSet<String>()
+        val perHost = HashMap<String, Int>()
+        val out = ArrayList<Item>()
+        for (s in scored) {
+            if (out.size >= limit) break
+            if (!seen.add(s.key)) continue
+            val h = s.key.substringBefore('/')
+            val n = perHost[h] ?: 0
+            if (n >= 2) continue
+            perHost[h] = n + 1
+            out.add(Item(s.c.url, s.c.title, s.c.kind))
+        }
+        return out
+    }
+}
+
+/** v0.36.79: "Salin tautan yang bersih": buang parameter pelacak (utm_*, fbclid, gclid, ...) dari sebuah alamat. */
+object LinkClean {
+    private val EXACT = setOf(
+        "fbclid", "gclid", "gclsrc", "dclid", "msclkid", "mc_eid", "mc_cid", "igshid", "igsh", "yclid", "_ga", "_gl",
+        "wbraid", "gbraid", "ttclid", "twclid", "ref_src", "s_kwcid", "ocid",
+    )
+
+    /** `si` = penanda bagikan milik YouTube dan Spotify; di situs lain bisa berarti hal lain, jadi tidak disentuh. */
+    private val SI_HOSTS = listOf("youtube.com", "youtu.be", "spotify.com")
+
+    fun clean(url: String): String {
+        val hashAt = url.indexOf('#')
+        val frag = if (hashAt >= 0) url.substring(hashAt) else ""
+        val noFrag = if (hashAt >= 0) url.substring(0, hashAt) else url
+        val q = noFrag.indexOf('?')
+        if (q < 0) return url
+        val base = noFrag.substring(0, q)
+        val host = UrlSuggest.hostOf(base)
+        val dropSi = SI_HOSTS.any { host == it || host.endsWith(".$it") }
+        val keep = noFrag.substring(q + 1).split('&').filter { p ->
+            if (p.isEmpty()) return@filter false
+            val k = p.substringBefore('=').lowercase()
+            !(k.startsWith("utm_") || k in EXACT || (dropSi && k == "si"))
+        }
+        return base + (if (keep.isEmpty()) "" else "?" + keep.joinToString("&")) + frag
+    }
+}
