@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import android.webkit.CookieManager
+import android.webkit.WebStorage
 import android.webkit.WebView
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
@@ -39,6 +40,17 @@ object Incognito {
             }
         }
         return CookieManager.getInstance()
+    }
+
+    /** v0.36.47: penyimpanan situs (localStorage dkk.) milik tab; sama seperti [cookies]: profil penyamaran kalau didukung, selain itu yang biasa. */
+    fun webStorage(incognito: Boolean): WebStorage {
+        if (incognito && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+            try {
+                ProfileStore.getInstance().getProfile(PROFILE)?.webStorage?.let { return it }
+            } catch (_: Exception) {
+            }
+        }
+        return WebStorage.getInstance()
     }
 
     /** Hapus profil penyamaran beserta isinya. Gagal diam-diam kalau masih ada WebView yang memakainya; dicoba lagi di kesempatan berikutnya. */

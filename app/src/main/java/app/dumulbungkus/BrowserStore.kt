@@ -308,6 +308,46 @@ object BrowserStore {
         prefs(ctx).edit().remove(KEY_MENU_USED).remove(KEY_MENU_HIDDEN).apply()
     }
 
+    // ---------- mesin pencari dan mode malam (v0.36.47) ----------
+
+    /** Satu mesin pencari kolom alamat. [url] memuat `%s` = tempat kata kunci (sudah di-URL-encode). */
+    class SearchEngine(val name: String, val url: String)
+
+    /** Daftar mesin pencari yang bisa dipilih; yang pertama = bawaan. Nama dipakai sebagai kunci simpanan, jangan diubah. */
+    val searchEngines = listOf(
+        SearchEngine("DuckDuckGo", "https://duckduckgo.com/?q=%s"),
+        SearchEngine("Google", "https://www.google.com/search?q=%s"),
+        SearchEngine("Bing", "https://www.bing.com/search?q=%s"),
+        SearchEngine("Brave", "https://search.brave.com/search?q=%s"),
+        SearchEngine("Yahoo", "https://search.yahoo.com/search?p=%s"),
+        SearchEngine("Ecosia", "https://www.ecosia.org/search?q=%s"),
+        SearchEngine("Startpage", "https://www.startpage.com/do/search?q=%s"),
+    )
+
+    private const val KEY_ENGINE = "search_engine"
+    private const val KEY_NIGHT = "night_mode"
+
+    /** Mesin pencari pilihan user; nama yang sudah tidak dikenal (atau belum pernah dipilih) = bawaan. */
+    fun searchEngine(ctx: Context): SearchEngine {
+        val n = prefs(ctx).getString(KEY_ENGINE, null)
+        return searchEngines.firstOrNull { it.name == n } ?: searchEngines[0]
+    }
+
+    fun setSearchEngine(ctx: Context, e: SearchEngine) {
+        prefs(ctx).edit().putString(KEY_ENGINE, e.name).apply()
+    }
+
+    /** Alamat hasil pencarian [query] di mesin pencari pilihan. */
+    fun searchUrl(ctx: Context, query: String): String =
+        searchEngine(ctx).url.replace("%s", java.net.URLEncoder.encode(query, "UTF-8"))
+
+    /** Mode malam halaman ([NightMode]); satu saklar untuk semua tab, diingat antar sesi. */
+    fun nightMode(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_NIGHT, false)
+
+    fun setNightMode(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_NIGHT, on).apply()
+    }
+
     @Synchronized
     fun clear(ctx: Context) {
         prefs(ctx).edit().remove(KEY).apply()
