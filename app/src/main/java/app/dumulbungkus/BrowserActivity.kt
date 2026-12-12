@@ -1279,7 +1279,7 @@ class BrowserActivity : AppCompatActivity() {
     /** Urungkan penutupan tab terakhir dari daftar tab: kembali di posisi semula; kalau dulu tab aktif, jadi tab aktif lagi. */
     private fun undoCloseTab() {
         val tabs = BrowserStore.tabs
-        val c = BrowserStore.closed.lastOrNull() ?: return
+        val c = BrowserStore.lastClosed() ?: return
         if (tabs.size >= BrowserStore.MAX_TABS) {
             Toast.makeText(this, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
             return
@@ -1343,7 +1343,7 @@ class BrowserActivity : AppCompatActivity() {
             onNewIncognito = { openIncognitoTab() },
             onCloseIncognito = { confirmExitIncognito() },
             undoLabel = {
-                BrowserStore.closed.lastOrNull()?.tab?.let { t -> t.title.ifEmpty { hostOf(t.url) }.ifEmpty { "Tab" } }
+                BrowserStore.lastClosed()?.tab?.let { t -> t.title.ifEmpty { hostOf(t.url) }.ifEmpty { "Tab" } }
             },
             onUndo = { undoCloseTab() },
         )
@@ -1578,12 +1578,12 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /**
-     * Dialog Hapus data: centang yang mau dihapus, Oke menjalankannya. Cookie tidak tercentang bawaan: cookie WebView dipakai
-     * bersama login TeraBox/Drive di app ini, jadi menghapusnya ikut mengeluarkan login itu.
+     * Dialog Hapus data: centang yang mau dihapus, Oke menjalankannya. Penyimpanan web dan Cookie tidak tercentang bawaan: keduanya
+     * milik WebView yang dipakai bersama login TeraBox/Drive di app ini, jadi menghapusnya bisa ikut mengeluarkan login itu.
      */
     private fun showClearData() {
         val labels = arrayOf("Cache", "Data formulir", "Riwayat", "Tab yang baru saja ditutup", "Penyimpanan web", "Cookie (Status masuk)")
-        val checked = booleanArrayOf(true, true, true, true, true, false)
+        val checked = booleanArrayOf(true, true, true, true, false, false)
         MaterialAlertDialogBuilder(this)
             .setTitle("Hapus data")
             .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
