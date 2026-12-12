@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "catatan": "Contoh bentuk saja. Berkas asli (adrules-pribadi.json) tinggal di HP, tidak di repo: lihat skrip Termux aturan.",
+  "catatan": "Contoh bentuk saja. Daftar asli ada di app (Adblock > Aturan iklan saya), cadangannya (adrules-pribadi.json) tinggal di HP, tidak di repo: lihat skrip Termux aturan.",
   "hosts": [],
   "paths": [],
   "css": { "*": [] },

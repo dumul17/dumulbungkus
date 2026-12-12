@@ -4,31 +4,35 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
 
 /**
- * v0.36.60: aturan iklan tambahan di atas daftar bawaan ([AdBlock]), dari dua sumber dengan bentuk yang sama:
+ * v0.36.60: aturan iklan tambahan di atas daftar bawaan ([AdBlock]).
  *
- * 1. **Pribadi** (berkas `adrules.json` di filesDir): v0.36.74 tidak lagi diunduh dari GitHub (repo publik, isinya privasi). Isinya
- *    diganti lewat [importText] ("Impor aturan dari clipboard"), dari berkas pribadi di HP yang dirawat skrip Termux `aturan`.
- * 2. **Dari pengguna** ("Tandai iklan" di menu Adblock): disimpan di SharedPreferences, bisa dilihat dan dihapus di "Aturan iklan saya".
+ * v0.36.77: SATU daftar saja, "Aturan iklan saya", disimpan di berkas `adrules.json` di filesDir. Dulu ada dua slot (hasil "Tandai iklan"
+ * di SharedPreferences, dan hasil impor yang menimpa seluruhnya dan tidak bisa dilihat atau dihapus satu per satu), jadi aturan yang
+ * sama bisa muncul dua kali dan yang diimpor tidak bisa dirapikan. Sekarang:
+ *
+ * - **Tambah**: dari "Tandai iklan", dari Log jaringan, diketik sendiri (satu aturan per baris, [addText]), atau impor.
+ * - **Hapus**: satu per satu dari daftar ([removeUser]).
+ * - **Impor** ([importText]): *menggabungkan* (yang sudah ada tidak digandakan), atau *mengganti semua* kalau diminta.
+ * - **Ekspor** ([exportJson]): seluruh daftar sebagai adrules.json, untuk cadangan atau dirawat lewat skrip Termux `aturan`.
+ * - Isi lama (slot impor di `adrules.json` + slot "Tandai iklan" di SharedPreferences) digabung otomatis sekali di [load].
  *
  * Bentuk JSON (kunci lain diabaikan): `{"v":1,"hosts":["a.com"],"paths":["/bn/alternative/"],"css":{"*":["sel"],"situs.com":["sel"]},"empty":{"situs.com":["/api/ads"]}}`.
  * `hosts` cocok juga dengan subdomainnya; `paths` = potongan path request pihak ketiga; `css` = selektor yang disembunyikan.
  * Semua isi divalidasi ketat ([cleanHost], [cleanPath], [cleanSel]) dan host penting ([AdBlock.isNever]) dibuang, jadi berkas yang
  * rusak atau salah ketik tidak bisa memblokir TeraBox, Google, dan kawan-kawannya atau menyuntik CSS berbahaya. Tidak ada skrip.
- * Berkas yang tidak sah diabaikan dan aturan lama tetap dipakai.
+ * Berkas yang tidak sah diabaikan dan aturan lama tetap dipakai. Tidak ada yang diunduh dari internet.
  */
 object AdRules {
     private const val PREF = "dumulbungkus_browser"
-    private const val KEY_USER = "adrules_user"
-    private const val KEY_STAMP = "adrules_stamp"
+    private const val KEY_USER = "adrules_user" // sebelum v0.36.77: aturan "Tandai iklan"; dimigrasi ke berkas lalu dihapus
     private const val FILE = "adrules.json"
-    private const val MAX_BYTES = 262_144L
+    private const val MAX_BYTES = 800_000L
     private const val MAX_HOSTS = 5000
     private const val MAX_PATHS = 500
     private const val MAX_CSS = 2000
-    private const val MAX_USER = 300
+    private const val MAX_TOTAL = 8000
 
     class Rules(
         val hosts: Set<String>,
@@ -42,7 +46,7 @@ object AdRules {
     }
 
     /**
-     * Satu aturan buatan pengguna untuk daftar "Aturan iklan saya": [kind] 'h' = blokir host, 'p' = blokir alamat berisi path,
+     * Satu aturan untuk daftar "Aturan iklan saya": [kind] 'h' = blokir host, 'p' = blokir alamat berisi path,
      * 'e' = jawab kosong alamat itu di [site] (v0.36.71), 'c' = sembunyikan elemen di [site].
      */
     class Entry(val kind: Char, val site: String, val value: String) {
@@ -51,23 +55,28 @@ object AdRules {
                 'h' -> "Blokir sumber: $value"
                 'p' -> "Blokir alamat berisi: $value"
                 'e' -> "Jawab kosong di $site: $value"
-                else -> "Sembunyikan di $site: $value"
+                else -> "Sembunyikan di ${if (site == "*") "semua situs" else site}: $value"
             }
     }
 
+    /** Hasil impor atau tambah: [added] aturan baru, [dup] sudah ada, [total] isi daftar sekarang, [error] kalau gagal. */
+    class Result(
+        val added: Int,
+        val dup: Int,
+        val total: Int,
+        val error: String? = null,
+        /** Baris yang tidak dikenali (hanya dari [addText]), paling banyak beberapa. */
+        val bad: List<String> = emptyList(),
+        val full: Boolean = false,
+    )
+
     private val EMPTY = Rules(emptySet(), emptyList(), emptyList(), emptyMap())
 
-    @Volatile private var remote = EMPTY
-
-    @Volatile private var user = EMPTY
+    @Volatile private var rules = EMPTY
 
     @Volatile private var loaded = false
 
-    @Volatile var remoteStamp = 0L
-        private set
-
-    val remoteCount: Int get() = remote.size
-    val userCount: Int get() = user.size
+    val userCount: Int get() = rules.size
 
     private val HOST_RE = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+\$")
 
@@ -93,6 +102,19 @@ object AdRules {
         return s
     }
 
+    private fun MutableMap<String, MutableList<String>>.addUnique(key: String, v: String): Boolean {
+        val l = getOrPut(key) { ArrayList() }
+        if (v in l) return false
+        l.add(v)
+        return true
+    }
+
+    private fun copyMap(m: Map<String, List<String>>): LinkedHashMap<String, MutableList<String>> {
+        val out = LinkedHashMap<String, MutableList<String>>()
+        for ((d, l) in m) out[d] = ArrayList(l)
+        return out
+    }
+
     private fun parse(text: String): Rules? = try {
         val o = JSONObject(text)
         val hosts = LinkedHashSet<String>()
@@ -115,7 +137,11 @@ object AdRules {
                 for (i in 0 until arr.length()) {
                     if (n++ >= MAX_CSS) break
                     val sel = cleanSel(arr.optString(i)) ?: continue
-                    if (all) g.add(sel) else s.getOrPut(key) { ArrayList() }.add(sel)
+                    if (all) {
+                        if (sel !in g) g.add(sel)
+                    } else {
+                        s.addUnique(key, sel)
+                    }
                 }
             }
         }
@@ -129,8 +155,7 @@ object AdRules {
                 for (i in 0 until arr.length()) {
                     if (n++ >= MAX_PATHS) break
                     val pth = cleanPath(arr.optString(i)) ?: continue
-                    val l = em.getOrPut(key) { ArrayList() }
-                    if (pth !in l) l.add(pth)
+                    em.addUnique(key, pth)
                 }
             }
         }
@@ -156,50 +181,182 @@ object AdRules {
         return o.toString()
     }
 
+    /** Gabung [add] ke [cur] tanpa menggandakan; urutan lama dipertahankan, yang baru di belakang. Hasil: (daftar baru, jumlah yang baru). */
+    private fun merge(cur: Rules, add: Rules): Pair<Rules, Int> {
+        val nh = LinkedHashSet(cur.hosts)
+        val np = ArrayList(cur.paths)
+        val ng = ArrayList(cur.cssGlobal)
+        val ns = copyMap(cur.cssSite)
+        val ne = copyMap(cur.empties)
+        var n = 0
+        fun room(): Boolean = cur.size + n < MAX_TOTAL
+        for (h in add.hosts) {
+            if (!room()) break
+            if (nh.add(h)) n++
+        }
+        for (p in add.paths) {
+            if (!room()) break
+            if (p !in np) {
+                np.add(p)
+                n++
+            }
+        }
+        for (s in add.cssGlobal) {
+            if (!room()) break
+            if (s !in ng) {
+                ng.add(s)
+                n++
+            }
+        }
+        for ((d, l) in add.cssSite) for (s in l) {
+            if (!room()) break
+            if (ns.addUnique(d, s)) n++
+        }
+        for ((d, l) in add.empties) for (p in l) {
+            if (!room()) break
+            if (ne.addUnique(d, p)) n++
+        }
+        return Rules(nh, np, ng, ns, ne) to n
+    }
+
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
-    // ---------- muat dan impor ----------
+    /** Tulis [r] ke berkas lewat berkas sementara (aman kalau app mati di tengah jalan). true kalau berhasil. */
+    private fun write(ctx: Context, r: Rules): Boolean = try {
+        val dir = ctx.applicationContext.filesDir
+        val tmp = File(dir, "$FILE.tmp")
+        tmp.writeText(toJson(r))
+        tmp.renameTo(File(dir, FILE))
+    } catch (_: Exception) {
+        false
+    }
+
+    // ---------- muat, impor, tambah ----------
 
     @Synchronized
     fun load(ctx: Context) {
         if (loaded) return
         loaded = true
+        val app = ctx.applicationContext
+        var base = EMPTY
         try {
-            val f = File(ctx.applicationContext.filesDir, FILE)
-            if (f.exists()) parse(f.readText())?.let { remote = it }
+            val f = File(app.filesDir, FILE)
+            if (f.exists()) parse(f.readText())?.let { base = it }
         } catch (_: Exception) {
         }
-        try {
-            prefs(ctx).getString(KEY_USER, null)?.let { t -> parse(t)?.let { user = it } }
+        // v0.36.77: gabungkan slot lama "Tandai iklan" (SharedPreferences) ke berkas, sekali saja
+        val old = try {
+            prefs(app).getString(KEY_USER, null)?.let { parse(it) }
         } catch (_: Exception) {
+            null
         }
-        remoteStamp = prefs(ctx).getLong(KEY_STAMP, 0L)
+        if (old != null) {
+            val next = merge(base, old).first
+            if (write(app, next)) {
+                base = next
+                try {
+                    prefs(app).edit().remove(KEY_USER).apply()
+                } catch (_: Exception) {
+                }
+            } else {
+                base = next // gagal menulis: tetap dipakai di memori, slot lama dibiarkan supaya dicoba lagi di muatan berikutnya
+            }
+        }
+        rules = base
+    }
+
+    /** Jumlah aturan sah di [text] (bentuk adrules.json), atau null kalau bukan adrules.json yang sah. Tidak mengubah apa pun. */
+    fun preview(text: String): Int? {
+        val t = text.trim()
+        if (t.isEmpty() || t.length > MAX_BYTES) return null
+        return parse(t)?.size?.takeIf { it > 0 }
     }
 
     /**
-     * v0.36.74: ganti aturan pribadi (slot yang dulu diunduh dari GitHub) dengan isi [text] (bentuk adrules.json), mis. dari clipboard.
-     * Tidak ada yang diunduh dari internet. Hasil: (jumlah aturan sah, null) atau (null, pesan galat); aturan lama tetap dipakai kalau gagal.
+     * Impor [text] (bentuk adrules.json, mis. dari clipboard). [replace] false = gabungkan (tidak menggandakan yang sudah ada),
+     * true = ganti seluruh daftar dengan isi [text]. Tidak ada yang diunduh dari internet. Kalau gagal, daftar lama tetap dipakai.
      */
     @Synchronized
-    fun importText(ctx: Context, text: String): Pair<Int?, String?> {
+    fun importText(ctx: Context, text: String, replace: Boolean = false): Result {
         val app = ctx.applicationContext
         load(app)
         val t = text.trim()
-        if (t.isEmpty()) return null to "clipboard kosong"
-        if (t.length > MAX_BYTES) return null to "terlalu besar"
-        val rules = parse(t) ?: return null to "bukan adrules.json yang sah"
-        if (rules.size == 0) return null to "tidak ada aturan sah"
-        return try {
-            val tmp = File(app.filesDir, "$FILE.tmp")
-            tmp.writeText(t)
-            if (!tmp.renameTo(File(app.filesDir, FILE))) throw IOException("gagal menyimpan")
-            remote = rules
-            remoteStamp = System.currentTimeMillis()
-            prefs(app).edit().putLong(KEY_STAMP, remoteStamp).apply()
-            rules.size to null
-        } catch (e: Exception) {
-            null to (e.message ?: "gagal")
+        if (t.isEmpty()) return Result(0, 0, rules.size, "clipboard kosong")
+        if (t.length > MAX_BYTES) return Result(0, 0, rules.size, "terlalu besar")
+        val inc = parse(t) ?: return Result(0, 0, rules.size, "bukan adrules.json yang sah")
+        if (inc.size == 0) return Result(0, 0, rules.size, "tidak ada aturan sah")
+        val (next, added) = if (replace) inc to inc.size else merge(rules, inc)
+        if (!write(app, next)) return Result(0, 0, rules.size, "gagal menyimpan")
+        rules = next
+        return Result(added, inc.size - added, next.size, null, emptyList(), next.size >= MAX_TOTAL)
+    }
+
+    /**
+     * v0.36.77: tambah aturan yang diketik atau ditempel, satu per baris:
+     * `iklan.com` (blokir sumber, alamat lengkap pun boleh), `/bn/alternative/` (blokir alamat berisi ini),
+     * `situs.com##.selektor` (sembunyikan elemen; `*##.selektor` atau `##.selektor` = semua situs),
+     * `situs.com|/api/ads` (jawab kosong alamat itu di situs itu). Kalau isinya diawali `{`, dianggap adrules.json dan digabung ([importText]).
+     */
+    @Synchronized
+    fun addText(ctx: Context, text: String): Result {
+        val app = ctx.applicationContext
+        load(app)
+        val t = text.trim()
+        if (t.isEmpty()) return Result(0, 0, rules.size, "kosong")
+        if (t.startsWith("{")) return importText(app, t, replace = false)
+        if (t.length > MAX_BYTES) return Result(0, 0, rules.size, "terlalu besar")
+        val hosts = LinkedHashSet<String>()
+        val paths = ArrayList<String>()
+        val g = ArrayList<String>()
+        val s = LinkedHashMap<String, MutableList<String>>()
+        val e = LinkedHashMap<String, MutableList<String>>()
+        val bad = ArrayList<String>()
+        var valid = 0
+        for (raw in t.lines()) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            var ok = false
+            val css = line.indexOf("##")
+            if (css >= 0) {
+                val site = line.substring(0, css).trim().lowercase().removePrefix("www.").ifEmpty { "*" }
+                val sel = cleanSel(line.substring(css + 2))
+                if (sel != null) {
+                    if (site == "*") {
+                        if (sel !in g) g.add(sel)
+                        ok = true
+                    } else if (HOST_RE.matches(site)) {
+                        s.addUnique(site, sel)
+                        ok = true
+                    }
+                }
+            } else if (line.startsWith("/")) {
+                cleanPath(line)?.let {
+                    if (it !in paths) paths.add(it)
+                    ok = true
+                }
+            } else if (line.contains('|')) {
+                val site = line.substringBefore('|').trim().lowercase().removePrefix("www.")
+                val p = cleanPath(line.substringAfter('|'))
+                if (p != null && HOST_RE.matches(site) && !AdBlock.isNever(site)) {
+                    e.addUnique(site, p)
+                    ok = true
+                }
+            } else {
+                val h = cleanHost(line.substringAfter("://").substringBefore('/').substringBefore(':'))
+                if (h != null) {
+                    hosts.add(h)
+                    ok = true
+                }
+            }
+            if (ok) valid++ else if (bad.size < 5) bad.add(line.take(60))
         }
+        if (valid == 0) return Result(0, 0, rules.size, "tidak ada baris yang dikenali", bad)
+        val (next, added) = merge(rules, Rules(hosts, paths, g, s, e))
+        if (added > 0) {
+            if (!write(app, next)) return Result(0, 0, rules.size, "gagal menyimpan", bad)
+            rules = next
+        }
+        return Result(added, valid - added, next.size, null, bad, next.size >= MAX_TOTAL)
     }
 
     // ---------- pencocokan (dipanggil dari utas WebView: hanya membaca nilai @Volatile) ----------
@@ -216,14 +373,13 @@ object AdRules {
         }
     }
 
-    fun hostHit(host: String): Boolean = inSet(remote.hosts, host) || inSet(user.hosts, host)
+    fun hostHit(host: String): Boolean = inSet(rules.hosts, host)
 
     fun pathHit(url: String): Boolean {
-        val r = remote.paths
-        val u = user.paths
-        if (r.isEmpty() && u.isEmpty()) return false
+        val r = rules.paths
+        if (r.isEmpty()) return false
         val p = url.substringBefore('?').substringBefore('#').lowercase()
-        return r.any { p.contains(it) } || u.any { p.contains(it) }
+        return r.any { p.contains(it) }
     }
 
     /** Bawaan: permintaan iklan preroll Pornhub (`/_xa/ads?...preroll_type=json`; `/_xa/ads_batch` untuk banner tidak ikut, cocoknya persis). */
@@ -231,7 +387,7 @@ object AdRules {
 
     /**
      * v0.36.71: true kalau permintaan [url] di halaman berhost [pageHost] harus dijawab kosong. Cocok persis pada path-nya
-     * (atau di bawahnya), bukan sepotong, dan hanya untuk situs yang tercantum (bawaan, repo, atau pengguna).
+     * (atau di bawahnya), bukan sepotong, dan hanya untuk situs yang tercantum (bawaan atau daftar saya).
      */
     fun emptyHit(pageHost: String, url: String): Boolean {
         if (pageHost.isEmpty()) return false
@@ -243,23 +399,21 @@ object AdRules {
             }
             return false
         }
-        return match(BUILTIN_EMPTY) || match(remote.empties) || match(user.empties)
+        return match(BUILTIN_EMPTY) || match(rules.empties)
     }
 
-    /** Selektor yang disembunyikan di situs berhost [host]: aturan semua situs ditambah aturan situs itu, dari kedua sumber. */
+    /** Selektor yang disembunyikan di situs berhost [host]: aturan semua situs ditambah aturan situs itu. */
     fun css(host: String): List<String> {
-        val out = ArrayList<String>()
-        for (rs in listOf(remote, user)) {
-            out.addAll(rs.cssGlobal)
-            for ((d, l) in rs.cssSite) if (host == d || host.endsWith(".$d")) out.addAll(l)
-        }
+        val rs = rules
+        val out = ArrayList<String>(rs.cssGlobal)
+        for ((d, l) in rs.cssSite) if (host == d || host.endsWith(".$d")) out.addAll(l)
         return out
     }
 
-    // ---------- aturan pengguna ----------
+    // ---------- daftar "Aturan iklan saya" ----------
 
     fun userEntries(): List<Entry> {
-        val u = user
+        val u = rules
         val out = ArrayList<Entry>()
         for (h in u.hosts.sorted()) out.add(Entry('h', "", h))
         for (p in u.paths) out.add(Entry('p', "", p)) // v0.36.69
@@ -270,8 +424,9 @@ object AdRules {
     }
 
     /**
-     * Tambah aturan pengguna: [hosts] diblokir di semua situs, [css] = (situs, selektor) disembunyikan di situs itu,
-     * [paths] (v0.36.69, dari Log jaringan) = potongan path yang diblokir kalau muncul di permintaan pihak ketiga. Hasil: jumlah yang baru.
+     * Tambah aturan dari app: [hosts] diblokir di semua situs, [css] = (situs, selektor) disembunyikan di situs itu,
+     * [paths] (v0.36.69, dari Log jaringan) = potongan path yang diblokir kalau muncul di permintaan pihak ketiga,
+     * [empty] (v0.36.71) = (situs, path persis) yang dijawab kosong. Hasil: jumlah yang baru.
      */
     @Synchronized
     fun addUser(
@@ -281,70 +436,44 @@ object AdRules {
         paths: Collection<String> = emptyList(),
         empty: Pair<String, String>? = null,
     ): Int {
-        val cur = user
-        val nh = LinkedHashSet(cur.hosts)
-        val np = ArrayList(cur.paths)
-        val ne = LinkedHashMap<String, MutableList<String>>()
-        for ((d, l) in cur.empties) ne[d] = ArrayList(l)
+        load(ctx)
+        val nh = LinkedHashSet<String>()
+        for (raw in hosts) cleanHost(raw)?.let { nh.add(it) }
+        val np = ArrayList<String>()
+        for (raw in paths) cleanPath(raw)?.let { if (it !in np) np.add(it) }
+        val g = ArrayList<String>()
         val ns = LinkedHashMap<String, MutableList<String>>()
-        for ((d, l) in cur.cssSite) ns[d] = ArrayList(l)
-        var added = 0
-        for (raw in hosts) {
-            if (cur.size + added >= MAX_USER) break
-            val h = cleanHost(raw) ?: continue
-            if (nh.add(h)) added++
-        }
-        for (raw in paths) {
-            if (cur.size + added >= MAX_USER) break
-            val p = cleanPath(raw) ?: continue
-            if (p !in np) {
-                np.add(p)
-                added++
-            }
-        }
-        if (css != null && cur.size + added < MAX_USER) {
+        if (css != null) {
             val d = css.first.trim().lowercase().removePrefix("www.")
             val sel = cleanSel(css.second)
-            if (sel != null && HOST_RE.matches(d)) {
-                val l = ns.getOrPut(d) { ArrayList() }
-                if (sel !in l) {
-                    l.add(sel)
-                    added++
-                }
+            if (sel != null) {
+                if (d == "*") g.add(sel) else if (HOST_RE.matches(d)) ns.addUnique(d, sel)
             }
         }
-        if (empty != null && cur.size + added < MAX_USER) {
+        val ne = LinkedHashMap<String, MutableList<String>>()
+        if (empty != null) {
             // v0.36.71: (situs, path persis) yang dijawab kosong
             val d = empty.first.trim().lowercase().removePrefix("www.")
             val pth = cleanPath(empty.second)
-            if (pth != null && HOST_RE.matches(d) && !AdBlock.isNever(d)) {
-                val l = ne.getOrPut(d) { ArrayList() }
-                if (pth !in l) {
-                    l.add(pth)
-                    added++
-                }
-            }
+            if (pth != null && HOST_RE.matches(d) && !AdBlock.isNever(d)) ne.addUnique(d, pth)
         }
-        if (added > 0) save(ctx, Rules(nh, np, cur.cssGlobal, ns, ne))
+        val (next, added) = merge(rules, Rules(nh, np, g, ns, ne))
+        if (added > 0) save(ctx, next)
         return added
     }
 
-    /**
-     * v0.36.67: aturan pengguna dalam bentuk berkas `adrules.json` (hosts, paths, css), siap digabung ke berkas di repo
-     * (skrip Termux `aturan` menggabung dari clipboard tanpa menggandakan yang sudah ada).
-     */
-    fun exportJson(): String = JSONObject(toJson(user)).toString(2)
+    /** Seluruh daftar dalam bentuk berkas `adrules.json` (rapi), untuk cadangan, atau digabung lewat skrip Termux `aturan`. */
+    fun exportJson(): String = JSONObject(toJson(rules)).toString(2)
 
     @Synchronized
     fun removeUser(ctx: Context, e: Entry) {
-        val cur = user
+        load(ctx)
+        val cur = rules
         val nh = LinkedHashSet(cur.hosts)
-        val ns = LinkedHashMap<String, MutableList<String>>()
-        for ((d, l) in cur.cssSite) ns[d] = ArrayList(l)
-        var g = cur.cssGlobal
+        val ns = copyMap(cur.cssSite)
+        val ne = copyMap(cur.empties)
+        var g: List<String> = cur.cssGlobal
         var np: List<String> = cur.paths
-        val ne = LinkedHashMap<String, MutableList<String>>()
-        for ((d, l) in cur.empties) ne[d] = ArrayList(l)
         if (e.kind == 'e') {
             ne[e.site]?.remove(e.value)
             if (ne[e.site]?.isEmpty() == true) ne.remove(e.site)
@@ -361,9 +490,10 @@ object AdRules {
         save(ctx, Rules(nh, np, g, ns, ne))
     }
 
+    /** Pakai [r] sekarang (di memori), lalu tulis ke berkas. Kalau penulisan gagal, aturan tetap berlaku sampai app ditutup. */
     private fun save(ctx: Context, r: Rules) {
-        user = r
-        prefs(ctx).edit().putString(KEY_USER, toJson(r)).apply()
+        rules = r
+        write(ctx, r)
     }
 
     // ---------- "Tandai iklan" ----------
