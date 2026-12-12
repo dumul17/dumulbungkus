@@ -5,12 +5,14 @@ import android.net.Uri
 import android.provider.Settings
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,11 +68,13 @@ import app.dumulbungkus.Sessions
 private const val REPO_URL = "https://github.com/dumul17/dumulbungkus"
 private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
 private const val ISSUES_URL = "$REPO_URL/issues/new"
+private const val TELEGRAM_URL = "https://t.me/dumul17"
 
 /**
  * Tab Lainnya (Fase 2): kartu Akun (TeraBox dan Google: status, Login, Keluar), Tentang (nama, versi, sumber yang
  * didukung, pembuat, kode sumber, Laporkan Bug & Saran), Dukungan, Lisensi (GPL-3.0), dan pustaka yang dipakai.
  * v0.36.45: Dukungan dan Tentang berbentuk daftar baris ([LinkRow]: ikon, judul, keterangan, penanda buka di luar app).
+ * v0.36.46: baris Donasi (dialog berisi QR profil DANA, bukan QRIS) dan baris Telegram.
  * Teks yang dicek tes: `versi X.Y.Z` dan `GPL-3.0` (`tes lihat Lainnya "versi" "GPL-3.0"`).
  */
 @Composable
@@ -93,6 +97,7 @@ fun LainnyaScreen(
     var teraIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
     var googleIn by remember { mutableStateOf(DriveAuth.signedIn(ctx)) }
     var askLogout by remember { mutableStateOf<String?>(null) } // "tera", "google", "history", atau "sessions"
+    var showDonate by remember { mutableStateOf(false) } // v0.36.46: dialog Donasi (QR DANA)
     // penghitung Data (riwayat, catatan unduhan): dihitung ulang tiap berubah dan tiap layar kembali terlihat
     var dataRev by remember { mutableIntStateOf(0) }
     val histCount = remember(dataRev) { History.load(ctx).size }
@@ -110,6 +115,30 @@ fun LainnyaScreen(
         } catch (e: Exception) {
             Toast.makeText(ctx, R.string.about_open_fail, Toast.LENGTH_SHORT).show()
         }
+    }
+    if (showDonate) {
+        AlertDialog(
+            onDismissRequest = { showDonate = false },
+            title = { Text(stringResource(R.string.donate_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Image(
+                        painter = painterResource(R.drawable.qr_dana),
+                        contentDescription = stringResource(R.string.donate_qr_desc),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                    )
+                    Text(text = stringResource(R.string.donate_note), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = stringResource(R.string.donate_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDonate = false }) { Text(stringResource(R.string.donate_close)) }
+            },
+        )
     }
     when (askLogout) {
         "tera" -> AlertDialog(
@@ -262,6 +291,8 @@ fun LainnyaScreen(
         }
         Section {
             GroupHeader(R.string.support_title)
+            // ikon sementara: ganti ke ic_card_giftcard (resmi, lewat ambil-ikon.sh) kalau sudah diunggah
+            LinkRow(R.drawable.ic_star_border, R.string.donate_title, R.string.donate_desc) { showDonate = true }
             LinkRow(R.drawable.ic_star, R.string.support_star_title, R.string.support_star_desc) { open(REPO_URL) }
         }
         Section {
@@ -284,6 +315,7 @@ fun LainnyaScreen(
             )
             Text(text = stringResource(R.string.about_made_by), style = MaterialTheme.typography.bodyMedium)
             LinkRow(R.drawable.ic_code, R.string.about_code_title, R.string.about_code_desc) { open(REPO_URL) }
+            LinkRow(R.drawable.ic_link, R.string.about_telegram_title, R.string.about_telegram_desc) { open(TELEGRAM_URL) }
             // ikon sementara: ganti ke ic_bug_report (resmi, lewat ambil-ikon.sh) kalau sudah diunggah
             LinkRow(R.drawable.ic_info, R.string.about_report_title, R.string.about_report_desc) { open(ISSUES_URL) }
         }
