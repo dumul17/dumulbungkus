@@ -893,7 +893,8 @@ class BrowserActivity : AppCompatActivity() {
         attachWeb(w)
         web = w
         content.addView(wrap(w), 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        hits.clear() // temuan halaman tab sebelumnya tidak berlaku; halaman ini mencari sendiri saat dimuat
+        hits.clear()
+        resetDisguised() // temuan halaman tab sebelumnya tidak berlaku; halaman ini mencari sendiri saat dimuat
         fbTracks.clear()
         dismissed.clear()
         sniffOn = t.sniff // pengintai per tab: tab lain tidak ikut menyala
@@ -1916,6 +1917,13 @@ class BrowserActivity : AppCompatActivity() {
                 val ref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
                 // view === web: balasan susulan dari WebView tab lain (sudah berganti) tidak boleh masuk daftar tab ini
                 runOnUiThread { if (view === web) addHit(u, kind, ref) }
+            } else if (!r.isForMainFrame && r.method == "GET" && view === web) {
+                // v0.36.56: playlist HLS yang disamarkan (.css, .txt, dst.): calon dicatat; potongan/kunci HLS memicu pemeriksaan
+                if (DisguisedHls.isSegmentLike(u)) {
+                    runOnUiThread { if (view === web) checkDisguised() }
+                } else if (DisguisedHls.isCandidate(u)) {
+                    DisguisedHls.note(u, r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl })
+                }
             }
             return null // tidak mengubah request: halaman jalan seperti biasa
         }
@@ -2001,6 +2009,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             // temuan halaman sebelumnya sudah basi (link bertanda tangan, bukan video halaman ini)
             hits.clear()
+        resetDisguised()
             fbTracks.clear()
             dismissed.clear()
             refresh()
@@ -2069,6 +2078,43 @@ class BrowserActivity : AppCompatActivity() {
     /** Nama temuan untuk daftar dan spanduk: judul untuk FBDASH, selain itu ujung alamatnya. */
     private fun hitName(h: Hit): String =
         if (h.kind == SniffKind.FBDASH && h.title.isNotEmpty()) h.title else MediaSniffer.displayName(h.url)
+
+    // v0.36.56: playlist HLS yang disamarkan ([DisguisedHls]); hanya dari utas utama
+    private var disguiseDone = false
+    private var disguiseGen = 0
+
+    private fun resetDisguised() {
+        disguiseDone = false
+        disguiseGen++
+        DisguisedHls.reset()
+    }
+
+    /** Terlihat potongan/kunci HLS: kalau halaman belum punya temuan HLS, periksa calon playlist samaran (sekali per halaman). */
+    private fun checkDisguised() {
+        if (disguiseDone || !sniffOn) return
+        disguiseDone = true
+        if (hits.values.any { it.kind == SniffKind.HLS }) return
+        val groups = DisguisedHls.snapshot()
+        if (groups.first.isEmpty() && groups.second.isEmpty()) return
+        val gen = disguiseGen
+        // header (cookie) diambil di sini, utas utama
+        val hd = HashMap<String, Map<String, String>>()
+        for (c in groups.first + groups.second) hd[c.url] = headersFor(c.url, c.referer)
+        try {
+            probePool.execute {
+                DisguisedHls.checkAll(
+                    probeClient, groups,
+                    { hd[it.url].orEmpty() },
+                    { gen == disguiseGen && !isFinishing && !isDestroyed },
+                ) { c ->
+                    runOnUiThread {
+                        if (gen == disguiseGen && !isFinishing && !isDestroyed) addHit(c.url, SniffKind.HLS, c.referer)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
 
     private fun addHit(url: String, kind: SniffKind, referer: String) {
         if (!sniffOn) return
@@ -2187,6 +2233,7 @@ class BrowserActivity : AppCompatActivity() {
         sniffOn = on
         curTab().sniff = on
         hits.clear()
+        resetDisguised()
         fbTracks.clear()
         dismissed.clear()
         if (on) {
