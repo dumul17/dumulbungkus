@@ -37,7 +37,7 @@ import java.net.URL
  * - [showSource]: panel layar penuh sumber HTML halaman (diambil ulang lewat HTTP dengan cookie WebView; kalau gagal, DOM saat ini).
  */
 object NetLog {
-    class Entry(val method: String, val url: String, val main: Boolean, val blocked: Boolean, val type: String)
+    class Entry(val method: String, val url: String, val main: Boolean, val blocked: Boolean, val type: String, val at: Long = System.currentTimeMillis()) // v0.36.73: waktu catat, untuk salinan log bertanda waktu
 
     private const val MAX = 400
     private val items = ArrayList<Entry>()
@@ -275,7 +275,7 @@ object BrowserTools {
                     setOnClickListener { entryActions(a, e, pageHost) }
                 }
                 val tag = buildString {
-                    append(e.method).append(" · ").append(e.type)
+                    append(e.method).append(" · ").append(e.type).append(" · ").append(String.format(java.util.Locale.US, "+%.2fs", (e.at - (NetLog.snapshot().firstOrNull()?.at ?: e.at)) / 1000.0))
                     if (e.blocked) append(" · diblokir")
                 }
                 r.addView(l.text(tag, 11f, color).apply { alpha = 0.75f })
@@ -307,7 +307,15 @@ object BrowserTools {
         copyBtn.setOnClickListener {
             val rows = shown()
             if (rows.isEmpty()) return@setOnClickListener
-            copy(a, rows.asReversed().joinToString("\n") { (if (it.blocked) "[BLOK] " else "") + "${it.method} ${it.url}" }, "${rows.size} alamat disalin")
+            // v0.36.73: tiap baris diawali selisih waktu (detik) sejak permintaan pertama yang tercatat di halaman ini, mis. "+1.42s [BLOK] GET ..."
+            val t0 = NetLog.snapshot().firstOrNull()?.at ?: 0L
+            copy(
+                a,
+                rows.asReversed().joinToString("\n") {
+                    String.format(java.util.Locale.US, "+%.2fs ", (it.at - t0) / 1000.0) + (if (it.blocked) "[BLOK] " else "") + "${it.method} ${it.url}"
+                },
+                "${rows.size} alamat disalin",
+            )
         }
         render()
         dlg.setContentView(root)
