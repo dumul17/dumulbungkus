@@ -2304,7 +2304,7 @@ class BrowserActivity : AppCompatActivity() {
             // v0.36.17: adblock lebih dulu, jadi iklan tidak pernah sampai ke pengintai media (halaman utama tidak pernah diblokir di sini)
             if (blockedByAd) {
                 AdBlock.blockedOnPage.incrementAndGet()
-                return AdBlock.emptyResponse()
+                return AdBlock.blockedResponse(u)
             }
             if (!sniffOn) return null // pengintai mati (bawaan): tidak ada yang dicatat atau diukur
             // v0.36.25: trek DASH Facebook (potongan dengan bytestart/byteend) dicatat sebagai satu trek utuh, bukan ratusan temuan
