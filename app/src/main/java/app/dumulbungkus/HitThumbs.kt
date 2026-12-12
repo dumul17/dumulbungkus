@@ -67,6 +67,15 @@ object HitThumbs {
     }
     private val inflight = HashSet<String>()
 
+    /**
+     * v0.36.65: buang hasil yang gagal (tanpa gambar) supaya dicoba lagi; dipanggil tiap daftar temuan dibuka.
+     * Hasil yang berhasil dibiarkan. Gagal sekali tidak lagi menempel sampai app di-force close.
+     */
+    fun forgetFailed() {
+        val bad = cache.snapshot().filterValues { it.bitmap == null }.keys
+        for (k in bad) cache.remove(k)
+    }
+
     /** Hasil yang sudah ada untuk temuan [key], atau null kalau belum pernah diambil. */
     fun peek(key: String): Thumb? = cache.get(key)
 

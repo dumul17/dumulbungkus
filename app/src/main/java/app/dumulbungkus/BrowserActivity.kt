@@ -2671,6 +2671,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun loadThumbs(list: List<Hit>, adapter: BaseAdapter) {
         val gen = ++thumbGen
+        HitThumbs.forgetFailed() // v0.36.65: yang gagal dicoba lagi tiap daftar dibuka
         WebGet.attach(applicationContext, web.settings.userAgentString) // v0.36.53: cadangan lewat WebView tersembunyi kalau permintaan biasa 403
         for (h in list) {
             if (h.kind != SniffKind.VIDEO && h.kind != SniffKind.FBDASH && h.kind != SniffKind.HLS) continue

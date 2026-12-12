@@ -1368,7 +1368,8 @@ private fun iconFor(e: Entry): Int = when {
 @Composable
 private fun rememberThumb(tree: Uri, e: Entry): ImageBitmap? {
     val ctx = LocalContext.current
-    val key = docUri(tree, e).toString()
+    // v0.36.65: kunci memuat ukuran dan tanggal ubah: file baru yang bernama/berjalur sama tidak lagi memakai gambar mini file lama
+    val key = docUri(tree, e).toString() + "|" + e.size + "|" + e.modified
     val thumb by produceState<ImageBitmap?>(Thumbs.peek(key)?.asImageBitmap(), key) {
         if (value == null && (e.canThumb || e.isVideo)) {
             value = withContext(Dispatchers.IO) { Thumbs.load(ctx, docUri(tree, e), key, e.isVideo)?.asImageBitmap() }
