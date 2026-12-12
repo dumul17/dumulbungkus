@@ -45,13 +45,52 @@ object FrameRef {
       P.postMessage(u);
     } catch (e) {}
   }
+  // v0.36.58: temuan dari elemen media dan dari jenis isi, untuk alamat tanpa ekstensi (mis. https://cdn/s/<token>):
+  // "m|v|alamat" (video), "m|a|alamat" (audio), "m|h|alamat" (playlist HLS)
+  function rep(k, u) {
+    try {
+      u = new URL(String(u), location.href).href;
+      if (!/^https?:/i.test(u) || seen['m' + u] || n > 200) return;
+      seen['m' + u] = 1;
+      n++;
+      P.postMessage('m|' + k + '|' + u);
+    } catch (e) {}
+  }
+  function onMedia(ev) {
+    try {
+      var e = ev.target, t = e && e.tagName ? e.tagName.toLowerCase() : '';
+      if (t !== 'video' && t !== 'audio') return;
+      if (e.loop && (e.muted || e.defaultMuted) && !e.controls) return; // spanduk iklan: berulang dan tanpa suara
+      var u = e.currentSrc || e.src || '';
+      if (u) rep(t === 'audio' ? 'a' : 'v', u);
+    } catch (x) {}
+  }
+  document.addEventListener('loadstart', onMedia, true);
+  document.addEventListener('loadedmetadata', onMedia, true);
+  function ctype(u, c) {
+    try { if (u && c && /mpegurl/i.test(c)) rep('h', u); } catch (x) {}
+  }
   try {
     var f = window.fetch;
-    if (f) window.fetch = function (i) { try { note(i && i.url ? i.url : i); } catch (e) {} return f.apply(this, arguments); };
+    if (f) window.fetch = function (i) {
+      try { note(i && i.url ? i.url : i); } catch (e) {}
+      var p = f.apply(this, arguments);
+      try { p.then(function (r) { try { ctype(r.url || (i && i.url) || i, r.headers.get('content-type')); } catch (e) {} }, function () {}); } catch (e) {}
+      return p;
+    };
   } catch (e) {}
   try {
     var o = XMLHttpRequest.prototype.open;
-    XMLHttpRequest.prototype.open = function (m, u) { try { note(u); } catch (e) {} return o.apply(this, arguments); };
+    XMLHttpRequest.prototype.open = function (m, u) {
+      try { note(u); } catch (e) {}
+      try {
+        var x = this;
+        x.addEventListener('readystatechange', function () {
+          try { if (x.readyState === 2) ctype(x.responseURL || u, x.getResponseHeader('content-type')); } catch (e) {}
+        });
+      } catch (e) {}
+      return o.apply(this, arguments);
+    };
   } catch (e) {}
 })();
 """
@@ -62,12 +101,31 @@ object FrameRef {
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         ) return
         try {
-            WebViewCompat.addWebMessageListener(w, NAME, setOf("*")) { _, message, sourceOrigin, _, _ ->
-                note(message.data, sourceOrigin.toString())
+            WebViewCompat.addWebMessageListener(w, NAME, setOf("*")) { view, message, sourceOrigin, _, _ ->
+                val data = message.data
+                if (data != null && data.startsWith("m|")) media(view, data, sourceOrigin.toString()) else note(data, sourceOrigin.toString())
             }
             WebViewCompat.addDocumentStartJavaScript(w, JS, setOf("*"))
         } catch (_: Exception) {
         }
+    }
+
+    /**
+     * v0.36.58: dipanggil (utas utama) saat sebuah frame melaporkan media yang diputar: WebView pelapor, alamat, jenis
+     * ('v' video, 'a' audio, 'h' playlist HLS), dan origin frame-nya. Dipasang oleh [BrowserActivity].
+     */
+    @Volatile
+    var onMedia: ((WebView, String, Char, String) -> Unit)? = null
+
+    private fun media(view: WebView, data: String, origin: String) {
+        // bentuk: m|<jenis>|<alamat>
+        if (data.length < 5 || data.length > 2000 || data[3] != '|' || !origin.startsWith("http", ignoreCase = true)) return
+        val kind = data[2]
+        if (kind != 'v' && kind != 'a' && kind != 'h') return
+        val url = data.substring(4)
+        if (!url.startsWith("http", ignoreCase = true)) return
+        note(url, origin) // Referer/Origin untuk permintaan ulang (ukuran, gambar mini, unduhan)
+        onMedia?.invoke(view, url, kind, origin.trimEnd('/'))
     }
 
     private fun note(url: String?, origin: String) {

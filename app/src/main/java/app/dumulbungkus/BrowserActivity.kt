@@ -237,6 +237,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AdBlock.load(applicationContext) // daftar host iklan + saklar; murah, dan tidak memuat ulang daftar kalau sudah ada
+        FrameRef.onMedia = mediaFromFrame // v0.36.58: media yang dilaporkan frame (termasuk iframe lintas situs) masuk Temuan
         val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
         val tint = ColorStateList.valueOf(ink)
         val dp = resources.displayMetrics.density
@@ -1402,6 +1403,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (FrameRef.onMedia === mediaFromFrame) FrameRef.onMedia = null
         exitFullscreen()
         filePicker?.onReceiveValue(null)
         filePicker = null
@@ -2147,6 +2149,18 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
         } catch (_: Exception) {
+        }
+    }
+
+    /** v0.36.58: temuan dari laporan frame ([FrameRef.onMedia]): elemen `<video>`/`<audio>` yang diputar atau playlist berjenis mpegurl. */
+    private val mediaFromFrame: (WebView, String, Char, String) -> Unit = { view, url, k, origin ->
+        if (sniffOn && view === web) {
+            val kind = MediaSniffer.classify(url) ?: when (k) {
+                'a' -> SniffKind.AUDIO
+                'h' -> SniffKind.HLS
+                else -> SniffKind.VIDEO
+            }
+            addHit(url, kind, "$origin/")
         }
     }
 
