@@ -224,12 +224,33 @@ object AdBlock {
     fun sameSite(a: String, b: String) = a == b || a.endsWith(".$b") || b.endsWith(".$a")
 
     /**
+     * v0.36.59: potongan path yang khas jaringan iklan spanduk yang domainnya terus berganti (agtcmuohbt.in, playhubconnect.com, ...).
+     * Dipakai hanya untuk permintaan ke situs lain dari halaman yang dibuka ([shouldBlock]).
+     */
+    private val PATH_HINTS = listOf(
+        "/bn/alternative/", "/static/video/bn/", "/profile.min.js", "/adx/get/",
+        "/solid.gif", "/chicken.gif", "/whob.gif", "/whoa.gif",
+    )
+
+    private fun pathHit(url: String): Boolean {
+        val p = url.substringBefore('?').substringBefore('#').lowercase()
+        for (k in PATH_HINTS) if (p.contains(k)) return true
+        return false
+    }
+
+    /**
      * true kalau permintaan ke [url] dari halaman berhost [pageHost] ([hostOf]) harus diblokir. [media]: pengintai mengenali
      * permintaan ini sebagai media (video, playlist): hanya daftar bawaan yang boleh memblokirnya, supaya Temuan tidak kehilangan
      * video gara-gara daftar unduhan yang luas.
      */
     fun shouldBlock(url: String, pageHost: String, media: Boolean = false): Boolean {
-        if (!enabled || (hosts.isEmpty() && extra.isEmpty())) return false
+        if (!enabled) return false
+        // v0.36.59: pola path jaringan iklan yang berganti-ganti domain (hanya pihak ketiga); berlaku juga untuk media
+        if (pathHit(url)) {
+            val ph = hostOf(url)
+            if (ph.isNotEmpty() && (pageHost.isEmpty() || (!sameSite(ph, pageHost) && !isAllowed(pageHost)))) return true
+        }
+        if (hosts.isEmpty() && extra.isEmpty()) return false
         val h = hostOf(url)
         if (h.isEmpty() || !(inSet(hosts, h) || (!media && inSet(extra, h)))) return false
         if (pageHost.isNotEmpty()) {
