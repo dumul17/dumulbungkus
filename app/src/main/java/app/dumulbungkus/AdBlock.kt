@@ -383,10 +383,10 @@ object AdBlock {
         val sel = ArrayList<String>(cssGlobal)
         for ((d, l) in cssSite) if (host == d || host.endsWith(".$d")) sel.addAll(l)
         sel.addAll(AdRules.css(host)) // v0.36.60: aturan dari repo dan dari "Tandai iklan"
-        if (sel.isEmpty()) return PUSH_JS + sweepJs // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
+        if (sel.isEmpty()) return PUSH_JS + FB_BOX_JS + sweepJs // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
         // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
         val css = sel.joinToString("") { "$it{display:none!important}" }
-        return COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + PUSH_JS + sweepJs
+        return COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + PUSH_JS + FB_BOX_JS + sweepJs
     }
 
     // ---------- pemburu di semua frame (v0.36.48) ----------
@@ -398,7 +398,10 @@ object AdBlock {
     private fun frameJs(): String? {
         if (!enabled) return null
         val parts = StringBuilder()
-        if (cosmetic) parts.append(PUSH_JS)
+        if (cosmetic) {
+            parts.append(PUSH_JS)
+            parts.append(FB_BOX_JS) // v0.36.72: kotak kosong sisa iklan di Facebook
+        }
         if (sweep) parts.append(SWEEP_JS) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
         if (parts.isEmpty()) return null
         return "window.__dumulAdAllow=" + JSONArray(allow.sorted()).toString() + ";" + parts
@@ -619,6 +622,148 @@ object AdBlock {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { watch(); sched(); });
   else { watch(); sched(); }
+})();
+"""
+
+    /**
+     * v0.36.72: rapikan kotak kosong sisa iklan di Facebook (facebook.com, m.facebook.com, dst.). [SWEEP_JS] sengaja melewati
+     * Facebook, dan CSS biasa tidak bisa menembak kelas acaknya, jadi di sini dicari BENTUKNYA: (1) kotak melayang (fixed/sticky) selebar
+     * layar tanpa teks, gambar, tombol, tautan, atau gambar latar; (2) kotak selebar layar di dalam feed, tinggi >= 60 px, berlatar
+     * berwarna, tanpa teks/media sama sekali. Kotak baru disembunyikan (display:none) kalau terlihat kosong di dua pindai berjarak
+     * >= 2,4 dtk, dan dikembalikan sendiri kalau kemudian terisi. Tidak menyentuh jaringan; bisa diurungkan: `window.__dumulFbBoxUndo()`.
+     * Catatan temuan di `window.__dumulFbBox.log`. Hanya frame teratas; ikut saklar CSS dan izin per situs.
+     */
+    private const val FB_BOX_JS = """
+(function () {
+  if (window.top !== window || window.__dumulFbBox) return;
+  var host = (location.hostname || '').toLowerCase();
+  if (!/(^|\.)facebook\.com${'$'}/.test(host)) return;
+  var allow = window.__dumulAdAllow || [];
+  for (var a = 0; a < allow.length; a++) {
+    if (host === allow[a] || host.slice(-allow[a].length - 1) === '.' + allow[a]) return;
+  }
+  var S = window.__dumulFbBox = { n: 0, log: [], off: false, saved: [], runs: 0, seen: new WeakMap() };
+  var MEDIA = 'img,video,audio,canvas,svg,iframe,input,select,textarea,button,a[href],[role="button"],[role="img"]';
+  function bg(el) {
+    try { var b = getComputedStyle(el).backgroundImage; return !!b && b !== 'none'; } catch (e) { return true; }
+  }
+  function painted(el) {
+    try {
+      var c = getComputedStyle(el).backgroundColor;
+      return !!c && c !== 'transparent' && !/^rgba\(.*,\s*0\)${'$'}/.test(c);
+    } catch (e) { return false; }
+  }
+  function filled(el) {
+    try {
+      if ((el.textContent || '').trim().length > 0) return true;
+      if (el.matches(MEDIA) || el.querySelector(MEDIA)) return true;
+      if (bg(el)) return true;
+      var d = el.querySelectorAll('*');
+      if (d.length > 40) return true;
+      for (var i = 0; i < d.length; i++) { if (bg(d[i])) return true; }
+    } catch (e) { return true; }
+    return false;
+  }
+  function describe(el) {
+    var s = el.tagName.toLowerCase();
+    if (el.id) s += '#' + String(el.id).slice(0, 30);
+    var c = (typeof el.className === 'string' ? el.className : '').trim().split(/\s+/)[0];
+    if (c) s += '.' + c.slice(0, 30);
+    return s;
+  }
+  function hide(el, why) {
+    if (!el || el.__dumulFb || el === document.body || el === document.documentElement) return;
+    el.__dumulFb = 1;
+    S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
+    el.style.setProperty('display', 'none', 'important');
+    S.n++;
+    if (S.log.length < 60) S.log.push(why + ': ' + describe(el));
+  }
+  function restore(i) {
+    var a = S.saved[i];
+    try {
+      a[0].style.removeProperty('display');
+      if (a[1]) a[0].style.setProperty('display', a[1], a[2]);
+      a[0].__dumulFb = 0;
+      S.seen.delete(a[0]);
+    } catch (e) {}
+  }
+  var again = false;
+  function candidate(el, why) {
+    if (!el || el.__dumulFb) return;
+    var now = Date.now(), t = S.seen.get(el);
+    if (!t || now - t > 15000) { S.seen.set(el, now); again = true; return; }
+    if (now - t >= 2400) hide(el, why); else again = true;
+  }
+  function scan() {
+    if (S.off || !document.body) return;
+    var vw = window.innerWidth || 1, vh = window.innerHeight || 1, i, el, r;
+    again = false;
+    // kotak yang sudah disembunyikan tapi kemudian terisi: kembalikan
+    for (i = S.saved.length - 1; i >= 0; i--) {
+      try { if (filled(S.saved[i][0])) { restore(i); S.saved.splice(i, 1); S.n--; } } catch (e) {}
+    }
+    try {
+      var pts = [[0.5, 0.98], [0.5, 0.92], [0.5, 0.5], [0.5, 0.08], [0.5, 0.02]];
+      for (var pi = 0; pi < pts.length; pi++) {
+        var stack = document.elementsFromPoint(pts[pi][0] * vw, pts[pi][1] * vh);
+        for (var si = 0; si < stack.length && si < 4; si++) {
+          var cur = stack[si], hops = 0;
+          while (cur && hops < 5 && cur !== document.body && cur !== document.documentElement) {
+            hops++;
+            if (cur.__dumulFb) break;
+            var cs = getComputedStyle(cur);
+            if (cs.position === 'fixed' || cs.position === 'sticky') {
+              var cr = cur.getBoundingClientRect();
+              if (cr.width >= vw * 0.9 && cr.height >= 30 && cr.height <= 320 && !filled(cur)) candidate(cur, 'melayang kosong');
+              break;
+            }
+            cur = cur.parentElement;
+          }
+        }
+      }
+    } catch (e) {}
+    try {
+      var q = document.querySelectorAll('div'), lim = Math.min(q.length, 3000);
+      for (i = 0; i < lim; i++) {
+        el = q[i];
+        if (el.firstElementChild || el.__dumulFb) continue;
+        r = el.getBoundingClientRect();
+        if (r.width < vw * 0.9 || r.height < 60 || r.height > vh * 0.9) continue;
+        if (filled(el)) continue;
+        var box = el, up = el.parentElement, k = 0, paint = painted(el);
+        while (up && k < 6 && up !== document.body && up !== document.documentElement && !filled(up)) {
+          if (up.getBoundingClientRect().height > vh * 0.9) break;
+          if (painted(up)) paint = true;
+          box = up; up = up.parentElement; k++;
+        }
+        if (paint) candidate(box, 'kotak kosong');
+      }
+    } catch (e) {}
+  }
+  var timer = 0, last = 0;
+  function sched(ms) {
+    if (S.off || S.runs >= 300 || timer) return;
+    var wait = Math.max(ms || 0, 1000 - (Date.now() - last), 300);
+    timer = setTimeout(function () {
+      timer = 0; last = Date.now(); S.runs++; scan();
+      if (again) sched(2600);
+    }, wait);
+  }
+  window.__dumulFbBoxUndo = function () {
+    S.off = true;
+    var n = S.saved.length;
+    for (var i = 0; i < S.saved.length; i++) restore(i);
+    S.saved = []; S.log = []; S.n = 0;
+    return n;
+  };
+  [1500, 4000, 9000].forEach(function (ms) { setTimeout(function () { sched(0); }, ms); });
+  function watch() {
+    try { new MutationObserver(function () { sched(0); }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+    try { window.addEventListener('scroll', function () { sched(0); }, { passive: true }); } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { watch(); sched(0); });
+  else { watch(); sched(0); }
 })();
 """
 
