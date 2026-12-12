@@ -23,6 +23,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.BaseAdapter
@@ -53,6 +54,8 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONArray
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1411,7 +1414,7 @@ class BrowserActivity : AppCompatActivity() {
     private class MenuDef(val id: String, val name: String, val item: BrowserPanels.MenuItem)
 
     /** Urutan di sini = susunan bawaan (halaman 1 lalu halaman 2). Jangan ubah id yang sudah ada: id dipakai di simpanan. */
-    private fun menuDefs(bookmarked: Boolean): List<MenuDef> = listOf(
+    private fun menuDefs(bookmarked: Boolean, night: Boolean = BrowserStore.nightMode(this)): List<MenuDef> = listOf(
         MenuDef("tab_baru", "Tab baru", BrowserPanels.MenuItem(R.drawable.ic_add, "Tab baru") { newTab() }),
         MenuDef("terjemah", "Terjemahkan", BrowserPanels.MenuItem(R.drawable.ic_translate, "Terjemahkan", translator.active) { toggleTranslate() }),
         MenuDef("riwayat", "Riwayat", BrowserPanels.MenuItem(R.drawable.ic_history, "Riwayat") { showHistory() }),
@@ -1425,6 +1428,19 @@ class BrowserActivity : AppCompatActivity() {
                 bookmarked,
             ) { toggleBookmark() },
         ),
+        // v0.36.47: empat tombol baru, di halaman pertama setelah bookmark
+        MenuDef("mesin_cari", "Mesin pencari", BrowserPanels.MenuItem(R.drawable.ic_travel_explore, "Mesin pencari") { showSearchEngine() }),
+        MenuDef(
+            "malam",
+            "Mode malam/siang",
+            BrowserPanels.MenuItem(
+                if (night) R.drawable.ic_wb_sunny else R.drawable.ic_brightness_2,
+                if (night) "Mode siang" else "Mode malam",
+                night,
+            ) { toggleNight() },
+        ),
+        MenuDef("hapus_data", "Hapus data", BrowserPanels.MenuItem(R.drawable.ic_delete_forever, "Hapus data") { showClearData() }),
+        MenuDef("simpan", "Simpan halaman", BrowserPanels.MenuItem(R.drawable.ic_save, "Simpan") { savePage() }),
         MenuDef("muat_ulang", "Muat ulang", BrowserPanels.MenuItem(R.drawable.ic_refresh, "Muat ulang") { web.reload() }),
         MenuDef("cari", "Cari di halaman", BrowserPanels.MenuItem(R.drawable.ic_search, "Cari di halaman") { showFind() }),
         MenuDef(
@@ -1536,6 +1552,119 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /** Tandai atau lepas tanda halaman yang sedang dibuka. */
+    // ---------- mesin pencari, mode malam, hapus data, simpan halaman (v0.36.47) ----------
+
+    /** Dialog pilih mesin pencari untuk pencarian dari kolom alamat dan halaman awal; berlaku untuk semua tab dan diingat. */
+    private fun showSearchEngine() {
+        val engines = BrowserStore.searchEngines
+        val cur = engines.indexOfFirst { it.name == BrowserStore.searchEngine(this).name }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Mesin pencari")
+            .setSingleChoiceItems(engines.map { it.name }.toTypedArray(), cur) { d, which ->
+                d.dismiss()
+                BrowserStore.setSearchEngine(this, engines[which])
+                Toast.makeText(this, "Mesin pencari: ${engines[which].name}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    /** Mode malam/siang isi halaman ([NightMode]): berlaku langsung di halaman ini, dan di halaman lain begitu dimuat. */
+    private fun toggleNight() {
+        val on = !BrowserStore.nightMode(this)
+        BrowserStore.setNightMode(this, on)
+        web.evaluateJavascript(NightMode.js(on), null)
+        Toast.makeText(this, if (on) "Mode malam nyala" else "Mode siang", Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * Dialog Hapus data: centang yang mau dihapus, Oke menjalankannya. Cookie tidak tercentang bawaan: cookie WebView dipakai
+     * bersama login TeraBox/Drive di app ini, jadi menghapusnya ikut mengeluarkan login itu.
+     */
+    private fun showClearData() {
+        val labels = arrayOf("Cache", "Data formulir", "Riwayat", "Tab yang baru saja ditutup", "Penyimpanan web", "Cookie (Status masuk)")
+        val checked = booleanArrayOf(true, true, true, true, true, false)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Hapus data")
+            .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Oke") { _, _ ->
+                if (checked.any { it }) clearData(checked)
+            }
+            .show()
+    }
+
+    /** [c] searah dengan daftar di [showClearData]. Cache, penyimpanan web, dan cookie mengikuti profil tab aktif (penyamaran punya profil sendiri). */
+    @Suppress("DEPRECATION")
+    private fun clearData(c: BooleanArray) {
+        val inc = curTab().incognito
+        if (c[0]) web.clearCache(true)
+        if (c[1]) web.clearFormData()
+        if (c[2]) BrowserStore.clear(this)
+        if (c[3]) BrowserStore.closed.clear()
+        if (c[4]) Incognito.webStorage(inc).deleteAllData()
+        if (c[5]) {
+            val cm = Incognito.cookies(inc)
+            cm.removeAllCookies(null)
+            cm.flush()
+        }
+        Toast.makeText(this, "Data dihapus", Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * Simpan halaman: halaman aktif disimpan jadi satu berkas `.mhtml` (arsip web: teks, gaya, dan gambar jadi satu) di folder simpan
+     * (ditanya sekali kalau belum ada, sama seperti unduhan). Bisa dibuka lagi tanpa internet di Chrome dan browser lain.
+     */
+    private fun savePage() {
+        val url = web.url.orEmpty()
+        if (onStart || !url.startsWith("http", ignoreCase = true)) {
+            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val folder = savedFolder()
+        if (folder == null) {
+            choosePickFolder { savePage() }
+            return
+        }
+        // nama dari judul halaman (tanpa karakter terlarang di nama file); kosong = alamat situsnya
+        val base = web.title.orEmpty().ifBlank { hostOf(url) }
+            .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+"), " ").trim().take(80).trim().ifEmpty { "halaman" }
+        val app = applicationContext
+        val tmp = File(cacheDir, "page-${System.nanoTime()}.mhtml")
+        Toast.makeText(app, "Menyimpan halaman…", Toast.LENGTH_SHORT).show()
+        web.saveWebArchive(tmp.absolutePath, false) { saved -> // utas utama; saved = null kalau gagal
+            if (saved == null) {
+                tmp.delete()
+                Toast.makeText(app, "Gagal menyimpan halaman", Toast.LENGTH_SHORT).show()
+                return@saveWebArchive
+            }
+            bg.launch {
+                val name = try {
+                    val root = DocumentFile.fromTreeUri(app, folder) ?: throw IOException("folder tidak bisa dibuka")
+                    var n = "$base.mhtml"
+                    var i = 2
+                    while (root.findFile(n) != null) n = "$base (${i++}).mhtml"
+                    val doc = root.createFile("application/octet-stream", n) ?: throw IOException("berkas tidak bisa dibuat")
+                    val out = app.contentResolver.openOutputStream(doc.uri) ?: throw IOException("berkas tidak bisa ditulis")
+                    out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
+                    doc.name ?: n
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    tmp.delete()
+                }
+                val where = folderName(folder)
+                runOnUiThread {
+                    Toast.makeText(
+                        app,
+                        if (name != null) "Tersimpan: $name ($where)" else "Gagal menyimpan ke folder simpan",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
+    }
+
     private fun toggleBookmark() {
         val u = web.url?.takeIf { it.startsWith("http", ignoreCase = true) }
         if (u == null) {
@@ -1676,7 +1805,7 @@ class BrowserActivity : AppCompatActivity() {
         val url = when {
             t.startsWith("http://", true) || t.startsWith("https://", true) -> t
             !t.contains(' ') && t.contains('.') -> "https://$t"
-            else -> "https://duckduckgo.com/?q=" + java.net.URLEncoder.encode(t, "UTF-8")
+            else -> BrowserStore.searchUrl(this, t) // v0.36.47: mesin pencari pilihan user (menu Mesin pencari), bawaan DuckDuckGo
         }
         showStart(false)
         curTab().url = url // langsung, supaya tab yang diminimalkan sebelum onPageStarted tidak dikira tab baru
@@ -1750,10 +1879,19 @@ class BrowserActivity : AppCompatActivity() {
             view?.evaluateJavascript(js, null)
         }
 
-        override fun onPageCommitVisible(view: WebView?, url: String?) = hideAds(view, url)
+        /** v0.36.47: mode malam ([NightMode]) dipasang di tiap halaman yang dimuat selagi saklarnya nyala. */
+        private fun applyNight(view: WebView?) {
+            if (BrowserStore.nightMode(this@BrowserActivity)) view?.evaluateJavascript(NightMode.js(true), null)
+        }
+
+        override fun onPageCommitVisible(view: WebView?, url: String?) {
+            hideAds(view, url)
+            applyNight(view)
+        }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             hideAds(view, url)
+            applyNight(view)
             AdBlock.blockedOnPage.set(0)
             translator.reset() // halaman baru: terjemahan halaman sebelumnya tidak berlaku
             NetLog.clear() // v0.36.29: log jaringan per halaman
@@ -1780,6 +1918,7 @@ class BrowserActivity : AppCompatActivity() {
 
         override fun onPageFinished(view: WebView?, url: String?) {
             hideAds(view, url) // cadangan kalau pemasangan lebih awal kena dokumen lama
+            applyNight(view)
             (view?.parent as? SwipeRefreshLayout)?.isRefreshing = false
             if (wipeHistory && view === web) {
                 wipeHistory = false
