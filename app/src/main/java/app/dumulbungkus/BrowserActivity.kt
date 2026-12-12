@@ -1910,8 +1910,50 @@ class BrowserActivity : AppCompatActivity() {
                     .setNegativeButton("Batal", null)
                     .show()
             }
+            .setNeutralButton("Ekspor") { _, _ -> exportUserRules() }
             .setNegativeButton("Tutup", null)
             .show()
+    }
+
+    /** v0.36.67: salin "Aturan iklan saya" ke clipboard dalam bentuk adrules.json (digabung ke repo lewat skrip Termux `aturan`). */
+    private fun exportUserRules() {
+        val js = AdRules.exportJson()
+        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("aturan iklan", js))
+        pickInfo("${AdRules.userCount} aturan disalin ke clipboard (format adrules.json). Di Termux jalankan: aturan")
+    }
+
+    /** v0.36.67: apa saja yang disapu penyapu otomatis di halaman ini, dengan tombol untuk mengurungkan semuanya. */
+    private fun showSweepLog() {
+        web.evaluateJavascript("(function(){var s=window.__dumulSweep;return s?JSON.stringify({n:s.n,log:s.log}):''})()") { raw ->
+            val txt = try {
+                JSONTokener(raw ?: "null").nextValue() as? String
+            } catch (_: Exception) {
+                null
+            }
+            if (txt.isNullOrEmpty()) {
+                pickInfo("Penyapu tidak aktif di halaman ini (situs diizinkan, halaman dikecualikan, atau belum selesai dimuat).")
+                return@evaluateJavascript
+            }
+            val o = try {
+                JSONObject(txt)
+            } catch (_: Exception) {
+                null
+            }
+            val n = o?.optInt("n") ?: 0
+            val log = o?.optJSONArray("log")
+            val lines = ArrayList<String>()
+            if (log != null) for (i in 0 until log.length()) lines.add(log.optString(i))
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Sapuan di halaman ini ($n)")
+                .setMessage(if (lines.isEmpty()) "Belum ada elemen yang disapu di halaman ini." else lines.joinToString("\n"))
+                .setPositiveButton("Urungkan semua") { _, _ ->
+                    web.evaluateJavascript("window.__dumulSweepUndo?window.__dumulSweepUndo():0") { r ->
+                        Toast.makeText(this, "${r ?: "0"} elemen dikembalikan (sapuan berhenti sampai halaman dimuat ulang)", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("Tutup", null)
+                .show()
+        }
     }
 
     /**
@@ -1944,6 +1986,20 @@ class BrowserActivity : AppCompatActivity() {
                 AdBlock.setCosmetic(this, !AdBlock.cosmetic)
                 AdBlock.installFrames(web)
                 true
+            }
+            // v0.36.67: sapu iklan otomatis (heuristik; bawaan mati)
+            items.add(if (AdBlock.sweep) "Matikan sapu iklan otomatis" else "Nyalakan sapu iklan otomatis (eksperimental)")
+            acts.add {
+                AdBlock.setSweep(this, !AdBlock.sweep)
+                AdBlock.installFrames(web)
+                true
+            }
+            if (AdBlock.sweep && host.isNotEmpty()) {
+                items.add("Sapuan di halaman ini...")
+                acts.add {
+                    showSweepLog()
+                    false
+                }
             }
             // v0.36.50: tahan pengalihan halaman utama dari skrip (klik video yang langsung melempar ke situs lain)
             items.add(if (AdBlock.navGuard) "Matikan tahan pengalihan halaman dari skrip" else "Nyalakan tahan pengalihan halaman dari skrip")

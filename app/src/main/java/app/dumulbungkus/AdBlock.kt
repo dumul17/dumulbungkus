@@ -45,6 +45,7 @@ object AdBlock {
     private const val KEY_ALLOW = "adblock_allow"
     private const val KEY_CSS = "adblock_css"
     private const val KEY_GUARD = "adblock_nav_guard"
+    private const val KEY_SWEEP = "adblock_sweep"
 
     @Volatile
     private var hosts: Set<String> = emptySet()
@@ -67,6 +68,15 @@ object AdBlock {
     var cosmetic = true
         private set
 
+    /**
+     * v0.36.67: sapu iklan otomatis ([SWEEP_JS]): menyembunyikan elemen yang berciri iklan walau tidak ada di daftar mana pun
+     * (iframe pihak ketiga berukuran baku iklan, penanda iklan baku, label "Ad"/"Sponsored", lapisan layar penuh tanpa isi).
+     * Saklar sendiri dan BAWAANNYA MATI, karena lebih mungkin salah sembunyi daripada daftar. Hanya halaman utama, murni tampilan.
+     */
+    @Volatile
+    var sweep = false
+        private set
+
     /** v0.36.50: tahan pengalihan halaman utama dari skrip tepat setelah ketukan yang bukan pada tautan ([shouldHoldNav]). */
     @Volatile
     var navGuard = true
@@ -87,6 +97,7 @@ object AdBlock {
         enabled = p.getBoolean(KEY_ON, true)
         cosmetic = p.getBoolean(KEY_CSS, true)
         navGuard = p.getBoolean(KEY_GUARD, true)
+        sweep = p.getBoolean(KEY_SWEEP, false)
         allow = try {
             val a = JSONArray(p.getString(KEY_ALLOW, null) ?: "[]")
             (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet()
@@ -303,6 +314,11 @@ object AdBlock {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_GUARD, on).apply()
     }
 
+    fun setSweep(ctx: Context, on: Boolean) {
+        sweep = on
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_SWEEP, on).apply()
+    }
+
     fun setCosmetic(ctx: Context, on: Boolean) {
         cosmetic = on
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_CSS, on).apply()
@@ -314,16 +330,18 @@ object AdBlock {
      * `evaluateJavascript` (aman dipasang berulang: sekali per dokumen). Hanya halaman utama, tidak masuk ke iframe.
      */
     fun cosmeticJs(pageUrl: String): String? {
-        if (!enabled || !cosmetic || !pageUrl.startsWith("http", ignoreCase = true)) return null
+        if (!enabled || !pageUrl.startsWith("http", ignoreCase = true)) return null
         val host = hostOf(pageUrl)
         if (host.isEmpty() || isAllowed(host) || SourceRouter.match(pageUrl) != null) return null
+        val sweepJs = if (sweep) SWEEP_JS else "" // v0.36.67
+        if (!cosmetic) return sweepJs.ifEmpty { null }
         val sel = ArrayList<String>(cssGlobal)
         for ((d, l) in cssSite) if (host == d || host.endsWith(".$d")) sel.addAll(l)
         sel.addAll(AdRules.css(host)) // v0.36.60: aturan dari repo dan dari "Tandai iklan"
-        if (sel.isEmpty()) return PUSH_JS // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
+        if (sel.isEmpty()) return PUSH_JS + sweepJs // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
         // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
         val css = sel.joinToString("") { "$it{display:none!important}" }
-        return COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + PUSH_JS
+        return COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + PUSH_JS + sweepJs
     }
 
     // ---------- pemburu di semua frame (v0.36.48) ----------
@@ -333,8 +351,12 @@ object AdBlock {
 
     /** Skrip pemburu + daftar izin situs, untuk dipasang di awal dokumen semua frame; null kalau adblock atau saklar CSS mati. */
     private fun frameJs(): String? {
-        if (!enabled || !cosmetic) return null
-        return "window.__dumulAdAllow=" + JSONArray(allow.sorted()).toString() + ";" + PUSH_JS
+        if (!enabled) return null
+        val parts = StringBuilder()
+        if (cosmetic) parts.append(PUSH_JS)
+        if (sweep) parts.append(SWEEP_JS) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
+        if (parts.isEmpty()) return null
+        return "window.__dumulAdAllow=" + JSONArray(allow.sorted()).toString() + ";" + parts
     }
 
     /**
@@ -386,6 +408,172 @@ object AdBlock {
       new MutationObserver(put).observe(document.documentElement, { childList: true });
     }
   } catch (e) {}
+})();
+"""
+
+    /**
+     * v0.36.67: sapu iklan otomatis (saklar [sweep], bawaan mati). Hanya di frame teratas, murni `display:none` (bisa diurungkan:
+     * `window.__dumulSweepUndo()`), dan tidak pernah menyentuh elemen yang memuat video/audio/formulir/pemutar. Yang dikenali:
+     * (1) penanda iklan baku (ins.adsbygoogle, id google_ads_/div-gpt-ad, atribut data-ad-*), (2) iframe pihak ketiga berukuran
+     * baku iklan (300x250, 728x90, 320x50, dst.; iframe tanpa alamat hanya kalau id/kelasnya berbau iklan), (3) label "Ad" /
+     * "Sponsored" / "Iklan" berdiri sendiri di dalam kotak kecil yang memuat tautan, gambar, atau iframe, (4) lapisan melayang
+     * layar penuh tanpa teks (penangkap ketukan) dan spanduk melayang berisi iframe/gambar saja. Pemindaian dibatasi: jeda minimal
+     * 1,5 dtk antar pindai, paling banyak 40 kali per halaman. Catatan temuan di `window.__dumulSweep.log`.
+     */
+    private const val SWEEP_JS = """
+(function () {
+  if (window.top !== window || window.__dumulSweep) return;
+  var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
+  var allow = window.__dumulAdAllow || [];
+  var SKIP = /(^|\.)(terabox\.com|1024tera\.com|1024terabox\.com|teraboxapp\.com|drive\.google\.com|docs\.google\.com|youtube\.com|whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|reddit\.com|twitch\.tv|github\.com)$/;
+  if (!host || SKIP.test(host)) return;
+  for (var a = 0; a < allow.length; a++) {
+    if (host === allow[a] || host.slice(-allow[a].length - 1) === '.' + allow[a]) return;
+  }
+  var S = window.__dumulSweep = { n: 0, log: [], off: false, saved: [], runs: 0 };
+  var SIZES = [[300,250],[336,280],[728,90],[970,90],[970,250],[320,50],[320,100],[300,600],[160,600],[120,600],[468,60],[300,50],[250,250],[300,100],[980,120]];
+  var KEEP = /(youtube|youtu\.be|vimeo|dailymotion|twitch|player|embed|stream|video|tiktok|facebook|instagram|disqus|recaptcha|hcaptcha|turnstile|challenges|maps|spotify|soundcloud|paypal|stripe|login|oauth|accounts\.|captcha|chat|widget)/i;
+  var ADWORD = /(^|[^a-z])(ad|ads|adv|advert|banner|sponsor|promo)(?![a-z])/i;
+  var LABEL = /^(ad|ads|advertisement|advertisements|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices)${'$'}/i;
+  function isAdSize(w, h) {
+    for (var i = 0; i < SIZES.length; i++) {
+      if (Math.abs(w - SIZES[i][0]) <= 2 && Math.abs(h - SIZES[i][1]) <= 2) return true;
+    }
+    return false;
+  }
+  function base(h) { var p = h.split('.'); return p.length > 2 ? p.slice(-2).join('.') : h; }
+  function describe(el) {
+    var s = el.tagName.toLowerCase();
+    if (el.id) s += '#' + String(el.id).slice(0, 30);
+    var c = (typeof el.className === 'string' ? el.className : '').trim().split(/\s+/)[0];
+    if (c) s += '.' + c.slice(0, 30);
+    return s;
+  }
+  function keepInside(el, strict) {
+    try {
+      if (el.querySelector('video,audio,object,embed,input,select,textarea,form,canvas' + (strict ? ',button' : ''))) return true;
+      var fr = el.querySelectorAll('iframe');
+      for (var i = 0; i < fr.length; i++) { if (KEEP.test(fr[i].getAttribute('src') || '')) return true; }
+    } catch (e) {}
+    return false;
+  }
+  function hide(el, why) {
+    if (!el || el.__dumulSw || el === document.body || el === document.documentElement) return;
+    el.__dumulSw = 1;
+    S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
+    el.style.setProperty('display', 'none', 'important');
+    S.n++;
+    if (S.log.length < 60) S.log.push(why + ': ' + describe(el));
+  }
+  function climb(el, vw, vh) {
+    var p = el.parentElement, n = 0;
+    while (p && n < 2 && p !== document.body && p !== document.documentElement && p.children.length === 1 && (p.textContent || '').trim().length < 20) {
+      var r = p.getBoundingClientRect();
+      if (r.width > vw * 0.98 && r.height > vh * 0.6) break;
+      el = p; p = p.parentElement; n++;
+    }
+    return el;
+  }
+  function scan() {
+    if (S.off || !document.body) return;
+    var vw = window.innerWidth || 1, vh = window.innerHeight || 1, i, el, r, q;
+    try {
+      q = document.querySelectorAll('ins.adsbygoogle,[id^="google_ads_"],[id^="div-gpt-ad"],[id^="aswift_"],[data-ad-slot],[data-ad-client],[data-ad-unit],[data-google-query-id]');
+      for (i = 0; i < q.length; i++) hide(q[i], 'penanda');
+    } catch (e) {}
+    try {
+      q = document.getElementsByTagName('iframe');
+      for (i = 0; i < q.length; i++) {
+        el = q[i];
+        if (el.__dumulSw) continue;
+        r = el.getBoundingClientRect();
+        var w = Math.round(r.width), h = Math.round(r.height);
+        if (!isAdSize(w, h)) continue;
+        var src = el.getAttribute('src') || '', sh = '';
+        try { sh = new URL(src, location.href).hostname.toLowerCase().replace(/^www\./, ''); } catch (e) {}
+        if (sh) {
+          if (base(sh) === base(host) || KEEP.test(src)) continue;
+        } else if (!ADWORD.test((el.id || '') + ' ' + (el.name || '') + ' ' + (typeof el.className === 'string' ? el.className : ''))) {
+          continue;
+        }
+        hide(climb(el, vw, vh), 'iframe ' + w + 'x' + h);
+      }
+    } catch (e) {}
+    try {
+      q = document.querySelectorAll('span,small,label,p,div,a,b,i');
+      var lim = Math.min(q.length, 4000);
+      for (i = 0; i < lim; i++) {
+        el = q[i];
+        if (el.children.length !== 0 || el.__dumulSw) continue;
+        var t = (el.textContent || '').trim();
+        if (t.length === 0 || t.length > 16 || !LABEL.test(t)) continue;
+        var box = el, up = el.parentElement, k = 0;
+        while (up && k < 3 && up !== document.body && up !== document.documentElement) {
+          var ur = up.getBoundingClientRect();
+          if (ur.width * ur.height > vw * vh * 0.3 || keepInside(up, false) || (up.textContent || '').trim().length > 300) break;
+          box = up; up = up.parentElement; k++;
+        }
+        if (box === el) continue;
+        if (!box.querySelector('a[href],iframe,img')) continue;
+        hide(box, 'label');
+      }
+    } catch (e) {}
+    try {
+      var pts = [[0.5,0.5],[0.1,0.1],[0.9,0.1],[0.1,0.9],[0.9,0.9],[0.5,0.97],[0.5,0.03]];
+      for (var pi = 0; pi < pts.length; pi++) {
+        var stack = document.elementsFromPoint(pts[pi][0] * vw, pts[pi][1] * vh);
+        for (var si = 0; si < stack.length && si < 3; si++) {
+          var cur = stack[si], hops = 0;
+          while (cur && hops < 4 && cur !== document.body && cur !== document.documentElement) {
+            hops++;
+            if (cur.__dumulSw) break;
+            var cs = getComputedStyle(cur);
+            var z = parseInt(cs.zIndex, 10);
+            if ((cs.position === 'fixed' || cs.position === 'absolute') && z >= 1000) {
+              var cr = cur.getBoundingClientRect();
+              var txt = (cur.textContent || '').trim().length;
+              if (cr.width >= vw * 0.8 && cr.height >= vh * 0.7 && txt < 20 && !keepInside(cur, false)) {
+                hide(cur, 'lapisan');
+                break;
+              }
+              if (cs.position === 'fixed' && cr.width >= vw * 0.9 && cr.height >= 40 && cr.height <= 250 && txt < 80 && !keepInside(cur, true) && cur.querySelector('iframe,img')) {
+                hide(cur, 'spanduk melayang');
+                break;
+              }
+            }
+            cur = cur.parentElement;
+          }
+        }
+      }
+    } catch (e) {}
+  }
+  var timer = 0, last = 0;
+  function sched() {
+    if (S.off || S.runs >= 40 || timer) return;
+    var wait = Math.max(300, 1500 - (Date.now() - last));
+    timer = setTimeout(function () { timer = 0; last = Date.now(); S.runs++; scan(); }, wait);
+  }
+  window.__dumulSweepUndo = function () {
+    S.off = true;
+    var n = 0;
+    for (var i = 0; i < S.saved.length; i++) {
+      var a = S.saved[i];
+      try {
+        a[0].style.removeProperty('display');
+        if (a[1]) a[0].style.setProperty('display', a[1], a[2]);
+        a[0].__dumulSw = 0;
+        n++;
+      } catch (e) {}
+    }
+    S.saved = []; S.log = []; S.n = 0;
+    return n;
+  };
+  [1000, 3000, 7000, 12000].forEach(function (ms) { setTimeout(sched, ms); });
+  function watch() {
+    try { new MutationObserver(sched).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { watch(); sched(); });
+  else { watch(); sched(); }
 })();
 """
 

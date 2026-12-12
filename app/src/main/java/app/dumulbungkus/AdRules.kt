@@ -269,6 +269,12 @@ object AdRules {
         return added
     }
 
+    /**
+     * v0.36.67: aturan pengguna dalam bentuk berkas `adrules.json` (hosts, paths, css), siap digabung ke berkas di repo
+     * (skrip Termux `aturan` menggabung dari clipboard tanpa menggandakan yang sudah ada).
+     */
+    fun exportJson(): String = JSONObject(toJson(user)).toString(2)
+
     @Synchronized
     fun removeUser(ctx: Context, e: Entry) {
         val cur = user
