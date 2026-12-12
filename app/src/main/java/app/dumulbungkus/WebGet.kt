@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
+import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -30,6 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Dipakai sebagai jalan cadangan saat permintaan biasa dibalas 403; belum dipakai untuk unduhan (patch berikutnya).
  */
 object WebGet {
+    private const val TAG = "WebGet"
     private const val IDLE_MS = 90_000L
     private const val MAX_PAGES = 3
 
@@ -45,6 +47,8 @@ object WebGet {
         @Volatile var type = ""
 
         @Volatile var err = ""
+
+        @Volatile var headAt = 0L // v0.36.54: kapan kode balasan tiba (untuk log: macet sebelum atau sesudah balasan)
     }
 
     private class Page(val web: WebView) {
@@ -98,6 +102,7 @@ function (id, url, range, max) {
             jobs[id]?.let {
                 it.code = code
                 it.type = type
+                it.headAt = SystemClock.elapsedRealtime()
             }
         }
 
@@ -132,13 +137,25 @@ function (id, url, range, max) {
         val id = ids.incrementAndGet()
         val job = Job()
         jobs[id] = job
+        val t0 = SystemClock.elapsedRealtime()
+        val name = url.substringBefore('?').substringAfterLast('/').take(40)
+        var note = "?"
         try {
             main.post { start(ctx, origin, id, url, range, max) }
-            if (!job.latch.await(timeoutMs, TimeUnit.MILLISECONDS)) throw IOException("waktu habis (WebView)")
-            if (job.err.isNotEmpty()) throw IOException("WebView: ${job.err}")
+            if (!job.latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                val got = synchronized(job.buf) { job.buf.size() }
+                note = "waktu habis kode=${job.code} byte=$got"
+                throw IOException("waktu habis (WebView k=${job.code} b=$got)")
+            }
+            if (job.err.isNotEmpty()) {
+                note = "galat ${job.err}"
+                throw IOException("WebView: ${job.err}")
+            }
             val body = synchronized(job.buf) { job.buf.toByteArray() }
+            note = "kode=${job.code} byte=${body.size} balasan=${if (job.headAt > 0L) job.headAt - t0 else -1L}ms"
             return Result(job.code, body, job.type)
         } finally {
+            Log.d(TAG, "$name ${range ?: ""} $note total=${SystemClock.elapsedRealtime() - t0}ms")
             jobs.remove(id)
             main.post { release(origin) }
         }

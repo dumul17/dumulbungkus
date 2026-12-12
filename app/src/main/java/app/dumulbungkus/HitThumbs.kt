@@ -52,9 +52,14 @@ object HitThumbs {
     private const val INIT_CAP = 256 * 1024
     private const val PLAYLIST_MAX = 4L * 1024 * 1024 // video panjang: playlist ribuan baris
     private const val HLS_MS = 15_000L // HLS: 3-4 permintaan berurutan
+    private const val WEB_EXTRA_MS = 30_000L // v0.36.54: tambahan waktu begitu jalan cadangan WebView dipakai (lebih lambat dari OkHttp)
+    private const val WEB_CAP = 768L * 1024 // v0.36.54: lewat WebView (base64 di jembatan JS) cukup awal segmen ini untuk satu frame
 
     private class Spend {
         var bytes = 0L
+
+        /** v0.36.54: tambahan batas waktu (nanodetik), diisi saat jalan cadangan WebView mulai dipakai. */
+        var extraNs = 0L
     }
 
     private val cache = object : LruCache<String, Thumb>(3 * 1024) { // satuan KB; yang gagal dihitung 1 KB
@@ -195,7 +200,7 @@ object HitThumbs {
 
     /** Isi sebuah alamat (paling banyak [max] byte), memakai sisa waktu dari [deadline]. */
     private fun fetchBytes(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend, max: Long): ByteArray {
-        val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+        val left = TimeUnit.NANOSECONDS.toMillis(deadline + spend.extraNs - System.nanoTime())
         if (left <= 0L) throw IOException("waktu habis")
         val req = Request.Builder().url(url)
             .apply { for ((n, v) in headers) header(n, v) }
@@ -218,7 +223,7 @@ object HitThumbs {
     /** Awal sebuah potongan HLS ([u]): paling banyak [cap] byte (permintaan Range; server tanpa Range hanya cocok untuk awal file). */
     private fun slice(client: OkHttpClient, u: HlsUnit, headers: Map<String, String>, deadline: Long, spend: Spend, cap: Int): ByteArray {
         if (cap <= 0) throw IOException("melebihi batas data")
-        val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+        val left = TimeUnit.NANOSECONDS.toMillis(deadline + spend.extraNs - System.nanoTime())
         if (left <= 0L) throw IOException("waktu habis")
         val from = if (u.rangeLen >= 0L) u.rangeStart.coerceAtLeast(0L) else 0L
         val want = if (u.rangeLen >= 0L) minOf(u.rangeLen, cap.toLong()) else cap.toLong()
@@ -246,7 +251,8 @@ object HitThumbs {
 
     /** v0.36.53: isi sebuah alamat lewat [WebGet] (WebView tersembunyi), paling banyak [max] byte; memakai sisa waktu dari [deadline]. */
     private fun webBytes(url: String, deadline: Long, spend: Spend, max: Long): ByteArray {
-        val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+        if (spend.extraNs == 0L) spend.extraNs = TimeUnit.MILLISECONDS.toNanos(WEB_EXTRA_MS)
+        val left = TimeUnit.NANOSECONDS.toMillis(deadline + spend.extraNs - System.nanoTime())
         if (left <= 0L) throw IOException("waktu habis")
         val r = WebGet.get(url, null, max, left)
         if (r.code !in 200..299) throw IOException("HTTP ${r.code} (WebView)")
@@ -255,8 +261,10 @@ object HitThumbs {
     }
 
     /** v0.36.53: awal sebuah potongan lewat [WebGet] dengan Range; server yang mengabaikan Range (200) hanya cocok untuk awal file. */
-    private fun webSlice(url: String, from: Long, want: Long, deadline: Long, spend: Spend): ByteArray {
-        val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+    private fun webSlice(url: String, from: Long, wantFull: Long, deadline: Long, spend: Spend): ByteArray {
+        if (spend.extraNs == 0L) spend.extraNs = TimeUnit.MILLISECONDS.toNanos(WEB_EXTRA_MS)
+        val want = minOf(wantFull, WEB_CAP)
+        val left = TimeUnit.NANOSECONDS.toMillis(deadline + spend.extraNs - System.nanoTime())
         if (left <= 0L) throw IOException("waktu habis")
         val r = WebGet.get(url, "bytes=$from-${from + want - 1L}", want, left)
         if (r.code != 206 && !(r.code == 200 && from == 0L)) throw IOException("HTTP ${r.code} (WebView)")
