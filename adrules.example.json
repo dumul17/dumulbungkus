@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "catatan": "Contoh bentuk saja. Berkas asli (adrules-pribadi.json) tinggal di HP, tidak di repo: lihat skrip Termux aturan.",
+  "hosts": [],
+  "paths": [],
+  "css": { "*": [] },
+  "empty": {}
+}

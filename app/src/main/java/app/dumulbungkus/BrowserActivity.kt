@@ -238,7 +238,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AdBlock.load(applicationContext) // daftar host iklan + saklar; murah, dan tidak memuat ulang daftar kalau sudah ada
-        AdRules.update(applicationContext, false, null) // v0.36.60: aturan dari repo, diam-diam, paling sering tiap 3 hari
+        AdRules.load(applicationContext) // v0.36.74: aturan pribadi dibaca dari HP saja, tidak lagi diunduh dari GitHub
         FrameRef.onMedia = mediaFromFrame // v0.36.58: media yang dilaporkan frame (termasuk iframe lintas situs) masuk Temuan
         val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
         val tint = ColorStateList.valueOf(ink)
@@ -1915,7 +1915,7 @@ class BrowserActivity : AppCompatActivity() {
             .show()
     }
 
-    /** v0.36.67: salin "Aturan iklan saya" ke clipboard dalam bentuk adrules.json (digabung ke repo lewat skrip Termux `aturan`). */
+    /** v0.36.67: salin "Aturan iklan saya" ke clipboard dalam bentuk adrules.json (digabung ke berkas pribadi di HP lewat skrip Termux `aturan`, bukan ke repo). */
     private fun exportUserRules() {
         val js = AdRules.exportJson()
         getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("aturan iklan", js))
@@ -2143,19 +2143,19 @@ class BrowserActivity : AppCompatActivity() {
                 rules.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_refresh,
-                        title = if (AdRules.remoteCount > 0) "Perbarui aturan dari GitHub" else "Unduh aturan iklan dari GitHub",
-                        desc = "Ambil aturan terbaru dari repo. Berlaku di muatan berikutnya.",
+                        title = "Impor aturan dari clipboard",
+                        desc = "Ganti aturan pribadi dengan isi clipboard (adrules.json dari skrip Termux aturan). Tidak lewat internet; berlaku di muatan berikutnya.",
                         value = if (AdRules.remoteCount > 0) "${AdRules.remoteCount}" else null,
                     ) { c ->
-                        Toast.makeText(this, "Mengunduh aturan iklan…", Toast.LENGTH_SHORT).show()
-                        AdRules.update(this, true) { n, err ->
-                            Toast.makeText(
-                                this,
-                                if (n != null) "Aturan iklan diperbarui: $n aturan (berlaku di muatan berikutnya)" else "Gagal memperbarui aturan iklan: $err",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                            c.refresh()
-                        }
+                        val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
+                        val txt = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(this).toString() else ""
+                        val (n, err) = AdRules.importText(this, txt)
+                        Toast.makeText(
+                            this,
+                            if (n != null) "Aturan pribadi diimpor: $n aturan (berlaku di muatan berikutnya)" else "Gagal mengimpor: $err",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        c.refresh()
                     },
                 )
                 // v0.36.44: daftar host iklan yang jauh lebih luas, diunduh sekali dari internet (bawaan hanya ~170 host)

@@ -1,22 +1,16 @@
 package app.dumulbungkus
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 /**
  * v0.36.60: aturan iklan tambahan di atas daftar bawaan ([AdBlock]), dari dua sumber dengan bentuk yang sama:
  *
- * 1. **Dari repo** ([URL], berkas `adrules.json`): dikurasi pembuat app, diunduh diam-diam paling sering tiap [EVERY_MS], disimpan di
- *    filesDir. Pengguna tidak perlu melakukan apa-apa; app tidak perlu dirilis ulang untuk menambal jaringan iklan yang ganti domain.
+ * 1. **Pribadi** (berkas `adrules.json` di filesDir): v0.36.74 tidak lagi diunduh dari GitHub (repo publik, isinya privasi). Isinya
+ *    diganti lewat [importText] ("Impor aturan dari clipboard"), dari berkas pribadi di HP yang dirawat skrip Termux `aturan`.
  * 2. **Dari pengguna** ("Tandai iklan" di menu Adblock): disimpan di SharedPreferences, bisa dilihat dan dihapus di "Aturan iklan saya".
  *
  * Bentuk JSON (kunci lain diabaikan): `{"v":1,"hosts":["a.com"],"paths":["/bn/alternative/"],"css":{"*":["sel"],"situs.com":["sel"]},"empty":{"situs.com":["/api/ads"]}}`.
@@ -30,8 +24,6 @@ object AdRules {
     private const val KEY_USER = "adrules_user"
     private const val KEY_STAMP = "adrules_stamp"
     private const val FILE = "adrules.json"
-    private const val URL = "https://raw.githubusercontent.com/dumul17/dumulbungkus/main/adrules.json"
-    private const val EVERY_MS = 3L * 24 * 3600 * 1000
     private const val MAX_BYTES = 262_144L
     private const val MAX_HOSTS = 5000
     private const val MAX_PATHS = 500
@@ -166,7 +158,7 @@ object AdRules {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
-    // ---------- muat dan unduh ----------
+    // ---------- muat dan impor ----------
 
     @Synchronized
     fun load(ctx: Context) {
@@ -185,46 +177,29 @@ object AdRules {
     }
 
     /**
-     * Unduh aturan dari repo di utas latar. Tanpa [force], dilewati kalau pembaruan terakhir kurang dari [EVERY_MS] yang lalu.
-     * [onDone] (utas utama, boleh null): jumlah aturan, atau pesan galat. Aturan lama tetap dipakai kalau gagal.
+     * v0.36.74: ganti aturan pribadi (slot yang dulu diunduh dari GitHub) dengan isi [text] (bentuk adrules.json), mis. dari clipboard.
+     * Tidak ada yang diunduh dari internet. Hasil: (jumlah aturan sah, null) atau (null, pesan galat); aturan lama tetap dipakai kalau gagal.
      */
-    fun update(ctx: Context, force: Boolean, onDone: ((Int?, String?) -> Unit)?) {
+    @Synchronized
+    fun importText(ctx: Context, text: String): Pair<Int?, String?> {
         val app = ctx.applicationContext
         load(app)
-        if (!force && System.currentTimeMillis() - remoteStamp < EVERY_MS) return
-        val main = Handler(Looper.getMainLooper())
-        Thread {
-            try {
-                val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
-                client.newCall(Request.Builder().url(URL).header("Cache-Control", "no-cache").build()).execute().use { r ->
-                    if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-                    val text = (r.body ?: throw IOException("kosong")).byteStream().use { s ->
-                        val out = ByteArrayOutputStream()
-                        val buf = ByteArray(8192)
-                        var total = 0L
-                        while (true) {
-                            val n = s.read(buf)
-                            if (n < 0) break
-                            total += n
-                            if (total > MAX_BYTES) throw IOException("terlalu besar")
-                            out.write(buf, 0, n)
-                        }
-                        out.toString("UTF-8")
-                    }
-                    val rules = parse(text) ?: throw IOException("format tidak sah")
-                    if (rules.size == 0) throw IOException("tidak ada aturan sah")
-                    val tmp = File(app.filesDir, "$FILE.tmp")
-                    tmp.writeText(text)
-                    if (!tmp.renameTo(File(app.filesDir, FILE))) throw IOException("gagal menyimpan")
-                    remote = rules
-                    remoteStamp = System.currentTimeMillis()
-                    prefs(app).edit().putLong(KEY_STAMP, remoteStamp).apply()
-                    main.post { onDone?.invoke(rules.size, null) }
-                }
-            } catch (e: Exception) {
-                main.post { onDone?.invoke(null, e.message ?: "gagal") }
-            }
-        }.start()
+        val t = text.trim()
+        if (t.isEmpty()) return null to "clipboard kosong"
+        if (t.length > MAX_BYTES) return null to "terlalu besar"
+        val rules = parse(t) ?: return null to "bukan adrules.json yang sah"
+        if (rules.size == 0) return null to "tidak ada aturan sah"
+        return try {
+            val tmp = File(app.filesDir, "$FILE.tmp")
+            tmp.writeText(t)
+            if (!tmp.renameTo(File(app.filesDir, FILE))) throw IOException("gagal menyimpan")
+            remote = rules
+            remoteStamp = System.currentTimeMillis()
+            prefs(app).edit().putLong(KEY_STAMP, remoteStamp).apply()
+            rules.size to null
+        } catch (e: Exception) {
+            null to (e.message ?: "gagal")
+        }
     }
 
     // ---------- pencocokan (dipanggil dari utas WebView: hanya membaca nilai @Volatile) ----------

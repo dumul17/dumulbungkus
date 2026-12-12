@@ -9,3 +9,7 @@ keystore.properties
 build/
 local.properties
 *.apk
+
+# aturan iklan pribadi (isinya privasi): tinggal di HP (~/adrules-pribadi.json), masuk ke app lewat Impor dari clipboard
+/adrules.json
+/adrules-pribadi.json
