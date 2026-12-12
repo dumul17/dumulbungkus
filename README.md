@@ -15,7 +15,7 @@ Nama tampilan: **Bungkus** (sejak v0.30.1; sebelumnya DumulBungkus, dan DumulTer
 - **Banyak sumber**: TeraBox, Google Drive (publik dan privat), link langsung `https://`, dan streaming HLS (`.m3u8`); ada juga browser mini yang bisa menemukan video di halaman web
 - **Antrean dan notifikasi**: jalan di latar walau layar mati, dengan tombol Jeda dan Batal di notifikasi
 - **Ringan**: APK kecil (beberapa MB saja) dan dirancang tetap enak di HP ber-RAM kecil
-- **Privat**: semua berjalan di HP kamu; login disimpan hanya di HP dan tidak ada server milik pengembang
+- **Privat**: semua berjalan di HP kamu; login disimpan hanya di HP dan tidak ada server milik pengembang (satu pengecualian opsional: terjemahan halaman di browser mini mengirim teks halaman ke layanan terjemahan Google, lihat [PRIVACY.md](PRIVACY.md))
 
 Rincian lengkap setiap fitur ada di [docs/FITUR.md](docs/FITUR.md).
 
