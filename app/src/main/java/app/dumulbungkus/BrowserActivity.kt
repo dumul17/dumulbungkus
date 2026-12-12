@@ -220,6 +220,9 @@ class BrowserActivity : AppCompatActivity() {
 
     // pengukuran ukuran di latar (v0.36.3): dua utas cukup, permintaannya hanya Range 0-0
     private val probePool = Executors.newFixedThreadPool(2)
+
+    /** v0.36.43: penerjemah halaman ([PageTranslate]); keadaannya per halaman, dibuang tiap halaman atau tab berganti. */
+    private val translator = PageTranslate(this) { web }
     private val probeClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
@@ -824,6 +827,7 @@ class BrowserActivity : AppCompatActivity() {
     /** Pasang WebView baru untuk tab aktif: muat [url] kalau diberikan, selain itu pulihkan keadaan bekunya, atau halaman awal. */
     private fun openCurrent(url: String?) {
         zoomPanel.dismiss() // panel zoom milik tab sebelumnya
+        translator.reset()
         val t = curTab()
         val w = newWebView(t.incognito)
         if (t.desktop || t.ua != 0) applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
@@ -864,6 +868,27 @@ class BrowserActivity : AppCompatActivity() {
         BrowserStore.cur = BrowserStore.tabs.lastIndex
         openCurrent(url)
         persistTabs()
+    }
+
+    // ---------- terjemahkan halaman (v0.36.43) ----------
+
+    /** Menu Terjemahkan: belum diterjemahkan = terjemahkan ke Indonesia; sudah = pilih Tampilkan asli atau Terjemahkan konten baru. */
+    private fun toggleTranslate() {
+        if (onStart || web.url.isNullOrEmpty()) {
+            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!translator.active) {
+            translator.start()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Halaman diterjemahkan")
+            .setItems(arrayOf("Tampilkan asli", "Terjemahkan konten baru")) { _, which ->
+                if (which == 0) translator.restore() else translator.start()
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     // ---------- mode penyamaran (v0.36.41) ----------
@@ -1321,6 +1346,7 @@ class BrowserActivity : AppCompatActivity() {
         filePicker?.onReceiveValue(null)
         filePicker = null
         probePool.shutdownNow()
+        translator.shutdown()
         qualityDialog?.dismiss()
         qualityDialog = null
         if (!closing) syncTab()
@@ -1363,6 +1389,7 @@ class BrowserActivity : AppCompatActivity() {
     /** Urutan di sini = susunan bawaan (halaman 1 lalu halaman 2). Jangan ubah id yang sudah ada: id dipakai di simpanan. */
     private fun menuDefs(bookmarked: Boolean): List<MenuDef> = listOf(
         MenuDef("tab_baru", "Tab baru", BrowserPanels.MenuItem(R.drawable.ic_add, "Tab baru") { newTab() }),
+        MenuDef("terjemah", "Terjemahkan", BrowserPanels.MenuItem(R.drawable.ic_translate, "Terjemahkan", translator.active) { toggleTranslate() }),
         MenuDef("riwayat", "Riwayat", BrowserPanels.MenuItem(R.drawable.ic_history, "Riwayat") { showHistory() }),
         MenuDef("bookmark", "Bookmark", BrowserPanels.MenuItem(R.drawable.ic_bookmark_border, "Bookmark") { showBookmarks() }),
         MenuDef(
@@ -1667,6 +1694,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             hideAds(view, url)
             AdBlock.blockedOnPage.set(0)
+            translator.reset() // halaman baru: terjemahan halaman sebelumnya tidak berlaku
             NetLog.clear() // v0.36.29: log jaringan per halaman
             pageUrl = url.orEmpty()
             if (pageUrl.isNotEmpty()) curTab().url = pageUrl
