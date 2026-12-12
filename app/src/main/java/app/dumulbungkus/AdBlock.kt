@@ -277,7 +277,7 @@ object AdBlock {
         if (sel.isEmpty()) return null
         // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
         val css = sel.joinToString("") { "$it{display:none!important}" }
-        return COSMETIC_JS.replace("__CSS__", JSONObject.quote(css))
+        return COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + PUSH_JS
     }
 
     // Lembar gaya konstruktif dulu (tidak kena CSP style-src halaman), elemen <style> sebagai cadangan.
@@ -310,6 +310,61 @@ object AdBlock {
       new MutationObserver(put).observe(document.documentElement, { childList: true });
     }
   } catch (e) {}
+})();
+"""
+
+    /**
+     * v0.36.47: pemburu spanduk melayang ("in-page push" / chat palsu: "Erika is typing... Join me!" + tombol Continue + label Ad).
+     * Iklan jenis ini sering datang dari skrip yang domainnya berganti-ganti atau lewat domain situs sendiri, jadi daftar host dan
+     * selektor CSS tidak kena. Di sini dikenali dari isinya: elemen melayang (fixed/sticky/absolute) yang memuat teks "... is typing" dan
+     * tombol/link, atau label "Ad" berdiri sendiri di elemen melayang, lalu disembunyikan. Murni tampilan (display:none), tidak
+     * menyentuh jaringan, jadi tidak mempengaruhi pengintai media. Ikut saklar CSS dan izin per situs; situs chat dikecualikan.
+     * Batas: hanya DOM biasa di halaman utama (bukan isi iframe lintas situs atau shadow DOM tertutup).
+     */
+    private const val PUSH_JS = """
+(function () {
+  if (window.__dumulAdPush) return;
+  window.__dumulAdPush = true;
+  if (/(^|\.)(whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|teams\.microsoft\.com|linkedin\.com|x\.com|twitter\.com|reddit\.com|twitch\.tv)$/.test(location.hostname)) return;
+  var typing = /\bis typing\b/i, badge = /^\s*(ad|ads|advertisement|sponsored)\s*$/i;
+  var last = 0, timer = 0;
+  // elemen melayang terbesar di sekitar [n] yang teksnya masih pendek (kotak iklan, bukan pembungkus seluruh halaman)
+  function box(n, absOk) {
+    var root = null;
+    for (; n && n !== document.body && n !== document.documentElement; n = n.parentNode || n.host) {
+      if (n.nodeType !== 1) continue;
+      if ((n.innerText || '').length >= 400) break;
+      var p = getComputedStyle(n).position;
+      if (p === 'fixed' || p === 'sticky' || (absOk && p === 'absolute')) root = n;
+    }
+    return root;
+  }
+  function scan() {
+    timer = 0;
+    last = Date.now();
+    var b = document.body;
+    if (!b) return;
+    var w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), t, count = 0;
+    while ((t = w.nextNode()) && count++ < 8000) {
+      var s = t.nodeValue;
+      if (!s || s.length > 80) continue;
+      var typ = typing.test(s);
+      if (!typ && !badge.test(s)) continue;
+      var root = box(t.parentNode, typ);
+      if (!root || root.__dumulHid) continue;
+      if (typ && !root.querySelector('button,a,[role="button"]')) continue;
+      root.__dumulHid = true;
+      root.style.setProperty('display', 'none', 'important');
+    }
+  }
+  function sched() {
+    if (timer) return;
+    timer = setTimeout(scan, Math.max(300, 1500 - (Date.now() - last)));
+  }
+  try {
+    new MutationObserver(sched).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+  sched();
 })();
 """
 }
