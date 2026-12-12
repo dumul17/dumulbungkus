@@ -91,3 +91,7 @@
 ! --- Per situs: tambahkan di bawah, contoh (hapus tanda ! kalau mau dipakai) ---
 ! contoh.com##.kotak-promo
 ! contoh.com,contoh.net###banner-atas
+
+! --- Tautan klik iklan berparameter jaringan iklan (v0.36.50): pasangan parameter yang hampir tidak pernah ada di tautan biasa ---
+##a[href*="zoneid="][href*="bannerid="]
+##a[href*="bannerid="][href*="campaignid="]

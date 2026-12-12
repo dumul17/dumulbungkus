@@ -44,6 +44,7 @@ object AdBlock {
     private const val KEY_ON = "adblock"
     private const val KEY_ALLOW = "adblock_allow"
     private const val KEY_CSS = "adblock_css"
+    private const val KEY_GUARD = "adblock_nav_guard"
 
     @Volatile
     private var hosts: Set<String> = emptySet()
@@ -66,6 +67,11 @@ object AdBlock {
     var cosmetic = true
         private set
 
+    /** v0.36.50: tahan pengalihan halaman utama dari skrip tepat setelah ketukan yang bukan pada tautan ([shouldHoldNav]). */
+    @Volatile
+    var navGuard = true
+        private set
+
     /** Selektor untuk semua situs dan per situs (kunci = domain, cocok juga dengan subdomainnya). */
     @Volatile
     private var cssGlobal: List<String> = emptyList()
@@ -80,6 +86,7 @@ object AdBlock {
         val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         enabled = p.getBoolean(KEY_ON, true)
         cosmetic = p.getBoolean(KEY_CSS, true)
+        navGuard = p.getBoolean(KEY_GUARD, true)
         allow = try {
             val a = JSONArray(p.getString(KEY_ALLOW, null) ?: "[]")
             (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet()
@@ -260,6 +267,11 @@ object AdBlock {
         val a = JSONArray()
         for (h in next.sorted()) a.put(h)
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString(KEY_ALLOW, a.toString()).apply()
+    }
+
+    fun setNavGuard(ctx: Context, on: Boolean) {
+        navGuard = on
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_GUARD, on).apply()
     }
 
     fun setCosmetic(ctx: Context, on: Boolean) {
@@ -520,6 +532,51 @@ object AdBlock {
 })();
 """
 
+    // ---------- pengalihan halaman utama dari skrip (v0.36.50) ----------
+
+    /** Layanan login/pembayaran/CDN yang lazim melempar halaman utama lewat skrip: tidak pernah ditahan (sebagai tujuan maupun asal). */
+    private val TRUSTED_NAV = listOf(
+        "accounts.google.com", "appleid.apple.com", "apple.com", "login.microsoftonline.com", "login.live.com", "microsoft.com",
+        "twitter.com", "x.com", "discord.com", "paypal.com", "line.me", "telegram.org", "twitch.tv", "tiktok.com", "stripe.com",
+    )
+
+    private fun trusted(h: String) = NEVER.any { h == it || h.endsWith(".$it") } || TRUSTED_NAV.any { h == it || h.endsWith(".$it") }
+
+    /**
+     * v0.36.50: iklan "klik di mana saja": ketukan pada video/halaman membuat skrip situs mengganti halaman utama ke situs lain
+     * (`location.href = ...`) tanpa popup, jadi daftar host dan pemblokir popup tidak kena. Ciri yang bisa dibedakan dari tautan sungguhan:
+     * ada ketukan ([gesture]) tapi bukan pada tautan ([onLink] = hasil hitTest SRC_ANCHOR/SRC_IMAGE_ANCHOR), dan tujuannya situs lain.
+     * Lompatan lanjutan dari server ([redirect]), tujuan/asal layanan login, link share yang dikenal ekstraktor, dan situs yang
+     * diizinkan tidak ditahan. Hanya tautan berupa `<a>` yang ditutup transparan di atas video yang lolos dari sini; itu urusan daftar
+     * host dan aturan CSS.
+     */
+    fun shouldHoldNav(url: String, pageHost: String, onLink: Boolean, gesture: Boolean, redirect: Boolean): Boolean {
+        if (!enabled || !navGuard || onLink || redirect || !gesture) return false
+        val h = hostOf(url)
+        if (h.isEmpty() || pageHost.isEmpty() || sameSite(h, pageHost) || isAllowed(pageHost)) return false
+        if (SourceRouter.match(url) != null) return false
+        return !(trusted(h) || trusted(pageHost))
+    }
+
+    private val navs = ArrayList<Pair<Long, String>>()
+
+    /** Catat satu navigasi halaman utama untuk laporan Diagnosa ([navReport]); tidak dikosongkan saat halaman berganti. */
+    @Synchronized
+    fun noteNav(url: String, gesture: Boolean, redirect: Boolean, onLink: Boolean, verdict: String) {
+        if (navs.size >= 14) navs.removeAt(0)
+        val u = url.substringBefore('#').let { if (it.length > 120) it.take(120) + "..." else it }
+        val flags = (if (gesture) "g" else "-") + (if (redirect) "r" else "-") + (if (onLink) "L" else "-")
+        navs.add(Pair(System.currentTimeMillis(), "$flags $verdict $u"))
+    }
+
+    /** g = ada ketukan, r = lompatan server, L = ketukan pada tautan; "TAHAN" = ditahan, "BLOK" = host iklan. */
+    @Synchronized
+    fun navReport(): String {
+        if (navs.isEmpty()) return "(belum ada)"
+        val now = System.currentTimeMillis()
+        return navs.joinToString("\n") { "-" + ((now - it.first) / 1000) + "s " + it.second }
+    }
+
     // ---------- diagnosa iklan melayang (v0.36.49) ----------
 
     /** Ping ke semua frame yang punya pemburu; mereka menjawab ke catatan `__dumulAdLog` yang dibaca [diagJs] sesudahnya. */
@@ -530,7 +587,9 @@ object AdBlock {
 
     private const val DIAG_JS = """
 (function () {
-  var out = [], budget = 20000, shadows = 0, frames = [], floats = [], typing = [];
+  var out = [], budget = 20000, shadows = 0, frames = [], floats = [], typing = [], imgs = [], links = [];
+  function site(h) { return (h || '').split('.').slice(-2).join('.'); }
+  function shown(e) { var p = cs(e); return p && p.display !== 'none' && p.visibility !== 'hidden' && e.getClientRects().length > 0; }
   function cs(e) { try { return getComputedStyle(e); } catch (x) { return null; } }
   function rect(e) {
     var r = e.getBoundingClientRect();
@@ -573,6 +632,20 @@ object AdBlock {
         frames.push((n.getAttribute('src') || (n.hasAttribute('srcdoc') ? 'srcdoc' : 'about:blank')).slice(0, 90) + ' ' + rect(n) + ' ' + ok +
           (fa ? ' float=' + desc(fa) + ' ' + cs(fa).position : '') + (n.__dumulHid || (fa && fa.__dumulHid) ? ' DISEMBUNYIKAN' : ''));
       }
+      if (n.tagName === 'IMG' && imgs.length < 8) {
+        var ri = n.getBoundingClientRect();
+        if (ri.width >= 200 && ri.height >= 100 && shown(n)) {
+          var ai = n.closest ? n.closest('a[href]') : null;
+          imgs.push((n.currentSrc || n.src || '').slice(0, 100) + ' ' + rect(n) + (ai ? ' -> ' + ai.href.slice(0, 70) : ''));
+        }
+      }
+      if (n.tagName === 'A' && links.length < 8 && n.href) {
+        var rl = n.getBoundingClientRect(), hh = '';
+        try { hh = new URL(n.href).hostname; } catch (x) {}
+        if (rl.width >= 150 && rl.height >= 80 && (n.innerText || '').trim().length < 5 && hh && site(hh) !== site(location.hostname) && shown(n)) {
+          links.push(rect(n) + ' ' + n.href.slice(0, 90) + ' target=' + n.target + ' rel=' + n.rel);
+        }
+      }
       var p2 = cs(n);
       if (p2 && (p2.position === 'fixed' || p2.position === 'sticky') && p2.display !== 'none' && floats.length < 12) {
         var r = n.getBoundingClientRect();
@@ -589,6 +662,8 @@ object AdBlock {
   out.push('--- teks typing/join me ---'); typing.length ? out.push.apply(out, typing) : out.push('(tidak ada di dokumen utama/shadow terbuka)');
   out.push('--- iframe ---'); frames.length ? out.push.apply(out, frames) : out.push('(tidak ada)');
   out.push('--- elemen fixed/sticky (>60x30) ---'); floats.length ? out.push.apply(out, floats) : out.push('(tidak ada)');
+  out.push('--- gambar besar (>=200x100) ---'); imgs.length ? out.push.apply(out, imgs) : out.push('(tidak ada)');
+  out.push('--- tautan besar tanpa teks ke situs lain ---'); links.length ? out.push.apply(out, links) : out.push('(tidak ada)');
   out.push('--- catatan pemburu (frame lain ikut melapor) ---'); (window.__dumulAdLog || []).length ? out.push.apply(out, window.__dumulAdLog) : out.push('(kosong)');
   return out.join('\n');
 })()

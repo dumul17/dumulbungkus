@@ -1738,6 +1738,12 @@ class BrowserActivity : AppCompatActivity() {
                 AdBlock.installFrames(web)
                 true
             }
+            // v0.36.50: tahan pengalihan halaman utama dari skrip (klik video yang langsung melempar ke situs lain)
+            items.add(if (AdBlock.navGuard) "Matikan tahan pengalihan halaman dari skrip" else "Nyalakan tahan pengalihan halaman dari skrip")
+            acts.add {
+                AdBlock.setNavGuard(this, !AdBlock.navGuard)
+                false
+            }
         }
         // v0.36.49: laporan struktur halaman + host jaringan, disalin ke papan klip supaya bisa ditempel ke chat
         items.add("Diagnosa iklan melayang (salin laporan)")
@@ -1789,6 +1795,7 @@ class BrowserActivity : AppCompatActivity() {
                 val sb = StringBuilder()
                 sb.append("Halaman: ").append(w.url).append('\n')
                 sb.append(BrowserTools.decodeJsString(raw) ?: "(JS tidak membalas)").append('\n')
+                sb.append("--- navigasi halaman utama (terbaru; g=ketukan r=lompatan server L=pada tautan) ---\n").append(AdBlock.navReport()).append('\n')
                 val snap = NetLog.snapshot()
                 sb.append("--- iframe/dokumen non-utama (jaringan) ---\n")
                 val docs = snap.filter { !it.main && it.type == "dok" }
@@ -1917,9 +1924,26 @@ class BrowserActivity : AppCompatActivity() {
             val s = request?.url?.scheme?.lowercase()
             if (s != "http" && s != "https") return true
             // v0.36.17: halaman melempar ke host iklan (redirect, popunder): ditahan. Alamat dari kolom alamat (loadUrl) tidak lewat sini
-            if (request != null && request.isForMainFrame && AdBlock.shouldBlock(request.url.toString(), pageHost)) {
-                AdBlock.blockedOnPage.incrementAndGet()
-                return true
+            if (request != null && request.isForMainFrame) {
+                val u = request.url.toString()
+                if (AdBlock.shouldBlock(u, pageHost)) {
+                    AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, false, "BLOK")
+                    AdBlock.blockedOnPage.incrementAndGet()
+                    return true
+                }
+                // v0.36.50: ketukan pada video/halaman yang membuat skrip mengganti halaman utama ke situs lain ([AdBlock.shouldHoldNav])
+                val hit = view?.hitTestResult
+                val onLink = hit != null &&
+                    (hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE || hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
+                    hit.extra?.startsWith("http", ignoreCase = true) == true
+                val hold = AdBlock.shouldHoldNav(u, pageHost, onLink, request.hasGesture(), request.isRedirect)
+                AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else "ok")
+                if (hold) {
+                    AdBlock.blockedOnPage.incrementAndGet()
+                    lastBlockedPopup = u
+                    Toast.makeText(this@BrowserActivity, "Pengalihan halaman diblokir (Menu > Adblock untuk membukanya)", Toast.LENGTH_SHORT).show()
+                    return true
+                }
             }
             return false
         }
