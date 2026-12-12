@@ -1486,7 +1486,7 @@ class BrowserActivity : AppCompatActivity() {
             BrowserPanels.MenuItem(R.drawable.ic_zoom_in, "Zoom halaman", web.settings.textZoom != 100) { showZoom() },
         ),
         MenuDef("sumber", "Lihat sumber", BrowserPanels.MenuItem(R.drawable.ic_code, "Lihat sumber") { showSource() }),
-        MenuDef("log", "Log jaringan", BrowserPanels.MenuItem(R.drawable.ic_swap_vert, "Log jaringan") { BrowserTools.showNetLog(this) }),
+        MenuDef("log", "Log jaringan", BrowserPanels.MenuItem(R.drawable.ic_swap_vert, "Log jaringan") { BrowserTools.showNetLog(this, pageHost) }),
         MenuDef("desktop", "Mode desktop", BrowserPanels.MenuItem(R.drawable.ic_desktop, "Mode desktop", curTab().desktop) { toggleDesktop() }),
         MenuDef("agen", "Agen pengguna", BrowserPanels.MenuItem(R.drawable.ic_phone, "Agen pengguna", curTab().ua != 0) { showUserAgent() }),
         MenuDef("pengintai", "Pengintai media", BrowserPanels.MenuItem(R.drawable.ic_videocam, "Pengintai media", sniffOn) { toggleSniff() }),
@@ -2101,8 +2101,8 @@ class BrowserActivity : AppCompatActivity() {
                     AdblockPanel.Row(
                         icon = R.drawable.ic_swap_vert,
                         title = "Log jaringan",
-                        desc = "Semua permintaan halaman ini. Yang diblokir ditandai merah.",
-                    ) { BrowserTools.showNetLog(this) },
+                        desc = "Semua permintaan halaman ini; yang diblokir merah. Ketuk satu permintaan (mis. mp4 iklan) untuk memblokir hostnya atau alamatnya.",
+                    ) { BrowserTools.showNetLog(this, pageHost) },
                 )
                 // v0.36.49: laporan struktur halaman + host jaringan, disalin ke papan klip supaya bisa ditempel ke chat
                 here.add(

@@ -25,6 +25,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONTokener
 import java.net.HttpURLConnection
 import java.net.URL
@@ -32,7 +33,7 @@ import java.net.URL
 /**
  * v0.36.29: dua alat pengembang di menu browser, seperti di Via.
  * - [NetLog]: catatan permintaan jaringan halaman yang sedang dibuka (diisi dari shouldInterceptRequest, dibuang tiap halaman baru).
- * - [showNetLog]: panel layar penuh daftar permintaan itu (Cari, ketuk = salin alamat, Salin semua, Bersihkan).
+ * - [showNetLog]: panel layar penuh daftar permintaan itu (Cari, ketuk = Salin alamat / Blokir host / Blokir alamat, Salin semua, Bersihkan).
  * - [showSource]: panel layar penuh sumber HTML halaman (diambil ulang lewat HTTP dengan cookie WebView; kalau gagal, DOM saat ini).
  */
 object NetLog {
@@ -135,7 +136,65 @@ object BrowserTools {
 
     // ---------- log jaringan ----------
 
-    fun showNetLog(a: AppCompatActivity) {
+    /**
+     * v0.36.69: potongan path yang aman dijadikan aturan blokir dari satu permintaan, atau null. Syarat: paling sedikit dua tingkat
+     * ("/iklan/video.mp4", bukan "/video.mp4" yang bisa kena banyak situs), tanpa query, dan muat dalam batas [AdRules.cleanPath]
+     * (kalau terlalu panjang, dipotong dari depan di batas "/").
+     */
+    private fun pathCandidate(url: String): String? {
+        var p = "/" + url.substringAfter("://").substringAfter('/', "")
+        p = p.substringBefore('?').substringBefore('#').lowercase()
+        if (p.length > 80) {
+            val i = p.indexOf('/', p.length - 80)
+            if (i < 0) return null
+            p = p.substring(i)
+        }
+        if (p.count { it == '/' } < 2) return null
+        return AdRules.cleanPath(p)
+    }
+
+    /** v0.36.69: ketuk satu baris Log jaringan: salin alamat, blokir hostnya, atau blokir alamat itu (mis. mp4 iklan). */
+    private fun entryActions(a: AppCompatActivity, e: NetLog.Entry, pageHost: String) {
+        val h = AdBlock.hostOf(e.url)
+        val host = if (e.main || h.isEmpty() || (pageHost.isNotEmpty() && AdBlock.sameSite(h, pageHost))) null else AdRules.cleanHost(h)
+        val path = if (host != null) pathCandidate(e.url) else null
+        val labels = ArrayList<String>()
+        val acts = ArrayList<() -> Unit>()
+        labels.add("Salin alamat")
+        acts.add { copy(a, e.url) }
+        if (host != null) {
+            labels.add("Blokir semua dari $host")
+            acts.add { saveRule(a, listOf(host), emptyList()) }
+        }
+        if (path != null) {
+            labels.add("Blokir alamat berisi $path")
+            acts.add { saveRule(a, emptyList(), listOf(path)) }
+        }
+        val note = when {
+            e.main -> "Halaman utama tidak bisa diblokir."
+            host == null -> "Situs ini sendiri atau host yang dilindungi, jadi tidak bisa diblokir."
+            else -> null
+        }
+        val dlg = MaterialAlertDialogBuilder(a).setTitle(e.url.substringAfter("://").take(70))
+        if (note != null) {
+            // daftar pilihan dan pesan tidak dipakai bersamaan: tinggal satu aksi (salin), jadi jadikan tombol
+            dlg.setMessage(note).setPositiveButton("Salin alamat") { _, _ -> copy(a, e.url) }.setNegativeButton("Tutup", null)
+        } else {
+            dlg.setItems(labels.toTypedArray()) { _, i -> acts[i]() }.setNegativeButton("Batal", null)
+        }
+        dlg.show()
+    }
+
+    private fun saveRule(a: AppCompatActivity, hosts: List<String>, paths: List<String>) {
+        val n = AdRules.addUser(a, hosts, null, paths)
+        Toast.makeText(
+            a,
+            if (n > 0) "Disimpan ke Aturan iklan saya. Muat ulang halaman supaya berlaku" else "Sudah ada di aturan saya",
+            Toast.LENGTH_LONG,
+        ).show()
+    }
+
+    fun showNetLog(a: AppCompatActivity, pageHost: String = "") {
         val l = BrowserPanels.Look(a)
         val dlg = Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar)
         var query = ""
@@ -195,7 +254,7 @@ object BrowserTools {
                     orientation = LinearLayout.VERTICAL
                     setPadding(l.px(16), l.px(8), l.px(16), l.px(8))
                     l.pressable(this)
-                    setOnClickListener { copy(a, e.url) }
+                    setOnClickListener { entryActions(a, e, pageHost) }
                 }
                 val tag = buildString {
                     append(e.method).append(" · ").append(e.type)

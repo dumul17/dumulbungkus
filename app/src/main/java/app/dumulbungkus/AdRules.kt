@@ -47,9 +47,14 @@ object AdRules {
         val size: Int get() = hosts.size + paths.size + cssGlobal.size + cssSite.values.sumOf { it.size }
     }
 
-    /** Satu aturan buatan pengguna untuk daftar "Aturan iklan saya": [kind] 'h' = blokir host, 'c' = sembunyikan elemen di [site]. */
+    /** Satu aturan buatan pengguna untuk daftar "Aturan iklan saya": [kind] 'h' = blokir host, 'p' = blokir alamat berisi path, 'c' = sembunyikan elemen di [site]. */
     class Entry(val kind: Char, val site: String, val value: String) {
-        val label: String get() = if (kind == 'h') "Blokir sumber: $value" else "Sembunyikan di $site: $value"
+        val label: String
+            get() = when (kind) {
+                'h' -> "Blokir sumber: $value"
+                'p' -> "Blokir alamat berisi: $value"
+                else -> "Sembunyikan di $site: $value"
+            }
     }
 
     private val EMPTY = Rules(emptySet(), emptyList(), emptyList(), emptyMap())
@@ -236,16 +241,21 @@ object AdRules {
         val u = user
         val out = ArrayList<Entry>()
         for (h in u.hosts.sorted()) out.add(Entry('h', "", h))
+        for (p in u.paths) out.add(Entry('p', "", p)) // v0.36.69
         for ((d, l) in u.cssSite.toSortedMap()) for (s in l) out.add(Entry('c', d, s))
         for (s in u.cssGlobal) out.add(Entry('c', "*", s))
         return out
     }
 
-    /** Tambah aturan pengguna: [hosts] diblokir di semua situs, [css] = (situs, selektor) disembunyikan di situs itu. Hasil: jumlah yang baru. */
+    /**
+     * Tambah aturan pengguna: [hosts] diblokir di semua situs, [css] = (situs, selektor) disembunyikan di situs itu,
+     * [paths] (v0.36.69, dari Log jaringan) = potongan path yang diblokir kalau muncul di permintaan pihak ketiga. Hasil: jumlah yang baru.
+     */
     @Synchronized
-    fun addUser(ctx: Context, hosts: Collection<String>, css: Pair<String, String>?): Int {
+    fun addUser(ctx: Context, hosts: Collection<String>, css: Pair<String, String>?, paths: Collection<String> = emptyList()): Int {
         val cur = user
         val nh = LinkedHashSet(cur.hosts)
+        val np = ArrayList(cur.paths)
         val ns = LinkedHashMap<String, MutableList<String>>()
         for ((d, l) in cur.cssSite) ns[d] = ArrayList(l)
         var added = 0
@@ -253,6 +263,14 @@ object AdRules {
             if (cur.size + added >= MAX_USER) break
             val h = cleanHost(raw) ?: continue
             if (nh.add(h)) added++
+        }
+        for (raw in paths) {
+            if (cur.size + added >= MAX_USER) break
+            val p = cleanPath(raw) ?: continue
+            if (p !in np) {
+                np.add(p)
+                added++
+            }
         }
         if (css != null && cur.size + added < MAX_USER) {
             val d = css.first.trim().lowercase().removePrefix("www.")
@@ -265,7 +283,7 @@ object AdRules {
                 }
             }
         }
-        if (added > 0) save(ctx, Rules(nh, cur.paths, cur.cssGlobal, ns))
+        if (added > 0) save(ctx, Rules(nh, np, cur.cssGlobal, ns))
         return added
     }
 
@@ -282,15 +300,18 @@ object AdRules {
         val ns = LinkedHashMap<String, MutableList<String>>()
         for ((d, l) in cur.cssSite) ns[d] = ArrayList(l)
         var g = cur.cssGlobal
+        var np: List<String> = cur.paths
         if (e.kind == 'h') {
             nh.remove(e.value)
+        } else if (e.kind == 'p') {
+            np = np.filter { it != e.value }
         } else if (e.site == "*") {
             g = g.filter { it != e.value }
         } else {
             ns[e.site]?.remove(e.value)
             if (ns[e.site]?.isEmpty() == true) ns.remove(e.site)
         }
-        save(ctx, Rules(nh, cur.paths, g, ns))
+        save(ctx, Rules(nh, np, g, ns))
     }
 
     private fun save(ctx: Context, r: Rules) {
