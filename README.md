@@ -15,7 +15,7 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 | **Beranda** | Link, Cek, memilih file, Opsi dan tombol Download. Di pojok kanan atas: Riwayat link dan lonceng (menu kecil changelog rilis, titik penanda kalau ada rilis baru) |
 | **Antrean** | Unduhan yang berjalan atau menunggu, hasil (selesai, gagal, dibatalkan), dan Riwayat unduhan yang bisa dilanjutkan |
 | **Berkas** | Penjelajah folder hasil unduhan: cari, buat, salin, potong, tempel, hapus, ganti nama, penanda zip, Lanjutkan |
-| **Lainnya** | Akun, Data, Cadangan, Dukungan, Tentang (kode sumber, Laporkan Bug & Saran), Lisensi |
+| **Lainnya** | Akun, Data, Cadangan, Dukungan (Donasi lewat QR DANA), Tentang (Telegram, kode sumber, Laporkan Bug & Saran), Lisensi |
 
 ## Fitur
 
