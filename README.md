@@ -1,12 +1,34 @@
-# Bungkus
+<p align="center">
+  <img src="docs/logo.png" width="128" alt="Logo Bungkus">
+</p>
 
-[![Rilis](https://img.shields.io/github/v/release/dumul17/dumulbungkus?include_prereleases&label=rilis)](https://github.com/dumul17/dumulbungkus/releases)
-[![Lisensi](https://img.shields.io/github/license/dumul17/dumulbungkus)](LICENSE)
-![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84)
+<h1 align="center">Bungkus</h1>
+
+<p align="center">
+  <a href="https://github.com/dumul17/dumulbungkus/releases"><img src="https://img.shields.io/github/v/release/dumul17/dumulbungkus?include_prereleases&label=rilis" alt="Rilis"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/dumul17/dumulbungkus" alt="Lisensi"></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84" alt="Android">
+</p>
+
+<p align="center">
+  <a href="https://github.com/dumul17/dumulbungkus/releases"><b>⬇️ Unduh APK Terbaru</b></a>
+</p>
 
 Aplikasi Android untuk mengunduh semua file dari link share **TeraBox** atau **Google Drive** sekaligus, lalu menyimpannya sebagai satu file `.zip` atau langsung ke folder. Gratis, open source (GPL-3.0), tanpa iklan dan tanpa pelacak.
 
 Nama tampilan: **Bungkus** (sejak v0.30.1; sebelumnya DumulBungkus, dan DumulTera sebelum itu). Nama proyek, repo, dan paket tetap `dumulbungkus` / `app.dumulbungkus`, jadi pembaruan tetap menimpa tanpa uninstall.
+
+## Tampilan
+
+<p align="center">
+  <img src="docs/screenshots/beranda.jpg" width="19%" alt="Beranda">
+  <img src="docs/screenshots/antrean.jpg" width="19%" alt="Antrean">
+  <img src="docs/screenshots/berkas.jpg" width="19%" alt="Berkas">
+  <img src="docs/screenshots/lainnya.jpg" width="19%" alt="Lainnya">
+  <img src="docs/screenshots/browser.jpg" width="19%" alt="Browser mini">
+</p>
+
+<p align="center"><sub>Beranda · Antrean · Berkas · Lainnya · Browser mini</sub></p>
 
 ## Kenapa Bungkus
 
