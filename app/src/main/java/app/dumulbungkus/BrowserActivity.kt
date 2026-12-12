@@ -1957,124 +1957,233 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /**
-     * Adblock: nyala/mati untuk semua situs, izinkan/blokir iklan di situs yang sedang dibuka, dan saklar sembunyikan elemen iklan (CSS).
-     * Halaman dimuat ulang setelah berubah.
+     * v0.36.68: Adblock sebagai panel layar penuh ([AdblockPanel]) seperti Bookmark/Riwayat: tiap fitur punya ikon, penjelasan singkat,
+     * dan saklar (atau panah kalau membuka layar lain). Saklar tidak memuat ulang satu per satu; halaman dimuat ulang sekali saat panel ditutup.
      */
     private fun showAdblock() {
         val host = AdBlock.hostOf(pageUrl)
-        val allowed = host.isNotEmpty() && AdBlock.isAllowed(host)
-        val items = ArrayList<String>()
-        val acts = ArrayList<() -> Boolean>() // hasilnya: true = halaman dimuat ulang setelahnya
-        items.add(if (AdBlock.enabled) "Matikan adblock (semua situs)" else "Nyalakan adblock")
-        acts.add {
-            AdBlock.setEnabled(this, !AdBlock.enabled)
-            AdBlock.installFrames(web)
-            true
-        }
-        if (AdBlock.enabled && host.isNotEmpty()) {
-            items.add(if (allowed) "Blokir iklan lagi di $host" else "Izinkan iklan di $host")
-            acts.add {
-                AdBlock.setAllowed(this, host, !allowed)
-                AdBlock.installFrames(web)
-                true
-            }
-        }
-        if (AdBlock.enabled) {
-            // v0.36.28: sembunyikan elemen iklan dengan CSS punya saklar sendiri (lebih mungkin salah sembunyi daripada blokir host)
-            items.add(if (AdBlock.cosmetic) "Matikan sembunyikan elemen iklan (CSS)" else "Nyalakan sembunyikan elemen iklan (CSS)")
-            acts.add {
-                AdBlock.setCosmetic(this, !AdBlock.cosmetic)
-                AdBlock.installFrames(web)
-                true
-            }
-            // v0.36.67: sapu iklan otomatis (heuristik; bawaan mati)
-            items.add(if (AdBlock.sweep) "Matikan sapu iklan otomatis" else "Nyalakan sapu iklan otomatis (eksperimental)")
-            acts.add {
-                AdBlock.setSweep(this, !AdBlock.sweep)
-                AdBlock.installFrames(web)
-                true
-            }
-            if (AdBlock.sweep && host.isNotEmpty()) {
-                items.add("Sapuan di halaman ini...")
-                acts.add {
-                    showSweepLog()
-                    false
+        fun allowed() = host.isNotEmpty() && AdBlock.isAllowed(host)
+        var needReload = false
+        AdblockPanel.show(
+            this,
+            status = {
+                AdblockPanel.Status(
+                    on = AdBlock.enabled && !allowed(),
+                    headline = when {
+                        !AdBlock.enabled -> "Adblock mati"
+                        allowed() -> "Iklan diizinkan di $host"
+                        else -> "${AdBlock.blockedOnPage.get()} diblokir di halaman ini"
+                    },
+                    sub = when {
+                        !AdBlock.enabled -> "Tidak ada yang diblokir di semua situs"
+                        host.isEmpty() -> "Belum ada halaman yang dibuka"
+                        else -> host
+                    },
+                )
+            },
+            build = {
+                val on = AdBlock.enabled
+                val protect = ArrayList<AdblockPanel.Row>()
+                protect.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_shield,
+                        title = "Adblock",
+                        desc = "Blokir permintaan ke host iklan dan pelacak, juga popup dari skrip. Berlaku di semua situs.",
+                        checked = on,
+                    ) { c ->
+                        AdBlock.setEnabled(this, !AdBlock.enabled)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+                if (host.isNotEmpty()) {
+                    protect.add(
+                        AdblockPanel.Row(
+                            icon = R.drawable.ic_public,
+                            title = "Izinkan iklan di $host",
+                            desc = "Matikan adblock hanya untuk situs ini. Situs lain tetap diblokir.",
+                            checked = allowed(),
+                            enabled = on,
+                        ) { c ->
+                            AdBlock.setAllowed(this, host, !allowed())
+                            AdBlock.installFrames(web)
+                            needReload = true
+                            c.refresh()
+                        },
+                    )
                 }
-            }
-            // v0.36.50: tahan pengalihan halaman utama dari skrip (klik video yang langsung melempar ke situs lain)
-            items.add(if (AdBlock.navGuard) "Matikan tahan pengalihan halaman dari skrip" else "Nyalakan tahan pengalihan halaman dari skrip")
-            acts.add {
-                AdBlock.setNavGuard(this, !AdBlock.navGuard)
-                false
-            }
-        }
-        // v0.36.60: tandai iklan dengan satu ketukan, aturan sendiri, dan aturan dari repo
-        if (AdBlock.enabled && host.isNotEmpty()) {
-            items.add("Tandai iklan (ketuk iklan di halaman)")
-            acts.add {
-                startPickAd()
-                false
-            }
-        }
-        items.add("Aturan iklan saya (${AdRules.userCount})")
-        acts.add {
-            showMyRules()
-            false
-        }
-        // v0.36.62: saklar AV1 (sejak v0.36.61 selalu disembunyikan): H.264 ringan didekode tapi file lebih besar, AV1 sebaliknya
-        items.add(if (FrameRef.hideAv1) "Izinkan video AV1 (file lebih kecil, muat ulang)" else "Sembunyikan AV1 dari situs (pilih H.264, muat ulang)")
-        acts.add {
-            FrameRef.setHideAv1(this, !FrameRef.hideAv1)
-            Toast.makeText(this, if (FrameRef.hideAv1) "AV1 disembunyikan" else "AV1 diizinkan", Toast.LENGTH_SHORT).show()
-            true
-        }
-        items.add(if (AdRules.remoteCount > 0) "Perbarui aturan dari GitHub (${AdRules.remoteCount} aturan)" else "Unduh aturan iklan dari GitHub")
-        acts.add {
-            Toast.makeText(this, "Mengunduh aturan iklan…", Toast.LENGTH_SHORT).show()
-            AdRules.update(this, true) { n, err ->
-                Toast.makeText(
-                    this,
-                    if (n != null) "Aturan iklan diperbarui: $n aturan (berlaku di muatan berikutnya)" else "Gagal memperbarui aturan iklan: $err",
-                    Toast.LENGTH_LONG,
-                ).show()
-            }
-            false
-        }
-        // v0.36.49: laporan struktur halaman + host jaringan, disalin ke papan klip supaya bisa ditempel ke chat
-        items.add("Diagnosa iklan melayang (salin laporan)")
-        acts.add {
-            adReport()
-            false
-        }
-        lastBlockedPopup?.let { u ->
-            items.add("Buka popup yang diblokir (${AdBlock.hostOf(u).ifEmpty { "?" }})")
-            acts.add {
-                lastBlockedPopup = null
-                newTab(u, fromLink = true)
-                false
-            }
-        }
-        // v0.36.44: daftar host iklan yang jauh lebih luas, diunduh sekali dari internet (bawaan hanya ~170 host)
-        items.add(if (AdBlock.extraCount > 0) "Perbarui daftar iklan (${AdBlock.extraCount} host)" else "Unduh daftar iklan lengkap")
-        acts.add {
-            Toast.makeText(this, "Mengunduh daftar iklan…", Toast.LENGTH_SHORT).show()
-            AdBlock.updateExtra(this) { n, err ->
-                Toast.makeText(
-                    this,
-                    if (n != null) "Daftar iklan diperbarui: $n host" else "Gagal memperbarui daftar iklan: $err",
-                    Toast.LENGTH_LONG,
-                ).show()
-            }
-            false
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Adblock · ${AdBlock.blockedOnPage.get()} diblokir di halaman ini")
-            .setItems(items.toTypedArray()) { _, i ->
-                val reload = acts[i]()
-                if (reload && !onStart && web.url != null) web.reload()
-            }
-            .setNegativeButton("Tutup", null)
-            .show()
+                // v0.36.28: sembunyikan elemen iklan dengan CSS punya saklar sendiri (lebih mungkin salah sembunyi daripada blokir host)
+                protect.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_code,
+                        title = "Sembunyikan elemen iklan (CSS)",
+                        desc = "Sembunyikan kotak iklan yang lolos dari blokir host. Kadang ikut menyembunyikan bagian situs yang bukan iklan.",
+                        checked = AdBlock.cosmetic,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setCosmetic(this, !AdBlock.cosmetic)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+                // v0.36.67: sapu iklan otomatis (heuristik; bawaan mati)
+                protect.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_cleaning,
+                        title = "Sapu iklan otomatis (eksperimental)",
+                        desc = "Cari iklan dari ciri bentuknya: ukuran baku, label Sponsored, lapisan penangkap ketukan. Bawaan mati.",
+                        checked = AdBlock.sweep,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setSweep(this, !AdBlock.sweep)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+                // v0.36.50: tahan pengalihan halaman utama dari skrip (klik video yang langsung melempar ke situs lain)
+                protect.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_block,
+                        title = "Tahan pengalihan halaman dari skrip",
+                        desc = "Cegah skrip melempar halaman ke situs lain waktu video atau halaman diketuk. Yang ditahan bisa dibuka lagi dari panel ini.",
+                        checked = AdBlock.navGuard,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setNavGuard(this, !AdBlock.navGuard)
+                        c.refresh()
+                    },
+                )
+
+                val here = ArrayList<AdblockPanel.Row>()
+                if (host.isNotEmpty()) {
+                    // v0.36.60: tandai iklan dengan satu ketukan
+                    here.add(
+                        AdblockPanel.Row(
+                            icon = R.drawable.ic_flag,
+                            title = "Tandai iklan",
+                            desc = "Ketuk satu iklan di halaman. Aturannya disimpan dan dipakai di muatan berikutnya.",
+                            enabled = on,
+                        ) { c ->
+                            needReload = false // memuat ulang sekarang akan menghapus halaman yang mau ditandai
+                            c.close()
+                            startPickAd()
+                        },
+                    )
+                    if (AdBlock.sweep) {
+                        here.add(
+                            AdblockPanel.Row(
+                                icon = R.drawable.ic_description,
+                                title = "Sapuan di halaman ini",
+                                desc = "Lihat apa saja yang disapu penyapu otomatis. Kalau ada yang salah sembunyi, urungkan dari sana.",
+                            ) { showSweepLog() },
+                        )
+                    }
+                }
+                lastBlockedPopup?.let { u ->
+                    here.add(
+                        AdblockPanel.Row(
+                            icon = R.drawable.ic_open_in_new,
+                            title = "Buka popup yang diblokir",
+                            desc = "Popup terakhir yang ditahan. Ketuk untuk membukanya di tab baru.",
+                            value = AdBlock.hostOf(u).ifEmpty { "?" },
+                        ) { c ->
+                            lastBlockedPopup = null
+                            needReload = false
+                            c.close()
+                            newTab(u, fromLink = true)
+                        },
+                    )
+                }
+                here.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_swap_vert,
+                        title = "Log jaringan",
+                        desc = "Semua permintaan halaman ini. Yang diblokir ditandai merah.",
+                    ) { BrowserTools.showNetLog(this) },
+                )
+                // v0.36.49: laporan struktur halaman + host jaringan, disalin ke papan klip supaya bisa ditempel ke chat
+                here.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_travel_explore,
+                        title = "Diagnosa iklan melayang",
+                        desc = "Salin laporan struktur halaman dan host pihak ketiga ke clipboard, untuk ditempel ke chat.",
+                    ) { adReport() },
+                )
+
+                val rules = ArrayList<AdblockPanel.Row>()
+                // v0.36.60: aturan sendiri dan aturan dari repo
+                rules.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_view_list,
+                        title = "Aturan iklan saya",
+                        desc = "Aturan buatan sendiri dari Tandai iklan. Ketuk untuk melihat, menghapus, atau mengekspor.",
+                        value = "${AdRules.userCount}",
+                    ) { showMyRules() },
+                )
+                rules.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_refresh,
+                        title = if (AdRules.remoteCount > 0) "Perbarui aturan dari GitHub" else "Unduh aturan iklan dari GitHub",
+                        desc = "Ambil aturan terbaru dari repo. Berlaku di muatan berikutnya.",
+                        value = if (AdRules.remoteCount > 0) "${AdRules.remoteCount}" else null,
+                    ) { c ->
+                        Toast.makeText(this, "Mengunduh aturan iklan…", Toast.LENGTH_SHORT).show()
+                        AdRules.update(this, true) { n, err ->
+                            Toast.makeText(
+                                this,
+                                if (n != null) "Aturan iklan diperbarui: $n aturan (berlaku di muatan berikutnya)" else "Gagal memperbarui aturan iklan: $err",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                            c.refresh()
+                        }
+                    },
+                )
+                // v0.36.44: daftar host iklan yang jauh lebih luas, diunduh sekali dari internet (bawaan hanya ~170 host)
+                rules.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_download,
+                        title = if (AdBlock.extraCount > 0) "Perbarui daftar host iklan" else "Unduh daftar host iklan lengkap",
+                        desc = "Daftar host iklan yang jauh lebih luas dari bawaan (sekitar 170 host).",
+                        value = if (AdBlock.extraCount > 0) "${AdBlock.extraCount}" else null,
+                    ) { c ->
+                        Toast.makeText(this, "Mengunduh daftar iklan…", Toast.LENGTH_SHORT).show()
+                        AdBlock.updateExtra(this) { n, err ->
+                            Toast.makeText(
+                                this,
+                                if (n != null) "Daftar iklan diperbarui: $n host" else "Gagal memperbarui daftar iklan: $err",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                            c.refresh()
+                        }
+                    },
+                )
+
+                // v0.36.62: saklar AV1 (sejak v0.36.61 selalu disembunyikan): H.264 ringan didekode tapi file lebih besar, AV1 sebaliknya
+                val video = listOf(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_videocam,
+                        title = "Sembunyikan video AV1",
+                        desc = "Minta situs memakai H.264 yang ringan didekode HP. Matikan kalau mau AV1: file lebih kecil, tapi lebih berat didekode.",
+                        checked = FrameRef.hideAv1,
+                    ) { c ->
+                        FrameRef.setHideAv1(this, !FrameRef.hideAv1)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+
+                listOf(
+                    AdblockPanel.Section("Perlindungan", protect),
+                    AdblockPanel.Section("Di halaman ini", here),
+                    AdblockPanel.Section("Aturan dan daftar", rules),
+                    AdblockPanel.Section("Video", video),
+                )
+            },
+            onDismiss = { if (needReload && !onStart && web.url != null) web.reload() },
+        )
     }
 
     /**
