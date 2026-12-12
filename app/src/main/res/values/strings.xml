@@ -169,6 +169,8 @@
     <string name="compose_detail_show">Lihat detail</string>
     <string name="compose_detail_hide">Sembunyikan detail</string>
     <string name="version_fmt">versi %1$s</string>
+    <string name="diag_process_fmt">Proses jalan sejak %1$s · APK dipasang %2$s</string>
+    <string name="diag_process_stale">Proses lebih tua dari APK: proses lama masih hidup. Force close app lalu buka lagi.</string>
 
     <!-- tab Lainnya: Tentang dan Lisensi (Fase 2) -->
     <string name="about_desc">Mengunduh isi link share ke zip atau folder, dengan pohon file, filter, jeda, dan lanjut dari unduhan yang terputus.</string>

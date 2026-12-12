@@ -307,6 +307,21 @@ fun LainnyaScreen(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // v0.36.66: kapan proses ini mulai dan kapan APK-nya dipasang. Proses lebih tua dari APK = proses lama masih hidup
+            // (state di memori milik build sebelumnya: fitur patch baru bisa tidak jalan sampai app di-force close).
+            val (procAt, apkAt) = remember { processAndInstallTimes(ctx) }
+            Text(
+                text = stringResource(R.string.diag_process_fmt, procAt.first, apkAt.first),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (procAt.second != 0L && apkAt.second != 0L && procAt.second < apkAt.second) {
+                Text(
+                    text = stringResource(R.string.diag_process_stale),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             Text(text = stringResource(R.string.about_desc), style = MaterialTheme.typography.bodyMedium)
             Text(
                 text = stringResource(R.string.about_sources),
@@ -747,4 +762,22 @@ private fun ChipRow(
             FilterChip(selected = o == selected, onClick = { onPick(o) }, label = { Text(label(o)) })
         }
     }
+}
+
+/** v0.36.66: (teks, milidetik) saat proses ini mulai dan saat APK terpasang terakhir dipasang/diperbarui. */
+private fun processAndInstallTimes(ctx: android.content.Context): Pair<Pair<String, Long>, Pair<String, Long>> {
+    val fmt = java.text.SimpleDateFormat("d MMM HH:mm:ss", java.util.Locale("id", "ID"))
+    fun pair(ms: Long) = (if (ms > 0L) fmt.format(java.util.Date(ms)) else "?") to ms
+    val proc = try {
+        val ago = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
+        System.currentTimeMillis() - ago
+    } catch (_: Exception) {
+        0L
+    }
+    val apk = try {
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime
+    } catch (_: Exception) {
+        0L
+    }
+    return pair(proc) to pair(apk)
 }
