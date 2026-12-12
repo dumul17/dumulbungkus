@@ -2339,12 +2339,38 @@ class BrowserActivity : AppCompatActivity() {
                 probePool.execute {
                     if (gen != thumbGen || isFinishing || isDestroyed) return@execute
                     HitThumbs.load(probeClient, h.key, h.url, headers, h.kind == SniffKind.HLS)
+                    if (h.kind == SniffKind.HLS && HitThumbs.peek(h.key)?.why.orEmpty().startsWith("HTTP 403")) runHeaderMatrix(h, headers)
                     runOnUiThread {
                         if (gen == thumbGen && !isFinishing && !isDestroyed) adapter.notifyDataSetChanged()
                     }
                 }
             } catch (_: java.util.concurrent.RejectedExecutionException) {
                 // activity sedang ditutup
+            }
+        }
+    }
+
+    /**
+     * v0.36.51: UJI sementara ([HeaderMatrix]) untuk HLS yang kena 403: kumpulkan origin calon (frame peminta, iframe halaman,
+     * halaman utama, Referer temuan lain) di utas utama, lalu uji kombinasi header di utas sendiri. Sekali per temuan.
+     */
+    private fun runHeaderMatrix(h: Hit, headers: Map<String, String>) {
+        if (!HeaderMatrix.claim(h.key)) return
+        val app = applicationContext
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            fun go(frames: List<String>) {
+                val seeds = ArrayList<String>()
+                FrameRef.originOf(h.url)?.let { seeds.add(it) }
+                seeds.addAll(frames)
+                if (pageUrl.isNotEmpty()) seeds.add(pageUrl)
+                for (o in hits.values) if (o.referer.isNotEmpty()) seeds.add(o.referer)
+                HeaderMatrix.run(app, probeClient, h.url, headers, seeds)
+            }
+            try {
+                web.evaluateJavascript(HeaderMatrix.FRAME_JS) { raw -> go(HeaderMatrix.parseOrigins(raw)) }
+            } catch (_: Exception) {
+                go(emptyList())
             }
         }
     }
