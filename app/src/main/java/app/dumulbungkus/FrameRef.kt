@@ -24,6 +24,9 @@ object FrameRef {
     private const val NAME = "dumulFrame"
     private const val MAX = 300
 
+    /** v0.36.59: batas panjang alamat yang dilaporkan frame. Alamat video bertoken bisa lebih dari 2000 karakter (2,6 KB terlihat). */
+    private const val MAX_URL = 8000
+
     private val map = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > MAX
     }
@@ -119,7 +122,7 @@ object FrameRef {
 
     private fun media(view: WebView, data: String, origin: String) {
         // bentuk: m|<jenis>|<alamat>
-        if (data.length < 5 || data.length > 2000 || data[3] != '|' || !origin.startsWith("http", ignoreCase = true)) return
+        if (data.length < 5 || data.length > MAX_URL || data[3] != '|' || !origin.startsWith("http", ignoreCase = true)) return
         val kind = data[2]
         if (kind != 'v' && kind != 'a' && kind != 'h') return
         val url = data.substring(4)
@@ -129,7 +132,7 @@ object FrameRef {
     }
 
     private fun note(url: String?, origin: String) {
-        if (url == null || url.length > 2000 || !origin.startsWith("http", ignoreCase = true)) return
+        if (url == null || url.length > MAX_URL || !origin.startsWith("http", ignoreCase = true)) return
         synchronized(map) { map[SniffHeaders.keyOf(url)] = origin.trimEnd('/') }
     }
 
