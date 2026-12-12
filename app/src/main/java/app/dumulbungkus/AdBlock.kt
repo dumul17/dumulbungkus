@@ -632,6 +632,12 @@ object AdBlock {
      * berwarna, tanpa teks/media sama sekali. Kotak baru disembunyikan (display:none) kalau terlihat kosong di dua pindai berjarak
      * >= 2,4 dtk, dan dikembalikan sendiri kalau kemudian terisi. Tidak menyentuh jaringan; bisa diurungkan: `window.__dumulFbBoxUndo()`.
      * Catatan temuan di `window.__dumulFbBox.log`. Hanya frame teratas; ikut saklar CSS dan izin per situs.
+     *
+     * v0.36.75 (feed m.facebook.com ikut hilang): pemburu ini terlalu berani waktu feed masih memuat. Sekarang: tunggu halaman
+     * selesai dimuat (readyState complete), kotak harus kosong >= 6 dtk (bukan 2,4), tidak menyentuh kotak yang beranimasi
+     * (kerangka pemuat) atau aria-busy, tidak menyentuh kotak yang memuat feed/artikel, naik paling banyak 2 tingkat,
+     * kotak tidak boleh lebih tinggi dari 60% layar, paling banyak 4 kotak sekaligus, dan jaring pengaman: kalau setelah
+     * menyembunyikan sesuatu titik tengah layar jadi kosong (hanya body), semuanya dikembalikan dan pemburu dimatikan.
      */
     private const val FB_BOX_JS = """
 (function () {
@@ -643,6 +649,25 @@ object AdBlock {
     if (host === allow[a] || host.slice(-allow[a].length - 1) === '.' + allow[a]) return;
   }
   var S = window.__dumulFbBox = { n: 0, log: [], off: false, saved: [], runs: 0, seen: new WeakMap() };
+  var DWELL = 6000, MAXN = 4, CLIMB = 2;
+  var FEEDSEL = '[role="feed"],[role="article"],article,[data-pagelet*="eed"],[data-type="vscroller"]';
+  function busy(el) {
+    try {
+      var n = el, k = 0, cs;
+      for (; n && n !== document.body && k < 8; n = n.parentElement, k++) {
+        cs = getComputedStyle(n);
+        if (cs.animationName && cs.animationName !== 'none') return true;
+        if (n.getAttribute && n.getAttribute('aria-busy') === 'true') return true;
+      }
+      if (el.querySelector('[aria-busy="true"],[role="progressbar"]')) return true;
+      var d = el.querySelectorAll('*'), lim = Math.min(d.length, 40);
+      for (var i = 0; i < lim; i++) {
+        cs = getComputedStyle(d[i]);
+        if (cs.animationName && cs.animationName !== 'none') return true;
+      }
+    } catch (e) { return true; }
+    return false;
+  }
   var MEDIA = 'img,video,audio,canvas,svg,iframe,input,select,textarea,button,a[href],[role="button"],[role="img"]';
   function bg(el) {
     try { var b = getComputedStyle(el).backgroundImage; return !!b && b !== 'none'; } catch (e) { return true; }
@@ -690,19 +715,37 @@ object AdBlock {
   }
   var again = false;
   function candidate(el, why) {
-    if (!el || el.__dumulFb) return;
+    if (!el || el.__dumulFb || S.n >= MAXN) return;
+    try {
+      var rr = el.getBoundingClientRect();
+      if (rr.height > (window.innerHeight || 1) * 0.6) return;
+      if (el.matches(FEEDSEL) || el.querySelector(FEEDSEL)) return;
+    } catch (e) { return; }
+    if (busy(el)) { S.seen.delete(el); again = true; return; }
     var now = Date.now(), t = S.seen.get(el);
-    if (!t || now - t > 15000) { S.seen.set(el, now); again = true; return; }
-    if (now - t >= 2400) hide(el, why); else again = true;
+    if (!t || now - t > 20000) { S.seen.set(el, now); again = true; return; }
+    if (now - t >= DWELL) hide(el, why); else again = true;
   }
   function scan() {
     if (S.off || !document.body) return;
     var vw = window.innerWidth || 1, vh = window.innerHeight || 1, i, el, r;
     again = false;
+    if (document.readyState !== 'complete') { again = true; return; }
     // kotak yang sudah disembunyikan tapi kemudian terisi: kembalikan
     for (i = S.saved.length - 1; i >= 0; i--) {
       try { if (filled(S.saved[i][0])) { restore(i); S.saved.splice(i, 1); S.n--; } } catch (e) {}
     }
+    // jaring pengaman: sudah ada yang disembunyikan tapi tengah layar kosong (hanya body/html) -> kembalikan semua, matikan pemburu
+    try {
+      if (S.n > 0) {
+        var mid = document.elementsFromPoint(vw * 0.5, vh * 0.5)[0];
+        if (!mid || mid === document.body || mid === document.documentElement) {
+          var nn = window.__dumulFbBoxUndo();
+          S.log.push('jaring pengaman: tengah layar kosong, ' + nn + ' kotak dikembalikan, pemburu mati');
+          return;
+        }
+      }
+    } catch (e) {}
     try {
       var pts = [[0.5, 0.98], [0.5, 0.92], [0.5, 0.5], [0.5, 0.08], [0.5, 0.02]];
       for (var pi = 0; pi < pts.length; pi++) {
@@ -732,7 +775,7 @@ object AdBlock {
         if (r.width < vw * 0.9 || r.height < 60 || r.height > vh * 0.9) continue;
         if (filled(el)) continue;
         var box = el, up = el.parentElement, k = 0, paint = painted(el);
-        while (up && k < 6 && up !== document.body && up !== document.documentElement && !filled(up)) {
+        while (up && k < CLIMB && up !== document.body && up !== document.documentElement && !filled(up)) {
           if (up.getBoundingClientRect().height > vh * 0.9) break;
           if (painted(up)) paint = true;
           box = up; up = up.parentElement; k++;
