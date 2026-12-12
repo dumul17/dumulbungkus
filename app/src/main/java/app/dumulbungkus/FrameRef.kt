@@ -36,6 +36,25 @@ object FrameRef {
 (function () {
   if (window.__dumulFR) return;
   window.__dumulFR = 1;
+  // v0.36.61: bilang ke situs bahwa AV1 tidak didukung, supaya player memilih H.264. HP tanpa dekoder AV1 perangkat keras memutar AV1
+  // lewat perangkat lunak: macet dan buffer lama, dan file AV1 yang diunduh juga sulit diputar di banyak pemutar.
+  try {
+    var av1 = /av01|av1/i;
+    if (window.MediaSource && MediaSource.isTypeSupported) {
+      var ts = MediaSource.isTypeSupported.bind(MediaSource);
+      MediaSource.isTypeSupported = function (t) { try { if (av1.test(String(t))) return false; } catch (e) {} return ts(t); };
+    }
+    var cp = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (t) { try { if (av1.test(String(t))) return ''; } catch (e) {} return cp.apply(this, arguments); };
+    var mc = navigator.mediaCapabilities;
+    if (mc && mc.decodingInfo) {
+      var di = mc.decodingInfo.bind(mc);
+      mc.decodingInfo = function (c) {
+        try { if (av1.test(JSON.stringify(c))) return Promise.resolve({supported: false, smooth: false, powerEfficient: false}); } catch (e) {}
+        return di(c);
+      };
+    }
+  } catch (e) {}
   var P = window.dumulFrame;
   if (!P || !P.postMessage) return;
   var RE = /\.(m3u8|mpd|mp4|webm|m4v|mov|mkv|mp3|m4a|aac|flac|ogg)(?![a-z0-9])/i, seen = {}, n = 0;

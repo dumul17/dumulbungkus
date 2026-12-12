@@ -1737,6 +1737,8 @@ class BrowserActivity : AppCompatActivity() {
             if (raw == null || raw.contains("tanpa jembatan")) {
                 pickActive = false
                 Toast.makeText(this, "Tandai iklan belum bisa dipakai di WebView ini", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "Ketuk iklan yang mau dibuang", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1747,6 +1749,10 @@ class BrowserActivity : AppCompatActivity() {
         val o = try {
             JSONObject(payload)
         } catch (_: Exception) {
+            return
+        }
+        o.optString("err").takeIf { it.isNotEmpty() }?.let {
+            Toast.makeText(this, "Tandai iklan gagal: $it", Toast.LENGTH_LONG).show()
             return
         }
         val pageHost = AdBlock.hostOf(pageUrl)

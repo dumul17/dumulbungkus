@@ -307,12 +307,15 @@ object AdRules {
   var P = window.dumulFrame;
   if (!P) return 'tanpa jembatan';
   var ov = document.createElement('div');
-  ov.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;background:rgba(255,190,0,.15);touch-action:pan-x pan-y;';
+  ov.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;' +
+    'overflow:visible;background:rgba(255,190,0,.15);touch-action:pan-x pan-y;z-index:2147483647;';
   var bar = document.createElement('div');
   bar.textContent = 'Ketuk iklan yang mau dibuang. Ketuk di sini untuk batal.';
   bar.style.cssText = 'position:absolute;left:0;right:0;top:0;padding:12px;font:14px sans-serif;background:#000;color:#fff;text-align:center;';
   ov.appendChild(bar);
   (document.body || document.documentElement).appendChild(ov);
+  // lapisan teratas (top layer): menang atas iklan melayang yang ber-z-index sama dan dipasang belakangan
+  try { if (ov.showPopover) { ov.setAttribute('popover', 'manual'); ov.showPopover(); } } catch (e) {}
   function stop() { try { ov.remove(); } catch (e) {} window.__dumulPickStop = null; }
   window.__dumulPickStop = stop;
   function esc(s) { return String(s).replace(/[^a-zA-Z0-9_-]/g, function (c) { return '\\' + c; }); }
@@ -368,23 +371,30 @@ object AdRules {
     if (e.tagName === 'IFRAME') { try { var d = e.contentDocument; if (d && d.documentElement) scan(d.documentElement, true); } catch (x) {} }
     return o;
   }
-  function onTap(ev) {
-    ev.preventDefault(); ev.stopPropagation(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-    if (ev.target === bar) { stop(); P.postMessage('p|x'); return; }
-    ov.style.display = 'none';
+  function say(o) { try { P.postMessage('p|' + JSON.stringify(o)); } catch (x) {} }
+  function go(ev) {
+    if (ev.target === bar) { setTimeout(stop, 500); P.postMessage('p|x'); return; }
     var list = document.elementsFromPoint ? document.elementsFromPoint(ev.clientX, ev.clientY) : [document.elementFromPoint(ev.clientX, ev.clientY)];
-    ov.style.display = '';
     var e = null;
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
-      if (c && c !== ov && c !== document.documentElement && c !== document.body) { e = c; break; }
+      if (c && c !== ov && !ov.contains(c) && c !== document.documentElement && c !== document.body) { e = c; break; }
     }
-    stop();
+    // lapisan dilepas sesudah 0,5 dtk, supaya 'click' susulan dari ketukan ini tidak menembus ke iklannya
+    setTimeout(stop, 500);
     if (!e) { P.postMessage('p|x'); return; }
     var t = up(e), r = t.getBoundingClientRect();
     var big = r.width * r.height > 0.5 * window.innerWidth * window.innerHeight;
-    P.postMessage('p|' + JSON.stringify({u: urls(t), s: big ? '' : sel(t), t: t.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height)}));
+    say({u: urls(t), s: big ? '' : sel(t), t: t.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height)});
   }
+  var done = false;
+  function onTap(ev) {
+    ev.preventDefault(); ev.stopPropagation(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+    if (ev.type === 'click' || done) return; // click hanya ditelan; yang diproses pointerup (tidak bisa dibatalkan skrip iklan)
+    done = true;
+    try { go(ev); } catch (x) { setTimeout(stop, 500); say({err: String(x).slice(0, 80)}); }
+  }
+  ov.addEventListener('pointerup', onTap, true);
   ov.addEventListener('click', onTap, true);
   return 'ok';
 })()
