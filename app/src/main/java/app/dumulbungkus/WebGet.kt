@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Dipakai sebagai jalan cadangan saat permintaan biasa dibalas 403; belum dipakai untuk unduhan (patch berikutnya).
  */
 object WebGet {
-    private const val TAG = "WebGet"
+    private const val TAG = "WebGet" // v0.36.55: isi dibaca bertahap (stream), bukan menunggu semuanya
     private const val IDLE_MS = 90_000L
     private const val MAX_PAGES = 3
 
@@ -82,15 +82,28 @@ function (id, url, range, max) {
     for (var i = 0; i < u8.length; i += k) s += String.fromCharCode.apply(null, u8.subarray(i, Math.min(u8.length, i + k)));
     return btoa(s);
   }
-  var o = {};
+  var o = {}, CH = 196608, got = 0;
   if (range) o.headers = {'Range': range};
+  function send(u) {
+    var n = Math.min(u.length, max - got);
+    for (var i = 0; i < n; i += CH) P.chunk(id, b64(u.subarray(i, Math.min(n, i + CH))));
+    if (n > 0) got += n;
+  }
   fetch(url, o).then(function (r) {
     P.head(id, r.status, r.headers.get('content-type') || '');
-    return r.arrayBuffer();
-  }).then(function (ab) {
-    var u = new Uint8Array(ab), n = Math.min(u.length, max), CH = 196608;
-    for (var i = 0; i < n; i += CH) P.chunk(id, b64(u.subarray(i, Math.min(n, i + CH))));
-    P.end(id);
+    if (!r.body || !r.body.getReader) {
+      return r.arrayBuffer().then(function (ab) { send(new Uint8Array(ab)); P.end(id); });
+    }
+    var rd = r.body.getReader();
+    function pump() {
+      return rd.read().then(function (x) {
+        if (x.done) { P.end(id); return; }
+        send(x.value);
+        if (got >= max) { rd.cancel(); P.end(id); return; }
+        return pump();
+      });
+    }
+    return pump();
   }).catch(function (e) { P.fail(id, String(e).slice(0, 80)); });
 }
 """
@@ -144,6 +157,11 @@ function (id, url, range, max) {
             main.post { start(ctx, origin, id, url, range, max) }
             if (!job.latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
                 val got = synchronized(job.buf) { job.buf.size() }
+                if (range != null && job.code in 200..299 && got > 0) {
+                    // v0.36.55: potongan segmen menetes pelan: awal yang sudah sampai dipakai saja (cukup untuk satu frame kalau ada keyframe)
+                    note = "waktu habis, dipakai sebagian kode=${job.code} byte=$got"
+                    return Result(job.code, synchronized(job.buf) { job.buf.toByteArray() }, job.type)
+                }
                 note = "waktu habis kode=${job.code} byte=$got"
                 throw IOException("waktu habis (WebView k=${job.code} b=$got)")
             }
