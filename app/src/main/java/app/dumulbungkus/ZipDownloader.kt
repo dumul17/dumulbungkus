@@ -1060,7 +1060,7 @@ class ZipDownloader(
         } catch (_: Exception) {
             1
         }
-        return minOf(asked, x.maxConnections).coerceAtLeast(1)
+        return minOf(asked, x.maxConnections, MAX_CONNS_BY_MEMORY).coerceAtLeast(1)
     }
 
     /**
@@ -1313,7 +1313,7 @@ class ZipDownloader(
         } catch (_: Exception) {
             1
         }
-        val n = minOf(asked, x.maxConnections)
+        val n = minOf(asked, x.maxConnections, MAX_CONNS_BY_MEMORY)
         if (n <= 1) return 1
         if (f.sizeUnknown || f.size <= 0L) return 1
         if (f.size - e.done < CHUNK_MIN_BYTES) return 1
@@ -1577,7 +1577,12 @@ class ZipDownloader(
         const val UKUR = "BungkusUkur"
         const val PARALEL = "BungkusParalel" // logcat -s BungkusParalel: mulai/akhir tiap file yang diunduh paralel
         const val CHUNK_BYTES = 4L * 1024 * 1024 // ukuran potongan terkecil/bawaan; pilihan user (4/8/16 MB) lewat chunkMb
-        const val BUFFER_CAP_BYTES = 64L * 1024 * 1024 // v0.35.93: batas atas potongan yang menumpuk di memori
+        // v0.35.93: batas atas potongan yang menumpuk di memori. Mengikuti batas heap app (seperempatnya), antara 16 dan 64 MB:
+        // HP RAM kecil punya heap sempit, jadi tidak dibiarkan menimbun 64 MB potongan (OutOfMemory)
+        val BUFFER_CAP_BYTES: Long = (Runtime.getRuntime().maxMemory() / 4).coerceIn(16L * 1024 * 1024, 64L * 1024 * 1024)
+
+        // koneksi paralel paling banyak supaya ([koneksi] + 1) potongan terkecil tetap muat di BUFFER_CAP_BYTES (64 MB = 15, 16 MB = 3)
+        val MAX_CONNS_BY_MEMORY: Int = (BUFFER_CAP_BYTES / CHUNK_BYTES - 1).toInt().coerceAtLeast(1)
         const val LIMIT_READ_STEP = 32 * 1024 // baca per sekian byte kalau ada batas laju, supaya jedanya halus
         const val CHUNK_MIN_BYTES = 32L * 1024 * 1024 // sisa file di bawah ini tidak dibelah
         const val CHUNK_TRIES = 2
