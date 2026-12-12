@@ -511,11 +511,28 @@ private object BerkasRemux {
 
 private class RemuxOutcome(val ok: Boolean, val cancelled: Boolean = false, val error: String = "")
 
+/** Nama `base.mp4` kalau bebas di folder [parent], kalau tidak `base (2).mp4`, `base (3).mp4`, dst. */
+private fun freeMp4Name(ctx: Context, parent: Uri, base: String): String {
+    val used = HashSet<String>()
+    try {
+        val kids = DocumentsContract.buildChildDocumentsUriUsingTree(parent, DocumentsContract.getDocumentId(parent))
+        ctx.contentResolver.query(kids, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+            while (c.moveToNext()) c.getString(0)?.let { used.add(it.lowercase()) }
+        }
+    } catch (_: Exception) {
+    }
+    var n = "$base.mp4"
+    var i = 2
+    while (n.lowercase() in used && i < 1000) n = "$base ($i).mp4".also { i++ }
+    return n
+}
+
 /** Ubah [e] (`.ts`) jadi `.mp4` di folder yang sama; `.ts` asli tidak disentuh. Hasil setengah jadi dihapus. Jalankan di IO. */
 private fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (Int) -> Unit): RemuxOutcome {
     if (e.parentId.isEmpty()) return RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_no_parent))
     val parent = DocumentsContract.buildDocumentUriUsingTree(tree, e.parentId)
-    val outName = e.name.substringBeforeLast('.') + ".mp4"
+    // v0.36.64: tidak mengandalkan penyedia dokumen untuk nama kembar (sebagian menimpa): pilih nama bebas sendiri
+    val outName = freeMp4Name(ctx, parent, e.name.substringBeforeLast('.'))
     val dst = try {
         DocumentsContract.createDocument(ctx.contentResolver, parent, "video/mp4", outName)
     } catch (ex: SecurityException) {

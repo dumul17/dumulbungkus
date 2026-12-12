@@ -218,7 +218,7 @@ class FolderSink(
 
     /**
      * v0.36.23: file HLS `.ts` yang baru utuh diubah ke `.mp4` di folder yang sama ([TsRemux], tanpa sandi ulang); `.ts` dihapus
-     * hanya kalau MP4-nya jadi dan tidak kosong. Nama MP4 sudah dipakai = tidak menimpa, `.ts` tetap. Gagal atau dibatalkan =
+     * hanya kalau MP4-nya jadi dan tidak kosong. Nama MP4 sudah dipakai = tidak menimpa, hasilnya `nama (2).mp4` (v0.36.64). Gagal atau dibatalkan =
      * MP4 setengah jadi dibuang, `.ts` tetap utuh (bisa diubah manual dari tab Berkas). Tidak pernah melempar.
      */
     override fun afterComplete(onPct: (Int) -> Unit, cancelled: () -> Boolean) {
@@ -231,8 +231,9 @@ class FolderSink(
         }
         if (!convertTs || !name.endsWith(".ts", ignoreCase = true)) return
         val src = dir.findFile(name)?.takeIf { it.isFile && it.length() > 0L } ?: return
-        val outName = name.dropLast(3) + ".mp4"
-        if (dir.findFile(outName) != null) return
+        // v0.36.64: MP4 bernama sama (video lain yang nama .ts-nya kembar) tidak ditimpa dan tidak melewati pengubahan:
+        // hasilnya diberi nama bebas `nama (2).mp4`, dst.
+        val outName = freeName(dir, name.dropLast(3), "mp4")
         var made: DocumentFile? = null
         var good = false
         try {
