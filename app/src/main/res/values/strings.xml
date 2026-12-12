@@ -173,7 +173,15 @@
     <!-- tab Lainnya: Tentang dan Lisensi (Fase 2) -->
     <string name="about_desc">Mengunduh isi link share ke zip atau folder, dengan pohon file, filter, jeda, dan lanjut dari unduhan yang terputus.</string>
     <string name="about_sources">Sumber yang didukung: TeraBox, Google Drive (publik dan privat dengan login Google).</string>
-    <string name="about_source_code">Kode sumber di GitHub</string>
+    <string name="support_title">Dukungan</string>
+    <string name="support_star_title">Beri bintang di GitHub</string>
+    <string name="support_star_desc">Bantu Bungkus dikenal lebih banyak orang.</string>
+    <string name="about_title">Tentang</string>
+    <string name="about_made_by">Dibuat oleh dumul17</string>
+    <string name="about_code_title">Kode sumber</string>
+    <string name="about_code_desc">github.com/dumul17/dumulbungkus</string>
+    <string name="about_report_title">Laporkan Bug &amp; Saran</string>
+    <string name="about_report_desc">Temuan bug atau ide fitur, lewat GitHub Issues.</string>
     <string name="about_license_title">Lisensi</string>
     <string name="about_license_name">GPL-3.0</string>
     <string name="about_license_desc">Bungkus adalah perangkat lunak bebas berlisensi GNU GPL versi 3. Kamu boleh memakai, mempelajari, mengubah, dan menyebarkannya; turunan yang disebarkan harus tetap terbuka dengan lisensi yang sama. Tanpa jaminan apa pun.</string>

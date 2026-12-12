@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,10 +65,12 @@ import app.dumulbungkus.Sessions
 
 private const val REPO_URL = "https://github.com/dumul17/dumulbungkus"
 private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
+private const val ISSUES_URL = "$REPO_URL/issues/new"
 
 /**
  * Tab Lainnya (Fase 2): kartu Akun (TeraBox dan Google: status, Login, Keluar), Tentang (nama, versi, sumber yang
- * didukung), Lisensi (GPL-3.0), dan pustaka yang dipakai. Pengaturan unduhan dan donasi menyusul.
+ * didukung, pembuat, kode sumber, Laporkan Bug & Saran), Dukungan, Lisensi (GPL-3.0), dan pustaka yang dipakai.
+ * v0.36.45: Dukungan dan Tentang berbentuk daftar baris ([LinkRow]: ikon, judul, keterangan, penanda buka di luar app).
  * Teks yang dicek tes: `versi X.Y.Z` dan `GPL-3.0` (`tes lihat Lainnya "versi" "GPL-3.0"`).
  */
 @Composable
@@ -258,6 +261,11 @@ fun LainnyaScreen(
             }
         }
         Section {
+            GroupHeader(R.string.support_title)
+            LinkRow(R.drawable.ic_star, R.string.support_star_title, R.string.support_star_desc) { open(REPO_URL) }
+        }
+        Section {
+            GroupHeader(R.string.about_title)
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineSmall,
@@ -274,7 +282,10 @@ fun LainnyaScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(onClick = { open(REPO_URL) }) { Text(stringResource(R.string.about_source_code)) }
+            Text(text = stringResource(R.string.about_made_by), style = MaterialTheme.typography.bodyMedium)
+            LinkRow(R.drawable.ic_code, R.string.about_code_title, R.string.about_code_desc) { open(REPO_URL) }
+            // ikon sementara: ganti ke ic_bug_report (resmi, lewat ambil-ikon.sh) kalau sudah diunggah
+            LinkRow(R.drawable.ic_info, R.string.about_report_title, R.string.about_report_desc) { open(ISSUES_URL) }
         }
         Section {
             Text(text = stringResource(R.string.about_license_title), style = MaterialTheme.typography.titleMedium)
@@ -362,6 +373,47 @@ internal fun Section(content: @Composable ColumnScope.() -> Unit) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content,
+        )
+    }
+}
+
+/** v0.36.45: judul grup (Dukungan, Tentang) berwarna utama di dalam kartu. */
+@Composable
+private fun GroupHeader(@androidx.annotation.StringRes text: Int) {
+    Text(text = stringResource(text), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+}
+
+/** v0.36.45: satu baris tautan: ikon di kiri, judul + keterangan, penanda "buka di luar app" di kanan; seluruh baris bisa diketuk. */
+@Composable
+private fun LinkRow(
+    @androidx.annotation.DrawableRes icon: Int,
+    @androidx.annotation.StringRes title: Int,
+    @androidx.annotation.StringRes desc: Int,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(end = 16.dp).size(24.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = stringResource(title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_open_in_new),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.padding(start = 8.dp).size(20.dp),
         )
     }
 }
