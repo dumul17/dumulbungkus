@@ -654,17 +654,30 @@ class BrowserActivity : AppCompatActivity() {
                 val msg = resultMsg ?: return false
                 val transport = msg.obj as? WebView.WebViewTransport ?: return false
                 if (!isUserGesture) return false
+                // v0.36.44: yang diketuk user tepat sebelum popup muncul: tautan sungguhan (href http) atau bukan
+                val hit = view?.hitTestResult
+                val onLink = hit != null &&
+                    (hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE || hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
+                    hit.extra?.startsWith("http", ignoreCase = true) == true
                 val tmp = WebView(applicationContext)
                 var done = false
                 fun take(u: String?) {
                     if (done || u.isNullOrEmpty() || !u.startsWith("http", ignoreCase = true)) return
                     done = true
                     val ad = AdBlock.shouldBlock(u, pageHost) // popup ke host iklan: dibuang, tidak jadi tab
-                    if (ad) AdBlock.blockedOnPage.incrementAndGet()
+                    // popup dari skrip (ketukan bukan pada tautan) ke situs lain: hampir selalu iklan; masuk pintu masuk login dan situs sendiri tetap boleh
+                    val scripted = !ad && AdBlock.enabled && !onLink && !AdBlock.isAllowed(pageHost) && !popupOk(u)
+                    if (ad || scripted) {
+                        AdBlock.blockedOnPage.incrementAndGet()
+                        if (scripted) lastBlockedPopup = u
+                        runOnUiThread {
+                            Toast.makeText(this@BrowserActivity, "Popup diblokir (Menu > Adblock untuk membukanya)", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     tmp.post {
                         tmp.stopLoading()
                         tmp.destroy()
-                        if (!ad) newTab(u, fromLink = true)
+                        if (!ad && !scripted) newTab(u, fromLink = true)
                     }
                 }
                 tmp.webViewClient = object : WebViewClient() {
@@ -691,6 +704,17 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun curTab(): BrowserStore.Tab = BrowserStore.tabs[BrowserStore.cur]
+
+    /** v0.36.44: popup skrip terakhir yang ditahan (untuk "Buka popup yang diblokir" di menu Adblock). Utas utama. */
+    private var lastBlockedPopup: String? = null
+
+    /** Popup skrip yang tetap diizinkan: ke situs yang sama dengan halaman, atau ke layanan login yang lazim memakai jendela popup. */
+    private fun popupOk(u: String): Boolean {
+        val h = AdBlock.hostOf(u)
+        if (h.isEmpty()) return false
+        if (pageHost.isNotEmpty() && AdBlock.sameSite(h, pageHost)) return true
+        return POPUP_AUTH.any { h == it || h.endsWith(".$it") }
+    }
 
     /**
      * v0.36.11: tiap WebView dibungkus [SwipeRefreshLayout] sendiri: tarik ke bawah dari paling atas halaman = muat ulang.
@@ -1427,6 +1451,12 @@ class BrowserActivity : AppCompatActivity() {
 
     private val MENU_DEFAULT_HIDDEN = listOf("bagikan", "salin_link")
 
+    /** Layanan login yang membuka jendela popup lewat skrip; tidak ikut diblokir pemblokir popup ([popupOk]). */
+    private val POPUP_AUTH = listOf(
+        "accounts.google.com", "appleid.apple.com", "facebook.com", "login.microsoftonline.com", "login.live.com", "github.com",
+        "twitter.com", "x.com", "discord.com", "paypal.com", "line.me", "telegram.org", "id.twitch.tv", "tiktok.com",
+    )
+
     /** v0.36.32: layar Sesuaikan menu ([BrowserPanels.showCustomize]); perubahan langsung disimpan dan berlaku di menu berikutnya. */
     private fun customizeMenu(defs: List<MenuDef>) {
         val ids = defs.map { it.id }
@@ -1524,23 +1554,53 @@ class BrowserActivity : AppCompatActivity() {
         val host = AdBlock.hostOf(pageUrl)
         val allowed = host.isNotEmpty() && AdBlock.isAllowed(host)
         val items = ArrayList<String>()
-        val acts = ArrayList<() -> Unit>()
+        val acts = ArrayList<() -> Boolean>() // hasilnya: true = halaman dimuat ulang setelahnya
         items.add(if (AdBlock.enabled) "Matikan adblock (semua situs)" else "Nyalakan adblock")
-        acts.add { AdBlock.setEnabled(this, !AdBlock.enabled) }
+        acts.add {
+            AdBlock.setEnabled(this, !AdBlock.enabled)
+            true
+        }
         if (AdBlock.enabled && host.isNotEmpty()) {
             items.add(if (allowed) "Blokir iklan lagi di $host" else "Izinkan iklan di $host")
-            acts.add { AdBlock.setAllowed(this, host, !allowed) }
+            acts.add {
+                AdBlock.setAllowed(this, host, !allowed)
+                true
+            }
         }
         if (AdBlock.enabled) {
             // v0.36.28: sembunyikan elemen iklan dengan CSS punya saklar sendiri (lebih mungkin salah sembunyi daripada blokir host)
             items.add(if (AdBlock.cosmetic) "Matikan sembunyikan elemen iklan (CSS)" else "Nyalakan sembunyikan elemen iklan (CSS)")
-            acts.add { AdBlock.setCosmetic(this, !AdBlock.cosmetic) }
+            acts.add {
+                AdBlock.setCosmetic(this, !AdBlock.cosmetic)
+                true
+            }
+        }
+        lastBlockedPopup?.let { u ->
+            items.add("Buka popup yang diblokir (${AdBlock.hostOf(u).ifEmpty { "?" }})")
+            acts.add {
+                lastBlockedPopup = null
+                newTab(u, fromLink = true)
+                false
+            }
+        }
+        // v0.36.44: daftar host iklan yang jauh lebih luas, diunduh sekali dari internet (bawaan hanya ~170 host)
+        items.add(if (AdBlock.extraCount > 0) "Perbarui daftar iklan (${AdBlock.extraCount} host)" else "Unduh daftar iklan lengkap")
+        acts.add {
+            Toast.makeText(this, "Mengunduh daftar iklan…", Toast.LENGTH_SHORT).show()
+            AdBlock.updateExtra(this) { n, err ->
+                Toast.makeText(
+                    this,
+                    if (n != null) "Daftar iklan diperbarui: $n host" else "Gagal memperbarui daftar iklan: $err",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+            false
         }
         MaterialAlertDialogBuilder(this)
             .setTitle("Adblock · ${AdBlock.blockedOnPage.get()} diblokir di halaman ini")
             .setItems(items.toTypedArray()) { _, i ->
-                acts[i]()
-                if (!onStart && web.url != null) web.reload()
+                val reload = acts[i]()
+                if (reload && !onStart && web.url != null) web.reload()
             }
             .setNegativeButton("Tutup", null)
             .show()
@@ -1627,7 +1687,8 @@ class BrowserActivity : AppCompatActivity() {
         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
             val r = request ?: return null
             val u = r.url.toString()
-            val blockedByAd = !r.isForMainFrame && AdBlock.shouldBlock(u, pageHost)
+            // v0.36.44: permintaan yang dikenali pengintai sebagai media (saat pengintai nyala) tidak diblokir daftar unduhan
+            val blockedByAd = !r.isForMainFrame && AdBlock.shouldBlock(u, pageHost, sniffOn && MediaSniffer.classify(u) != null)
             NetLog.add(r.method.orEmpty(), u, r.isForMainFrame, blockedByAd) // v0.36.29: log jaringan
             // v0.36.17: adblock lebih dulu, jadi iklan tidak pernah sampai ke pengintai media (halaman utama tidak pernah diblokir di sini)
             if (blockedByAd) {
