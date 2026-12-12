@@ -1,6 +1,6 @@
 # Kebijakan Privasi / Privacy Policy — Bungkus
 
-_Terakhir diperbarui / Last updated: 10 Desember 2026_
+_Terakhir diperbarui / Last updated: 12 Desember 2026_
 
 ## Bahasa Indonesia
 
@@ -9,6 +9,8 @@ Bungkus adalah app Android open source (GPL-3.0) untuk mengunduh file dari tauta
 **Data yang diakses.** Kalau kamu login dengan Google, Bungkus meminta izin `drive.readonly` (lihat dan unduh file Google Drive). Izin ini dipakai hanya untuk membaca daftar dan mengunduh file Drive yang kamu minta di dalam app.
 
 **Cara data diproses.** Semua proses berjalan di HP kamu. Bungkus tidak punya server. Token login (refresh token) disimpan hanya di penyimpanan privat app di HP kamu. Isi file, daftar file, token, dan data akun Google kamu tidak dikirim ke pengembang maupun pihak ketiga mana pun. App ini tidak memakai analitik, iklan, atau pelacak.
+
+**Koneksi jaringan lain.** Selain ke sumber link yang kamu buka (TeraBox, Google), Bungkus terhubung ke github.com untuk memeriksa dan mengunduh pembaruan app (cek otomatisnya bisa dimatikan di Lainnya → Pembaruan), dan ke pgl.yoyo.org kalau kamu memilih mengunduh daftar iklan untuk browser mini. Permintaan itu tidak membawa data akun, token, atau isi file kamu.
 
 **Penggunaan data Google.** Penggunaan dan pengalihan informasi yang diterima dari Google APIs oleh Bungkus mematuhi [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), termasuk persyaratan Limited Use.
 
@@ -23,6 +25,8 @@ Bungkus is an open-source (GPL-3.0) Android app for downloading files from links
 **Data accessed.** If you sign in with Google, Bungkus requests the `drive.readonly` scope (view and download your Google Drive files). It is used only to list and download the Drive files you ask for inside the app.
 
 **How data is handled.** Everything runs on your device. Bungkus has no server. The sign-in token (refresh token) is stored only in the app's private storage on your phone. File contents, file lists, tokens and Google account data are never sent to the developer or to any third party. The app contains no analytics, ads or trackers.
+
+**Other network connections.** Besides the link sources you open (TeraBox, Google), Bungkus connects to github.com to check for and download app updates (the automatic check can be turned off under More → Updates), and to pgl.yoyo.org if you choose to download an ad-host list for the built-in browser. These requests carry no account data, tokens or file contents.
 
 **Google user data.** Bungkus's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 

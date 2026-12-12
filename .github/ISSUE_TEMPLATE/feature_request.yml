@@ -1,0 +1,22 @@
+name: Usul fitur
+description: Ide untuk membuat Bungkus lebih berguna
+labels: [enhancement]
+body:
+  - type: textarea
+    id: masalah
+    attributes:
+      label: Masalah atau kebutuhan
+      description: Apa yang sulit atau belum bisa kamu lakukan sekarang?
+    validations:
+      required: true
+  - type: textarea
+    id: usulan
+    attributes:
+      label: Usulanmu
+      description: Seperti apa kira-kira fitur yang kamu bayangkan?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatif
+    attributes:
+      label: Cara lain yang sudah dicoba
