@@ -2087,6 +2087,40 @@ class BrowserActivity : AppCompatActivity() {
         disguiseDone = false
         disguiseGen++
         DisguisedHls.reset()
+        adVideoKeys.clear()
+    }
+
+    // v0.36.57: video iklan (spanduk video berulang tanpa suara): dikenali dari elemennya, lalu disembunyikan dari Temuan dan spanduk
+    private val adVideoKeys = HashSet<String>()
+
+    /**
+     * Pindai elemen `<video>` di halaman utama dan iframe satu-situs (iklan sering di iframe about:blank buatan skrip) mencari yang
+     * berciri iklan ([AD_JS]); alamatnya dicatat dan temuan yang cocok disembunyikan. [then] dipanggil setelah selesai.
+     */
+    private fun markAdVideos(then: (() -> Unit)? = null) {
+        val gen = disguiseGen
+        web.evaluateJavascript(AD_JS) { raw ->
+            try {
+                val text = JSONTokener(raw ?: "null").nextValue() as? String
+                if (text != null && gen == disguiseGen) {
+                    val arr = JSONArray(text)
+                    var changed = false
+                    for (i in 0 until arr.length()) {
+                        val key = MediaSniffer.keyOf(arr.getString(i))
+                        adVideoKeys.add(key)
+                        val h = hits[key]
+                        if (h != null && !h.hidden) {
+                            h.hidden = true
+                            changed = true
+                        }
+                    }
+                    if (changed) refresh()
+                }
+            } catch (_: Exception) {
+                // hasil skrip tidak terbaca: daftar tetap seperti semula
+            }
+            then?.invoke()
+        }
     }
 
     /** Terlihat potongan/kunci HLS: kalau halaman belum punya temuan HLS, periksa calon playlist samaran (sekali per halaman). */
@@ -2121,8 +2155,16 @@ class BrowserActivity : AppCompatActivity() {
         val key = MediaSniffer.keyOf(url)
         if (hits.containsKey(key)) return
         val h = Hit(url, kind, referer, key, ++hitSeq)
+        if (key in adVideoKeys) h.hidden = true // v0.36.57: sudah dikenali sebagai video iklan
         hits[key] = h
         while (hits.size > MAX_HITS) hits.remove(hits.keys.first())
+        if (kind == SniffKind.VIDEO && !h.hidden) {
+            // elemennya baru dipasang skrip iklan: cek sebentar lagi, dan sekali lagi kalau pemuatannya lambat
+            val gen = disguiseGen
+            for (d in longArrayOf(800L, 3500L)) {
+                web.postDelayed({ if (gen == disguiseGen && !isFinishing && !isDestroyed) markAdVideos() }, d)
+            }
+        }
         if (kind.direct && kind != SniffKind.HLS) {
             // header diambil di sini (utas utama), pengukurannya di latar
             probe(h, headersFor(url, referer))
@@ -2287,7 +2329,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun openList() {
         // pindai elemen media dulu supaya daftar yang tampil paling baru
-        scanDom { showList() }
+        markAdVideos { scanDom { showList() } }
     }
 
     private fun showList() {
@@ -2612,7 +2654,20 @@ class BrowserActivity : AppCompatActivity() {
         private const val MAX_FB_TRACKS = 60
 
         /** Temuan yang ukurannya diketahui dan lebih kecil dari ini disembunyikan (piksel pelacak, klip iklan, efek suara). */
-        private const val MIN_SIZE = 64L * 1024
+        private const val MIN_SIZE = 256L * 1024 // v0.36.57: dari 64 KB; klip iklan 100-200 KB lolos ambang lama
+
+        /**
+         * v0.36.57: alamat `<video>` berciri iklan: berulang (loop) dan tanpa suara, tanpa kontrol, dan (di iframe satu-situs, atau di
+         * halaman utama kalau juga autoplay). Menelusuri iframe yang bisa dibaca (about:blank dan satu situs); yang lintas situs tidak.
+         * Hasil: JSON `["alamat", ...]`.
+         */
+        private const val AD_JS =
+            "(function(){var o=[];function W(d,n){try{var v=d.querySelectorAll('video');for(var i=0;i<v.length;i++){var e=v[i];" +
+                "if(!(e.loop&&(e.muted||e.defaultMuted)&&!e.controls&&(n>0||e.autoplay)))continue;" +
+                "var u=e.currentSrc||e.src||'';if(!/^https?:/i.test(u)){var s=e.querySelector('source');u=s?s.src:'';}" +
+                "if(/^https?:/i.test(u))o.push(u);}" +
+                "var f=d.querySelectorAll('iframe');for(var j=0;j<f.length&&n<4;j++){try{var c=f[j].contentDocument;if(c)W(c,n+1);}catch(x){}}" +
+                "}catch(x){}}W(document,0);return JSON.stringify(o);})()"
 
         /** Hasil: JSON `[["alamat","v"|"a"], ...]` untuk elemen media di halaman utama (iframe lintas situs tidak terbaca). */
         private const val SCAN_JS =
