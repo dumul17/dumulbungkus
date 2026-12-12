@@ -475,10 +475,19 @@ object BrowserPanels {
             }
         }
 
+        // v0.36.47: Urungkan hilang sendiri setelah beberapa detik ([BrowserStore.UNDO_MS]); dicek tiap detik selagi lembar terbuka
+        val recheck = object : Runnable {
+            override fun run() {
+                if (undoLabel() == null) undoBar.visibility = View.GONE else undoBar.postDelayed(this, 1000)
+            }
+        }
+
         fun render() {
             list.removeAllViews()
             val last = undoLabel()
             undoBar.visibility = if (last != null) View.VISIBLE else View.GONE
+            undoBar.removeCallbacks(recheck)
+            if (last != null) undoBar.postDelayed(recheck, 1000)
             if (last != null) undoText.text = "Ditutup: $last"
             closeIncog.visibility = if (BrowserStore.tabs.any { it.incognito }) View.VISIBLE else View.GONE
             BrowserStore.tabs.forEachIndexed { i, t ->

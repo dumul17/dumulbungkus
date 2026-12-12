@@ -84,10 +84,20 @@ object BrowserStore {
      * Tab yang baru ditutup dari daftar tab (v0.36.42), untuk tombol Urungkan: [index] posisi semula, [wasCur] tab itu yang aktif
      * saat ditutup (dibuka lagi dan jadi aktif). Tab penyamaran tidak pernah masuk sini. Di memori proses saja, paling banyak [MAX_CLOSED].
      */
-    class Closed(val index: Int, val tab: Tab, val wasCur: Boolean)
+    class Closed(val index: Int, val tab: Tab, val wasCur: Boolean, val at: Long = android.os.SystemClock.elapsedRealtime())
 
     val closed = ArrayList<Closed>()
     const val MAX_CLOSED = 5
+
+    /** v0.36.47: berapa lama tombol Urungkan bertahan setelah tab ditutup; lewat dari ini catatannya dibuang (seperti snackbar browser lain). */
+    const val UNDO_MS = 10_000L
+
+    /** Tab yang masih boleh diurungkan (terakhir ditutup), atau null. Catatan yang sudah lewat [UNDO_MS] dibuang di sini. Utas utama saja. */
+    fun lastClosed(): Closed? {
+        val now = android.os.SystemClock.elapsedRealtime()
+        closed.removeAll { now - it.at > UNDO_MS }
+        return closed.lastOrNull()
+    }
 
     const val MAX_TABS = 6
     const val MAX_BACK = 30
