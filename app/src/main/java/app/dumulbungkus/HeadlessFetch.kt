@@ -6,6 +6,9 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
@@ -71,7 +74,8 @@ object HeadlessFetch {
 
         fun done(o: Outcome) {
             val alive = !closed
-            if (alive && o.info != null) saveWebCookies(ctx, web?.url)
+            // galat di sini (mis. penyimpanan cookie) dulu melempar dari Runnable utas utama = app crash dan coroutine menggantung
+            if (alive && o.info != null) runCatching { saveWebCookies(ctx, web?.url) }
             teardown()
             if (alive && cont.isActive) cont.resume(o)
         }
@@ -113,6 +117,8 @@ object HeadlessFetch {
             w.settings.javaScriptEnabled = true
             w.settings.domStorageEnabled = true
             w.settings.userAgentString = WebFetchActivity.DESKTOP_UA
+            w.settings.allowFileAccess = false
+            w.settings.allowContentAccess = false
             w.settings.useWideViewPort = true
             w.settings.loadWithOverviewMode = true
             w.addJavascriptInterface(object {
@@ -123,11 +129,39 @@ object HeadlessFetch {
             }, "Android")
             var started = false
             w.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    if (request?.isForMainFrame == true && !isFetchHost(request.url.toString())) {
+                        val host = request.url.host.orEmpty()
+                        handler.post { done(Outcome(null, "dialihkan ke luar TeraBox ($host), dibatalkan")) } // jangan destroy di dalam callback WebView
+                        return true
+                    }
+                    return false
+                }
+
+                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                    if (request?.isForMainFrame == true) {
+                        val why = error?.description ?: "galat jaringan"
+                        handler.post { done(Outcome(null, "halaman gagal dimuat: $why")) }
+                    }
+                }
+
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    // tanpa ini sistem mematikan proses app; di sini cukup gagal dan lepaskan WebView-nya
+                    handler.post { done(Outcome(null, "proses render WebView berhenti")) }
+                    return true
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (started) return
+                    if (!isFetchHost(url)) {
+                        handler.post { done(Outcome(null, "halaman akhir bukan TeraBox")) }
+                        return
+                    }
                     started = true
                     handler.postDelayed({
-                        if (!closed) web?.evaluateJavascript(SCRIPT.replace("__NONCE__", nonce), null)
+                        // dicek lagi saat skrip akan jalan: halaman bisa sudah pindah dalam jeda tunggu
+                        if (!closed && isFetchHost(web?.url)) web?.evaluateJavascript(SCRIPT.replace("__NONCE__", nonce), null)
+                        else if (!closed) done(Outcome(null, "halaman pindah ke luar TeraBox"))
                     }, SETTLE_MS)
                 }
             }

@@ -4,9 +4,13 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -19,8 +23,18 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.util.UUID
+
+/**
+ * v0.36.xx: halaman yang boleh dibaca skrip pengambil file: http(s) di host TeraBox (persis atau subdomain). Skrip membawa nonce
+ * dan memanggil jembatan `Android`; kalau WebView sempat pindah ke situs lain, skrip tidak boleh dijalankan di sana.
+ */
+internal fun isFetchHost(url: String?): Boolean {
+    val u = url?.toHttpUrlOrNull() ?: return false
+    return TeraBoxExtractor.isTeraBoxHost(u.host)
+}
 
 /** Titipan hasil dari layar web ke layar utama (satu proses, jadi tidak lewat Intent yang terbatas ukurannya). */
 object WebFetchHub {
@@ -53,8 +67,12 @@ class WebFetchActivity : AppCompatActivity() {
     private val nonce = UUID.randomUUID().toString()
     private var busy = false
     private var autoTried = false
+    private var destroyed = false
+    private var watchdog: Runnable? = null
 
     internal companion object {
+        /** Skrip yang tidak membalas selama ini dianggap macet: tombol Ambil file hidup lagi (balasan yang telat tetap diterima). */
+        const val WATCHDOG_MS = 60_000L
         const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/138.0.0.0 Safari/537.36"
@@ -73,6 +91,8 @@ class WebFetchActivity : AppCompatActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.userAgentString = DESKTOP_UA
+            settings.allowFileAccess = false // halaman tidak punya urusan dengan file:// atau content://, apalagi dengan jembatan Android
+            settings.allowContentAccess = false
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
             settings.setSupportZoom(true)
@@ -86,9 +106,35 @@ class WebFetchActivity : AppCompatActivity() {
                 }
             }
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    // pindah halaman utama ke luar TeraBox (redirect, tautan, skema aneh): dibatalkan
+                    if (request?.isForMainFrame == true && !isFetchHost(request.url.toString())) {
+                        banner.setText("Halaman mencoba pindah ke luar TeraBox (${request.url.host.orEmpty()}), dibatalkan.")
+                        return true
+                    }
+                    return false
+                }
+
+                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                    if (request?.isForMainFrame != true || destroyed) return
+                    busy = false
+                    banner.action.isEnabled = true
+                    banner.setText("Halaman gagal dimuat: ${error?.description ?: "galat jaringan"}")
+                }
+
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    // tanpa ini sistem mematikan proses app saat proses render WebView mati (memori sempit)
+                    busy = false
+                    if (!destroyed) {
+                        banner.setText("Mesin halaman web berhenti (memori habis). Tutup layar ini lalu coba lagi.")
+                        banner.action.isEnabled = false
+                    }
+                    return true
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     // tunggu sebentar supaya redirect dan skrip halaman selesai, sekali saja
-                    if (!autoTried) {
+                    if (!autoTried && isFetchHost(url)) {
                         autoTried = true
                         view?.postDelayed({ fetchList() }, 1500)
                     }
@@ -133,24 +179,40 @@ class WebFetchActivity : AppCompatActivity() {
     }
 
     private fun fetchList() {
-        if (busy || isFinishing) return
+        if (busy || isFinishing || destroyed) return
+        if (!isFetchHost(web.url)) {
+            banner.setText("Halaman ini bukan TeraBox, tidak diambil.")
+            return
+        }
         busy = true
         banner.action.isEnabled = false
         detail = ""
         infoBtn.visibility = View.GONE
         banner.setText("Mengambil daftar file…")
         web.evaluateJavascript(SCRIPT.replace("__NONCE__", nonce), null)
+        // skrip yang tidak pernah membalas (halaman macet, proses render mati) jangan mengunci tombol selamanya
+        watchdog?.let { web.removeCallbacks(it) }
+        val wd = Runnable {
+            if (busy && !destroyed) {
+                busy = false
+                banner.action.isEnabled = true
+                banner.setText("Belum ada balasan dari halaman. Tunggu sebentar, atau ketuk Ambil file untuk mengulang.")
+            }
+        }
+        watchdog = wd
+        web.postDelayed(wd, WATCHDOG_MS)
     }
 
     private inner class Bridge {
         @JavascriptInterface
         fun onResult(token: String, json: String) {
             if (token != nonce) return
-            runOnUiThread { handle(json) }
+            runOnUiThread { if (!destroyed && !isFinishing) handle(json) } // balasan telat setelah layar ditutup: dibuang
         }
     }
 
     private fun handle(json: String) {
+        watchdog?.let { web.removeCallbacks(it) }
         busy = false
         banner.action.isEnabled = true
         val o = try {
@@ -252,7 +314,12 @@ class WebFetchActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        web.removeJavascriptInterface("Android")
+        destroyed = true
+        watchdog?.let { runCatching { web.removeCallbacks(it) } }
+        runCatching { web.removeJavascriptInterface("Android") }
+        runCatching { web.stopLoading() }
+        runCatching { (web.parent as? ViewGroup)?.removeView(web) }
+        runCatching { web.destroy() } // dulu tidak pernah dibuang: WebView dan prosesnya menggantung sampai app mati
         super.onDestroy()
     }
 }
