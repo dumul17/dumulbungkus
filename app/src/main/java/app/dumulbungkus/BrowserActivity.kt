@@ -2497,6 +2497,21 @@ class BrowserActivity : AppCompatActivity() {
                         c.refresh()
                     },
                 )
+                // v0.36.86: fetch di Web Worker (blob:) ikut digagalkan untuk host iklan; eksperimental, bawaan mati
+                protect.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_shield,
+                        title = "Saring fetch di Web Worker (eksperimental)",
+                        desc = "Worker buatan halaman (blob:) tidak bisa lagi memanggil host iklan lewat fetch. Bawaan mati: membungkus worker bisa mengganggu situs yang memakai worker sendiri (pemutar, pemroses gambar). Muat ulang halaman setelah mengubah.",
+                        checked = AdBlock.workerGuard,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setWorkerGuard(this, !AdBlock.workerGuard)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
                 // v0.36.85: diagnostik: catat panggilan JS (Worker, beacon, XHR, ...) ke log jaringan
                 protect.add(
                     AdblockPanel.Row(

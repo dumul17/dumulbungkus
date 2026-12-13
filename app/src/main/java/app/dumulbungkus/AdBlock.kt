@@ -52,6 +52,7 @@ object AdBlock {
     private const val KEY_EMPTY = "adblock_empty_mode"
     private const val KEY_STRICT = "adblock_strict_video"
     private const val KEY_DIAGNET = "adblock_diag_net"
+    private const val KEY_WGUARD = "adblock_worker_guard"
 
     @Volatile
     private var hosts: Set<String> = emptySet()
@@ -110,6 +111,16 @@ object AdBlock {
     var diagNet = false
         private set
 
+    /**
+     * v0.36.86: fetch di dalam Web Worker (blob:) ikut digagalkan untuk host iklan, seperti [NETFAIL_JS] untuk halaman. Permintaan
+     * dari worker SUDAH diblokir di jaringan, tapi balasan 200 kosongnya membuat fetch-nya "berhasil" di mata skrip (alat tes
+     * menghitungnya bocor). Cara kerja: `new Worker(blob:...)` dibungkus blob kecil yang memuat penggagal fetch lalu `importScripts`
+     * blob aslinya. Worker modul dan worker non-blob tidak disentuh. Bawaan MATI (eksperimental).
+     */
+    @Volatile
+    var workerGuard = false
+        private set
+
     /** v0.36.50: tahan pengalihan halaman utama dari skrip tepat setelah ketukan yang bukan pada tautan ([shouldHoldNav]). */
     @Volatile
     var navGuard = true
@@ -133,6 +144,7 @@ object AdBlock {
         sweep = p.getBoolean(KEY_SWEEP, false)
         strictVideo = p.getBoolean(KEY_STRICT, false)
         diagNet = p.getBoolean(KEY_DIAGNET, false)
+        workerGuard = p.getBoolean(KEY_WGUARD, false)
         emptyMode = p.getInt(KEY_EMPTY, 0).coerceIn(0, 4)
         allow = try {
             val a = JSONArray(p.getString(KEY_ALLOW, null) ?: "[]")
@@ -465,6 +477,11 @@ object AdBlock {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_STRICT, on).apply()
     }
 
+    fun setWorkerGuard(ctx: Context, on: Boolean) {
+        workerGuard = on
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_WGUARD, on).apply()
+    }
+
     fun setDiagNet(ctx: Context, on: Boolean) {
         diagNet = on
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_DIAGNET, on).apply()
@@ -632,6 +649,28 @@ object AdBlock {
         });
       } catch (e) {}
     };
+    log('doc', location.href);
+    try {
+      var scan = function (el) {
+        try {
+          if (!el || el.nodeType !== 1) return;
+          var list = [el];
+          if (el.querySelectorAll) list = list.concat(Array.prototype.slice.call(el.querySelectorAll('a[href],img[src],iframe[src],script[src],link[href],[ping],source[src],video[src]'), 0, 60));
+          list.forEach(function (x) {
+            var t = String(x.tagName).toLowerCase();
+            var u = x.getAttribute && (x.getAttribute('href') || x.getAttribute('src') || x.getAttribute('ping'));
+            if (!u) return;
+            var h = '';
+            try { h = new URL(u, location.href).host; } catch (e) {}
+            if (t === 'a' && h === location.host) return;
+            log('node <' + t + '>', u, String(x.className || '').slice(0, 60) + (x.hasAttribute && x.hasAttribute('ping') ? ' ping' : ''));
+          });
+        } catch (e) {}
+      };
+      new MutationObserver(function (ms) {
+        ms.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, scan); });
+      }).observe(document, { childList: true, subtree: true });
+    } catch (e) {}
     hook('HTMLImageElement', 'src'); hook('HTMLScriptElement', 'src'); hook('HTMLIFrameElement', 'src');
     hook('HTMLLinkElement', 'href'); hook('HTMLEmbedElement', 'src'); hook('HTMLObjectElement', 'data');
     try {
@@ -687,6 +726,43 @@ object AdBlock {
       } catch (e) {}
       return of.apply(this, arguments);
     };
+    // v0.36.86: worker blob: dibungkus supaya fetch-nya juga digagalkan ([workerGuard])
+    if (window.__dumulWG && typeof Worker === 'function' && window.Blob && URL.createObjectURL) {
+      var shimUrl = null, kept = {};
+      var mkShim = function () {
+        if (shimUrl) return shimUrl;
+        var src = '(function(){try{var of=self.fetch;if(typeof of!=="function")return;var ph=' + JSON.stringify(ph) +
+          ',hs=new Set(' + JSON.stringify(Array.from(hs)) + '),MEDIA=' + JSON.stringify(MEDIA) + ',bad=' + bad.toString() +
+          ';self.fetch=function(i,n){try{var u=typeof i==="string"?i:((i&&i.url)||String(i));' +
+          'if(bad(u))return Promise.reject(new TypeError("Failed to fetch"));}catch(e){}return of.apply(this,arguments);};}catch(e){}})();';
+        shimUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+        return shimUrl;
+      };
+      var OW = window.Worker;
+      var W = function (u, o) {
+        try {
+          var s = String(u);
+          if (s.indexOf('blob:') === 0 && !(o && o.type === 'module')) {
+            var wrap = URL.createObjectURL(new Blob(['importScripts(' + JSON.stringify(mkShim()) + ',' + JSON.stringify(s) + ');'], { type: 'text/javascript' }));
+            kept[s] = 1;
+            return o === undefined ? new OW(wrap) : new OW(wrap, o);
+          }
+        } catch (e) {}
+        return o === undefined ? new OW(u) : new OW(u, o);
+      };
+      W.prototype = OW.prototype;
+      window.Worker = W;
+      // blob asli harus tetap hidup sampai importScripts di worker jalan; pencabutan ditunda
+      var oRev = URL.revokeObjectURL;
+      URL.revokeObjectURL = function (u) {
+        if (kept[u]) {
+          var a = arguments, t = this;
+          setTimeout(function () { try { oRev.apply(t, a); } catch (e) {} }, 20000);
+          return;
+        }
+        return oRev.apply(this, arguments);
+      };
+    }
   } catch (e) {}
 })();
 """
@@ -703,7 +779,7 @@ object AdBlock {
         if (diagNet) parts.append(DIAGNET_JS) // v0.36.85: pencatat panggilan JS (diagnostik)
         if (sweep) parts.append(SWEEP_JS) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
         if (parts.isEmpty()) return null
-        return "window.__dumulAdAllow=" + JSONArray(allow.sorted()).toString() + ";" + parts
+        return "window.__dumulAdAllow=" + JSONArray(allow.sorted()).toString() + ";window.__dumulWG=" + workerGuard + ";" + parts
     }
 
     /**
