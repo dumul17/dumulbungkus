@@ -10,7 +10,7 @@ Bungkus adalah app Android open source (GPL-3.0) untuk mengunduh file dari tauta
 
 **Cara data diproses.** Semua proses berjalan di HP kamu. Bungkus tidak punya server. Token login (refresh token) disimpan hanya di penyimpanan privat app di HP kamu. Riwayat, bookmark, dan daftar tab browser mini juga hanya disimpan di HP kamu (tab penyamaran tidak mencatat riwayat). Isi file, daftar file, token, dan data akun Google kamu tidak dikirim ke pengembang maupun pihak ketiga mana pun. App ini tidak memakai analitik, iklan, atau pelacak.
 
-**Koneksi jaringan lain.** Selain ke sumber link yang kamu buka (TeraBox, Google), Bungkus terhubung ke github.com untuk memeriksa dan mengunduh pembaruan app (cek otomatisnya bisa dimatikan di Lainnya → Pembaruan), dan ke pgl.yoyo.org kalau kamu memilih mengunduh daftar iklan untuk browser mini. Permintaan itu tidak membawa data akun, token, atau isi file kamu.
+**Koneksi jaringan lain.** Selain ke sumber link yang kamu buka (TeraBox, Google), Bungkus terhubung ke github.com untuk memeriksa dan mengunduh pembaruan app (cek otomatisnya bisa dimatikan di Lainnya → Pembaruan), dan ke pgl.yoyo.org serta raw.githubusercontent.com (daftar ABPindo) kalau kamu memilih mengunduh daftar iklan untuk browser mini. Permintaan itu tidak membawa data akun, token, atau isi file kamu.
 
 **Terjemahan halaman (browser mini).** Kalau kamu memakai fitur terjemahkan halaman, teks halaman yang sedang dibuka dikirim ke layanan terjemahan Google (translate.googleapis.com). Yang dikirim hanya teks halaman, tanpa cookie, alamat halaman, token, atau data akun Google kamu. Halaman yang kamu buka di browser mini, termasuk mesin pencari yang kamu pilih (bawaan DuckDuckGo), tersambung langsung ke situs itu seperti browser biasa.
 
@@ -28,7 +28,7 @@ Bungkus is an open-source (GPL-3.0) Android app for downloading files from links
 
 **How data is handled.** Everything runs on your device. Bungkus has no server. The sign-in token (refresh token) is stored only in the app's private storage on your phone. The built-in browser's history, bookmarks and tab list are also stored only on your phone (incognito tabs keep no history). File contents, file lists, tokens and Google account data are never sent to the developer or to any third party. The app contains no analytics, ads or trackers.
 
-**Other network connections.** Besides the link sources you open (TeraBox, Google), Bungkus connects to github.com to check for and download app updates (the automatic check can be turned off under More → Updates), and to pgl.yoyo.org if you choose to download an ad-host list for the built-in browser. These requests carry no account data, tokens or file contents.
+**Other network connections.** Besides the link sources you open (TeraBox, Google), Bungkus connects to github.com to check for and download app updates (the automatic check can be turned off under More → Updates), and to pgl.yoyo.org and raw.githubusercontent.com (the ABPindo list) if you choose to download an ad-host list for the built-in browser. These requests carry no account data, tokens or file contents.
 
 **Page translation (built-in browser).** If you use the translate-page feature, the text of the page you are viewing is sent to Google's translation service (translate.googleapis.com). Only the page text is sent: no cookies, page address, tokens or Google account data. Pages you open in the built-in browser, including the search engine you choose (DuckDuckGo by default), connect directly to those sites like any browser.
 

@@ -172,6 +172,10 @@ object AdBlock {
     private const val EXTRA_URL = "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext"
     private const val EXTRA_MAX = 200_000
 
+    /** v0.36.92: daftar domain ABPindo (sintaks Adblock Plus; hanya aturan `||host^` polos yang dipakai, lihat [parseAbpHostLine]). */
+    private const val ABPINDO_FILE = "adhosts-abpindo.txt"
+    private const val ABPINDO_URL = "https://raw.githubusercontent.com/ABPindo/indonesianadblockrules/master/subscriptions/abpindo.txt"
+
     /** Domain yang tidak boleh diblokir daftar unduhan (beserta semua subdomainnya): TeraBox, Google, dan CDN umum. */
     private val NEVER = listOf(
         "terabox.com", "1024tera.com", "teraboxapp.com", "4funbox.com", "mirrobox.com", "nephobox.com", "momerybox.com",
@@ -194,44 +198,103 @@ object AdBlock {
         return host
     }
 
-    private fun readExtra(ctx: Context): Set<String> =
-        try {
-            val f = File(ctx.filesDir, EXTRA_FILE)
-            if (f.exists()) f.bufferedReader().useLines { l -> l.mapNotNull { parseHostLine(it) }.toSet() } else emptySet()
-        } catch (_: Exception) {
-            emptySet()
+    /** v0.36.92: gabungan semua berkas daftar unduhan (Peter Lowe + ABPindo); yang belum pernah diunduh dilewati. */
+    private fun readExtra(ctx: Context): Set<String> {
+        val all = HashSet<String>()
+        for (src in EXTRA_SOURCES) {
+            try {
+                val f = File(ctx.filesDir, src.file)
+                if (f.exists()) f.bufferedReader().useLines { l -> l.mapNotNull { parseHostLine(it) }.forEach { all.add(it) } }
+            } catch (_: Exception) {
+            }
         }
+        return all
+    }
 
     /**
-     * Unduh daftar host iklan ([EXTRA_URL]) dan pakai mulai sekarang. Jalan di utas latar; [onDone] dipanggil di utas utama dengan
-     * jumlah host (berhasil) atau pesan galat. Daftar lama tetap dipakai kalau gagal.
+     * v0.36.92: satu baris ABP (`||host^`, `||host^$third-party`, `||host^$popup`) jadi host, atau null. Hanya aturan domain polos:
+     * yang punya path, wildcard, pengecualian (`@@`), `domain=`, atau jenis permintaan tertentu ($script, $image, ...) dilewati,
+     * karena app ini memblokir per host, bukan per jenis permintaan. Penyaring [NEVER] ikut lewat [parseHostLine].
+     */
+    private fun parseAbpHostLine(raw: String): String? {
+        val line = raw.trim()
+        if (!line.startsWith("||")) return null
+        val end = line.indexOf('^')
+        if (end < 3) return null
+        val host = line.substring(2, end).lowercase()
+        val rest = line.substring(end + 1)
+        if (rest.isNotEmpty()) {
+            if (!rest.startsWith("$")) return null // ada path setelah ^: aturan path, bukan host
+            if (rest.substring(1).split(',').any { it.trim().lowercase() !in ABP_OPTS_OK }) return null
+        }
+        if (!ABP_HOST.matches(host)) return null
+        return parseHostLine(host)
+    }
+
+    private val ABP_OPTS_OK = setOf("third-party", "3p", "popup")
+    private val ABP_HOST = Regex("[a-z0-9][a-z0-9.-]*\\.[a-z0-9-]+")
+
+    /** v0.36.92: satu sumber daftar host unduhan: berkas sendiri di filesDir, pembaca baris sendiri, dan batas bawah jumlah host. */
+    private class ExtraSource(val name: String, val url: String, val file: String, val min: Int, val parse: (String) -> String?)
+
+    private val EXTRA_SOURCES = listOf(
+        ExtraSource("Peter Lowe", EXTRA_URL, EXTRA_FILE, 500) { parseHostLine(it) },
+        ExtraSource("ABPindo", ABPINDO_URL, ABPINDO_FILE, 300) { parseAbpHostLine(it) },
+    )
+
+    /** v0.36.92: catatan sumber yang gagal pada pembaruan terakhir yang tetap berhasil sebagian (null = semua beres). */
+    @Volatile
+    var updateWarning: String? = null
+
+    /**
+     * Unduh daftar host iklan ([EXTRA_SOURCES]: Peter Lowe dan ABPindo) dan pakai mulai sekarang. Jalan di utas latar; [onDone] dipanggil
+     * di utas utama dengan jumlah host gabungan (berhasil) atau pesan galat. v0.36.92: tiap sumber berdiri sendiri; yang gagal tidak
+     * menghapus daftar lamanya, dan selama satu sumber berhasil hasilnya tetap dipakai ([updateWarning] mencatat yang gagal).
      */
     fun updateExtra(ctx: Context, onDone: (Int?, String?) -> Unit) {
         val app = ctx.applicationContext
         val main = Handler(Looper.getMainLooper())
         Thread {
-            try {
-                val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
-                client.newCall(Request.Builder().url(EXTRA_URL).build()).execute().use { r ->
-                    if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
-                    val set = HashSet<String>()
-                    (r.body ?: throw java.io.IOException("kosong")).byteStream().bufferedReader().useLines { lines ->
-                        for (l in lines) {
-                            parseHostLine(l)?.let { set.add(it) }
-                            if (set.size >= EXTRA_MAX) break
-                        }
-                    }
-                    if (set.size < 500) throw java.io.IOException("daftar terlalu pendek (${set.size})")
-                    val tmp = File(app.filesDir, "$EXTRA_FILE.tmp")
-                    tmp.bufferedWriter().use { w -> for (h in set.sorted()) w.appendLine(h) }
-                    if (!tmp.renameTo(File(app.filesDir, EXTRA_FILE))) throw java.io.IOException("gagal menyimpan")
-                    extra = set
-                    main.post { onDone(set.size, null) }
+            val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+            val errors = ArrayList<String>()
+            var okAny = false
+            for (src in EXTRA_SOURCES) {
+                try {
+                    saveHosts(app, src, fetchHosts(client, src))
+                    okAny = true
+                } catch (e: Exception) {
+                    errors.add("${src.name}: ${e.message ?: "gagal"}")
                 }
-            } catch (e: Exception) {
-                main.post { onDone(null, e.message ?: "gagal") }
+            }
+            if (okAny) {
+                extra = readExtra(app)
+                updateWarning = errors.takeIf { it.isNotEmpty() }?.joinToString("; ")
+                main.post { onDone(extra.size, null) }
+            } else {
+                main.post { onDone(null, errors.joinToString("; ")) }
             }
         }.start()
+    }
+
+    private fun fetchHosts(client: OkHttpClient, src: ExtraSource): Set<String> {
+        client.newCall(Request.Builder().url(src.url).build()).execute().use { r ->
+            if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
+            val set = HashSet<String>()
+            (r.body ?: throw java.io.IOException("kosong")).byteStream().bufferedReader().useLines { lines ->
+                for (l in lines) {
+                    src.parse(l)?.let { set.add(it) }
+                    if (set.size >= EXTRA_MAX) break
+                }
+            }
+            if (set.size < src.min) throw java.io.IOException("daftar terlalu pendek (${set.size})")
+            return set
+        }
+    }
+
+    private fun saveHosts(app: Context, src: ExtraSource, set: Set<String>) {
+        val tmp = File(app.filesDir, "${src.file}.tmp")
+        tmp.bufferedWriter().use { w -> for (h in set.sorted()) w.appendLine(h) }
+        if (!tmp.renameTo(File(app.filesDir, src.file))) throw java.io.IOException("gagal menyimpan")
     }
 
     /**

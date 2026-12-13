@@ -2666,14 +2666,14 @@ class BrowserActivity : AppCompatActivity() {
                     AdblockPanel.Row(
                         icon = R.drawable.ic_download,
                         title = if (AdBlock.extraCount > 0) "Perbarui daftar host iklan" else "Unduh daftar host iklan lengkap",
-                        desc = "Daftar host iklan yang jauh lebih luas dari bawaan (sekitar 170 host).",
+                        desc = "Daftar host iklan yang jauh lebih luas dari bawaan (sekitar 170 host): Peter Lowe dan ABPindo.",
                         value = if (AdBlock.extraCount > 0) "${AdBlock.extraCount}" else null,
                     ) { c ->
                         Toast.makeText(this, "Mengunduh daftar iklan…", Toast.LENGTH_SHORT).show()
                         AdBlock.updateExtra(this) { n, err ->
                             Toast.makeText(
                                 this,
-                                if (n != null) "Daftar iklan diperbarui: $n host" else "Gagal memperbarui daftar iklan: $err",
+                                if (n != null) "Daftar iklan diperbarui: $n host" + (AdBlock.updateWarning?.let { " (gagal: $it)" } ?: "") else "Gagal memperbarui daftar iklan: $err",
                                 Toast.LENGTH_LONG,
                             ).show()
                             c.refresh()

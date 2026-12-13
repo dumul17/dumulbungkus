@@ -111,4 +111,4 @@ Kotlin, Jetpack Compose + Material 3, OkHttp, Coroutines, Coil, AppAuth. Daftar 
 
 ## Lisensi
 
-[GNU General Public License v3.0](LICENSE). Turunan yang disebarkan harus ikut terbuka dengan lisensi yang sama. Ikon dari [Material Design Icons](https://github.com/google/material-design-icons) (Apache-2.0).
+[GNU General Public License v3.0](LICENSE). Turunan yang disebarkan harus ikut terbuka dengan lisensi yang sama. Ikon dari [Material Design Icons](https://github.com/google/material-design-icons) (Apache-2.0). Daftar host iklan yang bisa diunduh di browser mini berasal dari [Peter Lowe's Ad server list](https://pgl.yoyo.org/adservers/) dan [ABPindo](https://github.com/ABPindo/indonesianadblockrules) (GPL-3.0 / CC BY-SA 3.0); daftarnya tidak dibundel di app, diunduh langsung dari sumbernya saat kamu menekan Perbarui.
