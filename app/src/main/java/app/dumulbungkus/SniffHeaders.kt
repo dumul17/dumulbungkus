@@ -45,6 +45,7 @@ object SniffHeaders {
         }
         val all = readAll(ctx)
         val k = keyOf(url)
+        mem.remove(k) // titipan tab biasa terbaru menang: jangan sampai header penyamaran lama membayangi get() untuk URL yang sama
         all.remove(k) // masuk lagi di ujung = paling baru
         val o = JSONObject()
         // OkHttp menolak header berisi karakter di luar ASCII tercetak (IllegalArgumentException): nilai begitu dibuang
@@ -77,6 +78,7 @@ object SniffHeaders {
     /** Buang semua header titipan (cookie situs lain ikut hilang). */
     @Synchronized
     fun clear(ctx: Context) {
+        mem.clear()
         prefs(ctx).edit().remove(KEY).apply()
     }
 

@@ -40,6 +40,10 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      # Unit test dulu (cepat, gagal = run merah sebelum buang waktu build APK): SiteTest dkk. jangan sampai membusuk diam-diam.
+      - name: Unit test
+        run: gradle testDebugUnitTest --no-daemon
+
       - name: Siapkan kunci tanda tangan
         env:
           KS_B64: ${{ secrets.KEYSTORE_BASE64 }}

@@ -250,6 +250,7 @@ object BrowserStore {
         NetLog.clear()
         parked = null
         hits.clear()
+        fbTracks.clear()
         dismissed.clear()
         grabDismissed.clear()
         tabs.clear()
