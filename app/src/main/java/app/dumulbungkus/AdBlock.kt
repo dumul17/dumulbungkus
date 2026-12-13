@@ -197,6 +197,8 @@ object AdBlock {
         val host = (if (parts.size >= 2 && (parts[0].first().isDigit() || parts[0].contains(':'))) parts[1] else parts[0]).removePrefix("www.")
         if (host == "localhost" || !host.contains('.') || host.contains('/') || host.contains(':')) return null
         if (host in NEVER_EXACT || NEVER.any { host == it || host.endsWith(".$it") }) return null
+        // v0.36.107: satu baris `co.id` atau `github.io` dari daftar unduhan (atau yang rusak) tidak boleh mematikan semua subdomainnya
+        if (!HostList.valid(host)) return null
         return host
     }
 
@@ -256,33 +258,49 @@ object AdBlock {
     fun updateExtra(ctx: Context, onDone: (Int?, String?) -> Unit) {
         val app = ctx.applicationContext
         val main = Handler(Looper.getMainLooper())
+        // v0.36.107: dua ketukan beruntun tidak boleh menjalankan dua pembaruan yang menulis berkas yang sama
+        if (!updating.compareAndSet(false, true)) {
+            main.post { onDone(null, "pembaruan sedang berjalan") }
+            return
+        }
         Thread {
-            val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
-            val errors = ArrayList<String>()
-            var okAny = false
-            for (src in EXTRA_SOURCES) {
-                try {
-                    saveHosts(app, src, fetchHosts(client, src))
-                    okAny = true
-                } catch (e: Exception) {
-                    errors.add("${src.name}: ${e.message ?: "gagal"}")
+            try {
+                val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+                val errors = ArrayList<String>()
+                var okAny = false
+                for (src in EXTRA_SOURCES) {
+                    try {
+                        saveHosts(app, src, fetchHosts(client, src))
+                        okAny = true
+                    } catch (e: Exception) {
+                        errors.add("${src.name}: ${e.message ?: "gagal"}")
+                    }
                 }
-            }
-            if (okAny) {
-                extra = readExtra(app)
-                updateWarning = errors.takeIf { it.isNotEmpty() }?.joinToString("; ")
-                main.post { onDone(extra.size, null) }
-            } else {
-                main.post { onDone(null, errors.joinToString("; ")) }
+                if (okAny) {
+                    extra = readExtra(app)
+                    updateWarning = errors.takeIf { it.isNotEmpty() }?.joinToString("; ")
+                    main.post { onDone(extra.size, null) }
+                } else {
+                    main.post { onDone(null, errors.joinToString("; ")) }
+                }
+            } catch (t: Throwable) {
+                main.post { onDone(null, t.message ?: t.javaClass.simpleName) }
+            } finally {
+                updating.set(false)
             }
         }.start()
     }
+
+    private val updating = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun fetchHosts(client: OkHttpClient, src: ExtraSource): Set<String> {
         client.newCall(Request.Builder().url(src.url).build()).execute().use { r ->
             if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
             val set = HashSet<String>()
-            (r.body ?: throw java.io.IOException("kosong")).byteStream().bufferedReader().useLines { lines ->
+            val body = r.body ?: throw java.io.IOException("kosong")
+            // v0.36.107: daftar tidak dibaca tanpa batas (server salah atau diganti pihak lain bisa mengirim berkas raksasa)
+            if (body.contentLength() > HostList.MAX_BYTES) throw java.io.IOException("daftar terlalu besar")
+            HostList.capped(body.byteStream()).bufferedReader().useLines { lines ->
                 for (l in lines) {
                     src.parse(l)?.let { set.add(it) }
                     if (set.size >= EXTRA_MAX) break
@@ -294,9 +312,13 @@ object AdBlock {
     }
 
     private fun saveHosts(app: Context, src: ExtraSource, set: Set<String>) {
-        val tmp = File(app.filesDir, "${src.file}.tmp")
-        tmp.bufferedWriter().use { w -> for (h in set.sorted()) w.appendLine(h) }
-        if (!tmp.renameTo(File(app.filesDir, src.file))) throw java.io.IOException("gagal menyimpan")
+        val tmp = File.createTempFile("${src.file}.", ".tmp", app.filesDir) // v0.36.107: nama unik per pembaruan
+        try {
+            tmp.bufferedWriter().use { w -> for (h in set.sorted()) w.appendLine(h) }
+            if (!tmp.renameTo(File(app.filesDir, src.file))) throw java.io.IOException("gagal menyimpan")
+        } finally {
+            if (tmp.exists()) tmp.delete() // sisa kalau gagal; setelah rename sudah tidak ada
+        }
     }
 
     /**

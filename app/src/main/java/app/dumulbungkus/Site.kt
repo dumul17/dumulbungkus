@@ -63,6 +63,22 @@ object Site {
         return sa.isNotEmpty() && sa == of(b)
     }
 
+    /**
+     * v0.36.107: [host] terlalu lebar untuk jadi aturan blokir: akhiran publik (`co.id`, `co.uk`) atau platform multi-tenant
+     * (`github.io`, `blogspot.com`) itu sendiri. Memblokirnya mematikan semua situs di bawahnya; subdomain tenant spesifik
+     * (`iklan.blogspot.com`) bukan lebar. IP literal dan host tanpa titik tidak dinilai di sini.
+     */
+    fun isBroad(host: String): Boolean {
+        val h = norm(host)
+        if (h.isEmpty() || !h.contains('.') || h.contains(':') || IPV4.matches(h)) return false
+        if (h in PLATFORMS) return true
+        return try {
+            "https://$h/".toHttpUrlOrNull()?.topPrivateDomain() == null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /** [host] punya label di kiri domain situsnya (`ads.x.com` ya; `x.com`, `ads.co.id`, `a.github.io`, IP tidak). */
     fun isSub(host: String): Boolean {
         val h = norm(host)
