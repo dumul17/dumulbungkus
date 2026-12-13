@@ -597,10 +597,10 @@ object AdBlock {
         val sel = ArrayList<String>(cssGlobal)
         for ((d, l) in cssSite) if (host == d || host.endsWith(".$d")) sel.addAll(l)
         sel.addAll(AdRules.css(host)) // v0.36.60: aturan dari repo dan dari "Tandai iklan"
-        if (sel.isEmpty()) return PUSH_JS + FB_BOX_JS + sweepJs // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
+        if (sel.isEmpty()) return PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
         // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
         val css = sel.joinToString("") { "$it{display:none!important}" }
-        return COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + PUSH_JS + FB_BOX_JS + sweepJs
+        return COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
     }
 
     // ---------- pemburu di semua frame (v0.36.48) ----------
@@ -857,6 +857,84 @@ object AdBlock {
 })();
 """
 
+    /**
+     * v0.36.93: sembunyikan ajakan "Buka aplikasi" / "Open app" milik Facebook web (facebook.com, m.facebook.com, dst.): tombol biru di
+     * pojok kanan atas layar Reels dan spanduk bawah di feed. Kelas CSS Facebook acak, jadi dicari lewat TEKS tombolnya (persis salah satu
+     * dari "Buka aplikasi", "Open app", dst.), lalu naik ke pembungkus yang isinya HANYA teks itu (paling banyak 4 tingkat, tinggi < 25% layar,
+     * bukan header/nav/main), dan disembunyikan (display:none). Baris header (tombol kembali, judul, ikon cari) ikut aman karena punya teks/isi
+     * lain. Tidak menyentuh jaringan. Hanya frame teratas; ikut saklar CSS dan izin per situs. Diurungkan: `window.__dumulFbApp.undo()`.
+     */
+    private const val FB_APPBAR_JS = """
+(function () {
+  if (window.top !== window || window.__dumulFbApp) return;
+  var host = (location.hostname || '').toLowerCase();
+  if (!/(^|\.)facebook\.com${'$'}/.test(host)) return;
+  var allow = window.__dumulAdAllow || [];
+  for (var a = 0; a < allow.length; a++) {
+    if (host === allow[a] || host.slice(-allow[a].length - 1) === '.' + allow[a]) return;
+  }
+  var S = window.__dumulFbApp = { n: 0, saved: [], log: [] };
+  var LABEL = /^(buka( di)?( aplikasi| app)( facebook)?|gunakan aplikasi( facebook)?|pakai aplikasi( facebook)?|open( in)?( the)?( facebook)? app|use( the)? app|get( the)?( facebook)? app)${'$'}/i;
+  var NOCLIMB = /^(header|nav|main|body|html|footer|form|ul|ol|li|article|section)${'$'}/i;
+  function txt(e) { return (e.textContent || '').replace(/\s+/g, ' ').trim(); }
+  function hide(el) {
+    if (!el || el.__dumulFbApp || el === document.body || el === document.documentElement) return;
+    el.__dumulFbApp = 1;
+    S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
+    el.style.setProperty('display', 'none', 'important');
+    S.n++;
+    if (S.log.length < 20) S.log.push(el.tagName.toLowerCase());
+  }
+  function target(node) {
+    var el = node.parentElement, label, top, k = 0, p, r;
+    if (!el) return null;
+    label = txt(el);
+    if (!LABEL.test(label)) return null;
+    top = el;
+    while (k < 4 && (p = top.parentElement) && !NOCLIMB.test(p.tagName) && p !== document.body) {
+      if (txt(p) !== label) break;
+      try {
+        r = p.getBoundingClientRect();
+        if (r.height > window.innerHeight * 0.25) break;
+        if (p.querySelector('input,textarea,select,video,audio')) break;
+      } catch (e) { break; }
+      top = p; k++;
+    }
+    return top;
+  }
+  function scan() {
+    try {
+      var w = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT, null);
+      var n, list = [], t;
+      while ((n = w.nextNode())) {
+        t = (n.nodeValue || '').trim();
+        if (t.length > 3 && t.length < 30 && LABEL.test(t)) list.push(n);
+        if (list.length > 6) break;
+      }
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].parentElement && list[i].parentElement.__dumulFbApp) continue;
+        hide(target(list[i]));
+      }
+    } catch (e) {}
+  }
+  var timer = 0;
+  function later() { if (timer) return; timer = setTimeout(function () { timer = 0; scan(); }, 400); }
+  S.undo = function () {
+    try { if (S.mo) S.mo.disconnect(); } catch (e) {}
+    for (var i = 0; i < S.saved.length; i++) {
+      var a = S.saved[i];
+      try { a[0].style.removeProperty('display'); if (a[1]) a[0].style.setProperty('display', a[1], a[2]); a[0].__dumulFbApp = 0; } catch (e) {}
+    }
+    S.saved = []; S.n = 0;
+  };
+  try {
+    S.mo = new MutationObserver(later);
+    var start = function () { S.mo.observe(document.documentElement, { childList: true, subtree: true }); scan(); };
+    if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
+  } catch (e) {}
+})();
+"""
+
     /** Skrip pemburu + daftar izin situs, untuk dipasang di awal dokumen semua frame; null kalau adblock mati. */
     private fun frameJs(): String? {
         if (!enabled) return null
@@ -865,6 +943,7 @@ object AdBlock {
         if (cosmetic) {
             parts.append(PUSH_JS)
             parts.append(FB_BOX_JS) // v0.36.72: kotak kosong sisa iklan di Facebook
+            parts.append(FB_APPBAR_JS) // v0.36.93: ajakan "Buka aplikasi" Facebook
         }
         if (diagNet) parts.append(DIAGNET_JS) // v0.36.85: pencatat panggilan JS (diagnostik)
         if (sweep) parts.append(SWEEP_JS) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
