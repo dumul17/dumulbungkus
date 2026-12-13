@@ -2472,6 +2472,20 @@ class BrowserActivity : AppCompatActivity() {
                         c.refresh()
                     },
                 )
+                // v0.36.84: blokir SDK iklan video IMA (preroll); bawaan mati karena bisa membuat pemutar sebagian situs macet
+                protect.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_block,
+                        title = "Blokir SDK iklan video (IMA)",
+                        desc = "Blokir imasdk.googleapis.com, pemuat iklan preroll Google di banyak pemutar. Bawaan mati: pemutar sebagian situs ikut macet kalau SDK-nya tidak ada. Matikan atau izinkan situsnya kalau videonya tidak mau jalan.",
+                        checked = AdBlock.strictVideo,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setStrictVideo(this, !AdBlock.strictVideo)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
                 // v0.36.50: tahan pengalihan halaman utama dari skrip (klik video yang langsung melempar ke situs lain)
                 protect.add(
                     AdblockPanel.Row(

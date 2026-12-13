@@ -103,3 +103,23 @@
 ##.ad-zone
 ##.ad-space
 ##.adbox-wrapper
+
+! --- v0.36.84: iklan video (preroll) dan jangkar/umpan sosial; nama kelas khusus iklan ---
+##.ima-ad-container
+##.video-ad
+##.video-ads
+##.videoAdUi
+##.ad-preroll
+##.preroll-ad
+##.ad-video
+##.sticky-anchor-ad
+##.anchor-ad
+##.ad-anchor
+##.ad-sticky
+##.adhesion-ad
+##.sticky-footer-ad
+##.social-ad
+##.feed-ad
+##.native-feed-ad
+##.sponsored-post
+##.promoted-post

@@ -131,12 +131,38 @@ function del(o, k) { try { if (o && k in o) delete o[k]; } catch (e) {} }
 if (OPT) {
   def(Navigator.prototype, 'globalPrivacyControl', true);
   def(Navigator.prototype, 'doNotTrack', '1');
-  ['browsingTopics', 'interestCohort'].forEach(function (k) { del(window.Document && Document.prototype, k); });
+  // v0.36.84: daftar API iklan Privacy Sandbox dilengkapi; dibuang dari objek DAN prototipenya (letaknya beda antar versi WebView)
+  function delAll(k, objs) { objs.forEach(function (o) { del(o, k); }); }
+  var W = [window, window.Window && Window.prototype];
+  var D = [window.Document && Document.prototype, document];
+  var N = [window.Navigator && Navigator.prototype, navigator];
+  ['browsingTopics', 'interestCohort', 'hasPrivateToken', 'hasRedemptionRecord', 'hasTrustToken'].forEach(function (k) { delAll(k, D); });
   ['joinAdInterestGroup', 'leaveAdInterestGroup', 'runAdAuction', 'updateAdInterestGroups',
-   'clearOriginJoinedAdInterestGroups', 'createAuctionNonce', 'canLoadAdAuctionFencedFrame'].forEach(function (k) {
-    del(window.Navigator && Navigator.prototype, k);
+   'clearOriginJoinedAdInterestGroups', 'createAuctionNonce', 'canLoadAdAuctionFencedFrame',
+   'getInterestGroupAdAuctionData', 'cookieDeprecationLabel', 'deprecatedReplaceInURN', 'deprecatedURNToURL',
+   'deprecatedRunAdAuctionEnforcesKAnonymity', 'adAuctionComponents', 'protectedAudience'].forEach(function (k) { delAll(k, N); });
+  ['sharedStorage', 'fence', 'privateAggregation', 'FencedFrameConfig', 'HTMLFencedFrameElement', 'SharedStorage',
+   'SharedStorageWorklet', 'PrivateAggregation'].forEach(function (k) { delAll(k, W); });
+  ['HTMLAnchorElement', 'HTMLImageElement', 'HTMLScriptElement', 'HTMLIFrameElement', 'HTMLLinkElement'].forEach(function (c) {
+    var P = window[c] && window[c].prototype;
+    ['attributionSrc', 'adAuctionHeaders', 'privateToken'].forEach(function (k) { del(P, k); });
   });
-  ['sharedStorage', 'fence'].forEach(function (k) { del(window, k); });
+  del(window.XMLHttpRequest && XMLHttpRequest.prototype, 'deprecatedBrowsingTopics');
+  try {
+    var oFetch = window.fetch;
+    if (oFetch) {
+      window.fetch = function (input, init) {
+        try {
+          if (init && typeof init === 'object') {
+            ['browsingTopics', 'attributionReporting', 'privateToken', 'adAuctionHeaders'].forEach(function (k) {
+              if (k in init) { init = Object.assign({}, init); delete init[k]; }
+            });
+          }
+        } catch (e) {}
+        return oFetch.call(this, input, init);
+      };
+    }
+  } catch (e) {}
 }
 if (FARBLE) {
   var seed = (Math.random() * 4294967296) >>> 0;

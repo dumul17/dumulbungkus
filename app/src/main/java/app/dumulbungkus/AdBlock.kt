@@ -47,6 +47,7 @@ object AdBlock {
     private const val KEY_GUARD = "adblock_nav_guard"
     private const val KEY_SWEEP = "adblock_sweep"
     private const val KEY_EMPTY = "adblock_empty_mode"
+    private const val KEY_STRICT = "adblock_strict_video"
 
     @Volatile
     private var hosts: Set<String> = emptySet()
@@ -87,6 +88,15 @@ object AdBlock {
     var emptyMode = 0
         private set
 
+    /**
+     * v0.36.84: blokir SDK iklan video Google IMA (`imasdk.googleapis.com`) di halaman pihak lain. Bawaan MATI: SDK yang sama
+     * dipakai banyak pemutar video untuk memuat video itu sendiri, jadi memblokirnya bisa membuat pemutar macet. Nyalakan kalau
+     * preroll yang mengganggu. Ikut mati kalau situsnya diizinkan lewat "Izinkan iklan di situs ini".
+     */
+    @Volatile
+    var strictVideo = false
+        private set
+
     /** v0.36.50: tahan pengalihan halaman utama dari skrip tepat setelah ketukan yang bukan pada tautan ([shouldHoldNav]). */
     @Volatile
     var navGuard = true
@@ -108,6 +118,7 @@ object AdBlock {
         cosmetic = p.getBoolean(KEY_CSS, true)
         navGuard = p.getBoolean(KEY_GUARD, true)
         sweep = p.getBoolean(KEY_SWEEP, false)
+        strictVideo = p.getBoolean(KEY_STRICT, false)
         emptyMode = p.getInt(KEY_EMPTY, 0).coerceIn(0, 4)
         allow = try {
             val a = JSONArray(p.getString(KEY_ALLOW, null) ?: "[]")
@@ -340,6 +351,10 @@ object AdBlock {
             if (ph.isNotEmpty() && (pageHost.isEmpty() || (!sameSite(ph, pageHost) && !isAllowed(pageHost)))) return true
         }
         val h = hostOf(url)
+        // v0.36.84: SDK iklan video IMA (mode ketat, hanya pihak ketiga)
+        if (strictVideo && (h == "imasdk.googleapis.com" || h.endsWith(".imasdk.googleapis.com")) &&
+            (pageHost.isEmpty() || (!sameSite(h, pageHost) && !isAllowed(pageHost)))
+        ) return true
         // v0.36.83: pelacak per path di host campuran, dan subdomain bernama ads./track./pixel./...; hanya pihak ketiga
         if (h.isNotEmpty() && (hostPathHit(url, h) || (sub && !media && trackLabel(h))) &&
             (pageHost.isEmpty() || (!sameSite(h, pageHost) && !isAllowed(pageHost)))
@@ -429,6 +444,11 @@ object AdBlock {
     fun setSweep(ctx: Context, on: Boolean) {
         sweep = on
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_SWEEP, on).apply()
+    }
+
+    fun setStrictVideo(ctx: Context, on: Boolean) {
+        strictVideo = on
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_STRICT, on).apply()
     }
 
     fun setCosmetic(ctx: Context, on: Boolean) {
