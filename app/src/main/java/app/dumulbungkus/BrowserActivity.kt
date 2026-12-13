@@ -1938,7 +1938,7 @@ class BrowserActivity : AppCompatActivity() {
         // item "Sesuaikan menu" selalu ada di ujung dan tidak bisa disembunyikan, supaya jalan kembali ke pengaturan tidak pernah hilang
         val items = used.mapNotNull { byId[it]?.item } +
             BrowserPanels.MenuItem(R.drawable.ic_widgets, "Sesuaikan menu") { customizeMenu(defs) } +
-            BrowserPanels.MenuItem(R.drawable.ic_tune, "Sesuaikan bar bawah") { customizeBar() }
+            BrowserPanels.MenuItem(R.drawable.ic_settings, "Sesuaikan bar bawah") { customizeBar() }
         BrowserPanels.showMenu(this, items, onPower = { closeBrowser() })
     }
 

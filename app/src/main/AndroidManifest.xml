@@ -153,6 +153,8 @@
             android:label="@string/widget_search_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <!-- v0.36.100: gambar ulang widget begitu app selesai diperbarui (lihat SearchWidget.onReceive) -->
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
