@@ -16,7 +16,8 @@ class SiteTest {
     @Test fun differentRegistrableDomainsAreDifferentSites() {
         assertFalse(Site.same("example.com", "example.org"))
         assertFalse(Site.same("example.com", "notexample.com"))
-        assertFalse(Site.same("evil.example", "terabox.com.evil.example"))
+        assertFalse(Site.same("terabox.com", "terabox.com.evil.example")) // nama TeraBox di depan domain lain tidak menjadikannya situs TeraBox
+        assertTrue(Site.same("evil.example", "terabox.com.evil.example")) // tapi itu subdomain evil.example sendiri: satu situs dengannya
     }
 
     @Test fun twoLabelPublicSuffix() {
