@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -251,6 +252,7 @@ class BrowserActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AdBlock.installServiceWorker() // v0.36.85: permintaan Service Worker ikut disaring dan dicatat
         AdBlock.load(applicationContext) // daftar host iklan + saklar; murah, dan tidak memuat ulang daftar kalau sudah ada
         AdRules.load(applicationContext) // v0.36.74: aturan pribadi dibaca dari HP saja, tidak lagi diunduh dari GitHub
         Privacy.load(applicationContext) // v0.36.82: saklar privasi (cookie pihak ketiga, GPC, parameter pelacak, derau sidik jari)
@@ -719,6 +721,15 @@ class BrowserActivity : AppCompatActivity() {
         (w.context as? MutableContextWrapper)?.baseContext = this
         w.webViewClient = Client()
         w.webChromeClient = object : WebChromeClient() {
+            // v0.36.85: pencatat panggilan JS ([AdBlock.diagNet]) menulis lewat console; dipindah ke log jaringan sebagai baris "JS ..."
+            override fun onConsoleMessage(cm: ConsoleMessage?): Boolean {
+                val m = cm?.message().orEmpty()
+                if (!m.startsWith("__dumul|")) return super.onConsoleMessage(cm)
+                val parts = m.split('|', limit = 4)
+                if (parts.size >= 3) NetLog.add("JS " + parts[1], parts[2] + (if (parts.size == 4) "  [" + parts[3] + "]" else ""), false, false)
+                return true
+            }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 loadBar.progress = newProgress
                 loadBar.visibility = if (newProgress in 1..99) android.view.View.VISIBLE else android.view.View.GONE
@@ -2482,6 +2493,21 @@ class BrowserActivity : AppCompatActivity() {
                         enabled = on,
                     ) { c ->
                         AdBlock.setStrictVideo(this, !AdBlock.strictVideo)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+                // v0.36.85: diagnostik: catat panggilan JS (Worker, beacon, XHR, ...) ke log jaringan
+                protect.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_search,
+                        title = "Catat panggilan JS ke log jaringan (diagnostik)",
+                        desc = "Tulis Worker, beacon, XHR, fetch, WebSocket, dan src/href yang diset skrip ke log jaringan sebagai baris \"JS ...\". Hanya untuk mencari tahu permintaan yang lolos dari adblock. Bawaan mati; muat ulang halamannya setelah menyalakan.",
+                        checked = AdBlock.diagNet,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setDiagNet(this, !AdBlock.diagNet)
+                        AdBlock.installFrames(web)
                         needReload = true
                         c.refresh()
                     },

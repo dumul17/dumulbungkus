@@ -4,9 +4,12 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.webkit.ScriptHandler
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
@@ -48,6 +51,7 @@ object AdBlock {
     private const val KEY_SWEEP = "adblock_sweep"
     private const val KEY_EMPTY = "adblock_empty_mode"
     private const val KEY_STRICT = "adblock_strict_video"
+    private const val KEY_DIAGNET = "adblock_diag_net"
 
     @Volatile
     private var hosts: Set<String> = emptySet()
@@ -97,6 +101,15 @@ object AdBlock {
     var strictVideo = false
         private set
 
+    /**
+     * v0.36.85: pencatat panggilan JS untuk diagnosis ([DIAGNET_JS]): Worker, SharedWorker, sendBeacon, XHR, fetch, WebSocket, src/href
+     * yang diset skrip. Dicatat ke log jaringan sebagai baris "JS ..." (lewat console). Bawaan MATI, murni untuk mencari tahu
+     * permintaan yang tidak pernah sampai ke [shouldInterceptRequest].
+     */
+    @Volatile
+    var diagNet = false
+        private set
+
     /** v0.36.50: tahan pengalihan halaman utama dari skrip tepat setelah ketukan yang bukan pada tautan ([shouldHoldNav]). */
     @Volatile
     var navGuard = true
@@ -119,6 +132,7 @@ object AdBlock {
         navGuard = p.getBoolean(KEY_GUARD, true)
         sweep = p.getBoolean(KEY_SWEEP, false)
         strictVideo = p.getBoolean(KEY_STRICT, false)
+        diagNet = p.getBoolean(KEY_DIAGNET, false)
         emptyMode = p.getInt(KEY_EMPTY, 0).coerceIn(0, 4)
         allow = try {
             val a = JSONArray(p.getString(KEY_ALLOW, null) ?: "[]")
@@ -451,6 +465,39 @@ object AdBlock {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_STRICT, on).apply()
     }
 
+    fun setDiagNet(ctx: Context, on: Boolean) {
+        diagNet = on
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_DIAGNET, on).apply()
+    }
+
+    private var swInstalled = false
+
+    /**
+     * v0.36.85: permintaan yang dibuat Service Worker tidak lewat [WebViewClient.shouldInterceptRequest] halaman, jadi iklan
+     * dan pelacak dari sana lolos dan tidak tercatat. Pencegat khusus ini memakai aturan [shouldBlock] yang sama dan mencatat
+     * ke [NetLog] dengan awalan "SW". Satu kali per proses; tanpa dukungan WebView-nya tidak berbuat apa-apa.
+     */
+    fun installServiceWorker() {
+        if (swInstalled) return
+        swInstalled = true
+        try {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) ||
+                !WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
+            ) return
+            ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                    val u = request.url.toString()
+                    val ref = request.requestHeaders?.get("Referer").orEmpty()
+                    val ph = if (ref.isNotEmpty()) hostOf(ref) else ""
+                    val block = shouldBlock(u, ph, MediaSniffer.classify(u) != null, sub = true)
+                    NetLog.add("SW " + request.method.orEmpty(), u, false, block)
+                    return if (block) blockedResponse(u) else null
+                }
+            })
+        } catch (_: Throwable) {
+        }
+    }
+
     fun setCosmetic(ctx: Context, on: Boolean) {
         cosmetic = on
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_CSS, on).apply()
@@ -516,6 +563,91 @@ object AdBlock {
         return nfJs
     }
 
+    private const val DIAGNET_JS = """
+(function () {
+  try {
+    if (window.__dumulDiagNet) return;
+    window.__dumulDiagNet = 1;
+    var seen = {}, n = 0;
+    var abs = function (u) { try { return new URL(String(u), location.href).href; } catch (e) { return String(u); } };
+    var log = function (k, u, extra) {
+      try {
+        var s = (u && u.url) ? u.url : u;
+        var a = abs(s);
+        var key = k + '|' + a;
+        if (seen[key] || n > 300) return;
+        seen[key] = 1;
+        n++;
+        console.debug('__dumul|' + k + (window.top === window ? '' : ' (frame)') + '|' + a.slice(0, 300) + (extra ? '|' + extra : ''));
+      } catch (e) {}
+    };
+    var peek = function (k, u) {
+      try {
+        var s = abs(u);
+        if (s.indexOf('blob:') === 0 || s.indexOf('data:') === 0) {
+          fetch(s).then(function (r) { return r.text(); }).then(function (t) {
+            log(k + ' isi', s.slice(0, 40), t.replace(/\s+/g, ' ').slice(0, 300));
+          }).catch(function () {});
+        }
+      } catch (e) {}
+    };
+    ['Worker', 'SharedWorker'].forEach(function (nm) {
+      var O = window[nm];
+      if (typeof O !== 'function') return;
+      var W = function (u, o) { log(nm, u); peek(nm, u); return new O(u, o); };
+      W.prototype = O.prototype;
+      window[nm] = W;
+    });
+    try {
+      var sw = navigator.serviceWorker, oR = sw && sw.register;
+      if (oR) sw.register = function (u) { log('SW.register', u); return oR.apply(this, arguments); };
+    } catch (e) {}
+    try {
+      var oB = navigator.sendBeacon;
+      if (oB) navigator.sendBeacon = function (u) { log('beacon', u); return oB.apply(this, arguments); };
+    } catch (e) {}
+    try {
+      var oO = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (m, u) { log('XHR ' + m, u); return oO.apply(this, arguments); };
+    } catch (e) {}
+    try {
+      var oF = window.fetch;
+      if (oF) window.fetch = function (i) { log('fetch', i); return oF.apply(this, arguments); };
+    } catch (e) {}
+    ['WebSocket', 'EventSource'].forEach(function (nm) {
+      var O = window[nm];
+      if (typeof O !== 'function') return;
+      var W = function (u, p) { log(nm, u); return p === undefined ? new O(u) : new O(u, p); };
+      W.prototype = O.prototype;
+      window[nm] = W;
+    });
+    var hook = function (C, prop) {
+      try {
+        var P = window[C] && window[C].prototype;
+        var d = P && Object.getOwnPropertyDescriptor(P, prop);
+        if (!d || !d.set) return;
+        Object.defineProperty(P, prop, {
+          configurable: true, enumerable: d.enumerable, get: d.get,
+          set: function (v) { log(C + '.' + prop, v); return d.set.call(this, v); }
+        });
+      } catch (e) {}
+    };
+    hook('HTMLImageElement', 'src'); hook('HTMLScriptElement', 'src'); hook('HTMLIFrameElement', 'src');
+    hook('HTMLLinkElement', 'href'); hook('HTMLEmbedElement', 'src'); hook('HTMLObjectElement', 'data');
+    try {
+      var oS = Element.prototype.setAttribute;
+      Element.prototype.setAttribute = function (a, v) {
+        try {
+          var l = String(a).toLowerCase();
+          if (l === 'src' || l === 'href' || l === 'data' || l === 'ping') log('<' + String(this.tagName).toLowerCase() + '>.' + l, v);
+        } catch (e) {}
+        return oS.apply(this, arguments);
+      };
+    } catch (e) {}
+  } catch (e) {}
+})();
+"""
+
     private const val NETFAIL_JS = """
 (function () {
   try {
@@ -568,6 +700,7 @@ object AdBlock {
             parts.append(PUSH_JS)
             parts.append(FB_BOX_JS) // v0.36.72: kotak kosong sisa iklan di Facebook
         }
+        if (diagNet) parts.append(DIAGNET_JS) // v0.36.85: pencatat panggilan JS (diagnostik)
         if (sweep) parts.append(SWEEP_JS) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
         if (parts.isEmpty()) return null
         return "window.__dumulAdAllow=" + JSONArray(allow.sorted()).toString() + ";" + parts
