@@ -272,17 +272,18 @@ class DownloadService : Service() {
                 } else {
                     val m = p.merge
                     if (m == null) {
-                        val os = contentResolver.openOutputStream(p.uri)
+                        val os = contentResolver.openOutputStream(p.uri, "wt") // "wt": potong dulu, sisa byte file lama tidak menempel di ekor
                             ?: throw IOException(getString(R.string.err_cannot_write))
                         downloader.downloadToZip(p.info, os, allowed = gate::allowed, keepFolders = p.keepFolders, smallFirst = p.smallFirst, onProgress = onProg)
                     } else {
                         // v0.35.29: zip sumber diperiksa SEBELUM zip tujuan dibuka, dan hilangnya dibedakan dari galat lain
+                        if (m.source == p.uri) throw IOException(getString(R.string.err_cannot_write)) // buka tujuan dengan "wt" akan menghapus sumbernya
                         val ins = try {
                             contentResolver.openInputStream(m.source)
                         } catch (_: Exception) {
                             null
                         } ?: throw SourceGoneException(getString(R.string.err_source_gone))
-                        val os = contentResolver.openOutputStream(p.uri)
+                        val os = contentResolver.openOutputStream(p.uri, "wt")
                         if (os == null) {
                             ins.close()
                             throw IOException(getString(R.string.err_cannot_write))

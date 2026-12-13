@@ -2,6 +2,7 @@ package app.dumulbungkus
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -45,7 +46,7 @@ class TeraBoxExtractor(
     override fun canHandle(url: String): Boolean = TeraBoxSource.canHandle(url)
     override fun keyOf(url: String): String = TeraBoxSource.keyOf(url)
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val client: OkHttpClient = RedirectGuard.install(OkHttpClient.Builder())
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -368,7 +369,8 @@ class TeraBoxExtractor(
     private fun followRedirects(url: String, depth: Int): String {
         if (depth >= 5) return url
         return try {
-            val cookie = cookieProvider()
+            // cookie hanya untuk host TeraBox: lompatan redirect ke host lain tidak boleh membawanya
+            val cookie = if (isTeraBoxHost(url.toHttpUrlOrNull()?.host.orEmpty())) cookieProvider() else ""
             val req = Request.Builder().url(url)
                 .header("User-Agent", UA_PAGE)
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
@@ -419,8 +421,19 @@ class TeraBoxExtractor(
             "terasharefile.com", "terabox.fun", "gibibox.com", "terabox1024.com", "1024terabox.com",
         )
 
-        fun isValidTeraBoxUrl(url: String): Boolean =
-            url.isNotBlank() && HOSTS.any { url.contains(it, ignoreCase = true) }
+        /** [host] persis salah satu domain TeraBox atau subdomainnya ("terabox.com.evil.example" dan "evil.example/?x=terabox.com" bukan). */
+        fun isTeraBoxHost(host: String): Boolean {
+            val h = host.lowercase().trimEnd('.')
+            return h.isNotEmpty() && HOSTS.any { h == it || h.endsWith(".$it") }
+        }
+
+        fun isValidTeraBoxUrl(url: String): Boolean {
+            val t = url.trim()
+            if (t.isEmpty()) return false
+            // link tanpa skema ("terabox.com/s/1abc") tetap diterima seperti sebelumnya
+            val u = (if (t.contains("://")) t else "https://$t").toHttpUrlOrNull() ?: return false
+            return isTeraBoxHost(u.host)
+        }
 
         fun findBetween(data: String, first: String, last: String): String? {
             val s = data.indexOf(first)

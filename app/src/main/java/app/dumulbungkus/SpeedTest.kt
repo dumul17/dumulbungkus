@@ -265,10 +265,10 @@ object SpeedTest {
                 val explain = src.explainHtml
                 if (r.code != 206 || body == null) {
                     var why = "HTTP ${r.code}"
-                    if (html && explain != null && body != null) why += ": " + explain(body.string().take(20_000))
+                    if (html && explain != null && body != null) why += ": " + explain(body.textCapped())
                     throw IOException(why)
                 }
-                if (html && explain != null) throw IOException(explain(body.string().take(20_000)))
+                if (html && explain != null) throw IOException(explain(body.textCapped()))
                 val cr = r.header("Content-Range") ?: ""
                 if (!cr.startsWith("bytes $a-")) throw IOException("Content-Range tidak cocok: $cr")
                 val want = b - a + 1

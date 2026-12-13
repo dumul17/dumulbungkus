@@ -1275,6 +1275,8 @@ class BrowserActivity : AppCompatActivity() {
         if (tabs.isEmpty()) tabs.add(BrowserStore.Tab())
         BrowserStore.cur = (before - 1).coerceIn(0, tabs.lastIndex)
         if (wasIncognito) openCurrent(null) else updateTabCount()
+        // WebView penyamaran yang masih dititipkan menahan profilnya: tanpa dibuang dulu, deleteProfile gagal dan cookie hidup lagi
+        for (h in held.filter { it.tab.incognito }) dropHeld(h)
         Incognito.wipe()
         persistTabs()
     }
@@ -1915,7 +1917,17 @@ class BrowserActivity : AppCompatActivity() {
             Incognito.wipe() // ditutup lewat X: sesi penyamaran berakhir
         } else {
             // minimalkan: WebView dititipkan hidup; klien dan konteks activity dilepas supaya activity ini bisa dibuang
-            web.webViewClient = WebViewClient()
+            // klien pengaman (seperti [holdWeb]): WebViewClient polos membalas false di onRenderProcessGone = proses app dimatikan sistem
+            web.webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    if (BrowserStore.parked === view) BrowserStore.parked = null
+                    try {
+                        view?.destroy()
+                    } catch (_: Exception) {
+                    }
+                    return true
+                }
+            }
             web.webChromeClient = null
             web.setDownloadListener(null)
             web.setOnLongClickListener(null)

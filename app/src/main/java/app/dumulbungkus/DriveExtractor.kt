@@ -524,7 +524,7 @@ class DriveExtractor(
                     }
                     val type = r.header("Content-Type").orEmpty()
                     if (type.startsWith("text/html", ignoreCase = true)) {
-                        val page = try { r.body?.string().orEmpty().take(20000) } catch (_: IOException) { "" }
+                        val page = try { r.body?.textCapped().orEmpty() } catch (_: IOException) { "" }
                         return Probe(0L, "", DriveSource.explainHtml(page))
                     }
                     if (r.code != 200 && r.code != 206) return Probe(0L, "", "HTTP ${r.code}")

@@ -149,6 +149,12 @@ class FolderSink(
         val partName = parts.last() + PART
 
         val existing = dir.findFile(partName)?.takeIf { it.isFile }
+        // lanjutan hanya sah kalau .part ada dan panjangnya persis resumeAt: kalau hilang atau lebih pendek, position(resumeAt)
+        // meninggalkan lubang nol di awal dan file tampak berukuran benar padahal korup. Gagal supaya jalur coba-ulang mulai dari awal.
+        if (resumeAt > 0L && (existing == null || existing.length() < resumeAt)) {
+            Log.w(TAG, "resume ditolak: $partName ada=${existing != null} panjang=${existing?.length()} minta=$resumeAt")
+            throw failure()
+        }
         val file: DocumentFile = if (existing != null && resumeAt > 0L) {
             existing // teruskan sisa yang ada
         } else {

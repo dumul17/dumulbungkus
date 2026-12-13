@@ -119,7 +119,7 @@ class ZipDownloader(
     private val rateMbPerSec: () -> Int = { 0 },
 ) {
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val client: OkHttpClient = RedirectGuard.install(OkHttpClient.Builder())
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -710,7 +710,7 @@ class ZipDownloader(
                 // sumber yang memeriksa (Drive): halaman galatnya memuat alasan (tidak publik, dihapus, kuota)
                 if (explainHtml != null && body != null && (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)) {
                     val page = try {
-                        body.string().take(20_000)
+                        body.textCapped()
                     } catch (_: IOException) {
                         ""
                     }
@@ -735,7 +735,7 @@ class ZipDownloader(
             // sumber yang memeriksa: halaman web (peringatan, kuota, tidak publik) bukan file, jangan ditulis ke zip
             if (explainHtml != null && (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)) {
                 val page = try {
-                    body.string().take(20_000)
+                    body.textCapped()
                 } catch (_: IOException) {
                     ""
                 }
@@ -1475,11 +1475,11 @@ class ZipDownloader(
                     if (r.code != 206 || body == null) {
                         var why = "HTTP ${r.code}"
                         if (html && explain != null && body != null) {
-                            why += ": " + explain(body.string().take(20_000))
+                            why += ": " + explain(body.textCapped())
                         }
                         throw ChunkFatal(why)
                     }
-                    if (html && explain != null) throw ChunkFatal(explain(body.string().take(20_000)))
+                    if (html && explain != null) throw ChunkFatal(explain(body.textCapped()))
                     val cr = r.header("Content-Range") ?: ""
                     if (!cr.startsWith("bytes $a-")) throw ChunkFatal("Content-Range tidak cocok: $cr")
                     val buf = ByteArray(len)
@@ -1563,7 +1563,10 @@ class ZipDownloader(
             val call = noRedirectClient.newCall(req)
             activeCalls.add(call) // supaya Jeda/Batal yang datang saat menghubungi server ikut memutusnya
             try {
-                call.execute().use { r -> r.header("Location")?.takeIf { it.isNotEmpty() } }
+                call.execute().use { r ->
+                    // Location bisa relatif ("/dl/abc"): jadikan mutlak terhadap alamat yang diminta, kalau tidak Request.Builder.url() melempar
+                    r.header("Location")?.takeIf { it.isNotEmpty() }?.let { loc -> r.request.url.resolve(loc)?.toString() ?: loc }
+                }
             } finally {
                 activeCalls.remove(call)
             }

@@ -187,11 +187,13 @@ object AdBlock {
     /** Domain induk CDN besar: hanya dirinya sendiri yang dibuang (subdomain spesifik di daftar iklan tetap dipakai). */
     private val NEVER_EXACT = setOf("cloudfront.net", "amazonaws.com", "fastly.net", "akamaihd.net", "akamaized.net", "azureedge.net")
 
+    private val WHITESPACE = Regex("\\s+")
+
     /** Satu baris format hosts ("0.0.0.0 host", "127.0.0.1 host", atau host saja) jadi host, atau null kalau tidak layak dipakai. */
     private fun parseHostLine(raw: String): String? {
         val line = raw.substringBefore('#').trim().lowercase()
         if (line.isEmpty()) return null
-        val parts = line.split(Regex("\\s+"))
+        val parts = line.split(WHITESPACE)
         val host = (if (parts.size >= 2 && (parts[0].first().isDigit() || parts[0].contains(':'))) parts[1] else parts[0]).removePrefix("www.")
         if (host == "localhost" || !host.contains('.') || host.contains('/') || host.contains(':')) return null
         if (host in NEVER_EXACT || NEVER.any { host == it || host.endsWith(".$it") }) return null
@@ -333,7 +335,7 @@ object AdBlock {
     fun isNever(host: String): Boolean = host in NEVER_EXACT || NEVER.any { host == it || host.endsWith(".$it") }
 
     /** Host tanpa "www." dan huruf kecil; kosong kalau alamatnya tidak punya host. */
-    fun hostOf(url: String): String = Uri.parse(url).host.orEmpty().lowercase().removePrefix("www.")
+    fun hostOf(url: String): String = Uri.parse(url).host.orEmpty().lowercase().removeSuffix(".").removePrefix("www.")
 
     /** [host] atau salah satu induk domainnya ada di [set]. Berhenti sebelum tingkat teratas (tanpa titik). */
     private fun inSet(set: Set<String>, host: String): Boolean {

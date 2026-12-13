@@ -438,6 +438,11 @@ object TsRemux {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) throw IOException("tulis langsung butuh Android 8")
                 val d = ctx.contentResolver.openFileDescriptor(dst, "rw") ?: throw IOException("tujuan tidak bisa dibuka")
                 pfd = d
+                // "rw" tidak memotong: sisa byte file lama bisa tertinggal di ekor MP4 baru
+                try {
+                    android.system.Os.ftruncate(d.fileDescriptor, 0L)
+                } catch (_: Exception) {
+                }
                 m = MediaMuxer(d.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             } else {
                 val f = File(ctx.cacheDir, "remux-${System.nanoTime()}.mp4")

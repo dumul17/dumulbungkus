@@ -168,7 +168,7 @@ class DirectExtractor(
     override fun canHandle(url: String): Boolean = laneId == DirectSource.id && DirectSource.canHandle(url)
     override fun keyOf(url: String): String = DirectSource.keyOf(url)
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val client: OkHttpClient = RedirectGuard.install(OkHttpClient.Builder())
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
