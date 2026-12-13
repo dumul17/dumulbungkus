@@ -85,12 +85,14 @@ object TsRemux {
             } catch (e: Exception) {
                 null
             } ?: throw Fail("file sumber tidak bisa dibuka")
+            var expected = -1L
             ins.use { raw ->
-                TsMp4(BufferedInputStream(raw, 1 shl 20), srcSize, tmp, progress, cancelled).convert {
+                expected = TsMp4(BufferedInputStream(raw, 1 shl 20), srcSize, tmp, progress, cancelled).convert {
                     val o = ctx.contentResolver.openOutputStream(dst, "wt") ?: throw Fail("tujuan tidak bisa ditulis")
                     BufferedOutputStream(o, 1 shl 20)
                 }
             }
+            checkOutput(ctx, dst, expected)
             return true
         } catch (u: TsMp4.Unsupported) {
             return false
@@ -103,6 +105,20 @@ object TsRemux {
         } finally {
             tmp.delete()
         }
+    }
+
+    /**
+     * v0.36.105: MP4 di tujuan harus sepanjang yang ditulis [TsMp4]. Tujuan yang terpotong (disk penuh, penyedia SAF yang menelan
+     * galat) tidak boleh dianggap jadi, karena pemanggil menghapus `.ts` sumber begitu MP4-nya "ada". Penyedia yang tidak
+     * melaporkan ukuran (-1) dilewati.
+     */
+    private fun checkOutput(ctx: Context, dst: Uri, expected: Long) {
+        val actual = try {
+            ctx.contentResolver.openFileDescriptor(dst, "r")?.use { it.statSize } ?: -1L
+        } catch (_: Exception) {
+            -1L
+        }
+        RemuxCheck.outputProblem(actual, expected)?.let { throw Fail(it) }
     }
 
     /** Jalur cadangan: [MediaExtractor] ke [MediaMuxer]. Tulis langsung ke [dst] (Android 8+) atau lewat file sementara. */
@@ -213,7 +229,11 @@ object TsRemux {
                         buf = ByteBuffer.allocate(minOf(buf.capacity() * 2, MAX_BUF))
                         n = ex.readSampleData(buf, 0)
                     }
-                    if (n < 0) break
+                    if (n < 0) {
+                        if (ex.sampleTrackIndex < 0) break // memang habis
+                        // v0.36.105: dulu berhenti diam-diam dan sisa film terbuang, tapi dianggap sukses (dan .ts dihapus)
+                        throw Fail("ada sampel yang terlalu besar untuk dibaca (lebih dari ${MAX_BUF / (1024 * 1024)} MB)")
+                    }
                     val dstTrack = toDst[tr]
                     if (dstTrack != null) {
                         info.set(0, n, (t - base).coerceAtLeast(0L), if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)

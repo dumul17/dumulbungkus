@@ -204,9 +204,13 @@ internal class TsMp4(
         return true
     }
 
-    /** Baca seluruh [input], lalu tulis MP4 ke aliran yang dibuka [openOut] (baru dibuka saat sudah pasti cocok). */
-    fun convert(openOut: () -> OutputStream) {
+    /**
+     * Baca seluruh [input], lalu tulis MP4 ke aliran yang dibuka [openOut] (baru dibuka saat sudah pasti cocok).
+     * Mengembalikan ukuran MP4 yang seharusnya sudah tertulis, supaya pemanggil bisa mencocokkannya dengan file tujuan.
+     */
+    fun convert(openOut: () -> OutputStream): Long {
         mdat = BufferedOutputStream(FileOutputStream(tmp), 1 shl 20)
+        var closed = false
         try {
             var lastPct = -1
             while (nextPacket()) {
@@ -222,15 +226,22 @@ internal class TsMp4(
             }
             flushVideo()
             flushAudio()
+            // v0.36.105: close() yang mengosongkan sisa buffer; galatnya (disk penuh) harus sampai ke pemanggil, tidak ditelan
+            mdat.close()
+            closed = true
         } finally {
-            try {
-                mdat.close()
-            } catch (_: IOException) {
+            if (!closed) {
+                try {
+                    mdat.close()
+                } catch (_: IOException) {
+                }
             }
         }
         if (!pmtDone) throw Unsupported("tabel program TS tidak ditemukan")
         if (vSizes.n == 0) throw TsRemux.Fail("tidak ada data video yang terbaca")
-        finish(openOut)
+        // header moov dihitung dari pos (byte yang direncanakan): kalau berkas sementara lebih pendek, MP4-nya akan menunjuk ke ruang kosong
+        RemuxCheck.tmpProblem(tmp.length(), pos)?.let { throw TsRemux.Fail(it) }
+        return finish(openOut)
     }
 
     private fun handle() {
@@ -740,7 +751,7 @@ internal class TsMp4(
         return box("moov", mvhd, vtrak, atrak)
     }
 
-    private fun finish(openOut: () -> OutputStream) {
+    private fun finish(openOut: () -> OutputStream): Long {
         val ftyp = box("ftyp", W().str("isom").u32(512).str("isom").str("iso2").str("avc1").str("mp41").d())
         val dataLen = pos
         val big = dataLen + 8 > 0xFFFFFFFFL
@@ -774,10 +785,12 @@ internal class TsMp4(
                         progress(p)
                     }
                 }
+                RemuxCheck.copyProblem(done, dataLen)?.let { throw TsRemux.Fail(it) }
             }
             out.flush()
         }
         progress(100)
+        return ftyp.size + moov.size + mdatHdr + dataLen
     }
 
     private companion object {
