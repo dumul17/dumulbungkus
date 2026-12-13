@@ -265,7 +265,7 @@ class DownloadService : Service() {
                     }
                 }
                 if (p.toFolder) {
-                    val items = p.items ?: downloader.plan(p.info, p.keepFolders).let { all ->
+                    val items = p.items ?: downloader.plan(p.info, p.keepFolders, reserveReport = false).let { all ->
                         if (p.smallFirst) Bandwidth.smallFirst(all) { it.file } else all
                     }
                     downloader.downloadToFolder(items, FolderSink(this@DownloadService, p.uri, Sources.keyOf(p.link).takeIf { p.link.isNotBlank() }.orEmpty(), p.convertMp4 && Prefs.autoMp4(this@DownloadService)), gate::allowed, onProg)
@@ -404,7 +404,7 @@ class DownloadService : Service() {
         if (p.toFolder) {
             withContext(NonCancellable + Dispatchers.IO) {
                 try {
-                    val names = (p.items ?: lane.downloader.plan(p.info, p.keepFolders)).map { it.name }
+                    val names = (p.items ?: lane.downloader.plan(p.info, p.keepFolders, reserveReport = false)).map { it.name }
                     FolderSink(this@DownloadService, p.uri).deletePartials(names)
                 } catch (e: Exception) {
                     Log.w(TAG, "hapus sisa .part gagal", e)

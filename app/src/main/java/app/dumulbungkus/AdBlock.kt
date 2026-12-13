@@ -164,7 +164,8 @@ object AdBlock {
         AdRules.load(ctx)
         // v0.36.108: daftar unduhan dibaca di latar (bisa ratusan ribu baris); halaman pertama yang terbuka sebelum selesai
         // hanya memakai daftar bawaan, sesudahnya penuh. Satu pembaca saja pada satu waktu.
-        if (extra.isEmpty() && loadingExtra.compareAndSet(false, true)) {
+        if (extra.isEmpty() && !extraTried && loadingExtra.compareAndSet(false, true)) {
+            extraTried = true // v0.36.109: daftar memang kosong (belum pernah diunduh) = tidak dibaca lagi tiap load()
             val app = ctx.applicationContext
             Thread {
                 try {
@@ -305,6 +306,9 @@ object AdBlock {
 
     private val updating = java.util.concurrent.atomic.AtomicBoolean(false)
     private val loadingExtra = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    @Volatile
+    private var extraTried = false
 
     private fun fetchHosts(client: OkHttpClient, src: ExtraSource): Set<String> {
         client.newCall(Request.Builder().url(src.url).build()).execute().use { r ->

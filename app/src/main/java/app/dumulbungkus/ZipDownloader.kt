@@ -313,8 +313,8 @@ class ZipDownloader(
     }
 
     /** Nama tiap file di tujuan (path relatif, nama kembar dibedakan), dihitung sekali supaya coba ulang memakai nama yang sama. */
-    fun plan(info: ShareInfo, keepFolders: Boolean): List<FailedFile> {
-        val used = ZipNames.newUsed() // v0.36.106: `_gagal.txt` dicadangkan, file asli bernama sama tidak bentrok dengan laporan
+    fun plan(info: ShareInfo, keepFolders: Boolean, reserveReport: Boolean = true): List<FailedFile> {
+        val used = ZipNames.newUsed(reserveReport) // v0.36.109: false untuk tujuan folder. v0.36.106: `_gagal.txt` dicadangkan, file asli bernama sama tidak bentrok dengan laporan
         val prefix = info.title.trimEnd('/')
         val root = info.title.trim('/').substringAfterLast('/')
         fun nameOf(f: RemoteFile) = if (keepFolders) entryName(f, prefix, root) else flatName(f)

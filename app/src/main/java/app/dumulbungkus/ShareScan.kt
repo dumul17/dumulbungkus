@@ -149,7 +149,7 @@ object ShareScan {
         if (usableDir(ctx, tree) == null) return ScanRaw.Empty
         val lister = TreeLister(ctx, tree)
         val states = HashMap<String, FileState>()
-        for (p in planner.plan(info, keep)) {
+        for (p in planner.plan(info, keep, reserveReport = false)) {
             val f = p.file
             if (f.sizeUnknown || f.size <= 0L) continue // ukuran belum diketahui: tidak bisa dinilai
             states[f.path] = lister.stateOf(p.name, f.size)

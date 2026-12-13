@@ -8,8 +8,12 @@ package app.dumulbungkus
  * di akar zip akan bentrok (entry kembar), jadi nama itu dicadangkan sejak awal dan file aslinya diberi `_gagal (2).txt`.
  */
 object ZipNames {
-    /** Himpunan nama terpakai yang sudah memuat nama laporan. */
-    fun newUsed(): MutableSet<String> = hashSetOf(ZipDirectory.REPORT_NAME)
+    /**
+     * Himpunan nama terpakai. [reserveReport] = sudah memuat nama laporan (jalur zip). Mode folder tidak menulis laporan, jadi
+     * file asli bernama `_gagal.txt` di akar share di sana tidak perlu digeser jadi `_gagal (2).txt` (v0.36.109).
+     */
+    fun newUsed(reserveReport: Boolean = true): MutableSet<String> =
+        if (reserveReport) hashSetOf(ZipDirectory.REPORT_NAME) else hashSetOf<String>()
 
     /** [name] kalau belum terpakai, kalau sudah: `base (2).ext`, `base (3).ext`, dst. Nama yang dikembalikan ikut dicatat di [used]. */
     fun unique(name: String, used: MutableSet<String>): String {

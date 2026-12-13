@@ -505,8 +505,8 @@ class DownloadFlow(
     private fun otherStructureCount(tree: Uri, info: ShareInfo): Int = try {
         val keep = Prefs.keepFolders(activity)
         val sink = FolderSink(activity, tree)
-        val here = ZipDownloader().plan(info, keep)
-        val there = ZipDownloader().plan(info, !keep)
+        val here = ZipDownloader().plan(info, keep, reserveReport = false)
+        val there = ZipDownloader().plan(info, !keep, reserveReport = false)
         var n = 0
         for (i in here.indices) {
             val a = here[i]

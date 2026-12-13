@@ -55,6 +55,7 @@ class ResumeRequest(val old: Uri, val session: DlSession)
  */
 object Sessions {
     private const val FILE = "dumulbungkus_prefs"
+    private const val ACTIVE_FILE = "dumulbungkus_active" // v0.36.109: penanda unduhan aktif, berkas kecil sendiri
     private const val KEY = "sessions"
     private const val MAX = 20
     private const val KEY_ACTIVE = "active" // format lama (satu penanda); masih dibaca supaya update di tengah unduhan tetap menawarkan Lanjutkan
@@ -186,9 +187,21 @@ object Sessions {
     /** Penanda satu unduhan yang berjalan: tujuannya ([uri], [folder], [link]) dan proses yang menjalankannya ([proc]). */
     private class ActiveMark(val uri: String, val folder: Boolean, val link: String, val proc: String)
 
+    /**
+     * v0.36.109: penanda punya berkas prefs kecil sendiri. commit() menulis seluruh berkas prefs, dan berkas catatan ([FILE])
+     * bisa besar (daftar path ribuan file); penanda ditulis tiap unduhan mulai dan selesai, di utas utama service.
+     */
+    private fun activePrefs(ctx: Context) = ctx.getSharedPreferences(ACTIVE_FILE, Context.MODE_PRIVATE)
+
     private fun readActives(ctx: Context): List<ActiveMark> {
-        val p = prefs(ctx)
         val out = ArrayList<ActiveMark>()
+        // berkas baru, lalu sisa versi lama di berkas catatan (update di tengah unduhan tetap menawarkan Lanjutkan)
+        readActivesFrom(activePrefs(ctx), out)
+        readActivesFrom(prefs(ctx), out)
+        return out
+    }
+
+    private fun readActivesFrom(p: android.content.SharedPreferences, out: MutableList<ActiveMark>) {
         fun parse(o: JSONObject) = ActiveMark(o.optString("uri"), o.optBoolean("folder", false), o.optString("link"), o.optString("proc"))
         try {
             p.getString(KEY_ACTIVES, null)?.let { raw ->
@@ -203,12 +216,11 @@ object Sessions {
         } catch (e: Exception) {
             // penanda format lama rusak: diabaikan
         }
-        return out
     }
 
     /** Tulis [list] sebagai satu-satunya penanda; format lama selalu dibuang (sudah terbaca masuk [list]). */
     private fun writeActives(ctx: Context, list: List<ActiveMark>) {
-        val e = prefs(ctx).edit().remove(KEY_ACTIVE)
+        val e = activePrefs(ctx).edit()
         if (list.isEmpty()) {
             e.remove(KEY_ACTIVES)
         } else {
@@ -218,6 +230,9 @@ object Sessions {
         }
         // v0.36.108: commit(), bukan apply(): penanda ini gunanya selamat dari kematian proses, jadi harus sudah di disk saat fungsi kembali
         e.commit()
+        // sisa versi lama di berkas catatan dibuang sekali (sudah terbaca masuk [list]); sesudahnya tidak ada lagi yang ditulis ke sana
+        val legacy = prefs(ctx)
+        if (legacy.contains(KEY_ACTIVE) || legacy.contains(KEY_ACTIVES)) legacy.edit().remove(KEY_ACTIVE).remove(KEY_ACTIVES).commit()
     }
 
     /**

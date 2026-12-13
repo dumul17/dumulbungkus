@@ -231,6 +231,7 @@ class DriveExtractor(
         val files = mutableListOf<RemoteFile>()
         val used = HashSet<String>()
         val seen = HashSet<String>() // v0.36.108: id folder yang sudah dijadwalkan (pintasan / banyak induk tidak membuat putaran)
+        var dups = 0 // v0.36.109: berapa kali folder kembar dilewati (muncul di diagnosa)
         var folders = 0
         var natives = 0
         var errors = 0
@@ -256,7 +257,8 @@ class DriveExtractor(
                 when {
                     e.isFolder -> {
                         if (name == "__MACOSX") continue // sampah dari pembuat zip di Mac
-                        if (!crawl.seen.add(e.id)) continue // folder yang sama sudah dikunjungi atau menunggu di antrean
+                        if (e.id.isEmpty()) continue
+                        if (!crawl.seen.add(e.id)) { crawl.dups++; continue } // folder yang sama sudah dikunjungi atau menunggu di antrean
                         if (depth + 1 > MAX_DEPTH || crawl.folders + queue.size >= MAX_FOLDERS) {
                             crawl.truncated = true
                         } else {
@@ -302,7 +304,7 @@ class DriveExtractor(
         }
 
         val debug = "[drive: folder=${crawl.folders}, file=${crawl.files.size}, ukuran diukur menyusul, " +
-            "dokumen Google dilewati=${crawl.natives}, folder gagal dibaca=${crawl.errors}, dipotong=${crawl.truncated}]"
+            "dokumen Google dilewati=${crawl.natives}, folder gagal dibaca=${crawl.errors}, dipotong=${crawl.truncated}, folder kembar dilewati=${crawl.dups}]"
         return ShareInfo(title = rootPath, files = crawl.files, debug = debug)
     }
 
@@ -350,6 +352,7 @@ class DriveExtractor(
         val files = mutableListOf<RemoteFile>()
         val used = HashSet<String>()
         val seen = HashSet<String>() // v0.36.108: lihat Crawl.seen
+        var dups = 0
         var folders = 0
         var natives = 0
         var errors = 0
@@ -406,7 +409,7 @@ class DriveExtractor(
                     id.isEmpty() -> Unit
                     mime == FOLDER_MIME -> {
                         if (name == "__MACOSX") continue // sampah dari pembuat zip di Mac
-                        if (!crawl.seen.add(id)) continue // folder yang sama sudah dikunjungi atau menunggu di antrean
+                        if (!crawl.seen.add(id)) { crawl.dups++; continue } // folder yang sama sudah dikunjungi atau menunggu di antrean
                         if (depth + 1 > MAX_DEPTH || crawl.folders + queue.size >= MAX_FOLDERS) {
                             crawl.truncated = true
                         } else {
@@ -434,7 +437,7 @@ class DriveExtractor(
             throw FriendlyException(if (crawl.natives > 0) MSG_ONLY_NATIVE else MSG_EMPTY_LOGIN)
         }
         val debug = "[drive-api: folder=${crawl.folders}, file=${crawl.files.size}, " +
-            "dokumen Google dilewati=${crawl.natives}, folder gagal dibaca=${crawl.errors}, dipotong=${crawl.truncated}]"
+            "dokumen Google dilewati=${crawl.natives}, folder gagal dibaca=${crawl.errors}, dipotong=${crawl.truncated}, folder kembar dilewati=${crawl.dups}]"
         return ShareInfo(title = rootPath, files = crawl.files, debug = debug)
     }
 

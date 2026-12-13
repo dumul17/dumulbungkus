@@ -17,6 +17,7 @@ private class Stats {
     var noDlink = 0
     var firstKeys = ""
     val dirErrors = mutableListOf<String>()
+    var truncated = false // v0.36.109: batas file tercapai, seluruh penelusuran berhenti (bukan hanya loop terdalam)
     val seenDirs = HashSet<String>() // v0.36.108: path folder yang sudah dibuka (balasan berputar tidak membuat rekursi tanpa ujung)
 }
 
@@ -331,6 +332,7 @@ class TeraBoxExtractor(
         depth: Int = 0,
     ) {
         for (i in 0 until items.length()) {
+            if (stats.truncated) return
             val node = items.optJSONObject(i) ?: continue
             val path = node.optString("path", "")
             stats.items++
@@ -370,7 +372,8 @@ class TeraBoxExtractor(
             }
             if (out.size >= TB_MAX_FILES) {
                 stats.dirErrors += "daftar dipotong di $TB_MAX_FILES file"
-                break
+                stats.truncated = true
+                return
             }
             out += RemoteFile(
                 path = path,

@@ -266,7 +266,14 @@ object HlsLoader {
  */
 object HlsIndex {
     private var prefs: android.content.SharedPreferences? = null
-    private val mem = ConcurrentHashMap<String, LongArray>()
+    private const val MEM_MAX = 40
+
+    /** v0.36.109: LRU berbatas. Isinya juga penanda "dipakai sesi ini" yang melindungi catatan dari pembersihan di [save]. */
+    private val mem: MutableMap<String, LongArray> = java.util.Collections.synchronizedMap(
+        object : java.util.LinkedHashMap<String, LongArray>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LongArray>?): Boolean = size > MEM_MAX
+        },
+    )
 
     fun init(ctx: Context) {
         if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("hls_index", Context.MODE_PRIVATE)

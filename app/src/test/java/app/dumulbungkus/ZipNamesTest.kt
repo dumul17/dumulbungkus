@@ -34,4 +34,11 @@ class ZipNamesTest {
     @Test fun reportNameMatchesZipDirectory() {
         assertEquals(ZipDirectory.REPORT_NAME, "_gagal.txt")
     }
+
+    @Test fun folderModeDoesNotReserveReportName() {
+        // v0.36.109: mode folder tidak menulis laporan, jadi file asli bernama _gagal.txt memakai namanya sendiri
+        val used = ZipNames.newUsed(reserveReport = false)
+        assertEquals("_gagal.txt", ZipNames.unique("_gagal.txt", used))
+        assertEquals("_gagal (2).txt", ZipNames.unique("_gagal.txt", used))
+    }
 }
