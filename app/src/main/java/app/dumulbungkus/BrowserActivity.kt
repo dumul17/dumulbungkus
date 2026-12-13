@@ -227,6 +227,16 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var grabText: TextView
     private var grabMatch: SourceRouter.Match? = null
 
+    /**
+     * v0.36.80: spanduk "Popup diblokir" (tombol Buka + tutup) di dasar halaman, menggantikan toast yang tidak bisa diketuk.
+     * Yang dibuka = [lastBlockedPopup]. Hilang sendiri setelah beberapa detik, saat halaman baru mulai, atau saat ditutup;
+     * host yang spanduknya ditutup user ([popupMuted]) tidak memunculkannya lagi di halaman itu (menu Adblock tetap bisa).
+     */
+    private lateinit var popupBar: LinearLayout
+    private lateinit var popupText: TextView
+    private val popupMuted = HashSet<String>()
+    private val popupHide = Runnable { if (::popupBar.isInitialized) popupBar.visibility = View.GONE }
+
     // pengukuran ukuran di latar (v0.36.3): dua utas cukup, permintaannya hanya Range 0-0
     private val probePool = Executors.newFixedThreadPool(2)
 
@@ -453,6 +463,35 @@ class BrowserActivity : AppCompatActivity() {
             addView(grabClose)
         }
 
+        // v0.36.80: spanduk "Popup diblokir": Buka = jadikan tab baru, X = tutup dan diamkan host itu di halaman ini
+        popupText = TextView(this).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(ink)
+        }
+        val popupGo = MaterialButton(this).apply {
+            text = "Buka"
+            setOnClickListener { openBlockedPopup() }
+        }
+        val popupClose = iconButton(R.drawable.ic_close, "Tutup") {
+            lastBlockedPopup?.let { popupMuted.add(AdBlock.hostOf(it)) }
+            hidePopupBar()
+        }
+        popupBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((16 * dp).toInt(), 0, 0, 0)
+            background = GradientDrawable().apply {
+                cornerRadius = 16 * dp
+                setColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY))
+            }
+            elevation = 8 * dp
+            visibility = View.GONE
+            addView(popupText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(popupGo)
+            addView(popupClose)
+        }
+
         // bilah cari di halaman (muncul dari menu): kolom, hitungan, sebelumnya, berikutnya, tutup
         fun textButton(label: String, desc: String, onClick: () -> Unit) = TextView(this).apply {
             text = label
@@ -530,6 +569,13 @@ class BrowserActivity : AppCompatActivity() {
             )
             addView(
                 banner,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    gravity = Gravity.BOTTOM
+                    setMargins((16 * dp).toInt(), 0, (16 * dp).toInt(), (16 * dp).toInt())
+                },
+            )
+            addView(
+                popupBar, // v0.36.80: di atas spanduk Unduh (margin bawahnya diatur di showPopupBar)
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.BOTTOM
                     setMargins((16 * dp).toInt(), 0, (16 * dp).toInt(), (16 * dp).toInt())
@@ -740,7 +786,11 @@ class BrowserActivity : AppCompatActivity() {
                         AdBlock.blockedOnPage.incrementAndGet()
                         if (scripted) lastBlockedPopup = u
                         runOnUiThread {
-                            Toast.makeText(this@BrowserActivity, "Popup diblokir (Menu > Adblock untuk membukanya)", Toast.LENGTH_SHORT).show()
+                            if (scripted) {
+                                showPopupBar(u) // v0.36.80: spanduk dengan tombol Buka, bukan toast
+                            } else {
+                                Toast.makeText(this@BrowserActivity, "Popup iklan diblokir", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                     tmp.post {
@@ -776,6 +826,40 @@ class BrowserActivity : AppCompatActivity() {
 
     /** v0.36.44: popup skrip terakhir yang ditahan (untuk "Buka popup yang diblokir" di menu Adblock). Utas utama. */
     private var lastBlockedPopup: String? = null
+
+    /** v0.36.80: tampilkan spanduk Buka untuk popup [u] yang baru ditahan (kecuali hostnya sudah didiamkan user di halaman ini). */
+    private fun showPopupBar(u: String) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed || !::popupBar.isInitialized) return@runOnUiThread
+            val host = AdBlock.hostOf(u)
+            if (host in popupMuted) return@runOnUiThread
+            popupText.text = "Popup diblokir: ${host.ifEmpty { "?" }}"
+            // di atas spanduk Unduh kalau sedang tampil; kalau tidak, sejajar dengannya
+            (popupBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                val dp = resources.displayMetrics.density
+                lp.bottomMargin = (16 * dp).toInt() +
+                    if (banner.visibility == View.VISIBLE) ((maxOf(banner.height, (56 * dp).toInt())) + 8 * dp).toInt() else 0
+                popupBar.layoutParams = lp
+            }
+            popupBar.visibility = View.VISIBLE
+            popupBar.removeCallbacks(popupHide)
+            popupBar.postDelayed(popupHide, 8_000)
+        }
+    }
+
+    private fun hidePopupBar() {
+        if (!::popupBar.isInitialized) return
+        popupBar.removeCallbacks(popupHide)
+        popupBar.visibility = View.GONE
+    }
+
+    /** v0.36.80: tombol Buka di spanduk: popup yang ditahan dibuka di tab baru (sama dengan Menu > Adblock > Buka popup yang diblokir). */
+    private fun openBlockedPopup() {
+        val u = lastBlockedPopup ?: return hidePopupBar()
+        lastBlockedPopup = null
+        hidePopupBar()
+        newTab(u, fromLink = true)
+    }
 
     /** Popup skrip yang tetap diizinkan: ke situs yang sama dengan halaman, atau ke layanan login yang lazim memakai jendela popup. */
     private fun popupOk(u: String): Boolean {
@@ -1630,6 +1714,7 @@ class BrowserActivity : AppCompatActivity() {
         filePicker = null
         probePool.shutdownNow()
         translator.shutdown()
+        if (::popupBar.isInitialized) popupBar.removeCallbacks(popupHide)
         qualityDialog?.dismiss()
         qualityDialog = null
         if (!closing) syncTab()
@@ -2713,6 +2798,8 @@ class BrowserActivity : AppCompatActivity() {
                     AdBlock.blockedOnPage.incrementAndGet()
                     lastBlockedPopup = u
                     // v0.36.47: tanpa toast (tiap ketukan di video memunculkannya); yang ditahan tetap bisa dibuka dari Menu > Adblock
+                    // v0.36.80: plus spanduk Buka (hilang sendiri; X mendiamkan host itu di halaman ini)
+                    showPopupBar(u)
                     return true
                 }
             }
@@ -2761,6 +2848,8 @@ class BrowserActivity : AppCompatActivity() {
             hideAds(view, url)
             applyNight(view)
             AdBlock.blockedOnPage.set(0)
+            popupMuted.clear() // v0.36.80: halaman baru: spanduk popup lama dan daftar diamnya tidak berlaku
+            hidePopupBar()
             translator.reset() // halaman baru: terjemahan halaman sebelumnya tidak berlaku
             NetLog.clear() // v0.36.29: log jaringan per halaman
             pageUrl = url.orEmpty()
