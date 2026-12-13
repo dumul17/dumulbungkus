@@ -811,10 +811,12 @@ class BrowserActivity : AppCompatActivity() {
                             }
                         }
                     }
-                    tmp.post {
+                    // v0.36.89: lewat Handler utama. tmp.post() tidak pernah jalan: WebView sementara tidak menempel di layar,
+                    // jadi runnable-nya menunggu "attach" yang tidak datang dan tab link tidak pernah dibuka
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
                         tmp.stopLoading()
                         tmp.destroy()
-                        if (!ad && !scripted) newTab(u, fromLink = true)
+                        if (!ad && !scripted && !isFinishing && !isDestroyed) newTab(u, fromLink = true)
                     }
                 }
                 tmp.webViewClient = object : WebViewClient() {
@@ -828,7 +830,7 @@ class BrowserActivity : AppCompatActivity() {
                 transport.webView = tmp
                 msg.sendToTarget()
                 // v0.36.88: jendela sementara yang tidak pernah dapat alamat dicatat lalu dibuang (dulu menggantung di memori)
-                tmp.postDelayed({
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                     if (!done) {
                         done = true
                         AdBlock.noteNav("(popup tanpa alamat)", true, false, onLink, "POPUP-KOSONG")
