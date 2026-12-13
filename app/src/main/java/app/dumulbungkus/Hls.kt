@@ -160,6 +160,7 @@ object HlsParser {
                     val uri = a["URI"].orEmpty()
                     if (uri.isNotEmpty()) {
                         val r = a["BYTERANGE"]?.let { byteRange(it) }
+                        if (a["BYTERANGE"] != null && r == null && problem == null) problem = "BYTERANGE di EXT-X-MAP tidak valid: ${a["BYTERANGE"]}"
                         val start = if (r != null && r.second >= 0) r.second else 0L
                         // bagian inisialisasi hanya dibuka kalau playlist memberi IV-nya sendiri
                         val k = key?.takeIf { it.iv != null }
@@ -168,7 +169,10 @@ object HlsParser {
                     }
                 }
                 l.startsWith("#EXTINF:") -> dur += l.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() ?: 0.0
-                l.startsWith("#EXT-X-BYTERANGE:") -> pendingRange = byteRange(l.substringAfter(':'))
+                l.startsWith("#EXT-X-BYTERANGE:") -> {
+                    pendingRange = byteRange(l.substringAfter(':'))
+                    if (pendingRange == null && problem == null) problem = "EXT-X-BYTERANGE tidak valid: ${l.take(60)}" // v0.36.104: dulu diam-diam dianggap seluruh file
+                }
                 l.startsWith("#") -> {}
                 else -> {
                     val url = resolve(base, l)
@@ -210,8 +214,8 @@ object HlsParser {
 
     /** "len@off" atau "len" -> (len, off atau -1). */
     private fun byteRange(s: String): Pair<Long, Long>? {
-        val len = s.substringBefore('@').trim().toLongOrNull() ?: return null
-        val off = if (s.contains('@')) s.substringAfter('@').trim().toLongOrNull() ?: -1L else -1L
+        val len = s.substringBefore('@').trim().toLongOrNull()?.takeIf { it > 0L } ?: return null // v0.36.104: panjang 0 atau negatif ditolak
+        val off = if (s.contains('@')) s.substringAfter('@').trim().toLongOrNull()?.takeIf { it >= 0L } ?: -1L else -1L
         return Pair(len, off)
     }
 

@@ -162,7 +162,7 @@ class FolderSink(
         // meninggalkan lubang nol di awal dan file tampak berukuran benar padahal korup. Gagal supaya jalur coba-ulang mulai dari awal.
         if (resumeAt > 0L && (existing == null || existing.length() < resumeAt)) {
             Log.w(TAG, "resume ditolak: $partName ada=${existing != null} panjang=${existing?.length()} minta=$resumeAt")
-            throw failure()
+            throw ResumeLostException("$partName ${if (existing == null) "hilang" else "hanya ${existing.length()} byte"}, diminta lanjut dari $resumeAt")
         }
         val file: DocumentFile = if (existing != null && resumeAt > 0L) {
             existing // teruskan sisa yang ada
@@ -175,7 +175,11 @@ class FolderSink(
         val pfd = ctx.contentResolver.openFileDescriptor(file.uri, "rw") ?: throw failure()
         val stream = ParcelFileDescriptor.AutoCloseOutputStream(pfd)
         try {
-            stream.channel.position(maxOf(resumeAt, 0L)) // "rw" tidak memotong isi, jadi lanjut dari byte terakhir
+            val ch = stream.channel
+            // "rw" tidak memotong isi. .part yang lebih panjang dari titik lanjut (ada yang menambahinya) dipotong ke titik itu,
+            // kalau tidak sisa byte lama tertinggal di ekor file hasil
+            if (resumeAt > 0L && ch.size() > resumeAt) ch.truncate(resumeAt)
+            ch.position(maxOf(resumeAt, 0L))
         } catch (ex: IOException) {
             stream.close()
             throw ex

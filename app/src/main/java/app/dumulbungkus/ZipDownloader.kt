@@ -53,6 +53,12 @@ data class ZipProgress(
         get() = if (overallTotal > 0) (overallBytes * 100 / overallTotal).toInt().coerceIn(0, 100) else 0
 }
 
+/**
+ * v0.36.104: [EntrySink.begin] diminta melanjutkan dari byte tertentu, tapi sisa (.part) hilang atau lebih pendek sejak dicek.
+ * Bukan galat tulis: pemanggil mengulang file itu dari awal, tidak membatalkan seluruh batch.
+ */
+class ResumeLostException(message: String) : IOException(message)
+
 /** Tujuan tulis satu file hasil unduhan: entry di dalam zip, atau file di dalam folder. */
 interface EntrySink {
     /** Besar sisa unduhan file [name] dari sesi sebelumnya (0 = mulai dari awal). Hanya mode folder yang menyimpan sisa. */
@@ -531,9 +537,14 @@ class ZipDownloader(
         // HLS: f.size hanya perkiraan, jadi "sisa sudah penuh" tidak bisa disimpulkan dari ukuran (pumpHls menilainya dari isi playlist)
         if (!e.open && f.size > 0L && e.done >= f.size && !HlsMark.isMarked(f.dlink) && !DashMark.isMarked(f.dlink)) {
             // sisa dari sesi lalu ternyata sudah penuh: tinggal diresmikan
-            c.sink.begin(e.name, e.done)
-            e.open = true
-            e.complete = true
+            try {
+                c.sink.begin(e.name, e.done)
+                e.open = true
+                e.complete = true
+            } catch (x: ResumeLostException) {
+                Log.w("ZipDownloader", "sisa ${e.name} hilang sebelum diresmikan, mulai dari awal: ${x.message}")
+                e.done = 0L // .part hilang di antara pengecekan dan pembukaan: diulang dari awal di loop di bawah
+            }
         }
 
         val extractor = extractorFor(f)
@@ -564,6 +575,7 @@ class ZipDownloader(
             }
             emit(c, e) // tampilkan nama file dulu, jangan diam di "Menyiapkan…" selama menghubungi server
 
+            try {
             val sources = extractor.resolveDownload(f, headProbe)
 
             // v0.36.7: playlist HLS tidak lewat jalur Range per file; segmennya diambil lalu disambung berurutan.
@@ -618,6 +630,14 @@ class ZipDownloader(
                 continue
             }
             attempt++
+            } catch (x: ResumeLostException) {
+                // v0.36.104: sisa (.part) hilang atau terpotong tepat saat dibuka: ulang file ini dari awal, bukan batalkan batch
+                Log.w("ZipDownloader", "sisa ${e.name} hilang saat dibuka, mulai dari awal: ${x.message}")
+                note(e, "sisa", x.message.orEmpty())
+                e.done = 0L
+                e.open = false
+                attempt++
+            }
         }
 
         if (e.open) c.sink.end()
@@ -730,13 +750,15 @@ class ZipDownloader(
                 return@use
             }
 
-            // lanjutan yang dijawab 206 harus mulai tepat di byte yang diminta. Header tidak ada = dipercaya seperti dulu;
-            // ada tapi mulainya beda = jangan ditempel ke bagian yang sudah ada (file korup), gagal dan coba lagi
-            if (resuming && r.code == 206) {
-                val cr = r.header("Content-Range")?.trim()
-                if (cr != null && !cr.startsWith("bytes ${e.done}-", ignoreCase = true)) {
-                    ukur(c, e, "bad", "code=206 cr=$cr want=${e.done}")
-                    note(e, tag, "Content-Range tidak cocok: $cr (minta mulai dari byte ${e.done})")
+            // v0.36.104: lanjutan harus terbukti sambungan dari byte yang sudah ada: awal, akhir, dan total Content-Range, panjang
+            // badan, dan (kalau server mengirim ulang dari awal) ukuran file harus cocok. Belum ada yang tertulis di sesi ini
+            // (.part dari sesi lalu): bagian lama dianggap basi dan file diulang dari awal; kalau sudah menulis, hanya gagal.
+            if (resuming) {
+                val problem = ResumeCheck.resumeProblem(r.code, r.header("Content-Range"), body.contentLength(), e.done, e.expected)
+                if (problem != null) {
+                    ukur(c, e, "bad", "code=${r.code} cr=${r.header("Content-Range")} want=${e.done} why=$problem")
+                    note(e, tag, "lanjutan ditolak: $problem")
+                    if (!e.open) e.done = 0L
                     return@use
                 }
             }
@@ -797,7 +819,13 @@ class ZipDownloader(
             }
 
             if (!e.open) {
-                c.sink.begin(e.name, e.done)
+                try {
+                    c.sink.begin(e.name, e.done)
+                } catch (x: ResumeLostException) {
+                    note(e, tag, "sisa unduhan hilang: ${x.message}")
+                    e.done = 0L // diulang dari awal di percobaan berikutnya
+                    return@use
+                }
                 e.open = true
             }
 
@@ -1008,10 +1036,13 @@ class ZipDownloader(
                 if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                 val body = r.body ?: throw IOException("balasan kosong")
                 var raw: InputStream = body.byteStream()
+                var lim: HlsLimit? = null
                 if (u.rangeLen >= 0L) {
+                    checkUnitRange(r, u)
                     // server yang mengabaikan Range membalas 200 dengan seluruh isi: lewati sampai awal rentang
                     if (r.code == 200 && u.rangeStart > 0L) skipFully(raw, u.rangeStart)
-                    raw = HlsLimit(raw, u.rangeLen)
+                    lim = HlsLimit(raw, u.rangeLen)
+                    raw = lim
                 }
                 val input: InputStream = if (cipher != null) CipherInputStream(raw, cipher) else raw
 
@@ -1051,6 +1082,7 @@ class ZipDownloader(
                         }
                     }
                 }
+                if (lim != null && lim.remaining > 0L) throw IOException("potongan terpotong: kurang ${lim.remaining} dari ${u.rangeLen} byte")
                 total
             }
         } finally {
@@ -1252,9 +1284,12 @@ class ZipDownloader(
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                     val body = r.body ?: throw IOException("balasan kosong")
                     var raw: InputStream = body.byteStream()
+                    var lim: HlsLimit? = null
                     if (u.rangeLen >= 0L) {
+                        checkUnitRange(r, u)
                         if (r.code == 200 && u.rangeStart > 0L) skipFully(raw, u.rangeStart)
-                        raw = HlsLimit(raw, u.rangeLen)
+                        lim = HlsLimit(raw, u.rangeLen)
+                        raw = lim
                     }
                     val input: InputStream = if (cipher != null) CipherInputStream(raw, cipher) else raw
                     val out = java.io.ByteArrayOutputStream(if (u.rangeLen in 1..HLS_UNIT_MAX_BYTES) u.rangeLen.toInt() else 256 * 1024)
@@ -1267,6 +1302,7 @@ class ZipDownloader(
                         out.write(buf, 0, n)
                         limiter?.acquire(n, stop)
                     }
+                    if (lim != null && lim.remaining > 0L) throw IOException("potongan terpotong: kurang ${lim.remaining} dari ${u.rangeLen} byte")
                     out.toByteArray()
                 }
             } catch (big: HlsTooBig) {
@@ -1300,6 +1336,13 @@ class ZipDownloader(
         } finally {
             activeCalls.remove(call)
         }
+    }
+
+    /** v0.36.104: potongan HLS BYTERANGE yang dijawab 206 harus mulai dan berakhir di rentang yang diminta. */
+    private fun checkUnitRange(r: okhttp3.Response, u: HlsUnit) {
+        if (r.code != 206) return
+        val problem = ResumeCheck.rangeProblem(r.header("Content-Range"), r.body?.contentLength() ?: -1L, u.rangeStart, u.rangeLen)
+        if (problem != null) throw IOException("rentang potongan: $problem")
     }
 
     private fun skipFully(input: InputStream, n: Long) {
@@ -1490,7 +1533,7 @@ class ZipDownloader(
                     }
                     if (html && explain != null) throw ChunkFatal(explain(body.textCapped()))
                     val cr = r.header("Content-Range") ?: ""
-                    if (!cr.startsWith("bytes $a-")) throw ChunkFatal("Content-Range tidak cocok: $cr")
+                    ResumeCheck.rangeProblem(cr, body.contentLength(), a, len.toLong())?.let { throw ChunkFatal("Content-Range tidak cocok: $cr ($it)") }
                     val buf = ByteArray(len)
                     var off = 0
                     val input = body.byteStream()
@@ -1647,6 +1690,9 @@ class ZipDownloader(
 
 /** v0.36.7: batasi [inp] ke [left] byte pertama (server HLS yang mengabaikan Range membalas seluruh isi). */
 private class HlsLimit(private val inp: InputStream, private var left: Long) : InputStream() {
+    /** v0.36.104: byte rentang yang belum sampai; > 0 setelah baca habis = potongan terpotong. */
+    val remaining: Long get() = left
+
     override fun read(): Int {
         if (left <= 0L) return -1
         val b = inp.read()
