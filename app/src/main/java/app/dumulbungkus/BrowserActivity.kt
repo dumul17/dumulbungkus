@@ -781,7 +781,11 @@ class BrowserActivity : AppCompatActivity() {
                 // popup tanpa ketukan user ditolak; yang lain: WebView sementara hanya untuk menangkap alamatnya, lalu jadi tab baru
                 val msg = resultMsg ?: return false
                 val transport = msg.obj as? WebView.WebViewTransport ?: return false
-                if (!isUserGesture) return false
+                if (!isUserGesture) {
+                    // v0.36.88: dicatat ke Diagnosa (dulu ditolak diam-diam)
+                    AdBlock.noteNav("(window.open tanpa ketukan)", false, false, false, "POPUP-TOLAK")
+                    return false
+                }
                 // v0.36.44: yang diketuk user tepat sebelum popup muncul: tautan sungguhan (href http) atau bukan
                 val hit = view?.hitTestResult
                 val onLink = hit != null &&
@@ -795,6 +799,7 @@ class BrowserActivity : AppCompatActivity() {
                     val ad = AdBlock.shouldBlock(u, pageHost) // popup ke host iklan: dibuang, tidak jadi tab
                     // popup dari skrip (ketukan bukan pada tautan) ke situs lain: hampir selalu iklan; masuk pintu masuk login dan situs sendiri tetap boleh
                     val scripted = !ad && AdBlock.enabled && !onLink && !AdBlock.isAllowed(pageHost) && !popupOk(u)
+                    AdBlock.noteNav(u, true, false, onLink, if (ad) "POPUP-IKLAN" else if (scripted) "POPUP-SKRIP" else "POPUP-TAB") // v0.36.88
                     if (ad || scripted) {
                         AdBlock.blockedOnPage.incrementAndGet()
                         if (scripted) lastBlockedPopup = u
@@ -822,6 +827,15 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 transport.webView = tmp
                 msg.sendToTarget()
+                // v0.36.88: jendela sementara yang tidak pernah dapat alamat dicatat lalu dibuang (dulu menggantung di memori)
+                tmp.postDelayed({
+                    if (!done) {
+                        done = true
+                        AdBlock.noteNav("(popup tanpa alamat)", true, false, onLink, "POPUP-KOSONG")
+                        tmp.stopLoading()
+                        tmp.destroy()
+                    }
+                }, 5_000)
                 return true
             }
         }
@@ -845,7 +859,10 @@ class BrowserActivity : AppCompatActivity() {
         runOnUiThread {
             if (isFinishing || isDestroyed || !::popupBar.isInitialized) return@runOnUiThread
             val host = AdBlock.hostOf(u)
-            if (host in popupMuted) return@runOnUiThread
+            if (host in popupMuted) {
+                AdBlock.noteNav(u, false, false, false, "SPANDUK-DIAM") // v0.36.88
+                return@runOnUiThread
+            }
             popupText.text = "Popup diblokir: ${host.ifEmpty { "?" }}"
             // di atas spanduk Unduh kalau sedang tampil; kalau tidak, sejajar dengannya
             (popupBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
@@ -2903,7 +2920,11 @@ class BrowserActivity : AppCompatActivity() {
         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
             // skema selain http(s) (intent:, market:, dll.) tidak dibuka: situs tidak boleh melempar user keluar ke app lain
             val s = request?.url?.scheme?.lowercase()
-            if (s != "http" && s != "https") return true
+            if (s != "http" && s != "https") {
+                // v0.36.88: dicatat ke Diagnosa (dulu ditolak diam-diam)
+                AdBlock.noteNav(request?.url?.toString().orEmpty(), request?.hasGesture() == true, request?.isRedirect == true, false, "SKEMA-TOLAK")
+                return true
+            }
             // v0.36.17: halaman melempar ke host iklan (redirect, popunder): ditahan. Alamat dari kolom alamat (loadUrl) tidak lewat sini
             if (request != null && request.isForMainFrame) {
                 val u = request.url.toString()
