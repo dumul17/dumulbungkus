@@ -838,6 +838,14 @@ class BrowserActivity : AppCompatActivity() {
                     return false
                 }
                 var done = false
+                // v0.36.103: WebView sementara ini juga bisa kehilangan proses render; tanpa penanganan sistem mematikan proses app
+                var gone = false
+                fun killTmp() {
+                    if (gone) return
+                    gone = true
+                    runCatching { tmp.stopLoading() }
+                    runCatching { tmp.destroy() }
+                }
                 fun take(u: String?) {
                     if (done || u.isNullOrEmpty() || !u.startsWith("http", ignoreCase = true)) return
                     done = true
@@ -859,8 +867,7 @@ class BrowserActivity : AppCompatActivity() {
                     // v0.36.89: lewat Handler utama. tmp.post() tidak pernah jalan: WebView sementara tidak menempel di layar,
                     // jadi runnable-nya menunggu "attach" yang tidak datang dan tab link tidak pernah dibuka
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        tmp.stopLoading()
-                        tmp.destroy()
+                        killTmp()
                         if (!ad && !scripted && !isFinishing && !isDestroyed) newTab(u, fromLink = true)
                     }
                 }
@@ -871,6 +878,12 @@ class BrowserActivity : AppCompatActivity() {
                     }
 
                     override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) = take(url)
+
+                    override fun onRenderProcessGone(v: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                        done = true
+                        killTmp()
+                        return true
+                    }
                 }
                 transport.webView = tmp
                 msg.sendToTarget()
@@ -879,8 +892,7 @@ class BrowserActivity : AppCompatActivity() {
                     if (!done) {
                         done = true
                         AdBlock.noteNav("(popup tanpa alamat)", true, false, onLink, "POPUP-KOSONG")
-                        tmp.stopLoading()
-                        tmp.destroy()
+                        killTmp()
                     }
                 }, 5_000)
                 return true

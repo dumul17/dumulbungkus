@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -176,6 +177,12 @@ class LoginActivity : AppCompatActivity() {
                 }
             }
             webViewClient = object : WebViewClient() {
+                // v0.36.103: tanpa ini sistem mematikan proses app saat proses render WebView mati (memori sempit)
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    Toast.makeText(this@LoginActivity, "Mesin halaman web berhenti (memori habis). Tutup layar ini lalu coba lagi.", Toast.LENGTH_LONG).show()
+                    return true
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     // link share kadang membalas kode error (JSON) tanpa form login sama sekali
                     view?.evaluateJavascript(
@@ -310,5 +317,15 @@ class LoginActivity : AppCompatActivity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (web.canGoBack()) web.goBack() else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        // v0.36.103: dulu WebView tidak pernah dibuang: halaman login dan prosesnya menggantung sampai app mati
+        if (::web.isInitialized) {
+            runCatching { web.stopLoading() }
+            runCatching { (web.parent as? android.view.ViewGroup)?.removeView(web) }
+            runCatching { web.destroy() }
+        }
+        super.onDestroy()
     }
 }

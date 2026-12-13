@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONObject
@@ -47,6 +48,8 @@ object WebGet {
         @Volatile var type = ""
 
         @Volatile var err = ""
+
+        @Volatile var origin = "" // v0.36.103: supaya WebView yang mati hanya menggagalkan pekerjaannya sendiri
 
         @Volatile var headAt = 0L // v0.36.54: kapan kode balasan tiba (untuk log: macet sebelum atau sesudah balasan)
     }
@@ -149,6 +152,7 @@ function (id, url, range, max) {
         val origin = FrameRef.webOrigin(url) ?: throw IOException("alamat tidak valid")
         val id = ids.incrementAndGet()
         val job = Job()
+        job.origin = origin
         jobs[id] = job
         val t0 = SystemClock.elapsedRealtime()
         val name = url.substringBefore('?').substringAfterLast('/').take(40)
@@ -195,6 +199,19 @@ function (id, url, range, max) {
                 if (ua.isNotEmpty()) w.settings.userAgentString = ua
                 w.addJavascriptInterface(Bridge(), "dumulGet")
                 w.webViewClient = object : WebViewClient() {
+                    // v0.36.103: tanpa ini proses render yang mati (memori sempit) mematikan seluruh app, termasuk layanan unduhan
+                    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                        if (pages[origin]?.web === view) pages.remove(origin)
+                        runCatching { view?.destroy() }
+                        for (j in jobs.values) {
+                            if (j.origin == origin) {
+                                j.err = "proses render berhenti"
+                                j.latch.countDown()
+                            }
+                        }
+                        return true
+                    }
+
                     override fun onPageFinished(view: WebView, url: String) {
                         val pg = pages[origin] ?: return
                         if (pg.ready) return
