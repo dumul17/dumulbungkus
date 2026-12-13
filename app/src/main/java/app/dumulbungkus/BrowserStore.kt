@@ -297,17 +297,43 @@ object BrowserStore {
      * (urutan bawaan); id simpanan yang sudah tidak dikenal dibuang, id baru (dari versi app yang lebih baru) ditambahkan di ujung
      * daftar tampil, kecuali termasuk [defaultHidden]. Belum pernah diatur = bawaan.
      */
-    fun menuLayout(ctx: Context, known: List<String>, defaultHidden: List<String>): Pair<List<String>, List<String>> {
+    fun menuLayout(ctx: Context, known: List<String>, defaultHidden: List<String>): Pair<List<String>, List<String>> =
+        layoutOf(ctx, KEY_MENU_USED, KEY_MENU_HIDDEN, known, defaultHidden)
+
+    private fun layoutOf(
+        ctx: Context,
+        keyUsed: String,
+        keyHidden: String,
+        known: List<String>,
+        defaultHidden: List<String>,
+    ): Pair<List<String>, List<String>> {
         val sp = prefs(ctx)
-        val usedRaw = sp.getString(KEY_MENU_USED, null)
+        val usedRaw = sp.getString(keyUsed, null)
         if (usedRaw == null) {
             val hidden = known.filter { it in defaultHidden }
             return known.filter { it !in hidden } to hidden
         }
         val used = usedRaw.split(',').filter { it.isNotEmpty() && it in known }.distinct()
-        val hidden = sp.getString(KEY_MENU_HIDDEN, "").orEmpty().split(',').filter { it in known && it !in used }.distinct()
+        val hidden = sp.getString(keyHidden, "").orEmpty().split(',').filter { it in known && it !in used }.distinct()
         val fresh = known.filter { it !in used && it !in hidden }
         return (used + fresh.filter { it !in defaultHidden }) to (hidden + fresh.filter { it in defaultHidden })
+    }
+
+    // ---------- susunan bar bawah browser (v0.36.99) ----------
+
+    private const val KEY_BAR_USED = "bar_used"
+    private const val KEY_BAR_HIDDEN = "bar_hidden"
+
+    /** Susunan tombol bar bawah (di kiri kolom alamat), sama bentuknya dengan [menuLayout]: (tampil berurutan, tidak dipakai). */
+    fun barLayout(ctx: Context, known: List<String>, defaultHidden: List<String>): Pair<List<String>, List<String>> =
+        layoutOf(ctx, KEY_BAR_USED, KEY_BAR_HIDDEN, known, defaultHidden)
+
+    fun saveBarLayout(ctx: Context, used: List<String>, hidden: List<String>) {
+        prefs(ctx).edit().putString(KEY_BAR_USED, used.joinToString(",")).putString(KEY_BAR_HIDDEN, hidden.joinToString(",")).apply()
+    }
+
+    fun resetBarLayout(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_BAR_USED).remove(KEY_BAR_HIDDEN).apply()
     }
 
     fun saveMenuLayout(ctx: Context, used: List<String>, hidden: List<String>) {

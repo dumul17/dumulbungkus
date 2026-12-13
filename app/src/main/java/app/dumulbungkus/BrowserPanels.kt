@@ -246,6 +246,8 @@ object BrowserPanels {
         hidden: List<String>,
         onChange: (List<String>, List<String>) -> Unit,
         onReset: () -> Pair<List<String>, List<String>>,
+        screenTitle: String = "Sesuaikan menu", // v0.36.99: dipakai juga untuk bar bawah
+        note: String? = null,
     ) {
         val l = Look(a)
         val dlg = Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar)
@@ -305,7 +307,8 @@ object BrowserPanels {
                 val id = rows[position]
                 val v = holder.itemView
                 if (id == H1) {
-                    (v as TextView).text = "Tahan dan seret untuk mengatur ulang item. Ketuk untuk menyembunyikan."
+                    (v as TextView).text = "Tahan dan seret untuk mengatur ulang item. Ketuk untuk menyembunyikan." +
+                        (if (note != null) "\n$note" else "")
                     return
                 }
                 if (id == H2) {
@@ -374,7 +377,7 @@ object BrowserPanels {
             }
         }).attachToRecyclerView(rv)
 
-        val title = l.text("Sesuaikan menu", 17f).apply {
+        val title = l.text(screenTitle, 17f).apply {
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
         }

@@ -119,7 +119,8 @@ class BrowserActivity : AppCompatActivity() {
     private var restoreBack: List<String> = emptyList()
     private lateinit var content: FrameLayout // wadah halaman: WebView di indeks 0, spanduk dan tombol di atasnya
     private lateinit var tabBtn: TextView
-    private lateinit var forwardBtn: ImageButton // v0.36.11: pudar kalau tidak ada halaman di depan
+    private lateinit var barSlots: LinearLayout // v0.36.99: tombol bar bawah yang bisa disesuaikan, di kiri kolom alamat
+    private val barButtons = LinkedHashMap<String, ImageButton>()
 
     /** v0.36.15: halaman tab baru ([StartPage]); [onStart] = sedang tampil menutupi WebView (tab belum punya alamat). */
     private lateinit var start: StartPage
@@ -288,6 +289,10 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         urlBox = EditText(this).apply {
+            // v0.36.99: kolom alamat hanya berfokus kalau diketuk ([SwipeBar.focusUrl]). Dulu EditText ini fokus sendiri tiap WebView
+            // dibuang/dipasang (pindah tab): Android memberi fokus ke tampilan pertama yang bisa fokus di layar, dan clearFocus()
+            // pun mengembalikannya ke sini, jadi kursor dan keyboard nyangkut di kolom alamat
+            isFocusableInTouchMode = false
             setSingleLine()
             hint = "Cari atau ketik alamat"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
@@ -321,7 +326,12 @@ class BrowserActivity : AppCompatActivity() {
                 updateSuggestions(s?.toString().orEmpty())
             }
         })
-        urlBox.setOnFocusChangeListener { _, has -> if (!has) hideSuggestions() }
+        urlBox.setOnFocusChangeListener { _, has ->
+            if (!has) {
+                hideSuggestions()
+                urlBox.isFocusableInTouchMode = false // v0.36.99: fokus lepas = tidak boleh diambil lagi tanpa ketukan
+            }
+        }
         val pillColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY)
         val urlWrap = FrameLayout(this).apply {
             background = GradientDrawable().apply {
@@ -352,9 +362,12 @@ class BrowserActivity : AppCompatActivity() {
             setBackgroundColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurface, Color.BLACK))
             elevation = 4 * dp
             setPadding((4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt())
-            addView(iconButton(R.drawable.ic_arrow_back, "Kembali", pad = 10) { goBackOrLeave() })
-            forwardBtn = iconButton(R.drawable.ic_arrow_forward, "Maju", pad = 10) { if (web.canGoForward()) web.goForward() }
-            addView(forwardBtn)
+            // v0.36.99: tombol kiri (bawaan Kembali dan Maju) bisa diganti lewat Menu > Sesuaikan bar bawah; diisi [rebuildBar]
+            barSlots = LinearLayout(this@BrowserActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            addView(barSlots)
             addView(
                 urlWrap,
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins((4 * dp).toInt(), 0, (4 * dp).toInt(), 0) },
@@ -365,6 +378,10 @@ class BrowserActivity : AppCompatActivity() {
             )
             val menuBtn = iconButton(R.drawable.ic_menu, "Menu", pad = 10) {}
             menuBtn.setOnClickListener { showMenu(menuBtn) }
+            menuBtn.setOnLongClickListener { // v0.36.99: pintasan ke Sesuaikan bar bawah
+                customizeBar()
+                true
+            }
             addView(menuBtn)
         }
 
@@ -386,6 +403,7 @@ class BrowserActivity : AppCompatActivity() {
         web = parked ?: newWebView(curTab().incognito)
         if (parked == null && (curTab().desktop || curTab().ua != 0)) applyAgent(web, curTab()) // sebelum memuat apa pun
         attachWeb(web)
+        rebuildBar() // v0.36.99: tombol bar bawah sesuai susunan simpanan (butuh web dan tab sudah siap)
 
         // v0.36.16: tombol bulat pengintai; ketuk = nyalakan pengintai (kalau mati) atau buka daftar temuan, tahan = nyala/mati
         // v0.36.11: tidak lagi mengambang di atas halaman, tapi di dalam kolom alamat (lihat [urlWrap])
@@ -950,9 +968,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /** Maju pudar dan mati kalau tidak ada halaman di depan. */
     private fun updateNav() {
-        val can = web.canGoForward()
-        forwardBtn.isEnabled = can
-        forwardBtn.alpha = if (can) 1f else 0.35f
+        updateBarState()
     }
 
     /** Salin alamat dan judul halaman yang tampil ke tab aktif (untuk daftar tab). */
@@ -1478,6 +1494,7 @@ class BrowserActivity : AppCompatActivity() {
 
         /** Ketukan bersih di kolom alamat: fokus, pilih semua (bawaan kolom), dan tampilkan keyboard. */
         private fun focusUrl() {
+            urlBox.isFocusableInTouchMode = true // v0.36.99: fokus hanya lewat ketukan
             urlBox.requestFocus()
             getSystemService(InputMethodManager::class.java)?.showSoftInput(urlBox, InputMethodManager.SHOW_IMPLICIT)
         }
@@ -1920,7 +1937,8 @@ class BrowserActivity : AppCompatActivity() {
         val byId = defs.associateBy { it.id }
         // item "Sesuaikan menu" selalu ada di ujung dan tidak bisa disembunyikan, supaya jalan kembali ke pengaturan tidak pernah hilang
         val items = used.mapNotNull { byId[it]?.item } +
-            BrowserPanels.MenuItem(R.drawable.ic_widgets, "Sesuaikan menu") { customizeMenu(defs) }
+            BrowserPanels.MenuItem(R.drawable.ic_widgets, "Sesuaikan menu") { customizeMenu(defs) } +
+            BrowserPanels.MenuItem(R.drawable.ic_tune, "Sesuaikan bar bawah") { customizeBar() }
         BrowserPanels.showMenu(this, items, onPower = { closeBrowser() })
     }
 
@@ -1986,6 +2004,101 @@ class BrowserActivity : AppCompatActivity() {
         "accounts.google.com", "appleid.apple.com", "facebook.com", "login.microsoftonline.com", "login.live.com", "github.com",
         "twitter.com", "x.com", "discord.com", "paypal.com", "line.me", "telegram.org", "id.twitch.tv", "tiktok.com",
     )
+
+    // ---------- bar bawah yang bisa disesuaikan (v0.36.99) ----------
+
+    private val MAX_BAR_SLOTS = 4
+
+    /** Semua tombol yang bisa ditaruh di bar bawah: Kembali, Maju, lalu semua item menu. Id disimpan, jangan diubah. */
+    private fun barDefs(bookmarked: Boolean = false): List<MenuDef> = listOf(
+        MenuDef("kembali", "Kembali", BrowserPanels.MenuItem(R.drawable.ic_arrow_back, "Kembali") { goBackOrLeave() }),
+        MenuDef("maju", "Maju", BrowserPanels.MenuItem(R.drawable.ic_arrow_forward, "Maju") { if (web.canGoForward()) web.goForward() }),
+    ) + menuDefs(bookmarked)
+
+    /** Bawaan bar: hanya Kembali dan Maju; item lain (termasuk yang baru di versi berikutnya) tidak tampil sampai ditambahkan user. */
+    private fun barDefaultHidden(ids: List<String>) = ids.filter { it != "kembali" && it != "maju" }
+
+    /** Pasang ulang tombol di [barSlots] sesuai susunan simpanan (paling banyak [MAX_BAR_SLOTS], dari kiri). */
+    private fun rebuildBar() {
+        if (!::barSlots.isInitialized) return
+        val ids = barDefs().map { it.id }
+        val (used, _) = BrowserStore.barLayout(this, ids, barDefaultHidden(ids))
+        val show = used.take(MAX_BAR_SLOTS)
+        val dp = resources.displayMetrics.density
+        val pad = ((if (show.size >= 3) 8 else 10) * dp).toInt() // makin banyak tombol, makin rapat supaya kolom alamat tetap lebar
+        barSlots.removeAllViews()
+        barButtons.clear()
+        for (id in show) {
+            val b = ImageButton(this).apply {
+                background = null
+                setPadding(pad, pad, pad, pad)
+                setOnClickListener {
+                    barDefs().firstOrNull { it.id == id }?.item?.onClick?.invoke()
+                    postDelayed({ if (!isFinishing && !isDestroyed) updateBarState() }, 350) // status nyala/mati menyusul aksinya
+                }
+                setOnLongClickListener {
+                    barDefs().firstOrNull { it.id == id }?.let { Toast.makeText(this@BrowserActivity, it.name, Toast.LENGTH_SHORT).show() }
+                    true
+                }
+            }
+            barButtons[id] = b
+            barSlots.addView(b)
+        }
+        updateBarState()
+    }
+
+    /** Ikon, warna nyala, dan pudarnya Maju untuk tombol bar bawah yang tampil. */
+    private fun updateBarState() {
+        if (!::barSlots.isInitialized || !::web.isInitialized || barButtons.isEmpty()) return
+        val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
+        val primary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorPrimary, Color.BLUE)
+        barButtons["maju"]?.let {
+            val can = web.canGoForward()
+            it.isEnabled = can
+            it.alpha = if (can) 1f else 0.35f
+        }
+        val bm = barButtons.containsKey("tambah_bookmark") && web.url?.let { BrowserStore.isBookmarked(this, it) } == true
+        val defs = if (barButtons.keys.all { it == "kembali" || it == "maju" }) null else barDefs(bm).associateBy { it.id }
+        for ((id, b) in barButtons) {
+            val item = (defs?.get(id) ?: barDefsStatic[id])?.item ?: continue
+            b.setImageResource(item.icon)
+            b.imageTintList = ColorStateList.valueOf(if (item.active) primary else ink)
+            b.contentDescription = item.label
+        }
+    }
+
+    /** Ikon Kembali dan Maju yang tidak berubah, supaya updateBarState tidak membangun seluruh daftar menu hanya untuk dua tombol itu. */
+    private val barDefsStatic: Map<String, MenuDef> by lazy {
+        mapOf(
+            "kembali" to MenuDef("kembali", "Kembali", BrowserPanels.MenuItem(R.drawable.ic_arrow_back, "Kembali") {}),
+            "maju" to MenuDef("maju", "Maju", BrowserPanels.MenuItem(R.drawable.ic_arrow_forward, "Maju") {}),
+        )
+    }
+
+    /** Layar Sesuaikan bar bawah ([BrowserPanels.showCustomize]): perubahan langsung disimpan dan bar di belakangnya ikut berubah. */
+    private fun customizeBar() {
+        val defs = barDefs(false)
+        val ids = defs.map { it.id }
+        val dflt = barDefaultHidden(ids)
+        val (used, hidden) = BrowserStore.barLayout(this, ids, dflt)
+        BrowserPanels.showCustomize(
+            this,
+            defs.map { BrowserPanels.MenuEntry(it.id, it.item.icon, it.name) },
+            used,
+            hidden,
+            onChange = { u, h ->
+                BrowserStore.saveBarLayout(this, u, h)
+                rebuildBar()
+            },
+            onReset = {
+                BrowserStore.resetBarLayout(this)
+                rebuildBar()
+                BrowserStore.barLayout(this, ids, dflt)
+            },
+            screenTitle = "Sesuaikan bar bawah",
+            note = "Yang tampil di bar: $MAX_BAR_SLOTS item pertama, dari kiri. Tahan tombol di bar untuk melihat namanya; tahan tombol Menu untuk membuka layar ini.",
+        )
+    }
 
     /** v0.36.32: layar Sesuaikan menu ([BrowserPanels.showCustomize]); perubahan langsung disimpan dan berlaku di menu berikutnya. */
     private fun customizeMenu(defs: List<MenuDef>) {
