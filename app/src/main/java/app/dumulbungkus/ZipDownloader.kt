@@ -393,6 +393,7 @@ class ZipDownloader(
         val still = mutableListOf<FailedFile>()
         val buf = ByteArray(64 * 1024)
         val okNames = HashSet<String>() // lihat downloadToZip
+        val seenNames = HashSet<String>() // v0.36.111: nama entry zip lama yang sudah dibaca
         val total = failed.size
         val overallTotal = failed.sumOf { it.file.size }
         var completed = 0L
@@ -424,6 +425,12 @@ class ZipDownloader(
                     } ?: break
                     val name = src.name
                     if (name == FAIL_REPORT) continue
+                    // v0.36.111: zip lama buatan alat lain bisa memuat nama yang sama dua kali; ZipOutputStream menolak entry kembar
+                    // dan melempar ZipException yang membatalkan seluruh gabungan. Yang pertama dipakai, sisanya dilewati.
+                    if (!seenNames.add(name)) {
+                        Log.w("ZipDownloader", "entry kembar di zip lama dilewati: $name")
+                        continue
+                    }
                     val ff = byName[name]
                     if (ff == null) {
                         // file yang tidak ada di rencana (atau sudah utuh): salin apa adanya
@@ -1157,7 +1164,10 @@ class ZipDownloader(
         val limiter = rateLimiter()
         val window = workers + 1
         val ready = ConcurrentHashMap<Int, ByteArray>()
-        val buffered = AtomicLong(0L) // byte potongan yang sudah tertarik tapi belum tertulis
+        // v0.36.111: anggaran memori global antar-jalur ([HLS_BUDGET]); tiap potongan memegang satu Lease dari dipesan sampai tertulis
+        val leases = ConcurrentHashMap<Int, HlsBudget.Lease>()
+        val leaseLock = Any()
+        val seenMax = AtomicLong(0L) // potongan terbesar yang sudah terbaca di unduhan ini: perkiraan untuk potongan yang ukurannya belum diketahui
         val nextClaim = AtomicInteger(0)
         val written = AtomicInteger(0)
         val stop = AtomicBoolean(false)
@@ -1170,21 +1180,42 @@ class ZipDownloader(
 
         val worker = Runnable {
             var k = -1
+            var lease: HlsBudget.Lease? = null
             try {
                 while (!stop.get()) {
                     val next = nextClaim.get()
                     if (next >= count) break
                     val ahead = next - written.get()
-                    // potongan yang paling dekat ditulis tidak pernah ditahan, jadi tidak mungkin saling menunggu selamanya
-                    if (ahead >= window || (ahead > 0 && buffered.get() > BUFFER_CAP_BYTES)) {
+                    if (ahead >= window) {
                         Thread.sleep(30)
                         continue
                     }
-                    if (!nextClaim.compareAndSet(next, next + 1)) continue
+                    // v0.36.111: pesan byte SEBELUM mengklaim (atomik). Potongan yang paling dekat ditulis (ahead == 0) selalu lolos,
+                    // jadi tidak mungkin saling menunggu selamanya; yang lain menunggu sampai anggaran global longgar.
+                    val known = sizes[first + next]
+                    val est = if (known > 0L) known else maxOf(seenMax.get(), HLS_UNIT_GUESS_BYTES)
+                    val l = HLS_BUDGET.open(minOf(est, HLS_UNIT_MAX_BYTES), force = ahead <= 0)
+                    if (l == null) {
+                        Thread.sleep(30)
+                        continue
+                    }
+                    if (!nextClaim.compareAndSet(next, next + 1)) {
+                        l.close()
+                        continue
+                    }
+                    lease = l
                     k = next
-                    val data = hlsFetchUnit(units[first + k], src.headers, host, keys, limiter, stop)
-                    buffered.addAndGet(data.size.toLong())
-                    ready[k] = data
+                    val data = hlsFetchUnit(units[first + k], src.headers, host, keys, limiter, stop, l)
+                    l.settle(data.size.toLong())
+                    var seen = seenMax.get()
+                    while (data.size > seen && !seenMax.compareAndSet(seen, data.size.toLong())) seen = seenMax.get()
+                    synchronized(leaseLock) {
+                        // unduhan sudah berakhir (finally di bawah sudah melepas semuanya): jangan tinggalkan pesanan yatim
+                        if (stop.get()) return@synchronized
+                        leases[k] = l
+                        ready[k] = data
+                        lease = null
+                    }
                     k = -1
                 }
             } catch (t: HlsTooBig) {
@@ -1195,6 +1226,8 @@ class ZipDownloader(
                     failure.compareAndSet(null, "potongan ${first + k + 1} dari ${units.size}: ${t.message.orEmpty()}".trim())
                 }
                 stop.set(true)
+            } finally {
+                lease?.close() // gagal/dihentikan sebelum potongan sampai ke penulis
             }
         }
         val pool = Executors.newFixedThreadPool(workers)
@@ -1217,7 +1250,6 @@ class ZipDownloader(
                     data = ready.remove(k)
                 }
                 val chunk = data ?: break // potongan k gagal atau kebesaran: yang sebelumnya sudah tertulis tetap dipakai
-                buffered.addAndGet(-chunk.size.toLong())
                 waitUntilAllowed(c, e)
                 var off = (e.done - cum).coerceIn(0L, chunk.size.toLong()).toInt() // byte potongan ini yang sudah tertulis (Lanjutkan)
                 if (off < chunk.size && !e.open) {
@@ -1238,6 +1270,7 @@ class ZipDownloader(
                     }
                 }
                 sizes[first + k] = chunk.size.toLong()
+                leases.remove(k)?.close() // v0.36.111: sudah tertulis, memorinya boleh dipakai potongan lain
                 cum += chunk.size
                 finished++
                 written.incrementAndGet()
@@ -1259,7 +1292,11 @@ class ZipDownloader(
             stop.set(true)
             abortActive()
             pool.shutdownNow()
-            ready.clear()
+            synchronized(leaseLock) {
+                for (l in leases.values) l.close()
+                leases.clear()
+                ready.clear()
+            }
             Log.i(PARALEL, "akhir hls conns=$workers b=${e.done - b0} ms=${System.currentTimeMillis() - t0} gagal=${failure.get() ?: "-"} n=${e.name}")
         }
     }
@@ -1275,6 +1312,7 @@ class ZipDownloader(
         keys: HashMap<String, ByteArray>,
         limiter: RateLimiter?,
         stop: AtomicBoolean,
+        lease: HlsBudget.Lease,
     ): ByteArray {
         val httpUrl = u.url.toHttpUrlOrNull() ?: throw IOException("alamat potongan tidak valid")
         val hdr = HlsIo.headersFor(headers, host, u.url)
@@ -1320,6 +1358,7 @@ class ZipDownloader(
                         if (n == -1) break
                         if (out.size() + n > HLS_UNIT_MAX_BYTES) throw HlsTooBig()
                         out.write(buf, 0, n)
+                        lease.atLeast(out.size().toLong()) // v0.36.111: isi yang melebihi perkiraan ikut terhitung selagi terbaca
                         limiter?.acquire(n, stop)
                     }
                     if (lim != null && lim.remaining > 0L) throw IOException("potongan terpotong: kurang ${lim.remaining} dari ${u.rangeLen} byte")
@@ -1665,6 +1704,8 @@ class ZipDownloader(
         const val HLS_PAUSED = -2L // hasil hlsUnit: dijeda
         const val HLS_PLAYLIST_MAX = 8L * 1024 * 1024
         const val HLS_KEY_MAX = 4096L
+        const val HLS_UNIT_GUESS_BYTES = 2L * 1024 * 1024 // v0.36.111: perkiraan awal potongan HLS yang ukurannya belum diketahui
+        val HLS_BUDGET = HlsBudget(BUFFER_CAP_BYTES) // v0.36.111: satu anggaran untuk semua jalur HLS paralel (bukan per unduhan)
         const val HLS_UNIT_MAX_BYTES = 24L * 1024 * 1024 // v0.36.8: potongan lebih besar dari ini tidak ditahan di memori (jalur paralel menyerah)
         const val WRITE_STEP = 64 * 1024
         const val OFFLINE_GRACE_MS = 10_000L

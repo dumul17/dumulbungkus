@@ -93,6 +93,7 @@ object TsRemux {
                 }
             }
             checkOutput(ctx, dst, expected)
+            checkStructure(ctx, dst) // v0.36.111: jalur utama juga: kerangka MP4 utuh sebelum pemanggil menghapus .ts
             return true
         } catch (u: TsMp4.Unsupported) {
             return false
@@ -122,33 +123,38 @@ object TsRemux {
     }
 
     /**
-     * v0.36.109: kerangka MP4 hasil jalur cadangan ([MediaMuxer]) harus utuh ([RemuxCheck.mp4Problem]). Penyedia yang tidak
+     * v0.36.109: kerangka MP4 hasil ([MediaMuxer] maupun [TsMp4]) harus utuh ([RemuxCheck.mp4Problem]). Penyedia yang tidak
      * melaporkan ukuran atau tidak bisa dibaca acak dilewati, seperti [checkOutput].
      */
     private fun checkStructure(ctx: Context, dst: Uri) {
-        val problem = try {
-            ctx.contentResolver.openFileDescriptor(dst, "r")?.use { pfd ->
-                val len = pfd.statSize
-                if (len < 0L) {
-                    null
-                } else {
-                    val ch = java.io.FileInputStream(pfd.fileDescriptor).channel
-                    RemuxCheck.mp4Problem(len) { pos, n ->
-                        val b = ByteBuffer.allocate(n)
-                        var at = pos
-                        while (b.hasRemaining()) {
-                            val r = ch.read(b, at)
-                            if (r <= 0) return@mp4Problem null
-                            at += r
-                        }
-                        b.array()
+        structureProblem(ctx, dst)?.let { throw Fail(it) }
+    }
+
+    /**
+     * v0.36.111: alasan [dst] bukan MP4 utuh, atau null kalau utuh atau tidak bisa diperiksa. Dipakai juga oleh [FolderSink] sebagai
+     * gerbang terakhir sebelum `.ts`/`.dash` sumber dihapus (dulu cukup "> 0 byte"). Tidak pernah melempar.
+     */
+    fun structureProblem(ctx: Context, dst: Uri): String? = try {
+        ctx.contentResolver.openFileDescriptor(dst, "r")?.use { pfd ->
+            val len = pfd.statSize
+            if (len < 0L) {
+                null
+            } else {
+                val ch = java.io.FileInputStream(pfd.fileDescriptor).channel
+                RemuxCheck.mp4Problem(len) { pos, n ->
+                    val b = ByteBuffer.allocate(n)
+                    var at = pos
+                    while (b.hasRemaining()) {
+                        val r = ch.read(b, at)
+                        if (r <= 0) return@mp4Problem null
+                        at += r
                     }
+                    b.array()
                 }
             }
-        } catch (_: Exception) {
-            null
         }
-        if (problem != null) throw Fail(problem)
+    } catch (_: Exception) {
+        null
     }
 
     /** Jalur cadangan: [MediaExtractor] ke [MediaMuxer]. Tulis langsung ke [dst] (Android 8+) atau lewat file sementara. */

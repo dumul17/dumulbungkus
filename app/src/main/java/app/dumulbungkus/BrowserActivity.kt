@@ -3213,22 +3213,26 @@ class BrowserActivity : AppCompatActivity() {
                 return AdBlock.answerEmpty()
             }
             if (!sniffOn) return null // pengintai mati (bawaan): tidak ada yang dicatat atau diukur
+            // v0.36.111: generasi halaman saat permintaan ini terlihat. Balasan yang baru sampai di utas utama setelah halaman berganti
+            // (onPageStarted memanggil resetDisguised) dibuang, jadi temuan halaman lama tidak masuk daftar halaman baru.
+            // Permintaan main-frame tidak diperiksa: justru ia yang membuka halaman baru, dan urutannya dengan onPageStarted tidak dijamin.
+            val gen = disguiseGen
             // v0.36.25: trek DASH Facebook (potongan dengan bytestart/byteend) dicatat sebagai satu trek utuh, bukan ratusan temuan
             val fb = FbDash.track(u)
             if (fb != null) {
                 val fref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
-                runOnUiThread { if (view === web) addFbTrack(fb, fref) }
+                runOnUiThread { if (view === web && (r.isForMainFrame || gen == disguiseGen)) addFbTrack(fb, fref) }
                 return null
             }
             val kind = MediaSniffer.classify(u)
             if (kind != null) {
                 val ref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
                 // view === web: balasan susulan dari WebView tab lain (sudah berganti) tidak boleh masuk daftar tab ini
-                runOnUiThread { if (view === web) addHit(u, kind, ref) }
+                runOnUiThread { if (view === web && (r.isForMainFrame || gen == disguiseGen)) addHit(u, kind, ref) }
             } else if (!r.isForMainFrame && r.method == "GET" && view === web) {
                 // v0.36.56: playlist HLS yang disamarkan (.css, .txt, dst.): calon dicatat; potongan/kunci HLS memicu pemeriksaan
                 if (DisguisedHls.isSegmentLike(u)) {
-                    runOnUiThread { if (view === web) checkDisguised() }
+                    runOnUiThread { if (view === web && (r.isForMainFrame || gen == disguiseGen)) checkDisguised() }
                 } else if (DisguisedHls.isCandidate(u)) {
                     DisguisedHls.note(u, r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl })
                 }
@@ -3412,7 +3416,8 @@ class BrowserActivity : AppCompatActivity() {
 
     // v0.36.56: playlist HLS yang disamarkan ([DisguisedHls]); hanya dari utas utama
     private var disguiseDone = false
-    private var disguiseGen = 0
+    @Volatile
+    private var disguiseGen = 0 // v0.36.111: dibaca juga dari utas intercept WebView; hanya utas utama yang menaikkan
 
     /** v0.36.102: jatah pengukuran ([probe]) dan unduhan tanpa dialog ([downloadLink]) per halaman; diisi ulang tiap halaman dimulai. */
     private var probeBudget = MAX_PROBES

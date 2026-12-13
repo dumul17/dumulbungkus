@@ -260,13 +260,25 @@ class FolderSink(
             made = d
             onPct(0)
             TsRemux.remux(ctx, src.uri, d.uri, src.length(), onPct, cancelled)
-            good = d.length() > 0L
+            good = mp4Good(d)
             if (good && !src.delete()) Log.w(TAG, ".ts tidak bisa dihapus sesudah jadi MP4: $name")
         } catch (e: Exception) {
             Log.w(TAG, "ubah ke MP4 gagal, .ts dibiarkan: $name (${e.message})")
         } finally {
             if (!good) runCatching { made?.delete() }
         }
+    }
+
+    /**
+     * v0.36.111: gerbang terakhir sebelum sumber (`.ts`/`.dash`) dihapus: MP4 tidak kosong DAN kerangka kotaknya utuh
+     * ([TsRemux.structureProblem]). Dulu cukup "> 0 byte", jadi MP4 terpotong yang lolos dari pemeriksa di [TsRemux] tetap
+     * menghapus sumbernya.
+     */
+    private fun mp4Good(d: DocumentFile): Boolean {
+        if (d.length() <= 0L) return false
+        val problem = TsRemux.structureProblem(ctx, d.uri) ?: return true
+        Log.w(TAG, "MP4 hasil ditolak, sumber dibiarkan: $problem")
+        return false
     }
 
     /** Nama bebas di [dir]: `base.ext`, atau `base (2).ext` dan seterusnya kalau sudah dipakai. */
@@ -303,7 +315,7 @@ class FolderSink(
             made = d
             onPct(0)
             TsRemux.muxDash(ctx, src.uri, parts, d.uri, size, onPct, cancelled)
-            good = d.length() > 0L
+            good = mp4Good(d)
             if (good && !src.delete()) Log.w(TAG, ".dash tidak bisa dihapus sesudah jadi MP4: $name")
         } catch (e: TsRemux.Cancelled) {
             stop = true
