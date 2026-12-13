@@ -3452,6 +3452,9 @@ class BrowserActivity : AppCompatActivity() {
     /** v0.36.113: alamat media yang sudah diterima [addHit] di halaman ini (dibaca utas intercept, ditulis utas utama); lihat [Client.shouldInterceptRequest]. */
     private val postedHits: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
+    /** v0.36.115: penjadwal pemindaian video iklan di [addHit]; utas utama saja. */
+    private val adScanGate = ScanGate(1000L)
+
     /** v0.36.113: sudah ada satu [checkDisguised] yang menunggu di antrean utas utama. */
     private val disguisePending = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -3548,9 +3551,13 @@ class BrowserActivity : AppCompatActivity() {
         while (hits.size > MAX_HITS) hits.remove(hits.keys.first())
         if (kind == SniffKind.VIDEO && !h.hidden) {
             // elemennya baru dipasang skrip iklan: cek sebentar lagi, dan sekali lagi kalau pemuatannya lambat
+            // v0.36.115: temuan yang datang berdekatan berbagi satu pasang pemindaian (tiap pemindaian membaca seluruh DOM halaman),
+            // dulu tiap temuan menjadwalkan dua sendiri-sendiri
             val gen = disguiseGen
-            for (d in longArrayOf(800L, 3500L)) {
-                web.postDelayed({ if (gen == disguiseGen && !isFinishing && !isDestroyed) markAdVideos() }, d)
+            if (adScanGate.allow(android.os.SystemClock.uptimeMillis(), gen)) {
+                for (d in longArrayOf(800L, 3500L)) {
+                    web.postDelayed({ if (gen == disguiseGen && !isFinishing && !isDestroyed) markAdVideos() }, d)
+                }
             }
         }
         if (kind.direct && kind != SniffKind.HLS) {
@@ -3568,8 +3575,12 @@ class BrowserActivity : AppCompatActivity() {
             h.probed = true // jatah halaman ini habis: tampil dengan ukuran tak diketahui, tanpa permintaan
             return
         }
+        val gen = disguiseGen // v0.36.115: utas utama; antrean probe 2 utas bisa tertinggal di belakang halaman yang sudah berganti
         try {
             probePool.execute {
+                // temuan halaman lama sudah dibuang bersama daftarnya (resetDisguised selalu berpasangan dengan hits.clear()):
+                // tidak perlu permintaan jaringan (membawa cookie) untuk hasil yang tidak akan dilihat siapa pun
+                if (gen != disguiseGen || isFinishing || isDestroyed) return@execute
                 var size = 0L
                 var bad = false
                 try {

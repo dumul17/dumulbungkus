@@ -654,14 +654,41 @@ object AdBlock {
         if (host.isEmpty() || isAllowed(host) || SourceRouter.match(pageUrl) != null) return null
         val sweepJs = if (sweep) SWEEP_JS else "" // v0.36.67
         if (!cosmetic) return sweepJs.ifEmpty { null }
-        val sel = ArrayList<String>(cssGlobal)
-        for ((d, l) in cssSite) if (host == d || host.endsWith(".$d")) sel.addAll(l)
+        // v0.36.115: halaman yang sama minta skrip ini tiga kali berturut-turut (onPageStarted, onPageCommitVisible, onPageFinished);
+        // hasil terakhir dipakai ulang selama host, saklar sapuan, dan semua sumber aturan masih objek yang sama.
+        // `rid` dibaca SEBELUM aturan dipakai: kalau aturan berganti di tengah jalan, hasilnya tercatat dengan penanda lama dan
+        // dibangun ulang di panggilan berikutnya (tidak pernah ada hasil lama di bawah penanda baru).
+        val rid = AdRules.snapshotId()
+        val g = cssGlobal
+        val s = cssSite
+        val c = cosmCache
+        if (c != null && c.host == host && c.sweep == sweep && c.rules === rid && c.global === g && c.site === s) return c.out
+        val sel = ArrayList<String>(g)
+        for ((d, l) in s) if (host == d || host.endsWith(".$d")) sel.addAll(l)
         sel.addAll(AdRules.css(host)) // v0.36.60: aturan dari repo dan dari "Tandai iklan"
-        if (sel.isEmpty()) return PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
-        // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
-        val css = sel.joinToString("") { "$it{display:none!important}" }
-        return COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
+        val out = if (sel.isEmpty()) {
+            PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
+        } else {
+            // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
+            val css = sel.joinToString("") { "$it{display:none!important}" }
+            COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
+        }
+        cosmCache = CosmCache(host, sweep, rid, g, s, out)
+        return out
     }
+
+    /** v0.36.115: hasil [cosmeticJs] terakhir beserta masukan yang membentuknya; objek tak berubah, diganti utuh (aman dari utas mana pun). */
+    private class CosmCache(
+        val host: String,
+        val sweep: Boolean,
+        val rules: Any,
+        val global: List<String>,
+        val site: Map<String, List<String>>,
+        val out: String,
+    )
+
+    @Volatile
+    private var cosmCache: CosmCache? = null
 
     // ---------- pemburu di semua frame (v0.36.48) ----------
 
@@ -1018,8 +1045,15 @@ object AdBlock {
     /** Skrip pemburu + daftar izin situs, untuk dipasang di awal dokumen semua frame; null kalau adblock mati. */
     private fun frameJs(): String? {
         if (!enabled) return null
+        // v0.36.115: dibangun hanya kalau salah satu masukannya berganti (daftar host, daftar izin, atau saklar); selain itu string
+        // yang SAMA dikembalikan, jadi pembanding di [installFrames] selesai di pemeriksaan identitas tanpa membandingkan puluhan KB.
+        val net = netFailJs()
+        val a = allow
+        val flags = (if (cosmetic) 1 else 0) or (if (diagNet) 2 else 0) or (if (sweep) 4 else 0) or (if (workerGuard) 8 else 0)
+        val c = frameCache
+        if (c != null && c.net === net && c.allow === a && c.flags == flags) return c.out
         val parts = StringBuilder()
-        parts.append(netFailJs()) // v0.36.81: fetch ke host iklan gagal sungguhan (bukan 200 kosong)
+        parts.append(net) // v0.36.81: fetch ke host iklan gagal sungguhan (bukan 200 kosong)
         if (cosmetic) {
             parts.append(PUSH_JS)
             parts.append(FB_BOX_JS) // v0.36.72: kotak kosong sisa iklan di Facebook
@@ -1028,8 +1062,16 @@ object AdBlock {
         if (diagNet) parts.append(DIAGNET_JS) // v0.36.85: pencatat panggilan JS (diagnostik)
         if (sweep) parts.append(SWEEP_JS) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
         if (parts.isEmpty()) return null
-        return "window.__dumulAdAllow=" + JSONArray(allow.sorted()).toString() + ";window.__dumulWG=" + workerGuard + ";" + parts
+        val out = "window.__dumulAdAllow=" + JSONArray(a.sorted()).toString() + ";window.__dumulWG=" + workerGuard + ";" + parts
+        frameCache = FrameCache(net, a, flags, out)
+        return out
     }
+
+    /** v0.36.115: hasil [frameJs] terakhir beserta masukannya; objek tak berubah, diganti utuh. */
+    private class FrameCache(val net: String, val allow: Set<String>, val flags: Int, val out: String)
+
+    @Volatile
+    private var frameCache: FrameCache? = null
 
     /**
      * Pasang pemburu spanduk di awal dokumen SEMUA frame [w], termasuk iframe lintas situs (yang tidak terjangkau `evaluateJavascript`).

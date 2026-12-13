@@ -375,6 +375,12 @@ object AdRules {
 
     fun hostHit(host: String): Boolean = inSet(rules.hosts, host)
 
+    /**
+     * v0.36.115: penanda versi aturan: objek aturan yang sedang berlaku. Diganti utuh (tidak pernah diubah di tempat) tiap aturan
+     * berubah, jadi pembanding `===` cukup untuk tahu cache yang dibangun darinya ([AdBlock.cosmeticJs]) masih sah.
+     */
+    fun snapshotId(): Any = rules
+
     /** v0.36.81: seluruh host aturan (repo dan pengguna), untuk skrip penggagal fetch di halaman ([AdBlock.frameJs]). */
     fun allHosts(): Set<String> = rules.hosts
 

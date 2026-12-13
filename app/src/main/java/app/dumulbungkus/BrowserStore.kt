@@ -151,20 +151,37 @@ object BrowserStore {
         "Internet Archive" to "https://archive.org/",
     )
 
+    /**
+     * v0.36.115: hasil parse riwayat, bookmark, dan pintasan disimpan di memori. Dulu tiap pemanggilan (saran alamat di SETIAP ketukan
+     * huruf, [isBookmarked] di tiap pembaruan tombol, [record] di tiap halaman selesai) mem-parse ulang JSON (riwayat sampai
+     * [MAX] entri) di utas utama. Hanya [BrowserStore] yang menulis ketiga kunci ini (satu proses), jadi cache cukup diganti di
+     * setiap penulisan; null = belum dibaca. Isinya tidak pernah diubah di tempat (Entry tak berubah, daftar diganti utuh).
+     */
+    private var histCache: List<Entry>? = null
+    private var bmCache: List<Entry>? = null
+    private var scCache: List<Entry>? = null
+
     /** Pintasan sesuai urutan ditambahkan. Selama belum pernah diubah user, isinya situs bawaan ([DEFAULT_SC]). */
     @Synchronized
     fun shortcuts(ctx: Context): List<Entry> {
-        val raw = prefs(ctx).getString(KEY_SC, null) ?: return DEFAULT_SC.map { Entry(it.second, it.first, 0L) }
-        val a = try {
-            JSONArray(raw)
-        } catch (_: Exception) {
-            JSONArray()
+        scCache?.let { return it }
+        val raw = prefs(ctx).getString(KEY_SC, null)
+        val list = if (raw == null) {
+            DEFAULT_SC.map { Entry(it.second, it.first, 0L) }
+        } else {
+            val a = try {
+                JSONArray(raw)
+            } catch (_: Exception) {
+                JSONArray()
+            }
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                val u = o.optString("u")
+                if (u.isEmpty()) null else Entry(u, o.optString("t"), o.optLong("s"))
+            }
         }
-        return (0 until a.length()).mapNotNull { i ->
-            val o = a.optJSONObject(i) ?: return@mapNotNull null
-            val u = o.optString("u")
-            if (u.isEmpty()) null else Entry(u, o.optString("t"), o.optLong("s"))
-        }
+        scCache = list
+        return list
     }
 
     /** Tambah di ujung. false = alamat sudah ada atau daftar penuh ([MAX_SC]). */
@@ -186,6 +203,7 @@ object BrowserStore {
         val a = JSONArray()
         for (e in list) a.put(JSONObject().put("u", e.url).put("t", e.title).put("s", e.time))
         prefs(ctx).edit().putString(KEY_SC, a.toString()).apply()
+        scCache = list.toList() // v0.36.115
     }
 
     /**
@@ -268,12 +286,15 @@ object BrowserStore {
     /** Riwayat, terbaru dulu. */
     @Synchronized
     fun history(ctx: Context): List<Entry> {
+        histCache?.let { return it } // v0.36.115
         val a = read(ctx)
-        return (0 until a.length()).mapNotNull { i ->
+        val list = (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val u = o.optString("u")
             if (u.isEmpty()) null else Entry(u, o.optString("t"), o.optLong("s"))
         }
+        histCache = list
+        return list
     }
 
     /** Catat halaman [url]; alamat yang sama naik ke paling depan dan judulnya diperbarui (judul kosong tidak menimpa). */
@@ -401,6 +422,7 @@ object BrowserStore {
     @Synchronized
     fun clear(ctx: Context) {
         prefs(ctx).edit().remove(KEY).apply()
+        histCache = emptyList() // v0.36.115
     }
 
     // ---------- bookmark (v0.36.13): satu daftar di SharedPreferences privat yang sama dengan riwayat, terbaru di depan ----------
@@ -410,16 +432,19 @@ object BrowserStore {
     /** Bookmark, terbaru dulu. [Entry.time] = kapan ditambahkan. */
     @Synchronized
     fun bookmarks(ctx: Context): List<Entry> {
+        bmCache?.let { return it } // v0.36.115
         val a = try {
             JSONArray(prefs(ctx).getString(KEY_BM, null) ?: "[]")
         } catch (_: Exception) {
             JSONArray()
         }
-        return (0 until a.length()).mapNotNull { i ->
+        val list = (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val u = o.optString("u")
             if (u.isEmpty()) null else Entry(u, o.optString("t"), o.optLong("s"))
         }
+        bmCache = list
+        return list
     }
 
     @Synchronized
@@ -449,12 +474,14 @@ object BrowserStore {
         val a = JSONArray()
         for (e in list) a.put(JSONObject().put("u", e.url).put("t", e.title).put("s", e.time))
         prefs(ctx).edit().putString(KEY_BM, a.toString()).apply()
+        bmCache = list.toList() // v0.36.115
     }
 
     private fun write(ctx: Context, list: List<Entry>) {
         val a = JSONArray()
         for (e in list) a.put(JSONObject().put("u", e.url).put("t", e.title).put("s", e.time))
         prefs(ctx).edit().putString(KEY, a.toString()).apply()
+        histCache = list.toList() // v0.36.115
     }
 
     private fun read(ctx: Context): JSONArray =
