@@ -238,6 +238,9 @@ class BrowserActivity : AppCompatActivity() {
 
     /** v0.36.7: dialog pilih kualitas HLS yang sedang tampil (ditutup di [onDestroy] supaya tidak bocor). */
     private var qualityDialog: androidx.appcompat.app.AlertDialog? = null
+
+    /** v0.36.101: dialog tanya unduhan file dari halaman yang sedang tampil (ditutup di [onDestroy]). */
+    private var downloadDialog: androidx.appcompat.app.AlertDialog? = null
     private lateinit var banner: LinearLayout
     private lateinit var bannerText: TextView
 
@@ -886,7 +889,7 @@ class BrowserActivity : AppCompatActivity() {
         w.setOnLongClickListener { longPress() }
         w.setFindListener { active, total, _ -> findCount.text = if (total == 0) "0" else "${active + 1}/$total" }
         // tautan yang memang unduhan (Content-Disposition: attachment, dll.) diperlakukan seperti temuan
-        w.setDownloadListener { url, _, _, _, _ -> downloadLink(url) }
+        w.setDownloadListener { url, _, disposition, mime, length -> downloadLink(url, disposition, mime, length) }
         Incognito.cookies(curTab().incognito).apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(w, !Privacy.block3p) // v0.36.82: dulu selalu true; dibebaskan per situs di onPageStarted
@@ -1927,6 +1930,8 @@ class BrowserActivity : AppCompatActivity() {
         if (::popupBar.isInitialized) popupBar.removeCallbacks(popupHide)
         qualityDialog?.dismiss()
         qualityDialog = null
+        downloadDialog?.dismiss()
+        downloadDialog = null
         if (!closing) syncTab()
         (web.parent as? ViewGroup)?.removeView(web)
         if (closing) {
@@ -3027,6 +3032,20 @@ class BrowserActivity : AppCompatActivity() {
                         c.refresh()
                     },
                 )
+                privacy.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_download,
+                        title = "Unduhan file tanpa tanya",
+                        desc = "Situs yang kamu beri \"Jangan tanya lagi\" di dialog unduhan file. Ketuk untuk mengosongkan daftar: file dari situs itu ditanya lagi. Video, audio, dan HLS tidak pernah ditanya.",
+                        value = Prefs.dlTrustCount(this).toString(),
+                    ) { c ->
+                        if (Prefs.dlTrustCount(this) > 0) {
+                            Prefs.clearDlTrust(this)
+                            Toast.makeText(this, "Daftar dikosongkan", Toast.LENGTH_SHORT).show()
+                        }
+                        c.refresh()
+                    },
+                )
                 val wv = Privacy.webViewVersion(this)
                 val wvMajor = wv?.substringBefore('.')?.toIntOrNull()
                 privacy.add(
@@ -3791,12 +3810,79 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    /** Alamat unduhan biasa dari halaman (bukan temuan pengintai): perlakukan seperti temuan video. */
-    private fun downloadLink(url: String) {
+    /**
+     * Alamat unduhan biasa dari halaman (bukan temuan pengintai). v0.36.101: media (video, audio, HLS) tetap langsung masuk
+     * antrean; file lain (APK, ZIP, PDF, dll.) ditanya dulu, kecuali situs halamannya sudah diberi "Jangan tanya lagi".
+     * Alamat non-http(s) (blob:, data:, content:, dll.) ditolak: tidak bisa diunduh dari luar halamannya.
+     */
+    private fun downloadLink(url: String, disposition: String? = null, mime: String? = null, length: Long = -1L) {
+        val scheme = Uri.parse(url).scheme?.lowercase().orEmpty()
+        if (scheme != "http" && scheme != "https") {
+            Toast.makeText(this, "Alamat unduhan jenis ini tidak didukung", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (MediaSniffer.isMediaDownload(url, mime, disposition)) {
+            startDownloadLink(url)
+            return
+        }
+        val incog = curTab().incognito
+        val site = Site.of(hostOf(pageUrl))
+        if (!incog && Prefs.dlTrusted(this, site)) {
+            startDownloadLink(url)
+            return
+        }
+        confirmDownload(url, disposition, mime, length, site, incog)
+    }
+
+    private fun startDownloadLink(url: String) {
         val key = MediaSniffer.keyOf(url)
         val kind = if (MediaSniffer.classify(url) == SniffKind.HLS) SniffKind.HLS else SniffKind.VIDEO
         val h = hits[key] ?: Hit(url, kind, pageUrl, key, ++hitSeq)
         enqueueHits(listOf(h))
+    }
+
+    /** v0.36.101: dialog tanya sebelum file non-media dari halaman diunduh. Satu dialog sekali waktu: halaman yang memicu banyak unduhan tidak menumpuk dialog. */
+    private fun confirmDownload(url: String, disposition: String?, mime: String?, length: Long, site: String, incog: Boolean) {
+        if (isFinishing || isDestroyed || downloadDialog?.isShowing == true) return
+        val dp = resources.displayMetrics.density
+        val name = MediaSniffer.dispositionName(disposition) ?: MediaSniffer.displayName(url)
+        val fileHost = hostOf(url)
+        val pageHost = hostOf(pageUrl)
+        val type = mime?.substringBefore(';')?.trim().orEmpty().takeIf { it.isNotEmpty() && it != "application/octet-stream" }
+            ?: name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 8 }?.uppercase()
+        val msg = buildString {
+            append(name)
+            append("\n\nDari: ").append(fileHost.ifEmpty { "(tidak diketahui)" })
+            if (pageHost.isNotEmpty() && !Site.same(pageHost, fileHost)) append("\nHalaman: ").append(pageHost)
+            if (type != null) append("\nJenis: ").append(type)
+            if (length > 0) append("\nUkuran: ").append(formatSize(length))
+        }
+        // tab penyamaran: tidak ada "Jangan tanya lagi", karena daftarnya disimpan permanen dan akan membocorkan situs yang dibuka
+        val remember = if (!incog && site.isNotEmpty()) {
+            android.widget.CheckBox(this).apply { text = "Jangan tanya lagi untuk $site" }
+        } else {
+            null
+        }
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle("Unduh file ini?")
+            .setMessage(msg)
+            .setPositiveButton("Unduh") { _, _ ->
+                if (remember?.isChecked == true) Prefs.trustDownloads(this, site)
+                startDownloadLink(url)
+            }
+            .setNegativeButton("Batal", null)
+        if (remember != null) {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding((20 * dp).toInt(), 0, (20 * dp).toInt(), 0)
+                addView(remember)
+            }
+            builder.setView(box)
+        }
+        val dialog = builder.create()
+        dialog.setOnDismissListener { if (downloadDialog === dialog) downloadDialog = null }
+        downloadDialog = dialog
+        dialog.show()
     }
 
     /**

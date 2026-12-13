@@ -35,6 +35,7 @@ object Prefs {
     private const val KEY_BUBBLE_ON = "bubble_on"
     private const val KEY_BUBBLE_Y = "bubble_y"
     private const val KEY_BUBBLE_RIGHT = "bubble_right"
+    private const val KEY_DL_TRUST = "dl_trust_sites"
 
     /** v0.35.108: resolusi (p) yang diminta untuk Streaming HLS. Akun gratis TeraBox biasanya hanya diberi 480. */
     val HLS_QUALITY_CHOICES: List<Int> = listOf(240, 360, 480, 720, 1080)
@@ -320,5 +321,23 @@ object Prefs {
 
     fun setBellSeen(ctx: Context, value: String) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY_BELL_SEEN, value).apply()
+    }
+
+    /** v0.36.101: situs (eTLD+1 halaman) yang diberi "Jangan tanya lagi" di dialog unduhan file. Tidak pernah diisi dari tab penyamaran. */
+    fun dlTrusted(ctx: Context, site: String): Boolean =
+        site.isNotEmpty() && ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getStringSet(KEY_DL_TRUST, null)?.contains(site) == true
+
+    fun trustDownloads(ctx: Context, site: String) {
+        if (site.isEmpty()) return
+        val sp = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val set = HashSet(sp.getStringSet(KEY_DL_TRUST, null) ?: emptySet())
+        if (set.add(site)) sp.edit().putStringSet(KEY_DL_TRUST, set).apply()
+    }
+
+    fun dlTrustCount(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getStringSet(KEY_DL_TRUST, null)?.size ?: 0
+
+    fun clearDlTrust(ctx: Context) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().remove(KEY_DL_TRUST).apply()
     }
 }

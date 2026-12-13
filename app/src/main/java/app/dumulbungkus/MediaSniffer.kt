@@ -53,6 +53,38 @@ object MediaSniffer {
         return null
     }
 
+    private val MEDIA_MIME = setOf(
+        "application/vnd.apple.mpegurl", "application/x-mpegurl", "application/mpegurl", "application/dash+xml", "application/ogg",
+    )
+    private val CD_STAR = Regex("""filename\*\s*=\s*[^']*'[^']*'([^;]+)""", RegexOption.IGNORE_CASE)
+    private val CD_PLAIN = Regex("""filename\s*=\s*(?:"([^"]*)"|([^;]+))""", RegexOption.IGNORE_CASE)
+
+    /** v0.36.101: nama file dari header Content-Disposition (filename* menang atas filename), tanpa path; null kalau tidak ada. */
+    fun dispositionName(contentDisposition: String?): String? {
+        val cd = contentDisposition?.takeIf { it.isNotBlank() } ?: return null
+        val raw = CD_STAR.find(cd)?.groupValues?.get(1)?.trim()?.let {
+            try {
+                URLDecoder.decode(it.replace("+", "%2B"), "UTF-8")
+            } catch (_: Exception) {
+                it
+            }
+        } ?: CD_PLAIN.find(cd)?.let { m -> m.groupValues[1].ifEmpty { m.groupValues[2] }.trim() }
+        return raw?.substringAfterLast('/')?.substringAfterLast('\\')?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * v0.36.101: apakah unduhan dari halaman ini media (video, audio, HLS/DASH), jadi boleh langsung masuk antrean tanpa
+     * dialog. Dilihat dari alamat, tipe MIME yang dilaporkan server, dan ekstensi nama file di Content-Disposition.
+     * APK, ZIP, PDF, `application/octet-stream` polos, dan sisanya bukan media: ditanya dulu.
+     */
+    fun isMediaDownload(url: String, mime: String?, contentDisposition: String?): Boolean {
+        if (classify(url) != null) return true
+        val m = mime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (m.startsWith("video/") || m.startsWith("audio/") || m in MEDIA_MIME) return true
+        val ext = dispositionName(contentDisposition)?.substringAfterLast('.', "")?.lowercase(Locale.ROOT).orEmpty()
+        return ext in VIDEO_EXT || ext in AUDIO_EXT || ext == "m3u8" || ext == "m3u" || ext == "mpd"
+    }
+
     /** Alamat untuk kunci daftar: tanpa #fragment. */
     fun keyOf(url: String): String = SniffHeaders.keyOf(url)
 
