@@ -3484,7 +3484,9 @@ class BrowserActivity : AppCompatActivity() {
     /** Folder simpan yang izinnya masih berlaku (dipakai bersama mode folder di Beranda: [Prefs.lastFolder]), atau null. */
     private fun savedFolder(): Uri? {
         val u = Prefs.lastFolder(this)?.let { Uri.parse(it) } ?: return null
-        val ok = contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission }
+        val ok = contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission } &&
+            // v0.36.91: folder yang dipindah, diganti nama, atau dihapus tetap punya izin lama, tapi tidak bisa ditulisi lagi
+            runCatching { DocumentFile.fromTreeUri(this, u)?.let { it.exists() && it.canWrite() } == true }.getOrDefault(false)
         return if (ok) u else null
     }
 
@@ -3493,6 +3495,9 @@ class BrowserActivity : AppCompatActivity() {
 
     /** Buka pemilih folder; [then] dijalankan kalau user memilih. */
     private fun choosePickFolder(then: (() -> Unit)?) {
+        if (savedFolder() == null && Prefs.lastFolder(this) != null) {
+            Toast.makeText(this, R.string.folder_saved_gone, Toast.LENGTH_LONG).show() // v0.36.91: kasih tahu kenapa ditanya lagi
+        }
         afterFolder = then
         try {
             pickFolder.launch(savedFolder() ?: Prefs.lastFolder(this)?.let { Uri.parse(it) })

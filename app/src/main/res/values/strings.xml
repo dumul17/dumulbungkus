@@ -248,6 +248,7 @@
     <string name="zip_rename_fail">Zip lengkap jadi, tapi namanya tidak bisa dikembalikan</string>
     <string name="folder_saved_use">Menyimpan ke folder tersimpan: %1$s (ganti di Opsi)</string>
     <string name="folder_saved_gone">Folder tersimpan tidak bisa dipakai. Pilih lagi.</string>
+    <string name="folder_retry_gone">Folder tujuan unduhan ini sudah dipindah, dihapus, atau izinnya hilang. Mulai Download lagi dan pilih folder.</string>
     <string name="data_session_kind_zip">ZIP</string>
     <string name="data_session_kind_folder">FOLDER</string>
     <string name="data_session_resume">Lanjutkan</string>

@@ -379,8 +379,16 @@ class DownloadFlow(
 
     /** Coba ulang mode folder: unduh lagi file yang gagal ke folder yang sama (folder sudah dikenal, tanpa pemilih). */
     fun startFolderRetry(plan: RetryPlan) {
-        val info = ShareInfo(title = "", files = plan.failed.map { it.file })
-        begin(plan.source, info, toFolder = true, items = plan.failed)
+        // v0.36.91: folder yang dipindah atau dihapus (atau izinnya hilang) dicek dulu; dulu langsung masuk antrean lalu kartu merah
+        activity.lifecycleScope.launch {
+            val usable = withContext(Dispatchers.IO) { usableFolderName(plan.source) } != null
+            if (!usable) {
+                Toast.makeText(activity, R.string.folder_retry_gone, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val info = ShareInfo(title = "", files = plan.failed.map { it.file })
+            begin(plan.source, info, toFolder = true, items = plan.failed)
+        }
     }
 
     /** Nama usulan zip unduh penuh ulang (zip lama hilang, v0.35.29): nama zip lama dari catatan, tanpa tambahan. */
