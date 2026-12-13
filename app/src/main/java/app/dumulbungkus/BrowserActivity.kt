@@ -100,6 +100,23 @@ private typealias Hit = SniffHit
 class BrowserActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
+
+    /**
+     * v0.36.98: WebView tab pembuka yang ditahan hidup (tidak dibuang) selagi tab dari link-nya dipakai. Dulu tiap pindah tab
+     * WebView lama dibuang lalu dipulihkan dari [WebView.saveState]; untuk Facebook (halaman satu-layar dengan banyak entri riwayat)
+     * hasilnya sering halaman putih kosong yang tidak mau dimuat ulang. Ditahan, tab pembuka kembali persis seperti ditinggalkan.
+     * Paling banyak [MAX_HELD]; yang lebih tua dibuang, dan semuanya dibuang kalau memori sempit atau activity hancur.
+     */
+    private class Held(val tab: BrowserStore.Tab, val web: WebView) {
+        @Volatile var dead = false // proses render-nya mati saat ditahan: jangan dipakai lagi
+    }
+
+    private val held = ArrayList<Held>()
+
+    /** v0.36.98: pemulihan dari [WebView.restoreState] belum selesai dimuat (lihat [armRestoreWatch]). */
+    private var restoreDone = true
+    private var restoreSeq = 0
+    private var restoreBack: List<String> = emptyList()
     private lateinit var content: FrameLayout // wadah halaman: WebView di indeks 0, spanduk dan tombol di atasnya
     private lateinit var tabBtn: TextView
     private lateinit var forwardBtn: ImageButton // v0.36.11: pudar kalau tidak ada halaman di depan
@@ -918,7 +935,7 @@ class BrowserActivity : AppCompatActivity() {
         setColorSchemeColors(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorPrimary, Color.BLUE))
         setOnChildScrollUpCallback { _, _ -> w.canScrollVertically(-1) || customView != null }
         setOnRefreshListener {
-            w.reload()
+            reloadPage(w) // v0.36.98
             postDelayed({ isRefreshing = false }, 12_000) // jaring pengaman kalau halaman tidak pernah melapor selesai
         }
         addView(w, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -1017,7 +1034,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /** Lepas WebView tab aktif. [keep]: simpan keadaannya di tab (beku); false = tab ini dibuang. */
-    private fun freezeCurrent(keep: Boolean) {
+    private fun freezeCurrent(keep: Boolean, hold: Boolean = false) {
         val t = curTab()
         exitFullscreen()
         closeFind()
@@ -1029,6 +1046,10 @@ class BrowserActivity : AppCompatActivity() {
             t.state = b
         }
         unmount(web)
+        if (keep && hold) {
+            holdWeb(t, web) // v0.36.98: tab pembuka ditahan hidup, tidak dibuang
+            return
+        }
         web.webViewClient = WebViewClient() // panggilan balik terakhir tidak boleh menyentuh layar ini
         web.webChromeClient = null
         web.setDownloadListener(null)
@@ -1037,14 +1058,98 @@ class BrowserActivity : AppCompatActivity() {
         web.destroy()
     }
 
+    private val MAX_HELD = 2
+    private val RESTORE_WATCH_MS = 10_000L
+
+    /** v0.36.98: titipkan [w] (milik tab [t], sudah dilepas dari layar) hidup-hidup; yang paling lama ditahan dibuang kalau lewat [MAX_HELD]. */
+    private fun holdWeb(t: BrowserStore.Tab, w: WebView) {
+        held.firstOrNull { it.tab === t }?.let { dropHeld(it) }
+        val h = Held(t, w)
+        // klien pengaman: tanpa ini proses render yang mati (memori sempit) menjatuhkan seluruh app lewat WebViewClient bawaan
+        w.webViewClient = object : WebViewClient() {
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                h.dead = true
+                return true
+            }
+        }
+        w.webChromeClient = null
+        w.setDownloadListener(null)
+        w.setOnLongClickListener(null)
+        w.setFindListener(null)
+        w.onPause()
+        (w.context as? MutableContextWrapper)?.baseContext = applicationContext // tidak membocorkan activity
+        held.add(h)
+        while (held.size > MAX_HELD) dropHeld(held[0])
+    }
+
+    private fun dropHeld(h: Held) {
+        held.remove(h)
+        try {
+            h.web.destroy()
+        } catch (_: Exception) {
+            // sudah rusak: tidak ada yang perlu dibersihkan lagi
+        }
+    }
+
+    private fun dropAllHeld() {
+        while (held.isNotEmpty()) dropHeld(held[0])
+    }
+
+    /**
+     * v0.36.98: jaring pengaman untuk tab beku yang dipulihkan lewat restoreState: kalau dalam [RESTORE_WATCH_MS] halamannya belum
+     * selesai dimuat (putih kosong, tidak mau muat ulang), halaman dimuat dari alamatnya lagi ([freshLoad]).
+     */
+    private fun armRestoreWatch(w: WebView, t: BrowserStore.Tab) {
+        val seq = ++restoreSeq
+        restoreDone = false
+        restoreBack = t.snap
+        w.postDelayed({
+            if (seq != restoreSeq || restoreDone || w !== web || isFinishing || isDestroyed) return@postDelayed
+            freshLoad(w)
+        }, RESTORE_WATCH_MS)
+    }
+
+    /** Muat alamat tab aktif dari nol (tanpa riwayat hasil pulihan yang rusak); halaman-halaman sebelumnya diingat di [BrowserStore.Tab.base]. */
+    private fun freshLoad(w: WebView) {
+        val t = curTab()
+        val u = t.url
+        restoreSeq++
+        restoreDone = true
+        if (!u.startsWith("http")) {
+            w.reload()
+            return
+        }
+        t.base.clear()
+        t.base.addAll(restoreBack)
+        wipeHistory = true
+        w.stopLoading()
+        w.loadUrl(u)
+    }
+
+    /** Muat ulang: kalau halaman hasil pulihan belum utuh, muat dari nol (reload() di WebView seperti itu tidak berefek). */
+    private fun reloadPage(w: WebView = web) {
+        if (!restoreDone && w === web) freshLoad(w) else w.reload()
+    }
+
     /** Pasang WebView baru untuk tab aktif: muat [url] kalau diberikan, selain itu pulihkan keadaan bekunya, atau halaman awal. */
     private fun openCurrent(url: String?) {
         zoomPanel.dismiss() // panel zoom milik tab sebelumnya
         translator.reset()
         val t = curTab()
-        val w = newWebView(t.incognito)
-        if (t.desktop || t.ua != 0) applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
+        restoreSeq++ // pengawas pemulihan tab sebelumnya tidak berlaku lagi
+        restoreDone = true
+        // v0.36.98: tab ini ditahan hidup waktu ditinggalkan: pakai WebView-nya lagi, tanpa muat ulang atau pulihkan riwayat
+        val reuse = held.firstOrNull { it.tab === t }
+        if (reuse != null && (reuse.dead || url != null)) {
+            dropHeld(reuse)
+        } else if (reuse != null) {
+            held.remove(reuse)
+        }
+        val keepAlive = reuse?.takeIf { !it.dead && url == null }
+        val w = keepAlive?.web ?: newWebView(t.incognito)
+        if (keepAlive == null && (t.desktop || t.ua != 0)) applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
         attachWeb(w)
+        if (keepAlive != null) w.onResume()
         web = w
         content.addView(wrap(w), 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         hits.clear()
@@ -1058,8 +1163,16 @@ class BrowserActivity : AppCompatActivity() {
         t.state = null
         showStart(false)
         when {
+            keepAlive != null -> {
+                w.url?.let { t.url = it }
+                pageUrl = t.url
+                urlBox.setText(t.url)
+                loadBar.progress = w.progress
+                loadBar.visibility = if (w.progress in 1..99) View.VISIBLE else View.GONE
+                updateNav()
+            }
             url != null -> go(url)
-            st != null && w.restoreState(st) != null -> {}
+            st != null && w.restoreState(st) != null -> armRestoreWatch(w, t)
             t.url.startsWith("http") -> w.loadUrl(t.url)
             else -> showStart(true) // tab baru: halaman awal buatan sendiri, tidak lagi langsung ke mesin pencari
         }
@@ -1074,7 +1187,7 @@ class BrowserActivity : AppCompatActivity() {
             if (url != null) go(url) else Toast.makeText(this, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
             return
         }
-        freezeCurrent(keep = true)
+        freezeCurrent(keep = true, hold = fromLink) // v0.36.98: tab pembuka ditahan hidup supaya Kembali ke sana instan
         BrowserStore.tabs.add(BrowserStore.Tab().also {
             it.fromLink = fromLink
             it.incognito = incognito // tab baru dari tab penyamaran (tombol +, link) ikut penyamaran
@@ -1439,6 +1552,7 @@ class BrowserActivity : AppCompatActivity() {
         val tabs = BrowserStore.tabs
         if (i !in tabs.indices) return
         val gone = tabs[i]
+        held.firstOrNull { it.tab === gone }?.let { dropHeld(it) } // v0.36.98
         if (undoable && !gone.incognito && (gone.url.isNotEmpty() || gone.state != null)) {
             if (i == BrowserStore.cur) {
                 // WebView-nya sebentar lagi dibuang: simpan halaman dan riwayat Kembali/Maju-nya di tab dulu
@@ -1754,7 +1868,19 @@ class BrowserActivity : AppCompatActivity() {
         intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith("http") }?.let { go(it) }
     }
 
+    /** v0.36.98: memori sempit: WebView tab pembuka yang ditahan dibuang dulu (tab-nya tetap bisa dipulihkan dari keadaan bekunya). */
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
+            level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        ) {
+            dropAllHeld()
+        }
+    }
+
     override fun onDestroy() {
+        dropAllHeld() // v0.36.98
         if (FrameRef.onMedia === mediaFromFrame) FrameRef.onMedia = null
         exitFullscreen()
         filePicker?.onReceiveValue(null)
@@ -1829,7 +1955,7 @@ class BrowserActivity : AppCompatActivity() {
         ),
         MenuDef("hapus_data", "Hapus data", BrowserPanels.MenuItem(R.drawable.ic_delete_forever, "Hapus data") { showClearData() }),
         MenuDef("simpan", "Simpan halaman", BrowserPanels.MenuItem(R.drawable.ic_save, "Simpan") { savePage() }),
-        MenuDef("muat_ulang", "Muat ulang", BrowserPanels.MenuItem(R.drawable.ic_refresh, "Muat ulang") { web.reload() }),
+        MenuDef("muat_ulang", "Muat ulang", BrowserPanels.MenuItem(R.drawable.ic_refresh, "Muat ulang") { reloadPage() }),
         MenuDef("cari", "Cari di halaman", BrowserPanels.MenuItem(R.drawable.ic_search, "Cari di halaman") { showFind() }),
         MenuDef(
             "zoom",
@@ -2889,6 +3015,8 @@ class BrowserActivity : AppCompatActivity() {
             else -> BrowserStore.searchUrl(this, t) // v0.36.47: mesin pencari pilihan user (menu Mesin pencari), bawaan DuckDuckGo
         }
         showStart(false)
+        restoreSeq++ // v0.36.98: user memuat alamat lain: pengawas pemulihan tidak berlaku
+        restoreDone = true
         curTab().url = url // langsung, supaya tab yang diminimalkan sebelum onPageStarted tidak dikira tab baru
         web.loadUrl(url)
     }
@@ -3050,6 +3178,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
+            if (view === web) restoreDone = true // v0.36.98: halaman hasil pulihan sudah utuh, pengawasnya tidak perlu bertindak
             hideAds(view, url) // cadangan kalau pemasangan lebih awal kena dokumen lama
             applyNight(view)
             (view?.parent as? SwipeRefreshLayout)?.isRefreshing = false
