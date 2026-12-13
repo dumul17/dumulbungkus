@@ -469,4 +469,8 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="speedtest_caveat">Laju berubah tiap waktu dan tiap file; ini gambaran saat tes saja.</string>
 
     <string name="btn_browser">Browser mini (pelacak video/audio)</string>
+
+    <string name="widget_search_label">Cari di Bungkus</string>
+    <string name="widget_search_hint">Cari atau ketik alamat</string>
+    <string name="widget_search_desc">Kolom cari untuk browser mini Bungkus</string>
 </resources>

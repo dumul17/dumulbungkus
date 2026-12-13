@@ -19,4 +19,10 @@
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>
+
+    <!-- v0.36.96: kotak ketik widget cari: transparan, tanpa animasi -->
+    <style name="Theme.DumulBungkus.SearchPop" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
 </resources>
