@@ -253,6 +253,7 @@ class BrowserActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         AdBlock.load(applicationContext) // daftar host iklan + saklar; murah, dan tidak memuat ulang daftar kalau sudah ada
         AdRules.load(applicationContext) // v0.36.74: aturan pribadi dibaca dari HP saja, tidak lagi diunduh dari GitHub
+        Privacy.load(applicationContext) // v0.36.82: saklar privasi (cookie pihak ketiga, GPC, parameter pelacak, derau sidik jari)
         FrameRef.onMedia = mediaFromFrame // v0.36.58: media yang dilaporkan frame (termasuk iframe lintas situs) masuk Temuan
         val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
         val tint = ColorStateList.valueOf(ink)
@@ -675,6 +676,7 @@ class BrowserActivity : AppCompatActivity() {
         lockLightScheme(settings)
         applyNight(this, BrowserStore.nightMode(applicationContext))
         AdBlock.installFrames(this) // v0.36.48: pemburu spanduk di semua frame (termasuk iframe lintas situs)
+        Privacy.install(this) // v0.36.82: sinyal opt-out + derau sidik jari di awal dokumen semua frame
         FrameRef.install(this) // v0.36.48: asal frame untuk Referer/Origin media di iframe lintas situs
     }
 
@@ -818,7 +820,7 @@ class BrowserActivity : AppCompatActivity() {
         w.setDownloadListener { url, _, _, _, _ -> downloadLink(url) }
         Incognito.cookies(curTab().incognito).apply {
             setAcceptCookie(true)
-            setAcceptThirdPartyCookies(w, true)
+            setAcceptThirdPartyCookies(w, !Privacy.block3p) // v0.36.82: dulu selalu true; dibebaskan per situs di onPageStarted
         }
     }
 
@@ -2615,8 +2617,76 @@ class BrowserActivity : AppCompatActivity() {
                     },
                 )
 
+                // v0.36.82: privasi di luar adblock (cookie pihak ketiga, sinyal opt-out, parameter pelacak, derau sidik jari)
+                val privacy = ArrayList<AdblockPanel.Row>()
+                privacy.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_public,
+                        title = "Blokir cookie pihak ketiga",
+                        desc = "Iklan dan pelacak tidak bisa menaruh cookie lewat situs lain. Situs yang iklannya diizinkan di panel ini ikut dibebaskan. Matikan kalau login atau pemutar sebuah situs rusak.",
+                        checked = Privacy.block3p,
+                    ) { c ->
+                        Privacy.setBlock3p(this, !Privacy.block3p)
+                        Incognito.cookies(curTab().incognito).setAcceptThirdPartyCookies(web, Privacy.accept3p(host))
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+                privacy.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_shield,
+                        title = "Sinyal opt-out (GPC) dan matikan API iklan",
+                        desc = "Beri tahu situs lewat skrip bahwa kamu menolak dilacak, dan buang API iklan Privacy Sandbox. Header Sec-GPC tidak bisa dikirim dari WebView, jadi hanya situs yang membaca sinyal lewat skrip yang menurut.",
+                        checked = Privacy.optOut,
+                    ) { c ->
+                        Privacy.setOptOut(this, !Privacy.optOut)
+                        Privacy.install(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+                privacy.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_link,
+                        title = "Buang parameter pelacak di tautan",
+                        desc = "utm_*, fbclid, gclid, dan sejenisnya dihapus dari tautan yang diketuk sebelum halaman dimuat. Alamat yang kamu ketik sendiri tidak diubah.",
+                        checked = Privacy.stripParams,
+                    ) { c ->
+                        Privacy.setStripParams(this, !Privacy.stripParams)
+                        c.refresh()
+                    },
+                )
+                privacy.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_incognito,
+                        title = "Acak sidik jari kanvas dan audio (eksperimental)",
+                        desc = "Beri derau sangat kecil pada gambar kanvas dan audio supaya sidik jarinya berganti tiap halaman. Bawaan mati: bisa mengganggu tantangan Cloudflare atau pembaca QR. Tidak menyentuh WebGL dan font.",
+                        checked = Privacy.farble,
+                    ) { c ->
+                        Privacy.setFarble(this, !Privacy.farble)
+                        Privacy.install(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+                val wv = Privacy.webViewVersion(this)
+                val wvMajor = wv?.substringBefore('.')?.toIntOrNull()
+                privacy.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_info,
+                        title = "Mesin halaman (WebView sistem)",
+                        desc = if (wvMajor != null && wvMajor < 120) {
+                            "Versi $wv tergolong tua: tidak lagi menerima tambalan keamanan dan sebagian situs modern rusak. Perbarui Android System WebView dari pengaturan ROM atau toko app."
+                        } else {
+                            "Browser mini memakai WebView sistem, jadi tambalan keamanannya mengikuti versi WebView di HP."
+                        },
+                        value = wv?.substringBefore('.') ?: "?",
+                    ) { c -> c.refresh() },
+                )
+
                 listOf(
                     AdblockPanel.Section("Perlindungan", protect),
+                    AdblockPanel.Section("Privasi", privacy),
                     AdblockPanel.Section("Di halaman ini", here),
                     AdblockPanel.Section("Aturan dan daftar", rules),
                     AdblockPanel.Section("Video", video),
@@ -2787,6 +2857,14 @@ class BrowserActivity : AppCompatActivity() {
                     AdBlock.blockedOnPage.incrementAndGet()
                     return true
                 }
+                // v0.36.82: buang parameter pelacak (utm_*, fbclid, ...) dari tautan sebelum dimuat; bukan untuk situs yang diizinkan
+                if (request.method == "GET" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {
+                    val clean = Privacy.strip(u)
+                    if (clean != null) {
+                        view?.loadUrl(clean)
+                        return true
+                    }
+                }
                 // v0.36.50: ketukan pada video/halaman yang membuat skrip mengganti halaman utama ke situs lain ([AdBlock.shouldHoldNav])
                 val hit = view?.hitTestResult
                 val onLink = hit != null &&
@@ -2845,6 +2923,10 @@ class BrowserActivity : AppCompatActivity() {
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             if (pickDialog != null) stopPick() // v0.36.62: halaman baru: pemilih iklan batal
             view?.let { AdBlock.installFrames(it) } // pengaturan bisa berubah dari tab lain: segarkan untuk halaman berikutnya
+            view?.let { v ->
+                Privacy.install(v) // v0.36.82
+                Incognito.cookies(curTab().incognito).setAcceptThirdPartyCookies(v, Privacy.accept3p(AdBlock.hostOf(url.orEmpty())))
+            }
             hideAds(view, url)
             applyNight(view)
             AdBlock.blockedOnPage.set(0)

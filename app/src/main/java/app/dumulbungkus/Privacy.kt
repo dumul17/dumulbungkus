@@ -1,0 +1,212 @@
+package app.dumulbungkus
+
+import android.content.Context
+import android.os.SystemClock
+import android.webkit.WebView
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+
+/**
+ * v0.36.82: lapisan privasi browser mini ([BrowserActivity]) di luar adblock. Adblock bekerja di tingkat host/CSS; yang di sini
+ * menutup celah yang tidak terjangkau daftar host:
+ *
+ * - [block3p]: cookie pihak ketiga ditolak (bawaan WebView di app ini sebelumnya menerima semuanya). Situs yang diizinkan lewat
+ *   Adblock > "Izinkan iklan di situs ini" ikut dibebaskan, untuk situs yang login/embed-nya rusak ([accept3p]).
+ * - [optOut]: `navigator.globalPrivacyControl = true` dan `navigator.doNotTrack = "1"`, plus API iklan Privacy Sandbox
+ *   (Topics, Protected Audience) dibuang dari halaman kalau ada. Catatan: header `Sec-GPC` TIDAK ikut terkirim, karena WebView tidak
+ *   membolehkan app menambah header ke permintaan yang dipicu halaman; hanya sinyal sisi skrip yang bisa dipasang.
+ * - [stripParams]: parameter pelacak (utm_*, fbclid, gclid, ...) dibuang dari tautan yang diketuk sebelum halamannya dimuat
+ *   ([LinkClean], daftar yang sama dengan "Salin tautan yang bersih"). Hanya navigasi halaman utama; permintaan sumber daya tidak
+ *   bisa ditulis ulang di WebView.
+ * - [farble]: kanvas 2D dan audio diberi derau sangat kecil yang tetap sama selama satu dokumen tapi berganti tiap dokumen,
+ *   supaya sidik jari kanvas/audio tidak stabil antar kunjungan. Eksperimental dan BAWAANNYA MATI (derau bisa mengganggu
+ *   tantangan Cloudflare, pembaca QR, atau editor gambar). Tidak menyentuh WebGL, font, atau ukuran layar.
+ *
+ * Skripnya dipasang sebagai skrip awal dokumen di semua frame (sama seperti [AdBlock.installFrames]); tanpa DOCUMENT_START_SCRIPT
+ * hanya [block3p] dan [stripParams] yang jalan. Pengaturan di SharedPreferences yang sama dengan browser.
+ */
+object Privacy {
+    private const val PREF = "dumulbungkus_browser"
+    private const val KEY_3P = "priv_block_3p"
+    private const val KEY_OPT = "priv_optout"
+    private const val KEY_STRIP = "priv_strip"
+    private const val KEY_FARBLE = "priv_farble"
+
+    @Volatile
+    var block3p = true
+        private set
+
+    @Volatile
+    var optOut = true
+        private set
+
+    @Volatile
+    var stripParams = true
+        private set
+
+    @Volatile
+    var farble = false
+        private set
+
+    private var loaded = false
+
+    fun load(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        block3p = p.getBoolean(KEY_3P, true)
+        optOut = p.getBoolean(KEY_OPT, true)
+        stripParams = p.getBoolean(KEY_STRIP, true)
+        farble = p.getBoolean(KEY_FARBLE, false)
+    }
+
+    private fun put(ctx: Context, key: String, on: Boolean) {
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(key, on).apply()
+    }
+
+    fun setBlock3p(ctx: Context, on: Boolean) { block3p = on; put(ctx, KEY_3P, on) }
+    fun setOptOut(ctx: Context, on: Boolean) { optOut = on; put(ctx, KEY_OPT, on) }
+    fun setStripParams(ctx: Context, on: Boolean) { stripParams = on; put(ctx, KEY_STRIP, on) }
+    fun setFarble(ctx: Context, on: Boolean) { farble = on; put(ctx, KEY_FARBLE, on) }
+
+    /** true kalau halaman berhost [pageHost] boleh menyimpan cookie pihak ketiga. */
+    fun accept3p(pageHost: String): Boolean =
+        !block3p || (pageHost.isNotEmpty() && AdBlock.isAllowed(pageHost))
+
+    private var lastTo = ""
+    private var lastAt = 0L
+
+    /**
+     * Alamat [url] tanpa parameter pelacak, atau null kalau tidak ada yang perlu dibuang (atau fitur mati). Kalau situs sendiri
+     * mengembalikan parameternya lewat redirect, hasil yang sama tidak dikerjakan dua kali dalam 4 detik, supaya tidak berputar.
+     * Utas utama saja.
+     */
+    fun strip(url: String): String? {
+        if (!stripParams) return null
+        val c = LinkClean.clean(url)
+        if (c == url) return null
+        val now = SystemClock.elapsedRealtime()
+        if (c == lastTo && now - lastAt < 4000) return null
+        lastTo = c
+        lastAt = now
+        return c
+    }
+
+    private val scripts = java.util.WeakHashMap<WebView, Pair<ScriptHandler, String>>()
+
+    private fun js(): String? {
+        if (!optOut && !farble) return null
+        val sb = StringBuilder("(function(){try{if(window.__dumulPriv)return;window.__dumulPriv=1;}catch(e){}\n")
+        sb.append("var OPT=").append(optOut).append(",FARBLE=").append(farble).append(";\n")
+        sb.append(BODY_JS)
+        sb.append("})();")
+        return sb.toString()
+    }
+
+    /** Pasang (atau perbarui) skrip awal dokumen di semua frame [w]. Aman dipanggil berulang; tidak berbuat apa-apa kalau sama. */
+    fun install(w: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        try {
+            val code = js()
+            val key = code ?: ""
+            val cur = scripts[w]
+            if (cur != null && cur.second == key) return
+            cur?.first?.remove()
+            scripts.remove(w)
+            if (code != null) scripts[w] = Pair(WebViewCompat.addDocumentStartJavaScript(w, code, setOf("*")), key)
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Versi WebView sistem (mis. "101.0.4951.61"), atau null kalau tidak terbaca. */
+    fun webViewVersion(ctx: Context): String? =
+        try { WebViewCompat.getCurrentWebViewPackage(ctx)?.versionName } catch (_: Exception) { null }
+
+    private const val BODY_JS = """
+function def(o, k, v) {
+  try { Object.defineProperty(o, k, { get: function () { return v; }, configurable: true, enumerable: true }); } catch (e) {}
+}
+function del(o, k) { try { if (o && k in o) delete o[k]; } catch (e) {} }
+if (OPT) {
+  def(Navigator.prototype, 'globalPrivacyControl', true);
+  def(Navigator.prototype, 'doNotTrack', '1');
+  ['browsingTopics', 'interestCohort'].forEach(function (k) { del(window.Document && Document.prototype, k); });
+  ['joinAdInterestGroup', 'leaveAdInterestGroup', 'runAdAuction', 'updateAdInterestGroups',
+   'clearOriginJoinedAdInterestGroups', 'createAuctionNonce', 'canLoadAdAuctionFencedFrame'].forEach(function (k) {
+    del(window.Navigator && Navigator.prototype, k);
+  });
+  ['sharedStorage', 'fence'].forEach(function (k) { del(window, k); });
+}
+if (FARBLE) {
+  var seed = (Math.random() * 4294967296) >>> 0;
+  function h(i) { return Math.imul((i ^ seed) >>> 0, 2654435761) >>> 0; }
+  function noisify(im) {
+    var d = im.data, n = d.length;
+    if (n > 4194304) return; // lebih dari ~1 juta piksel: bukan sidik jari, jangan bebani game/editor
+    for (var i = 0; i < n; i += 4) {
+      var x = h(i);
+      if ((x >>> 27) === 0 && d[i + 3] !== 0) d[i + ((x >>> 8) % 3)] ^= 1; // bit tinggi hasil kali: bit rendah tidak tercampur
+    }
+  }
+  try {
+    var kind = new WeakMap();
+    var oGC = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (t) {
+      var r = oGC.apply(this, arguments);
+      try { if (r && !kind.has(this)) kind.set(this, String(t)); } catch (e) {}
+      return r;
+    };
+    var oGI = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function () {
+      var im = oGI.apply(this, arguments);
+      try { noisify(im); } catch (e) {}
+      return im;
+    };
+    var oTD = HTMLCanvasElement.prototype.toDataURL;
+    var oTB = HTMLCanvasElement.prototype.toBlob;
+    function noisyCopy(c) {
+      if (kind.get(c) !== '2d' || !c.width || !c.height || c.width * c.height > 1048576) return null;
+      var t = document.createElement('canvas');
+      t.width = c.width;
+      t.height = c.height;
+      var x = oGC.call(t, '2d');
+      x.drawImage(c, 0, 0);
+      var im = oGI.call(x, 0, 0, t.width, t.height);
+      noisify(im);
+      x.putImageData(im, 0, 0);
+      return t;
+    }
+    HTMLCanvasElement.prototype.toDataURL = function () {
+      var t = null;
+      try { t = noisyCopy(this); } catch (e) {}
+      return oTD.apply(t || this, arguments);
+    };
+    HTMLCanvasElement.prototype.toBlob = function () {
+      var t = null;
+      try { t = noisyCopy(this); } catch (e) {}
+      return oTB.apply(t || this, arguments);
+    };
+  } catch (e) {}
+  try {
+    var seen = new WeakSet();
+    var oCD = AudioBuffer.prototype.getChannelData;
+    AudioBuffer.prototype.getChannelData = function () {
+      var a = oCD.apply(this, arguments);
+      try {
+        if (!seen.has(a)) {
+          seen.add(a);
+          for (var i = 0; i < a.length; i += 100) a[i] += (((h(i) >>> 24) - 128) * 2e-8);
+        }
+      } catch (e) {}
+      return a;
+    };
+    var oFF = AnalyserNode.prototype.getFloatFrequencyData;
+    AnalyserNode.prototype.getFloatFrequencyData = function (arr) {
+      oFF.apply(this, arguments);
+      try { for (var i = 0; i < arr.length; i += 8) arr[i] += (((h(i) >>> 24) - 128) * 1e-5); } catch (e) {}
+    };
+  } catch (e) {}
+}
+"""
+}
