@@ -1743,6 +1743,17 @@ class BrowserActivity : AppCompatActivity() {
         web.onResume()
     }
 
+    /**
+     * v0.36.97: widget cari ([SearchWidgetActivity]) membuka browser dengan FLAG_ACTIVITY_SINGLE_TOP. Kalau browser masih hidup di
+     * latar (belum diminimalkan), alamat barunya sampai ke sini dan dimuat di tab yang sama, tanpa menumpuk activity kedua yang berebut
+     * [BrowserStore] (WebView, tab, temuan) dengan yang pertama; itu sebabnya pencarian kedua dari widget dulu gagal.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith("http") }?.let { go(it) }
+    }
+
     override fun onDestroy() {
         if (FrameRef.onMedia === mediaFromFrame) FrameRef.onMedia = null
         exitFullscreen()

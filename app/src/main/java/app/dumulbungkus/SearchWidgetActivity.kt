@@ -83,7 +83,7 @@ class SearchWidgetActivity : Activity() {
         startActivity(
             Intent(this, BrowserActivity::class.java)
                 .putExtra(BrowserActivity.EXTRA_URL, resolve(this, t))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), // browser yang masih hidup dipakai ulang ([BrowserActivity.onNewIntent])
         )
         close()
     }
