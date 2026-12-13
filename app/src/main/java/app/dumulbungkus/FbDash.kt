@@ -64,6 +64,7 @@ object FbDash {
 
     /** Trek DASH Facebook, atau null kalau [url] bukan itu (alamat lain tetap ditangani pengintai biasa). */
     fun track(url: String): Found? {
+        if (!url.contains("fbcdn.net", ignoreCase = true)) return null // v0.36.113: hot path: bukan CDN Facebook, tanpa parse
         val u = url.toHttpUrlOrNull() ?: return null
         if (u.scheme != "https" || !isFbHost(u.host)) return null
         val last = u.pathSegments.lastOrNull().orEmpty().lowercase(Locale.ROOT)

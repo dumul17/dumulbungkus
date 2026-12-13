@@ -31,19 +31,27 @@ object DisguisedHls {
     private val ring = ArrayList<Cand>()
 
     private fun ext(url: String): String? {
+        UrlFast.rawExt(url)?.let { return it } // v0.36.113: hot path: tanpa parse HttpUrl; null = jalur penuh di bawah
         val u = url.toHttpUrlOrNull() ?: return null
         if (u.scheme != "http" && u.scheme != "https") return null
         return u.pathSegments.lastOrNull().orEmpty().substringAfterLast('.', "").lowercase(Locale.ROOT)
     }
 
+    /** v0.36.113: ekstensi alamat (huruf kecil), null kalau bukan http(s). Dihitung sekali per permintaan, lalu dipakai [isSegmentLikeExt] dan [isCandidateExt]. */
+    fun extOf(url: String): String? = ext(url)
+
     /** Potongan atau kunci HLS: tanda bahwa halaman ini memutar HLS. */
     fun isSegmentLike(url: String): Boolean = ext(url) in SEGMENT_LIKE
+
+    fun isSegmentLikeExt(e: String): Boolean = e in SEGMENT_LIKE
 
     /** Bisa jadi playlist yang disamarkan (ekstensi samaran, atau tanpa ekstensi). */
     fun isCandidate(url: String): Boolean {
         val e = ext(url) ?: return false
-        return e in TEXTY || e in IMAGEY
+        return isCandidateExt(e)
     }
+
+    fun isCandidateExt(e: String): Boolean = e in TEXTY || e in IMAGEY
 
     /** Awal isi berupa playlist HLS (boleh didahului BOM atau spasi). */
     fun looksLikePlaylist(head: ByteArray): Boolean {
@@ -58,6 +66,11 @@ object DisguisedHls {
 
     fun note(url: String, referer: String) {
         val e = ext(url) ?: return
+        note(url, referer, e)
+    }
+
+    /** v0.36.113: [e] = [extOf] alamat itu (pemanggil sudah punya, tidak parse lagi). */
+    fun note(url: String, referer: String, e: String) {
         synchronized(ring) {
             ring.add(Cand(url, referer, e in IMAGEY))
             while (ring.size > RING) ring.removeAt(0)

@@ -40,15 +40,24 @@ object NetLog {
     class Entry(val method: String, val url: String, val main: Boolean, val blocked: Boolean, val type: String, val at: Long = System.currentTimeMillis()) // v0.36.73: waktu catat, untuk salinan log bertanda waktu
 
     private const val MAX = 400
-    private val items = ArrayList<Entry>()
+
+    // v0.36.113: ArrayDeque: buang yang tertua O(1) (dulu ArrayList.removeAt(0) menggeser 400 elemen di tiap permintaan)
+    private val items = java.util.ArrayDeque<Entry>(MAX + 1)
 
     /** True saat tab aktif tab penyamaran: permintaannya tidak dicatat sama sekali (alamat penyamaran tidak boleh tertinggal di log). */
     @Volatile var off = false
 
     private fun typeOf(url: String, main: Boolean): String {
         if (main) return "dok"
-        val path = url.substringBefore('#').substringBefore('?').lowercase()
-        return when (path.substringAfterLast('.', "")) {
+        // v0.36.113: ekstensi diambil langsung dari alamat mentah (satu substring kecil, tanpa menyalin dan meng-lowercase seluruh alamat)
+        var end = url.length
+        val f = url.indexOf('#')
+        if (f >= 0) end = f
+        val q = url.indexOf('?')
+        if (q in 0 until end) end = q
+        val dot = url.lastIndexOf('.', end - 1)
+        val ext = if (dot < 0) "" else url.substring(dot + 1, end).lowercase()
+        return when (ext) {
             "js", "mjs" -> "js"
             "css" -> "css"
             "png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "avif", "bmp" -> "gambar"
@@ -61,11 +70,13 @@ object NetLog {
     }
 
     /** Dipanggil dari utas WebView; aman dari utas mana pun. */
-    @Synchronized
     fun add(method: String, url: String, main: Boolean, blocked: Boolean) {
         if (off) return
-        if (items.size >= MAX) items.removeAt(0)
-        items.add(Entry(method, url, main, blocked, typeOf(url, main)))
+        val e = Entry(method, url, main, blocked, typeOf(url, main)) // v0.36.113: dibuat di luar kunci; kunci hanya untuk antrean
+        synchronized(this) {
+            if (items.size >= MAX) items.pollFirst()
+            items.addLast(e)
+        }
     }
 
     @Synchronized
@@ -270,6 +281,7 @@ object BrowserTools {
                 )
                 return
             }
+            val t0 = NetLog.snapshot().firstOrNull()?.at // v0.36.113: sekali per render (dulu satu salinan log penuh per BARIS = O(n^2))
             for (e in rows) {
                 val color = if (e.blocked) 0xFFE57373.toInt() else l.ink
                 val r = LinearLayout(a).apply {
@@ -279,7 +291,7 @@ object BrowserTools {
                     setOnClickListener { entryActions(a, e, pageHost) }
                 }
                 val tag = buildString {
-                    append(e.method).append(" · ").append(e.type).append(" · ").append(String.format(java.util.Locale.US, "+%.2fs", (e.at - (NetLog.snapshot().firstOrNull()?.at ?: e.at)) / 1000.0))
+                    append(e.method).append(" · ").append(e.type).append(" · ").append(String.format(java.util.Locale.US, "+%.2fs", (e.at - (t0 ?: e.at)) / 1000.0))
                     if (e.blocked) append(" · diblokir")
                 }
                 r.addView(l.text(tag, 11f, color).apply { alpha = 0.75f })

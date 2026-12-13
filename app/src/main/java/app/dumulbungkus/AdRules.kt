@@ -378,11 +378,14 @@ object AdRules {
     /** v0.36.81: seluruh host aturan (repo dan pengguna), untuk skrip penggagal fetch di halaman ([AdBlock.frameJs]). */
     fun allHosts(): Set<String> = rules.hosts
 
-    fun pathHit(url: String): Boolean {
+    fun pathHit(url: String): Boolean = pathHitLow(url.substringBefore('?').substringBefore('#').lowercase())
+
+    /** v0.36.113: [p] = alamat tanpa query/fragment, huruf kecil (dihitung sekali oleh [AdBlock.shouldBlock]). */
+    fun pathHitLow(p: String): Boolean {
         val r = rules.paths
         if (r.isEmpty()) return false
-        val p = url.substringBefore('?').substringBefore('#').lowercase()
-        return r.any { p.contains(it) }
+        for (k in r) if (p.contains(k)) return true
+        return false
     }
 
     /** Bawaan: permintaan iklan preroll Pornhub (`/_xa/ads?...preroll_type=json`; `/_xa/ads_batch` untuk banner tidak ikut, cocoknya persis). */
@@ -394,10 +397,11 @@ object AdRules {
      */
     fun emptyHit(pageHost: String, url: String): Boolean {
         if (pageHost.isEmpty()) return false
-        val p = ("/" + url.substringAfter("://").substringAfter('/', "")).substringBefore('?').substringBefore('#').lowercase()
+        var path: String? = null // v0.36.113: dihitung hanya kalau ada situs yang cocok dengan halaman ini
         fun match(m: Map<String, List<String>>): Boolean {
             for ((site, l) in m) {
-                if (pageHost != site && !pageHost.endsWith(".$site")) continue
+                if (!Site.under(pageHost, site)) continue
+                val p = path ?: ("/" + url.substringAfter("://").substringAfter('/', "")).substringBefore('?').substringBefore('#').lowercase().also { path = it }
                 for (r in l) if (p == r || p.startsWith("$r/")) return true
             }
             return false

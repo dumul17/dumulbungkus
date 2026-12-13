@@ -3198,11 +3198,18 @@ class BrowserActivity : AppCompatActivity() {
     private inner class Client : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
             val r = request ?: return null
-            val u = r.url.toString()
+            val uri = r.url
+            val u = uri.toString()
+            val main = r.isForMainFrame
+            // v0.36.113: hot path (jalan untuk SETIAP subresource, di utas WebView): jenis media dihitung SEKALI (dulu dua kali, tiap kali
+            // parse HttpUrl penuh) dan host diambil dari Uri yang sudah ada (dulu Uri.parse ulang di adblock, dua kali per permintaan)
+            val sniff = sniffOn
+            val kind = if (sniff) MediaSniffer.classify(u) else null
+            val host = if (main) "" else AdBlock.hostOfUri(uri)
             // v0.36.44: permintaan yang dikenali pengintai sebagai media (saat pengintai nyala) tidak diblokir daftar unduhan
-            val blockedByAd = !r.isForMainFrame && AdBlock.shouldBlock(u, pageHost, sniffOn && MediaSniffer.classify(u) != null, sub = true)
-            val emptied = !blockedByAd && !r.isForMainFrame && AdBlock.answersEmpty(u, pageHost) // v0.36.71: permintaan iklan milik situs sendiri
-            NetLog.add(r.method.orEmpty(), u, r.isForMainFrame, blockedByAd || emptied) // v0.36.29: log jaringan
+            val blockedByAd = !main && AdBlock.shouldBlock(u, pageHost, kind != null, sub = true, host = host)
+            val emptied = !blockedByAd && !main && AdBlock.answersEmpty(u, pageHost, host) // v0.36.71: permintaan iklan milik situs sendiri
+            NetLog.add(r.method.orEmpty(), u, main, blockedByAd || emptied) // v0.36.29: log jaringan
             // v0.36.17: adblock lebih dulu, jadi iklan tidak pernah sampai ke pengintai media (halaman utama tidak pernah diblokir di sini)
             if (blockedByAd) {
                 AdBlock.blockedOnPage.incrementAndGet()
@@ -3212,7 +3219,7 @@ class BrowserActivity : AppCompatActivity() {
                 AdBlock.blockedOnPage.incrementAndGet()
                 return AdBlock.answerEmpty()
             }
-            if (!sniffOn) return null // pengintai mati (bawaan): tidak ada yang dicatat atau diukur
+            if (!sniff) return null // pengintai mati (bawaan): tidak ada yang dicatat atau diukur
             // v0.36.111: generasi halaman saat permintaan ini terlihat. Balasan yang baru sampai di utas utama setelah halaman berganti
             // (onPageStarted memanggil resetDisguised) dibuang, jadi temuan halaman lama tidak masuk daftar halaman baru.
             // Permintaan main-frame tidak diperiksa: justru ia yang membuka halaman baru, dan urutannya dengan onPageStarted tidak dijamin.
@@ -3221,20 +3228,38 @@ class BrowserActivity : AppCompatActivity() {
             val fb = FbDash.track(u)
             if (fb != null) {
                 val fref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
-                runOnUiThread { if (view === web && (r.isForMainFrame || gen == disguiseGen)) addFbTrack(fb, fref) }
+                runOnUiThread { if (view === web && (main || gen == disguiseGen)) addFbTrack(fb, fref) }
                 return null
             }
-            val kind = MediaSniffer.classify(u)
             if (kind != null) {
-                val ref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
-                // view === web: balasan susulan dari WebView tab lain (sudah berganti) tidak boleh masuk daftar tab ini
-                runOnUiThread { if (view === web && (r.isForMainFrame || gen == disguiseGen)) addHit(u, kind, ref) }
-            } else if (!r.isForMainFrame && r.method == "GET" && view === web) {
+                // v0.36.113: alamat yang sudah masuk daftar halaman ini tidak diposting lagi ke utas utama (pemutar meminta Range ke file yang
+                // sama berkali-kali). Ditandai di utas utama, setelah addHit benar-benar menerimanya; dikosongkan di resetDisguised.
+                if (main || !postedHits.contains(u)) {
+                    val ref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
+                    // view === web: balasan susulan dari WebView tab lain (sudah berganti) tidak boleh masuk daftar tab ini
+                    runOnUiThread {
+                        if (view === web && (main || gen == disguiseGen)) {
+                            addHit(u, kind, ref)
+                            if (sniffOn) postedHits.add(u)
+                        }
+                    }
+                }
+            } else if (!main && r.method == "GET" && view === web && !disguiseDone) {
                 // v0.36.56: playlist HLS yang disamarkan (.css, .txt, dst.): calon dicatat; potongan/kunci HLS memicu pemeriksaan
-                if (DisguisedHls.isSegmentLike(u)) {
-                    runOnUiThread { if (view === web && (r.isForMainFrame || gen == disguiseGen)) checkDisguised() }
-                } else if (DisguisedHls.isCandidate(u)) {
-                    DisguisedHls.note(u, r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl })
+                // v0.36.113: sesudah pemeriksaan halaman ini selesai ([disguiseDone]) catatan calon tidak dibaca lagi sampai halaman baru,
+                // jadi tidak dikerjakan; ekstensi dihitung sekali; satu pemeriksaan tertunda cukup (dulu satu runnable per potongan HLS)
+                val e = DisguisedHls.extOf(u)
+                if (e != null) {
+                    if (DisguisedHls.isSegmentLikeExt(e)) {
+                        if (disguisePending.compareAndSet(false, true)) {
+                            runOnUiThread {
+                                disguisePending.set(false)
+                                if (view === web && gen == disguiseGen) checkDisguised()
+                            }
+                        }
+                    } else if (DisguisedHls.isCandidateExt(e)) {
+                        DisguisedHls.note(u, r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }, e)
+                    }
                 }
             }
             return null // tidak mengubah request: halaman jalan seperti biasa
@@ -3415,7 +3440,8 @@ class BrowserActivity : AppCompatActivity() {
         if (h.kind == SniffKind.FBDASH && h.title.isNotEmpty()) h.title else MediaSniffer.displayName(h.url)
 
     // v0.36.56: playlist HLS yang disamarkan ([DisguisedHls]); hanya dari utas utama
-    private var disguiseDone = false
+    @Volatile
+    private var disguiseDone = false // v0.36.113: dibaca juga dari utas intercept WebView (lewati pencatatan calon kalau halaman ini sudah diperiksa)
     @Volatile
     private var disguiseGen = 0 // v0.36.111: dibaca juga dari utas intercept WebView; hanya utas utama yang menaikkan
 
@@ -3423,11 +3449,18 @@ class BrowserActivity : AppCompatActivity() {
     private var probeBudget = MAX_PROBES
     private var autoStarts = 0
 
+    /** v0.36.113: alamat media yang sudah diterima [addHit] di halaman ini (dibaca utas intercept, ditulis utas utama); lihat [Client.shouldInterceptRequest]. */
+    private val postedHits: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** v0.36.113: sudah ada satu [checkDisguised] yang menunggu di antrean utas utama. */
+    private val disguisePending = java.util.concurrent.atomic.AtomicBoolean(false)
+
     private fun resetDisguised() {
         probeBudget = MAX_PROBES
         autoStarts = 0
         disguiseDone = false
         disguiseGen++
+        postedHits.clear() // selalu dipanggil bersama hits.clear(): halaman/tab/pengintai berganti, semua alamat boleh masuk lagi
         DisguisedHls.reset()
         adVideoKeys.clear()
         stopPick() // v0.36.63

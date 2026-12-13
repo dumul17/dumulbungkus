@@ -79,6 +79,13 @@ object Site {
         }
     }
 
+    /** [h] sama dengan [d] atau subdomainnya (`h == d || h.endsWith(".$d")`) tanpa membuat string sambungan; dipakai di hot path. */
+    fun under(h: String, d: String): Boolean {
+        if (h == d) return true
+        val k = h.length - d.length
+        return k > 0 && h[k - 1] == '.' && h.endsWith(d)
+    }
+
     /** [host] punya label di kiri domain situsnya (`ads.x.com` ya; `x.com`, `ads.co.id`, `a.github.io`, IP tidak). */
     fun isSub(host: String): Boolean {
         val h = norm(host)

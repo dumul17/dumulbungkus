@@ -374,19 +374,10 @@ object AdBlock {
     fun isNever(host: String): Boolean = host in NEVER_EXACT || NEVER.any { host == it || host.endsWith(".$it") }
 
     /** Host tanpa "www." dan huruf kecil; kosong kalau alamatnya tidak punya host. */
-    fun hostOf(url: String): String = Uri.parse(url).host.orEmpty().lowercase().removeSuffix(".").removePrefix("www.")
+    fun hostOf(url: String): String = hostOfUri(Uri.parse(url))
 
-    /** [host] atau salah satu induk domainnya ada di [set]. Berhenti sebelum tingkat teratas (tanpa titik). */
-    private fun inSet(set: Set<String>, host: String): Boolean {
-        var h = host
-        while (true) {
-            if (h in set) return true
-            val i = h.indexOf('.')
-            if (i < 0) return false
-            h = h.substring(i + 1)
-            if (!h.contains('.')) return false
-        }
-    }
+    /** v0.36.113: sama dengan [hostOf] untuk Uri yang sudah ada (mis. `WebResourceRequest.url`): tanpa Uri.parse ulang per permintaan. */
+    fun hostOfUri(u: Uri): String = u.host.orEmpty().lowercase().removeSuffix(".").removePrefix("www.")
 
     /** v0.36.xx: satu situs = eTLD+1 yang sama ([Site]); transitif dan simetris, dan tidak tergantung nama subdomain halaman. */
     fun sameSite(a: String, b: String) = Site.same(a, b)
@@ -409,13 +400,18 @@ object AdBlock {
     private val OWN_AD_TAIL = listOf("/pagead.js", "/adsbygoogle.js", "/widget/ads.js")
     private val OWN_AD_PART = listOf("_ads_banner.", "/ads_banner.")
 
-    private fun ownAdPath(url: String): Boolean {
-        val p = url.substringBefore('?').substringBefore('#').lowercase()
-        return OWN_AD_TAIL.any { p.endsWith(it) } || OWN_AD_PART.any { p.contains(it) }
+    /** v0.36.113: alamat tanpa query/fragment, huruf kecil; dihitung SEKALI per permintaan lalu dipakai [ownAdPath], [pathHit], [AdRules.pathHit]. */
+    private fun lowPath(url: String): String = url.substringBefore('?').substringBefore('#').lowercase()
+
+    /** [p] = [lowPath]. */
+    private fun ownAdPath(p: String): Boolean {
+        for (k in OWN_AD_TAIL) if (p.endsWith(k)) return true
+        for (k in OWN_AD_PART) if (p.contains(k)) return true
+        return false
     }
 
-    private fun pathHit(url: String): Boolean {
-        val p = url.substringBefore('?').substringBefore('#').lowercase()
+    /** [p] = [lowPath]. */
+    private fun pathHit(p: String): Boolean {
         for (k in PATH_HINTS) if (p.contains(k)) return true
         for (k in TRACK_TAILS) if (p.endsWith(k)) return true // v0.36.83
         return false
@@ -452,7 +448,7 @@ object AdBlock {
     private fun hostPathHit(url: String, h: String): Boolean {
         var low: String? = null
         for (e in HOST_PATH) {
-            if (h != e.host && !h.endsWith("." + e.host)) continue
+            if (!Site.under(h, e.host)) continue // v0.36.113: tanpa string sambungan per entri per permintaan
             val r = low ?: ("/" + url.substringAfter("://").substringAfter('/', "").substringBefore('#')).lowercase().also { low = it }
             if (if (e.prefix) r.startsWith(e.pat) else r.substringBefore('?').contains(e.pat)) return true
         }
@@ -462,8 +458,11 @@ object AdBlock {
     /** Subdomain berawalan nama pelacak/iklan baku (`ads.x.com`, `track.x.com`, `pixel.x.com`, ...); harus subdomain, bukan `ads.com`. */
     private val TRACK_LABELS = setOf("ads", "adserver", "track", "tracking", "tracker", "pixel", "telemetry", "analytics")
 
-    private fun trackLabel(h: String): Boolean =
-        h.substringBefore('.') in TRACK_LABELS && Site.isSub(h) && !isNever(h)
+    private fun trackLabel(h: String): Boolean {
+        val i = h.indexOf('.')
+        if (i < 3 || i > 9) return false // v0.36.113: label terpendek "ads" (3), terpanjang "telemetry"/"analytics" (9): selain itu pasti bukan
+        return h.substring(0, i) in TRACK_LABELS && Site.isSub(h) && !isNever(h)
+    }
     // <<< v0.36.83
 
     /**
@@ -472,17 +471,18 @@ object AdBlock {
      * video gara-gara daftar unduhan yang luas. [sub]: permintaan sumber daya halaman (bukan navigasi/popup); hanya itu yang kena
      * heuristik nama subdomain ([trackLabel]), supaya tautan yang diketuk ke mis. tracking.kurir.com tidak diblokir.
      */
-    fun shouldBlock(url: String, pageHost: String, media: Boolean = false, sub: Boolean = false): Boolean {
+    fun shouldBlock(url: String, pageHost: String, media: Boolean = false, sub: Boolean = false, host: String? = null): Boolean {
         if (!enabled) return false
+        // v0.36.113: hot path: path huruf kecil dan host dihitung sekali per permintaan ([host] dari pemanggil kalau sudah ada)
+        val low = lowPath(url)
         // v0.36.81: berkas iklan baku milik situs sendiri (tidak lewat pemeriksaan "satu situs" di bawah)
         // hanya sumber daya halaman ([sub]): tautan yang diketuk user (navigasi/popup) ke path semacam ini tidak ditahan
-        if (sub && ownAdPath(url) && (pageHost.isEmpty() || !isAllowed(pageHost))) return true
+        if (sub && ownAdPath(low) && (pageHost.isEmpty() || !isAllowed(pageHost))) return true
+        val h = host ?: hostOf(url)
         // v0.36.59: pola path jaringan iklan yang berganti-ganti domain (hanya pihak ketiga); berlaku juga untuk media
-        if (pathHit(url) || AdRules.pathHit(url)) {
-            val ph = hostOf(url)
-            if (ph.isNotEmpty() && (pageHost.isEmpty() || (!sameSite(ph, pageHost) && !isAllowed(pageHost)))) return true
+        if (pathHit(low) || AdRules.pathHitLow(low)) {
+            if (h.isNotEmpty() && (pageHost.isEmpty() || (!sameSite(h, pageHost) && !isAllowed(pageHost)))) return true
         }
-        val h = hostOf(url)
         // v0.36.84: SDK iklan video IMA (mode ketat, hanya pihak ketiga)
         if (strictVideo && (h == "imasdk.googleapis.com" || h.endsWith(".imasdk.googleapis.com")) &&
             (pageHost.isEmpty() || (!sameSite(h, pageHost) && !isAllowed(pageHost)))
@@ -492,16 +492,33 @@ object AdBlock {
             (pageHost.isEmpty() || (!sameSite(h, pageHost) && !isAllowed(pageHost)))
         ) return true
         // v0.36.60: aturan dari repo ([AdRules]) dan dari pengguna ("Tandai iklan"): berlaku juga untuk media, karena disaring tangan
-        val byRule = h.isNotEmpty() && AdRules.hostHit(h)
-        if (!byRule) {
-            if (hosts.isEmpty() && extra.isEmpty()) return false
-            if (h.isEmpty() || !(inSet(hosts, h) || (!media && inSet(extra, h)))) return false
-        }
+        // v0.36.113: tiga daftar host dicek dalam SATU penelusuran induk domain (dulu tiga kali)
+        if (h.isEmpty() || !hostListed(h, media)) return false
         if (pageHost.isNotEmpty()) {
             if (sameSite(h, pageHost)) return false // situsnya sendiri
             if (isAllowed(pageHost)) return false
         }
         return true
+    }
+
+    /**
+     * v0.36.113: [h] atau salah satu induk domainnya ada di aturan ([AdRules]), daftar bawaan [hosts], atau (kecuali [media]) daftar
+     * unduhan [extra]. Sama dengan tiga [inSet] terpisah yang di-OR, tapi satu penelusuran dan satu rangkaian substring.
+     */
+    private fun hostListed(h: String, media: Boolean): Boolean {
+        val a = AdRules.allHosts()
+        val b = hosts
+        val c: Set<String> = if (media) emptySet() else extra
+        if (a.isEmpty() && b.isEmpty() && c.isEmpty()) return false
+        var x = h
+        while (true) {
+            if (x in a || x in b || x in c) return true
+            val i = x.indexOf('.')
+            if (i < 0) return false
+            val rest = x.substring(i + 1)
+            if (rest.indexOf('.') < 0) return false // berhenti sebelum tingkat teratas, seperti inSet
+            x = rest
+        }
     }
 
     /** Balasan kosong untuk permintaan yang diblokir (objek baru tiap kali: aliran datanya sekali pakai). */
@@ -553,9 +570,9 @@ object AdBlock {
     }
 
     /** v0.36.71: permintaan milik situs sendiri yang harus dijawab kosong ([emptyMode] bukan 0, situs tidak diizinkan, aturan cocok). */
-    fun answersEmpty(url: String, pageHost: String): Boolean {
+    fun answersEmpty(url: String, pageHost: String, host: String? = null): Boolean {
         if (!enabled || emptyMode == 0 || pageHost.isEmpty() || isAllowed(pageHost)) return false
-        if (!sameSite(hostOf(url), pageHost)) return false
+        if (!sameSite(host ?: hostOf(url), pageHost)) return false
         return AdRules.emptyHit(pageHost, url)
     }
 

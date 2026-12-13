@@ -31,7 +31,18 @@ object MediaSniffer {
     private val AUDIO_EXT = setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "oga", "opus", "weba", "wma")
     private val SEGMENT_EXT = setOf("ts", "m4s", "cmfv", "cmfa", "mts")
 
+    /** v0.36.113: ekstensi yang membuat [classifyFull] bisa menghasilkan jenis; di luar ini (dan tanpa parameter mime/type) pasti null. */
+    private val KNOWN_EXT: Set<String> = VIDEO_EXT + AUDIO_EXT + SEGMENT_EXT + setOf("m3u8", "m3u", "mpd")
+
     fun classify(url: String): SniffKind? {
+        // v0.36.113: hot path (dipanggil tiap subresource halaman): alamat yang jelas bukan media ditolak tanpa parse HttpUrl
+        val e = UrlFast.rawExt(url)
+        if (e != null && e !in KNOWN_EXT && !UrlFast.queryMayNameMime(url)) return null
+        return classifyFull(url)
+    }
+
+    /** Jalur penuh (parse HttpUrl). Terpisah supaya test bisa membandingkannya dengan [classify]. */
+    internal fun classifyFull(url: String): SniffKind? {
         val u = url.toHttpUrlOrNull() ?: return null
         if (u.scheme != "http" && u.scheme != "https") return null
         val ext = u.pathSegments.lastOrNull().orEmpty().substringAfterLast('.', "").lowercase(Locale.ROOT)
