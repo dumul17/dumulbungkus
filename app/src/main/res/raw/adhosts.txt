@@ -286,3 +286,6 @@ api-adservices.apple.com
 books-analytics-events.apple.com
 weather-analytics-events.apple.com
 notes-analytics-events.apple.com
+
+# --- Sidik jari (v0.36.83) ---
+openfpcdn.io

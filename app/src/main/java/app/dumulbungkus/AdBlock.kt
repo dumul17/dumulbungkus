@@ -275,15 +275,62 @@ object AdBlock {
     private fun pathHit(url: String): Boolean {
         val p = url.substringBefore('?').substringBefore('#').lowercase()
         for (k in PATH_HINTS) if (p.contains(k)) return true
+        for (k in TRACK_TAILS) if (p.endsWith(k)) return true // v0.36.83
         return false
     }
+
+    // >>> v0.36.83 (pemblokiran pihak ketiga di luar daftar host)
+    /**
+     * v0.36.83: ujung path pelacak/iklan baku (cocok di AKHIR path, bukan potongan, supaya `/analytics/tr` tidak ikut menangkap
+     * `/analytics/trends`). Hanya untuk permintaan ke situs LAIN dari halaman yang dibuka. Matomo/Piwik ikut: situs sering memuatnya
+     * dari host sendiri-sendiri, jadi tidak bisa ditangkap daftar host.
+     */
+    private val TRACK_TAILS = listOf(
+        "/analytics/collect", "/analytics/beacon", "/analytics/tr",
+        "/ads/banner.js", "/pagead/gpt.js",
+        "/matomo.js", "/matomo.php", "/piwik.js", "/piwik.php",
+    )
+
+    /**
+     * v0.36.83: pelacak yang hidup di host yang JUGA melayani produk biasa (jadi tidak masuk daftar host), diblokir per path:
+     * Facebook Pixel (`connect.facebook.net/.../fbevents.js`, `facebook.com/tr`), Pinterest Tag (`s.pinimg.com/ct/`), Reddit Pixel
+     * (`redditstatic.com/ads/`). SDK Facebook (`sdk.js`), gambar Pinterest, dan Reddit sendiri tidak tersentuh. [prefix] = path harus
+     * diawali [pat] (termasuk query); kalau tidak, [pat] cukup ada di path.
+     */
+    private class HostPath(val host: String, val pat: String, val prefix: Boolean)
+
+    private val HOST_PATH = listOf(
+        HostPath("connect.facebook.net", "/fbevents.js", false),
+        HostPath("facebook.com", "/tr/", true),
+        HostPath("facebook.com", "/tr?", true),
+        HostPath("s.pinimg.com", "/ct/", true),
+        HostPath("redditstatic.com", "/ads/", true),
+    )
+
+    private fun hostPathHit(url: String, h: String): Boolean {
+        var low: String? = null
+        for (e in HOST_PATH) {
+            if (h != e.host && !h.endsWith("." + e.host)) continue
+            val r = low ?: ("/" + url.substringAfter("://").substringAfter('/', "").substringBefore('#')).lowercase().also { low = it }
+            if (if (e.prefix) r.startsWith(e.pat) else r.substringBefore('?').contains(e.pat)) return true
+        }
+        return false
+    }
+
+    /** Subdomain berawalan nama pelacak/iklan baku (`ads.x.com`, `track.x.com`, `pixel.x.com`, ...); harus subdomain, bukan `ads.com`. */
+    private val TRACK_LABELS = setOf("ads", "adserver", "track", "tracking", "tracker", "pixel", "telemetry", "analytics")
+
+    private fun trackLabel(h: String): Boolean =
+        h.substringBefore('.') in TRACK_LABELS && h.count { it == '.' } >= 2 && !isNever(h)
+    // <<< v0.36.83
 
     /**
      * true kalau permintaan ke [url] dari halaman berhost [pageHost] ([hostOf]) harus diblokir. [media]: pengintai mengenali
      * permintaan ini sebagai media (video, playlist): hanya daftar bawaan yang boleh memblokirnya, supaya Temuan tidak kehilangan
-     * video gara-gara daftar unduhan yang luas.
+     * video gara-gara daftar unduhan yang luas. [sub]: permintaan sumber daya halaman (bukan navigasi/popup); hanya itu yang kena
+     * heuristik nama subdomain ([trackLabel]), supaya tautan yang diketuk ke mis. tracking.kurir.com tidak diblokir.
      */
-    fun shouldBlock(url: String, pageHost: String, media: Boolean = false): Boolean {
+    fun shouldBlock(url: String, pageHost: String, media: Boolean = false, sub: Boolean = false): Boolean {
         if (!enabled) return false
         // v0.36.81: berkas iklan baku milik situs sendiri (tidak lewat pemeriksaan "satu situs" di bawah)
         if (ownAdPath(url) && (pageHost.isEmpty() || !isAllowed(pageHost))) return true
@@ -293,6 +340,10 @@ object AdBlock {
             if (ph.isNotEmpty() && (pageHost.isEmpty() || (!sameSite(ph, pageHost) && !isAllowed(pageHost)))) return true
         }
         val h = hostOf(url)
+        // v0.36.83: pelacak per path di host campuran, dan subdomain bernama ads./track./pixel./...; hanya pihak ketiga
+        if (h.isNotEmpty() && (hostPathHit(url, h) || (sub && !media && trackLabel(h))) &&
+            (pageHost.isEmpty() || (!sameSite(h, pageHost) && !isAllowed(pageHost)))
+        ) return true
         // v0.36.60: aturan dari repo ([AdRules]) dan dari pengguna ("Tandai iklan"): berlaku juga untuk media, karena disaring tangan
         val byRule = h.isNotEmpty() && AdRules.hostHit(h)
         if (!byRule) {

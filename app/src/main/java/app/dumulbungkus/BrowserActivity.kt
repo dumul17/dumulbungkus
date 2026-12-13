@@ -2809,7 +2809,7 @@ class BrowserActivity : AppCompatActivity() {
             val r = request ?: return null
             val u = r.url.toString()
             // v0.36.44: permintaan yang dikenali pengintai sebagai media (saat pengintai nyala) tidak diblokir daftar unduhan
-            val blockedByAd = !r.isForMainFrame && AdBlock.shouldBlock(u, pageHost, sniffOn && MediaSniffer.classify(u) != null)
+            val blockedByAd = !r.isForMainFrame && AdBlock.shouldBlock(u, pageHost, sniffOn && MediaSniffer.classify(u) != null, sub = true)
             val emptied = !blockedByAd && !r.isForMainFrame && AdBlock.answersEmpty(u, pageHost) // v0.36.71: permintaan iklan milik situs sendiri
             NetLog.add(r.method.orEmpty(), u, r.isForMainFrame, blockedByAd || emptied) // v0.36.29: log jaringan
             // v0.36.17: adblock lebih dulu, jadi iklan tidak pernah sampai ke pengintai media (halaman utama tidak pernah diblokir di sini)
