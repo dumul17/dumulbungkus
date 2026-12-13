@@ -264,7 +264,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /** v0.36.43: penerjemah halaman ([PageTranslate]); keadaannya per halaman, dibuang tiap halaman atau tab berganti. */
     private val translator = PageTranslate(this) { web }
-    private val probeClient = RedirectGuard.install(OkHttpClient.Builder())
+    private val probeClient = PrivateNet.install(RedirectGuard.install(OkHttpClient.Builder())) // v0.36.102: tidak menjangkau jaringan lokal
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -3402,7 +3402,13 @@ class BrowserActivity : AppCompatActivity() {
     private var disguiseDone = false
     private var disguiseGen = 0
 
+    /** v0.36.102: jatah pengukuran ([probe]) dan unduhan tanpa dialog ([downloadLink]) per halaman; diisi ulang tiap halaman dimulai. */
+    private var probeBudget = MAX_PROBES
+    private var autoStarts = 0
+
     private fun resetDisguised() {
+        probeBudget = MAX_PROBES
+        autoStarts = 0
         disguiseDone = false
         disguiseGen++
         DisguisedHls.reset()
@@ -3508,6 +3514,10 @@ class BrowserActivity : AppCompatActivity() {
 
     /** Ukur [h] dengan satu permintaan `Range: bytes=0-0`. Balasan halaman web atau file sangat kecil (iklan, pelacak) disembunyikan. */
     private fun probe(h: Hit, headers: Map<String, String>) {
+        if (--probeBudget < 0) {
+            h.probed = true // jatah halaman ini habis: tampil dengan ukuran tak diketahui, tanpa permintaan
+            return
+        }
         try {
             probePool.execute {
                 var size = 0L
@@ -3821,13 +3831,11 @@ class BrowserActivity : AppCompatActivity() {
             Toast.makeText(this, "Alamat unduhan jenis ini tidak didukung", Toast.LENGTH_SHORT).show()
             return
         }
-        if (MediaSniffer.isMediaDownload(url, mime, disposition)) {
-            startDownloadLink(url)
-            return
-        }
         val incog = curTab().incognito
         val site = Site.of(hostOf(pageUrl))
-        if (!incog && Prefs.dlTrusted(this, site)) {
+        val direct = MediaSniffer.isMediaDownload(url, mime, disposition) || (!incog && Prefs.dlTrusted(this, site))
+        // v0.36.102: batas unduhan tanpa tanya per halaman; lewat itu (skrip yang menembakkan unduhan terus-menerus) ditanya juga
+        if (direct && ++autoStarts <= MAX_AUTO_STARTS) {
             startDownloadLink(url)
             return
         }
@@ -4059,6 +4067,12 @@ class BrowserActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URL = "url"
         private const val MAX_HITS = 100
+
+        /** v0.36.102: pengukuran Range paling banyak per halaman (sisanya tampil tanpa ukuran). */
+        private const val MAX_PROBES = 30
+
+        /** v0.36.102: unduhan dari halaman yang boleh jalan tanpa dialog per halaman (media dan situs tepercaya). */
+        private const val MAX_AUTO_STARTS = 10
         private const val MAX_FB_TRACKS = 60
 
         /** Temuan yang ukurannya diketahui dan lebih kecil dari ini disembunyikan (piksel pelacak, klip iklan, efek suara). */

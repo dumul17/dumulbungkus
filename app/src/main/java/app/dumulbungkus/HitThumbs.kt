@@ -91,6 +91,8 @@ object HitThumbs {
         val t0 = System.nanoTime()
         var out = Thumb(null, 0L)
         try {
+            // v0.36.102: cadangan WebView ([WebGet]) tidak lewat klien OkHttp yang dijaga, jadi host lokal ditolak di sini juga
+            if (url.toHttpUrlOrNull()?.host?.let { PrivateNet.isPrivateHost(it) } != false) throw IOException("host jaringan lokal")
             out = if (hls) grabHls(client, url, headers, spend) else grab(client, url, headers, spend)
         } catch (e: Exception) {
             // gagal: dicatat sebagai "tanpa gambar" supaya tidak dicoba lagi
