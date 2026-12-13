@@ -235,7 +235,7 @@ class BrowserActivity : AppCompatActivity() {
      */
     private lateinit var popupBar: LinearLayout
     private lateinit var popupText: TextView
-    private val popupMuted = HashSet<String>()
+    private val popupMuted = HashMap<String, Long>() // v0.36.90: host -> waktu (elapsedRealtime) diamnya habis
     private val popupHide = Runnable { if (::popupBar.isInitialized) popupBar.visibility = View.GONE }
 
     // pengukuran ukuran di latar (v0.36.3): dua utas cukup, permintaannya hanya Range 0-0
@@ -477,7 +477,7 @@ class BrowserActivity : AppCompatActivity() {
             setOnClickListener { openBlockedPopup() }
         }
         val popupClose = iconButton(R.drawable.ic_close, "Tutup") {
-            lastBlockedPopup?.let { popupMuted.add(AdBlock.hostOf(it)) }
+            lastBlockedPopup?.let { popupMuted[AdBlock.hostOf(it)] = android.os.SystemClock.elapsedRealtime() + POPUP_MUTE_MS }
             hidePopupBar()
         }
         popupBar = LinearLayout(this).apply {
@@ -861,7 +861,8 @@ class BrowserActivity : AppCompatActivity() {
         runOnUiThread {
             if (isFinishing || isDestroyed || !::popupBar.isInitialized) return@runOnUiThread
             val host = AdBlock.hostOf(u)
-            if (host in popupMuted) {
+            val muteUntil = popupMuted[host]
+            if (muteUntil != null && android.os.SystemClock.elapsedRealtime() < muteUntil) {
                 AdBlock.noteNav(u, false, false, false, "SPANDUK-DIAM") // v0.36.88
                 return@runOnUiThread
             }
@@ -878,6 +879,9 @@ class BrowserActivity : AppCompatActivity() {
             popupBar.postDelayed(popupHide, 8_000)
         }
     }
+
+    /** v0.36.90: lama X di spanduk popup mendiamkan host itu (dulu sampai halaman dimuat ulang, jadi di situs satu-halaman tidak pernah balik). */
+    private val POPUP_MUTE_MS = 15_000L
 
     private fun hidePopupBar() {
         if (!::popupBar.isInitialized) return
