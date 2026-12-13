@@ -277,12 +277,25 @@ class ZipDownloader(
             if (failedFiles.isNotEmpty()) {
                 val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
                     failedFiles.joinToString("\n") { it.label() } + "\n"
-                zip.putNextEntry(ZipEntry(FAIL_REPORT))
-                zip.write(report.toByteArray(Charsets.UTF_8))
-                zip.closeEntry()
+                writeReport(zip, report)
             }
         }
         failedFiles
+    }
+
+    /**
+     * v0.36.106: tulis `_gagal.txt` di akhir zip. Entry kembar (ZipException) hanya menggagalkan laporannya: file yang gagal tetap
+     * dikembalikan ke pemanggil untuk dicoba ulang, dan zip yang isinya sudah utuh tidak dibuang oleh galat yang menyebar ke atas.
+     * Galat tulis yang sebenarnya (IOException lain) tetap dilempar.
+     */
+    private fun writeReport(zip: ZipOutputStream, report: String) {
+        try {
+            zip.putNextEntry(ZipEntry(FAIL_REPORT))
+            zip.write(report.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        } catch (e: java.util.zip.ZipException) {
+            Log.w("ZipDownloader", "tulis laporan gagal (entry kembar?)", e)
+        }
     }
 
     /** Tulis `_gagal.txt` untuk zip yang dibatalkan: [unfinished] = file yang belum utuh. Galat menulis tidak boleh menutupi pembatalan. */
@@ -301,7 +314,7 @@ class ZipDownloader(
 
     /** Nama tiap file di tujuan (path relatif, nama kembar dibedakan), dihitung sekali supaya coba ulang memakai nama yang sama. */
     fun plan(info: ShareInfo, keepFolders: Boolean): List<FailedFile> {
-        val used = HashSet<String>()
+        val used = ZipNames.newUsed() // v0.36.106: `_gagal.txt` dicadangkan, file asli bernama sama tidak bentrok dengan laporan
         val prefix = info.title.trimEnd('/')
         val root = info.title.trim('/').substringAfterLast('/')
         fun nameOf(f: RemoteFile) = if (keepFolders) entryName(f, prefix, root) else flatName(f)
@@ -499,9 +512,7 @@ class ZipDownloader(
             if (still.isNotEmpty()) {
                 val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
                     still.joinToString("\n") { it.label() } + "\n"
-                zip.putNextEntry(ZipEntry(FAIL_REPORT))
-                zip.write(report.toByteArray(Charsets.UTF_8))
-                zip.closeEntry()
+                writeReport(zip, report)
             }
         }
         still
@@ -576,7 +587,16 @@ class ZipDownloader(
             emit(c, e) // tampilkan nama file dulu, jangan diam di "Menyiapkan…" selama menghubungi server
 
             try {
-            val sources = extractor.resolveDownload(f, headProbe)
+            // v0.36.106: galat dari sumber (token, alamat rusak) menggagalkan percobaan file ini saja, bukan seluruh batch
+            val sources = try {
+                extractor.resolveDownload(f, headProbe)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (x: Exception) {
+                note(e, "sumber", x.message.orEmpty().ifEmpty { x.javaClass.simpleName })
+                attempt++
+                continue
+            }
 
             // v0.36.7: playlist HLS tidak lewat jalur Range per file; segmennya diambil lalu disambung berurutan.
             // v0.36.8: jumlah koneksi mengikuti setelan paralel (dibatasi sumbernya); 1 = satu per satu seperti v0.36.7
@@ -1672,19 +1692,7 @@ class ZipDownloader(
             return if (last.isEmpty() || last == "." || last == "..") f.name.ifEmpty { "file" } else last
         }
 
-        fun uniqueName(name: String, used: MutableSet<String>): String {
-            if (used.add(name)) return name
-            val dot = name.lastIndexOf('.')
-            val slash = name.lastIndexOf('/')
-            val base = if (dot > slash) name.substring(0, dot) else name
-            val ext = if (dot > slash) name.substring(dot) else ""
-            var i = 2
-            while (true) {
-                val candidate = "$base ($i)$ext"
-                if (used.add(candidate)) return candidate
-                i++
-            }
-        }
+        fun uniqueName(name: String, used: MutableSet<String>): String = ZipNames.unique(name, used)
     }
 }
 
