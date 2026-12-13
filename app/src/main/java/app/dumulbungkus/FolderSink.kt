@@ -142,6 +142,15 @@ class FolderSink(
         Log.i(TAG, ".part lama disisihkan: $fullName -> $newFile$PART")
     }
 
+    override fun validResume(name: String, at: Long): Boolean {
+        if (at <= 0L) return true
+        val parts = split(name)
+        if (parts.isEmpty()) return false
+        val dir = existingDir(parts.dropLast(1)) ?: return false
+        val f = dir.findFile(parts.last() + PART)?.takeIf { it.isFile } ?: return false
+        return f.length() >= at
+    }
+
     override fun begin(name: String, resumeAt: Long) {
         val parts = split(name)
         if (parts.isEmpty()) throw failure()

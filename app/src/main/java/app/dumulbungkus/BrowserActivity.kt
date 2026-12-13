@@ -261,7 +261,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /** v0.36.43: penerjemah halaman ([PageTranslate]); keadaannya per halaman, dibuang tiap halaman atau tab berganti. */
     private val translator = PageTranslate(this) { web }
-    private val probeClient = OkHttpClient.Builder()
+    private val probeClient = RedirectGuard.install(OkHttpClient.Builder())
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .followRedirects(true)

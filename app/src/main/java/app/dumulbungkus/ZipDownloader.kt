@@ -58,6 +58,9 @@ interface EntrySink {
     /** Besar sisa unduhan file [name] dari sesi sebelumnya (0 = mulai dari awal). Hanya mode folder yang menyimpan sisa. */
     fun partialSize(name: String, size: Long): Long = 0L
 
+    /** Masih bisakah file [name] dilanjutkan dari byte [at]? Mode folder: .part harus ada dan tidak lebih pendek dari [at]. Mode zip: selalu ya. */
+    fun validResume(name: String, at: Long): Boolean = true
+
     /** v0.35.43: identitas file [name] di share ([path], [size] asli); dipanggil sebelum [partialSize] dan [begin]. Mode zip: tidak dipakai. */
     fun tag(name: String, path: String, size: Long) {}
 
@@ -553,6 +556,12 @@ class ZipDownloader(
 
             waitUntilAllowed(c, e)
             e.lastError = "" // hanya alasan percobaan terakhir yang disimpan
+            // .part hilang atau terpotong sejak dicek (dihapus pihak lain, folder berubah): mulai dari awal, jangan lanjut ke lubang.
+            // Dicek SEBELUM request dibuat supaya header Range sejalan dengan e.done, dan tanpa melempar yang membatalkan seluruh batch.
+            if (!e.open && e.done > 0L && !c.sink.validResume(e.name, e.done)) {
+                Log.w("ZipDownloader", "sisa ${e.name} hilang/terpotong, mulai dari awal (dulu ${e.done}B)")
+                e.done = 0L
+            }
             emit(c, e) // tampilkan nama file dulu, jangan diam di "Menyiapkan…" selama menghubungi server
 
             val sources = extractor.resolveDownload(f, headProbe)

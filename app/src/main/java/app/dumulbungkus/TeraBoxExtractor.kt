@@ -164,6 +164,7 @@ class TeraBoxExtractor(
             val surl = extractSurl(clean) ?: throw IOException("Tidak bisa ambil surl dari link")
             "https://dm.1024tera.com/sharing/link?surl=$surl&clearCache=1"
         }
+        requireTeraBox(pageUrl)
         val pageReq = Request.Builder().url(pageUrl)
             .header("User-Agent", UA_PAGE)
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
@@ -173,9 +174,10 @@ class TeraBoxExtractor(
         val landed: String
         client.newCall(pageReq).execute().use { r ->
             if (!r.isSuccessful) throw IOException("Gagal buka halaman: HTTP ${r.code}")
-            html = r.body?.string().orEmpty()
+            html = r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
             landed = r.request.url.toString()
         }
+        requireTeraBox(landed)
         val logid = findBetween(html, "dp-logid=", "&").orEmpty()
         val jsToken = findBetween(html, "fn%28%22", "%22%29") ?: throw IOException("jsToken tidak ketemu di halaman")
         val shorturl = extractSurl(landed) ?: throw IOException("surl tidak ketemu")
@@ -243,7 +245,7 @@ class TeraBoxExtractor(
                     .build()
                 val body = client.newCall(req).execute().use { r ->
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-                    r.body?.string().orEmpty()
+                    r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
                 }
                 if (body.trimStart().startsWith("#EXTM3U")) return HlsPlaylist(url, body, headers, qp, type, maxHeight(body))
                 errors += "$type: ${body.take(200).replace('\n', ' ')}"
@@ -257,6 +259,7 @@ class TeraBoxExtractor(
     // ---------- internal ----------
 
     private fun fetchData(url: String): ShareInfo {
+        requireTeraBox(url)
         val cookie = cookieProvider()
 
         // halaman HTML -> ambil token
@@ -270,9 +273,10 @@ class TeraBoxExtractor(
         val landedUrl: String
         client.newCall(pageReq).execute().use { r ->
             if (!r.isSuccessful) throw IOException("Gagal buka halaman: HTTP ${r.code}")
-            html = r.body?.string().orEmpty()
+            html = r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
             landedUrl = r.request.url.toString()
         }
+        requireTeraBox(landedUrl) // halaman mendarat di luar TeraBox: jangan teruskan cookie ke panggilan API berikutnya
 
         val logid = findBetween(html, "dp-logid=", "&")
         val jsToken = findBetween(html, "fn%28%22", "%22%29")
@@ -400,7 +404,7 @@ class TeraBoxExtractor(
             .build()
         client.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-            return JSONObject(r.body?.string().orEmpty())
+            return JSONObject(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
         }
     }
 
@@ -420,6 +424,11 @@ class TeraBoxExtractor(
             "terafileshare.com", "teraboxshare.com", "terabox.club", "teraboxurl.com",
             "terasharefile.com", "terabox.fun", "gibibox.com", "terabox1024.com", "1024terabox.com",
         )
+
+        /** Cookie hanya boleh menyentuh host TeraBox: alamat (hasil redirect) di luar itu ditolak. */
+        fun requireTeraBox(url: String) {
+            if (!isTeraBoxHost(url.toHttpUrlOrNull()?.host.orEmpty())) throw IOException("Link dialihkan ke luar TeraBox, dibatalkan")
+        }
 
         /** [host] persis salah satu domain TeraBox atau subdomainnya ("terabox.com.evil.example" dan "evil.example/?x=terabox.com" bukan). */
         fun isTeraBoxHost(host: String): Boolean {

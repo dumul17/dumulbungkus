@@ -3,6 +3,9 @@ package app.dumulbungkus
 import okhttp3.ResponseBody
 import java.io.IOException
 
+/** Batas baca untuk body yang memang di-parse (HTML halaman share, JSON API): jauh di atas ukuran wajar, jauh di bawah OOM. */
+const val BODY_PARSE_MAX = 8 * 1024 * 1024
+
 /**
  * Baca paling banyak [max] byte pertama body sebagai teks, lalu berhenti. Pengganti `body.string().take(n)`: yang itu membaca
  * SELURUH body ke memori dulu (server yang salah melabeli file 2 GB sebagai text/html = OutOfMemoryError) baru memotongnya.

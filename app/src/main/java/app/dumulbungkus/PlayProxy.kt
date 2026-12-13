@@ -35,7 +35,7 @@ object PlayProxy {
     private const val BUF = 64 * 1024
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        RedirectGuard.install(OkHttpClient.Builder())
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)
@@ -264,7 +264,7 @@ object PlayProxy {
                 }
                 val text = r?.use {
                     if (!it.isSuccessful) Log.w("BungkusHls", "playlist anak HTTP ${it.code} host=${hostOf(u)}")
-                    if (it.isSuccessful) it.body?.string().orEmpty() else ""
+                    if (it.isSuccessful) it.body?.textCapped(BODY_PARSE_MAX).orEmpty() else ""
                 }.orEmpty()
                 if (!text.trimStart().startsWith("#EXTM3U")) {
                     reply(out, "502 Bad Gateway")

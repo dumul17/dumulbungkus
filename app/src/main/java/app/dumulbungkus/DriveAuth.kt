@@ -158,7 +158,7 @@ object DriveAuth {
     private fun postToken(body: FormBody): JSONObject {
         val req = Request.Builder().url(TOKEN_URL).post(body).build()
         http.newCall(req).execute().use { r ->
-            val text = r.body?.string().orEmpty()
+            val text = r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
             val j = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
             if (!r.isSuccessful) {
                 val err = j.optString("error")

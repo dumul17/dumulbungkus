@@ -105,7 +105,7 @@ object Updater {
                 .build()
             http.newCall(req).execute().use { r ->
                 if (!r.isSuccessful) return@withContext UpdateCheck.Failed("HTTP ${r.code}")
-                val arr = JSONArray(r.body?.string().orEmpty())
+                val arr = JSONArray(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
                 var best: UpdateInfo? = null
                 for (i in 0 until arr.length()) {
                     val info = toInfo(arr.getJSONObject(i), includeBeta) ?: continue
@@ -139,7 +139,7 @@ object Updater {
                 .build()
             http.newCall(req).execute().use { r ->
                 if (!r.isSuccessful) return@withContext null
-                val arr = JSONArray(r.body?.string().orEmpty())
+                val arr = JSONArray(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
                 val out = ArrayList<ReleaseNote>()
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)

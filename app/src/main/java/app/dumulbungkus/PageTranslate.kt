@@ -158,7 +158,7 @@ class PageTranslate(private val act: Activity, private val web: () -> WebView) {
             .build()
         client.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
-            val root = JSONArray(r.body?.string() ?: throw java.io.IOException("kosong"))
+            val root = JSONArray(r.body?.textCapped(BODY_PARSE_MAX) ?: throw java.io.IOException("kosong"))
             val seg = root.getJSONArray(0)
             val sb = StringBuilder()
             for (i in 0 until seg.length()) {

@@ -329,7 +329,7 @@ class DriveExtractor(
                     if (r.request.url.host.startsWith("accounts.google")) throw FriendlyException(MSG_PRIVATE)
                     if (r.code == 401 || r.code == 403 || r.code == 404) throw FriendlyException(MSG_PRIVATE)
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-                    return DriveParser.parse(r.body?.string().orEmpty())
+                    return DriveParser.parse(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
                 }
             } catch (e: FriendlyException) {
                 throw e
@@ -456,7 +456,7 @@ class DriveExtractor(
                 val b = Request.Builder().url(url).header("Authorization", "Bearer $tk")
                 if (root != null && root.resourceKey.isNotEmpty()) b.header("X-Goog-Drive-Resource-Keys", "${root.id}/${root.resourceKey}")
                 client.newCall(b.build()).execute().use { r ->
-                    val body = r.body?.string().orEmpty()
+                    val body = r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
                     when {
                         r.isSuccessful -> return JSONObject(body)
                         r.code == 401 -> throw FriendlyException(MSG_LOGIN_EXPIRED)
