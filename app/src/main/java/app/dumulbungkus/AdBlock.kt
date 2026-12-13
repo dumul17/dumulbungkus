@@ -349,7 +349,8 @@ object AdBlock {
         }
     }
 
-    fun sameSite(a: String, b: String) = a == b || a.endsWith(".$b") || b.endsWith(".$a")
+    /** v0.36.xx: satu situs = eTLD+1 yang sama ([Site]); transitif dan simetris, dan tidak tergantung nama subdomain halaman. */
+    fun sameSite(a: String, b: String) = Site.same(a, b)
 
     /**
      * v0.36.59: potongan path yang khas jaringan iklan spanduk yang domainnya terus berganti (agtcmuohbt.in, playhubconnect.com, ...).
@@ -423,7 +424,7 @@ object AdBlock {
     private val TRACK_LABELS = setOf("ads", "adserver", "track", "tracking", "tracker", "pixel", "telemetry", "analytics")
 
     private fun trackLabel(h: String): Boolean =
-        h.substringBefore('.') in TRACK_LABELS && h.count { it == '.' } >= 2 && !isNever(h)
+        h.substringBefore('.') in TRACK_LABELS && Site.isSub(h) && !isNever(h)
     // <<< v0.36.83
 
     /**
@@ -435,7 +436,8 @@ object AdBlock {
     fun shouldBlock(url: String, pageHost: String, media: Boolean = false, sub: Boolean = false): Boolean {
         if (!enabled) return false
         // v0.36.81: berkas iklan baku milik situs sendiri (tidak lewat pemeriksaan "satu situs" di bawah)
-        if (ownAdPath(url) && (pageHost.isEmpty() || !isAllowed(pageHost))) return true
+        // hanya sumber daya halaman ([sub]): tautan yang diketuk user (navigasi/popup) ke path semacam ini tidak ditahan
+        if (sub && ownAdPath(url) && (pageHost.isEmpty() || !isAllowed(pageHost))) return true
         // v0.36.59: pola path jaringan iklan yang berganti-ganti domain (hanya pihak ketiga); berlaku juga untuk media
         if (pathHit(url) || AdRules.pathHit(url)) {
             val ph = hostOf(url)

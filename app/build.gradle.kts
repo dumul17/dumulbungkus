@@ -36,6 +36,11 @@ android {
             }
         }
     }
+    testOptions {
+        // kelas android.* (Log, Uri, JSONObject) di tes JVM mengembalikan nilai bawaan, bukan melempar
+        unitTests.isReturnDefaultValues = true
+    }
+
     buildTypes {
         getByName("debug") {
             signingConfigs.findByName("fixed")?.let { signingConfig = it }
@@ -93,4 +98,6 @@ dependencies {
     // login Google untuk Drive privat: OAuth 2.0 + PKCE lewat browser, tanpa Play services (HP tanpa GApps)
     implementation("net.openid:appauth:0.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // tes unit JVM murni (tanpa emulator): gradle testDebugUnitTest
+    testImplementation("junit:junit:4.13.2")
 }

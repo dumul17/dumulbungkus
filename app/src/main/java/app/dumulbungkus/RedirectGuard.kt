@@ -14,22 +14,8 @@ object RedirectGuard {
 
     private val SECRET = listOf("Cookie", "Authorization", "Proxy-Authorization")
 
-    /** Akhiran umum dua label: "a.co.id" dan "b.co.id" bukan satu situs. */
-    private val TWO_LABEL = setOf("co.id", "co.uk", "com.au", "co.jp", "co.in", "com.br", "co.nz", "or.id", "go.id", "web.id", "my.id")
-
-    private val IPV4 = Regex("\\d{1,3}(\\.\\d{1,3}){3}")
-
-    private fun site(host: String): String {
-        val h = host.lowercase().trimEnd('.')
-        // alamat IP (v4 / v6) tidak punya "domain induk": bandingkan utuh, jangan potong dua oktet terakhir
-        if (h.contains(':') || IPV4.matches(h)) return h
-        val p = h.split('.')
-        if (p.size <= 2) return h
-        val last2 = p.takeLast(2).joinToString(".")
-        return if (last2 in TWO_LABEL) p.takeLast(3).joinToString(".") else last2
-    }
-
-    fun sameSite(a: String, b: String): Boolean = a.equals(b, ignoreCase = true) || site(a) == site(b)
+    /** Definisi "situs" dipakai bersama dengan adblock ([Site]): eTLD+1, IP dibandingkan utuh. */
+    fun sameSite(a: String, b: String): Boolean = Site.same(a, b)
 
     private val mark = Interceptor { chain ->
         val r = chain.request()
