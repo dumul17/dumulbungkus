@@ -29,6 +29,9 @@ class HotPathTest {
         assertNull(UrlFast.rawExt("https:///a.mp4")) // tanpa host
         assertNull(UrlFast.rawExt("https://"))
         assertNull(UrlFast.rawExt("https://example.com/a\\b.mp4")) // backslash: HttpUrl menganggapnya "/"
+        assertNull(UrlFast.rawExt("https://example.com/a.mp%34")) // HttpUrl.pathSegments mendecode: ini a.mp4
+        assertNull(UrlFast.rawExt("https://example.com/a%2Emp4"))
+        assertEquals("js", UrlFast.rawExt("https://example.com/a.js?u=%41")) // '%' di query tidak masalah
     }
 
     @Test fun queryMayNameMimeIsLooseButNeverMissesAMimeParam() {
@@ -54,7 +57,7 @@ class HotPathTest {
             "https://x.example.com/app.js", "https://x.example.com/style.css?v=3", "https://x.example.com/logo.png", "https://x.example.com/",
             "https://x.example.com", "https://x.example.com/api/v1/items?page=2&lang=id", "https://x.example.com/a#clip.mp4",
             "https://x.example.com?x=clip.mp4", "https://x.example.mp4", "https://x.example.com/a.mp4/..", "https://x.example.com/%61.mp4",
-            "https://x.example.com/a.mp%34", "ftp://x.example.com/a.mp4", "data:video/mp4;base64,AAAA", "blob:https://x.example.com/uuid",
+            "https://x.example.com/a.mp%34", "https://x.example.com/a%2Emp4", "https://x.example.com/a%2Ejs", "ftp://x.example.com/a.mp4", "data:video/mp4;base64,AAAA", "blob:https://x.example.com/uuid",
             "https://x.example.com/a\\b.mp4", "https:///a.mp4", "not a url", "",
         )
         for (u in corpus) assertEquals(u, MediaSniffer.classifyFull(u), MediaSniffer.classify(u))

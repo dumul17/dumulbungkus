@@ -6,7 +6,7 @@ import java.util.Locale
  * v0.36.113: bacaan alamat mentah yang murah untuk hot path (`shouldInterceptRequest` jalan untuk SETIAP subresource halaman,
  * di utas WebView). Tanpa parse HttpUrl, tanpa Uri.parse. Murni (tanpa Android), jadi gampang diuji.
  *
- * Aturan pakai: null = "tidak bisa dipastikan murah" (skema bukan http(s), ada backslash, tanpa host). Pemanggil WAJIB jatuh ke
+ * Aturan pakai: null = "tidak bisa dipastikan murah" (skema bukan http(s), ada backslash atau '%' sebelum query, tanpa host). Pemanggil WAJIB jatuh ke
  * jalur penuh (HttpUrl) saat itu, supaya hasilnya tidak pernah berbeda dari sebelum optimasi.
  */
 object UrlFast {
@@ -30,7 +30,7 @@ object UrlFast {
                 end = i
                 break
             }
-            if (c == '\\') return null
+            if (c == '\\' || c == '%') return null // '%': HttpUrl.pathSegments MENDECODE (a%2Emp4 = a.mp4), jadi pembacaan mentah tidak sah
             i++
         }
         val slash = url.indexOf('/', s)
