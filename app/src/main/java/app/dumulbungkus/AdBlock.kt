@@ -858,6 +858,7 @@ object AdBlock {
 """
 
     /**
+     * v0.36.95: tombol pembungkus teks ikut hilang (dulu naik berhenti di tombol itu sendiri, jadi sisa kotak biru).
      * v0.36.94: pembungkus ikut hilang (naik sampai 10 tingkat, selama teks dan tombolnya sama), teks terbelah di beberapa span dan aria-label ikut dikenali.
      * v0.36.93: sembunyikan ajakan "Buka aplikasi" / "Open app" milik Facebook web (facebook.com, m.facebook.com, dst.): tombol biru di
      * pojok kanan atas layar Reels dan spanduk bawah di feed. Kelas CSS Facebook acak, jadi dicari lewat TEKS tombolnya (persis salah satu
@@ -890,10 +891,10 @@ object AdBlock {
   function ninter(e) { try { return e.querySelectorAll(INTER).length + (e.matches(INTER) ? 1 : 0); } catch (x) { return 99; } }
   // dari elemen yang teksnya persis label, naik ke pembungkus yang isinya cuma tombol itu (teks sama, tombol/tautan sama, tidak tinggi)
   function climb(el) {
-    var top = el, k = 0, p, r, base = ninter(el);
+    var top = el, k = 0, p, r;
     while (k < 10 && (p = top.parentElement) && !NOCLIMB.test(p.tagName) && p !== document.body) {
       if (txt(p) !== txt(el)) break;
-      if (ninter(p) > base) break;
+      if (ninter(p) > ninter(top) + (p.matches(INTER) ? 1 : 0)) break; // pembungkus boleh tombolnya sendiri, bukan tombol lain
       try {
         r = p.getBoundingClientRect();
         if (r.height > window.innerHeight * 0.25) break;
