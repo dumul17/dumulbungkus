@@ -375,6 +375,9 @@ object AdRules {
 
     fun hostHit(host: String): Boolean = inSet(rules.hosts, host)
 
+    /** v0.36.81: seluruh host aturan (repo dan pengguna), untuk skrip penggagal fetch di halaman ([AdBlock.frameJs]). */
+    fun allHosts(): Set<String> = rules.hosts
+
     fun pathHit(url: String): Boolean {
         val r = rules.paths
         if (r.isEmpty()) return false

@@ -95,3 +95,11 @@
 ! --- Tautan klik iklan berparameter jaringan iklan (v0.36.50): pasangan parameter yang hampir tidak pernah ada di tautan biasa ---
 ##a[href*="zoneid="][href*="bannerid="]
 ##a[href*="bannerid="][href*="campaignid="]
+
+! --- v0.36.81: nama kelas umpan iklan baku (dipakai situs dan alat tes untuk mendeteksi adblock; semuanya nama khusus iklan) ---
+##.textads
+##.banner_ads
+##.afs_ads
+##.ad-zone
+##.ad-space
+##.adbox-wrapper

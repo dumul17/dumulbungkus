@@ -256,7 +256,21 @@ object AdBlock {
     private val PATH_HINTS = listOf(
         "/bn/alternative/", "/static/video/bn/", "/profile.min.js", "/adx/get/",
         "/solid.gif", "/chicken.gif", "/whob.gif", "/whoa.gif",
+        "/ads/system/context.js", "/ads/system/adsbyyandex.js", // v0.36.81: Yandex Direct (host-nya juga melayani situs biasa)
     )
+
+    /**
+     * v0.36.81: berkas iklan baku yang dilayani situs ITU SENDIRI (bukan host iklan), jadi tidak kena daftar host maupun
+     * [PATH_HINTS] (pihak ketiga saja). Hanya ujung path yang cocok persis, atau potongan nama spanduk iklan yang khas.
+     * Situs yang rusak karenanya: Menu > Adblock > izinkan iklan di situs itu.
+     */
+    private val OWN_AD_TAIL = listOf("/pagead.js", "/adsbygoogle.js", "/widget/ads.js")
+    private val OWN_AD_PART = listOf("_ads_banner.", "/ads_banner.")
+
+    private fun ownAdPath(url: String): Boolean {
+        val p = url.substringBefore('?').substringBefore('#').lowercase()
+        return OWN_AD_TAIL.any { p.endsWith(it) } || OWN_AD_PART.any { p.contains(it) }
+    }
 
     private fun pathHit(url: String): Boolean {
         val p = url.substringBefore('?').substringBefore('#').lowercase()
@@ -271,6 +285,8 @@ object AdBlock {
      */
     fun shouldBlock(url: String, pageHost: String, media: Boolean = false): Boolean {
         if (!enabled) return false
+        // v0.36.81: berkas iklan baku milik situs sendiri (tidak lewat pemeriksaan "satu situs" di bawah)
+        if (ownAdPath(url) && (pageHost.isEmpty() || !isAllowed(pageHost))) return true
         // v0.36.59: pola path jaringan iklan yang berganti-ganti domain (hanya pihak ketiga); berlaku juga untuk media
         if (pathHit(url) || AdRules.pathHit(url)) {
             val ph = hostOf(url)
@@ -394,10 +410,89 @@ object AdBlock {
     /** Pendaftaran skrip awal-dokumen per WebView + sidik konfigurasinya, supaya pasang ulang hanya kalau pengaturan berubah. */
     private val frameScripts = java.util.WeakHashMap<WebView, Pair<ScriptHandler, String>>()
 
-    /** Skrip pemburu + daftar izin situs, untuk dipasang di awal dokumen semua frame; null kalau adblock atau saklar CSS mati. */
+    private const val NETFAIL_EXTRA_MAX = 6000
+
+    // cadangan skrip penggagal fetch: dibangun ulang hanya kalau salah satu daftarnya diganti (dibaca dari utas utama)
+    private var nfHosts: Set<String>? = null
+    private var nfExtra: Set<String>? = null
+    private var nfRules: Set<String>? = null
+    private var nfJs = ""
+
+    /**
+     * v0.36.81: balasan 200 kosong dari [shouldInterceptRequest] membuat `fetch(url, {mode:'no-cors'})` BERHASIL di mata halaman,
+     * padahal permintaannya sudah kita tahan. Alat tes adblock (adblock.turtlecute.org, superadblocktest.com) menghitung
+     * "diblokir" hanya kalau fetch GAGAL, jadi semua host terhitung lolos. Skrip ini (hanya frame teratas) membuat fetch ke host
+     * di daftar gagal dengan TypeError("Failed to fetch"), persis perilaku adblock lain. Mengikuti aturan yang sama dengan
+     * [shouldBlock]: situs sendiri dan situs yang diizinkan tidak disentuh, berkas media dilewati. Daftar tambahan unduhan ikut
+     * kalau tidak lebih dari [NETFAIL_EXTRA_MAX] host (supaya skrip tidak membengkak).
+     */
+    private fun netFailJs(): String {
+        val h = hosts
+        val ex = extra
+        val ru = AdRules.allHosts()
+        if (h !== nfHosts || ex !== nfExtra || ru !== nfRules) {
+            val all = HashSet<String>(h.size + ru.size + 64)
+            all.addAll(h)
+            all.addAll(ru)
+            if (ex.size <= NETFAIL_EXTRA_MAX) all.addAll(ex)
+            val arr = JSONArray()
+            for (x in all.sorted()) arr.put(x)
+            nfJs = NETFAIL_JS.replace("__HOSTS__", arr.toString())
+            nfHosts = h
+            nfExtra = ex
+            nfRules = ru
+        }
+        return nfJs
+    }
+
+    private const val NETFAIL_JS = """
+(function () {
+  try {
+    if (window.__dumulNetFail || window.top !== window) return;
+    var ph = (location.hostname || '').toLowerCase();
+    if (ph.indexOf('www.') === 0) ph = ph.slice(4);
+    var allow = window.__dumulAdAllow || [];
+    for (var i = 0; i < allow.length; i++) {
+      if (ph === allow[i] || ph.endsWith('.' + allow[i])) return;
+    }
+    var of = window.fetch;
+    if (typeof of !== 'function') return;
+    window.__dumulNetFail = true;
+    var hs = new Set(__HOSTS__);
+    var MEDIA = {mp4:1,m3u8:1,mpd:1,webm:1,m4s:1,ts:1,mp3:1,m4a:1,aac:1,mov:1,mkv:1};
+    var bad = function (u) {
+      try {
+        var x = new URL(u, location.href);
+        if (x.protocol !== 'http:' && x.protocol !== 'https:') return false;
+        var h = x.hostname.toLowerCase();
+        if (h.indexOf('www.') === 0) h = h.slice(4);
+        if (!h || !ph || h === ph || h.endsWith('.' + ph) || ph.endsWith('.' + h)) return false;
+        if (MEDIA[x.pathname.split('.').pop().toLowerCase()]) return false;
+        while (true) {
+          if (hs.has(h)) return true;
+          var k = h.indexOf('.');
+          if (k < 0) return false;
+          h = h.slice(k + 1);
+          if (h.indexOf('.') < 0) return false;
+        }
+      } catch (e) { return false; }
+    };
+    window.fetch = function (input, init) {
+      try {
+        var u = typeof input === 'string' ? input : ((input && input.url) || String(input));
+        if (bad(u)) return Promise.reject(new TypeError('Failed to fetch'));
+      } catch (e) {}
+      return of.apply(this, arguments);
+    };
+  } catch (e) {}
+})();
+"""
+
+    /** Skrip pemburu + daftar izin situs, untuk dipasang di awal dokumen semua frame; null kalau adblock mati. */
     private fun frameJs(): String? {
         if (!enabled) return null
         val parts = StringBuilder()
+        parts.append(netFailJs()) // v0.36.81: fetch ke host iklan gagal sungguhan (bukan 200 kosong)
         if (cosmetic) {
             parts.append(PUSH_JS)
             parts.append(FB_BOX_JS) // v0.36.72: kotak kosong sisa iklan di Facebook
