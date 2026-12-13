@@ -284,7 +284,7 @@ object HlsIndex {
         val out = LongArray(size) { -1L }
         val saved = mem[key] ?: prefs?.getString(key, null)?.let { s ->
             s.split(',').map { it.toLongOrNull() ?: -1L }.toLongArray()
-        }
+        }?.also { mem[key] = it } // v0.36.108: dibaca = dipakai sesi ini, dilindungi dari pembersihan di save()
         if (saved != null) for (i in 0 until minOf(size, saved.size)) out[i] = saved[i]
         return out
     }
@@ -293,7 +293,8 @@ object HlsIndex {
         mem[key] = sizes.copyOf()
         val p = prefs ?: return
         val ed = p.edit()
-        if (p.all.size > 30) for (k in p.all.keys) if (k != key) ed.remove(k) // catatan unduhan yang ditinggalkan tidak menumpuk
+        // catatan unduhan yang ditinggalkan tidak menumpuk; yang dipakai sesi ini (lane lain yang masih jalan) tidak ikut dibuang
+        if (p.all.size > 30) for (k in p.all.keys) if (k != key && !mem.containsKey(k)) ed.remove(k)
         ed.putString(key, sizes.joinToString(",")).apply()
     }
 

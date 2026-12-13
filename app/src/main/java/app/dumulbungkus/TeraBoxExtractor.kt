@@ -17,7 +17,13 @@ private class Stats {
     var noDlink = 0
     var firstKeys = ""
     val dirErrors = mutableListOf<String>()
+    val seenDirs = HashSet<String>() // v0.36.108: path folder yang sudah dibuka (balasan berputar tidak membuat rekursi tanpa ujung)
 }
+
+// v0.36.108: batas penelusuran folder share (satu share wajar jauh di bawah ini)
+private const val TB_MAX_DIR_DEPTH = 12
+private const val TB_MAX_DIRS = 500
+private const val TB_MAX_FILES = 50_000
 
 /** Sumber TeraBox (murni: pengenalan link). Dipakai [TeraBoxExtractor] dan [Sources]. */
 object TeraBoxSource : LinkSource {
@@ -322,6 +328,7 @@ class TeraBoxExtractor(
         cookie: String,
         out: MutableList<RemoteFile>,
         stats: Stats,
+        depth: Int = 0,
     ) {
         for (i in 0 until items.length()) {
             val node = items.optJSONObject(i) ?: continue
@@ -332,6 +339,10 @@ class TeraBoxExtractor(
             }
 
             if (node.optString("isdir", "0") == "1") {
+                if (depth >= TB_MAX_DIR_DEPTH || stats.seenDirs.size >= TB_MAX_DIRS || !stats.seenDirs.add(path)) {
+                    stats.dirErrors += "folder dilewati (batas atau berulang)"
+                    continue
+                }
                 stats.dirs++
                 try {
                     val dirUrl = "https://dm.1024tera.com/share/list?app_id=250528&web=1&channel=dubox" +
@@ -341,7 +352,7 @@ class TeraBoxExtractor(
                     val resp = getJson(dirUrl, referer = null, cookie = cookie)
                     val errno = resp.optInt("errno", -1)
                     if (errno == 0) {
-                        collect(resp.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, out, stats)
+                        collect(resp.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, out, stats, depth + 1)
                     } else {
                         stats.dirErrors += "errno=$errno"
                     }
@@ -356,6 +367,10 @@ class TeraBoxExtractor(
             if (dlink.isEmpty()) {
                 stats.noDlink++
                 continue
+            }
+            if (out.size >= TB_MAX_FILES) {
+                stats.dirErrors += "daftar dipotong di $TB_MAX_FILES file"
+                break
             }
             out += RemoteFile(
                 path = path,
@@ -461,14 +476,23 @@ class TeraBoxExtractor(
         private val BARE = Regex("([A-Za-z0-9_-]+)")
 
         fun extractSurl(input: String): String? {
-            var url = input
+            var url = input.trim()
             if (url.startsWith("1")) url = url.substring(1)
 
             QUERY_SURL.find(url)?.let { return it.groupValues[1] }
 
             PATH_SURL.find(url)?.let { return it.groupValues[1].removePrefix("1") }
 
-            BARE.find(url)?.let { return it.groupValues[1].removePrefix("1") }
+            // v0.36.108: kode polos ("1AbC..." atau "AbC...?pwd=1") diterima, tapi bukan awalan alamat: "https://evil.example"
+            // dulu menghasilkan surl "https", dan "terabox.com/x" menghasilkan "terabox" (identitas .part berbagai link bertabrakan)
+            if (!url.contains("://")) {
+                BARE.find(url)?.let { m ->
+                    val next = url.getOrNull(m.range.last + 1)
+                    if (m.range.first == 0 && (next == null || next == '?' || next == '&' || next == '#' || next.isWhitespace())) {
+                        return m.groupValues[1].removePrefix("1")
+                    }
+                }
+            }
             return null
         }
     }

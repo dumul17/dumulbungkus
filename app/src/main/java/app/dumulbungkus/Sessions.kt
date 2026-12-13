@@ -114,6 +114,7 @@ object Sessions {
      * tidak lagi mengganti daftar file catatan lama: daftarnya digabung (yang lama dulu, lalu yang baru), supaya catatan
      * 20 file tidak hilang tertimpa unduhan 2 file. Pilihan struktur beda = catatan diganti seperti dulu.
      */
+    @Synchronized
     fun add(ctx: Context, s: DlSession) {
         val link = (LinkFinder.find(s.link) ?: s.link).trim()
         if (link.isEmpty() || s.paths.isEmpty()) return
@@ -137,6 +138,7 @@ object Sessions {
             ?: name?.takeIf { it.isNotEmpty() }?.let { n -> all.firstOrNull { it.zipName == n } }
     }
 
+    @Synchronized
     fun remove(ctx: Context, uri: String) {
         // zip pengganti dibuang: catatan yang digantikannya bahan Lanjutkan lagi
         save(ctx, load(ctx).filter { it.folder || it.zipUri != uri }.map { if (it.replacedBy == uri) it.copy(replacedBy = "") else it })
@@ -147,6 +149,7 @@ object Sessions {
      * ditandai digantikan (disembunyikan dari menu Lanjutkan di Berkas dan Lainnya). Catatan folder tidak ikut.
      * Mengembalikan true kalau ada catatan yang berubah.
      */
+    @Synchronized
     fun markReplaced(ctx: Context, oldUri: String, newUri: String): Boolean {
         if (oldUri.isEmpty() || newUri.isEmpty() || oldUri == newUri) return false
         val all = load(ctx)
@@ -159,6 +162,7 @@ object Sessions {
      * Catat hasil unduhan ke [uri] ([folder]: tujuan folder, dicocokkan juga lewat [link]) di catatannya. Tidak ada
      * catatan yang cocok (mis. sudah dibuang) = tidak melakukan apa-apa. Mengembalikan true kalau ada yang berubah.
      */
+    @Synchronized
     fun setStatus(ctx: Context, uri: String, folder: Boolean, link: String, status: String, failed: Int = 0): Boolean {
         val all = load(ctx)
         fun hit(s: DlSession) = s.zipUri == uri && s.folder == folder && (!folder || sameLink(s.link, link))
@@ -168,11 +172,13 @@ object Sessions {
     }
 
     /** Buang satu catatan (zip atau folder) dari daftar di kartu Data. */
+    @Synchronized
     fun removeSession(ctx: Context, s: DlSession) {
         save(ctx, load(ctx).filter { !same(it, s) })
     }
 
     /** Buang semua catatan unduhan (tombol Bersihkan di tab Lainnya). File zip dan sisa .part tidak disentuh. */
+    @Synchronized
     fun clear(ctx: Context) {
         prefs(ctx).edit().remove(KEY).apply()
     }
@@ -210,7 +216,8 @@ object Sessions {
             for (m in list) arr.put(JSONObject().put("uri", m.uri).put("folder", m.folder).put("link", m.link).put("proc", m.proc))
             e.putString(KEY_ACTIVES, arr.toString())
         }
-        e.apply()
+        // v0.36.108: commit(), bukan apply(): penanda ini gunanya selamat dari kematian proses, jadi harus sudah di disk saat fungsi kembali
+        e.commit()
     }
 
     /**
@@ -222,6 +229,7 @@ object Sessions {
      * bersamaan tetap menawarkan Lanjutkan untuk keduanya). Yang dibuang hanya penanda tujuan yang sama (diambil alih
      * proses ini) dan penanda yatim, yaitu yang catatannya sudah tidak ada.
      */
+    @Synchronized
     fun markActive(ctx: Context, uri: String, folder: Boolean, link: String) {
         val sessions = load(ctx)
         val keep = readActives(ctx).filter { m ->
@@ -235,6 +243,7 @@ object Sessions {
      * Lepas penanda unduhan ke [uri] ([folder]: tujuan folder) yang berakhir normal; penanda lain, termasuk sisa proses
      * lama (v0.35.74), tidak disentuh. Tanpa [uri] (bawaan, perilaku lama): lepas semua penanda.
      */
+    @Synchronized
     fun clearActive(ctx: Context, uri: String? = null, folder: Boolean = false) {
         if (uri == null) {
             writeActives(ctx, emptyList())
@@ -244,6 +253,7 @@ object Sessions {
     }
 
     /** v0.35.74: Abaikan satu kartu "terputus": hanya penanda sisa milik [s] yang dilepas, kartu lain tetap. */
+    @Synchronized
     fun ignoreInterrupted(ctx: Context, s: DlSession) {
         writeActives(
             ctx,

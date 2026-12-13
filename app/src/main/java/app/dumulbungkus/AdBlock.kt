@@ -162,7 +162,19 @@ object AdBlock {
             }
         }
         AdRules.load(ctx)
-        if (extra.isEmpty()) extra = readExtra(ctx)
+        // v0.36.108: daftar unduhan dibaca di latar (bisa ratusan ribu baris); halaman pertama yang terbuka sebelum selesai
+        // hanya memakai daftar bawaan, sesudahnya penuh. Satu pembaca saja pada satu waktu.
+        if (extra.isEmpty() && loadingExtra.compareAndSet(false, true)) {
+            val app = ctx.applicationContext
+            Thread {
+                try {
+                    val read = readExtra(app)
+                    if (extra.isEmpty()) extra = read // pembaruan yang selesai lebih dulu tidak ditimpa
+                } finally {
+                    loadingExtra.set(false)
+                }
+            }.start()
+        }
         if (cssGlobal.isEmpty() && cssSite.isEmpty()) loadCss(ctx)
     }
 
@@ -292,6 +304,7 @@ object AdBlock {
     }
 
     private val updating = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val loadingExtra = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun fetchHosts(client: OkHttpClient, src: ExtraSource): Set<String> {
         client.newCall(Request.Builder().url(src.url).build()).execute().use { r ->

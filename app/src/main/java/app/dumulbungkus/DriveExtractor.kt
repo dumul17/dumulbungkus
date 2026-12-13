@@ -230,6 +230,7 @@ class DriveExtractor(
     private class Crawl {
         val files = mutableListOf<RemoteFile>()
         val used = HashSet<String>()
+        val seen = HashSet<String>() // v0.36.108: id folder yang sudah dijadwalkan (pintasan / banyak induk tidak membuat putaran)
         var folders = 0
         var natives = 0
         var errors = 0
@@ -244,6 +245,7 @@ class DriveExtractor(
         val rootName = cleanName(first.title).ifEmpty { ref.id }
         val rootPath = "/$rootName"
         val crawl = Crawl()
+        crawl.seen.add(ref.id)
         val queue = ArrayDeque<Triple<String, String, Int>>() // id folder, path, kedalaman
 
         fun process(listing: DriveListing, prefix: String, depth: Int) {
@@ -254,6 +256,7 @@ class DriveExtractor(
                 when {
                     e.isFolder -> {
                         if (name == "__MACOSX") continue // sampah dari pembuat zip di Mac
+                        if (!crawl.seen.add(e.id)) continue // folder yang sama sudah dikunjungi atau menunggu di antrean
                         if (depth + 1 > MAX_DEPTH || crawl.folders + queue.size >= MAX_FOLDERS) {
                             crawl.truncated = true
                         } else {
@@ -346,6 +349,7 @@ class DriveExtractor(
     private class ApiCrawl {
         val files = mutableListOf<RemoteFile>()
         val used = HashSet<String>()
+        val seen = HashSet<String>() // v0.36.108: lihat Crawl.seen
         var folders = 0
         var natives = 0
         var errors = 0
@@ -376,6 +380,7 @@ class DriveExtractor(
         val rootPath = "/$rootName"
         val crawl = ApiCrawl()
         crawl.used.add(rootPath)
+        crawl.seen.add(ref.id)
         val queue = ArrayDeque<Triple<String, String, Int>>() // id folder, path, kedalaman
         queue.addLast(Triple(ref.id, rootPath, 0))
         while (queue.isNotEmpty()) {
@@ -401,6 +406,7 @@ class DriveExtractor(
                     id.isEmpty() -> Unit
                     mime == FOLDER_MIME -> {
                         if (name == "__MACOSX") continue // sampah dari pembuat zip di Mac
+                        if (!crawl.seen.add(id)) continue // folder yang sama sudah dikunjungi atau menunggu di antrean
                         if (depth + 1 > MAX_DEPTH || crawl.folders + queue.size >= MAX_FOLDERS) {
                             crawl.truncated = true
                         } else {
@@ -436,6 +442,7 @@ class DriveExtractor(
     private fun apiList(folderId: String, tk: String, root: DriveRef?): List<JSONObject> {
         val out = mutableListOf<JSONObject>()
         var page = ""
+        var pages = 0
         do {
             val url = API_FILES.removeSuffix("/") + "?q=" + enc("'$folderId' in parents and trashed=false") +
                 "&fields=" + enc("nextPageToken,files(id,name,mimeType,size,thumbnailLink)") +
@@ -444,8 +451,10 @@ class DriveExtractor(
             val json = apiGet(url, tk, root)
             val arr = json.optJSONArray("files")
             if (arr != null) for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { out += it }
-            page = json.optString("nextPageToken")
-        } while (page.isNotEmpty() && out.size < MAX_FILES * 2)
+            val next = json.optString("nextPageToken")
+            if (next == page) break // token yang sama berulang = server berputar, jangan ikut
+            page = next
+        } while (page.isNotEmpty() && out.size < MAX_FILES * 2 && ++pages < MAX_PAGES)
         return out
     }
 
@@ -587,6 +596,7 @@ class DriveExtractor(
     companion object {
         private const val MAX_FOLDERS = 300
         private const val MAX_DEPTH = 8
+        private const val MAX_PAGES = 100 // batas halaman per folder (halaman kosong berantai tidak menambah out.size)
         private const val MAX_FILES = 5000
         private const val MEASURE_PARALLEL = 4
 

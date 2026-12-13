@@ -60,6 +60,7 @@ object History {
     }
 
     /** Catat link yang baru berhasil di-Cek; kalau sudah ada, dipindah ke paling atas. */
+    @Synchronized
     fun add(ctx: Context, link: String, info: ShareInfo) {
         val clean = (LinkFinder.find(link) ?: link).trim()
         if (clean.isEmpty()) return
@@ -75,11 +76,13 @@ object History {
         save(ctx, (listOf(item) + load(ctx).filter { keyOf(it.link) != key }).take(MAX))
     }
 
+    @Synchronized
     fun remove(ctx: Context, link: String) {
         val key = keyOf(link)
         save(ctx, load(ctx).filter { keyOf(it.link) != key })
     }
 
+    @Synchronized
     fun clear(ctx: Context) {
         prefs(ctx).edit().remove(KEY).apply()
     }
@@ -88,6 +91,7 @@ object History {
     fun exportRaw(ctx: Context): String = prefs(ctx).getString(KEY, null) ?: "[]"
 
     /** Untuk cadangan: gabungkan riwayat dari berkas dengan yang ada; link sama dipakai yang terbaru, maksimal [MAX]. */
+    @Synchronized
     fun mergeRaw(ctx: Context, raw: String) {
         val merged = (parse(raw) + load(ctx)).sortedByDescending { it.time }
         val seen = HashSet<String>()

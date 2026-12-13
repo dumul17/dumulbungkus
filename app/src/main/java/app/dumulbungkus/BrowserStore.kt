@@ -196,7 +196,12 @@ object BrowserStore {
         if (tabs.isEmpty()) return
         // tab penyamaran tidak pernah ditulis ke disk; kalau semua tab penyamaran, simpanan terakhir dibiarkan
         val keep = tabs.filter { !it.incognito }
-        if (keep.isEmpty()) return
+        if (keep.isEmpty()) {
+            // v0.36.108: semua tab biasa sudah ditutup (tinggal tab penyamaran): simpanan lama dibuang, kalau tidak tab yang
+            // sudah ditutup hidup lagi saat app dimulai ulang
+            prefs(ctx).edit().remove(KEY_TABS).apply()
+            return
+        }
         val a = JSONArray()
         for (t in keep) {
             a.put(
