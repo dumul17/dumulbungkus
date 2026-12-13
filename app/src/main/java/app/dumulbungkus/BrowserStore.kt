@@ -247,6 +247,7 @@ object BrowserStore {
 
     /** Buang keadaan browser yang dititipkan (ditutup lewat X). Tab yang tersimpan di disk tetap ada ([restoreTabs]). */
     fun reset() {
+        NetLog.clear()
         parked = null
         hits.clear()
         dismissed.clear()

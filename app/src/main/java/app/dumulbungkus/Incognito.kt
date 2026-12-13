@@ -20,14 +20,19 @@ object Incognito {
 
     fun supported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
 
-    /** Pasang profil penyamaran di [w]. Harus dipanggil sebelum WebView memuat apa pun. */
-    fun attach(w: WebView) {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
-        try {
+    /**
+     * Pasang profil penyamaran di [w]. Harus dipanggil sebelum WebView memuat apa pun. True kalau [w] sungguh berjalan di profil
+     * penyamaran; false kalau WebView menolak (pemanggil wajib tidak menampilkannya sebagai penyamaran, dan tidak memakai
+     * manajer cookie profil penyamaran untuknya).
+     */
+    fun attach(w: WebView): Boolean {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return false
+        return try {
             ProfileStore.getInstance().getOrCreateProfile(PROFILE)
             WebViewCompat.setProfile(w, PROFILE)
+            true
         } catch (_: Exception) {
-            // WebView menolak: tab ini jalan di profil biasa
+            false
         }
     }
 
@@ -53,12 +58,37 @@ object Incognito {
         return WebStorage.getInstance()
     }
 
-    /** Hapus profil penyamaran beserta isinya. Gagal diam-diam kalau masih ada WebView yang memakainya; dicoba lagi di kesempatan berikutnya. */
-    fun wipe() {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
+    /**
+     * Akhiri sesi penyamaran: buang profilnya beserta isinya, dan sisa di memori (header unduhan, log jaringan).
+     * True kalau profilnya sudah tidak ada. Kalau deleteProfile ditolak (masih ada WebView yang memakainya), isinya (cookie dan
+     * penyimpanan situs) dikosongkan dulu supaya tidak hidup lagi di sesi berikutnya, dan false dikembalikan; dicoba lagi
+     * di kesempatan berikutnya.
+     */
+    fun wipe(): Boolean {
+        SniffHeaders.clearMemory()
+        NetLog.clear()
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return true
+        val store = try {
+            ProfileStore.getInstance()
+        } catch (_: Exception) {
+            return false
+        }
         try {
-            ProfileStore.getInstance().deleteProfile(PROFILE)
+            store.deleteProfile(PROFILE)
+        } catch (_: Exception) {
+            // masih dipakai WebView: jatuh ke pengosongan isi di bawah
+        }
+        val left = try {
+            store.getProfile(PROFILE)
+        } catch (_: Exception) {
+            null
+        } ?: return true
+        try {
+            left.cookieManager.removeAllCookies(null)
+            left.cookieManager.flush()
+            left.webStorage.deleteAllData()
         } catch (_: Exception) {
         }
+        return false
     }
 }

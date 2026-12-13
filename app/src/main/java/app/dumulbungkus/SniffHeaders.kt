@@ -24,8 +24,25 @@ object SniffHeaders {
     fun keyOf(url: String): String =
         url.trim().toHttpUrlOrNull()?.newBuilder()?.fragment(null)?.build()?.toString() ?: url.trim()
 
+    /** v0.36.xx: header unduhan dari tab penyamaran: hanya di memori proses, tidak pernah ke SharedPreferences (cookie tidak tersimpan di disk). */
+    private val mem = LinkedHashMap<String, Map<String, String>>()
+
     @Synchronized
-    fun put(ctx: Context, url: String, headers: Map<String, String>) {
+    fun clearMemory() = mem.clear()
+
+    private fun clean(headers: Map<String, String>): Map<String, String> =
+        headers.filter { (_, v) -> v.isNotEmpty() && v.all { it == '\t' || it in ' '..'~' } }
+
+    /** [memoryOnly]: tab penyamaran; header tidak ditulis ke disk, dan hilang bersama sesi penyamaran atau proses app. */
+    @Synchronized
+    fun put(ctx: Context, url: String, headers: Map<String, String>, memoryOnly: Boolean = false) {
+        if (memoryOnly) {
+            val k = keyOf(url)
+            mem.remove(k)
+            mem[k] = clean(headers)
+            while (mem.size > MAX) mem.remove(mem.keys.first())
+            return
+        }
         val all = readAll(ctx)
         val k = keyOf(url)
         all.remove(k) // masuk lagi di ujung = paling baru
@@ -43,6 +60,7 @@ object SniffHeaders {
     /** Header yang dititipkan untuk [url], atau kosong. */
     @Synchronized
     fun get(ctx: Context, url: String): Map<String, String> {
+        mem[keyOf(url)]?.let { return it }
         val o = readAll(ctx).optJSONObject(keyOf(url)) ?: return emptyMap()
         val out = LinkedHashMap<String, String>()
         for (n in o.keys()) out[n] = o.optString(n)

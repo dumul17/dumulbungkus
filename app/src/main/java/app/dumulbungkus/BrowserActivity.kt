@@ -400,7 +400,7 @@ class BrowserActivity : AppCompatActivity() {
         if (BrowserStore.tabs.isEmpty()) BrowserStore.tabs.add(BrowserStore.Tab())
         // v0.36.41: tidak ada tab penyamaran yang hidup = sisa profil penyamaran (proses dimatikan sistem) dibuang sebelum dipakai lagi
         if (BrowserStore.tabs.none { it.incognito }) Incognito.wipe()
-        web = parked ?: newWebView(curTab().incognito)
+        web = parked ?: newWebView(curTab().incognito, onNoProfile = { downgradeIncognito(curTab()) })
         if (parked == null && (curTab().desktop || curTab().ua != 0)) applyAgent(web, curTab()) // sebelum memuat apa pun
         attachWeb(web)
         rebuildBar() // v0.36.99: tombol bar bawah sesuai susunan simpanan (butuh web dan tab sudah siap)
@@ -694,8 +694,9 @@ class BrowserActivity : AppCompatActivity() {
 
     /** WebView baru dengan setelan browser. Konteksnya pembungkus yang bisa ditukar (lihat [attachWeb]). */
     @SuppressLint("SetJavaScriptEnabled")
-    private fun newWebView(incognito: Boolean = false) = WebView(MutableContextWrapper(applicationContext)).apply {
-        if (incognito) Incognito.attach(this) // sebelum apa pun, WebView belum boleh memuat
+    private fun newWebView(incognito: Boolean = false, onNoProfile: (() -> Unit)? = null) = WebView(MutableContextWrapper(applicationContext)).apply {
+        // sebelum apa pun, WebView belum boleh memuat. Ditolak = tab tidak boleh berpura-pura penyamaran (lihat [downgradeIncognito])
+        if (incognito && !Incognito.attach(this)) onNoProfile?.invoke()
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -827,6 +828,12 @@ class BrowserActivity : AppCompatActivity() {
                     (hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE || hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
                     hit.extra?.startsWith("http", ignoreCase = true) == true
                 val tmp = WebView(applicationContext)
+                // popup dari tab penyamaran: WebView sementara ini memuat alamat popup (dan menerima cookie-nya), jadi harus di profil
+                // penyamaran juga; kalau profilnya tidak bisa dipasang, popup ditolak daripada dimuat di profil biasa
+                if (curTab().incognito && !Incognito.attach(tmp)) {
+                    tmp.destroy()
+                    return false
+                }
                 var done = false
                 fun take(u: String?) {
                     if (done || u.isNullOrEmpty() || !u.startsWith("http", ignoreCase = true)) return
@@ -887,6 +894,15 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun curTab(): BrowserStore.Tab = BrowserStore.tabs[BrowserStore.cur]
+
+    /**
+     * WebView menolak profil penyamaran: tab ini sebenarnya berjalan di profil biasa. Jangan ditampilkan sebagai penyamaran
+     * (cookie dan riwayatnya akan bercampur dengan tab biasa sementara user mengira terpisah); jadikan tab biasa dan beri tahu.
+     */
+    private fun downgradeIncognito(t: BrowserStore.Tab) {
+        t.incognito = false
+        Toast.makeText(this, "Penyamaran tidak bisa dipakai di WebView ini. Tab dibuka sebagai tab biasa (riwayat dan cookie tersimpan).", Toast.LENGTH_LONG).show()
+    }
 
     /** v0.36.44: popup skrip terakhir yang ditahan (untuk "Buka popup yang diblokir" di menu Adblock). Utas utama. */
     private var lastBlockedPopup: String? = null
@@ -1162,7 +1178,9 @@ class BrowserActivity : AppCompatActivity() {
             held.remove(reuse)
         }
         val keepAlive = reuse?.takeIf { !it.dead && url == null }
-        val w = keepAlive?.web ?: newWebView(t.incognito)
+        val w = keepAlive?.web ?: newWebView(t.incognito, onNoProfile = { downgradeIncognito(t) })
+        NetLog.off = t.incognito // log jaringan tidak mencatat tab penyamaran
+        NetLog.clear()
         if (keepAlive == null && (t.desktop || t.ua != 0)) applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
         attachWeb(w)
         if (keepAlive != null) w.onResume()
@@ -3279,6 +3297,7 @@ class BrowserActivity : AppCompatActivity() {
             popupMuted.clear() // v0.36.80: halaman baru: spanduk popup lama dan daftar diamnya tidak berlaku
             hidePopupBar()
             translator.reset() // halaman baru: terjemahan halaman sebelumnya tidak berlaku
+            NetLog.off = curTab().incognito
             NetLog.clear() // v0.36.29: log jaringan per halaman
             pageUrl = url.orEmpty()
             if (pageUrl.isNotEmpty()) curTab().url = pageUrl
@@ -3796,11 +3815,12 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         val app = applicationContext
+        val incog = curTab().incognito // tab penyamaran: header (cookie) hanya di memori, dan unduhan tidak dicatat di Sesi
         // header diambil sekarang (utas utama): cookie paling baru, dan tersimpan untuk Cek, unduh, dan Lanjutkan
         // v0.36.25: temuan Facebook: alamat yang diantrekan memuat alamat suaranya ([DashMark]); dipasangkan sekarang (utas utama)
         val fbLinks = HashMap<String, String>()
         for (h in todo) {
-            SniffHeaders.put(app, h.url, headersFor(h.url, h.referer))
+            SniffHeaders.put(app, h.url, headersFor(h.url, h.referer), memoryOnly = incog)
             h.queued = true
             dismissed.add(h.key)
             if (h.kind == SniffKind.FBDASH) {
@@ -3821,7 +3841,7 @@ class BrowserActivity : AppCompatActivity() {
                     var link = fbLinks[h.key] ?: h.url
                     if (h.kind == SniffKind.HLS) {
                         // v0.36.7: playlist HLS: pilih kualitas dulu; alamat yang diantrekan adalah alamat kualitas itu (berpenanda)
-                        val picked = chooseHls(app, h, extractor)
+                        val picked = chooseHls(app, h, extractor, incog)
                         if (picked == null) {
                             withContext(Dispatchers.Main) {
                                 h.queued = false // user membatalkan: boleh dicoba lagi
@@ -3832,7 +3852,7 @@ class BrowserActivity : AppCompatActivity() {
                         link = picked
                     }
                     val info = extractor.fetch(link)
-                    withContext(Dispatchers.Main) { queueOne(app, folder, link, info, keep, wifi) }
+                    withContext(Dispatchers.Main) { queueOne(app, folder, link, info, keep, wifi, incog) }
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
                         h.queued = false // boleh dicoba lagi
@@ -3848,11 +3868,11 @@ class BrowserActivity : AppCompatActivity() {
      * v0.36.7: alamat HLS yang akan di-Cek untuk [h]. Playlist master: user memilih kualitas lewat [askQuality] (kalau hanya satu
      * yang bisa diunduh, langsung dipakai). Playlist media: apa adanya. Null = user membatalkan. Galat dilempar ke pemanggil.
      */
-    private suspend fun chooseHls(app: android.content.Context, h: Hit, extractor: DirectExtractor): String? {
+    private suspend fun chooseHls(app: android.content.Context, h: Hit, extractor: DirectExtractor, incog: Boolean): String? {
         val choices = extractor.hlsChoices(h.url) ?: return HlsMark.mark(h.url)
         val picked = if (choices.size == 1) choices[0] else askQuality(h, choices) ?: return null
         // playlist kualitas dan segmennya butuh Referer dan cookie yang sama dengan playlist master
-        SniffHeaders.put(app, picked.variant.url, SniffHeaders.get(app, h.url))
+        SniffHeaders.put(app, picked.variant.url, SniffHeaders.get(app, h.url), memoryOnly = incog)
         return HlsMark.mark(picked.variant.url)
     }
 
@@ -3895,7 +3915,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /** Jalan di utas utama: catat sesi, masuk antrean, nyalakan service. Tidak memakai activity (browser boleh sudah ditutup). */
-    private fun queueOne(app: android.content.Context, folder: Uri, link: String, info: ShareInfo, keep: Boolean, wifi: Boolean) {
+    private fun queueOne(app: android.content.Context, folder: Uri, link: String, info: ShareInfo, keep: Boolean, wifi: Boolean, incognito: Boolean = false) {
         val label = info.files.firstOrNull()?.name ?: info.title
         val dup = DownloadHub.inFlight().any { it.toFolder && it.uri == folder && it.link == link }
         if (dup) {
@@ -3905,7 +3925,9 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.5: tiap file ke jalur link langsung yang paling lengang, supaya beberapa file jalan bersamaan (bukan antre satu-satu)
         val lane = pickLane(app)
         val moved = info.copy(files = info.files.map { it.copy(source = lane) })
-        runCatching {
+        // tab penyamaran: link dan judul tidak dicatat permanen di Sesi. Harganya: kalau app dimatikan di tengah unduhan,
+        // "Lanjutkan" tidak ditawarkan untuk unduhan ini (file .part-nya tetap di folder).
+        if (!incognito) runCatching {
             // catatan folder supaya Lanjutkan di Antrean mengenali unduhan ini (sama seperti DownloadFlow.recordFolderSession)
             Sessions.add(
                 app,

@@ -42,6 +42,9 @@ object NetLog {
     private const val MAX = 400
     private val items = ArrayList<Entry>()
 
+    /** True saat tab aktif tab penyamaran: permintaannya tidak dicatat sama sekali (alamat penyamaran tidak boleh tertinggal di log). */
+    @Volatile var off = false
+
     private fun typeOf(url: String, main: Boolean): String {
         if (main) return "dok"
         val path = url.substringBefore('#').substringBefore('?').lowercase()
@@ -60,6 +63,7 @@ object NetLog {
     /** Dipanggil dari utas WebView; aman dari utas mana pun. */
     @Synchronized
     fun add(method: String, url: String, main: Boolean, blocked: Boolean) {
+        if (off) return
         if (items.size >= MAX) items.removeAt(0)
         items.add(Entry(method, url, main, blocked, typeOf(url, main)))
     }
