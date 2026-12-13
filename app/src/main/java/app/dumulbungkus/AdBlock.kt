@@ -858,6 +858,7 @@ object AdBlock {
 """
 
     /**
+     * v0.36.94: pembungkus ikut hilang (naik sampai 10 tingkat, selama teks dan tombolnya sama), teks terbelah di beberapa span dan aria-label ikut dikenali.
      * v0.36.93: sembunyikan ajakan "Buka aplikasi" / "Open app" milik Facebook web (facebook.com, m.facebook.com, dst.): tombol biru di
      * pojok kanan atas layar Reels dan spanduk bawah di feed. Kelas CSS Facebook acak, jadi dicari lewat TEKS tombolnya (persis salah satu
      * dari "Buka aplikasi", "Open app", dst.), lalu naik ke pembungkus yang isinya HANYA teks itu (paling banyak 4 tingkat, tinggi < 25% layar,
@@ -885,35 +886,53 @@ object AdBlock {
     S.n++;
     if (S.log.length < 20) S.log.push(el.tagName.toLowerCase());
   }
-  function target(node) {
-    var el = node.parentElement, label, top, k = 0, p, r;
-    if (!el) return null;
-    label = txt(el);
-    if (!LABEL.test(label)) return null;
-    top = el;
-    while (k < 4 && (p = top.parentElement) && !NOCLIMB.test(p.tagName) && p !== document.body) {
-      if (txt(p) !== label) break;
+  var INTER = 'a,button,[role="button"],[tabindex],input,select,textarea';
+  function ninter(e) { try { return e.querySelectorAll(INTER).length + (e.matches(INTER) ? 1 : 0); } catch (x) { return 99; } }
+  // dari elemen yang teksnya persis label, naik ke pembungkus yang isinya cuma tombol itu (teks sama, tombol/tautan sama, tidak tinggi)
+  function climb(el) {
+    var top = el, k = 0, p, r, base = ninter(el);
+    while (k < 10 && (p = top.parentElement) && !NOCLIMB.test(p.tagName) && p !== document.body) {
+      if (txt(p) !== txt(el)) break;
+      if (ninter(p) > base) break;
       try {
         r = p.getBoundingClientRect();
         if (r.height > window.innerHeight * 0.25) break;
-        if (p.querySelector('input,textarea,select,video,audio')) break;
+        if (p.querySelector('video,audio,canvas,img[src]:not([src^="data:"])')) break;
       } catch (e) { break; }
       top = p; k++;
     }
     return top;
   }
+  // dari simpul teks: cari elemen terkecil di atasnya (maks 4 tingkat) yang teks seluruhnya = label (teks bisa terbelah di beberapa span)
+  function target(node) {
+    var el = node.parentElement, k = 0;
+    while (el && k < 4 && !NOCLIMB.test(el.tagName)) {
+      if (LABEL.test(txt(el))) return climb(el);
+      el = el.parentElement; k++;
+    }
+    return null;
+  }
   function scan() {
     try {
-      var w = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT, null);
+      var root = document.body || document.documentElement;
+      var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
       var n, list = [], t;
       while ((n = w.nextNode())) {
         t = (n.nodeValue || '').trim();
-        if (t.length > 3 && t.length < 30 && LABEL.test(t)) list.push(n);
-        if (list.length > 6) break;
+        if (t.length > 1 && t.length < 30 && /(aplikasi|app)${'$'}/i.test(t)) list.push(n);
+        else if (t.length > 1 && t.length < 12 && /^(buka|open|use|get|gunakan|pakai)${'$'}/i.test(t)) list.push(n);
+        if (list.length > 10) break;
       }
       for (var i = 0; i < list.length; i++) {
-        if (list[i].parentElement && list[i].parentElement.__dumulFbApp) continue;
+        var pe = list[i].parentElement;
+        if (!pe || pe.__dumulFbApp) continue;
         hide(target(list[i]));
+      }
+      // tombol tanpa simpul teks sendiri (label di aria-label)
+      var al = root.querySelectorAll('[aria-label]'), c = 0;
+      for (var j = 0; j < al.length && c < 6; j++) {
+        if (al[j].__dumulFbApp) continue;
+        if (LABEL.test((al[j].getAttribute('aria-label') || '').trim())) { c++; hide(climb(al[j])); }
       }
     } catch (e) {}
   }
