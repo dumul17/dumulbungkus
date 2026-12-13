@@ -334,6 +334,8 @@ class FolderSink(
                 val d = created ?: throw failure()
                 made.add(d)
                 DashFile.copyRange(ctx, src.uri, p[0], p[1], d.uri, cancelled)
+                // v0.36.109: .dash dihapus sesudah ini, jadi tiap potongan harus tiba di tujuan sepanjang aslinya
+                RemuxCheck.outputProblem(d.length(), p[1])?.let { throw java.io.IOException(it) }
             }
             if (!src.delete()) Log.w(TAG, ".dash tidak bisa dihapus sesudah dipecah: $base")
             Log.i(TAG, "gabung gagal, dipecah jadi video dan suara: $base")

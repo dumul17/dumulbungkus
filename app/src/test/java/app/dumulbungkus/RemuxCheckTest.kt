@@ -3,6 +3,7 @@ package app.dumulbungkus
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 
 /** v0.36.105: [RemuxCheck]. */
 class RemuxCheckTest {
@@ -29,5 +30,59 @@ class RemuxCheckTest {
     @Test fun unknownSizesAreNotChecked() {
         assertNull(RemuxCheck.outputProblem(-1, 5000)) // penyedia tidak melaporkan ukuran
         assertNull(RemuxCheck.outputProblem(5000, -1))
+    }
+
+    // ---- v0.36.109: kerangka MP4 jalur cadangan ----
+
+    private fun box(type: String, payload: Int): ByteArray {
+        val n = 8 + payload
+        val o = ByteArrayOutputStream()
+        o.write(byteArrayOf((n ushr 24).toByte(), (n ushr 16).toByte(), (n ushr 8).toByte(), n.toByte()))
+        o.write(type.toByteArray(Charsets.ISO_8859_1))
+        o.write(ByteArray(payload))
+        return o.toByteArray()
+    }
+
+    private fun problem(d: ByteArray): String? = RemuxCheck.mp4Problem(d.size.toLong()) { pos, n ->
+        if (pos + n <= d.size) d.copyOfRange(pos.toInt(), (pos + n).toInt()) else null
+    }
+
+    @Test fun wholeMp4IsAccepted() {
+        assertNull(problem(box("ftyp", 8) + box("mdat", 100) + box("moov", 40)))
+        assertNull(problem(box("ftyp", 8) + box("moov", 40) + box("mdat", 100)))
+    }
+
+    @Test fun truncatedMp4IsRejected() {
+        val whole = box("ftyp", 8) + box("mdat", 100) + box("moov", 40)
+        assertNotNull(problem(whole.copyOf(whole.size - 5))) // moov terpotong
+        assertNotNull(problem(whole.copyOf(whole.size - 40))) // moov hilang sebagian besar
+        assertNotNull(problem(whole.copyOf(30))) // berhenti di tengah mdat
+        assertNotNull(problem(whole + ByteArray(3))) // sisa kurang dari satu header
+    }
+
+    @Test fun missingBoxesAreRejected() {
+        assertNotNull(problem(box("ftyp", 8) + box("mdat", 100))) // tanpa moov
+        assertNotNull(problem(box("ftyp", 8) + box("moov", 40))) // tanpa mdat
+        assertNotNull(problem(ByteArray(0)))
+    }
+
+    @Test fun zeroSizeLastBoxRunsToEnd() {
+        val mdat = box("mdat", 50)
+        mdat[0] = 0; mdat[1] = 0; mdat[2] = 0; mdat[3] = 0 // ukuran 0 = sampai akhir file
+        assertNull(problem(box("ftyp", 8) + box("moov", 40) + mdat))
+    }
+
+    @Test fun largeSizeBoxIsRead() {
+        val total = 16 + 30
+        val o = ByteArrayOutputStream()
+        o.write(byteArrayOf(0, 0, 0, 1))
+        o.write("mdat".toByteArray(Charsets.ISO_8859_1))
+        o.write(byteArrayOf(0, 0, 0, 0, 0, 0, 0, total.toByte()))
+        o.write(ByteArray(30))
+        assertNull(problem(box("ftyp", 8) + o.toByteArray() + box("moov", 40)))
+        // ukuran 64-bit lebih besar dari file
+        val bad = o.toByteArray()
+        bad[15] = 100
+        assertNotNull(problem(box("ftyp", 8) + bad + box("moov", 40)))
     }
 }

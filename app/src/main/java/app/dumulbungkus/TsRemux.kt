@@ -121,6 +121,36 @@ object TsRemux {
         RemuxCheck.outputProblem(actual, expected)?.let { throw Fail(it) }
     }
 
+    /**
+     * v0.36.109: kerangka MP4 hasil jalur cadangan ([MediaMuxer]) harus utuh ([RemuxCheck.mp4Problem]). Penyedia yang tidak
+     * melaporkan ukuran atau tidak bisa dibaca acak dilewati, seperti [checkOutput].
+     */
+    private fun checkStructure(ctx: Context, dst: Uri) {
+        val problem = try {
+            ctx.contentResolver.openFileDescriptor(dst, "r")?.use { pfd ->
+                val len = pfd.statSize
+                if (len < 0L) {
+                    null
+                } else {
+                    val ch = java.io.FileInputStream(pfd.fileDescriptor).channel
+                    RemuxCheck.mp4Problem(len) { pos, n ->
+                        val b = ByteBuffer.allocate(n)
+                        var at = pos
+                        while (b.hasRemaining()) {
+                            val r = ch.read(b, at)
+                            if (r <= 0) return@mp4Problem null
+                            at += r
+                        }
+                        b.array()
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+        if (problem != null) throw Fail(problem)
+    }
+
     /** Jalur cadangan: [MediaExtractor] ke [MediaMuxer]. Tulis langsung ke [dst] (Android 8+) atau lewat file sementara. */
     private fun remuxViaExtractor(
         ctx: Context,
@@ -257,6 +287,7 @@ object TsRemux {
                 muxer.release()
                 sink = null // sudah ditutup baik-baik
                 finish(ctx, dst, made, progress, cancelled)
+                checkStructure(ctx, dst) // v0.36.109: pemanggil menghapus sumber begitu MP4 ini dianggap jadi
             } catch (e: Fail) {
                 throw e
             } catch (e: Cancelled) {
@@ -404,6 +435,7 @@ object TsRemux {
                 muxer.release()
                 sink = null // sudah ditutup baik-baik
                 finish(ctx, dst, made, progress, cancelled)
+                checkStructure(ctx, dst) // v0.36.109: pemanggil menghapus sumber begitu MP4 ini dianggap jadi
             } catch (e: Fail) {
                 throw e
             } catch (e: Cancelled) {
@@ -497,6 +529,8 @@ object TsRemux {
                 return
             }
             val out = ctx.contentResolver.openOutputStream(dst, "wt") ?: throw Fail("tujuan tidak bisa ditulis")
+            val planned = tmp.length()
+            var copied = 0L
             out.use { o ->
                 tmp.inputStream().use { i ->
                     val b = ByteArray(256 * 1024)
@@ -505,9 +539,13 @@ object TsRemux {
                         val n = i.read(b)
                         if (n < 0) break
                         o.write(b, 0, n)
+                        copied += n
                     }
                 }
             }
+            // v0.36.109: salinan dari berkas sementara harus utuh dan tiba di tujuan sepanjang itu
+            RemuxCheck.copyProblem(copied, planned)?.let { throw Fail(it) }
+            checkOutput(ctx, dst, planned)
             progress(100)
         } finally {
             s.tmp?.delete()

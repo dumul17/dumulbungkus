@@ -19,4 +19,40 @@ object RemuxCheck {
     /** MP4 di tujuan harus [expected] byte. [actual] < 0 = penyedia tidak melaporkan ukuran: tidak bisa diperiksa, dilewati. */
     fun outputProblem(actual: Long, expected: Long): String? =
         if (actual < 0L || expected < 0L || actual == expected) null else "MP4 hasil $actual byte, seharusnya $expected"
+
+    /**
+     * v0.36.109: periksa kerangka MP4 hasil jalur cadangan (MediaMuxer), yang tidak tahu ukuran akhirnya di muka. Rantai kotak
+     * tingkat atas harus pas sampai ujung file ([len] byte), dan harus ada `moov` serta `mdat`. File yang terpotong hampir pasti
+     * gagal di sini: kotak terakhirnya meminta lebih banyak byte daripada yang tersisa. [read] membaca tepat n byte di posisi
+     * tertentu, atau null kalau tidak bisa. Null = sah; selain itu alasan penolakan.
+     */
+    fun mp4Problem(len: Long, read: (Long, Int) -> ByteArray?): String? {
+        if (len <= 0L) return "MP4 hasil kosong"
+        var pos = 0L
+        var moov = false
+        var mdat = false
+        while (pos < len) {
+            val h = read(pos, 8) ?: return "kotak MP4 terpotong di byte $pos"
+            var size = ((h[0].toLong() and 0xFF) shl 24) or ((h[1].toLong() and 0xFF) shl 16) or
+                ((h[2].toLong() and 0xFF) shl 8) or (h[3].toLong() and 0xFF)
+            val type = String(h, 4, 4, Charsets.ISO_8859_1)
+            var head = 8L
+            if (size == 1L) {
+                // ukuran 64-bit menyusul
+                val b = read(pos + 8, 8) ?: return "kotak MP4 terpotong di byte $pos"
+                size = 0L
+                for (x in b) size = (size shl 8) or (x.toLong() and 0xFF)
+                head = 16L
+            } else if (size == 0L) {
+                size = len - pos // kotak terakhir: sampai akhir file
+            }
+            if (size < head || size > len - pos) return "kotak '$type' di byte $pos tidak muat (butuh $size, sisa ${len - pos})"
+            if (type == "moov") moov = true
+            if (type == "mdat") mdat = true
+            pos += size
+        }
+        if (!moov) return "MP4 hasil tanpa moov"
+        if (!mdat) return "MP4 hasil tanpa mdat"
+        return null
+    }
 }
