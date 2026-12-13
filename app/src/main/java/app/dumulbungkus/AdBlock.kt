@@ -547,6 +547,21 @@ object AdBlock {
 
     private const val NETFAIL_EXTRA_MAX = 6000
 
+    /**
+     * v0.36.87: aturan PATH yang sama dengan sisi Kotlin ([HOST_PATH], [TRACK_TAILS], [PATH_HINTS]) untuk skrip penggagal fetch.
+     * Tanpa ini, fetch ke mis. `facebook.com/tr/?...` diblokir di jaringan tapi dibalas 200 kosong, jadi di mata skrip BERHASIL
+     * (alat tes menghitungnya bocor) karena hostnya sendiri tidak ada di daftar host. Pasangan: ([host, pola, awalan?] ..., [ujung path ..., potongan path ...]).
+     */
+    private val nfPathJson: Pair<String, String> by lazy {
+        val hp = JSONArray()
+        for (e in HOST_PATH) hp.put(JSONArray().put(e.host).put(e.pat).put(e.prefix))
+        val tails = JSONArray()
+        for (t in TRACK_TAILS) tails.put(t)
+        val hints = JSONArray()
+        for (t in PATH_HINTS) hints.put(t)
+        Pair(hp.toString(), JSONArray().put(tails).put(hints).toString())
+    }
+
     // cadangan skrip penggagal fetch: dibangun ulang hanya kalau salah satu daftarnya diganti (dibaca dari utas utama)
     private var nfHosts: Set<String>? = null
     private var nfExtra: Set<String>? = null
@@ -573,6 +588,8 @@ object AdBlock {
             val arr = JSONArray()
             for (x in all.sorted()) arr.put(x)
             nfJs = NETFAIL_JS.replace("__HOSTS__", arr.toString())
+                .replace("__HP__", nfPathJson.first)
+                .replace("__TAILS__", nfPathJson.second)
             nfHosts = h
             nfExtra = ex
             nfRules = ru
@@ -701,6 +718,7 @@ object AdBlock {
     if (typeof of !== 'function') return;
     window.__dumulNetFail = true;
     var hs = new Set(__HOSTS__);
+    var hp = __HP__, tails = __TAILS__;
     var MEDIA = {mp4:1,m3u8:1,mpd:1,webm:1,m4s:1,ts:1,mp3:1,m4a:1,aac:1,mov:1,mkv:1};
     var bad = function (u) {
       try {
@@ -710,6 +728,15 @@ object AdBlock {
         if (h.indexOf('www.') === 0) h = h.slice(4);
         if (!h || !ph || h === ph || h.endsWith('.' + ph) || ph.endsWith('.' + h)) return false;
         if (MEDIA[x.pathname.split('.').pop().toLowerCase()]) return false;
+        var pl = x.pathname.toLowerCase(), pr = (x.pathname + x.search).toLowerCase(), h0 = h;
+        for (var a = 0; a < hp.length; a++) {
+          var e = hp[a];
+          if (h0 === e[0] || h0.endsWith('.' + e[0])) {
+            if (e[2] ? pr.indexOf(e[1]) === 0 : pl.indexOf(e[1]) >= 0) return true;
+          }
+        }
+        for (var b = 0; b < tails[0].length; b++) if (pl.endsWith(tails[0][b])) return true;
+        for (var c = 0; c < tails[1].length; c++) if (pl.indexOf(tails[1][c]) >= 0) return true;
         while (true) {
           if (hs.has(h)) return true;
           var k = h.indexOf('.');
@@ -732,7 +759,7 @@ object AdBlock {
       var mkShim = function () {
         if (shimUrl) return shimUrl;
         var src = '(function(){try{var of=self.fetch;if(typeof of!=="function")return;var ph=' + JSON.stringify(ph) +
-          ',hs=new Set(' + JSON.stringify(Array.from(hs)) + '),MEDIA=' + JSON.stringify(MEDIA) + ',bad=' + bad.toString() +
+          ',hs=new Set(' + JSON.stringify(Array.from(hs)) + '),hp=' + JSON.stringify(hp) + ',tails=' + JSON.stringify(tails) + ',MEDIA=' + JSON.stringify(MEDIA) + ',bad=' + bad.toString() +
           ';self.fetch=function(i,n){try{var u=typeof i==="string"?i:((i&&i.url)||String(i));' +
           'if(bad(u))return Promise.reject(new TypeError("Failed to fetch"));}catch(e){}return of.apply(this,arguments);};}catch(e){}})();';
         shimUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
