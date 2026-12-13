@@ -141,12 +141,14 @@ object DownloadHub {
         fun requestPaused(v: Boolean) {
             paused = v
             if (v) onPause?.invoke()
-            val s = _state.value
-            if (s is DownloadUi.Running) _state.value = s.copy(paused = v) // tombol langsung berubah, tanpa menunggu progres berikutnya
+            // tombol langsung berubah, tanpa menunggu progres berikutnya. update{} atomik: progres dari thread IO tidak menimpa di tengah
+            _state.update { if (it is DownloadUi.Running) it.copy(paused = v) else it }
         }
 
         fun set(s: DownloadUi) {
-            _state.value = s
+            // v0.36.112: progres yang dihitung sebelum Jeda ditekan tidak boleh membawa status Jeda yang basi
+            val p = paused
+            _state.value = if (s is DownloadUi.Running && s.paused != p) s.copy(paused = p) else s
             DownloadHub.refreshRunning()
         }
 

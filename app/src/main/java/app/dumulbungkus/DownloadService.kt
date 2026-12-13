@@ -18,9 +18,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Foreground service yang menjalankan unduhan zip, jadi tetap hidup
@@ -59,6 +63,9 @@ class DownloadService : Service() {
         const val EXTRA_ITEM = "item"
         private const val TAG = "DumulBungkus"
         private const val WAKE_TIMEOUT_MS = 6 * 60 * 60 * 1000L
+        private const val WATCH_TICK_MS = 15_000L // v0.36.112: periode pengawas stall + perpanjangan wakelock
+        private const val STALL_WINDOW_MS = 3 * 60 * 1000L // tanpa kemajuan selama ini = koneksi diputus dan disambung ulang
+        private const val STALL_MIN_BYTES = 16L * 1024 // kemajuan paling sedikit per jendela yang dianggap "jalan"
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -121,6 +128,7 @@ class DownloadService : Service() {
             val lane = laneOf(want)
             if (lane != null && lane.isActive) {
                 lane.slot.requestPaused(action == ACTION_PAUSE)
+                if (action == ACTION_RESUME) renewWakeLock(lane.sourceId) // v0.36.112: kunci bisa sudah habis selama dijeda lama
             } else if (workerSources.isEmpty()) {
                 stopSelf()
             }
@@ -233,9 +241,33 @@ class DownloadService : Service() {
         val throttleable = p.info.files.isNotEmpty() && p.info.files.all { it.source == Sources.DEFAULT_ID }
         val detector = Bandwidth.Detector()
         val gate = WifiGate(this, p.wifiOnly)
+        // v0.36.112: pengawas stall + perpanjangan wakelock (thread utama). Server yang menetes 1 byte per menit tidak pernah kena
+        // readTimeout; tanpa ini ia menahan jalur dan wakelock selamanya. Diputus = pengunduh menyambung ulang lewat percobaan ulang biasa.
+        val seenBytes = AtomicLong(0L)
+        val transferring = AtomicBoolean(false)
+        val guard = StallGuard(STALL_WINDOW_MS, STALL_MIN_BYTES)
+        var lastWake = SystemClock.elapsedRealtime()
+        val watchdog = scope.launch {
+            while (isActive) {
+                delay(WATCH_TICK_MS)
+                val now = SystemClock.elapsedRealtime()
+                val live = !slot.paused && lane.itemJob?.isActive == true
+                if (live && WakePolicy.renewDue(now, lastWake, WAKE_TIMEOUT_MS)) {
+                    lastWake = now
+                    renewWakeLock(lane.sourceId)
+                }
+                val active = live && transferring.get() && !noNetwork(this@DownloadService)
+                if (guard.check(now, seenBytes.get(), active)) {
+                    Log.w(TAG, "stall: tidak ada kemajuan ${STALL_WINDOW_MS / 1000} dtk (sumber=${lane.sourceId}), koneksi diputus")
+                    downloader.abortActive()
+                }
+            }
+        }
         try {
             val failed = withContext(Dispatchers.IO) {
                 val onProg: (ZipProgress) -> Unit = { prog ->
+                    seenBytes.set(prog.overallBytes)
+                    transferring.set(prog.index > 0 && prog.remuxPercent < 0)
                     val now = SystemClock.elapsedRealtime()
                     val speed = meter.update(prog.overallBytes, now)
                     val paused = slot.paused
@@ -334,6 +366,7 @@ class DownloadService : Service() {
             finish(lane, item, DownloadUi.Failed(f.message, f.detail))
             Notifications.done(this, getString(R.string.notif_failed_title), withLabel(p, f.message), doneId(item))
         } finally {
+            watchdog.cancel()
             slot.paused = false
             slot.onPause = null
             // jaga-jaga: apa pun yang terjadi, layar tidak boleh terjebak di "sedang mengunduh"
@@ -443,11 +476,19 @@ class DownloadService : Service() {
         }
     }
 
+    /** v0.36.112: perpanjang batas waktu kunci jalur ini; kalau sudah lepas (habis atau belum ada), ambil lagi. Thread utama saja. */
+    private fun renewWakeLock(sourceId: String) {
+        val wl = wakeLocks[sourceId]
+        if (wl == null || !wl.isHeld) acquireWakeLock(sourceId) else wl.acquire(WAKE_TIMEOUT_MS)
+    }
+
     private fun releaseWakeLock(sourceId: String) {
         wakeLocks.remove(sourceId)?.let { if (it.isHeld) it.release() }
     }
 
     override fun onDestroy() {
+        // v0.36.112: scope.cancel() tidak menghentikan thread IO yang sedang membaca jaringan; putus koneksinya supaya tidak menggantung
+        lanes.values.forEach { runCatching { it.downloader.abortActive() } }
         Notifications.cancelLanes(this)
         wakeLocks.keys.toList().forEach { releaseWakeLock(it) }
         scope.cancel()
