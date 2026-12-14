@@ -22,7 +22,7 @@ object AutoUnmute {
     private const val NAME = "dumulUnmute"
     private val ORIGINS = setOf("https://*.youtube.com")
 
-    private const val JS = """
+    private const val JS_TEMPLATE = """
 (function () {
   if (window.__dumulUnmute) return;
   window.__dumulUnmute = 1;
@@ -31,18 +31,43 @@ object AutoUnmute {
   var sent = 0, lastHref = '', lastAt = 0;
   function log(s) { try { console.log('__dumul|UNMUTE|' + s); } catch (e) {} }
   function onWatch() { var p = location.pathname || ''; return p.indexOf('/watch') === 0 || p.indexOf('/shorts') === 0; }
+  var EXACT = /^\s*tap to unmute\s*$/i;
+  var LOOSE = /(?:__LOOSE__)/i;
+  function big(el) { var r = el.getBoundingClientRect(); return r.width >= 4 && r.height >= 4; }
+  // tombol sebenarnya kalau teksnya ada di dalam <button>; selain itu elemen teksnya sendiri
+  function pick(el) {
+    if (!el) return null;
+    var b = el.closest ? el.closest('button,[role="button"]') : null;
+    return b || el;
+  }
+  // teks bahasa lain hanya dipercaya kalau letaknya di atas video (tombol unmute memang menempel di pemutar)
+  function overVideo(el) {
+    var v = document.querySelector('video');
+    if (!v) return false;
+    var vr = v.getBoundingClientRect(), r = el.getBoundingClientRect();
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    return cx >= vr.left && cx <= vr.right && cy >= vr.top && cy <= vr.bottom;
+  }
   function findBtn() {
     var root = document.querySelector('#player-container-id') || document.body;
     if (!root) return null;
+    // kelas bawaan pemutar: tidak bergantung bahasa tampilan (dipakai kalau ada dan tampak)
+    var c = root.querySelector('.ytp-unmute');
+    if (c && big(c)) return c;
     var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
     while ((n = w.nextNode())) {
-      if (/^\s*tap to unmute\s*$/i.test(n.nodeValue || '')) return n.parentElement;
+      var t = n.nodeValue || '';
+      if (EXACT.test(t)) return pick(n.parentElement);
+      if (t.length <= 60 && LOOSE.test(t)) {
+        var el = pick(n.parentElement);
+        if (el && overVideo(el)) return el;
+      }
     }
     return null;
   }
   function step() {
     try {
-      if (!onWatch()) return;
+      if (document.hidden || !onWatch()) return;
       if (location.href !== lastHref) { lastHref = location.href; sent = 0; }
       if (sent >= 3 || Date.now() - lastAt < 1500) return;
       var b = findBtn();
@@ -60,9 +85,41 @@ object AutoUnmute {
       P.postMessage(JSON.stringify({ x: cx, y: cy, dpr: window.devicePixelRatio || 1 }));
     } catch (e) { log('galat ' + e); }
   }
-  setInterval(step, 800);
+  // v0.36.168: cepat (800 md) hanya selagi masih mencari di halaman tonton; di luar itu atau sesudah 3 ketukan melambat
+  function tick() {
+    step();
+    setTimeout(tick, (onWatch() && (sent < 3 || location.href !== lastHref)) ? 800 : 2000);
+  }
+  setTimeout(tick, 800); // seperti dulu: langkah pertama baru sesudah 800 md (skrip ini jalan di awal dokumen)
 })();
 """
+
+    /**
+     * v0.36.168 (audit #1): teks tombol "unmute" dalam beberapa bahasa tampilan YouTube (dicocokkan tanpa membedakan huruf besar/kecil,
+     * hanya untuk teks pendek di atas video). Dulu hanya "tap to unmute" Inggris. Daftar ini terbaik-usaha: tanpa karakter yang
+     * perlu di-escape di JS (garis miring, backslash, kutip, tanda dolar), dan pemutar yang punya kelas `ytp-unmute` dikenali tanpa
+     * bergantung pada teks sama sekali.
+     */
+    internal val LOOSE_PHRASES: List<String> = listOf(
+        "unmute",
+        "menyalakan suara", "nyalakan suara", "mengaktifkan suara", "aktifkan suara", // Indonesia
+        "activar el sonido", "activar sonido", "quitar el silencio", // Spanyol
+        "ativar o som", "ativar som", // Portugis
+        "activer le son", // Prancis
+        "ton aktivieren", "ton einschalten", // Jerman
+        "attiva audio", "riattiva audio", // Italia
+        "включить звук", // Rusia
+        "sesi aç", // Turki
+        "bật tiếng", // Vietnam
+        "ミュート解除", "ミュートを解除", // Jepang
+        "음소거 해제", // Korea
+        "取消静音", "取消靜音", // Mandarin
+    )
+
+    private val JS: String = JS_TEMPLATE.replace("__LOOSE__", LOOSE_PHRASES.joinToString("|"))
+
+    /** Skrip yang dipasang ke halaman (untuk uji: tidak boleh tersisa penanda yang belum diganti). */
+    internal fun script(): String = JS
 
     /** Pesan lebih panjang dari ini bukan kiriman skrip kita (isinya cuma tiga angka). */
     private const val MAX_MESSAGE = 200
