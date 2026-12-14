@@ -97,3 +97,43 @@ class FolderLedgerTest {
         assertFalse(FolderLedger.done(st, k) { 8000L })
     }
 }
+
+/** v0.36.159 (putaran 6, #1): identitas catatan untuk link langsung dan DASH. */
+class FolderLedgerIdentityTest {
+    private fun k(link: String, variant: String = "", size: Long = 1000L, est: Boolean = false) =
+        FolderLedger.key("tree", link, "/v.mp4", size, est, "v.mp4", variant)
+
+    @Test fun rotatingSignedTokenDoesNotChangeIdentity() {
+        val a = "direct:https://cdn.example/files/v.mp4?id=42&token=AAAAAAAAAAAAAAAAAAAAAAAAAAAA&expires=1700000000"
+        val b = "direct:https://cdn.example/files/v.mp4?expires=1800000000&token=BBBBBBBBBBBBBBBBBBBBBBBBBBBB&id=42"
+        assertEquals(k(a), k(b))
+    }
+
+    @Test fun awsAndGoogleStyleSignaturesAreDropped() {
+        val a = "direct:https://b.example/v.mp4?X-Amz-Signature=abc&X-Amz-Date=1&X-Goog-Expires=9"
+        val b = "direct:https://b.example/v.mp4?X-Amz-Signature=xyz&X-Amz-Date=2&X-Goog-Expires=8"
+        assertEquals(k(a), k(b))
+        assertEquals("direct:https://b.example/v.mp4", FolderLedger.stableLink(a))
+    }
+
+    @Test fun identifyingParamsStayAndDistinguishFiles() {
+        val a = "direct:https://cdn.example/dl.php?id=1&sig=AAAA"
+        val b = "direct:https://cdn.example/dl.php?id=2&sig=AAAA"
+        assertNotEquals(k(a), k(b))
+        assertNotEquals(k("direct:https://cdn.example/a.mp4"), k("direct:https://other.example/a.mp4"))
+    }
+
+    @Test fun otherSourceKeysAreUntouched() {
+        assertEquals("abc123", FolderLedger.stableLink("abc123"))
+        assertEquals("drive:FILEID", FolderLedger.stableLink("drive:FILEID"))
+    }
+
+    @Test fun variantSeparatesResultsOfOnePath() {
+        // (parse DASH butuh org.json, stub di tes JVM; di sini yang diuji: pembeda ikut menentukan kunci, dan HLS/biasa dibedakan)
+        assertNotEquals(k("x", "dash+a", est = true), k("x", "dash-a", est = true))
+        val hls = RemoteFile("/v", "v", 0L, HlsMark.mark("https://c.example/v.m3u8"), sizeUnknown = true)
+        val plain = RemoteFile("/v", "v", 10L, "https://c.example/v.mp4")
+        assertEquals("hls", FolderLedger.variant(hls))
+        assertEquals("", FolderLedger.variant(plain))
+    }
+}

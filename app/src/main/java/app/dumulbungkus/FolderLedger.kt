@@ -2,6 +2,7 @@ package app.dumulbungkus
 
 import android.content.Context
 import java.security.MessageDigest
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * v0.36.159 (audit #3): catatan permanen "file ini sudah diunduh ke folder itu". Mode folder dulu menganggap file bernama
@@ -32,10 +33,47 @@ object FolderLedger {
         fun all(): Map<String, String>
     }
 
-    /** Ukuran yang dipakai di kunci: -1 = perkiraan (HLS/DASH, ukuran belum diukur), tidak ikut menentukan identitas. */
-    fun key(tree: String, link: String, path: String, size: Long, estimated: Boolean, plannedName: String): String {
+    private val VOLATILE_PARAMS = setOf(
+        "token", "sig", "signature", "sign", "s", "e", "exp", "expires", "expire", "expiry", "st", "se", "sp", "sv", "sr", "skoid",
+        "key", "key-pair-id", "policy", "hash", "hmac", "md5", "auth", "authorization", "access_token", "acl", "hdnts", "hdnea",
+        "validfrom", "validto", "ts", "t", "time", "nonce", "oh", "oe", "_nc_ht", "efg", "ccb",
+    )
+
+    /**
+     * v0.36.159 (audit #1 putaran 6): kunci link sumber langsung ([DirectSource.keyOf]) memuat seluruh alamat; URL CDN bertanda tangan
+     * berganti token tiap sniff, jadi unduh ulang file yang sama dianggap file baru. Untuk identitas catatan, parameter yang tampak
+     * sebagai tanda tangan/token/kedaluwarsa dibuang (nama dikenal, nama diawali `x-amz`/`x-goog`, atau nilai panjang ≥ 24 karakter
+     * acak) dan sisanya diurutkan; parameter pendek yang membedakan file (`id=123`) tetap. Kunci sumber lain (TeraBox, Drive,
+     * Pixeldrain) sudah stabil dan tidak diubah.
+     */
+    fun stableLink(link: String): String {
+        if (!link.startsWith("direct:")) return link
+        val u = link.removePrefix("direct:").toHttpUrlOrNull() ?: return link
+        val kept = ArrayList<Pair<String, String>>()
+        for (i in 0 until u.querySize) {
+            val n = u.queryParameterName(i)
+            val v = u.queryParameterValue(i).orEmpty()
+            val ln = n.lowercase()
+            val volatile = ln in VOLATILE_PARAMS || ln.startsWith("x-amz") || ln.startsWith("x-goog") || ln.startsWith("x-ms") ||
+                (v.length >= 24 && v.all { it.isLetterOrDigit() || it in "-_.%=+/~" })
+            if (!volatile) kept.add(n to v)
+        }
+        val b = u.newBuilder().fragment(null).query(null)
+        for ((n, v) in kept.sortedWith(compareBy({ it.first }, { it.second }))) b.addQueryParameter(n, v)
+        return "direct:" + b.build().toString()
+    }
+
+    /** Pembeda isi dari satu path sumber yang sama: DASH dengan suara dan tanpa suara adalah dua hasil berbeda. */
+    fun variant(f: RemoteFile): String = when {
+        DashMark.isMarked(f.dlink) -> if (DashMark.parse(f.dlink)?.audio != null) "dash+a" else "dash-a"
+        HlsMark.isMarked(f.dlink) -> "hls"
+        else -> ""
+    }
+
+    /** Ukuran yang dipakai di kunci: "?" = perkiraan (HLS/DASH, ukuran belum diukur), tidak ikut menentukan identitas. */
+    fun key(tree: String, link: String, path: String, size: Long, estimated: Boolean, plannedName: String, variant: String = ""): String {
         val md = MessageDigest.getInstance("SHA-256")
-        for (part in listOf(tree, link, path, if (estimated) "?" else size.toString(), plannedName)) {
+        for (part in listOf(tree, stableLink(link), path, if (estimated) "?" else size.toString(), plannedName, variant)) {
             md.update(part.toByteArray(Charsets.UTF_8))
             md.update(0)
         }
