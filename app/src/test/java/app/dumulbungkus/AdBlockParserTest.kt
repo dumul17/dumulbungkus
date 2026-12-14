@@ -316,16 +316,16 @@ class AdBlockParserTest {
         assertNull(AdRules.cleanHost("id")) // satu label tetap ditolak regex
     }
 
-    @Test fun imporMenolakHostLebarTapiPreviewMelaporkannya() {
-        // v0.36.122: berkas impor (adrules.json) tidak boleh memblokir semua subdomain co.id / github.io;
-        // preview menghitung yang masuk dan yang dilewati
-        val js = """{"v":1,"hosts":["co.id","ads.example.com","github.io","ads2.example.com"]}"""
-        assertEquals(2 to 2, AdRules.previewDetail(js))
-        assertEquals(2, AdRules.preview(js))
-        // hanya host lebar = tidak ada aturan sah
-        assertNull(AdRules.previewDetail("""{"hosts":["co.id","github.io"]}"""))
-        // BOM di depan JSON tidak menggagalkan preview
-        assertEquals(1 to 0, AdRules.previewDetail("\uFEFF" + """{"hosts":["ads.example.com"]}"""))
+    @Test fun imporMenolakHostLebarDanMenghitungnya() {
+        // v0.36.122: berkas impor (adrules.json) tidak boleh memblokir semua subdomain co.id / github.io; yang dilewati dihitung
+        val raw = listOf("co.id", "ads.example.com", "github.io", "www.ads2.example.com", "rusak_", "co.id")
+        val (ok, skipped) = AdRules.screenHosts(raw, strict = true)
+        assertEquals(listOf("ads.example.com", "ads2.example.com"), ok.toList())
+        assertEquals(3, skipped) // co.id dua kali + github.io; "rusak_" ditolak cleanHost dan tidak dihitung
+        // jalur longgar (isi yang app tulis sendiri): host lebar yang diketik pengguna tetap dipertahankan
+        val (lama, nol) = AdRules.screenHosts(raw, strict = false)
+        assertEquals(listOf("co.id", "ads.example.com", "github.io", "ads2.example.com"), lama.toList())
+        assertEquals(0, nol)
     }
 
     @Test fun cleanHostBatasPanjang100() {

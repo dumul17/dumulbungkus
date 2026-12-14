@@ -92,6 +92,20 @@ object AdRules {
         return h
     }
 
+    /**
+     * Saring [raw] lewat [cleanHost]. [strict] true (jalur impor) membuang host lebar ([Site.isBroad]) dan menghitungnya.
+     * Hasil: (host yang masuk, jumlah host lebar yang dilewati). Dipisah dari [parse] supaya bisa diuji tanpa JSON Android.
+     */
+    internal fun screenHosts(raw: List<String>, strict: Boolean): Pair<LinkedHashSet<String>, Int> {
+        val out = LinkedHashSet<String>()
+        var skipped = 0
+        for (r in raw) {
+            val h = cleanHost(r) ?: continue
+            if (strict && Site.isBroad(h)) skipped++ else out.add(h)
+        }
+        return out to skipped
+    }
+
     fun cleanPath(raw: String): String? {
         val p = raw.trim().lowercase()
         if (!p.startsWith("/") || p.length < 6 || p.length > 80) return null
@@ -129,10 +143,9 @@ object AdRules {
         val hosts = LinkedHashSet<String>()
         var skipped = 0
         o.optJSONArray("hosts")?.let { a ->
-            for (i in 0 until minOf(a.length(), MAX_HOSTS)) {
-                val h = cleanHost(a.optString(i)) ?: continue
-                if (strict && Site.isBroad(h)) skipped++ else hosts.add(h)
-            }
+            val (ok, sk) = screenHosts((0 until minOf(a.length(), MAX_HOSTS)).map { a.optString(it) }, strict)
+            hosts.addAll(ok)
+            skipped = sk
         }
         val paths = ArrayList<String>()
         o.optJSONArray("paths")?.let { a ->
