@@ -1189,7 +1189,7 @@ class ZipDownloader(
                             return Pump.FATAL
                         }
                         parts.add(got)
-                        e.ahead = total
+                        e.ahead = HlsVtt.aheadFor(total, e.done)
                         val now = System.currentTimeMillis()
                         if (now - e.emitAt > 200) {
                             e.emitAt = now

@@ -291,6 +291,12 @@ object HlsVtt {
     /** Sudah melewati anggaran memori subtitle kalau [total] byte sudah terkumpul? */
     fun overBudget(total: Long): Boolean = total > TOTAL_MAX_BYTES
 
+    /**
+     * v0.36.148 (audit #12): byte yang sudah sampai tapi belum tertulis untuk progres. Subtitle diambil utuh dari awal tiap kali,
+     * jadi pada Lanjutkan [done] byte pertama sudah ada di berkas; yang dihitung hanya sisanya (tampilan memakai done + ahead).
+     */
+    fun aheadFor(total: Long, done: Long): Long = (total - done).coerceAtLeast(0L)
+
     fun merge(parts: List<ByteArray>): ByteArray {
         val seen = HashSet<String>()
         val out = StringBuilder()
