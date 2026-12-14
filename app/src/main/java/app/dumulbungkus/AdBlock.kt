@@ -202,8 +202,11 @@ object AdBlock {
 
     private val WHITESPACE = Regex("\\s+")
 
-    /** Satu baris format hosts ("0.0.0.0 host", "127.0.0.1 host", atau host saja) jadi host, atau null kalau tidak layak dipakai. */
-    private fun parseHostLine(raw: String): String? {
+    /**
+     * Satu baris format hosts ("0.0.0.0 host", "127.0.0.1 host", atau host saja) jadi host, atau null kalau tidak layak dipakai.
+     * v0.36.121: internal (bukan private) supaya parser-nya bisa diuji unit test; perilaku tidak berubah.
+     */
+    internal fun parseHostLine(raw: String): String? {
         val line = raw.substringBefore('#').trim().lowercase()
         if (line.isEmpty()) return null
         val parts = line.split(WHITESPACE)
@@ -232,8 +235,9 @@ object AdBlock {
      * v0.36.92: satu baris ABP (`||host^`, `||host^$third-party`, `||host^$popup`) jadi host, atau null. Hanya aturan domain polos:
      * yang punya path, wildcard, pengecualian (`@@`), `domain=`, atau jenis permintaan tertentu ($script, $image, ...) dilewati,
      * karena app ini memblokir per host, bukan per jenis permintaan. Penyaring [NEVER] ikut lewat [parseHostLine].
+     * v0.36.121: internal (bukan private) supaya parser-nya bisa diuji unit test; perilaku tidak berubah.
      */
-    private fun parseAbpHostLine(raw: String): String? {
+    internal fun parseAbpHostLine(raw: String): String? {
         val line = raw.trim()
         if (!line.startsWith("||")) return null
         val end = line.indexOf('^')
@@ -349,16 +353,7 @@ object AdBlock {
             val s = HashMap<String, MutableList<String>>()
             ctx.resources.openRawResource(R.raw.adcss).bufferedReader().useLines { lines ->
                 for (raw in lines) {
-                    val line = raw.trim()
-                    if (line.isEmpty() || line.startsWith("!")) continue
-                    val i = line.indexOf("##")
-                    if (i < 0) continue
-                    val sel = line.substring(i + 2).trim()
-                    if (sel.isEmpty() || sel.contains('{') || sel.contains('}')) continue
-                    if (UNSUPPORTED.any { sel.contains(it) }) continue
-                    val domains = line.substring(0, i).split(',')
-                        .map { it.trim().lowercase().removePrefix("www.") }
-                        .filter { it.isNotEmpty() }
+                    val (domains, sel) = parseCssLine(raw) ?: continue
                     if (domains.isEmpty()) g.add(sel) else for (d in domains) s.getOrPut(d) { ArrayList<String>() }.add(sel)
                 }
             }
@@ -366,6 +361,25 @@ object AdBlock {
             cssSite = s
         } catch (_: Exception) {
         }
+    }
+
+    /**
+     * v0.36.121: satu baris [R.raw.adcss] jadi (daftar domain, selektor); domain kosong = semua situs. Null kalau barisnya
+     * kosong, komentar `!`, bukan aturan `##`, selektornya kosong/berkurung kurawal, atau butuh skrip ([UNSUPPORTED]).
+     * Diekstrak apa adanya dari [loadCss] supaya parser-nya bisa diuji unit test; perilaku tidak berubah.
+     */
+    internal fun parseCssLine(raw: String): Pair<List<String>, String>? {
+        val line = raw.trim()
+        if (line.isEmpty() || line.startsWith("!")) return null
+        val i = line.indexOf("##")
+        if (i < 0) return null
+        val sel = line.substring(i + 2).trim()
+        if (sel.isEmpty() || sel.contains('{') || sel.contains('}')) return null
+        if (UNSUPPORTED.any { sel.contains(it) }) return null
+        val domains = line.substring(0, i).split(',')
+            .map { it.trim().lowercase().removePrefix("www.") }
+            .filter { it.isNotEmpty() }
+        return domains to sel
     }
 
     private val UNSUPPORTED = listOf(":-abp-", ":has-text(", ":xpath(", ":matches-", ":style(", ":remove(", ":contains(")
