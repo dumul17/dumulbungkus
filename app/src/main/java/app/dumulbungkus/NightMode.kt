@@ -31,6 +31,12 @@ object NightMode {
     private const val ON_JS = """
 (function () {
   if (window.top !== window || window.__dumulNightRun) return; // hanya dokumen utama, sekali per dokumen
+  // v0.36.137: filter CSS di leluhur <video> memaksa Chromium keluar dari jalur overlay perangkat keras; di GPU lemah permukaan
+  // video MSE YouTube bisa gagal terlukis (hitam, suara jalan). Situs-situs ini dibiarkan tanpa pembalikan.
+  var skip = ['youtube.com', 'youtu.be', 'youtube-nocookie.com'], host = location.hostname.toLowerCase();
+  for (var k = 0; k < skip.length; k++) {
+    if (host === skip[k] || host.endsWith('.' + skip[k])) return;
+  }
   window.__dumulNightRun = true;
   var d = document, id = '__dumulNight', hid = '__dumulNightHide', decided = false;
   function put(i, css) {

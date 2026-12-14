@@ -771,10 +771,20 @@ class BrowserActivity : AppCompatActivity() {
      * v0.36.6: WebView hidup lebih lama dari activity (dititipkan di BrowserStore.parked saat diminimalkan), jadi konteksnya
      * pembungkus: activity dipasang saat browser tampil, dilepas saat dititipkan (tidak membocorkan activity).
      */
+    /**
+     * v0.36.137: poster pengganti untuk <video> tanpa atribut poster (player MSE/blob seperti YouTube). Tanpa ini WebView memakai
+     * ikon bawaannya (ic_media_video_poster) yang direntangkan ke seluruh kotak video, jadi muncul oval "play" raksasa.
+     */
+    private val blankPoster: Bitmap by lazy {
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.BLACK) }
+    }
+
     private fun attachWeb(w: WebView) {
         (w.context as? MutableContextWrapper)?.baseContext = this
         w.webViewClient = Client()
         w.webChromeClient = object : WebChromeClient() {
+            override fun getDefaultVideoPoster(): Bitmap? = blankPoster
+
             // v0.36.85: pencatat panggilan JS ([AdBlock.diagNet]) menulis lewat console; dipindah ke log jaringan sebagai baris "JS ..."
             override fun onConsoleMessage(cm: ConsoleMessage?): Boolean {
                 val m = cm?.message().orEmpty()
@@ -1120,6 +1130,17 @@ class BrowserActivity : AppCompatActivity() {
         web.destroy()
     }
 
+    /**
+     * v0.36.137: jeda semua <video>/<audio> di dokumen utama [w]. WebView.onPause() saja tidak menjamin media berhenti (YouTube
+     * mobile memang melanjutkan audio saat halaman tak terlihat), jadi dijeda eksplisit sebelum WebView ditahan atau dititipkan.
+     * Iframe (mis. pemutar tersemat) tidak terjangkau dari sini.
+     */
+    private fun pauseMedia(w: WebView) {
+        runCatching {
+            w.evaluateJavascript("document.querySelectorAll('video,audio').forEach(function(m){try{m.pause()}catch(e){}})", null)
+        }
+    }
+
     private val MAX_HELD = 2
     private val RESTORE_WATCH_MS = 10_000L
 
@@ -1138,6 +1159,7 @@ class BrowserActivity : AppCompatActivity() {
         w.setDownloadListener(null)
         w.setOnLongClickListener(null)
         w.setFindListener(null)
+        pauseMedia(w) // sebelum onPause: tab pembuka yang ditahan tidak boleh terus berbunyi
         w.onPause()
         (w.context as? MutableContextWrapper)?.baseContext = applicationContext // tidak membocorkan activity
         held.add(h)
@@ -1912,6 +1934,8 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onPause() {
         // video tidak boleh terus berbunyi saat layar ditinggalkan; cookie disimpan ke disk
+        // v0.36.137: dijeda eksplisit dulu; lewat sini juga WebView yang nanti dititipkan di BrowserStore.parked (onDestroy menyusul)
+        pauseMedia(web)
         web.onPause()
         CookieManager.getInstance().flush()
         syncTab() // alamat/judul terbaru (halaman satu-layar berganti alamat tanpa onPageFinished)
