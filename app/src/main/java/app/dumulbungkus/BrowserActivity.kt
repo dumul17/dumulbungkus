@@ -2864,20 +2864,40 @@ class BrowserActivity : AppCompatActivity() {
                     },
                 )
 
-                // v0.36.71: jawab kosong permintaan iklan milik situs sendiri (preroll Pornhub); ketuk untuk ganti bentuk jawaban
+                // v0.36.71: jawab kosong permintaan iklan milik situs sendiri. v0.36.120: ketuk membuka pilihan bentuk jawaban
+                // beserta penjelasannya (dulu berputar satu per satu tanpa keterangan), dan teksnya umum, bukan satu situs.
                 val modes = arrayOf("Mati", "204 kosong", "404", "JSON []", "JSON {}")
+                val modeInfo = arrayOf(
+                    "Mati\nFitur tidak dipakai. Permintaan iklan milik situs dibiarkan lewat.",
+                    "204 kosong\n\"Berhasil, tapi tanpa isi\". Bentuk paling umum, coba ini dulu.",
+                    "404\n\"Tidak ditemukan\". Pemutar menganggap iklannya tidak ada.",
+                    "JSON []\nDaftar iklan kosong. Untuk pemutar yang mengharapkan jawaban berupa daftar.",
+                    "JSON {}\nObjek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.",
+                )
                 protect.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_close,
                         title = "Jawab kosong permintaan iklan situs",
-                        desc = "Untuk iklan yang diminta situs dari servernya sendiri (mis. preroll Pornhub): dijawab kosong supaya pemutar langsung ke video. " +
-                            "Ketuk untuk ganti bentuk jawaban kalau video masih macet.",
+                        desc = "Untuk iklan yang diminta halaman dari server situs itu sendiri (bukan dari host iklan pihak ketiga), mis. " +
+                            "permintaan \"/ads\" atau \"/preroll\" milik situs video. Permintaannya tidak diblokir, tapi dijawab kosong supaya " +
+                            "pemutar menganggap tidak ada iklan dan langsung memutar video. Hanya berlaku di situs yang ada di daftar " +
+                            "(bawaan atau Aturan iklan saya). Ketuk untuk memilih bentuk jawaban; pemutar tiap situs mengharapkan bentuk " +
+                            "berbeda, jadi kalau video masih macet atau menunggu iklan, coba bentuk lain.",
                         value = modes[AdBlock.emptyMode],
                         enabled = on,
                     ) { c ->
-                        AdBlock.setEmptyMode(this, (AdBlock.emptyMode + 1) % modes.size)
-                        needReload = true
-                        c.refresh()
+                        MaterialAlertDialogBuilder(this)
+                            .setTitle("Bentuk jawaban")
+                            .setSingleChoiceItems(modeInfo, AdBlock.emptyMode) { d, which ->
+                                if (which != AdBlock.emptyMode) {
+                                    AdBlock.setEmptyMode(this, which)
+                                    needReload = true
+                                }
+                                d.dismiss()
+                                c.refresh()
+                            }
+                            .setNegativeButton("Batal", null)
+                            .show()
                     },
                 )
 

@@ -141,17 +141,11 @@ object AdblockPanel {
             }
             v.addView(badge, l.lp(l.px(40), l.px(40)))
             val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(
-                l.text(r.title, 16f).apply {
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                },
-            )
+            // v0.36.120: judul dan penjelasan tampil penuh (dulu dipotong "..." di 2 dan 4 baris, penjelasan panjang tidak terbaca)
+            col.addView(l.text(r.title, 16f))
             col.addView(
                 l.text(r.desc, 13f).apply {
-                    alpha = 0.65f
-                    maxLines = 4
-                    ellipsize = TextUtils.TruncateAt.END
+                    alpha = 0.75f
                 },
                 l.lp(MATCH, WRAP).apply { topMargin = l.px(2) },
             )
