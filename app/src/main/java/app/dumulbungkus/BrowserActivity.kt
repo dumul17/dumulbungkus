@@ -2649,7 +2649,9 @@ class BrowserActivity : AppCompatActivity() {
     private fun importRulesFromClipboard(onDone: () -> Unit) {
         val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
         val txt = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(this).toString() else ""
-        val n = AdRules.preview(txt)
+        val pv = AdRules.previewDetail(txt)
+        val n = pv?.first
+        val skipped = pv?.second ?: 0
         if (n == null) {
             rulesInfo("Clipboard bukan adrules.json yang sah, atau tidak berisi aturan sah. Salin dulu JSON-nya (mis. dari Ekspor atau skrip Termux aturan).")
             return
@@ -2662,13 +2664,14 @@ class BrowserActivity : AppCompatActivity() {
                     "Gagal mengimpor: ${r.error}"
                 } else {
                     (if (replace) "Daftar diganti: ${r.total} aturan." else "Ditambah ${r.added} aturan, ${r.dup} sudah ada (total ${r.total}).") +
-                        (if (r.full) "\nDaftar penuh, sebagian tidak masuk." else "") + "\nBerlaku di muatan berikutnya."
+                        (if (r.full) "\nDaftar penuh, sebagian tidak masuk." else "") +
+                        (if (r.skipped > 0) "\n${r.skipped} host terlalu lebar (mis. co.id, github.io) dilewati." else "") + "\nBerlaku di muatan berikutnya."
                 },
             ) { onDone() }
         }
         MaterialAlertDialogBuilder(this)
             .setTitle("Impor aturan iklan")
-            .setMessage("Clipboard berisi $n aturan sah; daftar saya sekarang $now.\n\nGabungkan: tambahkan yang belum ada.\nGanti semua: buang daftar sekarang, pakai isi clipboard saja.")
+            .setMessage("Clipboard berisi $n aturan sah" + (if (skipped > 0) " ($skipped host terlalu lebar dilewati)" else "") + "; daftar saya sekarang $now.\n\nGabungkan: tambahkan yang belum ada.\nGanti semua: buang daftar sekarang, pakai isi clipboard saja.")
             .setPositiveButton("Gabungkan") { _, _ -> run(false) }
             .setNeutralButton("Ganti semua") { _, _ -> run(true) }
             .setNegativeButton("Batal", null)

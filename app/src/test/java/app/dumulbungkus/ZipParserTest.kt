@@ -324,14 +324,14 @@ class ZipParserTest {
         assertSame(ZipRead.Unfinished, baca(berkomentar.copyOf(berkomentar.size - 1)))
     }
 
-    @Test fun penutupPalsuDiDalamKomentarMenang() {
-        // TEMUAN: pemindaian penutup dari ujung berkas menerima penutup palsu di dalam komentar asal panjang
-        // komentarnya pas sampai ujung; isinya (central directory di offset 0) lalu gagal dibaca, jadi zip yang
-        // sebenarnya sah dinilai Unreadable. Zip buatan app tidak berkomentar, jadi dampaknya ke zip asing saja.
+    @Test fun penutupPalsuDiDalamKomentarKalah() {
+        // v0.36.122: penutup palsu di dalam komentar (panjang komentarnya pas sampai ujung) tidak lagi mengalahkan yang asli:
+        // yang dipilih penutup yang central directory-nya masuk akal. Dulu zip asing yang sah dinilai Unreadable.
         val palsu = ByteArrayOutputStream().apply {
             u32(0x06054b50); u16(0); u16(0); u16(1); u16(1); u32(46); u32(0); u16(0)
         }.toByteArray()
-        assertSame(ZipRead.Unreadable, baca(rakit(listOf(Entri("a.txt", b("halo"))), komentarZip = palsu)))
+        val d = daftar(rakit(listOf(Entri("a.txt", b("halo"))), komentarZip = palsu))
+        assertEquals(mapOf("a.txt" to 4L), d.entries)
     }
 
     // ---------- ZipDirectory.read: central directory ----------
@@ -785,13 +785,13 @@ class ZipParserTest {
         )
         // file yang tidak ada di daftar seluruh share mendapat nama sesudah semua nama share
         assertEquals(listOf("a (3).mp4"), rencana("Album", listOf(berkas("Baru/a.mp4")), keepFolders = false, all = semua))
-        // TEMUAN ringan: path yang sama persis dua kali di pilihan mendapat nama entry yang sama persis
-        // (zip hasil akan menolak entry kembar); tanpa `all` nama kedua digeser jadi "a (2).mp4"
+        // v0.36.122: path yang sama persis dua kali di pilihan = satu file saja (dulu dua entry bernama sama,
+        // yang ditolak zip hasil); dengan atau tanpa `all` hasilnya sama
         assertEquals(
-            listOf("a.mp4", "a.mp4"),
+            listOf("a.mp4"),
             rencana("Album", listOf(semua[0], semua[0]), keepFolders = false, all = semua),
         )
-        assertEquals(listOf("a.mp4", "a (2).mp4"), rencana("Album", listOf(semua[0], semua[0]), keepFolders = false))
+        assertEquals(listOf("a.mp4"), rencana("Album", listOf(semua[0], semua[0]), keepFolders = false))
     }
 
     @Test fun rencanaJudulAneh() {

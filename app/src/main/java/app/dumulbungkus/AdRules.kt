@@ -41,6 +41,8 @@ object AdRules {
         val cssSite: Map<String, List<String>>,
         /** v0.36.71: situs -> alamat (path persis) yang dijawab kosong oleh app, untuk permintaan iklan milik situs itu sendiri. */
         val empties: Map<String, List<String>> = emptyMap(),
+        /** v0.36.122: host di berkas impor yang dibuang karena terlalu lebar (akhiran publik atau platform, mis. co.id, github.io). */
+        val skippedBroad: Int = 0,
     ) {
         val size: Int get() = hosts.size + paths.size + cssGlobal.size + cssSite.values.sumOf { it.size } + empties.values.sumOf { it.size }
     }
@@ -68,6 +70,8 @@ object AdRules {
         /** Baris yang tidak dikenali (hanya dari [addText]), paling banyak beberapa. */
         val bad: List<String> = emptyList(),
         val full: Boolean = false,
+        /** v0.36.122: host lebar dari berkas impor yang tidak dimasukkan. */
+        val skipped: Int = 0,
     )
 
     private val EMPTY = Rules(emptySet(), emptyList(), emptyList(), emptyMap())
@@ -115,11 +119,20 @@ object AdRules {
         return out
     }
 
-    private fun parse(text: String): Rules? = try {
+    /**
+     * [strict] true = jalur impor berkas: host lebar ([Site.isBroad], mis. co.id atau github.io) dibuang dan dihitung di
+     * [Rules.skippedBroad], karena berkas dari luar tidak boleh memblokir semua subdomain satu akhiran publik. false = isi yang
+     * app tulis sendiri (load): aturan yang memang diketik pengguna ([addText]) tetap dipertahankan.
+     */
+    private fun parse(text: String, strict: Boolean = false): Rules? = try {
         val o = JSONObject(text)
         val hosts = LinkedHashSet<String>()
+        var skipped = 0
         o.optJSONArray("hosts")?.let { a ->
-            for (i in 0 until minOf(a.length(), MAX_HOSTS)) cleanHost(a.optString(i))?.let { hosts.add(it) }
+            for (i in 0 until minOf(a.length(), MAX_HOSTS)) {
+                val h = cleanHost(a.optString(i)) ?: continue
+                if (strict && Site.isBroad(h)) skipped++ else hosts.add(h)
+            }
         }
         val paths = ArrayList<String>()
         o.optJSONArray("paths")?.let { a ->
@@ -159,7 +172,7 @@ object AdRules {
                 }
             }
         }
-        Rules(hosts, paths, g, s, em)
+        Rules(hosts, paths, g, s, em, skipped)
     } catch (_: Exception) {
         null
     }
@@ -266,10 +279,14 @@ object AdRules {
     }
 
     /** Jumlah aturan sah di [text] (bentuk adrules.json), atau null kalau bukan adrules.json yang sah. Tidak mengubah apa pun. */
-    fun preview(text: String): Int? {
-        val t = text.trim()
+    fun preview(text: String): Int? = previewDetail(text)?.first
+
+    /** Seperti [preview] (aturan yang benar-benar akan masuk lewat [importText]), plus jumlah host lebar yang akan dilewati. */
+    fun previewDetail(text: String): Pair<Int, Int>? {
+        val t = text.trim().trimStart('\uFEFF')
         if (t.isEmpty() || t.length > MAX_BYTES) return null
-        return parse(t)?.size?.takeIf { it > 0 }
+        val r = parse(t, strict = true) ?: return null
+        return if (r.size > 0) r.size to r.skippedBroad else null
     }
 
     /**
@@ -280,15 +297,16 @@ object AdRules {
     fun importText(ctx: Context, text: String, replace: Boolean = false): Result {
         val app = ctx.applicationContext
         load(app)
-        val t = text.trim()
+        val t = text.trim().trimStart('\uFEFF')
         if (t.isEmpty()) return Result(0, 0, rules.size, "clipboard kosong")
         if (t.length > MAX_BYTES) return Result(0, 0, rules.size, "terlalu besar")
-        val inc = parse(t) ?: return Result(0, 0, rules.size, "bukan adrules.json yang sah")
-        if (inc.size == 0) return Result(0, 0, rules.size, "tidak ada aturan sah")
+        // v0.36.122: jalur impor menolak host lebar (co.id, github.io); yang diketik sendiri lewat addText tetap boleh
+        val inc = parse(t, strict = true) ?: return Result(0, 0, rules.size, "bukan adrules.json yang sah")
+        if (inc.size == 0) return Result(0, 0, rules.size, "tidak ada aturan sah", skipped = inc.skippedBroad)
         val (next, added) = if (replace) inc to inc.size else merge(rules, inc)
         if (!write(app, next)) return Result(0, 0, rules.size, "gagal menyimpan")
         rules = next
-        return Result(added, inc.size - added, next.size, null, emptyList(), next.size >= MAX_TOTAL)
+        return Result(added, inc.size - added, next.size, null, emptyList(), next.size >= MAX_TOTAL, inc.skippedBroad)
     }
 
     /**
@@ -301,7 +319,7 @@ object AdRules {
     fun addText(ctx: Context, text: String): Result {
         val app = ctx.applicationContext
         load(app)
-        val t = text.trim()
+        val t = text.trim().trimStart('\uFEFF') // BOM di depan berkas yang ditempel menggugurkan baris/kurung pertama
         if (t.isEmpty()) return Result(0, 0, rules.size, "kosong")
         if (t.startsWith("{")) return importText(app, t, replace = false)
         if (t.length > MAX_BYTES) return Result(0, 0, rules.size, "terlalu besar")

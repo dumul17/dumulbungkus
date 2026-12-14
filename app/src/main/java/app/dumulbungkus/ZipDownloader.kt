@@ -347,7 +347,8 @@ class ZipDownloader(
         // sama) bisa memberi nama sama pada dua file berbeda: yang lama tertimpa atau dianggap sudah ada.
         val stable = HashMap<String, String>()
         info.all?.forEach { f -> if (f.path !in stable) stable[f.path] = uniqueName(nameOf(f), used) }
-        return info.files.map { f -> FailedFile(stable[f.path] ?: uniqueName(nameOf(f), used), f) }
+        // v0.36.122: path yang sama dua kali di pilihan = file yang sama; satu saja, supaya zip tidak menerima entry kembar
+        return info.files.distinctBy { it.path }.map { f -> FailedFile(stable[f.path] ?: uniqueName(nameOf(f), used), f) }
     }
 
     /**

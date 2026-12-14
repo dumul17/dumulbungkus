@@ -96,9 +96,10 @@ class AdBlockParserTest {
         assertNull(AdBlock.parseHostLine("[Adblock Plus 2.0]"))
         assertNull(AdBlock.parseHostLine("münchen.de")) // non-ASCII harus punycode
         assertNull(AdBlock.parseHostLine("0.0.0.0\u00A0ads.example.com")) // NBSP bukan pemisah \s
-        // perilaku sekarang: BOM di awal berkas membuat baris pertama gugur (hanya baris itu)
-        assertNull(AdBlock.parseHostLine("\uFEFFads.example.com"))
-        assertNull(AdBlock.parseHostLine("\uFEFF0.0.0.0 ads.example.com"))
+        // v0.36.122: BOM di awal berkas tidak lagi menggugurkan baris pertama
+        assertEquals("ads.example.com", AdBlock.parseHostLine("\uFEFFads.example.com"))
+        assertEquals("ads.example.com", AdBlock.parseHostLine("\uFEFF0.0.0.0 ads.example.com"))
+        assertEquals("ads.example.com", AdBlock.parseAbpHostLine("\uFEFF||ads.example.com^"))
     }
 
     @Test fun hostsTokenPertamaDianggapIpKalauBerawalanDigitAtauBerisiTitikDua() {
@@ -313,6 +314,18 @@ class AdBlockParserTest {
         assertEquals("github.io", AdRules.cleanHost("github.io"))
         assertEquals("blogspot.com", AdRules.cleanHost("blogspot.com"))
         assertNull(AdRules.cleanHost("id")) // satu label tetap ditolak regex
+    }
+
+    @Test fun imporMenolakHostLebarTapiPreviewMelaporkannya() {
+        // v0.36.122: berkas impor (adrules.json) tidak boleh memblokir semua subdomain co.id / github.io;
+        // preview menghitung yang masuk dan yang dilewati
+        val js = """{"v":1,"hosts":["co.id","ads.example.com","github.io","ads2.example.com"]}"""
+        assertEquals(2 to 2, AdRules.previewDetail(js))
+        assertEquals(2, AdRules.preview(js))
+        // hanya host lebar = tidak ada aturan sah
+        assertNull(AdRules.previewDetail("""{"hosts":["co.id","github.io"]}"""))
+        // BOM di depan JSON tidak menggagalkan preview
+        assertEquals(1 to 0, AdRules.previewDetail("\uFEFF" + """{"hosts":["ads.example.com"]}"""))
     }
 
     @Test fun cleanHostBatasPanjang100() {

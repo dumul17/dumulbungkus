@@ -146,6 +146,30 @@ internal class TsMp4(
     private val vPes = Pes()
     private val aPes = Pes()
 
+    /**
+     * Paket terakhir satu trek. Paket kembar (isi sama persis, termasuk continuity counter; pemancar boleh mengirim ulang
+     * satu kali) dibuang. Hanya berlaku kalau counter di trek itu pernah berubah: pemuxer yang tidak menaikkan counter
+     * (selalu 0) bisa mengirim paket berisi sama berturut-turut yang sah.
+     */
+    private class Last {
+        val b = ByteArray(188)
+        var set = false
+        var ccVaries = false
+    }
+
+    private val vLast = Last()
+    private val aLast = Last()
+
+    private fun repeated(l: Last): Boolean {
+        val dup = l.set && l.ccVaries && java.util.Arrays.equals(l.b, pkt)
+        if (!dup) {
+            if (l.set && (l.b[3].toInt() and 0x0F) != (pkt[3].toInt() and 0x0F)) l.ccVaries = true
+            System.arraycopy(pkt, 0, l.b, 0, 188)
+            l.set = true
+        }
+        return dup
+    }
+
     // video
     private var sps: ByteArray? = null
     private var pps: ByteArray? = null
@@ -263,8 +287,10 @@ internal class TsMp4(
         }
         if (!pmtDone) return
         if (pid == vPid) {
+            if (repeated(vLast)) return
             pes(vPes, pusi, off, true)
         } else if (pid == aPid) {
+            if (repeated(aLast)) return
             pes(aPes, pusi, off, false)
         }
     }
@@ -656,7 +682,9 @@ internal class TsMp4(
     private fun buildMoov(dataStart: Long, co64: Boolean): ByteArray {
         val ts = 90000L
         val sp = sps ?: throw TsRemux.Fail("data video tidak lengkap (SPS tidak ada)")
-        val pp = pps ?: ByteArray(0)
+        // v0.36.122: SPS < 4 byte membuat sp[1..3] keluar batas (IndexOutOfBounds, lolos dari jalur cadangan); PPS hilang menghasilkan avcC tak valid
+        if (sp.size < 4) throw TsRemux.Fail("data video tidak lengkap (SPS terlalu pendek)")
+        val pp = pps ?: throw TsRemux.Fail("data video tidak lengkap (PPS tidak ada)")
         val n = vSizes.n
         val dts = vDts.a.copyOf(n)
         var lastDelta = if (n > 1) dts[n - 1] - dts[n - 2] else 3600L
@@ -711,7 +739,10 @@ internal class TsMp4(
             ctts = full("ctts", 0, w.d())
         }
         var stss = ByteArray(0)
-        if (vSync.n != n) {
+        if (vSync.n == 0) {
+            // v0.36.122: tanpa IDR sama sekali, stss kosong ditolak pemutar yang ketat; tandai sampel pertama sebagai titik mulai
+            stss = full("stss", 0, W().u32(1).u32(1).d())
+        } else if (vSync.n != n) {
             val w = W().u32(vSync.n)
             for (i in 0 until vSync.n) w.u32(vSync.a[i])
             stss = full("stss", 0, w.d())

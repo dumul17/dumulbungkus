@@ -805,8 +805,8 @@ class TsMp4ParserTest {
         ).mp4
         assertNull(kotakStbl(semuaIdr, trakVideo(semuaIdr), "stss"))
 
-        // TEMUAN ringan: tidak ada IDR sama sekali -> stss tetap ditulis dengan count 0,
-        // padahal kotak kosong begitu bisa ditolak pemutar yang ketat.
+        // v0.36.122: tidak ada IDR sama sekali -> stss berisi satu titik mulai (sampel 1), bukan count 0
+        // (kotak kosong begitu bisa ditolak pemutar yang ketat).
         val tanpaIdr = konversi(
             tsDasar(
                 videoPes(0L, gabung(sc(), sps720, sc(), ppsData, esNonIdr())),
@@ -815,7 +815,8 @@ class TsMp4ParserTest {
         ).mp4
         val stss = kotakStbl(tanpaIdr, trakVideo(tanpaIdr), "stss")
         assertNotNull(stss)
-        assertEquals(0L, u32(tanpaIdr, stss!!.isi + 4))
+        assertEquals(1L, u32(tanpaIdr, stss!!.isi + 4))
+        assertEquals(1L, u32(tanpaIdr, stss.isi + 8))
     }
 
     // ---------- timestamp dan durasi ----------
@@ -1062,26 +1063,21 @@ class TsMp4ParserTest {
         assertArrayEquals(diharapkan, d.copyOfRange(md.isi, md.isi + diharapkan.size))
     }
 
-    @Test fun tanpaSpsFailDanPpsHilangAvcCKosong() {
+    @Test fun tanpaSpsAtauPpsFail() {
         val e = gagal<TsRemux.Fail>(tsDasar(videoPes(0L, nal(5, bytes(0x71)))))
         assertTrue(e.message!!.contains("SPS"))
 
-        // TEMUAN: PPS tidak ada tidak ditolak; avcC ditulis dengan satu PPS berukuran 0 (tidak valid).
-        val d = konversi(tsDasar(videoPes(0L, gabung(sc(), sps720, nal(5, bytes(0x71)))))).mp4
-        val avc1 = anak(d, kotakStbl(d, trakVideo(d), "stsd")!!, "avc1", 8)!!
-        val avcC = anak(d, avc1, "avcC", 78)!!
-        val ppsOff = avcC.isi + 8 + sps720.size
-        assertEquals(1, d[ppsOff].toInt() and 0xFF)
-        assertEquals(0, u16(d, ppsOff + 1))
-        assertEquals(avcC.akhir, ppsOff + 3)
+        // v0.36.122: PPS tidak ada ditolak (dulu avcC ditulis dengan PPS berukuran 0, tidak valid)
+        val p = gagal<TsRemux.Fail>(tsDasar(videoPes(0L, gabung(sc(), sps720, nal(5, bytes(0x71))))))
+        assertTrue(p.message!!.contains("PPS"))
     }
 
-    @Test fun spsTerlaluPendekCrash() {
-        // TEMUAN (bug): SPS 2 byte membuat buildMoov membaca sp[2]/sp[3] di luar batas.
-        // Seharusnya Fail/Unsupported supaya pemanggil bisa jatuh ke jalur cadangan,
-        // bukan IndexOutOfBoundsException. Test ini menandai perilaku sekarang.
+    @Test fun spsTerlaluPendekFail() {
+        // v0.36.122: SPS 2 byte dulu membuat buildMoov membaca sp[2]/sp[3] di luar batas (IndexOutOfBoundsException);
+        // sekarang Fail supaya pemanggil jatuh ke jalur cadangan.
         val es = gabung(sc(), bytes(0x67, 66), nal(5, bytes(0x71)))
-        gagal<IndexOutOfBoundsException>(tsDasar(videoPes(0L, es)))
+        val e = gagal<TsRemux.Fail>(tsDasar(videoPes(0L, es)))
+        assertTrue(e.message!!.contains("SPS"))
     }
 
     // ---------- ADTS ----------
@@ -1320,14 +1316,33 @@ class TsMp4ParserTest {
         assertEquals(2, stsz(d, trakVideo(d)).size)
     }
 
-    @Test fun paketDuplikatTidakDicekCc() {
-        // TEMUAN ringan: continuity counter tidak dicek, paket PES yang terkirim dua kali
-        // menghasilkan sampel ganda (timestamp-nya dijepit nominal).
+    /** Isi continuity counter paket-paket di [paket] berurutan mulai dari [mulai] (fixture lain selalu 0). */
+    private fun conCc(paket: ByteArray, mulai: Int): ByteArray {
+        val o = paket.copyOf()
+        var c = mulai
+        var i = 0
+        while (i < o.size) {
+            o[i + 3] = ((o[i + 3].toInt() and 0xF0) or (c and 0x0F)).toByte()
+            c++
+            i += 188
+        }
+        return o
+    }
+
+    @Test fun paketDuplikatDibuang() {
+        // v0.36.122: paket kembar berurutan di PID yang sama (CC dan isi sama, pengiriman ulang) dibuang,
+        // bukan jadi sampel ganda.
+        val a = conCc(videoPes(0L, esIdr()), 0)
+        val v2 = conCc(videoPes(3600L, esNonIdr()), a.size / 188)
+        val d = konversi(tsDasar(a, v2, v2)).mp4
+        assertEquals(2, stsz(d, trakVideo(d)).size)
+    }
+
+    @Test fun paketSamaTanpaCcBerubahTidakDibuang() {
+        // pemuxer yang tidak menaikkan counter (selalu 0): paket berisi sama berturut-turut bukan duplikat
         val v2 = videoPes(3600L, esNonIdr())
-        val ts = tsDasar(videoPes(0L, esIdr()), v2, v2)
-        val d = konversi(ts).mp4
+        val d = konversi(tsDasar(videoPes(0L, esIdr()), v2, v2)).mp4
         assertEquals(3, stsz(d, trakVideo(d)).size)
-        assertEquals(listOf(3L to 3600L), stts(d, trakVideo(d)))
     }
 
     // ---------- header PES ----------

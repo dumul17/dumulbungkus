@@ -55,16 +55,25 @@ object ZipDirectory {
         val tailLen = minOf(size, MAX_TAIL.toLong()).toInt()
         if (tailLen < EOCD_MIN) return ZipRead.Unfinished
         val tail = readAt(ch, size - tailLen, tailLen) ?: return ZipRead.Unreadable
+        // v0.36.122: penutup palsu di dalam komentar (panjang komentarnya pas sampai ujung) tidak boleh mengalahkan yang asli.
+        // Dari ujung: ambil penutup pertama yang daftarnya masuk akal (central directory berhenti sebelum penutup dan diawali
+        // tanda entry); kalau tidak ada yang masuk akal, pakai kandidat terakhir seperti dulu (hasilnya Unreadable, bukan Unfinished).
         var at = -1
+        var firstCandidate = -1
+        val tailStart = size - tailLen
         var i = tailLen - EOCD_MIN
         while (i >= 0) {
             // penutup yang sah: tanda cocok dan panjang komentarnya pas sampai ujung file
             if (tail.getInt(i) == EOCD_SIG && i + EOCD_MIN + (tail.getShort(i + 20).toInt() and 0xFFFF) == tailLen) {
-                at = i
-                break
+                if (firstCandidate < 0) firstCandidate = i
+                if (plausible(ch, tail, i, tailStart + i)) {
+                    at = i
+                    break
+                }
             }
             i--
         }
+        if (at < 0) at = firstCandidate
         if (at < 0) return ZipRead.Unfinished
 
         val count = tail.getShort(at + 10).toInt() and 0xFFFF
@@ -97,6 +106,22 @@ object ZipDirectory {
             p += 46 + nameLen + extraLen + commentLen
         }
         return ZipRead.Listing(entries, report)
+    }
+
+    /** Penutup di [at] (offset [eocdPos] di berkas) menunjuk central directory yang mungkin: berhenti sebelum penutup dan diawali tanda entry. */
+    private fun plausible(ch: SeekableByteChannel, tail: ByteBuffer, at: Int, eocdPos: Long): Boolean {
+        val count = tail.getShort(at + 10).toInt() and 0xFFFF
+        val cenSize = tail.getInt(at + 12).toLong() and U32_MAX
+        val cenOff = tail.getInt(at + 16).toLong() and U32_MAX
+        if (count == 0xFFFF || cenSize == U32_MAX || cenOff == U32_MAX) return true // Zip64: dinilai Unreadable di pemanggil
+        if (cenOff + cenSize > eocdPos) return false
+        if (count == 0) return cenSize == 0L
+        val sig: ByteBuffer? = try {
+            readAt(ch, cenOff, 4)
+        } catch (_: Exception) {
+            null
+        }
+        return sig != null && sig.getInt(0) == CEN_SIG
     }
 
     /**

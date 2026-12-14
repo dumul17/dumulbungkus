@@ -207,7 +207,7 @@ object AdBlock {
      * v0.36.121: internal (bukan private) supaya parser-nya bisa diuji unit test; perilaku tidak berubah.
      */
     internal fun parseHostLine(raw: String): String? {
-        val line = raw.substringBefore('#').trim().lowercase()
+        val line = raw.trimStart('\uFEFF').substringBefore('#').trim().lowercase() // v0.36.122: BOM di awal berkas tidak menggugurkan baris pertama
         if (line.isEmpty()) return null
         val parts = line.split(WHITESPACE)
         val host = (if (parts.size >= 2 && (parts[0].first().isDigit() || parts[0].contains(':'))) parts[1] else parts[0]).removePrefix("www.")
@@ -238,7 +238,7 @@ object AdBlock {
      * v0.36.121: internal (bukan private) supaya parser-nya bisa diuji unit test; perilaku tidak berubah.
      */
     internal fun parseAbpHostLine(raw: String): String? {
-        val line = raw.trim()
+        val line = raw.trimStart('\uFEFF').trim()
         if (!line.startsWith("||")) return null
         val end = line.indexOf('^')
         if (end < 3) return null
