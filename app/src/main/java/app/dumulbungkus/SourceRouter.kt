@@ -5,7 +5,7 @@ package app.dumulbungkus
  * Murni (tanpa jaringan dan tanpa Context). Sengaja memakai [Sources] yang sama dengan Beranda dan menu Bagikan, jadi
  * "dikenal" di browser berarti persis "dikenal" di tempat lain.
  *
- * Hanya sumber khusus (TeraBox, Drive) yang dihitung. Alamat http(s) biasa jatuh ke [DirectSource], dan itu tidak ditawarkan:
+ * Hanya sumber khusus (TeraBox, Drive, Pixeldrain) yang dihitung. Alamat http(s) biasa jatuh ke [DirectSource], dan itu tidak ditawarkan:
  * file langsung dan m3u8 sudah ditangani pengintai ([MediaSniffer]) dan pendengar unduhan di browser.
  */
 object SourceRouter {

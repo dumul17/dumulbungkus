@@ -175,7 +175,7 @@ object Sources {
 
     // DirectSource menerima alamat http(s) apa saja (v0.35.110), jadi HARUS paling akhir: sumber yang lebih khusus menang dulu
     // v0.36.5: jalur tambahan link langsung ditaruh di belakang (tidak menerima link, hanya dipilih lewat RemoteFile.source)
-    val all: List<LinkSource> = listOf(TeraBoxSource, DriveSource, DirectSource) + DirectLanes.extra
+    val all: List<LinkSource> = listOf(TeraBoxSource, DriveSource, PixeldrainSource, DirectSource) + DirectLanes.extra
 
     fun forUrl(url: String): LinkSource? = all.firstOrNull { it.canHandle(url) }
 
@@ -202,6 +202,7 @@ class Extractors(ctx: Context) {
         TeraBoxExtractor(parallelOptIn = { Prefs.teraParallel(ctx) }, cookieProvider = { CookieStore.load(ctx) }),
         // login Google (Drive privat): status dan token dibaca lewat ctx hanya saat dipakai, bukan saat dibuat
         DriveExtractor(signedIn = { DriveAuth.signedIn(ctx) }, token = { DriveAuth.accessToken(ctx) }),
+        PixeldrainExtractor(), // v0.36.130: API JSON publik, tanpa login; harus sebelum DirectExtractor (yang menerima alamat http(s) apa saja)
         DirectExtractor { SniffHeaders.get(ctx, it) }, // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja). v0.36.0: header titipan browser mini
     ) + DirectLanes.extra.map { lane -> DirectExtractor(lane.id) { SniffHeaders.get(ctx, it) } } // v0.36.5: jalur tambahan
 

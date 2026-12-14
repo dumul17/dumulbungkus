@@ -1,0 +1,63 @@
+package app.dumulbungkus
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** v0.36.130: sumber Pixeldrain: pengenalan link, kunci, dan pemilihan sumber ([PixeldrainLinks], [PixeldrainSource]). */
+class PixeldrainTest {
+    @Test
+    fun linkFileDanDaftarDikenali() {
+        assertEquals(PixeldrainRef("AbCd1234", false), PixeldrainLinks.parse("https://pixeldrain.com/u/AbCd1234"))
+        assertEquals(PixeldrainRef("AbCd1234", true), PixeldrainLinks.parse("https://pixeldrain.com/l/AbCd1234#item=2"))
+        assertEquals(PixeldrainRef("AbCd1234", false), PixeldrainLinks.parse("https://www.pixeldrain.net/u/AbCd1234?x=1"))
+        assertEquals(PixeldrainRef("AbCd1234", false), PixeldrainLinks.parse("https://pixeldrain.com/api/file/AbCd1234?download"))
+        assertEquals(PixeldrainRef("AbCd1234", true), PixeldrainLinks.parse("https://pixeldrain.com/api/list/AbCd1234"))
+        assertNotNull(PixeldrainLinks.parse("http://pixeldra.in/u/AbCd1234"))
+    }
+
+    @Test
+    fun bukanLinkPixeldrain() {
+        assertNull(PixeldrainLinks.parse("https://pixeldrain.com/"))
+        assertNull(PixeldrainLinks.parse("https://pixeldrain.com/u/"))
+        assertNull(PixeldrainLinks.parse("https://pixeldrain.com/u/a,b,c")) // daftar ID API tidak didukung
+        assertNull(PixeldrainLinks.parse("https://pixeldrain.com/d/folder")) // sistem berkas belum didukung
+        assertNull(PixeldrainLinks.parse("https://pixeldrain.com.evil.example/u/AbCd1234"))
+        assertNull(PixeldrainLinks.parse("https://example.com/u/AbCd1234"))
+        assertNull(PixeldrainLinks.parse("bukan url"))
+    }
+
+    @Test
+    fun kunciSamaUntukBentukLinkBeda() {
+        val a = PixeldrainSource.keyOf("https://pixeldrain.com/u/AbCd1234")
+        assertEquals(a, PixeldrainSource.keyOf("https://pixeldrain.net/u/AbCd1234?download"))
+        assertFalse(a == PixeldrainSource.keyOf("https://pixeldrain.com/l/AbCd1234"))
+        assertTrue(a.startsWith("pixeldrain:"))
+    }
+
+    @Test
+    fun sumberDipilihSebelumLinkLangsung() {
+        assertSame(PixeldrainSource, Sources.forUrl("https://pixeldrain.com/u/AbCd1234"))
+        assertEquals("pixeldrain", Sources.idOf("salin ini https://pixeldrain.com/l/AbCd1234 ya"))
+        assertEquals("https://pixeldrain.com/l/AbCd1234", LinkFinder.find("lihat https://pixeldrain.com/l/AbCd1234."))
+        assertNotNull(SourceRouter.match("https://pixeldrain.com/u/AbCd1234"))
+        assertFalse(PixeldrainSource.needsLogin)
+    }
+
+    @Test
+    fun alamatUnduhDanIdBolakBalik() {
+        assertEquals("https://pixeldrain.com/api/file/AbCd1234?download", PixeldrainLinks.downloadUrl("AbCd1234"))
+        assertEquals("AbCd1234", PixeldrainLinks.idOf(PixeldrainLinks.downloadUrl("AbCd1234")))
+    }
+
+    @Test
+    fun galatDijelaskan() {
+        assertTrue(PixeldrainLinks.explain("not_found").contains("tidak ditemukan"))
+        assertTrue(PixeldrainLinks.explain("file_rate_limited_captcha_required").contains("captcha"))
+        assertEquals("pesan server", PixeldrainLinks.explain("kode_baru", "pesan server"))
+    }
+}

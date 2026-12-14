@@ -17,7 +17,7 @@
     <string name="google_logout_msg">Akun %1$s tidak dipakai lagi untuk mengunduh file Drive privat.</string>
     <string name="google_logout_yes">Keluar</string>
     <string name="back_again">Tekan kembali sekali lagi untuk keluar</string>
-    <string name="link_hint">Tempel link (TeraBox atau Google Drive)</string>
+    <string name="link_hint">Tempel link (TeraBox, Google Drive, atau Pixeldrain)</string>
     <string name="btn_paste">Tempel</string>
     <string name="btn_check">Cek</string>
     <string name="link_clear">Hapus link</string>
@@ -192,7 +192,7 @@
 
     <!-- tab Lainnya: Tentang dan Lisensi (Fase 2) -->
     <string name="about_desc">Mengunduh isi link share ke zip atau folder, dengan pohon file, filter, jeda, dan lanjut dari unduhan yang terputus.</string>
-    <string name="about_sources">Sumber yang didukung: TeraBox, Google Drive (publik dan privat dengan login Google).</string>
+    <string name="about_sources">Sumber yang didukung: TeraBox, Google Drive (publik dan privat dengan login Google), Pixeldrain.</string>
     <string name="support_title">Dukungan</string>
     <string name="donate_title">Donasi</string>
     <string name="donate_desc">Dukung pengembangan Bungkus lewat DANA.</string>

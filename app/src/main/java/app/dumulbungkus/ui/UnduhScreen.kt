@@ -1369,7 +1369,7 @@ private fun OptionRow(@StringRes label: Int, checked: Boolean, onChange: (Boolea
     }
 }
 
-/** Tawaran memakai link (TeraBox atau Google Drive) yang baru disalin. Tetap tampil sampai dipakai atau diabaikan. */
+/** Tawaran memakai link (TeraBox, Google Drive, atau Pixeldrain) yang baru disalin. Tetap tampil sampai dipakai atau diabaikan. */
 @Composable
 private fun ClipOfferCard(link: String, onUse: () -> Unit, onDismiss: () -> Unit) {
     Card(

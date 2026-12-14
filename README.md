@@ -14,7 +14,7 @@
   <a href="https://github.com/dumul17/dumulbungkus/releases"><b>⬇️ Unduh APK Terbaru</b></a>
 </p>
 
-Aplikasi Android untuk mengunduh semua file dari link share **TeraBox** atau **Google Drive** sekaligus, lalu menyimpannya sebagai satu file `.zip` atau langsung ke folder. Gratis, open source (GPL-3.0), tanpa iklan dan tanpa pelacak.
+Aplikasi Android untuk mengunduh semua file dari link share **TeraBox**, **Google Drive**, atau **Pixeldrain** sekaligus, lalu menyimpannya sebagai satu file `.zip` atau langsung ke folder. Gratis, open source (GPL-3.0), tanpa iklan dan tanpa pelacak.
 
 Nama tampilan: **Bungkus** (sejak v0.30.1; sebelumnya DumulBungkus, dan DumulTera sebelum itu). Nama proyek, repo, dan paket tetap `dumulbungkus` / `app.dumulbungkus`, jadi pembaruan tetap menimpa tanpa uninstall.
 
@@ -34,7 +34,7 @@ Nama tampilan: **Bungkus** (sejak v0.30.1; sebelumnya DumulBungkus, dan DumulTer
 
 - **Satu link, banyak file**: folder dibaca sampai ke dalam, strukturnya tetap utuh, dan kamu tinggal centang yang mau diambil (ada kolom cari dan pilih cepat per jenis file)
 - **Bisa dijeda dan dilanjutkan**: unduhan yang putus, zip yang terpotong, atau file `.part` dilanjutkan dari byte terakhir, bukan dari nol
-- **Banyak sumber**: TeraBox, Google Drive (publik dan privat), link langsung `https://`, dan streaming HLS (`.m3u8`); ada juga browser mini yang bisa menemukan video di halaman web
+- **Banyak sumber**: TeraBox, Google Drive (publik dan privat), Pixeldrain (file dan daftar), link langsung `https://`, dan streaming HLS (`.m3u8`); ada juga browser mini yang bisa menemukan video di halaman web
 - **Antrean dan notifikasi**: jalan di latar walau layar mati, dengan tombol Jeda dan Batal di notifikasi
 - **Ringan**: APK kecil (beberapa MB saja) dan dirancang tetap enak di HP ber-RAM kecil
 - **Privat**: semua berjalan di HP kamu; login disimpan hanya di HP dan tidak ada server milik pengembang (satu pengecualian opsional: terjemahan halaman di browser mini mengirim teks halaman ke layanan terjemahan Google, lihat [PRIVACY.md](PRIVACY.md))
