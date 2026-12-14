@@ -713,10 +713,10 @@ class BrowserActivity : AppCompatActivity() {
         settings.domStorageEnabled = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         settings.javaScriptCanOpenWindowsAutomatically = false // tanpa popup yang tidak diminta user (lihat onCreateWindow)
-        // v0.36.139: bawaan WebView = video/audio TIDAK boleh mulai tanpa ketukan di dalam halaman, jadi YouTube gagal memutar dengan suara,
-        // jatuh ke autoplay bisu dan menampilkan "Ketuk untuk bunyikan". Chrome/Brave memakai kebijakan yang lebih longgar; ini menyamakannya.
-        // Tab di latar tetap dijeda lewat [pauseMedia] dan onPause, jadi tidak ada yang berbunyi sendiri di belakang layar.
-        settings.mediaPlaybackRequiresUserGesture = false
+        // v0.36.158 (audit #2): autoplay tanpa ketukan hanya untuk host YouTube ([MediaPolicy]); bawaan WebView (butuh ketukan) di tempat lain.
+        // Dipasang per halaman lewat [applyAutoplay] (onPageStarted, [go], [attachWeb]); sebelum host diketahui tetap yang paling ketat.
+        // Tab di latar tetap dijeda lewat [pauseMedia] dan onPause.
+        settings.mediaPlaybackRequiresUserGesture = true
         settings.setSupportMultipleWindows(true) // target=_blank dan window.open dari ketukan user -> tab baru
         // v0.36.129: zoom halaman dengan cubit (tombol +/- bawaan WebView tidak ditampilkan); meta viewport yang mengunci zoom dilonggarkan [PinchZoom]
         settings.setSupportZoom(true)
@@ -948,9 +948,16 @@ class BrowserActivity : AppCompatActivity() {
             // onPageStarted tidak terpicu navigasi SPA, jadi pengecualiannya tidak dipasang ulang di sana.
             setAcceptThirdPartyCookies(w, Privacy.accept3p(AdBlock.hostOf(w.url.orEmpty())))
         }
+        applyAutoplay(w, w.url) // v0.36.158
     }
 
     private fun curTab(): BrowserStore.Tab = BrowserStore.tabs[BrowserStore.cur]
+
+    /** v0.36.158: autoplay hanya di host YouTube ([MediaPolicy]). Berlaku untuk muatan berikutnya; pindah dari situs lain ke YouTube lewat tautan bisa butuh satu muat ulang. */
+    private fun applyAutoplay(w: WebView, url: String?) {
+        val need = MediaPolicy.requiresGesture(AdBlock.hostOf(url.orEmpty()))
+        if (w.settings.mediaPlaybackRequiresUserGesture != need) w.settings.mediaPlaybackRequiresUserGesture = need
+    }
 
     /**
      * WebView menolak profil penyamaran: tab ini sebenarnya berjalan di profil biasa. Jangan ditampilkan sebagai penyamaran
@@ -1246,6 +1253,7 @@ class BrowserActivity : AppCompatActivity() {
         t.base.addAll(restoreBack)
         wipeHistory = true
         w.stopLoading()
+        applyAutoplay(w, u) // v0.36.158
         w.loadUrl(u)
     }
 
@@ -1301,7 +1309,10 @@ class BrowserActivity : AppCompatActivity() {
             }
             url != null -> go(url)
             st != null && w.restoreState(st) != null -> armRestoreWatch(w, t)
-            t.url.startsWith("http") -> w.loadUrl(t.url)
+            t.url.startsWith("http") -> {
+                applyAutoplay(w, t.url) // v0.36.158
+                w.loadUrl(t.url)
+            }
             else -> showStart(true) // tab baru: halaman awal buatan sendiri, tidak lagi langsung ke mesin pencari
         }
         refresh()
@@ -3323,6 +3334,7 @@ class BrowserActivity : AppCompatActivity() {
         restoreSeq++ // v0.36.98: user memuat alamat lain: pengawas pemulihan tidak berlaku
         restoreDone = true
         curTab().url = url // langsung, supaya tab yang diminimalkan sebelum onPageStarted tidak dikira tab baru
+        applyAutoplay(web, url) // v0.36.158: alamat diketik langsung: host sudah diketahui sebelum dimuat
         web.loadUrl(url)
     }
 
@@ -3483,6 +3495,7 @@ class BrowserActivity : AppCompatActivity() {
             view?.let { v ->
                 Privacy.install(v) // v0.36.82
                 Incognito.cookies(curTab().incognito).setAcceptThirdPartyCookies(v, Privacy.accept3p(AdBlock.hostOf(url.orEmpty())))
+                applyAutoplay(v, url) // v0.36.158
             }
             hideAds(view, url)
             applyNight(view)
