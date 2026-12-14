@@ -1,7 +1,6 @@
 package app.dumulbungkus
 
 import org.json.JSONObject
-import java.net.URLDecoder
 import java.util.Locale
 
 /**
@@ -45,13 +44,44 @@ object InlineFile {
         return DataUrl(mime, base64, url.substring(comma + 1))
     }
 
-    /** Bytes isi alamat `data:` yang bukan base64 (persen-kode, UTF-8). */
-    fun percentBytes(payload: String): ByteArray =
-        try {
-            URLDecoder.decode(payload.replace("+", "%2B"), "UTF-8").toByteArray(Charsets.UTF_8)
-        } catch (_: Exception) {
-            payload.toByteArray(Charsets.UTF_8)
+    /**
+     * Bytes isi alamat `data:` yang bukan base64 (persen-kode). v0.36.152 (audit #4): `%XX` jadi byte aslinya langsung. Dulu
+     * didekode lewat String UTF-8 (URLDecoder), jadi biner seperti `%FF%FE` rusak jadi karakter pengganti. Huruf non-ASCII yang
+     * ditulis apa adanya (bukan persen-kode) tetap UTF-8; `+` tetap `+`; `%` yang tidak diikuti dua heksa dianggap huruf biasa.
+     */
+    fun percentBytes(payload: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream(payload.length)
+        var i = 0
+        while (i < payload.length) {
+            val ch = payload[i]
+            if (ch == '%' && i + 2 < payload.length) {
+                val h = Character.digit(payload[i + 1], 16)
+                val l = Character.digit(payload[i + 2], 16)
+                if (h >= 0 && l >= 0) {
+                    out.write((h shl 4) or l)
+                    i += 3
+                    continue
+                }
+            }
+            if (ch.code < 0x80) {
+                out.write(ch.code)
+                i++
+            } else {
+                val cp = payload.codePointAt(i)
+                out.write(String(Character.toChars(cp)).toByteArray(Charsets.UTF_8))
+                i += Character.charCount(cp)
+            }
         }
+        return out.toByteArray()
+    }
+
+    /**
+     * v0.36.152 (audit #4): `data:` juga dibatasi [BLOB_MAX_BYTES] (dulu hanya blob). Ukuran hasil didekode diperkirakan dari panjang
+     * isinya: base64 = 3 byte per 4 huruf, persen-kode paling banyak satu byte per huruf. Blob yang diambil lewat [blobJs] sudah
+     * dibatasi di halaman, jadi hasilnya yang lewat sini tidak pernah ditolak.
+     */
+    fun dataTooBig(d: DataUrl): Boolean =
+        if (d.base64) d.payload.length / 4L * 3L > BLOB_MAX_BYTES else d.payload.length.toLong() > BLOB_MAX_BYTES
 
     private val ILLEGAL = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+")
 

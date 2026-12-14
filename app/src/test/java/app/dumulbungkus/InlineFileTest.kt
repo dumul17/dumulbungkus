@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -75,5 +76,28 @@ class InlineFileTest {
         assertEquals("a_b.json", InlineFile.nameFromAttr("a:b.json", null))
         assertNull(InlineFile.nameFromAttr("", "text/plain"))
         assertNull(InlineFile.nameFromAttr(null, "text/plain"))
+    }
+
+    @Test
+    fun persenKodeBinerTidakRusak() {
+        // v0.36.152 (audit #4): dulu lewat String UTF-8, %FF%FE jadi karakter pengganti
+        assertArrayEquals(byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0x00, 0x41), InlineFile.percentBytes("%FF%FE%00A"))
+        assertArrayEquals(byteArrayOf(0xE2.toByte(), 0x82.toByte(), 0xAC.toByte()), InlineFile.percentBytes("%E2%82%AC"))
+        assertArrayEquals("a+b".toByteArray(), InlineFile.percentBytes("a+b")) // plus tetap plus
+        assertArrayEquals("100%".toByteArray(), InlineFile.percentBytes("100%")) // % tanpa dua heksa = huruf biasa
+        assertArrayEquals("50%zz".toByteArray(), InlineFile.percentBytes("50%zz"))
+        assertArrayEquals(byteArrayOf(0xC3.toByte(), 0xA9.toByte()), InlineFile.percentBytes("\u00e9")) // non-ASCII apa adanya = UTF-8
+        assertArrayEquals(byteArrayOf(0xF0.toByte(), 0x9F.toByte(), 0x98.toByte(), 0x80.toByte()), InlineFile.percentBytes("\uD83D\uDE00"))
+    }
+
+    @Test
+    fun dataDibatasiSepertiBlob() {
+        val max = InlineFile.BLOB_MAX_BYTES
+        val b64Ok = InlineFile.DataUrl("application/octet-stream", true, "A".repeat((max / 3 * 4).toInt()))
+        val b64Big = InlineFile.DataUrl("application/octet-stream", true, "A".repeat((max / 3 * 4).toInt() + 8))
+        assertFalse(InlineFile.dataTooBig(b64Ok))
+        assertTrue(InlineFile.dataTooBig(b64Big))
+        assertFalse(InlineFile.dataTooBig(InlineFile.DataUrl("text/plain", false, "x".repeat(max.toInt()))))
+        assertTrue(InlineFile.dataTooBig(InlineFile.DataUrl("text/plain", false, "x".repeat(max.toInt() + 1))))
     }
 }

@@ -4042,16 +4042,39 @@ class BrowserActivity : AppCompatActivity() {
         confirmDownload(url, disposition, mime, length, site, incog, nameOverride = name, start = go)
     }
 
+    /**
+     * v0.36.152 (audit #4): slot `window.__dumulBlob` di halaman cuma satu, jadi hanya satu unduhan blob boleh berjalan; yang datang
+     * selagi ada yang berjalan menunggu di antrean ini (url, nama) dan dimulai begitu yang berjalan selesai. Dulu dua unduhan
+     * berdekatan saling menimpa slot: isi atau nama bisa tertukar.
+     */
+    private var blobBusy = false
+    private val blobQueue = ArrayDeque<Pair<String, String>>()
+
     /** Ambil isi blob dari halaman ([InlineFile.blobJs]), tunggu sampai siap (diperiksa tiap 250 md, paling lama 20 detik), lalu simpan. */
     private fun saveBlob(url: String, name: String) {
+        if (blobBusy) {
+            blobQueue.addLast(url to name)
+            Toast.makeText(this, "Berkas lain masih diambil, yang ini menunggu giliran", Toast.LENGTH_SHORT).show()
+            return
+        }
+        blobBusy = true
         val w = web
         Toast.makeText(this, "Mengambil berkas dari halaman…", Toast.LENGTH_SHORT).show()
         w.evaluateJavascript(InlineFile.blobJs(url), null)
         val h = android.os.Handler(android.os.Looper.getMainLooper())
         var tries = 0
-        fun clear() = w.evaluateJavascript("delete window.__dumulBlob", null)
+        // Selesai (berhasil, gagal, atau kehabisan waktu): kosongkan slot, lalu mulai unduhan blob berikutnya kalau ada
+        fun clear() {
+            w.evaluateJavascript("delete window.__dumulBlob", null)
+            blobBusy = false
+            blobQueue.removeFirstOrNull()?.let { (u, n) -> saveBlob(u, n) }
+        }
         fun poll() {
-            if (isFinishing || isDestroyed) return
+            if (isFinishing || isDestroyed) {
+                blobBusy = false
+                blobQueue.clear()
+                return
+            }
             w.evaluateJavascript("(function(){var v=window.__dumulBlob;return typeof v==='string'?v:''})()") { raw ->
                 val v = BrowserTools.decodeJsString(raw).orEmpty()
                 when {
@@ -4095,6 +4118,10 @@ class BrowserActivity : AppCompatActivity() {
         val d = InlineFile.parseDataUrl(url)
         if (d == null) {
             Toast.makeText(this, "Alamat data tidak terbaca", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (InlineFile.dataTooBig(d)) {
+            Toast.makeText(this, "Berkas data terlalu besar (batas ${InlineFile.BLOB_MAX_BYTES / (1024 * 1024)} MB)", Toast.LENGTH_LONG).show()
             return
         }
         bg.launch {
