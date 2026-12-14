@@ -555,11 +555,32 @@ object AdBlock {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_ON, on).apply()
     }
 
+    /**
+     * v0.36.139: situs pemutar video yang selalu dibiarkan utuh (tidak ada skrip pemburu, penggagal fetch, penyapu, CSS, jawaban kosong,
+     * dan cookie pihak ketiganya diterima). Pemutar YouTube (MSE) memakai fetch/XHR/Worker/cookie lintas situs ke googlevideo.com dan
+     * Google; lapisan penyaring di atasnya dicurigai membuat video hitam atau tulisan "You're offline". Iklan di dalam
+     * player YouTube disisipkan server dalam aliran videonya sendiri, jadi tidak ada yang bisa disaring WebView di sana.
+     */
+    private val BUILTIN_ALLOW = setOf("youtube.com", "youtu.be", "youtube-nocookie.com")
+
+    // daftar izin untuk skrip awal-dokumen: izin pengguna + bawaan; objek hanya diganti kalau [allow] berganti (pembanding identitas di [frameJs])
+    private var allowJsSrc: Set<String>? = null
+    private var allowJs: Set<String> = emptySet()
+
+    private fun allowForJs(): Set<String> {
+        val a = allow
+        if (a !== allowJsSrc) {
+            allowJs = a + BUILTIN_ALLOW
+            allowJsSrc = a
+        }
+        return allowJs
+    }
+
     /** Iklan diizinkan di situs [host] (atau induk domainnya yang ada di daftar izin). */
     fun isAllowed(host: String): Boolean {
         var h = host
         while (true) {
-            if (h in allow) return true
+            if (h in allow || h in BUILTIN_ALLOW) return true
             val i = h.indexOf('.')
             if (i < 0) return false
             h = h.substring(i + 1)
@@ -642,6 +663,9 @@ object AdBlock {
                     val u = request.url.toString()
                     val ref = request.requestHeaders?.get("Referer").orEmpty()
                     val ph = if (ref.isNotEmpty()) hostOf(ref) else ""
+                    // v0.36.139: Service Worker sering tanpa Referer, dan tanpa halaman asal semua host di daftar dianggap pihak ketiga;
+                    // milik situs yang dibiarkan utuh ([BUILTIN_ALLOW]) dilewatkan
+                    if (isAllowed(hostOf(u)) || (ph.isNotEmpty() && isAllowed(ph))) return null
                     val block = shouldBlock(u, ph, MediaSniffer.classify(u) != null, sub = true)
                     NetLog.add("SW " + request.method.orEmpty(), u, false, block)
                     return if (block) blockedResponse(u) else null
@@ -1061,7 +1085,7 @@ object AdBlock {
         // v0.36.115: dibangun hanya kalau salah satu masukannya berganti (daftar host, daftar izin, atau saklar); selain itu string
         // yang SAMA dikembalikan, jadi pembanding di [installFrames] selesai di pemeriksaan identitas tanpa membandingkan puluhan KB.
         val net = netFailJs()
-        val a = allow
+        val a = allowForJs()
         val flags = (if (cosmetic) 1 else 0) or (if (diagNet) 2 else 0) or (if (sweep) 4 else 0) or (if (workerGuard) 8 else 0)
         val c = frameCache
         if (c != null && c.net === net && c.allow === a && c.flags == flags) return c.out

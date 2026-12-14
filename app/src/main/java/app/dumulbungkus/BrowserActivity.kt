@@ -707,6 +707,10 @@ class BrowserActivity : AppCompatActivity() {
         settings.domStorageEnabled = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         settings.javaScriptCanOpenWindowsAutomatically = false // tanpa popup yang tidak diminta user (lihat onCreateWindow)
+        // v0.36.139: bawaan WebView = video/audio TIDAK boleh mulai tanpa ketukan di dalam halaman, jadi YouTube gagal memutar dengan suara,
+        // jatuh ke autoplay bisu dan menampilkan "Ketuk untuk bunyikan". Chrome/Brave memakai kebijakan yang lebih longgar; ini menyamakannya.
+        // Tab di latar tetap dijeda lewat [pauseMedia] dan onPause, jadi tidak ada yang berbunyi sendiri di belakang layar.
+        settings.mediaPlaybackRequiresUserGesture = false
         settings.setSupportMultipleWindows(true) // target=_blank dan window.open dari ketukan user -> tab baru
         // v0.36.129: zoom halaman dengan cubit (tombol +/- bawaan WebView tidak ditampilkan); meta viewport yang mengunci zoom dilonggarkan [PinchZoom]
         settings.setSupportZoom(true)

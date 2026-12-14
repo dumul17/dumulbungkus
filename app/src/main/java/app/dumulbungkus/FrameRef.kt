@@ -38,6 +38,8 @@ object FrameRef {
 (function () {
   if (window.__dumulFR) return;
   window.__dumulFR = 1;
+  // v0.36.139: YouTube tidak butuh petunjuk Referer/Origin; pembungkus fetch/XHR dilewati supaya pemutarnya tidak tersentuh
+  try { if (/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(location.hostname)) return; } catch (e) {}
   var P = window.dumulFrame;
   if (!P || !P.postMessage) return;
   var RE = /\.(m3u8|mpd|mp4|webm|m4v|mov|mkv|mp3|m4a|aac|flac|ogg)(?![a-z0-9])/i, seen = {}, n = 0;
