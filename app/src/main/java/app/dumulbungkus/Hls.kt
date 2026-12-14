@@ -453,9 +453,15 @@ class HlsChoice(
     }
 }
 
+/**
+ * v0.36.145 (audit #16): balasan melebihi batas [HlsIo.readLimited]. Tetap [IOException] (pemanggil lama yang menangkap
+ * IOException tidak berubah), tapi bertipe sendiri supaya pemanggil yang tahu mengulang tidak ada gunanya bisa menandainya FATAL.
+ */
+class ResponseTooLargeException(message: String = "balasan terlalu besar") : IOException(message)
+
 /** Pembantu jaringan yang dipakai bersama [DirectExtractor] dan [ZipDownloader]. */
 object HlsIo {
-    /** Baca seluruh [input]; lebih dari [max] byte = [IOException] (playlist atau kunci yang tidak masuk akal besarnya). */
+    /** Baca seluruh [input]; lebih dari [max] byte = [ResponseTooLargeException] (playlist atau kunci yang tidak masuk akal besarnya). */
     fun readLimited(input: InputStream, max: Long): ByteArray {
         val out = ByteArrayOutputStream()
         val buf = ByteArray(8 * 1024)
@@ -464,7 +470,7 @@ object HlsIo {
             val n = input.read(buf)
             if (n == -1) break
             total += n
-            if (total > max) throw IOException("balasan terlalu besar")
+            if (total > max) throw ResponseTooLargeException()
             out.write(buf, 0, n)
         }
         return out.toByteArray()

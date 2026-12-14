@@ -1196,6 +1196,11 @@ class ZipDownloader(
                             emit(c, e)
                         }
                         break
+                    } catch (big: ResponseTooLargeException) {
+                        // v0.36.145 (audit #16): potongan kebesaran tetap kebesaran di percobaan berikutnya; bukan gangguan jaringan
+                        if (isPaused()) return Pump.PAUSED
+                        note(e, "hls", "potongan ${i + 1} dari ${units.size} lebih dari ${HlsVtt.UNIT_MAX_BYTES / 1024 / 1024} MB (batas subtitle)")
+                        return Pump.FATAL
                     } catch (ex: IOException) {
                         if (isPaused()) return Pump.PAUSED
                         tries++
