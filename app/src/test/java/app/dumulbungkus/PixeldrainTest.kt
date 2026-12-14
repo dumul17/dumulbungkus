@@ -60,4 +60,51 @@ class PixeldrainTest {
         assertTrue(PixeldrainLinks.explain("file_rate_limited_captcha_required").contains("captcha"))
         assertEquals("pesan server", PixeldrainLinks.explain("kode_baru", "pesan server"))
     }
+
+    /** v0.36.155 (audit #13): nama dari server tidak boleh jadi path berbahaya atau entri zip `..`. */
+    @Test
+    fun namaDariServerDibersihkan() {
+        assertEquals("a_b_c.txt", PixeldrainLinks.safeName("a/b\\c.txt"))
+        assertEquals("", PixeldrainLinks.safeName(".."))
+        assertEquals("", PixeldrainLinks.safeName("."))
+        assertEquals("", PixeldrainLinks.safeName("  ...  "))
+        assertEquals("_.._x", PixeldrainLinks.safeName("/../x")) // pemisah jadi _, bukan lagi path
+        assertEquals("a_b", PixeldrainLinks.safeName("a\u0000b"))
+        assertEquals("..x", PixeldrainLinks.safeName("..x")) // bukan hanya titik: tetap sah
+        assertEquals(200, PixeldrainLinks.safeName("x".repeat(500)).length)
+    }
+
+    @Test
+    fun idDariServerDivalidasi() {
+        assertTrue(PixeldrainLinks.validId("AbCd1234"))
+        assertFalse(PixeldrainLinks.validId("ab/../x"))
+        assertFalse(PixeldrainLinks.validId("a?download=1"))
+        assertFalse(PixeldrainLinks.validId("a,b,c"))
+        assertFalse(PixeldrainLinks.validId(""))
+        assertFalse(PixeldrainLinks.validId("abc")) // di bawah 4 huruf
+    }
+
+    @Test
+    fun retryAfterDibatasi() {
+        assertEquals(5000L, PixeldrainLinks.retryAfterMs("5"))
+        assertEquals(5000L, PixeldrainLinks.retryAfterMs(" 5 "))
+        assertEquals(30_000L, PixeldrainLinks.retryAfterMs("3600"))
+        assertEquals(0L, PixeldrainLinks.retryAfterMs("0"))
+        assertEquals(0L, PixeldrainLinks.retryAfterMs("-3"))
+        assertEquals(0L, PixeldrainLinks.retryAfterMs("Wed, 21 Oct 2026 07:28:00 GMT")) // bentuk tanggal: pakai jeda bawaan
+        assertEquals(0L, PixeldrainLinks.retryAfterMs(null))
+    }
+
+    /** v0.36.155 (audit #6): halaman captcha 200 tidak boleh ditulis ke `.part`; file .html sungguhan tetap boleh. */
+    @Test
+    fun unduhanDijagaDariHalamanWeb() {
+        val ex = PixeldrainExtractor()
+        fun file(name: String) = RemoteFile("/$name", name, 10L, PixeldrainLinks.downloadUrl("AbCd1234"), "", PixeldrainSource.id)
+        val bin = ex.resolveDownload(file("a.zip"), HeadProbe { _, _ -> null }).single()
+        assertNotNull(bin.explainHtml)
+        assertTrue(bin.explainHtml!!("<html>captcha</html>").contains("captcha"))
+        val html = ex.resolveDownload(file("halaman.html"), HeadProbe { _, _ -> null }).single()
+        assertNull(html.explainHtml)
+        assertNull(ex.resolveDownload(file("halaman.HTM"), HeadProbe { _, _ -> null }).single().explainHtml)
+    }
 }

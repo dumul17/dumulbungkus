@@ -45,6 +45,34 @@ object PixeldrainLinks {
     /** ID file dari alamat unduh buatan [downloadUrl]. */
     fun idOf(downloadUrl: String): String? = Regex("/api/file/([A-Za-z0-9_-]+)").find(downloadUrl)?.groupValues?.get(1)
 
+    /** Batas entri satu daftar yang dibaca (Pixeldrain sendiri membatasi daftar sampai 10 ribu file); sisanya diabaikan. */
+    const val MAX_LIST_ENTRIES = 10_000
+
+    /** ID file/daftar yang aman dipasang ke alamat API: sama aturannya dengan ID di link ([parse]). */
+    fun validId(id: String): Boolean = ID.matches(id)
+
+    /**
+     * v0.36.155 (audit #13): nama dari server dibersihkan: pemisah path dan karakter kontrol jadi `_`, panjang dibatasi, dan nama yang
+     * hanya titik (`.`, `..`) dibuang (kosong, pemanggil memakai ID) supaya tidak jadi entri zip `..`.
+     */
+    fun safeName(raw: String): String {
+        val n = raw.map { if (it == '/' || it == '\\' || it.isISOControl()) '_' else it }.joinToString("").trim().take(200).trim()
+        return if (n.all { it == '.' }) "" else n
+    }
+
+    /** Lama tunggu (md) dari header `Retry-After` berbentuk detik, dibatasi 1..30 detik; selain itu 0 (pakai jeda bawaan). */
+    fun retryAfterMs(header: String?): Long {
+        val sec = header?.trim()?.toLongOrNull() ?: return 0L
+        return if (sec <= 0L) 0L else minOf(sec, 30L) * 1000L
+    }
+
+    /**
+     * v0.36.155 (audit #6): alamat unduh membalas halaman web. Pixeldrain menjawab captcha/kuota dengan halaman HTML berstatus 200;
+     * tanpa penjagaan ini halaman itu ditulis ke `.part` sebagai isi file, lalu sambungan berikutnya menempelkan byte aslinya di belakangnya.
+     */
+    fun explainHtml(@Suppress("UNUSED_PARAMETER") page: String): String =
+        "Pixeldrain membalas halaman web, bukan file (kemungkinan captcha atau kuota unduhan); buka link-nya di browser, selesaikan captcha, lalu coba lagi"
+
     /** Alasan yang bisa dibaca user dari kode galat Pixeldrain (`value`); kode asing dipakai apa adanya. */
     fun explain(value: String, message: String = ""): String = when (value) {
         "not_found" -> "file atau daftar tidak ditemukan (sudah dihapus atau kedaluwarsa)"
@@ -98,7 +126,9 @@ class PixeldrainExtractor : Extractor {
     override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> {
         val id = PixeldrainLinks.idOf(file.dlink)
         val url = if (id != null) PixeldrainLinks.downloadUrl(id) else file.dlink
-        return listOf(DownloadSource("pixeldrain", url))
+        // file yang memang .html/.htm tidak ditolak sebagai "halaman web"
+        val html = file.name.endsWith(".html", ignoreCase = true) || file.name.endsWith(".htm", ignoreCase = true)
+        return listOf(DownloadSource("pixeldrain", url, explainHtml = if (html) null else PixeldrainLinks::explainHtml))
     }
 
     private fun read(url: String, scope: ExtractScope): ShareInfo {
@@ -108,15 +138,16 @@ class PixeldrainExtractor : Extractor {
 
     private fun readFile(id: String, scope: ExtractScope): ShareInfo {
         val j = getJson(PixeldrainLinks.infoUrl(id), scope)
+        failure(j)?.let { throw FriendlyException(it) }
         val avail = j.optString("availability")
         if (avail.isNotEmpty()) {
             throw FriendlyException("File ini belum bisa diunduh: " + PixeldrainLinks.explain(avail, j.optString("availability_message")) + ".")
         }
-        val name = cleanName(j.optString("name")).ifEmpty { id }
+        val name = PixeldrainLinks.safeName(j.optString("name")).ifEmpty { id }
         val file = RemoteFile(
             path = "/$name",
             name = name,
-            size = j.optLong("size", 0L),
+            size = j.optLong("size", 0L).coerceAtLeast(0L),
             dlink = PixeldrainLinks.downloadUrl(id),
             thumb = thumbIf(j, id),
             source = PixeldrainSource.id,
@@ -126,36 +157,57 @@ class PixeldrainExtractor : Extractor {
 
     private fun readList(id: String, scope: ExtractScope): ShareInfo {
         val j = getJson(PixeldrainLinks.listUrl(id), scope)
+        failure(j)?.let { throw FriendlyException(it) }
         val arr = j.optJSONArray("files") ?: throw FriendlyException("Daftar ini kosong.")
-        val title = cleanName(j.optString("title")).ifEmpty { id }
+        val title = PixeldrainLinks.safeName(j.optString("title")).ifEmpty { id }
         val used = HashSet<String>()
         val files = ArrayList<RemoteFile>()
         var skipped = 0
-        for (i in 0 until arr.length()) {
+        var blocked = 0 // v0.36.155 (audit #6): entri yang belum bisa diunduh (captcha, virus, dll.) tidak ditawarkan
+        var firstWhy = ""
+        val count = minOf(arr.length(), PixeldrainLinks.MAX_LIST_ENTRIES)
+        for (i in 0 until count) {
             val e = arr.optJSONObject(i) ?: continue
             val fid = e.optString("id")
-            if (fid.isEmpty() || e.has("success") && !e.optBoolean("success", true)) {
-                skipped++ // entri yang gagal dibaca server (mis. file sudah dihapus)
+            // v0.36.155 (audit #13): ID dari server dipasang ke alamat API, jadi harus lolos aturan ID yang sama dengan link
+            if (!PixeldrainLinks.validId(fid) || e.has("success") && !e.optBoolean("success", true)) {
+                skipped++ // entri yang gagal dibaca server (mis. file sudah dihapus) atau ber-ID aneh
                 continue
             }
-            val name = cleanName(e.optString("name")).ifEmpty { fid }
+            val avail = e.optString("availability")
+            if (avail.isNotEmpty()) {
+                blocked++
+                if (firstWhy.isEmpty()) firstWhy = PixeldrainLinks.explain(avail, e.optString("availability_message"))
+                continue
+            }
+            val name = PixeldrainLinks.safeName(e.optString("name")).ifEmpty { fid }
             files.add(
                 RemoteFile(
                     path = unique(used, "/$title/$name"),
                     name = name,
-                    size = e.optLong("size", 0L),
+                    size = e.optLong("size", 0L).coerceAtLeast(0L),
                     dlink = PixeldrainLinks.downloadUrl(fid),
                     thumb = thumbIf(e, fid),
                     source = PixeldrainSource.id,
                 ),
             )
         }
-        if (files.isEmpty()) throw FriendlyException("Daftar ini kosong, atau semua filenya sudah dihapus.")
+        if (files.isEmpty()) {
+            if (blocked > 0) throw FriendlyException("Semua file di daftar ini belum bisa diunduh: $firstWhy.")
+            throw FriendlyException("Daftar ini kosong, atau semua filenya sudah dihapus.")
+        }
         return ShareInfo(
             title = "/$title",
             files = files,
-            debug = "[pixeldrain: daftar, file=${files.size}, entri gagal=$skipped]",
+            debug = "[pixeldrain: daftar, file=${files.size}, entri gagal=$skipped, ditahan captcha/virus=$blocked" +
+                (if (arr.length() > count) ", dipotong dari ${arr.length()}" else "") + "]",
         )
+    }
+
+    /** Balasan 200 yang berisi `{"success":false,...}`: pesan galat untuk user, atau null kalau tidak ada. */
+    private fun failure(j: JSONObject): String? {
+        if (!j.has("success") || j.optBoolean("success", true)) return null
+        return "Pixeldrain: " + PixeldrainLinks.explain(j.optString("value").ifEmpty { "galat tak dikenal" }, j.optString("message")) + "."
     }
 
     /** Thumbnail hanya untuk file yang punya (tipe gambar/video/PDF). Server mengisi `thumbnail_href`; kosong = tidak ada. */
@@ -170,14 +222,19 @@ class PixeldrainExtractor : Extractor {
 
     private fun getJson(url: String, scope: ExtractScope): JSONObject {
         var last: IOException? = null
+        var waitMs = 0L // v0.36.155 (audit #13): Retry-After dari 429 dipakai sebagai jeda sebelum mencoba lagi
         for (attempt in 0 until 3) {
+            waitMs = 0L
             try {
                 val req = Request.Builder().url(url).header("Accept", "application/json").build()
                 scope.withCall(client.newCall(req)) { r ->
                     val body = r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
                     when {
                         r.isSuccessful -> return JSONObject(body)
-                        r.code == 429 || r.code >= 500 -> throw IOException("HTTP ${r.code}") // dicoba lagi di bawah
+                        r.code == 429 || r.code >= 500 -> {
+                            waitMs = PixeldrainLinks.retryAfterMs(r.header("Retry-After"))
+                            throw IOException("HTTP ${r.code}") // dicoba lagi di bawah
+                        }
                         else -> {
                             // galat berbentuk {"success":false,"value":"not_found","message":"..."}
                             val err = try { JSONObject(body) } catch (_: org.json.JSONException) { null }
@@ -194,7 +251,7 @@ class PixeldrainExtractor : Extractor {
             } catch (e: IOException) {
                 last = e
                 scope.check() // call diputus karena dibatalkan bukan kegagalan yang perlu diulang
-                if (attempt < 2) scope.sleep(1500L * (attempt + 1))
+                if (attempt < 2) scope.sleep(if (waitMs > 0L) waitMs else 1500L * (attempt + 1))
             }
         }
         throw last ?: IOException("Gagal menghubungi Pixeldrain")
@@ -215,5 +272,4 @@ class PixeldrainExtractor : Extractor {
         }
     }
 
-    private fun cleanName(raw: String): String = raw.replace('/', '_').replace('\\', '_').trim()
 }
