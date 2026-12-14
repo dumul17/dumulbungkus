@@ -212,9 +212,77 @@ class ZipDownloader(
         }
     }
 
+    /**
+     * v0.36.125: link share yang sedang diunduh (diisi service sebelum tiap item mulai). Dipakai untuk membaca ulang daftar file
+     * kalau alamat unduh kedaluwarsa di tengah unduhan ([LinkRefresh]). Kosong = tidak ada yang bisa diperbarui. Mengganti link
+     * membuang hasil pembacaan ulang item sebelumnya.
+     */
+    @Volatile
+    var shareLink: String = ""
+        set(v) {
+            field = v
+            freshFiles = emptyMap()
+            freshAt = 0L
+            lastRefetch = 0L
+        }
+
+    /** path -> file dengan alamat unduh hasil pembacaan ulang terakhir; dipakai file-file berikutnya supaya daftar share tidak dibaca tiap file. */
+    @Volatile
+    private var freshFiles: Map<String, RemoteFile> = emptyMap()
+
+    @Volatile
+    private var freshAt = 0L
+
+    @Volatile
+    private var lastRefetch = 0L
+
+    @Volatile
+    private var refreshScope: ExtractScope? = null
+
     /** Putuskan semua koneksi yang sedang berjalan (aman dipanggil dari thread mana pun). */
     fun abortActive() {
         for (call in activeCalls) call.cancel()
+        refreshScope?.cancel()
+    }
+
+    /** Hasil pembacaan ulang yang belum basi untuk file [f] (dicocokkan lewat path), atau null. */
+    private fun cachedFresh(f: RemoteFile): RemoteFile? {
+        val at = freshAt
+        if (at == 0L || System.currentTimeMillis() - at > LinkRefresh.CACHE_TTL_MS) return null
+        return freshFiles[f.path]
+    }
+
+    /** File [f] dengan alamat terbaru yang diketahui (file lain di share ini mungkin sudah memicu pembacaan ulang), atau [f] sendiri. */
+    private fun latest(f: RemoteFile): RemoteFile = LinkRefresh.usable(f, cachedFresh(f)) ?: f
+
+    /**
+     * Alamat unduh [cur] ditolak (403/410): cari alamat baru untuk file [orig]. Pertama dari hasil pembacaan ulang yang sudah ada
+     * (file lain sudah memicunya), kalau tidak, baca ulang daftar share lewat [Extractor.refreshFiles] (paling cepat tiap
+     * [LinkRefresh.MIN_GAP_MS]). Null = tidak ada alamat yang lebih baru: percobaan ulang biasa.
+     */
+    private fun refreshedFile(extractor: Extractor, orig: RemoteFile, cur: RemoteFile, e: Entry): RemoteFile? {
+        val link = shareLink
+        if (link.isBlank()) return null
+        LinkRefresh.usable(cur, cachedFresh(orig))?.let { return it }
+        val now = System.currentTimeMillis()
+        if (!LinkRefresh.mayRefetch(now, lastRefetch)) return null
+        lastRefetch = now
+        val scope = ExtractScope()
+        refreshScope = scope
+        var list: List<RemoteFile>? = null
+        try {
+            list = quiet { extractor.refreshFiles(link, scope) }
+        } catch (ce: CancellationException) {
+            lastRefetch = 0L // Jeda/Batal memutus pembacaan ini: bukan alasan menahan percobaan berikutnya. Pembatalan sungguhan dicek pemanggil lewat c.check()
+        } finally {
+            refreshScope = null
+        }
+        if (list == null) return null
+        freshFiles = list.associateBy { it.path }
+        freshAt = System.currentTimeMillis()
+        val got = LinkRefresh.usable(cur, LinkRefresh.find(list, orig))
+        Log.i(REFRESH, "alamat diperbarui=${got != null} file=${e.name} share=${list.size} berkas")
+        return got
     }
 
     /** Status satu file yang sedang ditulis ke zip. */
@@ -224,6 +292,7 @@ class ZipDownloader(
         var expected = size
         var complete = false
         var lastError = "" // alasan gagal percobaan terakhir, untuk diagnosa
+        var sawExpiry = false // v0.36.125: percobaan terakhir dijawab 403/410 (alamat unduh mungkin kedaluwarsa)
         var emitAt = 0L // v0.36.7: kapan progres terakhir dikirim (HLS membatasi 5x per detik)
 
         /** v0.36.24: hanya untuk tampilan. Byte yang sudah sampai dari jaringan tapi belum tertulis berurutan (unduhan paralel). [done] tidak pernah memuatnya. */
@@ -593,6 +662,8 @@ class ZipDownloader(
         val extractor = extractorFor(f)
         if (extractor == null) note(e, "sumber", "sumber unduhan tidak dikenali")
 
+        var cur = latest(f) // v0.36.125: alamat terbaru yang diketahui (file lain di share ini mungkin sudah memicu pembacaan ulang)
+        var refreshes = 0
         var attempt = 0
         var resumed = false // baru lanjut dari jeda: tidak perlu menunggu jeda antar percobaan
         var chunkedOk = true // v0.35.92: gagal sekali di file ini = sisanya satu koneksi (tidak dicoba lagi)
@@ -610,6 +681,7 @@ class ZipDownloader(
 
             waitUntilAllowed(c, e)
             e.lastError = "" // hanya alasan percobaan terakhir yang disimpan
+            e.sawExpiry = false
             // .part hilang atau terpotong sejak dicek (dihapus pihak lain, folder berubah): mulai dari awal, jangan lanjut ke lubang.
             // Dicek SEBELUM request dibuat supaya header Range sejalan dengan e.done, dan tanpa melempar yang membatalkan seluruh batch.
             if (!e.open && e.done > 0L && !c.sink.validResume(e.name, e.done)) {
@@ -621,7 +693,7 @@ class ZipDownloader(
             try {
             // v0.36.106: galat dari sumber (token, alamat rusak) menggagalkan percobaan file ini saja, bukan seluruh batch
             val sources = try {
-                quiet { extractor.resolveDownload(f, headProbe) } // v0.36.116: menyelesaikan sumber bisa lama, bukan stall
+                quiet { extractor.resolveDownload(cur, headProbe) } // v0.36.116: menyelesaikan sumber bisa lama, bukan stall
             } catch (ce: CancellationException) {
                 throw ce
             } catch (x: Exception) {
@@ -651,9 +723,9 @@ class ZipDownloader(
 
             // v0.35.92 (Paralel Drive, P3): beberapa koneksi untuk satu file kalau user memintanya dan sumbernya mengizinkan.
             // Apa pun yang salah = turun ke satu koneksi untuk sisa file ini, mulai dari byte terakhir yang tertulis berurutan.
-            val conns = if (chunkedOk) connectionsFor(extractor, f, e) else 1
+            val conns = if (chunkedOk) connectionsFor(extractor, cur, e) else 1
             if (conns > 1 && sources.isNotEmpty()) {
-                val r = pumpChunked(c, f, e, sources[0], conns) { why ->
+                val r = pumpChunked(c, cur, e, sources[0], conns) { why ->
                     // sumber opt-in (TeraBox): cooldown hanya kalau sumbernya yang menolak (balasan salah: 403, 429, 200 tanpa Range,
                     // halaman verifikasi). Putus jaringan biasa tidak: file ini sudah turun ke satu koneksi, file berikutnya boleh mencoba lagi
                     if (extractor.stickyFallback && ParallelCooldown.isSignal(why)) {
@@ -687,6 +759,23 @@ class ZipDownloader(
             if (result == Pump.PAUSED) {
                 resumed = true
                 continue
+            }
+            // v0.36.125: semua alamat dijawab 403/410 = kemungkinan kedaluwarsa. Baca ulang share, lanjut dari byte terakhir dengan
+            // alamat baru; ini tidak menghabiskan jatah percobaan dan tidak menunggu jeda. Tanpa alamat yang lebih baru: seperti biasa.
+            if (result == Pump.BAD && e.sawExpiry && LinkRefresh.mayRefresh(refreshes)) {
+                val fresh = refreshedFile(extractor, f, cur, e)
+                c.check() // Batal yang memutus pembacaan ulang dilempar di sini, bukan dianggap gagal biasa
+                if (fresh != null) {
+                    cur = fresh
+                    refreshes++
+                    resumed = true
+                    note(e, "alamat", "diperbarui setelah ditolak server ($refreshes)")
+                    continue
+                }
+                if (isPaused()) {
+                    resumed = true // Jeda memutus pembacaan ulang tadi: bukan kegagalan, ulangi setelah dilanjutkan
+                    continue
+                }
             }
             attempt++
             } catch (x: ResumeLostException) {
@@ -805,6 +894,7 @@ class ZipDownloader(
                     why += ": " + explainHtml(page)
                 }
                 ukur(c, e, "bad", "code=${r.code} ra=${r.header("Retry-After") ?: "-"} resume=${if (resuming) 1 else 0}")
+                if (LinkRefresh.isExpiry(r.code)) e.sawExpiry = true
                 note(e, tag, why)
                 return@use
             }
@@ -1731,6 +1821,7 @@ class ZipDownloader(
     private companion object {
         const val MAX_ATTEMPTS = 3
         const val UKUR = "BungkusUkur"
+        const val REFRESH = "BungkusRefresh" // logcat -s BungkusRefresh: alamat unduh diperbarui setelah 403/410 (v0.36.125)
         const val PARALEL = "BungkusParalel" // logcat -s BungkusParalel: mulai/akhir tiap file yang diunduh paralel
         const val CHUNK_BYTES = 4L * 1024 * 1024 // ukuran potongan terkecil/bawaan; pilihan user (4/8/16 MB) lewat chunkMb
         // v0.35.93: batas atas potongan yang menumpuk di memori. Mengikuti batas heap app (seperempatnya), antara 16 dan 64 MB:

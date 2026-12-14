@@ -226,6 +226,7 @@ class DownloadService : Service() {
         val total = p.info.files.size
         val slot = lane.slot
         val downloader = lane.downloader
+        downloader.shareLink = p.link // v0.36.125: untuk memperbarui alamat unduh yang kedaluwarsa di tengah unduhan
         // userCancelled dan keepOnCancel sudah dibersihkan Lane.beginItem sebelum run() dimulai
         slot.paused = false
         slot.onPause = { downloader.abortActive() }

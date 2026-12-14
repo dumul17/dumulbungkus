@@ -71,6 +71,28 @@ class TeraBoxExtractor(
         .followSslRedirects(false)
         .build()
 
+    /** Alamat halaman share yang dibaca [fetchData]: hasil redirect, atau alamat `sharing/link` dari surl-nya. */
+    private fun finalUrlFor(link: String, scope: ExtractScope): String {
+        val redirected = followRedirects(link, 0, scope)
+        if (redirected != link) return redirected
+        val surl = extractSurl(link) ?: throw IOException("Tidak bisa ambil surl dari link")
+        return "https://dm.1024tera.com/sharing/link?surl=$surl&clearCache=1"
+    }
+
+    /** v0.36.125: satu kali baca ulang daftar share untuk dlink yang baru; gagal apa pun = null (percobaan ulang biasa). */
+    override fun refreshFiles(link: String, scope: ExtractScope): List<RemoteFile>? {
+        val l = link.trim()
+        if (!isValidTeraBoxUrl(l)) return null
+        return try {
+            fetchData(finalUrlFor(l, scope), scope).files.takeIf { it.isNotEmpty() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("BungkusRefresh", "baca ulang share gagal: ${e.javaClass.simpleName} ${e.message.orEmpty().take(120)}")
+            null
+        }
+    }
+
     // ---------- API publik ----------
 
     override suspend fun fetch(url: String): ShareInfo = withContext(Dispatchers.IO) {
@@ -80,13 +102,7 @@ class TeraBoxExtractor(
         require(isValidTeraBoxUrl(link)) { "Bukan link TeraBox yang valid" }
 
         // 1) ikuti redirect manual (terasharefile.com -> terabox.app -> dm.terabox.app)
-        val redirected = followRedirects(link, 0, scope)
-        val finalUrl = if (redirected != link) {
-            redirected
-        } else {
-            val surl = extractSurl(link) ?: throw IOException("Tidak bisa ambil surl dari link")
-            "https://dm.1024tera.com/sharing/link?surl=$surl&clearCache=1"
-        }
+        val finalUrl = finalUrlFor(link, scope)
 
         // 2) fetch dengan retry + exponential backoff (3x, 2s)
         var last: Exception? = null

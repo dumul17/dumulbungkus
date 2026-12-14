@@ -125,6 +125,13 @@ interface Extractor : LinkSource {
     fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource>
 
     /**
+     * v0.36.125: baca ulang daftar file share [link] untuk mendapat alamat unduh yang baru (file sudah kedaluwarsa di tengah
+     * unduhan: 403/410). Dipanggil dari thread IO, satu kali coba tanpa retry. Null = sumber ini tidak punya alamat yang
+     * kedaluwarsa (bawaan) atau pembacaan gagal; pengunduh lalu menjalani percobaan ulang biasa.
+     */
+    fun refreshFiles(link: String, scope: ExtractScope = ExtractScope()): List<RemoteFile>? = null
+
+    /**
      * v0.35.99: playlist HLS (streaming resmi sumbernya, kualitas rendah) untuk [file] dari share [link]. Dipanggil dari
      * thread IO. Gagal = IOException dengan alasan. Bawaan: sumber ini tidak mendukung.
      * v0.36.119: [scope] milik pemanggil; membatalkannya memutus call dan jeda retry ambilan ini saja
