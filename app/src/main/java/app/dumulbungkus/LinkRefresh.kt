@@ -26,12 +26,13 @@ object LinkRefresh {
     fun mayRefresh(done: Int): Boolean = done < MAX_PER_FILE
 
     /**
-     * File yang sama di [fresh]: lewat fsid dulu; kalau tidak ketemu, lewat path, tapi hanya kalau isinya tidak jelas berbeda
+     * File yang sama di [fresh]: lewat fsid dulu; kalau tidak ketemu, lewat path. Keduanya hanya kalau isinya tidak jelas berbeda
      * ([sameContent]). v0.36.135: dulu path saja yang dicocokkan, sehingga file yang diganti pemiliknya di share (fsid dan/atau
-     * ukuran berubah) selagi `.part` sudah separuh disambung jadi satu file "utuh" dari dua file berbeda. Null = tidak ketemu.
+     * ukuran berubah) selagi `.part` sudah separuh disambung jadi satu file "utuh" dari dua file berbeda. v0.36.145 (audit #4):
+     * cabang fsid juga cek ukuran, karena fsid bisa bertahan walau isi file diganti. Null = tidak ketemu.
      */
     fun find(fresh: List<RemoteFile>, old: RemoteFile): RemoteFile? {
-        if (old.fsid.isNotEmpty()) fresh.firstOrNull { it.fsid == old.fsid }?.let { return it }
+        if (old.fsid.isNotEmpty()) fresh.firstOrNull { it.fsid == old.fsid && sameContent(old, it) }?.let { return it }
         return fresh.firstOrNull { it.path == old.path && sameContent(old, it) }
     }
 

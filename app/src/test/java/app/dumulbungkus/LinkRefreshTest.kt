@@ -40,6 +40,21 @@ class LinkRefreshTest {
         assertEquals(dipindah, LinkRefresh.find(listOf(lain, dipindah), old))
     }
 
+    @Test fun fsidSamaTapiUkuranBerbedaBukanFileYangSama() {
+        // v0.36.145 (audit #4): isi file diganti di share tapi fsid bertahan; `.part` lama tidak boleh disambung ke file baru
+        val old = file("/A/satu.mp4", "lama", fsid = "77")
+        val diganti = RemoteFile(path = "/A/satu.mp4", name = "satu.mp4", size = 20L, dlink = "baru", fsid = "77")
+        assertNull(LinkRefresh.find(listOf(diganti), old))
+        val sama = file("/A/satu.mp4", "baru", fsid = "77")
+        assertEquals(sama, LinkRefresh.find(listOf(diganti, sama), old))
+    }
+
+    @Test fun fsidSamaUkuranTakPastiTetapDicocokkan() {
+        val old = file("/A/satu.mp4", "lama", fsid = "77")
+        val baru = RemoteFile(path = "/A/satu.mp4", name = "satu.mp4", size = 0L, dlink = "baru", fsid = "77", sizeUnknown = true)
+        assertEquals(baru, LinkRefresh.find(listOf(baru), old))
+    }
+
     @Test fun tanpaFsidDicocokkanLewatPath() {
         val old = file("/A/satu.mp4", "lama")
         val baru = file("/A/satu.mp4", "baru")
