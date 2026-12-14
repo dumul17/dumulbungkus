@@ -77,12 +77,46 @@ object InlineFile {
     }
 
     /**
-     * v0.36.152 (audit #4): `data:` juga dibatasi [BLOB_MAX_BYTES] (dulu hanya blob). Ukuran hasil didekode diperkirakan dari panjang
-     * isinya: base64 = 3 byte per 4 huruf, persen-kode paling banyak satu byte per huruf. Blob yang diambil lewat [blobJs] sudah
+     * Jumlah byte yang dihasilkan [percentBytes] untuk [payload], dihitung tanpa mengalokasikan hasilnya (v0.36.167). Aturannya
+     * sama persis: `%XX` sah = 1 byte, ASCII = 1 byte, non-ASCII apa adanya = panjang UTF-8-nya (surrogate tunggal jadi `?`, 1 byte).
+     */
+    fun percentLength(payload: String): Long {
+        var n = 0L
+        var i = 0
+        while (i < payload.length) {
+            val ch = payload[i]
+            if (ch == '%' && i + 2 < payload.length &&
+                Character.digit(payload[i + 1], 16) >= 0 && Character.digit(payload[i + 2], 16) >= 0
+            ) {
+                n++
+                i += 3
+                continue
+            }
+            if (ch.code < 0x80) {
+                n++
+                i++
+            } else {
+                val cp = payload.codePointAt(i)
+                n += when {
+                    cp in 0xD800..0xDFFF -> 1 // surrogate tunggal: toByteArray(UTF_8) menggantinya dengan '?'
+                    cp < 0x800 -> 2
+                    cp < 0x10000 -> 3
+                    else -> 4
+                }
+                i += Character.charCount(cp)
+            }
+        }
+        return n
+    }
+
+    /**
+     * v0.36.152 (audit #4): `data:` juga dibatasi [BLOB_MAX_BYTES] (dulu hanya blob). Base64 = 3 byte per 4 huruf. v0.36.167:
+     * persen-kode dihitung dari byte hasil dekodenya ([percentLength]), bukan jumlah huruf; dulu `%XX` (3 huruf per byte) yang sah
+     * bisa ditolak dan non-ASCII mentah (sampai 4 byte per huruf) bisa lolos melewati batas. Blob yang diambil lewat [blobJs] sudah
      * dibatasi di halaman, jadi hasilnya yang lewat sini tidak pernah ditolak.
      */
     fun dataTooBig(d: DataUrl): Boolean =
-        if (d.base64) d.payload.length / 4L * 3L > BLOB_MAX_BYTES else d.payload.length.toLong() > BLOB_MAX_BYTES
+        if (d.base64) d.payload.length / 4L * 3L > BLOB_MAX_BYTES else percentLength(d.payload) > BLOB_MAX_BYTES
 
     private val ILLEGAL = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+")
 

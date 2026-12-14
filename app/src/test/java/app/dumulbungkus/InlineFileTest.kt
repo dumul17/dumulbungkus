@@ -101,6 +101,31 @@ class InlineFileTest {
         assertTrue(InlineFile.dataTooBig(InlineFile.DataUrl("text/plain", false, "x".repeat(max.toInt() + 1))))
     }
 
+    /** v0.36.167 (audit #5): ukuran persen-kode dihitung dari byte hasil dekode, bukan jumlah huruf. */
+    @Test
+    fun percentLengthSamaDenganPanjangPercentBytes() {
+        val contoh = listOf(
+            "", "abc", "%FF%FE%00A", "%E2%82%AC", "a+b", "100%", "50%zz", "%4", "%41", "x%4",
+            "\u00e9", "\u20AC", "\uD83D\uDE00", "\uD83D", "\uDE00x", "a%41\u00e9\uD83D\uDE00%zz%",
+        )
+        for (s in contoh) assertEquals("untuk '$s'", InlineFile.percentBytes(s).size.toLong(), InlineFile.percentLength(s))
+    }
+
+    @Test
+    fun dataPersenKodeDihitungDariByteBukanHuruf() {
+        val max = InlineFile.BLOB_MAX_BYTES
+        // setengah batas dalam byte, tapi 3 huruf per byte: jumlah huruf melewati batas, byte aslinya tidak (dulu ditolak)
+        val sah = InlineFile.DataUrl("text/plain", false, "%41".repeat((max / 2).toInt()))
+        assertFalse(InlineFile.dataTooBig(sah))
+        // tepat di batas dan satu byte lewat, lewat persen-kode
+        assertFalse(InlineFile.dataTooBig(InlineFile.DataUrl("text/plain", false, "%41".repeat(max.toInt()))))
+        assertTrue(InlineFile.dataTooBig(InlineFile.DataUrl("text/plain", false, "%41".repeat(max.toInt() + 1))))
+        // non-ASCII mentah: 3 byte per huruf, jumlah hurufnya di bawah batas tapi byte aslinya melewati (dulu lolos)
+        val euro = InlineFile.DataUrl("text/plain", false, "\u20AC".repeat((max / 3).toInt() + 1))
+        assertTrue(InlineFile.dataTooBig(euro))
+        assertFalse(InlineFile.dataTooBig(InlineFile.DataUrl("text/plain", false, "\u20AC".repeat((max / 3).toInt()))))
+    }
+
     /** v0.36.153 (audit #4): unduhan blob yang ditinggalkan (waktu habis) lalu selesai belakangan tidak boleh menimpa slot unduhan berikutnya. */
     @Test
     fun blobHanyaMenulisSlotKalauTokenMasihMilikNya() {
