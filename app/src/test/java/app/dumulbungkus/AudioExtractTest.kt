@@ -58,6 +58,20 @@ class AudioExtractTest {
     }
 
     @Test
+    fun tujuanTerpotongTermasukNolByte() {
+        assertTrue(AudioExtract.destinationTruncated(0L, 1000L)) // dulu lolos: 0 dianggap "tidak dilaporkan"
+        assertTrue(AudioExtract.destinationTruncated(999L, 1000L))
+    }
+
+    @Test
+    fun tujuanUtuhAtauTakDilaporkanDilewati() {
+        assertTrue(!AudioExtract.destinationTruncated(1000L, 1000L))
+        assertTrue(!AudioExtract.destinationTruncated(1500L, 1000L))
+        assertTrue(!AudioExtract.destinationTruncated(-1L, 1000L)) // statSize -1 = tidak diketahui
+        assertTrue(!AudioExtract.destinationTruncated(null, 1000L)) // tidak terbaca
+    }
+
+    @Test
     fun salinanKelebihanJugaGagal() {
         try {
             AudioExtract.copyChecked(ByteArrayInputStream(data(1200)), ByteArrayOutputStream(), 1000L, { false }, chunk = 64)

@@ -32,6 +32,13 @@ object AudioExtract {
     /** Ekstensi file video yang kami coba (yang lain tidak ditawarkan di menu Berkas). */
     val SOURCE_EXTS = setOf("mp4", "m4v", "mov", "ts", "3gp")
 
+    /**
+     * v0.36.165 (audit #9): tujuan dinilai terpotong kalau ukuran yang dilaporkan penyedia ([dstLen], dari statSize) lebih kecil dari
+     * [copied] byte yang ditulis. Dulu 0 ikut dilewati bersama -1, jadi penyedia yang memotong sampai 0 byte lolos sebagai sukses.
+     * Null (tidak terbaca) dan negatif (-1 = tidak dilaporkan) tetap dilewati: tidak ada pembanding.
+     */
+    internal fun destinationTruncated(dstLen: Long?, copied: Long): Boolean = dstLen != null && dstLen >= 0L && dstLen < copied
+
     fun canExtract(name: String): Boolean = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in SOURCE_EXTS
 
     /**
@@ -163,13 +170,14 @@ object AudioExtract {
                 val copied = out.use { o ->
                     tmp.inputStream().use { copyChecked(it, o, expected, cancelled) }
                 }
-                // penyedia SAF yang memotong diam-diam: ukuran tujuan lebih kecil dari yang ditulis (0/-1 = tidak dilaporkan, dilewati)
+                // penyedia SAF yang memotong diam-diam: ukuran tujuan lebih kecil dari yang ditulis, termasuk 0 byte (v0.36.165);
+                // hanya -1 / tidak terbaca = tidak dilaporkan, dilewati
                 val dstLen = try {
                     cr.openFileDescriptor(dst, "r")?.use { it.statSize }
                 } catch (_: Exception) {
                     null
                 }
-                if (dstLen != null && dstLen > 0L && dstLen < copied) throw Fail("salinan ke tujuan tidak lengkap")
+                if (destinationTruncated(dstLen, copied)) throw Fail("salinan ke tujuan tidak lengkap")
                 if (cancelled()) throw Cancelled()
                 progress(100)
             } catch (e: Fail) {
