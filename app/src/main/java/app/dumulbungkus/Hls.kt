@@ -80,6 +80,8 @@ class HlsMedia(
     val durationSec: Double,
     val problem: String?,
     val ext: String,
+    /** v0.36.157: ekstensi segmen pertama apa adanya (huruf kecil), kosong kalau tanpa ekstensi; [ext] jatuh ke "ts" untuk itu. */
+    val segExt: String = "",
 )
 
 object HlsParser {
@@ -244,7 +246,7 @@ object HlsParser {
             firstSegExt == "vtt" || firstSegExt == "webvtt" -> "vtt"
             else -> "ts"
         }
-        return HlsMedia(units, !ended, dur, problem, ext)
+        return HlsMedia(units, !ended, dur, problem, ext, firstSegExt)
     }
 
     /** "len@off" atau "len" -> (len, off atau -1). */

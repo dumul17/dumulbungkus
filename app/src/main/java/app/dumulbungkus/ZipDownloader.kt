@@ -1089,7 +1089,8 @@ class ZipDownloader(
         }
 
         // v0.36.132: playlist subtitle WebVTT: potongan kecil, disambung di memori jadi satu file .vtt
-        if (media.ext == "vtt") return pumpVtt(c, e, src, media, loaded.mediaUrl)
+        // v0.36.157: nama .vtt juga cukup (segmen subtitle tanpa ekstensi dikira .ts dan dulu disambung mentah, header WEBVTT dobel)
+        if (media.ext == "vtt" || e.name.endsWith(".vtt", ignoreCase = true)) return pumpVtt(c, e, src, media, loaded.mediaUrl)
 
         val units = media.units
         val host = loaded.mediaUrl.toHttpUrlOrNull()?.host

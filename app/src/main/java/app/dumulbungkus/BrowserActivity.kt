@@ -1069,7 +1069,10 @@ class BrowserActivity : AppCompatActivity() {
     /** Tampilkan atau sembunyikan halaman tab baru. Selagi tampil: tombol Temuan disembunyikan dan kolom alamat dikosongkan. */
     private fun showStart(on: Boolean) {
         onStart = on
-        if (!on) homeOver = false
+        if (!on) {
+            homeOver = false
+            if (this::web.isInitialized) releaseMedia(web) // Kembali dari Beranda: halaman semula boleh memutar lagi
+        }
         start.view.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {
             start.refresh(curTab().incognito)
@@ -1156,9 +1159,25 @@ class BrowserActivity : AppCompatActivity() {
      * Iframe (mis. pemutar tersemat) tidak terjangkau dari sini.
      */
     private fun pauseMedia(w: WebView) {
+        // v0.36.157 (audit #1): bukan hanya sekali tembak. Selama tahan, pendengar `play`/`playing` (fase tangkap, jadi menjangkau media
+        // yang baru ditambahkan: playlist maju sendiri, autoplay berikutnya) menjeda lagi media yang mulai tanpa gestur user.
+        // Ketukan user sendiri lolos (userActivation aktif), jadi tidak pernah mengunci pemutar kalau [releaseMedia] terlewat.
         runCatching {
-            w.evaluateJavascript("document.querySelectorAll('video,audio').forEach(function(m){try{m.pause()}catch(e){}})", null)
+            w.evaluateJavascript(
+                "(function(){var d=document;window.__dumulHold=true;" +
+                    "if(!window.__dumulHoldL){window.__dumulHoldL=function(ev){if(!window.__dumulHold)return;" +
+                    "var u=navigator.userActivation;if(u&&u.isActive)return;" +
+                    "var t=ev.target;if(t&&t.pause){try{t.pause()}catch(e){}}};" +
+                    "d.addEventListener('play',window.__dumulHoldL,true);d.addEventListener('playing',window.__dumulHoldL,true)}" +
+                    "d.querySelectorAll('video,audio').forEach(function(m){try{m.pause()}catch(e){}})})()",
+                null,
+            )
         }
+    }
+
+    /** v0.36.157: tab tampil lagi; media boleh mulai seperti biasa (lawan [pauseMedia]). */
+    private fun releaseMedia(w: WebView) {
+        runCatching { w.evaluateJavascript("window.__dumulHold=false", null) }
     }
 
     private val MAX_HELD = 2
@@ -1255,7 +1274,10 @@ class BrowserActivity : AppCompatActivity() {
         NetLog.clear()
         if (keepAlive == null && (t.desktop || t.ua != 0)) applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
         attachWeb(w)
-        if (keepAlive != null) w.onResume()
+        if (keepAlive != null) {
+            w.onResume()
+            releaseMedia(w) // v0.36.157: tab yang ditahan tampil lagi
+        }
         web = w
         content.addView(wrap(w), 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         hits.clear()
@@ -1966,6 +1988,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
+        releaseMedia(web) // v0.36.157: onPause menyalakan penjaga ([pauseMedia])
         // v0.36.148 (audit #1 antrean): onCreate saja tidak cukup. Activity lain yang sempat memasang izinnya lalu hancur melepasnya
         // (current jadi null) selagi activity ini masih hidup; tanpa dipasang lagi di sini AutoUnmute mati sampai activity dibuat ulang.
         AutoUnmute.permit.set(tapOk)

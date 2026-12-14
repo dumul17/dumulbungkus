@@ -81,4 +81,16 @@ class HlsRenditionTest {
         val parts = listOf("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA\n".toByteArray(), "WEBVTT\n\n00:00:03.000 --> 00:00:04.000\nB\n".toByteArray())
         assertTrue(HlsVtt.merge(parts).contentEquals(HlsVtt.merge(parts)))
     }
+
+    // v0.36.157 (audit #4): ekstensi segmen apa adanya dipakai Cek untuk menolak subtitle yang segmennya bukan WebVTT
+    @Test fun segExtReportsRawExtension() {
+        fun media(seg: String) = HlsParser.parseMedia("#EXTM3U\n#EXT-X-ENDLIST\n#EXTINF:6,\n$seg\n", "https://cdn.example/s/index.m3u8")
+        assertEquals("ts", media("a.ts").segExt)
+        assertEquals("vtt", media("a.vtt").segExt)
+        assertEquals("vtt", media("a.vtt").ext)
+        assertEquals("", media("a").segExt) // tanpa ekstensi: ext jatuh ke ts, segExt kosong
+        assertEquals("ts", media("a").ext)
+        assertEquals("mp4", media("a.m4s").ext)
+        assertEquals("m4s", media("a.m4s").segExt)
+    }
 }

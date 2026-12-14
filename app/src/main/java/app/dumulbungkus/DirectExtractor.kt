@@ -492,26 +492,39 @@ class DirectExtractor(
         val out = ArrayList<HlsChoice>()
         var audio = 0
         var subs = 0
+        // v0.36.157 (audit #4): tambahan tidak boleh membuat Cek menggantung. Yang dihitung bukan hanya yang sukses: jumlah percobaan,
+        // jumlah gagal, dan waktu totalnya dibatasi (dulu 100 rendition rusak dicoba semuanya, 30 dtk per biji).
+        val deadline = System.nanoTime() + RENDITION_BUDGET_MS * 1_000_000L
+        var tried = 0
+        var failed = 0
         for ((i, r) in HlsParser.parseRenditions(text, base).withIndex()) {
+            val isSub = r.type == "SUBTITLES"
+            if (if (isSub) subs >= MAX_SUBTITLES else audio >= MAX_AUDIO_TRACKS) continue
+            if (tried >= MAX_RENDITION_TRIES || failed >= MAX_RENDITION_FAILS || System.nanoTime() > deadline) break
+            tried++
             val title = r.title().ifEmpty { "${i + 1}" }
             val variant = HlsVariant(r.url, 0L, 0, 0, "", false)
-            if (r.type == "SUBTITLES") {
-                if (subs >= MAX_SUBTITLES) continue
-                subs++
-                out.add(HlsChoice(variant, null, "Subtitle · $title (.vtt)", "sub"))
-            } else {
-                if (audio >= MAX_AUDIO_TRACKS) continue
-                try {
-                    val body = getText(r.url, HlsIo.headersFor(headers, host, r.url), scope)
-                    if (!HlsParser.isPlaylist(body)) continue
-                    val media = HlsParser.parseMedia(body, r.url)
-                    if (media.problem != null || media.live) continue
+            try {
+                scope.check()
+                val body = getText(r.url, HlsIo.headersFor(headers, host, r.url), scope)
+                if (!HlsParser.isPlaylist(body)) { failed++; continue }
+                val media = HlsParser.parseMedia(body, r.url)
+                if (media.problem != null || media.live) { failed++; continue }
+                if (isSub) {
+                    // subtitle: hanya segmen WebVTT (atau tanpa ekstensi; diunduh lewat [HlsVtt] karena namanya .vtt). Segmen .ts/.mp4 dsb.
+                    // akan tertulis mentah ke file .vtt, jadi ditolak sekarang
+                    if (media.segExt.isNotEmpty() && media.ext != "vtt") { failed++; continue }
+                    subs++
+                    out.add(HlsChoice(variant, null, "Subtitle · $title (.vtt)", "sub"))
+                } else {
+                    if (media.ext == "vtt") { failed++; continue }
                     audio++
                     val ext = if (media.ext == "mp4") "m4a" else media.ext
                     out.add(HlsChoice(variant, media, "Hanya audio · $title (.$ext)", "audio"))
-                } catch (e: IOException) {
-                    scope.check() // dibatalkan: berhenti; selain itu trek ini saja yang dilewati
                 }
+            } catch (e: IOException) {
+                scope.check() // dibatalkan: berhenti; selain itu trek ini saja yang dilewati
+                failed++
             }
         }
         return out
@@ -654,6 +667,9 @@ class DirectExtractor(
         private const val MAX_VARIANTS = 10
         private const val MAX_AUDIO_TRACKS = 3 // v0.36.132
         private const val MAX_SUBTITLES = 8 // v0.36.132
+        private const val MAX_RENDITION_TRIES = 12 // v0.36.157: percobaan memuat trek tambahan, sukses atau gagal
+        private const val MAX_RENDITION_FAILS = 3 // v0.36.157: berhenti setelah segini gagal/ditolak
+        private const val RENDITION_BUDGET_MS = 20_000L // v0.36.157: total waktu memuat trek tambahan
         private const val SNIFF_MAX_BYTES = 2L * 1024 * 1024
 
         private const val MSG_HTML =
