@@ -572,7 +572,10 @@ private fun HostScreen(
     val sessionsTick by DownloadHub.sessionsTick.collectAsStateWithLifecycle()
     LaunchedEffect(sessionsTick) { if (sessionsTick > 0) vm.sessionsRev++ }
     LaunchedEffect(results, vm.pendingDialog) {
-        if (vm.pendingDialog == null) results.firstOrNull { it.oldZip != null }?.let { flow.onFinished(it) }
+        if (vm.pendingDialog == null) {
+            vm.drainDialog() // v0.36.156: dialog yang menunggu giliran (nama bentrok, hapus zip lama) tampil dulu
+            if (vm.pendingDialog == null) results.firstOrNull { it.oldZip != null }?.let { flow.onFinished(it) }
+        }
     }
     // unduhan benar-benar mulai (lewat pemilih lokasi, dialog ruang, dialog Wi-Fi): pindah ke Antrean, kalau tidak
     // user tidak melihat apa pun terjadi setelah menekan Download. Sekali per unduhan, tidak diulang setelah recreate

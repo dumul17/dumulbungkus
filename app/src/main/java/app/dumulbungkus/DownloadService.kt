@@ -20,7 +20,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -477,7 +480,13 @@ class DownloadService : Service() {
                 if (holding.add(sourceId)) DownloadHub.setScheduleHold(true)
                 postWaitingNote()
                 ScheduleAlarm.arm(this)
-                withTimeoutOrNull(HOLD_RECHECK_MS) { scheduleTick.first { it != seen } }
+                // v0.36.156 (audit #8): antrean sumber ini jadi kosong (item ditahan jadwal lalu dibuang user) juga membangunkan loop;
+                // dulu hanya poke jadwal atau cek ulang 5 menit, jadi service foreground dan spanduk "menunggu" nyangkut selama itu
+                withTimeoutOrNull(HOLD_RECHECK_MS) {
+                    combine(scheduleTick, DownloadHub.queue.map { q -> q.any { it.sourceId == sourceId } }.distinctUntilChanged()) { tick, has ->
+                        tick != seen || !has
+                    }.first { it }
+                }
             }
         } finally {
             if (holding.remove(sourceId) && holding.isEmpty()) DownloadHub.setScheduleHold(false)

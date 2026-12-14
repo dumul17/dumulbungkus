@@ -146,6 +146,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Dialog yang menunggu keputusan user (lihat [PendingDialog]); selamat dari recreate Activity. */
     var pendingDialog: PendingDialog? by mutableStateOf<PendingDialog?>(null) // state Compose: layar Compose ikut berubah
 
+    /** v0.36.156 (audit #8): dialog yang datang belakangan (hasil kerja async) selagi dialog lain masih terbuka menunggu di sini. */
+    private val dialogQueue = DialogQueue<PendingDialog>()
+
+    /**
+     * Tampilkan [d] dari hasil kerja async (pemindaian bentrok, tawaran hapus zip lama): kalau sudah ada dialog terbuka, [d] ikut
+     * antre dan tampil sesudahnya ([drainDialog]), tidak menimpanya. Dulu timpa-menimpa membuang dialog yang sedang dijawab, dan
+     * tawaran hapus zip lama hilang untuk selamanya karena hasilnya sudah ditandai ditawarkan.
+     */
+    fun offerDialog(d: PendingDialog) {
+        dialogQueue.offer(pendingDialog, d)?.let { pendingDialog = it }
+    }
+
+    /** Dipanggil layar saat [pendingDialog] kosong: tampilkan dialog antrean berikutnya kalau ada. */
+    fun drainDialog() {
+        dialogQueue.next(pendingDialog)?.let { pendingDialog = it }
+    }
+
     /** Link dari Cek terakhir. */
     val currentLink: String get() = lastUrl
 

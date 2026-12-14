@@ -584,7 +584,7 @@ class DownloadFlow(
             if (clashing.isEmpty()) {
                 begin(uri, info, retry, true, items, ctx, convertMp4, mp4Asked = true, clash = NameClash.AUTO, clashAsked = true)
             } else {
-                vm.pendingDialog = PendingDialog.Clash(uri, info, retry, items, ctx, convertMp4, clashing.size, clashing.take(3))
+                vm.offerDialog(PendingDialog.Clash(uri, info, retry, items, ctx, convertMp4, clashing.size, clashing.take(3))) // v0.36.156: tidak menimpa dialog lain
             }
         }
     }
@@ -683,7 +683,7 @@ class DownloadFlow(
                 // nama dan ukuran supaya jelas apa yang dihapus
                 val name = withContext(Dispatchers.IO) { displayNameOf(old) } ?: activity.getString(R.string.old_zip_unnamed)
                 val label = if (oldSize > 0) "$name (${formatSize(oldSize)})" else name
-                vm.pendingDialog = PendingDialog.OldZip(old, label)
+                vm.offerDialog(PendingDialog.OldZip(old, label)) // v0.36.156: dialog lain yang terbuka selama pengecekan ukuran tidak ditimpa
             }
         }
     }
