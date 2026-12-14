@@ -2366,8 +2366,12 @@ class BrowserActivity : AppCompatActivity() {
         }
         // v0.36.131: halaman yang isinya berkas teks (.md, .json, .txt, ...) diunduh apa adanya lewat antrean, bukan dibungkus .mhtml
         if (!skipRaw) {
-            web.evaluateJavascript("document.contentType") { raw ->
-                if (InlineFile.isRawText(BrowserTools.decodeJsString(raw))) {
+            // v0.36.153 (audit #17): jawaban cek jenis isi datang belakangan; kalau tab sudah pindah, jangan menyimpan halaman yang baru
+            val w0 = web
+            w0.evaluateJavascript("document.contentType") { raw ->
+                if (web !== w0 || w0.url != url) {
+                    Toast.makeText(this, "Halaman sudah pindah, simpan dibatalkan", Toast.LENGTH_SHORT).show()
+                } else if (InlineFile.isRawText(BrowserTools.decodeJsString(raw))) {
                     Toast.makeText(this, "Ini berkas teks: diunduh apa adanya", Toast.LENGTH_SHORT).show()
                     startDownloadLink(url)
                 } else {
@@ -4034,7 +4038,10 @@ class BrowserActivity : AppCompatActivity() {
         val name = InlineFile.nameFor(disposition, mime)
         val incog = curTab().incognito
         val site = Site.of(hostOf(pageUrl))
-        val go: () -> Unit = { if (scheme == "data") saveDataUrl(url, name) else saveBlob(url, name) }
+        // v0.36.153 (audit #17): blob hanya hidup di halaman asalnya, jadi WebView-nya dicatat sekarang (dialog tanya bisa lama dijawab,
+        // tab bisa pindah di antaranya)
+        val origin = web
+        val go: () -> Unit = { if (scheme == "data") saveDataUrl(url, name) else saveBlob(origin, url, name) }
         if (!incog && Prefs.dlTrusted(this, site) && ++autoStarts <= MAX_AUTO_STARTS) {
             go()
             return
@@ -4044,38 +4051,60 @@ class BrowserActivity : AppCompatActivity() {
 
     /**
      * v0.36.152 (audit #4): slot `window.__dumulBlob` di halaman cuma satu, jadi hanya satu unduhan blob boleh berjalan; yang datang
-     * selagi ada yang berjalan menunggu di antrean ini (url, nama) dan dimulai begitu yang berjalan selesai. Dulu dua unduhan
-     * berdekatan saling menimpa slot: isi atau nama bisa tertukar.
+     * selagi ada yang berjalan menunggu di antrean ini dan dimulai begitu yang berjalan selesai. Dulu dua unduhan berdekatan saling
+     * menimpa slot: isi atau nama bisa tertukar.
+     * v0.36.153 (audit #4, #17): tiap unduhan membawa WebView asalnya dan token sendiri ([InlineFile.blobJs]). Unduhan yang waktunya
+     * habis lalu selesai belakangan tidak bisa menimpa isi unduhan berikutnya, dan unduhan yang halaman asalnya sudah ditinggalkan
+     * (tab pindah) dibatalkan, bukan dibaca dari halaman tab lain.
      */
-    private var blobBusy = false
-    private val blobQueue = ArrayDeque<Pair<String, String>>()
+    private class BlobJob(val web: WebView, val url: String, val name: String)
 
-    /** Ambil isi blob dari halaman ([InlineFile.blobJs]), tunggu sampai siap (diperiksa tiap 250 md, paling lama 20 detik), lalu simpan. */
-    private fun saveBlob(url: String, name: String) {
+    private var blobBusy = false
+    private var blobSeq = 0
+    private val blobQueue = ArrayDeque<BlobJob>()
+
+    /** Ambil isi blob dari halaman [w] ([InlineFile.blobJs]), tunggu sampai siap (diperiksa tiap 250 md, paling lama 20 detik), lalu simpan. */
+    private fun saveBlob(w: WebView, url: String, name: String) {
         if (blobBusy) {
-            blobQueue.addLast(url to name)
+            blobQueue.addLast(BlobJob(w, url, name))
             Toast.makeText(this, "Berkas lain masih diambil, yang ini menunggu giliran", Toast.LENGTH_SHORT).show()
             return
         }
+        if (w !== web) { // tab sudah pindah: blob ini milik halaman yang tidak lagi tampil
+            Toast.makeText(this, "Halaman sudah pindah, unduhan berkas dari halaman itu dibatalkan", Toast.LENGTH_LONG).show()
+            nextBlob()
+            return
+        }
         blobBusy = true
-        val w = web
+        val token = "j${++blobSeq}"
         Toast.makeText(this, "Mengambil berkas dari halaman…", Toast.LENGTH_SHORT).show()
-        w.evaluateJavascript(InlineFile.blobJs(url), null)
+        w.evaluateJavascript(InlineFile.blobJs(url, token), null)
         val h = android.os.Handler(android.os.Looper.getMainLooper())
         var tries = 0
-        // Selesai (berhasil, gagal, atau kehabisan waktu): kosongkan slot, lalu mulai unduhan blob berikutnya kalau ada
+        var finished = false
+        // Selesai (berhasil, gagal, atau kehabisan waktu): kosongkan slot dan token, lalu mulai unduhan blob berikutnya kalau ada
         fun clear() {
-            w.evaluateJavascript("delete window.__dumulBlob", null)
+            if (finished) return
+            finished = true
+            runCatching { w.evaluateJavascript(InlineFile.CLEAR_JS, null) }
             blobBusy = false
-            blobQueue.removeFirstOrNull()?.let { (u, n) -> saveBlob(u, n) }
+            nextBlob()
         }
         fun poll() {
+            if (finished) return
             if (isFinishing || isDestroyed) {
+                finished = true
                 blobBusy = false
                 blobQueue.clear()
                 return
             }
+            if (w !== web) { // pindah tab selagi menunggu: jangan baca slot WebView yang sudah bukan yang tampil
+                clear()
+                Toast.makeText(this, "Halaman sudah pindah, unduhan berkas dibatalkan", Toast.LENGTH_LONG).show()
+                return
+            }
             w.evaluateJavascript("(function(){var v=window.__dumulBlob;return typeof v==='string'?v:''})()") { raw ->
+                if (finished) return@evaluateJavascript
                 val v = BrowserTools.decodeJsString(raw).orEmpty()
                 when {
                     v.isEmpty() -> {
@@ -4111,6 +4140,11 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
         h.postDelayed({ poll() }, 150)
+    }
+
+    /** Mulai unduhan blob berikutnya di antrean (kalau ada); yang halaman asalnya sudah ditinggalkan dibatalkan oleh [saveBlob]. */
+    private fun nextBlob() {
+        blobQueue.removeFirstOrNull()?.let { saveBlob(it.web, it.url, it.name) }
     }
 
     /** Uraikan alamat `data:` lalu tulis isinya ke folder simpan lewat [saveBytes]. */

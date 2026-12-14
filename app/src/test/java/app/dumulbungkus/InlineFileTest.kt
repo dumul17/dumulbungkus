@@ -60,7 +60,7 @@ class InlineFileTest {
         assertTrue(InlineFile.HOOK_JS.contains("URL.createObjectURL"))
         assertTrue(InlineFile.HOOK_JS.contains("__dumulBlobs"))
         assertTrue(InlineFile.HOOK_JS.contains("__dumulBlobNames"))
-        val js = InlineFile.blobJs("blob:https://github.com/abc")
+        val js = InlineFile.blobJs("blob:https://github.com/abc", "j1")
         assertTrue(js.contains("__dumulBlobs.get(u)")) // catatan dipakai dulu
         assertTrue(js.contains("fetch(u)")) // cadangan kalau tidak tercatat
         // alamat blob-nya tidak diperiksa di sini: JSONObject.quote adalah stub android.jar di tes JVM (isReturnDefaultValues = true
@@ -99,5 +99,44 @@ class InlineFileTest {
         assertTrue(InlineFile.dataTooBig(b64Big))
         assertFalse(InlineFile.dataTooBig(InlineFile.DataUrl("text/plain", false, "x".repeat(max.toInt()))))
         assertTrue(InlineFile.dataTooBig(InlineFile.DataUrl("text/plain", false, "x".repeat(max.toInt() + 1))))
+    }
+
+    /** v0.36.153 (audit #4): unduhan blob yang ditinggalkan (waktu habis) lalu selesai belakangan tidak boleh menimpa slot unduhan berikutnya. */
+    @Test
+    fun blobHanyaMenulisSlotKalauTokenMasihMilikNya() {
+        val js = InlineFile.blobJs("blob:https://github.com/abc", "j7")
+        assertTrue(js.contains("window.__dumulBlobTok=t")) // token dicatat di awal
+        assertTrue(js.contains("function ok(){return window.__dumulBlobTok===t}"))
+        // semua jalur yang menulis slot lewat penjaga token: selesai baca, gagal baca, gagal ambil, dan sebelum cek ukuran
+        assertTrue(js.contains("if(!ok())return;"))
+        assertTrue(js.contains("fr.onload=function(){if(ok())window.__dumulBlob=String(fr.result)}"))
+        assertTrue(js.contains("fr.onerror=function(){if(ok())window.__dumulBlob='ERR:baca'}"))
+        assertTrue(js.contains(".catch(function(e){if(ok())window.__dumulBlob='ERR:'+e})"))
+        // penulisan "BIG:" tidak boleh lolos tanpa penjaga: harus sesudah `if(!ok())return;`
+        assertTrue(js.indexOf("if(!ok())return;") in 0 until js.indexOf("'BIG:'"))
+        // pemanggil mengosongkan slot dan token saat selesai
+        assertTrue(InlineFile.CLEAR_JS.contains("delete window.__dumulBlob"))
+        assertTrue(InlineFile.CLEAR_JS.contains("window.__dumulBlobTok=''"))
+    }
+
+    /** v0.36.153 (audit #14): catatan Blob tidak ditahan selamanya sesudah dicabut, dan peta nama dibatasi di kedua jalurnya. */
+    @Test
+    fun catatanBlobDilepasSesudahDicabut() {
+        val h = InlineFile.HOOK_JS
+        assertTrue(h.contains("URL.revokeObjectURL=function"))
+        assertTrue(h.contains("M.delete(k);N.delete(k)},${InlineFile.REVOKE_KEEP_MS})"))
+        // dicabut tidak langsung dibuang: pendengar unduhan datang sesudah klik, antrean juga menunggu giliran
+        assertTrue(InlineFile.REVOKE_KEEP_MS >= 60_000L)
+        // batas peta nama berlaku di jalur click() dan di pendengar klik dokumen
+        assertEquals(2, Regex("cap\\(N,${InlineFile.BLOB_KEEP * 4}\\)").findAll(h).count())
+        assertTrue(h.contains("cap(M,${InlineFile.BLOB_KEEP})"))
+    }
+
+    /** v0.36.153 (audit #14): aliran SSE bukan berkas yang diunduh apa adanya. */
+    @Test
+    fun aliranEventBukanBerkas() {
+        assertFalse(InlineFile.isRawText("text/event-stream"))
+        assertFalse(InlineFile.isRawText("text/event-stream; charset=utf-8"))
+        assertTrue(InlineFile.isRawText("text/plain")) // yang lain tetap berkas
     }
 }
