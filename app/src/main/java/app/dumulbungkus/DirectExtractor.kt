@@ -356,15 +356,19 @@ class DirectExtractor(
             !DirectLinks.looksLikeFile(u.toString())
 
     /** GET sebuah playlist sebagai teks. Galat HTTP dijelaskan dengan bahasa yang sama dengan [probeOnce]. */
-    private fun getText(url: String, headers: Map<String, String>, scope: ExtractScope): String {
+    private fun getText(url: String, headers: Map<String, String>, scope: ExtractScope, callTimeoutMs: Long = 0L): String {
         val httpUrl = url.toHttpUrlOrNull() ?: throw FriendlyException("Alamat playlist tidak valid")
         val req = Request.Builder().url(httpUrl)
             .header("User-Agent", UA)
             .apply { for ((n, v) in headers) header(n, v) }
             .header("Accept-Encoding", "identity")
             .build()
+        val call = client.newCall(req)
+        // v0.36.169 (audit #10): [callTimeoutMs] > 0 = batas keras seluruh permintaan (menghubungi + membaca isi), jadi isi yang menetes
+        // pelan tidak bisa menahan Cek melewati anggarannya; habis waktu = IOException biasa ([renditionChoices] melewatinya)
+        if (callTimeoutMs > 0L) call.timeout().timeout(callTimeoutMs, TimeUnit.MILLISECONDS)
         val bytes = try {
-            scope.withCall(client.newCall(req)) { r ->
+            scope.withCall(call) { r ->
                 val code = r.code
                 when {
                     code == 401 || code == 403 ->
@@ -506,7 +510,9 @@ class DirectExtractor(
             val variant = HlsVariant(r.url, 0L, 0, 0, "", false)
             try {
                 scope.check()
-                val body = getText(r.url, HlsIo.headersFor(headers, host, r.url), scope)
+                // v0.36.169 (audit #10): sisa anggaran jadi batas keras permintaan ini
+                val left = ((deadline - System.nanoTime()) / 1_000_000L).coerceAtLeast(1L)
+                val body = getText(r.url, HlsIo.headersFor(headers, host, r.url), scope, left)
                 if (!HlsParser.isPlaylist(body)) { failed++; continue }
                 val media = HlsParser.parseMedia(body, r.url)
                 if (media.problem != null || media.live) { failed++; continue }
@@ -514,6 +520,9 @@ class DirectExtractor(
                     // subtitle: hanya segmen WebVTT (atau tanpa ekstensi; diunduh lewat [HlsVtt] karena namanya .vtt). Segmen .ts/.mp4 dsb.
                     // akan tertulis mentah ke file .vtt, jadi ditolak sekarang
                     if (media.segExt.isNotEmpty() && media.ext != "vtt") { failed++; continue }
+                    // v0.36.169 (audit #10): yang tidak bisa diunduh [ZipDownloader.pumpVtt] (terenkripsi, BYTERANGE) ditolak sekarang,
+                    // bukan lolos Cek lalu gagal FATAL saat diunduh
+                    if (media.units.any { it.key != null || it.rangeLen >= 0L }) { failed++; continue }
                     subs++
                     out.add(HlsChoice(variant, null, "Subtitle · $title (.vtt)", "sub"))
                 } else {

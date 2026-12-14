@@ -689,7 +689,7 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             val cu = curTab().url
             when {
-                savedInstanceState != null && web.restoreState(savedInstanceState) != null -> {} // Kembali/Maju dan gulir ikut pulih
+                savedInstanceState != null && web.restoreState(savedInstanceState) != null -> applyAutoplayForCurrent(web) // Kembali/Maju dan gulir ikut pulih; v0.36.169: kebijakan autoplay ikut halaman yang dipulihkan
                 given != null -> go(given)
                 cu.startsWith("http") -> go(cu) // tab yang tersimpan
                 else -> {
@@ -957,6 +957,20 @@ class BrowserActivity : AppCompatActivity() {
     private fun applyAutoplay(w: WebView, url: String?) {
         val need = MediaPolicy.requiresGesture(AdBlock.hostOf(url.orEmpty()))
         if (w.settings.mediaPlaybackRequiresUserGesture != need) w.settings.mediaPlaybackRequiresUserGesture = need
+    }
+
+    /**
+     * v0.36.169 (audit #10): Kembali/Maju memuat alamat dari riwayat tanpa lewat [go], jadi kebijakan autoplay harus dihitung dari
+     * alamat tujuan ([delta] -1 = Kembali, +1 = Maju), bukan dari halaman yang sedang ditinggalkan.
+     */
+    private fun applyAutoplayForHistory(w: WebView, delta: Int) {
+        val l = w.copyBackForwardList()
+        applyAutoplay(w, l.getItemAtIndex(l.currentIndex + delta)?.url)
+    }
+
+    /** v0.36.169 (audit #10): sesudah `restoreState`, kebijakan autoplay mengikuti halaman aktif yang dipulihkan. */
+    private fun applyAutoplayForCurrent(w: WebView) {
+        applyAutoplay(w, w.copyBackForwardList().currentItem?.url ?: w.url)
     }
 
     /**
@@ -1308,7 +1322,10 @@ class BrowserActivity : AppCompatActivity() {
                 updateNav()
             }
             url != null -> go(url)
-            st != null && w.restoreState(st) != null -> armRestoreWatch(w, t)
+            st != null && w.restoreState(st) != null -> {
+                applyAutoplayForCurrent(w) // v0.36.169 (audit #10): halaman yang dipulihkan bukan lewat go()
+                armRestoreWatch(w, t)
+            }
             t.url.startsWith("http") -> {
                 applyAutoplay(w, t.url) // v0.36.158
                 w.loadUrl(t.url)
@@ -1664,7 +1681,10 @@ class BrowserActivity : AppCompatActivity() {
                 if (!urlBox.hasFocus()) urlBox.setText(pageUrl)
                 refresh()
             }
-            web.canGoBack() -> web.goBack()
+            web.canGoBack() -> {
+                applyAutoplayForHistory(web, -1) // v0.36.169 (audit #10)
+                web.goBack()
+            }
             curTab().base.isNotEmpty() -> {
                 // v0.36.21: riwayat WebView habis tapi halaman sebelumnya masih diingat: muat itu, lalu riwayat dibersihkan
                 // setelah selesai dimuat supaya Kembali berikutnya tidak berputar balik ke halaman yang baru ditinggalkan
@@ -2158,7 +2178,12 @@ class BrowserActivity : AppCompatActivity() {
     /** Semua tombol yang bisa ditaruh di bar bawah: Kembali, Maju, lalu semua item menu. Id disimpan, jangan diubah. */
     private fun barDefs(bookmarked: Boolean = false): List<MenuDef> = listOf(
         MenuDef("kembali", "Kembali", BrowserPanels.MenuItem(R.drawable.ic_arrow_back, "Kembali") { goBackOrLeave() }),
-        MenuDef("maju", "Maju", BrowserPanels.MenuItem(R.drawable.ic_arrow_forward, "Maju") { if (web.canGoForward()) web.goForward() }),
+        MenuDef("maju", "Maju", BrowserPanels.MenuItem(R.drawable.ic_arrow_forward, "Maju") {
+            if (web.canGoForward()) {
+                applyAutoplayForHistory(web, 1) // v0.36.169 (audit #10)
+                web.goForward()
+            }
+        }),
     ) + menuDefs(bookmarked)
 
     /** Bawaan bar: hanya Kembali dan Maju; item lain (termasuk yang baru di versi berikutnya) tidak tampil sampai ditambahkan user. */

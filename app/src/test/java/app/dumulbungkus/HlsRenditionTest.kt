@@ -102,6 +102,32 @@ class HlsRenditionTest {
         assertTrue(out.contains("Baru"))
     }
 
+    @Test fun mergeKeepsSameCueFarApartButDropsBoundaryRepeat() {
+        // v0.36.169 (audit #6): dedup hanya terhadap potongan sebelumnya, bukan seluruh berkas
+        val same = "00:00:01.000 --> 00:00:02.000\nYa."
+        val a = "WEBVTT\n\n$same\n"
+        val b = "WEBVTT\n\n00:00:03.000 --> 00:00:04.000\nTengah\n"
+        val c = "WEBVTT\n\n$same\n"
+        val out = String(HlsVtt.merge(listOf(a.toByteArray(), b.toByteArray(), c.toByteArray())))
+        assertEquals(2, Regex("Ya\\.").findAll(out).count())
+    }
+
+    @Test fun mergeLongCueAcrossThreeSegmentsAppearsOnce() {
+        val cue = "00:00:09.000 --> 00:00:31.000\nPanjang sekali"
+        val p = "WEBVTT\n\n$cue\n".toByteArray()
+        val out = String(HlsVtt.merge(listOf(p, p, p)))
+        assertEquals(1, Regex("Panjang sekali").findAll(out).count())
+    }
+
+    @Test fun stripHeaderHandlesLeadingBlankAndHeaderGluedToCue() {
+        assertEquals("00:00:01.000 --> 00:00:02.000\nA", HlsVtt.stripHeader("\n\nWEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA"))
+        // header langsung disusul cue tanpa baris kosong: cue-nya tidak ikut terbuang
+        assertEquals("00:00:01.000 --> 00:00:02.000\nA", HlsVtt.stripHeader("WEBVTT\n00:00:01.000 --> 00:00:02.000\nA"))
+        assertEquals("", HlsVtt.stripHeader("WEBVTT"))
+        val out = String(HlsVtt.merge(listOf("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA\n".toByteArray(), "\nWEBVTT\n\n00:00:03.000 --> 00:00:04.000\nB\n".toByteArray())))
+        assertEquals(1, Regex("WEBVTT").findAll(out).count())
+    }
+
     @Test fun mergeHandlesCrlfAndMissingHeader() {
         val a = "WEBVTT\r\n\r\n00:00:01.000 --> 00:00:02.000\r\nA\r\n"
         val b = "00:00:03.000 --> 00:00:04.000\nB\n" // potongan tanpa header: dipakai apa adanya

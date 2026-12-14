@@ -319,30 +319,46 @@ object HlsVtt {
     fun aheadFor(total: Long, done: Long): Long = (total - done).coerceAtLeast(0L)
 
     fun merge(parts: List<ByteArray>): ByteArray {
-        val seen = HashSet<String>()
+        // v0.36.169 (audit #6): cue kembar hanya dibuang kalau muncul di potongan yang sama atau potongan sebelumnya (cue yang melintasi
+        // batas segmen diulang di segmen berikutnya). Dulu dedup global, jadi cue sah yang kebetulan sama persis (waktu lokal dan teks)
+        // di segmen yang jauh ikut hilang.
+        var prev: Set<String> = emptySet()
         val out = StringBuilder()
         for ((i, raw) in parts.withIndex()) {
             var t = String(raw, Charsets.UTF_8).removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
             if (i > 0) t = stripHeader(t)
+            val cur = HashSet<String>()
             for (block in t.split("\n\n")) {
                 val b = block.trim('\n')
                 if (b.isEmpty()) continue
-                // header file (WEBVTT...) hanya satu kali; cue kembar persis dilewati
-                if (b.contains("-->") && !seen.add(b)) continue
+                // header file (WEBVTT...) hanya satu kali
+                if (b.contains("-->")) {
+                    val dup = b in prev || b in cur
+                    cur.add(b) // tetap dicatat: cue panjang yang melintasi tiga segmen atau lebih tetap dikenali
+                    if (dup) continue
+                }
                 if (out.isNotEmpty()) out.append("\n\n")
                 out.append(b)
             }
+            prev = cur
         }
         if (!out.startsWith("WEBVTT")) out.insert(0, "WEBVTT\n\n")
         out.append('\n')
         return out.toString().toByteArray(Charsets.UTF_8)
     }
 
-    /** Buang blok header (`WEBVTT` sampai baris kosong pertama) kalau ada. */
+    /**
+     * Buang blok header (`WEBVTT` sampai baris kosong pertama) kalau ada.
+     * v0.36.169 (audit #6): baris kosong/spasi di depan header tidak lagi membuatnya lolos (header dobel), dan header yang langsung
+     * disusul cue tanpa baris kosong berhenti di baris cue pertama, tidak ikut membuang cue itu.
+     */
     fun stripHeader(t: String): String {
-        if (!t.startsWith("WEBVTT")) return t
-        val cut = t.indexOf("\n\n")
-        return if (cut < 0) "" else t.substring(cut + 2)
+        val s = t.trimStart('\n', ' ', '\t')
+        if (!s.startsWith("WEBVTT")) return t
+        val lines = s.split('\n')
+        var i = 1
+        while (i < lines.size && lines[i].isNotBlank() && !lines[i].contains("-->")) i++
+        return lines.drop(i).joinToString("\n").trimStart('\n')
     }
 }
 
