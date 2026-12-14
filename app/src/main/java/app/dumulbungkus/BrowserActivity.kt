@@ -132,6 +132,9 @@ class BrowserActivity : AppCompatActivity() {
     /** v0.36.39: panel Zoom halaman ([ZoomPanel]); zoom disimpan per situs di [BrowserStore.zoomFor]. */
     private lateinit var zoomPanel: ZoomPanel
 
+    /** v0.36.129: dua jari (atau lebih) sedang di halaman: tarik-untuk-muat-ulang ditahan supaya cubit di paling atas tidak memuat ulang halaman. */
+    private var pinching = false
+
     private fun zoomHost(): String = hostOf(web.url.orEmpty().ifEmpty { pageUrl })
 
     private fun setPageZoom(pct: Int) {
@@ -696,7 +699,7 @@ class BrowserActivity : AppCompatActivity() {
     // ---------- tab (v0.36.11) ----------
 
     /** WebView baru dengan setelan browser. Konteksnya pembungkus yang bisa ditukar (lihat [attachWeb]). */
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun newWebView(incognito: Boolean = false, onNoProfile: (() -> Unit)? = null) = WebView(MutableContextWrapper(applicationContext)).apply {
         // sebelum apa pun, WebView belum boleh memuat. Ditolak = tab tidak boleh berpura-pura penyamaran (lihat [downgradeIncognito])
         if (incognito && !Incognito.attach(this)) onNoProfile?.invoke()
@@ -705,6 +708,18 @@ class BrowserActivity : AppCompatActivity() {
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         settings.javaScriptCanOpenWindowsAutomatically = false // tanpa popup yang tidak diminta user (lihat onCreateWindow)
         settings.setSupportMultipleWindows(true) // target=_blank dan window.open dari ketukan user -> tab baru
+        // v0.36.129: zoom halaman dengan cubit (tombol +/- bawaan WebView tidak ditampilkan); meta viewport yang mengunci zoom dilonggarkan [PinchZoom]
+        settings.setSupportZoom(true)
+        settings.builtInZoomControls = true
+        settings.displayZoomControls = false
+        PinchZoom.install(this)
+        setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_POINTER_DOWN -> pinching = true
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> pinching = false
+            }
+            false // WebView tetap memproses sentuhannya sendiri
+        }
         // v0.36.19: UA dibuat sama persis dengan Chrome seluler ([chromeUa]); header X-Requested-With (berisi nama paket app, penanda
         // WebView yang dibaca Cloudflare dkk.) tidak dikirim ke situs mana pun
         settings.userAgentString = chromeUa()
@@ -982,7 +997,7 @@ class BrowserActivity : AppCompatActivity() {
             MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY),
         )
         setColorSchemeColors(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorPrimary, Color.BLUE))
-        setOnChildScrollUpCallback { _, _ -> w.canScrollVertically(-1) || customView != null }
+        setOnChildScrollUpCallback { _, _ -> w.canScrollVertically(-1) || customView != null || pinching }
         setOnRefreshListener {
             reloadPage(w) // v0.36.98
             postDelayed({ isRefreshing = false }, 12_000) // jaring pengaman kalau halaman tidak pernah melapor selesai
