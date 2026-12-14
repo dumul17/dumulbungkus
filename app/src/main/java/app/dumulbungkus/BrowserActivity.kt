@@ -1999,7 +1999,9 @@ class BrowserActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
-        releaseMedia(web) // v0.36.157: onPause menyalakan penjaga ([pauseMedia])
+        // v0.36.157: onPause menyalakan penjaga ([pauseMedia]). v0.36.169 (audit #10): kalau Beranda masih menutupi halaman,
+        // penjaganya tetap menyala; [showStart] melepasnya begitu halaman semula tampil lagi.
+        if (!onStart) releaseMedia(web)
         // v0.36.148 (audit #1 antrean): onCreate saja tidak cukup. Activity lain yang sempat memasang izinnya lalu hancur melepasnya
         // (current jadi null) selagi activity ini masih hidup; tanpa dipasang lagi di sini AutoUnmute mati sampai activity dibuat ulang.
         AutoUnmute.permit.set(tapOk)

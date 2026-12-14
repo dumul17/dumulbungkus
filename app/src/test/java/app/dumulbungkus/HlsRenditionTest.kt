@@ -28,6 +28,45 @@ class HlsRenditionTest {
         assertEquals("https://cdn.example/v/subs/id/index.m3u8", r[1].url)
     }
 
+    @Test fun twoLanguagesSharingOneUrlAreBothKept() {
+        // v0.36.169 (audit #6): dulu dedup per alamat saja, jadi bahasa kedua hilang dari pilihan
+        val r = HlsParser.parseRenditions(
+            "#EXTM3U\n" +
+                "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Indonesia\",LANGUAGE=\"id\",URI=\"a.m3u8\"\n" +
+                "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Melayu\",LANGUAGE=\"ms\",URI=\"a.m3u8\"\n" +
+                "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"b\",NAME=\"Indonesia\",LANGUAGE=\"id\",URI=\"a.m3u8\"\n" + // kelompok lain mengulang trek yang sama
+                "#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\nv.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2,AUDIO=\"b\"\nw.m3u8",
+            "https://x/m.m3u8",
+        )
+        assertEquals(listOf("Indonesia", "Melayu"), r.map { it.title() })
+    }
+
+    @Test fun lowercaseAttributeNamesAreRecognised() {
+        val r = HlsParser.parseRenditions(
+            "#EXTM3U\n#EXT-X-MEDIA:type=AUDIO,group-id=\"a\",name=\"Eng\",language=\"en\",uri=\"e.m3u8\"",
+            "https://x/m.m3u8",
+        )
+        assertEquals("Eng", r.single().title())
+        assertEquals("https://x/e.m3u8", r.single().url)
+    }
+
+    @Test fun orphanTracksAreDroppedOnlyWhenTheTypeIsReferenced() {
+        val withRefs = HlsParser.parseRenditions(
+            "#EXTM3U\n" +
+                "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"used\",NAME=\"Dipakai\",URI=\"u.m3u8\"\n" +
+                "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"orphan\",NAME=\"Yatim\",URI=\"o.m3u8\"\n" +
+                "#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"used\"\nv.m3u8",
+            "https://x/m.m3u8",
+        )
+        assertEquals(listOf("Dipakai"), withRefs.map { it.title() })
+        // tidak ada kualitas yang merujuk kelompok subtitle: subtitle dibiarkan (jangan menyaring tanpa dasar)
+        val subsKept = HlsParser.parseRenditions(
+            "#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",NAME=\"Id\",URI=\"s.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8",
+            "https://x/m.m3u8",
+        )
+        assertEquals(1, subsKept.size)
+    }
+
     @Test fun titleFallsBackToLanguage() {
         val r = HlsParser.parseRenditions(
             "#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",LANGUAGE=\"fr\",URI=\"fr.m3u8\"",

@@ -1266,6 +1266,8 @@ class DownloadFlow(
     /**
      * Tombol Batal (di Antrean atau notifikasi): tanya dulu, jangan langsung membatalkan. Unduhan tetap berjalan selama
      * dialog terbuka. Dialog lain yang sedang menunggu keputusan tidak ditimpa.
+     * v0.36.169 (audit #9): kalau ada dialog lain yang terbuka, permintaan Batal ikut antre ([MainViewModel.offerDialog]) dan tampil
+     * sesudahnya, tidak lagi hilang diam-diam. Id yang sudah bukan item aktif saat gilirannya tiba diabaikan service.
      */
     fun askCancel(itemId: Long? = null) {
         // v0.35.71: tombol di kartu membawa id item-nya. v0.35.73: notifikasi juga membawa id item yang diwakilinya; id yang
@@ -1273,8 +1275,9 @@ class DownloadFlow(
         // Tanpa id: item aktif pertama (Hub.primaryActive)
         val a = (if (itemId != null) DownloadHub.activeItems.value.values.firstOrNull { it.id == itemId } else DownloadHub.primaryActive())
             ?: return
-        if (vm.pendingDialog != null) return
-        vm.pendingDialog = PendingDialog.CancelActive(a.id, a.pending.toFolder, a.pending.label)
+        val d = vm.pendingDialog
+        if (d is PendingDialog.CancelActive && d.itemId == a.id) return // dialog item yang sama sudah terbuka
+        vm.offerDialog(PendingDialog.CancelActive(a.id, a.pending.toFolder, a.pending.label))
     }
 
     /** Pilihan di dialog Batal: [keep] true = simpan progres, false = hapus. Pelaksananya [DownloadService]. */

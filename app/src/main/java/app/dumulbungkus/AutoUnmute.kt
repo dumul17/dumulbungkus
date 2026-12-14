@@ -28,17 +28,32 @@ object AutoUnmute {
   window.__dumulUnmute = 1;
   var P = window.dumulUnmute;
   if (!P || !P.postMessage) return;
-  var sent = 0, lastHref = '', lastAt = 0;
+  var sent = 0, lastHref = '', lastAt = 0, hrefAt = Date.now();
   function log(s) { try { console.log('__dumul|UNMUTE|' + s); } catch (e) {} }
   function onWatch() { var p = location.pathname || ''; return p.indexOf('/watch') === 0 || p.indexOf('/shorts') === 0; }
   var EXACT = /^\s*tap to unmute\s*$/i;
-  var LOOSE = /(?:__LOOSE__)/i;
+  var LOOSE_SRC = '(?:__LOOSE__)';
+  // v0.36.169 (audit #1): frasa longgar harus berdiri sendiri; "desativar som" mengandung "ativar som" tapi artinya lawannya
+  function isW(c) { return !!c && /[__WORD__]/.test(c); }
+  function looseHit(t) {
+    var re = new RegExp(LOOSE_SRC, 'ig'), m;
+    while ((m = re.exec(t))) {
+      if (!isW(t.charAt(m.index - 1)) && !isW(t.charAt(m.index + m[0].length))) return true;
+      if (m[0].length === 0) re.lastIndex++;
+    }
+    return false;
+  }
   function big(el) { var r = el.getBoundingClientRect(); return r.width >= 4 && r.height >= 4; }
   // tombol sebenarnya kalau teksnya ada di dalam <button>; selain itu elemen teksnya sendiri
+  // v0.36.169 (audit #1): pembungkus ber-role=button yang besar (mis. seluruh kartu) tidak dipakai; ketukan di tengah teksnya sudah cukup
   function pick(el) {
     if (!el) return null;
     var b = el.closest ? el.closest('button,[role="button"]') : null;
-    return b || el;
+    if (b) {
+      var r = b.getBoundingClientRect();
+      if (r.width <= 420 && r.height <= 140) return b;
+    }
+    return el;
   }
   // teks bahasa lain hanya dipercaya kalau letaknya di atas video (tombol unmute memang menempel di pemutar)
   function overVideo(el) {
@@ -58,7 +73,7 @@ object AutoUnmute {
     while ((n = w.nextNode())) {
       var t = n.nodeValue || '';
       if (EXACT.test(t)) return pick(n.parentElement);
-      if (t.length <= 60 && LOOSE.test(t)) {
+      if (t.length <= 60 && looseHit(t)) {
         var el = pick(n.parentElement);
         if (el && overVideo(el)) return el;
       }
@@ -68,7 +83,7 @@ object AutoUnmute {
   function step() {
     try {
       if (document.hidden || !onWatch()) return;
-      if (location.href !== lastHref) { lastHref = location.href; sent = 0; }
+      if (location.href !== lastHref) { lastHref = location.href; sent = 0; hrefAt = Date.now(); }
       if (sent >= 3 || Date.now() - lastAt < 1500) return;
       var b = findBtn();
       if (!b) return;
@@ -85,10 +100,13 @@ object AutoUnmute {
       P.postMessage(JSON.stringify({ x: cx, y: cy, dpr: window.devicePixelRatio || 1 }));
     } catch (e) { log('galat ' + e); }
   }
-  // v0.36.168: cepat (800 md) hanya selagi masih mencari di halaman tonton; di luar itu atau sesudah 3 ketukan melambat
+  // v0.36.168: cepat (800 md) hanya selagi masih mencari di halaman tonton; di luar itu atau sesudah 3 ketukan melambat.
+  // v0.36.169 (audit #1): mencari cepat paling lama 20 detik per halaman (video yang sudah bersuara tidak punya tombol untuk dicari),
+  // sesudahnya 3 detik sekali; pindah video (alamat berubah) mengulang masa cepatnya
   function tick() {
     step();
-    setTimeout(tick, (onWatch() && (sent < 3 || location.href !== lastHref)) ? 800 : 2000);
+    var fast = onWatch() && (location.href !== lastHref || (sent < 3 && Date.now() - hrefAt < 20000));
+    setTimeout(tick, fast ? 800 : 3000);
   }
   setTimeout(tick, 800); // seperti dulu: langkah pertama baru sesudah 800 md (skrip ini jalan di awal dokumen)
 })();
@@ -116,7 +134,26 @@ object AutoUnmute {
         "取消静音", "取消靜音", // Mandarin
     )
 
-    private val JS: String = JS_TEMPLATE.replace("__LOOSE__", LOOSE_PHRASES.joinToString("|"))
+    /**
+     * v0.36.169 (audit #1): isi kelas karakter "huruf atau angka" untuk batas kata (Latin, Latin tambahan, Sirilik). Dipakai skrip DAN
+     * [looseHit], jadi uji Kotlin menguji aturan yang sama dengan yang berjalan di halaman. Aksara tanpa spasi (Jepang, Mandarin,
+     * Korea) tidak termasuk: frasanya cukup khas.
+     */
+    internal const val WORD_CLASS = "0-9A-Za-z\u00C0-\u024F\u0400-\u04FF\u1E00-\u1EFF"
+
+    private val WORD = Regex("[$WORD_CLASS]")
+    private val LOOSE_RE = Regex("(?:" + LOOSE_PHRASES.joinToString("|") { Regex.escape(it) } + ")", RegexOption.IGNORE_CASE)
+
+    /** Cermin Kotlin dari `looseHit` di skrip: frasa longgar cocok hanya kalau tidak menempel pada huruf/angka di kiri atau kanannya. */
+    internal fun looseHit(t: String): Boolean = LOOSE_RE.findAll(t).any { m ->
+        val before = t.getOrNull(m.range.first - 1)
+        val after = t.getOrNull(m.range.last + 1)
+        (before == null || !WORD.matches(before.toString())) && (after == null || !WORD.matches(after.toString()))
+    }
+
+    private val JS: String = JS_TEMPLATE
+        .replace("__LOOSE__", LOOSE_PHRASES.joinToString("|"))
+        .replace("__WORD__", WORD_CLASS)
 
     /** Skrip yang dipasang ke halaman (untuk uji: tidak boleh tersisa penanda yang belum diganti). */
     internal fun script(): String = JS

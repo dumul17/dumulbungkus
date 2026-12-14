@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,18 +87,23 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
             text = {
                 val names = d.sample.joinToString("\n") { "• $it" }
                 val more = if (d.count > d.sample.size) "\n" + stringResource(R.string.clash_ask_more, d.count - d.sample.size) else ""
-                Text(stringResource(R.string.clash_ask_msg, d.count) + "\n\n" + names + more)
+                Text(
+                    stringResource(R.string.clash_ask_msg, d.count) + "\n\n" + names + more,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
             },
-            // empat pilihan ditumpuk: label panjang tidak muat sebaris di layar sempit
+            // v0.36.169 (audit #7): kelima tombol (empat pilihan + Batal) ditumpuk dalam satu kolom. Dulu Batal di slot terpisah dan
+            // kolom empat tombol di slot lain berebut tinggi area tombol, sehingga di layar kecil/font besar ada yang terpotong.
+            // Teks pesan dibuat bisa digulir (text di atas), jadi daftar nama yang panjang tidak menekan area tombol.
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(onClick = { flow.clashChoose(d, NameClash.RENAME) }) { Text(stringResource(R.string.clash_ask_rename)) }
                     TextButton(onClick = { flow.clashChoose(d, NameClash.OVERWRITE) }) { Text(stringResource(R.string.clash_ask_overwrite)) }
                     TextButton(onClick = { flow.clashChoose(d, NameClash.SKIP) }) { Text(stringResource(R.string.clash_ask_skip)) }
                     TextButton(onClick = { flow.clashChoose(d, NameClash.AUTO) }) { Text(stringResource(R.string.clash_ask_auto)) }
+                    TextButton(onClick = { flow.clashCancel(d) }) { Text(stringResource(R.string.btn_cancel)) }
                 }
             },
-            dismissButton = { TextButton(onClick = { flow.clashCancel(d) }) { Text(stringResource(R.string.btn_cancel)) } },
         )
         is PendingDialog.OldZip -> AlertDialog(
             onDismissRequest = { flow.oldZipKeep() },

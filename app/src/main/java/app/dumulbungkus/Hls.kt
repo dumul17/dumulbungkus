@@ -85,7 +85,7 @@ class HlsMedia(
 )
 
 object HlsParser {
-    private val ATTR = Regex("([A-Z0-9-]+)=(\"[^\"]*\"|[^,]*)")
+    private val ATTR = Regex("([A-Za-z0-9-]+)=(\"[^\"]*\"|[^,]*)")
 
     fun isPlaylist(text: String): Boolean = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t').startsWith("#EXTM3U")
 
@@ -93,7 +93,7 @@ object HlsParser {
 
     private fun attrs(s: String): Map<String, String> {
         val out = HashMap<String, String>()
-        for (m in ATTR.findAll(s)) out[m.groupValues[1]] = m.groupValues[2].trim().removeSurrounding("\"")
+        for (m in ATTR.findAll(s)) out[m.groupValues[1].uppercase(Locale.ROOT)] = m.groupValues[2].trim().removeSurrounding("\"") // v0.36.169 (audit #6): nama atribut huruf kecil juga dikenali
         return out
     }
 
@@ -108,7 +108,7 @@ object HlsParser {
         for (l in all) {
             if (!l.startsWith("#EXT-X-MEDIA:")) continue
             val a = attrs(l.substringAfter(':'))
-            if (a["TYPE"] == "AUDIO" && !a["URI"].isNullOrEmpty()) a["GROUP-ID"]?.let { audioWithUri.add(it) }
+            if (a["TYPE"].equals("AUDIO", ignoreCase = true) && !a["URI"].isNullOrEmpty()) a["GROUP-ID"]?.let { audioWithUri.add(it) }
         }
         val out = ArrayList<HlsVariant>()
         var i = 0
@@ -140,21 +140,40 @@ object HlsParser {
 
     /**
      * v0.36.132: trek AUDIO dan SUBTITLES di playlist master yang punya URI sendiri (yang tanpa URI sudah ada di dalam video,
-     * jadi bukan trek terpisah). Alamat kembar dibuang; urutannya mengikuti playlist.
+     * jadi bukan trek terpisah). Urutannya mengikuti playlist.
+     *
+     * v0.36.169 (audit #6): kembar = alamat, jenis, bahasa, DAN nama yang sama (kelompok yang mengulang trek yang sama tidak
+     * menggandakannya); dua bahasa yang kebetulan menunjuk satu alamat sama-sama ditawarkan, tidak lagi satu hilang. Trek yatim
+     * (kelompoknya tidak dipakai satu pun EXT-X-STREAM-INF) dibuang, tapi hanya kalau jenis itu memang dirujuk oleh kualitas mana
+     * pun; master yang tidak merujuk kelompok sama sekali dibiarkan apa adanya.
      */
     fun parseRenditions(text: String, base: String): List<HlsRendition> {
+        val all = lines(text)
+        val usedAudio = HashSet<String>()
+        val usedSubs = HashSet<String>()
+        for (l in all) {
+            if (!l.startsWith("#EXT-X-STREAM-INF:")) continue
+            val a = attrs(l.substringAfter(':'))
+            a["AUDIO"]?.takeIf { it.isNotEmpty() }?.let { usedAudio.add(it) }
+            a["SUBTITLES"]?.takeIf { it.isNotEmpty() }?.let { usedSubs.add(it) }
+        }
         val out = ArrayList<HlsRendition>()
         val seen = HashSet<String>()
-        for (l in lines(text)) {
+        for (l in all) {
             if (!l.startsWith("#EXT-X-MEDIA:")) continue
             val a = attrs(l.substringAfter(':'))
             val type = a["TYPE"].orEmpty().uppercase(Locale.ROOT)
             if (type != "AUDIO" && type != "SUBTITLES") continue
             val uri = a["URI"].orEmpty()
             if (uri.isEmpty()) continue
+            val group = a["GROUP-ID"].orEmpty()
+            val used = if (type == "AUDIO") usedAudio else usedSubs
+            if (used.isNotEmpty() && group !in used) continue // yatim: tidak ada kualitas yang memakainya
             val url = resolve(base, uri)
-            if (!seen.add(url)) continue
-            out.add(HlsRendition(type, url, a["NAME"].orEmpty(), a["LANGUAGE"].orEmpty(), a["GROUP-ID"].orEmpty()))
+            val name = a["NAME"].orEmpty()
+            val lang = a["LANGUAGE"].orEmpty()
+            if (!seen.add(listOf(type, url, lang, name).joinToString("\u0000"))) continue
+            out.add(HlsRendition(type, url, name, lang, group))
         }
         return out
     }
