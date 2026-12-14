@@ -653,7 +653,14 @@ class ZipDownloader(
             // Apa pun yang salah = turun ke satu koneksi untuk sisa file ini, mulai dari byte terakhir yang tertulis berurutan.
             val conns = if (chunkedOk) connectionsFor(extractor, f, e) else 1
             if (conns > 1 && sources.isNotEmpty()) {
-                val r = pumpChunked(c, f, e, sources[0], conns)
+                val r = pumpChunked(c, f, e, sources[0], conns) { why ->
+                    // sumber opt-in (TeraBox): cooldown hanya kalau sumbernya yang menolak (balasan salah: 403, 429, 200 tanpa Range,
+                    // halaman verifikasi). Putus jaringan biasa tidak: file ini sudah turun ke satu koneksi, file berikutnya boleh mencoba lagi
+                    if (extractor.stickyFallback && ParallelCooldown.isSignal(why)) {
+                        ParallelCooldown.mark(extractor.id)
+                        Log.i(PARALEL, "sinyal sumber menolak paralel, cooldown ${ParallelCooldown.MS / 60000} menit id=${extractor.id} alasan=${why?.message.orEmpty()} n=${e.name}")
+                    }
+                }
                 if (r == Pump.COMPLETE) {
                     e.complete = true
                     break
@@ -663,11 +670,6 @@ class ZipDownloader(
                     continue
                 }
                 chunkedOk = false
-                if (extractor.stickyFallback) {
-                    // sumber opt-in (TeraBox): file berikutnya jangan langsung mencoba paralel lagi
-                    ParallelCooldown.mark(extractor.id)
-                    Log.i(PARALEL, "turun ke 1 koneksi, cooldown ${ParallelCooldown.MS / 60000} menit id=${extractor.id} n=${e.name}")
-                }
             }
 
             val requests = sources.map { Triple(it.tag, buildRequest(it, e.done), it.explainHtml) }
@@ -1495,7 +1497,7 @@ class ZipDownloader(
      * sudah tertarik tapi belum tertulis paling banyak [conns] + 1 (batas memori).
      * Hasil: COMPLETE, PAUSED, atau yang lain = turun ke satu koneksi ([pump]) untuk sisanya mulai dari [Entry.done].
      */
-    private fun pumpChunked(c: Ctx, f: RemoteFile, e: Entry, src: DownloadSource, conns: Int): Pump {
+    private fun pumpChunked(c: Ctx, f: RemoteFile, e: Entry, src: DownloadSource, conns: Int, onFail: (Throwable?) -> Unit = {}): Pump {
         val start = e.done
         val size = f.size
         val chunkBytes = chunkBytesFor(conns)
@@ -1507,6 +1509,7 @@ class ZipDownloader(
         val written = AtomicInteger(0)
         val stop = AtomicBoolean(false)
         val failure = AtomicReference<String?>(null)
+        val failureEx = AtomicReference<Throwable?>(null) // penyebab pertama, untuk membedakan sumber menolak dan jaringan putus
         // v0.36.24: byte yang sudah sampai dari jaringan (potongan yang belum tertulis ikut), supaya bilah bergerak mulus
         // dan tidak melompat per potongan; hanya untuk tampilan
         val fetched = AtomicLong(0)
@@ -1530,7 +1533,7 @@ class ZipDownloader(
                     ready[k] = fetchChunk(src, a, b, stop, limiter) { n -> fetched.addAndGet(n.toLong()) }
                 }
             } catch (t: Throwable) {
-                if (!stop.get()) failure.compareAndSet(null, "${t.javaClass.simpleName} ${t.message.orEmpty()}".trim())
+                if (!stop.get() && failure.compareAndSet(null, "${t.javaClass.simpleName} ${t.message.orEmpty()}".trim())) failureEx.set(t)
                 stop.set(true)
             }
         }
@@ -1585,6 +1588,7 @@ class ZipDownloader(
             }
             if (e.done >= size) return Pump.COMPLETE
             note(e, "paralel", failure.get() ?: "berhenti di ${e.done} dari $size byte")
+            onFail(failureEx.get())
             return Pump.INTERRUPTED
         } finally {
             e.ahead = 0L
@@ -1798,7 +1802,8 @@ private class HlsLimit(private val inp: InputStream, private var left: Long) : I
 }
 
 /** Balasan yang salah untuk permintaan Range (bukan 206, Content-Range tidak cocok, halaman web): jangan diulang, turun ke satu koneksi. */
-private class ChunkFatal(message: String) : IOException(message)
+/** Sumber menjawab salah (bukan 206, halaman HTML, Content-Range tidak cocok): bukan jaringan putus, jadi tidak diulang. */
+internal class ChunkFatal(message: String) : IOException(message)
 
 /** v0.36.8: potongan HLS kebesaran untuk ditahan di memori (jalur paralel turun ke satu per satu). */
 private class HlsTooBig : IOException("potongan HLS terlalu besar")

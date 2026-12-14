@@ -155,8 +155,8 @@ interface Extractor : LinkSource {
     val maxConnections: Int get() = 1
 
     /**
-     * Paralel sumber ini opt-in dan belum terbukti aman di semua akun: kalau satu file turun ke satu koneksi karena
-     * potongan gagal, file berikutnya juga satu koneksi selama [ParallelCooldown.MS], bukan mencoba paralel lagi.
+     * Paralel sumber ini opt-in dan belum terbukti aman di semua akun: kalau sumbernya menolak potongan paralel (balasan
+     * salah, bukan sekadar jaringan putus), file berikutnya juga satu koneksi selama [ParallelCooldown.MS].
      */
     val stickyFallback: Boolean get() = false
 }

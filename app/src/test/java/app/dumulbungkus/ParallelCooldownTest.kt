@@ -22,6 +22,13 @@ class ParallelCooldownTest {
         assertFalse(ParallelCooldown.active("uji-c", now = 5_001L))
     }
 
+    @Test fun hanyaBalasanSalahYangDianggapSinyal() {
+        assertTrue(ParallelCooldown.isSignal(ChunkFatal("HTTP 403")))
+        assertFalse(ParallelCooldown.isSignal(java.io.IOException("timeout")))
+        assertFalse(ParallelCooldown.isSignal(java.net.SocketTimeoutException("read timed out")))
+        assertFalse(ParallelCooldown.isSignal(null))
+    }
+
     @Test fun clearMenghapus() {
         ParallelCooldown.mark("uji-d", now = 9_000L)
         ParallelCooldown.clear("uji-d")
