@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.dumulbungkus.Bandwidth
 import app.dumulbungkus.DownloadUi
+import app.dumulbungkus.Prefs
 import app.dumulbungkus.R
+import app.dumulbungkus.ScheduleGate
 import app.dumulbungkus.formatSize
 import app.dumulbungkus.speedEtaText
 
@@ -171,6 +173,14 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
                 // v0.36.127: jeda otomatis; lanjut sendiri begitu dicas, atau tekan Lanjutkan untuk meneruskan sekarang
                 Text(
                     text = stringResource(R.string.paused_low_battery),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Cyber.Warn,
+                )
+            }
+            if (state.paused && state.scheduled) {
+                // v0.36.128: jeda otomatis karena di luar jadwal unduh
+                Text(
+                    text = stringResource(R.string.paused_schedule, ScheduleGate.fmt(Prefs.scheduleStart(ctx))),
                     style = MaterialTheme.typography.bodySmall,
                     color = Cyber.Warn,
                 )

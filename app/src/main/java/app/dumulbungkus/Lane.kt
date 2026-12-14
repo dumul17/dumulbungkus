@@ -41,6 +41,12 @@ class Lane(
     /** v0.36.127: user menekan Lanjutkan selagi baterai rendah; tidak dijeda lagi sampai baterai pulih. */
     var batteryOverride: Boolean = false
 
+    /** v0.36.128: jeda item ini dipasang oleh gerbang jadwal (di luar jendela), bukan user. Thread utama saja. */
+    var schedAuto: Boolean = false
+
+    /** v0.36.128: user menekan Lanjutkan selagi di luar jendela; tidak dijeda lagi sampai jendela berikutnya. */
+    var schedOverride: Boolean = false
+
     /** Ada item yang sedang berjalan di jalur ini. */
     val isActive: Boolean get() = itemJob?.isActive == true
 
@@ -51,6 +57,8 @@ class Lane(
         keepOnCancel = false
         batteryAuto = false
         batteryOverride = false
+        schedAuto = false
+        schedOverride = false
     }
 
     /** Item berakhir (apa pun hasilnya): jalur tidak lagi menunjuk item itu. */

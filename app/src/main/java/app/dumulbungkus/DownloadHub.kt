@@ -16,6 +16,7 @@ sealed interface DownloadUi {
         val paused: Boolean = false,
         val slow: Bandwidth.Slow = Bandwidth.Slow.NONE, // penjelasan kenapa lambat (v0.31.2)
         val lowBattery: Boolean = false, // v0.36.127: jedanya dipasang otomatis karena baterai rendah
+        val scheduled: Boolean = false, // v0.36.128: jedanya dipasang otomatis karena di luar jadwal unduh
     ) : DownloadUi
     /** [retry]: bahan tombol Coba ulang (null kalau semua sukses); [merged]: zip ini hasil gabungan coba ulang. */
     data class Finished(
@@ -147,20 +148,29 @@ object DownloadHub {
         @Volatile
         var lowBattery: Boolean = false
 
+        /** v0.36.128: seperti [lowBattery], tapi karena unduhan di luar jendela jadwal unduh. */
+        @Volatile
+        var scheduled: Boolean = false
+
         fun requestPaused(v: Boolean) {
             paused = v
-            if (!v) lowBattery = false
+            if (!v) {
+                lowBattery = false
+                scheduled = false
+            }
             if (v) onPause?.invoke()
             // tombol langsung berubah, tanpa menunggu progres berikutnya. update{} atomik: progres dari thread IO tidak menimpa di tengah
             val lb = lowBattery
-            _state.update { if (it is DownloadUi.Running) it.copy(paused = v, lowBattery = lb && v) else it }
+            val sc = scheduled
+            _state.update { if (it is DownloadUi.Running) it.copy(paused = v, lowBattery = lb && v, scheduled = sc && v) else it }
         }
 
         fun set(s: DownloadUi) {
             // v0.36.112: progres yang dihitung sebelum Jeda ditekan tidak boleh membawa status Jeda yang basi
             val p = paused
             val lb = lowBattery && p
-            _state.value = if (s is DownloadUi.Running && (s.paused != p || s.lowBattery != lb)) s.copy(paused = p, lowBattery = lb) else s
+            val sc = scheduled && p
+            _state.value = if (s is DownloadUi.Running && (s.paused != p || s.lowBattery != lb || s.scheduled != sc)) s.copy(paused = p, lowBattery = lb, scheduled = sc) else s
             DownloadHub.refreshRunning()
         }
 
@@ -168,6 +178,15 @@ object DownloadHub {
     }
 
     private val slots = ConcurrentHashMap<String, Slot>()
+
+    private val _scheduleHold = MutableStateFlow(false)
+
+    /** v0.36.128: ada jalur yang menahan item antrean sampai jendela jadwal unduh terbuka (Antrean menampilkan spanduknya). */
+    val scheduleHold: StateFlow<Boolean> = _scheduleHold
+
+    fun setScheduleHold(v: Boolean) {
+        _scheduleHold.value = v
+    }
 
     /** Slot dengan id ini (id = [LinkSource.id] sumbernya); dibuat kalau belum ada. */
     private fun slot(id: String): Slot = slots.getOrPut(id) { Slot() }

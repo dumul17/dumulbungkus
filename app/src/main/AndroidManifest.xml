@@ -130,6 +130,10 @@
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- v0.36.128: alarm jadwal unduh (hanya membangunkan DownloadService yang masih hidup) -->
+        <receiver
+            android:name=".ScheduleReceiver"
+            android:exported="false" />
         <service
             android:name=".BubbleService"
             android:exported="false"

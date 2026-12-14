@@ -19,10 +19,15 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.util.Calendar
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -45,6 +50,10 @@ import java.util.concurrent.atomic.AtomicLong
  * yang boleh jadi foreground) mewakili item aktif pertama; jalur lain punya notifikasi sendiri
  * ([Notifications.laneId]) dengan Jeda dan Batal untuk item-nya sendiri. Saat lebih dari satu jalur jalan, judulnya
  * memuat nama sumber. Jalur yang selesai melepas notifikasinya; jalur berikutnya naik jadi notifikasi utama.
+ *
+ * v0.36.128: jadwal unduh ([ScheduleGate]). Di luar jendela jam, loop jalur menahan item antrean ([awaitWindow]) tanpa
+ * wakelock dan alarm ([ScheduleAlarm]) membangunkan HP saat jendela terbuka; unduhan yang sedang jalan dijeda
+ * ([windowTick]) dan dilanjutkan sendiri. Mulai sekarang ([startNow]) melewati jadwal sampai semua jalur berhenti.
  */
 class DownloadService : Service() {
 
@@ -52,6 +61,9 @@ class DownloadService : Service() {
         const val ACTION_CANCEL = "app.dumulbungkus.CANCEL"
         const val ACTION_PAUSE = "app.dumulbungkus.PAUSE"
         const val ACTION_RESUME = "app.dumulbungkus.RESUME"
+
+        /** v0.36.128: lewati jadwal unduh sekarang (tombol di notifikasi menunggu jadwal). */
+        const val ACTION_START_NOW = "app.dumulbungkus.START_NOW"
 
         /** Pelengkap ACTION_CANCEL (v0.35.26): true = simpan progres, false (bawaan) = hapus sisanya. */
         const val EXTRA_KEEP = "keep"
@@ -66,6 +78,36 @@ class DownloadService : Service() {
         private const val WATCH_TICK_MS = 15_000L // v0.36.112: periode pengawas stall + perpanjangan wakelock
         private const val STALL_WINDOW_MS = 3 * 60 * 1000L // tanpa kemajuan selama ini = koneksi diputus dan disambung ulang
         private const val STALL_MIN_BYTES = 16L * 1024 // kemajuan paling sedikit per jendela yang dianggap "jalan"
+        private const val HOLD_RECHECK_MS = 5 * 60 * 1000L // v0.36.128: cadangan kalau alarm terlambat: cek ulang jendela jadwal tiap ini
+
+        /** Service yang sedang hidup (thread utama dan alarm); null kalau tidak ada. */
+        @Volatile
+        private var instance: DownloadService? = null
+
+        /** Mulai sekarang ditekan: jadwal dilewati sampai semua jalur berhenti. */
+        @Volatile
+        private var bypassWindow = false
+
+        /** Naik tiap ada yang perlu dicek ulang soal jadwal (alarm, saklar, Mulai sekarang); jalur yang menunggu ikut bangun. */
+        private val scheduleTick = MutableStateFlow(0)
+
+        private fun poke() {
+            scheduleTick.update { it + 1 }
+            instance?.let { svc -> svc.scope.launch { svc.resumeSchedulePaused() } }
+        }
+
+        /** Alarm jadwal berbunyi ([ScheduleReceiver]). */
+        fun onScheduleAlarm() = poke()
+
+        /** Setelan jadwal berubah di layar Lainnya: terapkan sekarang, tanpa menunggu tik berikutnya. */
+        fun pokeSchedule() = poke()
+
+        /** Tombol Mulai sekarang di Antrean. Tidak berarti apa-apa kalau tidak ada unduhan yang menunggu. */
+        fun startNow() {
+            if (instance == null) return
+            bypassWindow = true
+            poke()
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -92,6 +134,7 @@ class DownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         HlsIndex.init(this) // v0.36.7: catatan ukuran potongan HLS untuk Lanjutkan
         Notifications.cancelLanes(this) // notifikasi tambahan sisa proses yang mati tidak boleh tinggal
     }
@@ -119,6 +162,16 @@ class DownloadService : Service() {
                 // tidak ada unduhan yang berjalan: kalau layar masih menampilkan "berjalan", bereskan
                 if (lane.slot.isRunning) lane.slot.set(DownloadUi.Idle)
                 if (workerSources.isEmpty()) stopSelf()
+            }
+            return START_NOT_STICKY
+        }
+
+        if (action == ACTION_START_NOW) {
+            if (workerSources.isNotEmpty()) {
+                bypassWindow = true
+                poke()
+            } else {
+                stopSelf()
             }
             return START_NOT_STICKY
         }
@@ -157,6 +210,7 @@ class DownloadService : Service() {
         scope.launch {
             try {
                 while (true) {
+                    awaitWindow(sourceId) // v0.36.128: di luar jadwal unduh item menunggu di antrean, tanpa wakelock
                     val item = DownloadHub.pollNext(sourceId) ?: break
                     acquireWakeLock(sourceId)
                     // UNDISPATCHED (v0.35.21): run() jalan sampai suspend pertamanya sebelum lane.itemJob dipasang, jadi Batal
@@ -174,6 +228,8 @@ class DownloadService : Service() {
                 releaseWakeLock(sourceId)
                 workerSources.remove(sourceId)
                 if (workerSources.isEmpty()) {
+                    bypassWindow = false
+                    ScheduleAlarm.cancel(this@DownloadService)
                     Notifications.cancelLanes(this@DownloadService)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -193,7 +249,7 @@ class DownloadService : Service() {
         val id = a?.id ?: -1L
         val label = if (multi && a != null) Sources.byId(a.sourceId)?.label else null
         return if (cur != null) {
-            Notifications.progress(this, cur.progress, cur.speedBps, cur.paused, cur.slow, queuedOf(a), id, notifId, label, cur.lowBattery)
+            Notifications.progress(this, cur.progress, cur.speedBps, cur.paused, cur.slow, queuedOf(a), id, notifId, label, cur.lowBattery, cur.scheduled)
         } else {
             Notifications.progress(this, null, itemId = id, notifId = notifId, sourceLabel = label)
         }
@@ -230,6 +286,7 @@ class DownloadService : Service() {
         // userCancelled dan keepOnCancel sudah dibersihkan Lane.beginItem sebelum run() dimulai
         slot.paused = false
         slot.lowBattery = false
+        slot.scheduled = false
         slot.onPause = { downloader.abortActive() }
         // ditandai di sini (bukan saat masuk antrean): hanya item yang benar-benar mulai yang bisa "terputus"
         Sessions.markActive(this, p.uri.toString(), p.toFolder, p.link)
@@ -253,9 +310,11 @@ class DownloadService : Service() {
             while (isActive) {
                 delay(WATCH_TICK_MS)
                 batteryTick(lane, slot, transferring.get())
+                windowTick(lane, slot, transferring.get())
                 val now = SystemClock.elapsedRealtime()
                 val live = !slot.paused && lane.itemJob?.isActive == true
-                if (live && WakePolicy.renewDue(now, lastWake, WAKE_TIMEOUT_MS)) {
+                // v0.36.128: kunci juga diambil lagi kalau sudah dilepas (jeda jadwal melepasnya; Lanjutkan dari kartu tidak melewati ACTION_RESUME)
+                if (live && (WakePolicy.renewDue(now, lastWake, WAKE_TIMEOUT_MS) || wakeLocks[lane.sourceId]?.isHeld != true)) {
                     lastWake = now
                     renewWakeLock(lane.sourceId)
                 }
@@ -295,7 +354,7 @@ class DownloadService : Service() {
                             val label = if (act.size > 1) Sources.byId(item.sourceId)?.label else null
                             Notifications.updateProgress(
                                 this@DownloadService, prog, speed, paused, slow,
-                                DownloadHub.queue.value.count { it.sourceId == item.sourceId }, item.id, nid, label, slot.lowBattery,
+                                DownloadHub.queue.value.count { it.sourceId == item.sourceId }, item.id, nid, label, slot.lowBattery, slot.scheduled,
                             )
                         }
                     }
@@ -373,6 +432,7 @@ class DownloadService : Service() {
             watchdog.cancel()
             slot.paused = false
             slot.lowBattery = false
+            slot.scheduled = false
             slot.onPause = null
             // jaga-jaga: apa pun yang terjadi, layar tidak boleh terjebak di "sedang mengunduh"
             if (slot.isRunning) {
@@ -391,6 +451,98 @@ class DownloadService : Service() {
             // jalur lain masih jalan: notifikasi langsung mewakili item aktifnya, tanpa menunggu progres berikutnya
             if (DownloadHub.activeItems.value.isNotEmpty()) refreshNotifications()
             // service berhenti oleh loop jalur terakhir begitu antrean habis
+        }
+    }
+
+    /** Jalur yang sedang menahan item antrean karena di luar jendela jadwal unduh (thread utama). */
+    private val holding = HashSet<String>()
+
+    /** Jadwal unduh menyala, tidak dilewati, dan sekarang di luar jendelanya. */
+    private fun scheduleClosed(): Boolean {
+        if (bypassWindow || !Prefs.scheduleOn(this)) return false
+        val c = Calendar.getInstance()
+        val nowMin = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+        return !ScheduleGate.isOpen(nowMin, Prefs.scheduleStart(this), Prefs.scheduleEnd(this))
+    }
+
+    /**
+     * v0.36.128: tahan loop jalur [sourceId] sampai jendela jadwal terbuka (atau antrean sumber ini kosong, mis. dibersihkan
+     * user). Menunggu tanpa wakelock; alarm membangunkan HP saat jendela terbuka dan [HOLD_RECHECK_MS] jadi cadangan.
+     */
+    private suspend fun awaitWindow(sourceId: String) {
+        try {
+            while (true) {
+                val seen = scheduleTick.value // dibaca sebelum cek, supaya poke di antara cek dan tunggu tidak hilang
+                if (!scheduleClosed()) return
+                if (DownloadHub.queue.value.none { it.sourceId == sourceId }) return
+                if (holding.add(sourceId)) DownloadHub.setScheduleHold(true)
+                postWaitingNote()
+                ScheduleAlarm.arm(this)
+                withTimeoutOrNull(HOLD_RECHECK_MS) { scheduleTick.first { it != seen } }
+            }
+        } finally {
+            if (holding.remove(sourceId) && holding.isEmpty()) DownloadHub.setScheduleHold(false)
+        }
+    }
+
+    /** Notifikasi foreground "Menunggu jadwal"; tidak menimpa notifikasi progres kalau ada jalur yang sedang mengunduh. */
+    private fun postWaitingNote() {
+        if (DownloadHub.activeItems.value.isNotEmpty()) return
+        try {
+            val text = getString(R.string.notif_waiting_schedule, ScheduleGate.fmt(Prefs.scheduleStart(this)))
+            getSystemService(NotificationManager::class.java).notify(Notifications.ID_PROGRESS, Notifications.waiting(this, text))
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * v0.36.128: jeda otomatis di luar jendela jadwal unduh dan lanjut sendiri saat jendela terbuka (thread utama, dari tik
+     * pengawas dan dari [poke]). Aturannya sama dengan [batteryTick]; jeda melepas wakelock supaya HP boleh tidur semalaman,
+     * dan alarm yang membangunkannya.
+     */
+    private fun windowTick(lane: Lane, slot: DownloadHub.Slot, transferring: Boolean) {
+        if (lane.schedAuto && !slot.paused) {
+            lane.schedAuto = false // user menekan Lanjutkan sendiri
+            lane.schedOverride = true
+        }
+        if (!Prefs.scheduleOn(this)) {
+            lane.schedOverride = false
+            if (lane.schedAuto && slot.paused) { // jadwal dimatikan selagi dijeda otomatis
+                lane.schedAuto = false
+                slot.requestPaused(false)
+                renewWakeLock(lane.sourceId)
+                refreshNotifications()
+            }
+            return
+        }
+        when (ScheduleGate.next(!scheduleClosed(), slot.paused, lane.schedAuto, lane.schedOverride, transferring)) {
+            BatteryAct.PAUSE -> {
+                lane.schedAuto = true
+                slot.scheduled = true
+                slot.requestPaused(true)
+                releaseWakeLock(lane.sourceId)
+                ScheduleAlarm.arm(this)
+                Log.i(TAG, "jeda jadwal: di luar jendela (sumber=${lane.sourceId})")
+                refreshNotifications()
+            }
+            BatteryAct.RESUME -> {
+                lane.schedAuto = false
+                slot.requestPaused(false)
+                renewWakeLock(lane.sourceId)
+                Log.i(TAG, "lanjut jadwal: jendela terbuka (sumber=${lane.sourceId})")
+                refreshNotifications()
+            }
+            BatteryAct.CLEAR_OVERRIDE -> lane.schedOverride = false
+            BatteryAct.NONE -> Unit
+        }
+    }
+
+    /** Terapkan jadwal ke semua jalur yang sedang mengunduh sekarang juga (alarm, saklar, Mulai sekarang). */
+    private fun resumeSchedulePaused() {
+        for (l in lanes.values) {
+            if (!l.isActive) continue
+            val st = l.slot.state.value as? DownloadUi.Running
+            windowTick(l, l.slot, st != null && st.progress.index > 0 && st.progress.remuxPercent < 0)
         }
     }
 
@@ -535,6 +687,7 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         // v0.36.112: scope.cancel() tidak menghentikan thread IO yang sedang membaca jaringan; putus koneksinya supaya tidak menggantung
         lanes.values.forEach { runCatching { it.downloader.abortActive() } }
         Notifications.cancelLanes(this)

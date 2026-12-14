@@ -76,6 +76,7 @@ object Notifications {
         notifId: Int = ID_PROGRESS, // v0.35.75: id notifikasi ini; dipakai supaya PendingIntent tiap notifikasi terpisah
         sourceLabel: String? = null, // v0.35.75: nama sumber di judul, hanya saat lebih dari satu jalur jalan
         lowBattery: Boolean = false, // v0.36.127: jeda ini dipasang otomatis karena baterai rendah
+        scheduled: Boolean = false, // v0.36.128: jeda ini dipasang otomatis karena di luar jadwal unduh
     ): Notification {
         // v0.35.26: Batal membuka app di tab Antrean dengan dialog konfirmasi (simpan progres atau hapus), tidak langsung membatalkan
         val cancel = PendingIntent.getActivity(
@@ -121,7 +122,10 @@ object Notifications {
                 else -> speedText
             }
             val text = if (paused) {
-                ctx.getString(if (lowBattery) R.string.notif_paused_battery else R.string.notif_paused, p.index, p.total, p.overallPercent)
+                ctx.getString(
+                    if (lowBattery) R.string.notif_paused_battery else if (scheduled) R.string.notif_paused_schedule else R.string.notif_paused,
+                    p.index, p.total, p.overallPercent,
+                )
             } else if (extra != null) {
                 ctx.getString(R.string.notif_progress_speed, p.index, p.total, p.overallPercent, extra)
             } else {
@@ -144,12 +148,31 @@ object Notifications {
         notifId: Int = ID_PROGRESS,
         sourceLabel: String? = null,
         lowBattery: Boolean = false,
+        scheduled: Boolean = false,
     ) {
         try {
             ctx.getSystemService(NotificationManager::class.java)
-                .notify(notifId, progress(ctx, p, speedBps, paused, slow, queued, itemId, notifId, sourceLabel, lowBattery))
+                .notify(notifId, progress(ctx, p, speedBps, paused, slow, queued, itemId, notifId, sourceLabel, lowBattery, scheduled))
         } catch (_: Exception) {
         }
+    }
+
+    /** v0.36.128: notifikasi foreground saat antrean menunggu jendela jadwal unduh; tombol Mulai sekarang melewati jadwal. */
+    fun waiting(ctx: Context, text: String): Notification {
+        val now = PendingIntent.getService(
+            ctx, ID_PROGRESS * 4 + 3,
+            Intent(ctx, DownloadService::class.java).setAction(DownloadService.ACTION_START_NOW),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Builder(ctx, CH_PROGRESS)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(ctx.getString(R.string.notif_title))
+            .setContentText(text)
+            .setContentIntent(openApp(ctx))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(0, ctx.getString(R.string.btn_start_now), now)
+            .build()
     }
 
     /** Notifikasi hasil akhir (selesai / gagal). Diam-diam dilewati kalau izin notifikasi ditolak. */

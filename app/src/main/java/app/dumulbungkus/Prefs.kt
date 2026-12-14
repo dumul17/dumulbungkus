@@ -40,6 +40,9 @@ object Prefs {
     private const val KEY_DL_TRUST = "dl_trust_sites"
     private const val KEY_LOW_BATT = "low_batt_pause"
     private const val KEY_LOW_BATT_PCT = "low_batt_pct"
+    private const val KEY_SCHED_ON = "sched_on"
+    private const val KEY_SCHED_START = "sched_start"
+    private const val KEY_SCHED_END = "sched_end"
 
     /** v0.36.127: pilihan batas baterai (persen) untuk jeda otomatis. Bawaan 15. */
     val LOW_BATT_CHOICES: List<Int> = listOf(10, 15, 20, 30)
@@ -57,6 +60,25 @@ object Prefs {
 
     fun setLowBatteryPercent(ctx: Context, value: Int) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_LOW_BATT_PCT, value).apply()
+    }
+
+    /** v0.36.128: jadwal unduh. Menyala = unduhan hanya jalan di jendela [scheduleStart] sampai [scheduleEnd] (menit sejak tengah malam). Bawaan: mati, 23:00 sampai 06:00. */
+    fun scheduleOn(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_SCHED_ON, false)
+
+    fun setScheduleOn(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_SCHED_ON, value).apply()
+    }
+
+    fun scheduleStart(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_SCHED_START, 23 * 60).coerceIn(0, 24 * 60 - 1)
+
+    fun scheduleEnd(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_SCHED_END, 6 * 60).coerceIn(0, 24 * 60 - 1)
+
+    fun setScheduleWindow(ctx: Context, start: Int, end: Int) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_SCHED_START, start.coerceIn(0, 24 * 60 - 1)).putInt(KEY_SCHED_END, end.coerceIn(0, 24 * 60 - 1)).apply()
     }
 
     /** v0.35.108: resolusi (p) yang diminta untuk Streaming HLS. Akun gratis TeraBox biasanya hanya diberi 480. */

@@ -61,7 +61,9 @@ import app.dumulbungkus.History
 import app.dumulbungkus.LoginActivity
 import app.dumulbungkus.ParallelCooldown
 import app.dumulbungkus.Prefs
+import app.dumulbungkus.DownloadService
 import app.dumulbungkus.R
+import app.dumulbungkus.ScheduleGate
 import app.dumulbungkus.SpeedTest
 import app.dumulbungkus.formatSize
 import app.dumulbungkus.Sessions
@@ -244,6 +246,7 @@ fun LainnyaScreen(
         ModeUnduhSection()
         HlsSection()
         BubbleSection()
+        ScheduleSection()
         LowBatterySection()
         Section {
             Text(text = stringResource(R.string.data_title), style = MaterialTheme.typography.titleMedium)
@@ -525,6 +528,56 @@ private fun BubbleSection() {
                     waiting = false
                     Toast.makeText(ctx, R.string.bubble_perm_fail, Toast.LENGTH_LONG).show()
                 }
+            }
+        }
+    }
+}
+
+/** v0.36.128: jadwal unduh. Jam mulai dan selesai dipilih lewat dialog jam bawaan sistem (tanpa library). */
+@Composable
+private fun ScheduleSection() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(Prefs.scheduleOn(ctx)) }
+    var start by remember { mutableIntStateOf(Prefs.scheduleStart(ctx)) }
+    var end by remember { mutableIntStateOf(Prefs.scheduleEnd(ctx)) }
+    fun pick(current: Int, onPicked: (Int) -> Unit) {
+        android.app.TimePickerDialog(ctx, { _, h, m -> onPicked(h * 60 + m) }, current / 60, current % 60, true).show()
+    }
+    Section {
+        Text(text = stringResource(R.string.sched_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = stringResource(R.string.sched_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        UpdateSwitchRow(R.string.sched_switch, on) {
+            on = it
+            Prefs.setScheduleOn(ctx, it)
+            DownloadService.pokeSchedule()
+        }
+        if (on) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    pick(start) {
+                        start = it
+                        Prefs.setScheduleWindow(ctx, start, end)
+                        DownloadService.pokeSchedule()
+                    }
+                }) { Text(stringResource(R.string.sched_from, ScheduleGate.fmt(start))) }
+                OutlinedButton(onClick = {
+                    pick(end) {
+                        end = it
+                        Prefs.setScheduleWindow(ctx, start, end)
+                        DownloadService.pokeSchedule()
+                    }
+                }) { Text(stringResource(R.string.sched_to, ScheduleGate.fmt(end))) }
+            }
+            if (start == end) {
+                Text(
+                    text = stringResource(R.string.sched_always),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

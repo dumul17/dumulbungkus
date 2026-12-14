@@ -68,6 +68,7 @@ import app.dumulbungkus.Prefs
 import app.dumulbungkus.QueueItem
 import app.dumulbungkus.R
 import app.dumulbungkus.ResultItem
+import app.dumulbungkus.ScheduleGate
 import app.dumulbungkus.RetryPlan
 import app.dumulbungkus.SessionStatus
 import app.dumulbungkus.Sessions
@@ -172,6 +173,7 @@ fun AntreanScreen(
             dismissButton = { TextButton(onClick = { askRemove = null }) { Text(stringResource(R.string.btn_cancel)) } },
         )
     }
+    val scheduleHold by DownloadHub.scheduleHold.collectAsStateWithLifecycle() // v0.36.128
     val groups = remember(actives, queue, results, history) { buildGroups(actives, queue, results, history) }
     val anyActive = groups.any { it.active != null }
     // lipatan yang diubah user menang; bawaan: terbuka kalau sumbernya sedang aktif, atau kalau tidak ada yang berjalan
@@ -184,6 +186,9 @@ fun AntreanScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (scheduleHold) {
+            item(key = "schedule-hold") { ScheduleHoldCard() }
+        }
         if (prep != null) {
             item(key = "prepare") {
                 PreparingCard(
@@ -749,4 +754,28 @@ private fun StatusChip(s: DlSession, gone: Boolean) {
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.background(bg, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
     )
+}
+
+/** v0.36.128: spanduk saat antrean menunggu jendela jadwal unduh; Mulai sekarang melewati jadwal sampai antrean habis. */
+@Composable
+private fun ScheduleHoldCard() {
+    val ctx = LocalContext.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(R.string.sched_hold_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.sched_hold_text, ScheduleGate.fmt(Prefs.scheduleStart(ctx))),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = { DownloadService.startNow() }) { Text(stringResource(R.string.btn_start_now)) }
+        }
+    }
 }
