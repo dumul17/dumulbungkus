@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * v0.36.128: jadwal unduh ([ScheduleGate]). Di luar jendela jam, loop jalur menahan item antrean ([awaitWindow]) tanpa
  * wakelock dan alarm ([ScheduleAlarm]) membangunkan HP saat jendela terbuka; unduhan yang sedang jalan dijeda
- * ([windowTick]) dan dilanjutkan sendiri. Mulai sekarang ([startNow]) melewati jadwal sampai semua jalur berhenti.
+ * ([gateTick]) dan dilanjutkan sendiri. Mulai sekarang ([startNow]) melewati jadwal sampai semua jalur berhenti.
  */
 class DownloadService : Service() {
 
@@ -309,8 +309,7 @@ class DownloadService : Service() {
         val watchdog = scope.launch {
             while (isActive) {
                 delay(WATCH_TICK_MS)
-                batteryTick(lane, slot, transferring.get())
-                windowTick(lane, slot, transferring.get())
+                gateTick(lane, slot, transferring.get())
                 val now = SystemClock.elapsedRealtime()
                 val live = !slot.paused && lane.itemJob?.isActive == true
                 // v0.36.128: kunci juga diambil lagi kalau sudah dilepas (jeda jadwal melepasnya; Lanjutkan dari kartu tidak melewati ACTION_RESUME)
@@ -495,98 +494,57 @@ class DownloadService : Service() {
         }
     }
 
-    /**
-     * v0.36.128: jeda otomatis di luar jendela jadwal unduh dan lanjut sendiri saat jendela terbuka (thread utama, dari tik
-     * pengawas dan dari [poke]). Aturannya sama dengan [batteryTick]; jeda melepas wakelock supaya HP boleh tidur semalaman,
-     * dan alarm yang membangunkannya.
-     */
-    private fun windowTick(lane: Lane, slot: DownloadHub.Slot, transferring: Boolean) {
-        if (lane.schedAuto && !slot.paused) {
-            lane.schedAuto = false // user menekan Lanjutkan sendiri
-            lane.schedOverride = true
-        }
-        if (!Prefs.scheduleOn(this)) {
-            lane.schedOverride = false
-            if (lane.schedAuto && slot.paused) { // jadwal dimatikan selagi dijeda otomatis
-                lane.schedAuto = false
-                slot.requestPaused(false)
-                renewWakeLock(lane.sourceId)
-                refreshNotifications()
-            }
-            return
-        }
-        when (ScheduleGate.next(!scheduleClosed(), slot.paused, lane.schedAuto, lane.schedOverride, transferring)) {
-            BatteryAct.PAUSE -> {
-                lane.schedAuto = true
-                slot.scheduled = true
-                slot.requestPaused(true)
-                releaseWakeLock(lane.sourceId)
-                ScheduleAlarm.arm(this)
-                Log.i(TAG, "jeda jadwal: di luar jendela (sumber=${lane.sourceId})")
-                refreshNotifications()
-            }
-            BatteryAct.RESUME -> {
-                lane.schedAuto = false
-                slot.requestPaused(false)
-                renewWakeLock(lane.sourceId)
-                Log.i(TAG, "lanjut jadwal: jendela terbuka (sumber=${lane.sourceId})")
-                refreshNotifications()
-            }
-            BatteryAct.CLEAR_OVERRIDE -> lane.schedOverride = false
-            BatteryAct.NONE -> Unit
-        }
-    }
-
-    /** Terapkan jadwal ke semua jalur yang sedang mengunduh sekarang juga (alarm, saklar, Mulai sekarang). */
+    /** Terapkan jadwal dan baterai ke semua jalur yang sedang mengunduh sekarang juga (alarm, saklar, Mulai sekarang). */
     private fun resumeSchedulePaused() {
         for (l in lanes.values) {
             if (!l.isActive) continue
             val st = l.slot.state.value as? DownloadUi.Running
-            windowTick(l, l.slot, st != null && st.progress.index > 0 && st.progress.remuxPercent < 0)
+            gateTick(l, l.slot, st != null && st.progress.index > 0 && st.progress.remuxPercent < 0)
         }
     }
 
     /**
-     * v0.36.127: jeda otomatis saat baterai rendah (thread utama, dipanggil dari tik pengawas tiap 15 dtk). Memakai jalur Jeda
-     * yang sama dengan tombol Jeda: koneksi ditutup lalu disambung dari byte terakhir saat dilanjutkan. Hanya jeda yang
-     * dipasangnya sendiri yang dilanjutkan otomatis (begitu baterai pulih atau dicas); jeda dari user tidak disentuh, dan
-     * Lanjutkan dari user menahan jeda otomatis sampai baterai pulih.
+     * v0.36.136: jeda otomatis gabungan, baterai rendah (v0.36.127) dan di luar jendela jadwal unduh (v0.36.128). Thread utama,
+     * dari tik pengawas 15 dtk dan dari [poke]. Keputusannya di [PauseGate.step]; di sini hanya menerapkannya. Memakai jalur Jeda
+     * yang sama dengan tombol Jeda (koneksi ditutup, disambung dari byte terakhir). Jeda melepas wakelock supaya HP boleh tidur
+     * (alarm jadwal yang membangunkannya), dan unduhan baru lanjut kalau kedua penahan sudah lepas. Jeda dari user tidak disentuh.
      */
-    private fun batteryTick(lane: Lane, slot: DownloadHub.Slot, transferring: Boolean) {
-        if (lane.batteryAuto && !slot.paused) {
-            lane.batteryAuto = false // user menekan Lanjutkan sendiri
-            lane.batteryOverride = true
-        }
+    private fun gateTick(lane: Lane, slot: DownloadHub.Slot, transferring: Boolean) {
         val on = Prefs.lowBatteryPause(this)
-        // saklar dimatikan selagi dijeda otomatis: lepaskan jedanya
         val b = if (on) BatteryGate.read(this) else null
-        val low = b != null && BatteryGate.isLow(b.percent, b.charging, Prefs.lowBatteryPercent(this))
-        if (!on && lane.batteryAuto && slot.paused) {
-            lane.batteryAuto = false
-            slot.requestPaused(false)
-            renewWakeLock(lane.sourceId)
-            refreshNotifications()
-            return
+        val low: Boolean? = when {
+            !on -> false // saklar dimatikan selagi ditahan: lepaskan penahannya
+            b == null -> null // sistem tidak memberi keadaan baterai: biarkan apa adanya
+            else -> BatteryGate.isLow(b.percent, b.charging, Prefs.lowBatteryPercent(this))
         }
-        if (!on || b == null) return
-        when (BatteryGate.next(low, slot.paused, lane.batteryAuto, lane.batteryOverride, transferring)) {
-            BatteryAct.PAUSE -> {
-                lane.batteryAuto = true
-                slot.lowBattery = true
+        val out = PauseGate.step(lane.gates, slot.paused, low, scheduleClosed(), transferring)
+        lane.gates = out.gates
+        val g = out.gates
+        when (out.move) {
+            PauseGate.Move.PAUSE -> {
+                slot.lowBattery = g.batteryHold
+                slot.scheduled = g.schedHold
                 slot.requestPaused(true)
-                releaseWakeLock(lane.sourceId) // v0.36.135: seperti jeda jadwal, HP boleh tidur; Lanjutkan mengambilnya lagi
-                Log.i(TAG, "jeda baterai rendah: ${b.percent}% (sumber=${lane.sourceId})")
+                releaseWakeLock(lane.sourceId)
+                if (g.schedHold) ScheduleAlarm.arm(this)
+                Log.i(TAG, "jeda otomatis: baterai=${g.batteryHold} jadwal=${g.schedHold} (sumber=${lane.sourceId}, baterai ${b?.percent ?: -1}%)")
                 refreshNotifications()
             }
-            BatteryAct.RESUME -> {
-                lane.batteryAuto = false
+            PauseGate.Move.REFRESH -> {
+                // masih dijeda, hanya alasannya yang berubah (satu penahan lepas atau penahan kedua terpasang): tampilan ikut
+                slot.lowBattery = g.batteryHold
+                slot.scheduled = g.schedHold
+                slot.set(slot.state.value)
+                if (g.schedHold) ScheduleAlarm.arm(this)
+                refreshNotifications()
+            }
+            PauseGate.Move.RESUME -> {
                 slot.requestPaused(false)
                 renewWakeLock(lane.sourceId) // kunci bisa sudah habis selama dijeda lama
-                Log.i(TAG, "lanjut: baterai ${b.percent}% (dicas=${b.charging}, sumber=${lane.sourceId})")
+                Log.i(TAG, "lanjut otomatis: baterai dan jadwal sudah normal (sumber=${lane.sourceId}, baterai ${b?.percent ?: -1}%)")
                 refreshNotifications()
             }
-            BatteryAct.CLEAR_OVERRIDE -> lane.batteryOverride = false
-            BatteryAct.NONE -> Unit
+            PauseGate.Move.NONE -> Unit
         }
     }
 
@@ -688,7 +646,10 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
-        if (instance === this) instance = null
+        if (instance === this) {
+            instance = null
+            bypassWindow = false // v0.36.136: service yang dihancurkan sistem tidak mewariskan "Mulai sekarang" ke service berikutnya
+        }
         // v0.36.112: scope.cancel() tidak menghentikan thread IO yang sedang membaca jaringan; putus koneksinya supaya tidak menggantung
         lanes.values.forEach { runCatching { it.downloader.abortActive() } }
         Notifications.cancelLanes(this)
