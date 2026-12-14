@@ -46,12 +46,16 @@ object TeraBoxSource : LinkSource {
  */
 class TeraBoxExtractor(
     private val cookieProvider: () -> String = { "" },
+    /** Setelan opt-in "paralel TeraBox" ([Prefs.teraParallel]); dibaca tiap kali dipakai, jadi berlaku mulai file berikutnya. */
+    private val parallelOptIn: () -> Boolean = { false },
 ) : Extractor {
 
     override val id: String get() = TeraBoxSource.id
     override val label: String get() = TeraBoxSource.label
     override val needsLogin: Boolean get() = TeraBoxSource.needsLogin
-    override val maxConnections: Int get() = 1 // akun gratis dibatasi per akun: potongan paralel tidak menambah laju (tes chunk)
+    // bawaan 1: akun gratis dibatasi per akun, potongan paralel tidak menambah laju (tes chunk). Premium belum teruji, jadi opt-in
+    override val maxConnections: Int get() = if (parallelOptIn()) PARALLEL_MAX else 1
+    override val stickyFallback: Boolean get() = true
     override fun canHandle(url: String): Boolean = TeraBoxSource.canHandle(url)
     override fun keyOf(url: String): String = TeraBoxSource.keyOf(url)
 
@@ -442,6 +446,9 @@ class TeraBoxExtractor(
     // ---------- util (port dari StringUtils / UrlValidator) ----------
 
     companion object {
+        /** Koneksi paling banyak per file kalau opt-in menyala; sama dengan batas atas pilihan [Prefs.parallelCount]. */
+        private const val PARALLEL_MAX = 6
+
         private const val UA_PAGE =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/138.0.0.0 Safari/537.36"

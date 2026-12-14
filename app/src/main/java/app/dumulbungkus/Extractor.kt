@@ -149,10 +149,16 @@ interface Extractor : LinkSource {
 
     /**
      * v0.35.90 (Paralel Drive, P1): paling banyak berapa koneksi untuk SATU file. 1 = selalu satu koneksi (bawaan).
-     * TeraBox tetap 1: akun gratis dibatasi per akun dan tes chunk menunjukkan potongan tidak menambah laju.
-     * Belum dipakai pengunduh (baru P3), jadi nilai ini belum mengubah perilaku apa pun.
+     * TeraBox bawaannya 1: akun gratis dibatasi per akun dan tes chunk menunjukkan potongan tidak menambah laju;
+     * akun premium bisa membukanya lewat setelan opt-in ([Prefs.teraParallel]).
      */
     val maxConnections: Int get() = 1
+
+    /**
+     * Paralel sumber ini opt-in dan belum terbukti aman di semua akun: kalau satu file turun ke satu koneksi karena
+     * potongan gagal, file berikutnya juga satu koneksi selama [ParallelCooldown.MS], bukan mencoba paralel lagi.
+     */
+    val stickyFallback: Boolean get() = false
 }
 
 /** Daftar [LinkSource] yang dikenal (versi murni, tanpa Context). Sumber baru didaftarkan di sini dan di [Extractors]. */
@@ -186,7 +192,7 @@ object Sources {
 /** [Extractor] yang siap pakai, satu per sumber. Dibuat per pemakai (ViewModel, service); tidak menyentuh [ctx] saat dibuat. */
 class Extractors(ctx: Context) {
     private val all: List<Extractor> = listOf(
-        TeraBoxExtractor { CookieStore.load(ctx) },
+        TeraBoxExtractor(parallelOptIn = { Prefs.teraParallel(ctx) }, cookieProvider = { CookieStore.load(ctx) }),
         // login Google (Drive privat): status dan token dibaca lewat ctx hanya saat dipakai, bukan saat dibuat
         DriveExtractor(signedIn = { DriveAuth.signedIn(ctx) }, token = { DriveAuth.accessToken(ctx) }),
         DirectExtractor { SniffHeaders.get(ctx, it) }, // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja). v0.36.0: header titipan browser mini

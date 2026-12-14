@@ -26,6 +26,7 @@ object Prefs {
     private const val KEY_BELL_SEEN = "bell_seen"
     private const val KEY_PARALLEL = "parallel_conn"
     private const val KEY_PARALLEL_ON = "parallel_on"
+    private const val KEY_TERA_PARALLEL = "tera_parallel"
     private const val KEY_PARALLEL_CHUNK = "parallel_chunk_mb"
     private const val KEY_PARALLEL_RATE = "parallel_rate_mb"
     private const val KEY_SPEED_LINK = "speedtest_link"
@@ -127,9 +128,21 @@ object Prefs {
 
     /**
      * Koneksi per file yang diminta ke pengunduh: 1 kalau mode paralel mati, kalau menyala sebanyak [parallelCount].
-     * Pengunduh masih membatasi lagi lewat Extractor.maxConnections tiap sumber (TeraBox selalu 1).
+     * Pengunduh masih membatasi lagi lewat Extractor.maxConnections tiap sumber (TeraBox 1 kecuali [teraParallel] menyala).
      */
     fun parallelConnections(ctx: Context): Int = if (parallelOn(ctx)) parallelCount(ctx) else 1
+
+    /**
+     * Opt-in eksperimental: izinkan paralel untuk TeraBox (akun premium). Bawaan mati. Tetap butuh [parallelOn]: ini hanya
+     * mencabut batas satu koneksi milik TeraBox, jumlah koneksinya tetap [parallelCount].
+     */
+    fun teraParallel(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_TERA_PARALLEL, false)
+
+    fun setTeraParallel(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_TERA_PARALLEL, value).apply()
+    }
 
     /** Ukuran potongan paralel dalam MB (4, 8, atau 16; bawaan 4). */
     fun parallelChunkMb(ctx: Context): Int =

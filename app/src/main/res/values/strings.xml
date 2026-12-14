@@ -430,7 +430,7 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="update_opt_auto">Cek otomatis saat app dibuka</string>
     <string name="update_opt_beta">Sertakan versi beta</string>
     <string name="parallel_title">Mode unduh</string>
-    <string name="parallel_desc">Untuk Google Drive dan link langsung. TeraBox selalu satu koneksi. Perubahan berlaku mulai file berikutnya.</string>
+    <string name="parallel_desc">Untuk Google Drive dan link langsung. TeraBox tetap satu koneksi kecuali opsi eksperimental di bawah dinyalakan. Perubahan berlaku mulai file berikutnya.</string>
     <string name="parallel_mode_single">Satu koneksi</string>
     <string name="parallel_mode_multi">Paralel (uji coba)</string>
     <string name="parallel_conn_label">Koneksi per file</string>
@@ -440,6 +440,8 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="parallel_rate_none">Tanpa batas</string>
     <string name="parallel_mb_fmt">%1$d MB</string>
     <string name="parallel_rate_fmt">%1$d MB/s</string>
+    <string name="tera_parallel_switch">Paralel untuk TeraBox (premium) · eksperimental</string>
+    <string name="tera_parallel_note">Untuk akun TeraBox premium. Akun gratis dibatasi per akun, jadi paralel tidak menambah laju. Butuh mode Paralel di atas menyala. Eksperimental: TeraBox bisa meminta verifikasi atau memperlambat akun. Kalau potongan gagal, unduhan lanjut dengan satu koneksi dan TeraBox tidak dicoba paralel lagi selama 15 menit. Cek manfaatnya dengan Tes laju memakai link TeraBox.</string>
     <string name="parallel_warn">Pakai VPN atau proxy bisa membuat paralel lebih lambat atau memutus koneksi. Paralel hanya dipakai untuk file sekitar 32 MB ke atas; kalau ada masalah, file itu otomatis turun ke satu koneksi.</string>
     <string name="speedtest_title">Tes laju</string>
     <string name="speedtest_hint">Tempel link satu file Google Drive yang besar (idealnya 100 MB ke atas). Tes menarik beberapa puluh MB dengan 1 koneksi, lalu dengan %1$d koneksi lewat HTTP/2 (seperti unduhan sekarang), lalu %1$d koneksi lewat HTTP/1.1 (tiap koneksi terpisah). Jumlah koneksi mengikuti pengaturan di atas. Datanya tidak disimpan. Paling akurat kalau tidak ada unduhan lain yang jalan.</string>
@@ -451,7 +453,7 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="speedtest_phase_parallel_h2">Menguji %1$d koneksi lewat HTTP/2…</string>
     <string name="speedtest_phase_parallel_h1">Menguji %1$d koneksi lewat HTTP/1.1…</string>
     <string name="speedtest_phase_single_again">Menguji 1 koneksi lagi sebagai pembanding…</string>
-    <string name="speedtest_err_not_drive">Tes ini hanya untuk link Google Drive.</string>
+    <string name="speedtest_err_not_drive">Tes ini hanya untuk sumber yang mengizinkan paralel (Google Drive, link langsung, atau TeraBox kalau opsi paralelnya dinyalakan).</string>
     <string name="speedtest_err">Tes gagal: %1$s</string>
     <string name="speedtest_res_single">1 koneksi: %1$s</string>
     <string name="speedtest_res_h2">%1$d koneksi, HTTP/2: %2$s (%3$.1f×)</string>

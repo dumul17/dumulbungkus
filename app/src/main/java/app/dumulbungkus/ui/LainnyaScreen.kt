@@ -59,11 +59,13 @@ import app.dumulbungkus.DriveAuth
 import app.dumulbungkus.Extractors
 import app.dumulbungkus.History
 import app.dumulbungkus.LoginActivity
+import app.dumulbungkus.ParallelCooldown
 import app.dumulbungkus.Prefs
 import app.dumulbungkus.R
 import app.dumulbungkus.SpeedTest
 import app.dumulbungkus.formatSize
 import app.dumulbungkus.Sessions
+import app.dumulbungkus.TeraBoxSource
 
 private const val REPO_URL = "https://github.com/dumul17/dumulbungkus"
 private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
@@ -561,7 +563,7 @@ private fun HlsSection() {
 
 /**
  * v0.35.93 (Paralel Drive, P4): pengaturan mode unduh. Hanya tampil kalau ada sumber yang mengizinkan lebih dari satu
- * koneksi per file ([Extractors.maxParallel]); TeraBox tetap satu koneksi. Perubahan berlaku mulai file berikutnya.
+ * koneksi per file ([Extractors.maxParallel]); TeraBox satu koneksi kecuali opt-in "paralel TeraBox" menyala. Perubahan berlaku mulai file berikutnya.
  */
 @Composable
 private fun ModeUnduhSection() {
@@ -572,6 +574,7 @@ private fun ModeUnduhSection() {
     var count by remember { mutableIntStateOf(Prefs.parallelCount(ctx).coerceAtMost(maxConn)) }
     var chunk by remember { mutableIntStateOf(Prefs.parallelChunkMb(ctx)) }
     var rate by remember { mutableIntStateOf(Prefs.parallelRateMb(ctx)) }
+    var teraOn by remember { mutableStateOf(Prefs.teraParallel(ctx)) }
     Section {
         Text(text = stringResource(R.string.parallel_title), style = MaterialTheme.typography.titleMedium)
         Text(
@@ -622,6 +625,16 @@ private fun ModeUnduhSection() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        UpdateSwitchRow(R.string.tera_parallel_switch, teraOn) {
+            teraOn = it
+            Prefs.setTeraParallel(ctx, it)
+            ParallelCooldown.clear(TeraBoxSource.id)
+        }
+        Text(
+            text = stringResource(R.string.tera_parallel_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         SpeedTestBlock(conns = count, chunkMb = chunk)
     }
 }

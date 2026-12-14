@@ -663,6 +663,11 @@ class ZipDownloader(
                     continue
                 }
                 chunkedOk = false
+                if (extractor.stickyFallback) {
+                    // sumber opt-in (TeraBox): file berikutnya jangan langsung mencoba paralel lagi
+                    ParallelCooldown.mark(extractor.id)
+                    Log.i(PARALEL, "turun ke 1 koneksi, cooldown ${ParallelCooldown.MS / 60000} menit id=${extractor.id} n=${e.name}")
+                }
             }
 
             val requests = sources.map { Triple(it.tag, buildRequest(it, e.done), it.explainHtml) }
@@ -1452,6 +1457,7 @@ class ZipDownloader(
         }
         val n = minOf(asked, x.maxConnections, MAX_CONNS_BY_MEMORY)
         if (n <= 1) return 1
+        if (x.stickyFallback && ParallelCooldown.active(x.id)) return 1
         if (f.sizeUnknown || f.size <= 0L) return 1
         if (f.size - e.done < CHUNK_MIN_BYTES) return 1
         return n
@@ -1585,7 +1591,7 @@ class ZipDownloader(
             stop.set(true)
             abortActive()
             pool.shutdownNow()
-            Log.i(PARALEL, "akhir conns=$conns b=${e.done - b0} ms=${System.currentTimeMillis() - t0} gagal=${failure.get() ?: "-"} n=${e.name}")
+            Log.i(PARALEL, "akhir tag=${src.tag} conns=$conns b=${e.done - b0} ms=${System.currentTimeMillis() - t0} gagal=${failure.get() ?: "-"} n=${e.name}")
         }
     }
 
