@@ -1598,6 +1598,7 @@ private fun FileSheet(
     onOpen: () -> Unit,
     onOpenWith: () -> Unit,
     onInfo: () -> Unit,
+    onVerify: () -> Unit,
     onShare: () -> Unit,
     onCopy: () -> Unit,
     onCut: () -> Unit,
@@ -1658,6 +1659,13 @@ private fun FileSheet(
                     SheetRow(R.drawable.ic_info, R.string.berkas_menu_info) {
                         onDismiss()
                         onInfo()
+                    }
+                    if (!req.e.isPart) {
+                        // v0.36.123: sisa .part belum utuh, hash-nya tidak ada pembandingnya
+                        SheetRow(R.drawable.ic_shield, R.string.berkas_verify) {
+                            onDismiss()
+                            onVerify()
+                        }
                     }
                     SheetRow(R.drawable.ic_share, R.string.berkas_menu_share) {
                         onDismiss()
@@ -2095,6 +2103,7 @@ internal fun BerkasScreen(
     var sheet by remember { mutableStateOf<SheetReq?>(null) } // lembar aksi yang sedang terbuka
     var partPick by remember { mutableStateOf<PartPick?>(null) } // v0.35.44: dialog pilih link untuk `.part` tanpa identitas
     var info by remember { mutableStateOf<Entry?>(null) } // file yang informasinya sedang tampil
+    var verifying by remember { mutableStateOf<Entry?>(null) } // v0.36.123: file yang sedang diverifikasi (CRC zip + SHA-256)
     var confirmDel by remember { mutableStateOf<Entry?>(null) } // item yang menunggu konfirmasi hapus
     var partDel by remember { mutableStateOf<Entry?>(null) } // `.part` yang menunggu konfirmasi hapus (tahan lama)
     var renaming by remember { mutableStateOf<Entry?>(null) } // item yang sedang diganti namanya
@@ -2575,6 +2584,7 @@ internal fun BerkasScreen(
                     onOpen = { openDefault(ctx, t, r.e) },
                     onOpenWith = { openWith(ctx, t, r.e) },
                     onInfo = { info = r.e },
+                    onVerify = { verifying = r.e },
                     onShare = { share(ctx, t, r.e) },
                     onCopy = { startClip(listOf(r.e), ClipOp.COPY) },
                     onCut = { startClip(listOf(r.e), ClipOp.CUT) },
@@ -2932,6 +2942,15 @@ internal fun BerkasScreen(
                     e = e,
                     where = (names + listOfNotNull(e.parentPath.ifEmpty { null })).joinToString(" / "),
                     onDismiss = { info = null },
+                )
+            }
+            verifying?.let { e ->
+                VerifyDialog(
+                    uri = docUri(t, e),
+                    name = e.name,
+                    size = e.size,
+                    isZip = e.isZip,
+                    onDismiss = { verifying = null },
                 )
             }
         }

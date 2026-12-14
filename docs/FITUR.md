@@ -10,7 +10,7 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 | --- | --- |
 | **Beranda** | Link, Cek, memilih file, Opsi dan tombol Download. Di pojok kanan atas: Riwayat link dan lonceng (menu kecil changelog rilis, titik penanda kalau ada rilis baru) |
 | **Antrean** | Unduhan yang berjalan atau menunggu, hasil (selesai, gagal, dibatalkan), dan Riwayat unduhan yang bisa dilanjutkan |
-| **Berkas** | Penjelajah folder hasil unduhan: cari, buat, salin, potong, tempel, hapus, ganti nama, penanda zip, Lanjutkan |
+| **Berkas** | Penjelajah folder hasil unduhan: cari, buat, salin, potong, tempel, hapus, ganti nama, penanda zip, Lanjutkan, Verifikasi (CRC32 zip + SHA-256) |
 | **Lainnya** | Akun, Data, Cadangan, Dukungan (Donasi lewat QR DANA), Tentang (Telegram, kode sumber, Laporkan Bug & Saran), Lisensi |
 
 ## Fitur
@@ -90,6 +90,7 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 - Ketuk video, audio, atau foto = lembar aksi singkat (Buka, Buka dengan, Bagikan); file lain langsung ditawari Buka dengan. Semuanya dibuka lewat aplikasi lain; Bungkus tidak punya pemutar atau penampil sendiri. Tahan lama = lembar aksi lengkap (hapus, ganti nama, Informasi) dan mode **Pilih banyak** untuk hapus beberapa sekaligus. File `.part` tidak bisa dihapus atau diganti namanya dari sini
 - Zip diberi penanda **Utuh**, **Belum lengkap (x dari y file)**, **Terpotong**, atau **Tidak bisa dicek**; zip atau `.part` yang belum utuh bisa langsung **Dilanjutkan**
 - Chip **Sisa (N)** mengumpulkan zip yang sudah punya zip lain yang utuh dan `.part` yang isinya sama dengan awal file jadinya; **Hapus sisa** membuangnya (tidak pernah otomatis)
+- **Verifikasi** (v0.36.123): tahan lama file lalu pilih **Verifikasi (CRC, SHA-256)**. File dibaca sekali dari awal sampai akhir untuk SHA-256 (bisa disalin, atau dibandingkan dengan hash yang ditempel). Untuk zip, CRC32 tiap entri ikut diperiksa dan penutup zip dicek, jadi ketahuan kalau isinya rusak, terpotong di tengah entri, atau belum selesai ditulis. Tidak mengubah file apa pun; menutup dialog menghentikan pembacaan. Zip buatan alat lain yang memakai entri tanpa kompresi dengan data descriptor tidak bisa dinilai CRC-nya (hash tetap dihitung)
 
 **Lainnya**
 
