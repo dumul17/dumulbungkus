@@ -126,7 +126,7 @@ class DownloadFlow(
                 if (free == null || free >= needed) {
                     begin(uri, info, merge, ctx = ctx)
                 } else {
-                    vm.pendingDialog = PendingDialog.Space(uri, info, merge, needed, free, ctx = ctx)
+                    vm.offerDialog(PendingDialog.Space(uri, info, merge, needed, free, ctx = ctx)) // v0.36.166: hasil async, tidak menimpa dialog lain
                 }
             } catch (e: CancellationException) {
                 // v0.35.55: Batal di kartu persiapan (atau layar ditutup): zip kosong buatan pemilih dibuang
@@ -456,7 +456,7 @@ class DownloadFlow(
                 if (free >= needed) {
                     begin(tree, info, toFolder = true, ctx = ctx)
                 } else {
-                    vm.pendingDialog = PendingDialog.Space(tree, info, null, needed, free, toFolder = true, ctx = ctx)
+                    vm.offerDialog(PendingDialog.Space(tree, info, null, needed, free, toFolder = true, ctx = ctx)) // v0.36.166
                 }
             } finally {
                 vm.endPrepare(pid)
@@ -990,7 +990,7 @@ class DownloadFlow(
         val t0 = System.nanoTime()
         val sum = withContext(Dispatchers.IO) { folderSummary(u.req.old, u.ctx.info, keep, u.ctx.link) }
         Log.i("FolderSummary", "files=${sum.total} done=${sum.done} ms=${(System.nanoTime() - t0) / 1_000_000}")
-        vm.pendingDialog = PendingDialog.ResumeFolder(u.req.old, u.req.session, sum.name, sum.total, sum.done, sum.remaining, u.ctx)
+        vm.offerDialog(PendingDialog.ResumeFolder(u.req.old, u.req.session, sum.name, sum.total, sum.done, sum.remaining, u.ctx)) // v0.36.166
         vm.resumeUi = null
     }
 
@@ -1235,7 +1235,7 @@ class DownloadFlow(
             val here = plan.map { it.name }.toSet()
             val there = other.map { it.name }.toSet()
             if (names.count { it in there } > names.count { it in here }) {
-                vm.pendingDialog = PendingDialog.Structure(old, plan, other, keep, ctx)
+                vm.offerDialog(PendingDialog.Structure(old, plan, other, keep, ctx)) // v0.36.166
             } else {
                 resumeWithPlan(old, plan, ctx)
             }
