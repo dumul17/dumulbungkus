@@ -54,6 +54,14 @@ object DirectLinks {
         "image/png" to "png",
         "image/webp" to "webp",
         "image/gif" to "gif",
+        // v0.36.131: berkas teks tanpa ekstensi di alamatnya (mis. /export?format=csv) tetap dapat ekstensi yang benar
+        "text/csv" to "csv",
+        "text/tab-separated-values" to "tsv",
+        "text/markdown" to "md",
+        "application/json" to "json",
+        "application/xml" to "xml",
+        "text/xml" to "xml",
+        "text/plain" to "txt",
     )
 
     /** Alamat http/https yang valid (ada host), atau null. */

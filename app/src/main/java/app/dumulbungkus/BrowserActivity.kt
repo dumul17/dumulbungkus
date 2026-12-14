@@ -2305,7 +2305,7 @@ class BrowserActivity : AppCompatActivity() {
      * Simpan halaman: halaman aktif disimpan jadi satu berkas `.mhtml` (arsip web: teks, gaya, dan gambar jadi satu) di folder simpan
      * (ditanya sekali kalau belum ada, sama seperti unduhan). Bisa dibuka lagi tanpa internet di Chrome dan browser lain.
      */
-    private fun savePage() {
+    private fun savePage(skipRaw: Boolean = false) {
         val url = web.url.orEmpty()
         if (onStart || !url.startsWith("http", ignoreCase = true)) {
             Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
@@ -2314,6 +2314,18 @@ class BrowserActivity : AppCompatActivity() {
         val folder = savedFolder()
         if (folder == null) {
             choosePickFolder { savePage() }
+            return
+        }
+        // v0.36.131: halaman yang isinya berkas teks (.md, .json, .txt, ...) diunduh apa adanya lewat antrean, bukan dibungkus .mhtml
+        if (!skipRaw) {
+            web.evaluateJavascript("document.contentType") { raw ->
+                if (InlineFile.isRawText(BrowserTools.decodeJsString(raw))) {
+                    Toast.makeText(this, "Ini berkas teks: diunduh apa adanya", Toast.LENGTH_SHORT).show()
+                    startDownloadLink(url)
+                } else {
+                    savePage(skipRaw = true)
+                }
+            }
             return
         }
         // nama dari judul halaman (tanpa karakter terlarang di nama file); kosong = alamat situsnya
@@ -3944,6 +3956,10 @@ class BrowserActivity : AppCompatActivity() {
      */
     private fun downloadLink(url: String, disposition: String? = null, mime: String? = null, length: Long = -1L) {
         val scheme = Uri.parse(url).scheme?.lowercase().orEmpty()
+        if (scheme == "blob" || scheme == "data") {
+            downloadInline(url, scheme, disposition, mime, length) // v0.36.131: tombol Export di halaman (berkas dibuat di browser)
+            return
+        }
         if (scheme != "http" && scheme != "https") {
             Toast.makeText(this, "Alamat unduhan jenis ini tidak didukung", Toast.LENGTH_SHORT).show()
             return
@@ -3959,6 +3975,123 @@ class BrowserActivity : AppCompatActivity() {
         confirmDownload(url, disposition, mime, length, site, incog)
     }
 
+    /**
+     * v0.36.131: unduhan `blob:` / `data:` (tombol Export di situs web: CSV, JSON, Markdown, dll.). Tidak ada alamat jaringan untuk
+     * diantrekan: isinya dibaca dari halaman (blob, maksimal [InlineFile.BLOB_MAX_BYTES]) atau dari alamatnya (data), lalu langsung
+     * ditulis ke folder simpan. Aturan tanya-dulu dan batas unduhan otomatis per halaman sama dengan unduhan biasa.
+     */
+    private fun downloadInline(url: String, scheme: String, disposition: String?, mime: String?, length: Long) {
+        val name = InlineFile.nameFor(disposition, mime)
+        val incog = curTab().incognito
+        val site = Site.of(hostOf(pageUrl))
+        val go: () -> Unit = { if (scheme == "data") saveDataUrl(url, name) else saveBlob(url, name) }
+        if (!incog && Prefs.dlTrusted(this, site) && ++autoStarts <= MAX_AUTO_STARTS) {
+            go()
+            return
+        }
+        confirmDownload(url, disposition, mime, length, site, incog, nameOverride = name, start = go)
+    }
+
+    /** Ambil isi blob dari halaman ([InlineFile.blobJs]), tunggu sampai siap (diperiksa tiap 250 md, paling lama 20 detik), lalu simpan. */
+    private fun saveBlob(url: String, name: String) {
+        val w = web
+        Toast.makeText(this, "Mengambil berkas dari halaman…", Toast.LENGTH_SHORT).show()
+        w.evaluateJavascript(InlineFile.blobJs(url), null)
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        var tries = 0
+        fun clear() = w.evaluateJavascript("delete window.__dumulBlob", null)
+        fun poll() {
+            if (isFinishing || isDestroyed) return
+            w.evaluateJavascript("(function(){var v=window.__dumulBlob;return typeof v==='string'?v:''})()") { raw ->
+                val v = BrowserTools.decodeJsString(raw).orEmpty()
+                when {
+                    v.isEmpty() -> {
+                        if (++tries < 80) {
+                            h.postDelayed({ poll() }, 250)
+                        } else {
+                            clear()
+                            Toast.makeText(this, "Berkas dari halaman tidak kunjung siap (halaman sudah pindah?)", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    v.startsWith("BIG:") -> {
+                        clear()
+                        Toast.makeText(
+                            this,
+                            "Berkas terlalu besar untuk diambil dari halaman (batas ${InlineFile.BLOB_MAX_BYTES / (1024 * 1024)} MB)",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    v.startsWith("ERR:") -> {
+                        clear()
+                        Toast.makeText(this, "Gagal mengambil berkas dari halaman", Toast.LENGTH_LONG).show()
+                    }
+                    else -> {
+                        clear()
+                        saveDataUrl(v, name)
+                    }
+                }
+            }
+        }
+        h.postDelayed({ poll() }, 150)
+    }
+
+    /** Uraikan alamat `data:` lalu tulis isinya ke folder simpan lewat [saveBytes]. */
+    private fun saveDataUrl(url: String, name: String) {
+        val d = InlineFile.parseDataUrl(url)
+        if (d == null) {
+            Toast.makeText(this, "Alamat data tidak terbaca", Toast.LENGTH_SHORT).show()
+            return
+        }
+        bg.launch {
+            val bytes = try {
+                if (d.base64) android.util.Base64.decode(d.payload, android.util.Base64.DEFAULT) else InlineFile.percentBytes(d.payload)
+            } catch (_: Exception) {
+                null
+            }
+            if (bytes == null) {
+                runOnUiThread { Toast.makeText(applicationContext, "Isi berkas tidak terbaca", Toast.LENGTH_SHORT).show() }
+            } else {
+                saveBytes(name, bytes)
+            }
+        }
+    }
+
+    /** Tulis [bytes] ke folder simpan (ditanya sekali kalau belum ada). Nama yang sudah ada diberi " (2)", " (3)". Dipanggil dari utas mana saja. */
+    private fun saveBytes(name: String, bytes: ByteArray) {
+        runOnUiThread {
+            val folder = savedFolder()
+            if (folder == null) {
+                choosePickFolder { saveBytes(name, bytes) }
+                return@runOnUiThread
+            }
+            val app = applicationContext
+            bg.launch {
+                val saved = try {
+                    val root = DocumentFile.fromTreeUri(app, folder) ?: throw IOException("folder tidak bisa dibuka")
+                    val base = name.substringBeforeLast('.', name)
+                    val ext = if (name.contains('.')) "." + name.substringAfterLast('.') else ""
+                    var n = name
+                    var i = 2
+                    while (root.findFile(n) != null) n = "$base (${i++})$ext"
+                    val doc = root.createFile("application/octet-stream", n) ?: throw IOException("berkas tidak bisa dibuat")
+                    val out = app.contentResolver.openOutputStream(doc.uri) ?: throw IOException("berkas tidak bisa ditulis")
+                    out.use { it.write(bytes) }
+                    doc.name ?: n
+                } catch (_: Exception) {
+                    null
+                }
+                val where = folderName(folder)
+                runOnUiThread {
+                    Toast.makeText(
+                        app,
+                        if (saved != null) "Tersimpan: $saved ($where)" else "Gagal menyimpan ke folder simpan",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
+    }
+
     private fun startDownloadLink(url: String) {
         val key = MediaSniffer.keyOf(url)
         val kind = if (MediaSniffer.classify(url) == SniffKind.HLS) SniffKind.HLS else SniffKind.VIDEO
@@ -3967,12 +4100,21 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /** v0.36.101: dialog tanya sebelum file non-media dari halaman diunduh. Satu dialog sekali waktu: halaman yang memicu banyak unduhan tidak menumpuk dialog. */
-    private fun confirmDownload(url: String, disposition: String?, mime: String?, length: Long, site: String, incog: Boolean) {
+    private fun confirmDownload(
+        url: String,
+        disposition: String?,
+        mime: String?,
+        length: Long,
+        site: String,
+        incog: Boolean,
+        nameOverride: String? = null, // v0.36.131: unduhan blob:/data: (alamatnya tidak bernama)
+        start: (() -> Unit)? = null,
+    ) {
         if (isFinishing || isDestroyed || downloadDialog?.isShowing == true) return
         val dp = resources.displayMetrics.density
-        val name = MediaSniffer.dispositionName(disposition) ?: MediaSniffer.displayName(url)
-        val fileHost = hostOf(url)
+        val name = nameOverride ?: MediaSniffer.dispositionName(disposition) ?: MediaSniffer.displayName(url)
         val pageHost = hostOf(pageUrl)
+        val fileHost = hostOf(url).ifEmpty { if (nameOverride != null) pageHost else "" }
         val type = mime?.substringBefore(';')?.trim().orEmpty().takeIf { it.isNotEmpty() && it != "application/octet-stream" }
             ?: name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 8 }?.uppercase()
         val msg = buildString {
@@ -3993,7 +4135,7 @@ class BrowserActivity : AppCompatActivity() {
             .setMessage(msg)
             .setPositiveButton("Unduh") { _, _ ->
                 if (remember?.isChecked == true) Prefs.trustDownloads(this, site)
-                startDownloadLink(url)
+                if (start != null) start() else startDownloadLink(url)
             }
             .setNegativeButton("Batal", null)
         if (remember != null) {
