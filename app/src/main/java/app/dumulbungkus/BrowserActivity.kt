@@ -1042,6 +1042,9 @@ class BrowserActivity : AppCompatActivity() {
         closeFind()
         if (onStart) return
         syncTab()
+        // v0.36.138: halaman Beranda hanya menutupi WebView, activity tidak berhenti (onPause tidak terpanggil), jadi video yang
+        // sedang diputar tetap bersuara di belakangnya. Dijeda eksplisit; Kembali memunculkan halamannya lagi dalam keadaan jeda.
+        pauseMedia(web)
         showStart(true)
         homeOver = true
     }
