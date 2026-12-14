@@ -110,7 +110,11 @@ fun interface HeadProbe {
 
 /** Sumber link yang bisa mengambil daftar file dan menyiapkan alamat unduh. */
 interface Extractor : LinkSource {
-    /** Ambil daftar file dari [url]. Galat dilempar sebagai exception biasa; [NoFilesException] dan [VerifyException] khusus. */
+    /**
+     * Ambil daftar file dari [url]. Galat dilempar sebagai exception biasa; [NoFilesException] dan [VerifyException] khusus.
+     * v0.36.119: membatalkan coroutine pemanggil benar-benar memutus call jaringan dan jeda retry di dalamnya
+     * (lewat [ExtractScope] yang diikat ke Job pemanggil), bukan hanya menandai coroutine-nya batal.
+     */
     suspend fun fetch(url: String): ShareInfo
 
     /**
@@ -123,13 +127,22 @@ interface Extractor : LinkSource {
     /**
      * v0.35.99: playlist HLS (streaming resmi sumbernya, kualitas rendah) untuk [file] dari share [link]. Dipanggil dari
      * thread IO. Gagal = IOException dengan alasan. Bawaan: sumber ini tidak mendukung.
+     * v0.36.119: [scope] milik pemanggil; membatalkannya memutus call dan jeda retry ambilan ini saja
+     * (melempar CancellationException). Ambilan pertama dan refresh streaming memakai scope yang berbeda.
      */
-    fun hlsPlaylist(link: String, file: RemoteFile, quality: Int = 480, fallback: Boolean = true): HlsPlaylist =
+    fun hlsPlaylist(
+        link: String,
+        file: RemoteFile,
+        quality: Int = 480,
+        fallback: Boolean = true,
+        scope: ExtractScope = ExtractScope(),
+    ): HlsPlaylist =
         throw IOException("Sumber ini belum mendukung streaming HLS")
 
     /**
      * Ukur file yang [RemoteFile.sizeUnknown], menyusul setelah daftar tampil. Tiap ukuran yang berhasil didapat
-     * dilaporkan lewat [report] (path, ukuran > 0); yang gagal tidak dilaporkan. Dibatalkan lewat coroutine.
+     * dilaporkan lewat [report] (path, ukuran > 0); yang gagal tidak dilaporkan. Dibatalkan lewat coroutine:
+     * v0.36.119 call pengukuran yang sedang jalan (termasuk yang paralel) ikut diputus, bukan ditunggu selesai.
      * Bawaan: tidak melakukan apa-apa (sumber yang ukurannya sudah ada di daftar).
      */
     suspend fun fillSizes(files: List<RemoteFile>, report: (path: String, size: Long) -> Unit) {}

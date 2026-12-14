@@ -1,6 +1,8 @@
 package app.dumulbungkus
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -187,25 +189,27 @@ class DriveExtractor(
         .build()
 
     override suspend fun fetch(url: String): ShareInfo = withContext(Dispatchers.IO) {
+        // v0.36.119: scope operasi ini, diikat ke Job pemanggil: Cek dibatalkan = call dan jeda retry di bawah diputus
+        val scope = ExtractScope().also { it.bind(coroutineContext[Job]) }
         val ref = DriveLinks.parse(url.trim()) ?: throw FriendlyException("Bukan link Google Drive yang dikenali")
         if (ref.kind == DriveRef.Kind.NATIVE) throw FriendlyException(MSG_NATIVE)
         try {
-            fetchPublic(ref)
+            fetchPublic(ref, scope)
         } catch (e: FriendlyException) {
             // dokumen Google (Docs/Sheets/Slides) memang tidak didukung, login tidak mengubahnya
             if (e.message == MSG_ONLY_NATIVE) throw e
             // link publik gagal (privat, kosong, atau tidak bisa diunduh): kalau sudah login Google, coba lewat Drive API
-            if (signedIn()) fetchApi(ref) else throw FriendlyException(e.message.orEmpty() + MSG_LOGIN_HINT)
+            if (signedIn()) fetchApi(ref, scope) else throw FriendlyException(e.message.orEmpty() + MSG_LOGIN_HINT)
         }
     }
 
     /** Cara lama: tanpa login, membaca halaman publik. Melempar [FriendlyException] kalau tidak bisa dibuka. */
-    private suspend fun fetchPublic(ref: DriveRef): ShareInfo = when (ref.kind) {
+    private suspend fun fetchPublic(ref: DriveRef, scope: ExtractScope): ShareInfo = when (ref.kind) {
         DriveRef.Kind.NATIVE -> throw FriendlyException(MSG_NATIVE)
-        DriveRef.Kind.FILE -> fetchFile(ref)
-        DriveRef.Kind.FOLDER -> fetchFolder(ref) ?: throw FriendlyException(MSG_EMPTY)
+        DriveRef.Kind.FILE -> fetchFile(ref, scope)
+        DriveRef.Kind.FOLDER -> fetchFolder(ref, scope) ?: throw FriendlyException(MSG_EMPTY)
         // link open?id= bisa folder atau file: coba sebagai folder, kalau tidak ada isinya perlakukan sebagai file
-        DriveRef.Kind.UNKNOWN -> fetchFolder(ref) ?: fetchFile(ref)
+        DriveRef.Kind.UNKNOWN -> fetchFolder(ref, scope) ?: fetchFile(ref, scope)
     }
 
     override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> = buildList {
@@ -239,8 +243,8 @@ class DriveExtractor(
     }
 
     /** Null kalau halaman terbaca tapi tidak berisi apa-apa (folder kosong, tidak publik, atau ternyata sebuah file). */
-    private suspend fun fetchFolder(ref: DriveRef): ShareInfo? {
-        val first = list(ref.id, ref.resourceKey)
+    private suspend fun fetchFolder(ref: DriveRef, scope: ExtractScope): ShareInfo? {
+        val first = list(ref.id, ref.resourceKey, scope)
         if (first.entries.isEmpty()) return null
 
         val rootName = cleanName(first.title).ifEmpty { ref.id }
@@ -286,9 +290,12 @@ class DriveExtractor(
 
         process(first, rootPath, 0)
         while (queue.isNotEmpty()) {
+            scope.check() // v0.36.119: penelusuran berhenti di sela folder juga
             val (id, path, depth) = queue.removeFirst()
             val listing = try {
-                list(id, "")
+                list(id, "", scope)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: FriendlyException) {
                 crawl.errors++
                 continue
@@ -325,12 +332,12 @@ class DriveExtractor(
 
     private fun cleanName(raw: String): String = raw.replace('/', '_').replace('\\', '_').trim()
 
-    private fun list(id: String, resourceKey: String): DriveListing {
+    private fun list(id: String, resourceKey: String, scope: ExtractScope): DriveListing {
         var last: IOException? = null
         for (attempt in 0 until 3) {
             try {
                 val req = Request.Builder().url(DriveLinks.listUrl(id, resourceKey)).build()
-                client.newCall(req).execute().use { r ->
+                scope.withCall(client.newCall(req)) { r ->
                     if (r.request.url.host.startsWith("accounts.google")) throw FriendlyException(MSG_PRIVATE)
                     if (r.code == 401 || r.code == 403 || r.code == 404) throw FriendlyException(MSG_PRIVATE)
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
@@ -340,7 +347,8 @@ class DriveExtractor(
                 throw e
             } catch (e: IOException) {
                 last = e
-                if (attempt < 2) Thread.sleep(1500L * (attempt + 1))
+                scope.check() // call diputus karena dibatalkan bukan kegagalan yang perlu diulang
+                if (attempt < 2) scope.sleep(1500L * (attempt + 1))
             }
         }
         throw last ?: IOException("Gagal membaca folder Drive")
@@ -360,13 +368,13 @@ class DriveExtractor(
     }
 
     /** Daftar dan ukuran dari Drive API resmi, atas nama akun yang login. Ukuran langsung ada, tidak perlu diukur menyusul. */
-    private fun fetchApi(ref: DriveRef): ShareInfo {
+    private fun fetchApi(ref: DriveRef, scope: ExtractScope): ShareInfo {
         val tk = token() ?: throw FriendlyException(MSG_LOGIN_EXPIRED)
-        val meta = apiGet(API_FILES + ref.id + "?fields=" + enc("id,name,mimeType,size") + API_COMMON, tk, ref)
+        val meta = apiGet(API_FILES + ref.id + "?fields=" + enc("id,name,mimeType,size") + API_COMMON, tk, ref, scope)
         val mime = meta.optString("mimeType")
         val name = cleanName(meta.optString("name")).ifEmpty { ref.id }
         return when {
-            mime == FOLDER_MIME -> fetchApiFolder(ref, name, tk)
+            mime == FOLDER_MIME -> fetchApiFolder(ref, name, tk, scope)
             mime.startsWith("application/vnd.google-apps.") -> throw FriendlyException(MSG_NATIVE)
             else -> {
                 val size = meta.optString("size").toLongOrNull() ?: 0L
@@ -379,7 +387,7 @@ class DriveExtractor(
         }
     }
 
-    private fun fetchApiFolder(ref: DriveRef, rootName: String, tk: String): ShareInfo {
+    private fun fetchApiFolder(ref: DriveRef, rootName: String, tk: String, scope: ExtractScope): ShareInfo {
         val rootPath = "/$rootName"
         val crawl = ApiCrawl()
         crawl.used.add(rootPath)
@@ -387,11 +395,14 @@ class DriveExtractor(
         val queue = ArrayDeque<Triple<String, String, Int>>() // id folder, path, kedalaman
         queue.addLast(Triple(ref.id, rootPath, 0))
         while (queue.isNotEmpty()) {
+            scope.check() // v0.36.119: penelusuran berhenti di sela folder juga
             val (folderId, prefix, depth) = queue.removeFirst()
             crawl.folders++
             CheckProgress.set("Membaca folder Drive (login)… ${crawl.folders} folder, ${crawl.files.size} file")
             val entries = try {
-                apiList(folderId, tk, if (folderId == ref.id) ref else null)
+                apiList(folderId, tk, if (folderId == ref.id) ref else null, scope)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: FriendlyException) {
                 if (folderId == ref.id) throw e // folder utama gagal dibaca: jelaskan alasannya
                 crawl.errors++
@@ -442,7 +453,7 @@ class DriveExtractor(
     }
 
     /** Isi satu folder (semua halaman). */
-    private fun apiList(folderId: String, tk: String, root: DriveRef?): List<JSONObject> {
+    private fun apiList(folderId: String, tk: String, root: DriveRef?, scope: ExtractScope): List<JSONObject> {
         val out = mutableListOf<JSONObject>()
         var page = ""
         var pages = 0
@@ -451,7 +462,7 @@ class DriveExtractor(
                 "&fields=" + enc("nextPageToken,files(id,name,mimeType,size,thumbnailLink)") +
                 "&pageSize=1000&orderBy=" + enc("folder,name") + API_COMMON +
                 "&includeItemsFromAllDrives=true" + if (page.isEmpty()) "" else "&pageToken=" + enc(page)
-            val json = apiGet(url, tk, root)
+            val json = apiGet(url, tk, root, scope)
             val arr = json.optJSONArray("files")
             if (arr != null) for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { out += it }
             val next = json.optString("nextPageToken")
@@ -461,13 +472,13 @@ class DriveExtractor(
         return out
     }
 
-    private fun apiGet(url: String, tk: String, root: DriveRef?): JSONObject {
+    private fun apiGet(url: String, tk: String, root: DriveRef?, scope: ExtractScope): JSONObject {
         var last: IOException? = null
         for (attempt in 0 until 3) {
             try {
                 val b = Request.Builder().url(url).header("Authorization", "Bearer $tk")
                 if (root != null && root.resourceKey.isNotEmpty()) b.header("X-Goog-Drive-Resource-Keys", "${root.id}/${root.resourceKey}")
-                client.newCall(b.build()).execute().use { r ->
+                scope.withCall(client.newCall(b.build())) { r ->
                     val body = r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
                     when {
                         r.isSuccessful -> return JSONObject(body)
@@ -484,7 +495,8 @@ class DriveExtractor(
                 throw IOException("Balasan Drive API tidak terbaca")
             } catch (e: IOException) {
                 last = e
-                if (attempt < 2) Thread.sleep(1500L * (attempt + 1))
+                scope.check() // call diputus karena dibatalkan bukan kegagalan yang perlu diulang
+                if (attempt < 2) scope.sleep(1500L * (attempt + 1))
             }
         }
         throw last ?: IOException("Gagal menghubungi Google Drive")
@@ -525,11 +537,11 @@ class DriveExtractor(
     private class Probe(val size: Long, val name: String, val problem: String)
 
     /** Satu permintaan `Range: bytes=0-0`: total ukuran dari `Content-Range`, nama asli dari `Content-Disposition`. */
-    private fun probe(url: String, blocked: AtomicBoolean? = null): Probe? {
+    private fun probe(url: String, blocked: AtomicBoolean?, scope: ExtractScope): Probe? {
         for (attempt in 0 until 2) {
             try {
                 val req = Request.Builder().url(url).header("Range", "bytes=0-0").build()
-                client.newCall(req).execute().use { r ->
+                scope.withCall(client.newCall(req)) { r ->
                     if (r.code == 429) {
                         blocked?.set(true)
                         return Probe(0L, "", "terlalu banyak permintaan, Drive membatasi")
@@ -548,7 +560,8 @@ class DriveExtractor(
                     return Probe(total, filenameFrom(r.header("Content-Disposition")).orEmpty(), "")
                 }
             } catch (e: IOException) {
-                if (attempt == 0) Thread.sleep(800) else return null
+                scope.check() // dibatalkan: jangan tidur lalu mencoba lagi, dan jangan menyamar jadi "gagal diukur"
+                if (attempt == 0) scope.sleep(800) else return null
             }
         }
         return null
@@ -560,13 +573,16 @@ class DriveExtractor(
      * tetap belum diketahui, file tetap bisa diunduh).
      */
     override suspend fun fillSizes(files: List<RemoteFile>, report: (path: String, size: Long) -> Unit) = coroutineScope {
+        // v0.36.119: satu scope untuk semua pengukuran paralel ini, diikat ke Job pemanggil: dibatalkan = semua call diputus
+        val scope = ExtractScope().also { it.bind(coroutineContext[Job]) }
         val gate = Semaphore(MEASURE_PARALLEL)
         val blocked = AtomicBoolean(false)
         files.filter { it.sizeUnknown }.map { f ->
             async(Dispatchers.IO) {
                 gate.withPermit {
                     if (!blocked.get()) {
-                        val p = probe(f.dlink, blocked)
+                        val p = probe(f.dlink, blocked, scope)
+                        scope.check()
                         if (p != null && p.problem.isEmpty() && p.size > 0L) report(f.path, p.size)
                     }
                 }
@@ -577,9 +593,9 @@ class DriveExtractor(
 
     // ---------- file tunggal ----------
 
-    private fun fetchFile(ref: DriveRef): ShareInfo {
+    private fun fetchFile(ref: DriveRef, scope: ExtractScope): ShareInfo {
         val url = DriveLinks.downloadUrl(ref.id, ref.resourceKey)
-        val p = probe(url) ?: throw IOException("Gagal menghubungi Google Drive")
+        val p = probe(url, null, scope) ?: throw IOException("Gagal menghubungi Google Drive")
         if (p.problem.isNotEmpty()) throw FriendlyException("File tidak bisa diunduh: ${p.problem}.")
         val name = cleanName(p.name).ifEmpty { ref.id }
         val file = RemoteFile(path = "/$name", name = name, size = p.size, dlink = url, source = DriveSource.id)

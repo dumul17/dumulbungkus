@@ -1,6 +1,8 @@
 package app.dumulbungkus
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -68,11 +70,13 @@ class TeraBoxExtractor(
     // ---------- API publik ----------
 
     override suspend fun fetch(url: String): ShareInfo = withContext(Dispatchers.IO) {
+        // v0.36.119: scope operasi ini, diikat ke Job pemanggil: Cek dibatalkan = call dan jeda retry di bawah diputus
+        val scope = ExtractScope().also { it.bind(coroutineContext[Job]) }
         val link = url.trim()
         require(isValidTeraBoxUrl(link)) { "Bukan link TeraBox yang valid" }
 
         // 1) ikuti redirect manual (terasharefile.com -> terabox.app -> dm.terabox.app)
-        val redirected = followRedirects(link, 0)
+        val redirected = followRedirects(link, 0, scope)
         val finalUrl = if (redirected != link) {
             redirected
         } else {
@@ -84,18 +88,20 @@ class TeraBoxExtractor(
         var last: Exception? = null
         for (attempt in 1..3) {
             try {
-                val info = fetchData(finalUrl)
+                val info = fetchData(finalUrl, scope)
                 if (info.files.isEmpty()) {
                     throw NoFilesException("Tidak ada file yang bisa diunduh. ${info.debug}")
                 }
                 return@withContext info
+            } catch (e: CancellationException) {
+                throw e // v0.36.119: dibatalkan pemanggil, jangan diulang
             } catch (e: NoFilesException) {
                 throw e // jangan diulang, hasilnya akan sama
             } catch (e: VerifyException) {
                 throw e // verifikasi tidak akan lewat dengan mengulang
             } catch (e: Exception) {
                 last = e
-                if (attempt < 3) Thread.sleep(2000L * (1L shl (attempt - 1)))
+                if (attempt < 3) scope.sleep(2000L * (1L shl (attempt - 1)))
             }
         }
         throw IOException("Gagal setelah 3 percobaan: ${last?.message}", last)
@@ -119,21 +125,22 @@ class TeraBoxExtractor(
      * v0.35.99: playlist HLS dari streaming resmi TeraBox (kualitas rendah, mis. 480p). Endpoint tidak resmi dan belum
      * terbukti di HP: kalau gagal, pesannya memuat potongan balasan server supaya mudah ditelusuri (logcat -s BungkusHls).
      */
-    override fun hlsPlaylist(link: String, file: RemoteFile, quality: Int, fallback: Boolean): HlsPlaylist {
+    override fun hlsPlaylist(link: String, file: RemoteFile, quality: Int, fallback: Boolean, scope: ExtractScope): HlsPlaylist {
         // v0.35.101: Cek link sendiri butuh sampai 3 percobaan karena scraping halaman kadang meleset; HLS dulu hanya sekali
         var last: IOException? = null
         for (attempt in 1..3) {
             try {
-                val p = hlsPlaylistOnce(link, file, quality, fallback)
+                val p = hlsPlaylistOnce(link, file, quality, fallback, scope)
                 android.util.Log.i("BungkusHls", "playlist ok (percobaan $attempt, ${p.text.length}B)")
                 return p
             } catch (e: IOException) {
+                scope.check() // v0.36.119: call diputus karena dibatalkan bukan kegagalan yang perlu diulang
                 last = e
                 android.util.Log.w("BungkusHls", "percobaan $attempt gagal: ${e.message}")
                 if (e.message?.startsWith("fs_id") == true) throw e
                 // v0.35.108: mode ketat (tanpa turun otomatis): server sudah menolak resolusi itu, mengulang tidak ada gunanya
                 if (!fallback && e.message?.startsWith("HLS ditolak") == true) throw e
-                if (attempt < 3) Thread.sleep(1500L * attempt)
+                if (attempt < 3) scope.sleep(1500L * attempt)
             }
         }
         throw last ?: IOException("HLS gagal")
@@ -160,11 +167,11 @@ class TeraBoxExtractor(
     private fun maxHeight(m3u8: String): Int =
         Regex("RESOLUTION=\\d+x(\\d+)").findAll(m3u8).maxOfOrNull { it.groupValues[1].toIntOrNull() ?: 0 } ?: 0
 
-    private fun hlsPlaylistOnce(link: String, file: RemoteFile, quality: Int, fallback: Boolean): HlsPlaylist {
+    private fun hlsPlaylistOnce(link: String, file: RemoteFile, quality: Int, fallback: Boolean, scope: ExtractScope): HlsPlaylist {
         if (file.fsid.isEmpty()) throw IOException("fs_id file kosong: Cek link ulang dulu")
         val cookie = cookieProvider()
         val clean = link.trim()
-        val redirected = followRedirects(clean, 0)
+        val redirected = followRedirects(clean, 0, scope)
         val pageUrl = if (redirected != clean) {
             redirected
         } else {
@@ -179,7 +186,7 @@ class TeraBoxExtractor(
             .build()
         val html: String
         val landed: String
-        client.newCall(pageReq).execute().use { r ->
+        scope.withCall(client.newCall(pageReq)) { r ->
             if (!r.isSuccessful) throw IOException("Gagal buka halaman: HTTP ${r.code}")
             html = r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
             landed = r.request.url.toString()
@@ -195,7 +202,9 @@ class TeraBoxExtractor(
 
         var diag = ""
         val info = try {
-            getJson("$base/api/shorturlinfo?$common&shorturl=$shorturl&root=1", referer = clean, cookie = cookie)
+            getJson("$base/api/shorturlinfo?$common&shorturl=$shorturl&root=1", referer = clean, cookie = cookie, scope = scope)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             diag = "shorturlinfo: ${e.message}"
             JSONObject()
@@ -208,8 +217,10 @@ class TeraBoxExtractor(
             val root = try {
                 getJson(
                     "$base/share/list?$common&by=name&order=asc&site_referer=&shorturl=$shorturl&root=1",
-                    referer = clean, cookie = cookie,
+                    referer = clean, cookie = cookie, scope = scope,
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 diag += " list: ${e.message}"
                 JSONObject()
@@ -250,13 +261,14 @@ class TeraBoxExtractor(
                     .header("Accept", "*/*")
                     .apply { for ((k, v) in headers) header(k, v) }
                     .build()
-                val body = client.newCall(req).execute().use { r ->
+                val body = scope.withCall(client.newCall(req)) { r ->
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                     r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
                 }
                 if (body.trimStart().startsWith("#EXTM3U")) return HlsPlaylist(url, body, headers, qp, type, maxHeight(body))
                 errors += "$type: ${body.take(200).replace('\n', ' ')}"
             } catch (e: IOException) {
+                scope.check() // dibatalkan: jangan lanjut mencoba jenis berikutnya
                 errors += "$type: ${e.message}"
             }
         }
@@ -265,7 +277,7 @@ class TeraBoxExtractor(
 
     // ---------- internal ----------
 
-    private fun fetchData(url: String): ShareInfo {
+    private fun fetchData(url: String, scope: ExtractScope): ShareInfo {
         requireTeraBox(url)
         val cookie = cookieProvider()
 
@@ -278,7 +290,7 @@ class TeraBoxExtractor(
 
         val html: String
         val landedUrl: String
-        client.newCall(pageReq).execute().use { r ->
+        scope.withCall(client.newCall(pageReq)) { r ->
             if (!r.isSuccessful) throw IOException("Gagal buka halaman: HTTP ${r.code}")
             html = r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
             landedUrl = r.request.url.toString()
@@ -296,7 +308,7 @@ class TeraBoxExtractor(
         val rootUrl = "https://dm.1024tera.com/share/list?app_id=250528&web=1&channel=dubox" +
             "&clienttype=0&jsToken=$jsToken&dp-logid=${logid.orEmpty()}&by=name&order=asc" +
             "&site_referer=&shorturl=$shorturl&root=1"
-        val root = getJson(rootUrl, referer = url, cookie = cookie)
+        val root = getJson(rootUrl, referer = url, cookie = cookie, scope = scope)
         // balasan tanpa field errno tapi berisi errmsg "need verify" = TeraBox minta verifikasi
         if (!root.has("errno") && root.optString("errmsg").contains("verify", ignoreCase = true)) {
             throw VerifyException("Perlu verifikasi: code=${root.optInt("code", 0)} errmsg=${root.optString("errmsg")}")
@@ -313,7 +325,7 @@ class TeraBoxExtractor(
         val title = root.optString("title", "")
         val files = mutableListOf<RemoteFile>()
         val stats = Stats()
-        collect(root.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, files, stats)
+        collect(root.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, files, stats, scope = scope)
 
         val debug = "[item=${stats.items}, folder=${stats.dirs}, tanpa dlink=${stats.noDlink}, " +
             "field=${stats.firstKeys}, error folder=${stats.dirErrors}, cookie=${cookie.isNotEmpty()}]"
@@ -330,8 +342,10 @@ class TeraBoxExtractor(
         out: MutableList<RemoteFile>,
         stats: Stats,
         depth: Int = 0,
+        scope: ExtractScope,
     ) {
         for (i in 0 until items.length()) {
+            scope.check() // v0.36.119: penelusuran folder berhenti di sela item juga, bukan hanya saat call berikutnya
             if (stats.truncated) return
             val node = items.optJSONObject(i) ?: continue
             val path = node.optString("path", "")
@@ -351,13 +365,15 @@ class TeraBoxExtractor(
                         "&clienttype=0&jsToken=$jsToken&dp-logid=${logid.orEmpty()}&by=name&order=asc" +
                         "&site_referer=https%3A%2F%2Fwww.1024tera.com%2F&shorturl=$shorturl" +
                         "&dir=${URLEncoder.encode(path, "UTF-8")}&root=0"
-                    val resp = getJson(dirUrl, referer = null, cookie = cookie)
+                    val resp = getJson(dirUrl, referer = null, cookie = cookie, scope = scope)
                     val errno = resp.optInt("errno", -1)
                     if (errno == 0) {
-                        collect(resp.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, out, stats, depth + 1)
+                        collect(resp.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, out, stats, depth + 1, scope)
                     } else {
                         stats.dirErrors += "errno=$errno"
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     // satu folder gagal jangan menggagalkan semuanya
                     stats.dirErrors += (e.message ?: "error")
@@ -388,7 +404,7 @@ class TeraBoxExtractor(
         }
     }
 
-    private fun followRedirects(url: String, depth: Int): String {
+    private fun followRedirects(url: String, depth: Int, scope: ExtractScope): String {
         if (depth >= 5) return url
         return try {
             // cookie hanya untuk host TeraBox: lompatan redirect ke host lain tidak boleh membawanya
@@ -398,20 +414,23 @@ class TeraBoxExtractor(
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .apply { if (cookie.isNotEmpty()) header("Cookie", cookie) }
                 .build()
-            noRedirectClient.newCall(req).execute().use { r ->
+            scope.withCall(noRedirectClient.newCall(req)) { r ->
                 val loc = r.header("Location")
                 if (r.isRedirect && !loc.isNullOrEmpty()) {
                     // Location bisa relatif
                     val next = r.request.url.resolve(loc)?.toString() ?: loc
-                    followRedirects(next, depth + 1)
+                    followRedirects(next, depth + 1, scope)
                 } else url
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
+            scope.check() // call diputus karena dibatalkan: jangan pura-pura redirect selesai
             url
         }
     }
 
-    private fun getJson(url: String, referer: String?, cookie: String): JSONObject {
+    private fun getJson(url: String, referer: String?, cookie: String, scope: ExtractScope): JSONObject {
         val req = Request.Builder().url(url)
             .header("User-Agent", UA_API)
             .header("Accept", "application/json, text/plain, */*")
@@ -420,9 +439,9 @@ class TeraBoxExtractor(
                 if (cookie.isNotEmpty()) header("Cookie", cookie)
             }
             .build()
-        client.newCall(req).execute().use { r ->
+        return scope.withCall(client.newCall(req)) { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-            return JSONObject(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
+            JSONObject(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
         }
     }
 

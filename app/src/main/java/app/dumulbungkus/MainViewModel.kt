@@ -584,8 +584,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (mode == PlayMode.HLS) {
                 val wantQ = Prefs.hlsQuality(ctx)
                 val fallback = Prefs.hlsFallback(ctx)
+                // v0.36.119: scope ambilan pertama ini milik job Putar (ViewModel dibersihkan = diputus);
+                // refresh playlist saat streaming memakai scope sesi PlayProxy sendiri, tidak ikut terbatalkan
+                val hlsScope = ExtractScope().also { it.bind(coroutineContext[Job]) }
                 val hls = try {
-                    withContext(Dispatchers.IO) { extractor.hlsPlaylist(url, file, wantQ, fallback) }
+                    withContext(Dispatchers.IO) { extractor.hlsPlaylist(url, file, wantQ, fallback, hlsScope) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -594,7 +597,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 val local = withContext(Dispatchers.IO) {
-                    PlayProxy.startHls(hls) { extractor.hlsPlaylist(url, file, wantQ, fallback) }
+                    PlayProxy.startHls(hls) { scope -> extractor.hlsPlaylist(url, file, wantQ, fallback, scope) }
                 }
                 android.util.Log.i("BungkusHls", "diminta ${wantQ}p fallback=$fallback -> dapat ${hls.quality}p type=${hls.type} tinggi_playlist=${hls.height}")
                 // v0.35.108: kabari resolusi yang benar-benar diterima server (berguna untuk mengetes akun gratis)

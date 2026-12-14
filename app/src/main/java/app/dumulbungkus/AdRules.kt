@@ -384,14 +384,29 @@ object AdRules {
     /** v0.36.81: seluruh host aturan (repo dan pengguna), untuk skrip penggagal fetch di halaman ([AdBlock.frameJs]). */
     fun allHosts(): Set<String> = rules.hosts
 
-    fun pathHit(url: String): Boolean = pathHitLow(url.substringBefore('?').substringBefore('#').lowercase())
+    fun pathHit(url: String): Boolean = LowPath.of(url).let { pathHitLow(it.text, it.end) }
 
-    /** v0.36.113: [p] = alamat tanpa query/fragment, huruf kecil (dihitung sekali oleh [AdBlock.shouldBlock]). */
-    fun pathHitLow(p: String): Boolean {
-        val r = rules.paths
-        if (r.isEmpty()) return false
-        for (k in r) if (p.contains(k)) return true
-        return false
+    /**
+     * v0.36.119: pencocok [Rules.paths] yang sedang berlaku, di-cache mengikuti identitas snapshot [rules]
+     * (diganti utuh tiap aturan berubah, tidak pernah diubah di tempat): aturan berubah = snapshot baru =
+     * pencocok dibangun ulang sekali, bukan per permintaan. Balapan dua utas membangunnya bersamaan tidak
+     * masalah: yang dipakai selalu pencocok dari snapshot yang dibaca pemanggilan itu, cache hanya jalan pintas.
+     */
+    @Volatile private var pathMatcherCache: Pair<Rules, PathMatcher>? = null
+
+    /**
+     * v0.36.113: [text] di `[0, end)` = alamat tanpa query/fragment, huruf kecil (dihitung sekali oleh
+     * [AdBlock.shouldBlock] lewat [LowPath]). v0.36.119: satu lintasan [PathMatcher], bukan contains per aturan.
+     */
+    fun pathHitLow(text: String, end: Int): Boolean {
+        val r = rules
+        if (r.paths.isEmpty()) return false
+        var c = pathMatcherCache
+        if (c == null || c.first !== r) {
+            c = r to PathMatcher(r.paths, emptyList())
+            pathMatcherCache = c
+        }
+        return c.second.matches(text, end)
     }
 
     /** Bawaan: permintaan iklan preroll Pornhub (`/_xa/ads?...preroll_type=json`; `/_xa/ads_batch` untuk banner tidak ikut, cocoknya persis). */

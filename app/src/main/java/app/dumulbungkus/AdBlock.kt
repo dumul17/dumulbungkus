@@ -400,22 +400,17 @@ object AdBlock {
     private val OWN_AD_TAIL = listOf("/pagead.js", "/adsbygoogle.js", "/widget/ads.js")
     private val OWN_AD_PART = listOf("_ads_banner.", "/ads_banner.")
 
-    /** v0.36.113: alamat tanpa query/fragment, huruf kecil; dihitung SEKALI per permintaan lalu dipakai [ownAdPath], [pathHit], [AdRules.pathHit]. */
-    private fun lowPath(url: String): String = url.substringBefore('?').substringBefore('#').lowercase()
+    /**
+     * v0.36.119: pencocok satu lintasan untuk [OWN_AD_PART] (contains) + [OWN_AD_TAIL] (endsWith)
+     * (dibangun sekali; polanya tetap). Hasilnya sama persis dengan contains/endsWith per pola yang lama.
+     */
+    private val ownAdMatcher = PathMatcher(OWN_AD_PART, OWN_AD_TAIL)
 
-    /** [p] = [lowPath]. */
-    private fun ownAdPath(p: String): Boolean {
-        for (k in OWN_AD_TAIL) if (p.endsWith(k)) return true
-        for (k in OWN_AD_PART) if (p.contains(k)) return true
-        return false
-    }
+    /** [p] = [LowPath.of]: berkas iklan baku milik situs sendiri. */
+    private fun ownAdPath(p: LowPath.View): Boolean = ownAdMatcher.matches(p.text, p.end)
 
-    /** [p] = [lowPath]. */
-    private fun pathHit(p: String): Boolean {
-        for (k in PATH_HINTS) if (p.contains(k)) return true
-        for (k in TRACK_TAILS) if (p.endsWith(k)) return true // v0.36.83
-        return false
-    }
+    /** [p] = [LowPath.of]: potongan path jaringan iklan (pihak ketiga) atau ujung path pelacak (v0.36.83). */
+    private fun pathHit(p: LowPath.View): Boolean = pathMatcher.matches(p.text, p.end)
 
     // >>> v0.36.83 (pemblokiran pihak ketiga di luar daftar host)
     /**
@@ -428,6 +423,9 @@ object AdBlock {
         "/ads/banner.js", "/pagead/gpt.js",
         "/matomo.js", "/matomo.php", "/piwik.js", "/piwik.php",
     )
+
+    /** v0.36.119: pencocok satu lintasan [PATH_HINTS] (contains) + [TRACK_TAILS] (endsWith). */
+    private val pathMatcher = PathMatcher(PATH_HINTS, TRACK_TAILS)
 
     /**
      * v0.36.83: pelacak yang hidup di host yang JUGA melayani produk biasa (jadi tidak masuk daftar host), diblokir per path:
@@ -474,13 +472,14 @@ object AdBlock {
     fun shouldBlock(url: String, pageHost: String, media: Boolean = false, sub: Boolean = false, host: String? = null): Boolean {
         if (!enabled) return false
         // v0.36.113: hot path: path huruf kecil dan host dihitung sekali per permintaan ([host] dari pemanggil kalau sudah ada)
-        val low = lowPath(url)
+        // v0.36.119: tanpa alokasi string baru kalau alamatnya sudah huruf kecil ([LowPath])
+        val low = LowPath.of(url)
         // v0.36.81: berkas iklan baku milik situs sendiri (tidak lewat pemeriksaan "satu situs" di bawah)
         // hanya sumber daya halaman ([sub]): tautan yang diketuk user (navigasi/popup) ke path semacam ini tidak ditahan
         if (sub && ownAdPath(low) && (pageHost.isEmpty() || !isAllowed(pageHost))) return true
         val h = host ?: hostOf(url)
         // v0.36.59: pola path jaringan iklan yang berganti-ganti domain (hanya pihak ketiga); berlaku juga untuk media
-        if (pathHit(low) || AdRules.pathHitLow(low)) {
+        if (pathHit(low) || AdRules.pathHitLow(low.text, low.end)) {
             if (h.isNotEmpty() && (pageHost.isEmpty() || (!sameSite(h, pageHost) && !isAllowed(pageHost)))) return true
         }
         // v0.36.84: SDK iklan video IMA (mode ketat, hanya pihak ketiga)

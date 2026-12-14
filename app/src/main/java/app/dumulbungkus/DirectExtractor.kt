@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -184,16 +185,18 @@ class DirectExtractor(
     )
 
     override suspend fun fetch(url: String): ShareInfo = withContext(Dispatchers.IO) {
+        // v0.36.119: scope operasi ini, diikat ke Job pemanggil: Cek dibatalkan = call dan jeda retry di bawah diputus
+        val scope = ExtractScope().also { it.bind(coroutineContext[Job]) }
         val u = DirectLinks.parse(url) ?: throw FriendlyException("Bukan alamat http atau https yang valid")
         if (u.scheme != "https") {
             throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung. Coba ganti awalannya jadi https://")
         }
         // v0.36.25: video + suara DASH Facebook (penanda #dash=) jadi satu file sementara
-        if (DashMark.isMarked(url)) return@withContext fetchDash(url)
+        if (DashMark.isMarked(url)) return@withContext fetchDash(url, scope)
         // v0.36.7: playlist HLS yang jelas (penanda #hls atau ujung .m3u8) langsung dibaca, tanpa Cek ukuran
-        if (HlsMark.isMarked(url) || isPlaylistPath(u)) return@withContext fetchHls(u, null)
+        if (HlsMark.isMarked(url) || isPlaylistPath(u)) return@withContext fetchHls(u, null, scope)
 
-        val p = probe(u, headersFor(u.toString()))
+        val p = probe(u, headersFor(u.toString()), scope)
 
         val type = p.type.substringBefore(';').trim().lowercase(Locale.ROOT)
         val attachment = p.disposition?.contains("attachment", ignoreCase = true) == true
@@ -201,15 +204,16 @@ class DirectExtractor(
             throw FriendlyException(MSG_HTML)
         }
         // alamat playlist tanpa ekstensi dikenali dari Content-Type-nya
-        if (!attachment && type.contains("mpegurl")) return@withContext fetchHls(u, null)
+        if (!attachment && type.contains("mpegurl")) return@withContext fetchHls(u, null, scope)
         // jenis isi yang umum dipakai server untuk playlist yang salah label, dan kecil: intip isinya
         if (!attachment && mightBePlaylist(u, p, type)) {
             val text = try {
-                getText(plainUrl(u), headersFor(u.toString()))
+                getText(plainUrl(u), headersFor(u.toString()), scope)
             } catch (_: IOException) {
+                scope.check() // dibatalkan bukan "bukan playlist": jangan lanjut membangun hasil Cek
                 null
             }
-            if (text != null && HlsParser.isPlaylist(text)) return@withContext fetchHls(u, text)
+            if (text != null && HlsParser.isPlaylist(text)) return@withContext fetchHls(u, text, scope)
         }
 
         val name = pickName(u, p)
@@ -257,12 +261,12 @@ class DirectExtractor(
      * Cek trek video (dan suara) dari [full] (alamat berpenanda [DashMark]) dengan satu permintaan Range tiap trek. Hasilnya SATU
      * file `nama.dash` (video lalu suara, berurutan); [FolderSink.afterComplete] menggabungkannya jadi `nama.mp4` sesudah utuh.
      */
-    private fun fetchDash(full: String): ShareInfo {
+    private fun fetchDash(full: String, scope: ExtractScope): ShareInfo {
         val parts = DashMark.parse(full) ?: throw FriendlyException("Alamat video Facebook tidak valid")
         val headers = headersFor(full)
         val vUrl = DirectLinks.parse(parts.video) ?: throw FriendlyException("Alamat video Facebook tidak valid")
         if (vUrl.scheme != "https") throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung.")
-        val pv = probe(vUrl, headers)
+        val pv = probe(vUrl, headers, scope)
         if (pv.type.substringBefore(';').trim().lowercase(Locale.ROOT) == "text/html") throw FriendlyException(MSG_HTML)
         var total = pv.size
         var unknown = pv.size <= 0L
@@ -271,7 +275,7 @@ class DirectExtractor(
         if (aRaw != null) {
             val aUrl = DirectLinks.parse(aRaw) ?: throw FriendlyException("Alamat suara Facebook tidak valid")
             if (aUrl.scheme != "https") throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung.")
-            val pa = probe(aUrl, headers)
+            val pa = probe(aUrl, headers, scope)
             if (pa.type.substringBefore(';').trim().lowercase(Locale.ROOT) == "text/html") throw FriendlyException(MSG_HTML)
             audioSize = pa.size
             if (pa.size <= 0L) unknown = true else total += pa.size
@@ -309,7 +313,7 @@ class DirectExtractor(
             !DirectLinks.looksLikeFile(u.toString())
 
     /** GET sebuah playlist sebagai teks. Galat HTTP dijelaskan dengan bahasa yang sama dengan [probeOnce]. */
-    private fun getText(url: String, headers: Map<String, String>): String {
+    private fun getText(url: String, headers: Map<String, String>, scope: ExtractScope): String {
         val httpUrl = url.toHttpUrlOrNull() ?: throw FriendlyException("Alamat playlist tidak valid")
         val req = Request.Builder().url(httpUrl)
             .header("User-Agent", UA)
@@ -317,7 +321,7 @@ class DirectExtractor(
             .header("Accept-Encoding", "identity")
             .build()
         val bytes = try {
-            client.newCall(req).execute().use { r ->
+            scope.withCall(client.newCall(req)) { r ->
                 val code = r.code
                 when {
                     code == 401 || code == 403 ->
@@ -368,10 +372,10 @@ class DirectExtractor(
      * satu file per kualitas (terbaik di depan), supaya daftar file di Beranda sekaligus menjadi pilihan kualitas;
      * [HlsMark.preselect] mencentang yang terbaik saja. Dalam kedua kasus alamat file diberi penanda [HlsMark].
      */
-    private fun fetchHls(u: HttpUrl, preloaded: String?): ShareInfo {
+    private fun fetchHls(u: HttpUrl, preloaded: String?, scope: ExtractScope): ShareInfo {
         val url = plainUrl(u)
         val headers = headersFor(u.toString())
-        val text = preloaded ?: getText(url, headers)
+        val text = preloaded ?: getText(url, headers, scope)
         if (!HlsParser.isPlaylist(text)) throw FriendlyException("Isinya bukan playlist HLS (tidak diawali #EXTM3U)")
         val base = hlsBaseName(u)
 
@@ -395,7 +399,7 @@ class DirectExtractor(
             )
         }
 
-        val choices = loadChoices(variants, url, headers)
+        val choices = loadChoices(variants, url, headers, scope)
         val used = HashSet<String>()
         val files = choices.mapIndexed { i, ch ->
             val v = ch.variant
@@ -424,7 +428,7 @@ class DirectExtractor(
      * Muat playlist media tiap kualitas (paling banyak [MAX_VARIANTS]) untuk durasi dan jenis isinya. Yang tidak bisa diunduh
      * (DRM, live, gagal dimuat) dibuang; terurut dari yang terbaik. Tidak ada yang tersisa = [FriendlyException] dengan alasannya.
      */
-    private fun loadChoices(variants: List<HlsVariant>, base: String, headers: Map<String, String>): List<HlsChoice> {
+    private fun loadChoices(variants: List<HlsVariant>, base: String, headers: Map<String, String>, scope: ExtractScope): List<HlsChoice> {
         val host = base.toHttpUrlOrNull()?.host
         val sorted = variants.distinctBy { it.url }
             .sortedWith(compareByDescending<HlsVariant> { it.height }.thenByDescending { it.bandwidth })
@@ -433,12 +437,13 @@ class DirectExtractor(
         var firstProblem: String? = null
         for (v in sorted) {
             try {
-                val text = getText(v.url, HlsIo.headersFor(headers, host, v.url))
+                val text = getText(v.url, HlsIo.headersFor(headers, host, v.url), scope)
                 if (!HlsParser.isPlaylist(text)) throw IOException("bukan playlist HLS")
                 val media = HlsParser.parseMedia(text, v.url)
                 val why = media.problem ?: if (media.live) "siaran langsung (live)" else null
                 if (why == null) out.add(HlsChoice(v, media)) else if (firstProblem == null) firstProblem = why
             } catch (e: IOException) {
+                scope.check() // dibatalkan: jangan lanjut memuat kualitas berikutnya
                 if (firstProblem == null) firstProblem = e.message ?: "gagal dimuat"
             }
         }
@@ -453,24 +458,25 @@ class DirectExtractor(
      * (cuma satu kualitas, langsung [fetch]). Playlist yang bukan HLS atau tidak bisa diunduh = [FriendlyException].
      */
     suspend fun hlsChoices(url: String): List<HlsChoice>? = withContext(Dispatchers.IO) {
+        val scope = ExtractScope().also { it.bind(coroutineContext[Job]) } // v0.36.119: sama dengan fetch
         val u = DirectLinks.parse(url) ?: throw FriendlyException("Bukan alamat http atau https yang valid")
         if (u.scheme != "https") {
             throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung. Coba ganti awalannya jadi https://")
         }
         val plain = plainUrl(u)
         val headers = headersFor(u.toString())
-        val text = getText(plain, headers)
+        val text = getText(plain, headers, scope)
         if (!HlsParser.isPlaylist(text)) throw FriendlyException("Isinya bukan playlist HLS (tidak diawali #EXTM3U)")
         val variants = HlsParser.parseMaster(text, plain) ?: return@withContext null
-        loadChoices(variants, plain, headers)
+        loadChoices(variants, plain, headers, scope)
     }
 
     /** Satu permintaan `Range: bytes=0-0`. Server yang menolak Range (416) diulang tanpa Range; isinya tidak pernah dibaca. */
-    private fun probe(u: HttpUrl, extra: Map<String, String>): Probe {
+    private fun probe(u: HttpUrl, extra: Map<String, String>, scope: ExtractScope): Probe {
         var lastIo: IOException? = null
         for (attempt in 0 until 2) {
             try {
-                return probeOnce(u, extra, withRange = true) ?: probeOnce(u, extra, withRange = false)
+                return probeOnce(u, extra, withRange = true, scope) ?: probeOnce(u, extra, withRange = false, scope)
                     ?: throw FriendlyException("Server menolak permintaan ukuran file")
             } catch (e: FriendlyException) {
                 throw e
@@ -478,22 +484,23 @@ class DirectExtractor(
                 // OkHttp melarang http:// (cleartext) di Android 9+, termasuk lewat redirect dari https
                 throw FriendlyException("Link ini mengarah ke alamat http:// (tanpa enkripsi), yang tidak didukung.")
             } catch (e: IOException) {
+                scope.check() // call diputus karena dibatalkan bukan kegagalan yang perlu diulang
                 lastIo = e
-                if (attempt == 0) Thread.sleep(800)
+                if (attempt == 0) scope.sleep(800)
             }
         }
         throw lastIo ?: IOException("Gagal menghubungi server")
     }
 
     /** Null = 416 saat memakai Range (ulangi tanpa Range). Galat HTTP lain dilempar sebagai [FriendlyException]. */
-    private fun probeOnce(u: HttpUrl, extra: Map<String, String>, withRange: Boolean): Probe? {
+    private fun probeOnce(u: HttpUrl, extra: Map<String, String>, withRange: Boolean, scope: ExtractScope): Probe? {
         val req = Request.Builder().url(u)
             .header("User-Agent", UA)
             .apply { for ((n, v) in extra) header(n, v) }
             .header("Accept-Encoding", "identity")
             .apply { if (withRange) header("Range", "bytes=0-0") }
             .build()
-        client.newCall(req).execute().use { r ->
+        scope.withCall(client.newCall(req)) { r ->
             val code = r.code
             if (code == 416 && withRange) return null
             when {

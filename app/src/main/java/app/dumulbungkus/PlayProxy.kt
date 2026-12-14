@@ -65,9 +65,14 @@ object PlayProxy {
         }
     }
 
-    /** v0.35.99: sesi HLS. [first] = playlist yang sudah didapat; [refresh] = ambil lagi (link bertanda tangan kedaluwarsa). */
+    /**
+     * v0.35.99: sesi HLS. [first] = playlist yang sudah didapat; [refresh] = ambil lagi (link bertanda tangan kedaluwarsa).
+     * v0.36.119: [refresh] menerima [ExtractScope] milik sesi ini; sesi berhenti (diganti sesi baru, menganggur)
+     * membatalkannya, jadi refresh yang sedang jalan diputus dan tidak menggantung utas proxy. Scope ini terpisah
+     * dari scope ambilan pertama di pemanggil: membatalkan yang satu tidak membunuh yang lain.
+     */
     @Synchronized
-    fun startHls(first: HlsPlaylist, refresh: () -> HlsPlaylist): String? {
+    fun startHls(first: HlsPlaylist, refresh: (ExtractScope) -> HlsPlaylist): String? {
         current?.stop()
         current = null
         return try {
@@ -86,7 +91,7 @@ object PlayProxy {
         private val refresh: () -> List<DownloadSource>,
         private val mime: String,
         hls: HlsPlaylist?,
-        private val hlsRefresh: (() -> HlsPlaylist)?,
+        private val hlsRefresh: ((ExtractScope) -> HlsPlaylist)?,
     ) {
         private val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
         val port: Int get() = server.localPort
@@ -101,6 +106,7 @@ object PlayProxy {
         @Volatile private var hlsAt = System.currentTimeMillis()
         @Volatile private var last = System.currentTimeMillis()
         @Volatile private var stopped = false
+        private val hlsScope = ExtractScope() // v0.36.119: milik sesi ini, untuk refresh playlist saja
         private val active = AtomicInteger(0)
         private val reqCount = AtomicInteger(0)
         private val pool = Executors.newCachedThreadPool { r -> Thread(r, "PlayProxy").apply { isDaemon = true } }
@@ -112,6 +118,7 @@ object PlayProxy {
 
         fun stop() {
             stopped = true
+            hlsScope.cancel() // v0.36.119: refresh playlist yang sedang jalan diputus, bukan ditunggu timeout-nya
             try { server.close() } catch (_: IOException) {}
             pool.shutdownNow()
         }
@@ -232,7 +239,7 @@ object PlayProxy {
             val ref = hlsRefresh
             if (ref != null && System.currentTimeMillis() - hlsAt > HLS_REFRESH_MS) {
                 try {
-                    hlsCur = ref()
+                    hlsCur = ref(hlsScope)
                     hlsAt = System.currentTimeMillis()
                 } catch (_: Exception) {
                     // pakai yang lama; kalau memang kedaluwarsa, permintaan berikutnya gagal dan pemutar berhenti
