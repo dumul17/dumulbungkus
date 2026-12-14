@@ -943,7 +943,10 @@ class BrowserActivity : AppCompatActivity() {
         w.setDownloadListener { url, _, disposition, mime, length -> downloadLink(url, disposition, mime, length) }
         Incognito.cookies(curTab().incognito).apply {
             setAcceptCookie(true)
-            setAcceptThirdPartyCookies(w, !Privacy.block3p) // v0.36.82: dulu selalu true; dibebaskan per situs di onPageStarted
+            // v0.36.82: dulu selalu true; dibebaskan per situs di onPageStarted. v0.36.147 (audit #12): dihitung dari alamat tab saat
+            // dipasang (bukan !block3p polos), supaya pengecualian YouTube tidak hilang di WebView titipan yang pindah tab/activity:
+            // onPageStarted tidak terpicu navigasi SPA, jadi pengecualiannya tidak dipasang ulang di sana.
+            setAcceptThirdPartyCookies(w, Privacy.accept3p(AdBlock.hostOf(w.url.orEmpty())))
         }
     }
 
@@ -3090,7 +3093,7 @@ class BrowserActivity : AppCompatActivity() {
                     AdblockPanel.Row(
                         icon = R.drawable.ic_public,
                         title = "Blokir cookie pihak ketiga",
-                        desc = "Iklan dan pelacak tidak bisa menaruh cookie lewat situs lain. Situs yang iklannya diizinkan di panel ini ikut dibebaskan. Matikan kalau login atau pemutar sebuah situs rusak.",
+                        desc = "Iklan dan pelacak tidak bisa menaruh cookie lewat situs lain. Situs yang iklannya diizinkan di panel ini ikut dibebaskan, begitu pula YouTube (pemutarnya butuh cookie lintas situs). Matikan kalau login atau pemutar sebuah situs rusak.",
                         checked = Privacy.block3p,
                     ) { c ->
                         Privacy.setBlock3p(this, !Privacy.block3p)
