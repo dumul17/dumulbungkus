@@ -46,7 +46,11 @@ object LinkRefresh {
     /** Kunci cache hasil pembacaan ulang: fsid kalau ada (path kembar di satu share tidak saling menimpa), kalau tidak path. */
     fun cacheKey(f: RemoteFile): String = if (f.fsid.isNotEmpty()) "id:" + f.fsid else "path:" + f.path
 
-    /** Hanya alamat yang benar-benar berbeda yang berguna: alamat sama = server menolak, bukan kedaluwarsa. */
+    /**
+     * Hanya alamat yang benar-benar berbeda yang berguna: alamat sama = server menolak, bukan kedaluwarsa. v0.36.148 (audit #13):
+     * kandidat juga harus [sameContent] dengan [old]. Jalur cache (`cachedFresh`) mengambil kandidat langsung dari kunci path/fsid tanpa
+     * lewat [find], jadi tanpa cek ini file yang isinya diganti (fsid tetap, ukuran berubah; atau path kembar tanpa fsid) masih lolos.
+     */
     fun usable(old: RemoteFile, candidate: RemoteFile?): RemoteFile? =
-        candidate?.takeIf { it.dlink.isNotEmpty() && it.dlink != old.dlink }
+        candidate?.takeIf { it.dlink.isNotEmpty() && it.dlink != old.dlink && sameContent(old, it) }
 }

@@ -70,6 +70,23 @@ class LinkRefreshTest {
         assertEquals("baru", LinkRefresh.usable(old, file("/A/satu.mp4", "baru"))?.dlink)
     }
 
+    @Test fun alamatBaruDariCacheHanyaDipakaiKalauIsinyaSama() {
+        // v0.36.148 (audit #13): jalur cache tidak lewat find(), jadi usable() sendiri yang menjaga identitas
+        val old = file("/A/satu.mp4", "lama", fsid = "77")
+        val ukuranBeda = RemoteFile(path = "/A/satu.mp4", name = "satu.mp4", size = 20L, dlink = "baru", fsid = "77")
+        val fsidBeda = file("/A/satu.mp4", "baru", fsid = "99")
+        val sama = file("/A/satu.mp4", "baru", fsid = "77")
+        assertNull(LinkRefresh.usable(old, ukuranBeda))
+        assertNull(LinkRefresh.usable(old, fsidBeda))
+        assertEquals(sama, LinkRefresh.usable(old, sama))
+    }
+
+    @Test fun alamatBaruDariCacheTanpaFsidDenganUkuranBedaDitolak() {
+        val old = RemoteFile(path = "/A/satu.mp4", name = "satu.mp4", size = 100L, dlink = "lama")
+        val lain = RemoteFile(path = "/A/satu.mp4", name = "satu.mp4", size = 200L, dlink = "baru")
+        assertNull(LinkRefresh.usable(old, lain))
+    }
+
     // v0.36.135: pencocokan path tidak boleh menyambung dua file berbeda
 
     @Test fun pathSamaTapiFsidBerbedaBukanFileYangSama() {
