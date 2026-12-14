@@ -11,8 +11,10 @@ sealed interface ZipRead {
      * Zip selesai ditulis: nama tiap entry (path di dalam zip) dan ukuran aslinya (-1 = tidak diketahui). [report] =
      * letak entry laporan file gagal ([REPORT_NAME]) kalau ada dan bisa dibaca; ada tidaknya entry itu
      * sendiri bisa dilihat dari [entries].
+     * [records] = jumlah catatan di central directory. [entries] berupa peta per nama, jadi nama kembar menyusut jadi satu;
+     * pembanding jumlah entry (mis. [Integrity]) memakai [records], bukan entries.size (v0.36.164).
      */
-    class Listing(val entries: Map<String, Long>, val report: ZipReport? = null) : ZipRead
+    class Listing(val entries: Map<String, Long>, val report: ZipReport? = null, val records: Int = entries.size) : ZipRead
 
     /** Tidak ada penutup zip (EOCD): zip belum selesai ditulis atau terpotong. */
     object Unfinished : ZipRead
@@ -105,7 +107,7 @@ object ZipDirectory {
             }
             p += 46 + nameLen + extraLen + commentLen
         }
-        return ZipRead.Listing(entries, report)
+        return ZipRead.Listing(entries, report, count)
     }
 
     /** Penutup di [at] (offset [eocdPos] di berkas) menunjuk central directory yang mungkin: berhenti sebelum penutup dan diawali tanda entry. */

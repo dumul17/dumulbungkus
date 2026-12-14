@@ -70,7 +70,7 @@ object Integrity {
         var pre: ZipCheck.Bad? = null
         if (isZip) {
             when (val r = ZipDirectory.read(ch)) {
-                is ZipRead.Listing -> listed = r.entries.size
+                is ZipRead.Listing -> listed = r.records // bukan entries.size: nama kembar menyusut di peta (v0.36.164)
                 is ZipRead.Unfinished -> pre = ZipCheck.Bad(0, null, ZipWhy.NO_END)
                 is ZipRead.NotZip -> pre = ZipCheck.Bad(0, null, ZipWhy.NOT_ZIP)
                 is ZipRead.Unreadable -> {} // Zip64 atau daftar terlalu besar: tetap dialirkan, hanya tanpa pembanding jumlah

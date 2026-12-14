@@ -84,6 +84,24 @@ class IntegrityTest {
         assertEquals(3, bad.entries)
     }
 
+    @Test fun namaEntryKembarTidakDinilaiJumlahBeda() {
+        // ZipOutputStream menolak nama kembar, jadi nama entry kedua ditimpa di berkas jadi (panjang sama; CRC tidak terpengaruh)
+        val z = zipOf(50_000, 51_000)
+        val dari = "f1.bin".toByteArray()
+        val ke = "f0.bin".toByteArray()
+        var n = 0
+        for (i in 0..z.size - dari.size) {
+            if (dari.indices.all { z[i + it] == dari[it] }) {
+                for (k in ke.indices) z[i + k] = ke[k]
+                n++
+            }
+        }
+        assertEquals(2, n) // header lokal + central directory
+        val r = periksa(z)
+        val ok = r.zip as ZipCheck.Ok // dulu: Bad COUNT "1/2", karena peta nama hanya menyimpan satu f0.bin
+        assertEquals(2, ok.entries)
+    }
+
     @Test fun bukanZip() {
         val junk = Random(3).nextBytes(10_000)
         val r = periksa(junk)
