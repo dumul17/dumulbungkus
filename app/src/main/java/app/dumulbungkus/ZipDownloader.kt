@@ -262,10 +262,14 @@ class ZipDownloader(
      */
     private fun refreshedFile(extractor: Extractor, orig: RemoteFile, cur: RemoteFile, e: Entry): RemoteFile? {
         val link = shareLink
+        e.refetchBlocked = false
         if (link.isBlank()) return null
         LinkRefresh.usable(cur, cachedFresh(orig))?.let { return it }
         val now = System.currentTimeMillis()
-        if (!LinkRefresh.mayRefetch(now, lastRefetch)) return null
+        if (!LinkRefresh.mayRefetch(now, lastRefetch)) {
+            e.refetchBlocked = true // v0.36.150 (audit #3): ditunda jeda, bukan ditolak; pemanggil menunggu jeda berlalu
+            return null
+        }
         lastRefetch = now
         val scope = ExtractScope()
         refreshScope = scope
@@ -277,7 +281,10 @@ class ZipDownloader(
         } finally {
             refreshScope = null
         }
-        if (list == null) return null
+        if (list == null) {
+            e.refetchBlocked = true // v0.36.150: bacanya gagal (jaringan/Jeda/Batal), bukan share yang tidak punya alamat baru
+            return null
+        }
         freshFiles = list.associateBy { LinkRefresh.cacheKey(it) }
         freshAt = System.currentTimeMillis()
         val got = LinkRefresh.usable(cur, LinkRefresh.find(list, orig))
@@ -293,6 +300,7 @@ class ZipDownloader(
         var complete = false
         var lastError = "" // alasan gagal percobaan terakhir, untuk diagnosa
         var sawExpiry = false // v0.36.125: percobaan terakhir dijawab 403/410 (alamat unduh mungkin kedaluwarsa)
+        var refetchBlocked = false // v0.36.150: pembacaan ulang share tidak terjadi hanya karena jeda belum lewat atau bacanya gagal (bukan "tidak ada alamat baru")
         var emitAt = 0L // v0.36.7: kapan progres terakhir dikirim (HLS membatasi 5x per detik)
 
         /** v0.36.24: hanya untuk tampilan. Byte yang sudah sampai dari jaringan tapi belum tertulis berurutan (unduhan paralel). [done] tidak pernah memuatnya. */
@@ -664,6 +672,7 @@ class ZipDownloader(
 
         var cur = latest(f) // v0.36.125: alamat terbaru yang diketahui (file lain di share ini mungkin sudah memicu pembacaan ulang)
         var refreshes = 0
+        var refreshWaits = 0 // v0.36.150 (audit #3): berapa kali file ini menunggu jeda baca-ulang berlalu
         var attempt = 0
         var resumed = false // baru lanjut dari jeda: tidak perlu menunggu jeda antar percobaan
         var chunkedOk = true // v0.35.92: gagal sekali di file ini = sisanya satu koneksi (tidak dicoba lagi)
@@ -774,6 +783,17 @@ class ZipDownloader(
                 }
                 if (isPaused()) {
                     resumed = true // Jeda memutus pembacaan ulang tadi: bukan kegagalan, ulangi setelah dilanjutkan
+                    continue
+                }
+                // v0.36.150 (audit #3): dulu pembacaan ulang yang gagal atau tertunda jeda 15 dtk langsung memakai satu jatah percobaan;
+                // percobaan berikutnya (backoff 1,5 dtk lalu 3 dtk) kena 403 lagi sebelum jeda lewat, dan 3 jatah habis tanpa pernah
+                // sempat membaca ulang. Sekarang tunggu sisa jeda (paling banyak MAX_WAITS kali) lalu coba lagi tanpa memakai jatah.
+                if (e.refetchBlocked && LinkRefresh.mayWait(refreshWaits)) {
+                    refreshWaits++
+                    val ms = LinkRefresh.gapLeft(System.currentTimeMillis(), lastRefetch)
+                    note(e, "alamat", "menunggu ${(ms + 999L) / 1000L} dtk sebelum membaca ulang daftar share")
+                    sleepChecked(c, ms)
+                    resumed = true // Jeda memutus tunggu = ulangi setelah dilanjutkan; selesai tunggu = langsung coba lagi
                     continue
                 }
             }
@@ -1839,6 +1859,18 @@ class ZipDownloader(
     private fun waitUntilAllowed(c: Ctx, e: Entry) {
         if (!isPaused() && c.allowed()) return
         quiet { waitLoop(c, e) }
+    }
+
+    /** v0.36.150: tidur [ms] dalam irisan 500 ms. Batal dilempar [Ctx.check]; Jeda memutus tunggu (true). */
+    private fun sleepChecked(c: Ctx, ms: Long): Boolean {
+        val until = System.currentTimeMillis() + ms
+        while (true) {
+            c.check()
+            if (isPaused()) return true
+            val left = until - System.currentTimeMillis()
+            if (left <= 0L) return false
+            Thread.sleep(minOf(500L, left))
+        }
     }
 
     private fun waitLoop(c: Ctx, e: Entry) {

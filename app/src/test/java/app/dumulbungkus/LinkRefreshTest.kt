@@ -62,6 +62,21 @@ class LinkRefreshTest {
         assertNull(LinkRefresh.find(listOf(file("/A/dua.mp4", "x")), old))
     }
 
+    @Test fun sisaJedaBacaUlangDihitungDariPembacaanTerakhir() {
+        // v0.36.150 (audit #3)
+        assertEquals(0L, LinkRefresh.gapLeft(5_000L, 0L)) // belum pernah dibaca
+        assertEquals(LinkRefresh.MIN_GAP_MS - 1_500L, LinkRefresh.gapLeft(2_500L, 1_000L))
+        assertEquals(0L, LinkRefresh.gapLeft(1_000L + LinkRefresh.MIN_GAP_MS, 1_000L))
+        assertEquals(0L, LinkRefresh.gapLeft(1_000L + LinkRefresh.MIN_GAP_MS * 3, 1_000L))
+        assertEquals(LinkRefresh.MIN_GAP_MS, LinkRefresh.gapLeft(500L, 1_000L)) // jam mundur: tidak melebihi jeda penuh
+    }
+
+    @Test fun menungguJedaDibatasi() {
+        assertTrue(LinkRefresh.mayWait(0))
+        assertTrue(LinkRefresh.mayWait(LinkRefresh.MAX_WAITS - 1))
+        assertFalse(LinkRefresh.mayWait(LinkRefresh.MAX_WAITS))
+    }
+
     @Test fun alamatSamaBukanKedaluwarsa() {
         val old = file("/A/satu.mp4", "sama")
         assertNull(LinkRefresh.usable(old, file("/A/satu.mp4", "sama"))) // server menolak, bukan basi

@@ -22,6 +22,18 @@ object LinkRefresh {
     /** Boleh membaca ulang daftar share sekarang? [lastAt] = kapan terakhir dibaca (0 = belum pernah). */
     fun mayRefetch(now: Long, lastAt: Long): Boolean = lastAt == 0L || now - lastAt >= MIN_GAP_MS
 
+    /**
+     * v0.36.150 (audit #3): paling banyak berapa kali satu file menunggu jeda baca-ulang berlalu (tanpa memakai jatah percobaan).
+     * Dibatasi supaya share yang terus menolak tidak membuat file menunggu tanpa ujung.
+     */
+    const val MAX_WAITS = 2
+
+    /** Sisa jeda sebelum daftar share boleh dibaca ulang lagi, dalam ms (0 = sudah boleh; [lastAt] 0 = belum pernah dibaca). */
+    fun gapLeft(now: Long, lastAt: Long): Long = if (lastAt == 0L) 0L else (MIN_GAP_MS - (now - lastAt)).coerceIn(0L, MIN_GAP_MS)
+
+    /** Boleh menunggu jeda baca-ulang lagi untuk file yang sudah [done] kali menunggu? */
+    fun mayWait(done: Int): Boolean = done < MAX_WAITS
+
     /** Boleh memperbarui lagi untuk file yang sudah [done] kali memperbarui? */
     fun mayRefresh(done: Int): Boolean = done < MAX_PER_FILE
 
