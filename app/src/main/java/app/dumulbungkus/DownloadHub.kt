@@ -69,6 +69,7 @@ class PendingDownload(
     val label: String = "", // nama untuk daftar Antrean dan notifikasi (judul share atau nama zip); boleh kosong
     val convertMp4: Boolean = true, // v0.36.24: false = unduhan ini tidak mengubah HLS .ts ke MP4 (pilihan di dialog); saklar Opsi tetap berlaku
     val nameClash: NameClash? = null, // v0.36.126: jawaban dialog Tanya untuk unduhan ini; null = ikut setelan Opsi saat jalan
+    val ledger: Boolean = true, // v0.36.159: false (tab penyamaran) = unduhan ini tidak membaca/menulis catatan permanen [FolderLedger]
 ) {
     /** Sumber unduhan ini ([LinkSource.id]); satu share selalu satu sumber. */
     val sourceId: String get() = info.files.firstOrNull()?.source ?: Sources.DEFAULT_ID

@@ -4437,7 +4437,7 @@ class BrowserActivity : AppCompatActivity() {
             )
         }
         DownloadHub.touchSessions()
-        val pending = PendingDownload(moved, folder, wifi, keep, toFolder = true, link = link, label = label)
+        val pending = PendingDownload(moved, folder, wifi, keep, toFolder = true, link = link, label = label, ledger = !incognito)
         val sid = pending.sourceId
         val laneBusy = DownloadHub.activeItems.value.containsKey(sid) || DownloadHub.queue.value.any { it.sourceId == sid }
         DownloadHub.enqueue(pending)

@@ -25,6 +25,8 @@ class FolderSink(
     private val convertTs: Boolean = true,
     /** v0.36.124: yang dilakukan kalau file hasil unduhan bernama sama dengan file lain yang isinya beda (setelan Opsi). */
     private val clash: NameClash = NameClash.AUTO,
+    /** v0.36.159 (audit #3): false = tidak membaca dan tidak menulis [FolderLedger] (tab penyamaran tidak meninggalkan jejak). */
+    private val ledger: Boolean = true,
 ) : EntrySink {
 
     private val root: DocumentFile = DocumentFile.fromTreeUri(ctx, treeUri)
@@ -38,6 +40,9 @@ class FolderSink(
     private var doneName = ""
     private var curName = "" // path relatif file yang sedang ditulis (kunci identitas)
     private val tags = HashMap<String, PartIdentity.Id>() // identitas yang diumumkan downloader per nama file
+    private val estimates = HashSet<String>() // v0.36.159: nama file yang ukuran sumbernya cuma perkiraan (HLS/DASH)
+    private val store: FolderLedger.Store? by lazy { if (ledger && linkKey.isNotEmpty()) FolderLedger.prefsStore(ctx) else null }
+    private var doneKey: String? = null // kunci catatan file yang baru diresmikan, supaya [afterComplete] bisa memperbaruinya
 
     private fun failure() = IOException(ctx.getString(R.string.err_cannot_write))
 
@@ -79,17 +84,40 @@ class FolderSink(
     }
 
     /**
-     * v0.36.124: file [name] ini tidak perlu diunduh. Selalu benar kalau sudah utuh ([has]). Tambahan menurut [clash]:
-     * Lewati = nama sudah dipakai file berisi (berapa pun ukurannya); Ganti nama = unduhan sebelumnya sudah menyimpannya
-     * sebagai `nama (N).ext` berukuran sama (kalau tidak, Lanjutkan akan terus membuat salinan baru).
+     * v0.36.124: file [name] ini tidak perlu diunduh. Selalu benar kalau sudah utuh ([has]). Tambahan: Lewati = nama sudah dipakai
+     * file berisi (berapa pun ukurannya).
+     * v0.36.159 (audit #3): Ganti nama tidak lagi menebak dari "ada `nama (N).ext` berukuran sama"; buktinya [FolderLedger].
+     * Versi tanpa [RemoteFile] ini tidak punya identitas sumber, jadi hanya [has] dan Lewati.
      */
     fun alreadyThere(name: String, size: Long): Boolean {
         if (has(name, size)) return true
-        return when (clash) {
-            NameClash.SKIP -> existsNonEmpty(name)
-            NameClash.RENAME -> hasVariant(name, size)
-            else -> false
-        }
+        return clash == NameClash.SKIP && existsNonEmpty(name)
+    }
+
+    /**
+     * v0.36.159: [alreadyThere] dengan identitas sumber. Selain [has] (hanya untuk ukuran pasti; ukuran perkiraan HLS/DASH tidak
+     * boleh dibandingkan) dan Lewati, benar kalau [FolderLedger] mencatat file ini sudah diunduh ke folder ini dan berkasnya masih
+     * ada dengan ukuran catatan (setelah ganti nama `(N)` atau ubah ke MP4). Berlaku di semua mode: unduh ulang HLS tidak lagi
+     * menumpuk salinan.
+     */
+    fun alreadyThere(name: String, f: RemoteFile): Boolean {
+        if (!FolderLedger.estimated(f) && has(name, f.size)) return true
+        if (clash == NameClash.SKIP && existsNonEmpty(name)) return true
+        return ledgerDone(name, f)
+    }
+
+    private fun ledgerKey(name: String, f: RemoteFile): String =
+        FolderLedger.key(treeUri.toString(), linkKey, f.path, f.size, FolderLedger.estimated(f), name)
+
+    /** Catatan ada DAN berkasnya masih ada dengan ukuran catatan? Tanpa catatan, tanpa link, atau penyamaran = false. */
+    fun ledgerDone(name: String, f: RemoteFile): Boolean {
+        val st = store ?: return false
+        val parts = split(name)
+        if (parts.isEmpty()) return false
+        val key = ledgerKey(name, f)
+        if (FolderLedger.lookup(st, key) == null) return false
+        val dir = existingDir(parts.dropLast(1)) ?: return false
+        return FolderLedger.done(st, key) { leaf -> dir.findFile(leaf)?.takeIf { it.isFile }?.length() }
     }
 
     /** v0.36.126: ada file [name] di folder yang ukurannya jelas beda dari [size] ([NameClash.isConflict])? Tanpa membuat folder. */
@@ -109,15 +137,6 @@ class FolderSink(
         return f.isFile && f.length() > 0L
     }
 
-    private fun hasVariant(name: String, size: Long): Boolean {
-        if (size <= 0L) return false
-        val parts = split(name)
-        if (parts.isEmpty()) return false
-        val dir = existingDir(parts.dropLast(1)) ?: return false
-        val last = parts.last()
-        return dir.listFiles().any { it.isFile && it.length() == size && NameClash.isVariantOf(it.name.orEmpty(), last) }
-    }
-
     /** Nama `nama (2).ext`, `nama (3).ext`, ... yang belum dipakai (juga oleh `.part`). */
     private fun freeNumbered(dir: DocumentFile, fileName: String): String {
         var n = 2
@@ -131,8 +150,9 @@ class FolderSink(
 
     private fun idKey(name: String) = "$treeUri|$name"
 
-    override fun tag(name: String, path: String, size: Long) {
+    override fun tag(name: String, path: String, size: Long, estimated: Boolean) {
         if (linkKey.isNotEmpty()) tags[name] = PartIdentity.Id(linkKey, path, size)
+        if (estimated) estimates.add(name) else estimates.remove(name)
     }
 
     /**
@@ -296,6 +316,30 @@ class FolderSink(
         PartIdentity.remove(ctx, idKey(curName)) // utuh: identitas tidak diperlukan lagi
         doneDir = dir
         doneName = target
+        recordLedger(curName, dir, target)
+    }
+
+    /** v0.36.159: catat file yang baru utuh (nama akhir dan ukurannya) kalau identitas sumbernya diketahui. Gagal mencatat tidak menggagalkan unduhan. */
+    private fun recordLedger(planned: String, dir: DocumentFile, leaf: String) {
+        doneKey = null
+        val st = store ?: return
+        val id = tags[planned] ?: return
+        runCatching {
+            val size = dir.findFile(leaf)?.takeIf { it.isFile }?.length() ?: return
+            val key = FolderLedger.key(treeUri.toString(), linkKey, id.path, id.size, planned in estimates, planned)
+            FolderLedger.record(st, key, FolderLedger.Entry(leaf, size, System.currentTimeMillis()))
+            doneKey = key
+        }
+    }
+
+    /** v0.36.159: sesudah diubah (TS/DASH jadi MP4), catatan menunjuk berkas hasilnya; [leaf] null = hasilnya terpecah, catatan dibuang. */
+    private fun retargetLedger(key: String?, leaf: String?, size: Long) {
+        val st = store ?: return
+        key ?: return
+        runCatching {
+            if (leaf == null || size <= 0L) FolderLedger.forget(st, key)
+            else FolderLedger.record(st, key, FolderLedger.Entry(leaf, size, System.currentTimeMillis()))
+        }
     }
 
     /**
@@ -307,8 +351,10 @@ class FolderSink(
         val dir = doneDir ?: return
         val name = doneName
         doneDir = null
+        val key = doneKey
+        doneKey = null
         if (name.endsWith(".${DashMark.EXT}", ignoreCase = true)) {
-            afterDash(dir, name, onPct, cancelled) // v0.36.25: video + suara Facebook; tidak ikut saklar convertTs (file .dash tidak bisa diputar)
+            afterDash(dir, name, key, onPct, cancelled) // v0.36.25: video + suara Facebook; tidak ikut saklar convertTs (file .dash tidak bisa diputar)
             return
         }
         if (!convertTs || !name.endsWith(".ts", ignoreCase = true)) return
@@ -325,6 +371,7 @@ class FolderSink(
             TsRemux.remux(ctx, src.uri, d.uri, src.length(), onPct, cancelled)
             good = mp4Good(d)
             if (good && !src.delete()) Log.w(TAG, ".ts tidak bisa dihapus sesudah jadi MP4: $name")
+            if (good) retargetLedger(key, outName, d.length()) // v0.36.159
         } catch (e: Exception) {
             Log.w(TAG, "ubah ke MP4 gagal, .ts dibiarkan: $name (${e.message})")
         } finally {
@@ -361,7 +408,7 @@ class FolderSink(
      * gagal (mis. codec VP9 tidak diterima MP4 bawaan Android) = dipecah jadi `nama video.mp4` dan `nama suara.m4a` yang bisa
      * diputar sendiri-sendiri, supaya unduhan tidak sia-sia. Dibatalkan = `.dash` dibiarkan. Tidak pernah melempar.
      */
-    private fun afterDash(dir: DocumentFile, name: String, onPct: (Int) -> Unit, cancelled: () -> Boolean) {
+    private fun afterDash(dir: DocumentFile, name: String, key: String?, onPct: (Int) -> Unit, cancelled: () -> Boolean) {
         val src = dir.findFile(name)?.takeIf { it.isFile && it.length() > 0L } ?: return
         val base = name.dropLast(DashMark.EXT.length + 1)
         val size = src.length()
@@ -371,15 +418,21 @@ class FolderSink(
         try {
             val parts = DashFile.parts(ctx, src.uri, size)
             if (parts.size < 2) {
-                if (src.renameTo(freeName(dir, base, "mp4"))) onPct(100)
+                val mp4 = freeName(dir, base, "mp4")
+                if (src.renameTo(mp4)) {
+                    onPct(100)
+                    retargetLedger(key, mp4, size) // v0.36.159
+                }
                 return
             }
-            val d = dir.createFile("video/mp4", freeName(dir, base, "mp4")) ?: return
+            val mp4 = freeName(dir, base, "mp4")
+            val d = dir.createFile("video/mp4", mp4) ?: return
             made = d
             onPct(0)
             TsRemux.muxDash(ctx, src.uri, parts, d.uri, size, onPct, cancelled)
             good = mp4Good(d)
             if (good && !src.delete()) Log.w(TAG, ".dash tidak bisa dihapus sesudah jadi MP4: $name")
+            if (good) retargetLedger(key, mp4, d.length()) // v0.36.159
         } catch (e: TsRemux.Cancelled) {
             stop = true
         } catch (e: Exception) {
@@ -387,7 +440,10 @@ class FolderSink(
         } finally {
             if (!good) runCatching { made?.delete() }
         }
-        if (!good && !stop) splitDash(dir, src, base, size, cancelled)
+        if (!good && !stop) {
+            splitDash(dir, src, base, size, cancelled)
+            if (!dir.findFile(name).let { it != null && it.isFile }) retargetLedger(key, null, 0L) // v0.36.159: .dash dipecah jadi dua berkas: tidak bisa dilacak satu nama
+        }
     }
 
     /** Cadangan [afterDash]: tiap MP4 di dalam `.dash` disalin jadi file sendiri; `.dash` dihapus hanya kalau semuanya berhasil. */
@@ -478,8 +534,11 @@ class FolderSink(
         out = null
     }
 
-    private companion object {
-        const val PART = ".part"
-        const val TAG = "PartId"
+    companion object {
+        private const val PART = ".part"
+        private const val TAG = "PartId"
+
+        /** v0.36.159: kunci link untuk [linkKey] dan [FolderLedger]; kosong kalau tidak ada link (tidak ada identitas, tidak ada catatan). */
+        fun keyFor(link: String): String = Sources.keyOf(link).takeIf { link.isNotBlank() }.orEmpty()
     }
 }

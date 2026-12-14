@@ -365,7 +365,7 @@ class DownloadService : Service() {
                     val items = p.items ?: downloader.plan(p.info, p.keepFolders, reserveReport = false).let { all ->
                         if (p.smallFirst) Bandwidth.smallFirst(all) { it.file } else all
                     }
-                    downloader.downloadToFolder(items, FolderSink(this@DownloadService, p.uri, Sources.keyOf(p.link).takeIf { p.link.isNotBlank() }.orEmpty(), p.convertMp4 && Prefs.autoMp4(this@DownloadService), (p.nameClash ?: Prefs.nameClash(this@DownloadService)).resolved()), gate::allowed, onProg)
+                    downloader.downloadToFolder(items, FolderSink(this@DownloadService, p.uri, FolderSink.keyFor(p.link), p.convertMp4 && Prefs.autoMp4(this@DownloadService), (p.nameClash ?: Prefs.nameClash(this@DownloadService)).resolved(), ledger = p.ledger), gate::allowed, onProg)
                 } else {
                     val m = p.merge
                     if (m == null) {

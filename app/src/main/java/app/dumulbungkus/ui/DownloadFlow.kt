@@ -451,7 +451,7 @@ class DownloadFlow(
                     begin(tree, info, toFolder = true, ctx = ctx)
                     return@launch
                 }
-                val needed = withContext(Dispatchers.IO) { remainingBytes(tree, info) }?.plus(reserve) ?: total
+                val needed = withContext(Dispatchers.IO) { remainingBytes(tree, info, ctx?.link ?: vm.currentLink) }?.plus(reserve) ?: total
                 if (free >= needed) {
                     begin(tree, info, toFolder = true, ctx = ctx)
                 } else {
@@ -522,11 +522,11 @@ class DownloadFlow(
     }
 
     /** Ruang yang masih dibutuhkan di folder [tree]: file yang sudah utuh di sana tidak dihitung. Null kalau tidak terbaca. */
-    private fun remainingBytes(tree: Uri, info: ShareInfo): Long? = try {
+    private fun remainingBytes(tree: Uri, info: ShareInfo, link: String): Long? = try {
         // v0.36.126: yang dihitung sudah ada mengikuti setelan nama bentrok (Lewati / Ganti nama menganggap lebih banyak file selesai)
-        val sink = FolderSink(activity, tree, clash = Prefs.nameClash(activity).resolved())
+        val sink = FolderSink(activity, tree, FolderSink.keyFor(link), clash = Prefs.nameClash(activity).resolved())
         ZipDownloader().plan(info, Prefs.keepFolders(activity))
-            .filter { !sink.alreadyThere(it.name, it.file.size) }
+            .filter { !sink.alreadyThere(it.name, it.file) }
             .sumOf { it.file.size } + 64L * 1024
     } catch (_: Exception) {
         null
@@ -987,7 +987,7 @@ class DownloadFlow(
     suspend fun runFolderSummary(u: ResumeUi.CheckingFolder) {
         val keep = Prefs.keepFolders(activity)
         val t0 = System.nanoTime()
-        val sum = withContext(Dispatchers.IO) { folderSummary(u.req.old, u.ctx.info, keep) }
+        val sum = withContext(Dispatchers.IO) { folderSummary(u.req.old, u.ctx.info, keep, u.ctx.link) }
         Log.i("FolderSummary", "files=${sum.total} done=${sum.done} ms=${(System.nanoTime() - t0) / 1_000_000}")
         vm.pendingDialog = PendingDialog.ResumeFolder(u.req.old, u.req.session, sum.name, sum.total, sum.done, sum.remaining, u.ctx)
         vm.resumeUi = null
@@ -1004,11 +1004,11 @@ class DownloadFlow(
     private class FolderSummary(val name: String?, val total: Int, val done: Int, val remaining: Long)
 
     /** Isi folder [tree] dibanding rencana unduhan [info]: berapa file sudah utuh (nama dan ukuran sama). Blokir: thread IO. */
-    private fun folderSummary(tree: Uri, info: ShareInfo, keep: Boolean): FolderSummary {
+    private fun folderSummary(tree: Uri, info: ShareInfo, keep: Boolean, link: String): FolderSummary {
         val name = usableFolderName(tree) ?: return FolderSummary(null, 0, 0, 0L)
         return try {
             val clash = Prefs.nameClash(activity).resolved() // v0.36.126: ringkasan mengikuti setelan nama bentrok
-            val sink = FolderSink(activity, tree, clash = clash)
+            val sink = FolderSink(activity, tree, FolderSink.keyFor(link), clash = clash)
             val plan = ZipDownloader().plan(info, keep)
             // v0.35.41: satu query per folder; isi folder yang tidak terbaca jatuh ke FolderSink.has seperti sebelumnya
             val reader = DirReader(activity, tree)
@@ -1017,9 +1017,9 @@ class DownloadFlow(
                 val r = reader.there(it.name, it.file.size, clash)
                 val have = r ?: run {
                     fallback++
-                    sink.alreadyThere(it.name, it.file.size)
+                    sink.alreadyThere(it.name, it.file)
                 }
-                !have
+                !(have || sink.ledgerDone(it.name, it.file)) // v0.36.159: catatan permanen ([FolderLedger]) juga bukti sudah ada
             }
             Log.i("FolderSummary", "reader queries=${reader.queries} fallback=$fallback")
             FolderSummary(name, plan.size, plan.size - left.size, left.sumOf { it.file.size })
@@ -1087,7 +1087,8 @@ class DownloadFlow(
 
         /**
          * v0.36.126: arti [FolderSink.alreadyThere] untuk ringkasan: sudah utuh ([has]), atau menurut [clash]: Lewati = namanya sudah
-         * dipakai file berisi; Ganti nama = sudah ada `nama (N).ext` berukuran sama. Null kalau isi folder tak terbaca.
+         * dipakai file berisi. v0.36.159: Ganti nama tidak lagi menebak dari ukuran `nama (N).ext`; buktinya [FolderLedger], dicek pemanggil lewat
+         * [FolderSink.ledgerDone]. Null kalau isi folder tak terbaca.
          */
         fun there(name: String, size: Long, clash: NameClash): Boolean? {
             if (has(name, size) ?: return null) return true
@@ -1095,11 +1096,6 @@ class DownloadFlow(
                 NameClash.SKIP -> {
                     val (kids, last) = siblings(name) ?: return null
                     kids[last]?.let { !it.isDir && it.size != 0L } ?: false
-                }
-                NameClash.RENAME -> {
-                    if (size <= 0L) return false
-                    val (kids, last) = siblings(name) ?: return null
-                    kids.any { (n, k) -> !k.isDir && k.size == size && NameClash.isVariantOf(n, last) }
                 }
                 else -> false
             }
