@@ -113,6 +113,7 @@ import app.dumulbungkus.History
 import app.dumulbungkus.HomeSort
 import app.dumulbungkus.LinkFinder
 import app.dumulbungkus.MainViewModel
+import app.dumulbungkus.NameClash
 import app.dumulbungkus.Prefs
 import app.dumulbungkus.R
 import app.dumulbungkus.ScanUi
@@ -1197,6 +1198,7 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
     var keep by remember { mutableStateOf(Prefs.keepFolders(ctx)) }
     var smallFirst by remember { mutableStateOf(Prefs.smallFirst(ctx)) }
     var autoMp4 by remember { mutableStateOf(Prefs.autoMp4(ctx)) }
+    var clash by remember { mutableStateOf(Prefs.nameClash(ctx)) }
     var toFolder by remember { mutableStateOf(Prefs.toFolder(ctx)) }
     var askZip by remember { mutableStateOf(Prefs.askZipLocation(ctx)) }
     var askFolder by remember { mutableStateOf(Prefs.askFolderLocation(ctx)) }
@@ -1232,6 +1234,34 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
                     autoMp4 = it
                     Prefs.setAutoMp4(ctx, it)
                 }
+                // v0.36.124: file hasil unduhan bernama sama dengan file lain yang isinya beda
+                Text(
+                    text = stringResource(R.string.clash_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    NameClash.values().forEach { c ->
+                        FilterChip(
+                            selected = clash == c,
+                            onClick = {
+                                clash = c
+                                Prefs.setNameClash(ctx, c)
+                            },
+                            label = { Text(stringResource(clashLabel(c))) },
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(clashHelp(clash)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
             }
             // folder tujuan yang diingat: Download berikutnya langsung ke sana; Ganti folder = tanya pemilih lagi
             var savedFolder by remember { mutableStateOf(Prefs.lastFolder(ctx)) }
@@ -1302,6 +1332,22 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
 }
 
 /** Satu baris opsi: seluruh baris bisa diketuk (bukan hanya saklarnya). */
+@StringRes
+private fun clashLabel(c: NameClash): Int = when (c) {
+    NameClash.AUTO -> R.string.clash_auto
+    NameClash.RENAME -> R.string.clash_rename
+    NameClash.OVERWRITE -> R.string.clash_overwrite
+    NameClash.SKIP -> R.string.clash_skip
+}
+
+@StringRes
+private fun clashHelp(c: NameClash): Int = when (c) {
+    NameClash.AUTO -> R.string.clash_help_auto
+    NameClash.RENAME -> R.string.clash_help_rename
+    NameClash.OVERWRITE -> R.string.clash_help_overwrite
+    NameClash.SKIP -> R.string.clash_help_skip
+}
+
 @Composable
 private fun OptionRow(@StringRes label: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(

@@ -9,6 +9,7 @@ object Prefs {
     private const val KEY_KEEP_FOLDERS = "keep_folders"
     private const val KEY_SMALL_FIRST = "small_first"
     private const val KEY_AUTO_MP4 = "auto_mp4"
+    private const val KEY_NAME_CLASH = "name_clash"
     private const val KEY_MP4_INFORMED = "mp4_informed"
     private const val KEY_TO_FOLDER = "to_folder"
     private const val KEY_AUTO_DELETE_OLD = "auto_delete_old_zip"
@@ -197,6 +198,15 @@ object Prefs {
     fun setAutoMp4(ctx: Context, value: Boolean) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_AUTO_MP4, value).apply()
+    }
+
+    /** v0.36.124: nama file sudah ada di mode folder (isinya beda). Bawaan: [NameClash.AUTO], perilaku sebelum setelan ini ada. */
+    fun nameClash(ctx: Context): NameClash =
+        NameClash.of(ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_NAME_CLASH, null))
+
+    fun setNameClash(ctx: Context, value: NameClash) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putString(KEY_NAME_CLASH, value.key).apply()
     }
 
     /** v0.36.24: user sudah memilih Lanjut di dialog pemberitahuan "HLS jadi MP4" (tidak ditanya lagi). */

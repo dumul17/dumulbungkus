@@ -23,6 +23,8 @@ class FolderSink(
     private val linkKey: String = "",
     /** v0.36.24: false = unduhan ini tidak mengubah HLS .ts ke MP4 (pilihan user di dialog, atau saklar Opsi mati). */
     private val convertTs: Boolean = true,
+    /** v0.36.124: yang dilakukan kalau file hasil unduhan bernama sama dengan file lain yang isinya beda (setelan Opsi). */
+    private val clash: NameClash = NameClash.AUTO,
 ) : EntrySink {
 
     private val root: DocumentFile = DocumentFile.fromTreeUri(ctx, treeUri)
@@ -74,6 +76,48 @@ class FolderSink(
         val dir = existingDir(parts.dropLast(1)) ?: return false
         val f = dir.findFile(parts.last()) ?: return false
         return f.isFile && f.length() == size
+    }
+
+    /**
+     * v0.36.124: file [name] ini tidak perlu diunduh. Selalu benar kalau sudah utuh ([has]). Tambahan menurut [clash]:
+     * Lewati = nama sudah dipakai file berisi (berapa pun ukurannya); Ganti nama = unduhan sebelumnya sudah menyimpannya
+     * sebagai `nama (N).ext` berukuran sama (kalau tidak, Lanjutkan akan terus membuat salinan baru).
+     */
+    fun alreadyThere(name: String, size: Long): Boolean {
+        if (has(name, size)) return true
+        return when (clash) {
+            NameClash.SKIP -> existsNonEmpty(name)
+            NameClash.RENAME -> hasVariant(name, size)
+            else -> false
+        }
+    }
+
+    private fun existsNonEmpty(name: String): Boolean {
+        val parts = split(name)
+        if (parts.isEmpty()) return false
+        val dir = existingDir(parts.dropLast(1)) ?: return false
+        val f = dir.findFile(parts.last()) ?: return false
+        return f.isFile && f.length() > 0L
+    }
+
+    private fun hasVariant(name: String, size: Long): Boolean {
+        if (size <= 0L) return false
+        val parts = split(name)
+        if (parts.isEmpty()) return false
+        val dir = existingDir(parts.dropLast(1)) ?: return false
+        val last = parts.last()
+        return dir.listFiles().any { it.isFile && it.length() == size && NameClash.isVariantOf(it.name.orEmpty(), last) }
+    }
+
+    /** Nama `nama (2).ext`, `nama (3).ext`, ... yang belum dipakai (juga oleh `.part`). */
+    private fun freeNumbered(dir: DocumentFile, fileName: String): String {
+        var n = 2
+        while (n < 1000) {
+            val candidate = NameClash.numbered(fileName, n)
+            if (dir.findFile(candidate) == null && dir.findFile(candidate + PART) == null) return candidate
+            n++
+        }
+        throw failure()
     }
 
     private fun idKey(name: String) = "$treeUri|$name"
@@ -215,24 +259,33 @@ class FolderSink(
         part = null
         val old = dir.findFile(finalName)
         var aside: DocumentFile? = null
+        var target = finalName
         if (old != null) {
             if (!old.isFile) throw failure() // folder bernama sama: jangan disentuh
             if (old.length() <= 0L || sameContent(old, f)) {
                 if (!old.delete()) throw failure()
+            } else if (clash == NameClash.RENAME) {
+                // v0.36.124: yang lama tidak disentuh, yang baru memakai nama bebas
+                target = freeNumbered(dir, finalName)
+                Log.i(TAG, "nama sudah dipakai, file baru: $curName -> $target")
             } else {
+                // AUTO dan Timpa: yang lama minggir dulu. Timpa membuangnya hanya setelah yang baru resmi, jadi gagal di tengah tidak menghilangkan apa pun
                 val newName = asideName(dir, finalName)
                 if (!old.renameTo(newName)) throw failure()
                 aside = old
                 Log.i(TAG, "file lama disisihkan: $curName -> $newName")
             }
         }
-        if (!f.renameTo(finalName)) {
+        if (!f.renameTo(target)) {
             aside?.renameTo(finalName) // kembalikan nama file lama
             throw failure()
         }
+        if (clash == NameClash.OVERWRITE && aside != null && !aside.delete()) {
+            Log.w(TAG, "file lama tidak bisa dihapus setelah ditimpa, dibiarkan sebagai ${aside.name}")
+        }
         PartIdentity.remove(ctx, idKey(curName)) // utuh: identitas tidak diperlukan lagi
         doneDir = dir
-        doneName = finalName
+        doneName = target
     }
 
     /**

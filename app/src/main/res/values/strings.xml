@@ -378,6 +378,16 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <!-- v0.19.0: simpan ke folder -->
     <string name="to_folder">Simpan ke folder (tanpa zip)</string>
     <string name="auto_mp4">Video HLS (.ts) otomatis jadi MP4, .ts dihapus kalau berhasil</string>
+    <!-- v0.36.124: nama file hasil unduhan sudah dipakai (mode folder) -->
+    <string name="clash_title">Kalau nama file sudah ada (isinya beda)</string>
+    <string name="clash_auto">Otomatis</string>
+    <string name="clash_rename">Ganti nama</string>
+    <string name="clash_overwrite">Timpa</string>
+    <string name="clash_skip">Lewati</string>
+    <string name="clash_help_auto">File lama disisihkan jadi \"nama (lama)\", file baru memakai nama aslinya. Isi yang sama tidak digandakan.</string>
+    <string name="clash_help_rename">File baru diberi nama \"nama (2)\". File lama tidak disentuh.</string>
+    <string name="clash_help_overwrite">File lama diganti setelah file baru utuh. Kalau unduhan gagal, file lama tetap ada.</string>
+    <string name="clash_help_skip">File yang namanya sudah ada tidak diunduh lagi, berapa pun ukurannya.</string>
     <string name="msg_done_folder">Selesai. %1$d file tersimpan di folder.</string>
     <string name="msg_done_failed_folder">Selesai, tapi %1$d file gagal (alasannya di bawah). Bagian yang sudah terunduh disimpan sebagai .part dan dilanjutkan saat Coba ulang.</string>
     <string name="notif_done_text_folder">%1$d file tersimpan di folder.</string>

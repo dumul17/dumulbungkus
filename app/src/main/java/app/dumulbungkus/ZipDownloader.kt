@@ -376,7 +376,7 @@ class ZipDownloader(
                 val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal - lost, onProgress, allowed) {
                     ensureActive()
                 }
-                val ok = if (folder.has(item.name, f.size)) {
+                val ok = if (folder.alreadyThere(item.name, f.size)) {
                     entry.done = f.size // sudah ada dan utuh: lewati
                     emit(ctx, entry)
                     true
