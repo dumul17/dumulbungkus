@@ -1338,6 +1338,7 @@ private fun clashLabel(c: NameClash): Int = when (c) {
     NameClash.RENAME -> R.string.clash_rename
     NameClash.OVERWRITE -> R.string.clash_overwrite
     NameClash.SKIP -> R.string.clash_skip
+    NameClash.ASK -> R.string.clash_ask
 }
 
 @StringRes
@@ -1346,6 +1347,7 @@ private fun clashHelp(c: NameClash): Int = when (c) {
     NameClash.RENAME -> R.string.clash_help_rename
     NameClash.OVERWRITE -> R.string.clash_help_overwrite
     NameClash.SKIP -> R.string.clash_help_skip
+    NameClash.ASK -> R.string.clash_help_ask
 }
 
 @Composable

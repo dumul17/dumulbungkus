@@ -16,11 +16,28 @@ enum class NameClash(val key: String) {
     OVERWRITE("overwrite"),
 
     /** Yang namanya sudah ada tidak diunduh sama sekali. */
-    SKIP("skip");
+    SKIP("skip"),
+
+    /**
+     * v0.36.126: tanya sebelum unduhan masuk antrean, hanya kalau ada file yang bentrok (nama sama, ukuran beda). Jawabannya
+     * berlaku untuk unduhan itu saja. Ini setelan, bukan perilaku: yang dijalankan [FolderSink] selalu salah satu dari empat di atas
+     * ([resolved]).
+     */
+    ASK("ask");
+
+    /** Perilaku yang benar-benar dijalankan: [ASK] yang belum dijawab (mis. Lanjutkan dari catatan lama) jatuh ke [AUTO]. */
+    fun resolved(): NameClash = if (this == ASK) AUTO else this
 
     companion object {
         /** Kunci tersimpan jadi pilihan; kosong atau tidak dikenal = [AUTO]. */
         fun of(key: String?): NameClash = values().firstOrNull { it.key == key } ?: AUTO
+
+        /**
+         * File yang sudah ada bentrok dengan yang akan diunduh: nama sama, isinya jelas beda. Ukuran 0 (belum diketahui, atau
+         * file kosong) tidak dihitung; HLS/DASH ([estimated]) ukurannya hanya perkiraan, jadi tidak bisa dibandingkan.
+         */
+        fun isConflict(existingIsFile: Boolean, existingSize: Long, newSize: Long, estimated: Boolean = false): Boolean =
+            existingIsFile && !estimated && existingSize > 0L && newSize > 0L && existingSize != newSize
 
         /** `05.mp4` dan 2 jadi `05 (2).mp4`. Titik di awal nama (`.bashrc`) bukan pemisah ekstensi. */
         fun numbered(name: String, n: Int): String {

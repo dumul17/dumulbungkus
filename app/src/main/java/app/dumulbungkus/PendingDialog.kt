@@ -34,6 +34,22 @@ sealed interface PendingDialog {
         val items: List<FailedFile>?,
         val ctx: ResumeCtx? = null,
         val convertMp4: Boolean = true,
+        val clash: NameClash? = null, // v0.36.126: jawaban dialog Clash, dibawa sampai unduhan masuk antrean
+    ) : PendingDialog
+
+    /**
+     * v0.36.126: setelan "kalau nama file sudah ada" = Tanya, dan [count] file di folder tujuan bernama sama dengan yang akan
+     * diunduh tapi ukurannya beda. [sample]: beberapa nama untuk ditunjukkan.
+     */
+    class Clash(
+        val uri: Uri,
+        val info: ShareInfo,
+        val retry: RetryPlan?,
+        val items: List<FailedFile>?,
+        val ctx: ResumeCtx? = null,
+        val convertMp4: Boolean = true,
+        val count: Int,
+        val sample: List<String>,
     ) : PendingDialog
 
     /** v0.36.24: unduhan ini memuat video HLS (.ts) yang akan diubah ke MP4 otomatis; beri tahu akibatnya sebelum jalan. */

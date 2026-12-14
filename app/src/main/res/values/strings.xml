@@ -388,6 +388,16 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="clash_help_rename">File baru diberi nama \"nama (2)\". File lama tidak disentuh.</string>
     <string name="clash_help_overwrite">File lama diganti setelah file baru utuh. Kalau unduhan gagal, file lama tetap ada.</string>
     <string name="clash_help_skip">File yang namanya sudah ada tidak diunduh lagi, berapa pun ukurannya.</string>
+    <!-- v0.36.126: mode Tanya -->
+    <string name="clash_ask">Tanya</string>
+    <string name="clash_help_ask">Folder diperiksa dulu sebelum unduhan masuk antrean. Kalau ada file yang namanya sama tapi ukurannya beda, kamu ditanya mau diapakan; kalau tidak ada, langsung jalan. Jawabannya berlaku untuk unduhan itu saja.</string>
+    <string name="clash_ask_title">Nama file sudah ada</string>
+    <string name="clash_ask_msg">%1$d file di folder ini bernama sama dengan yang mau diunduh, tapi ukurannya beda.</string>
+    <string name="clash_ask_more">…dan %1$d lainnya</string>
+    <string name="clash_ask_rename">Simpan baru sebagai \"nama (2)\"</string>
+    <string name="clash_ask_overwrite">Timpa yang lama</string>
+    <string name="clash_ask_skip">Lewati yang namanya sudah ada</string>
+    <string name="clash_ask_auto">Sisihkan yang lama jadi \"(lama)\"</string>
     <string name="msg_done_folder">Selesai. %1$d file tersimpan di folder.</string>
     <string name="msg_done_failed_folder">Selesai, tapi %1$d file gagal (alasannya di bawah). Bagian yang sudah terunduh disimpan sebagai .part dan dilanjutkan saat Coba ulang.</string>
     <string name="notif_done_text_folder">%1$d file tersimpan di folder.</string>

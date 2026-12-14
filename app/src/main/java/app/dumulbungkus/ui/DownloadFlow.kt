@@ -16,6 +16,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import app.dumulbungkus.CheckUi
+import app.dumulbungkus.DashMark
 import app.dumulbungkus.DirectLanes
 import app.dumulbungkus.DlSession
 import app.dumulbungkus.DownloadHub
@@ -25,6 +26,7 @@ import app.dumulbungkus.FailedFile
 import app.dumulbungkus.FolderSink
 import app.dumulbungkus.HlsMark
 import app.dumulbungkus.MainViewModel
+import app.dumulbungkus.NameClash
 import app.dumulbungkus.NetworkCheck
 import app.dumulbungkus.PendingDialog
 import app.dumulbungkus.PendingDownload
@@ -521,9 +523,10 @@ class DownloadFlow(
 
     /** Ruang yang masih dibutuhkan di folder [tree]: file yang sudah utuh di sana tidak dihitung. Null kalau tidak terbaca. */
     private fun remainingBytes(tree: Uri, info: ShareInfo): Long? = try {
-        val sink = FolderSink(activity, tree)
+        // v0.36.126: yang dihitung sudah ada mengikuti setelan nama bentrok (Lewati / Ganti nama menganggap lebih banyak file selesai)
+        val sink = FolderSink(activity, tree, clash = Prefs.nameClash(activity).resolved())
         ZipDownloader().plan(info, Prefs.keepFolders(activity))
-            .filter { !sink.has(it.name, it.file.size) }
+            .filter { !sink.alreadyThere(it.name, it.file.size) }
             .sumOf { it.file.size } + 64L * 1024
     } catch (_: Exception) {
         null
@@ -539,6 +542,8 @@ class DownloadFlow(
         ctx: ResumeCtx? = null,
         convertMp4: Boolean = true,
         mp4Asked: Boolean = false,
+        clash: NameClash? = null,
+        clashAsked: Boolean = false,
     ) {
         // v0.36.24: HLS .ts ke folder akan diubah ke MP4 dan .ts dihapus: beri tahu sekali sebelum jalan
         if (toFolder && !mp4Asked && Prefs.autoMp4(activity) && !Prefs.mp4Informed(activity) &&
@@ -547,12 +552,65 @@ class DownloadFlow(
             vm.pendingDialog = PendingDialog.Mp4(uri, info, retry, toFolder, items, ctx)
             return
         }
-        val wifiOnly = Prefs.wifiOnly(activity)
-        if (!wifiOnly || !NetworkCheck.notOnWifi(activity)) {
-            launch(uri, info, wifiOnly, retry, toFolder, items, ctx, convertMp4)
+        // v0.36.126: setelan nama bentrok = Tanya: periksa folder dulu, tanya hanya kalau ada file yang bentrok. Urutan dialog:
+        // ruang, MP4, nama bentrok, Wi-Fi; jawabannya ikut sampai unduhan masuk antrean
+        if (toFolder && !clashAsked && Prefs.nameClash(activity) == NameClash.ASK) {
+            askClash(uri, info, retry, items, ctx, convertMp4)
             return
         }
-        vm.pendingDialog = PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx, convertMp4)
+        val wifiOnly = Prefs.wifiOnly(activity)
+        if (!wifiOnly || !NetworkCheck.notOnWifi(activity)) {
+            launch(uri, info, wifiOnly, retry, toFolder, items, ctx, convertMp4, clash)
+            return
+        }
+        vm.pendingDialog = PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx, convertMp4, clash)
+    }
+
+    /**
+     * v0.36.126: baca isi folder tujuan (kartu persiapan tampil), lalu tanya kalau ada file yang bentrok. Tidak ada yang bentrok =
+     * lanjut tanpa dialog, dengan perilaku Otomatis (tidak ada yang perlu diputuskan).
+     */
+    private fun askClash(uri: Uri, info: ShareInfo, retry: RetryPlan?, items: List<FailedFile>?, ctx: ResumeCtx?, convertMp4: Boolean) {
+        activity.lifecycleScope.launch {
+            val pid = vm.beginPrepare(info.title, R.string.prepare_stage_folder, coroutineContext[Job])
+            val clashing = try {
+                withContext(Dispatchers.IO) { clashingNames(uri, info, items) }
+            } catch (e: CancellationException) {
+                vm.autoMerge = null
+                throw e
+            } finally {
+                vm.endPrepare(pid)
+            }
+            if (clashing.isEmpty()) {
+                begin(uri, info, retry, true, items, ctx, convertMp4, mp4Asked = true, clash = NameClash.AUTO, clashAsked = true)
+            } else {
+                vm.pendingDialog = PendingDialog.Clash(uri, info, retry, items, ctx, convertMp4, clashing.size, clashing.take(3))
+            }
+        }
+    }
+
+    /** Nama file rencana unduhan yang sudah ada di folder [tree] dengan ukuran jelas beda. Isi folder tak terbaca = kosong. Blokir: thread IO. */
+    private fun clashingNames(tree: Uri, info: ShareInfo, items: List<FailedFile>?): List<String> = try {
+        val plan = items ?: ZipDownloader().plan(info, Prefs.keepFolders(activity), reserveReport = false)
+        val reader = DirReader(activity, tree)
+        val sink = FolderSink(activity, tree)
+        plan.filter { !HlsMark.isMarked(it.file.dlink) && !DashMark.isMarked(it.file.dlink) } // ukuran HLS/DASH hanya perkiraan
+            .filter { reader.clashes(it.name, it.file.size) ?: sink.clashes(it.name, it.file.size) }
+            .map { it.name }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** Jawaban dialog nama bentrok: [choice] berlaku untuk unduhan ini saja (setelan Opsi tidak berubah). */
+    fun clashChoose(d: PendingDialog.Clash, choice: NameClash) {
+        vm.pendingDialog = null
+        begin(d.uri, d.info, d.retry, true, d.items, d.ctx, d.convertMp4, mp4Asked = true, clash = choice, clashAsked = true)
+    }
+
+    /** Batal dari dialog nama bentrok (mode folder: folder pilihan user tidak pernah dihapus). */
+    fun clashCancel(d: PendingDialog.Clash) {
+        vm.pendingDialog = null
+        vm.autoMerge = null
     }
 
     // ---------- keputusan dari dialog ----------
@@ -572,7 +630,7 @@ class DownloadFlow(
     /** [wifiOnly] true = tunggu Wi-Fi; false = pakai data seluler untuk unduhan ini saja. */
     fun wifiChoose(d: PendingDialog.Wifi, wifiOnly: Boolean) {
         vm.pendingDialog = null
-        launch(d.uri, d.info, wifiOnly, d.retry, d.toFolder, d.items, d.ctx, d.convertMp4)
+        launch(d.uri, d.info, wifiOnly, d.retry, d.toFolder, d.items, d.ctx, d.convertMp4, d.clash)
     }
 
     /** [convert] true = Lanjut dan diingat (tidak ditanya lagi); false = unduhan ini saja tanpa ubah ke MP4. */
@@ -949,16 +1007,17 @@ class DownloadFlow(
     private fun folderSummary(tree: Uri, info: ShareInfo, keep: Boolean): FolderSummary {
         val name = usableFolderName(tree) ?: return FolderSummary(null, 0, 0, 0L)
         return try {
-            val sink = FolderSink(activity, tree)
+            val clash = Prefs.nameClash(activity).resolved() // v0.36.126: ringkasan mengikuti setelan nama bentrok
+            val sink = FolderSink(activity, tree, clash = clash)
             val plan = ZipDownloader().plan(info, keep)
             // v0.35.41: satu query per folder; isi folder yang tidak terbaca jatuh ke FolderSink.has seperti sebelumnya
             val reader = DirReader(activity, tree)
             var fallback = 0
             val left = plan.filter {
-                val r = reader.has(it.name, it.file.size)
+                val r = reader.there(it.name, it.file.size, clash)
                 val have = r ?: run {
                     fallback++
-                    sink.has(it.name, it.file.size)
+                    sink.alreadyThere(it.name, it.file.size)
                 }
                 !have
             }
@@ -1002,6 +1061,48 @@ class DownloadFlow(
             }
             val f = (children(dirId) ?: return null)[parts.last()] ?: return false
             return !f.isDir && f.size == size
+        }
+
+        /** Anak-anak folder induk file [name] (kosong kalau folder induknya tidak ada; null = tidak terbaca) dan nama terakhirnya. */
+        private fun siblings(name: String): Pair<Map<String, Kid>, String>? {
+            val parts = name.split('/').filter { it.isNotEmpty() }
+            if (parts.isEmpty()) return emptyMap<String, Kid>() to ""
+            var dirId = rootId
+            for (seg in parts.dropLast(1)) {
+                val kids = children(dirId) ?: return null
+                val d = kids[seg]
+                if (d == null || !d.isDir) return emptyMap<String, Kid>() to parts.last()
+                dirId = d.docId
+            }
+            val kids = children(dirId) ?: return null
+            return kids to parts.last()
+        }
+
+        /** v0.36.126: ada file bernama [name] dengan ukuran jelas beda dari [size] ([NameClash.isConflict])? Null kalau isi folder tak terbaca. */
+        fun clashes(name: String, size: Long): Boolean? {
+            val (kids, last) = siblings(name) ?: return null
+            val f = kids[last] ?: return false
+            return NameClash.isConflict(!f.isDir, f.size, size)
+        }
+
+        /**
+         * v0.36.126: arti [FolderSink.alreadyThere] untuk ringkasan: sudah utuh ([has]), atau menurut [clash]: Lewati = namanya sudah
+         * dipakai file berisi; Ganti nama = sudah ada `nama (N).ext` berukuran sama. Null kalau isi folder tak terbaca.
+         */
+        fun there(name: String, size: Long, clash: NameClash): Boolean? {
+            if (has(name, size) ?: return null) return true
+            return when (clash) {
+                NameClash.SKIP -> {
+                    val (kids, last) = siblings(name) ?: return null
+                    kids[last]?.let { !it.isDir && it.size != 0L } ?: false
+                }
+                NameClash.RENAME -> {
+                    if (size <= 0L) return false
+                    val (kids, last) = siblings(name) ?: return null
+                    kids.any { (n, k) -> !k.isDir && k.size == size && NameClash.isVariantOf(n, last) }
+                }
+                else -> false
+            }
         }
 
         private fun children(docId: String): Map<String, Kid>? {
@@ -1318,6 +1419,7 @@ class DownloadFlow(
         items: List<FailedFile>? = null,
         ctx: ResumeCtx? = null,
         convertMp4: Boolean = true,
+        clash: NameClash? = null,
     ) {
         // v0.35.50: Lanjutkan dari ResumeJob memakai link catatan, bukan link Cek terakhir di Beranda
         val curLink = ctx?.link ?: vm.currentLink
@@ -1372,7 +1474,7 @@ class DownloadFlow(
         }
         val pending = PendingDownload(
             pendInfo, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, pendItems, finalName,
-            smallFirst = Prefs.smallFirst(activity), link = link, label = label, convertMp4 = convertMp4,
+            smallFirst = Prefs.smallFirst(activity), link = link, label = label, convertMp4 = convertMp4, nameClash = clash,
         )
         // v0.35.74 (5c-5b): "antre" hanya kalau jalur sumbernya sendiri sedang dipakai; sumber lain yang bebas langsung jalan
         val sid = pending.sourceId

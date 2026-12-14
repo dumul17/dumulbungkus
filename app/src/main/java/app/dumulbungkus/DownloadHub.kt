@@ -66,6 +66,7 @@ class PendingDownload(
     val link: String = "", // link share asalnya; dipakai penanda "unduhan terputus" saat item ini mulai berjalan (v0.35.14)
     val label: String = "", // nama untuk daftar Antrean dan notifikasi (judul share atau nama zip); boleh kosong
     val convertMp4: Boolean = true, // v0.36.24: false = unduhan ini tidak mengubah HLS .ts ke MP4 (pilihan di dialog); saklar Opsi tetap berlaku
+    val nameClash: NameClash? = null, // v0.36.126: jawaban dialog Tanya untuk unduhan ini; null = ikut setelan Opsi saat jalan
 ) {
     /** Sumber unduhan ini ([LinkSource.id]); satu share selalu satu sumber. */
     val sourceId: String get() = info.files.firstOrNull()?.source ?: Sources.DEFAULT_ID

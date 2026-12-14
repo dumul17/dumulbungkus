@@ -34,4 +34,25 @@ class NameClashTest {
         assertTrue(NameClash.isVariantOf("a+b (2).mp4", "a+b.mp4")) // karakter regex di nama tidak merusak pencocokan
         assertFalse(NameClash.isVariantOf("aab (2).mp4", "a+b.mp4"))
     }
+
+    // ---- v0.36.126: mode Tanya
+
+    @Test fun tanyaBukanPerilakuJadiDiselesaikanKeOtomatis() {
+        assertEquals(NameClash.AUTO, NameClash.ASK.resolved())
+        assertEquals(NameClash.RENAME, NameClash.RENAME.resolved())
+        assertEquals(NameClash.OVERWRITE, NameClash.OVERWRITE.resolved())
+        assertEquals(NameClash.SKIP, NameClash.SKIP.resolved())
+        assertEquals(NameClash.AUTO, NameClash.AUTO.resolved())
+        assertEquals(NameClash.ASK, NameClash.of("ask"))
+    }
+
+    @Test fun bentrokHanyaKalauUkuranJelasBeda() {
+        assertTrue(NameClash.isConflict(existingIsFile = true, existingSize = 100L, newSize = 200L))
+        assertFalse(NameClash.isConflict(true, 100L, 100L)) // sama = sudah utuh, bukan bentrok
+        assertFalse(NameClash.isConflict(false, 100L, 200L)) // folder bernama sama: bukan urusan di sini
+        assertFalse(NameClash.isConflict(true, 0L, 200L)) // file kosong ditimpa diam-diam, seperti perilaku lama
+        assertFalse(NameClash.isConflict(true, 100L, 0L)) // ukuran baru belum diketahui
+        assertFalse(NameClash.isConflict(true, -1L, 200L)) // ukuran lama tidak terbaca
+        assertFalse(NameClash.isConflict(true, 100L, 200L, estimated = true)) // HLS/DASH: ukuran hanya perkiraan
+    }
 }

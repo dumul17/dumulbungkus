@@ -92,6 +92,15 @@ class FolderSink(
         }
     }
 
+    /** v0.36.126: ada file [name] di folder yang ukurannya jelas beda dari [size] ([NameClash.isConflict])? Tanpa membuat folder. */
+    fun clashes(name: String, size: Long): Boolean {
+        val parts = split(name)
+        if (parts.isEmpty()) return false
+        val dir = existingDir(parts.dropLast(1)) ?: return false
+        val f = dir.findFile(parts.last()) ?: return false
+        return NameClash.isConflict(f.isFile, f.length(), size)
+    }
+
     private fun existsNonEmpty(name: String): Boolean {
         val parts = split(name)
         if (parts.isEmpty()) return false

@@ -25,6 +25,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumulbungkus.CheckProgress
 import app.dumulbungkus.MainViewModel
+import app.dumulbungkus.NameClash
 import app.dumulbungkus.PendingDialog
 import app.dumulbungkus.R
 import app.dumulbungkus.ResumeUi
@@ -77,6 +78,25 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
                 }
             },
             dismissButton = { TextButton(onClick = { flow.mp4Cancel(d) }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+        is PendingDialog.Clash -> AlertDialog(
+            onDismissRequest = { flow.clashCancel(d) },
+            title = { Text(stringResource(R.string.clash_ask_title)) },
+            text = {
+                val names = d.sample.joinToString("\n") { "• $it" }
+                val more = if (d.count > d.sample.size) "\n" + stringResource(R.string.clash_ask_more, d.count - d.sample.size) else ""
+                Text(stringResource(R.string.clash_ask_msg, d.count) + "\n\n" + names + more)
+            },
+            // empat pilihan ditumpuk: label panjang tidak muat sebaris di layar sempit
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { flow.clashChoose(d, NameClash.RENAME) }) { Text(stringResource(R.string.clash_ask_rename)) }
+                    TextButton(onClick = { flow.clashChoose(d, NameClash.OVERWRITE) }) { Text(stringResource(R.string.clash_ask_overwrite)) }
+                    TextButton(onClick = { flow.clashChoose(d, NameClash.SKIP) }) { Text(stringResource(R.string.clash_ask_skip)) }
+                    TextButton(onClick = { flow.clashChoose(d, NameClash.AUTO) }) { Text(stringResource(R.string.clash_ask_auto)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { flow.clashCancel(d) }) { Text(stringResource(R.string.btn_cancel)) } },
         )
         is PendingDialog.OldZip -> AlertDialog(
             onDismissRequest = { flow.oldZipKeep() },
