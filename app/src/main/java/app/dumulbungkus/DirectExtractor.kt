@@ -104,6 +104,28 @@ object DirectLinks {
         return s
     }
 
+    /**
+     * v0.36.135: nama unik di [used] (dicatat di sana). Nomor " (n)" ditempel SEBELUM dipotong ke [MAX_NAME] dan yang dipotong
+     * adalah [stem]-nya, jadi nomor tidak pernah ikut terpotong. Dulu nama penuh dipotong sesudah nomor ditempel: dua nama
+     * panjang yang sama di 150 karakter pertama menghasilkan kandidat yang itu-itu juga, dan loop tidak pernah berhenti.
+     * Tiap [n] menghasilkan nama berbeda, jadi loop pasti berhenti.
+     */
+    fun uniqueName(used: MutableSet<String>, stem: String, ext: String): String {
+        val dotExt = if (ext.isEmpty()) "" else ".$ext"
+        var name = cleanName(stem + dotExt)
+        if (used.add(name)) return name
+        var n = 2
+        while (true) {
+            val suffix = " ($n)"
+            val room = (MAX_NAME - suffix.length - dotExt.length).coerceAtLeast(1)
+            var cut = stem.take(room)
+            if (cut.isNotEmpty() && Character.isHighSurrogate(cut.last())) cut = cut.dropLast(1) // jangan belah pasangan surrogate
+            name = cleanName(cut.trimEnd() + suffix + dotExt)
+            if (used.add(name)) return name
+            n++
+        }
+    }
+
     private const val MAX_NAME = 150
 }
 
@@ -430,9 +452,7 @@ class DirectExtractor(
                 else -> "${i + 1}"
             }
             val ext = ch.media?.ext ?: "ts"
-            var name = DirectLinks.cleanName("$base ($tag).$ext")
-            var n = 2
-            while (!used.add(name)) name = DirectLinks.cleanName("$base ($tag) ($n).$ext").also { n++ }
+            val name = DirectLinks.uniqueName(used, "$base ($tag)", ext)
             RemoteFile(
                 path = "/$name",
                 name = name,
@@ -448,9 +468,7 @@ class DirectExtractor(
             val ext = if (ch.kind == "sub") "vtt" else if (ch.media?.ext == "mp4") "m4a" else (ch.media?.ext ?: "m4a")
             val tag = if (ch.kind == "sub") "sub" else "audio"
             val label = ch.extraLabel.orEmpty().substringAfter("· ", "").substringBeforeLast(" (.").trim()
-            var name = DirectLinks.cleanName(if (label.isEmpty()) "$base ($tag).$ext" else "$base ($tag $label).$ext")
-            var n = 2
-            while (!used.add(name)) name = DirectLinks.cleanName("$base ($tag $label) ($n).$ext").also { n++ }
+            val name = DirectLinks.uniqueName(used, if (label.isEmpty()) "$base ($tag)" else "$base ($tag $label)", ext)
             RemoteFile(
                 path = "/$name",
                 name = name,

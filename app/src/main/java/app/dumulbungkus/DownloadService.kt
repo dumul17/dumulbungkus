@@ -574,6 +574,7 @@ class DownloadService : Service() {
                 lane.batteryAuto = true
                 slot.lowBattery = true
                 slot.requestPaused(true)
+                releaseWakeLock(lane.sourceId) // v0.36.135: seperti jeda jadwal, HP boleh tidur; Lanjutkan mengambilnya lagi
                 Log.i(TAG, "jeda baterai rendah: ${b.percent}% (sumber=${lane.sourceId})")
                 refreshNotifications()
             }

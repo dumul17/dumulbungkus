@@ -25,11 +25,25 @@ object LinkRefresh {
     /** Boleh memperbarui lagi untuk file yang sudah [done] kali memperbarui? */
     fun mayRefresh(done: Int): Boolean = done < MAX_PER_FILE
 
-    /** File yang sama di [fresh]: lewat fsid kalau dua-duanya punya, kalau tidak lewat path. Null = tidak ketemu. */
+    /**
+     * File yang sama di [fresh]: lewat fsid dulu; kalau tidak ketemu, lewat path, tapi hanya kalau isinya tidak jelas berbeda
+     * ([sameContent]). v0.36.135: dulu path saja yang dicocokkan, sehingga file yang diganti pemiliknya di share (fsid dan/atau
+     * ukuran berubah) selagi `.part` sudah separuh disambung jadi satu file "utuh" dari dua file berbeda. Null = tidak ketemu.
+     */
     fun find(fresh: List<RemoteFile>, old: RemoteFile): RemoteFile? {
         if (old.fsid.isNotEmpty()) fresh.firstOrNull { it.fsid == old.fsid }?.let { return it }
-        return fresh.firstOrNull { it.path == old.path }
+        return fresh.firstOrNull { it.path == old.path && sameContent(old, it) }
     }
+
+    /** Dua RemoteFile sepath dianggap file yang sama kecuali fsid-nya (dua-duanya ada) atau ukurannya (dua-duanya pasti) berbeda. */
+    fun sameContent(old: RemoteFile, cand: RemoteFile): Boolean {
+        if (old.fsid.isNotEmpty() && cand.fsid.isNotEmpty() && old.fsid != cand.fsid) return false
+        val bothKnown = !old.sizeUnknown && !cand.sizeUnknown && old.size > 0L && cand.size > 0L
+        return !bothKnown || old.size == cand.size
+    }
+
+    /** Kunci cache hasil pembacaan ulang: fsid kalau ada (path kembar di satu share tidak saling menimpa), kalau tidak path. */
+    fun cacheKey(f: RemoteFile): String = if (f.fsid.isNotEmpty()) "id:" + f.fsid else "path:" + f.path
 
     /** Hanya alamat yang benar-benar berbeda yang berguna: alamat sama = server menolak, bukan kedaluwarsa. */
     fun usable(old: RemoteFile, candidate: RemoteFile?): RemoteFile? =

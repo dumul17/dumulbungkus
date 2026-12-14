@@ -282,6 +282,15 @@ object HlsParser {
  * Batasnya: `X-TIMESTAMP-MAP` potongan pertama dipakai untuk seluruh file; waktu cue tidak dihitung ulang.
  */
 object HlsVtt {
+    /** v0.36.135: satu potongan subtitle paling besar ini; file subtitle film penuh biasanya hanya ratusan KB. */
+    const val UNIT_MAX_BYTES = 2L * 1024 * 1024
+
+    /** v0.36.135: jumlah semua potongan yang ditahan di memori sebelum disambung (sambungan menyalin lagi, jadi ini batas keras). */
+    const val TOTAL_MAX_BYTES = 4L * 1024 * 1024
+
+    /** Sudah melewati anggaran memori subtitle kalau [total] byte sudah terkumpul? */
+    fun overBudget(total: Long): Boolean = total > TOTAL_MAX_BYTES
+
     fun merge(parts: List<ByteArray>): ByteArray {
         val seen = HashSet<String>()
         val out = StringBuilder()

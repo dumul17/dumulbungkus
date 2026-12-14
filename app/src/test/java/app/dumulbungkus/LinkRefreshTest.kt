@@ -54,4 +54,33 @@ class LinkRefreshTest {
         assertNull(LinkRefresh.usable(old, null))
         assertEquals("baru", LinkRefresh.usable(old, file("/A/satu.mp4", "baru"))?.dlink)
     }
+
+    // v0.36.135: pencocokan path tidak boleh menyambung dua file berbeda
+
+    @Test fun pathSamaTapiFsidBerbedaBukanFileYangSama() {
+        val old = file("/A/satu.mp4", "lama", fsid = "77")
+        val diganti = file("/A/satu.mp4", "baru", fsid = "99") // pemilik mengganti file di path yang sama
+        assertNull(LinkRefresh.find(listOf(diganti), old))
+    }
+
+    @Test fun pathSamaTapiUkuranBerbedaBukanFileYangSama() {
+        val old = RemoteFile(path = "/A/satu.mp4", name = "satu.mp4", size = 100L, dlink = "lama")
+        val lain = RemoteFile(path = "/A/satu.mp4", name = "satu.mp4", size = 200L, dlink = "baru")
+        val sama = RemoteFile(path = "/A/satu.mp4", name = "satu.mp4", size = 100L, dlink = "baru")
+        assertNull(LinkRefresh.find(listOf(lain), old))
+        assertEquals(sama, LinkRefresh.find(listOf(lain, sama), old))
+    }
+
+    @Test fun ukuranPerkiraanTidakDipakaiMembedakan() {
+        val old = RemoteFile(path = "/A/satu.mp4", name = "satu.mp4", size = 0L, dlink = "lama", sizeUnknown = true)
+        val baru = RemoteFile(path = "/A/satu.mp4", name = "satu.mp4", size = 12345L, dlink = "baru")
+        assertEquals(baru, LinkRefresh.find(listOf(baru), old))
+    }
+
+    @Test fun kunciCachePakaiFsidSupayaPathKembarTidakSalingMenimpa() {
+        val a = file("/A/satu.mp4", "x", fsid = "1")
+        val b = file("/A/satu.mp4", "y", fsid = "2")
+        assertFalse(LinkRefresh.cacheKey(a) == LinkRefresh.cacheKey(b))
+        assertEquals(LinkRefresh.cacheKey(file("/A/satu.mp4", "z")), LinkRefresh.cacheKey(file("/A/satu.mp4", "w")))
+    }
 }

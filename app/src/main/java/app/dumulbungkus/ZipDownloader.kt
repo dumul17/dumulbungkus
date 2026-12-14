@@ -249,7 +249,7 @@ class ZipDownloader(
     private fun cachedFresh(f: RemoteFile): RemoteFile? {
         val at = freshAt
         if (at == 0L || System.currentTimeMillis() - at > LinkRefresh.CACHE_TTL_MS) return null
-        return freshFiles[f.path]
+        return freshFiles[LinkRefresh.cacheKey(f)]
     }
 
     /** File [f] dengan alamat terbaru yang diketahui (file lain di share ini mungkin sudah memicu pembacaan ulang), atau [f] sendiri. */
@@ -278,7 +278,7 @@ class ZipDownloader(
             refreshScope = null
         }
         if (list == null) return null
-        freshFiles = list.associateBy { it.path }
+        freshFiles = list.associateBy { LinkRefresh.cacheKey(it) }
         freshAt = System.currentTimeMillis()
         val got = LinkRefresh.usable(cur, LinkRefresh.find(list, orig))
         Log.i(REFRESH, "alamat diperbarui=${got != null} file=${e.name} share=${list.size} berkas")
@@ -1173,24 +1173,43 @@ class ZipDownloader(
         }
         val host = mediaUrl.toHttpUrlOrNull()?.host
         val parts = ArrayList<ByteArray>(units.size)
-        for ((i, u) in units.withIndex()) {
-            c.check()
-            var tries = 0
-            while (true) {
-                try {
-                    parts.add(hlsGet(u.url, HlsIo.headersFor(src.headers, host, u.url), HLS_PLAYLIST_MAX))
-                    break
-                } catch (ex: IOException) {
-                    if (isPaused()) return Pump.PAUSED
-                    tries++
-                    if (tries >= HLS_UNIT_TRIES) {
-                        note(e, "hls", "potongan ${i + 1} dari ${units.size}: ${ex.message.orEmpty()}".trim())
-                        return Pump.INTERRUPTED
+        // v0.36.135: total yang ditahan di memori dibatasi ([HlsVtt.TOTAL_MAX_BYTES]) dan progres jalan selama mengambil potongan
+        // (lewat Entry.ahead, byte yang sudah sampai tapi belum tertulis); playlist subtitle jahat tidak lagi bisa membuat OOM.
+        var total = 0L
+        try {
+            for ((i, u) in units.withIndex()) {
+                c.check()
+                var tries = 0
+                while (true) {
+                    try {
+                        val got = hlsGet(u.url, HlsIo.headersFor(src.headers, host, u.url), HlsVtt.UNIT_MAX_BYTES)
+                        total += got.size
+                        if (HlsVtt.overBudget(total)) {
+                            note(e, "hls", "subtitle terlalu besar (lebih dari ${HlsVtt.TOTAL_MAX_BYTES / 1024 / 1024} MB)")
+                            return Pump.FATAL
+                        }
+                        parts.add(got)
+                        e.ahead = total
+                        val now = System.currentTimeMillis()
+                        if (now - e.emitAt > 200) {
+                            e.emitAt = now
+                            emit(c, e)
+                        }
+                        break
+                    } catch (ex: IOException) {
+                        if (isPaused()) return Pump.PAUSED
+                        tries++
+                        if (tries >= HLS_UNIT_TRIES) {
+                            note(e, "hls", "potongan ${i + 1} dari ${units.size}: ${ex.message.orEmpty()}".trim())
+                            return Pump.INTERRUPTED
+                        }
+                        Thread.sleep(800L * tries)
+                        c.check()
                     }
-                    Thread.sleep(800L * tries)
-                    c.check()
                 }
             }
+        } finally {
+            e.ahead = 0L
         }
         val merged = HlsVtt.merge(parts)
         if (e.done > merged.size) {
