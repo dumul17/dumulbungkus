@@ -279,12 +279,21 @@ object HlsIndex {
         if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("hls_index", Context.MODE_PRIVATE)
     }
 
-    /** Kunci tetap untuk unduhan yang sama: nama file, jumlah potongan, dan alamat potongan pertama tanpa query. */
+    /**
+     * Kunci tetap untuk unduhan yang sama. v0.36.116: seluruh potongan ikut di-hash (alamat tanpa query, karena token di query
+     * berganti tiap sesi, ditambah rentang byte-nya), bukan hanya potongan pertama; dua video bernama sama dengan jumlah potongan
+     * sama dan potongan pertama sama (mis. intro bersama) tidak lagi berbagi catatan ukuran.
+     */
     fun keyOf(name: String, units: List<HlsUnit>): String {
-        val first = units.firstOrNull()?.url?.substringBefore('?').orEmpty()
-        val raw = "$name|${units.size}|$first"
-        val d = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray())
-        return d.joinToString("") { String.format("%02x", it) }
+        val md = MessageDigest.getInstance("SHA-1")
+        md.update(name.toByteArray())
+        md.update(units.size.toString().toByteArray())
+        for (u in units) {
+            md.update(0)
+            md.update(u.url.substringBefore('?').toByteArray())
+            md.update("|${u.rangeStart}|${u.rangeLen}".toByteArray())
+        }
+        return md.digest().joinToString("") { String.format("%02x", it) }
     }
 
     fun load(key: String, size: Int): LongArray {

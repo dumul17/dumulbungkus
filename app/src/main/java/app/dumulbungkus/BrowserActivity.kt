@@ -3548,7 +3548,13 @@ class BrowserActivity : AppCompatActivity() {
         val h = Hit(url, kind, referer, key, ++hitSeq)
         if (key in adVideoKeys) h.hidden = true // v0.36.57: sudah dikenali sebagai video iklan
         hits[key] = h
-        while (hits.size > MAX_HITS) hits.remove(hits.keys.first())
+        while (hits.size > MAX_HITS) {
+            // v0.36.116: temuan yang terbuang juga dikeluarkan dari postedHits, kalau tidak alamat itu tak bisa masuk lagi di halaman ini
+            val gone = hits.remove(hits.keys.first()) ?: break
+            postedHits.remove(gone.url)
+            postedHits.remove(gone.key)
+        }
+        if (postedHits.size > MAX_POSTED) postedHits.clear() // batas per halaman; terburuknya alamat diposting ulang sekali
         if (kind == SniffKind.VIDEO && !h.hidden) {
             // elemennya baru dipasang skrip iklan: cek sebentar lagi, dan sekali lagi kalau pemuatannya lambat
             // v0.36.115: temuan yang datang berdekatan berbagi satu pasang pemindaian (tiap pemindaian membaca seluruh DOM halaman),
@@ -4128,6 +4134,7 @@ class BrowserActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URL = "url"
         private const val MAX_HITS = 100
+        private const val MAX_POSTED = 600 // v0.36.116: batas postedHits per halaman
 
         /** v0.36.102: pengukuran Range paling banyak per halaman (sisanya tampil tanpa ukuran). */
         private const val MAX_PROBES = 30

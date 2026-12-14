@@ -188,6 +188,30 @@ class ZipDownloader(
      */
     private val activeCalls: MutableSet<Call> = Collections.newSetFromMap(ConcurrentHashMap<Call, Boolean>())
 
+    /**
+     * v0.36.116: byte yang ditarik dari jaringan (belum tentu sudah tertulis berurutan). Pengawas stall [DownloadService] memakainya
+     * selain byte tertulis: potongan HLS/paralel besar di koneksi lambat belum menggerakkan byte tertulis selama menit-menitan,
+     * padahal datanya terus mengalir. Hanya naik.
+     */
+    val pulledBytes = AtomicLong(0L)
+
+    private fun pulled(n: Int) {
+        if (n > 0) pulledBytes.addAndGet(n.toLong())
+    }
+
+    /** v0.36.116: >0 selama pengunduh sengaja diam (menyelesaikan sumber, menunggu Wi-Fi/Jeda): bukan stall. */
+    private val quietWaits = AtomicInteger(0)
+    val inQuietPhase: Boolean get() = quietWaits.get() > 0
+
+    private inline fun <T> quiet(block: () -> T): T {
+        quietWaits.incrementAndGet()
+        try {
+            return block()
+        } finally {
+            quietWaits.decrementAndGet()
+        }
+    }
+
     /** Putuskan semua koneksi yang sedang berjalan (aman dipanggil dari thread mana pun). */
     fun abortActive() {
         for (call in activeCalls) call.cancel()
@@ -596,7 +620,7 @@ class ZipDownloader(
             try {
             // v0.36.106: galat dari sumber (token, alamat rusak) menggagalkan percobaan file ini saja, bukan seluruh batch
             val sources = try {
-                extractor.resolveDownload(f, headProbe)
+                quiet { extractor.resolveDownload(f, headProbe) } // v0.36.116: menyelesaikan sumber bisa lama, bukan stall
             } catch (ce: CancellationException) {
                 throw ce
             } catch (x: Exception) {
@@ -814,7 +838,7 @@ class ZipDownloader(
                 c.check()
                 waitUntilAllowed(c, e)
                 val n = try {
-                    input.read(c.buf, 0, minOf(c.buf.size.toLong(), toSkip).toInt())
+                    input.read(c.buf, 0, minOf(c.buf.size.toLong(), toSkip).toInt()).also { pulled(it) }
                 } catch (ex: IOException) {
                     if (isPaused()) {
                         result = Pump.PAUSED
@@ -869,7 +893,7 @@ class ZipDownloader(
                 }
                 waitUntilAllowed(c, e)
                 val n = try {
-                    input.read(c.buf)
+                    input.read(c.buf).also { pulled(it) }
                 } catch (ex: IOException) {
                     if (isPaused()) {
                         result = Pump.PAUSED // koneksi sengaja diputus karena Jeda
@@ -1080,7 +1104,7 @@ class ZipDownloader(
                     if (isPaused()) return@use HLS_PAUSED
                     waitUntilAllowed(c, e)
                     val n = try {
-                        input.read(c.buf)
+                        input.read(c.buf).also { pulled(it) }
                     } catch (ex: IOException) {
                         if (isPaused()) return@use HLS_PAUSED
                         throw ex
@@ -1355,6 +1379,7 @@ class ZipDownloader(
                     while (true) {
                         if (stop.get()) throw IOException("dihentikan")
                         val n = input.read(buf)
+                        pulled(n)
                         if (n == -1) break
                         if (out.size() + n > HLS_UNIT_MAX_BYTES) throw HlsTooBig()
                         out.write(buf, 0, n)
@@ -1600,6 +1625,7 @@ class ZipDownloader(
                         if (stop.get()) throw IOException("dihentikan")
                         val want = if (limiter != null) minOf(len - off, LIMIT_READ_STEP) else len - off
                         val n = input.read(buf, off, want)
+                        pulled(n)
                         if (n == -1) break
                         off += n
                         counted += n
@@ -1624,6 +1650,11 @@ class ZipDownloader(
 
     /** Tahan unduhan selama dijeda user atau [Ctx.allowed] false (mis. menunggu Wi-Fi). Tetap bisa dibatalkan. */
     private fun waitUntilAllowed(c: Ctx, e: Entry) {
+        if (!isPaused() && c.allowed()) return
+        quiet { waitLoop(c, e) }
+    }
+
+    private fun waitLoop(c: Ctx, e: Entry) {
         while (isPaused() || !c.allowed()) {
             c.check()
             c.onProgress(

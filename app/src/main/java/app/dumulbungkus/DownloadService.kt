@@ -256,8 +256,9 @@ class DownloadService : Service() {
                     lastWake = now
                     renewWakeLock(lane.sourceId)
                 }
-                val active = live && transferring.get() && !noNetwork(this@DownloadService)
-                if (guard.check(now, seenBytes.get(), active)) {
+                // v0.36.116: byte yang ditarik ikut dihitung (potongan paralel besar di koneksi lambat), dan fase resolve / tunggu Wi-Fi bukan stall
+                val active = live && transferring.get() && !downloader.inQuietPhase && !noNetwork(this@DownloadService)
+                if (guard.check(now, seenBytes.get() + downloader.pulledBytes.get(), active)) {
                     Log.w(TAG, "stall: tidak ada kemajuan ${STALL_WINDOW_MS / 1000} dtk (sumber=${lane.sourceId}), koneksi diputus")
                     downloader.abortActive()
                 }
