@@ -3147,8 +3147,22 @@ class BrowserActivity : AppCompatActivity() {
             max = DirectLanes.MAX - 1
             progress = Prefs.directLanes(this@BrowserActivity) - 1
         }
+        val note = TextView(this).apply {
+            textSize = 13f
+            alpha = 0.7f
+            setPadding(0, (12 * dp).toInt(), 0, 0)
+        }
         fun renderLabel(n: Int) {
             label.text = "File diunduh bersamaan: $n"
+            val per = if (Prefs.parallelOn(this)) Prefs.parallelCount(this) else 1
+            note.text = "Berapa file link langsung (mp4, zip, HLS/.m3u8) yang jalan sekaligus. Berlaku juga untuk Lanjutkan, " +
+                "coba ulang, dan Cek link: jalurnya dipilih saat file masuk antrean. Google Drive dan TeraBox tidak ikut; " +
+                "keduanya tetap satu file per sumber.\n\n" +
+                "Koneksi per file diatur terpisah di Lainnya > Mode unduh. Sekarang: " +
+                (if (per > 1) "paralel, $per koneksi per file" else "satu koneksi per file") + ". " +
+                "Total koneksi = $n file x $per koneksi = ${n * per}. " +
+                "Angka besar bisa membuat server menolak (error 403 atau 429) atau menurunkan kecepatan.\n\n" +
+                "Berlaku mulai file berikutnya."
         }
         renderLabel(seek.progress + 1)
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -3160,14 +3174,6 @@ class BrowserActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(s: SeekBar?) {}
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
-        val note = TextView(this).apply {
-            text = "Berlaku mulai file berikutnya. Tiap file memakai sebanyak koneksi di Lainnya > Mode unduh " +
-                "(kalau server mengizinkan), jadi total koneksi = file bersamaan x koneksi per file. " +
-                "Angka besar bisa membuat server menolak atau menurunkan kecepatan."
-            textSize = 13f
-            alpha = 0.7f
-            setPadding(0, (12 * dp).toInt(), 0, 0)
-        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, (16 * dp).toInt(), pad, 0)

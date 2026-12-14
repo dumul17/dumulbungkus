@@ -590,12 +590,31 @@ private fun ModeUnduhSection() {
             on = it == 1
             Prefs.setParallelOn(ctx, on)
         }
+        if (!on) {
+            Text(
+                text = stringResource(R.string.parallel_off_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (on) {
+            for (id in listOf(R.string.parallel_how_file, R.string.parallel_how_hls, R.string.parallel_how_resume)) {
+                Text(
+                    text = stringResource(id),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(text = stringResource(R.string.parallel_conn_label), style = MaterialTheme.typography.labelLarge)
             ChipRow(options = (2..maxConn).toList(), selected = count, label = { it.toString() }) {
                 count = it
                 Prefs.setParallelCount(ctx, it)
             }
+            Text(
+                text = stringResource(R.string.parallel_conn_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(text = stringResource(R.string.parallel_chunk_label), style = MaterialTheme.typography.labelLarge)
             ChipRow(
                 options = Prefs.PARALLEL_CHUNK_CHOICES,
@@ -620,6 +639,11 @@ private fun ModeUnduhSection() {
                 Prefs.setParallelRateMb(ctx, it)
             }
             Text(
+                text = stringResource(R.string.parallel_rate_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
                 text = stringResource(R.string.parallel_warn),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -632,6 +656,16 @@ private fun ModeUnduhSection() {
         }
         Text(
             text = stringResource(R.string.tera_parallel_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // ringkasan hidup: angka efektif dari semua setelan di atas (dan jumlah file sekaligus dari browser mini)
+        val lanes = Prefs.directLanes(ctx)
+        val perFile = if (on) count else 1
+        val teraConn = if (on && teraOn) count else 1
+        Text(text = stringResource(R.string.parallel_summary_title), style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = stringResource(R.string.parallel_summary, lanes, perFile, lanes * perFile, perFile, teraConn),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
