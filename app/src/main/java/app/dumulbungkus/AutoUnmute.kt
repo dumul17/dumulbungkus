@@ -68,17 +68,23 @@ object AutoUnmute {
     private const val MAX_MESSAGE = 200
 
     /**
-     * v0.36.143 (audit #1): [canTap] dipanggil sebelum tiap ketukan dan harus true hanya kalau activity sedang tampil dan halaman
-     * Beranda tidak menutupi WebView. Selain itu pesan ditolak kalau koordinatnya di luar view atau jatah 3 ketukan/10 detik habis.
+     * v0.36.144: izin ketuk dipegang di sini, bukan ditangkap per WebView, karena WebView hidup lebih lama dari activity yang
+     * membuatnya (lihat [TapPermit]). Activity yang tampil memasang izinnya; tanpa izin tidak ada ketukan.
      */
-    fun install(w: WebView, canTap: () -> Boolean = { true }) {
+    val permit = TapPermit()
+
+    /**
+     * v0.36.143 (audit #1): [permit] dicek sebelum tiap ketukan dan hanya true kalau activity sedang tampil dan halaman Beranda tidak
+     * menutupi WebView. Selain itu pesan ditolak kalau koordinatnya di luar view atau jatah 3 ketukan/10 detik habis.
+     */
+    fun install(w: WebView) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
         ) return
         val gate = TapGate()
         try {
             WebViewCompat.addWebMessageListener(w, NAME, ORIGINS) { view, message, _, isMainFrame, _ ->
-                if (!isMainFrame || !view.isShown || !canTap()) return@addWebMessageListener
+                if (!isMainFrame || !view.isShown || !permit.allowed()) return@addWebMessageListener
                 val data = message.data.orEmpty()
                 if (data.length > MAX_MESSAGE) return@addWebMessageListener
                 val o = try { JSONObject(data) } catch (_: Exception) { null } ?: return@addWebMessageListener

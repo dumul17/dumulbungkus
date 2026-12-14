@@ -65,3 +65,37 @@ class TapGateTest {
         assertNull(TapGate.sanePixelRatio(Double.POSITIVE_INFINITY))
     }
 }
+
+class TapPermitTest {
+    @Test fun noPermitMeansNoTap() {
+        assertFalse(TapPermit().allowed())
+    }
+
+    @Test fun followsTheInstalledPermit() {
+        val p = TapPermit()
+        var shown = true
+        p.set { shown }
+        assertTrue(p.allowed())
+        shown = false
+        assertFalse(p.allowed())
+    }
+
+    @Test fun newerActivityPermitSurvivesOldActivityDestroy() {
+        // activity lama (A) hancur belakangan setelah activity baru (B) memasang izinnya: izin B tidak boleh terhapus
+        val p = TapPermit()
+        val a: () -> Boolean = { false }
+        val b: () -> Boolean = { true }
+        p.set(a)
+        p.set(b)
+        p.clear(a)
+        assertTrue(p.allowed())
+        p.clear(b)
+        assertFalse(p.allowed())
+    }
+
+    @Test fun throwingPermitIsTreatedAsDenied() {
+        val p = TapPermit()
+        p.set { error("activity sudah hancur") }
+        assertFalse(p.allowed())
+    }
+}

@@ -126,6 +126,11 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var start: StartPage
     private var onStart = false
 
+    /** v0.36.144: izin ketuk AutoUnmute milik activity ini (lihat [TapPermit]); dipasang di onCreate, dilepas di onDestroy. */
+    private val tapOk: () -> Boolean = {
+        lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !onStart && !homeOver
+    }
+
     /** v0.36.36: keyboard sedang tampil atau tidak (pantauan terakhir), untuk melepas fokus kolom alamat saat keyboard ditutup. */
     private var imeShown = false
 
@@ -408,6 +413,7 @@ class BrowserActivity : AppCompatActivity() {
         if (BrowserStore.tabs.none { it.incognito }) Incognito.wipe()
         web = parked ?: newWebView(curTab().incognito, onNoProfile = { downgradeIncognito(curTab()) })
         if (parked == null && (curTab().desktop || curTab().ua != 0)) applyAgent(web, curTab()) // sebelum memuat apa pun
+        AutoUnmute.permit.set(tapOk) // v0.36.144: WebView titipan dari activity lama ikut memakai izin activity ini
         attachWeb(web)
         rebuildBar() // v0.36.99: tombol bar bawah sesuai susunan simpanan (butuh web dan tab sudah siap)
 
@@ -740,9 +746,8 @@ class BrowserActivity : AppCompatActivity() {
         FrameRef.install(this) // v0.36.48: asal frame untuk Referer/Origin media di iframe lintas situs
         // v0.36.141: video halaman tontonan YouTube dibunyikan otomatis (tanpa ketuk "Ketuk untuk bunyikan").
         // v0.36.143 (audit #1): ketukan sintetis hanya lewat saat activity sedang tampil dan Beranda tidak menutupi WebView.
-        AutoUnmute.install(this) {
-            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !onStart && !homeOver
-        }
+        // v0.36.144: izinnya dipasang activity yang tampil lewat [tapOk] (bukan ditangkap di sini), supaya WebView titipan tetap bekerja.
+        AutoUnmute.install(this)
     }
 
     @Suppress("DEPRECATION")
@@ -1983,6 +1988,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        AutoUnmute.permit.clear(tapOk) // v0.36.144: tidak menahan activity ini; tidak menghapus izin activity yang lebih baru
         dropAllHeld() // v0.36.98
         if (FrameRef.onMedia === mediaFromFrame) FrameRef.onMedia = null
         exitFullscreen()

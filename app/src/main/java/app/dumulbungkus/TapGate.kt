@@ -27,3 +27,24 @@ class TapGate(private val max: Int = 3, private val windowMs: Long = 10_000L) {
             if (dpr.isFinite() && dpr in 0.5..8.0) dpr.toFloat() else null
     }
 }
+
+/**
+ * v0.36.144 (audit #1 putaran 2): pemegang izin ketuk untuk [AutoUnmute] yang hidup di luar activity. WebView dititipkan hidup dan
+ * dipasang lagi ke activity BARU ([BrowserStore.parked]) tanpa listener dipasang ulang, jadi izin tidak boleh ditangkap activity
+ * yang membuat WebView-nya. Activity yang sedang tampil memasang izinnya di [set]; saat hancur ia memanggil [clear] dengan izin yang
+ * sama, jadi activity lama yang hancur belakangan tidak menghapus izin activity baru. Tanpa izin terpasang: tidak ada ketukan.
+ */
+class TapPermit {
+    @Volatile private var current: (() -> Boolean)? = null
+
+    fun set(p: () -> Boolean) {
+        current = p
+    }
+
+    /** Lepas [p] hanya kalau masih izin yang terpasang (bukan milik activity yang lebih baru). */
+    fun clear(p: () -> Boolean) {
+        if (current === p) current = null
+    }
+
+    fun allowed(): Boolean = try { current?.invoke() == true } catch (_: Exception) { false }
+}
