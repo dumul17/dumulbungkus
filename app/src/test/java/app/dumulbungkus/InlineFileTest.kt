@@ -62,7 +62,9 @@ class InlineFileTest {
         val js = InlineFile.blobJs("blob:https://github.com/abc")
         assertTrue(js.contains("__dumulBlobs.get(u)")) // catatan dipakai dulu
         assertTrue(js.contains("fetch(u)")) // cadangan kalau tidak tercatat
-        assertTrue(js.contains("blob:https://github.com/abc"))
+        // alamat blob-nya tidak diperiksa di sini: JSONObject.quote adalah stub android.jar di tes JVM (isReturnDefaultValues = true
+        // mengembalikan null), jadi hasilnya bukan alamat yang sebenarnya; yang dijaga hanya bentuk skripnya
+        assertTrue(js.contains("readAsDataURL"))
     }
 
     @Test
