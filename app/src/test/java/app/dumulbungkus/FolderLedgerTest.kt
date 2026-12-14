@@ -137,3 +137,71 @@ class FolderLedgerIdentityTest {
         assertEquals("", FolderLedger.variant(plain))
     }
 }
+
+/** v0.36.161: kebijakan lewati menurut setelan nama bentrok + heuristik identitas yang lebih sempit. */
+class FolderLedgerPolicyTest {
+    private val NONE = FolderLedger.Proof.NONE
+    private val DONE = FolderLedger.Proof.DONE
+    private val STALE = FolderLedger.Proof.STALE
+
+    private fun skip(c: NameClash, p: FolderLedger.Proof, target: Boolean = true, taken: Boolean = false, exact: Boolean = false) =
+        FolderLedger.skip(c, p, target, { taken }, { exact })
+
+    @Test fun provenDownloadSkipsInRenameAutoAndAsk() {
+        for (c in listOf(NameClash.RENAME, NameClash.AUTO, NameClash.ASK, NameClash.SKIP)) assertTrue(c.name, skip(c, DONE, target = false))
+    }
+
+    @Test fun overwriteOnlySkipsWhenProvenFileIsAtPlannedName() {
+        assertTrue(skip(NameClash.OVERWRITE, DONE, target = true))
+        // yang terbukti hanya varian `(2)` dari sesi Ganti nama: permintaan Timpa tidak dibatalkan diam-diam
+        assertFalse(skip(NameClash.OVERWRITE, DONE, target = false))
+    }
+
+    @Test fun skipModeWinsOverLedgerStaleness() {
+        assertTrue(skip(NameClash.SKIP, STALE, taken = true))
+        assertTrue(skip(NameClash.SKIP, NONE, taken = true))
+        assertFalse(skip(NameClash.SKIP, NONE, taken = false))
+    }
+
+    @Test fun staleRecordVetoesSizeGuess() {
+        for (c in listOf(NameClash.RENAME, NameClash.AUTO, NameClash.OVERWRITE)) assertFalse(c.name, skip(c, STALE, exact = true))
+    }
+
+    @Test fun noRecordKeepsLegacyExactSizeSkipOnly() {
+        for (c in listOf(NameClash.RENAME, NameClash.AUTO, NameClash.OVERWRITE)) {
+            assertTrue(c.name, skip(c, NONE, exact = true))
+            assertFalse(c.name, skip(c, NONE, exact = false))
+        }
+    }
+
+    @Test fun sameTargetAllowsConversionButNotNumberedVariants() {
+        assertTrue(FolderLedger.sameTarget("v.mp4", "v.mp4"))
+        assertTrue(FolderLedger.sameTarget("v (720p).ts", "v (720p).mp4"))
+        assertTrue(FolderLedger.sameTarget("v.dash", "v.mp4"))
+        assertFalse(FolderLedger.sameTarget("v.mp4", "v (2).mp4"))
+        assertFalse(FolderLedger.sameTarget("v.ts", "v (2).mp4"))
+    }
+
+    @Test fun longIdentifyingParamsAndUuidsAreKept() {
+        val long = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
+        val a = FolderLedger.stableLink("direct:https://c.example/dl?file=$long&token=$long")
+        assertTrue(a, a.contains("file="))
+        assertFalse(a, a.contains("token="))
+        val uuid = "123e4567-e89b-12d3-a456-426614174000"
+        assertTrue(FolderLedger.stableLink("direct:https://c.example/dl?asset=$uuid").contains(uuid))
+        val k1 = FolderLedger.key("t", "direct:https://c.example/dl?file=${long}A", "/x", 1L, true, "x")
+        val k2 = FolderLedger.key("t", "direct:https://c.example/dl?file=${long}B", "/x", 1L, true, "x")
+        assertNotEquals(k1, k2)
+    }
+
+    @Test fun genericShortNamesAreNoLongerVolatile() {
+        val a = FolderLedger.stableLink("direct:https://c.example/v.mp4?s=1&e=2&t=3&key=a&hash=b")
+        for (n in listOf("s=1", "e=2", "t=3", "key=a", "hash=b")) assertTrue(a, a.contains(n))
+    }
+
+    @Test fun azureSasCompanionsDropOnlyWhenSigned() {
+        assertEquals("direct:https://b.example/v.mp4", FolderLedger.stableLink("direct:https://b.example/v.mp4?sv=1&se=2&sp=r&sr=b&sig=zzz"))
+        val unsigned = FolderLedger.stableLink("direct:https://b.example/v.mp4?sv=1&se=2")
+        assertTrue(unsigned, unsigned.contains("se=2"))
+    }
+}

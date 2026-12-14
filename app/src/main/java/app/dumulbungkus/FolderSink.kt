@@ -102,24 +102,38 @@ class FolderSink(
      * menumpuk salinan.
      */
     fun alreadyThere(name: String, f: RemoteFile): Boolean {
-        if (!FolderLedger.estimated(f) && has(name, f.size)) return true
-        if (clash == NameClash.SKIP && existsNonEmpty(name)) return true
-        return ledgerDone(name, f)
+        val p = proofOf(name, f)
+        return FolderLedger.skip(
+            clash, p.state, p.targetOk,
+            nameTaken = { existsNonEmpty(name) },
+            exactSize = { !FolderLedger.estimated(f) && has(name, f.size) },
+        )
     }
 
     private fun ledgerKey(name: String, f: RemoteFile): String =
         FolderLedger.key(treeUri.toString(), linkKey, f.path, f.size, FolderLedger.estimated(f), name, FolderLedger.variant(f))
 
-    /** Catatan ada DAN berkasnya masih ada dengan ukuran catatan? Tanpa catatan, tanpa link, atau penyamaran = false. */
-    fun ledgerDone(name: String, f: RemoteFile): Boolean {
-        val st = store ?: return false
+    private class ProofInfo(val state: FolderLedger.Proof, val targetOk: Boolean = false)
+
+    /** v0.36.161: keadaan catatan file ini: tidak ada (juga tanpa link/penyamaran), utuh, atau basi (berkasnya hilang/ukurannya beda). */
+    private fun proofOf(name: String, f: RemoteFile): ProofInfo {
+        val st = store ?: return ProofInfo(FolderLedger.Proof.NONE)
         val parts = split(name)
-        if (parts.isEmpty()) return false
-        val key = ledgerKey(name, f)
-        if (FolderLedger.lookup(st, key) == null) return false
-        val dir = existingDir(parts.dropLast(1)) ?: return false
-        return FolderLedger.done(st, key) { leaf -> dir.findFile(leaf)?.takeIf { it.isFile }?.length() }
+        if (parts.isEmpty()) return ProofInfo(FolderLedger.Proof.NONE)
+        val e = FolderLedger.lookup(st, ledgerKey(name, f)) ?: return ProofInfo(FolderLedger.Proof.NONE)
+        val len = existingDir(parts.dropLast(1))?.findFile(e.leaf)?.takeIf { it.isFile }?.length()
+        return if (len == e.size) ProofInfo(FolderLedger.Proof.DONE, FolderLedger.sameTarget(parts.last(), e.leaf)) else ProofInfo(FolderLedger.Proof.STALE)
     }
+
+    /** Catatan utuh yang melewatkan file ini menurut setelan nama bentrok (Timpa hanya untuk berkas di nama rencananya). Tanpa catatan = false. */
+    fun ledgerDone(name: String, f: RemoteFile): Boolean {
+        val p = proofOf(name, f)
+        return p.state == FolderLedger.Proof.DONE && (clash != NameClash.OVERWRITE || p.targetOk)
+    }
+
+    /** Catatan ada tapi basi, dan setelan bukan Lewati: tebakan nama+ukuran tidak boleh melewatkan file ini. */
+    fun ledgerStale(name: String, f: RemoteFile): Boolean =
+        clash != NameClash.SKIP && proofOf(name, f).state == FolderLedger.Proof.STALE
 
     /** v0.36.126: ada file [name] di folder yang ukurannya jelas beda dari [size] ([NameClash.isConflict])? Tanpa membuat folder. */
     fun clashes(name: String, size: Long): Boolean {

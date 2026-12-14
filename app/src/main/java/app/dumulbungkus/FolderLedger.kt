@@ -33,34 +33,87 @@ object FolderLedger {
         fun all(): Map<String, String>
     }
 
+    /** Nama yang hampir pasti tanda tangan/token/kedaluwarsa. Nama pendek generik (`s`, `e`, `t`, `key`, `hash`, `time`) sengaja tidak ada. */
     private val VOLATILE_PARAMS = setOf(
-        "token", "sig", "signature", "sign", "s", "e", "exp", "expires", "expire", "expiry", "st", "se", "sp", "sv", "sr", "skoid",
-        "key", "key-pair-id", "policy", "hash", "hmac", "md5", "auth", "authorization", "access_token", "acl", "hdnts", "hdnea",
-        "validfrom", "validto", "ts", "t", "time", "nonce", "oh", "oe", "_nc_ht", "efg", "ccb",
+        "token", "sig", "signature", "exp", "expires", "expire", "expiry", "key-pair-id", "policy", "hmac", "md5",
+        "auth", "authorization", "access_token", "hdnts", "hdnea", "validfrom", "validto", "nonce", "_nc_ht", "efg", "ccb",
     )
+
+    /** Pendamping tanda tangan Azure SAS: hanya volatil kalau URL-nya juga membawa `sig`. */
+    private val SAS_COMPANIONS = setOf("se", "st", "sv", "sp", "sr", "spr", "skoid", "sktid", "skt", "ske", "sks", "skv")
+
+    /** Parameter yang membedakan file: tidak pernah dibuang, seberapa panjang pun nilainya. */
+    private val IDENTIFYING_PARAMS = setOf(
+        "id", "v", "vid", "video", "videoid", "file", "filename", "fname", "name", "path", "p", "f", "url", "u", "src", "source",
+        "asset", "assetid", "media", "mediaid", "item", "itemid", "resource", "doc", "docid", "fid", "fileid", "stream", "track",
+        "quality", "res", "format", "itag", "lang", "episode", "ep", "season", "part", "page", "q",
+    )
+
+    private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+    /** Nilai yang tampak seperti token acak: panjang, huruf besar+kecil+angka (bukan UUID atau hex murni yang lazim jadi id). */
+    private fun looksLikeToken(v: String): Boolean {
+        if (v.length < 24 || UUID.matches(v)) return false
+        if (!v.all { it.isLetterOrDigit() || it in "-_.%=+/~" }) return false
+        return v.any { it.isUpperCase() } && v.any { it.isLowerCase() } && v.any { it.isDigit() }
+    }
 
     /**
      * v0.36.159 (audit #1 putaran 6): kunci link sumber langsung ([DirectSource.keyOf]) memuat seluruh alamat; URL CDN bertanda tangan
-     * berganti token tiap sniff, jadi unduh ulang file yang sama dianggap file baru. Untuk identitas catatan, parameter yang tampak
-     * sebagai tanda tangan/token/kedaluwarsa dibuang (nama dikenal, nama diawali `x-amz`/`x-goog`, atau nilai panjang ≥ 24 karakter
-     * acak) dan sisanya diurutkan; parameter pendek yang membedakan file (`id=123`) tetap. Kunci sumber lain (TeraBox, Drive,
-     * Pixeldrain) sudah stabil dan tidak diubah.
+     * berganti token tiap sniff, jadi unduh ulang file yang sama dianggap file baru. Untuk identitas catatan dibuang parameter yang
+     * jelas tanda tangan/token/kedaluwarsa: nama di [VOLATILE_PARAMS], berawalan `x-amz`/`x-goog`/`x-ms`, pendamping SAS bila ada
+     * `sig`, atau nilai acak campuran huruf besar/kecil/angka sepanjang ≥ 24. v0.36.161: parameter bernama pembeda ([IDENTIFYING_PARAMS])
+     * dan UUID tidak pernah dibuang hanya karena panjang; nama generik pendek tidak lagi dianggap volatil. Sisanya diurutkan.
+     * Kunci sumber lain (TeraBox, Drive, Pixeldrain) sudah stabil dan tidak diubah.
      */
     fun stableLink(link: String): String {
         if (!link.startsWith("direct:")) return link
         val u = link.removePrefix("direct:").toHttpUrlOrNull() ?: return link
+        val names = (0 until u.querySize).map { u.queryParameterName(it).lowercase() }
+        val signed = "sig" in names || "signature" in names
         val kept = ArrayList<Pair<String, String>>()
         for (i in 0 until u.querySize) {
             val n = u.queryParameterName(i)
             val v = u.queryParameterValue(i).orEmpty()
             val ln = n.lowercase()
-            val volatile = ln in VOLATILE_PARAMS || ln.startsWith("x-amz") || ln.startsWith("x-goog") || ln.startsWith("x-ms") ||
-                (v.length >= 24 && v.all { it.isLetterOrDigit() || it in "-_.%=+/~" })
+            val volatile = when {
+                ln in IDENTIFYING_PARAMS -> false
+                ln in VOLATILE_PARAMS || ln.startsWith("x-amz") || ln.startsWith("x-goog") || ln.startsWith("x-ms") -> true
+                signed && ln in SAS_COMPANIONS -> true
+                else -> looksLikeToken(v)
+            }
             if (!volatile) kept.add(n to v)
         }
         val b = u.newBuilder().fragment(null).query(null)
         for ((n, v) in kept.sortedWith(compareBy({ it.first }, { it.second }))) b.addQueryParameter(n, v)
         return "direct:" + b.build().toString()
+    }
+
+    enum class Proof { NONE, DONE, STALE }
+
+    /** Nama akhir [leaf] adalah hasil unduhan untuk nama rencana [plannedLeaf]: sama, atau `.ts`/`.dash` yang diubah jadi `.mp4`? (bukan varian `(N)`) */
+    fun sameTarget(plannedLeaf: String, leaf: String): Boolean {
+        if (leaf == plannedLeaf) return true
+        val dot = plannedLeaf.lastIndexOf('.')
+        if (dot <= 0) return false
+        val ext = plannedLeaf.substring(dot + 1).lowercase()
+        return (ext == "ts" || ext == "dash") && leaf == plannedLeaf.substring(0, dot) + ".mp4"
+    }
+
+    /**
+     * v0.36.161: apakah file ini dilewati? Menghormati pilihan eksplisit user tanpa membuang integritas catatan:
+     * - catatan utuh ([Proof.DONE]) melewati di semua mode, kecuali Timpa: Timpa hanya melewati kalau berkas yang terbukti ada di nama
+     *   rencananya ([targetOk]); varian `(N)` dari sesi Ganti nama tidak membuat Timpa membatalkan permintaan user;
+     * - Lewati: nama sudah dipakai berkas berisi = lewati, apa pun catatannya;
+     * - catatan ada tapi basi ([Proof.STALE], berkasnya hilang/diganti) memveto tebakan ukuran: tidak dilewati;
+     * - tanpa catatan: tebakan lama nama+ukuran pasti ([exactSize]) tetap berlaku (berkas dari sebelum catatan ada; Lanjutkan).
+     * [nameTaken] dan [exactSize] malas karena memeriksa folder.
+     */
+    fun skip(clash: NameClash, proof: Proof, targetOk: Boolean, nameTaken: () -> Boolean, exactSize: () -> Boolean): Boolean {
+        if (proof == Proof.DONE && (clash != NameClash.OVERWRITE || targetOk)) return true
+        if (clash == NameClash.SKIP && nameTaken()) return true
+        if (proof == Proof.STALE) return false
+        return exactSize()
     }
 
     /** Pembeda isi dari satu path sumber yang sama: DASH dengan suara dan tanpa suara adalah dua hasil berbeda. */

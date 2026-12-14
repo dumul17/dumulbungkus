@@ -1014,12 +1014,13 @@ class DownloadFlow(
             val reader = DirReader(activity, tree)
             var fallback = 0
             val left = plan.filter {
-                val r = reader.there(it.name, it.file.size, clash)
+                // v0.36.161: ukuran perkiraan (HLS/DASH) tidak dibandingkan (0 = tidak ada kecocokan ukuran); catatan basi memveto tebakan ukuran
+                val r = reader.there(it.name, if (FolderLedger.estimated(it.file)) 0L else it.file.size, clash)
                 val have = r ?: run {
                     fallback++
                     sink.alreadyThere(it.name, it.file)
                 }
-                !(have || sink.ledgerDone(it.name, it.file)) // v0.36.159: catatan permanen ([FolderLedger]) juga bukti sudah ada
+                !((have && !sink.ledgerStale(it.name, it.file)) || sink.ledgerDone(it.name, it.file)) // v0.36.159: catatan permanen ([FolderLedger]) juga bukti sudah ada
             }
             Log.i("FolderSummary", "reader queries=${reader.queries} fallback=$fallback")
             FolderSummary(name, plan.size, plan.size - left.size, left.sumOf { it.file.size })
