@@ -193,7 +193,7 @@ class DownloadService : Service() {
         val id = a?.id ?: -1L
         val label = if (multi && a != null) Sources.byId(a.sourceId)?.label else null
         return if (cur != null) {
-            Notifications.progress(this, cur.progress, cur.speedBps, cur.paused, cur.slow, queuedOf(a), id, notifId, label)
+            Notifications.progress(this, cur.progress, cur.speedBps, cur.paused, cur.slow, queuedOf(a), id, notifId, label, cur.lowBattery)
         } else {
             Notifications.progress(this, null, itemId = id, notifId = notifId, sourceLabel = label)
         }
@@ -229,6 +229,7 @@ class DownloadService : Service() {
         downloader.shareLink = p.link // v0.36.125: untuk memperbarui alamat unduh yang kedaluwarsa di tengah unduhan
         // userCancelled dan keepOnCancel sudah dibersihkan Lane.beginItem sebelum run() dimulai
         slot.paused = false
+        slot.lowBattery = false
         slot.onPause = { downloader.abortActive() }
         // ditandai di sini (bukan saat masuk antrean): hanya item yang benar-benar mulai yang bisa "terputus"
         Sessions.markActive(this, p.uri.toString(), p.toFolder, p.link)
@@ -251,6 +252,7 @@ class DownloadService : Service() {
         val watchdog = scope.launch {
             while (isActive) {
                 delay(WATCH_TICK_MS)
+                batteryTick(lane, slot, transferring.get())
                 val now = SystemClock.elapsedRealtime()
                 val live = !slot.paused && lane.itemJob?.isActive == true
                 if (live && WakePolicy.renewDue(now, lastWake, WAKE_TIMEOUT_MS)) {
@@ -293,7 +295,7 @@ class DownloadService : Service() {
                             val label = if (act.size > 1) Sources.byId(item.sourceId)?.label else null
                             Notifications.updateProgress(
                                 this@DownloadService, prog, speed, paused, slow,
-                                DownloadHub.queue.value.count { it.sourceId == item.sourceId }, item.id, nid, label,
+                                DownloadHub.queue.value.count { it.sourceId == item.sourceId }, item.id, nid, label, slot.lowBattery,
                             )
                         }
                     }
@@ -370,6 +372,7 @@ class DownloadService : Service() {
         } finally {
             watchdog.cancel()
             slot.paused = false
+            slot.lowBattery = false
             slot.onPause = null
             // jaga-jaga: apa pun yang terjadi, layar tidak boleh terjebak di "sedang mengunduh"
             if (slot.isRunning) {
@@ -388,6 +391,49 @@ class DownloadService : Service() {
             // jalur lain masih jalan: notifikasi langsung mewakili item aktifnya, tanpa menunggu progres berikutnya
             if (DownloadHub.activeItems.value.isNotEmpty()) refreshNotifications()
             // service berhenti oleh loop jalur terakhir begitu antrean habis
+        }
+    }
+
+    /**
+     * v0.36.127: jeda otomatis saat baterai rendah (thread utama, dipanggil dari tik pengawas tiap 15 dtk). Memakai jalur Jeda
+     * yang sama dengan tombol Jeda: koneksi ditutup lalu disambung dari byte terakhir saat dilanjutkan. Hanya jeda yang
+     * dipasangnya sendiri yang dilanjutkan otomatis (begitu baterai pulih atau dicas); jeda dari user tidak disentuh, dan
+     * Lanjutkan dari user menahan jeda otomatis sampai baterai pulih.
+     */
+    private fun batteryTick(lane: Lane, slot: DownloadHub.Slot, transferring: Boolean) {
+        if (lane.batteryAuto && !slot.paused) {
+            lane.batteryAuto = false // user menekan Lanjutkan sendiri
+            lane.batteryOverride = true
+        }
+        val on = Prefs.lowBatteryPause(this)
+        // saklar dimatikan selagi dijeda otomatis: lepaskan jedanya
+        val b = if (on) BatteryGate.read(this) else null
+        val low = b != null && BatteryGate.isLow(b.percent, b.charging, Prefs.lowBatteryPercent(this))
+        if (!on && lane.batteryAuto && slot.paused) {
+            lane.batteryAuto = false
+            slot.requestPaused(false)
+            renewWakeLock(lane.sourceId)
+            refreshNotifications()
+            return
+        }
+        if (!on || b == null) return
+        when (BatteryGate.next(low, slot.paused, lane.batteryAuto, lane.batteryOverride, transferring)) {
+            BatteryAct.PAUSE -> {
+                lane.batteryAuto = true
+                slot.lowBattery = true
+                slot.requestPaused(true)
+                Log.i(TAG, "jeda baterai rendah: ${b.percent}% (sumber=${lane.sourceId})")
+                refreshNotifications()
+            }
+            BatteryAct.RESUME -> {
+                lane.batteryAuto = false
+                slot.requestPaused(false)
+                renewWakeLock(lane.sourceId) // kunci bisa sudah habis selama dijeda lama
+                Log.i(TAG, "lanjut: baterai ${b.percent}% (dicas=${b.charging}, sumber=${lane.sourceId})")
+                refreshNotifications()
+            }
+            BatteryAct.CLEAR_OVERRIDE -> lane.batteryOverride = false
+            BatteryAct.NONE -> Unit
         }
     }
 

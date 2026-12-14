@@ -121,6 +121,12 @@
     <string name="eta_min">±%1$d mnt</string>
     <string name="eta_hour">%1$d j %2$d mnt</string>
     <string name="notif_paused">Dijeda · %1$d/%2$d file · %3$d%%</string>
+    <string name="notif_paused_battery">Dijeda (baterai rendah) · %1$d/%2$d file · %3$d%%</string>
+    <string name="paused_low_battery">Dijeda otomatis karena baterai rendah. Lanjut sendiri begitu dicas; atau tekan Lanjutkan untuk meneruskan sekarang.</string>
+    <string name="lowbatt_title">Jeda saat baterai rendah</string>
+    <string name="lowbatt_desc">Unduhan dijeda otomatis kalau baterai turun sampai batas di bawah dan HP tidak sedang dicas, lalu lanjut sendiri dari byte terakhir begitu dicas. Tombol Lanjutkan tetap bisa dipakai untuk meneruskan sekarang. Dicek tiap 15 detik selama unduhan jalan.</string>
+    <string name="lowbatt_switch">Jeda otomatis saat baterai rendah</string>
+    <string name="lowbatt_pct_fmt">%1$d%%</string>
     <string name="msg_cancelled_folder">Dibatalkan. File yang belum selesai disimpan sebagai .part dan dilanjutkan di unduhan berikutnya ke folder yang sama.</string>
     <string name="notif_progress_speed">%1$d/%2$d file · %3$d%% · %4$s</string>
 

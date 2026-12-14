@@ -38,6 +38,26 @@ object Prefs {
     private const val KEY_BUBBLE_Y = "bubble_y"
     private const val KEY_BUBBLE_RIGHT = "bubble_right"
     private const val KEY_DL_TRUST = "dl_trust_sites"
+    private const val KEY_LOW_BATT = "low_batt_pause"
+    private const val KEY_LOW_BATT_PCT = "low_batt_pct"
+
+    /** v0.36.127: pilihan batas baterai (persen) untuk jeda otomatis. Bawaan 15. */
+    val LOW_BATT_CHOICES: List<Int> = listOf(10, 15, 20, 30)
+
+    /** Jeda unduhan otomatis saat baterai rendah dan tidak diisi daya; lanjut sendiri begitu dicas. Bawaan: mati. */
+    fun lowBatteryPause(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_LOW_BATT, false)
+
+    fun setLowBatteryPause(ctx: Context, value: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_LOW_BATT, value).apply()
+    }
+
+    fun lowBatteryPercent(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_LOW_BATT_PCT, 15).let { if (it in LOW_BATT_CHOICES) it else 15 }
+
+    fun setLowBatteryPercent(ctx: Context, value: Int) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_LOW_BATT_PCT, value).apply()
+    }
 
     /** v0.35.108: resolusi (p) yang diminta untuk Streaming HLS. Akun gratis TeraBox biasanya hanya diberi 480. */
     val HLS_QUALITY_CHOICES: List<Int> = listOf(240, 360, 480, 720, 1080)

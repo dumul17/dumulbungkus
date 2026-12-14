@@ -15,6 +15,7 @@ sealed interface DownloadUi {
         val speedBps: Long = 0L,
         val paused: Boolean = false,
         val slow: Bandwidth.Slow = Bandwidth.Slow.NONE, // penjelasan kenapa lambat (v0.31.2)
+        val lowBattery: Boolean = false, // v0.36.127: jedanya dipasang otomatis karena baterai rendah
     ) : DownloadUi
     /** [retry]: bahan tombol Coba ulang (null kalau semua sukses); [merged]: zip ini hasil gabungan coba ulang. */
     data class Finished(
@@ -139,17 +140,27 @@ object DownloadHub {
         @Volatile
         var onPause: (() -> Unit)? = null
 
+        /**
+         * v0.36.127: jeda yang sedang berlaku dipasang otomatis karena baterai rendah (diisi service sebelum [requestPaused]
+         * true; Lanjutkan, dari mana pun, menghapusnya). Hanya untuk teks penjelasan di kartu dan notifikasi.
+         */
+        @Volatile
+        var lowBattery: Boolean = false
+
         fun requestPaused(v: Boolean) {
             paused = v
+            if (!v) lowBattery = false
             if (v) onPause?.invoke()
             // tombol langsung berubah, tanpa menunggu progres berikutnya. update{} atomik: progres dari thread IO tidak menimpa di tengah
-            _state.update { if (it is DownloadUi.Running) it.copy(paused = v) else it }
+            val lb = lowBattery
+            _state.update { if (it is DownloadUi.Running) it.copy(paused = v, lowBattery = lb && v) else it }
         }
 
         fun set(s: DownloadUi) {
             // v0.36.112: progres yang dihitung sebelum Jeda ditekan tidak boleh membawa status Jeda yang basi
             val p = paused
-            _state.value = if (s is DownloadUi.Running && s.paused != p) s.copy(paused = p) else s
+            val lb = lowBattery && p
+            _state.value = if (s is DownloadUi.Running && (s.paused != p || s.lowBattery != lb)) s.copy(paused = p, lowBattery = lb) else s
             DownloadHub.refreshRunning()
         }
 

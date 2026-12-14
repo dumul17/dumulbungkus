@@ -167,6 +167,14 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
             if (speed != null) {
                 Text(text = speed, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (state.paused && state.lowBattery) {
+                // v0.36.127: jeda otomatis; lanjut sendiri begitu dicas, atau tekan Lanjutkan untuk meneruskan sekarang
+                Text(
+                    text = stringResource(R.string.paused_low_battery),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Cyber.Warn,
+                )
+            }
             if (!preparing && !state.paused && !remuxing && state.slow != Bandwidth.Slow.NONE) {
                 Text(
                     text = stringResource(if (state.slow == Bandwidth.Slow.SERVER) R.string.slow_server else R.string.slow_network),

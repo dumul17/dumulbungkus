@@ -244,6 +244,7 @@ fun LainnyaScreen(
         ModeUnduhSection()
         HlsSection()
         BubbleSection()
+        LowBatterySection()
         Section {
             Text(text = stringResource(R.string.data_title), style = MaterialTheme.typography.titleMedium)
             Text(
@@ -524,6 +525,32 @@ private fun BubbleSection() {
                     waiting = false
                     Toast.makeText(ctx, R.string.bubble_perm_fail, Toast.LENGTH_LONG).show()
                 }
+            }
+        }
+    }
+}
+
+/** v0.36.127: jeda unduhan otomatis saat baterai rendah dan tidak dicas (batas dipilih lewat chip). */
+@Composable
+private fun LowBatterySection() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(Prefs.lowBatteryPause(ctx)) }
+    var pct by remember { mutableIntStateOf(Prefs.lowBatteryPercent(ctx)) }
+    Section {
+        Text(text = stringResource(R.string.lowbatt_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = stringResource(R.string.lowbatt_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        UpdateSwitchRow(R.string.lowbatt_switch, on) {
+            on = it
+            Prefs.setLowBatteryPause(ctx, it)
+        }
+        if (on) {
+            ChipRow(options = Prefs.LOW_BATT_CHOICES, selected = pct, label = { stringResource(R.string.lowbatt_pct_fmt, it) }) {
+                pct = it
+                Prefs.setLowBatteryPercent(ctx, it)
             }
         }
     }

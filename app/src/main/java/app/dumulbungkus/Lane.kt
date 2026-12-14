@@ -35,6 +35,12 @@ class Lane(
     @Volatile
     var keepOnCancel: Boolean = false
 
+    /** v0.36.127: jeda item ini dipasang oleh gerbang baterai (bukan user). Thread utama saja (tik pengawas). */
+    var batteryAuto: Boolean = false
+
+    /** v0.36.127: user menekan Lanjutkan selagi baterai rendah; tidak dijeda lagi sampai baterai pulih. */
+    var batteryOverride: Boolean = false
+
     /** Ada item yang sedang berjalan di jalur ini. */
     val isActive: Boolean get() = itemJob?.isActive == true
 
@@ -43,6 +49,8 @@ class Lane(
         currentItemId = id
         userCancelled = false
         keepOnCancel = false
+        batteryAuto = false
+        batteryOverride = false
     }
 
     /** Item berakhir (apa pun hasilnya): jalur tidak lagi menunjuk item itu. */

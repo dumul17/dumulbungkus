@@ -75,6 +75,7 @@ object Notifications {
         itemId: Long = -1L, // v0.35.73: item yang diwakili notifikasi ini; Batal dan Jeda hanya mengenai item itu (-1 = item aktif pertama)
         notifId: Int = ID_PROGRESS, // v0.35.75: id notifikasi ini; dipakai supaya PendingIntent tiap notifikasi terpisah
         sourceLabel: String? = null, // v0.35.75: nama sumber di judul, hanya saat lebih dari satu jalur jalan
+        lowBattery: Boolean = false, // v0.36.127: jeda ini dipasang otomatis karena baterai rendah
     ): Notification {
         // v0.35.26: Batal membuka app di tab Antrean dengan dialog konfirmasi (simpan progres atau hapus), tidak langsung membatalkan
         val cancel = PendingIntent.getActivity(
@@ -120,7 +121,7 @@ object Notifications {
                 else -> speedText
             }
             val text = if (paused) {
-                ctx.getString(R.string.notif_paused, p.index, p.total, p.overallPercent)
+                ctx.getString(if (lowBattery) R.string.notif_paused_battery else R.string.notif_paused, p.index, p.total, p.overallPercent)
             } else if (extra != null) {
                 ctx.getString(R.string.notif_progress_speed, p.index, p.total, p.overallPercent, extra)
             } else {
@@ -142,10 +143,11 @@ object Notifications {
         itemId: Long = -1L,
         notifId: Int = ID_PROGRESS,
         sourceLabel: String? = null,
+        lowBattery: Boolean = false,
     ) {
         try {
             ctx.getSystemService(NotificationManager::class.java)
-                .notify(notifId, progress(ctx, p, speedBps, paused, slow, queued, itemId, notifId, sourceLabel))
+                .notify(notifId, progress(ctx, p, speedBps, paused, slow, queued, itemId, notifId, sourceLabel, lowBattery))
         } catch (_: Exception) {
         }
     }
