@@ -16,6 +16,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import app.dumulbungkus.CheckUi
+import app.dumulbungkus.DirectLanes
 import app.dumulbungkus.DlSession
 import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.DownloadService
@@ -1359,8 +1360,18 @@ class DownloadFlow(
         val prev = if (retry != null && !retry.full) Sessions.find(activity, retry.source.toString(), null) else null
         val link = prev?.link ?: curLink
         val label = info.title.ifBlank { prev?.title.orEmpty().ifBlank { displayNameOf(uri).orEmpty() } }
+        // v0.36.120: file link langsung masuk ke jalur paling lengang saat ini (sama seperti dari browser mini), bukan ke jalur
+        // utama yang diwarisi dari catatan sesi. Dua HLS yang disambung lewat Lanjutkan jadi jalan bersamaan. TeraBox dan Drive
+        // tetap satu jalur per sumber.
+        var pendInfo = info
+        var pendItems = items
+        if (DirectLanes.allDirect(info.files)) {
+            val lane = DirectLanes.pick(activity)
+            pendInfo = info.copy(files = info.files.map { it.copy(source = lane) })
+            pendItems = items?.map { FailedFile(it.name, it.file.copy(source = lane), it.reason) }
+        }
         val pending = PendingDownload(
-            info, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, items, finalName,
+            pendInfo, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, pendItems, finalName,
             smallFirst = Prefs.smallFirst(activity), link = link, label = label, convertMp4 = convertMp4,
         )
         // v0.35.74 (5c-5b): "antre" hanya kalau jalur sumbernya sendiri sedang dipakai; sumber lain yang bebas langsung jalan

@@ -4072,18 +4072,6 @@ class BrowserActivity : AppCompatActivity() {
         if (!isFinishing && !isDestroyed) refresh()
     }
 
-    /**
-     * Jalur link langsung dengan paling sedikit item (aktif + menunggu) di antara [Prefs.directLanes] jalur pertama; seri
-     * dimenangkan jalur yang lebih depan. Item lama di jalur yang kini tidak terpilih tetap jalan sampai habis.
-     */
-    private fun pickLane(app: android.content.Context): String {
-        val active = DownloadHub.activeItems.value
-        val queued = DownloadHub.queue.value
-        return DirectLanes.active(app).minByOrNull { id ->
-            (if (active.containsKey(id)) 1 else 0) + queued.count { it.sourceId == id }
-        } ?: DirectSource.id
-    }
-
     /** Jalan di utas utama: catat sesi, masuk antrean, nyalakan service. Tidak memakai activity (browser boleh sudah ditutup). */
     private fun queueOne(app: android.content.Context, folder: Uri, link: String, info: ShareInfo, keep: Boolean, wifi: Boolean, incognito: Boolean = false) {
         val label = info.files.firstOrNull()?.name ?: info.title
@@ -4093,7 +4081,7 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         // v0.36.5: tiap file ke jalur link langsung yang paling lengang, supaya beberapa file jalan bersamaan (bukan antre satu-satu)
-        val lane = pickLane(app)
+        val lane = DirectLanes.pick(app)
         val moved = info.copy(files = info.files.map { it.copy(source = lane) })
         // tab penyamaran: link dan judul tidak dicatat permanen di Sesi. Harganya: kalau app dimatikan di tengah unduhan,
         // "Lanjutkan" tidak ditawarkan untuk unduhan ini (file .part-nya tetap di folder).
