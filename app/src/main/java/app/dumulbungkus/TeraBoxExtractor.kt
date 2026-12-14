@@ -184,12 +184,9 @@ class TeraBoxExtractor(
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .apply { if (cookie.isNotEmpty()) header("Cookie", cookie) }
             .build()
-        val html: String
-        val landed: String
-        scope.withCall(client.newCall(pageReq)) { r ->
+        val (html, landed) = scope.withCall(client.newCall(pageReq)) { r ->
             if (!r.isSuccessful) throw IOException("Gagal buka halaman: HTTP ${r.code}")
-            html = r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
-            landed = r.request.url.toString()
+            r.body?.textCapped(BODY_PARSE_MAX).orEmpty() to r.request.url.toString()
         }
         requireTeraBox(landed)
         val logid = findBetween(html, "dp-logid=", "&").orEmpty()
@@ -288,12 +285,9 @@ class TeraBoxExtractor(
             .apply { if (cookie.isNotEmpty()) header("Cookie", cookie) }
             .build()
 
-        val html: String
-        val landedUrl: String
-        scope.withCall(client.newCall(pageReq)) { r ->
+        val (html, landedUrl) = scope.withCall(client.newCall(pageReq)) { r ->
             if (!r.isSuccessful) throw IOException("Gagal buka halaman: HTTP ${r.code}")
-            html = r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
-            landedUrl = r.request.url.toString()
+            r.body?.textCapped(BODY_PARSE_MAX).orEmpty() to r.request.url.toString()
         }
         requireTeraBox(landedUrl) // halaman mendarat di luar TeraBox: jangan teruskan cookie ke panggilan API berikutnya
 
