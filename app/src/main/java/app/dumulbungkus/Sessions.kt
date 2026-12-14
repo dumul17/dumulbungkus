@@ -185,7 +185,7 @@ object Sessions {
     }
 
     /** Penanda satu unduhan yang berjalan: tujuannya ([uri], [folder], [link]) dan proses yang menjalankannya ([proc]). */
-    private class ActiveMark(val uri: String, val folder: Boolean, val link: String, val proc: String)
+    private data class ActiveMark(val uri: String, val folder: Boolean, val link: String, val proc: String)
 
     /**
      * v0.36.109: penanda punya berkas prefs kecil sendiri. commit() menulis seluruh berkas prefs, dan berkas catatan ([FILE])
@@ -198,7 +198,9 @@ object Sessions {
         // berkas baru, lalu sisa versi lama di berkas catatan (update di tengah unduhan tetap menawarkan Lanjutkan)
         readActivesFrom(activePrefs(ctx), out)
         readActivesFrom(prefs(ctx), out)
-        return out
+        // v0.36.163: proses mati di antara dua commit() migrasi meninggalkan penanda yang sama di kedua berkas; tanpa distinct()
+        // ia terbaca dobel dan ikut tertulis permanen lewat writeActives
+        return out.distinct()
     }
 
     private fun readActivesFrom(p: android.content.SharedPreferences, out: MutableList<ActiveMark>) {

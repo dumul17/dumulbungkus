@@ -338,7 +338,7 @@ class ZipDownloader(
     ): List<FailedFile> = withContext(Dispatchers.IO) {
         val failedFiles = mutableListOf<FailedFile>()
         // nama dihitung dulu menurut urutan asli (sama dengan [plan]), baru urutan unduh boleh berubah
-        val named = plan(info, keepFolders)
+        val named = plan(info, keepFolders, reserveReport = true) // tujuan zip: nama laporan dicadangkan
         val ordered = if (smallFirst) Bandwidth.smallFirst(named) { it.file } else named
         val buf = ByteArray(64 * 1024)
         val okNames = HashSet<String>() // entry yang utuh; sisanya masuk laporan kalau dibatalkan (v0.35.33)
@@ -413,8 +413,12 @@ class ZipDownloader(
         }
     }
 
-    /** Nama tiap file di tujuan (path relatif, nama kembar dibedakan), dihitung sekali supaya coba ulang memakai nama yang sama. */
-    fun plan(info: ShareInfo, keepFolders: Boolean, reserveReport: Boolean = true): List<FailedFile> {
+    /**
+     * Nama tiap file di tujuan (path relatif, nama kembar dibedakan), dihitung sekali supaya coba ulang memakai nama yang sama.
+     * [reserveReport] sengaja tanpa nilai bawaan (v0.36.163): true untuk tujuan zip (nama `_gagal.txt` dicadangkan untuk laporan),
+     * false untuk tujuan folder. Dulu bawaannya true, jadi ringkasan folder bisa menamai file asli `_gagal.txt` jadi `_gagal (2).txt`.
+     */
+    fun plan(info: ShareInfo, keepFolders: Boolean, reserveReport: Boolean): List<FailedFile> {
         val used = ZipNames.newUsed(reserveReport) // v0.36.109: false untuk tujuan folder. v0.36.106: `_gagal.txt` dicadangkan, file asli bernama sama tidak bentrok dengan laporan
         val prefix = info.title.trimEnd('/')
         val root = info.title.trim('/').substringAfterLast('/')

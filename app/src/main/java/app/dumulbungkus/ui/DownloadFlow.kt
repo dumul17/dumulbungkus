@@ -230,7 +230,7 @@ class DownloadFlow(
                         Toast.makeText(activity, activity.getString(R.string.zip_folder_use, dir.name.orEmpty()), Toast.LENGTH_SHORT).show()
                         if (t.structureDiffers) Toast.makeText(activity, R.string.zip_structure_differs, Toast.LENGTH_LONG).show()
                         if (t.old != null && t.finalName != null) {
-                            vm.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep), full = true)
+                            vm.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep, reserveReport = true), full = true)
                             vm.autoMerge = t.uri to t.finalName
                         }
                         startZip(t.uri) // kartunya diambil alih startZip (id baru), jadi finally di bawah tidak menutupnya
@@ -332,7 +332,7 @@ class DownloadFlow(
         if (usable != null && usable.uri.toString() in DownloadHub.busyZips()) {
             AutoZip.Busy
         } else if (usable != null) {
-            val plan = ZipDownloader().plan(info, keep)
+            val plan = ZipDownloader().plan(info, keep, reserveReport = true)
             if (isCompleteZip(usable.uri, plan)) {
                 AutoZip.Complete(plan.size)
             } else {
@@ -526,7 +526,7 @@ class DownloadFlow(
     private fun remainingBytes(tree: Uri, info: ShareInfo, link: String): Long? = try {
         // v0.36.126: yang dihitung sudah ada mengikuti setelan nama bentrok (Lewati / Ganti nama menganggap lebih banyak file selesai)
         val sink = FolderSink(activity, tree, FolderSink.keyFor(link), clash = Prefs.nameClash(activity).resolved())
-        ZipDownloader().plan(info, Prefs.keepFolders(activity))
+        ZipDownloader().plan(info, Prefs.keepFolders(activity), reserveReport = false)
             .filter { !sink.alreadyThere(it.name, it.file) }
             .sumOf { it.file.size } + 64L * 1024
     } catch (_: Exception) {
@@ -1010,7 +1010,7 @@ class DownloadFlow(
         return try {
             val clash = Prefs.nameClash(activity).resolved() // v0.36.126: ringkasan mengikuti setelan nama bentrok
             val sink = FolderSink(activity, tree, FolderSink.keyFor(link), clash = clash)
-            val plan = ZipDownloader().plan(info, keep)
+            val plan = ZipDownloader().plan(info, keep, reserveReport = false) // v0.36.163: tujuan folder, tanpa cadangan nama laporan
             // v0.35.41: satu query per folder; isi folder yang tidak terbaca jatuh ke FolderSink.has seperti sebelumnya
             val reader = DirReader(activity, tree)
             var fallback = 0
@@ -1217,7 +1217,7 @@ class DownloadFlow(
         activity.lifecycleScope.launch {
             val dl = ZipDownloader()
             val keep = Prefs.keepFolders(activity)
-            val plan = dl.plan(info, keep)
+            val plan = dl.plan(info, keep, reserveReport = true)
             if (plan.isEmpty()) return@launch
             if (forceKeep != null) {
                 resumeWithPlan(old, plan, ctx)
@@ -1231,7 +1231,7 @@ class DownloadFlow(
                     emptyList<String>()
                 }
             }
-            val other = dl.plan(info, !keep)
+            val other = dl.plan(info, !keep, reserveReport = true)
             val here = plan.map { it.name }.toSet()
             val there = other.map { it.name }.toSet()
             if (names.count { it in there } > names.count { it in here }) {

@@ -100,7 +100,7 @@ object ShareScan {
     }
 
     private fun summarizeZip(read: ZipRead, sel: ShareInfo, keep: Boolean): ScanUi {
-        val plan = planner.plan(sel, keep)
+        val plan = planner.plan(sel, keep, reserveReport = true)
         if (plan.isEmpty()) return ScanUi.None
         return when (read) {
             is ZipRead.Listing -> {
