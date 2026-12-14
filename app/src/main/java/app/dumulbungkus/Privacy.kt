@@ -72,7 +72,15 @@ object Privacy {
 
     /** true kalau halaman berhost [pageHost] boleh menyimpan cookie pihak ketiga. */
     fun accept3p(pageHost: String): Boolean =
-        !block3p || (pageHost.isNotEmpty() && AdBlock.isAllowed(pageHost))
+        !block3p || (pageHost.isNotEmpty() && (AdBlock.isAllowed(pageHost) || cookieException(pageHost)))
+
+    /**
+     * v0.36.141: pengecualian bawaan: pemutar YouTube butuh cookie lintas situs (googlevideo.com, Google); dengan [block3p] nyala layar
+     * pemutarnya hitam. Hanya cookie yang dibebaskan, adblock YouTube tetap bekerja seperti biasa.
+     */
+    private val COOKIE_EXCEPT = listOf("youtube.com", "youtu.be", "youtube-nocookie.com")
+
+    private fun cookieException(host: String): Boolean = COOKIE_EXCEPT.any { host == it || host.endsWith(".$it") }
 
     private var lastTo = ""
     private var lastAt = 0L

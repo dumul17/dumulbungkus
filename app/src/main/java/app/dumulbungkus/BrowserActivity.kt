@@ -738,6 +738,7 @@ class BrowserActivity : AppCompatActivity() {
         AdBlock.installFrames(this) // v0.36.48: pemburu spanduk di semua frame (termasuk iframe lintas situs)
         Privacy.install(this) // v0.36.82: sinyal opt-out + derau sidik jari di awal dokumen semua frame
         FrameRef.install(this) // v0.36.48: asal frame untuk Referer/Origin media di iframe lintas situs
+        AutoUnmute.install(this) // v0.36.141: video halaman tontonan YouTube dibunyikan otomatis (tanpa ketuk "Ketuk untuk bunyikan")
     }
 
     @Suppress("DEPRECATION")
