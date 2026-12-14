@@ -178,10 +178,10 @@ object FrameRef {
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         ) return
         try {
-            WebViewCompat.addWebMessageListener(w, NAME, setOf("*")) { view, message, sourceOrigin, _, _ ->
+            WebViewCompat.addWebMessageListener(w, NAME, setOf("*")) { view, message, sourceOrigin, isMainFrame, _ ->
                 val data = message.data
                 when {
-                    data != null && data.startsWith("m|") -> media(view, data, sourceOrigin.toString())
+                    data != null && data.startsWith("m|") -> media(view, data, sourceOrigin.toString(), isMainFrame)
                     else -> note(data, sourceOrigin.toString())
                 }
             }
@@ -192,12 +192,12 @@ object FrameRef {
 
     /**
      * v0.36.58: dipanggil (utas utama) saat sebuah frame melaporkan media yang diputar: WebView pelapor, alamat, jenis
-     * ('v' video, 'a' audio, 'h' playlist HLS), dan origin frame-nya. Dipasang oleh [BrowserActivity].
+     * ('v' video, 'a' audio, 'h' playlist HLS), origin frame-nya, dan apakah frame itu frame utama. Dipasang oleh [BrowserActivity].
      */
     @Volatile
-    var onMedia: ((WebView, String, Char, String) -> Unit)? = null
+    var onMedia: ((WebView, String, Char, String, Boolean) -> Unit)? = null // v0.36.118: Boolean terakhir = laporan dari frame utama
 
-    private fun media(view: WebView, data: String, origin: String) {
+    private fun media(view: WebView, data: String, origin: String, isMainFrame: Boolean) {
         // bentuk: m|<jenis>|<alamat>
         if (data.length < 5 || data.length > MAX_URL || data[3] != '|' || !origin.startsWith("http", ignoreCase = true)) return
         val kind = data[2]
@@ -205,7 +205,7 @@ object FrameRef {
         val url = data.substring(4)
         if (!url.startsWith("http", ignoreCase = true)) return
         note(url, origin) // Referer/Origin untuk permintaan ulang (ukuran, gambar mini, unduhan)
-        onMedia?.invoke(view, url, kind, origin.trimEnd('/'))
+        onMedia?.invoke(view, url, kind, origin.trimEnd('/'), isMainFrame)
     }
 
     private fun note(url: String?, origin: String) {

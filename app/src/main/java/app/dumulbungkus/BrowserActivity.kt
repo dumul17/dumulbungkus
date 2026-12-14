@@ -3238,7 +3238,9 @@ class BrowserActivity : AppCompatActivity() {
                     val ref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
                     // view === web: balasan susulan dari WebView tab lain (sudah berganti) tidak boleh masuk daftar tab ini
                     runOnUiThread {
-                        if (view === web && (main || gen == disguiseGen)) {
+                        // v0.36.118: main-frame juga dijaga: lolos kalau generasinya masih sama, atau kalau WebView memang sedang membuka
+                        // alamat ini (onPageStarted-nya sudah lebih dulu naik generasi); permintaan main-frame halaman yang ditinggalkan dibuang
+                        if (view === web && (gen == disguiseGen || (main && FrameGuard.mainRequestCurrent(u, listOf(web.url, web.originalUrl))))) {
                             addHit(u, kind, ref)
                             if (sniffOn) postedHits.add(u)
                         }
@@ -3530,8 +3532,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /** v0.36.58: temuan dari laporan frame ([FrameRef.onMedia]): elemen `<video>`/`<audio>` yang diputar atau playlist berjenis mpegurl. */
-    private val mediaFromFrame: (WebView, String, Char, String) -> Unit = { view, url, k, origin ->
-        if (sniffOn && view === web) {
+    private val mediaFromFrame: (WebView, String, Char, String, Boolean) -> Unit = { view, url, k, origin, isMain ->
+        // v0.36.118: laporan frame utama dari halaman yang sudah ditinggalkan (tiba setelah halaman baru mulai) dibuang
+        if (sniffOn && view === web && (!isMain || FrameGuard.mainFrameReportCurrent(origin, view.url))) {
             val kind = MediaSniffer.classify(url) ?: when (k) {
                 'a' -> SniffKind.AUDIO
                 'h' -> SniffKind.HLS
@@ -3716,10 +3719,13 @@ class BrowserActivity : AppCompatActivity() {
      * Yang `blob:` dilewati (potongan di memori, tidak punya alamat yang bisa diunduh). [then] dipanggil setelah selesai.
      */
     private fun scanDom(then: (() -> Unit)?) {
-        web.evaluateJavascript(SCAN_JS) { raw ->
+        // v0.36.118: hasil pemindaian halaman/tab lama (halaman berganti selagi skrip jalan) tidak boleh masuk daftar yang sekarang
+        val gen = disguiseGen
+        val scanned = web
+        scanned.evaluateJavascript(SCAN_JS) { raw ->
             try {
                 val text = JSONTokener(raw ?: "null").nextValue() as? String
-                if (text != null) {
+                if (text != null && gen == disguiseGen && scanned === web) {
                     val arr = JSONArray(text)
                     for (i in 0 until arr.length()) {
                         val pair = arr.getJSONArray(i)
