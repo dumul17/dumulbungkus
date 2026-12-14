@@ -82,12 +82,48 @@ object InlineFile {
     }
 
     /**
+     * v0.36.132: nama dari atribut `download` tautan blob ([HOOK_JS] mencatatnya, [blobJs] menyerahkannya), dibersihkan seperti
+     * [nameFor]; ekstensi dari [mime] kalau namanya belum punya. Null kalau atributnya kosong.
+     */
+    fun nameFromAttr(attr: String?, mime: String?): String? {
+        val a = attr?.replace("\"", "")?.trim().orEmpty()
+        if (a.isEmpty()) return null
+        return nameFor("attachment; filename=\"$a\"", mime)
+    }
+
+    /** Berapa Blob terakhir yang ditahan [HOOK_JS] (tiap Blob paling besar [BLOB_MAX_BYTES]). */
+    const val BLOB_KEEP = 6
+
+    /**
+     * v0.36.132: dipasang di halaman (onPageStarted dan onPageFinished; aman dipasang berulang). Mencatat Blob yang dibuat lewat
+     * `URL.createObjectURL`, supaya isinya masih bisa dibaca ([blobJs]) walaupun situs sudah mencabut alamat blob-nya. Hanya Blob
+     * sungguhan (bukan MediaSource), dan hanya [BLOB_KEEP] terakhir yang tidak lebih besar dari [BLOB_MAX_BYTES], supaya memori halaman tidak tertahan.
+     */
+    val HOOK_JS: String =
+        "(function(){if(window.__dumulBlobHook)return;window.__dumulBlobHook=1;" +
+            "var M=window.__dumulBlobs=new Map();var N=window.__dumulBlobNames=new Map();var c=URL.createObjectURL;" +
+            // nama dari atribut download tautan blob (WebView sering tidak meneruskannya lewat Content-Disposition)
+            "var ac=HTMLAnchorElement.prototype.click;" +
+            "HTMLAnchorElement.prototype.click=function(){try{if(this.download&&/^blob:/.test(this.href)){N.set(this.href,this.download);" +
+            "while(N.size>" + (BLOB_KEEP * 4) + ")N.delete(N.keys().next().value)}}catch(e){}return ac.apply(this,arguments)};" +
+            "document.addEventListener('click',function(e){try{var a=e.target&&e.target.closest&&e.target.closest('a[download]');" +
+            "if(a&&/^blob:/.test(a.href))N.set(a.href,a.download)}catch(x){}},true);" +
+            "URL.createObjectURL=function(o){var u=c.apply(this,arguments);" +
+            "try{if(o instanceof Blob&&o.size<=" + BLOB_MAX_BYTES + "){M.set(u,o);" +
+            "while(M.size>" + BLOB_KEEP + ")M.delete(M.keys().next().value)}}catch(e){}return u}" +
+            "})();0"
+
+    /**
      * Skrip untuk halaman: ambil isi blob [url] lalu taruh sebagai data URL di `window.__dumulBlob` (string kosong = belum selesai,
      * "BIG:ukuran" = lebih besar dari [BLOB_MAX_BYTES], "ERR:..." = gagal). Hasilnya dibaca berulang oleh pemanggil.
      */
     fun blobJs(url: String): String =
         "(function(){var u=" + JSONObject.quote(url) + ";window.__dumulBlob='';" +
-            "fetch(u).then(function(r){return r.blob()}).then(function(b){" +
+            // v0.36.132: Blob yang dicatat [HOOK_JS] dipakai dulu; fetch(blob:) gagal kalau alamatnya sudah dicabut (revokeObjectURL
+            // langsung sesudah klik, seperti tombol unduh GitHub) atau kalau CSP situs (connect-src) tidak mengizinkan blob:
+            "window.__dumulBlobName=(window.__dumulBlobNames&&window.__dumulBlobNames.get(u))||'';" +
+            "var k=window.__dumulBlobs&&window.__dumulBlobs.get(u);" +
+            "(k?Promise.resolve(k):fetch(u).then(function(r){return r.blob()})).then(function(b){" +
             "if(b.size>" + BLOB_MAX_BYTES + "){window.__dumulBlob='BIG:'+b.size;return}" +
             "var fr=new FileReader();" +
             "fr.onload=function(){window.__dumulBlob=String(fr.result)};" +

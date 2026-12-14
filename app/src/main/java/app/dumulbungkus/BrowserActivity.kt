@@ -3411,6 +3411,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             hideAds(view, url)
             applyNight(view)
+            if (url?.startsWith("http") == true) view?.evaluateJavascript(InlineFile.HOOK_JS, null) // v0.36.132: catat Blob buatan halaman (tombol Export/Download)
             AdBlock.blockedOnPage.set(0)
             popupMuted.clear() // v0.36.80: halaman baru: spanduk popup lama dan daftar diamnya tidak berlaku
             hidePopupBar()
@@ -3443,6 +3444,7 @@ class BrowserActivity : AppCompatActivity() {
             if (view === web) restoreDone = true // v0.36.98: halaman hasil pulihan sudah utuh, pengawasnya tidak perlu bertindak
             hideAds(view, url) // cadangan kalau pemasangan lebih awal kena dokumen lama
             applyNight(view)
+            if (url?.startsWith("http") == true) view?.evaluateJavascript(InlineFile.HOOK_JS, null) // v0.36.132: cadangan kalau onPageStarted kena dokumen lama
             (view?.parent as? SwipeRefreshLayout)?.isRefreshing = false
             if (wipeHistory && view === web) {
                 wipeHistory = false
@@ -4023,11 +4025,16 @@ class BrowserActivity : AppCompatActivity() {
                     }
                     v.startsWith("ERR:") -> {
                         clear()
-                        Toast.makeText(this, "Gagal mengambil berkas dari halaman", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Gagal mengambil berkas dari halaman: ${v.removePrefix("ERR:").take(80)}", Toast.LENGTH_LONG).show()
                     }
                     else -> {
-                        clear()
-                        saveDataUrl(v, name)
+                        // v0.36.132: nama dari atribut download tautannya (dicatat HOOK_JS) mengalahkan nama tebakan "unduhan.xxx"
+                        w.evaluateJavascript("(function(){var n=window.__dumulBlobName;return typeof n==='string'?n:''})()") { rawName ->
+                            clear()
+                            val mimeOfData = InlineFile.parseDataUrl(v)?.mime
+                            val better = InlineFile.nameFromAttr(BrowserTools.decodeJsString(rawName), mimeOfData)
+                            saveDataUrl(v, if (name.startsWith("unduhan") && better != null) better else name)
+                        }
                     }
                 }
             }

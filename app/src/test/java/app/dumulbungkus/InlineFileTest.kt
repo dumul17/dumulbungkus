@@ -53,4 +53,25 @@ class InlineFileTest {
         assertEquals("unduhan.txt", InlineFile.nameFor(null, "text/x-sesuatu"))
         assertEquals("a_b.json", InlineFile.nameFor("attachment; filename=\"a:b.json\"", null))
     }
+    /** v0.36.132: tombol unduh GitHub membuat Blob tanpa tipe lalu langsung mencabut alamatnya: Blob dicatat, nama dari atribut download. */
+    @Test
+    fun blobDicatatDanDibacaDariCatatan() {
+        assertTrue(InlineFile.HOOK_JS.contains("URL.createObjectURL"))
+        assertTrue(InlineFile.HOOK_JS.contains("__dumulBlobs"))
+        assertTrue(InlineFile.HOOK_JS.contains("__dumulBlobNames"))
+        val js = InlineFile.blobJs("blob:https://github.com/abc")
+        assertTrue(js.contains("__dumulBlobs.get(u)")) // catatan dipakai dulu
+        assertTrue(js.contains("fetch(u)")) // cadangan kalau tidak tercatat
+        assertTrue(js.contains("blob:https://github.com/abc"))
+    }
+
+    @Test
+    fun namaDariAtributDownload() {
+        assertEquals("README.md", InlineFile.nameFromAttr("README.md", ""))
+        assertEquals("data.csv", InlineFile.nameFromAttr("  data.csv ", "application/octet-stream"))
+        assertEquals("catatan.txt", InlineFile.nameFromAttr("catatan", "text/plain"))
+        assertEquals("a_b.json", InlineFile.nameFromAttr("a:b.json", null))
+        assertNull(InlineFile.nameFromAttr("", "text/plain"))
+        assertNull(InlineFile.nameFromAttr(null, "text/plain"))
+    }
 }
