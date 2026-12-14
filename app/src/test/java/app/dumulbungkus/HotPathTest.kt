@@ -59,6 +59,13 @@ class HotPathTest {
             "https://x.example.com?x=clip.mp4", "https://x.example.mp4", "https://x.example.com/a.mp4/..", "https://x.example.com/%61.mp4",
             "https://x.example.com/a.mp%34", "https://x.example.com/a%2Emp4", "https://x.example.com/a%2Ejs", "ftp://x.example.com/a.mp4", "data:video/mp4;base64,AAAA", "blob:https://x.example.com/uuid",
             "https://x.example.com/a\\b.mp4", "https:///a.mp4", "not a url", "",
+            // v0.36.117: potongan streaming tidak lagi parse HttpUrl; harus tetap sama dengan jalur penuh
+            "https://cdn.example.com/a/seg001.TS", "https://cdn.example.com/a/seg.ts?mime=video/mp4", "https://cdn.example.com/a/seg.m4s?type=video",
+            "https://cdn.example.com/a/seg.cmfv", "https://cdn.example.com/a/seg.cmfa#x", "https://cdn.example.com/a/seg.mts",
+            "https://u:p@cdn.example.com:8443/a/seg.ts?x=1", "https://[::1]/a/seg.ts", "https://cdn.example.com./a/seg.ts",
+            "https://cdn.example.com/a.ts/..", "https://cdn.example.com/a.ts/.", "https://cdn.example.com/a.ts/", "https://cdn.example.com/a.ts/x.mp4",
+            "https://cdn.example.com/%73eg.ts", "https://cdn.example.com/seg%2Ets", "https://cdn.example.com.ts", "https://cdn.example.com/.ts",
+            "https://ex ample.com/a.ts", "http://cdn.example.com/a/seg.ts",
         )
         for (u in corpus) assertEquals(u, MediaSniffer.classifyFull(u), MediaSniffer.classify(u))
         assertEquals(SniffKind.VIDEO, MediaSniffer.classify("https://cdn.example.com/v/clip.mp4"))
@@ -66,6 +73,7 @@ class HotPathTest {
         assertEquals(SniffKind.DASH, MediaSniffer.classify("https://cdn.example.com/a/b.mpd"))
         assertEquals(SniffKind.VIDEO, MediaSniffer.classify("https://rr1.googlevideo.com/videoplayback?mime=video%2Fmp4&id=1"))
         assertNull(MediaSniffer.classify("https://cdn.example.com/a/seg001.ts"))
+        assertNull(MediaSniffer.classify("https://cdn.example.com/a/seg.m4s?mime=video/mp4"))
         assertNull(MediaSniffer.classify("https://x.example.com/app.js"))
     }
 

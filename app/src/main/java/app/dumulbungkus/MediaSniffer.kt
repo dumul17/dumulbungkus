@@ -37,7 +37,13 @@ object MediaSniffer {
     fun classify(url: String): SniffKind? {
         // v0.36.113: hot path (dipanggil tiap subresource halaman): alamat yang jelas bukan media ditolak tanpa parse HttpUrl
         val e = UrlFast.rawExt(url)
-        if (e != null && e !in KNOWN_EXT && !UrlFast.queryMayNameMime(url)) return null
+        if (e != null) {
+            // v0.36.117: potongan streaming (.ts, .m4s, ...) ratusan per video: classifyFull selalu null untuknya (dicek sebelum parameter
+            // mime/type), jadi tidak perlu parse HttpUrl sama sekali. rawExt != null berarti http(s) dengan host, dan ekstensinya sama
+            // dengan yang dibaca HttpUrl (bentuk tak biasa sudah jatuh ke null di atas).
+            if (e in SEGMENT_EXT) return null
+            if (e !in KNOWN_EXT && !UrlFast.queryMayNameMime(url)) return null
+        }
         return classifyFull(url)
     }
 
