@@ -28,6 +28,13 @@ enum class NameClash(val key: String) {
     /** Perilaku yang benar-benar dijalankan: [ASK] yang belum dijawab (mis. Lanjutkan dari catatan lama) jatuh ke [AUTO]. */
     fun resolved(): NameClash = if (this == ASK) AUTO else this
 
+    /**
+     * v0.36.151 (audit #4): bentrok yang baru ketahuan saat unduhan diresmikan (file bernama sama muncul selama unduhan jalan) tidak
+     * boleh menyentuh file yang sudah ada kalau pilihannya [RENAME] atau [SKIP]: yang baru memakai nama bebas. Dulu [SKIP] jatuh ke
+     * perilaku [AUTO] yang justru mengganti nama file lama jadi `nama (lama).ext`, padahal pilihan Lewati berarti jangan sentuh.
+     */
+    fun keepsExisting(): Boolean = this == RENAME || this == SKIP
+
     companion object {
         /** Kunci tersimpan jadi pilihan; kosong atau tidak dikenal = [AUTO]. */
         fun of(key: String?): NameClash = values().firstOrNull { it.key == key } ?: AUTO

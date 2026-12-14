@@ -273,8 +273,9 @@ class FolderSink(
             if (!old.isFile) throw failure() // folder bernama sama: jangan disentuh
             if (old.length() <= 0L || sameContent(old, f)) {
                 if (!old.delete()) throw failure()
-            } else if (clash == NameClash.RENAME) {
-                // v0.36.124: yang lama tidak disentuh, yang baru memakai nama bebas
+            } else if (clash.keepsExisting()) {
+                // v0.36.124: yang lama tidak disentuh, yang baru memakai nama bebas. v0.36.151: juga untuk Lewati (bentrok yang muncul
+                // selama unduhan jalan; datanya sudah terunduh, jadi disimpan dengan nama bebas, bukan membuang atau mengganti nama yang lama)
                 target = freeNumbered(dir, finalName)
                 Log.i(TAG, "nama sudah dipakai, file baru: $curName -> $target")
             } else {

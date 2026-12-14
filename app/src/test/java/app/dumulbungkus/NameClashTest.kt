@@ -55,4 +55,13 @@ class NameClashTest {
         assertFalse(NameClash.isConflict(true, -1L, 200L)) // ukuran lama tidak terbaca
         assertFalse(NameClash.isConflict(true, 100L, 200L, estimated = true)) // HLS/DASH: ukuran hanya perkiraan
     }
+
+    @Test fun bentrokBelakanganTidakMenyentuhFileLamaUntukGantiNamaDanLewati() {
+        // v0.36.151 (audit #4)
+        assertTrue(NameClash.RENAME.keepsExisting())
+        assertTrue(NameClash.SKIP.keepsExisting())
+        assertFalse(NameClash.AUTO.keepsExisting())
+        assertFalse(NameClash.OVERWRITE.keepsExisting())
+        assertFalse(NameClash.ASK.resolved().keepsExisting()) // ASK yang belum dijawab jatuh ke AUTO
+    }
 }
