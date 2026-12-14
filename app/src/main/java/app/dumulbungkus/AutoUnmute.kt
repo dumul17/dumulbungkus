@@ -64,19 +64,30 @@ object AutoUnmute {
 })();
 """
 
-    fun install(w: WebView) {
+    /** Pesan lebih panjang dari ini bukan kiriman skrip kita (isinya cuma tiga angka). */
+    private const val MAX_MESSAGE = 200
+
+    /**
+     * v0.36.143 (audit #1): [canTap] dipanggil sebelum tiap ketukan dan harus true hanya kalau activity sedang tampil dan halaman
+     * Beranda tidak menutupi WebView. Selain itu pesan ditolak kalau koordinatnya di luar view atau jatah 3 ketukan/10 detik habis.
+     */
+    fun install(w: WebView, canTap: () -> Boolean = { true }) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
         ) return
+        val gate = TapGate()
         try {
             WebViewCompat.addWebMessageListener(w, NAME, ORIGINS) { view, message, _, isMainFrame, _ ->
-                if (isMainFrame && view.isShown) {
-                    val o = try { JSONObject(message.data.orEmpty()) } catch (_: Exception) { null }
-                    if (o != null) {
-                        val dpr = o.optDouble("dpr", 1.0).toFloat()
-                        tap(view, o.optDouble("x").toFloat() * dpr, o.optDouble("y").toFloat() * dpr)
-                    }
-                }
+                if (!isMainFrame || !view.isShown || !canTap()) return@addWebMessageListener
+                val data = message.data.orEmpty()
+                if (data.length > MAX_MESSAGE) return@addWebMessageListener
+                val o = try { JSONObject(data) } catch (_: Exception) { null } ?: return@addWebMessageListener
+                val dpr = TapGate.sanePixelRatio(o.optDouble("dpr", 1.0)) ?: return@addWebMessageListener
+                val x = (o.optDouble("x") * dpr).toFloat()
+                val y = (o.optDouble("y") * dpr).toFloat()
+                if (!TapGate.inBounds(x, y, view.width, view.height)) return@addWebMessageListener
+                if (!gate.allow(SystemClock.uptimeMillis())) return@addWebMessageListener
+                tap(view, x, y)
             }
             WebViewCompat.addDocumentStartJavaScript(w, JS, ORIGINS)
         } catch (_: Exception) {

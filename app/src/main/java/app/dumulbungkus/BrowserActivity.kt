@@ -738,7 +738,11 @@ class BrowserActivity : AppCompatActivity() {
         AdBlock.installFrames(this) // v0.36.48: pemburu spanduk di semua frame (termasuk iframe lintas situs)
         Privacy.install(this) // v0.36.82: sinyal opt-out + derau sidik jari di awal dokumen semua frame
         FrameRef.install(this) // v0.36.48: asal frame untuk Referer/Origin media di iframe lintas situs
-        AutoUnmute.install(this) // v0.36.141: video halaman tontonan YouTube dibunyikan otomatis (tanpa ketuk "Ketuk untuk bunyikan")
+        // v0.36.141: video halaman tontonan YouTube dibunyikan otomatis (tanpa ketuk "Ketuk untuk bunyikan").
+        // v0.36.143 (audit #1): ketukan sintetis hanya lewat saat activity sedang tampil dan Beranda tidak menutupi WebView.
+        AutoUnmute.install(this) {
+            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !onStart && !homeOver
+        }
     }
 
     @Suppress("DEPRECATION")
