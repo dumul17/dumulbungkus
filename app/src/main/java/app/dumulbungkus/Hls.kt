@@ -16,7 +16,8 @@ import java.util.concurrent.ConcurrentHashMap
  * catatan ukuran segmen untuk Lanjutkan ([HlsIndex]). Pengunduhannya ada di [ZipDownloader.pumpHls].
  *
  * Yang didukung: playlist VOD (ada EXT-X-ENDLIST), segmen .ts dan fMP4 (EXT-X-MAP), EXT-X-BYTERANGE, enkripsi AES-128.
- * Yang tidak: siaran langsung, SAMPLE-AES / DRM, dan audio yang terpisah dari video (hasilnya tanpa suara).
+ * Yang tidak: siaran langsung, SAMPLE-AES / DRM, dan audio yang terpisah dari video digabung ke videonya (hasilnya tanpa suara;
+ * sejak v0.36.132 trek suara itu bisa diunduh sendiri, begitu juga subtitle WebVTT).
  *
  * Penyambung ke bagian lain: [HlsMark] (penanda di alamat file), [HlsChoice] (pilihan kualitas untuk layar), [HlsIo] (pembantu
  * baca jaringan). Deteksi playlist ada di [DirectExtractor.fetch], pilihan kualitas di [BrowserActivity] dan di daftar file Beranda.
@@ -37,6 +38,21 @@ class HlsVariant(
         val rate = if (bandwidth > 0) " · " + String.format(Locale.US, "%.1f Mbps", bandwidth / 1_000_000.0) else ""
         return res + rate
     }
+}
+
+/**
+ * v0.36.132: satu trek tambahan di playlist master (`EXT-X-MEDIA` yang punya URI sendiri). [type] = "AUDIO" (suara terpisah,
+ * bisa diunduh sebagai file hanya-audio) atau "SUBTITLES" (teks WebVTT).
+ */
+class HlsRendition(
+    val type: String,
+    val url: String,
+    val name: String,
+    val lang: String,
+    val groupId: String,
+) {
+    /** Nama pendek untuk daftar pilihan dan nama file: NAME, kalau kosong LANGUAGE, kalau kosong kosong. */
+    fun title(): String = name.ifEmpty { lang }
 }
 
 /** Kunci enkripsi segmen. Hanya AES-128 yang bisa dibuka. */
@@ -116,6 +132,27 @@ object HlsParser {
                 }
             }
             i++
+        }
+        return out
+    }
+
+    /**
+     * v0.36.132: trek AUDIO dan SUBTITLES di playlist master yang punya URI sendiri (yang tanpa URI sudah ada di dalam video,
+     * jadi bukan trek terpisah). Alamat kembar dibuang; urutannya mengikuti playlist.
+     */
+    fun parseRenditions(text: String, base: String): List<HlsRendition> {
+        val out = ArrayList<HlsRendition>()
+        val seen = HashSet<String>()
+        for (l in lines(text)) {
+            if (!l.startsWith("#EXT-X-MEDIA:")) continue
+            val a = attrs(l.substringAfter(':'))
+            val type = a["TYPE"].orEmpty().uppercase(Locale.ROOT)
+            if (type != "AUDIO" && type != "SUBTITLES") continue
+            val uri = a["URI"].orEmpty()
+            if (uri.isEmpty()) continue
+            val url = resolve(base, uri)
+            if (!seen.add(url)) continue
+            out.add(HlsRendition(type, url, a["NAME"].orEmpty(), a["LANGUAGE"].orEmpty(), a["GROUP-ID"].orEmpty()))
         }
         return out
     }
@@ -203,10 +240,8 @@ object HlsParser {
             hasInit || firstSegExt == "m4s" || firstSegExt == "mp4" || firstSegExt == "cmfv" -> "mp4"
             firstSegExt == "aac" -> "aac"
             firstSegExt == "mp3" -> "mp3"
-            firstSegExt == "vtt" || firstSegExt == "webvtt" -> {
-                if (problem == null) problem = "ini playlist teks (subtitle), bukan video"
-                "vtt"
-            }
+            // v0.36.132: playlist subtitle WebVTT diunduh jadi satu file .vtt ([HlsVtt]), bukan lagi ditolak
+            firstSegExt == "vtt" || firstSegExt == "webvtt" -> "vtt"
             else -> "ts"
         }
         return HlsMedia(units, !ended, dur, problem, ext)
@@ -236,6 +271,42 @@ object HlsParser {
         val out = ByteArray(16)
         for (i in 0 until 8) out[15 - i] = ((seq shr (8 * i)) and 0xFF).toByte()
         return out
+    }
+}
+
+/**
+ * v0.36.132: menyambung potongan WebVTT jadi satu file. Tiap potongan HLS membawa header `WEBVTT` sendiri (dan biasanya
+ * `X-TIMESTAMP-MAP`); hanya header potongan pertama yang dipertahankan. Cue yang muncul di dua potongan berurutan (cue yang
+ * melintasi batas potongan diulang oleh server) dibuang kembaran persisnya. Murni, tanpa jaringan.
+ *
+ * Batasnya: `X-TIMESTAMP-MAP` potongan pertama dipakai untuk seluruh file; waktu cue tidak dihitung ulang.
+ */
+object HlsVtt {
+    fun merge(parts: List<ByteArray>): ByteArray {
+        val seen = HashSet<String>()
+        val out = StringBuilder()
+        for ((i, raw) in parts.withIndex()) {
+            var t = String(raw, Charsets.UTF_8).removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
+            if (i > 0) t = stripHeader(t)
+            for (block in t.split("\n\n")) {
+                val b = block.trim('\n')
+                if (b.isEmpty()) continue
+                // header file (WEBVTT...) hanya satu kali; cue kembar persis dilewati
+                if (b.contains("-->") && !seen.add(b)) continue
+                if (out.isNotEmpty()) out.append("\n\n")
+                out.append(b)
+            }
+        }
+        if (!out.startsWith("WEBVTT")) out.insert(0, "WEBVTT\n\n")
+        out.append('\n')
+        return out.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    /** Buang blok header (`WEBVTT` sampai baris kosong pertama) kalau ada. */
+    fun stripHeader(t: String): String {
+        if (!t.startsWith("WEBVTT")) return t
+        val cut = t.indexOf("\n\n")
+        return if (cut < 0) "" else t.substring(cut + 2)
     }
 }
 
@@ -346,7 +417,14 @@ object HlsMark {
  * Satu pilihan kualitas untuk user: [variant] dari playlist master, beserta hasil membaca playlist medianya ([media]; hanya yang
  * bisa diunduh yang sampai ke layar, jadi di layar tidak pernah null).
  */
-class HlsChoice(val variant: HlsVariant, val media: HlsMedia?) {
+class HlsChoice(
+    val variant: HlsVariant,
+    val media: HlsMedia?,
+    /** v0.36.132: teks pilihan untuk trek tambahan (hanya audio, subtitle). Null = pilihan kualitas video biasa. */
+    val extraLabel: String? = null,
+    /** v0.36.132: "video" (kualitas biasa), "audio" (trek suara terpisah), atau "sub" (subtitle WebVTT). */
+    val kind: String = "video",
+) {
     /**
      * Perkiraan ukuran file hasil (byte) = laju bit x durasi; 0 = tidak bisa diperkirakan. BANDWIDTH di playlist adalah laju
      * puncak, jadi angkanya cenderung sedikit di atas ukuran sebenarnya (itu arah yang aman untuk perkiraan ruang kosong).
@@ -358,6 +436,7 @@ class HlsChoice(val variant: HlsVariant, val media: HlsMedia?) {
 
     /** Teks satu baris untuk daftar pilihan, mis. "720p · 2.4 Mbps · ≈ 350 MB". */
     fun label(): String {
+        if (extraLabel != null) return extraLabel
         val b = StringBuilder(variant.label())
         if (sizeEstimate > 0L) b.append(" · ≈ ").append(formatSize(sizeEstimate))
         if (variant.audioSeparate) b.append(" · tanpa suara")

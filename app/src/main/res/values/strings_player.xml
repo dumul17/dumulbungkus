@@ -169,4 +169,9 @@
     <string name="berkas_remux_busy">Masih ada pengubahan ke MP4 yang berjalan</string>
     <string name="berkas_remux_no_parent">Folder file ini tidak diketahui. Buka file dari daftar folder biasa.</string>
     <string name="berkas_remux_no_target">file tujuan tidak bisa dibuat</string>
+    <string name="berkas_audio_extract">Ambil suara (M4A)</string>
+    <string name="berkas_audio_title">Mengambil suara</string>
+    <string name="berkas_audio_note">Suara dipindah tanpa disandi ulang, jadi cepat. File aslinya tidak diubah.</string>
+    <string name="berkas_audio_done">Selesai. File M4A ada di folder yang sama.</string>
+    <string name="berkas_audio_fail">Gagal mengambil suara: %1$s</string>
 </resources>

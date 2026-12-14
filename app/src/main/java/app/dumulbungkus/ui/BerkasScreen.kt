@@ -100,6 +100,7 @@ import app.dumulbungkus.PartIdentity
 import app.dumulbungkus.Prefs
 import app.dumulbungkus.R
 import app.dumulbungkus.Sessions
+import app.dumulbungkus.AudioExtract
 import app.dumulbungkus.TsRemux
 import app.dumulbungkus.Sources
 import app.dumulbungkus.ZipDirectory
@@ -267,6 +268,9 @@ private class Entry(
 
     /** v0.36.9: video MPEG-TS (hasil unduhan HLS) yang bisa diubah ke MP4. */
     val isTs: Boolean get() = !isDir && !isPart && name.endsWith(".ts", ignoreCase = true)
+
+    /** v0.36.132: video yang suaranya bisa diambil jadi `.m4a` ([AudioExtract]). */
+    val canExtractAudio: Boolean get() = !isDir && !isPart && AudioExtract.canExtract(name)
 
     /** Ketuk membuka lembar aksi singkat (video, audio, foto), bukan dialog Buka dengan. */
     val opensSheet: Boolean get() = !isDir && !isPart && (cat == Cat.Video || cat == Cat.Audio || cat == Cat.Foto)
@@ -504,6 +508,7 @@ private enum class ClipOp { COPY, CUT }
  */
 private object BerkasRemux {
     var name by mutableStateOf<String?>(null)
+    var audio by mutableStateOf(false) // v0.36.132: pekerjaan yang jalan = ekstrak audio (judul dialog beda), bukan ubah ke MP4
     var pct by mutableIntStateOf(0)
     var job: Job? = null
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -512,7 +517,7 @@ private object BerkasRemux {
 private class RemuxOutcome(val ok: Boolean, val cancelled: Boolean = false, val error: String = "")
 
 /** Nama `base.mp4` kalau bebas di folder [parent], kalau tidak `base (2).mp4`, `base (3).mp4`, dst. */
-private fun freeMp4Name(ctx: Context, parent: Uri, base: String): String {
+private fun freeMp4Name(ctx: Context, parent: Uri, base: String, ext: String = "mp4"): String {
     val used = HashSet<String>()
     try {
         val kids = DocumentsContract.buildChildDocumentsUriUsingTree(parent, DocumentsContract.getDocumentId(parent))
@@ -521,9 +526,9 @@ private fun freeMp4Name(ctx: Context, parent: Uri, base: String): String {
         }
     } catch (_: Exception) {
     }
-    var n = "$base.mp4"
+    var n = "$base.$ext"
     var i = 2
-    while (n.lowercase() in used && i < 1000) n = "$base ($i).mp4".also { i++ }
+    while (n.lowercase() in used && i < 1000) n = "$base ($i).$ext".also { i++ }
     return n
 }
 
@@ -558,6 +563,39 @@ private fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (Int
     } catch (ex: Exception) {
         dropDst()
         RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_fail, ex.message.orEmpty()))
+    }
+}
+
+/** v0.36.132: ambil suara [e] jadi `.m4a` di folder yang sama; file asli tidak disentuh. Hasil setengah jadi dihapus. Jalankan di IO. */
+private fun audioEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (Int) -> Unit): RemuxOutcome {
+    if (e.parentId.isEmpty()) return RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_no_parent))
+    val parent = DocumentsContract.buildDocumentUriUsingTree(tree, e.parentId)
+    val outName = freeMp4Name(ctx, parent, e.name.substringBeforeLast('.'), "m4a")
+    val dst = try {
+        DocumentsContract.createDocument(ctx.contentResolver, parent, "audio/mp4", outName)
+    } catch (ex: SecurityException) {
+        return RemuxOutcome(false, error = ctx.getString(R.string.berkas_no_write))
+    } catch (ex: Exception) {
+        null
+    } ?: return RemuxOutcome(false, error = ctx.getString(R.string.berkas_audio_fail, ctx.getString(R.string.berkas_remux_no_target)))
+    val dropDst = {
+        try {
+            DocumentsContract.deleteDocument(ctx.contentResolver, dst)
+        } catch (_: Exception) {
+        }
+    }
+    return try {
+        AudioExtract.extract(ctx, docUri(tree, e), dst, onPct) { job?.isActive == false }
+        RemuxOutcome(true)
+    } catch (c: AudioExtract.Cancelled) {
+        dropDst()
+        RemuxOutcome(false, cancelled = true)
+    } catch (f: AudioExtract.Fail) {
+        dropDst()
+        RemuxOutcome(false, error = ctx.getString(R.string.berkas_audio_fail, f.message.orEmpty()))
+    } catch (ex: Exception) {
+        dropDst()
+        RemuxOutcome(false, error = ctx.getString(R.string.berkas_audio_fail, ex.message.orEmpty()))
     }
 }
 
@@ -1606,6 +1644,7 @@ private fun FileSheet(
     onDelete: () -> Unit,
     onResume: () -> Unit,
     onRemux: () -> Unit,
+    onAudio: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -1653,6 +1692,12 @@ private fun FileSheet(
                     SheetRow(R.drawable.ic_videocam, R.string.berkas_remux) {
                         onDismiss()
                         onRemux()
+                    }
+                }
+                if (req.e.canExtractAudio) {
+                    SheetRow(R.drawable.ic_audiotrack, R.string.berkas_audio_extract) {
+                        onDismiss()
+                        onAudio()
                     }
                 }
                 if (!req.e.isDir) {
@@ -2331,6 +2376,7 @@ internal fun BerkasScreen(
                 val tr: Uri = t
                 BerkasRemux.name = m.name
                 BerkasRemux.pct = 0
+                BerkasRemux.audio = false
                 val job = BerkasRemux.scope.launch {
                     val res = try {
                         remuxEntry(app, tr, m, kotlin.coroutines.coroutineContext[Job]) { BerkasRemux.pct = it }
@@ -2343,6 +2389,37 @@ internal fun BerkasScreen(
                         rev++
                         val msg = when {
                             res.ok -> app.getString(R.string.berkas_remux_done)
+                            res.cancelled -> app.getString(R.string.berkas_remux_cancelled)
+                            else -> res.error
+                        }
+                        Toast.makeText(app, msg, if (res.ok || res.cancelled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+                    }
+                }
+                BerkasRemux.job = job
+            }
+            // v0.36.132: ambil suara jadi .m4a; memakai tempat dan dialog progres yang sama dengan pengubahan ke MP4 (satu pekerjaan saja)
+            val startAudio: (Entry) -> Unit = start@{ m ->
+                if (BerkasRemux.name != null) {
+                    Toast.makeText(ctx, R.string.berkas_remux_busy, Toast.LENGTH_SHORT).show()
+                    return@start
+                }
+                val app = ctx.applicationContext
+                val tr: Uri = t
+                BerkasRemux.name = m.name
+                BerkasRemux.pct = 0
+                BerkasRemux.audio = true
+                val job = BerkasRemux.scope.launch {
+                    val res = try {
+                        audioEntry(app, tr, m, kotlin.coroutines.coroutineContext[Job]) { BerkasRemux.pct = it }
+                    } catch (ex: Exception) {
+                        RemuxOutcome(false, error = app.getString(R.string.berkas_audio_fail, ex.message.orEmpty()))
+                    }
+                    withContext(Dispatchers.Main) {
+                        BerkasRemux.name = null
+                        BerkasRemux.job = null
+                        rev++
+                        val msg = when {
+                            res.ok -> app.getString(R.string.berkas_audio_done)
                             res.cancelled -> app.getString(R.string.berkas_remux_cancelled)
                             else -> res.error
                         }
@@ -2592,6 +2669,7 @@ internal fun BerkasScreen(
                     onDelete = { confirmDel = r.e },
                     onResume = { r.resume?.let(onResumeSession) },
                     onRemux = { startRemux(r.e) },
+                    onAudio = { startAudio(r.e) },
                 )
             }
             partPick?.let { pk ->
@@ -2900,7 +2978,7 @@ internal fun BerkasScreen(
             BerkasRemux.name?.let { n ->
                 AlertDialog(
                     onDismissRequest = {},
-                    title = { Text(stringResource(R.string.berkas_remux_title)) },
+                    title = { Text(stringResource(if (BerkasRemux.audio) R.string.berkas_audio_title else R.string.berkas_remux_title)) },
                     text = {
                         Column {
                             Text(n, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
@@ -2914,7 +2992,7 @@ internal fun BerkasScreen(
                                 modifier = Modifier.padding(top = 8.dp),
                             )
                             Text(
-                                text = stringResource(R.string.berkas_remux_note),
+                                text = stringResource(if (BerkasRemux.audio) R.string.berkas_audio_note else R.string.berkas_remux_note),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 8.dp),

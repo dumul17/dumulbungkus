@@ -442,7 +442,61 @@ class DirectExtractor(
                 sizeUnknown = true, // perkiraan, bukan ukuran pasti
             )
         }
-        return ShareInfo(title = "/$base", files = files, debug = "[hls: master, kualitas=${files.size}]")
+        // v0.36.132: trek suara terpisah (hanya audio) dan subtitle WebVTT ikut jadi baris file; tidak tercentang bawaannya
+        val extras = renditionChoices(text, url, headers, scope)
+        val extraFiles = extras.map { ch ->
+            val ext = if (ch.kind == "sub") "vtt" else if (ch.media?.ext == "mp4") "m4a" else (ch.media?.ext ?: "m4a")
+            val tag = if (ch.kind == "sub") "sub" else "audio"
+            val label = ch.extraLabel.orEmpty().substringAfter("· ", "").substringBeforeLast(" (.").trim()
+            var name = DirectLinks.cleanName(if (label.isEmpty()) "$base ($tag).$ext" else "$base ($tag $label).$ext")
+            var n = 2
+            while (!used.add(name)) name = DirectLinks.cleanName("$base ($tag $label) ($n).$ext").also { n++ }
+            RemoteFile(
+                path = "/$name",
+                name = name,
+                size = 0L,
+                dlink = HlsMark.mark(ch.variant.url),
+                source = laneId,
+                sizeUnknown = true,
+            )
+        }
+        return ShareInfo(title = "/$base", files = files + extraFiles, debug = "[hls: master, kualitas=${files.size}, tambahan=${extraFiles.size}]")
+    }
+
+    /**
+     * v0.36.132: trek suara terpisah (AUDIO dengan URI) dan subtitle (SUBTITLES) di playlist master [text] sebagai pilihan
+     * tambahan, paling banyak [MAX_AUDIO_TRACKS] suara dan [MAX_SUBTITLES] subtitle. Suara dimuat playlistnya (jenis isi dan
+     * durasi); yang DRM, live, atau gagal dimuat dilewati diam-diam, karena ini hanya tambahan. Subtitle tidak dimuat dulu
+     * (isinya baru dibaca waktu diunduh). Tidak pernah melempar kecuali dibatalkan.
+     */
+    private fun renditionChoices(text: String, base: String, headers: Map<String, String>, scope: ExtractScope): List<HlsChoice> {
+        val host = base.toHttpUrlOrNull()?.host
+        val out = ArrayList<HlsChoice>()
+        var audio = 0
+        var subs = 0
+        for ((i, r) in HlsParser.parseRenditions(text, base).withIndex()) {
+            val title = r.title().ifEmpty { "${i + 1}" }
+            val variant = HlsVariant(r.url, 0L, 0, 0, "", false)
+            if (r.type == "SUBTITLES") {
+                if (subs >= MAX_SUBTITLES) continue
+                subs++
+                out.add(HlsChoice(variant, null, "Subtitle · $title (.vtt)", "sub"))
+            } else {
+                if (audio >= MAX_AUDIO_TRACKS) continue
+                try {
+                    val body = getText(r.url, HlsIo.headersFor(headers, host, r.url), scope)
+                    if (!HlsParser.isPlaylist(body)) continue
+                    val media = HlsParser.parseMedia(body, r.url)
+                    if (media.problem != null || media.live) continue
+                    audio++
+                    val ext = if (media.ext == "mp4") "m4a" else media.ext
+                    out.add(HlsChoice(variant, media, "Hanya audio · $title (.$ext)", "audio"))
+                } catch (e: IOException) {
+                    scope.check() // dibatalkan: berhenti; selain itu trek ini saja yang dilewati
+                }
+            }
+        }
+        return out
     }
 
     /**
@@ -489,7 +543,7 @@ class DirectExtractor(
         val text = getText(plain, headers, scope)
         if (!HlsParser.isPlaylist(text)) throw FriendlyException("Isinya bukan playlist HLS (tidak diawali #EXTM3U)")
         val variants = HlsParser.parseMaster(text, plain) ?: return@withContext null
-        loadChoices(variants, plain, headers, scope)
+        loadChoices(variants, plain, headers, scope) + renditionChoices(text, plain, headers, scope) // v0.36.132: hanya audio dan subtitle di bawah kualitas video
     }
 
     /** Satu permintaan `Range: bytes=0-0`. Server yang menolak Range (416) diulang tanpa Range; isinya tidak pernah dibaca. */
@@ -580,6 +634,8 @@ class DirectExtractor(
         /** v0.36.7: playlist yang lebih besar dari ini dianggap salah; kualitas yang dimuat paling banyak sekian (terbaik dulu). */
         private const val MAX_PLAYLIST_BYTES = 4L * 1024 * 1024
         private const val MAX_VARIANTS = 10
+        private const val MAX_AUDIO_TRACKS = 3 // v0.36.132
+        private const val MAX_SUBTITLES = 8 // v0.36.132
         private const val SNIFF_MAX_BYTES = 2L * 1024 * 1024
 
         private const val MSG_HTML =

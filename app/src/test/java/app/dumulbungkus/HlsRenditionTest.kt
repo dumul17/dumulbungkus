@@ -1,0 +1,84 @@
+package app.dumulbungkus
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** v0.36.132: trek suara/subtitle terpisah di playlist master dan penyambung potongan WebVTT. */
+class HlsRenditionTest {
+    private val master = """
+        #EXTM3U
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",URI="audio/en/index.m3u8"
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Muxed",LANGUAGE="id"
+        #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Indonesia",LANGUAGE="id",URI="subs/id/index.m3u8"
+        #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Indonesia",LANGUAGE="id",URI="subs/id/index.m3u8"
+        #EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="CC",INSTREAM-ID="CC1"
+        #EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720,AUDIO="aud",SUBTITLES="subs"
+        v720/index.m3u8
+    """.trimIndent()
+
+    @Test fun renditionsKeepOnlyTracksWithOwnPlaylist() {
+        val r = HlsParser.parseRenditions(master, "https://cdn.example/v/master.m3u8")
+        assertEquals(2, r.size) // tanpa URI, CLOSED-CAPTIONS, dan alamat kembar tidak ikut
+        assertEquals("AUDIO", r[0].type)
+        assertEquals("https://cdn.example/v/audio/en/index.m3u8", r[0].url)
+        assertEquals("English", r[0].title())
+        assertEquals("SUBTITLES", r[1].type)
+        assertEquals("https://cdn.example/v/subs/id/index.m3u8", r[1].url)
+    }
+
+    @Test fun titleFallsBackToLanguage() {
+        val r = HlsParser.parseRenditions(
+            "#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",LANGUAGE=\"fr\",URI=\"fr.m3u8\"",
+            "https://x/m.m3u8",
+        )
+        assertEquals("fr", r.single().title())
+    }
+
+    @Test fun subtitlePlaylistIsNoLongerAProblem() {
+        val text = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nseg0.vtt\n#EXTINF:10,\nseg1.vtt\n#EXT-X-ENDLIST"
+        val m = HlsParser.parseMedia(text, "https://x/subs/index.m3u8")
+        assertNull(m.problem)
+        assertEquals("vtt", m.ext)
+        assertEquals(2, m.units.size)
+    }
+
+    @Test fun mergeKeepsFirstHeaderOnly() {
+        val a = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n00:00:01.000 --> 00:00:02.000\nHalo\n"
+        val b = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n00:00:11.000 --> 00:00:12.000\nDunia\n"
+        val out = String(HlsVtt.merge(listOf(a.toByteArray(), b.toByteArray())))
+        assertEquals(1, Regex("WEBVTT").findAll(out).count())
+        assertEquals(1, Regex("X-TIMESTAMP-MAP").findAll(out).count())
+        assertTrue(out.startsWith("WEBVTT"))
+        assertTrue(out.indexOf("Halo") < out.indexOf("Dunia"))
+    }
+
+    @Test fun mergeDropsCueRepeatedAcrossBoundary() {
+        val cue = "00:00:09.000 --> 00:00:11.000\nMelintas batas"
+        val a = "WEBVTT\n\n$cue\n"
+        val b = "WEBVTT\n\n$cue\n\n00:00:12.000 --> 00:00:13.000\nBaru\n"
+        val out = String(HlsVtt.merge(listOf(a.toByteArray(), b.toByteArray())))
+        assertEquals(1, Regex("Melintas batas").findAll(out).count())
+        assertTrue(out.contains("Baru"))
+    }
+
+    @Test fun mergeHandlesCrlfAndMissingHeader() {
+        val a = "WEBVTT\r\n\r\n00:00:01.000 --> 00:00:02.000\r\nA\r\n"
+        val b = "00:00:03.000 --> 00:00:04.000\nB\n" // potongan tanpa header: dipakai apa adanya
+        val out = String(HlsVtt.merge(listOf(a.toByteArray(), b.toByteArray())))
+        assertTrue(!out.contains('\r'))
+        assertTrue(out.contains("A") && out.contains("B"))
+    }
+
+    @Test fun mergeAddsHeaderWhenFirstPartIsEmpty() {
+        val out = String(HlsVtt.merge(listOf(ByteArray(0), "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nX\n".toByteArray())))
+        assertTrue(out.startsWith("WEBVTT"))
+        assertTrue(out.contains("X"))
+    }
+
+    @Test fun mergeIsDeterministicForResume() {
+        val parts = listOf("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA\n".toByteArray(), "WEBVTT\n\n00:00:03.000 --> 00:00:04.000\nB\n".toByteArray())
+        assertTrue(HlsVtt.merge(parts).contentEquals(HlsVtt.merge(parts)))
+    }
+}

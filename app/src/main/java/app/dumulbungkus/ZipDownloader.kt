@@ -1068,6 +1068,9 @@ class ZipDownloader(
             return Pump.FATAL
         }
 
+        // v0.36.132: playlist subtitle WebVTT: potongan kecil, disambung di memori jadi satu file .vtt
+        if (media.ext == "vtt") return pumpVtt(c, e, src, media, loaded.mediaUrl)
+
         val units = media.units
         val host = loaded.mediaUrl.toHttpUrlOrNull()?.host
         val idxKey = HlsIndex.keyOf(e.name, units)
@@ -1147,6 +1150,65 @@ class ZipDownloader(
         } finally {
             if (ok) HlsIndex.clear(idxKey) else HlsIndex.save(idxKey, sizes)
         }
+    }
+
+    /**
+     * v0.36.132: unduh subtitle HLS (potongan WebVTT). Semua potongan diambil berurutan ke memori (kecil), disambung oleh
+     * [HlsVtt.merge], lalu ditulis ke [Ctx.sink]. Hasil gabungan selalu sama untuk playlist yang sama, jadi Lanjutkan cukup
+     * melewati [Entry.done] byte pertama. Belum didukung: potongan terenkripsi dan BYTERANGE.
+     */
+    private fun pumpVtt(c: Ctx, e: Entry, src: DownloadSource, media: HlsMedia, mediaUrl: String): Pump {
+        val units = media.units
+        if (units.any { it.key != null }) {
+            note(e, "hls", "subtitle terenkripsi tidak bisa diunduh")
+            return Pump.FATAL
+        }
+        if (units.any { it.rangeLen >= 0L }) {
+            note(e, "hls", "subtitle dengan BYTERANGE belum didukung")
+            return Pump.FATAL
+        }
+        if (units.size > VTT_MAX_UNITS) {
+            note(e, "hls", "subtitle terlalu banyak potongan (${units.size})")
+            return Pump.FATAL
+        }
+        val host = mediaUrl.toHttpUrlOrNull()?.host
+        val parts = ArrayList<ByteArray>(units.size)
+        for ((i, u) in units.withIndex()) {
+            c.check()
+            var tries = 0
+            while (true) {
+                try {
+                    parts.add(hlsGet(u.url, HlsIo.headersFor(src.headers, host, u.url), HLS_PLAYLIST_MAX))
+                    break
+                } catch (ex: IOException) {
+                    if (isPaused()) return Pump.PAUSED
+                    tries++
+                    if (tries >= HLS_UNIT_TRIES) {
+                        note(e, "hls", "potongan ${i + 1} dari ${units.size}: ${ex.message.orEmpty()}".trim())
+                        return Pump.INTERRUPTED
+                    }
+                    Thread.sleep(800L * tries)
+                    c.check()
+                }
+            }
+        }
+        val merged = HlsVtt.merge(parts)
+        if (e.done > merged.size) {
+            note(e, "hls", "sisa unduhan (${e.done} byte) lebih besar dari subtitle sekarang (${merged.size} byte)")
+            return Pump.FATAL
+        }
+        if (!e.open) {
+            c.sink.begin(e.name, e.done)
+            e.open = true
+        }
+        val from = e.done.toInt()
+        if (from < merged.size) {
+            c.sink.write(merged, from, merged.size - from)
+            e.done = merged.size.toLong()
+        }
+        e.expected = e.done
+        emit(c, e)
+        return Pump.COMPLETE
     }
 
     /**
@@ -1836,6 +1898,7 @@ class ZipDownloader(
         const val HLS_UNIT_TRIES = 3 // percobaan per potongan HLS sebelum percobaan file diulang dari playlist
         const val HLS_PAUSED = -2L // hasil hlsUnit: dijeda
         const val HLS_PLAYLIST_MAX = 8L * 1024 * 1024
+        const val VTT_MAX_UNITS = 5000 // v0.36.132: subtitle film panjang bisa ratusan potongan
         const val HLS_KEY_MAX = 4096L
         const val HLS_UNIT_GUESS_BYTES = 2L * 1024 * 1024 // v0.36.111: perkiraan awal potongan HLS yang ukurannya belum diketahui
         val HLS_BUDGET = HlsBudget(BUFFER_CAP_BYTES) // v0.36.111: satu anggaran untuk semua jalur HLS paralel (bukan per unduhan)
