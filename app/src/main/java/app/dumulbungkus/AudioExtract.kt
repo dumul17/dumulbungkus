@@ -35,6 +35,33 @@ object AudioExtract {
     fun canExtract(name: String): Boolean = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in SOURCE_EXTS
 
     /**
+     * v0.36.153 (audit #7): salin [input] ke [output] per potongan [chunk] byte. [cancelled] diperiksa sebelum tiap potongan
+     * ([Cancelled] kalau ya, pemanggil menghapus tujuan setengah jadi), dan jumlah byte yang tertulis harus sama dengan [expected]
+     * (selain itu [Fail]): dulu salinan jalan terus sampai selesai walau user sudah batal, dan hasil yang pendek dilaporkan sukses.
+     * Mengembalikan jumlah byte yang tertulis.
+     */
+    internal fun copyChecked(
+        input: java.io.InputStream,
+        output: java.io.OutputStream,
+        expected: Long,
+        cancelled: () -> Boolean,
+        chunk: Int = 256 * 1024,
+    ): Long {
+        val b = ByteArray(chunk)
+        var total = 0L
+        while (true) {
+            if (cancelled()) throw Cancelled()
+            val r = input.read(b)
+            if (r < 0) break
+            output.write(b, 0, r)
+            total += r
+        }
+        output.flush()
+        if (total != expected) throw Fail("salinan tidak lengkap ($total dari $expected byte)")
+        return total
+    }
+
+    /**
      * Tulis trek suara AAC pertama dari [src] ke [dst] (dokumen kosong yang sudah dibuat pemanggil). [progress] 0..100.
      * Gagal = [Fail] atau [Cancelled]; pemanggil menghapus [dst] yang setengah jadi.
      */
@@ -130,10 +157,20 @@ object AudioExtract {
                 muxer = null
 
                 if (tmp.length() <= 0L) throw Fail("hasil kosong")
+                // v0.36.153 (audit #7): salinan tmp -> tujuan bisa dibatalkan per potongan dan panjangnya diperiksa
+                val expected = tmp.length()
                 val out = cr.openOutputStream(dst, "wt") ?: throw Fail("tujuan tidak bisa ditulis")
-                out.use { o ->
-                    tmp.inputStream().use { it.copyTo(o, 256 * 1024) }
+                val copied = out.use { o ->
+                    tmp.inputStream().use { copyChecked(it, o, expected, cancelled) }
                 }
+                // penyedia SAF yang memotong diam-diam: ukuran tujuan lebih kecil dari yang ditulis (0/-1 = tidak dilaporkan, dilewati)
+                val dstLen = try {
+                    cr.openFileDescriptor(dst, "r")?.use { it.statSize }
+                } catch (_: Exception) {
+                    null
+                }
+                if (dstLen != null && dstLen > 0L && dstLen < copied) throw Fail("salinan ke tujuan tidak lengkap")
+                if (cancelled()) throw Cancelled()
                 progress(100)
             } catch (e: Fail) {
                 throw e
