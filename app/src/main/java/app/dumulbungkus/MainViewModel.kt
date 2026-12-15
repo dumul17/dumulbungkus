@@ -225,6 +225,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (preparing?.id == id) preparing = null
     }
 
+    /** v0.36.218 (P8a): pintu persiapan untuk [DownloadFlow] ([PrepareSlot]); hanya meneruskan ke [preparing]/[beginPrepare]/[stagePrepare]/[endPrepare]. */
+    val prepareSlot: PrepareSlot = object : PrepareSlot {
+        override val current: PrepareUi?
+            get() = preparing
+
+        override fun begin(label: String, stage: Int, job: Job?): Long = beginPrepare(label, stage, job)
+
+        override fun stage(id: Long, stage: Int) = stagePrepare(id, stage)
+
+        override fun end(id: Long) = endPrepare(id)
+    }
+
     /** Folder tujuan unduhan yang dilanjutkan dari catatan (mode folder); dipakai sekali oleh pemilih lokasi lalu dikosongkan. */
     var resumeFolder: android.net.Uri? = null
 

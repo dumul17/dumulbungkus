@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
  * [ctx]: konteks Android untuk resource, Prefs/Sessions, dan service (v0.36.216, Fase 3 P6); host menyuntik Activity-nya,
  * tapi alur ini cuma butuh `Context`, bukan Activity.
  * [dialogs]: pintu dialog keputusan (v0.36.217, P7); host menyuntik [MainViewModel.dialogSlot], jadi alur tidak menyentuh `vm.pendingDialog` lagi.
+ * [prepare]: pintu kartu "Menyiapkan unduhan" (v0.36.218, P8a); host menyuntik [MainViewModel.prepareSlot], jadi alur tidak menyentuh `vm.preparing`/`beginPrepare` lagi.
  */
 class DownloadFlow(
     private val ctx: Context,
@@ -44,6 +45,7 @@ class DownloadFlow(
     private val onNotice: (text: CharSequence, long: Boolean) -> Unit,
     private val uiScope: CoroutineScope,
     private val dialogs: DialogSlot,
+    private val prepare: PrepareSlot,
 ) {
 
     private val resolver get() = ctx.contentResolver
@@ -95,7 +97,7 @@ class DownloadFlow(
             vm.selectedInfo() ?: return
         }
         uiScope.launch {
-            val pid = vm.beginPrepare(info.title, R.string.prepare_stage_space, coroutineContext[Job])
+            val pid = prepare.begin(info.title, R.string.prepare_stage_space, coroutineContext[Job])
             try {
                 // + sedikit ruang untuk struktur zip; zip gabungan memuat isi zip lama + file gagal (bagian terpotong ikut
                 // dihitung penuh, jadi sedikit berlebih). [full]: zip lama sudah tercakup di rencana, tidak ditambahkan lagi
@@ -116,7 +118,7 @@ class DownloadFlow(
                 probe.discardEmptyZip(uri)
                 throw e
             } finally {
-                vm.endPrepare(pid)
+                prepare.end(pid)
             }
         }
     }
@@ -134,7 +136,7 @@ class DownloadFlow(
         }
         uiScope.launch {
             val label = vm.resumeCtx?.title ?: vm.check.value.info?.title.orEmpty()
-            val pid = vm.beginPrepare(label, R.string.prepare_stage_target, coroutineContext[Job])
+            val pid = prepare.begin(label, R.string.prepare_stage_target, coroutineContext[Job])
             try {
                 val name = withContext(Dispatchers.IO) { probe.usableFolderName(saved) }
                 if (name == null) {
@@ -146,7 +148,7 @@ class DownloadFlow(
                     startFolder(saved)
                 }
             } finally {
-                vm.endPrepare(pid)
+                prepare.end(pid)
             }
         }
     }
@@ -190,7 +192,7 @@ class DownloadFlow(
         val link = vm.currentLink
         uiScope.launch {
             // v0.35.57: kartu persiapan tanpa Batal (job null): zip kosong dibuat di tengah tahap ini, jadi tidak aman dibatalkan
-            val pid = vm.beginPrepare(info.title, R.string.prepare_stage_target, null)
+            val pid = prepare.begin(info.title, R.string.prepare_stage_target, null)
             try {
                 val dir = withContext(Dispatchers.IO) { probe.usableZipDir(tree) }
                 if (dir == null) {
@@ -200,7 +202,7 @@ class DownloadFlow(
                     return@launch
                 }
                 val keep = Prefs.keepFolders(ctx)
-                vm.stagePrepare(pid, R.string.prepare_stage_zip)
+                prepare.stage(pid, R.string.prepare_stage_zip)
                 when (val t = withContext(Dispatchers.IO) { prepareAutoZip(dir, name, link, info, keep) }) {
                     is AutoZip.Complete ->
                         say(ctx.getString(R.string.zip_exists_complete, t.count), long = true)
@@ -219,7 +221,7 @@ class DownloadFlow(
                     }
                 }
             } finally {
-                vm.endPrepare(pid)
+                prepare.end(pid)
             }
         }
     }
@@ -241,7 +243,7 @@ class DownloadFlow(
         uiScope.launch {
             // v0.35.57: kartu persiapan tanpa Batal (zip kosong dibuat di tengah tahap ini)
             val label = vm.resumeCtx?.title ?: vm.check.value.info?.title.orEmpty()
-            val pid = vm.beginPrepare(label, R.string.prepare_stage_target, null)
+            val pid = prepare.begin(label, R.string.prepare_stage_target, null)
             try {
                 val dir = withContext(Dispatchers.IO) { probe.usableZipDir(tree) }
                 if (dir == null) {
@@ -250,7 +252,7 @@ class DownloadFlow(
                     fallback()
                     return@launch
                 }
-                vm.stagePrepare(pid, R.string.prepare_stage_zip)
+                prepare.stage(pid, R.string.prepare_stage_zip)
                 val fresh = withContext(Dispatchers.IO) {
                     try {
                         val use = if (dir.findFile(name) == null) name else probe.uniqueZipName(dir, name)
@@ -268,7 +270,7 @@ class DownloadFlow(
                 say(ctx.getString(R.string.zip_folder_use, dir.name.orEmpty()))
                 startZip(fresh)
             } finally {
-                vm.endPrepare(pid)
+                prepare.end(pid)
             }
         }
     }
@@ -381,11 +383,11 @@ class DownloadFlow(
         vm.resumeCtx = null
         val info = ctx?.info ?: vm.selectedInfo() ?: return
         uiScope.launch {
-            val pid = vm.beginPrepare(info.title, R.string.prepare_stage_space, coroutineContext[Job])
+            val pid = prepare.begin(info.title, R.string.prepare_stage_space, coroutineContext[Job])
             try {
                 val reserve = withContext(Dispatchers.IO) { probe.reservedBytes(tree, toFolder = true) } // v0.35.21
                 val total = info.files.sumOf { it.size } + 64L * 1024 + reserve
-                vm.stagePrepare(pid, R.string.prepare_stage_folder)
+                prepare.stage(pid, R.string.prepare_stage_folder)
                 // v0.35.24: isi folder ternyata memakai struktur yang berlawanan dengan setelan sekarang: beri tahu (mode zip punya toast serupa)
                 val other = withContext(Dispatchers.IO) { probe.otherStructureCount(tree, info) }
                 if (other > 0) say(this@DownloadFlow.ctx.getString(R.string.folder_structure_differs, other), long = true)
@@ -401,7 +403,7 @@ class DownloadFlow(
                     dialogs.offer(PendingDialog.Space(tree, info, null, needed, free, toFolder = true, ctx = ctx)) // v0.36.166
                 }
             } finally {
-                vm.endPrepare(pid)
+                prepare.end(pid)
             }
         }
     }
@@ -446,14 +448,14 @@ class DownloadFlow(
      */
     private fun askClash(uri: Uri, info: ShareInfo, retry: RetryPlan?, items: List<FailedFile>?, ctx: ResumeCtx?, convertMp4: Boolean) {
         uiScope.launch {
-            val pid = vm.beginPrepare(info.title, R.string.prepare_stage_folder, coroutineContext[Job])
+            val pid = prepare.begin(info.title, R.string.prepare_stage_folder, coroutineContext[Job])
             val clashing = try {
                 withContext(Dispatchers.IO) { probe.clashingNames(uri, info, items) }
             } catch (e: CancellationException) {
                 vm.autoMerge = null
                 throw e
             } finally {
-                vm.endPrepare(pid)
+                prepare.end(pid)
             }
             if (clashing.isEmpty()) {
                 begin(uri, info, retry, true, items, ctx, convertMp4, mp4Asked = true, clash = NameClash.AUTO, clashAsked = true)
@@ -929,8 +931,8 @@ class DownloadFlow(
 
     /** Batal di kartu "Menyiapkan unduhan": hentikan persiapan; yang belum masuk antrean tidak meninggalkan apa pun (v0.35.55). */
     fun prepareCancel() {
-        val p = vm.preparing ?: return
-        vm.endPrepare(p.id)
+        val p = prepare.current ?: return
+        prepare.end(p.id)
         p.job?.cancel()
     }
 
