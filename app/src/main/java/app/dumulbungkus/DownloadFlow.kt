@@ -10,9 +10,9 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -29,6 +29,8 @@ import kotlinx.coroutines.withContext
  * [goHome]: pindah ke tab Beranda (v0.36.187, Fase 2a); navigasi tab urusan host, jadi alur ini tidak tahu tab sama sekali.
  * [onNotice]: pesan singkat ke user (v0.36.214, Fase 3 P4); cara menampilkannya (Toast) urusan host, alur ini cuma memilih teks dan
  * panjangnya ([long] = tampil lama).
+ * [uiScope]: scope kerja alur ini (v0.36.215, Fase 3 P5); host menyuntik `lifecycleScope`-nya, jadi hidup-matinya tetap mengikuti Activity
+ * persis seperti dulu, tapi alur tidak lagi mengambilnya dari Activity. Kerja yang harus selamat dari recreate tetap di `vm.viewModelScope`.
  */
 class DownloadFlow(
     private val activity: ComponentActivity,
@@ -37,6 +39,7 @@ class DownloadFlow(
     private val pickOldZip: () -> Unit,
     private val goHome: () -> Unit,
     private val onNotice: (text: CharSequence, long: Boolean) -> Unit,
+    private val uiScope: CoroutineScope,
 ) {
 
     private val resolver get() = activity.contentResolver
@@ -87,7 +90,7 @@ class DownloadFlow(
         } else {
             vm.selectedInfo() ?: return
         }
-        activity.lifecycleScope.launch {
+        uiScope.launch {
             val pid = vm.beginPrepare(info.title, R.string.prepare_stage_space, coroutineContext[Job])
             try {
                 // + sedikit ruang untuk struktur zip; zip gabungan memuat isi zip lama + file gagal (bagian terpotong ikut
@@ -125,7 +128,7 @@ class DownloadFlow(
             pick()
             return
         }
-        activity.lifecycleScope.launch {
+        uiScope.launch {
             val label = vm.resumeCtx?.title ?: vm.check.value.info?.title.orEmpty()
             val pid = vm.beginPrepare(label, R.string.prepare_stage_target, coroutineContext[Job])
             try {
@@ -181,7 +184,7 @@ class DownloadFlow(
         }
         val name = vm.pendingName
         val link = vm.currentLink
-        activity.lifecycleScope.launch {
+        uiScope.launch {
             // v0.35.57: kartu persiapan tanpa Batal (job null): zip kosong dibuat di tengah tahap ini, jadi tidak aman dibatalkan
             val pid = vm.beginPrepare(info.title, R.string.prepare_stage_target, null)
             try {
@@ -231,7 +234,7 @@ class DownloadFlow(
             return
         }
         val name = vm.pendingName
-        activity.lifecycleScope.launch {
+        uiScope.launch {
             // v0.35.57: kartu persiapan tanpa Batal (zip kosong dibuat di tengah tahap ini)
             val label = vm.resumeCtx?.title ?: vm.check.value.info?.title.orEmpty()
             val pid = vm.beginPrepare(label, R.string.prepare_stage_target, null)
@@ -319,7 +322,7 @@ class DownloadFlow(
     /** Coba ulang mode folder: unduh lagi file yang gagal ke folder yang sama (folder sudah dikenal, tanpa pemilih). */
     fun startFolderRetry(plan: RetryPlan) {
         // v0.36.91: folder yang dipindah atau dihapus (atau izinnya hilang) dicek dulu; dulu langsung masuk antrean lalu kartu merah
-        activity.lifecycleScope.launch {
+        uiScope.launch {
             val usable = withContext(Dispatchers.IO) { probe.usableFolderName(plan.source) } != null
             if (!usable) {
                 say(R.string.folder_retry_gone, long = true)
@@ -373,7 +376,7 @@ class DownloadFlow(
         val ctx = vm.resumeCtx
         vm.resumeCtx = null
         val info = ctx?.info ?: vm.selectedInfo() ?: return
-        activity.lifecycleScope.launch {
+        uiScope.launch {
             val pid = vm.beginPrepare(info.title, R.string.prepare_stage_space, coroutineContext[Job])
             try {
                 val reserve = withContext(Dispatchers.IO) { probe.reservedBytes(tree, toFolder = true) } // v0.35.21
@@ -438,7 +441,7 @@ class DownloadFlow(
      * lanjut tanpa dialog, dengan perilaku Otomatis (tidak ada yang perlu diputuskan).
      */
     private fun askClash(uri: Uri, info: ShareInfo, retry: RetryPlan?, items: List<FailedFile>?, ctx: ResumeCtx?, convertMp4: Boolean) {
-        activity.lifecycleScope.launch {
+        uiScope.launch {
             val pid = vm.beginPrepare(info.title, R.string.prepare_stage_folder, coroutineContext[Job])
             val clashing = try {
                 withContext(Dispatchers.IO) { probe.clashingNames(uri, info, items) }
@@ -641,7 +644,7 @@ class DownloadFlow(
                 // izin sementara sudah cukup untuk membaca
             }
         }
-        activity.lifecycleScope.launch {
+        uiScope.launch {
             // jangan sampai file bukan-zip dianggap zip lama lalu ditawarkan untuk dihapus
             val isZip = withContext(Dispatchers.IO) { probe.looksLikeZip(old) }
             if (!isZip) {
@@ -679,7 +682,7 @@ class DownloadFlow(
             startAutoResume(old, s)
             return
         }
-        activity.lifecycleScope.launch {
+        uiScope.launch {
             val ok = withContext(Dispatchers.IO) { probe.looksLikeZip(old) }
             if (!ok) {
                 vm.pendingDialog = PendingDialog.ResumeGone(s)
@@ -949,7 +952,7 @@ class DownloadFlow(
         // v0.35.50: ctx (ResumeJob) membawa file catatan sendiri; tanpa ctx = centangan Beranda seperti dulu
         val info = ctx?.info ?: vm.selectedInfo() ?: return
         if (forceKeep != null) applyKeepFromSession(forceKeep)
-        activity.lifecycleScope.launch {
+        uiScope.launch {
             val dl = ZipDownloader()
             val keep = Prefs.keepFolders(activity)
             val plan = dl.plan(info, keep, reserveReport = true)
