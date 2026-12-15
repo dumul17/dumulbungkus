@@ -4430,40 +4430,22 @@ class BrowserActivity : AppCompatActivity() {
         if (!isFinishing && !isDestroyed) refresh()
     }
 
-    /** Jalan di utas utama: catat sesi, masuk antrean, nyalakan service. Tidak memakai activity (browser boleh sudah ditutup). */
+    /**
+     * Jalan di utas utama. Tidak memakai activity (browser boleh sudah ditutup). v0.36.188 (Fase 2c): browser hanya menyerahkan
+     * permintaan ke [DownloadLauncher.submitFolder]; sesi, jalur, dan antrean diurus di sana, di sini tinggal toast.
+     */
     private fun queueOne(app: android.content.Context, folder: Uri, link: String, info: ShareInfo, keep: Boolean, wifi: Boolean, incognito: Boolean = false) {
-        val label = info.files.firstOrNull()?.name ?: info.title
-        val dup = DownloadHub.inFlight().any { it.toFolder && it.uri == folder && it.link == link }
-        if (dup) {
-            Toast.makeText(app, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
-            return
-        }
-        // v0.36.5: tiap file ke jalur link langsung yang paling lengang, supaya beberapa file jalan bersamaan (bukan antre satu-satu)
-        val lane = DirectLanes.pick(app)
-        val moved = info.copy(files = info.files.map { it.copy(source = lane) })
-        // tab penyamaran: link dan judul tidak dicatat permanen di Sesi. Harganya: kalau app dimatikan di tengah unduhan,
-        // "Lanjutkan" tidak ditawarkan untuk unduhan ini (file .part-nya tetap di folder).
-        // catatan folder supaya Lanjutkan di Antrean mengenali unduhan ini (sama seperti DownloadFlow.folderSessionOf)
-        val session = if (incognito) null else runCatching {
-            DlSession(
-                zipUri = folder.toString(),
-                zipName = runCatching { DocumentFile.fromTreeUri(app, folder)?.name }.getOrNull().orEmpty(),
-                link = link,
-                title = info.title,
-                paths = moved.files.map { it.path },
-                keepFolders = keep,
-                time = System.currentTimeMillis(),
-                folder = true,
-            )
-        }.getOrNull()
-        val pending = PendingDownload(moved, folder, wifi, keep, toFolder = true, link = link, label = label, ledger = !incognito)
-        // v0.36.185 (Fase 2b): catat sesi + masuk antrean + nyalakan service lewat satu pintu
-        val res = DownloadLauncher.submit(app, pending, session)
+        val res = DownloadLauncher.submitFolder(app, DownloadLauncher.FolderRequest(folder, link, info, keep, wifi, incognito))
         val out = res.outcome
-        if (out is DownloadLauncher.Outcome.Queued) {
-            Toast.makeText(app, app.getString(R.string.queue_added, out.waiting) + ": $label", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(app, "Mulai mengunduh: $label", Toast.LENGTH_SHORT).show()
+        when (out) {
+            is DownloadLauncher.Outcome.Duplicate -> {
+                Toast.makeText(app, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
+                return
+            }
+            is DownloadLauncher.Outcome.Queued ->
+                Toast.makeText(app, app.getString(R.string.queue_added, out.waiting) + ": ${res.label}", Toast.LENGTH_SHORT).show()
+            is DownloadLauncher.Outcome.Started ->
+                Toast.makeText(app, "Mulai mengunduh: ${res.label}", Toast.LENGTH_SHORT).show()
         }
         if (res.serviceDenied) {
             Toast.makeText(app, "Buka DumulBungkus untuk memulai unduhan di antrean", Toast.LENGTH_LONG).show()

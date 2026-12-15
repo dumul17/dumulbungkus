@@ -46,4 +46,12 @@ class DownloadLauncherTest {
     @Test fun startServiceUnduhanHanyaDiLauncher() {
         assertEquals(mapOf("DownloadLauncher.kt" to 1), counts("ContextCompat.startForegroundService"))
     }
+
+    /** Pesanan unduhan dirakit hanya di [DownloadLauncher] dan alur Beranda ([DownloadFlow]); browser cuma mengirim [DownloadLauncher.FolderRequest]. */
+    @Test fun pendingDownloadTidakDibuatBrowser() {
+        assertEquals(
+            mapOf("DownloadFlow.kt" to 1, "DownloadHub.kt" to 1, "DownloadLauncher.kt" to 1),
+            counts("PendingDownload"),
+        )
+    }
 }

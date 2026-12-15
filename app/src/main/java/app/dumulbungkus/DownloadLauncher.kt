@@ -2,7 +2,9 @@ package app.dumulbungkus
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.content.ContextCompat
+import androidx.documentfile.provider.DocumentFile
 
 /**
  * v0.36.185 (Fase 2b): satu-satunya pintu masuk antrean unduhan. Sebelumnya dua tempat (`DownloadFlow.launch` dan
@@ -17,15 +19,63 @@ object DownloadLauncher {
         /** Jalur sumbernya bebas: unduhan langsung diambil service. */
         object Started : Outcome
 
+        /** Unduhan yang sama (folder + link) sudah aktif atau menunggu: tidak diantrekan lagi. Hanya dari [submitFolder]. */
+        object Duplicate : Outcome
+
         /** Jalur sumbernya sedang dipakai: menunggu giliran, [waiting] = jumlah yang menunggu di jalur itu termasuk ini. */
         class Queued(val waiting: Int) : Outcome
     }
 
     /** [serviceDenied]: Android menolak service foreground dari app di latar; antrean tetap tersimpan sampai app dibuka. */
-    class Result(val outcome: Outcome, val serviceDenied: Boolean)
+    class Result(val outcome: Outcome, val serviceDenied: Boolean, val label: String = "")
+
+    /**
+     * v0.36.188 (Fase 2c): permintaan unduh dari browser, bukan [PendingDownload]. Browser hanya menyerahkan bahan (folder tujuan,
+     * link, hasil Cek, setelan); jalur, catatan sesi, dan pesanan dirakit di [submitFolder]. [incognito]: tidak dicatat permanen.
+     */
+    class FolderRequest(
+        val folder: Uri,
+        val link: String,
+        val info: ShareInfo,
+        val keepFolders: Boolean,
+        val wifiOnly: Boolean,
+        val incognito: Boolean = false,
+    )
 
     /** Murni, diuji: jalur sibuk = antre, jalur bebas = langsung jalan. */
     fun outcomeOf(laneBusy: Boolean, waiting: Int): Outcome = if (laneBusy) Outcome.Queued(waiting) else Outcome.Started
+
+    /**
+     * Unduhan satu link ke folder (browser). Jalan di utas utama. Dulu dirakit di `BrowserActivity.queueOne`; urutannya tetap:
+     * cek duplikat, pilih jalur, susun catatan sesi, masuk antrean lewat [submit].
+     */
+    fun submitFolder(ctx: Context, r: FolderRequest): Result {
+        val label = r.info.files.firstOrNull()?.name ?: r.info.title
+        val dup = DownloadHub.inFlight().any { it.toFolder && it.uri == r.folder && it.link == r.link }
+        if (dup) return Result(Outcome.Duplicate, false, label)
+        // v0.36.5: tiap file ke jalur link langsung yang paling lengang, supaya beberapa file jalan bersamaan (bukan antre satu-satu)
+        val lane = DirectLanes.pick(ctx)
+        val moved = r.info.copy(files = r.info.files.map { it.copy(source = lane) })
+        // tab penyamaran: link dan judul tidak dicatat permanen di Sesi. Harganya: kalau app dimatikan di tengah unduhan,
+        // "Lanjutkan" tidak ditawarkan untuk unduhan ini (file .part-nya tetap di folder).
+        // catatan folder supaya Lanjutkan di Antrean mengenali unduhan ini (sama seperti DownloadFlow.folderSessionOf)
+        val session = if (r.incognito) null else runCatching {
+            DlSession(
+                zipUri = r.folder.toString(),
+                zipName = runCatching { DocumentFile.fromTreeUri(ctx, r.folder)?.name }.getOrNull().orEmpty(),
+                link = r.link,
+                title = r.info.title,
+                paths = moved.files.map { it.path },
+                keepFolders = r.keepFolders,
+                time = System.currentTimeMillis(),
+                folder = true,
+            )
+        }.getOrNull()
+        val pending = PendingDownload(
+            moved, r.folder, r.wifiOnly, r.keepFolders, toFolder = true, link = r.link, label = label, ledger = !r.incognito,
+        )
+        return submit(ctx, pending, session)
+    }
 
     /**
      * Masukkan [pending] ke antrean dan nyalakan service. Jalan di utas utama, tidak memakai Activity (browser boleh sudah
@@ -54,6 +104,6 @@ object DownloadLauncher {
             // Android 12+ menolak service foreground dari app yang sedang di latar: antrean tetap tersimpan sampai app dibuka
             true
         }
-        return Result(outcome, denied)
+        return Result(outcome, denied, pending.label)
     }
 }
