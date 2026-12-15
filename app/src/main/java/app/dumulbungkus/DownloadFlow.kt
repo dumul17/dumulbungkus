@@ -850,18 +850,16 @@ class DownloadFlow(
             val plan = ZipDownloader().plan(info, keep, reserveReport = false) // v0.36.163: tujuan folder, tanpa cadangan nama laporan
             // v0.35.41: satu query per folder; isi folder yang tidak terbaca jatuh ke FolderSink.has seperti sebelumnya
             val reader = DirReader(activity, tree)
-            var fallback = 0
-            val left = plan.filter {
-                // v0.36.161: ukuran perkiraan (HLS/DASH) tidak dibandingkan (0 = tidak ada kecocokan ukuran); catatan basi memveto tebakan ukuran
-                val r = reader.there(it.name, if (FolderLedger.estimated(it.file)) 0L else it.file.size, clash)
-                val have = r ?: run {
-                    fallback++
-                    sink.alreadyThere(it.name, it.file)
-                }
-                !((have && !sink.ledgerStale(it.name, it.file)) || sink.ledgerDone(it.name, it.file)) // v0.36.159: catatan permanen ([FolderLedger]) juga bukti sudah ada
-            }
-            Log.i("FolderSummary", "reader queries=${reader.queries} fallback=$fallback")
-            FolderSummary(name, plan.size, plan.size - left.size, left.sumOf { it.file.size })
+            // v0.36.212 (P2): keputusan per file pindah ke [FolderSummaries.tally] (murni, bisa dites); di sini tinggal merangkai pembacanya
+            val t = FolderSummaries.tally(
+                plan,
+                there = { n, s -> reader.there(n, s, clash) },
+                alreadyThere = { sink.alreadyThere(it.name, it.file) },
+                ledgerStale = { sink.ledgerStale(it.name, it.file) },
+                ledgerDone = { sink.ledgerDone(it.name, it.file) },
+            )
+            Log.i("FolderSummary", "reader queries=${reader.queries} fallback=${t.fallback}")
+            FolderSummary(name, t.total, t.done, t.remaining)
         } catch (_: Exception) {
             FolderSummary(null, 0, 0, 0L)
         }
