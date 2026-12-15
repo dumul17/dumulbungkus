@@ -3,7 +3,6 @@ package app.dumulbungkus
 import android.content.Context
 import android.util.Log
 import android.webkit.WebView
-import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import okhttp3.HttpUrl
@@ -140,7 +139,13 @@ object FrameRef {
 
     private var av1Loaded = false
     private val av1Webs = java.util.Collections.newSetFromMap(java.util.WeakHashMap<WebView, Boolean>())
-    private val av1Handlers = java.util.WeakHashMap<WebView, ScriptHandler>()
+
+    /**
+     * v0.36.177 (Fase 1c): kedua skrip awal dokumen FrameRef sebagai entri [ScriptRegistry]. [ENTRY] (pelapor asal frame media)
+     * sekarang punya pegangan tersimpan sehingga bisa dilepas; [AV1_ENTRY] diselaraskan lewat [ScriptRegistry.sync].
+     */
+    internal val ENTRY = ScriptEntry("frame-ref", JS, setOf("*"))
+    internal val AV1_ENTRY = ScriptEntry("hide-av1", AV1_JS, setOf("*"))
 
     /** Pasang (atau lepas) skrip AV1 di [w] sesuai setelan. Utas utama. */
     @Synchronized
@@ -156,8 +161,7 @@ object FrameRef {
         av1Webs.add(w)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         try {
-            av1Handlers.remove(w)?.remove()
-            if (hideAv1) av1Handlers[w] = WebViewCompat.addDocumentStartJavaScript(w, AV1_JS, setOf("*"))
+            ScriptRegistry.sync(w, AV1_ENTRY.name, if (hideAv1) AV1_ENTRY else null)
         } catch (_: Exception) {
         }
     }
@@ -185,7 +189,7 @@ object FrameRef {
                     else -> note(data, sourceOrigin.toString())
                 }
             }
-            WebViewCompat.addDocumentStartJavaScript(w, JS, setOf("*"))
+            ScriptRegistry.install(w, ENTRY)
         } catch (_: Exception) {
         }
     }
