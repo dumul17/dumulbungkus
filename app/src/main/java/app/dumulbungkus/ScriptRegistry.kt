@@ -11,7 +11,8 @@ import androidx.webkit.WebViewFeature
  * Pembukuannya ada di [ScriptHandles] (murni, diuji unit); di sini hanya penyambung ke androidx.webkit.
  *
  * Skrip dengan isi tetap dipasang lewat [install] (nama sudah ada = diabaikan); skrip yang isinya bergantung setelan lewat [sync].
- * Tahap ini baru dipakai [PinchZoom] (install), [NightMode] dan [Privacy] (sync). Skrip lain (FrameRef, AdBlock, AutoUnmute) menyusul satu per satu.
+ * Sejak Fase 1 selesai (v0.36.183) semua skrip awal dokumen (PinchZoom, NightMode, Privacy, FrameRef+AV1, enam entri AdBlock,
+ * AutoUnmute) lewat sini; daftar nama dikunci `ScriptInventoryTest`. Yang belum: HOOK WebFetch/Headless (WebView sekali pakai).
  * Belum ada yang memanggil [removeAll] saat WebView dihancurkan: sengaja, supaya perilaku lama tidak berubah.
  */
 object ScriptRegistry {

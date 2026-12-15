@@ -201,4 +201,28 @@ class ZipDownloaderMergeTest {
         assertEquals(3, server.hitsOn("/c.bin").size) // MAX_ATTEMPTS
         assertTrue(server.hitsOn("/a.bin").isEmpty())
     }
+
+    /**
+     * v0.36.195: karakterisasi `entry.done >= ff.file.size` di [ZipDownloader.mergeToZip]. Entry lama yang LEBIH PANJANG dari
+     * ukuran rencana dianggap sudah penuh: disalin apa adanya (tidak dipotong, tidak diunduh ulang, nol request) dan tidak
+     * dilaporkan gagal. Mengunci perilaku sekarang; kalau bedah engine mengubahnya, berhenti dan periksa.
+     */
+    @Test fun oldEntryLongerThanPlannedSizeCountsAsCompleteAndIsKeptWhole() {
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        server.route("/b.bin") { ex, _ -> FakeServer.serveData(ex, bData) }
+        val planned = 100_000
+        val info = share(rf("/Album/b.bin", planned, "${server.base}/b.bin"))
+        val plan = dl.plan(info, true, true)
+        val bName = plan.single().name
+        val longer = planned + 5_000
+        val old = zipOf { put(bName, bData, upTo = longer) }
+        val m = merge(dl, plan, old)
+
+        assertTrue(m.still.isEmpty())
+        assertEquals(listOf(bName), m.entries.keys.toList()) // tanpa _gagal.txt
+        assertEquals(longer, m.entries.getValue(bName).size) // utuh seperti di zip lama, tidak dipotong ke ukuran rencana
+        assertTrue(bData.copyOf(longer).contentEquals(m.entries.getValue(bName)))
+        assertTrue(server.hits.isEmpty())
+    }
 }
