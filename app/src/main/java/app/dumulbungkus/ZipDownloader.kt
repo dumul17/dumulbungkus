@@ -250,38 +250,6 @@ class ZipDownloader(
         return got
     }
 
-    /** Status satu file yang sedang ditulis ke zip. */
-    private class Entry(val name: String, size: Long) {
-        var open = false
-        var done = 0L
-        var expected = size
-        var complete = false
-        var lastError = "" // alasan gagal percobaan terakhir, untuk diagnosa
-        var sawExpiry = false // v0.36.125: percobaan terakhir dijawab 403/410 (alamat unduh mungkin kedaluwarsa)
-        var refetchBlocked = false // v0.36.150: pembacaan ulang share tidak terjadi hanya karena jeda belum lewat atau bacanya gagal (bukan "tidak ada alamat baru")
-        var emitAt = 0L // v0.36.7: kapan progres terakhir dikirim (HLS membatasi 5x per detik)
-
-        /** v0.36.24: hanya untuk tampilan. Byte yang sudah sampai dari jaringan tapi belum tertulis berurutan (unduhan paralel). [done] tidak pernah memuatnya. */
-        @Volatile
-        var ahead = 0L
-    }
-
-    /** Konteks bersama selama satu file diunduh (supaya parameter fungsi tidak kepanjangan). */
-    private class Ctx(
-        val sink: EntrySink,
-        val buf: ByteArray,
-        val index: Int,
-        val total: Int,
-        val completedBefore: Long,
-        val overallTotal: Long,
-        val onProgress: (ZipProgress) -> Unit,
-        val allowed: () -> Boolean,
-        val check: () -> Unit,
-    )
-
-    /** FATAL (v0.36.7, HLS): gagal dan tidak ada gunanya diulang (DRM, siaran langsung, sisa .part tidak cocok). */
-    private enum class Pump { COMPLETE, BAD, INTERRUPTED, PAUSED, FATAL }
-
     /**
      * @return file yang gagal / tidak lengkap (kosong kalau semua sukses), supaya bisa dicoba ulang.
      * Coroutine yang dibatalkan akan melempar CancellationException.
