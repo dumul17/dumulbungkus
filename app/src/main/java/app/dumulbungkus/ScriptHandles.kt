@@ -96,6 +96,12 @@ class ScriptHandles<W : Any, H : Any>(
         return SyncResult.REPLACED
     }
 
+    /** v0.36.180: apakah keadaan [name] di [w] sudah persis [e] (sama isi dan origin)? [e] null = memang harus tidak ada. Tanpa efek samping. */
+    fun matches(w: W, name: String, e: ScriptEntry?): Boolean {
+        val cur = byWeb[w]?.get(name)?.entry
+        return if (e == null) cur == null else cur != null && cur.sameContent(e)
+    }
+
     fun isInstalled(w: W, name: String): Boolean = byWeb[w]?.containsKey(name) == true
 
     fun names(w: W): Set<String> = byWeb[w]?.keys?.toSet() ?: emptySet()

@@ -1,0 +1,90 @@
+package app.dumulbungkus
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * v0.36.180 (Fase 1c): [AdBlock.buildFrameEntries] memecah skrip komposit AdBlock jadi entri registry. Mengunci nama, urutan,
+ * saklar, dan awalan daftar izin. Isi tiap skrip dikenali lewat penjaga `window.__dumul*` miliknya.
+ */
+class AdBlockFrameEntriesTest {
+    private val allow = "[\"a.example\",\"b.example\"]"
+    private val pre = "window.__dumulAdAllow=$allow;"
+
+    private fun build(cosmetic: Boolean = false, diag: Boolean = false, sweep: Boolean = false, wg: Boolean = true) =
+        AdBlock.buildFrameEntries("NET;", allow, cosmetic, diag, sweep, wg)
+
+    @Test
+    fun hanyaPenggagalFetchKalauSaklarMati() {
+        val e = build()
+        assertEquals(listOf("adblock-netfail"), e.map { it.name })
+        assertEquals(pre + "window.__dumulWG=true;NET;", e[0].js)
+    }
+
+    @Test
+    fun penjagaWorkerIkutSaklar() {
+        assertTrue(build(wg = false)[0].js.contains("window.__dumulWG=false;"))
+    }
+
+    @Test
+    fun semuaSaklarNyalaUrutanSamaDenganKomposit() {
+        val e = build(cosmetic = true, diag = true, sweep = true)
+        assertEquals(
+            listOf("adblock-netfail", "adblock-push", "adblock-fb-box", "adblock-fb-appbar", "adblock-diagnet", "adblock-sweep"),
+            e.map { it.name },
+        )
+        assertEquals(AdBlock.FRAME_NAMES, e.map { it.name })
+    }
+
+    @Test
+    fun urutanSebagianTetapMengikutiDaftarNama() {
+        val e = build(cosmetic = true, sweep = true)
+        val order = AdBlock.FRAME_NAMES.filter { n -> e.any { it.name == n } }
+        assertEquals(order, e.map { it.name })
+    }
+
+    @Test
+    fun saklarKosmetikMenyalakanTigaPemburu() {
+        val e = build(cosmetic = true)
+        assertEquals(listOf("adblock-netfail", "adblock-push", "adblock-fb-box", "adblock-fb-appbar"), e.map { it.name })
+        assertTrue(e[1].js.contains("__dumulAdPush"))
+        assertTrue(e[2].js.contains("__dumulFbBox"))
+        assertTrue(e[3].js.contains("__dumulFbApp"))
+    }
+
+    @Test
+    fun penyapuDanDiagnostikPunyaSaklarSendiri() {
+        val e = build(diag = true, sweep = true)
+        assertEquals(listOf("adblock-netfail", "adblock-diagnet", "adblock-sweep"), e.map { it.name })
+        assertTrue(e[1].js.contains("__dumulDiagNet"))
+        assertTrue(e[2].js.contains("__dumulSweep"))
+    }
+
+    @Test
+    fun daftarIzinDiawaliKecualiPencatatDiagnostik() {
+        val e = build(cosmetic = true, diag = true, sweep = true)
+        for (x in e) {
+            if (x.name == "adblock-diagnet") assertFalse(x.js.startsWith("window.__dumulAdAllow=")) else assertTrue(x.name, x.js.startsWith(pre))
+        }
+    }
+
+    @Test
+    fun semuaBerlakuDiSemuaOriginDanNamaUnikTidakBentrokDenganEntriLain() {
+        val e = build(cosmetic = true, diag = true, sweep = true)
+        assertTrue(e.all { it.origins == setOf("*") })
+        val others = listOf(PinchZoom.ENTRY, NightMode.ENTRY, FrameRef.ENTRY, FrameRef.AV1_ENTRY).map { it.name }
+        val all = others + e.map { it.name }
+        assertEquals(all.size, all.toSet().size)
+    }
+
+    @Test
+    fun isiSamaDianggapSamaIsiBedaDianggapBeda() {
+        val a = build(cosmetic = true)
+        val b = build(cosmetic = true)
+        assertTrue(a.indices.all { a[it].sameContent(b[it]) })
+        val c = AdBlock.buildFrameEntries("NET;", "[\"c.example\"]", true, false, false, true)
+        assertFalse(a[0].sameContent(c[0]))
+    }
+}

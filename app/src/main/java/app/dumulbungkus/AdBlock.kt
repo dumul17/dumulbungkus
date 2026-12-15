@@ -7,10 +7,8 @@ import android.os.Looper
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import androidx.webkit.ScriptHandler
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
@@ -705,9 +703,6 @@ object AdBlock {
 
     // ---------- pemburu di semua frame (v0.36.48) ----------
 
-    /** Pendaftaran skrip awal-dokumen per WebView + sidik konfigurasinya, supaya pasang ulang hanya kalau pengaturan berubah. */
-    private val frameScripts = java.util.WeakHashMap<WebView, Pair<ScriptHandler, String>>()
-
     private const val NETFAIL_EXTRA_MAX = 6000
 
     /**
@@ -1055,33 +1050,55 @@ object AdBlock {
 })();
 """
 
-    /** Skrip pemburu + daftar izin situs, untuk dipasang di awal dokumen semua frame; null kalau adblock mati. */
-    private fun frameJs(): String? {
-        if (!enabled) return null
-        // v0.36.115: dibangun hanya kalau salah satu masukannya berganti (daftar host, daftar izin, atau saklar); selain itu string
-        // yang SAMA dikembalikan, jadi pembanding di [installFrames] selesai di pemeriksaan identitas tanpa membandingkan puluhan KB.
+    // v0.36.180 (Fase 1c): skrip komposit dipecah jadi entri registry per skrip. Urutan di FRAME_NAMES = urutan pasang.
+    internal const val FRAME_NETFAIL = "adblock-netfail"
+    internal const val FRAME_PUSH = "adblock-push"
+    internal const val FRAME_FB_BOX = "adblock-fb-box"
+    internal const val FRAME_FB_APPBAR = "adblock-fb-appbar"
+    internal const val FRAME_DIAGNET = "adblock-diagnet"
+    internal const val FRAME_SWEEP = "adblock-sweep"
+    internal val FRAME_NAMES = listOf(FRAME_NETFAIL, FRAME_PUSH, FRAME_FB_BOX, FRAME_FB_APPBAR, FRAME_DIAGNET, FRAME_SWEEP)
+
+    /**
+     * v0.36.180: entri skrip awal-dokumen semua frame, urut seperti [FRAME_NAMES]. Dulu satu skrip komposit; tiap bagian sudah
+     * berupa IIFE dengan penjaga `window.__dumul*` sendiri, jadi cukup dipisah. Yang membaca daftar izin ([allowJson]) mendapat
+     * awalan `window.__dumulAdAllow=...;` sendiri (nilainya sama untuk semuanya); penjaga Worker `__dumulWG` hanya dibaca
+     * [NETFAIL_JS]. Penggagal fetch selalu ada; sisanya mengikuti saklar. Murni (tanpa Android) supaya bisa diuji unit.
+     */
+    internal fun buildFrameEntries(
+        net: String, allowJson: String, cosmetic: Boolean, diagNet: Boolean, sweep: Boolean, workerGuard: Boolean,
+    ): List<ScriptEntry> {
+        val any = setOf("*")
+        val pre = "window.__dumulAdAllow=$allowJson;"
+        val out = ArrayList<ScriptEntry>(FRAME_NAMES.size)
+        out.add(ScriptEntry(FRAME_NETFAIL, pre + "window.__dumulWG=" + workerGuard + ";" + net, any)) // v0.36.81: fetch ke host iklan gagal sungguhan
+        if (cosmetic) {
+            out.add(ScriptEntry(FRAME_PUSH, pre + PUSH_JS, any))
+            out.add(ScriptEntry(FRAME_FB_BOX, pre + FB_BOX_JS, any)) // v0.36.72: kotak kosong sisa iklan di Facebook
+            out.add(ScriptEntry(FRAME_FB_APPBAR, pre + FB_APPBAR_JS, any)) // v0.36.93: ajakan "Buka aplikasi" Facebook
+        }
+        if (diagNet) out.add(ScriptEntry(FRAME_DIAGNET, DIAGNET_JS, any)) // v0.36.85: pencatat panggilan JS (diagnostik)
+        if (sweep) out.add(ScriptEntry(FRAME_SWEEP, pre + SWEEP_JS, any)) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
+        return out
+    }
+
+    /** Entri skrip frame untuk setelan sekarang; kosong kalau adblock mati. */
+    private fun frameEntries(): List<ScriptEntry> {
+        if (!enabled) return emptyList()
+        // v0.36.115: dibangun hanya kalau salah satu masukannya berganti (daftar host, daftar izin, atau saklar); selain itu daftar yang
+        // SAMA dikembalikan, jadi pembanding isi di [installFrames] selesai di pemeriksaan identitas tanpa membandingkan puluhan KB.
         val net = netFailJs()
         val a = allow
         val flags = (if (cosmetic) 1 else 0) or (if (diagNet) 2 else 0) or (if (sweep) 4 else 0) or (if (workerGuard) 8 else 0)
         val c = frameCache
         if (c != null && c.net === net && c.allow === a && c.flags == flags) return c.out
-        val parts = StringBuilder()
-        parts.append(net) // v0.36.81: fetch ke host iklan gagal sungguhan (bukan 200 kosong)
-        if (cosmetic) {
-            parts.append(PUSH_JS)
-            parts.append(FB_BOX_JS) // v0.36.72: kotak kosong sisa iklan di Facebook
-            parts.append(FB_APPBAR_JS) // v0.36.93: ajakan "Buka aplikasi" Facebook
-        }
-        if (diagNet) parts.append(DIAGNET_JS) // v0.36.85: pencatat panggilan JS (diagnostik)
-        if (sweep) parts.append(SWEEP_JS) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
-        if (parts.isEmpty()) return null
-        val out = "window.__dumulAdAllow=" + JSONArray(a.sorted()).toString() + ";window.__dumulWG=" + workerGuard + ";" + parts
+        val out = buildFrameEntries(net, JSONArray(a.sorted()).toString(), cosmetic, diagNet, sweep, workerGuard)
         frameCache = FrameCache(net, a, flags, out)
         return out
     }
 
-    /** v0.36.115: hasil [frameJs] terakhir beserta masukannya; objek tak berubah, diganti utuh. */
-    private class FrameCache(val net: String, val allow: Set<String>, val flags: Int, val out: String)
+    /** v0.36.115: hasil [frameEntries] terakhir beserta masukannya; objek tak berubah, diganti utuh. */
+    private class FrameCache(val net: String, val allow: Set<String>, val flags: Int, val out: List<ScriptEntry>)
 
     @Volatile
     private var frameCache: FrameCache? = null
@@ -1090,17 +1107,16 @@ object AdBlock {
      * Pasang pemburu spanduk di awal dokumen SEMUA frame [w], termasuk iframe lintas situs (yang tidak terjangkau `evaluateJavascript`).
      * Dipanggil saat WebView dibuat, tiap halaman mulai dimuat, dan setelah pengaturan adblock berubah; tidak melakukan apa-apa kalau
      * konfigurasinya sama dengan yang terpasang. Tanpa DOCUMENT_START_SCRIPT, pemburu tetap jalan di halaman utama lewat [cosmeticJs].
+     * v0.36.180: lewat [ScriptRegistry]. Kalau ADA entri yang beda, semua entri AdBlock dilepas lalu dipasang ulang berurutan, supaya
+     * urutan pasang (penggagal fetch sebelum pencatat diagnostik) tidak bergeser oleh satu entri yang diganti.
      */
     fun installFrames(w: WebView) {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        if (!ScriptRegistry.supported()) return
         try {
-            val js = frameJs()
-            val key = js ?: ""
-            val cur = frameScripts[w]
-            if (cur != null && cur.second == key) return
-            cur?.first?.remove()
-            frameScripts.remove(w)
-            if (js != null) frameScripts[w] = Pair(WebViewCompat.addDocumentStartJavaScript(w, js, setOf("*")), key)
+            val want = frameEntries()
+            if (FRAME_NAMES.all { n -> ScriptRegistry.matches(w, n, want.firstOrNull { it.name == n }) }) return
+            for (n in FRAME_NAMES) ScriptRegistry.remove(w, n)
+            for (e in want) ScriptRegistry.install(w, e)
         } catch (_: Exception) {
         }
     }

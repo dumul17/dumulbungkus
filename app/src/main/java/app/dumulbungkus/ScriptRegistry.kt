@@ -39,6 +39,9 @@ object ScriptRegistry {
         return handles.sync(w, name, e)
     }
 
+    /** v0.36.180: lihat [ScriptHandles.matches]. */
+    fun matches(w: WebView, name: String, e: ScriptEntry?): Boolean = handles.matches(w, name, e)
+
     fun isInstalled(w: WebView, name: String): Boolean = handles.isInstalled(w, name)
 
     fun installed(w: WebView): Set<String> = handles.names(w)

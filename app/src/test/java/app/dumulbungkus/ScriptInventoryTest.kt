@@ -22,6 +22,16 @@ class ScriptInventoryTest {
     }
 
     @Test
+    fun namaEntriAdBlockTerkunciDanTidakBentrok() {
+        assertEquals(
+            listOf("adblock-netfail", "adblock-push", "adblock-fb-box", "adblock-fb-appbar", "adblock-diagnet", "adblock-sweep"),
+            AdBlock.FRAME_NAMES,
+        )
+        val all = entries.map { it.name } + AdBlock.FRAME_NAMES
+        assertEquals(all.size, all.toSet().size)
+    }
+
+    @Test
     fun frameRefBerlakuDiSemuaOriginDanIsinyaDipakaiPelapor() {
         assertEquals(setOf("*"), FrameRef.ENTRY.origins)
         assertTrue(FrameRef.ENTRY.js.contains("dumulFrame"))
