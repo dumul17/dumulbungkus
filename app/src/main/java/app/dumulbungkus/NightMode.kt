@@ -18,6 +18,9 @@ object NightMode {
      */
     fun js(on: Boolean): String = if (on) ON_JS else OFF_JS
 
+    /** Skrip awal dokumen mode malam sebagai entri registry ([ScriptRegistry]), v0.36.173. Dipasang hanya selagi saklarnya nyala. */
+    val ENTRY = ScriptEntry("night-mode", ON_JS, setOf("*"))
+
     private const val OFF_JS = """
 (function () {
   window.__dumulNightRun = false;

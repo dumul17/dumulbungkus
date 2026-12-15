@@ -48,7 +48,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.appcompat.app.AppCompatActivity
@@ -766,12 +765,10 @@ class BrowserActivity : AppCompatActivity() {
      */
     private fun applyNight(w: WebView, on: Boolean) {
         w.setBackgroundColor(if (on) Color.BLACK else Color.WHITE)
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return // cadangan: [Client.applyNight] per halaman
-        try {
-            BrowserStore.nightScripts.remove(w)?.remove()
-            if (on) BrowserStore.nightScripts[w] = WebViewCompat.addDocumentStartJavaScript(w, NightMode.js(true), setOf("*"))
-        } catch (_: Exception) {
-        }
+        // v0.36.173: pegangan skripnya dipegang [ScriptRegistry] (cadangan kalau WebView tanpa skrip awal dokumen: [Client.applyNight] per halaman).
+        // Dilepas dulu lalu dipasang lagi, sama seperti sebelumnya.
+        ScriptRegistry.remove(w, NightMode.ENTRY.name)
+        if (on) ScriptRegistry.install(w, NightMode.ENTRY)
     }
 
     /**
