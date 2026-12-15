@@ -347,7 +347,7 @@ class ZipDownloader(
                 ensureActive()
                 val f = item.file
                 val entry = Entry(item.name, f.size)
-                val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal - lost, onProgress, allowed, folder::afterComplete) {
+                val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal - lost, onProgress, allowed, folder::completeFile, folder::afterComplete) {
                     ensureActive()
                 }
                 val ok = if (folder.alreadyThere(item.name, f)) {
@@ -706,9 +706,10 @@ class ZipDownloader(
         }
 
         if (e.open) c.sink.end()
+        var done: CompletedFile? = null // v0.36.208: laporan file final untuk afterComplete; null = tidak ada yang diresmikan
         if (e.complete) {
             try {
-                c.sink.complete()
+                done = c.complete()
             } catch (ex: IOException) {
                 e.complete = false
                 note(e, "simpan", ex.message.orEmpty().ifEmpty { "gagal mengganti nama file" })
@@ -740,7 +741,7 @@ class ZipDownloader(
                     )
                 }
             }
-            c.afterComplete(onPct) {
+            c.afterComplete(done, onPct) {
                 try {
                     c.check()
                     false

@@ -36,15 +36,12 @@ class FolderSink(
     private var part: DocumentFile? = null // file .part yang sedang/terakhir ditulis
     private var partDir: DocumentFile? = null
     private var finalName = ""
-    private var doneDir: DocumentFile? = null // folder dan nama file yang baru diresmikan [complete], untuk [afterComplete]
-    private var doneName = ""
     private var curName = "" // path relatif file yang sedang ditulis (kunci identitas)
     private val tags = HashMap<String, PartIdentity.Id>() // identitas yang diumumkan downloader per nama file
     private val untracked = HashSet<String>() // v0.36.178: nama file yang tidak boleh dicatat di ledger ([FolderLedger.trackable])
     private val estimates = HashSet<String>() // v0.36.159: nama file yang ukuran sumbernya cuma perkiraan (HLS/DASH)
     private val variants = HashMap<String, String>() // v0.36.159: pembeda isi per nama file ([FolderLedger.variant])
     private val store: FolderLedger.Store? by lazy { if (ledger && linkKey.isNotEmpty()) FolderLedger.prefsStore(ctx) else null }
-    private var doneKey: String? = null // kunci catatan file yang baru diresmikan, supaya [afterComplete] bisa memperbaruinya
 
     private fun failure() = IOException(ctx.getString(R.string.err_cannot_write))
 
@@ -301,9 +298,12 @@ class FolderSink(
      * v0.35.47: file lama bernama sama tidak ditimpa. Isinya persis sama (atau kosong) = dibuang supaya tidak dobel;
      * selain itu disisihkan jadi `nama (lama).ext`. Gagal ganti nama = `.part` tetap utuh, diresmikan lain kali.
      */
-    override fun complete() {
-        val f = part ?: return
-        val dir = partDir ?: return
+    override fun complete() { completeFile() }
+
+    /** v0.36.208: badan [complete] lama, sekarang melapor file finalnya sebagai nilai; state done* yang basi antar-file dihapus. */
+    override fun completeFile(): CompletedFile? {
+        val f = part ?: return null
+        val dir = partDir ?: return null
         part = null
         val old = dir.findFile(finalName)
         var aside: DocumentFile? = null
@@ -333,23 +333,20 @@ class FolderSink(
             Log.w(TAG, "file lama tidak bisa dihapus setelah ditimpa, dibiarkan sebagai ${aside.name}")
         }
         PartIdentity.remove(ctx, idKey(curName)) // utuh: identitas tidak diperlukan lagi
-        doneDir = dir
-        doneName = target
-        recordLedger(curName, dir, target)
+        return CompletedFile(dir, target, recordLedger(curName, dir, target))
     }
 
     /** v0.36.159: catat file yang baru utuh (nama akhir dan ukurannya) kalau identitas sumbernya diketahui. Gagal mencatat tidak menggagalkan unduhan. */
-    private fun recordLedger(planned: String, dir: DocumentFile, leaf: String) {
-        doneKey = null
-        val st = store ?: return
-        val id = tags[planned] ?: return
-        if (planned in untracked) return // v0.36.178
-        runCatching {
-            val size = dir.findFile(leaf)?.takeIf { it.isFile }?.length() ?: return
+    private fun recordLedger(planned: String, dir: DocumentFile, leaf: String): String? {
+        val st = store ?: return null
+        val id = tags[planned] ?: return null
+        if (planned in untracked) return null // v0.36.178
+        return runCatching {
+            val size = dir.findFile(leaf)?.takeIf { it.isFile }?.length() ?: return null
             val key = FolderLedger.key(treeUri.toString(), linkKey, id.path, id.size, planned in estimates, planned, variants[planned].orEmpty())
             FolderLedger.record(st, key, FolderLedger.Entry(leaf, size, System.currentTimeMillis()))
-            doneKey = key
-        }
+            key
+        }.getOrNull()
     }
 
     /** v0.36.159: sesudah diubah (TS/DASH jadi MP4), catatan menunjuk berkas hasilnya; [leaf] null = hasilnya terpecah, catatan dibuang. */
@@ -367,12 +364,10 @@ class FolderSink(
      * hanya kalau MP4-nya jadi dan tidak kosong. Nama MP4 sudah dipakai = tidak menimpa, hasilnya `nama (2).mp4` (v0.36.64). Gagal atau dibatalkan =
      * MP4 setengah jadi dibuang, `.ts` tetap utuh (bisa diubah manual dari tab Berkas). Tidak pernah melempar.
      */
-    override fun afterComplete(onPct: (Int) -> Unit, cancelled: () -> Boolean) {
-        val dir = doneDir ?: return
-        val name = doneName
-        doneDir = null
-        val key = doneKey
-        doneKey = null
+    override fun afterComplete(done: CompletedFile?, onPct: (Int) -> Unit, cancelled: () -> Boolean) {
+        val dir = done?.dir ?: return
+        val name = done.name
+        val key = done.key
         if (name.endsWith(".${DashMark.EXT}", ignoreCase = true)) {
             afterDash(dir, name, key, onPct, cancelled) // v0.36.25: video + suara Facebook; tidak ikut saklar convertTs (file .dash tidak bisa diputar)
             return
