@@ -1,0 +1,280 @@
+package app.dumulbungkus
+
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.Timeout
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.ZipInputStream
+import kotlin.concurrent.thread
+
+/**
+ * v0.36.191 (Fase 3, harness engine): pagar karakterisasi [ZipDownloader] sebelum dibedah. Mesin diuji lewat jalur zip
+ * ([ZipDownloader.downloadToZip]) lawan server lokal palsu ([FakeServer]), jadi jaringan, Range, putus di tengah, alamat
+ * kedaluwarsa, dan potongan paralel berjalan sungguhan; hanya sumbernya ([FakeExtractor]) dan tujuannya (zip di memori) yang palsu.
+ *
+ * Isi test ini mengunci perilaku SEKARANG. Kalau bedah engine mengubah salah satunya, itu perubahan perilaku: berhenti dan
+ * periksa, jangan melonggarkan test. Belum tercakup (menyusul): jalur folder (butuh [FolderSink] SAF), [ZipDownloader.mergeToZip],
+ * HLS/DASH, batas laju, dan offline.
+ *
+ * Catatan waktu: jeda antar percobaan engine nyata (1,5 dtk x nomor percobaan), jadi test yang memutus atau menolak
+ * memakan beberapa detik. Itu disengaja; tidak ada jam palsu di engine.
+ */
+class ZipDownloaderEngineTest {
+    @get:Rule val timeout: Timeout = Timeout(180, TimeUnit.SECONDS)
+
+    private lateinit var server: FakeServer
+
+    @Before fun up() {
+        server = FakeServer()
+    }
+
+    @After fun down() {
+        server.close()
+    }
+
+    private class Outcome(val failed: List<FailedFile>, val entries: Map<String, ByteArray>, val progress: List<ZipProgress>)
+
+    private fun rf(path: String, size: Int, url: String) =
+        RemoteFile(path = path, name = path.substringAfterLast('/'), size = size.toLong(), dlink = url)
+
+    private fun share(vararg files: RemoteFile) = ShareInfo(title = "/Album", files = files.toList(), all = files.toList())
+
+    private fun runZip(dl: ZipDownloader, info: ShareInfo): Outcome {
+        val out = ByteArrayOutputStream()
+        val progress = CopyOnWriteArrayList<ZipProgress>()
+        val failed = runBlocking { dl.downloadToZip(info, out) { progress += it } }
+        val entries = LinkedHashMap<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                entries[e.name] = z.readBytes()
+            }
+        }
+        return Outcome(failed, entries, progress)
+    }
+
+    // ---------- jalur biasa: satu koneksi ----------
+
+    @Test fun plainDownloadWritesEveryFileWithPlannedNames() {
+        val a = FakeServer.pattern(70_000, 1)
+        val b = FakeServer.pattern(1, 2)
+        val c = FakeServer.pattern(200_000, 3)
+        server.route("/a.bin") { ex, _ -> FakeServer.serveData(ex, a) }
+        server.route("/b.bin") { ex, _ -> FakeServer.serveData(ex, b) }
+        server.route("/c.bin") { ex, _ -> FakeServer.serveData(ex, c) }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(
+            rf("/Album/a.bin", a.size, "${server.base}/a.bin"),
+            rf("/Album/sub/b.bin", b.size, "${server.base}/b.bin"),
+            rf("/c.bin", c.size, "${server.base}/c.bin"),
+        )
+        val names = dl.plan(info, keepFolders = true, reserveReport = true).map { it.name }
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertEquals(names, r.entries.keys.toList()) // nama dan urutan persis rencana, tanpa _gagal.txt
+        assertTrue(a.contentEquals(r.entries.getValue(names[0])))
+        assertTrue(b.contentEquals(r.entries.getValue(names[1])))
+        assertTrue(c.contentEquals(r.entries.getValue(names[2])))
+        // satu permintaan per file, tanpa Range
+        for (p in listOf("/a.bin", "/b.bin", "/c.bin")) {
+            val h = server.hitsOn(p)
+            assertEquals(1, h.size)
+            assertNull(h[0].range)
+        }
+        // progres terakhir = semua byte tertulis
+        assertEquals((a.size + b.size + c.size).toLong(), r.progress.last().overallBytes)
+    }
+
+    @Test fun cutBodyResumesFromLastWrittenByteWithRange() {
+        val data = FakeServer.pattern(300_000, 4)
+        val cutAt = 120_000
+        server.route("/cut.bin") { ex, n -> if (n == 1) FakeServer.serveCut(ex, data, cutAt) else FakeServer.serveData(ex, data) }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rf("/Album/cut.bin", data.size, "${server.base}/cut.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(data.contentEquals(r.entries.getValue(name))) // tidak ada byte hilang atau tertempel dua kali
+        val h = server.hitsOn("/cut.bin")
+        assertEquals(2, h.size)
+        assertNull(h[0].range)
+        assertEquals("bytes=$cutAt-", h[1].range) // lanjut tepat dari byte terakhir yang tertulis
+    }
+
+    @Test fun serverIgnoringRangeOnResumeStillGivesExactFile() {
+        val data = FakeServer.pattern(250_000, 5)
+        val cutAt = 90_000
+        server.route("/norange.bin") { ex, n ->
+            if (n == 1) FakeServer.serveCut(ex, data, cutAt) else FakeServer.serveData(ex, data, honorRange = false)
+        }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rf("/Album/norange.bin", data.size, "${server.base}/norange.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(data.contentEquals(r.entries.getValue(name))) // bagian lama dilewati, bukan ditulis ulang
+        val h = server.hitsOn("/norange.bin")
+        assertEquals(2, h.size)
+        assertEquals("bytes=$cutAt-", h[1].range) // tetap diminta lanjut; server yang menolak, pengunduh yang melompati
+    }
+
+    @Test fun persistentServerErrorFailsAfterThreeAttemptsAndIsReported() {
+        server.route("/boom.bin") { ex, _ -> FakeServer.serveStatus(ex, 500) }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rf("/Album/boom.bin", 1000, "${server.base}/boom.bin"))
+        val r = runZip(dl, info)
+
+        assertEquals(1, r.failed.size)
+        assertTrue(r.failed[0].reason.contains("HTTP 500"))
+        assertEquals(3, server.hitsOn("/boom.bin").size) // MAX_ATTEMPTS
+        assertEquals(listOf(ZipDirectory.REPORT_NAME), r.entries.keys.toList()) // file gagal tidak meninggalkan entry setengah jadi
+        assertTrue(String(r.entries.getValue(ZipDirectory.REPORT_NAME)).contains("boom.bin"))
+    }
+
+    @Test fun unknownSourceFailsWithoutAnyRequest() {
+        val dl = ZipDownloader() // extractorFor bawaan: tidak ada sumber
+        val info = share(rf("/Album/x.bin", 10, "${server.base}/x.bin"))
+        val r = runZip(dl, info)
+
+        assertEquals(1, r.failed.size)
+        assertTrue(r.failed[0].reason.contains("tidak dikenali"))
+        assertTrue(server.hits.isEmpty())
+    }
+
+    @Test fun pauseHoldsBeforeTheRequestAndSpendsNoAttempt() {
+        val data = FakeServer.pattern(50_000, 6)
+        server.route("/pause.bin") { ex, _ -> FakeServer.serveData(ex, data) }
+        val paused = AtomicBoolean(true)
+        val hitsWhilePaused = AtomicInteger(-1)
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake }, isPaused = { paused.get() })
+        val info = share(rf("/Album/pause.bin", data.size, "${server.base}/pause.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val t = thread {
+            Thread.sleep(900)
+            hitsWhilePaused.set(server.hits.size)
+            paused.set(false)
+        }
+        val r = runZip(dl, info)
+        t.join()
+
+        assertEquals(0, hitsWhilePaused.get()) // selama dijeda tidak ada permintaan sama sekali
+        assertTrue(r.failed.isEmpty())
+        assertTrue(data.contentEquals(r.entries.getValue(name)))
+        assertEquals(1, server.hitsOn("/pause.bin").size) // dijeda tidak memakai jatah percobaan
+        assertTrue(r.progress.any { it.name == "Dijeda" })
+    }
+
+    // ---------- alamat kedaluwarsa (403/410) ----------
+
+    @Test fun expiredLinkIsRefreshedWithoutSpendingAnAttempt() {
+        val data = FakeServer.pattern(200_000, 7)
+        server.route("/old.bin") { ex, _ -> FakeServer.serveStatus(ex, 403) }
+        server.route("/new.bin") { ex, _ -> FakeServer.serveData(ex, data) }
+        val path = "/Album/exp.bin"
+        val fake = FakeExtractor { listOf(rf(path, data.size, "${server.base}/new.bin")) }
+        val dl = ZipDownloader(extractorFor = { fake })
+        dl.shareLink = "https://share.example/s/abc"
+        val info = share(rf(path, data.size, "${server.base}/old.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(data.contentEquals(r.entries.getValue(name)))
+        assertEquals(1, fake.refreshCalls.get())
+        assertEquals(1, server.hitsOn("/old.bin").size) // tidak diulang ke alamat lama
+        assertEquals(1, server.hitsOn("/new.bin").size)
+        assertNull(server.hitsOn("/new.bin")[0].range)
+    }
+
+    @Test fun expiryAfterCutRefreshesThenResumesFromLastByte() {
+        val data = FakeServer.pattern(260_000, 8)
+        val cutAt = 100_000
+        // alamat lama: putus di tengah, lalu kedaluwarsa; alamat baru melayani Range
+        server.route("/old2.bin") { ex, n -> if (n == 1) FakeServer.serveCut(ex, data, cutAt) else FakeServer.serveStatus(ex, 403) }
+        server.route("/new2.bin") { ex, _ -> FakeServer.serveData(ex, data) }
+        val path = "/Album/exp2.bin"
+        val fake = FakeExtractor { listOf(rf(path, data.size, "${server.base}/new2.bin")) }
+        val dl = ZipDownloader(extractorFor = { fake })
+        dl.shareLink = "https://share.example/s/abc"
+        val info = share(rf(path, data.size, "${server.base}/old2.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(data.contentEquals(r.entries.getValue(name)))
+        assertEquals(1, fake.refreshCalls.get())
+        assertEquals(2, server.hitsOn("/old2.bin").size)
+        val h = server.hitsOn("/new2.bin")
+        assertEquals(1, h.size)
+        assertEquals("bytes=$cutAt-", h[0].range) // alamat baru dilanjutkan dari byte terakhir, bukan dari nol
+    }
+
+    // ---------- beberapa koneksi untuk satu file (potongan) ----------
+
+    private val big: ByteArray by lazy { FakeServer.pattern(32 * 1024 * 1024 + 5000, 9) }
+
+    private class Span(val a: Long, val b: Long)
+
+    private fun spans(path: String): List<Span> = server.hitsOn(path).map {
+        val m = Regex("""bytes=(\d+)-(\d+)""").matchEntire(it.range.orEmpty())
+        Span(m!!.groupValues[1].toLong(), m.groupValues[2].toLong())
+    }.sortedBy { it.a }
+
+    @Test fun parallelDownloadFetchesContiguousRangesAndAssemblesExactFile() {
+        server.route("/big.bin") { ex, _ -> FakeServer.serveData(ex, big) }
+        val fake = FakeExtractor(maxConnections = 4)
+        val dl = ZipDownloader(extractorFor = { fake }, parallelConnections = { 3 }, chunkMb = { 4 })
+        val info = share(rf("/Album/big.bin", big.size, "${server.base}/big.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(big.contentEquals(r.entries.getValue(name)))
+        val s = spans("/big.bin") // setiap permintaan berRange tertutup (a-b): tidak ada yang meminta seluruh file
+        val chunk = 4L * 1024 * 1024
+        assertEquals(9, s.size) // 8 potongan penuh + sisa 5000 byte
+        assertEquals(0L, s.first().a)
+        for (i in 1 until s.size) assertEquals(s[i - 1].b + 1, s[i].a) // bersambung, tanpa tumpang tindih
+        for (i in 0 until s.size - 1) assertEquals(chunk, s[i].b - s[i].a + 1)
+        assertEquals(big.size - 1L, s.last().b)
+    }
+
+    @Test fun parallelRejectedByServerFallsBackToSingleConnection() {
+        // server menjawab 200 penuh untuk Range tertutup (a-b): bukan 206, jadi potongan ditolak (ChunkFatal)
+        server.route("/big2.bin") { ex, _ ->
+            val h = ex.requestHeaders.getFirst("Range")
+            val closed = h != null && Regex("""bytes=\d+-\d+""").matches(h.trim())
+            FakeServer.serveData(ex, big, honorRange = !closed)
+        }
+        val fake = FakeExtractor(maxConnections = 4)
+        val dl = ZipDownloader(extractorFor = { fake }, parallelConnections = { 3 }, chunkMb = { 4 })
+        val info = share(rf("/Album/big2.bin", big.size, "${server.base}/big2.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty()) // turun ke satu koneksi, bukan gagal
+        assertTrue(big.contentEquals(r.entries.getValue(name)))
+        val h = server.hitsOn("/big2.bin")
+        assertTrue(h.any { it.range != null }) // paralel dicoba dulu
+        assertEquals(1, h.count { it.range == null }) // lalu tepat satu permintaan penuh tanpa Range
+    }
+}
