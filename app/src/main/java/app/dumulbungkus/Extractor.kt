@@ -18,7 +18,14 @@ data class RemoteFile(
     val sizeUnknown: Boolean = false,
     /** v0.35.99: id file di sumbernya (TeraBox: fs_id), dipakai untuk streaming HLS. Kosong = tidak diketahui. */
     val fsid: String = "",
-)
+) {
+    /**
+     * v0.36.205: jenis media, dibaca SEKALI dari [dlink] saat objek dibangun. Properti badan, bukan parameter konstruktor:
+     * `copy(dlink = ...)` memanggil konstruktor lagi jadi jenisnya ikut dihitung ulang, tidak bisa basi atau lupa diisi.
+     * Alamat berpenanda tetap disimpan apa adanya di riwayat dan catatan Lanjutkan; hanya pembacanya yang berpindah ke sini.
+     */
+    val kind: MediaKind = MediaKind.of(dlink)
+}
 
 /**
  * v0.35.99: playlist HLS (M3U8) hasil [Extractor.hlsPlaylist]. [url] = alamat playlist (untuk menyelesaikan alamat relatif),

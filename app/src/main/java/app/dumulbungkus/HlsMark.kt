@@ -19,5 +19,5 @@ object HlsMark {
      * (terbaik, daftarnya terurut dari yang terbaik). Null = bukan kasus itu, pakai aturan biasa (semua tercentang).
      */
     fun preselect(files: List<RemoteFile>): Set<String>? =
-        if (files.size > 1 && files.all { isMarked(it.dlink) }) setOf(files.first().path) else null
+        if (files.size > 1 && files.all { it.kind == MediaKind.HLS }) setOf(files.first().path) else null
 }

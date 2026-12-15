@@ -117,10 +117,10 @@ object FolderLedger {
     }
 
     /** Pembeda isi dari satu path sumber yang sama: DASH dengan suara dan tanpa suara adalah dua hasil berbeda. */
-    fun variant(f: RemoteFile): String = when {
-        DashMark.isMarked(f.dlink) -> if (DashMark.parse(f.dlink)?.audio != null) "dash+a" else "dash-a"
-        HlsMark.isMarked(f.dlink) -> "hls"
-        else -> ""
+    fun variant(f: RemoteFile): String = when (f.kind) {
+        MediaKind.DASH -> if (DashMark.parse(f.dlink)?.audio != null) "dash+a" else "dash-a"
+        MediaKind.HLS -> "hls"
+        MediaKind.PLAIN -> ""
     }
 
     /** Ukuran yang dipakai di kunci: "?" = perkiraan (HLS/DASH, ukuran belum diukur), tidak ikut menentukan identitas. */
@@ -134,7 +134,7 @@ object FolderLedger {
     }
 
     /** HLS/DASH atau ukuran belum diketahui: ukurannya perkiraan, tidak boleh dibandingkan. */
-    fun estimated(f: RemoteFile): Boolean = f.sizeUnknown || HlsMark.isMarked(f.dlink) || DashMark.isMarked(f.dlink)
+    fun estimated(f: RemoteFile): Boolean = f.sizeUnknown || f.kind.sizeIsEstimate
 
     /**
      * v0.36.178: bolehkah file ini punya catatan? Tidak untuk file biasa (bukan HLS/DASH) yang ukurannya belum diketahui. Kunci
@@ -143,7 +143,7 @@ object FolderLedger {
      * [FolderSink.complete] yang membandingkan isi. HLS/DASH tetap dicatat: ukurannya selalu perkiraan dan tanpa catatan tiap unduh ulang
      * menumpuk salinan `(N)`.
      */
-    fun trackable(f: RemoteFile): Boolean = !f.sizeUnknown || HlsMark.isMarked(f.dlink) || DashMark.isMarked(f.dlink)
+    fun trackable(f: RemoteFile): Boolean = !f.sizeUnknown || f.kind.sizeIsEstimate
 
     fun encode(e: Entry): String = "${e.size}|${e.at}|${e.leaf}"
 

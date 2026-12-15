@@ -278,7 +278,7 @@ class DirectExtractor(
 
     override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> {
         // v0.36.25: DASH Facebook: trek video (dan suara) diunduh berurutan ke satu file `.dash`; header browser mini dipakai untuk keduanya
-        if (DashMark.isMarked(file.dlink)) {
+        if (file.kind == MediaKind.DASH) {
             val parts = DashMark.parse(file.dlink)
             if (parts != null) {
                 val hdr = headersFor(file.dlink) + mapOf("Accept-Encoding" to "identity")
@@ -286,7 +286,7 @@ class DirectExtractor(
             }
         }
         // v0.36.7: playlist HLS: alamat dasar tanpa penanda, header browser mini tetap ikut (Referer dan cookie sering wajib)
-        if (HlsMark.isMarked(file.dlink)) {
+        if (file.kind == MediaKind.HLS) {
             val hdr = headersFor(file.dlink) + mapOf("Accept-Encoding" to "identity")
             return listOf(DownloadSource("hls", HlsMark.plain(file.dlink), hdr, null, hls = true))
         }

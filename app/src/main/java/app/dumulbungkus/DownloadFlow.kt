@@ -516,7 +516,7 @@ class DownloadFlow(
     ) {
         // v0.36.24: HLS .ts ke folder akan diubah ke MP4 dan .ts dihapus: beri tahu sekali sebelum jalan
         if (toFolder && !mp4Asked && Prefs.autoMp4(activity) && !Prefs.mp4Informed(activity) &&
-            (items?.map { it.file } ?: info.files).any { HlsMark.isMarked(it.dlink) && it.name.endsWith(".ts", ignoreCase = true) }
+            (items?.map { it.file } ?: info.files).any { it.kind == MediaKind.HLS && it.name.endsWith(".ts", ignoreCase = true) }
         ) {
             vm.pendingDialog = PendingDialog.Mp4(uri, info, retry, toFolder, items, ctx)
             return
@@ -563,7 +563,7 @@ class DownloadFlow(
         val plan = items ?: ZipDownloader().plan(info, Prefs.keepFolders(activity), reserveReport = false)
         val reader = DirReader(activity, tree)
         val sink = FolderSink(activity, tree)
-        plan.filter { !HlsMark.isMarked(it.file.dlink) && !DashMark.isMarked(it.file.dlink) } // ukuran HLS/DASH hanya perkiraan
+        plan.filter { !it.file.kind.sizeIsEstimate } // ukuran HLS/DASH hanya perkiraan
             .filter { reader.clashes(it.name, it.file.size) ?: sink.clashes(it.name, it.file.size) }
             .map { it.name }
     } catch (_: Exception) {

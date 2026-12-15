@@ -552,7 +552,7 @@ class ZipDownloader(
         if (!e.open && e.done == 0L) e.done = c.sink.partialSize(e.name, f.size)
 
         // HLS: f.size hanya perkiraan, jadi "sisa sudah penuh" tidak bisa disimpulkan dari ukuran (pumpHls menilainya dari isi playlist)
-        if (!e.open && f.size > 0L && e.done >= f.size && !HlsMark.isMarked(f.dlink) && !DashMark.isMarked(f.dlink)) {
+        if (!e.open && f.size > 0L && e.done >= f.size && !f.kind.sizeIsEstimate) {
             // sisa dari sesi lalu ternyata sudah penuh: tinggal diresmikan
             try {
                 c.sink.begin(e.name, e.done)
@@ -714,8 +714,8 @@ class ZipDownloader(
                 note(e, "simpan", ex.message.orEmpty().ifEmpty { "gagal mengganti nama file" })
             }
         }
-        val dashDone = DashMark.isMarked(f.dlink) && e.name.endsWith(".${DashMark.EXT}", ignoreCase = true) // v0.36.25: video + suara digabung jadi MP4
-        if (e.complete && ((HlsMark.isMarked(f.dlink) && e.name.endsWith(".ts", ignoreCase = true)) || dashDone)) {
+        val dashDone = f.kind == MediaKind.DASH && e.name.endsWith(".${DashMark.EXT}", ignoreCase = true) // v0.36.25: video + suara digabung jadi MP4
+        if (e.complete && ((f.kind == MediaKind.HLS && e.name.endsWith(".ts", ignoreCase = true)) || dashDone)) {
             // v0.36.23: HLS .ts yang baru utuh diubah ke MP4 (mode folder; mode zip tidak berbuat apa-apa). Batal dari user
             // menghentikan pengubahan, lalu diteruskan ke atas seperti biasa.
             var cancel: CancellationException? = null
