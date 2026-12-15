@@ -4,7 +4,7 @@ import androidx.documentfile.provider.DocumentFile
 
 /**
  * Satu-satunya tempat yang memutuskan zip lama mana di folder zip tersimpan yang dipakai ulang untuk sebuah Download
- * (v0.35.25). Dipakai [app.dumulbungkus.ui.DownloadFlow] (menyiapkan zip) dan [ShareScan] (chip Utuh / Belum lengkap),
+ * (v0.35.25). Dipakai [DownloadFlow] (menyiapkan zip) dan [ShareScan] (chip Utuh / Belum lengkap),
  * jadi chip selalu menilai zip yang sama dengan yang nanti dipakai Download.
  *
  * Aturan: kandidat = zip bernama [name] atau "x (n).zip" (hasil zip terpisah sebelumnya), diurutkan nama asli dulu lalu

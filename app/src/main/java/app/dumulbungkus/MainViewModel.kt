@@ -238,7 +238,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Bahan Lanjutkan (link, judul, file catatan) dari ResumeJob. Diisi di titik keputusan user tepat sebelum pemilih
-     * lokasi dan dipakai sekali oleh [app.dumulbungkus.ui.DownloadFlow.startZip] atau startFolder, jadi unduhan itu
+     * lokasi dan dipakai sekali oleh [DownloadFlow.startZip] atau startFolder, jadi unduhan itu
      * memakai link catatan, bukan [currentLink] milik Beranda. Dikosongkan saat dipakai, saat batal, dan saat Download
      * atau Coba ulang biasa dimulai.
      */

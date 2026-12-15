@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.dumulbungkus.DownloadFlow
 import app.dumulbungkus.CheckProgress
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.NameClash

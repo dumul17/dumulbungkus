@@ -176,7 +176,7 @@ object DirectLanes {
     /**
      * Jalur link langsung dengan paling sedikit item (aktif + menunggu) di antara [active]; seri dimenangkan jalur yang
      * lebih depan. Item lama di jalur yang kini tidak terpilih tetap jalan sampai habis.
-     * v0.36.120: dipakai bersama browser mini ([BrowserActivity]) dan [app.dumulbungkus.ui.DownloadFlow] (Lanjutkan, coba
+     * v0.36.120: dipakai bersama browser mini ([BrowserActivity]) dan [DownloadFlow] (Lanjutkan, coba
      * ulang, Cek link), supaya jalur ditentukan saat masuk antrean, bukan diwarisi dari catatan sesi.
      */
     fun pick(ctx: android.content.Context): String =

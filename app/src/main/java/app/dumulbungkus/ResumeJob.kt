@@ -18,7 +18,7 @@ sealed interface ResumeUi {
     /** Cek link catatan berjalan. [sizing]: tahap mengukur ukuran file yang belum diketahui (folder Drive). */
     class Checking(override val req: ResumeRequest, val sizing: Boolean = false) : ResumeUi
 
-    /** Hasil Cek sudah ada; layar induk meneruskannya ([app.dumulbungkus.ui.DownloadFlow.onResumeChecked]). */
+    /** Hasil Cek sudah ada; layar induk meneruskannya ([DownloadFlow.onResumeChecked]). */
     class Checked(override val req: ResumeRequest, val info: ShareInfo) : ResumeUi
 
     /** Ringkasan folder sedang dihitung (2-3 detik di share besar); layar induk menghitungnya, aman diulang. */

@@ -1,4 +1,4 @@
-package app.dumulbungkus.ui
+package app.dumulbungkus
 
 import android.Manifest
 import android.content.Intent
@@ -15,41 +15,6 @@ import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
-import app.dumulbungkus.CheckUi
-import app.dumulbungkus.DashMark
-import app.dumulbungkus.DirectLanes
-import app.dumulbungkus.DlSession
-import app.dumulbungkus.DownloadLauncher
-import app.dumulbungkus.DownloadHub
-import app.dumulbungkus.DownloadService
-import app.dumulbungkus.DownloadUi
-import app.dumulbungkus.FailedFile
-import app.dumulbungkus.FolderLedger
-import app.dumulbungkus.FolderSink
-import app.dumulbungkus.HlsMark
-import app.dumulbungkus.MainViewModel
-import app.dumulbungkus.NameClash
-import app.dumulbungkus.NetworkCheck
-import app.dumulbungkus.PendingDialog
-import app.dumulbungkus.PendingDownload
-import app.dumulbungkus.QueueItem
-import app.dumulbungkus.Prefs
-import app.dumulbungkus.R
-import app.dumulbungkus.ResultItem
-import app.dumulbungkus.ResumeCtx
-import app.dumulbungkus.ResumeJob
-import app.dumulbungkus.ResumeRequest
-import app.dumulbungkus.ResumeUi
-import app.dumulbungkus.RetryPlan
-import app.dumulbungkus.Sessions
-import app.dumulbungkus.ShareInfo
-import app.dumulbungkus.Sources
-import app.dumulbungkus.TabRequest
-import app.dumulbungkus.ZipDownloader
-import app.dumulbungkus.ZipTargets
-import app.dumulbungkus.ZipDirectory
-import app.dumulbungkus.ZipRead
-import app.dumulbungkus.formatSize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,17 +25,19 @@ import java.io.FileInputStream
 /**
  * Alur memulai unduhan untuk layar Compose: izin notifikasi, cek ruang kosong, dialog Wi-Fi, mencatat sesi, lalu
  * menyerahkan pesanan ke [DownloadService]. Dialog yang menunggu keputusan disimpan di [MainViewModel.pendingDialog]
- * (selamat dari recreate Activity); tampilannya ada di [PendingDialogHost].
+ * (selamat dari recreate Activity); tampilannya ada di [app.dumulbungkus.ui.PendingDialogHost].
  *
  * Coba ulang (zip dan folder) dan penawaran hapus zip lama ada di sini (langkah 6b), juga Lanjutkan dari zip lama
  * (langkah 6c). [askThenPick]: izin notifikasi lalu pemilih lokasi zip baru; [pickOldZip]: buka pemilih zip lama.
- * Keduanya butuh launcher Activity, jadi disediakan [ComposeHostActivity].
+ * Keduanya butuh launcher Activity, jadi disediakan [app.dumulbungkus.ui.ComposeHostActivity].
+ * [goHome]: pindah ke tab Beranda (v0.36.187, Fase 2a); navigasi tab urusan host, jadi alur ini tidak tahu tab sama sekali.
  */
 class DownloadFlow(
     private val activity: ComponentActivity,
     private val vm: MainViewModel,
     private val askThenPick: () -> Unit,
     private val pickOldZip: () -> Unit,
+    private val goHome: () -> Unit,
 ) {
 
     private val resolver get() = activity.contentResolver
@@ -917,7 +884,7 @@ class DownloadFlow(
             return
         }
         vm.pendingResume = u.req
-        vm.tabRequest = TabRequest(HostTab.Beranda.ordinal) // Cek (spinner, galat, verifikasi web) kelihatan di Beranda
+        goHome() // Cek (spinner, galat, verifikasi web) kelihatan di Beranda
         vm.clipOffer = null
         vm.linkText = u.req.session.link
         DownloadHub.clearIdle() // hapus pesan unduhan lama (slot yang berjalan tidak disentuh)
@@ -1161,7 +1128,7 @@ class DownloadFlow(
         if (c.info != null && !c.loading && Sessions.sameLink(d.session.link, vm.currentLink)) {
             vm.selectOnly(d.session.paths)
             vm.reselect = req
-            vm.tabRequest = TabRequest(HostTab.Beranda.ordinal)
+            goHome()
             return
         }
         if (c.loading) {
@@ -1169,7 +1136,7 @@ class DownloadFlow(
             return
         }
         vm.pendingReselect = req
-        vm.tabRequest = TabRequest(HostTab.Beranda.ordinal)
+        goHome()
         vm.clipOffer = null
         vm.linkText = d.session.link
         DownloadHub.clearIdle()

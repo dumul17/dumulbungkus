@@ -72,6 +72,7 @@ import kotlinx.coroutines.launch
 import net.openid.appauth.AuthorizationService
 import app.dumulbungkus.CookieStore
 import app.dumulbungkus.DriveAuth
+import app.dumulbungkus.DownloadFlow
 import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.LinkFinder
@@ -182,7 +183,14 @@ class ComposeHostActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private val flow by lazy { DownloadFlow(this, vm, askThenPick = { askThenPick() }, pickOldZip = { launchOldZipPicker() }) }
+    private val flow by lazy {
+        DownloadFlow(
+            this, vm,
+            askThenPick = { askThenPick() },
+            pickOldZip = { launchOldZipPicker() },
+            goHome = { vm.tabRequest = TabRequest(HostTab.Beranda.ordinal) },
+        )
+    }
 
     /** Pemilih zip lama untuk dilanjutkan (hasil unduhan yang gagal, terpotong, atau app ditutup paksa). */
     private val pickOldZip = registerForActivityResult(

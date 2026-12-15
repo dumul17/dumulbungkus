@@ -5,7 +5,7 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 
 /**
- * v0.36.185 (Fase 2b): satu-satunya pintu masuk antrean unduhan. Sebelumnya dua tempat (`ui.DownloadFlow.launch` dan
+ * v0.36.185 (Fase 2b): satu-satunya pintu masuk antrean unduhan. Sebelumnya dua tempat (`DownloadFlow.launch` dan
  * `BrowserActivity.queueOne`) masing-masing memanggil `DownloadHub.enqueue` lalu menyalakan [DownloadService] dengan
  * langkah yang mirip tapi tidak sama. Yang disatukan di sini: catat sesi (kalau ada), cek jalur sibuk, masuk antrean,
  * kosongkan hasil lama kalau jalur bebas, nyalakan service. Yang tetap milik pemanggil: cek duplikat, izin, dialog, dan
