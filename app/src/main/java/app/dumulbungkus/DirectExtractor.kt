@@ -192,7 +192,7 @@ object DirectLanes {
  * (`Content-Range`), dukungan Range, nama (Content-Disposition atau ujung alamat) dan jenis isi. Unduhannya memakai mesin yang
  * sama dengan Drive: satu koneksi, atau beberapa potongan sekaligus kalau server mendukung Range dan user memintanya.
  *
- * v0.36.7: playlist HLS (.m3u8) juga masuk lewat sini ([fetchHls]); alamat berpenanda [HlsMark] diunduh oleh [ZipDownloader.pumpHls].
+ * v0.36.7: playlist HLS (.m3u8) juga masuk lewat sini ([fetchHls]); alamat berpenanda [HlsMark] diunduh oleh [HlsTransport.pumpHls].
  *
  * Link biasa tidak membawa login, cookie, atau Referer. Link temuan browser mini ([BrowserActivity]) membawanya lewat
  * [SniffHeaders]; link bertanda tangan yang sudah kedaluwarsa tetap gagal dengan pesan jelas.
@@ -520,7 +520,7 @@ class DirectExtractor(
                     // subtitle: hanya segmen WebVTT (atau tanpa ekstensi; diunduh lewat [HlsVtt] karena namanya .vtt). Segmen .ts/.mp4 dsb.
                     // akan tertulis mentah ke file .vtt, jadi ditolak sekarang
                     if (media.segExt.isNotEmpty() && media.ext != "vtt") { failed++; continue }
-                    // v0.36.169 (audit #10): yang tidak bisa diunduh [ZipDownloader.pumpVtt] (terenkripsi, BYTERANGE) ditolak sekarang,
+                    // v0.36.169 (audit #10): yang tidak bisa diunduh [HlsTransport.pumpVtt] (terenkripsi, BYTERANGE) ditolak sekarang,
                     // bukan lolos Cek lalu gagal FATAL saat diunduh
                     if (media.units.any { it.key != null || it.rangeLen >= 0L }) { failed++; continue }
                     subs++

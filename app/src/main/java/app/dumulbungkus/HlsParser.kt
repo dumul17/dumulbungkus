@@ -10,7 +10,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * Isi file ini murni (tanpa jaringan): pembaca playlist ([HlsParser]), WebVTT ([HlsVtt]), dan pemuat dua tingkat master -> media
  * ([HlsLoader]). v0.36.189 (Fase 3a): lapisan lain yang dulu satu berkas dengan ini dipecah ke berkas sendiri, isinya tidak
  * berubah: [HlsIndex] (catatan ukuran segmen untuk Lanjutkan, SharedPreferences), [HlsMark] (penanda di alamat file), [HlsChoice]
- * (model pilihan kualitas untuk layar), [HlsIo] (pembantu baca jaringan). Pengunduhannya ada di [ZipDownloader.pumpHls].
+ * (model pilihan kualitas untuk layar), [HlsIo] (pembantu baca jaringan). Pengunduhannya ada di [HlsTransport.pumpHls].
  *
  * Yang didukung: playlist VOD (ada EXT-X-ENDLIST), segmen .ts dan fMP4 (EXT-X-MAP), EXT-X-BYTERANGE, enkripsi AES-128.
  * Yang tidak: siaran langsung, SAMPLE-AES / DRM, dan audio yang terpisah dari video digabung ke videonya (hasilnya tanpa suara;

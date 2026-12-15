@@ -3,7 +3,7 @@ package app.dumulbungkus
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * v0.36.111: anggaran memori untuk potongan HLS yang diunduh paralel ([ZipDownloader.hlsParallel]). Murni (tanpa Android), jadi
+ * v0.36.111: anggaran memori untuk potongan HLS yang diunduh paralel ([HlsTransport.hlsParallel]). Murni (tanpa Android), jadi
  * gampang diuji.
  *
  * Dulu pekerja memeriksa "yang tertahan > batas?" SEBELUM mengklaim potongan, dan hanya menghitung potongan yang sudah selesai
