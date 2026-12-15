@@ -11,7 +11,7 @@ import androidx.webkit.WebViewFeature
  * Pembukuannya ada di [ScriptHandles] (murni, diuji unit); di sini hanya penyambung ke androidx.webkit.
  *
  * Skrip dengan isi tetap dipasang lewat [install] (nama sudah ada = diabaikan); skrip yang isinya bergantung setelan lewat [sync].
- * Tahap ini baru dipakai [PinchZoom] (install) dan [NightMode] (sync). Skrip lain (Privacy, FrameRef, AdBlock, AutoUnmute) menyusul satu per satu.
+ * Tahap ini baru dipakai [PinchZoom] (install), [NightMode] dan [Privacy] (sync). Skrip lain (FrameRef, AdBlock, AutoUnmute) menyusul satu per satu.
  * Belum ada yang memanggil [removeAll] saat WebView dihancurkan: sengaja, supaya perilaku lama tidak berubah.
  */
 object ScriptRegistry {
@@ -20,9 +20,12 @@ object ScriptRegistry {
         drop = { it.remove() },
     )
 
+    /** v0.36.175: apakah WebView sistem mendukung skrip awal dokumen. */
+    fun supported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+
     /** Pasang [e] di [w]. Tidak berefek kalau WebView sistem tidak mendukung skrip awal dokumen. true = terpasang sekarang. */
     fun install(w: WebView, e: ScriptEntry): Boolean {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return false
+        if (!supported()) return false
         return handles.install(w, e)
     }
 
@@ -32,7 +35,7 @@ object ScriptRegistry {
      * Entri non-null di WebView tanpa dukungan skrip awal dokumen mengembalikan [SyncResult.FAILED] (tidak ada yang berubah).
      */
     fun sync(w: WebView, name: String, e: ScriptEntry?): SyncResult {
-        if (e != null && !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return SyncResult.FAILED
+        if (e != null && !supported()) return SyncResult.FAILED
         return handles.sync(w, name, e)
     }
 

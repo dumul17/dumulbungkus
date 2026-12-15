@@ -3,9 +3,7 @@ package app.dumulbungkus
 import android.content.Context
 import android.os.SystemClock
 import android.webkit.WebView
-import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
 
 /**
  * v0.36.82: lapisan privasi browser mini ([BrowserActivity]) di luar adblock. Adblock bekerja di tingkat host/CSS; yang di sini
@@ -101,28 +99,35 @@ object Privacy {
         return c
     }
 
-    private val scripts = java.util.WeakHashMap<WebView, Pair<ScriptHandler, String>>()
+    /** v0.36.175 (Fase 1b): nama entri di [ScriptRegistry]. */
+    const val SCRIPT_NAME = "privacy"
 
-    private fun js(): String? {
-        if (!optOut && !farble) return null
+    /** Skrip untuk setelan [opt]/[frb], atau null kalau keduanya mati (tidak ada yang dipasang). Murni, supaya bisa diuji unit. */
+    internal fun jsFor(opt: Boolean, frb: Boolean): String? {
+        if (!opt && !frb) return null
         val sb = StringBuilder("(function(){try{if(window.__dumulPriv)return;window.__dumulPriv=1;}catch(e){}\n")
-        sb.append("var OPT=").append(optOut).append(",FARBLE=").append(farble).append(";\n")
+        sb.append("var OPT=").append(opt).append(",FARBLE=").append(frb).append(";\n")
         sb.append(BODY_JS)
         sb.append("})();")
         return sb.toString()
     }
 
-    /** Pasang (atau perbarui) skrip awal dokumen di semua frame [w]. Aman dipanggil berulang; tidak berbuat apa-apa kalau sama. */
+    /** Entri registry untuk setelan [opt]/[frb], atau null kalau keduanya mati. Isinya bergantung setelan, jadi dipasang lewat `sync`. */
+    internal fun entryFor(opt: Boolean, frb: Boolean): ScriptEntry? =
+        jsFor(opt, frb)?.let { ScriptEntry(SCRIPT_NAME, it, setOf("*")) }
+
+    /**
+     * Pasang (atau perbarui) skrip awal dokumen di semua frame [w]. Aman dipanggil berulang; tidak berbuat apa-apa kalau sama.
+     * v0.36.175: lewat [ScriptRegistry.sync] (beda setelan = diganti, keduanya mati = dilepas). Beda dengan sebelumnya: yang baru
+     * dipasang dulu baru yang lama dilepas. Kalau penggantian gagal, skrip LAMA (setelan basi) tetap jalan; itu dicatat di Diagnosa
+     * ("PRIVASI-GAGAL") dan dicoba lagi pada panggilan berikutnya (tiap halaman baru).
+     */
     fun install(w: WebView) {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        if (!ScriptRegistry.supported()) return
         try {
-            val code = js()
-            val key = code ?: ""
-            val cur = scripts[w]
-            if (cur != null && cur.second == key) return
-            cur?.first?.remove()
-            scripts.remove(w)
-            if (code != null) scripts[w] = Pair(WebViewCompat.addDocumentStartJavaScript(w, code, setOf("*")), key)
+            if (ScriptRegistry.sync(w, SCRIPT_NAME, entryFor(optOut, farble)) == SyncResult.FAILED) {
+                AdBlock.noteNav("(skrip privasi tidak terpasang)", false, false, false, "PRIVASI-GAGAL")
+            }
         } catch (_: Exception) {
         }
     }
