@@ -24,9 +24,12 @@ import java.util.zip.ZipInputStream
  * kode engine yang sebenarnya.
  * v0.36.202: test 3 untuk jalur paralel `hlsParallel` (enam segmen, tiga koneksi): segmen diambil bersamaan tapi tertulis
  * menurut urutan playlist, tarikan di depan penulis dibatasi jendela koneksi + 1, dan progres tidak pernah mundur.
+ * v0.36.203: test 4 untuk cabang `hlsParallel` yang MENYERAH ke satu koneksi (potongan > 24 MiB, `HLS_UNIT_MAX_BYTES`): satu
+ * segmen kecil + satu segmen 24 MiB + 1 byte. Hasil tetap utuh, segmen besar diminta dua kali (sekali dibuang paralel, sekali
+ * jalan satu koneksi), segmen kecil yang sudah tertulis tidak diminta ulang.
  *
  * Mengunci perilaku SEKARANG, seperti [ZipDownloaderEngineTest]: kalau bedah engine mengubahnya, berhenti dan periksa, jangan
- * melonggarkan test. Belum tercakup (menyusul kalau perlu): AES-128, BYTERANGE/fMP4, VTT, DASH, serta cabang `hlsParallel` yang menyerah ke satu koneksi (potongan > 24 MB).
+ * melonggarkan test. Belum tercakup (menyusul kalau perlu): AES-128, BYTERANGE/fMP4, VTT, DASH.
  * Tidak ada test yang memicu percobaan ulang, jadi tidak ada jeda tunggu (backoff) di sini.
  */
 class ZipDownloaderHlsTest {
@@ -235,5 +238,59 @@ class ZipDownloaderHlsTest {
         // progres: tidak pernah mundur, dan perkiraan 500.000 dikoreksi ke ukuran sebenarnya di ujung
         assertTrue(progress.map { it.fileBytes }.zipWithNext().all { (a, b) -> a <= b })
         assertTrue(progress.any { it.fileBytes == parJoined.size.toLong() && it.fileTotal == parJoined.size.toLong() })
+    }
+
+    // ---- test 4 (v0.36.203): cabang paralel menyerah ke satu koneksi (potongan > 24 MiB) ----
+    // Batas HLS_UNIT_MAX_BYTES (24 MiB) private di engine, jadi angkanya ditulis ulang di sini: kalau batas itu berubah, test ini
+    // sengaja ikut berhenti supaya diperiksa. Tepat 24 MiB masih lolos; 24 MiB + 1 byte sudah menyerah.
+    @Test fun parallelGivesUpOnOversizedSegmentThenFinishesOnOneConnectionWithoutRefetchingWhatIsAlreadyWritten() {
+        val small = FakeServer.pattern(10_000, 61)
+        val big = FakeServer.pattern(24 * 1024 * 1024 + 1, 62)
+        val playlist = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n" +
+            "#EXTINF:4.0,\no0.ts\n#EXTINF:4.0,\no1.ts\n#EXT-X-ENDLIST\n"
+        server.route("/hls/oindex.m3u8") { ex, _ -> FakeServer.serveData(ex, playlist.toByteArray(), honorRange = false) }
+        server.route("/hls/o0.ts") { ex, _ -> FakeServer.serveData(ex, small, honorRange = false) }
+        server.route("/hls/o1.ts") { ex, _ ->
+            // dilambatkan supaya segmen kecil pasti sudah sampai ke penulis sebelum yang besar membuat jalur paralel menyerah
+            Thread.sleep(400)
+            FakeServer.serveData(ex, big, honorRange = false)
+        }
+
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 3 })
+        val info = share(hlsFile("/hls/oindex.m3u8"))
+        val name = dl.plan(info, keepFolders = true, reserveReport = true).single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlist, "${server.base}/hls/oindex.m3u8").units)
+
+        try {
+            val out = ByteArrayOutputStream()
+            val progress = CopyOnWriteArrayList<ZipProgress>()
+            val failed = runBlocking { dl.downloadToZip(info, out) { progress += it } }
+
+            val entries = LinkedHashMap<String, ByteArray>()
+            ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { z ->
+                while (true) {
+                    val e = z.nextEntry ?: break
+                    entries[e.name] = z.readBytes()
+                }
+            }
+            assertTrue(failed.isEmpty())
+            assertEquals(listOf(name), entries.keys.toList()) // satu entry, tanpa _gagal.txt
+            assertTrue((small + big).contentEquals(entries.getValue(name))) // utuh dan berurutan walau jalurnya ganti di tengah
+            assertEquals(1, server.hitsOn("/hls/oindex.m3u8").size) // playlist tidak dibaca ulang saat jalur ganti
+            // segmen kecil sudah tertulis oleh jalur paralel: jalur satu koneksi melewatinya tanpa permintaan
+            val s0 = server.hitsOn("/hls/o0.ts")
+            assertEquals(1, s0.size)
+            assertNull(s0[0].range)
+            // segmen besar: sekali dibuang jalur paralel (melewati 24 MiB), sekali diambil jalur satu koneksi; keduanya tanpa Range
+            val s1 = server.hitsOn("/hls/o1.ts")
+            assertEquals(2, s1.size)
+            assertTrue(s1.all { it.range == null })
+            // progres berhenti di ukuran sebenarnya, bukan di perkiraan 500.000
+            val total = (small.size + big.size).toLong()
+            assertTrue(progress.any { it.fileBytes == total && it.fileTotal == total })
+        } finally {
+            HlsIndex.clear(key)
+        }
     }
 }
