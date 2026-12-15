@@ -8,8 +8,8 @@ import java.io.IOException
 /**
  * v0.36.209 (remux C langkah 3): keluarga remux jalur folder (`.ts` HLS jadi MP4, `.dash` Facebook digabung) pindah verbatim dari
  * [FolderSink]. Badan fungsi tidak berubah; nama parameter konstruktor sengaja sama dengan nama yang dulu dibaca dari sink.
- * [retargetLedger] dan [failure] lambda milik sink (ledger/`store` dan pesan galat tetap satu sumber). [FolderSink] masih memegang
- * kelas ini dan mendelegasikan `afterComplete` (dulu kontrak [FolderTarget]); konstruksinya pindah ke `DownloadService` di langkah 4.
+ * [retargetLedger] dan [failure] lambda: ledger/`store` tetap milik [FolderSink] dan pesan galat tetap satu sumber. Dulu sink
+ * memegang kelas ini dan mendelegasikan `afterComplete` (kontrak [FolderTarget]); sejak langkah 4 (di bawah) tidak lagi.
  *
  * v0.36.210 (langkah 4): `DownloadService` yang membuat kelas ini per unduhan folder dan menyerahkan [afterComplete]-nya ke
  * [ZipDownloader.downloadToFolder]; [retargetLedger] diteruskan dari [FolderSink.retargetLedger] (ledger tetap milik sink),
