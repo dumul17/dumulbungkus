@@ -88,6 +88,8 @@ class ZipDownloader(
     private val wire = EngineWire()
     private val client: OkHttpClient get() = wire.client
     private val noRedirectClient: OkHttpClient get() = wire.noRedirectClient
+    /** v0.36.199 (Fase 3b-4): jalur transport sekuensial ([SequentialTransport.pump]); satu bundel [wire] + [isPaused] untuk transport berikutnya. */
+    private val sequential = SequentialTransport(wire, isPaused)
 
     /** Sudah menyerah menunggu koneksi: file berikutnya langsung ditandai gagal selama koneksi belum kembali. */
     @Volatile
@@ -589,7 +591,7 @@ class ZipDownloader(
             }
             resumed = false
 
-            waitUntilAllowed(c, e)
+            waitUntilAllowed(c, e, wire, isPaused)
             e.lastError = "" // hanya alasan percobaan terakhir yang disimpan
             e.sawExpiry = false
             // .part hilang atau terpotong sejak dicek (dihapus pihak lain, folder berubah): mulai dari awal, jangan lanjut ke lubang.
@@ -659,7 +661,7 @@ class ZipDownloader(
             var result = Pump.BAD
             for ((tag, req, explainHtml) in requests) {
                 c.check()
-                result = pump(c, req, e, tag, explainHtml)
+                result = sequential.pump(c, req, e, tag, explainHtml)
                 if (result != Pump.BAD) break
             }
             if (result == Pump.COMPLETE) {
@@ -693,7 +695,7 @@ class ZipDownloader(
                     refreshWaits++
                     val ms = LinkRefresh.gapLeft(System.currentTimeMillis(), lastRefetch)
                     note(e, "alamat", "menunggu ${(ms + 999L) / 1000L} dtk sebelum membaca ulang daftar share")
-                    sleepChecked(c, ms)
+                    sleepChecked(c, ms, isPaused)
                     resumed = true // Jeda memutus tunggu = ulangi setelah dilanjutkan; selesai tunggu = langsung coba lagi
                     continue
                 }
@@ -757,195 +759,6 @@ class ZipDownloader(
         }
         emit(c, e)
         return e.complete
-    }
-
-    /**
-     * Catatan ukur kecepatan (langkah ukur v0.31.2, sementara): satu baris `U <jenis> i=<ke>/<total> ... n=<nama>` per
-     * kejadian di logcat dengan tag [UKUR], dibaca dan dirangkum oleh `tes ukur`. Dibuang setelah ambang chip Melambat ketemu.
-     */
-    private fun ukur(c: Ctx, e: Entry, kind: String, extra: String) {
-        Log.i(UKUR, "U $kind i=${c.index}/${c.total} $extra n=${e.name}")
-    }
-
-    /** Catat alasan gagal (digabung kalau ada lebih dari satu request pada percobaan yang sama). */
-    private fun note(e: Entry, tag: String, msg: String) {
-        val line = "$tag: $msg"
-        e.lastError = if (e.lastError.isEmpty()) line else e.lastError + "; " + line
-    }
-
-    /** Alirkan isi respons ke zip. Mengembalikan hasilnya; error tulis ke zip dilempar ke atas. */
-    private fun pump(c: Ctx, req: Request, e: Entry, tag: String, explainHtml: ((String) -> String)? = null): Pump {
-        val call = client.newCall(req)
-        activeCalls.add(call) // didaftarkan dulu, jadi Jeda/Batal yang datang saat menghubungi server ikut memutusnya
-        try {
-            return pumpCall(c, call, e, tag, explainHtml)
-        } finally {
-            activeCalls.remove(call)
-        }
-    }
-
-    private fun pumpCall(c: Ctx, call: Call, e: Entry, tag: String, explainHtml: ((String) -> String)? = null): Pump {
-        c.check()
-        if (isPaused()) return Pump.PAUSED
-        val resp = try {
-            call.execute()
-        } catch (ex: IOException) {
-            if (isPaused()) return Pump.PAUSED
-            note(e, tag, "${ex.javaClass.simpleName} ${ex.message.orEmpty()}".trim())
-            return Pump.BAD
-        }
-
-        var result = Pump.BAD
-        resp.use { r ->
-            val body = r.body
-            val resuming = e.done > 0L
-            // lanjutan harus dijawab 206. Kalau server mengabaikan Range dan membalas 200 (file dari awal),
-            // bagian yang sudah ada dilewati dulu supaya tidak tertempel dua kali.
-            val skip = if (resuming && r.code == 200) e.done else 0L
-            val okCode = if (!resuming) r.isSuccessful else (r.code == 206 || r.code == 200)
-            if (!okCode || body == null) {
-                var why = "HTTP ${r.code}" + if (resuming) " (minta lanjut dari byte ${e.done})" else ""
-                // sumber yang memeriksa (Drive): halaman galatnya memuat alasan (tidak publik, dihapus, kuota)
-                if (explainHtml != null && body != null && (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)) {
-                    val page = try {
-                        body.textCapped()
-                    } catch (_: IOException) {
-                        ""
-                    }
-                    why += ": " + explainHtml(page)
-                }
-                ukur(c, e, "bad", "code=${r.code} ra=${r.header("Retry-After") ?: "-"} resume=${if (resuming) 1 else 0}")
-                if (LinkRefresh.isExpiry(r.code)) e.sawExpiry = true
-                note(e, tag, why)
-                return@use
-            }
-
-            // v0.36.104: lanjutan harus terbukti sambungan dari byte yang sudah ada: awal, akhir, dan total Content-Range, panjang
-            // badan, dan (kalau server mengirim ulang dari awal) ukuran file harus cocok. Belum ada yang tertulis di sesi ini
-            // (.part dari sesi lalu): bagian lama dianggap basi dan file diulang dari awal; kalau sudah menulis, hanya gagal.
-            if (resuming) {
-                val problem = ResumeCheck.resumeProblem(r.code, r.header("Content-Range"), body.contentLength(), e.done, e.expected)
-                if (problem != null) {
-                    ukur(c, e, "bad", "code=${r.code} cr=${r.header("Content-Range")} want=${e.done} why=$problem")
-                    note(e, tag, "lanjutan ditolak: $problem")
-                    if (!e.open) e.done = 0L
-                    return@use
-                }
-            }
-
-            // sumber yang memeriksa: halaman web (peringatan, kuota, tidak publik) bukan file, jangan ditulis ke zip
-            if (explainHtml != null && (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)) {
-                val page = try {
-                    body.textCapped()
-                } catch (_: IOException) {
-                    ""
-                }
-                note(e, tag, explainHtml(page))
-                return@use
-            }
-
-            if (e.done == 0L && e.expected == 0L) {
-                e.expected = body.contentLength().coerceAtLeast(0L)
-            }
-
-            val input = body.byteStream()
-            ukur(c, e, "resp", "code=${r.code} len=${body.contentLength()} done=${e.done} ra=${r.header("Retry-After") ?: "-"} tag=$tag")
-
-            var toSkip = skip
-            var lastSkipEmit = 0L
-            while (toSkip > 0) {
-                c.check()
-                waitUntilAllowed(c, e)
-                val n = try {
-                    input.read(c.buf, 0, minOf(c.buf.size.toLong(), toSkip).toInt()).also { pulled(it) }
-                } catch (ex: IOException) {
-                    if (isPaused()) {
-                        result = Pump.PAUSED
-                        return@use
-                    }
-                    note(e, tag, "putus saat melewati bagian lama: ${ex.message.orEmpty()}".trim())
-                    return@use
-                }
-                if (n == -1) {
-                    note(e, tag, "respons lebih pendek dari bagian yang sudah ada")
-                    return@use
-                }
-                toSkip -= n
-                val now = System.currentTimeMillis()
-                if (now - lastSkipEmit > 500) {
-                    lastSkipEmit = now
-                    c.onProgress(
-                        ZipProgress(
-                            index = c.index,
-                            total = c.total,
-                            name = SKIP_LABEL,
-                            fileBytes = skip - toSkip,
-                            fileTotal = skip,
-                            overallBytes = c.completedBefore + e.done,
-                            overallTotal = c.overallTotal,
-                        ),
-                    )
-                }
-            }
-
-            if (!e.open) {
-                try {
-                    c.sink.begin(e.name, e.done)
-                } catch (x: ResumeLostException) {
-                    note(e, tag, "sisa unduhan hilang: ${x.message}")
-                    e.done = 0L // diulang dari awal di percobaan berikutnya
-                    return@use
-                }
-                e.open = true
-            }
-
-            var lastEmit = 0L
-            val t0 = System.currentTimeMillis()
-            val b0 = e.done
-            var lastS = t0
-            var lastSB = e.done
-            while (true) {
-                c.check()
-                if (isPaused()) {
-                    result = Pump.PAUSED // tutup koneksi; setelah dilanjutkan, minta lagi dari byte terakhir
-                    return@use
-                }
-                waitUntilAllowed(c, e)
-                val n = try {
-                    input.read(c.buf).also { pulled(it) }
-                } catch (ex: IOException) {
-                    if (isPaused()) {
-                        result = Pump.PAUSED // koneksi sengaja diputus karena Jeda
-                        return@use
-                    }
-                    ukur(c, e, "cut", "b=${e.done - b0} ms=${System.currentTimeMillis() - t0} why=${ex.javaClass.simpleName}")
-                    note(e, tag, "putus di tengah: ${ex.message.orEmpty()}".trim())
-                    result = Pump.INTERRUPTED // putus di tengah, akan dilanjutkan
-                    return@use
-                }
-                if (n == -1) break
-                c.sink.write(c.buf, 0, n)
-                e.done += n
-                val now = System.currentTimeMillis()
-                if (now - lastS >= 2000) {
-                    ukur(c, e, "samp", "b=${e.done} ms=${now - t0} bps=${(e.done - lastSB) * 1000 / (now - lastS)}")
-                    lastS = now
-                    lastSB = e.done
-                }
-                if (now - lastEmit > 200) {
-                    lastEmit = now
-                    emit(c, e)
-                }
-            }
-            ukur(c, e, "end", "b=${e.done - b0} ms=${System.currentTimeMillis() - t0} exp=${e.expected}")
-            result = if (e.expected == 0L || e.done >= e.expected) {
-                Pump.COMPLETE
-            } else {
-                note(e, tag, "data berhenti di ${e.done} dari ${e.expected} byte")
-                Pump.INTERRUPTED
-            }
-        }
-        return result
     }
 
     /**
@@ -1208,7 +1021,7 @@ class ZipDownloader(
                 while (true) {
                     c.check()
                     if (isPaused()) return@use HLS_PAUSED
-                    waitUntilAllowed(c, e)
+                    waitUntilAllowed(c, e, wire, isPaused)
                     val n = try {
                         input.read(c.buf).also { pulled(it) }
                     } catch (ex: IOException) {
@@ -1380,7 +1193,7 @@ class ZipDownloader(
                     data = ready.remove(k)
                 }
                 val chunk = data ?: break // potongan k gagal atau kebesaran: yang sebelumnya sudah tertulis tetap dipakai
-                waitUntilAllowed(c, e)
+                waitUntilAllowed(c, e, wire, isPaused)
                 var off = (e.done - cum).coerceIn(0L, chunk.size.toLong()).toInt() // byte potongan ini yang sudah tertulis (Lanjutkan)
                 if (off < chunk.size && !e.open) {
                     c.sink.begin(e.name, e.done)
@@ -1659,7 +1472,7 @@ class ZipDownloader(
                     data = ready.remove(k)
                 }
                 val chunk = data ?: break // potongan k gagal: yang sudah tertulis tetap dipakai, sisanya satu koneksi
-                waitUntilAllowed(c, e)
+                waitUntilAllowed(c, e, wire, isPaused)
                 if (!e.open) {
                     c.sink.begin(e.name, e.done)
                     e.open = true
@@ -1757,56 +1570,6 @@ class ZipDownloader(
         throw last ?: IOException("potongan gagal")
     }
 
-    /** Tahan unduhan selama dijeda user atau [Ctx.allowed] false (mis. menunggu Wi-Fi). Tetap bisa dibatalkan. */
-    private fun waitUntilAllowed(c: Ctx, e: Entry) {
-        if (!isPaused() && c.allowed()) return
-        quiet { waitLoop(c, e) }
-    }
-
-    /** v0.36.150: tidur [ms] dalam irisan 500 ms. Batal dilempar [Ctx.check]; Jeda memutus tunggu (true). */
-    private fun sleepChecked(c: Ctx, ms: Long): Boolean {
-        val until = System.currentTimeMillis() + ms
-        while (true) {
-            c.check()
-            if (isPaused()) return true
-            val left = until - System.currentTimeMillis()
-            if (left <= 0L) return false
-            Thread.sleep(minOf(500L, left))
-        }
-    }
-
-    private fun waitLoop(c: Ctx, e: Entry) {
-        while (isPaused() || !c.allowed()) {
-            c.check()
-            c.onProgress(
-                ZipProgress(
-                    index = c.index,
-                    total = c.total,
-                    name = if (isPaused()) PAUSE_LABEL else WAIT_LABEL,
-                    fileBytes = e.done,
-                    fileTotal = e.expected,
-                    overallBytes = c.completedBefore + e.done,
-                    overallTotal = c.overallTotal,
-                ),
-            )
-            Thread.sleep(500)
-        }
-    }
-
-    private fun emit(c: Ctx, e: Entry) {
-        c.onProgress(
-            ZipProgress(
-                index = c.index,
-                total = c.total,
-                name = e.name,
-                fileBytes = e.done + e.ahead,
-                fileTotal = e.expected,
-                overallBytes = c.completedBefore + e.done + e.ahead,
-                overallTotal = c.overallTotal,
-            ),
-        )
-    }
-
     private fun buildRequest(src: DownloadSource, from: Long): Request =
         Request.Builder().url(src.url)
             .header("User-Agent", UA)
@@ -1840,7 +1603,6 @@ class ZipDownloader(
 
     private companion object {
         const val MAX_ATTEMPTS = 3
-        const val UKUR = "BungkusUkur"
         const val REFRESH = "BungkusRefresh" // logcat -s BungkusRefresh: alamat unduh diperbarui setelah 403/410 (v0.36.125)
         const val PARALEL = "BungkusParalel" // logcat -s BungkusParalel: mulai/akhir tiap file yang diunduh paralel
         const val CHUNK_BYTES = 4L * 1024 * 1024 // ukuran potongan terkecil/bawaan; pilihan user (4/8/16 MB) lewat chunkMb
@@ -1863,10 +1625,7 @@ class ZipDownloader(
         const val HLS_UNIT_MAX_BYTES = 24L * 1024 * 1024 // v0.36.8: potongan lebih besar dari ini tidak ditahan di memori (jalur paralel menyerah)
         const val WRITE_STEP = 64 * 1024
         const val OFFLINE_GRACE_MS = 10_000L
-        const val WAIT_LABEL = "Menunggu Wi-Fi…"
         const val WAIT_NET_LABEL = "Menunggu koneksi…"
-        const val PAUSE_LABEL = "Dijeda"
-        const val SKIP_LABEL = "Melewati bagian yang sudah ada…"
         const val COPY_LABEL = "Menyalin isi zip lama:"
         const val FAIL_REPORT = ZipDirectory.REPORT_NAME
         const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
