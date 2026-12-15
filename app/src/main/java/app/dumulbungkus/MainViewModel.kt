@@ -162,6 +162,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         dialogQueue.next(pendingDialog)?.let { pendingDialog = it }
     }
 
+    /** v0.36.217 (P7): pintu dialog untuk [DownloadFlow] ([DialogSlot]); hanya meneruskan ke [pendingDialog] dan [offerDialog]. */
+    val dialogSlot: DialogSlot = object : DialogSlot {
+        override var current: PendingDialog?
+            get() = pendingDialog
+            set(v) {
+                pendingDialog = v
+            }
+
+        override fun offer(d: PendingDialog) = offerDialog(d)
+    }
+
     /** Link dari Cek terakhir. */
     val currentLink: String get() = lastUrl
 

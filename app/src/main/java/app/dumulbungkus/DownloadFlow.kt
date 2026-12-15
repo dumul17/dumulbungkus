@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Alur memulai unduhan untuk layar Compose: izin notifikasi, cek ruang kosong, dialog Wi-Fi, mencatat sesi, lalu
- * menyerahkan pesanan ke [DownloadService]. Dialog yang menunggu keputusan disimpan di [MainViewModel.pendingDialog]
+ * menyerahkan pesanan ke [DownloadService]. Dialog yang menunggu keputusan disimpan di [DialogSlot.current]
  * (selamat dari recreate Activity); tampilannya ada di [app.dumulbungkus.ui.PendingDialogHost].
  *
  * Coba ulang (zip dan folder) dan penawaran hapus zip lama ada di sini (langkah 6b), juga Lanjutkan dari zip lama
@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
  * persis seperti dulu, tapi alur tidak lagi mengambilnya dari Activity. Kerja yang harus selamat dari recreate tetap di `vm.viewModelScope`.
  * [ctx]: konteks Android untuk resource, Prefs/Sessions, dan service (v0.36.216, Fase 3 P6); host menyuntik Activity-nya,
  * tapi alur ini cuma butuh `Context`, bukan Activity.
+ * [dialogs]: pintu dialog keputusan (v0.36.217, P7); host menyuntik [MainViewModel.dialogSlot], jadi alur tidak menyentuh `vm.pendingDialog` lagi.
  */
 class DownloadFlow(
     private val ctx: Context,
@@ -42,6 +43,7 @@ class DownloadFlow(
     private val goHome: () -> Unit,
     private val onNotice: (text: CharSequence, long: Boolean) -> Unit,
     private val uiScope: CoroutineScope,
+    private val dialogs: DialogSlot,
 ) {
 
     private val resolver get() = ctx.contentResolver
@@ -106,7 +108,7 @@ class DownloadFlow(
                 if (free == null || free >= needed) {
                     begin(uri, info, merge, ctx = ctx)
                 } else {
-                    vm.offerDialog(PendingDialog.Space(uri, info, merge, needed, free, ctx = ctx)) // v0.36.166: hasil async, tidak menimpa dialog lain
+                    dialogs.offer(PendingDialog.Space(uri, info, merge, needed, free, ctx = ctx)) // v0.36.166: hasil async, tidak menimpa dialog lain
                 }
             } catch (e: CancellationException) {
                 // v0.35.55: Batal di kartu persiapan (atau layar ditutup): zip kosong buatan pemilih dibuang
@@ -396,7 +398,7 @@ class DownloadFlow(
                 if (free >= needed) {
                     begin(tree, info, toFolder = true, ctx = ctx)
                 } else {
-                    vm.offerDialog(PendingDialog.Space(tree, info, null, needed, free, toFolder = true, ctx = ctx)) // v0.36.166
+                    dialogs.offer(PendingDialog.Space(tree, info, null, needed, free, toFolder = true, ctx = ctx)) // v0.36.166
                 }
             } finally {
                 vm.endPrepare(pid)
@@ -421,7 +423,7 @@ class DownloadFlow(
         if (toFolder && !mp4Asked && Prefs.autoMp4(this.ctx) && !Prefs.mp4Informed(this.ctx) &&
             (items?.map { it.file } ?: info.files).any { it.kind == MediaKind.HLS && it.name.endsWith(".ts", ignoreCase = true) }
         ) {
-            vm.pendingDialog = PendingDialog.Mp4(uri, info, retry, toFolder, items, ctx)
+            dialogs.current = PendingDialog.Mp4(uri, info, retry, toFolder, items, ctx)
             return
         }
         // v0.36.126: setelan nama bentrok = Tanya: periksa folder dulu, tanya hanya kalau ada file yang bentrok. Urutan dialog:
@@ -435,7 +437,7 @@ class DownloadFlow(
             launch(uri, info, wifiOnly, retry, toFolder, items, ctx, convertMp4, clash)
             return
         }
-        vm.pendingDialog = PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx, convertMp4, clash)
+        dialogs.current = PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx, convertMp4, clash)
     }
 
     /**
@@ -456,32 +458,32 @@ class DownloadFlow(
             if (clashing.isEmpty()) {
                 begin(uri, info, retry, true, items, ctx, convertMp4, mp4Asked = true, clash = NameClash.AUTO, clashAsked = true)
             } else {
-                vm.offerDialog(PendingDialog.Clash(uri, info, retry, items, ctx, convertMp4, clashing.size, clashing.take(3))) // v0.36.156: tidak menimpa dialog lain
+                dialogs.offer(PendingDialog.Clash(uri, info, retry, items, ctx, convertMp4, clashing.size, clashing.take(3))) // v0.36.156: tidak menimpa dialog lain
             }
         }
     }
 
     /** Jawaban dialog nama bentrok: [choice] berlaku untuk unduhan ini saja (setelan Opsi tidak berubah). */
     fun clashChoose(d: PendingDialog.Clash, choice: NameClash) {
-        vm.pendingDialog = null
+        dialogs.current = null
         begin(d.uri, d.info, d.retry, true, d.items, d.ctx, d.convertMp4, mp4Asked = true, clash = choice, clashAsked = true)
     }
 
     /** Batal dari dialog nama bentrok (mode folder: folder pilihan user tidak pernah dihapus). */
     fun clashCancel(d: PendingDialog.Clash) {
-        vm.pendingDialog = null
+        dialogs.current = null
         vm.autoMerge = null
     }
 
     // ---------- keputusan dari dialog ----------
 
     fun spaceContinue(d: PendingDialog.Space) {
-        vm.pendingDialog = null
+        dialogs.current = null
         begin(d.uri, d.info, d.retry, d.toFolder, ctx = d.ctx)
     }
 
     fun spaceCancel(d: PendingDialog.Space) {
-        vm.pendingDialog = null
+        dialogs.current = null
         vm.autoMerge = null
         // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
         if (!d.toFolder) probe.discardEmptyZip(d.uri)
@@ -489,25 +491,25 @@ class DownloadFlow(
 
     /** [wifiOnly] true = tunggu Wi-Fi; false = pakai data seluler untuk unduhan ini saja. */
     fun wifiChoose(d: PendingDialog.Wifi, wifiOnly: Boolean) {
-        vm.pendingDialog = null
+        dialogs.current = null
         launch(d.uri, d.info, wifiOnly, d.retry, d.toFolder, d.items, d.ctx, d.convertMp4, d.clash)
     }
 
     /** [convert] true = Lanjut dan diingat (tidak ditanya lagi); false = unduhan ini saja tanpa ubah ke MP4. */
     fun mp4Choose(d: PendingDialog.Mp4, convert: Boolean) {
-        vm.pendingDialog = null
+        dialogs.current = null
         if (convert) Prefs.setMp4Informed(ctx, true)
         begin(d.uri, d.info, d.retry, d.toFolder, d.items, d.ctx, convertMp4 = convert, mp4Asked = true)
     }
 
     /** Batal dari dialog MP4 (hanya mode folder, folder pilihan user tidak pernah dihapus). */
     fun mp4Cancel(d: PendingDialog.Mp4) {
-        vm.pendingDialog = null
+        dialogs.current = null
         vm.autoMerge = null
     }
 
     fun wifiCancel(d: PendingDialog.Wifi) {
-        vm.pendingDialog = null
+        dialogs.current = null
         vm.autoMerge = null
         // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
         if (!d.toFolder) probe.discardEmptyZip(d.uri)
@@ -543,7 +545,7 @@ class DownloadFlow(
                 // nama dan ukuran supaya jelas apa yang dihapus
                 val name = withContext(Dispatchers.IO) { probe.displayNameOf(old) } ?: ctx.getString(R.string.old_zip_unnamed)
                 val label = if (oldSize > 0) "$name (${formatSize(oldSize)})" else name
-                vm.offerDialog(PendingDialog.OldZip(old, label)) // v0.36.156: dialog lain yang terbuka selama pengecekan ukuran tidak ditimpa
+                dialogs.offer(PendingDialog.OldZip(old, label)) // v0.36.156: dialog lain yang terbuka selama pengecekan ukuran tidak ditimpa
             }
         }
     }
@@ -586,19 +588,19 @@ class DownloadFlow(
     }
 
     fun oldZipDelete(d: PendingDialog.OldZip) {
-        vm.pendingDialog = null
+        dialogs.current = null
         deleteOldZip(d.old)
     }
 
     /** Hapus sekarang dan nyalakan opsi hapus zip lama otomatis (sama dengan checkbox di Opsi). */
     fun oldZipAlways(d: PendingDialog.OldZip) {
-        vm.pendingDialog = null
+        dialogs.current = null
         Prefs.setAutoDeleteOldZip(ctx, true)
         deleteOldZip(d.old)
     }
 
     fun oldZipKeep() {
-        vm.pendingDialog = null
+        dialogs.current = null
     }
 
     private fun deleteOldZip(old: Uri) {
@@ -619,17 +621,17 @@ class DownloadFlow(
     /** Tombol Lanjutkan dari zip lama: jelaskan dulu; pemilih zip dibuka dari dialognya. */
     fun showResumeIntro() {
         if (DownloadHub.isRunning) return
-        vm.pendingDialog = PendingDialog.ResumeIntro
+        dialogs.current = PendingDialog.ResumeIntro
     }
 
     fun resumeIntroPick() {
-        vm.pendingDialog = null
+        dialogs.current = null
         pickOldZip()
     }
 
     /** Dialog yang hanya punya tombol batal atau OK: kosongkan saja. */
     fun dismissDialog() {
-        vm.pendingDialog = null
+        dialogs.current = null
     }
 
     /** Zip lama sudah dipilih: simpan izinnya, pastikan benar zip, lalu tentukan daftar file yang dilanjutkan. */
@@ -687,7 +689,7 @@ class DownloadFlow(
         uiScope.launch {
             val ok = withContext(Dispatchers.IO) { probe.looksLikeZip(old) }
             if (!ok) {
-                vm.pendingDialog = PendingDialog.ResumeGone(s)
+                dialogs.current = PendingDialog.ResumeGone(s)
                 return@launch
             }
             decideResume(old, s.zipName)
@@ -702,25 +704,25 @@ class DownloadFlow(
         val session = Sessions.find(ctx, old.toString(), name)
         val hasSelection = vm.selectedInfo() != null
         if (session == null) {
-            if (hasSelection) continueResume(old) else vm.pendingDialog = PendingDialog.UnknownZip
+            if (hasSelection) continueResume(old) else dialogs.current = PendingDialog.UnknownZip
             return
         }
         if (!hasSelection) {
-            vm.pendingDialog = PendingDialog.ResumeKnown(old, session)
+            dialogs.current = PendingDialog.ResumeKnown(old, session)
             return
         }
         val both = if (Sessions.sameLink(session.link, vm.currentLink)) vm.unionCount(session.paths) else null
-        vm.pendingDialog = PendingDialog.ResumeChoice(old, session, vm.tree.value.selectedCount, both)
+        dialogs.current = PendingDialog.ResumeChoice(old, session, vm.tree.value.selectedCount, both)
     }
 
     fun resumeKnownGo(d: PendingDialog.ResumeKnown) {
-        vm.pendingDialog = null
+        dialogs.current = null
         startAutoResume(d.old, d.session)
     }
 
     /** [which]: 0 = daftar lama, 1 = centangan sekarang, 2 = gabungan. */
     fun resumeChoose(d: PendingDialog.ResumeChoice, which: Int) {
-        vm.pendingDialog = null
+        dialogs.current = null
         when (which) {
             0 -> startAutoResume(d.old, d.session)
             1 -> continueResume(d.old)
@@ -839,7 +841,7 @@ class DownloadFlow(
         val t0 = System.nanoTime()
         val sum = withContext(Dispatchers.IO) { folderSummary(u.req.old, u.ctx.info, keep, u.ctx.link) }
         Log.i("FolderSummary", "files=${sum.total} done=${sum.done} ms=${(System.nanoTime() - t0) / 1_000_000}")
-        vm.offerDialog(PendingDialog.ResumeFolder(u.req.old, u.req.session, sum.name, sum.total, sum.done, sum.remaining, u.ctx)) // v0.36.166
+        dialogs.offer(PendingDialog.ResumeFolder(u.req.old, u.req.session, sum.name, sum.total, sum.done, sum.remaining, u.ctx)) // v0.36.166
         vm.resumeUi = null
     }
 
@@ -879,7 +881,7 @@ class DownloadFlow(
 
     /** Dialog ringkasan: unduh ke folder dari catatan. */
     fun resumeFolderGo(d: PendingDialog.ResumeFolder) {
-        vm.pendingDialog = null
+        dialogs.current = null
         vm.retryInfo = null
         vm.resumeFolder = d.old
         vm.resumeCtx = d.ctx // v0.35.50: link dan file catatan dipakai startFolder sesudah pemilih
@@ -893,7 +895,7 @@ class DownloadFlow(
      * ([MainViewModel.reselect]). Beranda belum memuat link catatan: Cek dulu, sisanya di [onCheckChanged].
      */
     fun resumeFolderReselect(d: PendingDialog.ResumeFolder) {
-        vm.pendingDialog = null
+        dialogs.current = null
         val req = ResumeRequest(d.old, d.session)
         val c = vm.check.value
         vm.reselectFolder = d.folderName ?: d.session.zipName.ifEmpty { "-" }
@@ -917,7 +919,7 @@ class DownloadFlow(
 
     /** Dialog ringkasan: pilih folder lain (mis. folder dipindah); file utuh di sana tetap dilewati. */
     fun resumeFolderPickOther(d: PendingDialog.ResumeFolder) {
-        vm.pendingDialog = null
+        dialogs.current = null
         vm.retryInfo = null
         vm.forcePickFolder = true
         vm.resumeCtx = d.ctx // v0.35.50
@@ -934,13 +936,13 @@ class DownloadFlow(
 
     /** Dialog zip hilang: pilih zip-nya lagi (mis. sudah dipindah atau diganti nama; dikenali lewat nama zip). */
     fun resumeGonePick() {
-        vm.pendingDialog = null
+        dialogs.current = null
         pickOldZip()
     }
 
     /** Dialog zip hilang: buang catatannya. */
     fun resumeGoneRemove(d: PendingDialog.ResumeGone) {
-        vm.pendingDialog = null
+        dialogs.current = null
         Sessions.removeSession(ctx, d.session)
         vm.sessionsRev++
         say(R.string.data_session_removed)
@@ -975,7 +977,7 @@ class DownloadFlow(
             val here = plan.map { it.name }.toSet()
             val there = other.map { it.name }.toSet()
             if (names.count { it in there } > names.count { it in here }) {
-                vm.offerDialog(PendingDialog.Structure(old, plan, other, keep, ctx)) // v0.36.166
+                dialogs.offer(PendingDialog.Structure(old, plan, other, keep, ctx)) // v0.36.166
             } else {
                 resumeWithPlan(old, plan, ctx)
             }
@@ -991,13 +993,13 @@ class DownloadFlow(
     }
 
     fun structureUseZip(d: PendingDialog.Structure) {
-        vm.pendingDialog = null
+        dialogs.current = null
         Prefs.setKeepFolders(ctx, !d.keep)
         resumeWithPlan(d.old, d.other, d.ctx)
     }
 
     fun structureKeepNow(d: PendingDialog.Structure) {
-        vm.pendingDialog = null
+        dialogs.current = null
         resumeWithPlan(d.old, d.current, d.ctx)
     }
 
@@ -1006,7 +1008,7 @@ class DownloadFlow(
     /**
      * Tombol Batal (di Antrean atau notifikasi): tanya dulu, jangan langsung membatalkan. Unduhan tetap berjalan selama
      * dialog terbuka. Dialog lain yang sedang menunggu keputusan tidak ditimpa.
-     * v0.36.169 (audit #9): kalau ada dialog lain yang terbuka, permintaan Batal ikut antre ([MainViewModel.offerDialog]) dan tampil
+     * v0.36.169 (audit #9): kalau ada dialog lain yang terbuka, permintaan Batal ikut antre ([DialogSlot.offer]) dan tampil
      * sesudahnya, tidak lagi hilang diam-diam. Id yang sudah bukan item aktif saat gilirannya tiba diabaikan service.
      */
     fun askCancel(itemId: Long? = null) {
@@ -1015,14 +1017,14 @@ class DownloadFlow(
         // Tanpa id: item aktif pertama (Hub.primaryActive)
         val a = (if (itemId != null) DownloadHub.activeItems.value.values.firstOrNull { it.id == itemId } else DownloadHub.primaryActive())
             ?: return
-        val d = vm.pendingDialog
+        val d = dialogs.current
         if (d is PendingDialog.CancelActive && d.itemId == a.id) return // dialog item yang sama sudah terbuka
-        vm.offerDialog(PendingDialog.CancelActive(a.id, a.pending.toFolder, a.pending.label))
+        dialogs.offer(PendingDialog.CancelActive(a.id, a.pending.toFolder, a.pending.label))
     }
 
     /** Pilihan di dialog Batal: [keep] true = simpan progres, false = hapus. Pelaksananya [DownloadService]. */
     fun cancelActive(d: PendingDialog.CancelActive, keep: Boolean) {
-        vm.pendingDialog = null
+        dialogs.current = null
         ctx.startService(
             Intent(ctx, DownloadService::class.java)
                 .setAction(DownloadService.ACTION_CANCEL)
