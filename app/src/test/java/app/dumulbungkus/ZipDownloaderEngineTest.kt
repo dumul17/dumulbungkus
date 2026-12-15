@@ -261,7 +261,7 @@ class ZipDownloaderEngineTest {
     @Test fun parallelRejectedByServerFallsBackToSingleConnection() {
         // server menjawab 200 penuh untuk Range tertutup (a-b): bukan 206, jadi potongan ditolak (ChunkFatal)
         server.route("/big2.bin") { ex, _ ->
-            val h = ex.requestHeaders.getFirst("Range")
+            val h = ex.header("Range")
             val closed = h != null && Regex("""bytes=\d+-\d+""").matches(h.trim())
             FakeServer.serveData(ex, big, honorRange = !closed)
         }

@@ -1,62 +1,149 @@
 package app.dumulbungkus
 
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
+import java.io.BufferedOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.util.concurrent.CopyOnWriteArrayList
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * v0.36.191 (Fase 3, harness engine): perkakas test untuk [ZipDownloader] lawan server HTTP lokal palsu. Murni JDK
- * (`com.sun.net.httpserver`), jadi tidak menambah dependensi. Dipakai [ZipDownloaderEngineTest].
+ * v0.36.191 (Fase 3, harness engine): perkakas test untuk [ZipDownloader] lawan server HTTP lokal palsu. Dipakai
+ * [ZipDownloaderEngineTest].
+ *
+ * v0.36.192: dibangun di atas [ServerSocket] biasa, bukan `com.sun.net.httpserver`: Kotlin di unit test Android tidak melihat
+ * paket `com.sun.*` (Unresolved reference 'sun'). Satu koneksi = satu permintaan (`Connection: close`), hanya GET.
  */
 
-/** Satu permintaan yang diterima server palsu: [nth] = urutan ke-berapa untuk [path] itu (mulai 1). */
+/** Satu permintaan yang diterima server palsu: [nth] = urutan ke-berapa untuk [path] (kunci route) itu (mulai 1). */
 class Hit(val path: String, val range: String?, val nth: Int)
 
+/** Satu permintaan masuk beserta jalan untuk menjawabnya. */
+class Exchange(private val socket: Socket, val path: String, private val headers: Map<String, String>) {
+    private val out = BufferedOutputStream(socket.getOutputStream(), 64 * 1024)
+
+    fun header(name: String): String? = headers[name.lowercase()]
+
+    /** Tulis status dan header, lalu kembalikan aliran badan. [contentLength] dijanjikan ke klien (boleh lebih dari yang nanti ditulis). */
+    fun begin(code: Int, contentLength: Long, vararg extra: Pair<String, String>): OutputStream {
+        val sb = StringBuilder("HTTP/1.1 $code ${reason(code)}\r\n")
+        sb.append("Content-Length: ").append(contentLength).append("\r\n")
+        sb.append("Connection: close\r\n")
+        for ((k, v) in extra) sb.append(k).append(": ").append(v).append("\r\n")
+        sb.append("\r\n")
+        out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
+        return out
+    }
+
+    fun flush() {
+        out.flush()
+    }
+
+    /** Putuskan koneksi sekarang (byte yang sudah di-[flush] tetap sampai ke klien, sisanya tidak). */
+    fun drop() {
+        try {
+            out.flush()
+        } catch (_: Throwable) {
+        }
+        socket.close()
+    }
+
+    private fun reason(code: Int): String = when (code) {
+        200 -> "OK"
+        206 -> "Partial Content"
+        403 -> "Forbidden"
+        404 -> "Not Found"
+        500 -> "Internal Server Error"
+        else -> "Status"
+    }
+}
+
 class FakeServer : AutoCloseable {
-    private val server: HttpServer = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+    private val serverSocket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     private val pool: ExecutorService = Executors.newCachedThreadPool()
+    private val routes = ConcurrentHashMap<String, (Exchange, Int) -> Unit>()
     private val counters = ConcurrentHashMap<String, AtomicInteger>()
 
-    /** Semua permintaan, urut kedatangan. */
+    /** Semua permintaan yang cocok dengan sebuah route, urut kedatangan. */
     val hits = CopyOnWriteArrayList<Hit>()
 
     init {
-        server.executor = pool
-        server.start()
-    }
-
-    val base: String get() = "http://127.0.0.1:${server.address.port}"
-
-    /**
-     * Pasang penangan untuk [path] (cocok awalan, jadi pakai nama berbeda-beda). [handler] menerima pertukaran dan urutan
-     * permintaan ke path itu. Galat di penangan (mis. klien memutus di tengah) ditelan: itu bagian dari skenario.
-     */
-    fun route(path: String, handler: (HttpExchange, Int) -> Unit) {
-        server.createContext(path) { ex ->
-            val n = counters.computeIfAbsent(path) { AtomicInteger() }.incrementAndGet()
-            hits += Hit(path, ex.requestHeaders.getFirst("Range"), n)
+        pool.execute {
             try {
-                handler(ex, n)
-            } catch (_: Throwable) {
-            } finally {
-                try {
-                    ex.close()
-                } catch (_: Throwable) {
+                while (true) {
+                    val s = serverSocket.accept()
+                    pool.execute { handle(s) }
                 }
+            } catch (_: Throwable) {
+                // serverSocket ditutup oleh close()
             }
         }
     }
 
+    val base: String get() = "http://127.0.0.1:${serverSocket.localPort}"
+
+    /**
+     * Pasang penangan untuk [path] (cocok awalan, route terpanjang menang, jadi pakai nama berbeda-beda). [handler] menerima
+     * permintaan dan urutannya ke path itu. Galat di penangan (mis. klien memutus di tengah) ditelan: itu bagian dari skenario.
+     */
+    fun route(path: String, handler: (Exchange, Int) -> Unit) {
+        routes[path] = handler
+    }
+
     fun hitsOn(path: String): List<Hit> = hits.filter { it.path == path }
 
+    private fun readHead(input: InputStream): String? {
+        val sb = StringBuilder()
+        while (sb.length < 16 * 1024) {
+            val b = input.read()
+            if (b == -1) return null
+            sb.append(b.toChar())
+            if (sb.length >= 4 && sb.endsWith("\r\n\r\n")) return sb.toString()
+        }
+        return null
+    }
+
+    private fun handle(s: Socket) {
+        try {
+            s.soTimeout = 30_000
+            val head = readHead(s.getInputStream()) ?: return
+            val lines = head.split("\r\n")
+            val rawPath = lines[0].split(" ").getOrElse(1) { "/" }.substringBefore('?')
+            val headers = HashMap<String, String>()
+            for (l in lines.drop(1)) {
+                val i = l.indexOf(':')
+                if (i > 0) headers[l.substring(0, i).trim().lowercase()] = l.substring(i + 1).trim()
+            }
+            val ex = Exchange(s, rawPath, headers)
+            val key = routes.keys.filter { rawPath.startsWith(it) }.maxByOrNull { it.length }
+            if (key == null) {
+                ex.begin(404, 0)
+                ex.flush()
+                return
+            }
+            val n = counters.computeIfAbsent(key) { AtomicInteger() }.incrementAndGet()
+            hits += Hit(key, headers["range"], n)
+            routes.getValue(key)(ex, n)
+            ex.flush()
+        } catch (_: Throwable) {
+        } finally {
+            try {
+                s.close()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     override fun close() {
-        server.stop(0)
+        try {
+            serverSocket.close()
+        } catch (_: Throwable) {
+        }
         pool.shutdownNow()
     }
 
@@ -68,34 +155,39 @@ class FakeServer : AutoCloseable {
             ByteArray(size) { ((it * 31 + seed * 7 + (it ushr 8)) and 0xFF).toByte() }
 
         /** Jawab seperti server file biasa: 206 untuk `Range: bytes=a-[b]` (kalau [honorRange]), selain itu 200 penuh. */
-        fun serveData(ex: HttpExchange, data: ByteArray, honorRange: Boolean = true) {
-            val h = ex.requestHeaders.getFirst("Range")
+        fun serveData(ex: Exchange, data: ByteArray, honorRange: Boolean = true) {
+            val h = ex.header("Range")
             val m = if (honorRange && h != null) RANGE.matchEntire(h.trim()) else null
-            ex.responseHeaders.add("Content-Type", "application/octet-stream")
             if (m == null) {
-                ex.sendResponseHeaders(200, data.size.toLong())
-                ex.responseBody.use { it.write(data) }
+                val o = ex.begin(200, data.size.toLong(), "Content-Type" to "application/octet-stream")
+                o.write(data)
+                o.flush()
                 return
             }
             val a = m.groupValues[1].toInt()
-            val b = m.groupValues[2].ifEmpty { null }?.toInt()?.coerceAtMost(data.size - 1) ?: (data.size - 1)
-            ex.responseHeaders.add("Content-Range", "bytes $a-$b/${data.size}")
-            ex.sendResponseHeaders(206, (b - a + 1).toLong())
-            ex.responseBody.use { it.write(data, a, b - a + 1) }
+            val b = (m.groupValues[2].toIntOrNull() ?: (data.size - 1)).coerceAtMost(data.size - 1)
+            val o = ex.begin(
+                206,
+                (b - a + 1).toLong(),
+                "Content-Type" to "application/octet-stream",
+                "Content-Range" to "bytes $a-$b/${data.size}",
+            )
+            o.write(data, a, b - a + 1)
+            o.flush()
         }
 
         /** Janjikan seluruh [data] (Content-Length penuh) tapi putus setelah [cutAt] byte: klien melihat koneksi mati di tengah badan. */
-        fun serveCut(ex: HttpExchange, data: ByteArray, cutAt: Int) {
-            ex.responseHeaders.add("Content-Type", "application/octet-stream")
-            ex.sendResponseHeaders(200, data.size.toLong())
-            ex.responseBody.write(data, 0, cutAt)
-            ex.responseBody.flush()
-            ex.close() // byte kurang dari yang dijanjikan: JDK memutus koneksinya (IOException di sini ditelan [route])
+        fun serveCut(ex: Exchange, data: ByteArray, cutAt: Int) {
+            val o = ex.begin(200, data.size.toLong(), "Content-Type" to "application/octet-stream")
+            o.write(data, 0, cutAt)
+            o.flush()
+            ex.drop()
         }
 
         /** Balas hanya status [code] tanpa badan. */
-        fun serveStatus(ex: HttpExchange, code: Int) {
-            ex.sendResponseHeaders(code, -1)
+        fun serveStatus(ex: Exchange, code: Int) {
+            ex.begin(code, 0)
+            ex.flush()
         }
     }
 }
