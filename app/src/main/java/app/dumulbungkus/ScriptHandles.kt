@@ -12,6 +12,33 @@ class ScriptEntry(val name: String, val js: String, val origins: Set<String>) {
         require(js.isNotBlank()) { "isi skrip kosong: $name" }
         require(origins.isNotEmpty()) { "origin skrip kosong: $name" }
     }
+
+    /**
+     * v0.36.174: sama isi = JS dan himpunan origin persis sama (nama tidak ikut dibandingkan). Dasar [ScriptHandles.sync]
+     * untuk memutuskan skrip yang sudah terpasang masih terkini atau harus diganti.
+     */
+    fun sameContent(o: ScriptEntry): Boolean = js == o.js && origins == o.origins
+}
+
+/** v0.36.174: hasil [ScriptHandles.sync]. */
+enum class SyncResult {
+    /** Belum ada, sekarang terpasang. */
+    INSTALLED,
+
+    /** Sudah ada dengan isi/origin berbeda; yang baru terpasang, yang lama dilepas. */
+    REPLACED,
+
+    /** Sudah ada dengan isi sama; tidak ada yang disentuh. */
+    UNCHANGED,
+
+    /** Diminta tidak ada (entri null) dan sebelumnya ada; sudah dilepas. */
+    REMOVED,
+
+    /** Diminta tidak ada dan memang tidak ada. */
+    ABSENT,
+
+    /** Pemasangan gagal. Kalau sebelumnya ada versi lama, versi lama TETAP terpasang (basi): pemanggil yang memutuskan. */
+    FAILED,
 }
 
 /**
@@ -19,7 +46,8 @@ class ScriptEntry(val name: String, val js: String, val origins: Set<String>) {
  * Pemasangan nyata ([add]) dan pelepasan ([drop]) disuntik dari luar ([ScriptRegistry] untuk WebView sungguhan).
  *
  * Aturan yang dijaga, sama dengan perilaku lama tiap objek skrip (mis. PinchZoom sebelum v0.36.172):
- * - nama yang sudah terpasang di WebView itu diabaikan (aman dipanggil berulang), tanpa memanggil [add] lagi;
+ * - [install]: nama yang sudah terpasang di WebView itu diabaikan APA PUN isinya (aman dipanggil berulang), tanpa memanggil [add] lagi.
+ *   Cocok untuk skrip yang isinya tetap. Skrip yang isinya bergantung setelan harus lewat [sync], bukan [install];
  * - [add] yang gagal (melempar atau mengembalikan null) tidak dicatat, jadi boleh dicoba lagi;
  * - [drop] yang melempar tidak menahan pelepasan skrip lain.
  * Kuncinya WebView lemah (WeakHashMap), jadi WebView yang dibuang tidak tertahan di sini. Dipanggil dari thread utama saja.
@@ -28,19 +56,44 @@ class ScriptHandles<W : Any, H : Any>(
     private val add: (W, ScriptEntry) -> H?,
     private val drop: (H) -> Unit,
 ) {
-    private val byWeb = WeakHashMap<W, MutableMap<String, H>>()
+    private class Slot<H>(val entry: ScriptEntry, val handle: H)
 
-    /** true = terpasang sekarang; false = sudah ada atau gagal dipasang. */
+    private val byWeb = WeakHashMap<W, MutableMap<String, Slot<H>>>()
+
+    private fun tryAdd(w: W, e: ScriptEntry): H? = try {
+        add(w, e)
+    } catch (_: Exception) {
+        null
+    }
+
+    /** true = terpasang sekarang; false = sudah ada (isi apa pun, tidak dibandingkan) atau gagal dipasang. */
     fun install(w: W, e: ScriptEntry): Boolean {
         if (byWeb[w]?.containsKey(e.name) == true) return false
-        val h: H? = try {
-            add(w, e)
-        } catch (_: Exception) {
-            null
-        }
-        if (h == null) return false
-        byWeb.getOrPut(w) { LinkedHashMap() }[e.name] = h
+        val h = tryAdd(w, e) ?: return false
+        byWeb.getOrPut(w) { LinkedHashMap() }[e.name] = Slot(e, h)
         return true
+    }
+
+    /**
+     * v0.36.174: samakan [name] di [w] dengan keadaan yang diminta. [e] null = skrip itu harus tidak ada.
+     * Entri yang sama isi dibiarkan ([SyncResult.UNCHANGED]); yang beda isi diganti: yang baru dipasang DULU, baru yang lama
+     * dilepas, jadi pemasangan yang gagal tidak membuat WebView kehilangan skrip lamanya ([SyncResult.FAILED]).
+     * Catatan: skrip awal dokumen hanya berlaku untuk dokumen yang dimuat sesudahnya; halaman yang sudah terbuka tidak berubah,
+     * dan interval/pengamat yang sudah hidup di dalamnya tidak ikut mati (itu urusan jalur teardown skrip, bukan registry).
+     */
+    fun sync(w: W, name: String, e: ScriptEntry?): SyncResult {
+        require(e == null || e.name == name) { "nama '$name' tidak sama dengan entri '${e?.name}'" }
+        if (e == null) return if (remove(w, name)) SyncResult.REMOVED else SyncResult.ABSENT
+        val old = byWeb[w]?.get(name)
+        if (old != null && old.entry.sameContent(e)) return SyncResult.UNCHANGED
+        val h = tryAdd(w, e) ?: return SyncResult.FAILED
+        byWeb.getOrPut(w) { LinkedHashMap() }[name] = Slot(e, h)
+        if (old == null) return SyncResult.INSTALLED
+        try {
+            drop(old.handle)
+        } catch (_: Exception) {
+        }
+        return SyncResult.REPLACED
     }
 
     fun isInstalled(w: W, name: String): Boolean = byWeb[w]?.containsKey(name) == true
@@ -50,10 +103,10 @@ class ScriptHandles<W : Any, H : Any>(
     /** Lepas satu skrip dari [w]. true = ada dan sudah dilepas. */
     fun remove(w: W, name: String): Boolean {
         val mine = byWeb[w] ?: return false
-        val h = mine.remove(name) ?: return false
+        val slot = mine.remove(name) ?: return false
         if (mine.isEmpty()) byWeb.remove(w)
         try {
-            drop(h)
+            drop(slot.handle)
         } catch (_: Exception) {
         }
         return true
@@ -63,10 +116,10 @@ class ScriptHandles<W : Any, H : Any>(
     fun removeAll(w: W): Int {
         val mine = byWeb.remove(w) ?: return 0
         var n = 0
-        for (h in mine.values) {
+        for (slot in mine.values) {
             n++
             try {
-                drop(h)
+                drop(slot.handle)
             } catch (_: Exception) {
             }
         }

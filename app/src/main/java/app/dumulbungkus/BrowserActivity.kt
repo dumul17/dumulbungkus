@@ -766,9 +766,8 @@ class BrowserActivity : AppCompatActivity() {
     private fun applyNight(w: WebView, on: Boolean) {
         w.setBackgroundColor(if (on) Color.BLACK else Color.WHITE)
         // v0.36.173: pegangan skripnya dipegang [ScriptRegistry] (cadangan kalau WebView tanpa skrip awal dokumen: [Client.applyNight] per halaman).
-        // Dilepas dulu lalu dipasang lagi, sama seperti sebelumnya.
-        ScriptRegistry.remove(w, NightMode.ENTRY.name)
-        if (on) ScriptRegistry.install(w, NightMode.ENTRY)
+        // v0.36.174: [ScriptRegistry.sync] (nyala = pasang kalau belum, mati = lepas); tidak lagi lepas-pasang manual tiap panggilan.
+        ScriptRegistry.sync(w, NightMode.ENTRY.name, if (on) NightMode.ENTRY else null)
     }
 
     /**
