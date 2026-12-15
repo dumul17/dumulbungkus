@@ -1,13 +1,13 @@
 package app.dumulbungkus
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.util.Log
-import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.viewModelScope
@@ -31,9 +31,11 @@ import kotlinx.coroutines.withContext
  * panjangnya ([long] = tampil lama).
  * [uiScope]: scope kerja alur ini (v0.36.215, Fase 3 P5); host menyuntik `lifecycleScope`-nya, jadi hidup-matinya tetap mengikuti Activity
  * persis seperti dulu, tapi alur tidak lagi mengambilnya dari Activity. Kerja yang harus selamat dari recreate tetap di `vm.viewModelScope`.
+ * [ctx]: konteks Android untuk resource, Prefs/Sessions, dan service (v0.36.216, Fase 3 P6); host menyuntik Activity-nya,
+ * tapi alur ini cuma butuh `Context`, bukan Activity.
  */
 class DownloadFlow(
-    private val activity: ComponentActivity,
+    private val ctx: Context,
     private val vm: MainViewModel,
     private val askThenPick: () -> Unit,
     private val pickOldZip: () -> Unit,
@@ -42,15 +44,15 @@ class DownloadFlow(
     private val uiScope: CoroutineScope,
 ) {
 
-    private val resolver get() = activity.contentResolver
+    private val resolver get() = ctx.contentResolver
 
     /** Pesan singkat lewat [onNotice]; teks dari resource dibaca dengan `getText` (sama seperti `Toast.makeText(ctx, resId, ...)` dulu). */
-    private fun say(res: Int, long: Boolean = false) = onNotice(activity.getText(res), long)
+    private fun say(res: Int, long: Boolean = false) = onNotice(ctx.getText(res), long)
 
     private fun say(text: String, long: Boolean = false) = onNotice(text, long)
 
     /** v0.36.211 (Fase 3, murnikan DownloadFlow, P1): probe SAF/ContentResolver pindah ke [TargetProbe]; alur ini tinggal memanggilnya. */
-    private val probe = TargetProbe(activity)
+    private val probe = TargetProbe(ctx)
 
     /**
      * v0.35.37: ringkasan folder untuk dialog "Lanjutkan unduhan folder" sedang dihitung (2-3 detik di share besar).
@@ -66,7 +68,7 @@ class DownloadFlow(
 
     fun needsNotificationPermission(): Boolean =
         Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) !=
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
 
     /**
@@ -134,11 +136,11 @@ class DownloadFlow(
             try {
                 val name = withContext(Dispatchers.IO) { probe.usableFolderName(saved) }
                 if (name == null) {
-                    if (Prefs.lastFolder(activity) == saved.toString()) Prefs.setLastFolder(activity, null)
+                    if (Prefs.lastFolder(ctx) == saved.toString()) Prefs.setLastFolder(ctx, null)
                     say(R.string.folder_saved_gone, long = true)
                     pick()
                 } else {
-                    say(activity.getString(R.string.folder_saved_use, name))
+                    say(ctx.getString(R.string.folder_saved_use, name))
                     startFolder(saved)
                 }
             } finally {
@@ -177,7 +179,7 @@ class DownloadFlow(
     fun startZipAuto(pick: () -> Unit) {
         if (ignoreWhileChecking()) return
         val info = vm.selectedInfo() ?: return
-        val tree = Prefs.zipFolder(activity)?.let { Uri.parse(it) }
+        val tree = Prefs.zipFolder(ctx)?.let { Uri.parse(it) }
         if (tree == null) {
             pick()
             return
@@ -190,22 +192,22 @@ class DownloadFlow(
             try {
                 val dir = withContext(Dispatchers.IO) { probe.usableZipDir(tree) }
                 if (dir == null) {
-                    if (Prefs.zipFolder(activity) == tree.toString()) Prefs.setZipFolder(activity, null)
+                    if (Prefs.zipFolder(ctx) == tree.toString()) Prefs.setZipFolder(ctx, null)
                     say(R.string.folder_saved_gone, long = true)
                     pick()
                     return@launch
                 }
-                val keep = Prefs.keepFolders(activity)
+                val keep = Prefs.keepFolders(ctx)
                 vm.stagePrepare(pid, R.string.prepare_stage_zip)
                 when (val t = withContext(Dispatchers.IO) { prepareAutoZip(dir, name, link, info, keep) }) {
                     is AutoZip.Complete ->
-                        say(activity.getString(R.string.zip_exists_complete, t.count), long = true)
+                        say(ctx.getString(R.string.zip_exists_complete, t.count), long = true)
                     AutoZip.Failed ->
                         say(R.string.zip_create_fail, long = true)
                     AutoZip.Busy ->
                         say(R.string.zip_target_busy, long = true)
                     is AutoZip.Ready -> {
-                        say(activity.getString(R.string.zip_folder_use, dir.name.orEmpty()))
+                        say(ctx.getString(R.string.zip_folder_use, dir.name.orEmpty()))
                         if (t.structureDiffers) say(R.string.zip_structure_differs, long = true)
                         if (t.old != null && t.finalName != null) {
                             vm.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep, reserveReport = true), full = true)
@@ -228,8 +230,8 @@ class DownloadFlow(
      * kali" aktif. [MainViewModel.retryInfo] dibiarkan; [startZip] yang memakainya.
      */
     fun startZipRetryAuto(fallback: () -> Unit) {
-        val tree = Prefs.zipFolder(activity)?.let { Uri.parse(it) }
-        if (tree == null || Prefs.askZipLocation(activity)) {
+        val tree = Prefs.zipFolder(ctx)?.let { Uri.parse(it) }
+        if (tree == null || Prefs.askZipLocation(ctx)) {
             fallback()
             return
         }
@@ -241,7 +243,7 @@ class DownloadFlow(
             try {
                 val dir = withContext(Dispatchers.IO) { probe.usableZipDir(tree) }
                 if (dir == null) {
-                    if (Prefs.zipFolder(activity) == tree.toString()) Prefs.setZipFolder(activity, null)
+                    if (Prefs.zipFolder(ctx) == tree.toString()) Prefs.setZipFolder(ctx, null)
                     say(R.string.folder_saved_gone, long = true)
                     fallback()
                     return@launch
@@ -261,7 +263,7 @@ class DownloadFlow(
                     say(R.string.zip_create_fail, long = true)
                     return@launch
                 }
-                say(activity.getString(R.string.zip_folder_use, dir.name.orEmpty()))
+                say(ctx.getString(R.string.zip_folder_use, dir.name.orEmpty()))
                 startZip(fresh)
             } finally {
                 vm.endPrepare(pid)
@@ -279,7 +281,7 @@ class DownloadFlow(
         } catch (_: Exception) {
             // gagal = folder dianggap tidak bisa dipakai di bawah, lalu dilupakan
         }
-        Prefs.setZipFolder(activity, tree.toString())
+        Prefs.setZipFolder(ctx, tree.toString())
         startZipAuto { }
     }
 
@@ -294,7 +296,7 @@ class DownloadFlow(
      */
     private fun prepareAutoZip(dir: DocumentFile, name: String, link: String, info: ShareInfo, keep: Boolean): AutoZip = try {
         // v0.35.25: pilihan zip lama ada di satu tempat ([ZipTargets]), dipakai juga oleh chip di Beranda ([ShareScan])
-        val m = ZipTargets.match(dir, name, Sessions.load(activity).filter { !it.folder }, link, keep) { probe.looksLikeZip(it.uri) }
+        val m = ZipTargets.match(dir, name, Sessions.load(ctx).filter { !it.folder }, link, keep) { probe.looksLikeZip(it.uri) }
         val usable = m.usable
         // v0.35.30: zip itu sedang ditulis atau akan diganti oleh unduhan lain: dipakai ulang sekarang berarti sumber
         // gabungan hilang saat giliran ini tiba. Aturan yang sama dengan chip Beranda (ShareScan)
@@ -342,7 +344,7 @@ class DownloadFlow(
      * sekarang), file di catatan dicentang, lalu diunduh penuh ke zip baru ([startZip] membedakannya lewat [MainViewModel.redoName]).
      */
     fun redoFull(plan: RetryPlan) {
-        val s = Sessions.find(activity, plan.source.toString(), null)
+        val s = Sessions.find(ctx, plan.source.toString(), null)
         if (s == null) {
             say(R.string.redo_no_session, long = true)
             return
@@ -384,7 +386,7 @@ class DownloadFlow(
                 vm.stagePrepare(pid, R.string.prepare_stage_folder)
                 // v0.35.24: isi folder ternyata memakai struktur yang berlawanan dengan setelan sekarang: beri tahu (mode zip punya toast serupa)
                 val other = withContext(Dispatchers.IO) { probe.otherStructureCount(tree, info) }
-                if (other > 0) say(activity.getString(R.string.folder_structure_differs, other), long = true)
+                if (other > 0) say(this@DownloadFlow.ctx.getString(R.string.folder_structure_differs, other), long = true)
                 val free = withContext(Dispatchers.IO) { probe.freeBytesAtFolder(tree) }
                 if (free == null || free >= total) {
                     begin(tree, info, toFolder = true, ctx = ctx)
@@ -416,7 +418,7 @@ class DownloadFlow(
         clashAsked: Boolean = false,
     ) {
         // v0.36.24: HLS .ts ke folder akan diubah ke MP4 dan .ts dihapus: beri tahu sekali sebelum jalan
-        if (toFolder && !mp4Asked && Prefs.autoMp4(activity) && !Prefs.mp4Informed(activity) &&
+        if (toFolder && !mp4Asked && Prefs.autoMp4(this.ctx) && !Prefs.mp4Informed(this.ctx) &&
             (items?.map { it.file } ?: info.files).any { it.kind == MediaKind.HLS && it.name.endsWith(".ts", ignoreCase = true) }
         ) {
             vm.pendingDialog = PendingDialog.Mp4(uri, info, retry, toFolder, items, ctx)
@@ -424,12 +426,12 @@ class DownloadFlow(
         }
         // v0.36.126: setelan nama bentrok = Tanya: periksa folder dulu, tanya hanya kalau ada file yang bentrok. Urutan dialog:
         // ruang, MP4, nama bentrok, Wi-Fi; jawabannya ikut sampai unduhan masuk antrean
-        if (toFolder && !clashAsked && Prefs.nameClash(activity) == NameClash.ASK) {
+        if (toFolder && !clashAsked && Prefs.nameClash(this.ctx) == NameClash.ASK) {
             askClash(uri, info, retry, items, ctx, convertMp4)
             return
         }
-        val wifiOnly = Prefs.wifiOnly(activity)
-        if (!wifiOnly || !NetworkCheck.notOnWifi(activity)) {
+        val wifiOnly = Prefs.wifiOnly(this.ctx)
+        if (!wifiOnly || !NetworkCheck.notOnWifi(this.ctx)) {
             launch(uri, info, wifiOnly, retry, toFolder, items, ctx, convertMp4, clash)
             return
         }
@@ -494,7 +496,7 @@ class DownloadFlow(
     /** [convert] true = Lanjut dan diingat (tidak ditanya lagi); false = unduhan ini saja tanpa ubah ke MP4. */
     fun mp4Choose(d: PendingDialog.Mp4, convert: Boolean) {
         vm.pendingDialog = null
-        if (convert) Prefs.setMp4Informed(activity, true)
+        if (convert) Prefs.setMp4Informed(ctx, true)
         begin(d.uri, d.info, d.retry, d.toFolder, d.items, d.ctx, convertMp4 = convert, mp4Asked = true)
     }
 
@@ -535,11 +537,11 @@ class DownloadFlow(
                 replaceOldZip(old, fresh, finalName)
                 return@launch
             }
-            if (Prefs.autoDeleteOldZip(activity) && safe) {
+            if (Prefs.autoDeleteOldZip(ctx) && safe) {
                 deleteOldZip(old)
             } else {
                 // nama dan ukuran supaya jelas apa yang dihapus
-                val name = withContext(Dispatchers.IO) { probe.displayNameOf(old) } ?: activity.getString(R.string.old_zip_unnamed)
+                val name = withContext(Dispatchers.IO) { probe.displayNameOf(old) } ?: ctx.getString(R.string.old_zip_unnamed)
                 val label = if (oldSize > 0) "$name (${formatSize(oldSize)})" else name
                 vm.offerDialog(PendingDialog.OldZip(old, label)) // v0.36.156: dialog lain yang terbuka selama pengecekan ukuran tidak ditimpa
             }
@@ -563,7 +565,7 @@ class DownloadFlow(
             say(R.string.old_zip_fail, long = true)
             return
         }
-        Sessions.remove(activity, old.toString())
+        Sessions.remove(ctx, old.toString())
         val renamed = withContext(Dispatchers.IO) {
             try {
                 DocumentsContract.renameDocument(resolver, fresh, finalName)
@@ -573,10 +575,10 @@ class DownloadFlow(
         }
         if (renamed != null) {
             // catatan zip gabungan pindah ke Uri dan nama barunya supaya Lanjutkan tetap mengenalinya
-            val rec = Sessions.load(activity).firstOrNull { !it.folder && it.zipUri == fresh.toString() }
+            val rec = Sessions.load(ctx).firstOrNull { !it.folder && it.zipUri == fresh.toString() }
             if (rec != null) {
-                Sessions.remove(activity, fresh.toString())
-                Sessions.add(activity, rec.copy(zipUri = renamed.toString(), zipName = finalName))
+                Sessions.remove(ctx, fresh.toString())
+                Sessions.add(ctx, rec.copy(zipUri = renamed.toString(), zipName = finalName))
             }
         }
         vm.sessionsRev++
@@ -591,7 +593,7 @@ class DownloadFlow(
     /** Hapus sekarang dan nyalakan opsi hapus zip lama otomatis (sama dengan checkbox di Opsi). */
     fun oldZipAlways(d: PendingDialog.OldZip) {
         vm.pendingDialog = null
-        Prefs.setAutoDeleteOldZip(activity, true)
+        Prefs.setAutoDeleteOldZip(ctx, true)
         deleteOldZip(d.old)
     }
 
@@ -606,7 +608,7 @@ class DownloadFlow(
             false
         }
         if (ok) {
-            Sessions.remove(activity, old.toString())
+            Sessions.remove(ctx, old.toString())
             vm.sessionsRev++
         }
         say(if (ok) R.string.old_zip_deleted else R.string.old_zip_fail, long = true)
@@ -697,7 +699,7 @@ class DownloadFlow(
      * Kalau dua-duanya ada, user yang memilih.
      */
     private fun decideResume(old: Uri, name: String?) {
-        val session = Sessions.find(activity, old.toString(), name)
+        val session = Sessions.find(ctx, old.toString(), name)
         val hasSelection = vm.selectedInfo() != null
         if (session == null) {
             if (hasSelection) continueResume(old) else vm.pendingDialog = PendingDialog.UnknownZip
@@ -813,13 +815,13 @@ class DownloadFlow(
             return
         }
         if (sel.hit < sel.wanted) {
-            say(activity.getString(R.string.resume_some_missing, sel.wanted - sel.hit), long = true)
+            say(this.ctx.getString(R.string.resume_some_missing, sel.wanted - sel.hit), long = true)
         }
         if (session.folder) {
             // setelan struktur folder mengikuti catatan (v0.35.24); berubah = chip Beranda dihitung ulang (v0.35.37)
-            val keepBefore = Prefs.keepFolders(activity)
+            val keepBefore = Prefs.keepFolders(this.ctx)
             applyKeepFromSession(session.keepFolders)
-            if (Prefs.keepFolders(activity) != keepBefore) vm.rescan()
+            if (Prefs.keepFolders(this.ctx) != keepBefore) vm.rescan()
             vm.resumeUi = ResumeUi.CheckingFolder(u.req, ctx)
         } else {
             vm.resumeUi = null
@@ -833,7 +835,7 @@ class DownloadFlow(
      * [ResumeUi.CheckingFolder] tampil; hanya membaca, jadi aman diulang kalau layar dibuat ulang di tengah jalan.
      */
     suspend fun runFolderSummary(u: ResumeUi.CheckingFolder) {
-        val keep = Prefs.keepFolders(activity)
+        val keep = Prefs.keepFolders(ctx)
         val t0 = System.nanoTime()
         val sum = withContext(Dispatchers.IO) { folderSummary(u.req.old, u.ctx.info, keep, u.ctx.link) }
         Log.i("FolderSummary", "files=${sum.total} done=${sum.done} ms=${(System.nanoTime() - t0) / 1_000_000}")
@@ -843,10 +845,10 @@ class DownloadFlow(
 
     /** Lanjutkan memakai setelan struktur dari catatan; kalau beda dari Opsi, Opsi diubah dan user diberi tahu (v0.35.24). */
     private fun applyKeepFromSession(keep: Boolean) {
-        if (keep == Prefs.keepFolders(activity)) return
-        Prefs.setKeepFolders(activity, keep)
-        val label = activity.getString(if (keep) R.string.keep_on_label else R.string.keep_off_label)
-        say(activity.getString(R.string.resume_keep_changed, label), long = true)
+        if (keep == Prefs.keepFolders(ctx)) return
+        Prefs.setKeepFolders(ctx, keep)
+        val label = ctx.getString(if (keep) R.string.keep_on_label else R.string.keep_off_label)
+        say(ctx.getString(R.string.resume_keep_changed, label), long = true)
     }
 
     private class FolderSummary(val name: String?, val total: Int, val done: Int, val remaining: Long)
@@ -855,11 +857,11 @@ class DownloadFlow(
     private fun folderSummary(tree: Uri, info: ShareInfo, keep: Boolean, link: String): FolderSummary {
         val name = probe.usableFolderName(tree) ?: return FolderSummary(null, 0, 0, 0L)
         return try {
-            val clash = Prefs.nameClash(activity).resolved() // v0.36.126: ringkasan mengikuti setelan nama bentrok
-            val sink = FolderSink(activity, tree, FolderSink.keyFor(link), clash = clash)
+            val clash = Prefs.nameClash(ctx).resolved() // v0.36.126: ringkasan mengikuti setelan nama bentrok
+            val sink = FolderSink(ctx, tree, FolderSink.keyFor(link), clash = clash)
             val plan = ZipDownloader().plan(info, keep, reserveReport = false) // v0.36.163: tujuan folder, tanpa cadangan nama laporan
             // v0.35.41: satu query per folder; isi folder yang tidak terbaca jatuh ke FolderSink.has seperti sebelumnya
-            val reader = DirReader(activity, tree)
+            val reader = DirReader(ctx, tree)
             // v0.36.212 (P2): keputusan per file pindah ke [FolderSummaries.tally] (murni, bisa dites); di sini tinggal merangkai pembacanya
             val t = FolderSummaries.tally(
                 plan,
@@ -939,7 +941,7 @@ class DownloadFlow(
     /** Dialog zip hilang: buang catatannya. */
     fun resumeGoneRemove(d: PendingDialog.ResumeGone) {
         vm.pendingDialog = null
-        Sessions.removeSession(activity, d.session)
+        Sessions.removeSession(ctx, d.session)
         vm.sessionsRev++
         say(R.string.data_session_removed)
     }
@@ -954,7 +956,7 @@ class DownloadFlow(
         if (forceKeep != null) applyKeepFromSession(forceKeep)
         uiScope.launch {
             val dl = ZipDownloader()
-            val keep = Prefs.keepFolders(activity)
+            val keep = Prefs.keepFolders(this@DownloadFlow.ctx)
             val plan = dl.plan(info, keep, reserveReport = true)
             if (plan.isEmpty()) return@launch
             if (forceKeep != null) {
@@ -990,7 +992,7 @@ class DownloadFlow(
 
     fun structureUseZip(d: PendingDialog.Structure) {
         vm.pendingDialog = null
-        Prefs.setKeepFolders(activity, !d.keep)
+        Prefs.setKeepFolders(ctx, !d.keep)
         resumeWithPlan(d.old, d.other, d.ctx)
     }
 
@@ -1021,8 +1023,8 @@ class DownloadFlow(
     /** Pilihan di dialog Batal: [keep] true = simpan progres, false = hapus. Pelaksananya [DownloadService]. */
     fun cancelActive(d: PendingDialog.CancelActive, keep: Boolean) {
         vm.pendingDialog = null
-        activity.startService(
-            Intent(activity, DownloadService::class.java)
+        ctx.startService(
+            Intent(ctx, DownloadService::class.java)
                 .setAction(DownloadService.ACTION_CANCEL)
                 .putExtra(DownloadService.EXTRA_ITEM, d.itemId)
                 .putExtra(DownloadService.EXTRA_KEEP, keep),
@@ -1051,7 +1053,7 @@ class DownloadFlow(
         vm.viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 probe.discardEmptyZip(p.uri)
-                Sessions.remove(activity, p.uri.toString())
+                Sessions.remove(ctx, p.uri.toString())
             }
             vm.sessionsRev++
         }
@@ -1078,10 +1080,10 @@ class DownloadFlow(
      * yang aktif atau menunggu. Mode folder dicek di [launch] karena tujuannya baru ketahuan setelah folder dipilih.
      */
     fun isZipDuplicate(): Boolean {
-        if (Prefs.toFolder(activity)) return false
+        if (Prefs.toFolder(ctx)) return false
         val info = vm.selectedInfo() ?: return false
         val want = info.files.mapTo(HashSet()) { it.path }
-        return zipDuplicateOf(vm.currentLink, want, Prefs.keepFolders(activity)) != null
+        return zipDuplicateOf(vm.currentLink, want, Prefs.keepFolders(ctx)) != null
     }
 
     /**
@@ -1096,9 +1098,9 @@ class DownloadFlow(
     /** Toast duplikat yang menyebut nama unduhan dan keadaannya (sedang jalan atau menunggu), bukan sekadar "duplikat". */
     private fun toastZipDuplicate(p: PendingDownload) {
         val running = DownloadHub.activeItems.value.values.any { it.pending === p }
-        val name = p.label.ifBlank { activity.getString(R.string.queue_unnamed) }
+        val name = p.label.ifBlank { ctx.getString(R.string.queue_unnamed) }
         val res = if (running) R.string.queue_dup_link_running else R.string.queue_dup_link_waiting
-        say(activity.getString(res, name), long = true)
+        say(ctx.getString(res, name), long = true)
     }
 
     /**
@@ -1113,7 +1115,7 @@ class DownloadFlow(
         vm.viewModelScope.launch {
             val removed = withContext(Dispatchers.IO) {
                 var n = 0
-                for (s in Sessions.load(activity)) {
+                for (s in Sessions.load(ctx)) {
                     if (s.folder) continue
                     val uri = Uri.parse(s.zipUri)
                     if (inQueue(uri, s.link, false)) continue
@@ -1124,7 +1126,7 @@ class DownloadFlow(
                         false
                     }
                     if (deleted) {
-                        Sessions.remove(activity, s.zipUri)
+                        Sessions.remove(ctx, s.zipUri)
                         n++
                     }
                 }
@@ -1152,7 +1154,7 @@ class DownloadFlow(
         // v0.35.35: pintu terakhir mode zip (ketuk dua kali cepat, atau dua pintu sekaligus): link dan file sudah tercakup
         // item lain, jadi zip kosong yang baru dibuat pemilih dibuang. Coba ulang sebagian (retry bukan full) tidak dicek.
         if (!toFolder && (retry == null || retry.full)) {
-            val dup = zipDuplicateOf(curLink, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(activity))
+            val dup = zipDuplicateOf(curLink, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(this.ctx))
             if (dup != null) {
                 vm.autoMerge = null
                 probe.discardEmptyZip(uri)
@@ -1161,7 +1163,7 @@ class DownloadFlow(
             }
         }
         // v0.35.15: Download yang sama ke folder yang sama tidak ditumpuk di antrean (zip: lokasi selalu baru, tidak dicek)
-        if (toFolder && inQueue(uri, curLink, true, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(activity))) {
+        if (toFolder && inQueue(uri, curLink, true, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(this.ctx))) {
             say(R.string.queue_duplicate)
             return
         }
@@ -1176,7 +1178,7 @@ class DownloadFlow(
         val session = if (!toFolder) {
             zipSessionOf(uri, info, retry, ctx)
         } else {
-            Prefs.setLastFolder(activity, uri.toString())
+            Prefs.setLastFolder(this.ctx, uri.toString())
             // coba ulang folder hanya membawa file yang gagal: daftar lengkapnya tidak ditimpa
             if (items == null) folderSessionOf(uri, info, ctx) else null
         }
@@ -1185,7 +1187,7 @@ class DownloadFlow(
         vm.autoMerge = null
         // v0.35.14 (Fase 5b): masuk antrean; service mengambilnya satu per satu. Lokasi simpan sudah dipilih di sini
         // coba ulang membawa bahan share lamanya sendiri: link dan judul diambil dari catatannya, bukan dari Cek terakhir
-        val prev = if (retry != null && !retry.full) Sessions.find(activity, retry.source.toString(), null) else null
+        val prev = if (retry != null && !retry.full) Sessions.find(this.ctx, retry.source.toString(), null) else null
         val link = prev?.link ?: curLink
         val label = info.title.ifBlank { prev?.title.orEmpty().ifBlank { probe.displayNameOf(uri).orEmpty() } }
         // v0.36.120: file link langsung masuk ke jalur paling lengang saat ini (sama seperti dari browser mini), bukan ke jalur
@@ -1194,19 +1196,19 @@ class DownloadFlow(
         var pendInfo = info
         var pendItems = items
         if (DirectLanes.allDirect(info.files)) {
-            val lane = DirectLanes.pick(activity)
+            val lane = DirectLanes.pick(this.ctx)
             pendInfo = info.copy(files = info.files.map { it.copy(source = lane) })
             pendItems = items?.map { FailedFile(it.name, it.file.copy(source = lane), it.reason) }
         }
         val pending = PendingDownload(
-            pendInfo, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, pendItems, finalName,
-            smallFirst = Prefs.smallFirst(activity), link = link, label = label, convertMp4 = convertMp4, nameClash = clash,
+            pendInfo, uri, wifiOnly, Prefs.keepFolders(this.ctx), retry, toFolder, pendItems, finalName,
+            smallFirst = Prefs.smallFirst(this.ctx), link = link, label = label, convertMp4 = convertMp4, nameClash = clash,
         )
         // v0.36.185 (Fase 2b): catat sesi + masuk antrean + nyalakan service lewat satu pintu
-        val res = DownloadLauncher.submit(activity, pending, session, retryDone = retry)
+        val res = DownloadLauncher.submit(this.ctx, pending, session, retryDone = retry)
         val out = res.outcome
         if (out is DownloadLauncher.Outcome.Queued) {
-            say(activity.getString(R.string.queue_added, out.waiting))
+            say(this.ctx.getString(R.string.queue_added, out.waiting))
         }
         if (res.serviceDenied) {
             say("Buka DumulBungkus untuk memulai unduhan di antrean", long = true)
@@ -1219,11 +1221,11 @@ class DownloadFlow(
      */
     private fun zipSessionOf(uri: Uri, info: ShareInfo, retry: RetryPlan?, ctx: ResumeCtx?): DlSession? {
         // coba ulang biasa hanya membawa file yang gagal: daftar lengkapnya diwarisi dari catatan zip lama
-        val prev = retry?.let { Sessions.find(activity, it.source.toString(), null) }
+        val prev = retry?.let { Sessions.find(this.ctx, it.source.toString(), null) }
         val full = retry == null || retry.full
         val paths = if (full || prev == null) info.files.map { it.path } else prev.paths
         val link = if (full) (ctx?.link ?: vm.currentLink) else prev?.link ?: vm.currentLink
-        val keep = if (full) Prefs.keepFolders(activity) else prev?.keepFolders ?: Prefs.keepFolders(activity)
+        val keep = if (full) Prefs.keepFolders(this.ctx) else prev?.keepFolders ?: Prefs.keepFolders(this.ctx)
         val title = when {
             retry == null -> info.title
             retry.full -> ctx?.title ?: vm.check.value.info?.title.orEmpty()
@@ -1237,14 +1239,14 @@ class DownloadFlow(
     /** Catatan unduhan mode folder supaya bisa dilanjutkan dari kartu Data (Cek link, centang file, unduh ke folder yang sama). */
     private fun folderSessionOf(tree: Uri, info: ShareInfo, ctx: ResumeCtx?): DlSession? =
         runCatching {
-            val name = DocumentFile.fromTreeUri(activity, tree)?.name.orEmpty()
+            val name = DocumentFile.fromTreeUri(this.ctx, tree)?.name.orEmpty()
             DlSession(
                 zipUri = tree.toString(),
                 zipName = name,
                 link = ctx?.link ?: vm.currentLink,
                 title = info.title,
                 paths = info.files.map { it.path },
-                keepFolders = Prefs.keepFolders(activity),
+                keepFolders = Prefs.keepFolders(this.ctx),
                 time = System.currentTimeMillis(),
                 folder = true,
             )
