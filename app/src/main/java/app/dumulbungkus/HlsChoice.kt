@@ -1,14 +1,5 @@
 package app.dumulbungkus
 
-import android.content.Context
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import java.io.ByteArrayOutputStream
-import java.io.IOException
-import java.io.InputStream
-import java.security.MessageDigest
-import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
-
 /**
  * Satu pilihan kualitas untuk user: [variant] dari playlist master, beserta hasil membaca playlist medianya ([media]; hanya yang
  * bisa diunduh yang sampai ke layar, jadi di layar tidak pernah null).

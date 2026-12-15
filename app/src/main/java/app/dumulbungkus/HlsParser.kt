@@ -1,13 +1,8 @@
 package app.dumulbungkus
 
-import android.content.Context
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.io.InputStream
-import java.security.MessageDigest
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * v0.36.7: unduh video HLS (playlist .m3u8) dari browser mini atau link yang ditempel.
