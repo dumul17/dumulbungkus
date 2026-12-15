@@ -1,0 +1,157 @@
+package app.dumulbungkus
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * v0.36.213 (Fase 3, murnikan [DownloadFlow], P3): pagar karakterisasi dedup antrean ([QueueDedup]). Mengunci perilaku
+ * `inQueue`/`covers`/`zipDuplicateOf` apa adanya dari sebelum dipisah; uri diwakili String (dibandingkan `==` seperti Uri).
+ */
+class QueueDedupTest {
+    private val same: (String, String) -> Boolean = { a, b -> a.isNotBlank() && b.isNotBlank() && a == b }
+
+    private fun f(
+        uri: String,
+        link: String = "L",
+        toFolder: Boolean = false,
+        merge: String? = null,
+        keep: Boolean = true,
+        paths: Set<String> = setOf("/a", "/b"),
+    ) = QueueDedup.Flight(toFolder, uri, merge, link, keep) { paths }
+
+    private fun inQ(
+        q: List<QueueDedup.Flight>,
+        uri: String,
+        folder: Boolean,
+        link: String = "L",
+        paths: Set<String>? = null,
+        keep: Boolean? = null,
+    ) = QueueDedup.inQueue(q, { it }, same, uri, link, folder, paths, keep)
+
+    private fun dup(q: List<QueueDedup.Flight>, paths: Set<String>, link: String = "L", keep: Boolean? = true) =
+        QueueDedup.zipDuplicateOf(q, { it }, same, link, paths, keep)
+
+    // ---- inQueue, mode folder ----
+
+    @Test fun folderSamaLinkSamaFolderDuplikat() {
+        assertTrue(inQ(listOf(f("F", toFolder = true)), "F", folder = true))
+    }
+
+    @Test fun folderBedaAlamatBukanDuplikat() {
+        assertFalse(inQ(listOf(f("F1", toFolder = true)), "F2", folder = true))
+    }
+
+    @Test fun folderItemZipDenganUriSamaDiabaikan() {
+        assertFalse(inQ(listOf(f("F", toFolder = false)), "F", folder = true))
+    }
+
+    @Test fun folderLinkBedaBukanDuplikat() {
+        assertFalse(inQ(listOf(f("F", link = "X", toFolder = true)), "F", folder = true, link = "L"))
+    }
+
+    @Test fun folderLinkKosongTidakPernahDuplikat() {
+        assertFalse(inQ(listOf(f("F", link = "", toFolder = true)), "F", folder = true, link = ""))
+    }
+
+    @Test fun folderFileBaruTercakupDuplikatTapiFileTambahanBukan() {
+        val q = listOf(f("F", toFolder = true, paths = setOf("/a", "/b")))
+        assertTrue(inQ(q, "F", folder = true, paths = setOf("/a")))
+        assertTrue(inQ(q, "F", folder = true, paths = setOf("/a", "/b")))
+        assertFalse(inQ(q, "F", folder = true, paths = setOf("/a", "/c")))
+    }
+
+    @Test fun folderPathsNullTidakMembandingkanIsi() {
+        assertTrue(inQ(listOf(f("F", toFolder = true, paths = emptySet())), "F", folder = true, paths = null))
+    }
+
+    @Test fun folderStrukturBedaBukanDuplikatKecualiKeepNull() {
+        val q = listOf(f("F", toFolder = true, keep = true))
+        assertFalse(inQ(q, "F", folder = true, keep = false))
+        assertTrue(inQ(q, "F", folder = true, keep = true))
+        assertTrue(inQ(q, "F", folder = true, keep = null))
+    }
+
+    // ---- inQueue, mode zip ----
+
+    @Test fun zipAlamatSamaDuplikat() {
+        assertTrue(inQ(listOf(f("Z")), "Z", folder = false))
+    }
+
+    @Test fun zipLamaYangSedangDigabungDuplikat() {
+        assertTrue(inQ(listOf(f("BARU", merge = "LAMA")), "LAMA", folder = false))
+    }
+
+    @Test fun zipAlamatLainBukanDuplikat() {
+        assertFalse(inQ(listOf(f("Z1", merge = "M1")), "Z2", folder = false))
+    }
+
+    @Test fun zipItemFolderDenganUriSamaDiabaikan() {
+        assertFalse(inQ(listOf(f("Z", toFolder = true)), "Z", folder = false))
+    }
+
+    /** Cabang zip hanya menilai alamat; link, struktur folder, dan daftar file tidak dipakai (apa adanya). */
+    @Test fun zipTidakMelihatLinkKeepAtauPaths() {
+        val q = listOf(f("Z", link = "BEDA", keep = false, paths = emptySet()))
+        assertTrue(inQ(q, "Z", folder = false, link = "L", paths = setOf("/zzz"), keep = true))
+    }
+
+    @Test fun antreanKosongTidakPernahDuplikat() {
+        assertFalse(inQ(emptyList(), "Z", folder = false))
+        assertFalse(inQ(emptyList(), "F", folder = true))
+    }
+
+    // ---- zipDuplicateOf ----
+
+    @Test fun zipDuplikatPathsKosongTidakPernah() {
+        assertNull(dup(listOf(f("Z", paths = emptySet())), emptySet()))
+    }
+
+    @Test fun zipDuplikatKuncinyaLinkDanFileBukanAlamat() {
+        val a = f("Z1")
+        assertSame(a, dup(listOf(a), setOf("/a")))
+        assertSame(a, dup(listOf(a), setOf("/a", "/b")))
+    }
+
+    @Test fun zipFileBedaDenganLinkSamaBukanDuplikat() {
+        assertNull(dup(listOf(f("Z1")), setOf("/a", "/c")))
+    }
+
+    @Test fun zipLinkBedaBukanDuplikat() {
+        assertNull(dup(listOf(f("Z1", link = "X")), setOf("/a"), link = "L"))
+    }
+
+    @Test fun zipItemFolderTidakJadiDuplikatZip() {
+        assertNull(dup(listOf(f("F", toFolder = true)), setOf("/a")))
+    }
+
+    @Test fun zipStrukturFolderBeda() {
+        val q = listOf(f("Z1", keep = true))
+        assertNull(dup(q, setOf("/a"), keep = false))
+        assertSame(q[0], dup(q, setOf("/a"), keep = null))
+    }
+
+    @Test fun zipYangDikembalikanItemPertamaMenurutUrutan() {
+        val first = f("Z1")
+        val second = f("Z2")
+        val q = listOf(f("Z0", link = "X"), first, second)
+        assertSame(first, dup(q, setOf("/a")))
+    }
+
+    /** Himpunan file hanya dihitung bila link dan struktur sudah cocok (hemat untuk share besar). */
+    @Test fun daftarFileDihitungMalas() {
+        var n = 0
+        val beda = QueueDedup.Flight(false, "Z", null, "X", true) { n++; setOf("/a") }
+        val struktur = QueueDedup.Flight(false, "Z", null, "L", false) { n++; setOf("/a") }
+        assertNull(dup(listOf(beda, struktur), setOf("/a"), keep = true))
+        assertEquals(0, n)
+        val cocok = QueueDedup.Flight(false, "Z", null, "L", true) { n++; setOf("/a") }
+        assertSame(cocok, dup(listOf(cocok), setOf("/a"), keep = true))
+        assertEquals(1, n)
+        assertTrue(inQ(listOf(QueueDedup.Flight(true, "F", null, "L", true) { n++; setOf("/a") }), "F", folder = true, paths = null))
+        assertEquals(1, n)
+    }
+}

@@ -1053,25 +1053,14 @@ class DownloadFlow(
      * ditulis, atau dipakai sebagai zip lama yang digabung, oleh item aktif atau yang menunggu.
      */
     private fun inQueue(uri: Uri, link: String, folder: Boolean, paths: Set<String>? = null, keep: Boolean? = null): Boolean =
-        inFlight().any { p ->
-            if (folder) {
-                p.toFolder && p.uri == uri && covers(p, link, keep, paths)
-            } else {
-                !p.toFolder && (p.uri == uri || p.merge?.source == uri)
-            }
-        }
+        QueueDedup.inQueue(inFlight(), ::flightOf, Sessions::sameLink, uri, link, folder, paths, keep) // v0.36.213 (P3): keputusan murni di [QueueDedup]
 
     /** Pesanan yang sedang berjalan (kalau ada) lalu yang menunggu, urutan antrean (v0.35.25: satu tempat untuk semua penjaga). */
     private fun inFlight(): List<PendingDownload> = DownloadHub.inFlight()
 
-    /**
-     * Pesanan [p] sudah mencakup unduhan baru: link sama, struktur folder sama (kalau [keep] diberikan; struktur beda =
-     * nama file beda, bukan duplikat, v0.35.23) dan semua file baru ([paths], kalau diberikan) ada di pesanan itu.
-     */
-    private fun covers(p: PendingDownload, link: String, keep: Boolean?, paths: Set<String>?): Boolean =
-        Sessions.sameLink(p.link, link) &&
-            (keep == null || p.keepFolders == keep) &&
-            (paths == null || p.info.files.mapTo(HashSet()) { it.path }.containsAll(paths))
+    /** Tampilan ringkas [p] untuk keputusan dedup murni ([QueueDedup]); himpunan file baru dihitung kalau diminta (v0.36.213, P3). */
+    private fun flightOf(p: PendingDownload) =
+        QueueDedup.Flight(p.toFolder, p.uri, p.merge?.source, p.link, p.keepFolders) { p.info.files.mapTo(HashSet()) { it.path } }
 
     /**
      * Download zip yang sama sudah berjalan atau menunggu (v0.35.16)? Dipanggil sebelum pemilih lokasi supaya tidak ada
@@ -1091,10 +1080,8 @@ class DownloadFlow(
      * dua catatan untuk unduhan yang sama punya zip beda alamat tapi tetap satu unduhan. File beda dengan link sama
      * bukan duplikat. [paths] kosong tidak pernah dianggap duplikat (tidak ada yang bisa dibandingkan).
      */
-    private fun zipDuplicateOf(link: String, paths: Set<String>, keep: Boolean?): PendingDownload? {
-        if (paths.isEmpty()) return null
-        return inFlight().firstOrNull { p -> !p.toFolder && covers(p, link, keep, paths) }
-    }
+    private fun zipDuplicateOf(link: String, paths: Set<String>, keep: Boolean?): PendingDownload? =
+        QueueDedup.zipDuplicateOf(inFlight(), ::flightOf, Sessions::sameLink, link, paths, keep) // v0.36.213 (P3): keputusan murni di [QueueDedup]
 
     /** Toast duplikat yang menyebut nama unduhan dan keadaannya (sedang jalan atau menunggu), bukan sekadar "duplikat". */
     private fun toastZipDuplicate(p: PendingDownload) {
