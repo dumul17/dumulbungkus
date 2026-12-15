@@ -9,7 +9,7 @@ import org.junit.Test
  * Nama harus unik (nama = kunci pegangan per WebView); entri baru wajib ditambahkan ke daftar ini.
  */
 class ScriptInventoryTest {
-    private val entries = listOf(PinchZoom.ENTRY, NightMode.ENTRY, FrameRef.ENTRY, FrameRef.AV1_ENTRY)
+    private val entries = listOf(PinchZoom.ENTRY, NightMode.ENTRY, FrameRef.ENTRY, FrameRef.AV1_ENTRY, AutoUnmute.ENTRY)
 
     @Test
     fun namaEntriUnik() {
@@ -18,7 +18,7 @@ class ScriptInventoryTest {
 
     @Test
     fun namaEntriTerkunci() {
-        assertEquals(setOf("pinch-zoom", "night-mode", "frame-ref", "hide-av1"), entries.map { it.name }.toSet())
+        assertEquals(setOf("pinch-zoom", "night-mode", "frame-ref", "hide-av1", "auto-unmute"), entries.map { it.name }.toSet())
     }
 
     @Test
@@ -29,6 +29,12 @@ class ScriptInventoryTest {
         )
         val all = entries.map { it.name } + AdBlock.FRAME_NAMES
         assertEquals(all.size, all.toSet().size)
+    }
+
+    @Test
+    fun autoUnmuteHanyaBerlakuDiYoutubeDanIsinyaSkripAsli() {
+        assertEquals(setOf("https://*.youtube.com"), AutoUnmute.ENTRY.origins)
+        assertEquals(AutoUnmute.script(), AutoUnmute.ENTRY.js)
     }
 
     @Test

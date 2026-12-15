@@ -155,6 +155,9 @@ object AutoUnmute {
         .replace("__LOOSE__", LOOSE_PHRASES.joinToString("|"))
         .replace("__WORD__", WORD_CLASS)
 
+    /** v0.36.181 (Fase 1d): skrip awal dokumen ini sebagai entri [ScriptRegistry] (pegangannya tersimpan, jadi bisa dilepas). Hanya youtube.com. */
+    internal val ENTRY = ScriptEntry("auto-unmute", JS, ORIGINS)
+
     /** Skrip yang dipasang ke halaman (untuk uji: tidak boleh tersisa penanda yang belum diganti). */
     internal fun script(): String = JS
 
@@ -189,7 +192,7 @@ object AutoUnmute {
                 if (!gate.allow(SystemClock.uptimeMillis())) return@addWebMessageListener
                 tap(view, x, y)
             }
-            WebViewCompat.addDocumentStartJavaScript(w, JS, ORIGINS)
+            ScriptRegistry.install(w, ENTRY)
         } catch (_: Exception) {
         }
     }
