@@ -136,6 +136,15 @@ object FolderLedger {
     /** HLS/DASH atau ukuran belum diketahui: ukurannya perkiraan, tidak boleh dibandingkan. */
     fun estimated(f: RemoteFile): Boolean = f.sizeUnknown || HlsMark.isMarked(f.dlink) || DashMark.isMarked(f.dlink)
 
+    /**
+     * v0.36.178: bolehkah file ini punya catatan? Tidak untuk file biasa (bukan HLS/DASH) yang ukurannya belum diketahui. Kunci
+     * ber-"?" tidak membedakan versi: zip repo GitHub (`codeload`, tanpa Content-Length) bernama dan berlink sama walau isinya sudah
+     * berganti, sehingga catatan lama dianggap bukti file sudah ada dan unduhan dilewati diam-diam. Tanpa catatan, unduhan jalan dan
+     * [FolderSink.complete] yang membandingkan isi. HLS/DASH tetap dicatat: ukurannya selalu perkiraan dan tanpa catatan tiap unduh ulang
+     * menumpuk salinan `(N)`.
+     */
+    fun trackable(f: RemoteFile): Boolean = !f.sizeUnknown || HlsMark.isMarked(f.dlink) || DashMark.isMarked(f.dlink)
+
     fun encode(e: Entry): String = "${e.size}|${e.at}|${e.leaf}"
 
     fun decode(s: String?): Entry? {

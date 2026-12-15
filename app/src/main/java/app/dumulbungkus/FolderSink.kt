@@ -40,6 +40,7 @@ class FolderSink(
     private var doneName = ""
     private var curName = "" // path relatif file yang sedang ditulis (kunci identitas)
     private val tags = HashMap<String, PartIdentity.Id>() // identitas yang diumumkan downloader per nama file
+    private val untracked = HashSet<String>() // v0.36.178: nama file yang tidak boleh dicatat di ledger ([FolderLedger.trackable])
     private val estimates = HashSet<String>() // v0.36.159: nama file yang ukuran sumbernya cuma perkiraan (HLS/DASH)
     private val variants = HashMap<String, String>() // v0.36.159: pembeda isi per nama file ([FolderLedger.variant])
     private val store: FolderLedger.Store? by lazy { if (ledger && linkKey.isNotEmpty()) FolderLedger.prefsStore(ctx) else null }
@@ -117,6 +118,7 @@ class FolderSink(
 
     /** v0.36.161: keadaan catatan file ini: tidak ada (juga tanpa link/penyamaran), utuh, atau basi (berkasnya hilang/ukurannya beda). */
     private fun proofOf(name: String, f: RemoteFile): ProofInfo {
+        if (!FolderLedger.trackable(f)) return ProofInfo(FolderLedger.Proof.NONE) // v0.36.178: ukuran tak diketahui = tanpa bukti, jangan lewati diam-diam
         val st = store ?: return ProofInfo(FolderLedger.Proof.NONE)
         val parts = split(name)
         if (parts.isEmpty()) return ProofInfo(FolderLedger.Proof.NONE)
@@ -165,10 +167,11 @@ class FolderSink(
 
     private fun idKey(name: String) = "$treeUri|$name"
 
-    override fun tag(name: String, path: String, size: Long, estimated: Boolean, variant: String) {
+    override fun tag(name: String, path: String, size: Long, estimated: Boolean, variant: String, tracked: Boolean) {
         if (linkKey.isNotEmpty()) tags[name] = PartIdentity.Id(linkKey, path, size)
         if (estimated) estimates.add(name) else estimates.remove(name)
         variants[name] = variant
+        if (tracked) untracked.remove(name) else untracked.add(name)
     }
 
     /**
@@ -340,6 +343,7 @@ class FolderSink(
         doneKey = null
         val st = store ?: return
         val id = tags[planned] ?: return
+        if (planned in untracked) return // v0.36.178
         runCatching {
             val size = dir.findFile(leaf)?.takeIf { it.isFile }?.length() ?: return
             val key = FolderLedger.key(treeUri.toString(), linkKey, id.path, id.size, planned in estimates, planned, variants[planned].orEmpty())

@@ -204,4 +204,21 @@ class FolderLedgerPolicyTest {
         val unsigned = FolderLedger.stableLink("direct:https://b.example/v.mp4?sv=1&se=2")
         assertTrue(unsigned, unsigned.contains("se=2"))
     }
+
+    private fun rf(unknown: Boolean, dlink: String = "https://codeload.example/zip/main") =
+        RemoteFile(path = "/dumulbungkus-main.zip", name = "dumulbungkus-main.zip", size = 0L, dlink = dlink, sizeUnknown = unknown)
+
+    @Test fun plainFileWithUnknownSizeIsNotTrackable() {
+        // zip repo GitHub: tanpa Content-Length, nama dan link tetap sementara isinya berganti
+        assertFalse(FolderLedger.trackable(rf(unknown = true)))
+    }
+
+    @Test fun knownSizeFileIsTrackable() {
+        assertTrue(FolderLedger.trackable(rf(unknown = false).copy(size = 1234L)))
+    }
+
+    @Test fun hlsAndDashWithEstimatedSizeStayTrackable() {
+        assertTrue(FolderLedger.trackable(rf(unknown = true, dlink = HlsMark.mark("https://x.example/a.m3u8"))))
+        assertTrue(FolderLedger.trackable(rf(unknown = true, dlink = DashMark.make("https://x.example/v.mp4", null, "t"))))
+    }
 }
