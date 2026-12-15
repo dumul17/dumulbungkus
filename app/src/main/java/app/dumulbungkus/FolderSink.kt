@@ -42,6 +42,7 @@ class FolderSink(
     private val estimates = HashSet<String>() // v0.36.159: nama file yang ukuran sumbernya cuma perkiraan (HLS/DASH)
     private val variants = HashMap<String, String>() // v0.36.159: pembeda isi per nama file ([FolderLedger.variant])
     private val store: FolderLedger.Store? by lazy { if (ledger && linkKey.isNotEmpty()) FolderLedger.prefsStore(ctx) else null }
+    private val remux = FolderRemux(ctx, convertTs, ::retargetLedger, ::failure) // v0.36.209
 
     private fun failure() = IOException(ctx.getString(R.string.err_cannot_write))
 
@@ -359,137 +360,9 @@ class FolderSink(
         }
     }
 
-    /**
-     * v0.36.23: file HLS `.ts` yang baru utuh diubah ke `.mp4` di folder yang sama ([TsRemux], tanpa sandi ulang); `.ts` dihapus
-     * hanya kalau MP4-nya jadi dan tidak kosong. Nama MP4 sudah dipakai = tidak menimpa, hasilnya `nama (2).mp4` (v0.36.64). Gagal atau dibatalkan =
-     * MP4 setengah jadi dibuang, `.ts` tetap utuh (bisa diubah manual dari tab Berkas). Tidak pernah melempar.
-     */
-    override fun afterComplete(done: CompletedFile?, onPct: (Int) -> Unit, cancelled: () -> Boolean) {
-        val dir = done?.dir ?: return
-        val name = done.name
-        val key = done.key
-        if (name.endsWith(".${DashMark.EXT}", ignoreCase = true)) {
-            afterDash(dir, name, key, onPct, cancelled) // v0.36.25: video + suara Facebook; tidak ikut saklar convertTs (file .dash tidak bisa diputar)
-            return
-        }
-        if (!convertTs || !name.endsWith(".ts", ignoreCase = true)) return
-        val src = dir.findFile(name)?.takeIf { it.isFile && it.length() > 0L } ?: return
-        // v0.36.64: MP4 bernama sama (video lain yang nama .ts-nya kembar) tidak ditimpa dan tidak melewati pengubahan:
-        // hasilnya diberi nama bebas `nama (2).mp4`, dst.
-        val outName = freeName(dir, name.dropLast(3), "mp4")
-        var made: DocumentFile? = null
-        var good = false
-        try {
-            val d = dir.createFile("video/mp4", outName) ?: return
-            made = d
-            onPct(0)
-            TsRemux.remux(ctx, src.uri, d.uri, src.length(), onPct, cancelled)
-            good = mp4Good(d)
-            if (good && !src.delete()) Log.w(TAG, ".ts tidak bisa dihapus sesudah jadi MP4: $name")
-            if (good) retargetLedger(key, outName, d.length()) // v0.36.159
-        } catch (e: Exception) {
-            Log.w(TAG, "ubah ke MP4 gagal, .ts dibiarkan: $name (${e.message})")
-        } finally {
-            if (!good) runCatching { made?.delete() }
-        }
-    }
-
-    /**
-     * v0.36.111: gerbang terakhir sebelum sumber (`.ts`/`.dash`) dihapus: MP4 tidak kosong DAN kerangka kotaknya utuh
-     * ([TsRemux.structureProblem]). Dulu cukup "> 0 byte", jadi MP4 terpotong yang lolos dari pemeriksa di [TsRemux] tetap
-     * menghapus sumbernya.
-     */
-    private fun mp4Good(d: DocumentFile): Boolean {
-        if (d.length() <= 0L) return false
-        val problem = TsRemux.structureProblem(ctx, d.uri) ?: return true
-        Log.w(TAG, "MP4 hasil ditolak, sumber dibiarkan: $problem")
-        return false
-    }
-
-    /** Nama bebas di [dir]: `base.ext`, atau `base (2).ext` dan seterusnya kalau sudah dipakai. */
-    private fun freeName(dir: DocumentFile, base: String, ext: String): String {
-        var n = "$base.$ext"
-        var i = 2
-        while (dir.findFile(n) != null && i < 100) {
-            n = "$base ($i).$ext"
-            i++
-        }
-        return n
-    }
-
-    /**
-     * v0.36.25: file `.dash` (MP4 video lalu MP4 suara dari Facebook, berurutan) digabung jadi `nama.mp4` ([TsRemux.muxDash]); `.dash`
-     * dihapus hanya kalau MP4-nya jadi dan tidak kosong. Isinya cuma satu MP4 (video tanpa suara) = cukup diganti namanya. Gabung
-     * gagal (mis. codec VP9 tidak diterima MP4 bawaan Android) = dipecah jadi `nama video.mp4` dan `nama suara.m4a` yang bisa
-     * diputar sendiri-sendiri, supaya unduhan tidak sia-sia. Dibatalkan = `.dash` dibiarkan. Tidak pernah melempar.
-     */
-    private fun afterDash(dir: DocumentFile, name: String, key: String?, onPct: (Int) -> Unit, cancelled: () -> Boolean) {
-        val src = dir.findFile(name)?.takeIf { it.isFile && it.length() > 0L } ?: return
-        val base = name.dropLast(DashMark.EXT.length + 1)
-        val size = src.length()
-        var made: DocumentFile? = null
-        var good = false
-        var stop = false
-        try {
-            val parts = DashFile.parts(ctx, src.uri, size)
-            if (parts.size < 2) {
-                val mp4 = freeName(dir, base, "mp4")
-                if (src.renameTo(mp4)) {
-                    onPct(100)
-                    retargetLedger(key, mp4, size) // v0.36.159
-                }
-                return
-            }
-            val mp4 = freeName(dir, base, "mp4")
-            val d = dir.createFile("video/mp4", mp4) ?: return
-            made = d
-            onPct(0)
-            TsRemux.muxDash(ctx, src.uri, parts, d.uri, size, onPct, cancelled)
-            good = mp4Good(d)
-            if (good && !src.delete()) Log.w(TAG, ".dash tidak bisa dihapus sesudah jadi MP4: $name")
-            if (good) retargetLedger(key, mp4, d.length()) // v0.36.159
-        } catch (e: TsRemux.Cancelled) {
-            stop = true
-        } catch (e: Exception) {
-            Log.w(TAG, "gabung video dan suara gagal: $name (${e.message})")
-        } finally {
-            if (!good) runCatching { made?.delete() }
-        }
-        if (!good && !stop) {
-            splitDash(dir, src, base, size, cancelled)
-            if (!dir.findFile(name).let { it != null && it.isFile }) retargetLedger(key, null, 0L) // v0.36.159: .dash dipecah jadi dua berkas: tidak bisa dilacak satu nama
-        }
-    }
-
-    /** Cadangan [afterDash]: tiap MP4 di dalam `.dash` disalin jadi file sendiri; `.dash` dihapus hanya kalau semuanya berhasil. */
-    private fun splitDash(dir: DocumentFile, src: DocumentFile, base: String, size: Long, cancelled: () -> Boolean) {
-        val parts = try {
-            DashFile.parts(ctx, src.uri, size)
-        } catch (_: Exception) {
-            return
-        }
-        if (parts.size < 2) return
-        val made = ArrayList<DocumentFile>()
-        try {
-            for ((i, p) in parts.withIndex()) {
-                val created = if (i == 0) {
-                    dir.createFile("video/mp4", freeName(dir, "$base video", "mp4"))
-                } else {
-                    dir.createFile("application/octet-stream", freeName(dir, "$base suara", "m4a"))
-                }
-                val d = created ?: throw failure()
-                made.add(d)
-                DashFile.copyRange(ctx, src.uri, p[0], p[1], d.uri, cancelled)
-                // v0.36.109: .dash dihapus sesudah ini, jadi tiap potongan harus tiba di tujuan sepanjang aslinya
-                RemuxCheck.outputProblem(d.length(), p[1])?.let { throw java.io.IOException(it) }
-            }
-            if (!src.delete()) Log.w(TAG, ".dash tidak bisa dihapus sesudah dipecah: $base")
-            Log.i(TAG, "gabung gagal, dipecah jadi video dan suara: $base")
-        } catch (e: Exception) {
-            for (d in made) runCatching { d.delete() }
-            Log.w(TAG, "memecah .dash gagal, .dash dibiarkan: $base (${e.message})")
-        }
-    }
+    /** v0.36.209 (remux C langkah 3): keluarga remux pindah ke [FolderRemux]; sink tinggal memenuhi kontrak [FolderTarget]. */
+    override fun afterComplete(done: CompletedFile?, onPct: (Int) -> Unit, cancelled: () -> Boolean) =
+        remux.afterComplete(done, onPct, cancelled)
 
     /** True hanya kalau kedua file terbukti sama byte demi byte; ragu atau gagal baca = false. */
     private fun sameContent(a: DocumentFile, b: DocumentFile): Boolean {
