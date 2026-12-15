@@ -14,10 +14,8 @@ import java.io.BufferedOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -86,17 +84,10 @@ class ZipDownloader(
     private val rateMbPerSec: () -> Int = { 0 },
 ) {
 
-    private val client: OkHttpClient = RedirectGuard.install(OkHttpClient.Builder())
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
-
-    private val noRedirectClient: OkHttpClient = client.newBuilder()
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build()
+    /** v0.36.198 (Fase 3b-3): koneksi dan penghitung bersama semua jalur transport tinggal di [EngineWire]; di sini hanya penunjuk. */
+    private val wire = EngineWire()
+    private val client: OkHttpClient get() = wire.client
+    private val noRedirectClient: OkHttpClient get() = wire.noRedirectClient
 
     /** Sudah menyerah menunggu koneksi: file berikutnya langsung ditandai gagal selama koneksi belum kembali. */
     @Volatile
@@ -138,37 +129,17 @@ class ZipDownloader(
         return false
     }
 
-    /**
-     * Koneksi yang sedang dipakai; diputus oleh [abortActive] supaya Jeda/Batal tidak menunggu timeout baca.
-     * v0.35.91 (Paralel Drive, P2): sekumpulan, bukan satu, supaya nanti beberapa koneksi untuk satu file (P3) ikut
-     * terputus. Tiap koneksi didaftarkan sebelum dijalankan dan dikeluarkan lagi saat selesai (apa pun hasilnya).
-     * Sekarang tetap paling banyak satu koneksi sekaligus, jadi perilakunya belum berubah.
-     */
-    private val activeCalls: MutableSet<Call> = Collections.newSetFromMap(ConcurrentHashMap<Call, Boolean>())
+    private val activeCalls: MutableSet<Call> get() = wire.activeCalls // [EngineWire.activeCalls]
 
-    /**
-     * v0.36.116: byte yang ditarik dari jaringan (belum tentu sudah tertulis berurutan). Pengawas stall [DownloadService] memakainya
-     * selain byte tertulis: potongan HLS/paralel besar di koneksi lambat belum menggerakkan byte tertulis selama menit-menitan,
-     * padahal datanya terus mengalir. Hanya naik.
-     */
-    val pulledBytes = AtomicLong(0L)
+    /** v0.36.116: lihat [EngineWire.pulledBytes]. Pengawas stall [DownloadService] membacanya. */
+    val pulledBytes: AtomicLong get() = wire.pulledBytes
 
-    private fun pulled(n: Int) {
-        if (n > 0) pulledBytes.addAndGet(n.toLong())
-    }
+    private fun pulled(n: Int) = wire.pulled(n)
 
-    /** v0.36.116: >0 selama pengunduh sengaja diam (menyelesaikan sumber, menunggu Wi-Fi/Jeda): bukan stall. */
-    private val quietWaits = AtomicInteger(0)
-    val inQuietPhase: Boolean get() = quietWaits.get() > 0
+    /** v0.36.116: lihat [EngineWire.inQuietPhase]. */
+    val inQuietPhase: Boolean get() = wire.inQuietPhase
 
-    private inline fun <T> quiet(block: () -> T): T {
-        quietWaits.incrementAndGet()
-        try {
-            return block()
-        } finally {
-            quietWaits.decrementAndGet()
-        }
-    }
+    private inline fun <T> quiet(block: () -> T): T = wire.quiet(block)
 
     /**
      * v0.36.125: link share yang sedang diunduh (diisi service sebelum tiap item mulai). Dipakai untuk membaca ulang daftar file
@@ -199,7 +170,7 @@ class ZipDownloader(
 
     /** Putuskan semua koneksi yang sedang berjalan (aman dipanggil dari thread mana pun). */
     fun abortActive() {
-        for (call in activeCalls) call.cancel()
+        wire.abortCalls()
         refreshScope?.cancel()
     }
 
