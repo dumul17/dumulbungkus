@@ -440,7 +440,7 @@ class ZipDownloader(
      */
     suspend fun downloadToFolder(
         items: List<FailedFile>,
-        folder: FolderSink,
+        folder: FolderTarget, // v0.36.194: kontrak, bukan FolderSink konkret (satu-satunya pelaksana produksi)
         allowed: () -> Boolean = { true },
         onProgress: (ZipProgress) -> Unit,
     ): List<FailedFile> = withContext(Dispatchers.IO) {

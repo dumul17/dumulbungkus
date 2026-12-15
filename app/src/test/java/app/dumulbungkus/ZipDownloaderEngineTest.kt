@@ -24,7 +24,7 @@ import kotlin.concurrent.thread
  * kedaluwarsa, dan potongan paralel berjalan sungguhan; hanya sumbernya ([FakeExtractor]) dan tujuannya (zip di memori) yang palsu.
  *
  * Isi test ini mengunci perilaku SEKARANG. Kalau bedah engine mengubah salah satunya, itu perubahan perilaku: berhenti dan
- * periksa, jangan melonggarkan test. Belum tercakup (menyusul): jalur folder (butuh [FolderSink] SAF), [ZipDownloader.mergeToZip],
+ * periksa, jangan melonggarkan test. Jalur gabung zip ada di [ZipDownloaderMergeTest], jalur folder di [ZipDownloaderFolderTest] (sink di memori). Belum tercakup (menyusul):
  * HLS/DASH, batas laju, dan offline.
  *
  * Catatan waktu: jeda antar percobaan engine nyata (1,5 dtk x nomor percobaan), jadi test yang memutus atau menolak

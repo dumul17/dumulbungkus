@@ -27,7 +27,7 @@ class FolderSink(
     private val clash: NameClash = NameClash.AUTO,
     /** v0.36.159 (audit #3): false = tidak membaca dan tidak menulis [FolderLedger] (tab penyamaran tidak meninggalkan jejak). */
     private val ledger: Boolean = true,
-) : EntrySink {
+) : FolderTarget {
 
     private val root: DocumentFile = DocumentFile.fromTreeUri(ctx, treeUri)
         ?: throw IOException(ctx.getString(R.string.err_cannot_write))
@@ -102,7 +102,7 @@ class FolderSink(
      * ada dengan ukuran catatan (setelah ganti nama `(N)` atau ubah ke MP4). Berlaku di semua mode: unduh ulang HLS tidak lagi
      * menumpuk salinan.
      */
-    fun alreadyThere(name: String, f: RemoteFile): Boolean {
+    override fun alreadyThere(name: String, f: RemoteFile): Boolean {
         val p = proofOf(name, f)
         return FolderLedger.skip(
             clash, p.state, p.targetOk,
@@ -546,7 +546,7 @@ class FolderSink(
     }
 
     /** Dibatalkan / error di tengah file: tutup aliran saja. Sisanya (.part) dibiarkan supaya bisa dilanjutkan. */
-    fun abort() {
+    override fun abort() {
         try {
             out?.close()
         } catch (_: Exception) {
