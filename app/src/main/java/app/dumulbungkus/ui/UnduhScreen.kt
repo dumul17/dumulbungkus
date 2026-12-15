@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -1205,7 +1206,8 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
     var wifi by remember { mutableStateOf(Prefs.wifiOnly(ctx)) }
     var autoDelete by remember { mutableStateOf(Prefs.autoDeleteOldZip(ctx)) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+        // digulir: baris Wi-Fi dan Hapus zip lama ada paling bawah dan terpotong di layar kecil kalau kolom tidak bisa digulir
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
                 text = stringResource(R.string.compose_options_title),
                 style = MaterialTheme.typography.titleMedium,
