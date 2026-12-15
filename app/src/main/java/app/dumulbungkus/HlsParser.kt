@@ -12,15 +12,16 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * v0.36.7: unduh video HLS (playlist .m3u8) dari browser mini atau link yang ditempel.
  *
- * Isi file ini murni (tanpa jaringan): pembaca playlist ([HlsParser]), pemuat dua tingkat master -> media ([HlsLoader]), dan
- * catatan ukuran segmen untuk Lanjutkan ([HlsIndex]). Pengunduhannya ada di [ZipDownloader.pumpHls].
+ * Isi file ini murni (tanpa jaringan): pembaca playlist ([HlsParser]), WebVTT ([HlsVtt]), dan pemuat dua tingkat master -> media
+ * ([HlsLoader]). v0.36.189 (Fase 3a): lapisan lain yang dulu satu berkas dengan ini dipecah ke berkas sendiri, isinya tidak
+ * berubah: [HlsIndex] (catatan ukuran segmen untuk Lanjutkan, SharedPreferences), [HlsMark] (penanda di alamat file), [HlsChoice]
+ * (model pilihan kualitas untuk layar), [HlsIo] (pembantu baca jaringan). Pengunduhannya ada di [ZipDownloader.pumpHls].
  *
  * Yang didukung: playlist VOD (ada EXT-X-ENDLIST), segmen .ts dan fMP4 (EXT-X-MAP), EXT-X-BYTERANGE, enkripsi AES-128.
  * Yang tidak: siaran langsung, SAMPLE-AES / DRM, dan audio yang terpisah dari video digabung ke videonya (hasilnya tanpa suara;
  * sejak v0.36.132 trek suara itu bisa diunduh sendiri, begitu juga subtitle WebVTT).
  *
- * Penyambung ke bagian lain: [HlsMark] (penanda di alamat file), [HlsChoice] (pilihan kualitas untuk layar), [HlsIo] (pembantu
- * baca jaringan). Deteksi playlist ada di [DirectExtractor.fetch], pilihan kualitas di [BrowserActivity] dan di daftar file Beranda.
+ * Deteksi playlist ada di [DirectExtractor.fetch], pilihan kualitas di [BrowserActivity] dan di daftar file Beranda.
  */
 
 /** Satu pilihan kualitas di playlist master. [audioSeparate]: suaranya di playlist lain, jadi video ini saja tanpa suara. */
@@ -379,153 +380,5 @@ object HlsLoader {
             if (!HlsParser.isPlaylist(text)) throw IOException("playlist kualitas bukan playlist HLS")
         }
         return Loaded(cur, HlsParser.parseMedia(text, cur))
-    }
-}
-
-/**
- * Ukuran tiap potongan setelah diunduh dan dibuka (byte), per unduhan, supaya Lanjutkan tahu potongan mana yang berisi byte
- * ke-N di file `.part` tanpa mengunduh ulang semuanya. Di memori, dan di SharedPreferences kalau [init] sudah dipanggil
- * (service unduhan memanggilnya). Ukuran -1 = belum diketahui.
- */
-object HlsIndex {
-    private var prefs: android.content.SharedPreferences? = null
-    private const val MEM_MAX = 40
-
-    /** v0.36.109: LRU berbatas. Isinya juga penanda "dipakai sesi ini" yang melindungi catatan dari pembersihan di [save]. */
-    private val mem: MutableMap<String, LongArray> = java.util.Collections.synchronizedMap(
-        object : java.util.LinkedHashMap<String, LongArray>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LongArray>?): Boolean = size > MEM_MAX
-        },
-    )
-
-    fun init(ctx: Context) {
-        if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("hls_index", Context.MODE_PRIVATE)
-    }
-
-    /**
-     * Kunci tetap untuk unduhan yang sama. v0.36.116: seluruh potongan ikut di-hash (alamat tanpa query, karena token di query
-     * berganti tiap sesi, ditambah rentang byte-nya), bukan hanya potongan pertama; dua video bernama sama dengan jumlah potongan
-     * sama dan potongan pertama sama (mis. intro bersama) tidak lagi berbagi catatan ukuran.
-     */
-    fun keyOf(name: String, units: List<HlsUnit>): String {
-        val md = MessageDigest.getInstance("SHA-1")
-        md.update(name.toByteArray())
-        md.update(units.size.toString().toByteArray())
-        for (u in units) {
-            md.update(0)
-            md.update(u.url.substringBefore('?').toByteArray())
-            md.update("|${u.rangeStart}|${u.rangeLen}".toByteArray())
-        }
-        return md.digest().joinToString("") { String.format("%02x", it) }
-    }
-
-    fun load(key: String, size: Int): LongArray {
-        val out = LongArray(size) { -1L }
-        val saved = mem[key] ?: prefs?.getString(key, null)?.let { s ->
-            s.split(',').map { it.toLongOrNull() ?: -1L }.toLongArray()
-        }?.also { mem[key] = it } // v0.36.108: dibaca = dipakai sesi ini, dilindungi dari pembersihan di save()
-        if (saved != null) for (i in 0 until minOf(size, saved.size)) out[i] = saved[i]
-        return out
-    }
-
-    fun save(key: String, sizes: LongArray) {
-        mem[key] = sizes.copyOf()
-        val p = prefs ?: return
-        val ed = p.edit()
-        // catatan unduhan yang ditinggalkan tidak menumpuk; yang dipakai sesi ini (lane lain yang masih jalan) tidak ikut dibuang
-        if (p.all.size > 30) for (k in p.all.keys) if (k != key && !mem.containsKey(k)) ed.remove(k)
-        ed.putString(key, sizes.joinToString(",")).apply()
-    }
-
-    fun clear(key: String) {
-        mem.remove(key)
-        prefs?.edit()?.remove(key)?.apply()
-    }
-}
-
-/**
- * Penanda "ini playlist HLS" pada alamat file: fragment `#hls` (tidak pernah sampai ke server, dibuang [HlsLoader.load] dan
- * [SniffHeaders.keyOf], jadi kunci link dan header titipan tidak berubah). Dipasang [DirectExtractor] di [RemoteFile.dlink], dibaca
- * [DirectExtractor.resolveDownload] untuk memilih [DownloadSource.hls]. Link yang disimpan di riwayat boleh memuatnya.
- */
-object HlsMark {
-    private const val TAG = "hls"
-
-    fun mark(url: String): String = url.substringBefore('#') + "#" + TAG
-
-    fun isMarked(url: String): Boolean = url.substringAfter('#', "") == TAG
-
-    fun plain(url: String): String = url.substringBefore('#')
-
-    /**
-     * Pilihan awal di Beranda kalau hasil Cek berupa beberapa kualitas dari satu video (semua berpenanda): hanya yang pertama
-     * (terbaik, daftarnya terurut dari yang terbaik). Null = bukan kasus itu, pakai aturan biasa (semua tercentang).
-     */
-    fun preselect(files: List<RemoteFile>): Set<String>? =
-        if (files.size > 1 && files.all { isMarked(it.dlink) }) setOf(files.first().path) else null
-}
-
-/**
- * Satu pilihan kualitas untuk user: [variant] dari playlist master, beserta hasil membaca playlist medianya ([media]; hanya yang
- * bisa diunduh yang sampai ke layar, jadi di layar tidak pernah null).
- */
-class HlsChoice(
-    val variant: HlsVariant,
-    val media: HlsMedia?,
-    /** v0.36.132: teks pilihan untuk trek tambahan (hanya audio, subtitle). Null = pilihan kualitas video biasa. */
-    val extraLabel: String? = null,
-    /** v0.36.132: "video" (kualitas biasa), "audio" (trek suara terpisah), atau "sub" (subtitle WebVTT). */
-    val kind: String = "video",
-) {
-    /**
-     * Perkiraan ukuran file hasil (byte) = laju bit x durasi; 0 = tidak bisa diperkirakan. BANDWIDTH di playlist adalah laju
-     * puncak, jadi angkanya cenderung sedikit di atas ukuran sebenarnya (itu arah yang aman untuk perkiraan ruang kosong).
-     */
-    val sizeEstimate: Long = run {
-        val d = media?.durationSec ?: 0.0
-        if (variant.bandwidth > 0L && d > 0.0) (variant.bandwidth / 8.0 * d).toLong() else 0L
-    }
-
-    /** Teks satu baris untuk daftar pilihan, mis. "720p · 2.4 Mbps · ≈ 350 MB". */
-    fun label(): String {
-        if (extraLabel != null) return extraLabel
-        val b = StringBuilder(variant.label())
-        if (sizeEstimate > 0L) b.append(" · ≈ ").append(formatSize(sizeEstimate))
-        if (variant.audioSeparate) b.append(" · tanpa suara")
-        return b.toString()
-    }
-}
-
-/**
- * v0.36.145 (audit #16): balasan melebihi batas [HlsIo.readLimited]. Tetap [IOException] (pemanggil lama yang menangkap
- * IOException tidak berubah), tapi bertipe sendiri supaya pemanggil yang tahu mengulang tidak ada gunanya bisa menandainya FATAL.
- */
-class ResponseTooLargeException(message: String = "balasan terlalu besar") : IOException(message)
-
-/** Pembantu jaringan yang dipakai bersama [DirectExtractor] dan [ZipDownloader]. */
-object HlsIo {
-    /** Baca seluruh [input]; lebih dari [max] byte = [ResponseTooLargeException] (playlist atau kunci yang tidak masuk akal besarnya). */
-    fun readLimited(input: InputStream, max: Long): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(8 * 1024)
-        var total = 0L
-        while (true) {
-            val n = input.read(buf)
-            if (n == -1) break
-            total += n
-            if (total > max) throw ResponseTooLargeException()
-            out.write(buf, 0, n)
-        }
-        return out.toByteArray()
-    }
-
-    /**
-     * Header untuk [url]. Cookie dan Authorization hanya ikut ke host yang sama dengan [baseHost] (host playlist): segmen di CDN
-     * lain tidak boleh menerima cookie situs asal. User-Agent dan Referer tetap ikut.
-     */
-    fun headersFor(headers: Map<String, String>, baseHost: String?, url: String): Map<String, String> {
-        val host = url.toHttpUrlOrNull()?.host
-        if (host == null || host == baseHost) return headers
-        return headers.filterKeys { !it.equals("Cookie", ignoreCase = true) && !it.equals("Authorization", ignoreCase = true) }
     }
 }
