@@ -39,9 +39,10 @@ object PinchZoom {
         return (keep + listOf("user-scalable=yes", "maximum-scale=10")).joinToString(",")
     }
 
-    private val LOCKS = setOf("user-scalable", "minimum-scale", "maximum-scale")
+    // v0.36.171: internal (bukan private) supaya PinchZoomScriptTest bisa mencocokkannya dengan daftar kunci di dalam [JS]
+    internal val LOCKS = setOf("user-scalable", "minimum-scale", "maximum-scale")
 
-    private const val JS = """
+    internal const val JS = """
 (function () {
   if (window.top !== window) return;
   var LOCKS = { 'user-scalable': 1, 'minimum-scale': 1, 'maximum-scale': 1 };
