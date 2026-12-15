@@ -735,7 +735,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun selectKind(kind: FileKind) {
         val t = fileTree ?: return
-        val paths = visibleFiles(t).filter { it.kind == kind }.map { it.path }
+        val paths = visibleFiles(t).filter { it.fileKind == kind }.map { it.path }
         if (paths.isEmpty()) return
         selected = if (paths.all { it in selected }) selected - paths.toSet() else selected + paths
         publish()
@@ -924,7 +924,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             visibleSelected == visible.size -> CHECK_ALL
             else -> CHECK_SOME
         }
-        val byKind = FileKind.values().associateWith { k -> visible.filter { it.kind == k } }
+        val byKind = FileKind.values().associateWith { k -> visible.filter { it.fileKind == k } }
         val limited = all.filter { it.path in selected && it.source == Sources.DEFAULT_ID && Bandwidth.isLimitedSize(it.size, it.sizeUnknown) }
         val visibleChosen = visible.filter { it.path in selected }
         val states = folderStates()

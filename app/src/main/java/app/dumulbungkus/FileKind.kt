@@ -16,6 +16,9 @@ enum class FileKind(private val exts: Set<String>) {
     }
 }
 
-/** Jenis file ini, atau null kalau tidak termasuk video/foto/audio/dokumen. */
-val RemoteFile.kind: FileKind?
+/**
+ * Jenis file ini (video/foto/audio/dokumen dari ekstensi), atau null kalau tidak termasuk. v0.36.206: dinamai `fileKind`, bukan
+ * `kind`: `RemoteFile.kind` sekarang anggota kelas ([MediaKind], v0.36.205) dan anggota selalu mengalahkan extension bernama sama.
+ */
+val RemoteFile.fileKind: FileKind?
     get() = FileKind.of(path.substringAfterLast('/'))
