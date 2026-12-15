@@ -117,15 +117,39 @@ object Privacy {
         jsFor(opt, frb)?.let { ScriptEntry(SCRIPT_NAME, it, setOf("*")) }
 
     /**
+     * v0.36.176: penentu kapan kegagalan pasang dicatat. Satu catatan per setelan yang gagal; kegagalan yang sama berikutnya
+     * diam sampai setelan berubah (kunci beda) atau ada pemasangan yang berhasil (lalu gagal lagi dicatat lagi). Murni dan diuji
+     * unit. Utas utama saja.
+     */
+    internal class FailNote {
+        private var last: String? = null
+
+        /** [failed] = hasil sync-nya FAILED, [key] = sidik setelan saat itu. true = catat sekarang. */
+        fun shouldLog(failed: Boolean, key: String): Boolean {
+            if (!failed) {
+                last = null
+                return false
+            }
+            if (last == key) return false
+            last = key
+            return true
+        }
+    }
+
+    private val failNote = FailNote()
+
+    /**
      * Pasang (atau perbarui) skrip awal dokumen di semua frame [w]. Aman dipanggil berulang; tidak berbuat apa-apa kalau sama.
      * v0.36.175: lewat [ScriptRegistry.sync] (beda setelan = diganti, keduanya mati = dilepas). Beda dengan sebelumnya: yang baru
-     * dipasang dulu baru yang lama dilepas. Kalau penggantian gagal, skrip LAMA (setelan basi) tetap jalan; itu dicatat di Diagnosa
-     * ("PRIVASI-GAGAL") dan dicoba lagi pada panggilan berikutnya (tiap halaman baru).
+     * dipasang dulu baru yang lama dilepas. Kalau penggantian gagal, skrip LAMA (setelan basi) tetap jalan; itu dicoba lagi pada
+     * panggilan berikutnya (tiap halaman baru) dan dicatat di Diagnosa ("PRIVASI-GAGAL"). v0.36.176: dicatat SEKALI per setelan
+     * yang gagal ([FailNote]), bukan tiap halaman.
      */
     fun install(w: WebView) {
         if (!ScriptRegistry.supported()) return
         try {
-            if (ScriptRegistry.sync(w, SCRIPT_NAME, entryFor(optOut, farble)) == SyncResult.FAILED) {
+            val r = ScriptRegistry.sync(w, SCRIPT_NAME, entryFor(optOut, farble))
+            if (failNote.shouldLog(r == SyncResult.FAILED, "$optOut/$farble")) {
                 AdBlock.noteNav("(skrip privasi tidak terpasang)", false, false, false, "PRIVASI-GAGAL")
             }
         } catch (_: Exception) {
