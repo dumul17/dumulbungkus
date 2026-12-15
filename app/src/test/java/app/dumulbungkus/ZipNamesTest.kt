@@ -41,4 +41,28 @@ class ZipNamesTest {
         assertEquals("_gagal.txt", ZipNames.unique("_gagal.txt", used))
         assertEquals("_gagal (2).txt", ZipNames.unique("_gagal.txt", used))
     }
+
+    private fun f(path: String, name: String = path.substringAfterLast('/'), source: String = "terabox") =
+        RemoteFile(path = path, name = name, size = 1, dlink = "x", source = source)
+
+    @Test fun zipNameUsesShareTitle() {
+        val info = ShareInfo("Album Foto", listOf(f("a.jpg"), f("b.jpg")))
+        assertEquals("Album Foto.zip", ZipNames.fileName(info))
+    }
+
+    @Test fun zipNameSkipsTitleThatIsAFileName() {
+        // v0.35: title TeraBox kadang nama salah satu file; pakai folder teratas
+        val info = ShareInfo("002.mp4", listOf(f("Seri/001.mp4"), f("Seri/002.mp4")))
+        assertEquals("Seri.zip", ZipNames.fileName(info))
+    }
+
+    @Test fun zipNameFallsBackToSourceId() {
+        val info = ShareInfo("", listOf(f("a.jpg", source = "pixeldrain"), f("b.jpg", source = "pixeldrain")))
+        assertEquals("pixeldrain.zip", ZipNames.fileName(info))
+    }
+
+    @Test fun zipNameReplacesIllegalChars() {
+        val info = ShareInfo("a:b*c?d", listOf(f("x.jpg"), f("y.jpg")))
+        assertEquals("a_b_c_d.zip", ZipNames.fileName(info))
+    }
 }

@@ -89,6 +89,7 @@ import app.dumulbungkus.ReleaseNote
 import app.dumulbungkus.RetryPlan
 import app.dumulbungkus.WebFetchActivity
 import app.dumulbungkus.WebFetchHub
+import app.dumulbungkus.ZipNames
 
 /**
  * Layar utama aplikasi (launcher) dan penerima menu Bagikan. Tab Beranda (link dan pilih file) dan Antrean (unduhan
@@ -264,7 +265,7 @@ class ComposeHostActivity : ComponentActivity() {
         val re = vm.reselect
         vm.reselect = null
         if (re != null && Sessions.sameLink(re.session.link, vm.currentLink)) vm.resumeFolder = re.old
-        vm.pendingName = DownloadFlow.zipFileName(info)
+        vm.pendingName = ZipNames.fileName(info)
         if (flow.needsNotificationPermission()) {
             askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {

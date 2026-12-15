@@ -1600,31 +1600,5 @@ class DownloadFlow(
         /** Penyapu zip 0B sudah jalan di proses ini (v0.35.17). */
         @Volatile
         private var swept = false
-
-        /**
-         * Nama share untuk nama zip. Kadang "title" dari TeraBox ternyata nama salah satu file (mis. "002.mp4" untuk
-         * share berisi 184 file); kalau begitu pakai nama folder teratas, bukan nama file itu.
-         */
-        private fun shareName(info: ShareInfo): String {
-            val t = info.title.trim('/').substringAfterLast('/')
-            val titleIsAFile = t.isNotEmpty() && info.files.size > 1 && info.files.any { it.name == t }
-            if (t.isNotEmpty() && !titleIsAFile) return t
-            val tops = info.files
-                .map { it.path.replace('\\', '/').trim('/') }
-                .filter { it.contains('/') }
-                .map { it.substringBefore('/') }
-                .toSet()
-            val allInFolders = info.files.all { it.path.replace('\\', '/').trim('/').contains('/') }
-            return if (tops.size == 1 && allInFolders) tops.first() else ""
-        }
-
-        /** Nama usulan file zip di pemilih lokasi; [info] hasil Cek penuh (bukan hanya yang dicentang). */
-        fun zipFileName(info: ShareInfo): String {
-            val base = shareName(info)
-                .replace(Regex("[\\\\/:*?\"<>|\\r\\n]+"), "_")
-                .trim()
-                .ifEmpty { info.files.firstOrNull()?.source ?: Sources.DEFAULT_ID }
-            return "$base.zip"
-        }
     }
 }

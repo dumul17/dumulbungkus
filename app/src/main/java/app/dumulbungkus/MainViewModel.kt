@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import app.dumulbungkus.ui.DownloadFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -523,7 +522,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val busyZips = DownloadHub.busyZips()
         val app = getApplication<Application>()
         val link = lastUrl
-        val zipName = DownloadFlow.zipFileName(info)
+        val zipName = ZipNames.fileName(info)
         val toFolder = Prefs.toFolder(app)
         val keep = Prefs.keepFolders(app)
         val askZip = Prefs.askZipLocation(app)
