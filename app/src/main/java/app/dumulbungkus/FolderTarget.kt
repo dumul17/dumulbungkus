@@ -11,10 +11,11 @@ import androidx.documentfile.provider.DocumentFile
  * - [alreadyThere]: file hasil Cek ini sudah ada di folder (utuh, atau dilewati menurut kebijakan nama bentrok dan catatan
  *   [FolderLedger]); kalau ya, engine tidak mengunduhnya lagi.
  * - [abort]: dibatalkan atau galat di tengah file: tutup aliran tulis saja, sisa (`.part`) dibiarkan supaya bisa dilanjutkan.
- * - [afterComplete]: v0.36.207, turun dari [EntrySink]: pekerjaan lanjutan sesudah file utuh hanya milik jalur folder (zip dan
- *   gabung tidak pernah menjalankannya), jadi kontraknya tinggal di sini; engine menerimanya lewat [Ctx.afterComplete].
  * - [completeFile]: v0.36.208 (remux C langkah 2): [complete] yang melapor file finalnya sebagai nilai [CompletedFile],
- *   supaya [afterComplete] menerima laporannya eksplisit, bukan membaca state sink yang bisa basi antar-file.
+ *   supaya pekerjaan lanjutan menerima laporannya eksplisit, bukan membaca state sink yang bisa basi antar-file.
+ *
+ * v0.36.210 (remux C langkah 4): `afterComplete` (v0.36.207) dicabut dari kontrak ini. Pekerjaan sesudah file utuh bukan lagi urusan
+ * sink: pemanggil menyerahkannya ke [ZipDownloader.downloadToFolder] sebagai lambda (produksi: [FolderRemux.afterComplete]).
  */
 
 /** v0.36.208: laporan file final dari [FolderTarget.completeFile]: [name] nama akhir sesudah kebijakan bentrok, [key] null = tidak dicatat di [FolderLedger]. */
@@ -30,11 +31,4 @@ interface FolderTarget : EntrySink {
      * laporan (null), jadi pelaksana yang tidak punya pekerjaan lanjutan tidak perlu berubah.
      */
     fun completeFile(): CompletedFile? { complete(); return null }
-
-    /**
-     * v0.36.23: dipanggil sesudah [completeFile] berhasil, [done] laporannya (null = tidak ada file final, pulang saja), untuk pekerjaan lanjutan di file yang baru utuh (mode folder: ubah .ts HLS
-     * ke MP4). [onPct] 0..100 hanya dipanggil kalau ada yang benar-benar dikerjakan (layar menampilkan "Mengubah ke MP4").
-     * [cancelled] true = user membatalkan, hentikan secepatnya. Tidak boleh gagal ke luar: file utuh tetap utuh.
-     */
-    fun afterComplete(done: CompletedFile?, onPct: (Int) -> Unit, cancelled: () -> Boolean) {}
 }

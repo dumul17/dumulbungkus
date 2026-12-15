@@ -302,7 +302,7 @@ class DirectExtractor(
 
     /**
      * Cek trek video (dan suara) dari [full] (alamat berpenanda [DashMark]) dengan satu permintaan Range tiap trek. Hasilnya SATU
-     * file `nama.dash` (video lalu suara, berurutan); [FolderSink.afterComplete] menggabungkannya jadi `nama.mp4` sesudah utuh.
+     * file `nama.dash` (video lalu suara, berurutan); [FolderRemux.afterComplete] menggabungkannya jadi `nama.mp4` sesudah utuh.
      */
     private fun fetchDash(full: String, scope: ExtractScope): ShareInfo {
         val parts = DashMark.parse(full) ?: throw FriendlyException("Alamat video Facebook tidak valid")

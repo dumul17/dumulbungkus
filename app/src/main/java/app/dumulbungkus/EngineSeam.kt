@@ -34,7 +34,7 @@ internal class Ctx(
     val allowed: () -> Boolean,
     /** v0.36.208: meresmikan file utuh sambil melapor file finalnya; hanya jalur folder mengisinya ([FolderTarget.completeFile]), zip dan gabung menjalankan [EntrySink.complete] tanpa laporan. */
     val complete: () -> CompletedFile? = { sink.complete(); null },
-    /** v0.36.207: pekerjaan sesudah file utuh; hanya [ZipDownloader.downloadToFolder] mengisinya ([FolderTarget.afterComplete]), zip dan gabung tidak berbuat apa-apa. Sebelum [check] supaya trailing lambda konstruksi lama tetap mengikat [check]. */
+    /** v0.36.207: pekerjaan sesudah file utuh; hanya [ZipDownloader.downloadToFolder] mengisinya (parameter `afterComplete`, v0.36.210), zip dan gabung tidak berbuat apa-apa. Sebelum [check] supaya trailing lambda konstruksi lama tetap mengikat [check]. */
     val afterComplete: (CompletedFile?, (Int) -> Unit, () -> Boolean) -> Unit = { _, _, _ -> },
     val check: () -> Unit,
 )

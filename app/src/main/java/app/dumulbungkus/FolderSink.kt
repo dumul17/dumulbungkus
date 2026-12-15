@@ -21,8 +21,6 @@ class FolderSink(
     private val treeUri: Uri,
     /** v0.35.43: kunci link share ([Sources.keyOf]) unduhan ini; kosong = identitas `.part` tidak dicatat dan tidak dicek. */
     private val linkKey: String = "",
-    /** v0.36.24: false = unduhan ini tidak mengubah HLS .ts ke MP4 (pilihan user di dialog, atau saklar Opsi mati). */
-    private val convertTs: Boolean = true,
     /** v0.36.124: yang dilakukan kalau file hasil unduhan bernama sama dengan file lain yang isinya beda (setelan Opsi). */
     private val clash: NameClash = NameClash.AUTO,
     /** v0.36.159 (audit #3): false = tidak membaca dan tidak menulis [FolderLedger] (tab penyamaran tidak meninggalkan jejak). */
@@ -42,7 +40,6 @@ class FolderSink(
     private val estimates = HashSet<String>() // v0.36.159: nama file yang ukuran sumbernya cuma perkiraan (HLS/DASH)
     private val variants = HashMap<String, String>() // v0.36.159: pembeda isi per nama file ([FolderLedger.variant])
     private val store: FolderLedger.Store? by lazy { if (ledger && linkKey.isNotEmpty()) FolderLedger.prefsStore(ctx) else null }
-    private val remux = FolderRemux(ctx, convertTs, ::retargetLedger, ::failure) // v0.36.209
 
     private fun failure() = IOException(ctx.getString(R.string.err_cannot_write))
 
@@ -350,8 +347,12 @@ class FolderSink(
         }.getOrNull()
     }
 
-    /** v0.36.159: sesudah diubah (TS/DASH jadi MP4), catatan menunjuk berkas hasilnya; [leaf] null = hasilnya terpecah, catatan dibuang. */
-    private fun retargetLedger(key: String?, leaf: String?, size: Long) {
+    /**
+     * v0.36.159: sesudah diubah (TS/DASH jadi MP4), catatan menunjuk berkas hasilnya; [leaf] null = hasilnya terpecah, catatan dibuang.
+     * v0.36.210 (remux C langkah 4): `internal` supaya `DownloadService` bisa meneruskannya ke [FolderRemux] sebagai lambda; ledger
+     * dan [store] tetap milik sink, remux hanya memberi tahu nama finalnya berubah.
+     */
+    internal fun retargetLedger(key: String?, leaf: String?, size: Long) {
         val st = store ?: return
         key ?: return
         runCatching {
@@ -359,10 +360,6 @@ class FolderSink(
             else FolderLedger.record(st, key, FolderLedger.Entry(leaf, size, System.currentTimeMillis()))
         }
     }
-
-    /** v0.36.209 (remux C langkah 3): keluarga remux pindah ke [FolderRemux]; sink tinggal memenuhi kontrak [FolderTarget]. */
-    override fun afterComplete(done: CompletedFile?, onPct: (Int) -> Unit, cancelled: () -> Boolean) =
-        remux.afterComplete(done, onPct, cancelled)
 
     /** True hanya kalau kedua file terbukti sama byte demi byte; ragu atau gagal baca = false. */
     private fun sameContent(a: DocumentFile, b: DocumentFile): Boolean {

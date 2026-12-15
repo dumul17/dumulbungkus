@@ -330,11 +330,16 @@ class ZipDownloader(
      * jadi mengulang unduhan yang sama hanya mengambil sisanya. File yang belum selesai ditulis sebagai
      * `nama.part` dan tetap disimpan kalau gagal atau dibatalkan, lalu diteruskan dari byte terakhir pada
      * unduhan berikutnya. @return file yang gagal.
+     *
+     * v0.36.210 (remux C langkah 4): [afterComplete] pekerjaan sesudah file utuh (ubah `.ts` HLS ke MP4, gabung `.dash`), diisi pemanggil
+     * ([FolderRemux.afterComplete] di produksi); dulu kontrak [FolderTarget]. Default tidak berbuat apa-apa. Menerima laporan
+     * [CompletedFile] dari [FolderTarget.completeFile], tidak boleh gagal ke luar.
      */
     suspend fun downloadToFolder(
         items: List<FailedFile>,
         folder: FolderTarget, // v0.36.194: kontrak, bukan FolderSink konkret (satu-satunya pelaksana produksi)
         allowed: () -> Boolean = { true },
+        afterComplete: (CompletedFile?, (Int) -> Unit, () -> Boolean) -> Unit = { _, _, _ -> },
         onProgress: (ZipProgress) -> Unit,
     ): List<FailedFile> = withContext(Dispatchers.IO) {
         val failed = mutableListOf<FailedFile>()
@@ -347,7 +352,7 @@ class ZipDownloader(
                 ensureActive()
                 val f = item.file
                 val entry = Entry(item.name, f.size)
-                val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal - lost, onProgress, allowed, folder::completeFile, folder::afterComplete) {
+                val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal - lost, onProgress, allowed, folder::completeFile, afterComplete) {
                     ensureActive()
                 }
                 val ok = if (folder.alreadyThere(item.name, f)) {

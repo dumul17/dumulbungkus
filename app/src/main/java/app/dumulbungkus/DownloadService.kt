@@ -365,7 +365,12 @@ class DownloadService : Service() {
                     val items = p.items ?: downloader.plan(p.info, p.keepFolders, reserveReport = false).let { all ->
                         if (p.smallFirst) Bandwidth.smallFirst(all) { it.file } else all
                     }
-                    downloader.downloadToFolder(items, FolderSink(this@DownloadService, p.uri, FolderSink.keyFor(p.link), p.convertMp4 && Prefs.autoMp4(this@DownloadService), (p.nameClash ?: Prefs.nameClash(this@DownloadService)).resolved(), ledger = p.ledger), gate::allowed, onProg)
+                    // v0.36.210 (remux C langkah 4): remux dibuat di sini, bukan di sink; ledger tetap milik sink (lambda retarget dari sink).
+                    val sink = FolderSink(this@DownloadService, p.uri, FolderSink.keyFor(p.link), clash = (p.nameClash ?: Prefs.nameClash(this@DownloadService)).resolved(), ledger = p.ledger)
+                    val remux = FolderRemux(this@DownloadService, p.convertMp4 && Prefs.autoMp4(this@DownloadService), sink::retargetLedger) {
+                        IOException(getString(R.string.err_cannot_write))
+                    }
+                    downloader.downloadToFolder(items, sink, gate::allowed, remux::afterComplete, onProg)
                 } else {
                     val m = p.merge
                     if (m == null) {

@@ -22,7 +22,7 @@ import java.util.Locale
 object DashMark {
     private const val TAG = "dash="
 
-    /** Ekstensi file sementara: dua MP4 berurutan, digabung jadi `.mp4` setelah utuh ([FolderSink.afterComplete]). */
+    /** Ekstensi file sementara: dua MP4 berurutan, digabung jadi `.mp4` setelah utuh ([FolderRemux.afterComplete]). */
     const val EXT = "dash"
 
     class Parts(val video: String, val audio: String?, val title: String)
