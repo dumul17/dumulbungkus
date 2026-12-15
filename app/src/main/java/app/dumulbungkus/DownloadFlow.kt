@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
@@ -28,6 +27,8 @@ import kotlinx.coroutines.withContext
  * (langkah 6c). [askThenPick]: izin notifikasi lalu pemilih lokasi zip baru; [pickOldZip]: buka pemilih zip lama.
  * Keduanya butuh launcher Activity, jadi disediakan [app.dumulbungkus.ui.ComposeHostActivity].
  * [goHome]: pindah ke tab Beranda (v0.36.187, Fase 2a); navigasi tab urusan host, jadi alur ini tidak tahu tab sama sekali.
+ * [onNotice]: pesan singkat ke user (v0.36.214, Fase 3 P4); cara menampilkannya (Toast) urusan host, alur ini cuma memilih teks dan
+ * panjangnya ([long] = tampil lama).
  */
 class DownloadFlow(
     private val activity: ComponentActivity,
@@ -35,9 +36,15 @@ class DownloadFlow(
     private val askThenPick: () -> Unit,
     private val pickOldZip: () -> Unit,
     private val goHome: () -> Unit,
+    private val onNotice: (text: CharSequence, long: Boolean) -> Unit,
 ) {
 
     private val resolver get() = activity.contentResolver
+
+    /** Pesan singkat lewat [onNotice]; teks dari resource dibaca dengan `getText` (sama seperti `Toast.makeText(ctx, resId, ...)` dulu). */
+    private fun say(res: Int, long: Boolean = false) = onNotice(activity.getText(res), long)
+
+    private fun say(text: String, long: Boolean = false) = onNotice(text, long)
 
     /** v0.36.211 (Fase 3, murnikan DownloadFlow, P1): probe SAF/ContentResolver pindah ke [TargetProbe]; alur ini tinggal memanggilnya. */
     private val probe = TargetProbe(activity)
@@ -50,7 +57,7 @@ class DownloadFlow(
         val u = vm.resumeUi ?: return false
         // v0.35.50: sama untuk seluruh tahap panel proses Lanjutkan (Cek link, ukuran, folder, gagal)
         val msg = if (u is ResumeUi.CheckingFolder) R.string.resume_checking_folder else R.string.resume_busy
-        Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
+        say(msg)
         return true
     }
 
@@ -125,10 +132,10 @@ class DownloadFlow(
                 val name = withContext(Dispatchers.IO) { probe.usableFolderName(saved) }
                 if (name == null) {
                     if (Prefs.lastFolder(activity) == saved.toString()) Prefs.setLastFolder(activity, null)
-                    Toast.makeText(activity, R.string.folder_saved_gone, Toast.LENGTH_LONG).show()
+                    say(R.string.folder_saved_gone, long = true)
                     pick()
                 } else {
-                    Toast.makeText(activity, activity.getString(R.string.folder_saved_use, name), Toast.LENGTH_SHORT).show()
+                    say(activity.getString(R.string.folder_saved_use, name))
                     startFolder(saved)
                 }
             } finally {
@@ -181,7 +188,7 @@ class DownloadFlow(
                 val dir = withContext(Dispatchers.IO) { probe.usableZipDir(tree) }
                 if (dir == null) {
                     if (Prefs.zipFolder(activity) == tree.toString()) Prefs.setZipFolder(activity, null)
-                    Toast.makeText(activity, R.string.folder_saved_gone, Toast.LENGTH_LONG).show()
+                    say(R.string.folder_saved_gone, long = true)
                     pick()
                     return@launch
                 }
@@ -189,14 +196,14 @@ class DownloadFlow(
                 vm.stagePrepare(pid, R.string.prepare_stage_zip)
                 when (val t = withContext(Dispatchers.IO) { prepareAutoZip(dir, name, link, info, keep) }) {
                     is AutoZip.Complete ->
-                        Toast.makeText(activity, activity.getString(R.string.zip_exists_complete, t.count), Toast.LENGTH_LONG).show()
+                        say(activity.getString(R.string.zip_exists_complete, t.count), long = true)
                     AutoZip.Failed ->
-                        Toast.makeText(activity, R.string.zip_create_fail, Toast.LENGTH_LONG).show()
+                        say(R.string.zip_create_fail, long = true)
                     AutoZip.Busy ->
-                        Toast.makeText(activity, R.string.zip_target_busy, Toast.LENGTH_LONG).show()
+                        say(R.string.zip_target_busy, long = true)
                     is AutoZip.Ready -> {
-                        Toast.makeText(activity, activity.getString(R.string.zip_folder_use, dir.name.orEmpty()), Toast.LENGTH_SHORT).show()
-                        if (t.structureDiffers) Toast.makeText(activity, R.string.zip_structure_differs, Toast.LENGTH_LONG).show()
+                        say(activity.getString(R.string.zip_folder_use, dir.name.orEmpty()))
+                        if (t.structureDiffers) say(R.string.zip_structure_differs, long = true)
                         if (t.old != null && t.finalName != null) {
                             vm.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep, reserveReport = true), full = true)
                             vm.autoMerge = t.uri to t.finalName
@@ -232,7 +239,7 @@ class DownloadFlow(
                 val dir = withContext(Dispatchers.IO) { probe.usableZipDir(tree) }
                 if (dir == null) {
                     if (Prefs.zipFolder(activity) == tree.toString()) Prefs.setZipFolder(activity, null)
-                    Toast.makeText(activity, R.string.folder_saved_gone, Toast.LENGTH_LONG).show()
+                    say(R.string.folder_saved_gone, long = true)
                     fallback()
                     return@launch
                 }
@@ -248,10 +255,10 @@ class DownloadFlow(
                 if (fresh == null) {
                     vm.retryInfo = null
                     vm.resumeCtx = null
-                    Toast.makeText(activity, R.string.zip_create_fail, Toast.LENGTH_LONG).show()
+                    say(R.string.zip_create_fail, long = true)
                     return@launch
                 }
-                Toast.makeText(activity, activity.getString(R.string.zip_folder_use, dir.name.orEmpty()), Toast.LENGTH_SHORT).show()
+                say(activity.getString(R.string.zip_folder_use, dir.name.orEmpty()))
                 startZip(fresh)
             } finally {
                 vm.endPrepare(pid)
@@ -315,7 +322,7 @@ class DownloadFlow(
         activity.lifecycleScope.launch {
             val usable = withContext(Dispatchers.IO) { probe.usableFolderName(plan.source) } != null
             if (!usable) {
-                Toast.makeText(activity, R.string.folder_retry_gone, Toast.LENGTH_LONG).show()
+                say(R.string.folder_retry_gone, long = true)
                 return@launch
             }
             val info = ShareInfo(title = "", files = plan.failed.map { it.file })
@@ -334,7 +341,7 @@ class DownloadFlow(
     fun redoFull(plan: RetryPlan) {
         val s = Sessions.find(activity, plan.source.toString(), null)
         if (s == null) {
-            Toast.makeText(activity, R.string.redo_no_session, Toast.LENGTH_LONG).show()
+            say(R.string.redo_no_session, long = true)
             return
         }
         vm.redoName = s.zipName
@@ -374,7 +381,7 @@ class DownloadFlow(
                 vm.stagePrepare(pid, R.string.prepare_stage_folder)
                 // v0.35.24: isi folder ternyata memakai struktur yang berlawanan dengan setelan sekarang: beri tahu (mode zip punya toast serupa)
                 val other = withContext(Dispatchers.IO) { probe.otherStructureCount(tree, info) }
-                if (other > 0) Toast.makeText(activity, activity.getString(R.string.folder_structure_differs, other), Toast.LENGTH_LONG).show()
+                if (other > 0) say(activity.getString(R.string.folder_structure_differs, other), long = true)
                 val free = withContext(Dispatchers.IO) { probe.freeBytesAtFolder(tree) }
                 if (free == null || free >= total) {
                     begin(tree, info, toFolder = true, ctx = ctx)
@@ -550,7 +557,7 @@ class DownloadFlow(
             }
         }
         if (!deleted) {
-            Toast.makeText(activity, R.string.old_zip_fail, Toast.LENGTH_LONG).show()
+            say(R.string.old_zip_fail, long = true)
             return
         }
         Sessions.remove(activity, old.toString())
@@ -570,7 +577,7 @@ class DownloadFlow(
             }
         }
         vm.sessionsRev++
-        Toast.makeText(activity, if (renamed != null) R.string.zip_replaced else R.string.zip_rename_fail, Toast.LENGTH_LONG).show()
+        say(if (renamed != null) R.string.zip_replaced else R.string.zip_rename_fail, long = true)
     }
 
     fun oldZipDelete(d: PendingDialog.OldZip) {
@@ -599,7 +606,7 @@ class DownloadFlow(
             Sessions.remove(activity, old.toString())
             vm.sessionsRev++
         }
-        Toast.makeText(activity, if (ok) R.string.old_zip_deleted else R.string.old_zip_fail, Toast.LENGTH_LONG).show()
+        say(if (ok) R.string.old_zip_deleted else R.string.old_zip_fail, long = true)
     }
 
     // ---------- lanjutkan dari zip lama (6c) ----------
@@ -638,7 +645,7 @@ class DownloadFlow(
             // jangan sampai file bukan-zip dianggap zip lama lalu ditawarkan untuk dihapus
             val isZip = withContext(Dispatchers.IO) { probe.looksLikeZip(old) }
             if (!isZip) {
-                Toast.makeText(activity, R.string.resume_zip_not_zip, Toast.LENGTH_LONG).show()
+                say(R.string.resume_zip_not_zip, long = true)
                 return@launch
             }
             val name = withContext(Dispatchers.IO) { probe.displayNameOf(old) }
@@ -657,7 +664,7 @@ class DownloadFlow(
         val old = Uri.parse(s.zipUri)
         // v0.35.15: Lanjutkan boleh saat ada unduhan lain (masuk antrean), kecuali yang ini sendiri sedang jalan atau antre
         if (inQueue(old, s.link, s.folder)) {
-            Toast.makeText(activity, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
+            say(R.string.queue_duplicate)
             return
         }
         // v0.35.35: catatan lain untuk link dan file yang sama sudah jalan atau antre (alamat zipnya beda): satu unduhan saja
@@ -749,7 +756,7 @@ class DownloadFlow(
     fun resumeViaHome(u: ResumeUi.Failed) {
         vm.resumeUi = null
         if (vm.check.value.loading) {
-            Toast.makeText(activity, R.string.resume_wait_check, Toast.LENGTH_SHORT).show()
+            say(R.string.resume_wait_check)
             return
         }
         vm.pendingResume = u.req
@@ -799,11 +806,11 @@ class DownloadFlow(
         val ctx = sel.ctx
         if (ctx == null) {
             vm.resumeUi = null
-            Toast.makeText(activity, R.string.resume_none_match, Toast.LENGTH_LONG).show()
+            say(R.string.resume_none_match, long = true)
             return
         }
         if (sel.hit < sel.wanted) {
-            Toast.makeText(activity, activity.getString(R.string.resume_some_missing, sel.wanted - sel.hit), Toast.LENGTH_LONG).show()
+            say(activity.getString(R.string.resume_some_missing, sel.wanted - sel.hit), long = true)
         }
         if (session.folder) {
             // setelan struktur folder mengikuti catatan (v0.35.24); berubah = chip Beranda dihitung ulang (v0.35.37)
@@ -836,7 +843,7 @@ class DownloadFlow(
         if (keep == Prefs.keepFolders(activity)) return
         Prefs.setKeepFolders(activity, keep)
         val label = activity.getString(if (keep) R.string.keep_on_label else R.string.keep_off_label)
-        Toast.makeText(activity, activity.getString(R.string.resume_keep_changed, label), Toast.LENGTH_LONG).show()
+        say(activity.getString(R.string.resume_keep_changed, label), long = true)
     }
 
     private class FolderSummary(val name: String?, val total: Int, val done: Int, val remaining: Long)
@@ -892,7 +899,7 @@ class DownloadFlow(
             return
         }
         if (c.loading) {
-            Toast.makeText(activity, R.string.resume_wait_check, Toast.LENGTH_SHORT).show()
+            say(R.string.resume_wait_check)
             return
         }
         vm.pendingReselect = req
@@ -931,7 +938,7 @@ class DownloadFlow(
         vm.pendingDialog = null
         Sessions.removeSession(activity, d.session)
         vm.sessionsRev++
-        Toast.makeText(activity, R.string.data_session_removed, Toast.LENGTH_SHORT).show()
+        say(R.string.data_session_removed)
     }
 
     /**
@@ -1088,7 +1095,7 @@ class DownloadFlow(
         val running = DownloadHub.activeItems.value.values.any { it.pending === p }
         val name = p.label.ifBlank { activity.getString(R.string.queue_unnamed) }
         val res = if (running) R.string.queue_dup_link_running else R.string.queue_dup_link_waiting
-        Toast.makeText(activity, activity.getString(res, name), Toast.LENGTH_LONG).show()
+        say(activity.getString(res, name), long = true)
     }
 
     /**
@@ -1152,7 +1159,7 @@ class DownloadFlow(
         }
         // v0.35.15: Download yang sama ke folder yang sama tidak ditumpuk di antrean (zip: lokasi selalu baru, tidak dicek)
         if (toFolder && inQueue(uri, curLink, true, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(activity))) {
-            Toast.makeText(activity, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
+            say(R.string.queue_duplicate)
             return
         }
         try {
@@ -1196,10 +1203,10 @@ class DownloadFlow(
         val res = DownloadLauncher.submit(activity, pending, session, retryDone = retry)
         val out = res.outcome
         if (out is DownloadLauncher.Outcome.Queued) {
-            Toast.makeText(activity, activity.getString(R.string.queue_added, out.waiting), Toast.LENGTH_SHORT).show()
+            say(activity.getString(R.string.queue_added, out.waiting))
         }
         if (res.serviceDenied) {
-            Toast.makeText(activity, "Buka DumulBungkus untuk memulai unduhan di antrean", Toast.LENGTH_LONG).show()
+            say("Buka DumulBungkus untuk memulai unduhan di antrean", long = true)
         }
     }
 

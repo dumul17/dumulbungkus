@@ -189,6 +189,7 @@ class ComposeHostActivity : ComponentActivity() {
             askThenPick = { askThenPick() },
             pickOldZip = { launchOldZipPicker() },
             goHome = { vm.tabRequest = TabRequest(HostTab.Beranda.ordinal) },
+            onNotice = { text, long -> Toast.makeText(this, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show() },
         )
     }
 
