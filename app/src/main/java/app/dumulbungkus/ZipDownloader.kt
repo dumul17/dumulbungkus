@@ -347,7 +347,7 @@ class ZipDownloader(
                 ensureActive()
                 val f = item.file
                 val entry = Entry(item.name, f.size)
-                val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal - lost, onProgress, allowed) {
+                val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal - lost, onProgress, allowed, folder::afterComplete) {
                     ensureActive()
                 }
                 val ok = if (folder.alreadyThere(item.name, f)) {
@@ -740,7 +740,7 @@ class ZipDownloader(
                     )
                 }
             }
-            c.sink.afterComplete(onPct) {
+            c.afterComplete(onPct) {
                 try {
                     c.check()
                     false

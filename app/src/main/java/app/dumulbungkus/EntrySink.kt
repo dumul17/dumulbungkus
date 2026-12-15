@@ -33,13 +33,6 @@ interface EntrySink {
 
     /** File yang barusan ditutup sudah utuh: jadikan hasil akhir (mode folder: ganti nama dari .part). */
     fun complete() {}
-
-    /**
-     * v0.36.23: dipanggil sesudah [complete] berhasil, untuk pekerjaan lanjutan di file yang baru utuh (mode folder: ubah .ts HLS
-     * ke MP4). [onPct] 0..100 hanya dipanggil kalau ada yang benar-benar dikerjakan (layar menampilkan "Mengubah ke MP4").
-     * [cancelled] true = user membatalkan, hentikan secepatnya. Tidak boleh gagal ke luar: file utuh tetap utuh.
-     */
-    fun afterComplete(onPct: (Int) -> Unit, cancelled: () -> Boolean) {}
 }
 
 /** Menulis ke satu zip yang sedang dialirkan. */
