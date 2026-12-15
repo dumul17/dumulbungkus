@@ -1448,12 +1448,12 @@ class DownloadFlow(
         } catch (_: Exception) {
             // tidak semua penyedia dokumen mendukung izin permanen; izin sementara sudah cukup
         }
-        if (!toFolder) {
-            recordSession(uri, info, retry, ctx)
+        val session = if (!toFolder) {
+            zipSessionOf(uri, info, retry, ctx)
         } else {
             Prefs.setLastFolder(activity, uri.toString())
             // coba ulang folder hanya membawa file yang gagal: daftar lengkapnya tidak ditimpa
-            if (items == null) recordFolderSession(uri, info, ctx)
+            if (items == null) folderSessionOf(uri, info, ctx) else null
         }
         vm.sessionsRev++
         val finalName = vm.autoMerge?.takeIf { it.first == uri }?.second
@@ -1477,22 +1477,22 @@ class DownloadFlow(
             pendInfo, uri, wifiOnly, Prefs.keepFolders(activity), retry, toFolder, pendItems, finalName,
             smallFirst = Prefs.smallFirst(activity), link = link, label = label, convertMp4 = convertMp4, nameClash = clash,
         )
-        // v0.35.74 (5c-5b): "antre" hanya kalau jalur sumbernya sendiri sedang dipakai; sumber lain yang bebas langsung jalan
-        val sid = pending.sourceId
-        val laneBusy = DownloadHub.activeItems.value.containsKey(sid) || DownloadHub.queue.value.any { it.sourceId == sid }
-        DownloadHub.enqueue(pending)
-        if (retry != null) DownloadHub.dismissRetry(retry)
-        if (laneBusy) {
-            val waiting = DownloadHub.queue.value.count { it.sourceId == sid }
-            Toast.makeText(activity, activity.getString(R.string.queue_added, waiting), Toast.LENGTH_SHORT).show()
-        } else {
-            DownloadHub.clearIdle() // tidak ada unduhan lain: kosongkan state hasil lama
+        // v0.36.185 (Fase 2b): catat sesi + masuk antrean + nyalakan service lewat satu pintu
+        val res = DownloadLauncher.submit(activity, pending, session, retryDone = retry)
+        val out = res.outcome
+        if (out is DownloadLauncher.Outcome.Queued) {
+            Toast.makeText(activity, activity.getString(R.string.queue_added, out.waiting), Toast.LENGTH_SHORT).show()
         }
-        ContextCompat.startForegroundService(activity, Intent(activity, DownloadService::class.java))
+        if (res.serviceDenied) {
+            Toast.makeText(activity, "Buka DumulBungkus untuk memulai unduhan di antrean", Toast.LENGTH_LONG).show()
+        }
     }
 
-    /** Catat daftar unduhan zip ini supaya "Lanjutkan dari zip lama" mengenalinya tanpa Cek dan memilih file lagi. */
-    private fun recordSession(uri: Uri, info: ShareInfo, retry: RetryPlan?, ctx: ResumeCtx?) {
+    /**
+     * Catatan unduhan zip ini supaya "Lanjutkan dari zip lama" mengenalinya tanpa Cek dan memilih file lagi. Ditulis oleh
+     * [DownloadLauncher.submit] (v0.36.185); null kalau menyusunnya gagal.
+     */
+    private fun zipSessionOf(uri: Uri, info: ShareInfo, retry: RetryPlan?, ctx: ResumeCtx?): DlSession? {
         // coba ulang biasa hanya membawa file yang gagal: daftar lengkapnya diwarisi dari catatan zip lama
         val prev = retry?.let { Sessions.find(activity, it.source.toString(), null) }
         val full = retry == null || retry.full
@@ -1504,33 +1504,26 @@ class DownloadFlow(
             retry.full -> ctx?.title ?: vm.check.value.info?.title.orEmpty()
             else -> prev?.title.orEmpty()
         }
-        runCatching {
-            Sessions.add(
-                activity,
-                DlSession(uri.toString(), displayNameOf(uri).orEmpty(), link, title, paths, keep, System.currentTimeMillis()),
-            )
-        }
+        return runCatching {
+            DlSession(uri.toString(), displayNameOf(uri).orEmpty(), link, title, paths, keep, System.currentTimeMillis())
+        }.getOrNull()
     }
 
-    /** Catat unduhan mode folder supaya bisa dilanjutkan dari kartu Data (Cek link, centang file, unduh ke folder yang sama). */
-    private fun recordFolderSession(tree: Uri, info: ShareInfo, ctx: ResumeCtx?) {
+    /** Catatan unduhan mode folder supaya bisa dilanjutkan dari kartu Data (Cek link, centang file, unduh ke folder yang sama). */
+    private fun folderSessionOf(tree: Uri, info: ShareInfo, ctx: ResumeCtx?): DlSession? =
         runCatching {
             val name = DocumentFile.fromTreeUri(activity, tree)?.name.orEmpty()
-            Sessions.add(
-                activity,
-                DlSession(
-                    zipUri = tree.toString(),
-                    zipName = name,
-                    link = ctx?.link ?: vm.currentLink,
-                    title = info.title,
-                    paths = info.files.map { it.path },
-                    keepFolders = Prefs.keepFolders(activity),
-                    time = System.currentTimeMillis(),
-                    folder = true,
-                ),
+            DlSession(
+                zipUri = tree.toString(),
+                zipName = name,
+                link = ctx?.link ?: vm.currentLink,
+                title = info.title,
+                paths = info.files.map { it.path },
+                keepFolders = Prefs.keepFolders(activity),
+                time = System.currentTimeMillis(),
+                folder = true,
             )
-        }
-    }
+        }.getOrNull()
 
     // ---------- bantuan ----------
 

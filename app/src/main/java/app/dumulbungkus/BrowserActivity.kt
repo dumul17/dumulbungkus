@@ -4443,38 +4443,29 @@ class BrowserActivity : AppCompatActivity() {
         val moved = info.copy(files = info.files.map { it.copy(source = lane) })
         // tab penyamaran: link dan judul tidak dicatat permanen di Sesi. Harganya: kalau app dimatikan di tengah unduhan,
         // "Lanjutkan" tidak ditawarkan untuk unduhan ini (file .part-nya tetap di folder).
-        if (!incognito) runCatching {
-            // catatan folder supaya Lanjutkan di Antrean mengenali unduhan ini (sama seperti DownloadFlow.recordFolderSession)
-            Sessions.add(
-                app,
-                DlSession(
-                    zipUri = folder.toString(),
-                    zipName = runCatching { DocumentFile.fromTreeUri(app, folder)?.name }.getOrNull().orEmpty(),
-                    link = link,
-                    title = info.title,
-                    paths = moved.files.map { it.path },
-                    keepFolders = keep,
-                    time = System.currentTimeMillis(),
-                    folder = true,
-                ),
+        // catatan folder supaya Lanjutkan di Antrean mengenali unduhan ini (sama seperti DownloadFlow.folderSessionOf)
+        val session = if (incognito) null else runCatching {
+            DlSession(
+                zipUri = folder.toString(),
+                zipName = runCatching { DocumentFile.fromTreeUri(app, folder)?.name }.getOrNull().orEmpty(),
+                link = link,
+                title = info.title,
+                paths = moved.files.map { it.path },
+                keepFolders = keep,
+                time = System.currentTimeMillis(),
+                folder = true,
             )
-        }
-        DownloadHub.touchSessions()
+        }.getOrNull()
         val pending = PendingDownload(moved, folder, wifi, keep, toFolder = true, link = link, label = label, ledger = !incognito)
-        val sid = pending.sourceId
-        val laneBusy = DownloadHub.activeItems.value.containsKey(sid) || DownloadHub.queue.value.any { it.sourceId == sid }
-        DownloadHub.enqueue(pending)
-        if (laneBusy) {
-            val waiting = DownloadHub.queue.value.count { it.sourceId == sid }
-            Toast.makeText(app, app.getString(R.string.queue_added, waiting) + ": $label", Toast.LENGTH_SHORT).show()
+        // v0.36.185 (Fase 2b): catat sesi + masuk antrean + nyalakan service lewat satu pintu
+        val res = DownloadLauncher.submit(app, pending, session)
+        val out = res.outcome
+        if (out is DownloadLauncher.Outcome.Queued) {
+            Toast.makeText(app, app.getString(R.string.queue_added, out.waiting) + ": $label", Toast.LENGTH_SHORT).show()
         } else {
-            DownloadHub.clearIdle()
             Toast.makeText(app, "Mulai mengunduh: $label", Toast.LENGTH_SHORT).show()
         }
-        try {
-            ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
-        } catch (e: Exception) {
-            // Android 12+ menolak service foreground dari app yang sedang di latar: antrean tetap tersimpan sampai app dibuka
+        if (res.serviceDenied) {
             Toast.makeText(app, "Buka DumulBungkus untuk memulai unduhan di antrean", Toast.LENGTH_LONG).show()
         }
     }
