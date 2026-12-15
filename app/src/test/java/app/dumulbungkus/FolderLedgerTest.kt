@@ -218,7 +218,8 @@ class FolderLedgerPolicyTest {
     }
 
     @Test fun hlsAndDashWithEstimatedSizeStayTrackable() {
+        // penanda DASH ditulis manual: DashMark.make memakai org.json, yang tidak ada di classpath unit test
         assertTrue(FolderLedger.trackable(rf(unknown = true, dlink = HlsMark.mark("https://x.example/a.m3u8"))))
-        assertTrue(FolderLedger.trackable(rf(unknown = true, dlink = DashMark.make("https://x.example/v.mp4", null, "t"))))
+        assertTrue(FolderLedger.trackable(rf(unknown = true, dlink = "https://x.example/v.mp4#dash=%7B%7D")))
     }
 }
