@@ -1,10 +1,6 @@
 package app.dumulbungkus
 
 import android.webkit.WebView
-import androidx.webkit.ScriptHandler
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
-import java.util.WeakHashMap
 
 /**
  * v0.36.129: zoom halaman dengan gestur cubit (pinch) di browser mini.
@@ -15,16 +11,12 @@ import java.util.WeakHashMap
  * yang disentuh. Zoom cubit (skala halaman) berdiri sendiri dari panel Zoom halaman (ukuran teks per situs, [BrowserStore.zoomFor]).
  */
 object PinchZoom {
-    private val scripts = WeakHashMap<WebView, ScriptHandler>()
+    /** Skrip awal dokumen ini sebagai entri registry ([ScriptRegistry]), v0.36.172. */
+    val ENTRY = ScriptEntry("pinch-zoom", JS, setOf("*"))
 
     /** Pasang skrip awal dokumen di [w]. Aman dipanggil berulang. Tidak ada efek kalau WebView sistem tidak mendukungnya. */
     fun install(w: WebView) {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        if (scripts.containsKey(w)) return
-        try {
-            scripts[w] = WebViewCompat.addDocumentStartJavaScript(w, JS, setOf("*"))
-        } catch (_: Exception) {
-        }
+        ScriptRegistry.install(w, ENTRY)
     }
 
     /**
