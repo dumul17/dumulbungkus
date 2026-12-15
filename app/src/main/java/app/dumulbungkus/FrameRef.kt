@@ -3,7 +3,6 @@ package app.dumulbungkus
 import android.content.Context
 import android.util.Log
 import android.webkit.WebView
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -147,6 +146,9 @@ object FrameRef {
     internal val ENTRY = ScriptEntry("frame-ref", JS, setOf("*"))
     internal val AV1_ENTRY = ScriptEntry("hide-av1", AV1_JS, setOf("*"))
 
+    /** v0.36.183 (Fase 1e): jembatan pelapor asal frame; satu-satunya yang boleh berorigin "*" ([BridgeEntry.WIDE_ALLOWED]). */
+    internal val BRIDGE = BridgeEntry(NAME, setOf("*"))
+
     /** Pasang (atau lepas) skrip AV1 di [w] sesuai setelan. Utas utama. */
     @Synchronized
     private fun applyAv1(w: WebView) {
@@ -178,17 +180,16 @@ object FrameRef {
     /** Pasang pendengar pesan dan skrip awal-dokumen di [w]. Aman dipanggil sekali per WebView; diam kalau WebView tidak mendukung. */
     fun install(w: WebView) {
         applyAv1(w)
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
-            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-        ) return
+        if (!ScriptRegistry.bridgeSupported() || !ScriptRegistry.supported()) return
         try {
-            WebViewCompat.addWebMessageListener(w, NAME, setOf("*")) { view, message, sourceOrigin, isMainFrame, _ ->
+            ScriptRegistry.installBridge(w, BRIDGE) { view, message, sourceOrigin, isMainFrame, _ ->
                 val data = message.data
                 when {
                     data != null && data.startsWith("m|") -> media(view, data, sourceOrigin.toString(), isMainFrame)
                     else -> note(data, sourceOrigin.toString())
                 }
             }
+            if (!ScriptRegistry.hasBridge(w, NAME)) return // gagal pasang jembatan: jangan pasang skripnya tanpa jembatan
             ScriptRegistry.install(w, ENTRY)
         } catch (_: Exception) {
         }

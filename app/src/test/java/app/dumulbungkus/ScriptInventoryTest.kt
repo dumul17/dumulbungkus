@@ -38,6 +38,14 @@ class ScriptInventoryTest {
     }
 
     @Test
+    fun namaEntriPrivacyTidakBentrokDenganYangLain() {
+        // Privacy dinamis (isinya bergantung setelan): namanya tetap, jadi ikut dikunci di sini
+        assertEquals("privacy", Privacy.SCRIPT_NAME)
+        val all = entries.map { it.name } + AdBlock.FRAME_NAMES + Privacy.SCRIPT_NAME
+        assertEquals(all.size, all.toSet().size)
+    }
+
+    @Test
     fun autoUnmuteBisaDihentikanDiDokumenBerjalan() {
         assertEquals("window.__dumulUnmuteStop&&window.__dumulUnmuteStop();", AutoUnmute.ENTRY.stopJs)
         assertTrue(AutoUnmute.ENTRY.js.contains("window.__dumulUnmuteStop = function"))

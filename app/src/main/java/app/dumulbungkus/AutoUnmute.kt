@@ -4,7 +4,6 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.webkit.WebView
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 
@@ -159,6 +158,9 @@ object AutoUnmute {
         .replace("__WORD__", WORD_CLASS)
 
     /** v0.36.181 (Fase 1d): skrip awal dokumen ini sebagai entri [ScriptRegistry] (pegangannya tersimpan, jadi bisa dilepas). Hanya youtube.com. */
+    /** v0.36.183 (Fase 1e): jembatan ketuk; hanya youtube.com ([ORIGINS]). */
+    internal val BRIDGE = BridgeEntry(NAME, ORIGINS)
+
     internal val ENTRY = ScriptEntry("auto-unmute", JS, ORIGINS, "window.__dumulUnmuteStop&&window.__dumulUnmuteStop();")
 
     /** Skrip yang dipasang ke halaman (untuk uji: tidak boleh tersisa penanda yang belum diganti). */
@@ -183,18 +185,19 @@ object AutoUnmute {
         ) return
         val gate = TapGate()
         try {
-            WebViewCompat.addWebMessageListener(w, NAME, ORIGINS) { view, message, _, isMainFrame, _ ->
-                if (!isMainFrame || !view.isShown || !permit.allowed()) return@addWebMessageListener
+            ScriptRegistry.installBridge(w, BRIDGE) { view, message, _, isMainFrame, _ ->
+                if (!isMainFrame || !view.isShown || !permit.allowed()) return@installBridge
                 val data = message.data.orEmpty()
-                if (data.length > MAX_MESSAGE) return@addWebMessageListener
-                val o = try { JSONObject(data) } catch (_: Exception) { null } ?: return@addWebMessageListener
-                val dpr = TapGate.sanePixelRatio(o.optDouble("dpr", 1.0)) ?: return@addWebMessageListener
+                if (data.length > MAX_MESSAGE) return@installBridge
+                val o = try { JSONObject(data) } catch (_: Exception) { null } ?: return@installBridge
+                val dpr = TapGate.sanePixelRatio(o.optDouble("dpr", 1.0)) ?: return@installBridge
                 val x = (o.optDouble("x") * dpr).toFloat()
                 val y = (o.optDouble("y") * dpr).toFloat()
-                if (!TapGate.inBounds(x, y, view.width, view.height)) return@addWebMessageListener
-                if (!gate.allow(SystemClock.uptimeMillis())) return@addWebMessageListener
+                if (!TapGate.inBounds(x, y, view.width, view.height)) return@installBridge
+                if (!gate.allow(SystemClock.uptimeMillis())) return@installBridge
                 tap(view, x, y)
             }
+            if (!ScriptRegistry.hasBridge(w, NAME)) return // gagal pasang jembatan: jangan pasang skripnya tanpa jembatan
             ScriptRegistry.install(w, ENTRY)
         } catch (_: Exception) {
         }

@@ -20,6 +20,24 @@ object ScriptRegistry {
         drop = { it.remove() },
     )
 
+    private val bridges = BridgeHandles<WebView, WebViewCompat.WebMessageListener>(
+        add = { w, e, l -> WebViewCompat.addWebMessageListener(w, e.name, e.origins, l) },
+        drop = { w, name -> WebViewCompat.removeWebMessageListener(w, name) },
+    )
+
+    /** v0.36.183 (Fase 1e): apakah WebView sistem mendukung jembatan WebMessageListener. */
+    fun bridgeSupported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+
+    /** Pasang jembatan [e] di [w] dengan [listener]. true = terpasang sekarang; false = sudah ada, tidak didukung, atau gagal. Lihat [BridgeHandles]. */
+    fun installBridge(w: WebView, e: BridgeEntry, listener: WebViewCompat.WebMessageListener): Boolean {
+        if (!bridgeSupported()) return false
+        return bridges.install(w, e, listener)
+    }
+
+    fun hasBridge(w: WebView, name: String): Boolean = bridges.isInstalled(w, name)
+
+    fun removeBridge(w: WebView, name: String): Boolean = bridges.remove(w, name)
+
     /** v0.36.175: apakah WebView sistem mendukung skrip awal dokumen. */
     fun supported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
 

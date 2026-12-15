@@ -1,0 +1,69 @@
+package app.dumulbungkus
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * v0.36.183 (Fase 1e): ratchet pemasang skrip/jembatan WebView. Membaca sumber `src/main` dan menghitung panggilan (baris komentar
+ * tidak dihitung). Jumlah per berkas boleh TURUN, tidak boleh naik, dan berkas baru tidak boleh muncul: kalau test ini merah, pasang
+ * lewat [ScriptRegistry] (skrip awal dokumen, jembatan) atau, untuk `evaluateJavascript`, tambahkan keputusannya ke daftar ini dengan sadar.
+ */
+class RegistryRatchetTest {
+    private fun srcDir(): File {
+        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
+        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
+    }
+
+    private fun counts(call: String): Map<String, Int> {
+        val re = Regex(Regex.escape(call) + "\\s*\\(")
+        val out = sortedMapOf<String, Int>()
+        srcDir().walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
+            var n = 0
+            f.forEachLine { line ->
+                val t = line.trim()
+                if (!(t.startsWith("*") || t.startsWith("//") || t.startsWith("/*"))) n += re.findAll(line).count()
+            }
+            if (n > 0) out[f.name] = n
+        }
+        return out
+    }
+
+    private fun assertNotAbove(call: String, baseline: Map<String, Int>) {
+        for ((file, n) in counts(call)) {
+            val allowed = baseline[file] ?: 0
+            assertTrue("$call di $file: $n > batas $allowed. Pasang lewat ScriptRegistry atau ubah daftar ini dengan sadar.", n <= allowed)
+        }
+    }
+
+    /** `evaluateJavascript` sekali-jalan yang masih di luar registry (peta §4). Turun = bagus; naik = ditolak. */
+    @Test
+    fun evaluateJavascriptTidakBertambah() = assertNotAbove(
+        "evaluateJavascript",
+        mapOf(
+            "BrowserActivity.kt" to 21, "PageTranslate.kt" to 3, "WebGet.kt" to 2, "WebFetchActivity.kt" to 1,
+            "LoginActivity.kt" to 1, "HeadlessFetch.kt" to 1, "ScriptRegistry.kt" to 1,
+        ),
+    )
+
+    /** WebMessageListener hanya dipasang registry; pemanggil memakai [ScriptRegistry.installBridge]. */
+    @Test
+    fun addWebMessageListenerHanyaDiRegistry() {
+        assertEquals(mapOf("ScriptRegistry.kt" to 1), counts("addWebMessageListener"))
+    }
+
+    /** Skrip awal dokumen browser hanya lewat registry; sisanya WebView sementara (dihancurkan di akhir). */
+    @Test
+    fun addDocumentStartJavaScriptTidakBertambah() = assertNotAbove(
+        "addDocumentStartJavaScript",
+        mapOf("ScriptRegistry.kt" to 1, "WebFetchActivity.kt" to 1, "HeadlessFetch.kt" to 1),
+    )
+
+    /** JavascriptInterface: hanya tiga WebView sementara (WebFetch, WebGet, HeadlessFetch); browser utama tidak punya. */
+    @Test
+    fun addJavascriptInterfaceTidakBertambah() = assertNotAbove(
+        "addJavascriptInterface",
+        mapOf("WebFetchActivity.kt" to 1, "WebGet.kt" to 1, "HeadlessFetch.kt" to 1),
+    )
+}
