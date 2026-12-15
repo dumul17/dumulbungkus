@@ -44,4 +44,20 @@ class ScriptMatchesTest {
         handles.install(w, entry("a"))
         assertFalse(handles.matches(Any(), "s", entry("a")))
     }
+
+    @Test
+    fun entryOfMengembalikanEntriTerpasangBesertaStopJs() {
+        assertTrue(handles.entryOf(w, "s") == null)
+        val e = ScriptEntry("s", "a", setOf("*"), "stop()")
+        handles.install(w, e)
+        assertTrue(handles.entryOf(w, "s")?.stopJs == "stop()")
+        handles.remove(w, "s")
+        assertTrue(handles.entryOf(w, "s") == null)
+    }
+
+    @Test
+    fun stopJsKosongDitolak() {
+        val r = runCatching { ScriptEntry("s", "a", setOf("*"), " ") }
+        assertTrue(r.isFailure)
+    }
 }

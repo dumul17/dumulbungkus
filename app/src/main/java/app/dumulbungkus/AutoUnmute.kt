@@ -103,7 +103,10 @@ object AutoUnmute {
   // v0.36.168: cepat (800 md) hanya selagi masih mencari di halaman tonton; di luar itu atau sesudah 3 ketukan melambat.
   // v0.36.169 (audit #1): mencari cepat paling lama 20 detik per halaman (video yang sudah bersuara tidak punya tombol untuk dicari),
   // sesudahnya 3 detik sekali; pindah video (alamat berubah) mengulang masa cepatnya
+  var stopped = false; // v0.36.182 (1d): __dumulUnmuteStop menghentikan jadwal tick di dokumen yang sudah berjalan
+  window.__dumulUnmuteStop = function () { stopped = true; };
   function tick() {
+    if (stopped) return;
     step();
     var fast = onWatch() && (location.href !== lastHref || (sent < 3 && Date.now() - hrefAt < 20000));
     setTimeout(tick, fast ? 800 : 3000);
@@ -156,7 +159,7 @@ object AutoUnmute {
         .replace("__WORD__", WORD_CLASS)
 
     /** v0.36.181 (Fase 1d): skrip awal dokumen ini sebagai entri [ScriptRegistry] (pegangannya tersimpan, jadi bisa dilepas). Hanya youtube.com. */
-    internal val ENTRY = ScriptEntry("auto-unmute", JS, ORIGINS)
+    internal val ENTRY = ScriptEntry("auto-unmute", JS, ORIGINS, "window.__dumulUnmuteStop&&window.__dumulUnmuteStop();")
 
     /** Skrip yang dipasang ke halaman (untuk uji: tidak boleh tersisa penanda yang belum diganti). */
     internal fun script(): String = JS

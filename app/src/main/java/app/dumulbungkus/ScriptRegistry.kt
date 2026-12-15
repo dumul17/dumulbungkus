@@ -42,6 +42,22 @@ object ScriptRegistry {
     /** v0.36.180: lihat [ScriptHandles.matches]. */
     fun matches(w: WebView, name: String, e: ScriptEntry?): Boolean = handles.matches(w, name, e)
 
+    /**
+     * v0.36.182 (Fase 1d, kontrak teardown): jalankan [ScriptEntry.stopJs] entri [name] di dokumen yang sedang terbuka di [w]
+     * (hanya frame teratas; `evaluateJavascript` tidak menjangkau iframe), supaya interval/pengamat yang sudah hidup berhenti.
+     * Melepas pegangan ([remove]) hanya mencegah dokumen BERIKUTNYA; ini yang menghentikan dokumen yang sudah berjalan.
+     * Utas utama. true = skrip henti dikirim; false = entri tidak terpasang atau tidak punya stopJs.
+     */
+    fun stop(w: WebView, name: String): Boolean {
+        val js = handles.entryOf(w, name)?.stopJs ?: return false
+        return try {
+            w.evaluateJavascript(js, null)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun isInstalled(w: WebView, name: String): Boolean = handles.isInstalled(w, name)
 
     fun installed(w: WebView): Set<String> = handles.names(w)

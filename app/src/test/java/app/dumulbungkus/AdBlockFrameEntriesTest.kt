@@ -87,4 +87,34 @@ class AdBlockFrameEntriesTest {
         val c = AdBlock.buildFrameEntries("NET;", "[\"c.example\"]", true, false, false, true)
         assertFalse(a[0].sameContent(c[0]))
     }
+
+    @Test
+    fun skripHentiAdaUntukPemburuHidupSajaDanMenunjukFungsiYangAda() {
+        val e = build(cosmetic = true, diag = true, sweep = true).associateBy { it.name }
+        assertEquals(null, e.getValue("adblock-netfail").stopJs) // pembungkus fetch tidak bisa dilepas dari dokumen berjalan
+        assertEquals(null, e.getValue("adblock-diagnet").stopJs)
+        // tiap skrip henti memanggil fungsi yang memang didefinisikan skrip pasangannya
+        assertTrue(e.getValue("adblock-push").js.contains("window.__dumulAdPushStop = function"))
+        assertEquals(AdBlock.PUSH_STOP, e.getValue("adblock-push").stopJs)
+        assertTrue(e.getValue("adblock-sweep").js.contains("window.__dumulSweepUndo = function"))
+        assertEquals(AdBlock.SWEEP_STOP, e.getValue("adblock-sweep").stopJs)
+        assertTrue(e.getValue("adblock-fb-box").js.contains("window.__dumulFbBoxUndo = function"))
+        assertEquals(AdBlock.FB_BOX_STOP, e.getValue("adblock-fb-box").stopJs)
+        assertTrue(e.getValue("adblock-fb-appbar").js.contains("S.undo = function"))
+        assertEquals(AdBlock.FB_APPBAR_STOP, e.getValue("adblock-fb-appbar").stopJs)
+    }
+
+    @Test
+    fun pemburuBerhentiSetelahStopTidakMenjadwalPindaiBaru() {
+        val push = build(cosmetic = true)[1].js
+        assertTrue(push.contains("if (off || timer) return;"))
+        assertTrue(push.contains("iv = setInterval("))
+    }
+
+    @Test
+    fun stopJsTidakMengubahPerbandinganIsi() {
+        val a = build(cosmetic = true)[1]
+        val b = ScriptEntry(a.name, a.js, a.origins, null)
+        assertTrue(a.sameContent(b))
+    }
 }

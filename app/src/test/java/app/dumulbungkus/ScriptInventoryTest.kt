@@ -38,6 +38,13 @@ class ScriptInventoryTest {
     }
 
     @Test
+    fun autoUnmuteBisaDihentikanDiDokumenBerjalan() {
+        assertEquals("window.__dumulUnmuteStop&&window.__dumulUnmuteStop();", AutoUnmute.ENTRY.stopJs)
+        assertTrue(AutoUnmute.ENTRY.js.contains("window.__dumulUnmuteStop = function"))
+        assertTrue(AutoUnmute.ENTRY.js.contains("if (stopped) return;"))
+    }
+
+    @Test
     fun frameRefBerlakuDiSemuaOriginDanIsinyaDipakaiPelapor() {
         assertEquals(setOf("*"), FrameRef.ENTRY.origins)
         assertTrue(FrameRef.ENTRY.js.contains("dumulFrame"))

@@ -1057,6 +1057,12 @@ object AdBlock {
     internal const val FRAME_FB_APPBAR = "adblock-fb-appbar"
     internal const val FRAME_DIAGNET = "adblock-diagnet"
     internal const val FRAME_SWEEP = "adblock-sweep"
+    /** v0.36.182 (1d): skrip henti per entri, dijalankan di dokumen terbuka ([ScriptRegistry.stop]). Penyapu dan kotak FB memakai undo-nya (juga mengembalikan elemen). */
+    internal const val PUSH_STOP = "window.__dumulAdPushStop&&window.__dumulAdPushStop();"
+    internal const val FB_BOX_STOP = "window.__dumulFbBoxUndo&&window.__dumulFbBoxUndo();"
+    internal const val FB_APPBAR_STOP = "(function(){var s=window.__dumulFbApp;if(s&&s.undo)s.undo();})();"
+    internal const val SWEEP_STOP = "window.__dumulSweepUndo&&window.__dumulSweepUndo();"
+
     internal val FRAME_NAMES = listOf(FRAME_NETFAIL, FRAME_PUSH, FRAME_FB_BOX, FRAME_FB_APPBAR, FRAME_DIAGNET, FRAME_SWEEP)
 
     /**
@@ -1073,12 +1079,12 @@ object AdBlock {
         val out = ArrayList<ScriptEntry>(FRAME_NAMES.size)
         out.add(ScriptEntry(FRAME_NETFAIL, pre + "window.__dumulWG=" + workerGuard + ";" + net, any)) // v0.36.81: fetch ke host iklan gagal sungguhan
         if (cosmetic) {
-            out.add(ScriptEntry(FRAME_PUSH, pre + PUSH_JS, any))
-            out.add(ScriptEntry(FRAME_FB_BOX, pre + FB_BOX_JS, any)) // v0.36.72: kotak kosong sisa iklan di Facebook
-            out.add(ScriptEntry(FRAME_FB_APPBAR, pre + FB_APPBAR_JS, any)) // v0.36.93: ajakan "Buka aplikasi" Facebook
+            out.add(ScriptEntry(FRAME_PUSH, pre + PUSH_JS, any, PUSH_STOP))
+            out.add(ScriptEntry(FRAME_FB_BOX, pre + FB_BOX_JS, any, FB_BOX_STOP)) // v0.36.72: kotak kosong sisa iklan di Facebook
+            out.add(ScriptEntry(FRAME_FB_APPBAR, pre + FB_APPBAR_JS, any, FB_APPBAR_STOP)) // v0.36.93: ajakan "Buka aplikasi" Facebook
         }
         if (diagNet) out.add(ScriptEntry(FRAME_DIAGNET, DIAGNET_JS, any)) // v0.36.85: pencatat panggilan JS (diagnostik)
-        if (sweep) out.add(ScriptEntry(FRAME_SWEEP, pre + SWEEP_JS, any)) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
+        if (sweep) out.add(ScriptEntry(FRAME_SWEEP, pre + SWEEP_JS, any, SWEEP_STOP)) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
         return out
     }
 
@@ -1114,7 +1120,11 @@ object AdBlock {
         if (!ScriptRegistry.supported()) return
         try {
             val want = frameEntries()
-            if (FRAME_NAMES.all { n -> ScriptRegistry.matches(w, n, want.firstOrNull { it.name == n }) }) return
+            val stale = FRAME_NAMES.filter { n -> !ScriptRegistry.matches(w, n, want.firstOrNull { it.name == n }) }
+            if (stale.isEmpty()) return
+            // v0.36.182 (1d): yang berubah atau tidak lagi diminta juga dihentikan di halaman yang sedang terbuka (bukan cuma dokumen berikutnya);
+            // yang isinya tetap tidak disentuh walau ikut dipasang ulang demi urutan.
+            for (n in stale) ScriptRegistry.stop(w, n)
             for (n in FRAME_NAMES) ScriptRegistry.remove(w, n)
             for (e in want) ScriptRegistry.install(w, e)
         } catch (_: Exception) {
@@ -1603,6 +1613,7 @@ object AdBlock {
   } catch (e) {}
   var typing = /\bis\s+typing\b/i, badge = /^\s*(ad|ads|advertisement|sponsored)\s*$/i;
   var last = 0, timer = 0, budget = 0, obs = null, LOG = window.__dumulAdLog = [];
+  var off = false, iv = 0; // v0.36.182 (1d): [off] dinyalakan __dumulAdPushStop; sesudahnya tidak ada pindai baru
   function desc(e) {
     try {
       var c = typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
@@ -1728,7 +1739,7 @@ object AdBlock {
     visit(document.documentElement);
   }
   function sched() {
-    if (timer) return;
+    if (off || timer) return;
     timer = setTimeout(scan, Math.max(300, 1500 - (Date.now() - last)));
   }
   window.addEventListener('message', function (e) {
@@ -1754,7 +1765,16 @@ object AdBlock {
     obs = new MutationObserver(sched);
     obs.observe(document, { childList: true, subtree: true, characterData: true }); // dokumen, bukan <html>: di awal dokumen <html> bisa belum ada
   } catch (e) {}
-  setInterval(function () { if (!document.hidden) sched(); }, 3000); // jaring pengaman: perubahan yang tidak terpantau pengamat
+  iv = setInterval(function () { if (!document.hidden) sched(); }, 3000); // jaring pengaman: perubahan yang tidak terpantau pengamat
+  // v0.36.182 (1d): hentikan pemburu di dokumen yang sudah berjalan (interval, pengamat, pindai tertunda). Elemen yang sudah disembunyikan tetap.
+  window.__dumulAdPushStop = function () {
+    off = true;
+    try { if (obs) obs.disconnect(); } catch (e) {}
+    obs = null;
+    try { clearInterval(iv); } catch (e) {}
+    try { if (timer) clearTimeout(timer); } catch (e) {}
+    timer = 0;
+  };
   sched();
 })();
 """

@@ -6,18 +6,19 @@ import java.util.WeakHashMap
  * v0.36.172 (Fase 1a, registry skrip JS): satu skrip awal dokumen = nama unik, isi, dan origin tempat ia berlaku.
  * Nama dipakai sebagai kunci pegangan per WebView, jadi tidak boleh kosong atau berspasi.
  */
-class ScriptEntry(val name: String, val js: String, val origins: Set<String>) {
+class ScriptEntry(val name: String, val js: String, val origins: Set<String>, val stopJs: String? = null) {
     init {
         require(name.isNotBlank() && name.none { it.isWhitespace() }) { "nama skrip kosong atau berspasi: '$name'" }
         require(js.isNotBlank()) { "isi skrip kosong: $name" }
         require(origins.isNotEmpty()) { "origin skrip kosong: $name" }
+        require(stopJs == null || stopJs.isNotBlank()) { "stopJs kosong: $name" }
     }
 
     /**
      * v0.36.174: sama isi = JS dan himpunan origin persis sama (nama tidak ikut dibandingkan). Dasar [ScriptHandles.sync]
      * untuk memutuskan skrip yang sudah terpasang masih terkini atau harus diganti.
      */
-    fun sameContent(o: ScriptEntry): Boolean = js == o.js && origins == o.origins
+    fun sameContent(o: ScriptEntry): Boolean = js == o.js && origins == o.origins // stopJs turunan isi, tidak ikut dibandingkan
 }
 
 /** v0.36.174: hasil [ScriptHandles.sync]. */
@@ -101,6 +102,9 @@ class ScriptHandles<W : Any, H : Any>(
         val cur = byWeb[w]?.get(name)?.entry
         return if (e == null) cur == null else cur != null && cur.sameContent(e)
     }
+
+    /** v0.36.182 (Fase 1d): entri [name] yang sedang terpasang di [w], atau null. Dipakai untuk membaca [ScriptEntry.stopJs] sebelum dilepas. */
+    fun entryOf(w: W, name: String): ScriptEntry? = byWeb[w]?.get(name)?.entry
 
     fun isInstalled(w: W, name: String): Boolean = byWeb[w]?.containsKey(name) == true
 
