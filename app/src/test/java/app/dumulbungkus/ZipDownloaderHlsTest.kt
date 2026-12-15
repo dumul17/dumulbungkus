@@ -13,6 +13,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
 
 /**
@@ -20,9 +22,11 @@ import java.util.zip.ZipInputStream
  * Playlist media VOD dan tiga segmen dilayani [FakeServer]; sumbernya ([HlsFakeExtractor]) mengembalikan [DownloadSource.hls],
  * jadi playlist dibaca, segmen diambil berurutan, dan hasilnya ditulis ke zip (test 1) atau folder di memori (test 2) lewat
  * kode engine yang sebenarnya.
+ * v0.36.202: test 3 untuk jalur paralel `hlsParallel` (enam segmen, tiga koneksi): segmen diambil bersamaan tapi tertulis
+ * menurut urutan playlist, tarikan di depan penulis dibatasi jendela koneksi + 1, dan progres tidak pernah mundur.
  *
  * Mengunci perilaku SEKARANG, seperti [ZipDownloaderEngineTest]: kalau bedah engine mengubahnya, berhenti dan periksa, jangan
- * melonggarkan test. Belum tercakup (menyusul kalau perlu): AES-128, BYTERANGE/fMP4, jalur paralel `hlsParallel`, VTT, DASH.
+ * melonggarkan test. Belum tercakup (menyusul kalau perlu): AES-128, BYTERANGE/fMP4, VTT, DASH, serta cabang `hlsParallel` yang menyerah ke satu koneksi (potongan > 24 MB).
  * Tidak ada test yang memicu percobaan ulang, jadi tidak ada jeda tunggu (backoff) di sini.
  */
 class ZipDownloaderHlsTest {
@@ -39,7 +43,7 @@ class ZipDownloaderHlsTest {
     }
 
     /** Sumber palsu: alamat file (tanpa penanda `#hls`) diserahkan sebagai playlist HLS, seperti yang dilakukan DirectExtractor. */
-    private class HlsFakeExtractor : Extractor {
+    private class HlsFakeExtractor(override val maxConnections: Int = 1) : Extractor {
         override val id: String = "fakehls"
         override val label: String = "FakeHls"
         override val needsLogin: Boolean = false
@@ -82,11 +86,11 @@ class ZipDownloaderHlsTest {
     }
 
     // ukuran di RemoteFile hanya perkiraan untuk HLS (laju bit x durasi); sengaja jauh dari ukuran sebenarnya
-    private fun hlsFile() = RemoteFile(
+    private fun hlsFile(playlistPath: String = "/hls/index.m3u8") = RemoteFile(
         path = "/Album/video.ts",
         name = "video.ts",
         size = 500_000L,
-        dlink = HlsMark.mark("${server.base}/hls/index.m3u8"),
+        dlink = HlsMark.mark("${server.base}$playlistPath"),
     )
 
     private fun share(f: RemoteFile) = ShareInfo(title = "/Album", files = listOf(f), all = listOf(f))
@@ -154,5 +158,82 @@ class ZipDownloaderHlsTest {
         } finally {
             HlsIndex.clear(key)
         }
+    }
+
+    // ---- test 3 (v0.36.202): jalur paralel hlsParallel ----
+    // enam segmen berukuran beda-beda; segmen pertama sengaja dilambatkan supaya yang di belakangnya selesai lebih dulu
+    private val parSegs = listOf(
+        FakeServer.pattern(30_000, 51),
+        FakeServer.pattern(150_000, 52),
+        FakeServer.pattern(5_000, 53),
+        FakeServer.pattern(70_000, 54),
+        FakeServer.pattern(20_000, 55),
+        FakeServer.pattern(9_000, 56),
+    )
+    private val parJoined = parSegs.fold(ByteArray(0)) { acc, b -> acc + b }
+    private val parPlaylist = buildString {
+        append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n")
+        for (i in parSegs.indices) append("#EXTINF:4.0,\np$i.ts\n")
+        append("#EXT-X-ENDLIST\n")
+    }
+
+    @Test fun parallelFetchesAheadButWritesInPlaylistOrderWithinTheWindowAndProgressNeverGoesBack() {
+        val inFlight = AtomicInteger(0)
+        val peak = AtomicInteger(0)
+        val slowReleased = AtomicBoolean(false)
+        val earlyIndexes = CopyOnWriteArrayList<Int>() // segmen selain yang pertama yang diminta SEBELUM segmen pertama dilepas
+
+        fun serveTracked(ex: Exchange, i: Int) {
+            peak.accumulateAndGet(inFlight.incrementAndGet()) { a, b -> maxOf(a, b) }
+            try {
+                if (i == 0) {
+                    Thread.sleep(500)
+                    slowReleased.set(true) // sebelum badan dikirim: permintaan berikutnya yang melihat true pasti datang sesudah segmen pertama sampai
+                } else if (!slowReleased.get()) {
+                    earlyIndexes += i
+                }
+                FakeServer.serveData(ex, parSegs[i], honorRange = false)
+            } finally {
+                inFlight.decrementAndGet()
+            }
+        }
+
+        server.route("/hls/pindex.m3u8") { ex, _ -> FakeServer.serveData(ex, parPlaylist.toByteArray(), honorRange = false) }
+        for (i in parSegs.indices) server.route("/hls/p$i.ts") { ex, _ -> serveTracked(ex, i) }
+
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 3 })
+        val info = share(hlsFile("/hls/pindex.m3u8"))
+        val name = dl.plan(info, keepFolders = true, reserveReport = true).single().name
+
+        val out = ByteArrayOutputStream()
+        val progress = CopyOnWriteArrayList<ZipProgress>()
+        val failed = runBlocking { dl.downloadToZip(info, out) { progress += it } }
+
+        val entries = LinkedHashMap<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                entries[e.name] = z.readBytes()
+            }
+        }
+        assertTrue(failed.isEmpty())
+        assertEquals(listOf(name), entries.keys.toList())
+        // tertulis menurut urutan playlist walau segmen 1-3 sampai lebih dulu dari segmen 0, byte per byte
+        assertTrue(parJoined.contentEquals(entries.getValue(name)))
+        // satu pembacaan playlist, satu permintaan per segmen, tanpa Range
+        assertEquals(1, server.hitsOn("/hls/pindex.m3u8").size)
+        for (i in parSegs.indices) {
+            val h = server.hitsOn("/hls/p$i.ts")
+            assertEquals(1, h.size)
+            assertNull(h[0].range)
+        }
+        // benar-benar paralel: paling sedikit dua segmen sedang dilayani bersamaan
+        assertTrue(peak.get() >= 2)
+        // jendela tarikan = koneksi + 1 = 4 potongan: selagi segmen 0 belum tertulis, segmen 4 dan 5 belum boleh diminta
+        assertTrue(earlyIndexes.all { it in 1..3 })
+        // progres: tidak pernah mundur, dan perkiraan 500.000 dikoreksi ke ukuran sebenarnya di ujung
+        assertTrue(progress.map { it.fileBytes }.zipWithNext().all { (a, b) -> a <= b })
+        assertTrue(progress.any { it.fileBytes == parJoined.size.toLong() && it.fileTotal == parJoined.size.toLong() })
     }
 }
