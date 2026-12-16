@@ -157,3 +157,43 @@ object FbSkeleton {
     private fun len(status: String?): Int? =
         status?.takeIf { it.startsWith("skeleton:") }?.substringAfter(':')?.toIntOrNull()
 }
+
+/**
+ * v0.36.241: gerbang masuk rute feed vertikal lewat SPA. Dokumen yang dimuat sebagai feed (autoplay butuh ketukan,
+ * v0.36.158) lalu pindah ke reel tanpa muat halaman: membalik `mediaPlaybackRequiresUserGesture` di tengah dokumen
+ * terbukti tidak mempan di HP (reel berikutnya diam sesudah jendela aktivasi ketukan habis; muat ulang menyembuhkan).
+ * Jadi masuk rute vertikal dari dokumen ketat harus muat segar sekali, supaya setelan longgar terpasang sebelum
+ * dokumen dimuat. Geser antar-reel (vertikal ke vertikal) tidak pernah memicu; keluar lalu masuk lagi memicu lagi
+ * karena setelan diketatkan lagi saat keluar. Dokumen yang memang dimuat longgar (masuk reel langsung, host
+ * YouTube yang longgar di semua rute) tidak dimuat segar. Murni, tanpa Android.
+ */
+object VerticalEntry {
+    class Gate {
+        private var prevVertical = false
+        private var docLoose = false
+
+        /** Dokumen baru mulai dimuat di [vertical] dengan setelan autoplay [loose] terpasang sebelum muat. */
+        fun pageStarted(vertical: Boolean, loose: Boolean) {
+            prevVertical = vertical
+            docLoose = loose
+        }
+
+        /** WebView titipan/tab ditahan dipasang lagi: anggap dokumennya sesuai alamat yang tampil. */
+        fun reset(vertical: Boolean, loose: Boolean) = pageStarted(vertical, loose)
+
+        /**
+         * Alamat riwayat berubah (SPA/Kembali) ke rute [vertical]. [routeNeedsFresh] = kebijakan rute ini memang
+         * beda dari luar rute (FB/IG; YouTube longgar di semua rute jadi tidak perlu). True = muat segar sekali.
+         */
+        fun history(vertical: Boolean, routeNeedsFresh: Boolean): Boolean {
+            if (!vertical) {
+                prevVertical = false
+                docLoose = false // setelan diketatkan lagi di luar rute; masuk lagi nanti harus segar lagi
+                return false
+            }
+            if (prevVertical) return false // geser antar-reel: bukan masuk baru, jangan muat segar
+            prevVertical = true
+            return routeNeedsFresh && !docLoose
+        }
+    }
+}

@@ -144,6 +144,12 @@ class BrowserActivity : AppCompatActivity() {
     private var fbHomeFiredTab: BrowserStore.Tab? = null
     private var fbHomeFiredUrl: String? = null
     private var fbHomeFiredAt = 0L
+
+    /** v0.36.241: gerbang masuk rute vertikal lewat SPA (lihat [VerticalEntry]); anti-loop muat segar per tab+alamat. */
+    private val verticalGate = VerticalEntry.Gate()
+    private var verticalFiredTab: BrowserStore.Tab? = null
+    private var verticalFiredUrl: String? = null
+    private var verticalFiredAt = 0L
     private lateinit var content: FrameLayout // wadah halaman: WebView di indeks 0, spanduk dan tombol di atasnya
     private lateinit var tabBtn: TextView
     private lateinit var barSlots: LinearLayout // v0.36.99: tombol bar bawah yang bisa disesuaikan, di kiri kolom alamat
@@ -974,6 +980,7 @@ class BrowserActivity : AppCompatActivity() {
             setAcceptThirdPartyCookies(w, Privacy.accept3p(AdBlock.hostOf(w.url.orEmpty())))
         }
         applyAutoplay(w, w.url) // v0.36.158
+        verticalGate.reset(UrlSuggest.isVerticalFeed(w.url), !MediaPolicy.requiresGesture(AdBlock.hostOf(w.url.orEmpty()), w.url)) // v0.36.241
     }
 
     private fun curTab(): BrowserStore.Tab = BrowserStore.tabs[BrowserStore.cur]
@@ -3471,6 +3478,7 @@ class BrowserActivity : AppCompatActivity() {
         restoreDone = true
         curTab().url = url // langsung, supaya tab yang diminimalkan sebelum onPageStarted tidak dikira tab baru
         applyAutoplay(web, url) // v0.36.158: alamat diketik langsung: host sudah diketahui sebelum dimuat
+        verticalGate.pageStarted(UrlSuggest.isVerticalFeed(url), !MediaPolicy.requiresGesture(AdBlock.hostOf(url), url)) // v0.36.241
         web.loadUrl(url)
     }
 
@@ -3632,6 +3640,7 @@ class BrowserActivity : AppCompatActivity() {
                 Privacy.install(v) // v0.36.82
                 Incognito.cookies(curTab().incognito).setAcceptThirdPartyCookies(v, Privacy.accept3p(AdBlock.hostOf(url.orEmpty())))
                 applyAutoplay(v, url) // v0.36.158
+                verticalGate.pageStarted(UrlSuggest.isVerticalFeed(url), !MediaPolicy.requiresGesture(AdBlock.hostOf(url.orEmpty()), url)) // v0.36.241
             }
             hideAds(view, url)
             applyNight(view)
@@ -3663,6 +3672,25 @@ class BrowserActivity : AppCompatActivity() {
             // v0.36.239: masuk/keluar rute feed vertikal itu navigasi SPA tanpa onPageStarted; kebijakan autoplay
             // harus ikut alamat baru di sini, kalau tidak pelonggaran reel tidak pernah terpasang dari feed.
             view?.let { applyAutoplay(it, url) }
+            // v0.36.241: tapi membalik setelan di tengah dokumen terbukti tidak mempan (reel diam sesudah 2-3 video,
+            // muat ulang menyembuhkan). Masuk rute vertikal dari dokumen ketat = muat segar sekali supaya setelan
+            // longgar terpasang sebelum dokumen dimuat; geser antar-reel tidak memicu (lihat [VerticalEntry]).
+            if (view === web && url != null) {
+                val vertical = UrlSuggest.isVerticalFeed(url)
+                val needsFresh = vertical && MediaPolicy.requiresGesture(AdBlock.hostOf(url), null) // FB/IG saja; YouTube longgar semua rute
+                if (verticalGate.history(vertical, needsFresh) && !isReload && !onStart && !homeOver &&
+                    !isFinishing && !isDestroyed && url.startsWith("http")
+                ) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val loop = verticalFiredTab === curTab() && verticalFiredUrl == url && now - verticalFiredAt < 15_000
+                    if (!loop) {
+                        verticalFiredTab = curTab(); verticalFiredUrl = url; verticalFiredAt = now
+                        curTab().url = url // alamat SPA belum tentu ada di tab; freshLoad memuat dari alamat tab
+                        restoreBack = effectiveBack(curTab()) // jangan timpa riwayat Kembali dengan restoreBack basi
+                        freshLoad(web)
+                    }
+                }
+            }
             if (view === web) armFbHomeWatch(web) // v0.36.240: pintu SPA/Kembali ke beranda; rute lain membatalkan watchdog
             updateGrab(url)
             updateNav()

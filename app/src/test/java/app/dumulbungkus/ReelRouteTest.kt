@@ -76,3 +76,42 @@ class FbHomeWatchTest {
         assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck("skeleton:120", null))
     }
 }
+
+/** v0.36.241: masuk rute vertikal lewat SPA dari dokumen ketat muat segar sekali; geser antar-reel tidak. */
+class VerticalEntryTest {
+    private fun gate() = app.dumulbungkus.browser.VerticalEntry.Gate()
+
+    @Test fun masukReelDariFeedKetatMuatSegar() {
+        val g = gate()
+        g.pageStarted(vertical = false, loose = false) // dokumen feed FB/IG: autoplay butuh ketukan
+        assertTrue(g.history(vertical = true, routeNeedsFresh = true))
+    }
+
+    @Test fun geserAntarReelTidakMuatSegar() {
+        val g = gate()
+        g.pageStarted(vertical = false, loose = false)
+        assertTrue(g.history(vertical = true, routeNeedsFresh = true))
+        g.pageStarted(vertical = true, loose = true) // dokumen hasil muat segar
+        assertFalse(g.history(vertical = true, routeNeedsFresh = true))
+        assertFalse(g.history(vertical = true, routeNeedsFresh = true))
+    }
+
+    @Test fun masukReelLangsungTidakMuatSegar() {
+        val g = gate()
+        g.pageStarted(vertical = true, loose = true) // dimuat langsung sebagai reel: setelan longgar sejak awal
+        assertFalse(g.history(vertical = true, routeNeedsFresh = true))
+    }
+
+    @Test fun shortsYoutubeTidakMuatSegar() {
+        val g = gate()
+        g.pageStarted(vertical = false, loose = true) // host YouTube longgar di semua rute
+        assertFalse(g.history(vertical = true, routeNeedsFresh = false))
+    }
+
+    @Test fun keluarLaluMasukLagiMuatSegarLagi() {
+        val g = gate()
+        g.pageStarted(vertical = true, loose = true)
+        assertFalse(g.history(vertical = false, routeNeedsFresh = false)) // balik ke feed: setelan diketatkan
+        assertTrue(g.history(vertical = true, routeNeedsFresh = true))
+    }
+}
