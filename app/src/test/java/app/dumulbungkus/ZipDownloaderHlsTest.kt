@@ -190,7 +190,13 @@ class ZipDownloaderHlsTest {
             peak.accumulateAndGet(inFlight.incrementAndGet()) { a, b -> maxOf(a, b) }
             try {
                 if (i == 0) {
-                    Thread.sleep(500)
+                    // v0.36.224: dulu tidur tetap 500 ms; di runner lambat segmen lain belum sempat datang, `peak` tinggal 1 dan test
+                    // merah tanpa ada yang salah di engine. Sekarang segmen pertama ditahan sampai segmen lain benar-benar sedang
+                    // dilayani bersamaan (batas 10 detik supaya paralel yang betul-betul mati tetap gagal, bukan menggantung), lalu
+                    // diberi jeda singkat supaya permintaan yang melanggar jendela tarikan sempat kelihatan di `earlyIndexes`.
+                    val deadline = System.nanoTime() + 10_000_000_000L
+                    while (inFlight.get() < 2 && System.nanoTime() < deadline) Thread.sleep(10)
+                    Thread.sleep(300)
                     slowReleased.set(true) // sebelum badan dikirim: permintaan berikutnya yang melihat true pasti datang sesudah segmen pertama sampai
                 } else if (!slowReleased.get()) {
                     earlyIndexes += i
