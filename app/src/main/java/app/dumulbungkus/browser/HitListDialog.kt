@@ -1,0 +1,137 @@
+package app.dumulbungkus.browser
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.webkit.WebView
+import android.widget.BaseAdapter
+import android.widget.ListView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import app.dumulbungkus.extract.WebGet
+import app.dumulbungkus.ui.formatSize
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import okhttp3.OkHttpClient
+import java.util.concurrent.ExecutorService
+
+/**
+ * v0.36.271: daftar Temuan (centang banyak lalu Unduh) dan pengambilan gambar mininya, dipindah apa adanya dari
+ * [BrowserActivity]. Pool, klien, dan header tetap milik Activity.
+ */
+internal class HitListDialog(
+    private val activity: AppCompatActivity,
+    private val probePool: ExecutorService,
+    private val probeClient: OkHttpClient,
+    private val web: () -> WebView,
+    private val headersFor: (url: String, referer: String) -> Map<String, String>,
+    private val enqueue: (List<SniffHit>) -> Unit,
+) {
+    private val hits = BrowserStore.hits
+
+    fun show() {
+        if (activity.isFinishing) return
+        // terbesar dulu (yang ukurannya diketahui), lalu sisanya dari yang terbaru
+        val visible = hits.values.filter { !it.hidden }.reversed()
+        val list = visible.filter { it.size > 0 }.sortedByDescending { it.size } + visible.filter { it.size <= 0 }
+        if (list.isEmpty()) {
+            Toast.makeText(activity, "Belum ada video atau audio terdeteksi. Putar dulu videonya (atau muat ulang halaman), lalu coba lagi.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val adapter = HitListAdapter(
+            activity,
+            list,
+            { "[${it.kind.label}] ${HitNames.name(it)}" },
+        ) { h, t ->
+            val sz = if (h.size > 0) " · ${formatSize(h.size)}" else ""
+            val ms = t?.durationMs ?: 0L
+            val dur = if (ms > 0L) " · ${HitThumbs.durText(ms)}" else ""
+            val cost = if (HitThumbs.SHOW_COST && t != null && t.bytes > 0L) " · gambar ${formatSize(t.bytes)}" else ""
+            val why = if (HitThumbs.SHOW_COST && t != null && t.bitmap == null && t.why.isNotEmpty()) " · tanpa gambar: ${t.why}" else ""
+            val note = when {
+                h.queued -> "  ✓ di antrean"
+                !h.kind.direct -> "  (belum bisa diunduh)"
+                else -> ""
+            }
+            "${PageHost.of(h.url)}$sz$dur$cost$why$note"
+        }
+        // ketuk = centang; yang sudah di antrean tidak ikut tercentang. Tombol Unduh memasukkan semua yang tercentang ke antrean
+        val checked = BooleanArray(list.size)
+        val dialog = MaterialAlertDialogBuilder(activity)
+            .setTitle("Temuan (${list.size})")
+            .setAdapter(adapter, null)
+            .setPositiveButton("Unduh", null)
+            .setNeutralButton("Semua", null)
+            .setNegativeButton("Tutup", null)
+            .create()
+        dialog.setOnDismissListener { thumbGen++ } // pengambilan gambar yang belum mulai dibatalkan
+        dialog.setOnShowListener {
+            val go = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+            go.isEnabled = false
+            // mode pilih banyak dipasang di sini: baris [HitListAdapter] adalah Checkable, ListView yang mengurus centangnya
+            val lv = dialog.listView
+            lv.choiceMode = ListView.CHOICE_MODE_MULTIPLE
+            lv.setOnItemClickListener { _, _, i, _ ->
+                checked[i] = lv.isItemChecked(i)
+                val n = checked.count { it }
+                go.text = if (n > 0) "Unduh ($n)" else "Unduh"
+                go.isEnabled = n > 0
+            }
+            loadThumbs(list, adapter)
+            go.setOnClickListener {
+                val picked = list.filterIndexed { i, _ -> checked[i] }
+                dialog.dismiss()
+                val direct = picked.filter { it.kind.direct }
+                val streams = picked.filter { !it.kind.direct }
+                if (streams.isNotEmpty()) {
+                    // HLS/DASH: alamatnya playlist, bukan file; belum bisa diunduh di sini
+                    activity.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("stream", streams.first().url))
+                    Toast.makeText(activity, "Streaming ${streams.first().kind.label} belum bisa diunduh. Alamatnya disalin.", Toast.LENGTH_LONG).show()
+                }
+                if (direct.isNotEmpty()) enqueue(direct)
+            }
+            // "Semua": centang semua yang bisa diunduh dan belum di antrean (bisa dibalik); dialog tidak ditutup
+            dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+                val eligible = list.indices.filter { list[it].kind.direct && list[it].kind != SniffKind.HLS && !list[it].queued } // HLS satu per satu: tiap playlist master punya dialog kualitas sendiri
+                val allOn = eligible.isNotEmpty() && eligible.all { checked[it] }
+                for (i in eligible) {
+                    checked[i] = !allOn
+                    dialog.listView.setItemChecked(i, !allOn)
+                }
+                val n = checked.count { it }
+                go.text = if (n > 0) "Unduh ($n)" else "Unduh"
+                go.isEnabled = n > 0
+            }
+        }
+        dialog.show()
+    }
+
+    /**
+     * v0.36.26: ambil gambar mini + durasi untuk temuan video dan trek Facebook di [list] (yang belum punya hasil), di pool
+     * pengukuran (dua sekaligus, urutan daftar). Hanya selagi dialog terbuka: [thumbGen] naik saat dialog ditutup dan
+     * pekerjaan yang belum mulai dibuang. Tiap hasil masuk ke cache [HitThumbs], lalu daftar digambar ulang.
+     */
+    @Volatile
+    private var thumbGen = 0
+
+    private fun loadThumbs(list: List<SniffHit>, adapter: BaseAdapter) {
+        val gen = ++thumbGen
+        HitThumbs.forgetFailed() // v0.36.65: yang gagal dicoba lagi tiap daftar dibuka
+        WebGet.attach(activity.applicationContext, web().settings.userAgentString) // v0.36.53: cadangan lewat WebView tersembunyi kalau permintaan biasa 403
+        for (h in list) {
+            if (h.kind != SniffKind.VIDEO && h.kind != SniffKind.FBDASH && h.kind != SniffKind.HLS) continue
+            if (HitThumbs.peek(h.key) != null) continue
+            val headers = headersFor(h.url, h.referer) // utas utama: cookie paling baru
+            try {
+                probePool.execute {
+                    if (gen != thumbGen || activity.isFinishing || activity.isDestroyed) return@execute
+                    HitThumbs.load(probeClient, h.key, h.url, headers, h.kind == SniffKind.HLS)
+                    activity.runOnUiThread {
+                        if (gen == thumbGen && !activity.isFinishing && !activity.isDestroyed) adapter.notifyDataSetChanged()
+                    }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                // activity sedang ditutup
+            }
+        }
+    }
+}
