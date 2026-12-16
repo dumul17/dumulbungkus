@@ -1,0 +1,78 @@
+package app.dumulbungkus.browser
+
+import android.app.Activity
+import android.widget.LinearLayout
+import androidx.appcompat.app.AlertDialog
+import app.dumulbungkus.adblock.Site
+import app.dumulbungkus.storage.Prefs
+import app.dumulbungkus.ui.formatSize
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+
+/**
+ * v0.36.101: dialog tanya sebelum file non-media dari halaman diunduh. Satu dialog sekali waktu: halaman yang memicu banyak
+ * unduhan tidak menumpuk dialog. v0.36.264 (pecah BrowserActivity): dipindah apa adanya dari [BrowserActivity].
+ */
+internal class DownloadPrompt(
+    private val activity: Activity,
+    private val pageUrl: () -> String,
+    private val download: (String) -> Unit,
+) {
+    private var current: AlertDialog? = null
+
+    fun dismiss() {
+        current?.dismiss()
+        current = null
+    }
+
+    fun show(
+        url: String,
+        disposition: String?,
+        mime: String?,
+        length: Long,
+        site: String,
+        incog: Boolean,
+        nameOverride: String? = null, // v0.36.131: unduhan blob:/data: (alamatnya tidak bernama)
+        start: (() -> Unit)? = null,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed || current?.isShowing == true) return
+        val dp = activity.resources.displayMetrics.density
+        val name = nameOverride ?: MediaSniffer.dispositionName(disposition) ?: MediaSniffer.displayName(url)
+        val pageHost = PageHost.of(pageUrl())
+        val fileHost = PageHost.of(url).ifEmpty { if (nameOverride != null) pageHost else "" }
+        val type = mime?.substringBefore(';')?.trim().orEmpty().takeIf { it.isNotEmpty() && it != "application/octet-stream" }
+            ?: name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 8 }?.uppercase()
+        val msg = buildString {
+            append(name)
+            append("\n\nDari: ").append(fileHost.ifEmpty { "(tidak diketahui)" })
+            if (pageHost.isNotEmpty() && !Site.same(pageHost, fileHost)) append("\nHalaman: ").append(pageHost)
+            if (type != null) append("\nJenis: ").append(type)
+            if (length > 0) append("\nUkuran: ").append(formatSize(length))
+        }
+        // tab penyamaran: tidak ada "Jangan tanya lagi", karena daftarnya disimpan permanen dan akan membocorkan situs yang dibuka
+        val remember = if (!incog && site.isNotEmpty()) {
+            android.widget.CheckBox(activity).apply { text = "Jangan tanya lagi untuk $site" }
+        } else {
+            null
+        }
+        val builder = MaterialAlertDialogBuilder(activity)
+            .setTitle("Unduh file ini?")
+            .setMessage(msg)
+            .setPositiveButton("Unduh") { _, _ ->
+                if (remember?.isChecked == true) Prefs.trustDownloads(activity, site)
+                if (start != null) start() else download(url)
+            }
+            .setNegativeButton("Batal", null)
+        if (remember != null) {
+            val box = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding((20 * dp).toInt(), 0, (20 * dp).toInt(), 0)
+                addView(remember)
+            }
+            builder.setView(box)
+        }
+        val dialog = builder.create()
+        dialog.setOnDismissListener { if (current === dialog) current = null }
+        current = dialog
+        dialog.show()
+    }
+}

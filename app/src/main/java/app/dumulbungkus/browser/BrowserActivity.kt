@@ -309,7 +309,7 @@ class BrowserActivity : AppCompatActivity() {
     private var qualityDialog: androidx.appcompat.app.AlertDialog? = null
 
     /** v0.36.101: dialog tanya unduhan file dari halaman yang sedang tampil (ditutup di [onDestroy]). */
-    private var downloadDialog: androidx.appcompat.app.AlertDialog? = null
+    private val downloadPrompt = DownloadPrompt(this, pageUrl = { pageUrl }, download = { startDownloadLink(it) })
     private lateinit var banner: LinearLayout
     private lateinit var bannerText: TextView
 
@@ -1707,8 +1707,7 @@ class BrowserActivity : AppCompatActivity() {
         popup?.release()
         qualityDialog?.dismiss()
         qualityDialog = null
-        downloadDialog?.dismiss()
-        downloadDialog = null
+        downloadPrompt.dismiss()
         if (!closing) syncTab()
         (web.parent as? ViewGroup)?.removeView(web)
         if (closing) {
@@ -2772,7 +2771,7 @@ class BrowserActivity : AppCompatActivity() {
             startDownloadLink(url)
             return
         }
-        confirmDownload(url, disposition, mime, length, site, incog)
+        downloadPrompt.show(url, disposition, mime, length, site, incog)
     }
 
     /**
@@ -2792,7 +2791,7 @@ class BrowserActivity : AppCompatActivity() {
             go()
             return
         }
-        confirmDownload(url, disposition, mime, length, site, incog, nameOverride = name, start = go)
+        downloadPrompt.show(url, disposition, mime, length, site, incog, nameOverride = name, start = go)
     }
 
     private fun startDownloadLink(url: String) {
@@ -2800,59 +2799,6 @@ class BrowserActivity : AppCompatActivity() {
         val kind = if (MediaSniffer.classify(url) == SniffKind.HLS) SniffKind.HLS else SniffKind.VIDEO
         val h = hits[key] ?: Hit(url, kind, pageUrl, key, ++hitSeq)
         enqueueHits(listOf(h))
-    }
-
-    /** v0.36.101: dialog tanya sebelum file non-media dari halaman diunduh. Satu dialog sekali waktu: halaman yang memicu banyak unduhan tidak menumpuk dialog. */
-    private fun confirmDownload(
-        url: String,
-        disposition: String?,
-        mime: String?,
-        length: Long,
-        site: String,
-        incog: Boolean,
-        nameOverride: String? = null, // v0.36.131: unduhan blob:/data: (alamatnya tidak bernama)
-        start: (() -> Unit)? = null,
-    ) {
-        if (isFinishing || isDestroyed || downloadDialog?.isShowing == true) return
-        val dp = resources.displayMetrics.density
-        val name = nameOverride ?: MediaSniffer.dispositionName(disposition) ?: MediaSniffer.displayName(url)
-        val pageHost = hostOf(pageUrl)
-        val fileHost = hostOf(url).ifEmpty { if (nameOverride != null) pageHost else "" }
-        val type = mime?.substringBefore(';')?.trim().orEmpty().takeIf { it.isNotEmpty() && it != "application/octet-stream" }
-            ?: name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 8 }?.uppercase()
-        val msg = buildString {
-            append(name)
-            append("\n\nDari: ").append(fileHost.ifEmpty { "(tidak diketahui)" })
-            if (pageHost.isNotEmpty() && !Site.same(pageHost, fileHost)) append("\nHalaman: ").append(pageHost)
-            if (type != null) append("\nJenis: ").append(type)
-            if (length > 0) append("\nUkuran: ").append(formatSize(length))
-        }
-        // tab penyamaran: tidak ada "Jangan tanya lagi", karena daftarnya disimpan permanen dan akan membocorkan situs yang dibuka
-        val remember = if (!incog && site.isNotEmpty()) {
-            android.widget.CheckBox(this).apply { text = "Jangan tanya lagi untuk $site" }
-        } else {
-            null
-        }
-        val builder = MaterialAlertDialogBuilder(this)
-            .setTitle("Unduh file ini?")
-            .setMessage(msg)
-            .setPositiveButton("Unduh") { _, _ ->
-                if (remember?.isChecked == true) Prefs.trustDownloads(this, site)
-                if (start != null) start() else startDownloadLink(url)
-            }
-            .setNegativeButton("Batal", null)
-        if (remember != null) {
-            val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding((20 * dp).toInt(), 0, (20 * dp).toInt(), 0)
-                addView(remember)
-            }
-            builder.setView(box)
-        }
-        val dialog = builder.create()
-        dialog.setOnDismissListener { if (downloadDialog === dialog) downloadDialog = null }
-        downloadDialog = dialog
-        dialog.show()
     }
 
     /**
