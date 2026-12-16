@@ -111,3 +111,39 @@ internal object RequestHeaders {
         return headers
     }
 }
+
+/**
+ * v0.36.266 (pecah BrowserActivity, cicilan aman ketiga): dua potongan murni lagi dipindah apa adanya dari [BrowserActivity]
+ * supaya bisa dites. Perilaku tidak berubah.
+ */
+
+/**
+ * Jatah per halaman: pengukuran temuan ([BrowserActivity.probe]) dan unduhan tanpa dialog ([BrowserActivity.downloadLink]).
+ * Diisi ulang tiap halaman dimulai ([reset]). Utas utama saja.
+ */
+internal class PageQuota(private val maxProbes: Int, private val maxAutoStarts: Int) {
+    private var probes = maxProbes
+    private var starts = 0
+
+    /** Isi ulang kedua jatah. */
+    fun reset() {
+        probes = maxProbes
+        starts = 0
+    }
+
+    /** Ambil satu jatah pengukuran; false kalau sudah habis (tiap panggilan tetap dihitung). */
+    fun takeProbe(): Boolean = --probes >= 0
+
+    /** Ambil satu jatah unduhan tanpa dialog; false kalau sudah lewat batas (tiap panggilan tetap dihitung). */
+    fun takeAutoStart(): Boolean = ++starts <= maxAutoStarts
+}
+
+/** Jenis temuan dari laporan frame. */
+internal object FrameMediaKind {
+    /** [classified] (hasil [MediaSniffer.classify]) menang; kalau null, huruf laporan [k]: `a` = audio, `h` = HLS, selain itu video. */
+    fun of(classified: SniffKind?, k: Char): SniffKind = classified ?: when (k) {
+        'a' -> SniffKind.AUDIO
+        'h' -> SniffKind.HLS
+        else -> SniffKind.VIDEO
+    }
+}

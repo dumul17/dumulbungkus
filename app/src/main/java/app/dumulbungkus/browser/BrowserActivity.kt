@@ -2316,8 +2316,7 @@ class BrowserActivity : AppCompatActivity() {
     private var disguiseGen = 0 // v0.36.111: dibaca juga dari utas intercept WebView; hanya utas utama yang menaikkan
 
     /** v0.36.102: jatah pengukuran ([probe]) dan unduhan tanpa dialog ([downloadLink]) per halaman; diisi ulang tiap halaman dimulai. */
-    private var probeBudget = MAX_PROBES
-    private var autoStarts = 0
+    private val quota = PageQuota(MAX_PROBES, MAX_AUTO_STARTS)
 
     /** v0.36.113: alamat media yang sudah diterima [addHit] di halaman ini (dibaca utas intercept, ditulis utas utama); lihat [Client.shouldInterceptRequest]. */
     private val postedHits: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -2329,8 +2328,7 @@ class BrowserActivity : AppCompatActivity() {
     private val disguisePending = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun resetDisguised() {
-        probeBudget = MAX_PROBES
-        autoStarts = 0
+        quota.reset()
         disguiseDone = false
         disguiseGen++
         postedHits.clear() // selalu dipanggil bersama hits.clear(): halaman/tab/pengintai berganti, semua alamat boleh masuk lagi
@@ -2403,11 +2401,7 @@ class BrowserActivity : AppCompatActivity() {
     private val mediaFromFrame: (WebView, String, Char, String, Boolean) -> Unit = { view, url, k, origin, isMain ->
         // v0.36.118: laporan frame utama dari halaman yang sudah ditinggalkan (tiba setelah halaman baru mulai) dibuang
         if (sniffOn && view === web && (!isMain || FrameGuard.mainFrameReportCurrent(origin, view.url))) {
-            val kind = MediaSniffer.classify(url) ?: when (k) {
-                'a' -> SniffKind.AUDIO
-                'h' -> SniffKind.HLS
-                else -> SniffKind.VIDEO
-            }
+            val kind = FrameMediaKind.of(MediaSniffer.classify(url), k)
             addHit(url, kind, "$origin/")
         }
     }
@@ -2443,7 +2437,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /** Ukur [h] dengan satu permintaan `Range: bytes=0-0`. Balasan halaman web atau file sangat kecil (iklan, pelacak) disembunyikan. */
     private fun probe(h: Hit, headers: Map<String, String>) {
-        if (--probeBudget < 0) {
+        if (!quota.takeProbe()) {
             h.probed = true // jatah halaman ini habis: tampil dengan ukuran tak diketahui, tanpa permintaan
             return
         }
@@ -2758,7 +2752,7 @@ class BrowserActivity : AppCompatActivity() {
         val site = Site.of(hostOf(pageUrl))
         val direct = MediaSniffer.isMediaDownload(url, mime, disposition) || (!incog && Prefs.dlTrusted(this, site))
         // v0.36.102: batas unduhan tanpa tanya per halaman; lewat itu (skrip yang menembakkan unduhan terus-menerus) ditanya juga
-        if (direct && ++autoStarts <= MAX_AUTO_STARTS) {
+        if (direct && quota.takeAutoStart()) {
             startDownloadLink(url)
             return
         }
@@ -2778,7 +2772,7 @@ class BrowserActivity : AppCompatActivity() {
         // tab bisa pindah di antaranya)
         val origin = web
         val go: () -> Unit = { if (scheme == "data") inlineSaver.saveDataUrl(url, name) else inlineSaver.saveBlob(origin, url, name) }
-        if (!incog && Prefs.dlTrusted(this, site) && ++autoStarts <= MAX_AUTO_STARTS) {
+        if (!incog && Prefs.dlTrusted(this, site) && quota.takeAutoStart()) {
             go()
             return
         }
