@@ -58,14 +58,11 @@ import app.dumulbungkus.ui.formatSize
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import org.json.JSONArray
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONTokener
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -235,7 +232,6 @@ class BrowserActivity : AppCompatActivity() {
     @Volatile
     private var pageHost = ""
 
-    private var hitSeq = 0 // dilanjutkan dari temuan yang sudah ada saat browser dibuka lagi
 
     /** Pekerjaan Cek link + masuk antrean: sengaja tidak ikut dibatalkan saat browser ditutup (unduhan sudah diminta user). */
     private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -264,8 +260,8 @@ class BrowserActivity : AppCompatActivity() {
         override val web: WebView get() = this@BrowserActivity.web
         override val pageUrl: String get() = this@BrowserActivity.pageUrl
         override val incognito: Boolean get() = curTab().incognito
-        override fun nextSeq(): Int = ++hitSeq
-        override fun takeAutoStart(): Boolean = quota.takeAutoStart()
+        override fun nextSeq(): Int = collector.nextSeq()
+        override fun takeAutoStart(): Boolean = collector.takeAutoStart()
         override fun headersFor(url: String, referer: String) = this@BrowserActivity.headersFor(url, referer)
         override fun pickFolder(then: () -> Unit) = choosePickFolder(then)
         override fun refresh() = this@BrowserActivity.refresh()
@@ -323,6 +319,16 @@ class BrowserActivity : AppCompatActivity() {
         .followRedirects(true)
         .build()
 
+    /** v0.36.272: pencatatan, pemindaian, dan pengukuran temuan (dipindah ke [SniffCollector]); dideklarasikan sesudah [probePool] dan [probeClient]. */
+    private val collector: SniffCollector = SniffCollector(this, probePool, probeClient, object : SniffCollector.Page {
+        override val web: WebView get() = this@BrowserActivity.web
+        override val pageUrl: String get() = this@BrowserActivity.pageUrl
+        override val sniffOn: Boolean get() = this@BrowserActivity.sniffOn
+        override fun headersFor(url: String, referer: String) = this@BrowserActivity.headersFor(url, referer)
+        override fun refresh() = this@BrowserActivity.refresh()
+        override fun stopPickAd() = adPicker.stop()
+    })
+
     /** v0.36.271: daftar Temuan dan gambar mininya (dipindah ke [HitListDialog]); dideklarasikan sesudah [probePool] dan [probeClient]. */
     private val hitList: HitListDialog = HitListDialog(
         this, probePool, probeClient,
@@ -338,7 +344,7 @@ class BrowserActivity : AppCompatActivity() {
         AdBlock.load(applicationContext) // daftar host iklan + saklar; murah, dan tidak memuat ulang daftar kalau sudah ada
         AdRules.load(applicationContext) // v0.36.74: aturan pribadi dibaca dari HP saja, tidak lagi diunduh dari GitHub
         Privacy.load(applicationContext) // v0.36.82: saklar privasi (cookie pihak ketiga, GPC, parameter pelacak, derau sidik jari)
-        FrameRef.onMedia = mediaFromFrame // v0.36.58: media yang dilaporkan frame (termasuk iframe lintas situs) masuk Temuan
+        FrameRef.onMedia = collector.mediaFromFrame // v0.36.58: media yang dilaporkan frame (termasuk iframe lintas situs) masuk Temuan
         val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
         val tint = ColorStateList.valueOf(ink)
         val dp = resources.displayMetrics.density
@@ -651,9 +657,7 @@ class BrowserActivity : AppCompatActivity() {
             pageUrl = parked.url.orEmpty()
             urlBox.setText(pageUrl)
             showStart(pageUrl.isEmpty() && curTab().url.isEmpty()) // tab baru yang belum dipakai diminimalkan: halaman tab baru lagi
-            hitSeq = hits.values.maxOfOrNull { it.seq } ?: 0
-            // pengukuran yang terputus saat diminimalkan diulang
-            for (h in hits.values) if (h.kind.direct && !h.probed) probe(h, headersFor(h.url, h.referer))
+            collector.resume()
             refresh()
             if (given != null) openGiven(given) else watchParkedEmpty(parked) // v0.36.238: dokumen titipan bisa mengosongkan diri selagi dijeda
 
@@ -1233,7 +1237,7 @@ class BrowserActivity : AppCompatActivity() {
         web = w
         content.addView(wrap(w), 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         hits.clear()
-        resetDisguised() // temuan halaman tab sebelumnya tidak berlaku; halaman ini mencari sendiri saat dimuat
+        collector.resetDisguised() // temuan halaman tab sebelumnya tidak berlaku; halaman ini mencari sendiri saat dimuat
         fbTracks.clear()
         dismissed.clear()
         sniffOn = t.sniff // pengintai per tab: tab lain tidak ikut menyala
@@ -1692,7 +1696,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onDestroy() {
         AutoUnmute.permit.clear(tapOk) // v0.36.144: tidak menahan activity ini; tidak menghapus izin activity yang lebih baru
         dropAllHeld() // v0.36.98
-        if (FrameRef.onMedia === mediaFromFrame) FrameRef.onMedia = null
+        if (FrameRef.onMedia === collector.mediaFromFrame) FrameRef.onMedia = null
         exitFullscreen()
         filePicker?.onReceiveValue(null)
         filePicker = null
@@ -1975,40 +1979,40 @@ class BrowserActivity : AppCompatActivity() {
             // v0.36.111: generasi halaman saat permintaan ini terlihat. Balasan yang baru sampai di utas utama setelah halaman berganti
             // (onPageStarted memanggil resetDisguised) dibuang, jadi temuan halaman lama tidak masuk daftar halaman baru.
             // Permintaan main-frame tidak diperiksa: justru ia yang membuka halaman baru, dan urutannya dengan onPageStarted tidak dijamin.
-            val gen = disguiseGen
+            val gen = collector.disguiseGen
             // v0.36.25: trek DASH Facebook (potongan dengan bytestart/byteend) dicatat sebagai satu trek utuh, bukan ratusan temuan
             val fb = FbDash.track(u)
             if (fb != null) {
                 val fref = PageReferer.of(r.requestHeaders, pageUrl)
-                runOnUiThread { if (view === web && (main || gen == disguiseGen)) addFbTrack(fb, fref) }
+                runOnUiThread { if (view === web && (main || gen == collector.disguiseGen)) collector.addFbTrack(fb, fref) }
                 return null
             }
             if (kind != null) {
                 // v0.36.113: alamat yang sudah masuk daftar halaman ini tidak diposting lagi ke utas utama (pemutar meminta Range ke file yang
                 // sama berkali-kali). Ditandai di utas utama, setelah addHit benar-benar menerimanya; dikosongkan di resetDisguised.
-                if (main || !postedHits.contains(u)) {
+                if (main || !collector.postedHits.contains(u)) {
                     val ref = PageReferer.of(r.requestHeaders, pageUrl)
                     // view === web: balasan susulan dari WebView tab lain (sudah berganti) tidak boleh masuk daftar tab ini
                     runOnUiThread {
                         // v0.36.118: main-frame juga dijaga: lolos kalau generasinya masih sama, atau kalau WebView memang sedang membuka
                         // alamat ini (onPageStarted-nya sudah lebih dulu naik generasi); permintaan main-frame halaman yang ditinggalkan dibuang
-                        if (view === web && (gen == disguiseGen || (main && FrameGuard.mainRequestCurrent(u, listOf(web.url, web.originalUrl))))) {
-                            addHit(u, kind, ref)
-                            if (sniffOn) postedHits.add(u)
+                        if (view === web && (gen == collector.disguiseGen || (main && FrameGuard.mainRequestCurrent(u, listOf(web.url, web.originalUrl))))) {
+                            collector.addHit(u, kind, ref)
+                            if (sniffOn) collector.postedHits.add(u)
                         }
                     }
                 }
-            } else if (!main && r.method == "GET" && view === web && !disguiseDone) {
+            } else if (!main && r.method == "GET" && view === web && !collector.disguiseDone) {
                 // v0.36.56: playlist HLS yang disamarkan (.css, .txt, dst.): calon dicatat; potongan/kunci HLS memicu pemeriksaan
                 // v0.36.113: sesudah pemeriksaan halaman ini selesai ([disguiseDone]) catatan calon tidak dibaca lagi sampai halaman baru,
                 // jadi tidak dikerjakan; ekstensi dihitung sekali; satu pemeriksaan tertunda cukup (dulu satu runnable per potongan HLS)
                 val e = DisguisedHls.extOf(u)
                 if (e != null) {
                     if (DisguisedHls.isSegmentLikeExt(e)) {
-                        if (disguisePending.compareAndSet(false, true)) {
+                        if (collector.disguisePending.compareAndSet(false, true)) {
                             runOnUiThread {
-                                disguisePending.set(false)
-                                if (view === web && gen == disguiseGen) checkDisguised()
+                                collector.disguisePending.set(false)
+                                if (view === web && gen == collector.disguiseGen) collector.checkDisguised()
                             }
                         }
                     } else if (DisguisedHls.isCandidateExt(e)) {
@@ -2122,7 +2126,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             // temuan halaman sebelumnya sudah basi (link bertanda tangan, bukan video halaman ini)
             hits.clear()
-        resetDisguised()
+        collector.resetDisguised()
             fbTracks.clear()
             dismissed.clear()
             refresh()
@@ -2178,187 +2182,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 persistTabs()
             }
-            if (sniffOn) scanDom(null)
-        }
-    }
-
-    /**
-     * v0.36.25: satu trek DASH Facebook terlihat. Trek video jadi satu temuan ([SniffKind.FBDASH]) dengan alamat seluruh trek;
-     * trek suara hanya dicatat dan dipasangkan saat diunduh ([HitNames.audioFor]), karena suaranya bisa baru terlihat sesudah videonya.
-     */
-    private fun addFbTrack(t: FbDash.Found, referer: String) {
-        if (!sniffOn) return
-        val key = MediaSniffer.keyOf(t.url)
-        FbTrackBook.offer(fbTracks, t.url, key, t.audio, t.label, MAX_FB_TRACKS) ?: return
-        if (t.audio) return
-        addHit(t.url, SniffKind.FBDASH, referer)
-        hits[key]?.let { if (it.title.isEmpty()) it.title = HitNames.fbTitle(web.title.orEmpty(), t.label) }
-    }
-
-    // v0.36.56: playlist HLS yang disamarkan ([DisguisedHls]); hanya dari utas utama
-    @Volatile
-    private var disguiseDone = false // v0.36.113: dibaca juga dari utas intercept WebView (lewati pencatatan calon kalau halaman ini sudah diperiksa)
-    @Volatile
-    private var disguiseGen = 0 // v0.36.111: dibaca juga dari utas intercept WebView; hanya utas utama yang menaikkan
-
-    /** v0.36.102: jatah pengukuran ([probe]) dan unduhan tanpa dialog ([HitDownloads.link]) per halaman; diisi ulang tiap halaman dimulai. */
-    private val quota = PageQuota(MAX_PROBES, MAX_AUTO_STARTS)
-
-    /** v0.36.113: alamat media yang sudah diterima [addHit] di halaman ini (dibaca utas intercept, ditulis utas utama); lihat [Client.shouldInterceptRequest]. */
-    private val postedHits: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
-    /** v0.36.115: penjadwal pemindaian video iklan di [addHit]; utas utama saja. */
-    private val adScanGate = ScanGate(1000L)
-
-    /** v0.36.113: sudah ada satu [checkDisguised] yang menunggu di antrean utas utama. */
-    private val disguisePending = java.util.concurrent.atomic.AtomicBoolean(false)
-
-    private fun resetDisguised() {
-        quota.reset()
-        disguiseDone = false
-        disguiseGen++
-        postedHits.clear() // selalu dipanggil bersama hits.clear(): halaman/tab/pengintai berganti, semua alamat boleh masuk lagi
-        DisguisedHls.reset()
-        adVideoKeys.clear()
-        adPicker.stop() // v0.36.63
-    }
-
-    // v0.36.57: video iklan (spanduk video berulang tanpa suara): dikenali dari elemennya, lalu disembunyikan dari Temuan dan spanduk
-    private val adVideoKeys = HashSet<String>()
-
-    /**
-     * Pindai elemen `<video>` di halaman utama dan iframe satu-situs (iklan sering di iframe about:blank buatan skrip) mencari yang
-     * berciri iklan ([PageScripts.AD_JS]); alamatnya dicatat dan temuan yang cocok disembunyikan. [then] dipanggil setelah selesai.
-     */
-    private fun markAdVideos(then: (() -> Unit)? = null) {
-        val gen = disguiseGen
-        web.evaluateJavascript(PageScripts.AD_JS) { raw ->
-            try {
-                val text = JSONTokener(raw ?: "null").nextValue() as? String
-                if (text != null && gen == disguiseGen) {
-                    val arr = JSONArray(text)
-                    var changed = false
-                    for (i in 0 until arr.length()) {
-                        val key = MediaSniffer.keyOf(arr.getString(i))
-                        adVideoKeys.add(key)
-                        val h = hits[key]
-                        if (h != null && !h.hidden) {
-                            h.hidden = true
-                            changed = true
-                        }
-                    }
-                    if (changed) refresh()
-                }
-            } catch (_: Exception) {
-                // hasil skrip tidak terbaca: daftar tetap seperti semula
-            }
-            then?.invoke()
-        }
-    }
-
-    /** Terlihat potongan/kunci HLS: kalau halaman belum punya temuan HLS, periksa calon playlist samaran (sekali per halaman). */
-    private fun checkDisguised() {
-        if (disguiseDone || !sniffOn) return
-        disguiseDone = true
-        if (hits.values.any { it.kind == SniffKind.HLS }) return
-        val groups = DisguisedHls.snapshot()
-        if (groups.first.isEmpty() && groups.second.isEmpty()) return
-        val gen = disguiseGen
-        // header (cookie) diambil di sini, utas utama
-        val hd = HashMap<String, Map<String, String>>()
-        for (c in groups.first + groups.second) hd[c.url] = headersFor(c.url, c.referer)
-        try {
-            probePool.execute {
-                DisguisedHls.checkAll(
-                    probeClient, groups,
-                    { hd[it.url].orEmpty() },
-                    { gen == disguiseGen && !isFinishing && !isDestroyed },
-                ) { c ->
-                    runOnUiThread {
-                        if (gen == disguiseGen && !isFinishing && !isDestroyed) addHit(c.url, SniffKind.HLS, c.referer)
-                    }
-                }
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    /** v0.36.58: temuan dari laporan frame ([FrameRef.onMedia]): elemen `<video>`/`<audio>` yang diputar atau playlist berjenis mpegurl. */
-    private val mediaFromFrame: (WebView, String, Char, String, Boolean) -> Unit = { view, url, k, origin, isMain ->
-        // v0.36.118: laporan frame utama dari halaman yang sudah ditinggalkan (tiba setelah halaman baru mulai) dibuang
-        if (sniffOn && view === web && (!isMain || FrameGuard.mainFrameReportCurrent(origin, view.url))) {
-            val kind = FrameMediaKind.of(MediaSniffer.classify(url), k)
-            addHit(url, kind, "$origin/")
-        }
-    }
-
-    private fun addHit(url: String, kind: SniffKind, referer: String) {
-        if (!sniffOn) return
-        val key = MediaSniffer.keyOf(url)
-        if (hits.containsKey(key)) return
-        val h = Hit(url, kind, referer, key, ++hitSeq)
-        if (key in adVideoKeys) h.hidden = true // v0.36.57: sudah dikenali sebagai video iklan
-        hits[key] = h
-        // v0.36.116: temuan yang terbuang juga dikeluarkan dari postedHits, kalau tidak alamat itu tak bisa masuk lagi di halaman ini
-        HitBook.trim(hits, postedHits, MAX_HITS, MAX_POSTED) // batas per halaman; terburuknya alamat diposting ulang sekali
-        if (kind == SniffKind.VIDEO && !h.hidden) {
-            // elemennya baru dipasang skrip iklan: cek sebentar lagi, dan sekali lagi kalau pemuatannya lambat
-            // v0.36.115: temuan yang datang berdekatan berbagi satu pasang pemindaian (tiap pemindaian membaca seluruh DOM halaman),
-            // dulu tiap temuan menjadwalkan dua sendiri-sendiri
-            val gen = disguiseGen
-            if (adScanGate.allow(android.os.SystemClock.uptimeMillis(), gen)) {
-                for (d in longArrayOf(800L, 3500L)) {
-                    web.postDelayed({ if (gen == disguiseGen && !isFinishing && !isDestroyed) markAdVideos() }, d)
-                }
-            }
-        }
-        if (kind.direct && kind != SniffKind.HLS) {
-            // header diambil di sini (utas utama), pengukurannya di latar
-            probe(h, headersFor(url, referer))
-        } else {
-            h.probed = true // stream (HLS/DASH): tidak diukur, playlist-nya cuma beberapa KB (jangan sampai disembunyikan sebagai "terlalu kecil")
-        }
-        refresh()
-    }
-
-    /** Ukur [h] dengan satu permintaan `Range: bytes=0-0`. Balasan halaman web atau file sangat kecil (iklan, pelacak) disembunyikan. */
-    private fun probe(h: Hit, headers: Map<String, String>) {
-        if (!quota.takeProbe()) {
-            h.probed = true // jatah halaman ini habis: tampil dengan ukuran tak diketahui, tanpa permintaan
-            return
-        }
-        val gen = disguiseGen // v0.36.115: utas utama; antrean probe 2 utas bisa tertinggal di belakang halaman yang sudah berganti
-        try {
-            probePool.execute {
-                // temuan halaman lama sudah dibuang bersama daftarnya (resetDisguised selalu berpasangan dengan hits.clear()):
-                // tidak perlu permintaan jaringan (membawa cookie) untuk hasil yang tidak akan dilihat siapa pun
-                if (gen != disguiseGen || isFinishing || isDestroyed) return@execute
-                var size = 0L
-                var bad = false
-                try {
-                    val req = Request.Builder().url(h.url)
-                        .apply { for ((n, v) in headers) header(n, v) }
-                        .header("Accept-Encoding", "identity")
-                        .header("Range", "bytes=0-0")
-                        .build()
-                    probeClient.newCall(req).execute().use { r ->
-                        val rd = HitProbe.read(r.code, r.header("Content-Type"), r.header("Content-Range"), r.body?.contentLength())
-                        bad = rd.bad
-                        size = rd.size
-                    }
-                } catch (_: Exception) {
-                    // gagal mengukur: temuan tetap tampil dengan ukuran tak diketahui
-                }
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    h.size = size
-                    h.probed = true
-                    if (HitProbe.shouldHide(HitProbe.Reading(size, bad), h.kind)) h.hidden = true
-                    refresh()
-                }
-            }
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
-            // activity sedang ditutup
+            if (sniffOn) collector.scanDom(null)
         }
     }
 
@@ -2427,12 +2251,12 @@ class BrowserActivity : AppCompatActivity() {
         sniffOn = on
         curTab().sniff = on
         hits.clear()
-        resetDisguised()
+        collector.resetDisguised()
         fbTracks.clear()
         dismissed.clear()
         if (on) {
             Toast.makeText(this, "Pengintai media nyala di tab ini. Putar videonya; kalau belum muncul, muat ulang halaman.", Toast.LENGTH_LONG).show()
-            scanDom(null) // video yang sudah ada di halaman
+            collector.scanDom(null) // video yang sudah ada di halaman
         } else {
             Toast.makeText(this, "Pengintai media mati", Toast.LENGTH_SHORT).show()
         }
@@ -2454,37 +2278,9 @@ class BrowserActivity : AppCompatActivity() {
         banner.visibility = View.VISIBLE
     }
 
-    /**
-     * Elemen `<video>`/`<audio>` di halaman: ada situs yang alamatnya tidak berekstensi, atau sumbernya dipasang lewat skrip.
-     * Yang `blob:` dilewati (potongan di memori, tidak punya alamat yang bisa diunduh). [then] dipanggil setelah selesai.
-     */
-    private fun scanDom(then: (() -> Unit)?) {
-        // v0.36.118: hasil pemindaian halaman/tab lama (halaman berganti selagi skrip jalan) tidak boleh masuk daftar yang sekarang
-        val gen = disguiseGen
-        val scanned = web
-        scanned.evaluateJavascript(PageScripts.SCAN_JS) { raw ->
-            try {
-                val text = JSONTokener(raw ?: "null").nextValue() as? String
-                if (text != null && gen == disguiseGen && scanned === web) {
-                    val arr = JSONArray(text)
-                    for (i in 0 until arr.length()) {
-                        val pair = arr.getJSONArray(i)
-                        val u = pair.getString(0)
-                        val kind = MediaSniffer.classify(u)
-                            ?: if (pair.getString(1) == "a") SniffKind.AUDIO else SniffKind.VIDEO
-                        addHit(u, kind, pageUrl)
-                    }
-                }
-            } catch (_: Exception) {
-                // hasil skrip tidak terbaca: daftar dari pengintai request tetap dipakai
-            }
-            then?.invoke()
-        }
-    }
-
     private fun openList() {
         // pindai elemen media dulu supaya daftar yang tampil paling baru
-        markAdVideos { scanDom { hitList.show() } }
+        collector.markAdVideos { collector.scanDom { hitList.show() } }
     }
 
     // ---------- antrean langsung dari browser (v0.36.4) ----------
@@ -2515,14 +2311,5 @@ class BrowserActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "url"
-        private const val MAX_HITS = 100
-        private const val MAX_POSTED = 600 // v0.36.116: batas postedHits per halaman
-
-        /** v0.36.102: pengukuran Range paling banyak per halaman (sisanya tampil tanpa ukuran). */
-        private const val MAX_PROBES = 30
-
-        /** v0.36.102: unduhan dari halaman yang boleh jalan tanpa dialog per halaman (media dan situs tepercaya). */
-        private const val MAX_AUTO_STARTS = 10
-        private const val MAX_FB_TRACKS = 60
     }
 }
