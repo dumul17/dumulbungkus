@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import net.openid.appauth.AuthorizationService
 import app.dumulbungkus.CookieStore
@@ -185,7 +186,7 @@ class ComposeHostActivity : ComponentActivity() {
 
     private val flow by lazy {
         DownloadFlow(
-            this, vm,
+            this,
             askThenPick = { askThenPick() },
             pickOldZip = { launchOldZipPicker() },
             goHome = { vm.tabRequest = TabRequest(HostTab.Beranda.ordinal) },
@@ -196,6 +197,8 @@ class ComposeHostActivity : ComponentActivity() {
             retryState = vm.retryState,
             resumeState = vm.resumeState,
             checkState = vm.checkState,
+            workScope = vm.viewModelScope,
+            onSessionsChanged = { vm.sessionsRev++ },
         )
     }
 

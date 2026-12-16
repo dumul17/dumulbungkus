@@ -10,7 +10,6 @@ import android.provider.DocumentsContract
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
-import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +29,7 @@ import kotlinx.coroutines.withContext
  * [onNotice]: pesan singkat ke user (v0.36.214, Fase 3 P4); cara menampilkannya (Toast) urusan host, alur ini cuma memilih teks dan
  * panjangnya ([long] = tampil lama).
  * [uiScope]: scope kerja alur ini (v0.36.215, Fase 3 P5); host menyuntik `lifecycleScope`-nya, jadi hidup-matinya tetap mengikuti Activity
- * persis seperti dulu, tapi alur tidak lagi mengambilnya dari Activity. Kerja yang harus selamat dari recreate tetap di `vm.viewModelScope`.
+ * persis seperti dulu, tapi alur tidak lagi mengambilnya dari Activity. Kerja yang harus selamat dari recreate jalan di [workScope].
  * [ctx]: konteks Android untuk resource, Prefs/Sessions, dan service (v0.36.216, Fase 3 P6); host menyuntik Activity-nya,
  * tapi alur ini cuma butuh `Context`, bukan Activity.
  * [dialogs]: pintu dialog keputusan (v0.36.217, P7); host menyuntik [MainViewModel.dialogSlot], jadi alur tidak menyentuh `vm.pendingDialog` lagi.
@@ -38,10 +37,11 @@ import kotlinx.coroutines.withContext
  * [retryState]: pintu state coba ulang/gabung zip (v0.36.219, P8b); host menyuntik [MainViewModel.retryState], jadi alur tidak menyentuh `vm.retryInfo`/`autoMerge`/`redoSource`/`redoName`/`pendingName` lagi.
  * [resumeState]: pintu state dan pekerjaan Lanjutkan (v0.36.220, P8c); host menyuntik [MainViewModel.resumeState], jadi alur tidak menyentuh `vm.resumeCtx`/`resumeUi`/`pendingResume` dkk lagi.
  * [checkState]: pintu hasil Cek/link Beranda (v0.36.221, P8d); host menyuntik [MainViewModel.checkState], jadi alur tidak menyentuh `vm.check`/`tree`/`currentLink`/`selectedInfo()`/`selectOnly()` dkk lagi.
+ * [workScope]: scope kerja yang harus selamat dari recreate (v0.36.222, P8e); host menyuntik `viewModelScope`-nya, jadi alur tidak menyentuh `vm.viewModelScope` lagi.
+ * [onSessionsChanged]: dipanggil tiap catatan unduhan berubah (v0.36.222, P8e); host menaikkan `sessionsRev` supaya kartu Data di Lainnya membaca ulang. Dengan ini alur tidak memegang [MainViewModel] sama sekali.
  */
 class DownloadFlow(
     private val ctx: Context,
-    private val vm: MainViewModel,
     private val askThenPick: () -> Unit,
     private val pickOldZip: () -> Unit,
     private val goHome: () -> Unit,
@@ -52,6 +52,8 @@ class DownloadFlow(
     private val retryState: RetryState,
     private val resumeState: ResumeState,
     private val checkState: CheckState,
+    private val workScope: CoroutineScope,
+    private val onSessionsChanged: () -> Unit,
 ) {
 
     private val resolver get() = ctx.contentResolver
@@ -538,7 +540,7 @@ class DownloadFlow(
         val finalName = r.finalZipName
         r.finalZipName = null
         val allOk = (r.state as? DownloadUi.Finished)?.failed == 0
-        vm.viewModelScope.launch {
+        workScope.launch {
             val oldSize = withContext(Dispatchers.IO) { probe.sizeOf(old) }
             val freshSize = withContext(Dispatchers.IO) { fresh?.let { probe.sizeOf(it) } ?: 0L }
             val safe = fresh != null && freshSize > 0 && freshSize + 64L * 1024 >= oldSize
@@ -591,7 +593,7 @@ class DownloadFlow(
                 Sessions.add(ctx, rec.copy(zipUri = renamed.toString(), zipName = finalName))
             }
         }
-        vm.sessionsRev++
+        onSessionsChanged()
         say(if (renamed != null) R.string.zip_replaced else R.string.zip_rename_fail, long = true)
     }
 
@@ -619,7 +621,7 @@ class DownloadFlow(
         }
         if (ok) {
             Sessions.remove(ctx, old.toString())
-            vm.sessionsRev++
+            onSessionsChanged()
         }
         say(if (ok) R.string.old_zip_deleted else R.string.old_zip_fail, long = true)
     }
@@ -952,7 +954,7 @@ class DownloadFlow(
     fun resumeGoneRemove(d: PendingDialog.ResumeGone) {
         dialogs.current = null
         Sessions.removeSession(ctx, d.session)
-        vm.sessionsRev++
+        onSessionsChanged()
         say(R.string.data_session_removed)
     }
 
@@ -1060,12 +1062,12 @@ class DownloadFlow(
     private fun dropQueued(item: QueueItem) {
         val p = item.pending
         if (p.toFolder) return
-        vm.viewModelScope.launch {
+        workScope.launch {
             withContext(Dispatchers.IO) {
                 probe.discardEmptyZip(p.uri)
                 Sessions.remove(ctx, p.uri.toString())
             }
-            vm.sessionsRev++
+            onSessionsChanged()
         }
     }
 
@@ -1122,7 +1124,7 @@ class DownloadFlow(
     fun sweepEmptyZips() {
         if (swept) return
         swept = true
-        vm.viewModelScope.launch {
+        workScope.launch {
             val removed = withContext(Dispatchers.IO) {
                 var n = 0
                 for (s in Sessions.load(ctx)) {
@@ -1142,7 +1144,7 @@ class DownloadFlow(
                 }
                 n
             }
-            if (removed > 0) vm.sessionsRev++
+            if (removed > 0) onSessionsChanged()
         }
     }
 
@@ -1192,7 +1194,7 @@ class DownloadFlow(
             // coba ulang folder hanya membawa file yang gagal: daftar lengkapnya tidak ditimpa
             if (items == null) folderSessionOf(uri, info, ctx) else null
         }
-        vm.sessionsRev++
+        onSessionsChanged()
         val finalName = retryState.autoMerge?.takeIf { it.first == uri }?.second
         retryState.autoMerge = null
         // v0.35.14 (Fase 5b): masuk antrean; service mengambilnya satu per satu. Lokasi simpan sudah dipilih di sini
