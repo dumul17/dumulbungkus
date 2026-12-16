@@ -21,7 +21,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 /**
  * v0.36.68: panel Adblock layar penuh, gaya sama dengan Bookmark/Riwayat ([BrowserPanels.showLibrary]) dan Log jaringan.
  * Tiap fitur satu baris: ikon bulat, judul, penjelasan singkat, lalu saklar (fitur nyala/mati) atau panah (membuka layar lain).
- * Hanya tampilan: isi baris dan aksinya dibangun [BrowserActivity.showAdblock]; panel ini membangun ulang daftar setiap kali
+ * Hanya tampilan: isi baris dan aksinya dibangun AdblockSheet.show; panel ini membangun ulang daftar setiap kali
  * [Ctl.refresh] dipanggil atau jendelanya kembali fokus (mis. setelah dialog Aturan iklan saya ditutup).
  */
 object AdblockPanel {
