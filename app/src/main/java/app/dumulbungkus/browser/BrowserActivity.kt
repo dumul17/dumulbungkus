@@ -197,9 +197,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     // v0.36.12: cari di halaman
-    private lateinit var findBar: LinearLayout
-    private lateinit var findInput: EditText
-    private lateinit var findCount: TextView
+    private var find: FindBar? = null
 
     // v0.36.12: video layar penuh dan upload file dari halaman
     private var customView: View? = null
@@ -571,56 +569,8 @@ class BrowserActivity : AppCompatActivity() {
         val popupBar = PopupBar(this, ink, banner = { banner }, blocked = { lastBlockedPopup }, onOpen = { openBlockedPopup() })
         popup = popupBar
 
-        // bilah cari di halaman (muncul dari menu): kolom, hitungan, sebelumnya, berikutnya, tutup
-        fun textButton(label: String, desc: String, onClick: () -> Unit) = TextView(this).apply {
-            text = label
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setTextColor(ink)
-            contentDescription = desc
-            setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (10 * dp).toInt())
-            setOnClickListener { onClick() }
-        }
-        findInput = EditText(this).apply {
-            setSingleLine()
-            hint = "Cari di halaman"
-            imeOptions = EditorInfo.IME_ACTION_SEARCH
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: android.text.Editable?) {
-                    val q = s?.toString().orEmpty()
-                    if (q.isEmpty()) {
-                        web.clearMatches()
-                        findCount.text = ""
-                    } else {
-                        web.findAllAsync(q)
-                    }
-                }
-            })
-            setOnEditorActionListener { _, action, _ ->
-                if (action == EditorInfo.IME_ACTION_SEARCH) {
-                    web.findNext(true)
-                    true
-                } else {
-                    false
-                }
-            }
-        }
-        findCount = TextView(this).apply { setTextColor(ink) }
-        findBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding((12 * dp).toInt(), 0, 0, 0)
-            setBackgroundColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY))
-            elevation = 8 * dp
-            visibility = View.GONE
-            addView(findInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(findCount)
-            addView(textButton("▲", "Sebelumnya") { web.findNext(false) })
-            addView(textButton("▼", "Berikutnya") { web.findNext(true) })
-            addView(iconButton(R.drawable.ic_close, "Tutup pencarian") { closeFind() })
-        }
+        val findBar = FindBar(this, ink, web = { web }) { onClose -> iconButton(R.drawable.ic_close, "Tutup pencarian", onClick = onClose) }
+        find = findBar
 
         suggestList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         suggestBox = android.widget.ScrollView(this).apply {
@@ -667,7 +617,7 @@ class BrowserActivity : AppCompatActivity() {
                 },
             )
             addView(
-                findBar, // paling akhir = paling atas, menutupi spanduk selagi mencari
+                findBar.view, // paling akhir = paling atas, menutupi spanduk selagi mencari
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.BOTTOM
                 },
@@ -974,7 +924,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
         w.setOnLongClickListener { longPress() }
-        w.setFindListener { active, total, _ -> findCount.text = if (total == 0) "0" else "${active + 1}/$total" }
+        w.setFindListener { active, total, _ -> find?.showCount(active, total) }
         // tautan yang memang unduhan (Content-Disposition: attachment, dll.) diperlakukan seperti temuan
         w.setDownloadListener { url, _, disposition, mime, length -> downloadLink(url, disposition, mime, length) }
         Incognito.cookies(curTab().incognito).apply {
@@ -1080,7 +1030,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /** Menu Beranda: tab ini jadi halaman kosong ([StartPage]). Halaman sebelumnya tetap di riwayat tab, Kembali membukanya lagi. */
     private fun goHome() {
-        closeFind()
+        find?.close()
         if (onStart) return
         syncTab()
         // v0.36.138: halaman Beranda hanya menutupi WebView, activity tidak berhenti (onPause tidak terpanggil), jadi video yang
@@ -1155,7 +1105,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun freezeCurrent(keep: Boolean, hold: Boolean = false) {
         val t = curTab()
         exitFullscreen()
-        closeFind()
+        find?.close()
         if (keep) {
             syncTab()
             t.snap = effectiveBack(t) // tab beku tetap punya daftar Kembali untuk disimpan ke disk
@@ -1427,24 +1377,6 @@ class BrowserActivity : AppCompatActivity() {
         WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
     }
 
-    private fun showFind() {
-        findBar.visibility = View.VISIBLE
-        findInput.requestFocus()
-        findInput.selectAll()
-        findInput.post { getSystemService(InputMethodManager::class.java)?.showSoftInput(findInput, InputMethodManager.SHOW_IMPLICIT) }
-        val q = findInput.text.toString()
-        if (q.isNotEmpty()) web.findAllAsync(q)
-    }
-
-    private fun closeFind() {
-        if (findBar.visibility != View.VISIBLE) return
-        web.clearMatches()
-        findCount.text = ""
-        findBar.visibility = View.GONE
-        findInput.clearFocus()
-        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(findInput.windowToken, 0)
-    }
-
     /**
      * Alamat browser tab [t]: pilihan Agen pengguna ([UserAgents], v0.36.20) kalau ada; selain itu [BrowserStore.Tab.desktop] = Chrome Linux
      * (tanpa "Android" dan "Mobile"); selain itu bawaan WebView tanpa "; wv".
@@ -1511,7 +1443,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun goBackOrLeave() {
         when {
             customView != null -> exitFullscreen()
-            findBar.visibility == View.VISIBLE -> closeFind()
+            find?.isOpen == true -> find?.close()
             onStart && homeOver -> {
                 // Beranda ditutup: halaman semula tampil lagi
                 showStart(false)
@@ -1925,7 +1857,7 @@ class BrowserActivity : AppCompatActivity() {
         MenuDef("hapus_data", "Hapus data", BrowserPanels.MenuItem(R.drawable.ic_delete_forever, "Hapus data") { showClearData() }),
         MenuDef("simpan", "Simpan halaman", BrowserPanels.MenuItem(R.drawable.ic_save, "Simpan") { savePage() }),
         MenuDef("muat_ulang", "Muat ulang", BrowserPanels.MenuItem(R.drawable.ic_refresh, "Muat ulang") { reloadPage() }),
-        MenuDef("cari", "Cari di halaman", BrowserPanels.MenuItem(R.drawable.ic_search, "Cari di halaman") { showFind() }),
+        MenuDef("cari", "Cari di halaman", BrowserPanels.MenuItem(R.drawable.ic_search, "Cari di halaman") { find?.open() }),
         MenuDef(
             "zoom",
             "Zoom halaman",
