@@ -37,12 +37,12 @@ class RegistryRatchetTest {
         }
     }
 
-    /** `evaluateJavascript` sekali-jalan yang masih di luar registry (peta §4). Turun = bagus; naik = ditolak. v0.36.238: BrowserActivity 21→22, +1 cek dokumen kosong (ifDocEmpty), keputusan sadar. */
+    /** `evaluateJavascript` sekali-jalan yang masih di luar registry (peta §4). Turun = bagus; naik = ditolak. v0.36.238: BrowserActivity 21→22, +1 cek dokumen kosong (ifDocEmpty), keputusan sadar. v0.36.248: jalur simpan blob (4 panggilan) pindah ke InlineSaver: BrowserActivity 22→18, InlineSaver 4. */
     @Test
     fun evaluateJavascriptTidakBertambah() = assertNotAbove(
         "evaluateJavascript",
         mapOf(
-            "BrowserActivity.kt" to 22, "PageTranslate.kt" to 3, "WebGet.kt" to 2, "WebFetchActivity.kt" to 1,
+            "BrowserActivity.kt" to 18, "InlineSaver.kt" to 4, "PageTranslate.kt" to 3, "WebGet.kt" to 2, "WebFetchActivity.kt" to 1,
             "LoginActivity.kt" to 1, "HeadlessFetch.kt" to 1, "ScriptRegistry.kt" to 1,
         ),
     )

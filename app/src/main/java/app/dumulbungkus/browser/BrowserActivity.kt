@@ -280,6 +280,17 @@ class BrowserActivity : AppCompatActivity() {
             next?.invoke()
         }
     }
+    /** v0.36.248: jalur simpan berkas blob:/data: dari halaman (dipindah ke [InlineSaver]). */
+    private val inlineSaver = InlineSaver(object : InlineSaver.Host {
+        override val context: android.content.Context get() = this@BrowserActivity
+        override val scope: CoroutineScope get() = bg
+        override fun alive() = !isFinishing && !isDestroyed
+        override fun current() = web
+        override fun folder() = savedFolder()
+        override fun pickFolder(then: () -> Unit) = choosePickFolder(then)
+        override fun folderName(uri: Uri) = this@BrowserActivity.folderName(uri)
+        override fun runOnUi(block: () -> Unit) = runOnUiThread { block() }
+    })
     private val dismissed = BrowserStore.dismissed // temuan yang spanduknya sudah ditutup user (per halaman)
     private var bannerHit: Hit? = null
 
@@ -4056,171 +4067,12 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.153 (audit #17): blob hanya hidup di halaman asalnya, jadi WebView-nya dicatat sekarang (dialog tanya bisa lama dijawab,
         // tab bisa pindah di antaranya)
         val origin = web
-        val go: () -> Unit = { if (scheme == "data") saveDataUrl(url, name) else saveBlob(origin, url, name) }
+        val go: () -> Unit = { if (scheme == "data") inlineSaver.saveDataUrl(url, name) else inlineSaver.saveBlob(origin, url, name) }
         if (!incog && Prefs.dlTrusted(this, site) && ++autoStarts <= MAX_AUTO_STARTS) {
             go()
             return
         }
         confirmDownload(url, disposition, mime, length, site, incog, nameOverride = name, start = go)
-    }
-
-    /**
-     * v0.36.152 (audit #4): slot `window.__dumulBlob` di halaman cuma satu, jadi hanya satu unduhan blob boleh berjalan; yang datang
-     * selagi ada yang berjalan menunggu di antrean ini dan dimulai begitu yang berjalan selesai. Dulu dua unduhan berdekatan saling
-     * menimpa slot: isi atau nama bisa tertukar.
-     * v0.36.153 (audit #4, #17): tiap unduhan membawa WebView asalnya dan token sendiri ([InlineFile.blobJs]). Unduhan yang waktunya
-     * habis lalu selesai belakangan tidak bisa menimpa isi unduhan berikutnya, dan unduhan yang halaman asalnya sudah ditinggalkan
-     * (tab pindah) dibatalkan, bukan dibaca dari halaman tab lain.
-     */
-    private class BlobJob(val web: WebView, val url: String, val name: String)
-
-    private var blobBusy = false
-    private var blobSeq = 0
-    private val blobQueue = ArrayDeque<BlobJob>()
-
-    /** Ambil isi blob dari halaman [w] ([InlineFile.blobJs]), tunggu sampai siap (diperiksa tiap 250 md, paling lama 20 detik), lalu simpan. */
-    private fun saveBlob(w: WebView, url: String, name: String) {
-        if (blobBusy) {
-            blobQueue.addLast(BlobJob(w, url, name))
-            Toast.makeText(this, "Berkas lain masih diambil, yang ini menunggu giliran", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (w !== web) { // tab sudah pindah: blob ini milik halaman yang tidak lagi tampil
-            Toast.makeText(this, "Halaman sudah pindah, unduhan berkas dari halaman itu dibatalkan", Toast.LENGTH_LONG).show()
-            nextBlob()
-            return
-        }
-        blobBusy = true
-        val token = "j${++blobSeq}"
-        Toast.makeText(this, "Mengambil berkas dari halaman…", Toast.LENGTH_SHORT).show()
-        w.evaluateJavascript(InlineFile.blobJs(url, token), null)
-        val h = android.os.Handler(android.os.Looper.getMainLooper())
-        var tries = 0
-        var finished = false
-        // Selesai (berhasil, gagal, atau kehabisan waktu): kosongkan slot dan token, lalu mulai unduhan blob berikutnya kalau ada
-        fun clear() {
-            if (finished) return
-            finished = true
-            runCatching { w.evaluateJavascript(InlineFile.CLEAR_JS, null) }
-            blobBusy = false
-            nextBlob()
-        }
-        fun poll() {
-            if (finished) return
-            if (isFinishing || isDestroyed) {
-                finished = true
-                blobBusy = false
-                blobQueue.clear()
-                return
-            }
-            if (w !== web) { // pindah tab selagi menunggu: jangan baca slot WebView yang sudah bukan yang tampil
-                clear()
-                Toast.makeText(this, "Halaman sudah pindah, unduhan berkas dibatalkan", Toast.LENGTH_LONG).show()
-                return
-            }
-            w.evaluateJavascript("(function(){var v=window.__dumulBlob;return typeof v==='string'?v:''})()") { raw ->
-                if (finished) return@evaluateJavascript
-                val v = BrowserTools.decodeJsString(raw).orEmpty()
-                when {
-                    v.isEmpty() -> {
-                        if (++tries < 80) {
-                            h.postDelayed({ poll() }, 250)
-                        } else {
-                            clear()
-                            Toast.makeText(this, "Berkas dari halaman tidak kunjung siap (halaman sudah pindah?)", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                    v.startsWith("BIG:") -> {
-                        clear()
-                        Toast.makeText(
-                            this,
-                            "Berkas terlalu besar untuk diambil dari halaman (batas ${InlineFile.BLOB_MAX_BYTES / (1024 * 1024)} MB)",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    }
-                    v.startsWith("ERR:") -> {
-                        clear()
-                        Toast.makeText(this, "Gagal mengambil berkas dari halaman: ${v.removePrefix("ERR:").take(80)}", Toast.LENGTH_LONG).show()
-                    }
-                    else -> {
-                        // v0.36.132: nama dari atribut download tautannya (dicatat HOOK_JS) mengalahkan nama tebakan "unduhan.xxx"
-                        w.evaluateJavascript("(function(){var n=window.__dumulBlobName;return typeof n==='string'?n:''})()") { rawName ->
-                            clear()
-                            val mimeOfData = InlineFile.parseDataUrl(v)?.mime
-                            val better = InlineFile.nameFromAttr(BrowserTools.decodeJsString(rawName), mimeOfData)
-                            saveDataUrl(v, if (name.startsWith("unduhan") && better != null) better else name)
-                        }
-                    }
-                }
-            }
-        }
-        h.postDelayed({ poll() }, 150)
-    }
-
-    /** Mulai unduhan blob berikutnya di antrean (kalau ada); yang halaman asalnya sudah ditinggalkan dibatalkan oleh [saveBlob]. */
-    private fun nextBlob() {
-        blobQueue.removeFirstOrNull()?.let { saveBlob(it.web, it.url, it.name) }
-    }
-
-    /** Uraikan alamat `data:` lalu tulis isinya ke folder simpan lewat [saveBytes]. */
-    private fun saveDataUrl(url: String, name: String) {
-        val d = InlineFile.parseDataUrl(url)
-        if (d == null) {
-            Toast.makeText(this, "Alamat data tidak terbaca", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (InlineFile.dataTooBig(d)) {
-            Toast.makeText(this, "Berkas data terlalu besar (batas ${InlineFile.BLOB_MAX_BYTES / (1024 * 1024)} MB)", Toast.LENGTH_LONG).show()
-            return
-        }
-        bg.launch {
-            val bytes = try {
-                if (d.base64) android.util.Base64.decode(d.payload, android.util.Base64.DEFAULT) else InlineFile.percentBytes(d.payload)
-            } catch (_: Exception) {
-                null
-            }
-            if (bytes == null) {
-                runOnUiThread { Toast.makeText(applicationContext, "Isi berkas tidak terbaca", Toast.LENGTH_SHORT).show() }
-            } else {
-                saveBytes(name, bytes)
-            }
-        }
-    }
-
-    /** Tulis [bytes] ke folder simpan (ditanya sekali kalau belum ada). Nama yang sudah ada diberi " (2)", " (3)". Dipanggil dari utas mana saja. */
-    private fun saveBytes(name: String, bytes: ByteArray) {
-        runOnUiThread {
-            val folder = savedFolder()
-            if (folder == null) {
-                choosePickFolder { saveBytes(name, bytes) }
-                return@runOnUiThread
-            }
-            val app = applicationContext
-            bg.launch {
-                val saved = try {
-                    val root = DocumentFile.fromTreeUri(app, folder) ?: throw IOException("folder tidak bisa dibuka")
-                    val base = name.substringBeforeLast('.', name)
-                    val ext = if (name.contains('.')) "." + name.substringAfterLast('.') else ""
-                    var n = name
-                    var i = 2
-                    while (root.findFile(n) != null) n = "$base (${i++})$ext"
-                    val doc = root.createFile("application/octet-stream", n) ?: throw IOException("berkas tidak bisa dibuat")
-                    val out = app.contentResolver.openOutputStream(doc.uri) ?: throw IOException("berkas tidak bisa ditulis")
-                    out.use { it.write(bytes) }
-                    doc.name ?: n
-                } catch (_: Exception) {
-                    null
-                }
-                val where = folderName(folder)
-                runOnUiThread {
-                    Toast.makeText(
-                        app,
-                        if (saved != null) "Tersimpan: $saved ($where)" else "Gagal menyimpan ke folder simpan",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
-            }
-        }
     }
 
     private fun startDownloadLink(url: String) {
