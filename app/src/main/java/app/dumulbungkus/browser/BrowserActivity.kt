@@ -138,7 +138,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun covered() = onStart || homeOver
         override fun current(w: WebView) = w === web && !isFinishing && !isDestroyed
         override fun tab() = curTab()
-        override fun probe(w: WebView, act: (String) -> Unit) = probeDoc(w, act)
+        override fun probe(w: WebView, act: (String) -> Unit) = DocProbe.run(w, act)
         override fun loadFresh(w: WebView) {
             syncTab() // alamat SPA beranda belum tentu ada di tab; freshLoad memuat dari alamat tab
             restoreBack = effectiveBack(curTab()) // jangan timpa riwayat Kembali dengan restoreBack basi
@@ -784,7 +784,7 @@ class BrowserActivity : AppCompatActivity() {
         settings.javaScriptCanOpenWindowsAutomatically = false // tanpa popup yang tidak diminta user (lihat onCreateWindow)
         // v0.36.158 (audit #2): autoplay tanpa ketukan hanya untuk host YouTube ([MediaPolicy]); bawaan WebView (butuh ketukan) di tempat lain.
         // Dipasang per halaman lewat [applyAutoplay] (onPageStarted, [go], [attachWeb]); sebelum host diketahui tetap yang paling ketat.
-        // Tab di latar tetap dijeda lewat [pauseMedia] dan onPause.
+        // Tab di latar tetap dijeda lewat [MediaHold.pause] dan onPause.
         settings.mediaPlaybackRequiresUserGesture = true
         settings.setSupportMultipleWindows(true) // target=_blank dan window.open dari ketukan user -> tab baru
         // v0.36.129: zoom halaman dengan cubit (tombol +/- bawaan WebView tidak ditampilkan); meta viewport yang mengunci zoom dilonggarkan [PinchZoom]
@@ -1144,7 +1144,7 @@ class BrowserActivity : AppCompatActivity() {
         syncTab()
         // v0.36.138: halaman Beranda hanya menutupi WebView, activity tidak berhenti (onPause tidak terpanggil), jadi video yang
         // sedang diputar tetap bersuara di belakangnya. Dijeda eksplisit; Kembali memunculkan halamannya lagi dalam keadaan jeda.
-        pauseMedia(web)
+        MediaHold.pause(web)
         showStart(true)
         homeOver = true
     }
@@ -1154,7 +1154,7 @@ class BrowserActivity : AppCompatActivity() {
         onStart = on
         if (!on) {
             homeOver = false
-            if (this::web.isInitialized) releaseMedia(web) // Kembali dari Beranda: halaman semula boleh memutar lagi
+            if (this::web.isInitialized) MediaHold.release(web) // Kembali dari Beranda: halaman semula boleh memutar lagi
         }
         start.view.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {
@@ -1235,33 +1235,6 @@ class BrowserActivity : AppCompatActivity() {
         web.destroy()
     }
 
-    /**
-     * v0.36.137: jeda semua <video>/<audio> di dokumen utama [w]. WebView.onPause() saja tidak menjamin media berhenti (YouTube
-     * mobile memang melanjutkan audio saat halaman tak terlihat), jadi dijeda eksplisit sebelum WebView ditahan atau dititipkan.
-     * Iframe (mis. pemutar tersemat) tidak terjangkau dari sini.
-     */
-    private fun pauseMedia(w: WebView) {
-        // v0.36.157 (audit #1): bukan hanya sekali tembak. Selama tahan, pendengar `play`/`playing` (fase tangkap, jadi menjangkau media
-        // yang baru ditambahkan: playlist maju sendiri, autoplay berikutnya) menjeda lagi media yang mulai tanpa gestur user.
-        // Ketukan user sendiri lolos (userActivation aktif), jadi tidak pernah mengunci pemutar kalau [releaseMedia] terlewat.
-        runCatching {
-            w.evaluateJavascript(
-                "(function(){var d=document;window.__dumulHold=true;" +
-                    "if(!window.__dumulHoldL){window.__dumulHoldL=function(ev){if(!window.__dumulHold)return;" +
-                    "var u=navigator.userActivation;if(u&&u.isActive)return;" +
-                    "var t=ev.target;if(t&&t.pause){try{t.pause()}catch(e){}}};" +
-                    "d.addEventListener('play',window.__dumulHoldL,true);d.addEventListener('playing',window.__dumulHoldL,true)}" +
-                    "d.querySelectorAll('video,audio').forEach(function(m){try{m.pause()}catch(e){}})})()",
-                null,
-            )
-        }
-    }
-
-    /** v0.36.157: tab tampil lagi; media boleh mulai seperti biasa (lawan [pauseMedia]). */
-    private fun releaseMedia(w: WebView) {
-        runCatching { w.evaluateJavascript("window.__dumulHold=false", null) }
-    }
-
     private val MAX_HELD = 2
     private val RESTORE_WATCH_MS = 10_000L
 
@@ -1280,7 +1253,7 @@ class BrowserActivity : AppCompatActivity() {
         w.setDownloadListener(null)
         w.setOnLongClickListener(null)
         w.setFindListener(null)
-        pauseMedia(w) // sebelum onPause: tab pembuka yang ditahan tidak boleh terus berbunyi
+        MediaHold.pause(w) // sebelum onPause: tab pembuka yang ditahan tidak boleh terus berbunyi
         w.onPause()
         (w.context as? MutableContextWrapper)?.baseContext = applicationContext // tidak membocorkan activity
         held.add(h)
@@ -1332,29 +1305,7 @@ class BrowserActivity : AppCompatActivity() {
         w.loadUrl(u)
     }
 
-    /**
-     * v0.36.238/v0.36.240: probe isi dokumen sekali jalan, satu evaluateJavascript untuk dua pagar.
-     * Status: "busy" masih memuat, "empty" kosong polos, "ok" sehat tanpa penanda loading,
-     * "feed:<len>" artikel feed sudah ada, "skeleton:<len>" penanda loading ada tapi artikel nol.
-     * SPA seperti Facebook bisa mengosongkan dokumennya atau meninggalkan skeleton selagi dijeda/ditinggalkan
-     * sementara renderer-nya tetap hidup, jadi pagar render-gone tidak kena dan reload() biasa tidak memulihkan.
-     */
-    private fun probeDoc(w: WebView, act: (String) -> Unit) {
-        val u = w.url.orEmpty()
-        if (!u.startsWith("http")) { act("ok"); return }
-        w.evaluateJavascript(
-            "(function(){if(document.readyState!=='complete')return'busy';var b=document.body;if(!b)return'empty';" +
-                "var t=(b.innerText||'').trim().length;" +
-                "if(Array.prototype.some.call(b.querySelectorAll('article,[role=\"article\"]')," +
-                "function(a){return(a.innerText||'').trim().length>=40}))return'feed:'+t;" +
-                "if(b.querySelector('[aria-busy=\"true\"],[role=\"progressbar\"]'))return'skeleton:'+t;" +
-                "var m=b.querySelector('video,canvas,img,iframe');" +
-                "if(!m&&(b.children.length===0||t===0))return'empty';" +
-                "return(t<400&&!b.querySelector('input[type=\"password\"]'))?'thin:'+t:'ok'})()",
-        ) { raw -> act(raw?.trim('"') ?: "ok") }
-    }
-
-    private fun ifDocEmpty(w: WebView, act: (Boolean) -> Unit) = probeDoc(w) { act(it == "empty") }
+    private fun ifDocEmpty(w: WebView, act: (Boolean) -> Unit) = DocProbe.run(w) { act(it == "empty") }
 
     /** v0.36.238: sesudah WebView titipan dipasang lagi, cek sekali isi dokumennya; kosong = muat segar dari alamat tab. */
     private fun watchParkedEmpty(w: WebView) {
@@ -1397,7 +1348,7 @@ class BrowserActivity : AppCompatActivity() {
         attachWeb(w)
         if (keepAlive != null) {
             w.onResume()
-            releaseMedia(w) // v0.36.157: tab yang ditahan tampil lagi
+            MediaHold.release(w) // v0.36.157: tab yang ditahan tampil lagi
         }
         web = w
         content.addView(wrap(w), 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -1893,7 +1844,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onPause() {
         // video tidak boleh terus berbunyi saat layar ditinggalkan; cookie disimpan ke disk
         // v0.36.137: dijeda eksplisit dulu; lewat sini juga WebView yang nanti dititipkan di ParkedWeb.view (onDestroy menyusul)
-        pauseMedia(web)
+        MediaHold.pause(web)
         web.onPause()
         fbHome.cancel() // v0.36.240: probe tidak boleh menembak selagi halaman dijeda
         CookieManager.getInstance().flush()
@@ -1905,9 +1856,9 @@ class BrowserActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
-        // v0.36.157: onPause menyalakan penjaga ([pauseMedia]). v0.36.169 (audit #10): kalau Beranda masih menutupi halaman,
+        // v0.36.157: onPause menyalakan penjaga ([MediaHold.pause]). v0.36.169 (audit #10): kalau Beranda masih menutupi halaman,
         // penjaganya tetap menyala; [showStart] melepasnya begitu halaman semula tampil lagi.
-        if (!onStart) releaseMedia(web)
+        if (!onStart) MediaHold.release(web)
         // v0.36.148 (audit #1 antrean): onCreate saja tidak cukup. Activity lain yang sempat memasang izinnya lalu hancur melepasnya
         // (current jadi null) selagi activity ini masih hidup; tanpa dipasang lagi di sini AutoUnmute mati sampai activity dibuat ulang.
         AutoUnmute.permit.set(tapOk)
