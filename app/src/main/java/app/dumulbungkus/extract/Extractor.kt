@@ -2,7 +2,7 @@ package app.dumulbungkus.extract
 
 import android.content.Context
 import app.dumulbungkus.media.MediaKind
-import app.dumulbungkus.SniffHeaders
+import app.dumulbungkus.browser.SniffHeaders
 import app.dumulbungkus.storage.Prefs
 import java.io.IOException
 

@@ -13,7 +13,7 @@ import android.widget.ScrollView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowInsetsControllerCompat
-import app.dumulbungkus.BrowserPanels
+import app.dumulbungkus.browser.BrowserPanels
 import app.dumulbungkus.R
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch

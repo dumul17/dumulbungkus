@@ -1,0 +1,237 @@
+package app.dumulbungkus.download
+
+import android.util.Log
+import app.dumulbungkus.extract.DownloadSource
+import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.extract.textCapped
+import okhttp3.Request
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+
+// v0.36.200 (Fase 3b-5): transport chunk paralel (satu file, banyak koneksi Range, ditulis berurutan oleh satu thread) dipindah
+// verbatim dari ZipDownloader: `pumpChunked`, `fetchChunk`, `chunkBytesFor`, `rateLimiter`. Hanya tanda tangan dan awalan `wire.`
+// yang berubah (`client`/`activeCalls`/`pulled` jadi `wire.`; `abortActive` jadi lambda konstruktor); isi fungsi sama, komentar ikut.
+// `connectionsFor` (keputusan berapa koneksi) tetap di ZipDownloader karena memegang `ParallelCooldown` dan `Extractor`.
+// `RateLimiter` tetap di ZipDownloader.kt (hanya `private` -> `internal`, isinya tidak disentuh); `HlsLimit`/HLS tidak disentuh.
+// Tiga konstanta yang juga dipakai jalur HLS (PARALEL, WRITE_STEP, UA) dan dua yang dipakai batas memori (CHUNK_BYTES,
+// BUFFER_CAP_BYTES) naik jadi top-level internal, nilai dan komentar sama; sisanya (LIMIT_READ_STEP, CHUNK_TRIES) private di sini.
+internal const val PARALEL = "BungkusParalel" // logcat -s BungkusParalel: mulai/akhir tiap file yang diunduh paralel
+internal const val CHUNK_BYTES = 4L * 1024 * 1024 // ukuran potongan terkecil/bawaan; pilihan user (4/8/16 MB) lewat chunkMb
+// v0.35.93: batas atas potongan yang menumpuk di memori. Mengikuti batas heap app (seperempatnya), antara 16 dan 64 MB:
+// HP RAM kecil punya heap sempit, jadi tidak dibiarkan menimbun 64 MB potongan (OutOfMemory)
+internal val BUFFER_CAP_BYTES: Long = (Runtime.getRuntime().maxMemory() / 4).coerceIn(16L * 1024 * 1024, 64L * 1024 * 1024)
+internal const val WRITE_STEP = 64 * 1024
+internal const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+private const val LIMIT_READ_STEP = 32 * 1024 // baca per sekian byte kalau ada batas laju, supaya jedanya halus
+private const val CHUNK_TRIES = 2
+
+/**
+ * Transport chunk paralel. [wire] = koneksi + penghitung bersama, [isPaused] = kebijakan jeda dari service, [chunkMb]/[rateMbPerSec] =
+ * pilihan user yang dibaca tiap file (lambda, bukan nilai, supaya tidak basi), [abortActive] = putuskan semua koneksi ZipDownloader.
+ */
+internal class ChunkedTransport(
+    private val wire: EngineWire,
+    private val isPaused: () -> Boolean,
+    private val chunkMb: () -> Int,
+    private val rateMbPerSec: () -> Int,
+    private val abortActive: () -> Unit,
+) {
+    /**
+     * v0.35.93 (P4): ukuran potongan untuk [conns] koneksi. Pilihan user (4, 8, 16 MB) dikecilkan setengah-setengah
+     * sampai ([conns] + 1) potongan tidak melewati [BUFFER_CAP_BYTES], karena sebanyak itu yang bisa menumpuk di memori.
+     */
+    private fun chunkBytesFor(conns: Int): Long {
+        val mb = try {
+            chunkMb()
+        } catch (_: Exception) {
+            4
+        }
+        var bytes = mb.coerceIn(4, 16) * 1024L * 1024
+        while (bytes > CHUNK_BYTES && (conns + 1) * bytes > BUFFER_CAP_BYTES) bytes /= 2
+        return maxOf(bytes, CHUNK_BYTES)
+    }
+
+    /** v0.35.93 (P4): pembatas laju total semua koneksi satu file, atau null kalau user tidak memasang batas. */
+    fun rateLimiter(): RateLimiter? {
+        val mb = try {
+            rateMbPerSec()
+        } catch (_: Exception) {
+            0
+        }
+        return if (mb > 0) RateLimiter(mb * 1024L * 1024) else null
+    }
+
+    /**
+     * v0.35.92 (Paralel Drive, P3): satu file ditarik per potongan ([CHUNK_BYTES]) oleh [conns] koneksi sekaligus, tapi
+     * ditulis ke [EntrySink] satu per satu menurut urutan byte oleh thread ini saja. [Entry.done] hanya naik untuk byte
+     * yang sudah tertulis berurutan, jadi Lanjutkan, `.part`, dan identitasnya sama seperti satu koneksi. Potongan yang
+     * sudah tertarik tapi belum tertulis paling banyak [conns] + 1 (batas memori).
+     * Hasil: COMPLETE, PAUSED, atau yang lain = turun ke satu koneksi ([pump]) untuk sisanya mulai dari [Entry.done].
+     */
+    fun pumpChunked(c: Ctx, f: RemoteFile, e: Entry, src: DownloadSource, conns: Int, onFail: (Throwable?) -> Unit = {}): Pump {
+        val start = e.done
+        val size = f.size
+        val chunkBytes = chunkBytesFor(conns)
+        val limiter = rateLimiter()
+        val count = ((size - start + chunkBytes - 1) / chunkBytes).toInt()
+        val window = conns + 1
+        val ready = ConcurrentHashMap<Int, ByteArray>()
+        val nextClaim = AtomicInteger(0)
+        val written = AtomicInteger(0)
+        val stop = AtomicBoolean(false)
+        val failure = AtomicReference<String?>(null)
+        val failureEx = AtomicReference<Throwable?>(null) // penyebab pertama, untuk membedakan sumber menolak dan jaringan putus
+        // v0.36.24: byte yang sudah sampai dari jaringan (potongan yang belum tertulis ikut), supaya bilah bergerak mulus
+        // dan tidak melompat per potongan; hanya untuk tampilan
+        val fetched = AtomicLong(0)
+        val syncAhead = { e.ahead = (minOf(size, start + fetched.get()) - e.done).coerceAtLeast(0L) }
+        val t0 = System.currentTimeMillis()
+        val b0 = e.done
+        Log.i(PARALEL, "mulai conns=$conns potongan=$count mb=${chunkBytes shr 20} batas=${limiter?.mbPerSec ?: 0} mulai=$start ukuran=$size tag=${src.tag} n=${e.name}")
+
+        val worker = Runnable {
+            try {
+                while (!stop.get()) {
+                    val k = nextClaim.get()
+                    if (k >= count) break
+                    if (k - written.get() >= window) {
+                        Thread.sleep(30) // jangan menarik terlalu jauh di depan penulis
+                        continue
+                    }
+                    if (!nextClaim.compareAndSet(k, k + 1)) continue
+                    val a = start + k.toLong() * chunkBytes
+                    val b = minOf(a + chunkBytes, size) - 1
+                    ready[k] = fetchChunk(src, a, b, stop, limiter) { n -> fetched.addAndGet(n.toLong()) }
+                }
+            } catch (t: Throwable) {
+                if (!stop.get() && failure.compareAndSet(null, "${t.javaClass.simpleName} ${t.message.orEmpty()}".trim())) failureEx.set(t)
+                stop.set(true)
+            }
+        }
+        val pool = Executors.newFixedThreadPool(conns)
+        try {
+            repeat(conns) { pool.execute(worker) }
+            var k = 0
+            var lastWait = 0L
+            while (k < count) {
+                var data = ready.remove(k)
+                while (data == null) {
+                    c.check()
+                    if (isPaused()) return Pump.PAUSED
+                    if (stop.get()) {
+                        data = ready.remove(k)
+                        break
+                    }
+                    val nowW = System.currentTimeMillis()
+                    if (nowW - lastWait > 200) {
+                        lastWait = nowW
+                        syncAhead()
+                        emit(c, e)
+                    }
+                    Thread.sleep(40)
+                    data = ready.remove(k)
+                }
+                val chunk = data ?: break // potongan k gagal: yang sudah tertulis tetap dipakai, sisanya satu koneksi
+                waitUntilAllowed(c, e, wire, isPaused)
+                if (!e.open) {
+                    c.sink.begin(e.name, e.done)
+                    e.open = true
+                }
+                var off = 0
+                var lastEmit = 0L
+                while (off < chunk.size) {
+                    c.check()
+                    val n = minOf(WRITE_STEP, chunk.size - off)
+                    c.sink.write(chunk, off, n)
+                    e.done += n
+                    off += n
+                    val now = System.currentTimeMillis()
+                    if (now - lastEmit > 200) {
+                        lastEmit = now
+                        syncAhead()
+                        emit(c, e)
+                    }
+                }
+                syncAhead()
+                emit(c, e)
+                written.incrementAndGet()
+                k++
+            }
+            if (e.done >= size) return Pump.COMPLETE
+            note(e, "paralel", failure.get() ?: "berhenti di ${e.done} dari $size byte")
+            onFail(failureEx.get())
+            return Pump.INTERRUPTED
+        } finally {
+            e.ahead = 0L
+            stop.set(true)
+            abortActive()
+            pool.shutdownNow()
+            Log.i(PARALEL, "akhir tag=${src.tag} conns=$conns b=${e.done - b0} ms=${System.currentTimeMillis() - t0} gagal=${failure.get() ?: "-"} n=${e.name}")
+        }
+    }
+
+    /** Tarik byte [a]..[b] (termasuk) lewat header Range. Diulang [CHUNK_TRIES] kali untuk putus di tengah; balasan yang salah langsung menyerah. */
+    private fun fetchChunk(src: DownloadSource, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?, onBytes: (Int) -> Unit = {}): ByteArray {
+        val len = (b - a + 1).toInt()
+        var last: IOException? = null
+        for (attempt in 0 until CHUNK_TRIES) {
+            if (stop.get() || isPaused()) throw IOException("dihentikan")
+            if (attempt > 0) Thread.sleep(800L * attempt)
+            val req = Request.Builder().url(src.url)
+                .header("User-Agent", UA)
+                .apply { for ((name, value) in src.headers) header(name, value) }
+                .header("Range", "bytes=$a-$b")
+                .build()
+            val call = wire.client.newCall(req)
+            wire.activeCalls.add(call)
+            var counted = 0 // byte percobaan ini yang sudah dilaporkan; ditarik lagi kalau percobaannya putus
+            try {
+                call.execute().use { r ->
+                    val body = r.body
+                    val html = (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)
+                    val explain = src.explainHtml
+                    if (r.code != 206 || body == null) {
+                        var why = "HTTP ${r.code}"
+                        if (html && explain != null && body != null) {
+                            why += ": " + explain(body.textCapped())
+                        }
+                        throw ChunkFatal(why)
+                    }
+                    if (html && explain != null) throw ChunkFatal(explain(body.textCapped()))
+                    val cr = r.header("Content-Range") ?: ""
+                    ResumeCheck.rangeProblem(cr, body.contentLength(), a, len.toLong())?.let { throw ChunkFatal("Content-Range tidak cocok: $cr ($it)") }
+                    val buf = ByteArray(len)
+                    var off = 0
+                    val input = body.byteStream()
+                    while (off < len) {
+                        if (stop.get()) throw IOException("dihentikan")
+                        val want = if (limiter != null) minOf(len - off, LIMIT_READ_STEP) else len - off
+                        val n = input.read(buf, off, want)
+                        wire.pulled(n)
+                        if (n == -1) break
+                        off += n
+                        counted += n
+                        onBytes(n)
+                        limiter?.acquire(n, stop)
+                    }
+                    if (off != len) throw IOException("potongan pendek: $off dari $len byte")
+                    return buf
+                }
+            } catch (fatal: ChunkFatal) {
+                throw fatal
+            } catch (io: IOException) {
+                last = io
+                if (counted > 0) onBytes(-counted)
+                if (stop.get()) throw io
+            } finally {
+                wire.activeCalls.remove(call)
+            }
+        }
+        throw last ?: IOException("potongan gagal")
+    }
+}

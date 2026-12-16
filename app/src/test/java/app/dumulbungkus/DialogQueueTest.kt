@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.ui.DialogQueue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

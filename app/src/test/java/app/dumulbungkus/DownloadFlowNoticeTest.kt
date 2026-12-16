@@ -11,7 +11,7 @@ import org.junit.Test
 class DownloadFlowNoticeTest {
     private fun flowSource(): File {
         val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "DownloadFlow.kt")
+        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/DownloadFlow.kt")
     }
 
     private fun code(): List<String> = flowSource().readLines().filterNot {

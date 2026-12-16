@@ -1,12 +1,12 @@
 package app.dumulbungkus.extract
 
-import app.dumulbungkus.DownloadHub
+import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.media.HlsChoice
 import app.dumulbungkus.media.HlsMark
 import app.dumulbungkus.media.MediaKind
 import app.dumulbungkus.adblock.RedirectGuard
-import app.dumulbungkus.UA
-import app.dumulbungkus.leastBusyLane
+import app.dumulbungkus.download.UA
+import app.dumulbungkus.download.leastBusyLane
 import app.dumulbungkus.media.DashMark
 import app.dumulbungkus.media.HlsIo
 import app.dumulbungkus.media.HlsMedia

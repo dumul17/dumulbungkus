@@ -52,21 +52,21 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
-import app.dumulbungkus.BubbleService
+import app.dumulbungkus.ui.BubbleService
 import app.dumulbungkus.extract.CookieStore
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.extract.DriveAuth
 import app.dumulbungkus.extract.Extractors
 import app.dumulbungkus.storage.History
 import app.dumulbungkus.extract.LoginActivity
-import app.dumulbungkus.ParallelCooldown
+import app.dumulbungkus.download.ParallelCooldown
 import app.dumulbungkus.extract.DirectLanes
 import app.dumulbungkus.storage.Prefs
-import app.dumulbungkus.DownloadService
+import app.dumulbungkus.download.DownloadService
 import app.dumulbungkus.R
-import app.dumulbungkus.ScheduleGate
-import app.dumulbungkus.SpeedTest
-import app.dumulbungkus.formatSize
+import app.dumulbungkus.download.ScheduleGate
+import app.dumulbungkus.ui.SpeedTest
+import app.dumulbungkus.ui.formatSize
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.extract.TeraBoxSource
 

@@ -1,0 +1,894 @@
+package app.dumulbungkus.download
+
+import android.util.Log
+import app.dumulbungkus.extract.DownloadSource
+import app.dumulbungkus.extract.ExtractScope
+import app.dumulbungkus.extract.Extractor
+import app.dumulbungkus.extract.HeadProbe
+import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.extract.ShareInfo
+import app.dumulbungkus.media.DashMark
+import app.dumulbungkus.media.MediaKind
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/**
+ * Progres unduhan: file ke-[index] dari [total], [fileBytes] dari [fileTotal] byte,
+ * dan progres keseluruhan [overallBytes] dari [overallTotal] byte.
+ */
+data class ZipProgress(
+    val index: Int,
+    val total: Int,
+    val name: String,
+    val fileBytes: Long,
+    val fileTotal: Long,
+    val overallBytes: Long,
+    val overallTotal: Long,
+    /** v0.36.24: >= 0 = file ini sudah utuh dan sedang diubah ke MP4 (persen pengubahan); -1 = unduhan biasa. */
+    val remuxPercent: Int = -1,
+) {
+    val filePercent: Int
+        get() = if (fileTotal > 0) (fileBytes * 100 / fileTotal).toInt().coerceIn(0, 100) else 0
+
+    val overallPercent: Int
+        get() = if (overallTotal > 0) (overallBytes * 100 / overallTotal).toInt().coerceIn(0, 100) else 0
+}
+
+/** File yang gagal / tidak lengkap, beserta nama entry-nya di dalam zip dan alasan gagalnya (kalau diketahui). */
+class FailedFile(val name: String, val file: RemoteFile, val reason: String = "") {
+    /** Satu baris untuk `_gagal.txt` dan layar: nama + alasan. */
+    fun label(): String = if (reason.isEmpty()) name else "$name — $reason"
+}
+
+/**
+ * Mengunduh semua file hasil [Extractor] satu per satu dan langsung
+ * menuliskannya ke satu file .zip (streaming, tanpa file sementara).
+ * Tanpa kompresi, karena musik/video/foto sudah terkompresi, jadi cepat dan hemat baterai.
+ *
+ * Ketahanan:
+ * - Link CDN di-resolve saat file mau diunduh (bukan saat Cek), jadi tidak sempat kedaluwarsa.
+ * - Tiap file dicoba sampai [MAX_ATTEMPTS] kali. Kalau putus di tengah jalan, dilanjutkan
+ *   dengan header Range ke entry zip yang sama, bukan mengulang dari nol.
+ */
+class ZipDownloader(
+    /** [Extractor] untuk sebuah file (lewat [RemoteFile.source]); dia yang menentukan alamat dan header unduhannya. */
+    private val extractorFor: (RemoteFile) -> Extractor? = { null },
+    private val isPaused: () -> Boolean = { false },
+    /** Sistem melaporkan ada koneksi internet? Kalau tidak (mode pesawat, tanpa sinyal), percobaan tidak dihabiskan sia-sia. */
+    private val isOnline: () -> Boolean = { true },
+    /**
+     * v0.35.92 (Paralel Drive, P3): berapa koneksi yang diminta user untuk satu file (1 = satu koneksi, bawaan).
+     * Dibaca tiap file; dibatasi lagi oleh [Extractor.maxConnections] sumbernya.
+     */
+    private val parallelConnections: () -> Int = { 1 },
+    /** v0.35.93 (P4): ukuran potongan pilihan user dalam MB (4, 8, atau 16). Dibaca tiap file. */
+    private val chunkMb: () -> Int = { 4 },
+    /** v0.35.93 (P4): batas laju total unduhan paralel dalam MB/s; 0 = tanpa batas. Dibaca tiap file. */
+    private val rateMbPerSec: () -> Int = { 0 },
+) {
+
+    /** v0.36.198 (Fase 3b-3): koneksi dan penghitung bersama semua jalur transport tinggal di [EngineWire]; di sini hanya penunjuk. */
+    private val wire = EngineWire()
+    private val noRedirectClient: OkHttpClient get() = wire.noRedirectClient
+    /** v0.36.199 (Fase 3b-4): jalur transport sekuensial ([SequentialTransport.pump]); satu bundel [wire] + [isPaused] untuk transport berikutnya. */
+    private val sequential = SequentialTransport(wire, isPaused)
+
+    /** v0.36.200 (Fase 3b-5): jalur chunk paralel ([ChunkedTransport.pumpChunked]); [connectionsFor] tetap keputusan di sini. */
+    private val chunked = ChunkedTransport(wire, isPaused, chunkMb, rateMbPerSec) { abortActive() }
+
+    /** v0.36.204 (Fase 3b-6): jalur HLS/VTT ([HlsTransport.pumpHls]); pembatas lajunya milik [chunked] karena membaca [rateMbPerSec]. */
+    private val hls = HlsTransport(wire, isPaused, { chunked.rateLimiter() }) { abortActive() }
+
+    /** Sudah menyerah menunggu koneksi: file berikutnya langsung ditandai gagal selama koneksi belum kembali. */
+    @Volatile
+    private var gaveUp = false
+
+    /**
+     * Pastikan ada koneksi sebelum mencoba. Kalau tidak ada, tunggu sampai [OFFLINE_GRACE_MS] (pindah Wi-Fi ke data
+     * seluler butuh beberapa detik); Jeda tidak menghabiskan waktu tunggu. Masih tidak ada: false, dan file berikutnya
+     * langsung gagal tanpa menunggu lagi, jadi tanpa koneksi unduhan selesai dengan cepat dan tombol Coba ulang muncul.
+     */
+    private fun awaitNetwork(c: Ctx, e: Entry): Boolean {
+        if (isOnline()) {
+            gaveUp = false
+            return true
+        }
+        if (gaveUp) return false
+        var until = System.currentTimeMillis() + OFFLINE_GRACE_MS
+        while (System.currentTimeMillis() < until) {
+            c.check()
+            if (isPaused()) until = System.currentTimeMillis() + OFFLINE_GRACE_MS
+            c.onProgress(
+                ZipProgress(
+                    index = c.index,
+                    total = c.total,
+                    name = if (isPaused()) PAUSE_LABEL else WAIT_NET_LABEL,
+                    fileBytes = e.done,
+                    fileTotal = e.expected,
+                    overallBytes = c.completedBefore + e.done,
+                    overallTotal = c.overallTotal,
+                ),
+            )
+            Thread.sleep(500)
+            if (isOnline()) {
+                gaveUp = false
+                return true
+            }
+        }
+        gaveUp = true
+        return false
+    }
+
+    private val activeCalls: MutableSet<Call> get() = wire.activeCalls // [EngineWire.activeCalls]
+
+    /** v0.36.116: lihat [EngineWire.pulledBytes]. Pengawas stall [DownloadService] membacanya. */
+    val pulledBytes: AtomicLong get() = wire.pulledBytes
+
+    /** v0.36.116: lihat [EngineWire.inQuietPhase]. */
+    val inQuietPhase: Boolean get() = wire.inQuietPhase
+
+    private inline fun <T> quiet(block: () -> T): T = wire.quiet(block)
+
+    /**
+     * v0.36.125: link share yang sedang diunduh (diisi service sebelum tiap item mulai). Dipakai untuk membaca ulang daftar file
+     * kalau alamat unduh kedaluwarsa di tengah unduhan ([LinkRefresh]). Kosong = tidak ada yang bisa diperbarui. Mengganti link
+     * membuang hasil pembacaan ulang item sebelumnya.
+     */
+    @Volatile
+    var shareLink: String = ""
+        set(v) {
+            field = v
+            freshFiles = emptyMap()
+            freshAt = 0L
+            lastRefetch = 0L
+        }
+
+    /** path -> file dengan alamat unduh hasil pembacaan ulang terakhir; dipakai file-file berikutnya supaya daftar share tidak dibaca tiap file. */
+    @Volatile
+    private var freshFiles: Map<String, RemoteFile> = emptyMap()
+
+    @Volatile
+    private var freshAt = 0L
+
+    @Volatile
+    private var lastRefetch = 0L
+
+    @Volatile
+    private var refreshScope: ExtractScope? = null
+
+    /** Putuskan semua koneksi yang sedang berjalan (aman dipanggil dari thread mana pun). */
+    fun abortActive() {
+        wire.abortCalls()
+        refreshScope?.cancel()
+    }
+
+    /** Hasil pembacaan ulang yang belum basi untuk file [f] (dicocokkan lewat path), atau null. */
+    private fun cachedFresh(f: RemoteFile): RemoteFile? {
+        val at = freshAt
+        if (at == 0L || System.currentTimeMillis() - at > LinkRefresh.CACHE_TTL_MS) return null
+        return freshFiles[LinkRefresh.cacheKey(f)]
+    }
+
+    /** File [f] dengan alamat terbaru yang diketahui (file lain di share ini mungkin sudah memicu pembacaan ulang), atau [f] sendiri. */
+    private fun latest(f: RemoteFile): RemoteFile = LinkRefresh.usable(f, cachedFresh(f)) ?: f
+
+    /**
+     * Alamat unduh [cur] ditolak (403/410): cari alamat baru untuk file [orig]. Pertama dari hasil pembacaan ulang yang sudah ada
+     * (file lain sudah memicunya), kalau tidak, baca ulang daftar share lewat [Extractor.refreshFiles] (paling cepat tiap
+     * [LinkRefresh.MIN_GAP_MS]). Null = tidak ada alamat yang lebih baru: percobaan ulang biasa.
+     */
+    private fun refreshedFile(extractor: Extractor, orig: RemoteFile, cur: RemoteFile, e: Entry): RemoteFile? {
+        val link = shareLink
+        e.refetchBlocked = false
+        if (link.isBlank()) return null
+        LinkRefresh.usable(cur, cachedFresh(orig))?.let { return it }
+        val now = System.currentTimeMillis()
+        if (!LinkRefresh.mayRefetch(now, lastRefetch)) {
+            e.refetchBlocked = true // v0.36.150 (audit #3): ditunda jeda, bukan ditolak; pemanggil menunggu jeda berlalu
+            return null
+        }
+        lastRefetch = now
+        val scope = ExtractScope()
+        refreshScope = scope
+        var list: List<RemoteFile>? = null
+        try {
+            list = quiet { extractor.refreshFiles(link, scope) }
+        } catch (ce: CancellationException) {
+            lastRefetch = 0L // Jeda/Batal memutus pembacaan ini: bukan alasan menahan percobaan berikutnya. Pembatalan sungguhan dicek pemanggil lewat c.check()
+        } finally {
+            refreshScope = null
+        }
+        if (list == null) {
+            e.refetchBlocked = true // v0.36.150: bacanya gagal (jaringan/Jeda/Batal), bukan share yang tidak punya alamat baru
+            return null
+        }
+        freshFiles = list.associateBy { LinkRefresh.cacheKey(it) }
+        freshAt = System.currentTimeMillis()
+        val got = LinkRefresh.usable(cur, LinkRefresh.find(list, orig))
+        Log.i(REFRESH, "alamat diperbarui=${got != null} file=${e.name} share=${list.size} berkas")
+        return got
+    }
+
+    /**
+     * @return file yang gagal / tidak lengkap (kosong kalau semua sukses), supaya bisa dicoba ulang.
+     * Coroutine yang dibatalkan akan melempar CancellationException.
+     */
+    suspend fun downloadToZip(
+        info: ShareInfo,
+        out: OutputStream,
+        allowed: () -> Boolean = { true },
+        keepFolders: Boolean = true,
+        smallFirst: Boolean = false,
+        onProgress: (ZipProgress) -> Unit,
+    ): List<FailedFile> = withContext(Dispatchers.IO) {
+        val failedFiles = mutableListOf<FailedFile>()
+        // nama dihitung dulu menurut urutan asli (sama dengan [plan]), baru urutan unduh boleh berubah
+        val named = plan(info, keepFolders, reserveReport = true) // tujuan zip: nama laporan dicadangkan
+        val ordered = if (smallFirst) Bandwidth.smallFirst(named) { it.file } else named
+        val buf = ByteArray(64 * 1024)
+        val okNames = HashSet<String>() // entry yang utuh; sisanya masuk laporan kalau dibatalkan (v0.35.33)
+        val overallTotal = info.files.sumOf { it.size }
+        var completed = 0L
+        var lost = 0L // bagian file gagal yang tidak terunduh: dikeluarkan dari total supaya persen dan kecepatan jujur
+
+        ZipOutputStream(BufferedOutputStream(out, 64 * 1024)).use { zip ->
+            zip.setLevel(Deflater.NO_COMPRESSION)
+            val sink = ZipSink(zip)
+
+            try {
+            ordered.forEachIndexed { i, item ->
+                ensureActive()
+                val f = item.file
+                val name = item.name
+                val entry = Entry(name, f.size)
+                val ctx = Ctx(sink, buf, i + 1, ordered.size, completed, overallTotal - lost, onProgress, allowed) {
+                    ensureActive()
+                }
+                if (copyOne(ctx, f, entry)) {
+                    okNames += name
+                    completed += maxOf(f.size, entry.done)
+                } else {
+                    failedFiles += FailedFile(name, f, entry.lastError)
+                    completed += entry.done
+                    lost += (f.size - entry.done).coerceAtLeast(0L)
+                }
+            }
+            } catch (ce: CancellationException) {
+                // v0.35.33: Batal menutup zip lewat close(); entry yang sedang ditulis ikut tertutup dan zip tampak utuh.
+                // Laporan memberi tahu file mana yang belum utuh supaya Berkas menilai Belum lengkap dan bisa dilanjutkan
+                writeCancelReport(zip, ordered.filter { it.name !in okNames })
+                throw ce
+            }
+
+            if (failedFiles.isNotEmpty()) {
+                val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
+                    failedFiles.joinToString("\n") { it.label() } + "\n"
+                writeReport(zip, report)
+            }
+        }
+        failedFiles
+    }
+
+    /**
+     * v0.36.106: tulis `_gagal.txt` di akhir zip. Entry kembar (ZipException) hanya menggagalkan laporannya: file yang gagal tetap
+     * dikembalikan ke pemanggil untuk dicoba ulang, dan zip yang isinya sudah utuh tidak dibuang oleh galat yang menyebar ke atas.
+     * Galat tulis yang sebenarnya (IOException lain) tetap dilempar.
+     */
+    private fun writeReport(zip: ZipOutputStream, report: String) {
+        try {
+            zip.putNextEntry(ZipEntry(FAIL_REPORT))
+            zip.write(report.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        } catch (e: java.util.zip.ZipException) {
+            Log.w("ZipDownloader", "tulis laporan gagal (entry kembar?)", e)
+        }
+    }
+
+    /** Tulis `_gagal.txt` untuk zip yang dibatalkan: [unfinished] = file yang belum utuh. Galat menulis tidak boleh menutupi pembatalan. */
+    private fun writeCancelReport(zip: ZipOutputStream, unfinished: List<FailedFile>) {
+        if (unfinished.isEmpty()) return
+        try {
+            val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
+                unfinished.joinToString("\n") { FailedFile(it.name, it.file, "dibatalkan").label() } + "\n"
+            zip.putNextEntry(ZipEntry(FAIL_REPORT))
+            zip.write(report.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        } catch (e: Exception) {
+            Log.w("ZipDownloader", "tulis laporan batal gagal", e)
+        }
+    }
+
+    /**
+     * Nama tiap file di tujuan (path relatif, nama kembar dibedakan), dihitung sekali supaya coba ulang memakai nama yang sama.
+     * [reserveReport] sengaja tanpa nilai bawaan (v0.36.163): true untuk tujuan zip (nama `_gagal.txt` dicadangkan untuk laporan),
+     * false untuk tujuan folder. Dulu bawaannya true, jadi ringkasan folder bisa menamai file asli `_gagal.txt` jadi `_gagal (2).txt`.
+     */
+    fun plan(info: ShareInfo, keepFolders: Boolean, reserveReport: Boolean): List<FailedFile> {
+        val used = ZipNames.newUsed(reserveReport) // v0.36.109: false untuk tujuan folder. v0.36.106: `_gagal.txt` dicadangkan, file asli bernama sama tidak bentrok dengan laporan
+        val prefix = info.title.trimEnd('/')
+        val root = info.title.trim('/').substringAfterLast('/')
+        fun nameOf(f: RemoteFile) = if (keepFolders) entryName(f, prefix, root) else flatName(f)
+        // v0.35.18: nama dihitung atas seluruh share (info.all), bukan hanya file terpilih, jadi nama sebuah file tidak
+        // bergantung pada centangan. Tanpa itu, unduhan bertahap ke tujuan yang sama (zip digabung atau folder yang
+        // sama) bisa memberi nama sama pada dua file berbeda: yang lama tertimpa atau dianggap sudah ada.
+        val stable = HashMap<String, String>()
+        info.all?.forEach { f -> if (f.path !in stable) stable[f.path] = uniqueName(nameOf(f), used) }
+        // v0.36.122: path yang sama dua kali di pilihan = file yang sama; satu saja, supaya zip tidak menerima entry kembar
+        return info.files.distinctBy { it.path }.map { f -> FailedFile(stable[f.path] ?: uniqueName(nameOf(f), used), f) }
+    }
+
+    /**
+     * Mengunduh [items] langsung ke folder (tanpa zip). File yang sudah ada dengan ukuran sama dilewati,
+     * jadi mengulang unduhan yang sama hanya mengambil sisanya. File yang belum selesai ditulis sebagai
+     * `nama.part` dan tetap disimpan kalau gagal atau dibatalkan, lalu diteruskan dari byte terakhir pada
+     * unduhan berikutnya. @return file yang gagal.
+     *
+     * v0.36.210 (remux C langkah 4): [afterComplete] pekerjaan sesudah file utuh (ubah `.ts` HLS ke MP4, gabung `.dash`), diisi pemanggil
+     * ([FolderRemux.afterComplete] di produksi); dulu kontrak [FolderTarget]. Default tidak berbuat apa-apa. Menerima laporan
+     * [CompletedFile] dari [FolderTarget.completeFile], tidak boleh gagal ke luar.
+     */
+    suspend fun downloadToFolder(
+        items: List<FailedFile>,
+        folder: FolderTarget, // v0.36.194: kontrak, bukan FolderSink konkret (satu-satunya pelaksana produksi)
+        allowed: () -> Boolean = { true },
+        afterComplete: (CompletedFile?, (Int) -> Unit, () -> Boolean) -> Unit = { _, _, _ -> },
+        onProgress: (ZipProgress) -> Unit,
+    ): List<FailedFile> = withContext(Dispatchers.IO) {
+        val failed = mutableListOf<FailedFile>()
+        val buf = ByteArray(64 * 1024)
+        val overallTotal = items.sumOf { it.file.size }
+        var completed = 0L
+        var lost = 0L // bagian file gagal yang tidak terunduh (lihat downloadToZip)
+        try {
+            items.forEachIndexed { i, item ->
+                ensureActive()
+                val f = item.file
+                val entry = Entry(item.name, f.size)
+                val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal - lost, onProgress, allowed, folder::completeFile, afterComplete) {
+                    ensureActive()
+                }
+                val ok = if (folder.alreadyThere(item.name, f)) {
+                    entry.done = f.size // sudah ada dan utuh: lewati
+                    emit(ctx, entry)
+                    true
+                } else {
+                    copyOne(ctx, f, entry)
+                }
+                if (ok) {
+                    completed += maxOf(f.size, entry.done)
+                } else {
+                    failed += FailedFile(item.name, f, entry.lastError)
+                    completed += entry.done
+                    lost += (f.size - entry.done).coerceAtLeast(0L)
+                }
+            }
+        } catch (t: Throwable) {
+            folder.abort() // tutup file yang sedang ditulis; sisanya (.part) disimpan untuk dilanjutkan
+            throw t
+        }
+        failed
+    }
+
+    /**
+     * Menggabungkan: isi zip lama ([source]) disalin ke zip baru ([out]), kecuali `_gagal.txt`.
+     * [failed] bisa hanya file yang gagal, atau seluruh rencana unduhan (melanjutkan dari zip lama): entry yang sudah
+     * utuh cukup disalin tanpa mengunduh. File yang tadinya terpotong tidak dibuang, tapi diteruskan dari byte
+     * terakhir (header Range); file yang tidak ada sama sekali diunduh penuh di akhir.
+     * Zip yang terpotong (mis. app ditutup paksa) dibaca sampai bagian yang rusak; sisanya diunduh.
+     * Zip lama tidak diubah. @return file yang masih gagal (kosong kalau semua utuh sekarang).
+     */
+    suspend fun mergeToZip(
+        failed: List<FailedFile>,
+        source: InputStream,
+        out: OutputStream,
+        allowed: () -> Boolean = { true },
+        onProgress: (ZipProgress) -> Unit,
+    ): List<FailedFile> = withContext(Dispatchers.IO) {
+        val byName = failed.associateBy { it.name }
+        val handled = HashSet<String>()
+        val still = mutableListOf<FailedFile>()
+        val buf = ByteArray(64 * 1024)
+        val okNames = HashSet<String>() // lihat downloadToZip
+        val seenNames = HashSet<String>() // v0.36.111: nama entry zip lama yang sudah dibaca
+        val total = failed.size
+        val overallTotal = failed.sumOf { it.file.size }
+        var completed = 0L
+        var lost = 0L // bagian file gagal yang tidak terunduh (lihat downloadToZip)
+        var index = 0
+        var lastCopyEmit = 0L
+
+        // progres fase menyalin (index 0 = "menyiapkan"), dibatasi supaya tidak membanjiri layar
+        fun copyProgress(label: String, done: Long, size: Long) {
+            val now = System.currentTimeMillis()
+            if (now - lastCopyEmit < 250L) return
+            lastCopyEmit = now
+            onProgress(ZipProgress(0, total, "$COPY_LABEL $label", done, size, completed + done, overallTotal - lost))
+        }
+
+        ZipOutputStream(BufferedOutputStream(out, 64 * 1024)).use { zip ->
+            zip.setLevel(Deflater.NO_COMPRESSION)
+            val sink = ZipSink(zip)
+
+            try {
+            ZipInputStream(BufferedInputStream(source, 64 * 1024)).use { zin ->
+                while (true) {
+                    ensureActive()
+                    // zip yang terpotong tidak punya akhir yang rapi: berhenti di bagian yang rusak, sisanya diunduh di bawah
+                    val src = try {
+                        zin.nextEntry
+                    } catch (_: Exception) {
+                        null
+                    } ?: break
+                    val name = src.name
+                    if (name == FAIL_REPORT) continue
+                    // v0.36.111: zip lama buatan alat lain bisa memuat nama yang sama dua kali; ZipOutputStream menolak entry kembar
+                    // dan melempar ZipException yang membatalkan seluruh gabungan. Yang pertama dipakai, sisanya dilewati.
+                    if (!seenNames.add(name)) {
+                        Log.w("ZipDownloader", "entry kembar di zip lama dilewati: $name")
+                        continue
+                    }
+                    val ff = byName[name]
+                    if (ff == null) {
+                        // file yang tidak ada di rencana (atau sudah utuh): salin apa adanya
+                        onProgress(ZipProgress(0, total, "$COPY_LABEL $name", 0, 0, completed, overallTotal))
+                        zip.putNextEntry(ZipEntry(name))
+                        var broken = false
+                        while (true) {
+                            ensureActive()
+                            val n = try {
+                                zin.read(buf)
+                            } catch (_: Exception) {
+                                broken = true
+                                -1
+                            }
+                            if (n == -1) break
+                            zip.write(buf, 0, n)
+                        }
+                        zip.closeEntry()
+                        if (broken) break
+                        continue
+                    }
+
+                    // file yang ada di rencana: salin bagian yang ada; kalau belum penuh, lanjutkan dari byte terakhir
+                    handled += name
+                    index++
+                    val entry = Entry(name, ff.file.size)
+                    var broken = false
+                    if (ff.file.size > 0) {
+                        zip.putNextEntry(ZipEntry(name))
+                        entry.open = true
+                        while (true) {
+                            ensureActive()
+                            val n = try {
+                                zin.read(buf)
+                            } catch (_: Exception) {
+                                broken = true
+                                -1
+                            }
+                            if (n == -1) break
+                            zip.write(buf, 0, n)
+                            entry.done += n
+                            copyProgress(name, entry.done, ff.file.size)
+                        }
+                    } // ukuran tidak diketahui: bagian lama dibuang, unduh ulang dari awal
+                    val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, onProgress, allowed) { ensureActive() }
+                    val ok = if (entry.open && entry.done >= ff.file.size) {
+                        zip.closeEntry()
+                        true
+                    } else {
+                        copyOne(ctx, ff.file, entry)
+                    }
+                    if (ok) {
+                        okNames += ff.name
+                        completed += maxOf(ff.file.size, entry.done)
+                    } else {
+                        still += FailedFile(ff.name, ff.file, entry.lastError)
+                        completed += entry.done
+                        lost += (ff.file.size - entry.done).coerceAtLeast(0L)
+                    }
+                    if (broken) break
+                }
+            }
+
+            // file yang belum punya entry sama sekali di zip lama (atau tidak terbaca karena zip terpotong)
+            for (ff in failed) {
+                if (ff.name in handled) continue
+                ensureActive()
+                index++
+                val entry = Entry(ff.name, ff.file.size)
+                val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, onProgress, allowed) { ensureActive() }
+                if (copyOne(ctx, ff.file, entry)) {
+                    okNames += ff.name
+                    completed += maxOf(ff.file.size, entry.done)
+                } else {
+                    still += FailedFile(ff.name, ff.file, entry.lastError)
+                    completed += entry.done
+                    lost += (ff.file.size - entry.done).coerceAtLeast(0L)
+                }
+            }
+
+            } catch (ce: CancellationException) {
+                writeCancelReport(zip, failed.filter { it.name !in okNames })
+                throw ce
+            }
+
+            if (still.isNotEmpty()) {
+                val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
+                    still.joinToString("\n") { it.label() } + "\n"
+                writeReport(zip, report)
+            }
+        }
+        still
+    }
+
+    /**
+     * Nama [limit] entry pertama di zip ([source]), tanpa `_gagal.txt`. Dipakai untuk menebak apakah zip lama dibuat dengan
+     * atau tanpa struktur folder. Zip yang terpotong dibaca sampai bagian yang rusak.
+     */
+    fun peekEntryNames(source: InputStream, limit: Int): List<String> {
+        val names = mutableListOf<String>()
+        try {
+            ZipInputStream(BufferedInputStream(source, 64 * 1024)).use { zin ->
+                while (names.size < limit) {
+                    val e = zin.nextEntry ?: break
+                    if (e.name != FAIL_REPORT) names += e.name
+                }
+            }
+        } catch (_: Exception) {
+            // zip terpotong: pakai nama yang sempat terbaca
+        }
+        return names
+    }
+
+    /**
+     * Satu file: coba sampai [MAX_ATTEMPTS] kali, lanjut dari byte terakhir kalau putus.
+     * Jeda dari user tidak menghabiskan percobaan. Mode folder: sisa dari sesi lalu (.part) diteruskan.
+     */
+    private fun copyOne(c: Ctx, f: RemoteFile, e: Entry): Boolean {
+        c.sink.tag(e.name, f.path, f.size, FolderLedger.estimated(f), FolderLedger.variant(f), FolderLedger.trackable(f))
+        if (!e.open && e.done == 0L) e.done = c.sink.partialSize(e.name, f.size)
+
+        // HLS: f.size hanya perkiraan, jadi "sisa sudah penuh" tidak bisa disimpulkan dari ukuran (pumpHls menilainya dari isi playlist)
+        if (!e.open && f.size > 0L && e.done >= f.size && !f.kind.sizeIsEstimate) {
+            // sisa dari sesi lalu ternyata sudah penuh: tinggal diresmikan
+            try {
+                c.sink.begin(e.name, e.done)
+                e.open = true
+                e.complete = true
+            } catch (x: ResumeLostException) {
+                Log.w("ZipDownloader", "sisa ${e.name} hilang sebelum diresmikan, mulai dari awal: ${x.message}")
+                e.done = 0L // .part hilang di antara pengecekan dan pembukaan: diulang dari awal di loop di bawah
+            }
+        }
+
+        val extractor = extractorFor(f)
+        if (extractor == null) note(e, "sumber", "sumber unduhan tidak dikenali")
+
+        var cur = latest(f) // v0.36.125: alamat terbaru yang diketahui (file lain di share ini mungkin sudah memicu pembacaan ulang)
+        var refreshes = 0
+        var refreshWaits = 0 // v0.36.150 (audit #3): berapa kali file ini menunggu jeda baca-ulang berlalu
+        var attempt = 0
+        var resumed = false // baru lanjut dari jeda: tidak perlu menunggu jeda antar percobaan
+        var chunkedOk = true // v0.35.92: gagal sekali di file ini = sisanya satu koneksi (tidak dicoba lagi)
+        while (extractor != null && !e.complete && attempt < MAX_ATTEMPTS) {
+            c.check()
+            if (!awaitNetwork(c, e)) {
+                note(e, "jaringan", "tidak ada koneksi internet")
+                break
+            }
+            if (attempt > 0 && !resumed) {
+                Thread.sleep(1500L * attempt)
+                c.check()
+            }
+            resumed = false
+
+            waitUntilAllowed(c, e, wire, isPaused)
+            e.lastError = "" // hanya alasan percobaan terakhir yang disimpan
+            e.sawExpiry = false
+            // .part hilang atau terpotong sejak dicek (dihapus pihak lain, folder berubah): mulai dari awal, jangan lanjut ke lubang.
+            // Dicek SEBELUM request dibuat supaya header Range sejalan dengan e.done, dan tanpa melempar yang membatalkan seluruh batch.
+            if (!e.open && e.done > 0L && !c.sink.validResume(e.name, e.done)) {
+                Log.w("ZipDownloader", "sisa ${e.name} hilang/terpotong, mulai dari awal (dulu ${e.done}B)")
+                e.done = 0L
+            }
+            emit(c, e) // tampilkan nama file dulu, jangan diam di "Menyiapkan…" selama menghubungi server
+
+            try {
+            // v0.36.106: galat dari sumber (token, alamat rusak) menggagalkan percobaan file ini saja, bukan seluruh batch
+            val sources = try {
+                quiet { extractor.resolveDownload(cur, headProbe) } // v0.36.116: menyelesaikan sumber bisa lama, bukan stall
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (x: Exception) {
+                note(e, "sumber", x.message.orEmpty().ifEmpty { x.javaClass.simpleName })
+                attempt++
+                continue
+            }
+
+            // v0.36.7: playlist HLS tidak lewat jalur Range per file; segmennya diambil lalu disambung berurutan.
+            // v0.36.8: jumlah koneksi mengikuti setelan paralel (dibatasi sumbernya); 1 = satu per satu seperti v0.36.7
+            // v0.36.25: DASH Facebook memakai jalur yang sama (dua potongan: video, lalu suara), selalu satu koneksi: potongannya seluruh file
+            val hlsSrc = sources.firstOrNull { it.hls || it.dash }
+            if (hlsSrc != null) {
+                val r = hls.pumpHls(c, e, hlsSrc, if (hlsSrc.dash) 1 else hlsConnections(extractor))
+                if (r == Pump.COMPLETE) {
+                    e.complete = true
+                    break
+                }
+                if (r == Pump.PAUSED) {
+                    resumed = true
+                    continue
+                }
+                if (r == Pump.FATAL) break
+                attempt++
+                continue
+            }
+
+            // v0.35.92 (Paralel Drive, P3): beberapa koneksi untuk satu file kalau user memintanya dan sumbernya mengizinkan.
+            // Apa pun yang salah = turun ke satu koneksi untuk sisa file ini, mulai dari byte terakhir yang tertulis berurutan.
+            val conns = if (chunkedOk) connectionsFor(extractor, cur, e) else 1
+            if (conns > 1 && sources.isNotEmpty()) {
+                val r = chunked.pumpChunked(c, cur, e, sources[0], conns) { why ->
+                    // sumber opt-in (TeraBox): cooldown hanya kalau sumbernya yang menolak (balasan salah: 403, 429, 200 tanpa Range,
+                    // halaman verifikasi). Putus jaringan biasa tidak: file ini sudah turun ke satu koneksi, file berikutnya boleh mencoba lagi
+                    if (extractor.stickyFallback && ParallelCooldown.isSignal(why)) {
+                        ParallelCooldown.mark(extractor.id)
+                        Log.i(PARALEL, "sinyal sumber menolak paralel, cooldown ${ParallelCooldown.MS / 60000} menit id=${extractor.id} alasan=${why?.message.orEmpty()} n=${e.name}")
+                    }
+                }
+                if (r == Pump.COMPLETE) {
+                    e.complete = true
+                    break
+                }
+                if (r == Pump.PAUSED) {
+                    resumed = true
+                    continue
+                }
+                chunkedOk = false
+            }
+
+            val requests = sources.map { Triple(it.tag, buildRequest(it, e.done), it.explainHtml) }
+
+            var result = Pump.BAD
+            for ((tag, req, explainHtml) in requests) {
+                c.check()
+                result = sequential.pump(c, req, e, tag, explainHtml)
+                if (result != Pump.BAD) break
+            }
+            if (result == Pump.COMPLETE) {
+                e.complete = true
+                break
+            }
+            if (result == Pump.PAUSED) {
+                resumed = true
+                continue
+            }
+            // v0.36.125: semua alamat dijawab 403/410 = kemungkinan kedaluwarsa. Baca ulang share, lanjut dari byte terakhir dengan
+            // alamat baru; ini tidak menghabiskan jatah percobaan dan tidak menunggu jeda. Tanpa alamat yang lebih baru: seperti biasa.
+            if (result == Pump.BAD && e.sawExpiry && LinkRefresh.mayRefresh(refreshes)) {
+                val fresh = refreshedFile(extractor, f, cur, e)
+                c.check() // Batal yang memutus pembacaan ulang dilempar di sini, bukan dianggap gagal biasa
+                if (fresh != null) {
+                    cur = fresh
+                    refreshes++
+                    resumed = true
+                    note(e, "alamat", "diperbarui setelah ditolak server ($refreshes)")
+                    continue
+                }
+                if (isPaused()) {
+                    resumed = true // Jeda memutus pembacaan ulang tadi: bukan kegagalan, ulangi setelah dilanjutkan
+                    continue
+                }
+                // v0.36.150 (audit #3): dulu pembacaan ulang yang gagal atau tertunda jeda 15 dtk langsung memakai satu jatah percobaan;
+                // percobaan berikutnya (backoff 1,5 dtk lalu 3 dtk) kena 403 lagi sebelum jeda lewat, dan 3 jatah habis tanpa pernah
+                // sempat membaca ulang. Sekarang tunggu sisa jeda (paling banyak MAX_WAITS kali) lalu coba lagi tanpa memakai jatah.
+                if (e.refetchBlocked && LinkRefresh.mayWait(refreshWaits)) {
+                    refreshWaits++
+                    val ms = LinkRefresh.gapLeft(System.currentTimeMillis(), lastRefetch)
+                    note(e, "alamat", "menunggu ${(ms + 999L) / 1000L} dtk sebelum membaca ulang daftar share")
+                    sleepChecked(c, ms, isPaused)
+                    resumed = true // Jeda memutus tunggu = ulangi setelah dilanjutkan; selesai tunggu = langsung coba lagi
+                    continue
+                }
+            }
+            attempt++
+            } catch (x: ResumeLostException) {
+                // v0.36.104: sisa (.part) hilang atau terpotong tepat saat dibuka: ulang file ini dari awal, bukan batalkan batch
+                Log.w("ZipDownloader", "sisa ${e.name} hilang saat dibuka, mulai dari awal: ${x.message}")
+                note(e, "sisa", x.message.orEmpty())
+                e.done = 0L
+                e.open = false
+                attempt++
+            }
+        }
+
+        if (e.open) c.sink.end()
+        var done: CompletedFile? = null // v0.36.208: laporan file final untuk afterComplete; null = tidak ada yang diresmikan
+        if (e.complete) {
+            try {
+                done = c.complete()
+            } catch (ex: IOException) {
+                e.complete = false
+                note(e, "simpan", ex.message.orEmpty().ifEmpty { "gagal mengganti nama file" })
+            }
+        }
+        val dashDone = f.kind == MediaKind.DASH && e.name.endsWith(".${DashMark.EXT}", ignoreCase = true) // v0.36.25: video + suara digabung jadi MP4
+        if (e.complete && ((f.kind == MediaKind.HLS && e.name.endsWith(".ts", ignoreCase = true)) || dashDone)) {
+            // v0.36.23: HLS .ts yang baru utuh diubah ke MP4 (mode folder; mode zip tidak berbuat apa-apa). Batal dari user
+            // menghentikan pengubahan, lalu diteruskan ke atas seperti biasa.
+            var cancel: CancellationException? = null
+            var lastPct = -1
+            var lastAt = 0L
+            val onPct: (Int) -> Unit = { pct ->
+                val now = System.currentTimeMillis()
+                if (pct != lastPct && (pct <= 0 || pct >= 100 || now - lastAt > 200)) {
+                    lastPct = pct
+                    lastAt = now
+                    c.onProgress(
+                        ZipProgress(
+                            index = c.index,
+                            total = c.total,
+                            name = e.name,
+                            fileBytes = e.done,
+                            fileTotal = maxOf(e.expected, e.done),
+                            overallBytes = c.completedBefore + e.done,
+                            overallTotal = c.overallTotal,
+                            remuxPercent = pct.coerceIn(0, 100),
+                        ),
+                    )
+                }
+            }
+            c.afterComplete(done, onPct) {
+                try {
+                    c.check()
+                    false
+                } catch (ex: CancellationException) {
+                    cancel = ex
+                    true
+                }
+            }
+            cancel?.let { throw it }
+        }
+        emit(c, e)
+        return e.complete
+    }
+
+    /**
+     * v0.36.8: berapa koneksi untuk potongan HLS. Sama dengan setelan paralel file biasa ([parallelConnections]), dibatasi
+     * [Extractor.maxConnections] sumbernya. 1 = satu per satu seperti v0.36.7. Tidak butuh dukungan Range: tiap koneksi mengambil
+     * satu segmen utuh (segmen HLS memang file terpisah).
+     */
+    private fun hlsConnections(x: Extractor): Int {
+        val asked = try {
+            parallelConnections()
+        } catch (_: Exception) {
+            1
+        }
+        return minOf(asked, x.maxConnections, MAX_CONNS_BY_MEMORY).coerceAtLeast(1)
+    }
+    /**
+     * v0.35.92 (Paralel Drive, P3): berapa koneksi yang dipakai untuk [f] (1 = cara lama). Syaratnya: user meminta lebih
+     * dari 1, sumbernya mengizinkan ([Extractor.maxConnections]), ukuran file diketahui, dan sisanya cukup besar.
+     */
+    private fun connectionsFor(x: Extractor, f: RemoteFile, e: Entry): Int {
+        val asked = try {
+            parallelConnections()
+        } catch (_: Exception) {
+            1
+        }
+        val n = minOf(asked, x.maxConnections, MAX_CONNS_BY_MEMORY)
+        if (n <= 1) return 1
+        if (x.stickyFallback && ParallelCooldown.active(x.id)) return 1
+        if (f.sizeUnknown || f.size <= 0L) return 1
+        if (f.size - e.done < CHUNK_MIN_BYTES) return 1
+        return n
+    }
+
+    private fun buildRequest(src: DownloadSource, from: Long): Request =
+        Request.Builder().url(src.url)
+            .header("User-Agent", UA)
+            .apply {
+                for ((name, value) in src.headers) header(name, value)
+                if (from > 0) header("Range", "bytes=$from-")
+            }
+            .build()
+
+    /** HEAD tanpa auto-redirect -> ambil header Location (mis. link CDN bertanda tangan). Gagal = null. */
+    private val headProbe = HeadProbe { url, headers ->
+        try {
+            val req = Request.Builder().url(url).head()
+                .header("User-Agent", UA)
+                .apply { for ((name, value) in headers) header(name, value) }
+                .build()
+            val call = noRedirectClient.newCall(req)
+            activeCalls.add(call) // supaya Jeda/Batal yang datang saat menghubungi server ikut memutusnya
+            try {
+                call.execute().use { r ->
+                    // Location bisa relatif ("/dl/abc"): jadikan mutlak terhadap alamat yang diminta, kalau tidak Request.Builder.url() melempar
+                    r.header("Location")?.takeIf { it.isNotEmpty() }?.let { loc -> r.request.url.resolve(loc)?.toString() ?: loc }
+                }
+            } finally {
+                activeCalls.remove(call)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private companion object {
+        const val MAX_ATTEMPTS = 3
+        const val REFRESH = "BungkusRefresh" // logcat -s BungkusRefresh: alamat unduh diperbarui setelah 403/410 (v0.36.125)
+
+        // koneksi paralel paling banyak supaya ([koneksi] + 1) potongan terkecil tetap muat di BUFFER_CAP_BYTES (64 MB = 15, 16 MB = 3)
+        val MAX_CONNS_BY_MEMORY: Int = (BUFFER_CAP_BYTES / CHUNK_BYTES - 1).toInt().coerceAtLeast(1)
+        const val CHUNK_MIN_BYTES = 32L * 1024 * 1024 // sisa file di bawah ini tidak dibelah
+        const val OFFLINE_GRACE_MS = 10_000L
+        const val WAIT_NET_LABEL = "Menunggu koneksi…"
+        const val COPY_LABEL = "Menyalin isi zip lama:"
+        const val FAIL_REPORT = ZipDirectory.REPORT_NAME
+
+        /** Path di dalam zip: dimulai dari nama folder share, tanpa "/" depan dan tanpa "..". */
+        fun entryName(f: RemoteFile, prefix: String, root: String): String {
+            val raw = f.path.replace('\\', '/')
+            val inRoot = prefix.isNotEmpty() && raw.startsWith("$prefix/")
+            val rel = if (inRoot) raw.removePrefix("$prefix/") else raw
+            val parts = rel.split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
+            val joined = parts.joinToString("/").ifEmpty { f.name.ifEmpty { "file" } }
+            return if (inRoot && root.isNotEmpty()) "$root/$joined" else joined
+        }
+
+        /** Tanpa struktur folder: hanya nama file-nya (nama kembar dibedakan oleh [uniqueName]). */
+        fun flatName(f: RemoteFile): String {
+            val last = f.path.replace('\\', '/').substringAfterLast('/')
+            return if (last.isEmpty() || last == "." || last == "..") f.name.ifEmpty { "file" } else last
+        }
+
+        fun uniqueName(name: String, used: MutableSet<String>): String = ZipNames.unique(name, used)
+    }
+}
+
+/** Balasan yang salah untuk permintaan Range (bukan 206, Content-Range tidak cocok, halaman web): jangan diulang, turun ke satu koneksi. */
+/** Sumber menjawab salah (bukan 206, halaman HTML, Content-Range tidak cocok): bukan jaringan putus, jadi tidak diulang. */
+internal class ChunkFatal(message: String) : IOException(message)
+
+/**
+ * v0.35.93 (Paralel Drive, P4): pembatas laju yang dipakai bersama semua koneksi satu file. Tiap pembacaan memesan
+ * jatah waktu; yang kelebihan tidur. Jatah tidak menumpuk saat sepi, jadi tidak ada ledakan setelah jeda.
+ */
+internal class RateLimiter(private val bytesPerSec: Long) {
+    val mbPerSec: Long get() = bytesPerSec shr 20
+    private var nextFree = System.nanoTime()
+
+    @Synchronized
+    private fun reserve(n: Int): Long {
+        val now = System.nanoTime()
+        val start = maxOf(now, nextFree)
+        nextFree = start + n * 1_000_000_000L / bytesPerSec
+        return start - now
+    }
+
+    fun acquire(n: Int, stop: AtomicBoolean) {
+        var waitMs = reserve(n) / 1_000_000L
+        while (waitMs > 0 && !stop.get()) {
+            val s = minOf(waitMs, 100L)
+            Thread.sleep(s)
+            waitMs -= s
+        }
+    }
+}

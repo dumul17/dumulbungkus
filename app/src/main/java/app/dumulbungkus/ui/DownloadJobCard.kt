@@ -38,13 +38,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.dumulbungkus.Bandwidth
-import app.dumulbungkus.DownloadUi
+import app.dumulbungkus.download.Bandwidth
+import app.dumulbungkus.download.DownloadUi
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.R
-import app.dumulbungkus.ScheduleGate
-import app.dumulbungkus.formatSize
-import app.dumulbungkus.speedEtaText
+import app.dumulbungkus.download.ScheduleGate
+import app.dumulbungkus.ui.formatSize
+import app.dumulbungkus.ui.speedEtaText
 
 /**
  * Kartu satu unduhan: progres (dengan Jeda dan Batal) selama berjalan, atau hasilnya (selesai, gagal, dibatalkan)

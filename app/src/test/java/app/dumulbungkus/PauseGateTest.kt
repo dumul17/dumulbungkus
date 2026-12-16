@@ -1,7 +1,8 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.PauseGate.Gates
-import app.dumulbungkus.PauseGate.Move
+import app.dumulbungkus.download.PauseGate
+import app.dumulbungkus.download.PauseGate.Gates
+import app.dumulbungkus.download.PauseGate.Move
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

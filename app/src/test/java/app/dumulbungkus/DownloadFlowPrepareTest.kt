@@ -12,7 +12,7 @@ import org.junit.Test
 class DownloadFlowPrepareTest {
     private fun code(): List<String> {
         val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "DownloadFlow.kt").readLines().filterNot {
+        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/DownloadFlow.kt").readLines().filterNot {
             val t = it.trim()
             t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
         }

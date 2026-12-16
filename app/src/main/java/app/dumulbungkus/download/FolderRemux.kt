@@ -1,0 +1,163 @@
+package app.dumulbungkus.download
+
+import android.content.Context
+import android.util.Log
+import androidx.documentfile.provider.DocumentFile
+import app.dumulbungkus.media.DashFile
+import app.dumulbungkus.media.DashMark
+import java.io.IOException
+import app.dumulbungkus.media.RemuxCheck
+import app.dumulbungkus.media.TsRemux
+
+/**
+ * v0.36.209 (remux C langkah 3): keluarga remux jalur folder (`.ts` HLS jadi MP4, `.dash` Facebook digabung) pindah verbatim dari
+ * [FolderSink]. Badan fungsi tidak berubah; nama parameter konstruktor sengaja sama dengan nama yang dulu dibaca dari sink.
+ * [retargetLedger] dan [failure] lambda: ledger/`store` tetap milik [FolderSink] dan pesan galat tetap satu sumber. Dulu sink
+ * memegang kelas ini dan mendelegasikan `afterComplete` (kontrak [FolderTarget]); sejak langkah 4 (di bawah) tidak lagi.
+ *
+ * v0.36.210 (langkah 4): `DownloadService` yang membuat kelas ini per unduhan folder dan menyerahkan [afterComplete]-nya ke
+ * [ZipDownloader.downloadToFolder]; [retargetLedger] diteruskan dari [FolderSink.retargetLedger] (ledger tetap milik sink),
+ * [failure] dibuat service dari `R.string.err_cannot_write`. [FolderSink] tidak lagi tahu remux dan tidak punya `convertTs`.
+ */
+internal class FolderRemux(
+    private val ctx: Context,
+    private val convertTs: Boolean,
+    private val retargetLedger: (String?, String?, Long) -> Unit,
+    private val failure: () -> IOException,
+) {
+    /**
+     * v0.36.23: file HLS `.ts` yang baru utuh diubah ke `.mp4` di folder yang sama ([TsRemux], tanpa sandi ulang); `.ts` dihapus
+     * hanya kalau MP4-nya jadi dan tidak kosong. Nama MP4 sudah dipakai = tidak menimpa, hasilnya `nama (2).mp4` (v0.36.64). Gagal atau dibatalkan =
+     * MP4 setengah jadi dibuang, `.ts` tetap utuh (bisa diubah manual dari tab Berkas). Tidak pernah melempar.
+     */
+    fun afterComplete(done: CompletedFile?, onPct: (Int) -> Unit, cancelled: () -> Boolean) {
+        val dir = done?.dir ?: return
+        val name = done.name
+        val key = done.key
+        if (name.endsWith(".${DashMark.EXT}", ignoreCase = true)) {
+            afterDash(dir, name, key, onPct, cancelled) // v0.36.25: video + suara Facebook; tidak ikut saklar convertTs (file .dash tidak bisa diputar)
+            return
+        }
+        if (!convertTs || !name.endsWith(".ts", ignoreCase = true)) return
+        val src = dir.findFile(name)?.takeIf { it.isFile && it.length() > 0L } ?: return
+        // v0.36.64: MP4 bernama sama (video lain yang nama .ts-nya kembar) tidak ditimpa dan tidak melewati pengubahan:
+        // hasilnya diberi nama bebas `nama (2).mp4`, dst.
+        val outName = freeName(dir, name.dropLast(3), "mp4")
+        var made: DocumentFile? = null
+        var good = false
+        try {
+            val d = dir.createFile("video/mp4", outName) ?: return
+            made = d
+            onPct(0)
+            TsRemux.remux(ctx, src.uri, d.uri, src.length(), onPct, cancelled)
+            good = mp4Good(d)
+            if (good && !src.delete()) Log.w(TAG, ".ts tidak bisa dihapus sesudah jadi MP4: $name")
+            if (good) retargetLedger(key, outName, d.length()) // v0.36.159
+        } catch (e: Exception) {
+            Log.w(TAG, "ubah ke MP4 gagal, .ts dibiarkan: $name (${e.message})")
+        } finally {
+            if (!good) runCatching { made?.delete() }
+        }
+    }
+
+    /**
+     * v0.36.111: gerbang terakhir sebelum sumber (`.ts`/`.dash`) dihapus: MP4 tidak kosong DAN kerangka kotaknya utuh
+     * ([TsRemux.structureProblem]). Dulu cukup "> 0 byte", jadi MP4 terpotong yang lolos dari pemeriksa di [TsRemux] tetap
+     * menghapus sumbernya.
+     */
+    private fun mp4Good(d: DocumentFile): Boolean {
+        if (d.length() <= 0L) return false
+        val problem = TsRemux.structureProblem(ctx, d.uri) ?: return true
+        Log.w(TAG, "MP4 hasil ditolak, sumber dibiarkan: $problem")
+        return false
+    }
+
+    /** Nama bebas di [dir]: `base.ext`, atau `base (2).ext` dan seterusnya kalau sudah dipakai. */
+    private fun freeName(dir: DocumentFile, base: String, ext: String): String {
+        var n = "$base.$ext"
+        var i = 2
+        while (dir.findFile(n) != null && i < 100) {
+            n = "$base ($i).$ext"
+            i++
+        }
+        return n
+    }
+
+    /**
+     * v0.36.25: file `.dash` (MP4 video lalu MP4 suara dari Facebook, berurutan) digabung jadi `nama.mp4` ([TsRemux.muxDash]); `.dash`
+     * dihapus hanya kalau MP4-nya jadi dan tidak kosong. Isinya cuma satu MP4 (video tanpa suara) = cukup diganti namanya. Gabung
+     * gagal (mis. codec VP9 tidak diterima MP4 bawaan Android) = dipecah jadi `nama video.mp4` dan `nama suara.m4a` yang bisa
+     * diputar sendiri-sendiri, supaya unduhan tidak sia-sia. Dibatalkan = `.dash` dibiarkan. Tidak pernah melempar.
+     */
+    private fun afterDash(dir: DocumentFile, name: String, key: String?, onPct: (Int) -> Unit, cancelled: () -> Boolean) {
+        val src = dir.findFile(name)?.takeIf { it.isFile && it.length() > 0L } ?: return
+        val base = name.dropLast(DashMark.EXT.length + 1)
+        val size = src.length()
+        var made: DocumentFile? = null
+        var good = false
+        var stop = false
+        try {
+            val parts = DashFile.parts(ctx, src.uri, size)
+            if (parts.size < 2) {
+                val mp4 = freeName(dir, base, "mp4")
+                if (src.renameTo(mp4)) {
+                    onPct(100)
+                    retargetLedger(key, mp4, size) // v0.36.159
+                }
+                return
+            }
+            val mp4 = freeName(dir, base, "mp4")
+            val d = dir.createFile("video/mp4", mp4) ?: return
+            made = d
+            onPct(0)
+            TsRemux.muxDash(ctx, src.uri, parts, d.uri, size, onPct, cancelled)
+            good = mp4Good(d)
+            if (good && !src.delete()) Log.w(TAG, ".dash tidak bisa dihapus sesudah jadi MP4: $name")
+            if (good) retargetLedger(key, mp4, d.length()) // v0.36.159
+        } catch (e: TsRemux.Cancelled) {
+            stop = true
+        } catch (e: Exception) {
+            Log.w(TAG, "gabung video dan suara gagal: $name (${e.message})")
+        } finally {
+            if (!good) runCatching { made?.delete() }
+        }
+        if (!good && !stop) {
+            splitDash(dir, src, base, size, cancelled)
+            if (!dir.findFile(name).let { it != null && it.isFile }) retargetLedger(key, null, 0L) // v0.36.159: .dash dipecah jadi dua berkas: tidak bisa dilacak satu nama
+        }
+    }
+
+    /** Cadangan [afterDash]: tiap MP4 di dalam `.dash` disalin jadi file sendiri; `.dash` dihapus hanya kalau semuanya berhasil. */
+    private fun splitDash(dir: DocumentFile, src: DocumentFile, base: String, size: Long, cancelled: () -> Boolean) {
+        val parts = try {
+            DashFile.parts(ctx, src.uri, size)
+        } catch (_: Exception) {
+            return
+        }
+        if (parts.size < 2) return
+        val made = ArrayList<DocumentFile>()
+        try {
+            for ((i, p) in parts.withIndex()) {
+                val created = if (i == 0) {
+                    dir.createFile("video/mp4", freeName(dir, "$base video", "mp4"))
+                } else {
+                    dir.createFile("application/octet-stream", freeName(dir, "$base suara", "m4a"))
+                }
+                val d = created ?: throw failure()
+                made.add(d)
+                DashFile.copyRange(ctx, src.uri, p[0], p[1], d.uri, cancelled)
+                // v0.36.109: .dash dihapus sesudah ini, jadi tiap potongan harus tiba di tujuan sepanjang aslinya
+                RemuxCheck.outputProblem(d.length(), p[1])?.let { throw java.io.IOException(it) }
+            }
+            if (!src.delete()) Log.w(TAG, ".dash tidak bisa dihapus sesudah dipecah: $base")
+            Log.i(TAG, "gabung gagal, dipecah jadi video dan suara: $base")
+        } catch (e: Exception) {
+            for (d in made) runCatching { d.delete() }
+            Log.w(TAG, "memecah .dash gagal, .dash dibiarkan: $base (${e.message})")
+        }
+    }
+
+    private companion object {
+        private const val TAG = "PartId" // sama dengan TAG FolderSink: tag logcat tidak berubah
+    }
+}

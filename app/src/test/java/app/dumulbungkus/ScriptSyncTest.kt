@@ -1,5 +1,10 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.browser.NightMode
+import app.dumulbungkus.browser.PinchZoom
+import app.dumulbungkus.browser.ScriptEntry
+import app.dumulbungkus.browser.ScriptHandles
+import app.dumulbungkus.browser.SyncResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows

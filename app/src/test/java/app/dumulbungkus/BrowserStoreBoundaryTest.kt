@@ -23,7 +23,7 @@ class BrowserStoreBoundaryTest {
     private fun kt() = dir().walkTopDown().filter { it.extension == "kt" }
 
     @Test fun browserStoreTidakTahuWebView() {
-        assertEquals(emptyList<String>(), code(File(dir(), "BrowserStore.kt")).filter { "WebView" in it || "android.webkit" in it })
+        assertEquals(emptyList<String>(), code(File(dir(), "browser/BrowserStore.kt")).filter { "WebView" in it || "android.webkit" in it })
     }
 
     @Test fun tidakAdaYangMemakaiParkedLama() {

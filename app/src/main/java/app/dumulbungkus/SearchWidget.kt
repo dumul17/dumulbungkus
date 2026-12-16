@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import app.dumulbungkus.browser.SearchWidgetActivity
 
 /**
  * v0.36.96: widget layar utama berupa satu kolom cari untuk browser mini. Widget standar (RemoteViews), tanpa pustaka tambahan:

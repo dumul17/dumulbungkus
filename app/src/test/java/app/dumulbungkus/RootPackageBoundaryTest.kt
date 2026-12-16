@@ -1,0 +1,33 @@
+package app.dumulbungkus
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * v0.36.237 (Fase 5): pemindahan terakhir ke `download/`, `browser/`, `ui/`. Di root hanya `SearchWidget`, sengaja:
+ * nama komponennya dipegang launcher (widget yang sudah terpasang hilang kalau diganti) dan dipakai `upd.sh`.
+ */
+class RootPackageBoundaryTest {
+    private fun dir(): File {
+        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
+        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
+    }
+
+    private fun kt(sub: String) = File(dir(), sub).listFiles().orEmpty().filter { it.extension == "kt" }
+
+    @Test fun rootHanyaSearchWidget() {
+        assertEquals(listOf("SearchWidget.kt"), kt("").map { it.name })
+    }
+
+    @Test fun paketSesuaiFolder() {
+        for (p in listOf("browser", "download", "ui")) {
+            for (f in kt(p)) assertEquals(f.name, "package app.dumulbungkus.$p", f.readLines().first { it.startsWith("package ") })
+        }
+    }
+
+    @Test fun isiDownloadDanBrowserLengkap() {
+        assertEquals(listOf("Bandwidth.kt", "BatteryGate.kt", "CheckState.kt", "ChunkedTransport.kt", "DialogSlot.kt", "DownloadFlow.kt", "DownloadGuards.kt", "DownloadHub.kt", "DownloadLauncher.kt", "DownloadService.kt", "EngineSeam.kt", "EngineWire.kt", "EntrySink.kt", "FolderLedger.kt", "FolderRemux.kt", "FolderSink.kt", "FolderSummaries.kt", "FolderTarget.kt", "HlsTransport.kt", "Integrity.kt", "Lane.kt", "LinkRefresh.kt", "NameClash.kt", "NameClashSetting.kt", "NetworkCheck.kt", "Notifications.kt", "ParallelCooldown.kt", "PartIdentity.kt", "PauseGate.kt", "PrepareSlot.kt", "QueueDedup.kt", "ResumeCheck.kt", "ResumeState.kt", "RetryState.kt", "ScheduleGate.kt", "SequentialTransport.kt", "ShareScan.kt", "SpeedMeter.kt", "TargetProbe.kt", "ZipDirectory.kt", "ZipDownloader.kt", "ZipNames.kt", "ZipTargets.kt"), kt("download").map { it.name }.sorted())
+        assertEquals(listOf("AutoUnmute.kt", "BrowserActivity.kt", "BrowserPanels.kt", "BrowserStore.kt", "BrowserTools.kt", "FrameGuard.kt", "FrameRef.kt", "HitListAdapter.kt", "HitThumbs.kt", "Incognito.kt", "InlineFile.kt", "MediaPolicy.kt", "MediaSniffer.kt", "NightMode.kt", "PageTranslate.kt", "ParkedWeb.kt", "PinchZoom.kt", "ScanGate.kt", "ScriptBridges.kt", "ScriptHandles.kt", "ScriptRegistry.kt", "SearchWidgetActivity.kt", "SniffHeaders.kt", "StartPage.kt", "TapGate.kt", "UrlTools.kt", "UserAgents.kt", "WebBanner.kt", "ZoomPanel.kt"), kt("browser").map { it.name }.sorted())
+    }
+}

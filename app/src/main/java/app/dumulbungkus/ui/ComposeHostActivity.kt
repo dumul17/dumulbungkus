@@ -73,25 +73,25 @@ import kotlinx.coroutines.launch
 import net.openid.appauth.AuthorizationService
 import app.dumulbungkus.extract.CookieStore
 import app.dumulbungkus.extract.DriveAuth
-import app.dumulbungkus.DownloadFlow
-import app.dumulbungkus.DownloadHub
-import app.dumulbungkus.DownloadUi
+import app.dumulbungkus.download.DownloadFlow
+import app.dumulbungkus.download.DownloadHub
+import app.dumulbungkus.download.DownloadUi
 import app.dumulbungkus.extract.LinkFinder
 import app.dumulbungkus.extract.LoginActivity
-import app.dumulbungkus.MainViewModel
+import app.dumulbungkus.ui.MainViewModel
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.Sessions
-import app.dumulbungkus.TabRequest
+import app.dumulbungkus.ui.TabRequest
 import app.dumulbungkus.storage.UpdateCheck
 import app.dumulbungkus.storage.UpdateInfo
 import app.dumulbungkus.storage.Updater
 import app.dumulbungkus.R
-import app.dumulbungkus.ResumeUi
+import app.dumulbungkus.ui.ResumeUi
 import app.dumulbungkus.storage.ReleaseNote
-import app.dumulbungkus.RetryPlan
+import app.dumulbungkus.download.RetryPlan
 import app.dumulbungkus.extract.WebFetchActivity
 import app.dumulbungkus.extract.WebFetchHub
-import app.dumulbungkus.ZipNames
+import app.dumulbungkus.download.ZipNames
 
 /**
  * Layar utama aplikasi (launcher) dan penerima menu Bagikan. Tab Beranda (link dan pilih file) dan Antrean (unduhan
@@ -433,7 +433,7 @@ class ComposeHostActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         flow.sweepEmptyZips() // v0.35.17: zip 0B sisa proses yang mati (sekali per proses)
-        app.dumulbungkus.BubbleService.restoreIfOn(this) // v0.35.111: pulihkan gelembung kalau saklarnya menyala
+        app.dumulbungkus.ui.BubbleService.restoreIfOn(this) // v0.35.111: pulihkan gelembung kalau saklarnya menyala
         // dibuka lewat menu Bagikan; hanya saat pertama dibuat supaya tidak diulang setelah recreate
         if (savedInstanceState == null) {
             handleShare(intent)
@@ -670,7 +670,7 @@ private fun HostScreen(
                         showExtras = onHome,
                         historyEnabled = !chk.loading,
                         onHistory = { showHistory = true },
-                        onBrowser = { ctx.startActivity(Intent(ctx, app.dumulbungkus.BrowserActivity::class.java)) },
+                        onBrowser = { ctx.startActivity(Intent(ctx, app.dumulbungkus.browser.BrowserActivity::class.java)) },
                         bellBadge = bellUnread,
                         onBell = {
                             bellOpen = true

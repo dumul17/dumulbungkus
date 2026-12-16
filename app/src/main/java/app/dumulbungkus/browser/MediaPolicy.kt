@@ -1,0 +1,21 @@
+package app.dumulbungkus.browser
+
+/**
+ * v0.36.158 (audit #2): kebijakan autoplay browser mini. Sebelumnya `mediaPlaybackRequiresUserGesture=false` berlaku di semua situs
+ * (demi pemutar YouTube), jadi berita, iklan iframe, dan halaman acak bisa berbunyi sendiri. Sekarang bawaan WebView (butuh ketukan)
+ * dipakai di mana-mana kecuali host di [AUTOPLAY_HOSTS] (host persis atau subdomainnya). Situs lain yang memang butuh: tambahkan di
+ * daftar ini satu per satu, jangan dibuka global lagi. Murni, tanpa Android.
+ */
+object MediaPolicy {
+    val AUTOPLAY_HOSTS = listOf("youtube.com", "youtu.be", "youtube-nocookie.com")
+
+    /** [host] (huruf kecil, tanpa titik di ujung) boleh memutar media tanpa ketukan? Kosong = tidak. */
+    fun autoplayHost(host: String): Boolean {
+        val h = host.trim().lowercase().removeSuffix(".")
+        if (h.isEmpty()) return false
+        return AUTOPLAY_HOSTS.any { h == it || h.endsWith(".$it") }
+    }
+
+    /** Nilai `mediaPlaybackRequiresUserGesture` untuk halaman berhost [host]. */
+    fun requiresGesture(host: String): Boolean = !autoplayHost(host)
+}

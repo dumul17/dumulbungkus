@@ -2,6 +2,10 @@ package app.dumulbungkus
 
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.Privacy
+import app.dumulbungkus.browser.AutoUnmute
+import app.dumulbungkus.browser.FrameRef
+import app.dumulbungkus.browser.NightMode
+import app.dumulbungkus.browser.PinchZoom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

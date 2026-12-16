@@ -11,7 +11,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import app.dumulbungkus.FrameRef
+import app.dumulbungkus.browser.FrameRef
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException

@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.browser.NightMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue

@@ -36,10 +36,10 @@ class CheckProgressBoundaryTest {
 
     @Test fun progresDiteruskanFactoryDanDipegangViewModel() {
         assertTrue(code(File(dir(), "extract/Extractor.kt")).any { "onProgress = onProgress" in it })
-        val vm = code(File(dir(), "MainViewModel.kt"))
+        val vm = code(File(dir(), "ui/MainViewModel.kt"))
         assertTrue(vm.any { "Extractors(app, onProgress" in it })
         assertTrue(vm.any { "val checkProgress: StateFlow<String>" in it })
         // service membuat Extractors tanpa progres: tidak ada layar Cek di sana
-        assertTrue(code(File(dir(), "DownloadService.kt")).any { "Extractors(this)" in it })
+        assertTrue(code(File(dir(), "download/DownloadService.kt")).any { "Extractors(this)" in it })
     }
 }

@@ -2,7 +2,7 @@ package app.dumulbungkus.media
 
 import android.net.Uri
 import android.util.Log
-import app.dumulbungkus.UA
+import app.dumulbungkus.download.UA
 import app.dumulbungkus.adblock.RedirectGuard
 import app.dumulbungkus.extract.BODY_PARSE_MAX
 import app.dumulbungkus.extract.DownloadSource

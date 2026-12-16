@@ -1,5 +1,7 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.download.BatteryAct
+import app.dumulbungkus.download.BatteryGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -23,7 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.dumulbungkus.R
-import app.dumulbungkus.WebBanner
+import app.dumulbungkus.browser.WebBanner
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject

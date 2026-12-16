@@ -33,11 +33,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.dumulbungkus.FileCheck
-import app.dumulbungkus.Integrity
+import app.dumulbungkus.download.FileCheck
+import app.dumulbungkus.download.Integrity
 import app.dumulbungkus.R
-import app.dumulbungkus.ZipCheck
-import app.dumulbungkus.ZipWhy
+import app.dumulbungkus.download.ZipCheck
+import app.dumulbungkus.download.ZipWhy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive

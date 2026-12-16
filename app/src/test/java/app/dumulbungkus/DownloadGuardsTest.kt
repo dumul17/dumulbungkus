@@ -1,5 +1,7 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.download.StallGuard
+import app.dumulbungkus.download.WakePolicy
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

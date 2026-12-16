@@ -1,5 +1,7 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.download.ZipDownloader
+import app.dumulbungkus.download.ZipProgress
 import app.dumulbungkus.extract.DownloadSource
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.extract.HeadProbe

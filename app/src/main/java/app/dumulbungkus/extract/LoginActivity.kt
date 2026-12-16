@@ -18,7 +18,7 @@ import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
-import app.dumulbungkus.WebBanner
+import app.dumulbungkus.browser.WebBanner
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONObject
 

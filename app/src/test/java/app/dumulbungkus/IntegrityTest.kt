@@ -1,5 +1,9 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.download.FileCheck
+import app.dumulbungkus.download.Integrity
+import app.dumulbungkus.download.ZipCheck
+import app.dumulbungkus.download.ZipWhy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

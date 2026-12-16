@@ -25,15 +25,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.dumulbungkus.DownloadFlow
-import app.dumulbungkus.MainViewModel
-import app.dumulbungkus.NameClash
-import app.dumulbungkus.PendingDialog
+import app.dumulbungkus.download.DownloadFlow
+import app.dumulbungkus.ui.MainViewModel
+import app.dumulbungkus.download.NameClash
+import app.dumulbungkus.ui.PendingDialog
 import app.dumulbungkus.R
-import app.dumulbungkus.ResumeUi
-import app.dumulbungkus.TabRequest
-import app.dumulbungkus.describeNetwork
-import app.dumulbungkus.formatSize
+import app.dumulbungkus.ui.ResumeUi
+import app.dumulbungkus.ui.TabRequest
+import app.dumulbungkus.download.describeNetwork
+import app.dumulbungkus.ui.formatSize
 
 /**
  * Dialog yang menunggu keputusan user (ruang kurang, bukan Wi-Fi, hapus zip lama, dan yang dari Lanjutkan dari zip

@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
-import app.dumulbungkus.UA
+import app.dumulbungkus.download.UA
 import app.dumulbungkus.extract.DownloadSource
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.extract.HeadProbe

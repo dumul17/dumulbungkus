@@ -35,7 +35,7 @@
             android:exported="false" />
         <!-- v0.36.0: browser mini + pelacak video/audio; configChanges supaya memutar layar tidak memuat ulang halaman -->
         <activity
-            android:name=".BrowserActivity"
+            android:name=".browser.BrowserActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
@@ -127,15 +127,15 @@
                 android:resource="@xml/update_paths" />
         </provider>
         <service
-            android:name=".DownloadService"
+            android:name=".download.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <!-- v0.36.128: alarm jadwal unduh (hanya membangunkan DownloadService yang masih hidup) -->
         <receiver
-            android:name=".ScheduleReceiver"
+            android:name=".download.ScheduleReceiver"
             android:exported="false" />
         <service
-            android:name=".BubbleService"
+            android:name=".ui.BubbleService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
@@ -144,7 +144,7 @@
         </service>
         <!-- layar transparan sesaat: membaca clipboard (hanya boleh saat punya fokus), meneruskan link ke layar utama, menutup diri -->
         <activity
-            android:name=".ClipPasteActivity"
+            android:name=".ui.ClipPasteActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -165,7 +165,7 @@
                 android:resource="@xml/search_widget_info" />
         </receiver>
         <activity
-            android:name=".SearchWidgetActivity"
+            android:name=".browser.SearchWidgetActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"

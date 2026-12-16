@@ -1,6 +1,6 @@
 package app.dumulbungkus.media
 
-import app.dumulbungkus.formatSize
+import app.dumulbungkus.ui.formatSize
 
 
 /**

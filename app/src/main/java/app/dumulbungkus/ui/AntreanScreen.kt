@@ -59,21 +59,21 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.text.format.DateUtils
 import app.dumulbungkus.storage.DlSession
-import app.dumulbungkus.DownloadHub
-import app.dumulbungkus.DownloadService
-import app.dumulbungkus.DownloadUi
-import app.dumulbungkus.MainViewModel
-import app.dumulbungkus.PendingDownload
+import app.dumulbungkus.download.DownloadHub
+import app.dumulbungkus.download.DownloadService
+import app.dumulbungkus.download.DownloadUi
+import app.dumulbungkus.ui.MainViewModel
+import app.dumulbungkus.download.PendingDownload
 import app.dumulbungkus.storage.Prefs
-import app.dumulbungkus.QueueItem
+import app.dumulbungkus.download.QueueItem
 import app.dumulbungkus.R
-import app.dumulbungkus.ResultItem
-import app.dumulbungkus.ScheduleGate
-import app.dumulbungkus.RetryPlan
+import app.dumulbungkus.download.ResultItem
+import app.dumulbungkus.download.ScheduleGate
+import app.dumulbungkus.download.RetryPlan
 import app.dumulbungkus.storage.SessionStatus
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.extract.Sources
-import app.dumulbungkus.formatSizePartial
+import app.dumulbungkus.ui.formatSizePartial
 
 /**
  * Tab Antrean. v0.35.14 (Fase 5b): daftar yang bisa dilipat per sumber (TeraBox, Google Drive). Tiap sumber memuat

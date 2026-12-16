@@ -1,5 +1,7 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.download.ChunkFatal
+import app.dumulbungkus.download.ParallelCooldown
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

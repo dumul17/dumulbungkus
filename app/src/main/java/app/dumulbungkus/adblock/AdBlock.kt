@@ -11,11 +11,11 @@ import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewFeature
 import app.dumulbungkus.storage.BrowserPrefs
-import app.dumulbungkus.MediaSniffer
-import app.dumulbungkus.NetLog
+import app.dumulbungkus.browser.MediaSniffer
+import app.dumulbungkus.browser.NetLog
 import app.dumulbungkus.R
-import app.dumulbungkus.ScriptEntry
-import app.dumulbungkus.ScriptRegistry
+import app.dumulbungkus.browser.ScriptEntry
+import app.dumulbungkus.browser.ScriptRegistry
 import app.dumulbungkus.extract.SourceRouter
 import org.json.JSONArray
 import org.json.JSONObject

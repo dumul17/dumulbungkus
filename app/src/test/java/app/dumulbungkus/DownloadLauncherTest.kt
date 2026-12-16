@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.download.DownloadLauncher
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

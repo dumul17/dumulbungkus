@@ -100,30 +100,30 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.dumulbungkus.Bandwidth
-import app.dumulbungkus.CHECK_ALL
-import app.dumulbungkus.CHECK_SOME
-import app.dumulbungkus.DownloadHub
+import app.dumulbungkus.download.Bandwidth
+import app.dumulbungkus.ui.CHECK_ALL
+import app.dumulbungkus.ui.CHECK_SOME
+import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.extract.Sources
-import app.dumulbungkus.DownloadUi
+import app.dumulbungkus.download.DownloadUi
 import app.dumulbungkus.media.FileKind
 import app.dumulbungkus.media.PlayMode
-import app.dumulbungkus.FileState
+import app.dumulbungkus.download.FileState
 import app.dumulbungkus.storage.History
-import app.dumulbungkus.HomeSort
+import app.dumulbungkus.ui.HomeSort
 import app.dumulbungkus.extract.LinkFinder
-import app.dumulbungkus.MainViewModel
-import app.dumulbungkus.NameClash
-import app.dumulbungkus.NameClashSetting
+import app.dumulbungkus.ui.MainViewModel
+import app.dumulbungkus.download.NameClash
+import app.dumulbungkus.download.NameClashSetting
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.R
-import app.dumulbungkus.ScanUi
-import app.dumulbungkus.Row as TreeRow
-import app.dumulbungkus.TreeUi
-import app.dumulbungkus.ZipKind
-import app.dumulbungkus.formatEta
-import app.dumulbungkus.formatSize
-import app.dumulbungkus.formatSizePartial
+import app.dumulbungkus.download.ScanUi
+import app.dumulbungkus.ui.Row as TreeRow
+import app.dumulbungkus.ui.TreeUi
+import app.dumulbungkus.download.ZipKind
+import app.dumulbungkus.ui.formatEta
+import app.dumulbungkus.ui.formatSize
+import app.dumulbungkus.ui.formatSizePartial
 import kotlinx.coroutines.delay
 import coil.compose.AsyncImage
 
