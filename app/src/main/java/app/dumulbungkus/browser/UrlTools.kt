@@ -45,6 +45,18 @@ object UrlSuggest {
         }
     }
 
+    /**
+     * v0.36.240: rute beranda Facebook saja (path kosong atau home.php). Watchdog skeleton hanya dipasang di rute ini:
+     * balik ke beranda lewat SPA bisa meninggalkan placeholder loading yang fetch feed-nya tidak pernah dilanjutkan.
+     */
+    fun isFbHome(u: String?): Boolean {
+        if (u.isNullOrEmpty()) return false
+        val h = hostOf(u)
+        if (!(h == "facebook.com" || h.endsWith(".facebook.com"))) return false
+        val seg = norm(u).substringAfter('/', "").substringBefore('?').substringBefore('#').trim('/')
+        return seg.isEmpty() || seg == "home.php"
+    }
+
     /** Teks yang diketik terlihat seperti alamat (tanpa spasi, ada titik): Enter membukanya, bukan mencarinya. */
     fun looksLikeUrl(q: String): Boolean {
         val t = q.trim()
@@ -128,4 +140,20 @@ object LinkClean {
         }
         return base + (if (keep.isEmpty()) "" else "?" + keep.joinToString("&")) + frag
     }
+}
+
+/**
+ * v0.36.240: keputusan murni watchdog skeleton beranda FB. Status probe dari JS: "busy" (masih memuat),
+ * "empty"/"ok" (dokumen kosong/sehat tanpa penanda loading), "feed:<len>" (artikel sudah ada),
+ * "skeleton:<len>" (penanda loading ada, artikel nol, <len> = panjang teks). Nyangkut hanya kalau dua probe
+ * berjarak beberapa detik sama-sama skeleton dan teksnya tidak bertambah: itu pembeda lambat vs macet.
+ */
+object FbSkeleton {
+    fun stuck(first: String?, second: String?): Boolean {
+        val a = len(first) ?: return false
+        val b = len(second) ?: return false
+        return b <= a
+    }
+    private fun len(status: String?): Int? =
+        status?.takeIf { it.startsWith("skeleton:") }?.substringAfter(':')?.toIntOrNull()
 }

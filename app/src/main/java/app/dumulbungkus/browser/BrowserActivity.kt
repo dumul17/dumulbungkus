@@ -137,6 +137,13 @@ class BrowserActivity : AppCompatActivity() {
     private var restoreDone = true
     private var restoreSeq = 0
     private var restoreBack: List<String> = emptyList()
+
+    /** v0.36.240: token watchdog skeleton beranda FB, sendiri supaya tidak saling membatalkan pengawas pemulihan. */
+    private var fbHomeSeq = 0
+    private var fbHomeArmedUrl: String? = null
+    private var fbHomeFiredTab: BrowserStore.Tab? = null
+    private var fbHomeFiredUrl: String? = null
+    private var fbHomeFiredAt = 0L
     private lateinit var content: FrameLayout // wadah halaman: WebView di indeks 0, spanduk dan tombol di atasnya
     private lateinit var tabBtn: TextView
     private lateinit var barSlots: LinearLayout // v0.36.99: tombol bar bawah yang bisa disesuaikan, di kiri kolom alamat
@@ -1290,20 +1297,26 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /**
-     * v0.36.238: dokumen http yang selesai dimuat tapi isinya kosong polos (tanpa teks dan tanpa media/canvas).
-     * SPA seperti Facebook bisa mengosongkan dokumennya selagi dijeda/dititipkan sementara renderer-nya tetap hidup,
-     * jadi pagar render-gone tidak kena dan reload() biasa tidak memulihkan apa pun. Halaman yang masih memuat
-     * (readyState belum complete) tidak dihitung kosong.
+     * v0.36.238/v0.36.240: probe isi dokumen sekali jalan, satu evaluateJavascript untuk dua pagar.
+     * Status: "busy" masih memuat, "empty" kosong polos, "ok" sehat tanpa penanda loading,
+     * "feed:<len>" artikel feed sudah ada, "skeleton:<len>" penanda loading ada tapi artikel nol.
+     * SPA seperti Facebook bisa mengosongkan dokumennya atau meninggalkan skeleton selagi dijeda/ditinggalkan
+     * sementara renderer-nya tetap hidup, jadi pagar render-gone tidak kena dan reload() biasa tidak memulihkan.
      */
-    private fun ifDocEmpty(w: WebView, act: (Boolean) -> Unit) {
+    private fun probeDoc(w: WebView, act: (String) -> Unit) {
         val u = w.url.orEmpty()
-        if (!u.startsWith("http")) { act(false); return }
+        if (!u.startsWith("http")) { act("ok"); return }
         w.evaluateJavascript(
             "(function(){if(document.readyState!=='complete')return'busy';var b=document.body;if(!b)return'empty';" +
+                "var t=(b.innerText||'').trim().length;" +
+                "if(b.querySelector('[role=\"feed\"] [role=\"article\"],article'))return'feed:'+t;" +
+                "if(b.querySelector('[aria-busy=\"true\"],[role=\"progressbar\"]'))return'skeleton:'+t;" +
                 "if(b.querySelector('video,canvas,img,iframe'))return'ok';" +
-                "return(b.children.length===0||!(b.innerText||'').trim())?'empty':'ok'})()",
-        ) { raw -> act(raw == "\"empty\"") }
+                "return(b.children.length===0||t===0)?'empty':'ok'})()",
+        ) { raw -> act(raw?.trim('"') ?: "ok") }
     }
+
+    private fun ifDocEmpty(w: WebView, act: (Boolean) -> Unit) = probeDoc(w) { act(it == "empty") }
 
     /** v0.36.238: sesudah WebView titipan dipasang lagi, cek sekali isi dokumennya; kosong = muat segar dari alamat tab. */
     private fun watchParkedEmpty(w: WebView) {
@@ -1312,6 +1325,49 @@ class BrowserActivity : AppCompatActivity() {
             if (seq != restoreSeq || w !== web || isFinishing || isDestroyed) return@postDelayed
             ifDocEmpty(w) { empty -> if (empty && seq == restoreSeq && w === web && !isFinishing && !isDestroyed) freshLoad(w) }
         }, 600) // beri SPA kesempatan remount dulu sesudah onResume
+        armFbHomeWatch(w) // v0.36.240: skeleton lolos cek kosong di atas, watchdog yang menangkapnya
+    }
+
+    /**
+     * v0.36.240: watchdog skeleton beranda FB. Balik ke beranda (SPA, Kembali, resume, parkir, tab ditahan) bisa
+     * meninggalkan placeholder loading yang fetch feed-nya tidak pernah dilanjutkan SPA-nya, dan tidak ada pagar
+     * native yang melihatnya: dokumen selesai dimuat dan tidak kosong polos. Probe dua kali (+8/+14 dtk); dua-duanya
+     * skeleton dan teks tidak bertambah = nyangkut, satu kali muat segar. Anti-loop: maks sekali per tab+alamat
+     * per 60 dtk, dan feed yang pernah terlihat membersihkan catatan itu.
+     */
+    private fun armFbHomeWatch(w: WebView) {
+        val u = w.url.orEmpty()
+        if (!UrlSuggest.isFbHome(u) || onStart || homeOver) { fbHomeSeq++; fbHomeArmedUrl = null; return }
+        if (fbHomeArmedUrl == u) return // sudah terpasang untuk alamat ini; jangan undur terus oleh update riwayat SPA
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (fbHomeFiredTab === curTab() && fbHomeFiredUrl == u && now - fbHomeFiredAt < 60_000) return
+        fbHomeArmedUrl = u
+        val seq = ++fbHomeSeq
+        var first: String? = null
+        fun alive() = seq == fbHomeSeq && w === web && !isFinishing && !isDestroyed && !onStart && !homeOver &&
+            UrlSuggest.isFbHome(w.url)
+        w.postDelayed({
+            if (!alive()) return@postDelayed
+            probeDoc(w) { st ->
+                if (!alive()) return@probeDoc
+                if (st.startsWith("feed:")) { fbHomeFiredTab = null; fbHomeFiredUrl = null; fbHomeArmedUrl = null; fbHomeSeq++; return@probeDoc }
+                first = st
+                if (!st.startsWith("skeleton:")) { fbHomeArmedUrl = null; fbHomeSeq++ } // sehat/sibuk: bukan skeleton nyangkut
+            }
+        }, 8_000)
+        w.postDelayed({
+            if (!alive() || first == null) return@postDelayed
+            probeDoc(w) { st ->
+                if (!alive()) return@probeDoc
+                fbHomeArmedUrl = null
+                if (st.startsWith("feed:")) { fbHomeFiredTab = null; fbHomeFiredUrl = null; return@probeDoc }
+                if (!FbSkeleton.stuck(first, st)) return@probeDoc
+                fbHomeFiredTab = curTab(); fbHomeFiredUrl = w.url; fbHomeFiredAt = android.os.SystemClock.elapsedRealtime()
+                syncTab() // alamat SPA beranda belum tentu ada di tab; freshLoad memuat dari alamat tab
+                restoreBack = effectiveBack(curTab()) // jangan timpa riwayat Kembali dengan restoreBack basi
+                freshLoad(w)
+            }
+        }, 14_000)
     }
 
     /** Muat ulang: kalau halaman hasil pulihan belum utuh atau dokumennya kosong polos, muat dari nol (reload() di WebView seperti itu tidak berefek). */
@@ -1328,6 +1384,7 @@ class BrowserActivity : AppCompatActivity() {
         translator.reset()
         val t = curTab()
         restoreSeq++ // pengawas pemulihan tab sebelumnya tidak berlaku lagi
+        fbHomeSeq++; fbHomeArmedUrl = null // v0.36.240: watchdog tab sebelumnya tidak berlaku lagi
         restoreDone = true
         // v0.36.98: tab ini ditahan hidup waktu ditinggalkan: pakai WebView-nya lagi, tanpa muat ulang atau pulihkan riwayat
         val reuse = held.firstOrNull { it.tab === t }
@@ -1366,11 +1423,13 @@ class BrowserActivity : AppCompatActivity() {
                 loadBar.progress = w.progress
                 loadBar.visibility = if (w.progress in 1..99) View.VISIBLE else View.GONE
                 updateNav()
+                armFbHomeWatch(w) // v0.36.240: tab ditahan hidup balik tanpa cek apa pun sebelumnya
             }
             url != null -> go(url)
             st != null && w.restoreState(st) != null -> {
                 applyAutoplayForCurrent(w) // v0.36.169 (audit #10): halaman yang dipulihkan bukan lewat go()
                 armRestoreWatch(w, t)
+                armFbHomeWatch(w) // v0.36.240: shell FB selesai dimuat melucuti armRestoreWatch walau feed masih skeleton
             }
             t.url.startsWith("http") -> {
                 applyAutoplay(w, t.url) // v0.36.158
@@ -2056,6 +2115,7 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.137: dijeda eksplisit dulu; lewat sini juga WebView yang nanti dititipkan di ParkedWeb.view (onDestroy menyusul)
         pauseMedia(web)
         web.onPause()
+        fbHomeSeq++; fbHomeArmedUrl = null // v0.36.240: probe tidak boleh menembak selagi halaman dijeda
         CookieManager.getInstance().flush()
         syncTab() // alamat/judul terbaru (halaman satu-layar berganti alamat tanpa onPageFinished)
         persistTabs()
@@ -2071,6 +2131,7 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.148 (audit #1 antrean): onCreate saja tidak cukup. Activity lain yang sempat memasang izinnya lalu hancur melepasnya
         // (current jadi null) selagi activity ini masih hidup; tanpa dipasang lagi di sini AutoUnmute mati sampai activity dibuat ulang.
         AutoUnmute.permit.set(tapOk)
+        if (this::web.isInitialized) armFbHomeWatch(web) // v0.36.240: balik dari app lain, feed bisa nyangkut skeleton
     }
 
     /**
@@ -3406,6 +3467,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         showStart(false)
         restoreSeq++ // v0.36.98: user memuat alamat lain: pengawas pemulihan tidak berlaku
+        fbHomeSeq++; fbHomeArmedUrl = null
         restoreDone = true
         curTab().url = url // langsung, supaya tab yang diminimalkan sebelum onPageStarted tidak dikira tab baru
         applyAutoplay(web, url) // v0.36.158: alamat diketik langsung: host sudah diketahui sebelum dimuat
@@ -3601,12 +3663,13 @@ class BrowserActivity : AppCompatActivity() {
             // v0.36.239: masuk/keluar rute feed vertikal itu navigasi SPA tanpa onPageStarted; kebijakan autoplay
             // harus ikut alamat baru di sini, kalau tidak pelonggaran reel tidak pernah terpasang dari feed.
             view?.let { applyAutoplay(it, url) }
+            if (view === web) armFbHomeWatch(web) // v0.36.240: pintu SPA/Kembali ke beranda; rute lain membatalkan watchdog
             updateGrab(url)
             updateNav()
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
-            if (view === web) restoreDone = true // v0.36.98: halaman hasil pulihan sudah utuh, pengawasnya tidak perlu bertindak
+            if (view === web) { restoreDone = true; armFbHomeWatch(web) } // v0.36.98/v0.36.240
             hideAds(view, url) // cadangan kalau pemasangan lebih awal kena dokumen lama
             applyNight(view)
             if (url?.startsWith("http") == true) view?.evaluateJavascript(InlineFile.HOOK_JS, null) // v0.36.132: cadangan kalau onPageStarted kena dokumen lama

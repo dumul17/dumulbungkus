@@ -46,3 +46,33 @@ class ReelRouteTest {
         assertFalse(UrlSuggest.isVerticalFeed("about:blank"))
     }
 }
+
+/** v0.36.240: watchdog skeleton hanya untuk rute beranda FB, dan hanya skeleton yang tidak bergerak yang nyangkut. */
+class FbHomeWatchTest {
+    @Test fun berandaFacebookTertangkap() {
+        assertTrue(UrlSuggest.isFbHome("https://m.facebook.com/"))
+        assertTrue(UrlSuggest.isFbHome("https://www.facebook.com"))
+        assertTrue(UrlSuggest.isFbHome("https://facebook.com/home.php"))
+        assertTrue(UrlSuggest.isFbHome("https://m.facebook.com/?ref=bookmarks"))
+    }
+    @Test fun ruteLainTidakIkut() {
+        assertFalse(UrlSuggest.isFbHome("https://m.facebook.com/watch/"))
+        assertFalse(UrlSuggest.isFbHome("https://m.facebook.com/reel/1"))
+        assertFalse(UrlSuggest.isFbHome("https://m.facebook.com/groups/1"))
+        assertFalse(UrlSuggest.isFbHome("https://www.instagram.com/"))
+        assertFalse(UrlSuggest.isFbHome("https://facebook.com.evil.example/"))
+        assertFalse(UrlSuggest.isFbHome(null))
+        assertFalse(UrlSuggest.isFbHome(""))
+    }
+    @Test fun skeletonTidakBergerakNyangkut() {
+        assertTrue(app.dumulbungkus.browser.FbSkeleton.stuck("skeleton:120", "skeleton:120"))
+        assertTrue(app.dumulbungkus.browser.FbSkeleton.stuck("skeleton:120", "skeleton:90"))
+    }
+    @Test fun skeletonBergerakAtauSehatTidakNyangkut() {
+        assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck("skeleton:120", "skeleton:400"))
+        assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck("skeleton:120", "feed:900"))
+        assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck("busy", "skeleton:120"))
+        assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck(null, "skeleton:120"))
+        assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck("skeleton:120", null))
+    }
+}
