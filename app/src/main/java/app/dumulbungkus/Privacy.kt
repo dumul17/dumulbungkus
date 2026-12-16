@@ -25,7 +25,6 @@ import androidx.webkit.WebViewCompat
  * hanya [block3p] dan [stripParams] yang jalan. Pengaturan di SharedPreferences yang sama dengan browser.
  */
 object Privacy {
-    private const val PREF = "dumulbungkus_browser"
     private const val KEY_3P = "priv_block_3p"
     private const val KEY_OPT = "priv_optout"
     private const val KEY_STRIP = "priv_strip"
@@ -52,7 +51,7 @@ object Privacy {
     fun load(ctx: Context) {
         if (loaded) return
         loaded = true
-        val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val p = BrowserPrefs.sp(ctx)
         block3p = p.getBoolean(KEY_3P, true)
         optOut = p.getBoolean(KEY_OPT, true)
         stripParams = p.getBoolean(KEY_STRIP, true)
@@ -60,7 +59,7 @@ object Privacy {
     }
 
     private fun put(ctx: Context, key: String, on: Boolean) {
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(key, on).apply()
+        BrowserPrefs.sp(ctx).edit().putBoolean(key, on).apply()
     }
 
     fun setBlock3p(ctx: Context, on: Boolean) { block3p = on; put(ctx, KEY_3P, on) }

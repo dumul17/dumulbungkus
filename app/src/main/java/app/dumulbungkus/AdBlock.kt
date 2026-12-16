@@ -41,7 +41,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * aman dipanggil dari utas WebView karena hanya membaca nilai yang `@Volatile`.
  */
 object AdBlock {
-    private const val PREF = "dumulbungkus_browser"
     private const val KEY_ON = "adblock"
     private const val KEY_ALLOW = "adblock_allow"
     private const val KEY_CSS = "adblock_css"
@@ -135,7 +134,7 @@ object AdBlock {
     val blockedOnPage = AtomicInteger(0)
 
     fun load(ctx: Context) {
-        val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val p = BrowserPrefs.sp(ctx)
         enabled = p.getBoolean(KEY_ON, true)
         cosmetic = p.getBoolean(KEY_CSS, true)
         navGuard = p.getBoolean(KEY_GUARD, true)
@@ -550,7 +549,7 @@ object AdBlock {
 
     fun setEnabled(ctx: Context, on: Boolean) {
         enabled = on
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_ON, on).apply()
+        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_ON, on).apply()
     }
 
     /** Iklan diizinkan di situs [host] (atau induk domainnya yang ada di daftar izin). */
@@ -572,12 +571,12 @@ object AdBlock {
         allow = next
         val a = JSONArray()
         for (h in next.sorted()) a.put(h)
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString(KEY_ALLOW, a.toString()).apply()
+        BrowserPrefs.sp(ctx).edit().putString(KEY_ALLOW, a.toString()).apply()
     }
 
     fun setEmptyMode(ctx: Context, mode: Int) {
         emptyMode = mode.coerceIn(0, 4)
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putInt(KEY_EMPTY, emptyMode).apply()
+        BrowserPrefs.sp(ctx).edit().putInt(KEY_EMPTY, emptyMode).apply()
     }
 
     /** v0.36.71: permintaan milik situs sendiri yang harus dijawab kosong ([emptyMode] bukan 0, situs tidak diizinkan, aturan cocok). */
@@ -598,27 +597,27 @@ object AdBlock {
 
     fun setNavGuard(ctx: Context, on: Boolean) {
         navGuard = on
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_GUARD, on).apply()
+        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_GUARD, on).apply()
     }
 
     fun setSweep(ctx: Context, on: Boolean) {
         sweep = on
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_SWEEP, on).apply()
+        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_SWEEP, on).apply()
     }
 
     fun setStrictVideo(ctx: Context, on: Boolean) {
         strictVideo = on
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_STRICT, on).apply()
+        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_STRICT, on).apply()
     }
 
     fun setWorkerGuard(ctx: Context, on: Boolean) {
         workerGuard = on
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_WGUARD, on).apply()
+        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_WGUARD, on).apply()
     }
 
     fun setDiagNet(ctx: Context, on: Boolean) {
         diagNet = on
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_DIAGNET, on).apply()
+        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_DIAGNET, on).apply()
     }
 
     private var swInstalled = false
@@ -651,7 +650,7 @@ object AdBlock {
 
     fun setCosmetic(ctx: Context, on: Boolean) {
         cosmetic = on
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_CSS, on).apply()
+        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_CSS, on).apply()
     }
 
     /**

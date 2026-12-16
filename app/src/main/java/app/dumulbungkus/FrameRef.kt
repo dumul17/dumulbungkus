@@ -129,7 +129,6 @@ object FrameRef {
 })();
 """
 
-    private const val PREF = "dumulbungkus_browser"
     private const val KEY_AV1 = "hide_av1"
 
     @Volatile
@@ -155,7 +154,7 @@ object FrameRef {
         if (!av1Loaded) {
             av1Loaded = true
             hideAv1 = try {
-                w.context.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE).getBoolean(KEY_AV1, true)
+                BrowserPrefs.sp(w.context).getBoolean(KEY_AV1, true)
             } catch (_: Exception) {
                 true
             }
@@ -173,7 +172,7 @@ object FrameRef {
     fun setHideAv1(ctx: Context, on: Boolean) {
         hideAv1 = on
         av1Loaded = true
-        ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean(KEY_AV1, on).apply()
+        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_AV1, on).apply()
         for (w in ArrayList(av1Webs)) applyAv1(w)
     }
 

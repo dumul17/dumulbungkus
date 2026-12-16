@@ -31,7 +31,6 @@ class FbTrack(val key: String, val url: String, val audio: Boolean, val label: S
 object BrowserStore {
     class Entry(val url: String, val title: String, val time: Long)
 
-    private const val PREF = "dumulbungkus_browser"
     private const val KEY = "history"
     private const val MAX = 300
     private const val KEY_BM = "bookmarks"
@@ -276,7 +275,7 @@ object BrowserStore {
         cur = 0
     }
 
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+    private fun prefs(ctx: Context) = BrowserPrefs.sp(ctx) // v0.36.228
 
     /** Riwayat, terbaru dulu. */
     @Synchronized

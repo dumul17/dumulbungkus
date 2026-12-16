@@ -25,7 +25,6 @@ import java.io.File
  * Berkas yang tidak sah diabaikan dan aturan lama tetap dipakai. Tidak ada yang diunduh dari internet.
  */
 object AdRules {
-    private const val PREF = "dumulbungkus_browser"
     private const val KEY_USER = "adrules_user" // sebelum v0.36.77: aturan "Tandai iklan"; dimigrasi ke berkas lalu dihapus
     private const val FILE = "adrules.json"
     private const val MAX_BYTES = 800_000L
@@ -245,7 +244,7 @@ object AdRules {
         return Rules(nh, np, ng, ns, ne) to n
     }
 
-    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+    private fun prefs(ctx: Context) = BrowserPrefs.sp(ctx)
 
     /** Tulis [r] ke berkas lewat berkas sementara (aman kalau app mati di tengah jalan). true kalau berhasil. */
     private fun write(ctx: Context, r: Rules): Boolean = try {
