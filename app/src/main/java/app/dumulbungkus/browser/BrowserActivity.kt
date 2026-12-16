@@ -3546,7 +3546,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /**
      * v0.36.25: satu trek DASH Facebook terlihat. Trek video jadi satu temuan ([SniffKind.FBDASH]) dengan alamat seluruh trek;
-     * trek suara hanya dicatat dan dipasangkan saat diunduh ([fbAudioFor]), karena suaranya bisa baru terlihat sesudah videonya.
+     * trek suara hanya dicatat dan dipasangkan saat diunduh ([HitNames.audioFor]), karena suaranya bisa baru terlihat sesudah videonya.
      */
     private fun addFbTrack(t: FbDash.Found, referer: String) {
         if (!sniffOn) return
@@ -3556,26 +3556,8 @@ class BrowserActivity : AppCompatActivity() {
         while (fbTracks.size > MAX_FB_TRACKS) fbTracks.removeAt(0)
         if (t.audio) return
         addHit(t.url, SniffKind.FBDASH, referer)
-        hits[key]?.let { if (it.title.isEmpty()) it.title = fbTitle(t.label) }
+        hits[key]?.let { if (it.title.isEmpty()) it.title = HitNames.fbTitle(web.title.orEmpty(), t.label) }
     }
-
-    /** Judul halaman tanpa embel-embel situs, ditambah kualitas: "Judul (720p)". Dipakai di daftar dan sebagai nama file. */
-    private fun fbTitle(label: String): String {
-        val page = web.title.orEmpty().trim()
-            .removeSuffix("| Facebook").removeSuffix("- Facebook").trim()
-            .ifEmpty { "Facebook" }
-        return "$page ($label)"
-    }
-
-    /** Trek suara yang paling dekat urutan terlihatnya dengan trek video [h], atau null (belum terlihat atau video tanpa suara). */
-    private fun fbAudioFor(h: Hit): String? {
-        val v = fbTracks.firstOrNull { !it.audio && it.key == h.key } ?: return null
-        return fbTracks.filter { it.audio }.minByOrNull { Math.abs(it.seq - v.seq) }?.url
-    }
-
-    /** Nama temuan untuk daftar dan spanduk: judul untuk FBDASH, selain itu ujung alamatnya. */
-    private fun hitName(h: Hit): String =
-        if (h.kind == SniffKind.FBDASH && h.title.isNotEmpty()) h.title else MediaSniffer.displayName(h.url)
 
     // v0.36.56: playlist HLS yang disamarkan ([DisguisedHls]); hanya dari utas utama
     @Volatile
@@ -3845,7 +3827,7 @@ class BrowserActivity : AppCompatActivity() {
             banner.visibility = View.GONE
             return
         }
-        bannerText.text = "[${best.kind.label}] ${hitName(best)}" +
+        bannerText.text = "[${best.kind.label}] ${HitNames.name(best)}" +
             if (best.size > 0) " · ${formatSize(best.size)}" else ""
         banner.visibility = View.VISIBLE
     }
@@ -3895,7 +3877,7 @@ class BrowserActivity : AppCompatActivity() {
         val adapter = HitListAdapter(
             this,
             list,
-            { "[${it.kind.label}] ${hitName(it)}" },
+            { "[${it.kind.label}] ${HitNames.name(it)}" },
         ) { h, t ->
             val sz = if (h.size > 0) " · ${formatSize(h.size)}" else ""
             val ms = t?.durationMs ?: 0L
@@ -4160,7 +4142,7 @@ class BrowserActivity : AppCompatActivity() {
             h.queued = true
             dismissed.add(h.key)
             if (h.kind == SniffKind.FBDASH) {
-                val audio = fbAudioFor(h)
+                val audio = HitNames.audioFor(fbTracks, h)
                 if (audio == null) {
                     Toast.makeText(app, "Trek suara belum terlihat: hanya videonya yang diunduh (tanpa suara). Putar videonya lebih lama lalu coba lagi kalau perlu suara.", Toast.LENGTH_LONG).show()
                 }
@@ -4193,7 +4175,7 @@ class BrowserActivity : AppCompatActivity() {
                     withContext(Dispatchers.Main) {
                         h.queued = false // boleh dicoba lagi
                         refreshIfAlive()
-                        Toast.makeText(app, "${hitName(h)}: ${e.message ?: "gagal dicek"}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(app, "${HitNames.name(h)}: ${e.message ?: "gagal dicek"}", Toast.LENGTH_LONG).show()
                     }
                 }
             }
