@@ -61,7 +61,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.documentfile.provider.DocumentFile
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -73,7 +72,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -271,7 +269,7 @@ class BrowserActivity : AppCompatActivity() {
                 // izin sementara sudah cukup untuk sesi ini
             }
             Prefs.setLastFolder(this, uri.toString())
-            Toast.makeText(this, "Folder simpan: ${folderName(uri)}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Folder simpan: ${SaveFolder.name(this, uri)}", Toast.LENGTH_SHORT).show()
             next?.invoke()
         }
     }
@@ -295,9 +293,9 @@ class BrowserActivity : AppCompatActivity() {
         override val scope: CoroutineScope get() = bg
         override fun alive() = !isFinishing && !isDestroyed
         override fun current() = web
-        override fun folder() = savedFolder()
+        override fun folder() = SaveFolder.current(this@BrowserActivity)
         override fun pickFolder(then: () -> Unit) = choosePickFolder(then)
-        override fun folderName(uri: Uri) = this@BrowserActivity.folderName(uri)
+        override fun folderName(uri: Uri) = SaveFolder.name(this@BrowserActivity, uri)
         override fun runOnUi(block: () -> Unit) = runOnUiThread { block() }
     })
     private val dismissed = BrowserStore.dismissed // temuan yang spanduknya sudah ditutup user (per halaman)
@@ -2219,7 +2217,7 @@ class BrowserActivity : AppCompatActivity() {
             Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
             return
         }
-        val folder = savedFolder()
+        val folder = SaveFolder.current(this)
         if (folder == null) {
             choosePickFolder { savePage() }
             return
@@ -2252,21 +2250,8 @@ class BrowserActivity : AppCompatActivity() {
                 return@saveWebArchive
             }
             bg.launch {
-                val name = try {
-                    val root = DocumentFile.fromTreeUri(app, folder) ?: throw IOException("folder tidak bisa dibuka")
-                    var n = "$base.mhtml"
-                    var i = 2
-                    while (root.findFile(n) != null) n = "$base (${i++}).mhtml"
-                    val doc = root.createFile("application/octet-stream", n) ?: throw IOException("berkas tidak bisa dibuat")
-                    val out = app.contentResolver.openOutputStream(doc.uri) ?: throw IOException("berkas tidak bisa ditulis")
-                    out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
-                    doc.name ?: n
-                } catch (_: Exception) {
-                    null
-                } finally {
-                    tmp.delete()
-                }
-                val where = folderName(folder)
+                val name = SaveFolder.writeArchive(app, folder, tmp, base)
+                val where = SaveFolder.name(app, folder)
                 runOnUiThread {
                     Toast.makeText(
                         app,
@@ -3175,26 +3160,14 @@ class BrowserActivity : AppCompatActivity() {
         return headers
     }
 
-    /** Folder simpan yang izinnya masih berlaku (dipakai bersama mode folder di Beranda: [Prefs.lastFolder]), atau null. */
-    private fun savedFolder(): Uri? {
-        val u = Prefs.lastFolder(this)?.let { Uri.parse(it) } ?: return null
-        val ok = contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission } &&
-            // v0.36.91: folder yang dipindah, diganti nama, atau dihapus tetap punya izin lama, tapi tidak bisa ditulisi lagi
-            runCatching { DocumentFile.fromTreeUri(this, u)?.let { it.exists() && it.canWrite() } == true }.getOrDefault(false)
-        return if (ok) u else null
-    }
-
-    private fun folderName(uri: Uri): String =
-        runCatching { DocumentFile.fromTreeUri(this, uri)?.name }.getOrNull().orEmpty().ifEmpty { "folder terpilih" }
-
     /** Buka pemilih folder; [then] dijalankan kalau user memilih. */
     private fun choosePickFolder(then: (() -> Unit)?) {
-        if (savedFolder() == null && Prefs.lastFolder(this) != null) {
+        if (SaveFolder.current(this) == null && Prefs.lastFolder(this) != null) {
             Toast.makeText(this, R.string.folder_saved_gone, Toast.LENGTH_LONG).show() // v0.36.91: kasih tahu kenapa ditanya lagi
         }
         afterFolder = then
         try {
-            pickFolder.launch(savedFolder() ?: Prefs.lastFolder(this)?.let { Uri.parse(it) })
+            pickFolder.launch(SaveFolder.current(this) ?: Prefs.lastFolder(this)?.let { Uri.parse(it) })
         } catch (_: Exception) {
             afterFolder = null
             Toast.makeText(this, "Tidak bisa membuka pemilih folder", Toast.LENGTH_SHORT).show()
@@ -3312,7 +3285,7 @@ class BrowserActivity : AppCompatActivity() {
      * Jeda/Batal lewat notifikasi dan tab Antrean. Cek link (satu permintaan Range) dilakukan di latar untuk nama dan ukuran asli.
      */
     private fun enqueueHits(list: List<Hit>) {
-        val folder = savedFolder()
+        val folder = SaveFolder.current(this)
         if (folder == null) {
             choosePickFolder { enqueueHits(list) }
             return
