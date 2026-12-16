@@ -44,17 +44,11 @@ import app.dumulbungkus.adblock.AdRules
 import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.adblock.PrivateNet
 import app.dumulbungkus.adblock.RedirectGuard
-import app.dumulbungkus.adblock.Site
-import app.dumulbungkus.download.DownloadLauncher
 import app.dumulbungkus.extract.DirectExtractor
 import app.dumulbungkus.extract.DisguisedHls
-import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.extract.SourceRouter
 import app.dumulbungkus.extract.WebGet
-import app.dumulbungkus.media.DashMark
 import app.dumulbungkus.media.FbDash
-import app.dumulbungkus.media.HlsChoice
-import app.dumulbungkus.media.HlsMark
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.ui.ComposeHostActivity
 import androidx.activity.OnBackPressedCallback
@@ -70,18 +64,14 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONArray
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONTokener
 import java.util.concurrent.Executors
-import kotlin.coroutines.resume
 import java.util.concurrent.TimeUnit
 
 private typealias Hit = SniffHit
@@ -96,7 +86,7 @@ private typealias Hit = SniffHit
  * [DirectExtractor]. v0.36.26: daftar Temuan memakai gambar mini + durasi ([HitThumbs], [HitListAdapter]), diambil hanya saat dialog dibuka.
  * v0.36.3: ukuran tiap temuan diukur di latar (daftar terbesar dulu, yang kecil disembunyikan) dan spanduk
  * "Unduh" muncul sendiri untuk temuan terbesar. v0.36.7: stream HLS (.m3u8) bisa diunduh: playlist master memunculkan dialog
- * pilih kualitas ([askQuality]), hasilnya satu file. DASH terdeteksi tapi belum bisa diunduh: ketukannya menyalin alamatnya.
+ * pilih kualitas ([HitDownloads]), hasilnya satu file. DASH terdeteksi tapi belum bisa diunduh: ketukannya menyalin alamatnya.
  *
  * v0.36.11: tombol Maju, tarik-ke-bawah untuk muat ulang, lencana pengintai pindah ke dalam kolom alamat (tombol mengambang
  * dihapus), dan tombol Minimalkan dihapus (Kembali di halaman pertama tetap meminimalkan lewat [goBackOrLeave]).
@@ -274,11 +264,23 @@ class BrowserActivity : AppCompatActivity() {
             next?.invoke()
         }
     }
+    /** v0.36.270: unduhan dari halaman dan temuan ke antrean (dipindah ke [HitDownloads]). */
+    private val downloads: HitDownloads = HitDownloads(this, bg, object : HitDownloads.Page {
+        override val web: WebView get() = this@BrowserActivity.web
+        override val pageUrl: String get() = this@BrowserActivity.pageUrl
+        override val incognito: Boolean get() = curTab().incognito
+        override fun nextSeq(): Int = ++hitSeq
+        override fun takeAutoStart(): Boolean = quota.takeAutoStart()
+        override fun headersFor(url: String, referer: String) = this@BrowserActivity.headersFor(url, referer)
+        override fun pickFolder(then: () -> Unit) = choosePickFolder(then)
+        override fun refresh() = this@BrowserActivity.refresh()
+    })
+
     /** v0.36.248: jalur simpan berkas blob:/data: dari halaman (dipindah ke [InlineSaver]). */
     private val pageSaver = PageSaver(
         this, { web }, { onStart }, bg,
         pickFolder = { then -> choosePickFolder(then) },
-        download = { startDownloadLink(it) },
+        download = { downloads.start(it) },
     )
 
     private val adPicker = AdPicker(this, { web }, { pageUrl }, { onStart })
@@ -297,24 +299,9 @@ class BrowserActivity : AppCompatActivity() {
         override fun info(msg: String) = adPicker.info(msg)
     })
 
-    private val inlineSaver = InlineSaver(object : InlineSaver.Host {
-        override val context: android.content.Context get() = this@BrowserActivity
-        override val scope: CoroutineScope get() = bg
-        override fun alive() = !isFinishing && !isDestroyed
-        override fun current() = web
-        override fun folder() = SaveFolder.current(this@BrowserActivity)
-        override fun pickFolder(then: () -> Unit) = choosePickFolder(then)
-        override fun folderName(uri: Uri) = SaveFolder.name(this@BrowserActivity, uri)
-        override fun runOnUi(block: () -> Unit) = runOnUiThread { block() }
-    })
     private val dismissed = BrowserStore.dismissed // temuan yang spanduknya sudah ditutup user (per halaman)
     private var bannerHit: Hit? = null
 
-    /** v0.36.7: dialog pilih kualitas HLS yang sedang tampil (ditutup di [onDestroy] supaya tidak bocor). */
-    private var qualityDialog: androidx.appcompat.app.AlertDialog? = null
-
-    /** v0.36.101: dialog tanya unduhan file dari halaman yang sedang tampil (ditutup di [onDestroy]). */
-    private val downloadPrompt = DownloadPrompt(this, pageUrl = { pageUrl }, download = { startDownloadLink(it) })
     private lateinit var banner: LinearLayout
     private lateinit var bannerText: TextView
 
@@ -527,7 +514,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         val bannerGo = MaterialButton(this).apply {
             text = "Unduh"
-            setOnClickListener { bannerHit?.let { enqueueHits(listOf(it)) } }
+            setOnClickListener { bannerHit?.let { downloads.enqueue(listOf(it)) } }
         }
         val bannerClose = iconButton(R.drawable.ic_close, "Tutup") {
             bannerHit?.let { dismissed.add(it.key) }
@@ -925,7 +912,7 @@ class BrowserActivity : AppCompatActivity() {
         w.setOnLongClickListener { longPress() }
         w.setFindListener { active, total, _ -> find?.showCount(active, total) }
         // tautan yang memang unduhan (Content-Disposition: attachment, dll.) diperlakukan seperti temuan
-        w.setDownloadListener { url, _, disposition, mime, length -> downloadLink(url, disposition, mime, length) }
+        w.setDownloadListener { url, _, disposition, mime, length -> downloads.link(url, disposition, mime, length) }
         Incognito.cookies(curTab().incognito).apply {
             setAcceptCookie(true)
             // v0.36.82: dulu selalu true; dibebaskan per situs di onPageStarted. v0.36.147 (audit #12): dihitung dari alamat tab saat
@@ -1591,7 +1578,7 @@ class BrowserActivity : AppCompatActivity() {
         val clean = LinkClean.clean(url)
         if (clean != url) add("Salin tautan yang bersih") { copyText(clean) }
         if (!isImage && linkText.isNotBlank()) add("Salin teks link") { copyText(linkText.trim()) }
-        add(if (isImage) "Unduh gambar" else "Unduh link") { downloadLink(url) }
+        add(if (isImage) "Unduh gambar" else "Unduh link") { downloads.link(url) }
         add(if (isImage) "Bagikan alamat gambar" else "Bagikan link") { shareText(url) }
         val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.WHITE)
         val dim = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.GRAY)
@@ -1709,9 +1696,7 @@ class BrowserActivity : AppCompatActivity() {
         probePool.shutdownNow()
         translator.shutdown()
         popup?.release()
-        qualityDialog?.dismiss()
-        qualityDialog = null
-        downloadPrompt.dismiss()
+        downloads.dismiss()
         if (!closing) syncTab()
         (web.parent as? ViewGroup)?.removeView(web)
         if (closing) {
@@ -2213,7 +2198,7 @@ class BrowserActivity : AppCompatActivity() {
     @Volatile
     private var disguiseGen = 0 // v0.36.111: dibaca juga dari utas intercept WebView; hanya utas utama yang menaikkan
 
-    /** v0.36.102: jatah pengukuran ([probe]) dan unduhan tanpa dialog ([downloadLink]) per halaman; diisi ulang tiap halaman dimulai. */
+    /** v0.36.102: jatah pengukuran ([probe]) dan unduhan tanpa dialog ([HitDownloads.link]) per halaman; diisi ulang tiap halaman dimulai. */
     private val quota = PageQuota(MAX_PROBES, MAX_AUTO_STARTS)
 
     /** v0.36.113: alamat media yang sudah diterima [addHit] di halaman ini (dibaca utas intercept, ditulis utas utama); lihat [Client.shouldInterceptRequest]. */
@@ -2559,7 +2544,7 @@ class BrowserActivity : AppCompatActivity() {
                         ?.setPrimaryClip(ClipData.newPlainText("stream", streams.first().url))
                     Toast.makeText(this, "Streaming ${streams.first().kind.label} belum bisa diunduh. Alamatnya disalin.", Toast.LENGTH_LONG).show()
                 }
-                if (direct.isNotEmpty()) enqueueHits(direct)
+                if (direct.isNotEmpty()) downloads.enqueue(direct)
             }
             // "Semua": centang semua yang bisa diunduh dan belum di antrean (bisa dibalik); dialog tidak ditutup
             dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
@@ -2628,184 +2613,6 @@ class BrowserActivity : AppCompatActivity() {
         } catch (_: Exception) {
             afterFolder = null
             Toast.makeText(this, "Tidak bisa membuka pemilih folder", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    /**
-     * Alamat unduhan biasa dari halaman (bukan temuan pengintai). v0.36.101: media (video, audio, HLS) tetap langsung masuk
-     * antrean; file lain (APK, ZIP, PDF, dll.) ditanya dulu, kecuali situs halamannya sudah diberi "Jangan tanya lagi".
-     * Alamat non-http(s) (blob:, data:, content:, dll.) ditolak: tidak bisa diunduh dari luar halamannya.
-     */
-    private fun downloadLink(url: String, disposition: String? = null, mime: String? = null, length: Long = -1L) {
-        val scheme = Uri.parse(url).scheme?.lowercase().orEmpty()
-        if (scheme == "blob" || scheme == "data") {
-            downloadInline(url, scheme, disposition, mime, length) // v0.36.131: tombol Export di halaman (berkas dibuat di browser)
-            return
-        }
-        if (scheme != "http" && scheme != "https") {
-            Toast.makeText(this, "Alamat unduhan jenis ini tidak didukung", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val incog = curTab().incognito
-        val site = Site.of(hostOf(pageUrl))
-        val direct = MediaSniffer.isMediaDownload(url, mime, disposition) || (!incog && Prefs.dlTrusted(this, site))
-        // v0.36.102: batas unduhan tanpa tanya per halaman; lewat itu (skrip yang menembakkan unduhan terus-menerus) ditanya juga
-        if (direct && quota.takeAutoStart()) {
-            startDownloadLink(url)
-            return
-        }
-        downloadPrompt.show(url, disposition, mime, length, site, incog)
-    }
-
-    /**
-     * v0.36.131: unduhan `blob:` / `data:` (tombol Export di situs web: CSV, JSON, Markdown, dll.). Tidak ada alamat jaringan untuk
-     * diantrekan: isinya dibaca dari halaman (blob, maksimal [InlineFile.BLOB_MAX_BYTES]) atau dari alamatnya (data), lalu langsung
-     * ditulis ke folder simpan. Aturan tanya-dulu dan batas unduhan otomatis per halaman sama dengan unduhan biasa.
-     */
-    private fun downloadInline(url: String, scheme: String, disposition: String?, mime: String?, length: Long) {
-        val name = InlineFile.nameFor(disposition, mime)
-        val incog = curTab().incognito
-        val site = Site.of(hostOf(pageUrl))
-        // v0.36.153 (audit #17): blob hanya hidup di halaman asalnya, jadi WebView-nya dicatat sekarang (dialog tanya bisa lama dijawab,
-        // tab bisa pindah di antaranya)
-        val origin = web
-        val go: () -> Unit = { if (scheme == "data") inlineSaver.saveDataUrl(url, name) else inlineSaver.saveBlob(origin, url, name) }
-        if (!incog && Prefs.dlTrusted(this, site) && quota.takeAutoStart()) {
-            go()
-            return
-        }
-        downloadPrompt.show(url, disposition, mime, length, site, incog, nameOverride = name, start = go)
-    }
-
-    private fun startDownloadLink(url: String) {
-        val key = MediaSniffer.keyOf(url)
-        val kind = if (MediaSniffer.classify(url) == SniffKind.HLS) SniffKind.HLS else SniffKind.VIDEO
-        val h = hits[key] ?: Hit(url, kind, pageUrl, key, ++hitSeq)
-        enqueueHits(listOf(h))
-    }
-
-    /**
-     * Masukkan temuan ke antrean unduhan app (folder simpan, satu per satu di latar). Browser tetap terbuka: progres dan
-     * Jeda/Batal lewat notifikasi dan tab Antrean. Cek link (satu permintaan Range) dilakukan di latar untuk nama dan ukuran asli.
-     */
-    private fun enqueueHits(list: List<Hit>) {
-        val folder = SaveFolder.current(this)
-        if (folder == null) {
-            choosePickFolder { enqueueHits(list) }
-            return
-        }
-        val todo = list.filter { !it.queued }
-        if (todo.isEmpty()) {
-            Toast.makeText(this, "Sudah di antrean", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val app = applicationContext
-        val incog = curTab().incognito // tab penyamaran: header (cookie) hanya di memori, dan unduhan tidak dicatat di Sesi
-        // header diambil sekarang (utas utama): cookie paling baru, dan tersimpan untuk Cek, unduh, dan Lanjutkan
-        // v0.36.25: temuan Facebook: alamat yang diantrekan memuat alamat suaranya ([DashMark]); dipasangkan sekarang (utas utama)
-        val fbLinks = HashMap<String, String>()
-        for (h in todo) {
-            SniffHeaders.put(app, h.url, headersFor(h.url, h.referer), memoryOnly = incog)
-            h.queued = true
-            dismissed.add(h.key)
-            if (h.kind == SniffKind.FBDASH) {
-                val audio = HitNames.audioFor(fbTracks, h)
-                if (audio == null) {
-                    Toast.makeText(app, "Trek suara belum terlihat: hanya videonya yang diunduh (tanpa suara). Putar videonya lebih lama lalu coba lagi kalau perlu suara.", Toast.LENGTH_LONG).show()
-                }
-                fbLinks[h.key] = DashMark.make(h.url, audio, h.title)
-            }
-        }
-        refresh()
-        val keep = Prefs.keepFolders(app)
-        val wifi = Prefs.wifiOnly(app)
-        bg.launch {
-            val extractor = DirectExtractor { SniffHeaders.get(app, it) }
-            for (h in todo) {
-                try {
-                    var link = fbLinks[h.key] ?: h.url
-                    if (h.kind == SniffKind.HLS) {
-                        // v0.36.7: playlist HLS: pilih kualitas dulu; alamat yang diantrekan adalah alamat kualitas itu (berpenanda)
-                        val picked = chooseHls(app, h, extractor, incog)
-                        if (picked == null) {
-                            withContext(Dispatchers.Main) {
-                                h.queued = false // user membatalkan: boleh dicoba lagi
-                                refreshIfAlive()
-                            }
-                            continue
-                        }
-                        link = picked
-                    }
-                    val info = extractor.fetch(link)
-                    withContext(Dispatchers.Main) { queueOne(app, folder, link, info, keep, wifi, incog) }
-                } catch (e: Exception) {
-                    withContext(Dispatchers.Main) {
-                        h.queued = false // boleh dicoba lagi
-                        refreshIfAlive()
-                        Toast.makeText(app, "${HitNames.name(h)}: ${e.message ?: "gagal dicek"}", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * v0.36.7: alamat HLS yang akan di-Cek untuk [h]. Playlist master: user memilih kualitas lewat [askQuality] (kalau hanya satu
-     * yang bisa diunduh, langsung dipakai). Playlist media: apa adanya. Null = user membatalkan. Galat dilempar ke pemanggil.
-     */
-    private suspend fun chooseHls(app: android.content.Context, h: Hit, extractor: DirectExtractor, incog: Boolean): String? {
-        val choices = extractor.hlsChoices(h.url) ?: return HlsMark.mark(h.url)
-        val picked = if (choices.size == 1) choices[0] else askQuality(h, choices) ?: return null
-        // playlist kualitas dan segmennya butuh Referer dan cookie yang sama dengan playlist master
-        SniffHeaders.put(app, picked.variant.url, SniffHeaders.get(app, h.url), memoryOnly = incog)
-        return HlsMark.mark(picked.variant.url)
-    }
-
-    /**
-     * v0.36.7: dialog pilih kualitas (terbaik di atas, sudah terpilih). Null = Batal atau dialog tertutup. Kalau browser sedang
-     * ditutup atau diminimalkan (tidak ada layar untuk dialog), dipakai kualitas terbaik saja daripada unduhannya hilang.
-     */
-    private suspend fun askQuality(h: Hit, choices: List<HlsChoice>): HlsChoice? = withContext(Dispatchers.Main) {
-        if (isFinishing || isDestroyed) return@withContext choices.first()
-        suspendCancellableCoroutine<HlsChoice?> { cont ->
-            var chosen = 0
-            val labels = choices.map { it.label() }.toTypedArray()
-            val dialog = MaterialAlertDialogBuilder(this@BrowserActivity)
-                .setTitle("Pilih kualitas · ${MediaSniffer.displayName(h.url)}")
-                .setSingleChoiceItems(labels, 0) { _, i -> chosen = i }
-                .setPositiveButton("Unduh") { _, _ -> if (cont.isActive) cont.resume(choices[chosen]) }
-                .setNegativeButton("Batal", null)
-                .setOnDismissListener { if (cont.isActive) cont.resume(null) } // Batal, ketuk di luar, atau activity ditutup
-                .create()
-            qualityDialog = dialog
-            cont.invokeOnCancellation { runCatching { dialog.dismiss() } }
-            dialog.show()
-        }
-    }
-
-    private fun refreshIfAlive() {
-        if (!isFinishing && !isDestroyed) refresh()
-    }
-
-    /**
-     * Jalan di utas utama. Tidak memakai activity (browser boleh sudah ditutup). v0.36.188 (Fase 2c): browser hanya menyerahkan
-     * permintaan ke [DownloadLauncher.submitFolder]; sesi, jalur, dan antrean diurus di sana, di sini tinggal toast.
-     */
-    private fun queueOne(app: android.content.Context, folder: Uri, link: String, info: ShareInfo, keep: Boolean, wifi: Boolean, incognito: Boolean = false) {
-        val res = DownloadLauncher.submitFolder(app, DownloadLauncher.FolderRequest(folder, link, info, keep, wifi, incognito))
-        val out = res.outcome
-        when (out) {
-            is DownloadLauncher.Outcome.Duplicate -> {
-                Toast.makeText(app, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
-                return
-            }
-            is DownloadLauncher.Outcome.Queued ->
-                Toast.makeText(app, app.getString(R.string.queue_added, out.waiting) + ": ${res.label}", Toast.LENGTH_SHORT).show()
-            is DownloadLauncher.Outcome.Started ->
-                Toast.makeText(app, "Mulai mengunduh: ${res.label}", Toast.LENGTH_SHORT).show()
-        }
-        if (res.serviceDenied) {
-            Toast.makeText(app, "Buka DumulBungkus untuk memulai unduhan di antrean", Toast.LENGTH_LONG).show()
         }
     }
 
