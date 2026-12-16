@@ -1,5 +1,7 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.media.HlsIndex
+import app.dumulbungkus.media.HlsParser
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals

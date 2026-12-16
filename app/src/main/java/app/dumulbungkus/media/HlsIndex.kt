@@ -1,4 +1,4 @@
-package app.dumulbungkus
+package app.dumulbungkus.media
 
 import android.content.Context
 import java.security.MessageDigest

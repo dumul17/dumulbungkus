@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v0.36.230 (Fase 5, pilot 1): package `app.dumulbungkus.media` (pilot: `TsMp4`, `TsRemux`, `RemuxCheck`) berisi kode murni JDK/Android
+ * v0.36.230 (Fase 5, pilot 1): package `app.dumulbungkus.media` (pilot TS v230; parser HLS/DASH + `AudioExtract` menyusul v231) berisi kode murni JDK/Android
  * yang tidak tahu sisa app. Pagar sumber (gaya [app.dumulbungkus.PrefsBoundaryTest]): berkas di folder `media/` harus berpaket
  * `app.dumulbungkus.media` dan tidak boleh mengimpor apa pun dari package induk `app.dumulbungkus` (kecuali sub-package media sendiri).
  * Kalau merah karena butuh tipe dari root, jangan buka impornya: bawa tipenya masuk ke `media` atau teruskan lewat parameter/lambda.
@@ -31,7 +31,7 @@ class MediaPackageBoundaryTest {
         assertEquals(emptyList<String>(), bad)
     }
 
-    @Test fun pilotMasihLengkap() {
-        assertEquals(listOf("RemuxCheck.kt", "TsMp4.kt", "TsRemux.kt"), files().map { it.name }.sorted())
+    @Test fun isiMediaLengkap() {
+        assertEquals(listOf("AudioExtract.kt", "FbDash.kt", "HlsBudget.kt", "HlsIndex.kt", "HlsIo.kt", "HlsParser.kt", "RemuxCheck.kt", "TsMp4.kt", "TsRemux.kt"), files().map { it.name }.sorted())
     }
 }

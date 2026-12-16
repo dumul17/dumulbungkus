@@ -1,4 +1,4 @@
-package app.dumulbungkus
+package app.dumulbungkus.media
 
 import java.io.IOException
 import java.util.Locale

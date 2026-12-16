@@ -1,4 +1,4 @@
-package app.dumulbungkus
+package app.dumulbungkus.media
 
 import java.io.ByteArrayOutputStream
 import java.io.IOException

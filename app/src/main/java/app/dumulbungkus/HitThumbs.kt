@@ -5,6 +5,9 @@ import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.util.Log
 import android.util.LruCache
+import app.dumulbungkus.media.HlsIo
+import app.dumulbungkus.media.HlsParser
+import app.dumulbungkus.media.HlsUnit
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request

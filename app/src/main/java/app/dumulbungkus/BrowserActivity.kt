@@ -40,6 +40,8 @@ import android.widget.Toast
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.TextView
+import app.dumulbungkus.media.DashMark
+import app.dumulbungkus.media.FbDash
 import app.dumulbungkus.ui.ComposeHostActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts

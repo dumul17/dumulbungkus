@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.media.HlsParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

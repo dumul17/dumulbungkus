@@ -1,4 +1,4 @@
-package app.dumulbungkus
+package app.dumulbungkus.media
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

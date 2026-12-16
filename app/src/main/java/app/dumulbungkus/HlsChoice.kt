@@ -1,5 +1,8 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.media.HlsMedia
+import app.dumulbungkus.media.HlsVariant
+
 /**
  * Satu pilihan kualitas untuk user: [variant] dari playlist master, beserta hasil membaca playlist medianya ([media]; hanya yang
  * bisa diunduh yang sampai ke layar, jadi di layar tidak pernah null).
