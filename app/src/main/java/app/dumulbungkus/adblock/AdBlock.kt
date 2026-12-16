@@ -1602,7 +1602,7 @@ object AdBlock {
 (function () {
   if (window.__dumulAdPush) return;
   window.__dumulAdPush = true;
-  var CHAT = /(^|\.)(whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|teams\.microsoft\.com|linkedin\.com|x\.com|twitter\.com|reddit\.com|twitch\.tv)$/;
+  var CHAT = /(^|\.)(whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|teams\.microsoft\.com|linkedin\.com|x\.com|twitter\.com|reddit\.com|twitch\.tv|youtube\.com|youtube-nocookie\.com)$/; // v0.36.244: label Sponsored di pemutar YouTube = iklan video, bukan spanduk
   var isTop = window.top === window;
   var allow = window.__dumulAdAllow || [];
   function allowed(h) {
@@ -1697,6 +1697,8 @@ object AdBlock {
     var root = box(t.parentNode, typ);
     if (!root) { if (typ) log('tidak ada pembungkus melayang untuk ' + desc(t.parentNode)); return; }
     if (root.__dumulHid) return;
+    // v0.36.244: kotak berisi video = pemutar (label iklan ada di dalamnya); menyembunyikannya membuat layar hitam, audio tetap jalan
+    if (root.tagName === 'VIDEO' || root.querySelector('video')) { log('lewati pemutar ' + desc(root)); return; }
     if (typ && !clickable(root)) { log('tidak ada tombol di ' + desc(root)); return; }
     hide(root);
   }
