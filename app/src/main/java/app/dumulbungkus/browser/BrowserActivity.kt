@@ -144,6 +144,7 @@ class BrowserActivity : AppCompatActivity() {
     private var fbHomeFiredTab: BrowserStore.Tab? = null
     private var fbHomeFiredUrl: String? = null
     private var fbHomeFiredAt = 0L
+    private var fbHomeFires = 0
 
     /** v0.36.241: gerbang masuk rute vertikal lewat SPA (lihat [VerticalEntry]); anti-loop muat segar per tab+alamat. */
     private val verticalGate = VerticalEntry.Gate()
@@ -1325,10 +1326,12 @@ class BrowserActivity : AppCompatActivity() {
         w.evaluateJavascript(
             "(function(){if(document.readyState!=='complete')return'busy';var b=document.body;if(!b)return'empty';" +
                 "var t=(b.innerText||'').trim().length;" +
-                "if(b.querySelector('[role=\"feed\"] [role=\"article\"],article'))return'feed:'+t;" +
+                "if(Array.prototype.some.call(b.querySelectorAll('article,[role=\"article\"]')," +
+                "function(a){return(a.innerText||'').trim().length>=40}))return'feed:'+t;" +
                 "if(b.querySelector('[aria-busy=\"true\"],[role=\"progressbar\"]'))return'skeleton:'+t;" +
-                "if(b.querySelector('video,canvas,img,iframe'))return'ok';" +
-                "return(b.children.length===0||t===0)?'empty':'ok'})()",
+                "var m=b.querySelector('video,canvas,img,iframe');" +
+                "if(!m&&(b.children.length===0||t===0))return'empty';" +
+                "return(t<400&&!b.querySelector('input[type=\"password\"]'))?'thin:'+t:'ok'})()",
         ) { raw -> act(raw?.trim('"') ?: "ok") }
     }
 
@@ -1345,45 +1348,53 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /**
-     * v0.36.240: watchdog skeleton beranda FB. Balik ke beranda (SPA, Kembali, resume, parkir, tab ditahan) bisa
-     * meninggalkan placeholder loading yang fetch feed-nya tidak pernah dilanjutkan SPA-nya, dan tidak ada pagar
-     * native yang melihatnya: dokumen selesai dimuat dan tidak kosong polos. Probe dua kali (+8/+14 dtk); dua-duanya
-     * skeleton dan teks tidak bertambah = nyangkut, satu kali muat segar. Anti-loop: maks sekali per tab+alamat
-     * per 60 dtk, dan feed yang pernah terlihat membersihkan catatan itu.
+     * v0.36.240/v0.36.243: watchdog skeleton beranda FB. Balik ke beranda (SPA, Kembali, resume, parkir, tab ditahan) bisa
+     * meninggalkan placeholder loading yang fetch feed-nya tidak pernah dilanjutkan SPA-nya. Probe berkala (pertama +8 dtk,
+     * lalu tiap 6 dtk) sampai feed terlihat atau jatah [FbSkeleton.MAX_TICKS] habis. Dua probe berturut nyangkut = muat
+     * segar. Anti-loop: maks [FbSkeleton.MAX_FIRES] muat segar per tab+alamat; jatah kembali sesudah feed terlihat atau
+     * [FbSkeleton.RESET_MS] tanpa muat segar. Status tiap probe masuk laporan Diagnosa.
      */
     private fun armFbHomeWatch(w: WebView) {
         val u = w.url.orEmpty()
         if (!UrlSuggest.isFbHome(u) || onStart || homeOver) { fbHomeSeq++; fbHomeArmedUrl = null; return }
         if (fbHomeArmedUrl == u) return // sudah terpasang untuk alamat ini; jangan undur terus oleh update riwayat SPA
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (fbHomeFiredTab === curTab() && fbHomeFiredUrl == u && now - fbHomeFiredAt < 60_000) return
         fbHomeArmedUrl = u
         val seq = ++fbHomeSeq
-        var first: String? = null
+        var prev: String? = null
+        var ticks = 0
         fun alive() = seq == fbHomeSeq && w === web && !isFinishing && !isDestroyed && !onStart && !homeOver &&
             UrlSuggest.isFbHome(w.url)
-        w.postDelayed({
-            if (!alive()) return@postDelayed
-            probeDoc(w) { st ->
-                if (!alive()) return@probeDoc
-                if (st.startsWith("feed:")) { fbHomeFiredTab = null; fbHomeFiredUrl = null; fbHomeArmedUrl = null; fbHomeSeq++; return@probeDoc }
-                first = st
-                if (!st.startsWith("skeleton:")) { fbHomeArmedUrl = null; fbHomeSeq++ } // sehat/sibuk: bukan skeleton nyangkut
-            }
-        }, 8_000)
-        w.postDelayed({
-            if (!alive() || first == null) return@postDelayed
-            probeDoc(w) { st ->
-                if (!alive()) return@probeDoc
-                fbHomeArmedUrl = null
-                if (st.startsWith("feed:")) { fbHomeFiredTab = null; fbHomeFiredUrl = null; return@probeDoc }
-                if (!FbSkeleton.stuck(first, st)) return@probeDoc
-                fbHomeFiredTab = curTab(); fbHomeFiredUrl = w.url; fbHomeFiredAt = android.os.SystemClock.elapsedRealtime()
-                syncTab() // alamat SPA beranda belum tentu ada di tab; freshLoad memuat dari alamat tab
-                restoreBack = effectiveBack(curTab()) // jangan timpa riwayat Kembali dengan restoreBack basi
-                freshLoad(w)
-            }
-        }, 14_000)
+        fun tick(delay: Long) {
+            w.postDelayed({
+                if (!alive()) return@postDelayed
+                probeDoc(w) { st ->
+                    if (!alive()) return@probeDoc
+                    FbSkeleton.note("probe ${++ticks}: $st")
+                    if (st.startsWith("feed:")) {
+                        fbHomeFiredTab = null; fbHomeFiredUrl = null; fbHomeFires = 0; fbHomeArmedUrl = null
+                        return@probeDoc
+                    }
+                    if (FbSkeleton.stuck(prev, st)) {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (fbHomeFiredTab !== curTab() || fbHomeFiredUrl != w.url || now - fbHomeFiredAt > FbSkeleton.RESET_MS) fbHomeFires = 0
+                        if (fbHomeFires < FbSkeleton.MAX_FIRES) {
+                            fbHomeFires++
+                            FbSkeleton.note("muat segar ke-$fbHomeFires")
+                            fbHomeFiredTab = curTab(); fbHomeFiredUrl = w.url; fbHomeFiredAt = now
+                            fbHomeArmedUrl = null
+                            syncTab() // alamat SPA beranda belum tentu ada di tab; freshLoad memuat dari alamat tab
+                            restoreBack = effectiveBack(curTab()) // jangan timpa riwayat Kembali dengan restoreBack basi
+                            freshLoad(w)
+                            armFbHomeWatch(w) // jadwalkan lagi: hasil muat segar juga bisa nyangkut
+                            return@probeDoc
+                        }
+                    }
+                    prev = st
+                    if (ticks < FbSkeleton.MAX_TICKS) tick(6_000) else fbHomeArmedUrl = null
+                }
+            }, delay)
+        }
+        tick(8_000)
     }
 
     /** Muat ulang: kalau halaman hasil pulihan belum utuh atau dokumennya kosong polos, muat dari nol (reload() di WebView seperti itu tidak berefek). */
@@ -3389,6 +3400,7 @@ class BrowserActivity : AppCompatActivity() {
             w.evaluateJavascript(AdBlock.diagJs()) { raw ->
                 val sb = StringBuilder()
                 sb.append("Halaman: ").append(w.url).append('\n')
+                sb.append("--- watchdog beranda FB ---\n").append(FbSkeleton.report()).append('\n')
                 sb.append(BrowserTools.decodeJsString(raw) ?: "(JS tidak membalas)").append('\n')
                 sb.append("--- navigasi halaman utama (terbaru; g=ketukan r=lompatan server L=pada tautan) ---\n").append(AdBlock.navReport()).append('\n')
                 val snap = NetLog.snapshot()

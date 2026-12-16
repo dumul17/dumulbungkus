@@ -114,4 +114,9 @@ class VerticalEntryTest {
         assertFalse(g.history(vertical = false, routeNeedsFresh = false)) // balik ke feed: setelan diketatkan
         assertTrue(g.history(vertical = true, routeNeedsFresh = true))
     }
+
+    @Test fun placeholderTanpaPenandaLoadingJugaNyangkut() {
+        assertTrue(app.dumulbungkus.browser.FbSkeleton.stuck("thin:0", "thin:0"))
+        assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck("thin:10", "ok"))
+    }
 }

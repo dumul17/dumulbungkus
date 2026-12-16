@@ -149,13 +149,30 @@ object LinkClean {
  * berjarak beberapa detik sama-sama skeleton dan teksnya tidak bertambah: itu pembeda lambat vs macet.
  */
 object FbSkeleton {
+    const val MAX_TICKS = 10
+    const val MAX_FIRES = 2
+    const val RESET_MS = 120_000L
+
+    private val log = ArrayDeque<String>()
+
+    fun note(line: String) {
+        log.addLast(line)
+        while (log.size > 12) log.removeFirst()
+    }
+
+    fun report(): String = if (log.isEmpty()) "(belum ada probe)" else log.joinToString("\n")
+
     fun stuck(first: String?, second: String?): Boolean {
         val a = len(first) ?: return false
         val b = len(second) ?: return false
         return b <= a
     }
-    private fun len(status: String?): Int? =
-        status?.takeIf { it.startsWith("skeleton:") }?.substringAfter(':')?.toIntOrNull()
+
+    private fun len(status: String?): Int? = when {
+        status == "empty" -> 0
+        status?.startsWith("skeleton:") == true || status?.startsWith("thin:") == true -> status.substringAfter(':').toIntOrNull()
+        else -> null
+    }
 }
 
 /**
