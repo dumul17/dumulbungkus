@@ -27,7 +27,6 @@ import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
@@ -54,8 +53,6 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.appcompat.app.AppCompatActivity
-import app.dumulbungkus.ui.formatSize
-import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CoroutineScope
@@ -208,10 +205,7 @@ class BrowserActivity : AppCompatActivity() {
      * v0.36.16: tombol mengambang pengintai media (ikon app + lencana jumlah temuan), menggantikan tombol "Temuan (n)".
      * [sniffOn] = cermin [BrowserStore.Tab.sniff] tab aktif, supaya aman dibaca dari utas WebView (shouldInterceptRequest).
      */
-    private lateinit var found: FrameLayout
-    private lateinit var foundBg: GradientDrawable
-    private lateinit var foundIcon: ImageView
-    private lateinit var foundBadge: TextView
+    private lateinit var foundButton: FoundButton // v0.36.273: tombol pengintai di kolom alamat
 
     @Volatile
     private var sniffOn = false
@@ -291,15 +285,10 @@ class BrowserActivity : AppCompatActivity() {
     })
 
     private val dismissed = BrowserStore.dismissed // temuan yang spanduknya sudah ditutup user (per halaman)
-    private var bannerHit: Hit? = null
 
-    private lateinit var banner: LinearLayout
-    private lateinit var bannerText: TextView
-
-    /** v0.36.10: spanduk "Ambil file" untuk halaman TeraBox / Drive ([SourceRouter]); [grabMatch] = halaman yang sedang ditawarkan. */
-    private lateinit var grab: LinearLayout
-    private lateinit var grabText: TextView
-    private var grabMatch: SourceRouter.Match? = null
+    /** v0.36.273: spanduk "Unduh" dan "Ambil file" (dipindah ke [DownloadBanner] dan [GrabBanner]). */
+    private lateinit var downloadBanner: DownloadBanner
+    private lateinit var grabBanner: GrabBanner
 
     /**
      * v0.36.80: spanduk "Popup diblokir" (tombol Buka + tutup) di dasar halaman, menggantikan toast yang tidak bisa diketuk.
@@ -424,7 +413,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             setOnClickListener { showTabs() }
         }
-        val bar = SwipeBar(this, urlBox, { found }, ::canSwipeTab, ::swipeTab, { isFinishing }).apply {
+        val bar = SwipeBar(this, urlBox, { foundButton.view }, ::canSwipeTab, ::swipeTab, { isFinishing }).apply {
             pill = urlWrap
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -480,100 +469,22 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.16: tombol bulat pengintai; ketuk = nyalakan pengintai (kalau mati) atau buka daftar temuan, tahan = nyala/mati
         // v0.36.11: tidak lagi mengambang di atas halaman, tapi di dalam kolom alamat (lihat [urlWrap])
         sniffOn = curTab().sniff
-        foundBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
-        foundIcon = ImageView(this).apply { setImageResource(R.drawable.ic_bungkus) }
-        foundBadge = TextView(this).apply {
-            gravity = Gravity.CENTER
-            textSize = 10f
-            setTextColor(Color.WHITE)
-            minWidth = (18 * dp).toInt()
-            minHeight = (18 * dp).toInt()
-            setPadding((4 * dp).toInt(), 0, (4 * dp).toInt(), 0)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 9 * dp
-                setColor(0xFFD32F2F.toInt())
-            }
-            visibility = View.GONE
-        }
-        found = FrameLayout(this).apply {
-            background = foundBg
-            isClickable = true
-            setOnClickListener { onFoundTap() }
-            setOnLongClickListener {
-                toggleSniff()
-                true
-            }
-            addView(foundIcon, FrameLayout.LayoutParams((20 * dp).toInt(), (20 * dp).toInt(), Gravity.CENTER))
-            addView(foundBadge, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
-        }
+        foundButton = FoundButton(this, onTap = { onFoundTap() }, onHold = { toggleSniff() })
         urlWrap.addView(
-            found,
+            foundButton.view,
             FrameLayout.LayoutParams((32 * dp).toInt(), (32 * dp).toInt(), Gravity.END or Gravity.CENTER_VERTICAL).apply {
                 marginEnd = (5 * dp).toInt()
             },
         )
-        updateButton()
+        foundButton.update(sniffOn, onStart)
 
         // spanduk "Unduh" ala IDM: muncul sendiri di dasar halaman untuk media terbesar yang terdeteksi
-        bannerText = TextView(this).apply {
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setTextColor(ink)
-        }
-        val bannerGo = MaterialButton(this).apply {
-            text = "Unduh"
-            setOnClickListener { bannerHit?.let { downloads.enqueue(listOf(it)) } }
-        }
-        val bannerClose = iconButton(R.drawable.ic_close, "Tutup") {
-            bannerHit?.let { dismissed.add(it.key) }
-            updateBanner()
-        }
-        banner = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding((16 * dp).toInt(), 0, 0, 0)
-            background = GradientDrawable().apply {
-                cornerRadius = 16 * dp
-                setColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY))
-            }
-            elevation = 8 * dp
-            visibility = View.GONE
-            addView(bannerText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(bannerGo)
-            addView(bannerClose)
-        }
-
+        val closeButton = { onClose: () -> Unit -> iconButton(R.drawable.ic_close, "Tutup", onClick = onClose) }
+        downloadBanner = DownloadBanner(this, ink, closeButton) { downloads.enqueue(listOf(it)) }
         // spanduk "Ambil file" di atas halaman: link share yang dikenal ekstraktor dioper ke Cek di Beranda (seperti menu Bagikan)
-        grabText = TextView(this).apply {
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setTextColor(ink)
-        }
-        val grabGo = MaterialButton(this).apply {
-            text = "Ambil file"
-            setOnClickListener { grabFiles() }
-        }
-        val grabClose = iconButton(R.drawable.ic_close, "Tutup") {
-            grabMatch?.let { BrowserStore.grabDismissed.add(it.key) }
-            updateGrab(pageUrl)
-        }
-        grab = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding((16 * dp).toInt(), 0, 0, 0)
-            background = GradientDrawable().apply {
-                cornerRadius = 16 * dp
-                setColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY))
-            }
-            elevation = 8 * dp
-            visibility = View.GONE
-            addView(grabText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(grabGo)
-            addView(grabClose)
-        }
+        grabBanner = GrabBanner(this, ink, closeButton, pageUrl = { pageUrl })
 
-        val popupBar = PopupBar(this, ink, banner = { banner }, blocked = { lastBlockedPopup }, onOpen = { openBlockedPopup() })
+        val popupBar = PopupBar(this, ink, banner = { downloadBanner.view }, blocked = { lastBlockedPopup }, onOpen = { openBlockedPopup() })
         popup = popupBar
 
         val findBar = FindBar(this, ink, web = { web }) { onClose -> iconButton(R.drawable.ic_close, "Tutup pencarian", onClick = onClose) }
@@ -587,14 +498,14 @@ class BrowserActivity : AppCompatActivity() {
             // tepat di atas WebView (indeks 1), di bawah spanduk; pembungkus WebView tab baru selalu masuk di indeks 0
             addView(start.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(
-                grab,
+                grabBanner.view,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.TOP
                     setMargins((16 * dp).toInt(), (8 * dp).toInt(), (16 * dp).toInt(), 0)
                 },
             )
             addView(
-                banner,
+                downloadBanner.view,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.BOTTOM
                     setMargins((16 * dp).toInt(), 0, (16 * dp).toInt(), (16 * dp).toInt())
@@ -1047,7 +958,7 @@ class BrowserActivity : AppCompatActivity() {
             loadBar.visibility = View.GONE
             if (!urlBox.hasFocus()) urlBox.setText("")
         }
-        updateButton()
+        foundButton.update(sniffOn, onStart)
     }
 
     /** v0.36.14: simpan daftar tab ke disk (alamat, judul, mode desktop) supaya bertahan kalau app dimatikan sistem. */
@@ -1578,7 +1489,7 @@ class BrowserActivity : AppCompatActivity() {
             labels.add(label)
             acts.add(act)
         }
-        if (share != null) add("Ambil file (${share.source.label})") { grabFiles(share) }
+        if (share != null) add("Ambil file (${share.source.label})") { grabBanner.open(share) }
         add(if (isImage) "Buka gambar di tab baru" else "Buka di tab baru") { newTab(url, fromLink = true) }
         add("Buka di tab Privat") { openIncognitoTab(url) }
         add(if (isImage) "Salin alamat gambar" else "Salin URL") { copyText(url) }
@@ -1858,7 +1769,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /**
      * v0.36.12: buka layar utama dari menu. Layar utama singleTask, jadi browser ini ikut ditutup dan WebView-nya dititipkan hidup
-     * di [ParkedWeb.view] (sama seperti [grabFiles]): tombol Browser di Beranda memasangnya lagi tanpa muat ulang.
+     * di [ParkedWeb.view] (sama seperti [GrabBanner.open]): tombol Browser di Beranda memasangnya lagi tanpa muat ulang.
      */
     private fun openHost(queue: Boolean) {
         val i = Intent(this, ComposeHostActivity::class.java)
@@ -2156,7 +2067,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             if (view === web) fbHome.arm(web) // v0.36.240: pintu SPA/Kembali ke beranda; rute lain membatalkan watchdog
-            updateGrab(url)
+            grabBanner.update(url)
             updateNav()
         }
 
@@ -2188,54 +2099,9 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun refresh() {
         updateNav()
-        updateButton()
-        updateBanner()
-        updateGrab(pageUrl)
-    }
-
-    /** Tawarkan "Ambil file" kalau [url] link share yang dikenal dan belum ditutup user. */
-    private fun updateGrab(url: String?) {
-        val m = SourceRouter.match(url)?.takeIf { it.key !in BrowserStore.grabDismissed }
-        grabMatch = m
-        if (m == null) {
-            grab.visibility = View.GONE
-            return
-        }
-        grabText.text = "Link ${m.source.label} di halaman ini"
-        grab.visibility = View.VISIBLE
-    }
-
-    /**
-     * Oper link ke Beranda persis seperti menu Bagikan (ACTION_SEND, langsung Cek). Layar utama singleTask, jadi browser ini
-     * ikut ditutup dan WebView-nya dititipkan hidup di [ParkedWeb.view]: kembali ke browser tanpa muat ulang.
-     */
-    private fun grabFiles(m: SourceRouter.Match? = grabMatch) {
-        if (m == null) return
-        startActivity(
-            Intent(this, ComposeHostActivity::class.java)
-                .setAction(Intent.ACTION_SEND)
-                .setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, m.link),
-        )
-    }
-
-    private fun updateButton() {
-        val n = if (sniffOn) hits.values.count { !it.hidden } else 0
-        fun color(attr: Int, fallback: Int) = MaterialColors.getColor(this, attr, fallback)
-        // nyala = warna utama + ikon terang; mati = warna permukaan + ikon biasa, agak pudar
-        foundBg.setColor(
-            if (sniffOn) color(com.google.android.material.R.attr.colorPrimary, Color.DKGRAY)
-            else color(com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY),
-        )
-        foundIcon.imageTintList = ColorStateList.valueOf(
-            if (sniffOn) color(com.google.android.material.R.attr.colorOnPrimary, Color.WHITE)
-            else color(com.google.android.material.R.attr.colorOnSurface, Color.BLACK),
-        )
-        found.alpha = if (sniffOn) 1f else 0.75f
-        foundBadge.text = if (n > 99) "99+" else n.toString()
-        foundBadge.visibility = if (n > 0) View.VISIBLE else View.GONE
-        found.contentDescription = if (sniffOn) "Pengintai media nyala, $n temuan" else "Pengintai media mati, ketuk untuk menyalakan"
-        found.visibility = if (onStart) View.GONE else View.VISIBLE
+        foundButton.update(sniffOn, onStart)
+        downloadBanner.update()
+        grabBanner.update(pageUrl)
     }
 
     /** Ketuk tombol mengambang: pengintai mati -> nyalakan; nyala -> daftar temuan. */
@@ -2261,21 +2127,6 @@ class BrowserActivity : AppCompatActivity() {
             Toast.makeText(this, "Pengintai media mati", Toast.LENGTH_SHORT).show()
         }
         refresh()
-    }
-
-    /** Spanduk untuk temuan terbesar yang sudah selesai diukur dan belum ditutup; ukuran tak diketahui dihitung terkecil. */
-    private fun updateBanner() {
-        val best = hits.values
-            .filter { it.kind.direct && it.probed && !it.hidden && it.key !in dismissed }
-            .maxWithOrNull(compareBy<Hit>({ it.size.coerceAtLeast(0L) }, { if (it.kind == SniffKind.HLS) -it.seq else it.seq })) // HLS tak punya ukuran: yang paling awal (biasanya playlist master) menang, bukan playlist anak yang menyusul
-        bannerHit = best
-        if (best == null) {
-            banner.visibility = View.GONE
-            return
-        }
-        bannerText.text = "[${best.kind.label}] ${HitNames.name(best)}" +
-            if (best.size > 0) " · ${formatSize(best.size)}" else ""
-        banner.visibility = View.VISIBLE
     }
 
     private fun openList() {
