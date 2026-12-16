@@ -270,6 +270,12 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
     /** v0.36.248: jalur simpan berkas blob:/data: dari halaman (dipindah ke [InlineSaver]). */
+    private val pageSaver = PageSaver(
+        this, { web }, { onStart }, bg,
+        pickFolder = { then -> choosePickFolder(then) },
+        download = { startDownloadLink(it) },
+    )
+
     private val adPicker = AdPicker(this, { web }, { pageUrl }, { onStart })
 
     private val adblockSheet = AdblockSheet(this, object : AdblockSheet.Page {
@@ -1779,7 +1785,7 @@ class BrowserActivity : AppCompatActivity() {
             ) { toggleNight() },
         ),
         MenuDef("hapus_data", "Hapus data", BrowserPanels.MenuItem(R.drawable.ic_delete_forever, "Hapus data") { showClearData() }),
-        MenuDef("simpan", "Simpan halaman", BrowserPanels.MenuItem(R.drawable.ic_save, "Simpan") { savePage() }),
+        MenuDef("simpan", "Simpan halaman", BrowserPanels.MenuItem(R.drawable.ic_save, "Simpan") { pageSaver.save() }),
         MenuDef("muat_ulang", "Muat ulang", BrowserPanels.MenuItem(R.drawable.ic_refresh, "Muat ulang") { reloadPage() }),
         MenuDef("cari", "Cari di halaman", BrowserPanels.MenuItem(R.drawable.ic_search, "Cari di halaman") { find?.open() }),
         MenuDef(
@@ -2004,62 +2010,6 @@ class BrowserActivity : AppCompatActivity() {
             cm.flush()
         }
         Toast.makeText(this, "Data dihapus", Toast.LENGTH_SHORT).show()
-    }
-
-    /**
-     * Simpan halaman: halaman aktif disimpan jadi satu berkas `.mhtml` (arsip web: teks, gaya, dan gambar jadi satu) di folder simpan
-     * (ditanya sekali kalau belum ada, sama seperti unduhan). Bisa dibuka lagi tanpa internet di Chrome dan browser lain.
-     */
-    private fun savePage(skipRaw: Boolean = false) {
-        val url = web.url.orEmpty()
-        if (onStart || !url.startsWith("http", ignoreCase = true)) {
-            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val folder = SaveFolder.current(this)
-        if (folder == null) {
-            choosePickFolder { savePage() }
-            return
-        }
-        // v0.36.131: halaman yang isinya berkas teks (.md, .json, .txt, ...) diunduh apa adanya lewat antrean, bukan dibungkus .mhtml
-        if (!skipRaw) {
-            // v0.36.153 (audit #17): jawaban cek jenis isi datang belakangan; kalau tab sudah pindah, jangan menyimpan halaman yang baru
-            val w0 = web
-            w0.evaluateJavascript("document.contentType") { raw ->
-                if (web !== w0 || w0.url != url) {
-                    Toast.makeText(this, "Halaman sudah pindah, simpan dibatalkan", Toast.LENGTH_SHORT).show()
-                } else if (InlineFile.isRawText(BrowserTools.decodeJsString(raw))) {
-                    Toast.makeText(this, "Ini berkas teks: diunduh apa adanya", Toast.LENGTH_SHORT).show()
-                    startDownloadLink(url)
-                } else {
-                    savePage(skipRaw = true)
-                }
-            }
-            return
-        }
-        // nama dari judul halaman (tanpa karakter terlarang di nama file); kosong = alamat situsnya
-        val base = SaveName.of(web.title, hostOf(url))
-        val app = applicationContext
-        val tmp = File(cacheDir, "page-${System.nanoTime()}.mhtml")
-        Toast.makeText(app, "Menyimpan halaman…", Toast.LENGTH_SHORT).show()
-        web.saveWebArchive(tmp.absolutePath, false) { saved -> // utas utama; saved = null kalau gagal
-            if (saved == null) {
-                tmp.delete()
-                Toast.makeText(app, "Gagal menyimpan halaman", Toast.LENGTH_SHORT).show()
-                return@saveWebArchive
-            }
-            bg.launch {
-                val name = SaveFolder.writeArchive(app, folder, tmp, base)
-                val where = SaveFolder.name(app, folder)
-                runOnUiThread {
-                    Toast.makeText(
-                        app,
-                        if (name != null) "Tersimpan: $name ($where)" else "Gagal menyimpan ke folder simpan",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
-            }
-        }
     }
 
     private fun toggleBookmark() {
