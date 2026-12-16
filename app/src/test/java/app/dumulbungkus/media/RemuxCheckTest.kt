@@ -85,4 +85,12 @@ class RemuxCheckTest {
         bad[15] = 100
         assertNotNull(problem(box("ftyp", 8) + bad + box("moov", 40)))
     }
+
+    @Test
+    fun satuVolumeButuhDuaKaliUkuranSumber() {
+        org.junit.Assert.assertNotNull(RemuxCheck.spaceProblem(150, 150, true, 100))
+        org.junit.Assert.assertNull(RemuxCheck.spaceProblem(200, 200, true, 100))
+        org.junit.Assert.assertNull(RemuxCheck.spaceProblem(150, -1, false, 100))
+        org.junit.Assert.assertNotNull(RemuxCheck.spaceProblem(150, 50, false, 100))
+    }
 }

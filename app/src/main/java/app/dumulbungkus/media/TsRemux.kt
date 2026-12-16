@@ -77,9 +77,7 @@ object TsRemux {
     ): Boolean {
         val tmp = File(ctx.cacheDir, "remux-${System.nanoTime()}.bin")
         try {
-            if (srcSize > 0L && ctx.cacheDir.usableSpace < srcSize) {
-                throw Fail("ruang penyimpanan sementara tidak cukup (butuh sekitar ${srcSize / (1024 * 1024)} MB)")
-            }
+            RemuxCheck.spaceProblem(ctx.cacheDir.usableSpace, freeAt(ctx, dst), onPrimary(dst), srcSize)?.let { throw Fail(it) }
             val ins = try {
                 ctx.contentResolver.openInputStream(src)
             } catch (e: Exception) {
@@ -107,6 +105,20 @@ object TsRemux {
             tmp.delete()
         }
     }
+
+    /** Ruang kosong di volume [dst]; -1 kalau penyedianya tidak bisa ditanya. */
+    private fun freeAt(ctx: Context, dst: Uri): Long = try {
+        ctx.contentResolver.openFileDescriptor(dst, "r")?.use {
+            val s = android.system.Os.fstatvfs(it.fileDescriptor)
+            s.f_bavail * s.f_frsize
+        } ?: -1L
+    } catch (_: Exception) {
+        -1L
+    }
+
+    /** Tujuan di penyimpanan internal berbagi ruang dengan cache app. */
+    private fun onPrimary(dst: Uri): Boolean =
+        dst.authority == "com.android.externalstorage.documents" && dst.lastPathSegment.orEmpty().startsWith("primary:")
 
     /**
      * v0.36.105: MP4 di tujuan harus sepanjang yang ditulis [TsMp4]. Tujuan yang terpotong (disk penuh, penyedia SAF yang menelan

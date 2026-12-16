@@ -718,13 +718,22 @@ class BrowserActivity : AppCompatActivity() {
             // pengukuran yang terputus saat diminimalkan diulang
             for (h in hits.values) if (h.kind.direct && !h.probed) probe(h, headersFor(h.url, h.referer))
             refresh()
-            if (given != null) go(given) else watchParkedEmpty(parked) // v0.36.238: dokumen titipan bisa mengosongkan diri selagi dijeda
+            if (given != null) openGiven(given) else watchParkedEmpty(parked) // v0.36.238: dokumen titipan bisa mengosongkan diri selagi dijeda
 
         } else {
             val cu = curTab().url
             when {
                 savedInstanceState != null && web.restoreState(savedInstanceState) != null -> applyAutoplayForCurrent(web) // Kembali/Maju dan gulir ikut pulih; v0.36.169: kebijakan autoplay ikut halaman yang dipulihkan
-                given != null -> go(given)
+                given != null -> {
+                    // v0.36.242: WebView masih kosong, jadi tab baru cukup ditambahkan tanpa membekukan yang lama
+                    if (cu.isNotEmpty() && BrowserStore.tabs.size < BrowserStore.MAX_TABS) {
+                        val inc = curTab().incognito
+                        BrowserStore.tabs.add(BrowserStore.Tab().also { it.incognito = inc })
+                        BrowserStore.cur = BrowserStore.tabs.lastIndex
+                    }
+                    go(given)
+                    persistTabs()
+                }
                 cu.startsWith("http") -> go(cu) // tab yang tersimpan
                 else -> {
                     // halaman terakhir hanya untuk pemasangan lama yang belum punya tab tersimpan; selain itu halaman tab baru
@@ -2143,13 +2152,18 @@ class BrowserActivity : AppCompatActivity() {
 
     /**
      * v0.36.97: widget cari ([SearchWidgetActivity]) membuka browser dengan FLAG_ACTIVITY_SINGLE_TOP. Kalau browser masih hidup di
-     * latar (belum diminimalkan), alamat barunya sampai ke sini dan dimuat di tab yang sama, tanpa menumpuk activity kedua yang berebut
+     * latar (belum diminimalkan), alamat barunya sampai ke sini (dibuka di tab baru), tanpa menumpuk activity kedua yang berebut
      * [BrowserStore] (WebView, tab, temuan) dengan yang pertama; itu sebabnya pencarian kedua dari widget dulu gagal.
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith("http") }?.let { go(it) }
+        intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith("http") }?.let { openGiven(it) }
+    }
+
+    /** v0.36.242: alamat dari widget cari tidak menimpa tab yang sedang berisi halaman. */
+    private fun openGiven(url: String) {
+        if (curTab().url.isEmpty()) go(url) else newTab(url)
     }
 
     /** v0.36.98: memori sempit: WebView tab pembuka yang ditahan dibuang dulu (tab-nya tetap bisa dipulihkan dari keadaan bekunya). */

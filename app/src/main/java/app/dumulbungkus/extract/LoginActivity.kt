@@ -50,21 +50,27 @@ object CookieStore {
         val e = prefs(ctx).edit().putString(KEY, cookie)
         if (snap.isEmpty()) e.remove(KEY_SNAP) else e.putString(KEY_SNAP, snap)
         e.apply()
-        val cm = CookieManager.getInstance()
-        cm.removeAllCookies {
-            cm.flush()
-            WebStorage.getInstance().deleteAllData()
-            restoreToWebView(ctx)
-        }
+        clearTeraBoxWeb()
+        restoreToWebView(ctx)
     }
 
     /** Keluar dari TeraBox: buang cookie dan penyimpanan WebView serta cookie yang tersimpan di app. */
     fun signOut(ctx: Context) {
-        val cm = CookieManager.getInstance()
-        cm.removeAllCookies(null)
-        cm.flush()
-        WebStorage.getInstance().deleteAllData()
+        clearTeraBoxWeb()
         save(ctx, "")
+    }
+
+    /** v0.36.242: hanya cookie dan penyimpanan domain TeraBox; login situs lain di browser tidak ikut hilang. */
+    private fun clearTeraBoxWeb() {
+        val cm = CookieManager.getInstance()
+        val storage = WebStorage.getInstance()
+        for (root in TeraBoxCookies.ROOTS) {
+            for (url in TeraBoxCookies.urls(root)) {
+                for (c in TeraBoxCookies.expire(cm.getCookie(url).orEmpty(), root)) cm.setCookie(url, c)
+                storage.deleteOrigin(url)
+            }
+        }
+        cm.flush()
     }
 
     /**

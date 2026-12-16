@@ -8,6 +8,21 @@ package app.dumulbungkus.media
  * direncanakan, kalau tidak MP4-nya terpotong dan file asli hilang bersamanya. Null = sah; selain itu alasan penolakan.
  */
 object RemuxCheck {
+    /**
+     * v0.36.242: file sementara dan MP4 tujuan hidup bersamaan, jadi satu volume butuh dua kali [srcSize].
+     * [dstFree] < 0 = tidak diketahui, tidak diperiksa.
+     */
+    fun spaceProblem(cacheFree: Long, dstFree: Long, sameVolume: Boolean, srcSize: Long): String? {
+        if (srcSize <= 0L) return null
+        val mb = srcSize / (1024 * 1024)
+        return when {
+            cacheFree < (if (sameVolume) srcSize * 2 else srcSize) ->
+                "ruang penyimpanan tidak cukup (butuh sekitar ${if (sameVolume) mb * 2 else mb} MB)"
+            dstFree in 0L until srcSize -> "ruang di folder tujuan tidak cukup (butuh sekitar $mb MB)"
+            else -> null
+        }
+    }
+
     /** Berkas sementara isi sampel ([actual] byte) harus sepanjang [expected] byte yang dihitung penulis. */
     fun tmpProblem(actual: Long, expected: Long): String? =
         if (actual == expected) null else "berkas sementara $actual byte, seharusnya $expected"
