@@ -145,9 +145,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /** v0.36.241: gerbang masuk rute vertikal lewat SPA (lihat [VerticalEntry]); anti-loop muat segar per tab+alamat. */
     private val verticalGate = VerticalEntry.Gate()
-    private var verticalFiredTab: BrowserStore.Tab? = null
-    private var verticalFiredUrl: String? = null
-    private var verticalFiredAt = 0L
+    private val verticalFresh = FreshLoadGuard(15_000L)
     private lateinit var content: FrameLayout // wadah halaman: WebView di indeks 0, spanduk dan tombol di atasnya
     private lateinit var tabBtn: TextView
     private lateinit var barSlots: LinearLayout // v0.36.99: tombol bar bawah yang bisa disesuaikan, di kiri kolom alamat
@@ -847,9 +845,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 // v0.36.44: yang diketuk user tepat sebelum popup muncul: tautan sungguhan (href http) atau bukan
                 val hit = view?.hitTestResult
-                val onLink = hit != null &&
-                    (hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE || hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
-                    hit.extra?.startsWith("http", ignoreCase = true) == true
+                val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
                 val tmp = WebView(applicationContext)
                 // popup dari tab penyamaran: WebView sementara ini memuat alamat popup (dan menerima cookie-nya), jadi harus di profil
                 // penyamaran juga; kalau profilnya tidak bisa dipasang, popup ditolak daripada dimuat di profil biasa
@@ -1541,7 +1537,7 @@ class BrowserActivity : AppCompatActivity() {
         val r = web.hitTestResult
         val url = r.extra?.takeIf { it.startsWith("http", ignoreCase = true) } ?: return false
         val isImage = r.type == WebView.HitTestResult.IMAGE_TYPE
-        val isLink = r.type == WebView.HitTestResult.SRC_ANCHOR_TYPE || r.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+        val isLink = TapTarget.isAnchor(r.type)
         if (!isImage && !isLink) return false
         if (!isLink) {
             showLinkPanel(url, true, "")
@@ -2089,7 +2085,7 @@ class BrowserActivity : AppCompatActivity() {
             // v0.36.25: trek DASH Facebook (potongan dengan bytestart/byteend) dicatat sebagai satu trek utuh, bukan ratusan temuan
             val fb = FbDash.track(u)
             if (fb != null) {
-                val fref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
+                val fref = PageReferer.of(r.requestHeaders, pageUrl)
                 runOnUiThread { if (view === web && (main || gen == disguiseGen)) addFbTrack(fb, fref) }
                 return null
             }
@@ -2097,7 +2093,7 @@ class BrowserActivity : AppCompatActivity() {
                 // v0.36.113: alamat yang sudah masuk daftar halaman ini tidak diposting lagi ke utas utama (pemutar meminta Range ke file yang
                 // sama berkali-kali). Ditandai di utas utama, setelah addHit benar-benar menerimanya; dikosongkan di resetDisguised.
                 if (main || !postedHits.contains(u)) {
-                    val ref = r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }
+                    val ref = PageReferer.of(r.requestHeaders, pageUrl)
                     // view === web: balasan susulan dari WebView tab lain (sudah berganti) tidak boleh masuk daftar tab ini
                     runOnUiThread {
                         // v0.36.118: main-frame juga dijaga: lolos kalau generasinya masih sama, atau kalau WebView memang sedang membuka
@@ -2122,7 +2118,7 @@ class BrowserActivity : AppCompatActivity() {
                             }
                         }
                     } else if (DisguisedHls.isCandidateExt(e)) {
-                        DisguisedHls.note(u, r.requestHeaders?.get("Referer").orEmpty().ifEmpty { pageUrl }, e)
+                        DisguisedHls.note(u, PageReferer.of(r.requestHeaders, pageUrl), e)
                     }
                 }
             }
@@ -2155,9 +2151,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 // v0.36.50: ketukan pada video/halaman yang membuat skrip mengganti halaman utama ke situs lain ([AdBlock.shouldHoldNav])
                 val hit = view?.hitTestResult
-                val onLink = hit != null &&
-                    (hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE || hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
-                    hit.extra?.startsWith("http", ignoreCase = true) == true
+                val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
                 val hold = AdBlock.shouldHoldNav(u, pageHost, onLink, request.hasGesture(), request.isRedirect)
                 AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else "ok")
                 if (hold) {
@@ -2256,9 +2250,7 @@ class BrowserActivity : AppCompatActivity() {
                     !isFinishing && !isDestroyed && url.startsWith("http")
                 ) {
                     val now = android.os.SystemClock.elapsedRealtime()
-                    val loop = verticalFiredTab === curTab() && verticalFiredUrl == url && now - verticalFiredAt < 15_000
-                    if (!loop) {
-                        verticalFiredTab = curTab(); verticalFiredUrl = url; verticalFiredAt = now
+                    if (verticalFresh.allow(curTab(), url, now)) {
                         curTab().url = url // alamat SPA belum tentu ada di tab; freshLoad memuat dari alamat tab
                         restoreBack = effectiveBack(curTab()) // jangan timpa riwayat Kembali dengan restoreBack basi
                         freshLoad(web)

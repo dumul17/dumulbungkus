@@ -147,3 +147,40 @@ internal object FrameMediaKind {
         else -> SniffKind.VIDEO
     }
 }
+
+/**
+ * v0.36.267 (pecah BrowserActivity, cicilan aman keempat): tiga potongan keputusan kecil dipindah apa adanya dari
+ * [BrowserActivity] supaya bisa dites. Perilaku tidak berubah.
+ */
+
+/** Jenis sasaran ketukan ([android.webkit.WebView.HitTestResult]). */
+internal object TapTarget {
+    /** Tautan teks atau gambar bertautan. */
+    fun isAnchor(type: Int): Boolean =
+        type == android.webkit.WebView.HitTestResult.SRC_ANCHOR_TYPE || type == android.webkit.WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+
+    /** Tautan sungguhan: jenis [isAnchor] dan [extra] berupa alamat `http...` (huruf besar-kecil tidak dibedakan). */
+    fun onHttpLink(type: Int, extra: String?): Boolean = isAnchor(type) && extra?.startsWith("http", ignoreCase = true) == true
+}
+
+/** Referer permintaan sub-sumber daya. */
+internal object PageReferer {
+    /** Header `Referer` dari [headers] kalau ada dan tidak kosong, kalau tidak [pageUrl]. */
+    fun of(headers: Map<String, String>?, pageUrl: String): String = headers?.get("Referer").orEmpty().ifEmpty { pageUrl }
+}
+
+/** Anti-loop muat segar: tab dan alamat yang sama tidak dimuat segar lagi dalam [windowMs]. Utas utama saja. */
+internal class FreshLoadGuard(private val windowMs: Long) {
+    private var tab: Any? = null
+    private var url: String? = null
+    private var at = 0L
+
+    /** true = boleh (dan dicatat sebagai terakhir); false = kembaran dari tab dan alamat yang sama dalam [windowMs]. */
+    fun allow(tab: Any, url: String, now: Long): Boolean {
+        if (this.tab === tab && this.url == url && now - at < windowMs) return false
+        this.tab = tab
+        this.url = url
+        at = now
+        return true
+    }
+}

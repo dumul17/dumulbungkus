@@ -1,0 +1,91 @@
+package app.dumulbungkus
+
+import android.webkit.WebView
+import app.dumulbungkus.browser.FreshLoadGuard
+import app.dumulbungkus.browser.PageReferer
+import app.dumulbungkus.browser.TapTarget
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** v0.36.267: sasaran ketukan, Referer sub-sumber daya, dan anti-loop muat segar dikunci, supaya pemindahan dari BrowserActivity tidak mengubah hasilnya. */
+class TapAndRefererTest {
+    private val anchor = WebView.HitTestResult.SRC_ANCHOR_TYPE
+    private val imageAnchor = WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+
+    // ---------- TapTarget ----------
+    @Test fun hanyaDuaJenisTautanYangDianggapAnchor() {
+        assertTrue(TapTarget.isAnchor(anchor))
+        assertTrue(TapTarget.isAnchor(imageAnchor))
+        assertFalse(TapTarget.isAnchor(WebView.HitTestResult.IMAGE_TYPE))
+        assertFalse(TapTarget.isAnchor(WebView.HitTestResult.UNKNOWN_TYPE))
+    }
+
+    @Test fun tautanSungguhanButuhAlamatHttp() {
+        assertTrue(TapTarget.onHttpLink(anchor, "https://a.com/x"))
+        assertTrue(TapTarget.onHttpLink(imageAnchor, "HTTP://A.COM"))
+        assertFalse(TapTarget.onHttpLink(anchor, "javascript:void(0)"))
+        assertFalse(TapTarget.onHttpLink(anchor, null))
+        assertFalse(TapTarget.onHttpLink(anchor, ""))
+    }
+
+    @Test fun bukanAnchorTidakPernahTautan() {
+        assertFalse(TapTarget.onHttpLink(WebView.HitTestResult.IMAGE_TYPE, "https://a.com/x.png"))
+        assertFalse(TapTarget.onHttpLink(WebView.HitTestResult.UNKNOWN_TYPE, "https://a.com"))
+    }
+
+    // ---------- PageReferer ----------
+    @Test fun headerRefererDipakaiKalauAda() {
+        assertEquals("https://r/", PageReferer.of(mapOf("Referer" to "https://r/"), "https://page/"))
+    }
+
+    @Test fun kosongNullAtauTanpaHeaderMemakaiHalaman() {
+        assertEquals("https://page/", PageReferer.of(mapOf("Referer" to ""), "https://page/"))
+        assertEquals("https://page/", PageReferer.of(emptyMap(), "https://page/"))
+        assertEquals("https://page/", PageReferer.of(null, "https://page/"))
+        assertEquals("", PageReferer.of(null, ""))
+    }
+
+    @Test fun namaHeaderMembedakanHurufBesarKecil() {
+        assertEquals("https://page/", PageReferer.of(mapOf("referer" to "https://r/"), "https://page/"))
+    }
+
+    // ---------- FreshLoadGuard ----------
+    @Test fun pertamaKaliBoleh() {
+        assertTrue(FreshLoadGuard(15_000L).allow(Any(), "https://a/", 100L))
+    }
+
+    @Test fun kembaranDalamJendelaDitolak() {
+        val g = FreshLoadGuard(15_000L)
+        val tab = Any()
+        assertTrue(g.allow(tab, "https://a/", 1_000L))
+        assertFalse(g.allow(tab, "https://a/", 15_999L))
+    }
+
+    @Test fun lewatJendelaBolehLagiDanJendelaMulaiUlang() {
+        val g = FreshLoadGuard(15_000L)
+        val tab = Any()
+        assertTrue(g.allow(tab, "https://a/", 1_000L))
+        assertTrue(g.allow(tab, "https://a/", 16_000L))
+        assertFalse(g.allow(tab, "https://a/", 30_999L))
+    }
+
+    @Test fun tabAtauAlamatBedaBolehDanMenggantiCatatan() {
+        val g = FreshLoadGuard(15_000L)
+        val t1 = Any()
+        val t2 = Any()
+        assertTrue(g.allow(t1, "https://a/", 1_000L))
+        assertTrue(g.allow(t2, "https://a/", 2_000L))
+        assertTrue(g.allow(t2, "https://b/", 3_000L))
+        assertTrue(g.allow(t1, "https://a/", 4_000L))
+    }
+
+    @Test fun penolakanTidakMemperpanjangJendela() {
+        val g = FreshLoadGuard(15_000L)
+        val tab = Any()
+        assertTrue(g.allow(tab, "https://a/", 1_000L))
+        assertFalse(g.allow(tab, "https://a/", 10_000L))
+        assertTrue(g.allow(tab, "https://a/", 16_000L))
+    }
+}
