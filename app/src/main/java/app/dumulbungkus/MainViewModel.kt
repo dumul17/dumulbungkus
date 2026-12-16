@@ -419,6 +419,67 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         resumeUi = null
     }
 
+    /** v0.36.220 (P8c): pintu Lanjutkan untuk [DownloadFlow] ([ResumeState]); hanya meneruskan ke properti dan fungsi di atas. */
+    val resumeState: ResumeState = object : ResumeState {
+        override var resumeCtx: ResumeCtx?
+            get() = this@MainViewModel.resumeCtx
+            set(v) {
+                this@MainViewModel.resumeCtx = v
+            }
+
+        override var resumeUi: ResumeUi?
+            get() = this@MainViewModel.resumeUi
+            set(v) {
+                this@MainViewModel.resumeUi = v
+            }
+
+        override var pendingResume: ResumeRequest?
+            get() = this@MainViewModel.pendingResume
+            set(v) {
+                this@MainViewModel.pendingResume = v
+            }
+
+        override var pendingReselect: ResumeRequest?
+            get() = this@MainViewModel.pendingReselect
+            set(v) {
+                this@MainViewModel.pendingReselect = v
+            }
+
+        override var resumeBack: PendingDialog.ResumeFolder?
+            get() = this@MainViewModel.resumeBack
+            set(v) {
+                this@MainViewModel.resumeBack = v
+            }
+
+        override var reselect: ResumeRequest?
+            get() = this@MainViewModel.reselect
+            set(v) {
+                this@MainViewModel.reselect = v
+            }
+
+        override var resumeFolder: android.net.Uri?
+            get() = this@MainViewModel.resumeFolder
+            set(v) {
+                this@MainViewModel.resumeFolder = v
+            }
+
+        override var reselectFolder: String
+            get() = this@MainViewModel.reselectFolder
+            set(v) {
+                this@MainViewModel.reselectFolder = v
+            }
+
+        override var forcePickFolder: Boolean
+            get() = this@MainViewModel.forcePickFolder
+            set(v) {
+                this@MainViewModel.forcePickFolder = v
+            }
+
+        override fun startResumeJob(req: ResumeRequest, known: ShareInfo?) = this@MainViewModel.startResumeJob(req, known)
+
+        override fun cancelResumeJob() = this@MainViewModel.cancelResumeJob()
+    }
+
     /** Zip lama yang dipilih untuk dilanjutkan dan menunggu hasil Cek link-nya (di sini supaya selamat dari recreate Activity). */
     var pendingResume: ResumeRequest? = null
 

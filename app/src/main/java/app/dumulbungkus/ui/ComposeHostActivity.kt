@@ -194,6 +194,7 @@ class ComposeHostActivity : ComponentActivity() {
             dialogs = vm.dialogSlot,
             prepare = vm.prepareSlot,
             retryState = vm.retryState,
+            resumeState = vm.resumeState,
         )
     }
 
