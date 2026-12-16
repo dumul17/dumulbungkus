@@ -37,6 +37,7 @@ import kotlinx.coroutines.withContext
  * [prepare]: pintu kartu "Menyiapkan unduhan" (v0.36.218, P8a); host menyuntik [MainViewModel.prepareSlot], jadi alur tidak menyentuh `vm.preparing`/`beginPrepare` lagi.
  * [retryState]: pintu state coba ulang/gabung zip (v0.36.219, P8b); host menyuntik [MainViewModel.retryState], jadi alur tidak menyentuh `vm.retryInfo`/`autoMerge`/`redoSource`/`redoName`/`pendingName` lagi.
  * [resumeState]: pintu state dan pekerjaan Lanjutkan (v0.36.220, P8c); host menyuntik [MainViewModel.resumeState], jadi alur tidak menyentuh `vm.resumeCtx`/`resumeUi`/`pendingResume` dkk lagi.
+ * [checkState]: pintu hasil Cek/link Beranda (v0.36.221, P8d); host menyuntik [MainViewModel.checkState], jadi alur tidak menyentuh `vm.check`/`tree`/`currentLink`/`selectedInfo()`/`selectOnly()` dkk lagi.
  */
 class DownloadFlow(
     private val ctx: Context,
@@ -50,6 +51,7 @@ class DownloadFlow(
     private val prepare: PrepareSlot,
     private val retryState: RetryState,
     private val resumeState: ResumeState,
+    private val checkState: CheckState,
 ) {
 
     private val resolver get() = ctx.contentResolver
@@ -96,9 +98,9 @@ class DownloadFlow(
         retryState.redoSource = null
         val merge = if (redo) null else retry
         val info = if (retry != null) {
-            ShareInfo(title = if (redo) (ctx?.title ?: vm.check.value.info?.title.orEmpty()) else "", files = retry.failed.map { it.file })
+            ShareInfo(title = if (redo) (ctx?.title ?: checkState.check.value.info?.title.orEmpty()) else "", files = retry.failed.map { it.file })
         } else {
-            vm.selectedInfo() ?: return
+            checkState.selectedInfo() ?: return
         }
         uiScope.launch {
             val pid = prepare.begin(info.title, R.string.prepare_stage_space, coroutineContext[Job])
@@ -139,7 +141,7 @@ class DownloadFlow(
             return
         }
         uiScope.launch {
-            val label = resumeState.resumeCtx?.title ?: vm.check.value.info?.title.orEmpty()
+            val label = resumeState.resumeCtx?.title ?: checkState.check.value.info?.title.orEmpty()
             val pid = prepare.begin(label, R.string.prepare_stage_target, coroutineContext[Job])
             try {
                 val name = withContext(Dispatchers.IO) { probe.usableFolderName(saved) }
@@ -186,14 +188,14 @@ class DownloadFlow(
      */
     fun startZipAuto(pick: () -> Unit) {
         if (ignoreWhileChecking()) return
-        val info = vm.selectedInfo() ?: return
+        val info = checkState.selectedInfo() ?: return
         val tree = Prefs.zipFolder(ctx)?.let { Uri.parse(it) }
         if (tree == null) {
             pick()
             return
         }
         val name = retryState.pendingName
-        val link = vm.currentLink
+        val link = checkState.currentLink
         uiScope.launch {
             // v0.35.57: kartu persiapan tanpa Batal (job null): zip kosong dibuat di tengah tahap ini, jadi tidak aman dibatalkan
             val pid = prepare.begin(info.title, R.string.prepare_stage_target, null)
@@ -246,7 +248,7 @@ class DownloadFlow(
         val name = retryState.pendingName
         uiScope.launch {
             // v0.35.57: kartu persiapan tanpa Batal (zip kosong dibuat di tengah tahap ini)
-            val label = resumeState.resumeCtx?.title ?: vm.check.value.info?.title.orEmpty()
+            val label = resumeState.resumeCtx?.title ?: checkState.check.value.info?.title.orEmpty()
             val pid = prepare.begin(label, R.string.prepare_stage_target, null)
             try {
                 val dir = withContext(Dispatchers.IO) { probe.usableZipDir(tree) }
@@ -385,7 +387,7 @@ class DownloadFlow(
         // v0.35.50: bahan Lanjutkan dari ResumeJob (file, link, dan judul catatan); dipakai sekali
         val ctx = resumeState.resumeCtx
         resumeState.resumeCtx = null
-        val info = ctx?.info ?: vm.selectedInfo() ?: return
+        val info = ctx?.info ?: checkState.selectedInfo() ?: return
         uiScope.launch {
             val pid = prepare.begin(info.title, R.string.prepare_stage_space, coroutineContext[Job])
             try {
@@ -400,7 +402,7 @@ class DownloadFlow(
                     begin(tree, info, toFolder = true, ctx = ctx)
                     return@launch
                 }
-                val needed = withContext(Dispatchers.IO) { probe.remainingBytes(tree, info, ctx?.link ?: vm.currentLink) }?.plus(reserve) ?: total
+                val needed = withContext(Dispatchers.IO) { probe.remainingBytes(tree, info, ctx?.link ?: checkState.currentLink) }?.plus(reserve) ?: total
                 if (free >= needed) {
                     begin(tree, info, toFolder = true, ctx = ctx)
                 } else {
@@ -708,7 +710,7 @@ class DownloadFlow(
      */
     private fun decideResume(old: Uri, name: String?) {
         val session = Sessions.find(ctx, old.toString(), name)
-        val hasSelection = vm.selectedInfo() != null
+        val hasSelection = checkState.selectedInfo() != null
         if (session == null) {
             if (hasSelection) continueResume(old) else dialogs.current = PendingDialog.UnknownZip
             return
@@ -717,8 +719,8 @@ class DownloadFlow(
             dialogs.current = PendingDialog.ResumeKnown(old, session)
             return
         }
-        val both = if (Sessions.sameLink(session.link, vm.currentLink)) vm.unionCount(session.paths) else null
-        dialogs.current = PendingDialog.ResumeChoice(old, session, vm.tree.value.selectedCount, both)
+        val both = if (Sessions.sameLink(session.link, checkState.currentLink)) checkState.unionCount(session.paths) else null
+        dialogs.current = PendingDialog.ResumeChoice(old, session, checkState.tree.value.selectedCount, both)
     }
 
     fun resumeKnownGo(d: PendingDialog.ResumeKnown) {
@@ -733,7 +735,7 @@ class DownloadFlow(
             0 -> startAutoResume(d.old, d.session)
             1 -> continueResume(d.old)
             else -> {
-                vm.selectOnly(d.session.paths, add = true)
+                checkState.selectOnly(d.session.paths, add = true)
                 continueResume(d.old, d.session.keepFolders)
             }
         }
@@ -746,9 +748,9 @@ class DownloadFlow(
      */
     private fun startAutoResume(old: Uri, session: DlSession) {
         if (resumeState.resumeUi != null) return
-        val c = vm.check.value
+        val c = checkState.check.value
         // hasil Cek Beranda untuk link yang sama sudah ada: dipakai langsung, tanpa Cek ulang
-        val known = c.info?.takeIf { !c.loading && Sessions.sameLink(session.link, vm.currentLink) }
+        val known = c.info?.takeIf { !c.loading && Sessions.sameLink(session.link, checkState.currentLink) }
         resumeState.startResumeJob(ResumeRequest(old, session), known)
     }
 
@@ -768,16 +770,16 @@ class DownloadFlow(
      */
     fun resumeViaHome(u: ResumeUi.Failed) {
         resumeState.resumeUi = null
-        if (vm.check.value.loading) {
+        if (checkState.check.value.loading) {
             say(R.string.resume_wait_check)
             return
         }
         resumeState.pendingResume = u.req
         goHome() // Cek (spinner, galat, verifikasi web) kelihatan di Beranda
-        vm.clipOffer = null
-        vm.linkText = u.req.session.link
+        checkState.clipOffer = null
+        checkState.linkText = u.req.session.link
         DownloadHub.clearIdle() // hapus pesan unduhan lama (slot yang berjalan tidak disentuh)
-        vm.check(u.req.session.link)
+        checkState.check(u.req.session.link)
     }
 
     /**
@@ -790,7 +792,7 @@ class DownloadFlow(
             when {
                 c.info != null && !c.loading -> {
                     resumeState.pendingResume = null
-                    if (Sessions.sameLink(req.session.link, vm.currentLink)) resumeState.startResumeJob(req, c.info)
+                    if (Sessions.sameLink(req.session.link, checkState.currentLink)) resumeState.startResumeJob(req, c.info)
                 }
                 c.error != null && !c.needsWeb && !c.loading -> resumeState.pendingResume = null // Cek gagal: pesannya sudah tampil
             }
@@ -799,8 +801,8 @@ class DownloadFlow(
         when {
             c.info != null && !c.loading -> {
                 resumeState.pendingReselect = null
-                if (Sessions.sameLink(re.session.link, vm.currentLink)) {
-                    vm.selectOnly(re.session.paths)
+                if (Sessions.sameLink(re.session.link, checkState.currentLink)) {
+                    checkState.selectOnly(re.session.paths)
                     resumeState.reselect = re
                 }
             }
@@ -829,7 +831,7 @@ class DownloadFlow(
             // setelan struktur folder mengikuti catatan (v0.35.24); berubah = chip Beranda dihitung ulang (v0.35.37)
             val keepBefore = Prefs.keepFolders(this.ctx)
             applyKeepFromSession(session.keepFolders)
-            if (Prefs.keepFolders(this.ctx) != keepBefore) vm.rescan()
+            if (Prefs.keepFolders(this.ctx) != keepBefore) checkState.rescan()
             resumeState.resumeUi = ResumeUi.CheckingFolder(u.req, ctx)
         } else {
             resumeState.resumeUi = null
@@ -903,10 +905,10 @@ class DownloadFlow(
     fun resumeFolderReselect(d: PendingDialog.ResumeFolder) {
         dialogs.current = null
         val req = ResumeRequest(d.old, d.session)
-        val c = vm.check.value
+        val c = checkState.check.value
         resumeState.reselectFolder = d.folderName ?: d.session.zipName.ifEmpty { "-" }
-        if (c.info != null && !c.loading && Sessions.sameLink(d.session.link, vm.currentLink)) {
-            vm.selectOnly(d.session.paths)
+        if (c.info != null && !c.loading && Sessions.sameLink(d.session.link, checkState.currentLink)) {
+            checkState.selectOnly(d.session.paths)
             resumeState.reselect = req
             goHome()
             return
@@ -917,10 +919,10 @@ class DownloadFlow(
         }
         resumeState.pendingReselect = req
         goHome()
-        vm.clipOffer = null
-        vm.linkText = d.session.link
+        checkState.clipOffer = null
+        checkState.linkText = d.session.link
         DownloadHub.clearIdle()
-        vm.check(d.session.link)
+        checkState.check(d.session.link)
     }
 
     /** Dialog ringkasan: pilih folder lain (mis. folder dipindah); file utuh di sana tetap dilewati. */
@@ -960,7 +962,7 @@ class DownloadFlow(
      */
     private fun continueResume(old: Uri, forceKeep: Boolean? = null, ctx: ResumeCtx? = null) {
         // v0.35.50: ctx (ResumeJob) membawa file catatan sendiri; tanpa ctx = centangan Beranda seperti dulu
-        val info = ctx?.info ?: vm.selectedInfo() ?: return
+        val info = ctx?.info ?: checkState.selectedInfo() ?: return
         if (forceKeep != null) applyKeepFromSession(forceKeep)
         uiScope.launch {
             val dl = ZipDownloader()
@@ -1089,9 +1091,9 @@ class DownloadFlow(
      */
     fun isZipDuplicate(): Boolean {
         if (Prefs.toFolder(ctx)) return false
-        val info = vm.selectedInfo() ?: return false
+        val info = checkState.selectedInfo() ?: return false
         val want = info.files.mapTo(HashSet()) { it.path }
-        return zipDuplicateOf(vm.currentLink, want, Prefs.keepFolders(ctx)) != null
+        return zipDuplicateOf(checkState.currentLink, want, Prefs.keepFolders(ctx)) != null
     }
 
     /**
@@ -1158,7 +1160,7 @@ class DownloadFlow(
         clash: NameClash? = null,
     ) {
         // v0.35.50: Lanjutkan dari ResumeJob memakai link catatan, bukan link Cek terakhir di Beranda
-        val curLink = ctx?.link ?: vm.currentLink
+        val curLink = ctx?.link ?: checkState.currentLink
         // v0.35.35: pintu terakhir mode zip (ketuk dua kali cepat, atau dua pintu sekaligus): link dan file sudah tercakup
         // item lain, jadi zip kosong yang baru dibuat pemilih dibuang. Coba ulang sebagian (retry bukan full) tidak dicek.
         if (!toFolder && (retry == null || retry.full)) {
@@ -1232,11 +1234,11 @@ class DownloadFlow(
         val prev = retry?.let { Sessions.find(this.ctx, it.source.toString(), null) }
         val full = retry == null || retry.full
         val paths = if (full || prev == null) info.files.map { it.path } else prev.paths
-        val link = if (full) (ctx?.link ?: vm.currentLink) else prev?.link ?: vm.currentLink
+        val link = if (full) (ctx?.link ?: checkState.currentLink) else prev?.link ?: checkState.currentLink
         val keep = if (full) Prefs.keepFolders(this.ctx) else prev?.keepFolders ?: Prefs.keepFolders(this.ctx)
         val title = when {
             retry == null -> info.title
-            retry.full -> ctx?.title ?: vm.check.value.info?.title.orEmpty()
+            retry.full -> ctx?.title ?: checkState.check.value.info?.title.orEmpty()
             else -> prev?.title.orEmpty()
         }
         return runCatching {
@@ -1251,7 +1253,7 @@ class DownloadFlow(
             DlSession(
                 zipUri = tree.toString(),
                 zipName = name,
-                link = ctx?.link ?: vm.currentLink,
+                link = ctx?.link ?: checkState.currentLink,
                 title = info.title,
                 paths = info.files.map { it.path },
                 keepFolders = Prefs.keepFolders(this.ctx),

@@ -195,6 +195,7 @@ class ComposeHostActivity : ComponentActivity() {
             prepare = vm.prepareSlot,
             retryState = vm.retryState,
             resumeState = vm.resumeState,
+            checkState = vm.checkState,
         )
     }
 

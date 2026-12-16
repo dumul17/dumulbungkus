@@ -480,6 +480,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         override fun cancelResumeJob() = this@MainViewModel.cancelResumeJob()
     }
 
+    /** v0.36.221 (P8d): pintu hasil Cek/link untuk [DownloadFlow] ([CheckState]); hanya meneruskan ke anggota ViewModel yang sama. */
+    val checkState: CheckState = object : CheckState {
+        override val check: StateFlow<CheckUi>
+            get() = this@MainViewModel.check
+
+        override val tree: StateFlow<TreeUi>
+            get() = this@MainViewModel.tree
+
+        override val currentLink: String
+            get() = this@MainViewModel.currentLink
+
+        override var clipOffer: String?
+            get() = this@MainViewModel.clipOffer
+            set(v) {
+                this@MainViewModel.clipOffer = v
+            }
+
+        override var linkText: String
+            get() = this@MainViewModel.linkText
+            set(v) {
+                this@MainViewModel.linkText = v
+            }
+
+        override fun selectedInfo(): ShareInfo? = this@MainViewModel.selectedInfo()
+
+        override fun unionCount(paths: Collection<String>): Int = this@MainViewModel.unionCount(paths)
+
+        override fun selectOnly(paths: Collection<String>, add: Boolean): Int = this@MainViewModel.selectOnly(paths, add)
+
+        override fun check(url: String) = this@MainViewModel.check(url)
+
+        override fun rescan() = this@MainViewModel.rescan()
+    }
+
     /** Zip lama yang dipilih untuk dilanjutkan dan menunggu hasil Cek link-nya (di sini supaya selamat dari recreate Activity). */
     var pendingResume: ResumeRequest? = null
 

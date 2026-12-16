@@ -1,0 +1,36 @@
+package app.dumulbungkus
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * v0.36.221 (Fase 3, murnikan [DownloadFlow], P8d): hasil Cek/link Beranda lewat [CheckState], bukan `vm.check` dkk.
+ * Pagar sumber (gaya [DownloadFlowResumeTest]): kalau merah, pakai `checkState.<anggota>` di [DownloadFlow].
+ */
+class DownloadFlowCheckTest {
+    private fun code(): List<String> {
+        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
+        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "DownloadFlow.kt").readLines().filterNot {
+            val t = it.trim()
+            t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
+        }
+    }
+
+    @Test fun alurTidakMenyentuhStateCekViewModel() {
+        val bad = listOf(
+            "vm.check", "vm.tree", "vm.currentLink", "vm.selectedInfo", "vm.unionCount", "vm.selectOnly",
+            "vm.clipOffer", "vm.linkText", "vm.rescan",
+        )
+        assertEquals(emptyList<String>(), code().filter { l -> bad.any { it in l } })
+    }
+
+    @Test fun cekLewatSlot() {
+        val c = code()
+        assertTrue(c.count { "checkState.check.value" in it } >= 1)
+        assertTrue(c.count { "checkState.check(" in it } >= 1)
+        assertTrue(c.count { "checkState.selectedInfo(" in it } >= 1)
+        assertTrue(c.count { "checkState.currentLink" in it } >= 1)
+    }
+}
