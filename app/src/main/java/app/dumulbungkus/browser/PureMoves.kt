@@ -45,3 +45,69 @@ internal object PageHost {
             ""
         }
 }
+
+/**
+ * v0.36.265 (pecah BrowserActivity, cicilan aman kedua): lima potongan pembukuan murni (tanpa WebView, Context, dan jaringan)
+ * dipindah apa adanya dari [BrowserActivity] supaya bisa dites. Perilaku tidak berubah.
+ */
+
+/** Batas geser antar tab. */
+internal object TabRange {
+    /** true kalau tab di [cur] + [dir] masih ada di antara [size] tab. Di ujung tidak berputar. */
+    fun canMove(cur: Int, size: Int, dir: Int): Boolean = (cur + dir) in 0 until size
+}
+
+/** Susunan awal tombol bar browser. */
+internal object BarDefaults {
+    /** Bawaan bar: hanya Kembali dan Maju; id lain (termasuk yang baru di versi berikutnya) tersembunyi sampai ditambahkan user. */
+    fun hidden(ids: List<String>): List<String> = ids.filter { it != "kembali" && it != "maju" }
+}
+
+/** Daftar trek DASH Facebook yang pernah terlihat di halaman ini. */
+internal object FbTrackBook {
+    /**
+     * Catat trek baru di [tracks] kecuali [key]-nya sudah ada (mengembalikan null). Urutan [FbTrack.seq] melanjutkan yang
+     * terbesar yang masih ada, lalu yang paling lama dibuang sampai tinggal [max]. Mengembalikan trek yang baru dicatat.
+     */
+    fun offer(tracks: MutableList<FbTrack>, url: String, key: String, audio: Boolean, label: String, max: Int): FbTrack? {
+        if (tracks.any { it.key == key }) return null
+        val t = FbTrack(key, url, audio, label, (tracks.maxOfOrNull { it.seq } ?: 0) + 1)
+        tracks.add(t)
+        while (tracks.size > max) tracks.removeAt(0)
+        return t
+    }
+}
+
+/** Batas jumlah temuan per halaman. */
+internal object HitBook {
+    /**
+     * Buang temuan paling lama dari [hits] sampai tinggal [maxHits]; alamat dan kunci yang terbuang ikut dikeluarkan dari
+     * [posted], kalau tidak alamat itu tak bisa masuk lagi di halaman ini. Kalau [posted] lebih dari [maxPosted] isinya dikosongkan
+     * (terburuknya satu alamat diposting ulang sekali).
+     */
+    fun trim(hits: MutableMap<String, SniffHit>, posted: MutableSet<String>, maxHits: Int, maxPosted: Int) {
+        while (hits.size > maxHits) {
+            val gone = hits.remove(hits.keys.first()) ?: break
+            posted.remove(gone.url)
+            posted.remove(gone.key)
+        }
+        if (posted.size > maxPosted) posted.clear()
+    }
+}
+
+/** Header yang dititipkan ke pengunduh untuk satu alamat temuan. */
+internal object RequestHeaders {
+    /**
+     * User-Agent, lalu Referer ([referer], kosong = [pageUrl], keduanya kosong = tanpa Referer), lalu [frame] (Referer/Origin milik frame
+     * player, menimpa Referer di tempatnya), lalu Cookie kalau [cookie] tidak kosong. Urutan kunci dijaga.
+     */
+    fun compose(userAgent: String, referer: String, pageUrl: String, frame: Map<String, String>, cookie: String?): Map<String, String> {
+        val headers = LinkedHashMap<String, String>()
+        headers["User-Agent"] = userAgent
+        val ref = referer.ifEmpty { pageUrl }
+        if (ref.isNotEmpty()) headers["Referer"] = ref
+        headers.putAll(frame)
+        cookie?.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
+        return headers
+    }
+}

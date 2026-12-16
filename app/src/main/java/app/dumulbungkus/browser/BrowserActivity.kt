@@ -1413,7 +1413,7 @@ class BrowserActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun canSwipeTab(dir: Int): Boolean = (BrowserStore.cur + dir) in BrowserStore.tabs.indices
+    private fun canSwipeTab(dir: Int): Boolean = TabRange.canMove(BrowserStore.cur, BrowserStore.tabs.size, dir)
 
     private var swipeToast: Toast? = null
 
@@ -1827,7 +1827,7 @@ class BrowserActivity : AppCompatActivity() {
     ) + menuDefs(bookmarked)
 
     /** Bawaan bar: hanya Kembali dan Maju; item lain (termasuk yang baru di versi berikutnya) tidak tampil sampai ditambahkan user. */
-    private fun barDefaultHidden(ids: List<String>) = ids.filter { it != "kembali" && it != "maju" }
+    private fun barDefaultHidden(ids: List<String>) = BarDefaults.hidden(ids)
 
     /** Pasang ulang tombol di [barSlots] sesuai susunan simpanan (paling banyak [MAX_BAR_SLOTS], dari kiri). */
     private fun rebuildBar() {
@@ -2303,9 +2303,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun addFbTrack(t: FbDash.Found, referer: String) {
         if (!sniffOn) return
         val key = MediaSniffer.keyOf(t.url)
-        if (fbTracks.any { it.key == key }) return
-        fbTracks.add(FbTrack(key, t.url, t.audio, t.label, (fbTracks.maxOfOrNull { it.seq } ?: 0) + 1))
-        while (fbTracks.size > MAX_FB_TRACKS) fbTracks.removeAt(0)
+        FbTrackBook.offer(fbTracks, t.url, key, t.audio, t.label, MAX_FB_TRACKS) ?: return
         if (t.audio) return
         addHit(t.url, SniffKind.FBDASH, referer)
         hits[key]?.let { if (it.title.isEmpty()) it.title = HitNames.fbTitle(web.title.orEmpty(), t.label) }
@@ -2421,13 +2419,8 @@ class BrowserActivity : AppCompatActivity() {
         val h = Hit(url, kind, referer, key, ++hitSeq)
         if (key in adVideoKeys) h.hidden = true // v0.36.57: sudah dikenali sebagai video iklan
         hits[key] = h
-        while (hits.size > MAX_HITS) {
-            // v0.36.116: temuan yang terbuang juga dikeluarkan dari postedHits, kalau tidak alamat itu tak bisa masuk lagi di halaman ini
-            val gone = hits.remove(hits.keys.first()) ?: break
-            postedHits.remove(gone.url)
-            postedHits.remove(gone.key)
-        }
-        if (postedHits.size > MAX_POSTED) postedHits.clear() // batas per halaman; terburuknya alamat diposting ulang sekali
+        // v0.36.116: temuan yang terbuang juga dikeluarkan dari postedHits, kalau tidak alamat itu tak bisa masuk lagi di halaman ini
+        HitBook.trim(hits, postedHits, MAX_HITS, MAX_POSTED) // batas per halaman; terburuknya alamat diposting ulang sekali
         if (kind == SniffKind.VIDEO && !h.hidden) {
             // elemennya baru dipasang skrip iklan: cek sebentar lagi, dan sekali lagi kalau pemuatannya lambat
             // v0.36.115: temuan yang datang berdekatan berbagi satu pasang pemindaian (tiap pemindaian membaca seluruh DOM halaman),
@@ -2724,15 +2717,13 @@ class BrowserActivity : AppCompatActivity() {
 
     // ---------- antrean langsung dari browser (v0.36.4) ----------
 
-    private fun headersFor(url: String, referer: String): Map<String, String> {
-        val headers = LinkedHashMap<String, String>()
-        headers["User-Agent"] = web.settings.userAgentString
-        val ref = referer.ifEmpty { pageUrl }
-        if (ref.isNotEmpty()) headers["Referer"] = ref
-        headers.putAll(FrameRef.headersFor(url, pageUrl)) // v0.36.48: iframe lintas situs: Referer/Origin milik frame player, bukan halaman utama
-        Incognito.cookies(curTab().incognito).getCookie(url)?.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
-        return headers
-    }
+    private fun headersFor(url: String, referer: String): Map<String, String> = RequestHeaders.compose(
+        web.settings.userAgentString,
+        referer,
+        pageUrl,
+        FrameRef.headersFor(url, pageUrl), // v0.36.48: iframe lintas situs: Referer/Origin milik frame player, bukan halaman utama
+        Incognito.cookies(curTab().incognito).getCookie(url),
+    )
 
     /** Buka pemilih folder; [then] dijalankan kalau user memilih. */
     private fun choosePickFolder(then: (() -> Unit)?) {
