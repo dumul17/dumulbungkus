@@ -213,9 +213,8 @@ class BrowserActivity : AppCompatActivity() {
     private var closing = false
     private lateinit var urlBox: EditText
 
-    /** v0.36.79: daftar saran alamat di atas bar bawah, tampil selagi mengetik di kolom alamat ([updateSuggestions]). */
-    private lateinit var suggestBox: android.widget.ScrollView
-    private lateinit var suggestList: LinearLayout
+    /** v0.36.79: daftar saran alamat di atas bar bawah, tampil selagi mengetik di kolom alamat ([SuggestPanel]). */
+    private var suggest: SuggestPanel? = null
     private lateinit var loadBar: ProgressBar
 
     /**
@@ -387,12 +386,12 @@ class BrowserActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) {
-                updateSuggestions(s?.toString().orEmpty())
+                suggest?.update(s?.toString().orEmpty())
             }
         })
         urlBox.setOnFocusChangeListener { _, has ->
             if (!has) {
-                hideSuggestions()
+                suggest?.hide()
                 urlBox.isFocusableInTouchMode = false // v0.36.99: fokus lepas = tidak boleh diambil lagi tanpa ketukan
             }
         }
@@ -572,18 +571,8 @@ class BrowserActivity : AppCompatActivity() {
         val findBar = FindBar(this, ink, web = { web }) { onClose -> iconButton(R.drawable.ic_close, "Tutup pencarian", onClick = onClose) }
         find = findBar
 
-        suggestList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        suggestBox = android.widget.ScrollView(this).apply {
-            visibility = View.GONE
-            isVerticalScrollBarEnabled = false
-            elevation = 8 * dp
-            background = GradientDrawable().apply {
-                val r = 16 * dp
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                setColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurface, Color.BLACK))
-            }
-            addView(suggestList, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
+        val suggestPanel = SuggestPanel(this, urlBox, pageUrl = { pageUrl }, availableHeight = { content.height }, onGo = { go(it) })
+        suggest = suggestPanel
         start = StartPage(this, onOpen = { go(it) })
         content = FrameLayout(this).apply {
             addView(wrap(web), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -611,7 +600,7 @@ class BrowserActivity : AppCompatActivity() {
                 },
             )
             addView(
-                suggestBox, // v0.36.79: saran alamat, tepat di atas bar bawah
+                suggestPanel.view, // v0.36.79: saran alamat, tepat di atas bar bawah
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.BOTTOM
                 },
@@ -1627,71 +1616,6 @@ class BrowserActivity : AppCompatActivity() {
     private fun copyText(t: String) = LinkActions.copy(this, t)
 
     private fun shareText(t: String) = LinkActions.share(this, t)
-
-    // ---------- saran alamat di kolom URL (v0.36.79) ----------
-
-    private fun hideSuggestions() {
-        if (::suggestBox.isInitialized) suggestBox.visibility = View.GONE
-    }
-
-    /**
-     * Tampilkan saran untuk [raw] yang sedang diketik. Hanya selagi kolom alamat berfokus dan isinya berbeda dari alamat halaman
-     * (jadi tidak muncul saat kolom baru diketuk, atau saat aplikasi mengisi alamat sendiri). Susunan dari atas: saran terburuk
-     * ... saran terbaik, lalu baris Cari/Buka tepat di atas bar, seperti Brave dengan bar di bawah.
-     */
-    private fun updateSuggestions(raw: String) {
-        if (!::suggestBox.isInitialized) return
-        val q = raw.trim()
-        if (!urlBox.hasFocus() || q.isEmpty() || q == pageUrl.trim()) {
-            hideSuggestions()
-            return
-        }
-        val cands = ArrayList<UrlSuggest.Cand>()
-        for (e in BrowserStore.bookmarks(this)) cands.add(UrlSuggest.Cand(e.url, e.title, 'b'))
-        for (e in BrowserStore.shortcuts(this)) cands.add(UrlSuggest.Cand(e.url, e.title, 's'))
-        for (e in BrowserStore.history(this)) cands.add(UrlSuggest.Cand(e.url, e.title, 'h'))
-        for (d in UrlSuggest.POPULAR) cands.add(UrlSuggest.Cand("https://$d", "", 'p'))
-        val items = UrlSuggest.suggest(q, cands, 6)
-        suggestList.removeAllViews()
-        val dp = resources.displayMetrics.density
-        val rowH = (56 * dp).toInt()
-        for (it0 in items.asReversed()) {
-            val host = UrlSuggest.hostOf(it0.url)
-            val shownUrl = UrlSuggest.norm(it0.url)
-            suggestList.addView(
-                suggestRow(
-                    it0.title.trim().ifEmpty { host },
-                    (if (it0.kind == 'b') "★ " else "") + shownUrl.take(90),
-                    { pickSuggestion(it0.url) },
-                    {
-                        urlBox.setText(it0.url)
-                        urlBox.setSelection(urlBox.text.length)
-                    },
-                ),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowH),
-            )
-        }
-        val goLabel = if (UrlSuggest.looksLikeUrl(q)) "Buka $q" else "Cari \u201C$q\u201D"
-        val engine = if (UrlSuggest.looksLikeUrl(q)) "" else BrowserStore.searchEngine(this).name
-        suggestList.addView(suggestRow(goLabel, engine, { pickSuggestion(q) }, null), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowH))
-        val lp = suggestBox.layoutParams as FrameLayout.LayoutParams
-        val avail = (content.height * 0.96f).toInt()
-        val want = suggestList.childCount * rowH
-        lp.height = if (avail > 0) minOf(want, avail) else want
-        suggestBox.layoutParams = lp
-        suggestBox.visibility = View.VISIBLE
-        suggestBox.post { suggestBox.fullScroll(View.FOCUS_DOWN) }
-    }
-
-    private fun pickSuggestion(input: String) {
-        hideSuggestions()
-        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(urlBox.windowToken, 0)
-        urlBox.clearFocus()
-        go(input)
-    }
-
-    private fun suggestRow(heading: String, sub: String, onPick: () -> Unit, onFill: (() -> Unit)?): View =
-        SuggestRow.build(this, heading, sub, onPick, onFill)
 
     private fun showTabs() {
         syncTab()
