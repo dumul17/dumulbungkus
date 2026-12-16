@@ -1,5 +1,8 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.extract.ShareInfo
+import app.dumulbungkus.extract.Sources
+
 
 /**
  * v0.36.106: penamaan entry di zip hasil unduhan. Murni (tanpa Android), jadi gampang diuji.

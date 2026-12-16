@@ -10,6 +10,8 @@ import android.provider.DocumentsContract
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
+import app.dumulbungkus.extract.DirectLanes
+import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.ResumeRequest

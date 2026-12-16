@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
+import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.extract.Sources
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.IOException

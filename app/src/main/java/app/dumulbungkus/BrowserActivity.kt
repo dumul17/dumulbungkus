@@ -43,6 +43,10 @@ import android.widget.TextView
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdRules
 import app.dumulbungkus.adblock.AdblockPanel
+import app.dumulbungkus.extract.DirectExtractor
+import app.dumulbungkus.extract.DirectLanes
+import app.dumulbungkus.extract.ShareInfo
+import app.dumulbungkus.extract.SourceRouter
 import app.dumulbungkus.media.DashMark
 import app.dumulbungkus.media.FbDash
 import app.dumulbungkus.storage.Prefs

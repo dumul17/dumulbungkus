@@ -1,5 +1,6 @@
-package app.dumulbungkus
+package app.dumulbungkus.extract
 
+import app.dumulbungkus.BODY_PARSE_MAX
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

@@ -31,11 +31,11 @@ class CheckProgressBoundaryTest {
     }
 
     @Test fun driveExtractorHanyaMemakaiLambdaOnProgress() {
-        assertEquals(2, code(File(dir(), "DriveExtractor.kt")).count { "onProgress(" in it })
+        assertEquals(2, code(File(dir(), "extract/DriveExtractor.kt")).count { "onProgress(" in it })
     }
 
     @Test fun progresDiteruskanFactoryDanDipegangViewModel() {
-        assertTrue(code(File(dir(), "Extractor.kt")).any { "onProgress = onProgress" in it })
+        assertTrue(code(File(dir(), "extract/Extractor.kt")).any { "onProgress = onProgress" in it })
         val vm = code(File(dir(), "MainViewModel.kt"))
         assertTrue(vm.any { "Extractors(app, onProgress" in it })
         assertTrue(vm.any { "val checkProgress: StateFlow<String>" in it })

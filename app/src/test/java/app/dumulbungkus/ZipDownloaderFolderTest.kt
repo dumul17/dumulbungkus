@@ -1,5 +1,7 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.extract.ShareInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

@@ -1,5 +1,7 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.extract.RemoteFile
+
 /**
  * v0.36.125: aturan murni untuk "perbarui alamat unduh di tengah unduhan". Alamat unduh bertanda tangan (TeraBox dlink)
  * kedaluwarsa kalau unduhan memakan waktu lama: server menjawab 403 atau 410 pada permintaan berikutnya. Pengunduh lalu

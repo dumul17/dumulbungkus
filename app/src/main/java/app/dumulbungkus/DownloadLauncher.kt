@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
+import app.dumulbungkus.extract.DirectLanes
+import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.Sessions
 

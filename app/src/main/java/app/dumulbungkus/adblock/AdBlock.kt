@@ -17,7 +17,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.ScriptEntry
 import app.dumulbungkus.ScriptRegistry
 import app.dumulbungkus.Site
-import app.dumulbungkus.SourceRouter
+import app.dumulbungkus.extract.SourceRouter
 import org.json.JSONArray
 import org.json.JSONObject
 import okhttp3.OkHttpClient

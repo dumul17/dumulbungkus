@@ -1,8 +1,9 @@
-package app.dumulbungkus
+package app.dumulbungkus.extract
 
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import app.dumulbungkus.BODY_PARSE_MAX
 import app.dumulbungkus.storage.AppPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

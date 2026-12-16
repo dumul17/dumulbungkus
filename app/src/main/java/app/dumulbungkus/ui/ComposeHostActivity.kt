@@ -72,11 +72,11 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import net.openid.appauth.AuthorizationService
 import app.dumulbungkus.CookieStore
-import app.dumulbungkus.DriveAuth
+import app.dumulbungkus.extract.DriveAuth
 import app.dumulbungkus.DownloadFlow
 import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.DownloadUi
-import app.dumulbungkus.LinkFinder
+import app.dumulbungkus.extract.LinkFinder
 import app.dumulbungkus.LoginActivity
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.storage.Prefs
@@ -617,7 +617,7 @@ private fun HostScreen(
             is ResumeUi.Checked -> flow.onResumeChecked(resume)
             is ResumeUi.CheckingFolder -> flow.runFolderSummary(resume)
             is ResumeUi.Web -> if (vm.claimResumeWeb(resume)) {
-                val raw = (app.dumulbungkus.LinkFinder.find(resume.req.session.link) ?: resume.req.session.link).trim()
+                val raw = (app.dumulbungkus.extract.LinkFinder.find(resume.req.session.link) ?: resume.req.session.link).trim()
                 onLaunchWeb(if (raw.startsWith("http", ignoreCase = true)) raw else "https://$raw")
             }
             else -> Unit

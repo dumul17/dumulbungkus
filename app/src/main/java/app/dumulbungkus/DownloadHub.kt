@@ -1,6 +1,8 @@
 package app.dumulbungkus
 
 import android.net.Uri
+import app.dumulbungkus.extract.ShareInfo
+import app.dumulbungkus.extract.Sources
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update

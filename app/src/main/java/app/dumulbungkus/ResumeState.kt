@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import android.net.Uri
+import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.storage.ResumeRequest
 
 /**

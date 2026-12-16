@@ -1,5 +1,7 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.extract.ShareInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

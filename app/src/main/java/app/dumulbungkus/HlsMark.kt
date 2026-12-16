@@ -1,5 +1,7 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.extract.RemoteFile
+
 /**
  * Penanda "ini playlist HLS" pada alamat file: fragment `#hls` (tidak pernah sampai ke server, dibuang [HlsLoader.load] dan
  * [SniffHeaders.keyOf], jadi kunci link dan header titipan tidak berubah). Dipasang [DirectExtractor] di [RemoteFile.dlink], dibaca

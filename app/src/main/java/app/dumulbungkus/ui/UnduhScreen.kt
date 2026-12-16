@@ -104,14 +104,14 @@ import app.dumulbungkus.Bandwidth
 import app.dumulbungkus.CHECK_ALL
 import app.dumulbungkus.CHECK_SOME
 import app.dumulbungkus.DownloadHub
-import app.dumulbungkus.Sources
+import app.dumulbungkus.extract.Sources
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.FileKind
 import app.dumulbungkus.PlayMode
 import app.dumulbungkus.FileState
 import app.dumulbungkus.storage.History
 import app.dumulbungkus.HomeSort
-import app.dumulbungkus.LinkFinder
+import app.dumulbungkus.extract.LinkFinder
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.NameClash
 import app.dumulbungkus.NameClashSetting

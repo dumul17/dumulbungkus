@@ -11,7 +11,7 @@ import org.junit.Test
  * [BrowserPrefsOwnerTest]). Berkas `dumulbungkus_active` milik Sessions sendiri (penanda unduhan aktif) memang terpisah.
  */
 class AppPrefsOwnerTest {
-    private val owners = listOf("storage/Prefs.kt", "storage/History.kt", "storage/Sessions.kt", "DriveAuth.kt")
+    private val owners = listOf("storage/Prefs.kt", "storage/History.kt", "storage/Sessions.kt", "extract/DriveAuth.kt")
 
     private fun dir(): File {
         val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }

@@ -10,7 +10,7 @@ import org.junit.Test
  * pindah package atau dicabut, perbarui daftarnya.
  */
 class AdblockPackageBoundaryTest {
-    private val bolehDariRoot = setOf("BrowserPanels", "storage.BrowserPrefs", "MediaSniffer", "NetLog", "R", "ScriptEntry", "ScriptRegistry", "Site", "SourceRouter")
+    private val bolehDariRoot = setOf("BrowserPanels", "storage.BrowserPrefs", "MediaSniffer", "NetLog", "R", "ScriptEntry", "ScriptRegistry", "Site", "extract.SourceRouter")
 
     private fun dir(): File {
         val d = listOf("src/main/java/app/dumulbungkus/adblock", "app/src/main/java/app/dumulbungkus/adblock").map { File(it) }.firstOrNull { it.isDirectory }

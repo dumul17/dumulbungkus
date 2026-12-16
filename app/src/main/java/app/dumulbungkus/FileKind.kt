@@ -1,5 +1,7 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.extract.RemoteFile
+
 /** Jenis file untuk pilih cepat; dikenali dari ekstensi nama file. */
 enum class FileKind(private val exts: Set<String>) {
     VIDEO(setOf("mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v", "3gp", "mpg", "mpeg")),

@@ -55,12 +55,12 @@ import kotlin.coroutines.cancellation.CancellationException
 import app.dumulbungkus.BubbleService
 import app.dumulbungkus.CookieStore
 import app.dumulbungkus.storage.DlSession
-import app.dumulbungkus.DriveAuth
-import app.dumulbungkus.Extractors
+import app.dumulbungkus.extract.DriveAuth
+import app.dumulbungkus.extract.Extractors
 import app.dumulbungkus.storage.History
 import app.dumulbungkus.LoginActivity
 import app.dumulbungkus.ParallelCooldown
-import app.dumulbungkus.DirectLanes
+import app.dumulbungkus.extract.DirectLanes
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.DownloadService
 import app.dumulbungkus.R
@@ -68,7 +68,7 @@ import app.dumulbungkus.ScheduleGate
 import app.dumulbungkus.SpeedTest
 import app.dumulbungkus.formatSize
 import app.dumulbungkus.storage.Sessions
-import app.dumulbungkus.TeraBoxSource
+import app.dumulbungkus.extract.TeraBoxSource
 
 private const val REPO_URL = "https://github.com/dumul17/dumulbungkus"
 private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"

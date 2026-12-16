@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.extract.TeraBoxExtractor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.ResumeRequest
 

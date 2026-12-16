@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.extract.ShareInfo
 import kotlinx.coroutines.flow.StateFlow
 
 /**

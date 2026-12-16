@@ -22,6 +22,9 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.extract.ShareInfo
+import app.dumulbungkus.extract.TeraBoxExtractor
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject

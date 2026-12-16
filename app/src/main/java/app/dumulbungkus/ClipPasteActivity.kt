@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Intent
 import android.widget.Toast
+import app.dumulbungkus.extract.LinkFinder
 import app.dumulbungkus.ui.ComposeHostActivity
 
 /**

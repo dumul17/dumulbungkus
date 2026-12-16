@@ -2,6 +2,9 @@ package app.dumulbungkus
 
 import android.net.Uri
 import android.util.Log
+import app.dumulbungkus.extract.DownloadSource
+import app.dumulbungkus.extract.ExtractScope
+import app.dumulbungkus.extract.HlsPlaylist
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request

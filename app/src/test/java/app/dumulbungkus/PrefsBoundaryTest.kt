@@ -26,7 +26,7 @@ class PrefsBoundaryTest {
     }
 
     @Test fun pembacaMemegangPenjepitDanArtiKunci() {
-        assertTrue(code("DirectExtractor.kt").any { "Prefs.lanesStored(" in it && "coerceIn(1, MAX)" in it })
+        assertTrue(code("extract/DirectExtractor.kt").any { "Prefs.lanesStored(" in it && "coerceIn(1, MAX)" in it })
         assertTrue(code("NameClashSetting.kt").any { "NameClash.of(Prefs.clashStored(" in it })
     }
 
