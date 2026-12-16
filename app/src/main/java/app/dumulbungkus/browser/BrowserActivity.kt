@@ -148,8 +148,15 @@ class BrowserActivity : AppCompatActivity() {
     private val verticalFresh = FreshLoadGuard(15_000L)
     private lateinit var content: FrameLayout // wadah halaman: WebView di indeks 0, spanduk dan tombol di atasnya
     private lateinit var tabBtn: TextView
-    private lateinit var barSlots: LinearLayout // v0.36.99: tombol bar bawah yang bisa disesuaikan, di kiri kolom alamat
-    private val barButtons = LinkedHashMap<String, ImageButton>()
+    private var bottomBar: BottomBar? = null // v0.36.99: tombol bar bawah yang bisa disesuaikan, di kiri kolom alamat (diisi saat bar dibuat)
+    private fun webReady() = ::web.isInitialized
+    private val barHost = object : BottomBar.Host {
+        override fun defs(bookmarked: Boolean) = barDefs(bookmarked)
+        override fun ready() = webReady()
+        override fun canGoForward() = web.canGoForward()
+        override fun pageUrl(): String? = web.url
+        override fun alive() = !isFinishing && !isDestroyed
+    }
 
     /** v0.36.15: halaman tab baru ([StartPage]); [onStart] = sedang tampil menutupi WebView (tab belum punya alamat). */
     private lateinit var start: StartPage
@@ -429,11 +436,12 @@ class BrowserActivity : AppCompatActivity() {
             setBackgroundColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurface, Color.BLACK))
             elevation = 4 * dp
             setPadding((4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt())
-            // v0.36.99: tombol kiri (bawaan Kembali dan Maju) bisa diganti lewat Menu > Sesuaikan bar bawah; diisi [rebuildBar]
-            barSlots = LinearLayout(this@BrowserActivity).apply {
+            // v0.36.99: tombol kiri (bawaan Kembali dan Maju) bisa diganti lewat Menu > Sesuaikan bar bawah; diisi [BottomBar.rebuild]
+            val barSlots = LinearLayout(this@BrowserActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
+            bottomBar = BottomBar(this@BrowserActivity, barSlots, barHost)
             addView(barSlots)
             addView(
                 urlWrap,
@@ -471,7 +479,7 @@ class BrowserActivity : AppCompatActivity() {
         if (parked == null && (curTab().desktop || curTab().ua != 0)) applyAgent(web, curTab()) // sebelum memuat apa pun
         AutoUnmute.permit.set(tapOk) // v0.36.144: WebView titipan dari activity lama ikut memakai izin activity ini
         attachWeb(web)
-        rebuildBar() // v0.36.99: tombol bar bawah sesuai susunan simpanan (butuh web dan tab sudah siap)
+        bottomBar?.rebuild() // v0.36.99: tombol bar bawah sesuai susunan simpanan (butuh web dan tab sudah siap)
 
         // v0.36.16: tombol bulat pengintai; ketuk = nyalakan pengintai (kalau mati) atau buka daftar temuan, tahan = nyala/mati
         // v0.36.11: tidak lagi mengambang di atas halaman, tapi di dalam kolom alamat (lihat [urlWrap])
@@ -1006,7 +1014,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /** Maju pudar dan mati kalau tidak ada halaman di depan. */
     private fun updateNav() {
-        updateBarState()
+        bottomBar?.updateState()
     }
 
     /** Salin alamat dan judul halaman yang tampil ke tab aktif (untuk daftar tab). */
@@ -1816,67 +1824,8 @@ class BrowserActivity : AppCompatActivity() {
     ) + menuDefs(bookmarked)
 
     /** Bawaan bar: hanya Kembali dan Maju; item lain (termasuk yang baru di versi berikutnya) tidak tampil sampai ditambahkan user. */
-    private fun barDefaultHidden(ids: List<String>) = BarDefaults.hidden(ids)
-
-    /** Pasang ulang tombol di [barSlots] sesuai susunan simpanan (paling banyak [BarCustomize.MAX_BAR_SLOTS], dari kiri). */
-    private fun rebuildBar() {
-        if (!::barSlots.isInitialized) return
-        val ids = barDefs().map { it.id }
-        val (used, _) = BrowserStore.barLayout(this, ids, barDefaultHidden(ids))
-        val show = used.take(BarCustomize.MAX_BAR_SLOTS)
-        val dp = resources.displayMetrics.density
-        val pad = ((if (show.size >= 3) 8 else 10) * dp).toInt() // makin banyak tombol, makin rapat supaya kolom alamat tetap lebar
-        barSlots.removeAllViews()
-        barButtons.clear()
-        for (id in show) {
-            val b = ImageButton(this).apply {
-                background = null
-                setPadding(pad, pad, pad, pad)
-                setOnClickListener {
-                    barDefs().firstOrNull { it.id == id }?.item?.onClick?.invoke()
-                    postDelayed({ if (!isFinishing && !isDestroyed) updateBarState() }, 350) // status nyala/mati menyusul aksinya
-                }
-                setOnLongClickListener {
-                    barDefs().firstOrNull { it.id == id }?.let { Toast.makeText(this@BrowserActivity, it.name, Toast.LENGTH_SHORT).show() }
-                    true
-                }
-            }
-            barButtons[id] = b
-            barSlots.addView(b)
-        }
-        updateBarState()
-    }
-
-    /** Ikon, warna nyala, dan pudarnya Maju untuk tombol bar bawah yang tampil. */
-    private fun updateBarState() {
-        if (!::barSlots.isInitialized || !::web.isInitialized || barButtons.isEmpty()) return
-        val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
-        val primary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorPrimary, Color.BLUE)
-        barButtons["maju"]?.let {
-            val can = web.canGoForward()
-            it.isEnabled = can
-            it.alpha = if (can) 1f else 0.35f
-        }
-        val bm = barButtons.containsKey("tambah_bookmark") && web.url?.let { BrowserStore.isBookmarked(this, it) } == true
-        val defs = if (barButtons.keys.all { it == "kembali" || it == "maju" }) null else barDefs(bm).associateBy { it.id }
-        for ((id, b) in barButtons) {
-            val item = (defs?.get(id) ?: barDefsStatic[id])?.item ?: continue
-            b.setImageResource(item.icon)
-            b.imageTintList = ColorStateList.valueOf(if (item.active) primary else ink)
-            b.contentDescription = item.label
-        }
-    }
-
-    /** Ikon Kembali dan Maju yang tidak berubah, supaya updateBarState tidak membangun seluruh daftar menu hanya untuk dua tombol itu. */
-    private val barDefsStatic: Map<String, MenuDef> by lazy {
-        mapOf(
-            "kembali" to MenuDef("kembali", "Kembali", BrowserPanels.MenuItem(R.drawable.ic_arrow_back, "Kembali") {}),
-            "maju" to MenuDef("maju", "Maju", BrowserPanels.MenuItem(R.drawable.ic_arrow_forward, "Maju") {}),
-        )
-    }
-
-    /** Layar Sesuaikan bar bawah ([BarCustomize.bar]); [rebuildBar] dijalankan tiap susunan berubah. */
-    private fun customizeBar() = BarCustomize.bar(this, barDefs(false)) { rebuildBar() }
+    /** Layar Sesuaikan bar bawah ([BarCustomize.bar]); [BottomBar.rebuild] dijalankan tiap susunan berubah. */
+    private fun customizeBar() = BarCustomize.bar(this, barDefs(false)) { bottomBar?.rebuild() }
 
     /** v0.36.32: layar Sesuaikan menu ([BarCustomize.menu]). */
     private fun customizeMenu(defs: List<MenuDef>) = BarCustomize.menu(this, defs)

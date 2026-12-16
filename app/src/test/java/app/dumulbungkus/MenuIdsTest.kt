@@ -39,7 +39,7 @@ class MenuIdsTest {
     }
 
     @Test fun barMenambahKembaliDanMajuDiDepan() {
-        val ids = idRe.findAll(between(source(), "private fun barDefs(", "private fun barDefaultHidden(")).map { it.groupValues[1] }.toList()
+        val ids = idRe.findAll(between(source(), "private fun barDefs(", "private fun customizeBar(")).map { it.groupValues[1] }.toList()
         assertEquals(listOf("kembali", "maju"), ids)
     }
 
