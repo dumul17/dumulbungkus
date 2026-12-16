@@ -705,7 +705,8 @@ class BrowserActivity : AppCompatActivity() {
             // pengukuran yang terputus saat diminimalkan diulang
             for (h in hits.values) if (h.kind.direct && !h.probed) probe(h, headersFor(h.url, h.referer))
             refresh()
-            if (given != null) go(given)
+            if (given != null) go(given) else watchParkedEmpty(parked) // v0.36.238: dokumen titipan bisa mengosongkan diri selagi dijeda
+
         } else {
             val cu = curTab().url
             when {
@@ -1062,7 +1063,7 @@ class BrowserActivity : AppCompatActivity() {
             MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY),
         )
         setColorSchemeColors(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorPrimary, Color.BLUE))
-        setOnChildScrollUpCallback { _, _ -> w.canScrollVertically(-1) || customView != null || pinching }
+        setOnChildScrollUpCallback { _, _ -> w.canScrollVertically(-1) || customView != null || pinching || UrlSuggest.isFbReel(w.url) } // v0.36.238: reel menggulir di kontainer internal, tarik-ke-bawah mencuri gesturnya
         setOnRefreshListener {
             reloadPage(w) // v0.36.98
             postDelayed({ isRefreshing = false }, 12_000) // jaring pengaman kalau halaman tidak pernah melapor selesai
@@ -1288,9 +1289,37 @@ class BrowserActivity : AppCompatActivity() {
         w.loadUrl(u)
     }
 
-    /** Muat ulang: kalau halaman hasil pulihan belum utuh, muat dari nol (reload() di WebView seperti itu tidak berefek). */
+    /**
+     * v0.36.238: dokumen http yang selesai dimuat tapi isinya kosong polos (tanpa teks dan tanpa media/canvas).
+     * SPA seperti Facebook bisa mengosongkan dokumennya selagi dijeda/dititipkan sementara renderer-nya tetap hidup,
+     * jadi pagar render-gone tidak kena dan reload() biasa tidak memulihkan apa pun. Halaman yang masih memuat
+     * (readyState belum complete) tidak dihitung kosong.
+     */
+    private fun ifDocEmpty(w: WebView, act: (Boolean) -> Unit) {
+        val u = w.url.orEmpty()
+        if (!u.startsWith("http")) { act(false); return }
+        w.evaluateJavascript(
+            "(function(){if(document.readyState!=='complete')return'busy';var b=document.body;if(!b)return'empty';" +
+                "if(b.querySelector('video,canvas,img,iframe'))return'ok';" +
+                "return(b.children.length===0||!(b.innerText||'').trim())?'empty':'ok'})()",
+        ) { raw -> act(raw == "\"empty\"") }
+    }
+
+    /** v0.36.238: sesudah WebView titipan dipasang lagi, cek sekali isi dokumennya; kosong = muat segar dari alamat tab. */
+    private fun watchParkedEmpty(w: WebView) {
+        val seq = ++restoreSeq
+        w.postDelayed({
+            if (seq != restoreSeq || w !== web || isFinishing || isDestroyed) return@postDelayed
+            ifDocEmpty(w) { empty -> if (empty && seq == restoreSeq && w === web && !isFinishing && !isDestroyed) freshLoad(w) }
+        }, 600) // beri SPA kesempatan remount dulu sesudah onResume
+    }
+
+    /** Muat ulang: kalau halaman hasil pulihan belum utuh atau dokumennya kosong polos, muat dari nol (reload() di WebView seperti itu tidak berefek). */
     private fun reloadPage(w: WebView = web) {
-        if (!restoreDone && w === web) freshLoad(w) else w.reload()
+        if (w !== web) { w.reload(); return }
+        if (!restoreDone) { freshLoad(w); return }
+        // cek dulu sebelum reload: reload yang sudah jalan membuat readyState sibuk dan cek kosongnya tidak akan kena
+        ifDocEmpty(w) { empty -> if (w === web) { if (empty) freshLoad(w) else w.reload() } }
     }
 
     /** Pasang WebView baru untuk tab aktif: muat [url] kalau diberikan, selain itu pulihkan keadaan bekunya, atau halaman awal. */
