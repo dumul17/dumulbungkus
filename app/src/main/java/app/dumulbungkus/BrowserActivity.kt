@@ -179,7 +179,7 @@ class BrowserActivity : AppCompatActivity() {
         cb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res.resultCode, res.data)) // batal = null
     }
 
-    /** Ditutup sungguhan lewat X: WebView dibuang. Selain itu WebView dititipkan di [BrowserStore.parked] saat activity hancur. */
+    /** Ditutup sungguhan lewat X: WebView dibuang. Selain itu WebView dititipkan di [ParkedWeb.view] saat activity hancur. */
     private var closing = false
     private lateinit var urlBox: EditText
 
@@ -400,10 +400,10 @@ class BrowserActivity : AppCompatActivity() {
             visibility = android.view.View.GONE
         }
 
-        // v0.36.6: WebView hidup lebih lama dari activity (dititipkan di BrowserStore.parked saat diminimalkan), jadi dibuat dengan
+        // v0.36.6: WebView hidup lebih lama dari activity (dititipkan di ParkedWeb.view saat diminimalkan), jadi dibuat dengan
         // konteks pembungkus yang bisa ditukar: activity dipasang saat browser tampil, dilepas saat dititipkan (tidak membocorkan activity)
-        val parked = BrowserStore.parked
-        BrowserStore.parked = null
+        val parked = ParkedWeb.view
+        ParkedWeb.view = null
         (parked?.parent as? ViewGroup)?.removeView(parked)
         // v0.36.14: memori kosong (app dimatikan sistem, atau browser ditutup lewat X) -> pulihkan tab dari simpanan
         val restored = BrowserStore.restoreTabs(this)
@@ -778,7 +778,7 @@ class BrowserActivity : AppCompatActivity() {
         WebSettings.getDefaultUserAgent(applicationContext).replace("; wv", "").replace(" Version/4.0", "")
 
     /**
-     * v0.36.6: WebView hidup lebih lama dari activity (dititipkan di BrowserStore.parked saat diminimalkan), jadi konteksnya
+     * v0.36.6: WebView hidup lebih lama dari activity (dititipkan di ParkedWeb.view saat diminimalkan), jadi konteksnya
      * pembungkus: activity dipasang saat browser tampil, dilepas saat dititipkan (tidak membocorkan activity).
      */
     /**
@@ -2003,7 +2003,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onPause() {
         // video tidak boleh terus berbunyi saat layar ditinggalkan; cookie disimpan ke disk
-        // v0.36.137: dijeda eksplisit dulu; lewat sini juga WebView yang nanti dititipkan di BrowserStore.parked (onDestroy menyusul)
+        // v0.36.137: dijeda eksplisit dulu; lewat sini juga WebView yang nanti dititipkan di ParkedWeb.view (onDestroy menyusul)
         pauseMedia(web)
         web.onPause()
         CookieManager.getInstance().flush()
@@ -2063,6 +2063,7 @@ class BrowserActivity : AppCompatActivity() {
         (web.parent as? ViewGroup)?.removeView(web)
         if (closing) {
             BrowserStore.reset()
+            ParkedWeb.view = null // v0.36.226: dulu bagian BrowserStore.reset()
             web.destroy()
             Incognito.wipe() // ditutup lewat X: sesi penyamaran berakhir
         } else {
@@ -2070,7 +2071,7 @@ class BrowserActivity : AppCompatActivity() {
             // klien pengaman (seperti [holdWeb]): WebViewClient polos membalas false di onRenderProcessGone = proses app dimatikan sistem
             web.webViewClient = object : WebViewClient() {
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-                    if (BrowserStore.parked === view) BrowserStore.parked = null
+                    if (ParkedWeb.view === view) ParkedWeb.view = null
                     try {
                         view?.destroy()
                     } catch (_: Exception) {
@@ -2084,7 +2085,7 @@ class BrowserActivity : AppCompatActivity() {
             web.setFindListener(null)
             web.clearMatches()
             (web.context as? MutableContextWrapper)?.baseContext = applicationContext
-            BrowserStore.parked = web
+            ParkedWeb.view = web
         }
         super.onDestroy()
     }
@@ -2321,7 +2322,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /**
-     * Minimalkan: activity ditutup tapi WebView-nya dititipkan hidup di [BrowserStore.parked] (halaman, Kembali/Maju, gulir,
+     * Minimalkan: activity ditutup tapi WebView-nya dititipkan hidup di [ParkedWeb.view] (halaman, Kembali/Maju, gulir,
      * dan temuan tetap). Tombol Browser di Beranda memasangnya lagi tanpa muat ulang. Unduhan tetap jalan di service,
      * kendalinya di tab Antrean. Kalau proses app dimatikan sistem, tab dipulihkan dari simpanan ([BrowserStore.restoreTabs]) dan dimuat ulang dari alamatnya (Kembali/Maju tab selain yang aktif tidak ikut).
      */
@@ -2331,7 +2332,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /**
      * v0.36.12: buka layar utama dari menu. Layar utama singleTask, jadi browser ini ikut ditutup dan WebView-nya dititipkan hidup
-     * di [BrowserStore.parked] (sama seperti [grabFiles]): tombol Browser di Beranda memasangnya lagi tanpa muat ulang.
+     * di [ParkedWeb.view] (sama seperti [grabFiles]): tombol Browser di Beranda memasangnya lagi tanpa muat ulang.
      */
     private fun openHost(queue: Boolean) {
         val i = Intent(this, ComposeHostActivity::class.java)
@@ -3812,7 +3813,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /**
      * Oper link ke Beranda persis seperti menu Bagikan (ACTION_SEND, langsung Cek). Layar utama singleTask, jadi browser ini
-     * ikut ditutup dan WebView-nya dititipkan hidup di [BrowserStore.parked]: kembali ke browser tanpa muat ulang.
+     * ikut ditutup dan WebView-nya dititipkan hidup di [ParkedWeb.view]: kembali ke browser tanpa muat ulang.
      */
     private fun grabFiles(m: SourceRouter.Match? = grabMatch) {
         if (m == null) return

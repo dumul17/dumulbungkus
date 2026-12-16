@@ -2,7 +2,6 @@ package app.dumulbungkus
 
 import android.content.Context
 import android.os.Bundle
-import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -11,7 +10,7 @@ import org.json.JSONObject
  *
  * - Riwayat halaman yang dibuka (terbaru di depan, tanpa duplikat alamat, paling banyak [MAX]); disimpan di SharedPreferences
  *   privat milik app, tidak ikut Cadangan.
- * - [parked]: WebView yang masih hidup saat browser diminimalkan, beserta temuan ([hits], [dismissed]); di memori proses saja.
+ * - [ParkedWeb.view]: WebView yang masih hidup saat browser diminimalkan, beserta temuan ([hits], [dismissed]); di memori proses saja.
  *   Dipakai sekali oleh browser berikutnya yang dibuka dari Beranda; hilang kalau proses app dimatikan atau browser ditutup
  *   lewat X ([reset]).
  * - v0.36.14: daftar tab (alamat, judul, mode desktop) juga disimpan ke SharedPreferences ([saveTabs]) dan dipulihkan
@@ -39,9 +38,9 @@ object BrowserStore {
     private const val MAX_BM = 200
 
     /**
-     * v0.36.11: satu tab browser. Hanya tab aktif ([cur]) yang punya WebView hidup (lihat [parked]); tab lain dibekukan:
+     * v0.36.11: satu tab browser. Hanya tab aktif ([cur]) yang punya WebView hidup (lihat [ParkedWeb.view]); tab lain dibekukan:
      * keadaannya (halaman, Kembali/Maju, gulir) disimpan di [state] dan WebView-nya dibuang, supaya RAM tetap kecil.
-     * Membuka tab beku memuat ulang halamannya. [state] (Kembali/Maju, gulir) di memori proses saja, hilang bersama [parked]
+     * Membuka tab beku memuat ulang halamannya. [state] (Kembali/Maju, gulir) di memori proses saja, hilang bersama [ParkedWeb.view]
      * kalau app dimatikan sistem; alamat, judul, [desktop], dan [fromLink] ikut disimpan ([saveTabs]) dan tab dimuat ulang dari alamatnya.
      */
     class Tab {
@@ -105,9 +104,6 @@ object BrowserStore {
     /** Daftar tab (tidak pernah kosong selagi browser dibuka) dan indeks tab aktif. Utas utama saja. */
     val tabs = ArrayList<Tab>()
     var cur = 0
-
-    /** WebView yang dititipkan; hanya disentuh dari utas utama. */
-    var parked: WebView? = null
 
     /** Temuan pengintai halaman sekarang (sengaja di sini supaya ikut hidup saat diminimalkan). Utas utama saja. */
     val hits = LinkedHashMap<String, SniffHit>()
@@ -271,7 +267,6 @@ object BrowserStore {
     /** Buang keadaan browser yang dititipkan (ditutup lewat X). Tab yang tersimpan di disk tetap ada ([restoreTabs]). */
     fun reset() {
         NetLog.clear()
-        parked = null
         hits.clear()
         fbTracks.clear()
         dismissed.clear()
