@@ -20,4 +20,15 @@ object UserAgents {
         Preset("iPad", true) { _ -> "Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1" },
         Preset("Symbian", false) { _ -> "Mozilla/5.0 (Symbian/3; Series60/5.2 NokiaN8-00/012.002; Profile/MIDP-2.1 Configuration/CLDC-1.1; en-us) AppleWebKit/533.4 (KHTML, like Gecko) NokiaBrowser/7.3.0 Mobile Safari/533.4 3gpp-gba" },
     )
+
+    /**
+     * v0.36.252: UA akhir sebuah tab (dipindah dari BrowserActivity.uaFor). [base] = UA Chrome seluler bawaan WebView, [preset] =
+     * indeks di [presets] (0 = Bawaan), [desktop] = Mode desktop (hanya berlaku kalau preset Bawaan). Versi Chrome dibaca dari [base].
+     */
+    fun compose(base: String, preset: Int, desktop: Boolean): String {
+        val chrome = Regex("Chrome/[\\d.]+").find(base)?.value ?: "Chrome/120.0.0.0"
+        if (preset != 0) presets.getOrNull(preset)?.let { return it.build(chrome) }
+        if (!desktop) return base
+        return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Safari/537.36"
+    }
 }

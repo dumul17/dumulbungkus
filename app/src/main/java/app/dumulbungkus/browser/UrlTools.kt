@@ -57,6 +57,16 @@ object UrlSuggest {
         return seg.isEmpty() || seg == "home.php"
     }
 
+    /**
+     * v0.36.252: alamat yang dibuka untuk teks [t] (sudah di-trim, tidak kosong; dipindah dari BrowserActivity.go): alamat http(s)
+     * apa adanya, yang mirip alamat diberi https://, selain itu dicari lewat [search].
+     */
+    fun toUrl(t: String, search: (String) -> String): String = when {
+        t.startsWith("http://", true) || t.startsWith("https://", true) -> t
+        !t.contains(' ') && t.contains('.') -> "https://$t"
+        else -> search(t)
+    }
+
     /** Teks yang diketik terlihat seperti alamat (tanpa spasi, ada titik): Enter membukanya, bukan mencarinya. */
     fun looksLikeUrl(q: String): Boolean {
         val t = q.trim()

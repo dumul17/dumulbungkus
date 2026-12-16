@@ -1,0 +1,132 @@
+package app.dumulbungkus
+
+import app.dumulbungkus.browser.HitProbe
+import app.dumulbungkus.browser.PopupAuth
+import app.dumulbungkus.browser.SniffKind
+import app.dumulbungkus.browser.UrlSuggest
+import app.dumulbungkus.browser.UserAgents
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** v0.36.252: pengukuran temuan, popup login, UA tab, dan pembukaan alamat dikunci, supaya pemindahan dari BrowserActivity tidak mengubah hasilnya. */
+class BrowserPureMovesTest {
+    // ---------- HitProbe ----------
+    @Test fun balasan206MemakaiTotalDariContentRange() {
+        val r = HitProbe.read(206, "video/mp4", "bytes 0-0/12345678", 1L)
+        assertEquals(12345678L, r.size)
+        assertFalse(r.bad)
+    }
+
+    @Test fun contentRangeRusakJadiNol() {
+        assertEquals(0L, HitProbe.read(206, "video/mp4", "bytes 0-0/*", 1L).size)
+        assertEquals(0L, HitProbe.read(206, "video/mp4", null, 1L).size)
+    }
+
+    @Test fun balasanBiasaMemakaiPanjangBadan() {
+        assertEquals(900_000L, HitProbe.read(200, "video/mp4", null, 900_000L).size)
+        assertEquals(0L, HitProbe.read(200, "video/mp4", null, -1L).size)
+        assertEquals(0L, HitProbe.read(200, "video/mp4", null, null).size)
+    }
+
+    @Test fun halamanWebDitandaiBadWalauHurufBesar() {
+        assertTrue(HitProbe.read(200, "text/html; charset=utf-8", null, 10L).bad)
+        assertTrue(HitProbe.read(200, "TEXT/HTML", null, 10L).bad)
+        assertFalse(HitProbe.read(200, "application/octet-stream", null, 10L).bad)
+        assertFalse(HitProbe.read(200, null, null, 10L).bad)
+    }
+
+    @Test fun ambangDisembunyikanTetap256KB() {
+        assertEquals(256L * 1024, HitProbe.MIN_SIZE)
+        fun hide(size: Long, bad: Boolean = false, kind: SniffKind = SniffKind.VIDEO) = HitProbe.shouldHide(HitProbe.Reading(size, bad), kind)
+        assertTrue(hide(1))
+        assertTrue(hide(HitProbe.MIN_SIZE - 1))
+        assertFalse(hide(HitProbe.MIN_SIZE))
+        assertFalse(hide(0)) // ukuran tak diketahui tetap tampil
+        assertTrue(hide(5_000_000, bad = true))
+    }
+
+    @Test fun fbDashTidakPernahDisembunyikan() {
+        assertFalse(HitProbe.shouldHide(HitProbe.Reading(10, true), SniffKind.FBDASH))
+        assertFalse(HitProbe.shouldHide(HitProbe.Reading(10, false), SniffKind.FBDASH))
+    }
+
+    // ---------- PopupAuth ----------
+    private val same = { a: String, b: String -> a == b }
+
+    @Test fun popupSitusSamaDiizinkan() {
+        assertTrue(PopupAuth.allows("example.com", "example.com", same))
+        assertFalse(PopupAuth.allows("iklan.net", "example.com", same))
+    }
+
+    @Test fun popupLayananLoginDiizinkanTermasukSubdomain() {
+        assertTrue(PopupAuth.allows("accounts.google.com", "situs.id", same))
+        assertTrue(PopupAuth.allows("m.facebook.com", "situs.id", same))
+        assertFalse(PopupAuth.allows("notfacebook.com", "situs.id", same))
+        assertFalse(PopupAuth.allows("facebook.com.evil.net", "situs.id", same))
+    }
+
+    @Test fun popupHostKosongSelaluDitolak() {
+        assertFalse(PopupAuth.allows("", "", same))
+        assertFalse(PopupAuth.allows("", "example.com", same))
+    }
+
+    @Test fun popupTanpaHostHalamanHanyaLewatDaftarLogin() {
+        assertFalse(PopupAuth.allows("example.com", "", same))
+        assertTrue(PopupAuth.allows("github.com", "", same))
+    }
+
+    @Test fun daftarLoginTidakBerubah() {
+        assertEquals(14, PopupAuth.HOSTS.size)
+        assertTrue("id.twitch.tv" in PopupAuth.HOSTS && "tiktok.com" in PopupAuth.HOSTS)
+    }
+
+    // ---------- UserAgents.compose ----------
+    private val base = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.6478.71 Mobile Safari/537.36"
+
+    @Test fun bawaanTanpaDesktopMemakaiUaAsli() {
+        assertEquals(base, UserAgents.compose(base, 0, false))
+    }
+
+    @Test fun modeDesktopMemakaiLinuxDenganVersiChromeDariBase() {
+        assertEquals(
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.6478.71 Safari/537.36",
+            UserAgents.compose(base, 0, true),
+        )
+    }
+
+    @Test fun versiChromeHilangDipakaiCadangan120() {
+        assertTrue(UserAgents.compose("UA aneh", 0, true).contains("Chrome/120.0.0.0"))
+    }
+
+    @Test fun presetMenangDariDesktopDanMemakaiVersiChrome() {
+        val win = UserAgents.compose(base, 3, false)
+        assertEquals(win, UserAgents.compose(base, 3, true))
+        assertTrue(win.contains("Windows NT 10.0") && win.contains("Chrome/126.0.6478.71"))
+        assertTrue(UserAgents.compose(base, 6, false).contains("iPhone"))
+    }
+
+    @Test fun presetDiLuarDaftarJatuhKeBawaan() {
+        assertEquals(base, UserAgents.compose(base, 99, false))
+        assertEquals(UserAgents.compose(base, 0, true), UserAgents.compose(base, 99, true))
+    }
+
+    // ---------- UrlSuggest.toUrl ----------
+    private val search = { q: String -> "https://cari.test/?q=$q" }
+
+    @Test fun alamatHttpApaAdanya() {
+        assertEquals("http://a.b/c", UrlSuggest.toUrl("http://a.b/c", search))
+        assertEquals("HTTPS://A.B", UrlSuggest.toUrl("HTTPS://A.B", search))
+    }
+
+    @Test fun miripAlamatDiberiHttps() {
+        assertEquals("https://example.com/x", UrlSuggest.toUrl("example.com/x", search))
+    }
+
+    @Test fun selainItuDicari() {
+        assertEquals("https://cari.test/?q=resep nasi", UrlSuggest.toUrl("resep nasi", search))
+        assertEquals("https://cari.test/?q=kucing", UrlSuggest.toUrl("kucing", search))
+        assertEquals("https://cari.test/?q=a b.c", UrlSuggest.toUrl("a b.c", search)) // ada spasi: dicari, bukan alamat
+    }
+}

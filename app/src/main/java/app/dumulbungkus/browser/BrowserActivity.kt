@@ -1085,12 +1085,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /** Popup skrip yang tetap diizinkan: ke situs yang sama dengan halaman, atau ke layanan login yang lazim memakai jendela popup. */
-    private fun popupOk(u: String): Boolean {
-        val h = AdBlock.hostOf(u)
-        if (h.isEmpty()) return false
-        if (pageHost.isNotEmpty() && AdBlock.sameSite(h, pageHost)) return true
-        return POPUP_AUTH.any { h == it || h.endsWith(".$it") }
-    }
+    private fun popupOk(u: String): Boolean = PopupAuth.allows(AdBlock.hostOf(u), pageHost) { a, b -> AdBlock.sameSite(a, b) }
 
     /**
      * v0.36.11: tiap WebView dibungkus [SwipeRefreshLayout] sendiri: tarik ke bawah dari paling atas halaman = muat ulang.
@@ -1554,13 +1549,7 @@ class BrowserActivity : AppCompatActivity() {
      * Alamat browser tab [t]: pilihan Agen pengguna ([UserAgents], v0.36.20) kalau ada; selain itu [BrowserStore.Tab.desktop] = Chrome Linux
      * (tanpa "Android" dan "Mobile"); selain itu bawaan WebView tanpa "; wv".
      */
-    private fun uaFor(t: BrowserStore.Tab): String {
-        val base = chromeUa()
-        val chrome = Regex("Chrome/[\\d.]+").find(base)?.value ?: "Chrome/120.0.0.0"
-        if (t.ua != 0) UserAgents.presets.getOrNull(t.ua)?.let { return it.build(chrome) }
-        if (!t.desktop) return base
-        return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Safari/537.36"
-    }
+    private fun uaFor(t: BrowserStore.Tab): String = UserAgents.compose(chromeUa(), t.ua, t.desktop)
 
     private fun applyAgent(w: WebView, t: BrowserStore.Tab) {
         val wide = t.desktop || (t.ua != 0 && UserAgents.presets.getOrNull(t.ua)?.wide == true)
@@ -2270,12 +2259,6 @@ class BrowserActivity : AppCompatActivity() {
     )
 
     private val MENU_DEFAULT_HIDDEN = listOf("bagikan", "salin_link")
-
-    /** Layanan login yang membuka jendela popup lewat skrip; tidak ikut diblokir pemblokir popup ([popupOk]). */
-    private val POPUP_AUTH = listOf(
-        "accounts.google.com", "appleid.apple.com", "facebook.com", "login.microsoftonline.com", "login.live.com", "github.com",
-        "twitter.com", "x.com", "discord.com", "paypal.com", "line.me", "telegram.org", "id.twitch.tv", "tiktok.com",
-    )
 
     // ---------- bar bawah yang bisa disesuaikan (v0.36.99) ----------
 
@@ -3289,11 +3272,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun go(input: String) {
         val t = input.trim()
         if (t.isEmpty()) return
-        val url = when {
-            t.startsWith("http://", true) || t.startsWith("https://", true) -> t
-            !t.contains(' ') && t.contains('.') -> "https://$t"
-            else -> BrowserStore.searchUrl(this, t) // v0.36.47: mesin pencari pilihan user (menu Mesin pencari), bawaan DuckDuckGo
-        }
+        val url = UrlSuggest.toUrl(t) { BrowserStore.searchUrl(this, it) } // v0.36.47: mesin pencari pilihan user (menu Mesin pencari), bawaan DuckDuckGo
         showStart(false)
         restoreSeq++ // v0.36.98: user memuat alamat lain: pengawas pemulihan tidak berlaku
         fbHome.cancel()
@@ -3717,12 +3696,9 @@ class BrowserActivity : AppCompatActivity() {
                         .header("Range", "bytes=0-0")
                         .build()
                     probeClient.newCall(req).execute().use { r ->
-                        if (r.header("Content-Type").orEmpty().lowercase().startsWith("text/html")) bad = true
-                        size = if (r.code == 206) {
-                            r.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: 0L
-                        } else {
-                            r.body?.contentLength()?.coerceAtLeast(0L) ?: 0L
-                        }
+                        val rd = HitProbe.read(r.code, r.header("Content-Type"), r.header("Content-Range"), r.body?.contentLength())
+                        bad = rd.bad
+                        size = rd.size
                     }
                 } catch (_: Exception) {
                     // gagal mengukur: temuan tetap tampil dengan ukuran tak diketahui
@@ -3731,7 +3707,7 @@ class BrowserActivity : AppCompatActivity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     h.size = size
                     h.probed = true
-                    if ((bad || size in 1 until MIN_SIZE) && h.kind != SniffKind.FBDASH) h.hidden = true // FB: tetap tampil, supaya galat (mis. 403) kelihatan saat Unduh
+                    if (HitProbe.shouldHide(HitProbe.Reading(size, bad), h.kind)) h.hidden = true
                     refresh()
                 }
             }
@@ -4260,8 +4236,5 @@ class BrowserActivity : AppCompatActivity() {
         /** v0.36.102: unduhan dari halaman yang boleh jalan tanpa dialog per halaman (media dan situs tepercaya). */
         private const val MAX_AUTO_STARTS = 10
         private const val MAX_FB_TRACKS = 60
-
-        /** Temuan yang ukurannya diketahui dan lebih kecil dari ini disembunyikan (piksel pelacak, klip iklan, efek suara). */
-        private const val MIN_SIZE = 256L * 1024 // v0.36.57: dari 64 KB; klip iklan 100-200 KB lolos ambang lama
     }
 }
