@@ -34,7 +34,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ProgressBar
-import android.widget.SeekBar
 import android.widget.Toast
 import android.graphics.drawable.GradientDrawable
 import android.view.View
@@ -48,7 +47,6 @@ import app.dumulbungkus.adblock.RedirectGuard
 import app.dumulbungkus.adblock.Site
 import app.dumulbungkus.download.DownloadLauncher
 import app.dumulbungkus.extract.DirectExtractor
-import app.dumulbungkus.extract.DirectLanes
 import app.dumulbungkus.extract.DisguisedHls
 import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.extract.SourceRouter
@@ -1951,19 +1949,9 @@ class BrowserActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun copyText(t: String) {
-        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("link", t))
-        Toast.makeText(this, "Disalin", Toast.LENGTH_SHORT).show()
-    }
+    private fun copyText(t: String) = LinkActions.copy(this, t)
 
-    private fun shareText(t: String) {
-        startActivity(
-            Intent.createChooser(
-                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t),
-                "Bagikan",
-            ),
-        )
-    }
+    private fun shareText(t: String) = LinkActions.share(this, t)
 
     // ---------- saran alamat di kolom URL (v0.36.79) ----------
 
@@ -2387,28 +2375,17 @@ class BrowserActivity : AppCompatActivity() {
         )
     }
 
-    private fun shareUrl() {
-        val u = web.url.orEmpty()
-        if (u.isEmpty()) {
-            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
-            return
-        }
-        startActivity(
-            Intent.createChooser(
-                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u),
-                "Bagikan",
-            ),
-        )
-    }
+    private fun shareUrl() = withPageUrl { shareText(it) }
 
-    private fun copyPageUrl() {
+    private fun copyPageUrl() = withPageUrl { copyText(it) }
+
+    private fun withPageUrl(act: (String) -> Unit) {
         val u = web.url.orEmpty()
         if (u.isEmpty()) {
             Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
             return
         }
-        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("link", u))
-        Toast.makeText(this, "Disalin", Toast.LENGTH_SHORT).show()
+        act(u)
     }
 
     /** v0.36.29: sumber HTML halaman aktif ([BrowserTools.showSource]); DOM dipakai kalau pengambilan ulang gagal. */
@@ -2451,20 +2428,7 @@ class BrowserActivity : AppCompatActivity() {
     /** Tandai atau lepas tanda halaman yang sedang dibuka. */
     // ---------- mesin pencari, mode malam, hapus data, simpan halaman (v0.36.47) ----------
 
-    /** Dialog pilih mesin pencari untuk pencarian dari kolom alamat dan halaman awal; berlaku untuk semua tab dan diingat. */
-    private fun showSearchEngine() {
-        val engines = BrowserStore.searchEngines
-        val cur = engines.indexOfFirst { it.name == BrowserStore.searchEngine(this).name }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Mesin pencari")
-            .setSingleChoiceItems(engines.map { it.name }.toTypedArray(), cur) { d, which ->
-                d.dismiss()
-                BrowserStore.setSearchEngine(this, engines[which])
-                Toast.makeText(this, "Mesin pencari: ${engines[which].name}", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Batal", null)
-            .show()
-    }
+    private fun showSearchEngine() = BrowserDialogs.searchEngine(this)
 
     /** Mode malam/siang isi halaman ([NightMode]): berlaku langsung di halaman ini, dan di halaman lain begitu dimuat. */
     private fun toggleNight() {
@@ -2475,24 +2439,9 @@ class BrowserActivity : AppCompatActivity() {
         Toast.makeText(this, if (on) "Mode malam nyala" else "Mode siang", Toast.LENGTH_SHORT).show()
     }
 
-    /**
-     * Dialog Hapus data: centang yang mau dihapus, Oke menjalankannya. Penyimpanan web dan Cookie tidak tercentang bawaan: keduanya
-     * milik WebView yang dipakai bersama login TeraBox/Drive di app ini, jadi menghapusnya bisa ikut mengeluarkan login itu.
-     */
-    private fun showClearData() {
-        val labels = arrayOf("Cache", "Data formulir", "Riwayat", "Tab yang baru saja ditutup", "Penyimpanan web", "Cookie (Status masuk)")
-        val checked = booleanArrayOf(true, true, true, true, false, false)
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Hapus data")
-            .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Oke") { _, _ ->
-                if (checked.any { it }) clearData(checked)
-            }
-            .show()
-    }
+    private fun showClearData() = BrowserDialogs.clearData(this) { clearData(it) }
 
-    /** [c] searah dengan daftar di [showClearData]. Cache, penyimpanan web, dan cookie mengikuti profil tab aktif (penyamaran punya profil sendiri). */
+    /** [c] searah dengan daftar di [BrowserDialogs.clearData]. Cache, penyimpanan web, dan cookie mengikuti profil tab aktif (penyamaran punya profil sendiri). */
     @Suppress("DEPRECATION")
     private fun clearData(c: BooleanArray) {
         val inc = curTab().incognito
@@ -2780,54 +2729,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showHistory() = BrowserPanels.showLibrary(this, startOnBookmarks = false) { go(it) }
 
-    private fun showSettings() {
-        val dp = resources.displayMetrics.density
-        val pad = (24 * dp).toInt()
-        val label = TextView(this).apply { textSize = 16f }
-        val seek = SeekBar(this).apply {
-            max = DirectLanes.MAX - 1
-            progress = DirectLanes.chosen(this@BrowserActivity) - 1
-        }
-        val note = TextView(this).apply {
-            textSize = 13f
-            alpha = 0.7f
-            setPadding(0, (12 * dp).toInt(), 0, 0)
-        }
-        fun renderLabel(n: Int) {
-            label.text = "File diunduh bersamaan: $n"
-            val per = if (Prefs.parallelOn(this)) Prefs.parallelCount(this) else 1
-            note.text = "Berapa file link langsung (mp4, zip, HLS/.m3u8) yang jalan sekaligus. Berlaku juga untuk Lanjutkan, " +
-                "coba ulang, dan Cek link: jalurnya dipilih saat file masuk antrean. Google Drive dan TeraBox tidak ikut; " +
-                "keduanya tetap satu file per sumber.\n\n" +
-                "Koneksi per file diatur terpisah di Lainnya > Mode unduh. Sekarang: " +
-                (if (per > 1) "paralel, $per koneksi per file" else "satu koneksi per file") + ". " +
-                "Total koneksi = $n file x $per koneksi = ${n * per}. " +
-                "Angka besar bisa membuat server menolak (error 403 atau 429) atau menurunkan kecepatan.\n\n" +
-                "Berlaku mulai file berikutnya."
-        }
-        renderLabel(seek.progress + 1)
-        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                renderLabel(p + 1)
-                if (fromUser) DirectLanes.choose(this@BrowserActivity, p + 1)
-            }
-
-            override fun onStartTrackingTouch(s: SeekBar?) {}
-            override fun onStopTrackingTouch(s: SeekBar?) {}
-        })
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, (16 * dp).toInt(), pad, 0)
-            addView(label)
-            addView(seek)
-            addView(note)
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Setelan unduhan browser")
-            .setView(box)
-            .setPositiveButton("Selesai", null)
-            .show()
-    }
+    private fun showSettings() = BrowserDialogs.downloadSettings(this)
 
     /** Teks kolom alamat -> alamat: sudah berskema dipakai apa adanya, mirip domain ditambah https://, selain itu dicari. */
     private fun go(input: String) {
