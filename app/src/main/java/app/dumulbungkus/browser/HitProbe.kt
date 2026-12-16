@@ -31,7 +31,7 @@ internal object HitProbe {
 
 /**
  * v0.36.252: jendela popup dari skrip halaman yang tidak diblokir: dari situs yang sama dengan halaman, atau layanan login
- * ([HOSTS]) yang memang membuka popup lewat skrip. Dipindah dari [BrowserActivity.popupOk].
+ * ([HOSTS]) yang memang membuka popup lewat skrip. Dipakai [PopupWindows].
  */
 internal object PopupAuth {
     /** Layanan login yang membuka jendela popup lewat skrip; tidak ikut diblokir pemblokir popup. */

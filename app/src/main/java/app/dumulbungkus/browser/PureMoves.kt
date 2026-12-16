@@ -184,3 +184,20 @@ internal class FreshLoadGuard(private val windowMs: Long) {
         return true
     }
 }
+
+/** Nasib popup yang sudah punya alamat; [label] = baris di Diagnosa. */
+internal enum class PopupVerdict(val label: String) {
+    AD("POPUP-IKLAN"),
+    SCRIPT("POPUP-SKRIP"),
+    TAB("POPUP-TAB"),
+    ;
+
+    companion object {
+        /** [siteAllowed] dan [sameSiteOrLogin] hanya ditanya kalau syarat di depannya lolos. */
+        fun of(ad: Boolean, adblockOn: Boolean, onLink: Boolean, siteAllowed: () -> Boolean, sameSiteOrLogin: () -> Boolean): PopupVerdict = when {
+            ad -> AD
+            adblockOn && !onLink && !siteAllowed() && !sameSiteOrLogin() -> SCRIPT
+            else -> TAB
+        }
+    }
+}

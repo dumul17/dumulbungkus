@@ -1,0 +1,109 @@
+package app.dumulbungkus.browser
+
+import android.graphics.Bitmap
+import android.os.Message
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import app.dumulbungkus.adblock.AdBlock
+
+/**
+ * v0.36.274: window.open / target=_blank dari halaman: WebView sementara menangkap alamatnya, lalu diputuskan jadi tab atau
+ * diblokir ([PopupVerdict]). Dipindah apa adanya dari [BrowserActivity]; spanduk dan tab tetap milik Activity.
+ */
+internal class PopupWindows(private val activity: AppCompatActivity, private val page: Page) {
+
+    interface Page {
+        val incognito: Boolean
+        val pageHost: String
+        fun rememberBlocked(url: String)
+        fun showBlocked(url: String)
+        fun openTab(url: String)
+    }
+
+    private fun popupOk(u: String): Boolean = PopupAuth.allows(AdBlock.hostOf(u), page.pageHost) { a, b -> AdBlock.sameSite(a, b) }
+
+    fun create(view: WebView?, isUserGesture: Boolean, resultMsg: Message?): Boolean {
+        // popup tanpa ketukan user ditolak; yang lain: WebView sementara hanya untuk menangkap alamatnya, lalu jadi tab baru
+        val msg = resultMsg ?: return false
+        val transport = msg.obj as? WebView.WebViewTransport ?: return false
+        if (!isUserGesture) {
+            // v0.36.88: dicatat ke Diagnosa (dulu ditolak diam-diam)
+            AdBlock.noteNav("(window.open tanpa ketukan)", false, false, false, "POPUP-TOLAK")
+            return false
+        }
+        // v0.36.44: yang diketuk user tepat sebelum popup muncul: tautan sungguhan (href http) atau bukan
+        val hit = view?.hitTestResult
+        val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
+        val tmp = WebView(activity.applicationContext)
+        // popup dari tab penyamaran: WebView sementara ini memuat alamat popup (dan menerima cookie-nya), jadi harus di profil
+        // penyamaran juga; kalau profilnya tidak bisa dipasang, popup ditolak daripada dimuat di profil biasa
+        if (page.incognito && !Incognito.attach(tmp)) {
+            tmp.destroy()
+            return false
+        }
+        var done = false
+        // v0.36.103: WebView sementara ini juga bisa kehilangan proses render; tanpa penanganan sistem mematikan proses app
+        var gone = false
+        fun killTmp() {
+            if (gone) return
+            gone = true
+            runCatching { tmp.stopLoading() }
+            runCatching { tmp.destroy() }
+        }
+        fun take(u: String?) {
+            if (done || u.isNullOrEmpty() || !u.startsWith("http", ignoreCase = true)) return
+            done = true
+            val ad = AdBlock.shouldBlock(u, page.pageHost) // popup ke host iklan: dibuang, tidak jadi tab
+            // popup dari skrip (ketukan bukan pada tautan) ke situs lain: hampir selalu iklan; masuk pintu masuk login dan situs sendiri tetap boleh
+            val verdict = PopupVerdict.of(ad, AdBlock.enabled, onLink, { AdBlock.isAllowed(page.pageHost) }, { popupOk(u) })
+            val scripted = verdict == PopupVerdict.SCRIPT
+            AdBlock.noteNav(u, true, false, onLink, verdict.label) // v0.36.88
+            if (ad || scripted) {
+                AdBlock.blockedOnPage.incrementAndGet()
+                if (scripted) page.rememberBlocked(u)
+                activity.runOnUiThread {
+                    if (scripted) {
+                        page.showBlocked(u) // v0.36.80: spanduk dengan tombol Buka, bukan toast
+                    } else {
+                        Toast.makeText(activity, "Popup iklan diblokir", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            // v0.36.89: lewat Handler utama. tmp.post() tidak pernah jalan: WebView sementara tidak menempel di layar,
+            // jadi runnable-nya menunggu "attach" yang tidak datang dan tab link tidak pernah dibuka
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                killTmp()
+                if (!ad && !scripted && !activity.isFinishing && !activity.isDestroyed) page.openTab(u)
+            }
+        }
+        tmp.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
+                take(request?.url?.toString())
+                return true
+            }
+
+            override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) = take(url)
+
+            override fun onRenderProcessGone(v: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                done = true
+                killTmp()
+                return true
+            }
+        }
+        transport.webView = tmp
+        msg.sendToTarget()
+        // v0.36.88: jendela sementara yang tidak pernah dapat alamat dicatat lalu dibuang (dulu menggantung di memori)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!done) {
+                done = true
+                AdBlock.noteNav("(popup tanpa alamat)", true, false, onLink, "POPUP-KOSONG")
+                killTmp()
+            }
+        }, 5_000)
+        return true
+    }
+}
