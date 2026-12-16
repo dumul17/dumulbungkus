@@ -71,26 +71,26 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import net.openid.appauth.AuthorizationService
-import app.dumulbungkus.CookieStore
+import app.dumulbungkus.extract.CookieStore
 import app.dumulbungkus.extract.DriveAuth
 import app.dumulbungkus.DownloadFlow
 import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.extract.LinkFinder
-import app.dumulbungkus.LoginActivity
+import app.dumulbungkus.extract.LoginActivity
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.TabRequest
-import app.dumulbungkus.UpdateCheck
-import app.dumulbungkus.UpdateInfo
-import app.dumulbungkus.Updater
+import app.dumulbungkus.storage.UpdateCheck
+import app.dumulbungkus.storage.UpdateInfo
+import app.dumulbungkus.storage.Updater
 import app.dumulbungkus.R
 import app.dumulbungkus.ResumeUi
-import app.dumulbungkus.ReleaseNote
+import app.dumulbungkus.storage.ReleaseNote
 import app.dumulbungkus.RetryPlan
-import app.dumulbungkus.WebFetchActivity
-import app.dumulbungkus.WebFetchHub
+import app.dumulbungkus.extract.WebFetchActivity
+import app.dumulbungkus.extract.WebFetchHub
 import app.dumulbungkus.ZipNames
 
 /**

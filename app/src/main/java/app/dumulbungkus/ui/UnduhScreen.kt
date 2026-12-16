@@ -106,8 +106,8 @@ import app.dumulbungkus.CHECK_SOME
 import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.extract.Sources
 import app.dumulbungkus.DownloadUi
-import app.dumulbungkus.FileKind
-import app.dumulbungkus.PlayMode
+import app.dumulbungkus.media.FileKind
+import app.dumulbungkus.media.PlayMode
 import app.dumulbungkus.FileState
 import app.dumulbungkus.storage.History
 import app.dumulbungkus.HomeSort

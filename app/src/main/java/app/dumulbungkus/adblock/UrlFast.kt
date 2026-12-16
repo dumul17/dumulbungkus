@@ -1,4 +1,4 @@
-package app.dumulbungkus
+package app.dumulbungkus.adblock
 
 import java.util.Locale
 

@@ -5,6 +5,8 @@ import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.util.Log
 import android.util.LruCache
+import app.dumulbungkus.adblock.PrivateNet
+import app.dumulbungkus.extract.WebGet
 import app.dumulbungkus.media.HlsIo
 import app.dumulbungkus.media.HlsParser
 import app.dumulbungkus.media.HlsUnit

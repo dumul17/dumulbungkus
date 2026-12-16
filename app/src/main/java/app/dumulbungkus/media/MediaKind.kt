@@ -1,6 +1,5 @@
-package app.dumulbungkus
+package app.dumulbungkus.media
 
-import app.dumulbungkus.media.DashMark
 
 /**
  * v0.36.205: jenis media sebuah [RemoteFile], diturunkan dari penanda di alamatnya ([HlsMark] `#hls`, [DashMark] `#dash=`).

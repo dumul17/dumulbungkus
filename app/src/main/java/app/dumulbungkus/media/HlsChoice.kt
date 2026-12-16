@@ -1,7 +1,7 @@
-package app.dumulbungkus
+package app.dumulbungkus.media
 
-import app.dumulbungkus.media.HlsMedia
-import app.dumulbungkus.media.HlsVariant
+import app.dumulbungkus.formatSize
+
 
 /**
  * Satu pilihan kualitas untuk user: [variant] dari playlist master, beserta hasil membaca playlist medianya ([media]; hanya yang

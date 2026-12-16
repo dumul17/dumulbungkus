@@ -24,8 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.R
-import app.dumulbungkus.UpdateInfo
-import app.dumulbungkus.Updater
+import app.dumulbungkus.storage.UpdateInfo
+import app.dumulbungkus.storage.Updater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

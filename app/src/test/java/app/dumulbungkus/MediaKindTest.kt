@@ -2,6 +2,8 @@ package app.dumulbungkus
 
 import app.dumulbungkus.extract.RemoteFile
 import app.dumulbungkus.media.DashMark
+import app.dumulbungkus.media.HlsMark
+import app.dumulbungkus.media.MediaKind
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

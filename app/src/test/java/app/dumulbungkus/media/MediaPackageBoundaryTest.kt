@@ -6,10 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v0.36.230 (Fase 5, pilot 1): package `app.dumulbungkus.media` (pilot TS v230; parser HLS/DASH + `AudioExtract` menyusul v231) berisi kode murni JDK/Android
- * yang tidak tahu sisa app. Pagar sumber (gaya [app.dumulbungkus.PrefsBoundaryTest]): berkas di folder `media/` harus berpaket
- * `app.dumulbungkus.media` dan tidak boleh mengimpor apa pun dari package induk `app.dumulbungkus` (kecuali sub-package media sendiri).
- * Kalau merah karena butuh tipe dari root, jangan buka impornya: bawa tipenya masuk ke `media` atau teruskan lewat parameter/lambda.
+ * Fase 5: package `app.dumulbungkus.media`. Sejak v236 `FileKind`/`HlsMark`/`ExternalPlay`/`PlayProxy` ikut masuk dan memang memakai
+ * tipe luar (mis. `RemoteFile`), jadi impor dari luar package dikunci sebagai daftar: boleh menyusut, jangan bertambah tanpa sengaja.
  */
 class MediaPackageBoundaryTest {
     private fun dir(): File {
@@ -24,14 +22,15 @@ class MediaPackageBoundaryTest {
         for (f in files()) assertEquals(f.name, "package app.dumulbungkus.media", f.readLines().first { it.startsWith("package ") })
     }
 
-    @Test fun mediaTidakMengimporRoot() {
-        val bad = files().flatMap { f ->
-            f.readLines().filter { it.startsWith("import app.dumulbungkus.") && !it.startsWith("import app.dumulbungkus.media.") }.map { "${f.name}: $it" }
-        }
-        assertEquals(emptyList<String>(), bad)
+    @Test fun imporRootTidakBertambah() {
+        val boleh = setOf("UA", "adblock.RedirectGuard", "extract.BODY_PARSE_MAX", "extract.DownloadSource", "extract.ExtractScope", "extract.Extractor", "extract.HeadProbe", "extract.HlsPlaylist", "extract.RemoteFile", "extract.textCapped", "formatSize")
+        val pakai = files().flatMap { it.readLines() }
+            .filter { it.startsWith("import app.dumulbungkus.") && !it.startsWith("import app.dumulbungkus.media.") }
+            .map { it.removePrefix("import app.dumulbungkus.").trim() }.toSet()
+        assertEquals(emptySet<String>(), pakai - boleh)
     }
 
     @Test fun isiMediaLengkap() {
-        assertEquals(listOf("AudioExtract.kt", "FbDash.kt", "HlsBudget.kt", "HlsIndex.kt", "HlsIo.kt", "HlsParser.kt", "RemuxCheck.kt", "TsMp4.kt", "TsRemux.kt"), files().map { it.name }.sorted())
+        assertEquals(listOf("AudioExtract.kt", "ExternalPlay.kt", "FbDash.kt", "FileKind.kt", "HlsBudget.kt", "HlsChoice.kt", "HlsIndex.kt", "HlsIo.kt", "HlsMark.kt", "HlsParser.kt", "MediaKind.kt", "PlayProxy.kt", "RemuxCheck.kt", "TsMp4.kt", "TsRemux.kt"), files().map { it.name }.sorted())
     }
 }

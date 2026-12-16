@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.adblock.Privacy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

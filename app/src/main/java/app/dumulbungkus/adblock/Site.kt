@@ -1,4 +1,4 @@
-package app.dumulbungkus
+package app.dumulbungkus.adblock
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.concurrent.ConcurrentHashMap

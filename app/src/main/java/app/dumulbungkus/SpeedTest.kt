@@ -4,6 +4,7 @@ import android.util.Log
 import app.dumulbungkus.extract.DownloadSource
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.extract.HeadProbe
+import app.dumulbungkus.extract.textCapped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive

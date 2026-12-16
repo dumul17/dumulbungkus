@@ -1,8 +1,6 @@
 package app.dumulbungkus.extract
 
-import app.dumulbungkus.BODY_PARSE_MAX
-import app.dumulbungkus.RedirectGuard
-import app.dumulbungkus.textCapped
+import app.dumulbungkus.adblock.RedirectGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

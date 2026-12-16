@@ -1,5 +1,8 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.adblock.Site
+import app.dumulbungkus.adblock.UrlFast
+import app.dumulbungkus.extract.DisguisedHls
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

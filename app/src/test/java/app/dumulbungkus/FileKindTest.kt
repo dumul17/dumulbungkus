@@ -1,6 +1,9 @@
 package app.dumulbungkus
 
 import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.media.FileKind
+import app.dumulbungkus.media.MediaKind
+import app.dumulbungkus.media.fileKind
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

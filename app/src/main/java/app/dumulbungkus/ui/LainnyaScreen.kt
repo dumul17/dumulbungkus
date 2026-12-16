@@ -53,12 +53,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import app.dumulbungkus.BubbleService
-import app.dumulbungkus.CookieStore
+import app.dumulbungkus.extract.CookieStore
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.extract.DriveAuth
 import app.dumulbungkus.extract.Extractors
 import app.dumulbungkus.storage.History
-import app.dumulbungkus.LoginActivity
+import app.dumulbungkus.extract.LoginActivity
 import app.dumulbungkus.ParallelCooldown
 import app.dumulbungkus.extract.DirectLanes
 import app.dumulbungkus.storage.Prefs

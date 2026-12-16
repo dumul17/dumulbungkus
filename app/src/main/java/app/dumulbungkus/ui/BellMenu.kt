@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
-import app.dumulbungkus.ReleaseNote
+import app.dumulbungkus.storage.ReleaseNote
 
 /** Jumlah rilis terbanyak yang ditampilkan di menu lonceng. */
 private const val MAX_NOTES = 6

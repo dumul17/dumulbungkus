@@ -8,6 +8,7 @@ import app.dumulbungkus.extract.HeadProbe
 import app.dumulbungkus.extract.RemoteFile
 import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.media.DashMark
+import app.dumulbungkus.media.MediaKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive

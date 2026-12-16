@@ -1,7 +1,5 @@
 package app.dumulbungkus.extract
 
-import app.dumulbungkus.BODY_PARSE_MAX
-import app.dumulbungkus.textCapped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext

@@ -6,6 +6,7 @@ import app.dumulbungkus.extract.HeadProbe
 import app.dumulbungkus.extract.RemoteFile
 import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.media.HlsIndex
+import app.dumulbungkus.media.HlsMark
 import app.dumulbungkus.media.HlsParser
 import kotlinx.coroutines.runBlocking
 import org.junit.After

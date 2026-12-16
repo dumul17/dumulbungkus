@@ -1,4 +1,4 @@
-package app.dumulbungkus
+package app.dumulbungkus.extract
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -22,9 +22,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import app.dumulbungkus.extract.RemoteFile
-import app.dumulbungkus.extract.ShareInfo
-import app.dumulbungkus.extract.TeraBoxExtractor
+import app.dumulbungkus.R
+import app.dumulbungkus.WebBanner
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject

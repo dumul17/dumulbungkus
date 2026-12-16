@@ -16,7 +16,6 @@ import app.dumulbungkus.NetLog
 import app.dumulbungkus.R
 import app.dumulbungkus.ScriptEntry
 import app.dumulbungkus.ScriptRegistry
-import app.dumulbungkus.Site
 import app.dumulbungkus.extract.SourceRouter
 import org.json.JSONArray
 import org.json.JSONObject

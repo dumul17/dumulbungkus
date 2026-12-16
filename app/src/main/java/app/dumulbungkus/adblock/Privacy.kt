@@ -1,10 +1,13 @@
-package app.dumulbungkus
+package app.dumulbungkus.adblock
 
 import android.content.Context
 import android.os.SystemClock
 import android.webkit.WebView
 import androidx.webkit.WebViewCompat
-import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.LinkClean
+import app.dumulbungkus.ScriptEntry
+import app.dumulbungkus.ScriptRegistry
+import app.dumulbungkus.SyncResult
 import app.dumulbungkus.storage.BrowserPrefs
 
 /**

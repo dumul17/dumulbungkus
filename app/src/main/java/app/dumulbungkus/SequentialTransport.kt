@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import android.util.Log
+import app.dumulbungkus.extract.textCapped
 import okhttp3.Call
 import okhttp3.Request
 import java.io.IOException

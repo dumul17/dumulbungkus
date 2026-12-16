@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.media.HlsMark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

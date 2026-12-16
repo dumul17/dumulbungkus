@@ -9,7 +9,7 @@ import org.junit.Test
  * [bolehDariLuar]: boleh menyusut, jangan bertambah tanpa sengaja.
  */
 class ExtractPackageBoundaryTest {
-    private val bolehDariLuar = setOf("BODY_PARSE_MAX", "CookieStore", "DownloadHub", "HlsChoice", "HlsMark", "MediaKind", "RedirectGuard", "SniffHeaders", "UA", "leastBusyLane", "textCapped", "media.DashMark", "media.HlsIo", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "storage.AppPrefs", "storage.Prefs")
+    private val bolehDariLuar = setOf("DownloadHub", "FrameRef", "R", "SniffHeaders", "UA", "WebBanner", "adblock.RedirectGuard", "adblock.UrlFast", "leastBusyLane", "media.DashMark", "media.HlsChoice", "media.HlsIo", "media.HlsMark", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "media.MediaKind", "storage.AppPrefs", "storage.Prefs")
 
     private fun dir(): File {
         val d = listOf("src/main/java/app/dumulbungkus/extract", "app/src/main/java/app/dumulbungkus/extract").map { File(it) }.firstOrNull { it.isDirectory }
@@ -23,7 +23,7 @@ class ExtractPackageBoundaryTest {
     }
 
     @Test fun isiExtractLengkap() {
-        assertEquals(listOf("DirectExtractor.kt", "DriveAuth.kt", "DriveExtractor.kt", "ExtractCancel.kt", "Extractor.kt", "LinkFinder.kt", "PixeldrainExtractor.kt", "SourceRouter.kt", "TeraBoxExtractor.kt"), files().map { it.name }.sorted())
+        assertEquals(listOf("BodyCap.kt", "DirectExtractor.kt", "DisguisedHls.kt", "DriveAuth.kt", "DriveExtractor.kt", "ExtractCancel.kt", "Extractor.kt", "HeadlessFetch.kt", "LinkFinder.kt", "LoginActivity.kt", "PixeldrainExtractor.kt", "SourceRouter.kt", "TeraBoxExtractor.kt", "WebFetchActivity.kt", "WebGet.kt"), files().map { it.name }.sorted())
     }
 
     @Test fun imporRootTidakBertambah() {

@@ -10,7 +10,7 @@ import org.junit.Test
  * pindah package atau dicabut, perbarui daftarnya.
  */
 class AdblockPackageBoundaryTest {
-    private val bolehDariRoot = setOf("BrowserPanels", "storage.BrowserPrefs", "MediaSniffer", "NetLog", "R", "ScriptEntry", "ScriptRegistry", "Site", "extract.SourceRouter")
+    private val bolehDariRoot = setOf("BrowserPanels", "LinkClean", "MediaSniffer", "NetLog", "R", "ScriptEntry", "ScriptRegistry", "SyncResult", "extract.SourceRouter", "storage.BrowserPrefs")
 
     private fun dir(): File {
         val d = listOf("src/main/java/app/dumulbungkus/adblock", "app/src/main/java/app/dumulbungkus/adblock").map { File(it) }.firstOrNull { it.isDirectory }
@@ -24,7 +24,7 @@ class AdblockPackageBoundaryTest {
     }
 
     @Test fun isiAdblockLengkap() {
-        assertEquals(listOf("AdBlock.kt", "AdRules.kt", "AdblockPanel.kt", "HostList.kt", "PathMatch.kt"), files().map { it.name }.sorted())
+        assertEquals(listOf("AdBlock.kt", "AdRules.kt", "AdblockPanel.kt", "HostList.kt", "PathMatch.kt", "Privacy.kt", "PrivateNet.kt", "RedirectGuard.kt", "Site.kt", "UrlFast.kt"), files().map { it.name }.sorted())
     }
 
     @Test fun imporRootTidakBertambah() {

@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.adblock.UrlFast
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URLDecoder

@@ -1,10 +1,14 @@
-package app.dumulbungkus
+package app.dumulbungkus.media
 
 import android.net.Uri
 import android.util.Log
+import app.dumulbungkus.UA
+import app.dumulbungkus.adblock.RedirectGuard
+import app.dumulbungkus.extract.BODY_PARSE_MAX
 import app.dumulbungkus.extract.DownloadSource
 import app.dumulbungkus.extract.ExtractScope
 import app.dumulbungkus.extract.HlsPlaylist
+import app.dumulbungkus.extract.textCapped
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request

@@ -28,10 +28,10 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.DumulBungkus">
         <activity
-            android:name=".LoginActivity"
+            android:name=".extract.LoginActivity"
             android:exported="false" />
         <activity
-            android:name=".WebFetchActivity"
+            android:name=".extract.WebFetchActivity"
             android:exported="false" />
         <!-- v0.36.0: browser mini + pelacak video/audio; configChanges supaya memutar layar tidak memuat ulang halaman -->
         <activity
