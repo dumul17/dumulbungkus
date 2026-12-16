@@ -37,12 +37,12 @@ class RegistryRatchetTest {
         }
     }
 
-    /** `evaluateJavascript` sekali-jalan yang masih di luar registry (peta §4). Turun = bagus; naik = ditolak. v0.36.238: BrowserActivity 21→22, +1 cek dokumen kosong (ifDocEmpty), keputusan sadar. v0.36.248: jalur simpan blob (4 panggilan) pindah ke InlineSaver: BrowserActivity 22→18, InlineSaver 4. v0.36.253: sapuan dan diagnosa (4 panggilan) pindah ke AdblockSheet: BrowserActivity 18→14. v0.36.257: pauseMedia, releaseMedia, dan probeDoc (3 panggilan) pindah ke PageGuards: BrowserActivity 14→11, PageGuards 3. v0.36.259: Tandai iklan (2 panggilan) pindah ke AdPicker: BrowserActivity 11→9. v0.36.263: Simpan halaman (1 panggilan) pindah ke PageSaver: BrowserActivity 9→8. v0.36.272: pindaian video iklan dan elemen media (2 panggilan) pindah ke SniffCollector: BrowserActivity 8→6. */
+    /** `evaluateJavascript` sekali-jalan yang masih di luar registry (peta §4). Turun = bagus; naik = ditolak. v0.36.238: BrowserActivity 21→22, +1 cek dokumen kosong (ifDocEmpty), keputusan sadar. v0.36.248: jalur simpan blob (4 panggilan) pindah ke InlineSaver: BrowserActivity 22→18, InlineSaver 4. v0.36.253: sapuan dan diagnosa (4 panggilan) pindah ke AdblockSheet: BrowserActivity 18→14. v0.36.257: pauseMedia, releaseMedia, dan probeDoc (3 panggilan) pindah ke PageGuards: BrowserActivity 14→11, PageGuards 3. v0.36.259: Tandai iklan (2 panggilan) pindah ke AdPicker: BrowserActivity 11→9. v0.36.263: Simpan halaman (1 panggilan) pindah ke PageSaver: BrowserActivity 9→8. v0.36.272: pindaian video iklan dan elemen media (2 panggilan) pindah ke SniffCollector: BrowserActivity 8→6. v0.36.276: lihat sumber (1 panggilan) pindah ke PageActions: BrowserActivity 6→5, PageActions 1. */
     @Test
     fun evaluateJavascriptTidakBertambah() = assertNotAbove(
         "evaluateJavascript",
         mapOf(
-            "BrowserActivity.kt" to 6, "SniffCollector.kt" to 2, "PageSaver.kt" to 1, "AdPicker.kt" to 2, "PageGuards.kt" to 3, "AdblockSheet.kt" to 4, "InlineSaver.kt" to 4, "PageTranslate.kt" to 3, "WebGet.kt" to 2, "WebFetchActivity.kt" to 1,
+            "BrowserActivity.kt" to 5, "PageActions.kt" to 1, "SniffCollector.kt" to 2, "PageSaver.kt" to 1, "AdPicker.kt" to 2, "PageGuards.kt" to 3, "AdblockSheet.kt" to 4, "InlineSaver.kt" to 4, "PageTranslate.kt" to 3, "WebGet.kt" to 2, "WebFetchActivity.kt" to 1,
             "LoginActivity.kt" to 1, "HeadlessFetch.kt" to 1, "ScriptRegistry.kt" to 1,
         ),
     )

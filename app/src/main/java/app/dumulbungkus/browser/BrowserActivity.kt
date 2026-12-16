@@ -307,6 +307,9 @@ class BrowserActivity : AppCompatActivity() {
         .followRedirects(true)
         .build()
 
+    /** v0.36.276: bookmark, pintasan, dan lihat sumber halaman aktif (dipindah ke [PageActions]). */
+    private val pageActions = PageActions(this, web = { web }, incognito = { curTab().incognito })
+
     /** v0.36.275: tahan lama di link atau gambar (dipindah ke [LinkPanel]). */
     private val linkPanel = LinkPanel(
         this,
@@ -1527,7 +1530,7 @@ class BrowserActivity : AppCompatActivity() {
                 if (bookmarked) R.drawable.ic_star else R.drawable.ic_star_border,
                 if (bookmarked) "Hapus bookmark" else "Tambah bookmark",
                 bookmarked,
-            ) { toggleBookmark() },
+            ) { pageActions.toggleBookmark() },
         ),
         // v0.36.47: empat tombol baru, di halaman pertama setelah bookmark
         MenuDef("mesin_cari", "Mesin pencari", BrowserPanels.MenuItem(R.drawable.ic_travel_explore, "Mesin pencari") { showSearchEngine() }),
@@ -1549,13 +1552,13 @@ class BrowserActivity : AppCompatActivity() {
             "Zoom halaman",
             BrowserPanels.MenuItem(R.drawable.ic_zoom_in, "Zoom halaman", web.settings.textZoom != 100) { showZoom() },
         ),
-        MenuDef("sumber", "Lihat sumber", BrowserPanels.MenuItem(R.drawable.ic_code, "Lihat sumber") { showSource() }),
+        MenuDef("sumber", "Lihat sumber", BrowserPanels.MenuItem(R.drawable.ic_code, "Lihat sumber") { pageActions.showSource() }),
         MenuDef("log", "Log jaringan", BrowserPanels.MenuItem(R.drawable.ic_swap_vert, "Log jaringan") { BrowserTools.showNetLog(this, pageHost) }),
         MenuDef("desktop", "Mode desktop", BrowserPanels.MenuItem(R.drawable.ic_desktop, "Mode desktop", curTab().desktop) { toggleDesktop() }),
         MenuDef("agen", "Agen pengguna", BrowserPanels.MenuItem(R.drawable.ic_phone, "Agen pengguna", curTab().ua != 0) { showUserAgent() }),
         MenuDef("pengintai", "Pengintai media", BrowserPanels.MenuItem(R.drawable.ic_videocam, "Pengintai media", sniffOn) { toggleSniff() }),
         MenuDef("adblock", "Adblock", BrowserPanels.MenuItem(R.drawable.ic_shield, "Adblock", AdBlock.enabled) { adblockSheet.show() }),
-        MenuDef("pintasan", "Tambah pintasan", BrowserPanels.MenuItem(R.drawable.ic_apps, "Tambah pintasan") { addShortcut() }),
+        MenuDef("pintasan", "Tambah pintasan", BrowserPanels.MenuItem(R.drawable.ic_apps, "Tambah pintasan") { pageActions.addShortcut() }),
         MenuDef("folder", "Folder simpan", BrowserPanels.MenuItem(R.drawable.ic_folder, "Folder simpan") { choosePickFolder(null) }),
         MenuDef("setelan", "Setelan unduhan", BrowserPanels.MenuItem(R.drawable.ic_tune, "Setelan unduhan") { showSettings() }),
         MenuDef("antrean", "Antrean unduhan", BrowserPanels.MenuItem(R.drawable.ic_download, "Antrean unduhan") { openHost(queue = true) }),
@@ -1597,18 +1600,6 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         act(u)
-    }
-
-    /** v0.36.29: sumber HTML halaman aktif ([BrowserTools.showSource]); DOM dipakai kalau pengambilan ulang gagal. */
-    private fun showSource() {
-        val url = web.url.orEmpty()
-        if (url.isEmpty()) {
-            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
-            return
-        }
-        BrowserTools.showSource(this, url, web.settings.userAgentString.orEmpty(), curTab().incognito) { cb ->
-            web.evaluateJavascript("document.documentElement.outerHTML") { cb(BrowserTools.decodeJsString(it)) }
-        }
     }
 
     /**
@@ -1667,30 +1658,6 @@ class BrowserActivity : AppCompatActivity() {
             cm.flush()
         }
         Toast.makeText(this, "Data dihapus", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun toggleBookmark() {
-        val u = web.url?.takeIf { it.startsWith("http", ignoreCase = true) }
-        if (u == null) {
-            Toast.makeText(this, "Belum ada halaman untuk ditandai", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val now = BrowserStore.toggleBookmark(this, u, web.title)
-        Toast.makeText(this, if (now) "Bookmark ditambahkan" else "Bookmark dihapus", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun addShortcut() {
-        val u = web.url?.takeIf { it.startsWith("http", ignoreCase = true) }
-        if (u == null) {
-            Toast.makeText(this, "Belum ada halaman untuk dijadikan pintasan", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val ok = BrowserStore.addShortcut(this, u, web.title)
-        Toast.makeText(
-            this,
-            if (ok) "Pintasan ditambahkan" else "Sudah ada di pintasan, atau penuh (maks ${BrowserStore.MAX_SC})",
-            Toast.LENGTH_SHORT,
-        ).show()
     }
 
     /** Bookmark dan Riwayat: satu panel layar penuh ([BrowserPanels.showLibrary]); ketuk = buka di tab ini. */
