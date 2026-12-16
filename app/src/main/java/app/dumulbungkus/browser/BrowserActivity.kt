@@ -3612,11 +3612,11 @@ class BrowserActivity : AppCompatActivity() {
 
     /**
      * Pindai elemen `<video>` di halaman utama dan iframe satu-situs (iklan sering di iframe about:blank buatan skrip) mencari yang
-     * berciri iklan ([AD_JS]); alamatnya dicatat dan temuan yang cocok disembunyikan. [then] dipanggil setelah selesai.
+     * berciri iklan ([PageScripts.AD_JS]); alamatnya dicatat dan temuan yang cocok disembunyikan. [then] dipanggil setelah selesai.
      */
     private fun markAdVideos(then: (() -> Unit)? = null) {
         val gen = disguiseGen
-        web.evaluateJavascript(AD_JS) { raw ->
+        web.evaluateJavascript(PageScripts.AD_JS) { raw ->
             try {
                 val text = JSONTokener(raw ?: "null").nextValue() as? String
                 if (text != null && gen == disguiseGen) {
@@ -3858,7 +3858,7 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.118: hasil pemindaian halaman/tab lama (halaman berganti selagi skrip jalan) tidak boleh masuk daftar yang sekarang
         val gen = disguiseGen
         val scanned = web
-        scanned.evaluateJavascript(SCAN_JS) { raw ->
+        scanned.evaluateJavascript(PageScripts.SCAN_JS) { raw ->
             try {
                 val text = JSONTokener(raw ?: "null").nextValue() as? String
                 if (text != null && gen == disguiseGen && scanned === web) {
@@ -4281,26 +4281,5 @@ class BrowserActivity : AppCompatActivity() {
 
         /** Temuan yang ukurannya diketahui dan lebih kecil dari ini disembunyikan (piksel pelacak, klip iklan, efek suara). */
         private const val MIN_SIZE = 256L * 1024 // v0.36.57: dari 64 KB; klip iklan 100-200 KB lolos ambang lama
-
-        /**
-         * v0.36.57: alamat `<video>` berciri iklan: berulang (loop) dan tanpa suara, tanpa kontrol, dan (di iframe satu-situs, atau di
-         * halaman utama kalau juga autoplay). Menelusuri iframe yang bisa dibaca (about:blank dan satu situs); yang lintas situs tidak.
-         * Hasil: JSON `["alamat", ...]`.
-         */
-        private const val AD_JS =
-            "(function(){var o=[];function W(d,n){try{var v=d.querySelectorAll('video');for(var i=0;i<v.length;i++){var e=v[i];" +
-                "if(!(e.loop&&(e.muted||e.defaultMuted)&&!e.controls&&(n>0||e.autoplay)))continue;" +
-                "var u=e.currentSrc||e.src||'';if(!/^https?:/i.test(u)){var s=e.querySelector('source');u=s?s.src:'';}" +
-                "if(/^https?:/i.test(u))o.push(u);}" +
-                "var f=d.querySelectorAll('iframe');for(var j=0;j<f.length&&n<4;j++){try{var c=f[j].contentDocument;if(c)W(c,n+1);}catch(x){}}" +
-                "}catch(x){}}W(document,0);return JSON.stringify(o);})()"
-
-        /** Hasil: JSON `[["alamat","v"|"a"], ...]` untuk elemen media di halaman utama (iframe lintas situs tidak terbaca). */
-        private const val SCAN_JS =
-            "(function(){var r=[];function add(u,t){if(u&&/^https?:/i.test(u))r.push([u,t]);}" +
-                "document.querySelectorAll('video,audio').forEach(function(m){var t=m.tagName.toLowerCase()==='audio'?'a':'v';" +
-                "add(m.currentSrc,t);add(m.src,t);" +
-                "m.querySelectorAll('source').forEach(function(s){add(s.src,t);});});" +
-                "return JSON.stringify(r);})()"
     }
 }
