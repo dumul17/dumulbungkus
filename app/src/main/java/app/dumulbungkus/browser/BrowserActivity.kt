@@ -1741,7 +1741,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun showMenu(anchor: View) {
         val bookmarked = web.url?.let { BrowserStore.isBookmarked(this, it) } == true
         val defs = menuDefs(bookmarked)
-        val (used, _) = BrowserStore.menuLayout(this, defs.map { it.id }, MENU_DEFAULT_HIDDEN)
+        val (used, _) = BrowserStore.menuLayout(this, defs.map { it.id }, BarCustomize.MENU_DEFAULT_HIDDEN)
         val byId = defs.associateBy { it.id }
         // item "Sesuaikan menu" selalu ada di ujung dan tidak bisa disembunyikan, supaya jalan kembali ke pengaturan tidak pernah hilang
         val items = used.mapNotNull { byId[it]?.item } +
@@ -1749,9 +1749,6 @@ class BrowserActivity : AppCompatActivity() {
             BrowserPanels.MenuItem(R.drawable.ic_settings, "Sesuaikan bar bawah") { customizeBar() }
         BrowserPanels.showMenu(this, items, onPower = { closeBrowser() })
     }
-
-    /** v0.36.32: satu item menu browser: [id] stabil (disimpan), [name] nama tetap di layar Sesuaikan menu, [item] yang tampil di menu. */
-    private class MenuDef(val id: String, val name: String, val item: BrowserPanels.MenuItem)
 
     /** Urutan di sini = susunan bawaan (halaman 1 lalu halaman 2). Jangan ubah id yang sudah ada: id dipakai di simpanan. */
     private fun menuDefs(bookmarked: Boolean, night: Boolean = BrowserStore.nightMode(this)): List<MenuDef> = listOf(
@@ -1805,11 +1802,7 @@ class BrowserActivity : AppCompatActivity() {
         MenuDef("salin_link", "Salin link", BrowserPanels.MenuItem(R.drawable.ic_content_copy, "Salin link") { copyPageUrl() }),
     )
 
-    private val MENU_DEFAULT_HIDDEN = listOf("bagikan", "salin_link")
-
     // ---------- bar bawah yang bisa disesuaikan (v0.36.99) ----------
-
-    private val MAX_BAR_SLOTS = 4
 
     /** Semua tombol yang bisa ditaruh di bar bawah: Kembali, Maju, lalu semua item menu. Id disimpan, jangan diubah. */
     private fun barDefs(bookmarked: Boolean = false): List<MenuDef> = listOf(
@@ -1825,12 +1818,12 @@ class BrowserActivity : AppCompatActivity() {
     /** Bawaan bar: hanya Kembali dan Maju; item lain (termasuk yang baru di versi berikutnya) tidak tampil sampai ditambahkan user. */
     private fun barDefaultHidden(ids: List<String>) = BarDefaults.hidden(ids)
 
-    /** Pasang ulang tombol di [barSlots] sesuai susunan simpanan (paling banyak [MAX_BAR_SLOTS], dari kiri). */
+    /** Pasang ulang tombol di [barSlots] sesuai susunan simpanan (paling banyak [BarCustomize.MAX_BAR_SLOTS], dari kiri). */
     private fun rebuildBar() {
         if (!::barSlots.isInitialized) return
         val ids = barDefs().map { it.id }
         val (used, _) = BrowserStore.barLayout(this, ids, barDefaultHidden(ids))
-        val show = used.take(MAX_BAR_SLOTS)
+        val show = used.take(BarCustomize.MAX_BAR_SLOTS)
         val dp = resources.displayMetrics.density
         val pad = ((if (show.size >= 3) 8 else 10) * dp).toInt() // makin banyak tombol, makin rapat supaya kolom alamat tetap lebar
         barSlots.removeAllViews()
@@ -1882,47 +1875,11 @@ class BrowserActivity : AppCompatActivity() {
         )
     }
 
-    /** Layar Sesuaikan bar bawah ([BrowserPanels.showCustomize]): perubahan langsung disimpan dan bar di belakangnya ikut berubah. */
-    private fun customizeBar() {
-        val defs = barDefs(false)
-        val ids = defs.map { it.id }
-        val dflt = barDefaultHidden(ids)
-        val (used, hidden) = BrowserStore.barLayout(this, ids, dflt)
-        BrowserPanels.showCustomize(
-            this,
-            defs.map { BrowserPanels.MenuEntry(it.id, it.item.icon, it.name) },
-            used,
-            hidden,
-            onChange = { u, h ->
-                BrowserStore.saveBarLayout(this, u, h)
-                rebuildBar()
-            },
-            onReset = {
-                BrowserStore.resetBarLayout(this)
-                rebuildBar()
-                BrowserStore.barLayout(this, ids, dflt)
-            },
-            screenTitle = "Sesuaikan bar bawah",
-            note = "Yang tampil di bar: $MAX_BAR_SLOTS item pertama, dari kiri. Tahan tombol di bar untuk melihat namanya; tahan tombol Menu untuk membuka layar ini.",
-        )
-    }
+    /** Layar Sesuaikan bar bawah ([BarCustomize.bar]); [rebuildBar] dijalankan tiap susunan berubah. */
+    private fun customizeBar() = BarCustomize.bar(this, barDefs(false)) { rebuildBar() }
 
-    /** v0.36.32: layar Sesuaikan menu ([BrowserPanels.showCustomize]); perubahan langsung disimpan dan berlaku di menu berikutnya. */
-    private fun customizeMenu(defs: List<MenuDef>) {
-        val ids = defs.map { it.id }
-        val (used, hidden) = BrowserStore.menuLayout(this, ids, MENU_DEFAULT_HIDDEN)
-        BrowserPanels.showCustomize(
-            this,
-            defs.map { BrowserPanels.MenuEntry(it.id, it.item.icon, it.name) },
-            used,
-            hidden,
-            onChange = { u, h -> BrowserStore.saveMenuLayout(this, u, h) },
-            onReset = {
-                BrowserStore.resetMenuLayout(this)
-                BrowserStore.menuLayout(this, ids, MENU_DEFAULT_HIDDEN)
-            },
-        )
-    }
+    /** v0.36.32: layar Sesuaikan menu ([BarCustomize.menu]). */
+    private fun customizeMenu(defs: List<MenuDef>) = BarCustomize.menu(this, defs)
 
     private fun shareUrl() = withPageUrl { shareText(it) }
 
