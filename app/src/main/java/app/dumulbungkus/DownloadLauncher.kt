@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
+import app.dumulbungkus.storage.DlSession
+import app.dumulbungkus.storage.Sessions
 
 /**
  * v0.36.185 (Fase 2b): satu-satunya pintu masuk antrean unduhan. Sebelumnya dua tempat (`DownloadFlow.launch` dan

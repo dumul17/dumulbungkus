@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import android.content.Context
+import app.dumulbungkus.storage.Prefs
 
 /**
  * v0.36.223 (Fase 4, P4a): pembaca setelan "nama file bentrok" di mode folder. `Prefs` cuma menyimpan kuncinya apa adanya

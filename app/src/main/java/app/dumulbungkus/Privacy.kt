@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.webkit.WebView
 import androidx.webkit.WebViewCompat
 import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.storage.BrowserPrefs
 
 /**
  * v0.36.82: lapisan privasi browser mini ([BrowserActivity]) di luar adblock. Adblock bekerja di tingkat host/CSS; yang di sini

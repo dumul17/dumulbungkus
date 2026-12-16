@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.dumulbungkus.Bandwidth
 import app.dumulbungkus.DownloadUi
-import app.dumulbungkus.Prefs
+import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.R
 import app.dumulbungkus.ScheduleGate
 import app.dumulbungkus.formatSize

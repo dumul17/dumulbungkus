@@ -45,6 +45,7 @@ import app.dumulbungkus.adblock.AdRules
 import app.dumulbungkus.adblock.AdblockPanel
 import app.dumulbungkus.media.DashMark
 import app.dumulbungkus.media.FbDash
+import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.ui.ComposeHostActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts

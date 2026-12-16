@@ -23,6 +23,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.ImageView
 import androidx.core.app.NotificationCompat
+import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.ui.ComposeHostActivity
 import kotlin.math.abs
 

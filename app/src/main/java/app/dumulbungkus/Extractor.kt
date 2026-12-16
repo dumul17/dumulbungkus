@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import android.content.Context
+import app.dumulbungkus.storage.Prefs
 import java.io.IOException
 
 /** Satu file hasil parse. [path] sudah termasuk struktur folder, mis. "/Album/foto1.jpg". */

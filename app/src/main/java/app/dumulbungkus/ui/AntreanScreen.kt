@@ -58,20 +58,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.text.format.DateUtils
-import app.dumulbungkus.DlSession
+import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.DownloadService
 import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.PendingDownload
-import app.dumulbungkus.Prefs
+import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.QueueItem
 import app.dumulbungkus.R
 import app.dumulbungkus.ResultItem
 import app.dumulbungkus.ScheduleGate
 import app.dumulbungkus.RetryPlan
-import app.dumulbungkus.SessionStatus
-import app.dumulbungkus.Sessions
+import app.dumulbungkus.storage.SessionStatus
+import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.Sources
 import app.dumulbungkus.formatSizePartial
 

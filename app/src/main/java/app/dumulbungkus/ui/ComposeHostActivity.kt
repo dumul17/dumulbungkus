@@ -79,8 +79,8 @@ import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.LinkFinder
 import app.dumulbungkus.LoginActivity
 import app.dumulbungkus.MainViewModel
-import app.dumulbungkus.Prefs
-import app.dumulbungkus.Sessions
+import app.dumulbungkus.storage.Prefs
+import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.TabRequest
 import app.dumulbungkus.UpdateCheck
 import app.dumulbungkus.UpdateInfo

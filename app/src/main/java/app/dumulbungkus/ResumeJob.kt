@@ -1,5 +1,8 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.storage.DlSession
+import app.dumulbungkus.storage.ResumeRequest
+
 /**
  * v0.35.50 (ResumeJob): bahan satu Lanjutkan yang dikerjakan lepas dari Cek dan centangan Beranda. [link] dan [title]
  * adalah milik catatan yang dilanjutkan (bukan isi kolom Beranda), [info] hanya berisi file catatan yang masih ada di

@@ -1,6 +1,8 @@
 package app.dumulbungkus
 
 import androidx.documentfile.provider.DocumentFile
+import app.dumulbungkus.storage.DlSession
+import app.dumulbungkus.storage.Sessions
 
 /**
  * Satu-satunya tempat yang memutuskan zip lama mana di folder zip tersimpan yang dipakai ulang untuk sebuah Download

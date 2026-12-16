@@ -109,13 +109,13 @@ import app.dumulbungkus.DownloadUi
 import app.dumulbungkus.FileKind
 import app.dumulbungkus.PlayMode
 import app.dumulbungkus.FileState
-import app.dumulbungkus.History
+import app.dumulbungkus.storage.History
 import app.dumulbungkus.HomeSort
 import app.dumulbungkus.LinkFinder
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.NameClash
 import app.dumulbungkus.NameClashSetting
-import app.dumulbungkus.Prefs
+import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.R
 import app.dumulbungkus.ScanUi
 import app.dumulbungkus.Row as TreeRow

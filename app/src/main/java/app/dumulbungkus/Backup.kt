@@ -3,6 +3,8 @@ package app.dumulbungkus
 import android.content.Context
 import android.os.Build
 import android.util.Base64
+import app.dumulbungkus.storage.History
+import app.dumulbungkus.storage.Prefs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream

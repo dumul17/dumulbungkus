@@ -94,12 +94,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.dumulbungkus.DlSession
+import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.PartIdentity
-import app.dumulbungkus.Prefs
+import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.R
-import app.dumulbungkus.Sessions
+import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.media.AudioExtract
 import app.dumulbungkus.media.TsRemux
 import app.dumulbungkus.Sources

@@ -10,7 +10,7 @@ import android.webkit.WebView
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewFeature
-import app.dumulbungkus.BrowserPrefs
+import app.dumulbungkus.storage.BrowserPrefs
 import app.dumulbungkus.MediaSniffer
 import app.dumulbungkus.NetLog
 import app.dumulbungkus.R

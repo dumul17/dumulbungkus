@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import android.net.Uri
+import app.dumulbungkus.storage.DlSession
 
 /**
  * Dialog yang sedang menunggu keputusan user. Disimpan di [MainViewModel] (bukan di Activity), jadi kalau layar dibuat

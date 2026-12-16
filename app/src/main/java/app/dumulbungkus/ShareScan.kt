@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
+import app.dumulbungkus.storage.Prefs
+import app.dumulbungkus.storage.Sessions
 import java.io.FileInputStream
 
 /** Status satu file di folder tujuan (mode folder): utuh (ukuran sama), tinggal sebagian (.part), atau belum ada. */

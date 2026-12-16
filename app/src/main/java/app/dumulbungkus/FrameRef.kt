@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import android.webkit.WebView
 import androidx.webkit.WebViewFeature
+import app.dumulbungkus.storage.BrowserPrefs
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 

@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import android.net.Uri
+import app.dumulbungkus.storage.ResumeRequest
 
 /**
  * v0.36.220 (Fase 3, murnikan ikatan layar [DownloadFlow], P8c: tema "Lanjutkan"): pintu [DownloadFlow] ke state dan pekerjaan

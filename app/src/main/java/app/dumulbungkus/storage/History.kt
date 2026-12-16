@@ -1,6 +1,9 @@
-package app.dumulbungkus
+package app.dumulbungkus.storage
 
 import android.content.Context
+import app.dumulbungkus.LinkFinder
+import app.dumulbungkus.ShareInfo
+import app.dumulbungkus.Sources
 import org.json.JSONArray
 import org.json.JSONObject
 

@@ -22,7 +22,7 @@ class PrefsBoundaryTest {
     }
 
     @Test fun prefsTidakTahuKebijakanUnduhan() {
-        assertEquals(emptyList<String>(), code("Prefs.kt").filter { "DirectLanes" in it || "NameClash" in it })
+        assertEquals(emptyList<String>(), code("storage/Prefs.kt").filter { "DirectLanes" in it || "NameClash" in it })
     }
 
     @Test fun pembacaMemegangPenjepitDanArtiKunci() {

@@ -2,6 +2,7 @@ package app.dumulbungkus
 
 import android.content.Context
 import android.os.Bundle
+import app.dumulbungkus.storage.BrowserPrefs
 import org.json.JSONArray
 import org.json.JSONObject
 
