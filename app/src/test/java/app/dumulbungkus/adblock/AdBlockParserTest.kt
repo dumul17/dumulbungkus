@@ -1,4 +1,4 @@
-package app.dumulbungkus
+package app.dumulbungkus.adblock
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

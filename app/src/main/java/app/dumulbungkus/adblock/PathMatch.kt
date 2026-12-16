@@ -1,4 +1,4 @@
-package app.dumulbungkus
+package app.dumulbungkus.adblock
 
 /**
  * v0.36.119: path alamat untuk pencocokan aturan iklan ([AdBlock.shouldBlock], [AdRules.pathHitLow]) tanpa

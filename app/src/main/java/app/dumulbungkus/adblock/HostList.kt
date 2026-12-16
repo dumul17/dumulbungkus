@@ -1,5 +1,6 @@
-package app.dumulbungkus
+package app.dumulbungkus.adblock
 
+import app.dumulbungkus.Site
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream

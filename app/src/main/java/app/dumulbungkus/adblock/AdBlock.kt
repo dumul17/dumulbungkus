@@ -1,4 +1,4 @@
-package app.dumulbungkus
+package app.dumulbungkus.adblock
 
 import android.content.Context
 import android.net.Uri
@@ -10,6 +10,14 @@ import android.webkit.WebView
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewFeature
+import app.dumulbungkus.BrowserPrefs
+import app.dumulbungkus.MediaSniffer
+import app.dumulbungkus.NetLog
+import app.dumulbungkus.R
+import app.dumulbungkus.ScriptEntry
+import app.dumulbungkus.ScriptRegistry
+import app.dumulbungkus.Site
+import app.dumulbungkus.SourceRouter
 import org.json.JSONArray
 import org.json.JSONObject
 import okhttp3.OkHttpClient

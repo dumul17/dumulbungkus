@@ -40,6 +40,9 @@ import android.widget.Toast
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.TextView
+import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.adblock.AdRules
+import app.dumulbungkus.adblock.AdblockPanel
 import app.dumulbungkus.media.DashMark
 import app.dumulbungkus.media.FbDash
 import app.dumulbungkus.ui.ComposeHostActivity

@@ -1,6 +1,8 @@
-package app.dumulbungkus
+package app.dumulbungkus.adblock
 
 import android.content.Context
+import app.dumulbungkus.BrowserPrefs
+import app.dumulbungkus.Site
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File

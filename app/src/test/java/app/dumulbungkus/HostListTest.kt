@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.adblock.HostList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
