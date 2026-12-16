@@ -20,11 +20,10 @@ data class HistoryItem(
  * Terbaru di atas, link yang sama tidak dobel, maksimal [MAX] item.
  */
 object History {
-    private const val FILE = "dumulbungkus_prefs"
     private const val KEY = "history"
     private const val MAX = 30
 
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private fun prefs(ctx: Context) = AppPrefs.sp(ctx)
 
     // Cache per isi mentah (lihat Sessions.load): komposisi tidak mem-parse ulang JSON yang sama
     @Volatile private var loadCache: Pair<String, List<HistoryItem>>? = null

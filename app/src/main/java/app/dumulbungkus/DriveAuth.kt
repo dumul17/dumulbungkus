@@ -33,7 +33,6 @@ object DriveAuth {
     private const val SCOPE = "https://www.googleapis.com/auth/drive.readonly"
     private const val AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
     private const val TOKEN_URL = "https://oauth2.googleapis.com/token"
-    private const val FILE = "dumulbungkus_prefs"
     private const val KEY_REFRESH = "google_refresh"
     private const val KEY_OLD_ACCOUNT = "google_account" // sisa versi Play services (v0.29.0 awal); dibuang saat keluar
     private const val EARLY_MS = 120_000L // token dianggap basi 2 menit sebelum habis
@@ -52,7 +51,7 @@ object DriveAuth {
     /** Galat dari endpoint token Google; [code] = isi field `error` (mis. `invalid_grant`). */
     private class TokenError(val code: String, message: String) : IOException(message)
 
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private fun prefs(ctx: Context) = AppPrefs.sp(ctx)
 
     /** Sudah login Google di app ini? (Refresh token-nya sendiri bisa saja sudah dicabut; itu baru ketahuan saat dipakai.) */
     fun signedIn(ctx: Context): Boolean = !prefs(ctx).getString(KEY_REFRESH, null).isNullOrEmpty()

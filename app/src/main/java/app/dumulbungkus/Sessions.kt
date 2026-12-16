@@ -54,7 +54,6 @@ class ResumeRequest(val old: Uri, val session: DlSession)
  * Cek dan memilih file lagi. Terbaru di atas, satu catatan per zip, maksimal [MAX].
  */
 object Sessions {
-    private const val FILE = "dumulbungkus_prefs"
     private const val ACTIVE_FILE = "dumulbungkus_active" // v0.36.109: penanda unduhan aktif, berkas kecil sendiri
     private const val KEY = "sessions"
     private const val MAX = 20
@@ -64,7 +63,7 @@ object Sessions {
     /** Pengenal proses ini (baru tiap proses dimulai): penanda unduhan aktif dari proses lain berarti unduhannya terputus. */
     private val PROC = java.util.UUID.randomUUID().toString()
 
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private fun prefs(ctx: Context) = AppPrefs.sp(ctx) // v0.36.229
 
     // Hasil parse disimpan per isi mentahnya: dipanggil dari komposisi (main thread), jadi parse JSON tidak diulang
     // kalau datanya tidak berubah. Kunci = string mentah, jadi otomatis basi begitu catatan ditulis ulang.
@@ -188,7 +187,7 @@ object Sessions {
     private data class ActiveMark(val uri: String, val folder: Boolean, val link: String, val proc: String)
 
     /**
-     * v0.36.109: penanda punya berkas prefs kecil sendiri. commit() menulis seluruh berkas prefs, dan berkas catatan ([FILE])
+     * v0.36.109: penanda punya berkas prefs kecil sendiri. commit() menulis seluruh berkas prefs, dan berkas catatan ([AppPrefs.FILE])
      * bisa besar (daftar path ribuan file); penanda ditulis tiap unduhan mulai dan selesai, di utas utama service.
      */
     private fun activePrefs(ctx: Context) = ctx.getSharedPreferences(ACTIVE_FILE, Context.MODE_PRIVATE)
