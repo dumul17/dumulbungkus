@@ -1183,8 +1183,7 @@ class BrowserActivity : AppCompatActivity() {
         try {
             val l = web.copyBackForwardList()
             for (i in 0 until l.currentIndex) {
-                val u = l.getItemAtIndex(i)?.url ?: continue
-                if (u.startsWith("http") && out.lastOrNull() != u) out.add(u)
+                BackTrail.offer(out, l.getItemAtIndex(i)?.url)
             }
         } catch (_: Exception) {
             // WebView sedang tidak bisa ditanya: pakai yang ada
@@ -2542,8 +2541,7 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         // nama dari judul halaman (tanpa karakter terlarang di nama file); kosong = alamat situsnya
-        val base = web.title.orEmpty().ifBlank { hostOf(url) }
-            .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+"), " ").trim().take(80).trim().ifEmpty { "halaman" }
+        val base = SaveName.of(web.title, hostOf(url))
         val app = applicationContext
         val tmp = File(cacheDir, "page-${System.nanoTime()}.mhtml")
         Toast.makeText(app, "Menyimpan halaman…", Toast.LENGTH_SHORT).show()
@@ -3781,12 +3779,7 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun hostOf(url: String): String =
-        try {
-            java.net.URI(url).host.orEmpty()
-        } catch (_: Exception) {
-            ""
-        }
+    private fun hostOf(url: String): String = PageHost.of(url)
 
     companion object {
         const val EXTRA_URL = "url"
