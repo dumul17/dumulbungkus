@@ -193,6 +193,7 @@ class ComposeHostActivity : ComponentActivity() {
             uiScope = lifecycleScope,
             dialogs = vm.dialogSlot,
             prepare = vm.prepareSlot,
+            retryState = vm.retryState,
         )
     }
 

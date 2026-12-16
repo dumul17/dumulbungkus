@@ -116,6 +116,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Zip gabungan di folder zip tersimpan: (Uri zip baru, nama akhir). Hanya berlaku untuk zip dengan Uri itu. */
     var autoMerge: Pair<android.net.Uri, String>? = null
 
+    /** v0.36.219 (P8b): pintu coba ulang/gabung zip untuk [DownloadFlow] ([RetryState]); hanya meneruskan ke lima properti di atas. */
+    val retryState: RetryState = object : RetryState {
+        override var retryInfo: RetryPlan?
+            get() = this@MainViewModel.retryInfo
+            set(v) {
+                this@MainViewModel.retryInfo = v
+            }
+        override var pendingName: String
+            get() = this@MainViewModel.pendingName
+            set(v) {
+                this@MainViewModel.pendingName = v
+            }
+        override var redoName: String?
+            get() = this@MainViewModel.redoName
+            set(v) {
+                this@MainViewModel.redoName = v
+            }
+        override var redoSource: android.net.Uri?
+            get() = this@MainViewModel.redoSource
+            set(v) {
+                this@MainViewModel.redoSource = v
+            }
+        override var autoMerge: Pair<android.net.Uri, String>?
+            get() = this@MainViewModel.autoMerge
+            set(v) {
+                this@MainViewModel.autoMerge = v
+            }
+    }
+
     /** Penawaran link dari clipboard: penanda supaya clipboard yang sama tidak ditawarkan dua kali. */
     var lastClipStamp: Long = 0L
     var lastOfferedLink: String? = null

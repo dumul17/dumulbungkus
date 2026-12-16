@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
  * tapi alur ini cuma butuh `Context`, bukan Activity.
  * [dialogs]: pintu dialog keputusan (v0.36.217, P7); host menyuntik [MainViewModel.dialogSlot], jadi alur tidak menyentuh `vm.pendingDialog` lagi.
  * [prepare]: pintu kartu "Menyiapkan unduhan" (v0.36.218, P8a); host menyuntik [MainViewModel.prepareSlot], jadi alur tidak menyentuh `vm.preparing`/`beginPrepare` lagi.
+ * [retryState]: pintu state coba ulang/gabung zip (v0.36.219, P8b); host menyuntik [MainViewModel.retryState], jadi alur tidak menyentuh `vm.retryInfo`/`autoMerge`/`redoSource`/`redoName`/`pendingName` lagi.
  */
 class DownloadFlow(
     private val ctx: Context,
@@ -46,6 +47,7 @@ class DownloadFlow(
     private val uiScope: CoroutineScope,
     private val dialogs: DialogSlot,
     private val prepare: PrepareSlot,
+    private val retryState: RetryState,
 ) {
 
     private val resolver get() = ctx.contentResolver
@@ -80,16 +82,16 @@ class DownloadFlow(
      * Kalau ada [MainViewModel.retryInfo] ini coba ulang: zip lama + file gagal digabung ke zip baru ini.
      */
     fun startZip(uri: Uri) {
-        val retry = vm.retryInfo
-        vm.retryInfo = null
+        val retry = retryState.retryInfo
+        retryState.retryInfo = null
         // v0.35.50: bahan Lanjutkan dari ResumeJob (link dan judul catatan); dipakai sekali
         val ctx = vm.resumeCtx
         vm.resumeCtx = null
         // v0.35.29: Unduh penuh ulang (zip lama hilang): rencana penuh dari catatan diunduh ke zip baru, bukan digabung.
         // Cek link catatan sudah selesai di alur Lanjutkan, jadi judul share dan link sudah yang asli (ctx; alur lama: Beranda).
-        val redo = retry != null && retry.full && vm.redoSource == retry.source
-        vm.redoName = null
-        vm.redoSource = null
+        val redo = retry != null && retry.full && retryState.redoSource == retry.source
+        retryState.redoName = null
+        retryState.redoSource = null
         val merge = if (redo) null else retry
         val info = if (retry != null) {
             ShareInfo(title = if (redo) (ctx?.title ?: vm.check.value.info?.title.orEmpty()) else "", files = retry.failed.map { it.file })
@@ -114,7 +116,7 @@ class DownloadFlow(
                 }
             } catch (e: CancellationException) {
                 // v0.35.55: Batal di kartu persiapan (atau layar ditutup): zip kosong buatan pemilih dibuang
-                vm.autoMerge = null
+                retryState.autoMerge = null
                 probe.discardEmptyZip(uri)
                 throw e
             } finally {
@@ -188,7 +190,7 @@ class DownloadFlow(
             pick()
             return
         }
-        val name = vm.pendingName
+        val name = retryState.pendingName
         val link = vm.currentLink
         uiScope.launch {
             // v0.35.57: kartu persiapan tanpa Batal (job null): zip kosong dibuat di tengah tahap ini, jadi tidak aman dibatalkan
@@ -214,8 +216,8 @@ class DownloadFlow(
                         say(ctx.getString(R.string.zip_folder_use, dir.name.orEmpty()))
                         if (t.structureDiffers) say(R.string.zip_structure_differs, long = true)
                         if (t.old != null && t.finalName != null) {
-                            vm.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep, reserveReport = true), full = true)
-                            vm.autoMerge = t.uri to t.finalName
+                            retryState.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep, reserveReport = true), full = true)
+                            retryState.autoMerge = t.uri to t.finalName
                         }
                         startZip(t.uri) // kartunya diambil alih startZip (id baru), jadi finally di bawah tidak menutupnya
                     }
@@ -239,7 +241,7 @@ class DownloadFlow(
             fallback()
             return
         }
-        val name = vm.pendingName
+        val name = retryState.pendingName
         uiScope.launch {
             // v0.35.57: kartu persiapan tanpa Batal (zip kosong dibuat di tengah tahap ini)
             val label = vm.resumeCtx?.title ?: vm.check.value.info?.title.orEmpty()
@@ -262,7 +264,7 @@ class DownloadFlow(
                     }
                 }
                 if (fresh == null) {
-                    vm.retryInfo = null
+                    retryState.retryInfo = null
                     vm.resumeCtx = null
                     say(R.string.zip_create_fail, long = true)
                     return@launch
@@ -353,8 +355,8 @@ class DownloadFlow(
             say(R.string.redo_no_session, long = true)
             return
         }
-        vm.redoName = s.zipName
-        vm.redoSource = plan.source
+        retryState.redoName = s.zipName
+        retryState.redoSource = plan.source
         startAutoResume(plan.source, s)
     }
 
@@ -452,7 +454,7 @@ class DownloadFlow(
             val clashing = try {
                 withContext(Dispatchers.IO) { probe.clashingNames(uri, info, items) }
             } catch (e: CancellationException) {
-                vm.autoMerge = null
+                retryState.autoMerge = null
                 throw e
             } finally {
                 prepare.end(pid)
@@ -474,7 +476,7 @@ class DownloadFlow(
     /** Batal dari dialog nama bentrok (mode folder: folder pilihan user tidak pernah dihapus). */
     fun clashCancel(d: PendingDialog.Clash) {
         dialogs.current = null
-        vm.autoMerge = null
+        retryState.autoMerge = null
     }
 
     // ---------- keputusan dari dialog ----------
@@ -486,7 +488,7 @@ class DownloadFlow(
 
     fun spaceCancel(d: PendingDialog.Space) {
         dialogs.current = null
-        vm.autoMerge = null
+        retryState.autoMerge = null
         // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
         if (!d.toFolder) probe.discardEmptyZip(d.uri)
     }
@@ -507,12 +509,12 @@ class DownloadFlow(
     /** Batal dari dialog MP4 (hanya mode folder, folder pilihan user tidak pernah dihapus). */
     fun mp4Cancel(d: PendingDialog.Mp4) {
         dialogs.current = null
-        vm.autoMerge = null
+        retryState.autoMerge = null
     }
 
     fun wifiCancel(d: PendingDialog.Wifi) {
         dialogs.current = null
-        vm.autoMerge = null
+        retryState.autoMerge = null
         // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
         if (!d.toFolder) probe.discardEmptyZip(d.uri)
     }
@@ -884,7 +886,7 @@ class DownloadFlow(
     /** Dialog ringkasan: unduh ke folder dari catatan. */
     fun resumeFolderGo(d: PendingDialog.ResumeFolder) {
         dialogs.current = null
-        vm.retryInfo = null
+        retryState.retryInfo = null
         vm.resumeFolder = d.old
         vm.resumeCtx = d.ctx // v0.35.50: link dan file catatan dipakai startFolder sesudah pemilih
         vm.resumeBack = d // v0.35.54: Back dari pemilih folder (kalau terbuka) balik ke dialog ini
@@ -922,7 +924,7 @@ class DownloadFlow(
     /** Dialog ringkasan: pilih folder lain (mis. folder dipindah); file utuh di sana tetap dilewati. */
     fun resumeFolderPickOther(d: PendingDialog.ResumeFolder) {
         dialogs.current = null
-        vm.retryInfo = null
+        retryState.retryInfo = null
         vm.forcePickFolder = true
         vm.resumeCtx = d.ctx // v0.35.50
         vm.resumeBack = d // v0.35.54
@@ -988,9 +990,9 @@ class DownloadFlow(
 
     /** Lanjutkan dari zip lama dengan rencana [plan] (nama entry sudah mengikuti setelan struktur folder yang dipilih). */
     private fun resumeWithPlan(old: Uri, plan: List<FailedFile>, ctx: ResumeCtx? = null) {
-        vm.retryInfo = RetryPlan(old, plan, full = true)
+        retryState.retryInfo = RetryPlan(old, plan, full = true)
         vm.resumeCtx = ctx // v0.35.50: link dan judul catatan dipakai startZip sesudah pemilih
-        vm.pendingName = vm.redoName?.takeIf { vm.redoSource == old }?.let { redoZipName(it) } ?: retryZipName(old)
+        retryState.pendingName = retryState.redoName?.takeIf { retryState.redoSource == old }?.let { redoZipName(it) } ?: retryZipName(old)
         askThenPick()
     }
 
@@ -1160,7 +1162,7 @@ class DownloadFlow(
         if (!toFolder && (retry == null || retry.full)) {
             val dup = zipDuplicateOf(curLink, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(this.ctx))
             if (dup != null) {
-                vm.autoMerge = null
+                retryState.autoMerge = null
                 probe.discardEmptyZip(uri)
                 toastZipDuplicate(dup)
                 return
@@ -1187,8 +1189,8 @@ class DownloadFlow(
             if (items == null) folderSessionOf(uri, info, ctx) else null
         }
         vm.sessionsRev++
-        val finalName = vm.autoMerge?.takeIf { it.first == uri }?.second
-        vm.autoMerge = null
+        val finalName = retryState.autoMerge?.takeIf { it.first == uri }?.second
+        retryState.autoMerge = null
         // v0.35.14 (Fase 5b): masuk antrean; service mengambilnya satu per satu. Lokasi simpan sudah dipilih di sini
         // coba ulang membawa bahan share lamanya sendiri: link dan judul diambil dari catatannya, bukan dari Cek terakhir
         val prev = if (retry != null && !retry.full) Sessions.find(this.ctx, retry.source.toString(), null) else null
