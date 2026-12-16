@@ -70,7 +70,6 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -274,6 +273,8 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
     /** v0.36.248: jalur simpan berkas blob:/data: dari halaman (dipindah ke [InlineSaver]). */
+    private val adPicker = AdPicker(this, { web }, { pageUrl }, { onStart })
+
     private val adblockSheet = AdblockSheet(this, object : AdblockSheet.Page {
         override val web: WebView get() = this@BrowserActivity.web
         override val pageUrl: String get() = this@BrowserActivity.pageUrl
@@ -283,9 +284,9 @@ class BrowserActivity : AppCompatActivity() {
         override var lastBlockedPopup: String?
             get() = this@BrowserActivity.lastBlockedPopup
             set(value) { this@BrowserActivity.lastBlockedPopup = value }
-        override fun startPickAd() = this@BrowserActivity.startPickAd()
+        override fun startPickAd() = adPicker.start()
         override fun openBlocked(url: String) = newTab(url, fromLink = true)
-        override fun info(msg: String) = pickInfo(msg)
+        override fun info(msg: String) = adPicker.info(msg)
     })
 
     private val inlineSaver = InlineSaver(object : InlineSaver.Host {
@@ -2273,179 +2274,6 @@ class BrowserActivity : AppCompatActivity() {
         Toast.makeText(this, if (now) "Bookmark ditambahkan" else "Bookmark dihapus", Toast.LENGTH_SHORT).show()
     }
 
-    // ---------- tandai iklan (v0.36.60) ----------
-
-    private var pickDialog: android.app.Dialog? = null
-
-    private fun stopPick() {
-        pickDialog?.dismiss()
-        pickDialog = null
-    }
-
-    /** Pesan hasil Tandai iklan lewat dialog (bukan toast: toast bisa tidak tampil di sebagian HP, mis. kalau notifikasi app dimatikan). */
-    private fun pickInfo(msg: String) {
-        MaterialAlertDialogBuilder(this).setTitle("Tandai iklan").setMessage(msg).setPositiveButton("OK", null).show()
-    }
-
-    /**
-     * v0.36.63: pemilih iklan lewat jendela transparan di atas area halaman (bukan pendengar sentuh di WebView, yang v0.36.62 tidak
-     * pernah terpanggil). Jendela ini menerima ketukan lebih dulu, jadi halaman tidak ikut menerimanya (iklan tidak terbuka). Letak
-     * ketukan dihitung dari koordinat layar terhadap WebView, lalu dikirim ke [pickAt]. Tombol Back, atau ketuk di luar area, = batal.
-     * Untuk menggulir, gulir dulu sebelum memilih Tandai iklan.
-     */
-    private fun startPickAd() {
-        if (!pageUrl.startsWith("http", ignoreCase = true)) {
-            pickInfo("Belum ada halaman untuk ditandai.")
-            return
-        }
-        stopPick()
-        val w = web
-        val loc = IntArray(2)
-        w.getLocationOnScreen(loc)
-        val ww = w.width
-        val wh = w.height
-        if (ww <= 0 || wh <= 0) {
-            pickInfo("Halaman belum siap. Coba lagi sebentar lagi.")
-            return
-        }
-        val dp = resources.displayMetrics.density
-        val root = android.widget.FrameLayout(this)
-        root.setBackgroundColor(0x33FFBE00)
-        val bar = android.widget.TextView(this).apply {
-            text = "Ketuk iklan yang mau dibuang\nTombol Back = batal"
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.BLACK)
-            gravity = Gravity.CENTER
-            textSize = 14f
-            val p = (12 * dp).toInt()
-            setPadding(p, p, p, p)
-        }
-        root.addView(
-            bar,
-            android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP,
-            ),
-        )
-        val dlg = android.app.Dialog(this)
-        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-        dlg.setContentView(root)
-        dlg.setCanceledOnTouchOutside(true)
-        root.setOnTouchListener { _, e ->
-            if (e.actionMasked == MotionEvent.ACTION_UP) {
-                val fx = (e.rawX - loc[0]) / ww
-                val fy = (e.rawY - loc[1]) / wh
-                dlg.dismiss()
-                pickDialog = null
-                if (fx in 0f..1f && fy in 0f..1f) pickAt(w, fx, fy)
-            }
-            true
-        }
-        dlg.setOnCancelListener { pickDialog = null }
-        dlg.window?.let { win ->
-            win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            win.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            win.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
-            win.setGravity(Gravity.TOP or Gravity.START)
-            val lp = win.attributes
-            lp.x = loc[0]
-            lp.y = loc[1]
-            lp.width = ww
-            lp.height = wh
-            win.attributes = lp
-        }
-        pickDialog = dlg
-        dlg.show()
-    }
-
-    /** Tanya halaman elemen apa di titik ketukan ([AdRules.pickAtJs]); jawabannya diteruskan ke [onPicked]. */
-    private fun pickAt(w: WebView, fx: Float, fy: Float) {
-        stopPick()
-        w.evaluateJavascript(AdRules.pickAtJs(fx.toDouble(), fy.toDouble())) { raw ->
-            val payload = try {
-                JSONTokener(raw ?: "null").nextValue() as? String
-            } catch (_: Exception) {
-                null
-            }
-            if (payload == null) {
-                pickInfo("Tandai iklan gagal: halaman tidak menjawab.")
-            } else {
-                onPicked(payload)
-            }
-        }
-    }
-
-    /** Ringkas hasil ketukan jadi pilihan: blokir sumbernya (host pihak ketiga) dan/atau sembunyikan kotaknya di situs ini. */
-    private fun onPicked(payload: String) {
-        if (payload == "x") return // batal
-        val o = try {
-            JSONObject(payload)
-        } catch (_: Exception) {
-            pickInfo("Tandai iklan gagal: jawaban halaman tidak terbaca.")
-            return
-        }
-        if (o.optInt("none") == 1) {
-            pickInfo("Tidak ada elemen di titik itu. Coba ketuk lagi.")
-            return
-        }
-        o.optString("err").takeIf { it.isNotEmpty() }?.let {
-            pickInfo("Tandai iklan gagal: $it")
-            return
-        }
-        val pageHost = AdBlock.hostOf(pageUrl)
-        val hosts = LinkedHashSet<String>()
-        o.optJSONArray("u")?.let { a ->
-            for (i in 0 until a.length()) {
-                val h = AdBlock.hostOf(a.optString(i))
-                if (h.isNotEmpty() && !AdBlock.sameSite(h, pageHost) && !AdBlock.isNever(h) && AdRules.cleanHost(h) != null) hosts.add(h)
-                if (hosts.size >= 6) break
-            }
-        }
-        val sel = o.optString("s")
-        val size = "${o.optInt("w")}x${o.optInt("h")}"
-        val labels = ArrayList<String>()
-        val kinds = ArrayList<Char>()
-        if (hosts.isNotEmpty()) {
-            labels.add("Blokir sumbernya: " + hosts.joinToString(", "))
-            kinds.add('h')
-        }
-        if (sel.isNotEmpty() && pageHost.isNotEmpty() && AdRules.cleanSel(sel) != null) {
-            labels.add("Sembunyikan kotaknya di $pageHost ($size)")
-            kinds.add('c')
-        }
-        if (labels.isEmpty()) {
-            pickInfo("Tidak ada yang bisa ditandai di titik itu. Coba ketuk tepat di iklannya.")
-            return
-        }
-        val checked = BooleanArray(labels.size) { true }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Buang iklan ini?")
-            .setMultiChoiceItems(labels.toTypedArray(), checked) { _, i, on -> checked[i] = on }
-            .setPositiveButton("Simpan") { _, _ ->
-                var n = 0
-                var reload = false
-                for (i in kinds.indices) {
-                    if (!checked[i]) continue
-                    if (kinds[i] == 'h') {
-                        n += AdRules.addUser(this, hosts, null)
-                        reload = true
-                    } else {
-                        n += AdRules.addUser(this, emptyList(), pageHost to sel)
-                        web.evaluateJavascript(
-                            "(function(){try{var q=document.querySelectorAll(" + JSONObject.quote(sel) +
-                                ");for(var i=0;i<q.length;i++)q[i].style.setProperty('display','none','important');}catch(e){}})()",
-                            null,
-                        )
-                    }
-                }
-                Toast.makeText(this, if (n > 0) "Disimpan ($n aturan)" else "Sudah ada di aturan saya", Toast.LENGTH_SHORT).show()
-                if (reload && n > 0 && !onStart && web.url != null) web.reload()
-            }
-            .setNegativeButton("Batal", null)
-            .show()
-    }
-
     private fun addShortcut() {
         val u = web.url?.takeIf { it.startsWith("http", ignoreCase = true) }
         if (u == null) {
@@ -2634,7 +2462,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-            if (pickDialog != null) stopPick() // v0.36.62: halaman baru: pemilih iklan batal
+            adPicker.stop() // v0.36.62: halaman baru: pemilih iklan batal
             view?.let { AdBlock.installFrames(it) } // pengaturan bisa berubah dari tab lain: segarkan untuk halaman berikutnya
             view?.let { v ->
                 Privacy.install(v) // v0.36.82
@@ -2764,7 +2592,7 @@ class BrowserActivity : AppCompatActivity() {
         postedHits.clear() // selalu dipanggil bersama hits.clear(): halaman/tab/pengintai berganti, semua alamat boleh masuk lagi
         DisguisedHls.reset()
         adVideoKeys.clear()
-        stopPick() // v0.36.63
+        adPicker.stop() // v0.36.63
     }
 
     // v0.36.57: video iklan (spanduk video berulang tanpa suara): dikenali dari elemennya, lalu disembunyikan dari Temuan dan spanduk
