@@ -208,7 +208,7 @@ class Extractors(ctx: Context) {
     private val all: List<Extractor> = listOf(
         TeraBoxExtractor(parallelOptIn = { Prefs.teraParallel(ctx) }, cookieProvider = { CookieStore.load(ctx) }),
         // login Google (Drive privat): status dan token dibaca lewat ctx hanya saat dipakai, bukan saat dibuat
-        DriveExtractor(signedIn = { DriveAuth.signedIn(ctx) }, token = { DriveAuth.accessToken(ctx) }),
+        DriveExtractor(signedIn = { DriveAuth.signedIn(ctx) }, token = { DriveAuth.accessToken(ctx) }, onProgress = { CheckProgress.set(it) }), // v0.36.225: progres Cek disambung di sini, bukan di dalam extractor
         PixeldrainExtractor(), // v0.36.130: API JSON publik, tanpa login; harus sebelum DirectExtractor (yang menerima alamat http(s) apa saja)
         DirectExtractor { SniffHeaders.get(ctx, it) }, // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja). v0.36.0: header titipan browser mini
     ) + DirectLanes.extra.map { lane -> DirectExtractor(lane.id) { SniffHeaders.get(ctx, it) } } // v0.36.5: jalur tambahan

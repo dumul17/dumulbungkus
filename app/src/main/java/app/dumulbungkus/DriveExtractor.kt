@@ -172,6 +172,8 @@ class DriveExtractor(
     private val signedIn: () -> Boolean = { false },
     /** Access token Drive API, atau null (belum login / izin perlu diperbarui). BLOKIR: hanya dari thread IO. */
     private val token: () -> String? = { null },
+    /** v0.36.225: teks progres Cek yang lama (membaca folder). Extractor tidak tahu siapa yang menampilkannya; pemasang (`Extractors`) yang menyambung. */
+    private val onProgress: (String) -> Unit = {},
 ) : Extractor {
 
     override val id: String get() = DriveSource.id
@@ -255,7 +257,7 @@ class DriveExtractor(
 
         fun process(listing: DriveListing, prefix: String, depth: Int) {
             crawl.folders++
-            CheckProgress.set("Membaca folder Drive… ${crawl.folders} folder, ${crawl.files.size} file")
+            onProgress("Membaca folder Drive… ${crawl.folders} folder, ${crawl.files.size} file")
             for (e in listing.entries) {
                 val name = cleanName(e.name).ifEmpty { e.id }
                 when {
@@ -398,7 +400,7 @@ class DriveExtractor(
             scope.check() // v0.36.119: penelusuran berhenti di sela folder juga
             val (folderId, prefix, depth) = queue.removeFirst()
             crawl.folders++
-            CheckProgress.set("Membaca folder Drive (login)… ${crawl.folders} folder, ${crawl.files.size} file")
+            onProgress("Membaca folder Drive (login)… ${crawl.folders} folder, ${crawl.files.size} file")
             val entries = try {
                 apiList(folderId, tk, if (folderId == ref.id) ref else null, scope)
             } catch (e: CancellationException) {
