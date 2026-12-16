@@ -438,7 +438,7 @@ class DownloadFlow(
         }
         // v0.36.126: setelan nama bentrok = Tanya: periksa folder dulu, tanya hanya kalau ada file yang bentrok. Urutan dialog:
         // ruang, MP4, nama bentrok, Wi-Fi; jawabannya ikut sampai unduhan masuk antrean
-        if (toFolder && !clashAsked && Prefs.nameClash(this.ctx) == NameClash.ASK) {
+        if (toFolder && !clashAsked && NameClashSetting.chosen(this.ctx) == NameClash.ASK) {
             askClash(uri, info, retry, items, ctx, convertMp4)
             return
         }
@@ -869,7 +869,7 @@ class DownloadFlow(
     private fun folderSummary(tree: Uri, info: ShareInfo, keep: Boolean, link: String): FolderSummary {
         val name = probe.usableFolderName(tree) ?: return FolderSummary(null, 0, 0, 0L)
         return try {
-            val clash = Prefs.nameClash(ctx).resolved() // v0.36.126: ringkasan mengikuti setelan nama bentrok
+            val clash = NameClashSetting.chosen(ctx).resolved() // v0.36.126: ringkasan mengikuti setelan nama bentrok
             val sink = FolderSink(ctx, tree, FolderSink.keyFor(link), clash = clash)
             val plan = ZipDownloader().plan(info, keep, reserveReport = false) // v0.36.163: tujuan folder, tanpa cadangan nama laporan
             // v0.35.41: satu query per folder; isi folder yang tidak terbaca jatuh ke FolderSink.has seperti sebelumnya

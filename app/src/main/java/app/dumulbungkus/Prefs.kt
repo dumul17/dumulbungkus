@@ -104,14 +104,15 @@ object Prefs {
     val PARALLEL_RATE_CHOICES: List<Int> = listOf(0, 1, 2, 5, 10)
 
     /**
-     * v0.36.5: berapa file dari browser mini yang diunduh bersamaan (1 sampai [DirectLanes.MAX], bawaan 3). Tiap file memakai
-     * sebanyak koneksi Mode unduh, jadi total koneksi = file bersamaan x koneksi per file.
+     * v0.36.5: berapa file dari browser mini yang diunduh bersamaan (bawaan 3). Tiap file memakai sebanyak koneksi Mode unduh,
+     * jadi total koneksi = file bersamaan x koneksi per file. v0.36.223 (Fase 4, P4a): di sini cuma nilai tersimpan apa adanya;
+     * batas bawah/atasnya kebijakan jalur unduhan, dibaca lewat pembaca di sana, bukan urusan penyimpanan.
      */
-    fun directLanes(ctx: Context): Int =
-        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_DIRECT_LANES, 3).coerceIn(1, DirectLanes.MAX)
+    fun lanesStored(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_DIRECT_LANES, 3)
 
-    fun setDirectLanes(ctx: Context, value: Int) {
-        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_DIRECT_LANES, value.coerceIn(1, DirectLanes.MAX)).apply()
+    fun setLanesStored(ctx: Context, value: Int) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_DIRECT_LANES, value).apply()
     }
 
     /** v0.35.111: gelembung tempel link menyala? Bawaan mati (perlu izin "Tampil di atas app lain"). */
@@ -242,13 +243,16 @@ object Prefs {
             .edit().putBoolean(KEY_AUTO_MP4, value).apply()
     }
 
-    /** v0.36.124: nama file sudah ada di mode folder (isinya beda). Bawaan: [NameClash.AUTO], perilaku sebelum setelan ini ada. */
-    fun nameClash(ctx: Context): NameClash =
-        NameClash.of(ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_NAME_CLASH, null))
+    /**
+     * v0.36.124: pilihan untuk nama file yang sudah ada di mode folder (isinya beda). v0.36.223 (Fase 4, P4a): di sini cuma kunci
+     * tersimpan apa adanya (null = belum pernah dipilih); arti kunci dan bawaannya milik pembaca setelan itu, bukan Prefs.
+     */
+    fun clashStored(ctx: Context): String? =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_NAME_CLASH, null)
 
-    fun setNameClash(ctx: Context, value: NameClash) {
+    fun setClashStored(ctx: Context, key: String) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-            .edit().putString(KEY_NAME_CLASH, value.key).apply()
+            .edit().putString(KEY_NAME_CLASH, key).apply()
     }
 
     /** v0.36.24: user sudah memilih Lanjut di dialog pemberitahuan "HLS jadi MP4" (tidak ditanya lagi). */

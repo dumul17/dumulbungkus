@@ -115,6 +115,7 @@ import app.dumulbungkus.HomeSort
 import app.dumulbungkus.LinkFinder
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.NameClash
+import app.dumulbungkus.NameClashSetting
 import app.dumulbungkus.Prefs
 import app.dumulbungkus.R
 import app.dumulbungkus.ScanUi
@@ -1199,7 +1200,7 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
     var keep by remember { mutableStateOf(Prefs.keepFolders(ctx)) }
     var smallFirst by remember { mutableStateOf(Prefs.smallFirst(ctx)) }
     var autoMp4 by remember { mutableStateOf(Prefs.autoMp4(ctx)) }
-    var clash by remember { mutableStateOf(Prefs.nameClash(ctx)) }
+    var clash by remember { mutableStateOf(NameClashSetting.chosen(ctx)) }
     var toFolder by remember { mutableStateOf(Prefs.toFolder(ctx)) }
     var askZip by remember { mutableStateOf(Prefs.askZipLocation(ctx)) }
     var askFolder by remember { mutableStateOf(Prefs.askFolderLocation(ctx)) }
@@ -1252,7 +1253,7 @@ private fun OptionsSheet(onDismiss: () -> Unit) {
                             selected = clash == c,
                             onClick = {
                                 clash = c
-                                Prefs.setNameClash(ctx, c)
+                                NameClashSetting.choose(ctx, c)
                             },
                             label = { Text(stringResource(clashLabel(c))) },
                         )

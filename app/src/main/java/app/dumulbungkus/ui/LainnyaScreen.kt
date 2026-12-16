@@ -60,6 +60,7 @@ import app.dumulbungkus.Extractors
 import app.dumulbungkus.History
 import app.dumulbungkus.LoginActivity
 import app.dumulbungkus.ParallelCooldown
+import app.dumulbungkus.DirectLanes
 import app.dumulbungkus.Prefs
 import app.dumulbungkus.DownloadService
 import app.dumulbungkus.R
@@ -740,7 +741,7 @@ private fun ModeUnduhSection() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         // ringkasan hidup: angka efektif dari semua setelan di atas (dan jumlah file sekaligus dari browser mini)
-        val lanes = Prefs.directLanes(ctx)
+        val lanes = DirectLanes.chosen(ctx)
         val perFile = if (on) count else 1
         val teraConn = if (on && teraOn) count else 1
         Text(text = stringResource(R.string.parallel_summary_title), style = MaterialTheme.typography.labelLarge)

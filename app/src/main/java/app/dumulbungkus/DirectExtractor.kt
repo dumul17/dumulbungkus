@@ -164,14 +164,22 @@ object DirectLanes {
     /** Jumlah jalur yang didaftarkan (batas atas pilihan user), termasuk jalur utama. */
     const val MAX = 6
 
-    /** Jalur tambahan (tanpa yang utama). Semua didaftarkan; yang dipakai browser hanya sebanyak [Prefs.directLanes]. */
+    /** Jalur tambahan (tanpa yang utama). Semua didaftarkan; yang dipakai browser hanya sebanyak [chosen]. */
     val extra: List<DirectLaneSource> = (2..MAX).map { DirectLaneSource("direct$it", "Link langsung $it") }
 
     /** Semua id jalur, yang utama dulu. */
     val ids: List<String> = listOf(DirectSource.id) + extra.map { it.id }
 
-    /** Jalur yang dipakai untuk file baru dari browser mini: [Prefs.directLanes] jalur pertama. */
-    fun active(ctx: android.content.Context): List<String> = ids.take(Prefs.directLanes(ctx))
+    /**
+     * v0.36.223 (Fase 4, P4a): pilihan user berapa file dari browser mini yang diunduh bersamaan, 1 sampai [MAX] (bawaan 3).
+     * Penjepit [MAX] milik jalur, `Prefs` cuma menyimpan angkanya.
+     */
+    fun chosen(ctx: android.content.Context): Int = Prefs.lanesStored(ctx).coerceIn(1, MAX)
+
+    fun choose(ctx: android.content.Context, value: Int) = Prefs.setLanesStored(ctx, value.coerceIn(1, MAX))
+
+    /** Jalur yang dipakai untuk file baru dari browser mini: [chosen] jalur pertama. */
+    fun active(ctx: android.content.Context): List<String> = ids.take(chosen(ctx))
 
     /**
      * Jalur link langsung dengan paling sedikit item (aktif + menunggu) di antara [active]; seri dimenangkan jalur yang

@@ -3301,7 +3301,7 @@ class BrowserActivity : AppCompatActivity() {
         val label = TextView(this).apply { textSize = 16f }
         val seek = SeekBar(this).apply {
             max = DirectLanes.MAX - 1
-            progress = Prefs.directLanes(this@BrowserActivity) - 1
+            progress = DirectLanes.chosen(this@BrowserActivity) - 1
         }
         val note = TextView(this).apply {
             textSize = 13f
@@ -3324,7 +3324,7 @@ class BrowserActivity : AppCompatActivity() {
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                 renderLabel(p + 1)
-                if (fromUser) Prefs.setDirectLanes(this@BrowserActivity, p + 1)
+                if (fromUser) DirectLanes.choose(this@BrowserActivity, p + 1)
             }
 
             override fun onStartTrackingTouch(s: SeekBar?) {}
