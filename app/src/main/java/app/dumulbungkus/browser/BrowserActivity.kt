@@ -139,12 +139,17 @@ class BrowserActivity : AppCompatActivity() {
     private var restoreBack: List<String> = emptyList()
 
     /** v0.36.240: token watchdog skeleton beranda FB, sendiri supaya tidak saling membatalkan pengawas pemulihan. */
-    private var fbHomeSeq = 0
-    private var fbHomeArmedUrl: String? = null
-    private var fbHomeFiredTab: BrowserStore.Tab? = null
-    private var fbHomeFiredUrl: String? = null
-    private var fbHomeFiredAt = 0L
-    private var fbHomeFires = 0
+    private val fbHome = FbHomeWatch(object : FbHomeWatch.Host {
+        override fun covered() = onStart || homeOver
+        override fun current(w: WebView) = w === web && !isFinishing && !isDestroyed
+        override fun tab() = curTab()
+        override fun probe(w: WebView, act: (String) -> Unit) = probeDoc(w, act)
+        override fun loadFresh(w: WebView) {
+            syncTab() // alamat SPA beranda belum tentu ada di tab; freshLoad memuat dari alamat tab
+            restoreBack = effectiveBack(curTab()) // jangan timpa riwayat Kembali dengan restoreBack basi
+            freshLoad(w)
+        }
+    })
 
     /** v0.36.241: gerbang masuk rute vertikal lewat SPA (lihat [VerticalEntry]); anti-loop muat segar per tab+alamat. */
     private val verticalGate = VerticalEntry.Gate()
@@ -1344,57 +1349,7 @@ class BrowserActivity : AppCompatActivity() {
             if (seq != restoreSeq || w !== web || isFinishing || isDestroyed) return@postDelayed
             ifDocEmpty(w) { empty -> if (empty && seq == restoreSeq && w === web && !isFinishing && !isDestroyed) freshLoad(w) }
         }, 600) // beri SPA kesempatan remount dulu sesudah onResume
-        armFbHomeWatch(w) // v0.36.240: skeleton lolos cek kosong di atas, watchdog yang menangkapnya
-    }
-
-    /**
-     * v0.36.240/v0.36.243: watchdog skeleton beranda FB. Balik ke beranda (SPA, Kembali, resume, parkir, tab ditahan) bisa
-     * meninggalkan placeholder loading yang fetch feed-nya tidak pernah dilanjutkan SPA-nya. Probe berkala (pertama +8 dtk,
-     * lalu tiap 6 dtk) sampai feed terlihat atau jatah [FbSkeleton.MAX_TICKS] habis. Dua probe berturut nyangkut = muat
-     * segar. Anti-loop: maks [FbSkeleton.MAX_FIRES] muat segar per tab+alamat; jatah kembali sesudah feed terlihat atau
-     * [FbSkeleton.RESET_MS] tanpa muat segar. Status tiap probe masuk laporan Diagnosa.
-     */
-    private fun armFbHomeWatch(w: WebView) {
-        val u = w.url.orEmpty()
-        if (!UrlSuggest.isFbHome(u) || onStart || homeOver) { fbHomeSeq++; fbHomeArmedUrl = null; return }
-        if (fbHomeArmedUrl == u) return // sudah terpasang untuk alamat ini; jangan undur terus oleh update riwayat SPA
-        fbHomeArmedUrl = u
-        val seq = ++fbHomeSeq
-        var prev: String? = null
-        var ticks = 0
-        fun alive() = seq == fbHomeSeq && w === web && !isFinishing && !isDestroyed && !onStart && !homeOver &&
-            UrlSuggest.isFbHome(w.url)
-        fun tick(delay: Long) {
-            w.postDelayed({
-                if (!alive()) return@postDelayed
-                probeDoc(w) { st ->
-                    if (!alive()) return@probeDoc
-                    FbSkeleton.note("probe ${++ticks}: $st")
-                    if (st.startsWith("feed:")) {
-                        fbHomeFiredTab = null; fbHomeFiredUrl = null; fbHomeFires = 0; fbHomeArmedUrl = null
-                        return@probeDoc
-                    }
-                    if (FbSkeleton.stuck(prev, st)) {
-                        val now = android.os.SystemClock.elapsedRealtime()
-                        if (fbHomeFiredTab !== curTab() || fbHomeFiredUrl != w.url || now - fbHomeFiredAt > FbSkeleton.RESET_MS) fbHomeFires = 0
-                        if (fbHomeFires < FbSkeleton.MAX_FIRES) {
-                            fbHomeFires++
-                            FbSkeleton.note("muat segar ke-$fbHomeFires")
-                            fbHomeFiredTab = curTab(); fbHomeFiredUrl = w.url; fbHomeFiredAt = now
-                            fbHomeArmedUrl = null
-                            syncTab() // alamat SPA beranda belum tentu ada di tab; freshLoad memuat dari alamat tab
-                            restoreBack = effectiveBack(curTab()) // jangan timpa riwayat Kembali dengan restoreBack basi
-                            freshLoad(w)
-                            armFbHomeWatch(w) // jadwalkan lagi: hasil muat segar juga bisa nyangkut
-                            return@probeDoc
-                        }
-                    }
-                    prev = st
-                    if (ticks < FbSkeleton.MAX_TICKS) tick(6_000) else fbHomeArmedUrl = null
-                }
-            }, delay)
-        }
-        tick(8_000)
+        fbHome.arm(w) // v0.36.240: skeleton lolos cek kosong di atas, watchdog yang menangkapnya
     }
 
     /** Muat ulang: kalau halaman hasil pulihan belum utuh atau dokumennya kosong polos, muat dari nol (reload() di WebView seperti itu tidak berefek). */
@@ -1411,7 +1366,7 @@ class BrowserActivity : AppCompatActivity() {
         translator.reset()
         val t = curTab()
         restoreSeq++ // pengawas pemulihan tab sebelumnya tidak berlaku lagi
-        fbHomeSeq++; fbHomeArmedUrl = null // v0.36.240: watchdog tab sebelumnya tidak berlaku lagi
+        fbHome.cancel() // v0.36.240: watchdog tab sebelumnya tidak berlaku lagi
         restoreDone = true
         // v0.36.98: tab ini ditahan hidup waktu ditinggalkan: pakai WebView-nya lagi, tanpa muat ulang atau pulihkan riwayat
         val reuse = held.firstOrNull { it.tab === t }
@@ -1450,13 +1405,13 @@ class BrowserActivity : AppCompatActivity() {
                 loadBar.progress = w.progress
                 loadBar.visibility = if (w.progress in 1..99) View.VISIBLE else View.GONE
                 updateNav()
-                armFbHomeWatch(w) // v0.36.240: tab ditahan hidup balik tanpa cek apa pun sebelumnya
+                fbHome.arm(w) // v0.36.240: tab ditahan hidup balik tanpa cek apa pun sebelumnya
             }
             url != null -> go(url)
             st != null && w.restoreState(st) != null -> {
                 applyAutoplayForCurrent(w) // v0.36.169 (audit #10): halaman yang dipulihkan bukan lewat go()
                 armRestoreWatch(w, t)
-                armFbHomeWatch(w) // v0.36.240: shell FB selesai dimuat melucuti armRestoreWatch walau feed masih skeleton
+                fbHome.arm(w) // v0.36.240: shell FB selesai dimuat melucuti armRestoreWatch walau feed masih skeleton
             }
             t.url.startsWith("http") -> {
                 applyAutoplay(w, t.url) // v0.36.158
@@ -2142,7 +2097,7 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.137: dijeda eksplisit dulu; lewat sini juga WebView yang nanti dititipkan di ParkedWeb.view (onDestroy menyusul)
         pauseMedia(web)
         web.onPause()
-        fbHomeSeq++; fbHomeArmedUrl = null // v0.36.240: probe tidak boleh menembak selagi halaman dijeda
+        fbHome.cancel() // v0.36.240: probe tidak boleh menembak selagi halaman dijeda
         CookieManager.getInstance().flush()
         syncTab() // alamat/judul terbaru (halaman satu-layar berganti alamat tanpa onPageFinished)
         persistTabs()
@@ -2158,7 +2113,7 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.148 (audit #1 antrean): onCreate saja tidak cukup. Activity lain yang sempat memasang izinnya lalu hancur melepasnya
         // (current jadi null) selagi activity ini masih hidup; tanpa dipasang lagi di sini AutoUnmute mati sampai activity dibuat ulang.
         AutoUnmute.permit.set(tapOk)
-        if (this::web.isInitialized) armFbHomeWatch(web) // v0.36.240: balik dari app lain, feed bisa nyangkut skeleton
+        if (this::web.isInitialized) fbHome.arm(web) // v0.36.240: balik dari app lain, feed bisa nyangkut skeleton
     }
 
     /**
@@ -3500,7 +3455,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         showStart(false)
         restoreSeq++ // v0.36.98: user memuat alamat lain: pengawas pemulihan tidak berlaku
-        fbHomeSeq++; fbHomeArmedUrl = null
+        fbHome.cancel()
         restoreDone = true
         curTab().url = url // langsung, supaya tab yang diminimalkan sebelum onPageStarted tidak dikira tab baru
         applyAutoplay(web, url) // v0.36.158: alamat diketik langsung: host sudah diketahui sebelum dimuat
@@ -3717,13 +3672,13 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
             }
-            if (view === web) armFbHomeWatch(web) // v0.36.240: pintu SPA/Kembali ke beranda; rute lain membatalkan watchdog
+            if (view === web) fbHome.arm(web) // v0.36.240: pintu SPA/Kembali ke beranda; rute lain membatalkan watchdog
             updateGrab(url)
             updateNav()
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
-            if (view === web) { restoreDone = true; armFbHomeWatch(web) } // v0.36.98/v0.36.240
+            if (view === web) { restoreDone = true; fbHome.arm(web) } // v0.36.98/v0.36.240
             hideAds(view, url) // cadangan kalau pemasangan lebih awal kena dokumen lama
             applyNight(view)
             if (url?.startsWith("http") == true) view?.evaluateJavascript(InlineFile.HOOK_JS, null) // v0.36.132: cadangan kalau onPageStarted kena dokumen lama
