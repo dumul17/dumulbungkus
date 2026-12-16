@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumulbungkus.DownloadFlow
-import app.dumulbungkus.CheckProgress
 import app.dumulbungkus.MainViewModel
 import app.dumulbungkus.NameClash
 import app.dumulbungkus.PendingDialog
@@ -333,7 +332,7 @@ fun ResumePanelHost(vm: MainViewModel, flow: DownloadFlow, onRelogin: () -> Unit
             dismissButton = { TextButton(onClick = { flow.resumeCancel() }) { Text(stringResource(R.string.resume_close)) } },
         )
         else -> {
-            val progress by CheckProgress.text.collectAsStateWithLifecycle()
+            val progress by vm.checkProgress.collectAsStateWithLifecycle()
             val label = when {
                 u is ResumeUi.CheckingFolder -> R.string.resume_checking_folder
                 u is ResumeUi.Checking && u.sizing -> R.string.resume_panel_sizing

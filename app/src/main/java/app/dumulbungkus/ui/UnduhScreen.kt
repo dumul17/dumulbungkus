@@ -103,7 +103,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumulbungkus.Bandwidth
 import app.dumulbungkus.CHECK_ALL
 import app.dumulbungkus.CHECK_SOME
-import app.dumulbungkus.CheckProgress
 import app.dumulbungkus.DownloadHub
 import app.dumulbungkus.Sources
 import app.dumulbungkus.DownloadUi
@@ -310,7 +309,7 @@ fun UnduhScreen(
                         )
                     }
                     // Cek yang lama (folder Drive besar): tunjukkan sedang apa, supaya tidak terlihat macet
-                    val checkProgress by CheckProgress.text.collectAsStateWithLifecycle()
+                    val checkProgress by vm.checkProgress.collectAsStateWithLifecycle()
                     if (chk.loading && checkProgress.isNotEmpty()) {
                         Text(
                             text = checkProgress,

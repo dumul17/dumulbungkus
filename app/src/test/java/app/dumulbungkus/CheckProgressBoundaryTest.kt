@@ -2,13 +2,15 @@ package app.dumulbungkus
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v0.36.225 (Fase 4, P4b langkah 1): extractor tidak boleh menulis `CheckProgress` (state global layar) langsung; progres Cek
- * masuk lewat lambda `onProgress` yang disambung `Extractors`. Penulis `CheckProgress.set` sah hanya `MainViewModel` dan
- * penyambung di `Extractor.kt`. Pagar sumber (gaya [PrefsBoundaryTest]): kalau merah, teruskan lewat lambda, jangan balikkan ke global.
+ * v0.36.225 (Fase 4, langkah 1) dan v0.36.227 (langkah 2): progres Cek yang lama bukan global lagi. Extractor menerimanya
+ * sebagai lambda `onProgress`; `Extractors` meneruskannya; `MainViewModel` yang memegang state-nya (`checkProgress`) dan
+ * layar membacanya dari ViewModel. Objek global `CheckProgress` sudah dihapus.
+ * Pagar sumber (gaya [PrefsBoundaryTest]): kalau merah, jangan hidupkan lagi state global; teruskan lewat lambda/ViewModel.
  */
 class CheckProgressBoundaryTest {
     private fun dir(): File {
@@ -21,15 +23,23 @@ class CheckProgressBoundaryTest {
         t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
     }
 
-    @Test fun driveExtractorTidakTahuCheckProgress() {
-        assertEquals(emptyList<String>(), code(File(dir(), "DriveExtractor.kt")).filter { "CheckProgress" in it })
-        assertTrue(code(File(dir(), "DriveExtractor.kt")).count { "onProgress(" in it } == 2)
+    @Test fun objekGlobalCheckProgressSudahTiada() {
+        assertFalse(File(dir(), "CheckProgress.kt").exists())
+        val hit = dir().walkTopDown().filter { it.extension == "kt" }
+            .flatMap { f -> code(f).filter { "CheckProgress" in it }.asSequence() }.toList()
+        assertEquals(emptyList<String>(), hit)
     }
 
-    @Test fun penulisProgresHanyaViewModelDanPenyambung() {
-        val writers = dir().walkTopDown().filter { it.extension == "kt" && it.name != "CheckProgress.kt" }
-            .filter { f -> code(f).any { "CheckProgress.set(" in it } }
-            .map { it.name }.sorted().toList()
-        assertEquals(listOf("Extractor.kt", "MainViewModel.kt"), writers)
+    @Test fun driveExtractorHanyaMemakaiLambdaOnProgress() {
+        assertEquals(2, code(File(dir(), "DriveExtractor.kt")).count { "onProgress(" in it })
+    }
+
+    @Test fun progresDiteruskanFactoryDanDipegangViewModel() {
+        assertTrue(code(File(dir(), "Extractor.kt")).any { "onProgress = onProgress" in it })
+        val vm = code(File(dir(), "MainViewModel.kt"))
+        assertTrue(vm.any { "Extractors(app, onProgress" in it })
+        assertTrue(vm.any { "val checkProgress: StateFlow<String>" in it })
+        // service membuat Extractors tanpa progres: tidak ada layar Cek di sana
+        assertTrue(code(File(dir(), "DownloadService.kt")).any { "Extractors(this)" in it })
     }
 }

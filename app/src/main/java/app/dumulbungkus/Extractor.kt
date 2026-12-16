@@ -203,12 +203,15 @@ object Sources {
     private fun clean(link: String): String = (LinkFinder.find(link) ?: link).trim()
 }
 
-/** [Extractor] yang siap pakai, satu per sumber. Dibuat per pemakai (ViewModel, service); tidak menyentuh [ctx] saat dibuat. */
-class Extractors(ctx: Context) {
+/**
+ * [Extractor] yang siap pakai, satu per sumber. Dibuat per pemakai (ViewModel, service); tidak menyentuh [ctx] saat dibuat.
+ * v0.36.227: [onProgress] = teks progres Cek yang lama (Drive), diisi pemakai yang menampilkannya (ViewModel); bawaan: diabaikan.
+ */
+class Extractors(ctx: Context, onProgress: (String) -> Unit = {}) {
     private val all: List<Extractor> = listOf(
         TeraBoxExtractor(parallelOptIn = { Prefs.teraParallel(ctx) }, cookieProvider = { CookieStore.load(ctx) }),
         // login Google (Drive privat): status dan token dibaca lewat ctx hanya saat dipakai, bukan saat dibuat
-        DriveExtractor(signedIn = { DriveAuth.signedIn(ctx) }, token = { DriveAuth.accessToken(ctx) }, onProgress = { CheckProgress.set(it) }), // v0.36.225: progres Cek disambung di sini, bukan di dalam extractor
+        DriveExtractor(signedIn = { DriveAuth.signedIn(ctx) }, token = { DriveAuth.accessToken(ctx) }, onProgress = onProgress), // v0.36.227: progres Cek diteruskan dari pemakai (ViewModel), bukan global
         PixeldrainExtractor(), // v0.36.130: API JSON publik, tanpa login; harus sebelum DirectExtractor (yang menerima alamat http(s) apa saja)
         DirectExtractor { SniffHeaders.get(ctx, it) }, // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja). v0.36.0: header titipan browser mini
     ) + DirectLanes.extra.map { lane -> DirectExtractor(lane.id) { SniffHeaders.get(ctx, it) } } // v0.36.5: jalur tambahan

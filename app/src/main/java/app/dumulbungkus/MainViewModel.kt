@@ -75,7 +75,14 @@ data class SizingUi(val done: Int, val total: Int)
 /** Menyimpan hasil Cek dan pilihan file, jadi tidak hilang saat layar berubah. */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val extractors = Extractors(app)
+    /**
+     * v0.36.227: teks progres Cek yang lama (mis. Drive: membaca folder, memverifikasi lewat halaman web); kosong = tidak ada.
+     * Dulu global `CheckProgress`; sekarang bagian state Cek milik ViewModel ini, dibaca layar lewat [checkProgress].
+     */
+    private val _checkProgress = MutableStateFlow("")
+    val checkProgress: StateFlow<String> = _checkProgress
+
+    private val extractors = Extractors(app, onProgress = { _checkProgress.value = it })
 
     private val _check = MutableStateFlow(CheckUi())
     val check: StateFlow<CheckUi> = _check
@@ -315,7 +322,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val extractor = extractors.forUrl(link.trim())
                 var info = known ?: run {
-                    CheckProgress.set("")
+                    _checkProgress.value = ""
                     fetchHeadlessAware(extractor ?: extractors.fallback, link)
                 }
                 val wanted = req.session.paths.toHashSet()
@@ -347,7 +354,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     else -> ResumeUi.Failed(req, f.message, f.detail, false)
                 }
             } finally {
-                if (!_check.value.loading) CheckProgress.set("")
+                if (!_check.value.loading) _checkProgress.value = ""
             }
         }
     }
@@ -360,7 +367,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun fetchHeadlessAware(extractor: Extractor, link: String): ShareInfo = try {
         extractor.fetch(link)
     } catch (v: VerifyException) {
-        CheckProgress.set("Memverifikasi lewat halaman web…")
+        _checkProgress.value = "Memverifikasi lewat halaman web…"
         val l = (LinkFinder.find(link) ?: link).trim()
         try {
             HeadlessFetch.fetch(getApplication<Application>(), if (l.startsWith("http", ignoreCase = true)) l else "https://$l")
@@ -371,7 +378,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val why = (e as? HeadlessFailed)?.reason ?: e.message.orEmpty()
             throw VerifyException("${v.message} | web tanpa jendela gagal ($why)")
         } finally {
-            CheckProgress.set("")
+            _checkProgress.value = ""
         }
     }
 
@@ -545,7 +552,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lastUrl = url
         _check.value = CheckUi(loading = true)
         viewModelScope.launch {
-            CheckProgress.set("")
+            _checkProgress.value = ""
             _check.value = try {
                 // link yang tidak dikenali tetap dicoba lewat sumber bawaan, supaya pesan galatnya sama seperti dulu
                 val info = (extractors.forUrl(url.trim()) ?: extractors.fallback).fetch(url)
@@ -560,7 +567,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     CheckUi(error = f.message, detail = f.detail)
                 }
             }
-            CheckProgress.set("")
+            _checkProgress.value = ""
             _check.value.info?.let { startSizing(url, it) }
             rescan()
         }
@@ -573,7 +580,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun headlessCheck(url: String, verify: VerifyException): CheckUi {
         val app = getApplication<Application>()
-        CheckProgress.set("Memverifikasi lewat halaman web…")
+        _checkProgress.value = "Memverifikasi lewat halaman web…"
         val link = LinkFinder.find(url) ?: url.trim()
         return try {
             val info = HeadlessFetch.fetch(app, if (link.startsWith("http", ignoreCase = true)) link else "https://$link")
