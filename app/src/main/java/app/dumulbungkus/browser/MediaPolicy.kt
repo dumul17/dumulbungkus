@@ -3,8 +3,10 @@ package app.dumulbungkus.browser
 /**
  * v0.36.158 (audit #2): kebijakan autoplay browser mini. Sebelumnya `mediaPlaybackRequiresUserGesture=false` berlaku di semua situs
  * (demi pemutar YouTube), jadi berita, iklan iframe, dan halaman acak bisa berbunyi sendiri. Sekarang bawaan WebView (butuh ketukan)
- * dipakai di mana-mana kecuali host di [AUTOPLAY_HOSTS] (host persis atau subdomainnya). Situs lain yang memang butuh: tambahkan di
- * daftar ini satu per satu, jangan dibuka global lagi. Murni, tanpa Android.
+ * dipakai di mana-mana kecuali host di [AUTOPLAY_HOSTS] (host persis atau subdomainnya) dan rute feed vertikal
+ * ([UrlSuggest.isVerticalFeed], v0.36.239: reel berikutnya mulai dari play() programatis sesudah geser, aktivasi
+ * gesturnya bisa kedaluwarsa sehingga gambar jalan tapi bisu; feed dan iklan di luar rute itu tetap ketat). Situs lain
+ * yang memang butuh: tambahkan di daftar ini satu per satu, jangan dibuka global lagi. Murni, tanpa Android.
  */
 object MediaPolicy {
     val AUTOPLAY_HOSTS = listOf("youtube.com", "youtu.be", "youtube-nocookie.com")
@@ -16,6 +18,7 @@ object MediaPolicy {
         return AUTOPLAY_HOSTS.any { h == it || h.endsWith(".$it") }
     }
 
-    /** Nilai `mediaPlaybackRequiresUserGesture` untuk halaman berhost [host]. */
-    fun requiresGesture(host: String): Boolean = !autoplayHost(host)
+    /** Nilai `mediaPlaybackRequiresUserGesture` untuk halaman berhost [host] di alamat [url]. */
+    fun requiresGesture(host: String, url: String? = null): Boolean =
+        !autoplayHost(host) && !UrlSuggest.isVerticalFeed(url)
 }

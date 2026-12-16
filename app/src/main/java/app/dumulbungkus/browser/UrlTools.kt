@@ -28,16 +28,21 @@ object UrlSuggest {
     fun hostOf(u: String): String = norm(u).substringBefore('/').substringBefore('?').substringBefore('#')
 
     /**
-     * v0.36.238: rute reel Facebook. Isinya menggulir sendiri di kontainer internal (scroll-snap), dokumennya tidak
-     * menggulir, jadi tarik-ke-bawah harus dimatikan di rute ini: WebView selalu terbaca "di paling atas" dan gestur
-     * reel dicuri jadi muat ulang. Dibaca dari alamat hidup per sentuhan, jadi pindah rute SPA ikut tertangkap.
+     * v0.36.238/v0.36.239: rute feed vertikal (reel Facebook/Instagram, Shorts YouTube). Isinya menggulir sendiri di
+     * kontainer internal (scroll-snap), dokumennya tidak menggulir, jadi tarik-ke-bawah harus dimatikan di rute ini:
+     * WebView selalu terbaca "di paling atas" dan gestur geser dicuri jadi muat ulang. Dibaca dari alamat hidup per
+     * sentuhan, jadi pindah rute SPA ikut tertangkap. Feed biasa ketiga situs tidak ikut.
      */
-    fun isFbReel(u: String?): Boolean {
+    fun isVerticalFeed(u: String?): Boolean {
         if (u.isNullOrEmpty()) return false
         val h = hostOf(u)
-        if (h != "facebook.com" && !h.endsWith(".facebook.com")) return false
-        val path = norm(u).substringAfter('/', "").substringBefore('?').substringBefore('#')
-        return path == "reel" || path.startsWith("reel/") || path == "reels" || path.startsWith("reels/")
+        val seg = norm(u).substringAfter('/', "").substringBefore('?').substringBefore('#').substringBefore('/')
+        fun hostIs(domain: String) = h == domain || h.endsWith(".$domain")
+        return when {
+            hostIs("facebook.com") || hostIs("instagram.com") -> seg == "reel" || seg == "reels"
+            hostIs("youtube.com") -> seg == "shorts"
+            else -> false
+        }
     }
 
     /** Teks yang diketik terlihat seperti alamat (tanpa spasi, ada titik): Enter membukanya, bukan mencarinya. */

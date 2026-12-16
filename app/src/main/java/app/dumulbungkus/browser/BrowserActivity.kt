@@ -971,9 +971,9 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun curTab(): BrowserStore.Tab = BrowserStore.tabs[BrowserStore.cur]
 
-    /** v0.36.158: autoplay hanya di host YouTube ([MediaPolicy]). Berlaku untuk muatan berikutnya; pindah dari situs lain ke YouTube lewat tautan bisa butuh satu muat ulang. */
+    /** v0.36.158/v0.36.239: autoplay hanya di host YouTube dan rute feed vertikal ([MediaPolicy]). */
     private fun applyAutoplay(w: WebView, url: String?) {
-        val need = MediaPolicy.requiresGesture(AdBlock.hostOf(url.orEmpty()))
+        val need = MediaPolicy.requiresGesture(AdBlock.hostOf(url.orEmpty()), url)
         if (w.settings.mediaPlaybackRequiresUserGesture != need) w.settings.mediaPlaybackRequiresUserGesture = need
     }
 
@@ -1063,7 +1063,7 @@ class BrowserActivity : AppCompatActivity() {
             MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY),
         )
         setColorSchemeColors(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorPrimary, Color.BLUE))
-        setOnChildScrollUpCallback { _, _ -> w.canScrollVertically(-1) || customView != null || pinching || UrlSuggest.isFbReel(w.url) } // v0.36.238: reel menggulir di kontainer internal, tarik-ke-bawah mencuri gesturnya
+        setOnChildScrollUpCallback { _, _ -> w.canScrollVertically(-1) || customView != null || pinching || UrlSuggest.isVerticalFeed(w.url) } // v0.36.238/v0.36.239: feed vertikal menggulir di kontainer internal, tarik-ke-bawah mencuri gesturnya
         setOnRefreshListener {
             reloadPage(w) // v0.36.98
             postDelayed({ isRefreshing = false }, 12_000) // jaring pengaman kalau halaman tidak pernah melapor selesai
@@ -3598,6 +3598,9 @@ class BrowserActivity : AppCompatActivity() {
 
         // halaman satu-layar (SPA) berganti alamat tanpa onPageStarted; TeraBox begitu saat membuka share
         override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+            // v0.36.239: masuk/keluar rute feed vertikal itu navigasi SPA tanpa onPageStarted; kebijakan autoplay
+            // harus ikut alamat baru di sini, kalau tidak pelonggaran reel tidak pernah terpasang dari feed.
+            view?.let { applyAutoplay(it, url) }
             updateGrab(url)
             updateNav()
         }
