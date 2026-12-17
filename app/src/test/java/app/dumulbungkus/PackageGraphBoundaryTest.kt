@@ -1,0 +1,115 @@
+package app.dumulbungkus
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * v0.36.347 (arah dependency, batch 0): pagar graf antar-package. Memindai semua `import app.dumulbungkus.<paket>.<nama>`
+ * ke package lain dan referensi fully-qualified di badan kode (komentar dan KDoc tidak dihitung), lalu mengunci jumlah
+ * tepi per pasangan `dari>ke` PERSIS sama dengan [impor] dan [fq]. Aturannya:
+ * - tepi bertambah = test merah (jangan menambah dependency tanpa sengaja);
+ * - tepi berkurang = test juga merah sampai angkanya diturunkan di sini, jadi kemajuan batch dependency terkunci dan
+ *   tiap batch wajib menghapus tepi yang diputusnya dari daftar ini.
+ * `R` (generated) dan impor ke package yang sama tidak dihitung. Root (`SearchWidget`) dihitung sebagai `root`.
+ * Keadaan awal = keadaan v0.36.346 (v0.36.345 + buang impor mati); selisih dengan inventaris v345 hanya impor mati itu.
+ */
+class PackageGraphBoundaryTest {
+    /** Impor lintas-package per pasangan `dari>ke`. */
+    private val impor = mapOf(
+        "adblock>browser" to 9,
+        "adblock>extract" to 1,
+        "adblock>storage" to 3,
+        "browser>adblock" to 30,
+        "browser>download" to 4,
+        "browser>extract" to 12,
+        "browser>media" to 8,
+        "browser>storage" to 8,
+        "browser>ui" to 6,
+        "download>adblock" to 1,
+        "download>extract" to 38,
+        "download>media" to 19,
+        "download>storage" to 33,
+        "download>ui" to 28,
+        "extract>adblock" to 3,
+        "extract>browser" to 4,
+        "extract>download" to 2,
+        "extract>media" to 9,
+        "extract>storage" to 3,
+        "media>adblock" to 1,
+        "media>extract" to 11,
+        "media>ui" to 1,
+        "root>browser" to 1,
+        "storage>extract" to 9,
+        "ui>download" to 57,
+        "ui>extract" to 39,
+        "ui>media" to 13,
+        "ui>storage" to 38
+    )
+
+    /** Referensi fully-qualified di badan kode (bukan KDoc) yang lolos dari ratchet impor. */
+    private val fq = mapOf(
+        "ui>browser" to 1,
+        "ui>extract" to 1
+    )
+
+    private val paket = setOf("browser", "download", "ui", "adblock", "extract", "media", "storage")
+
+    private fun root(): File {
+        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
+        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
+    }
+
+    private fun files() = root().walkTopDown().filter { it.extension == "kt" }.toList()
+
+    private fun paketDari(f: File): String = f.relativeTo(root()).path.substringBefore(File.separatorChar, "").ifEmpty { "root" }
+
+    private val imporApp = Regex("""^import app\.dumulbungkus\.(\w+)\.(.+)$""")
+    private val rujukanFq = Regex("""\bapp\.dumulbungkus\.(browser|download|ui|adblock|extract|media|storage)\.[A-Za-z_]\w*""")
+
+    private fun hitungImpor(): Map<String, Int> {
+        val hasil = sortedMapOf<String, Int>()
+        for (f in files()) {
+            val dari = paketDari(f)
+            for (l in f.readLines()) {
+                val m = imporApp.matchEntire(l.trim()) ?: continue
+                val ke = m.groupValues[1]
+                if (ke !in paket || ke == dari) continue
+                hasil.merge("$dari>$ke", 1, Int::plus)
+            }
+        }
+        return hasil
+    }
+
+    private fun hitungFq(): Map<String, Int> {
+        val hasil = sortedMapOf<String, Int>()
+        for (f in files()) {
+            val dari = paketDari(f)
+            val badan = f.readLines().filterNot { it.trim().startsWith("import ") || it.trim().startsWith("package ") }.joinToString("\n")
+                .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
+                .replace(Regex("//.*"), "")
+            for (m in rujukanFq.findAll(badan)) {
+                val ke = m.groupValues[1]
+                if (ke == dari) continue
+                hasil.merge("$dari>$ke", 1, Int::plus)
+            }
+        }
+        return hasil
+    }
+
+    private fun banding(nama: String, ada: Map<String, Int>, boleh: Map<String, Int>) {
+        val naik = (ada.keys + boleh.keys).filter { (ada[it] ?: 0) > (boleh[it] ?: 0) }.map { "$it: ${boleh[it] ?: 0} -> ${ada[it]}" }
+        val turun = (ada.keys + boleh.keys).filter { (ada[it] ?: 0) < (boleh[it] ?: 0) }.map { "$it: ${boleh[it]} -> ${ada[it] ?: 0}" }
+        assertEquals("$nama bertambah (dependency baru, jangan ditambah tanpa sengaja)", emptyList<String>(), naik)
+        assertEquals("$nama berkurang: turunkan angkanya di PackageGraphBoundaryTest", emptyList<String>(), turun)
+    }
+
+    @Test fun imporLintasPackageSamaDenganDaftar() = banding("impor", hitungImpor(), impor)
+
+    @Test fun rujukanFullyQualifiedSamaDenganDaftar() = banding("fq", hitungFq(), fq)
+
+    @Test fun tidakAdaImporBintangKePackageApp() {
+        val bintang = files().flatMap { f -> f.readLines().filter { it.trim().startsWith("import app.dumulbungkus.") && it.trim().endsWith(".*") }.map { "${f.name}: ${it.trim()}" } }
+        assertEquals(emptyList<String>(), bintang)
+    }
+}
