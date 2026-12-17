@@ -6,7 +6,7 @@ import java.io.InputStream
 
 
 /**
- * v0.36.107: pemeriksa host dari daftar iklan yang diunduh ([AdBlock.updateExtra]). Murni (tanpa Android), jadi gampang diuji.
+ * v0.36.107: pemeriksa host dari daftar iklan yang diunduh ([ExtraLists.update]). Murni (tanpa Android), jadi gampang diuji.
  *
  * AdBlock memblokir host dan semua subdomainnya, jadi satu baris yang terlalu lebar (`co.id`, `github.io`, `blogspot.com`) atau
  * rusak dari daftar upstream bisa mematikan ribuan situs yang sah. Daftar unduhan harus lolos pemeriksaan ini; daftar bawaan
