@@ -307,6 +307,9 @@ class BrowserActivity : AppCompatActivity() {
         .followRedirects(true)
         .build()
 
+    /** v0.36.278: Mode desktop dan Agen pengguna per tab (dipindah ke [TabAgent]). */
+    private val tabAgent = TabAgent(this, web = { web }, curTab = { curTab() }, onStart = { onStart }, chromeUa = { chromeUa() }, persistTabs = { persistTabs() })
+
     /** v0.36.276: bookmark, pintasan, dan lihat sumber halaman aktif (dipindah ke [PageActions]). */
     private val pageActions = PageActions(this, web = { web }, incognito = { curTab().incognito })
 
@@ -368,8 +371,8 @@ class BrowserActivity : AppCompatActivity() {
         override fun openFind() { find?.open() }
         override fun showZoom() = this@BrowserActivity.showZoom()
         override fun showSource() = pageActions.showSource()
-        override fun toggleDesktop() = this@BrowserActivity.toggleDesktop()
-        override fun showUserAgent() = this@BrowserActivity.showUserAgent()
+        override fun toggleDesktop() = tabAgent.toggleDesktop()
+        override fun showUserAgent() = tabAgent.showUserAgent()
         override fun toggleSniff() = this@BrowserActivity.toggleSniff()
         override fun showAdblock() = adblockSheet.show()
         override fun addShortcut() = pageActions.addShortcut()
@@ -520,7 +523,7 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.41: tidak ada tab penyamaran yang hidup = sisa profil penyamaran (proses dimatikan sistem) dibuang sebelum dipakai lagi
         if (BrowserStore.tabs.none { it.incognito }) Incognito.wipe()
         web = parked ?: newWebView(curTab().incognito, onNoProfile = { downgradeIncognito(curTab()) })
-        if (parked == null && (curTab().desktop || curTab().ua != 0)) applyAgent(web, curTab()) // sebelum memuat apa pun
+        if (parked == null && (curTab().desktop || curTab().ua != 0)) tabAgent.applyAgent(web, curTab()) // sebelum memuat apa pun
         AutoUnmute.permit.set(tapOk) // v0.36.144: WebView titipan dari activity lama ikut memakai izin activity ini
         attachWeb(web)
         bottomBar?.rebuild() // v0.36.99: tombol bar bawah sesuai susunan simpanan (butuh web dan tab sudah siap)
@@ -1120,7 +1123,7 @@ class BrowserActivity : AppCompatActivity() {
         val w = keepAlive?.web ?: newWebView(t.incognito, onNoProfile = { downgradeIncognito(t) })
         NetLog.off = t.incognito // log jaringan tidak mencatat tab penyamaran
         NetLog.clear()
-        if (keepAlive == null && (t.desktop || t.ua != 0)) applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
+        if (keepAlive == null && (t.desktop || t.ua != 0)) tabAgent.applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
         attachWeb(w)
         if (keepAlive != null) {
             w.onResume()
@@ -1266,43 +1269,6 @@ class BrowserActivity : AppCompatActivity() {
      * Alamat browser tab [t]: pilihan Agen pengguna ([UserAgents], v0.36.20) kalau ada; selain itu [BrowserStore.Tab.desktop] = Chrome Linux
      * (tanpa "Android" dan "Mobile"); selain itu bawaan WebView tanpa "; wv".
      */
-    private fun uaFor(t: BrowserStore.Tab): String = UserAgents.compose(chromeUa(), t.ua, t.desktop)
-
-    private fun applyAgent(w: WebView, t: BrowserStore.Tab) {
-        val wide = t.desktop || (t.ua != 0 && UserAgents.presets.getOrNull(t.ua)?.wide == true)
-        w.settings.userAgentString = uaFor(t)
-        w.settings.useWideViewPort = wide // mati = perilaku bawaan sebelum ada mode desktop
-        w.settings.loadWithOverviewMode = wide
-    }
-
-    private fun toggleDesktop() {
-        val t = curTab()
-        t.desktop = !t.desktop
-        t.ua = 0 // Mode desktop dan pilihan Agen pengguna tidak dipakai bersamaan
-        applyAgent(web, t)
-        web.reload()
-        persistTabs()
-    }
-
-    /** Dialog pilih Agen pengguna untuk tab ini; halaman dimuat ulang kalau berubah. */
-    private fun showUserAgent() {
-        val t = curTab()
-        val labels = UserAgents.presets.map { it.label }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Agen pengguna")
-            .setSingleChoiceItems(labels, t.ua) { d, which ->
-                d.dismiss()
-                if (which != t.ua) {
-                    t.ua = which
-                    applyAgent(web, t)
-                    if (!onStart && web.url != null) web.reload()
-                    persistTabs()
-                }
-            }
-            .setNegativeButton("Batal", null)
-            .show()
-    }
-
     private fun canSwipeTab(dir: Int): Boolean = TabRange.canMove(BrowserStore.cur, BrowserStore.tabs.size, dir)
 
     private var swipeToast: Toast? = null

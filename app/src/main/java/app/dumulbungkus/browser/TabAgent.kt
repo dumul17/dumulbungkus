@@ -1,0 +1,56 @@
+package app.dumulbungkus.browser
+
+import android.webkit.WebView
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+
+/**
+ * v0.36.278: agen pengguna per tab (Mode desktop dan pilihan Agen pengguna): rakitan alamat, pemasangan ke WebView, dan dialog
+ * pilihnya. Dipindah apa adanya dari [BrowserActivity] (pecah BrowserActivity); tab aktif, WebView, dan penyimpanan tab tetap
+ * milik Activity, dibaca lewat lambda. Keputusan murninya tetap [UserAgents].
+ */
+internal class TabAgent(
+    private val activity: AppCompatActivity,
+    private val web: () -> WebView,
+    private val curTab: () -> BrowserStore.Tab,
+    private val onStart: () -> Boolean,
+    private val chromeUa: () -> String,
+    private val persistTabs: () -> Unit,
+) {
+    private fun uaFor(t: BrowserStore.Tab): String = UserAgents.compose(chromeUa(), t.ua, t.desktop)
+
+    fun applyAgent(w: WebView, t: BrowserStore.Tab) {
+        val wide = t.desktop || (t.ua != 0 && UserAgents.presets.getOrNull(t.ua)?.wide == true)
+        w.settings.userAgentString = uaFor(t)
+        w.settings.useWideViewPort = wide // mati = perilaku bawaan sebelum ada mode desktop
+        w.settings.loadWithOverviewMode = wide
+    }
+
+    fun toggleDesktop() {
+        val t = curTab()
+        t.desktop = !t.desktop
+        t.ua = 0 // Mode desktop dan pilihan Agen pengguna tidak dipakai bersamaan
+        applyAgent(web(), t)
+        web().reload()
+        persistTabs()
+    }
+
+    /** Dialog pilih Agen pengguna untuk tab ini; halaman dimuat ulang kalau berubah. */
+    fun showUserAgent() {
+        val t = curTab()
+        val labels = UserAgents.presets.map { it.label }.toTypedArray()
+        MaterialAlertDialogBuilder(activity)
+            .setTitle("Agen pengguna")
+            .setSingleChoiceItems(labels, t.ua) { d, which ->
+                d.dismiss()
+                if (which != t.ua) {
+                    t.ua = which
+                    applyAgent(web(), t)
+                    if (!onStart() && web().url != null) web().reload()
+                    persistTabs()
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+}
