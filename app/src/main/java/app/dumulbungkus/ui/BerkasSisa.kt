@@ -20,7 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
 import app.dumulbungkus.download.PartIdentity
-import app.dumulbungkus.extract.Sources
+import app.dumulbungkus.core.Sources
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.Sessions

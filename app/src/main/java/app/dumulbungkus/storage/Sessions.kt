@@ -2,8 +2,8 @@ package app.dumulbungkus.storage
 
 import android.content.Context
 import android.net.Uri
-import app.dumulbungkus.extract.LinkFinder
-import app.dumulbungkus.extract.Sources
+import app.dumulbungkus.core.LinkFinder
+import app.dumulbungkus.core.Sources
 import org.json.JSONArray
 import org.json.JSONObject
 

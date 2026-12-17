@@ -13,7 +13,7 @@ internal object NavHold {
         fun sameSite(a: String, b: String): Boolean
         fun isAllowed(host: String): Boolean
 
-        /** Alamat ini link share yang dikenal ekstraktor ([app.dumulbungkus.extract.SourceRouter]). */
+        /** Alamat ini link share yang dikenal ekstraktor ([app.dumulbungkus.core.SourceRouter]). */
         fun isShare(url: String): Boolean
 
         /** Host penting [AdBlock] (persis atau subdomainnya): tidak pernah ditahan. */

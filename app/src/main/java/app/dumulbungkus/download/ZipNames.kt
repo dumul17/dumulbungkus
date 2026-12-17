@@ -1,7 +1,7 @@
 package app.dumulbungkus.download
 
 import app.dumulbungkus.core.ShareInfo
-import app.dumulbungkus.extract.Sources
+import app.dumulbungkus.core.Sources
 
 
 /**

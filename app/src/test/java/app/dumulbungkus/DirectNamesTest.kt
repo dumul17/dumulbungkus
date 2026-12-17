@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.extract.DirectLinks
+import app.dumulbungkus.core.DirectLinks
 import app.dumulbungkus.media.HlsVtt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

@@ -1,7 +1,7 @@
 package app.dumulbungkus.download
 
 import app.dumulbungkus.core.RemoteFile
-import app.dumulbungkus.extract.Sources
+import app.dumulbungkus.core.Sources
 
 /**
  * Penafsiran kecepatan unduhan akun gratis TeraBox (v0.31.2).

@@ -1,13 +1,13 @@
 package app.dumulbungkus.extract
 
 import android.content.Context
-import app.dumulbungkus.core.DEFAULT_SOURCE_ID
 import app.dumulbungkus.browser.SniffHeaders
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.storage.Prefs
 import java.io.IOException
+import app.dumulbungkus.core.LinkSource
 
 /**
  * v0.35.99: playlist HLS (M3U8) hasil [Extractor.hlsPlaylist]. [url] = alamat playlist (untuk menyelesaikan alamat relatif),
@@ -32,30 +32,6 @@ class NoFilesException(message: String) : IOException(message)
  * [LinkSource.needsLogin] yang melemparnya; ini yang membuka halaman web verifikasi.
  */
 class VerifyException(message: String) : IOException(message)
-
-/**
- * Sumber link yang dikenal app. Murni: tanpa jaringan dan tanpa Context, jadi bisa dipakai di mana saja
- * ([LinkFinder], [History], [Sessions], layar). Pekerjaan jaringannya ada di [Extractor].
- */
-interface LinkSource {
-    /** Pengenal singkat dan tetap. Disimpan di riwayat, catatan unduhan, dan [RemoteFile.source]: jangan diubah. */
-    val id: String
-
-    /** Nama untuk tampilan. */
-    val label: String
-
-    /** Butuh login atau verifikasi (TeraBox: WebView; Drive: login Google untuk file privat)? Menentukan ikon login di top bar. */
-    val needsLogin: Boolean
-
-    /** Link ini milik sumber ini? */
-    fun canHandle(url: String): Boolean
-
-    /**
-     * Kunci pembanding: link ke share yang sama menghasilkan kunci yang sama walau bentuk linknya beda. Harus unik
-     * antar sumber (sumber baru memberi awalan [id] kalau kuncinya bisa bertabrakan dengan sumber lain).
-     */
-    fun keyOf(url: String): String
-}
 
 /** HEAD tanpa mengikuti redirect: isi header `Location`, atau null kalau tidak ada atau gagal. Disediakan pengunduh. */
 fun interface HeadProbe {
@@ -120,34 +96,6 @@ interface Extractor : LinkSource {
      * salah, bukan sekadar jaringan putus), file berikutnya juga satu koneksi selama [ParallelCooldown.MS].
      */
     val stickyFallback: Boolean get() = false
-}
-
-/** Daftar [LinkSource] yang dikenal (versi murni, tanpa Context). Sumber baru didaftarkan di sini dan di [Extractors]. */
-object Sources {
-    /** Sumber bawaan: untuk data lama (sebelum ada `source`) dan cadangan kalau link tidak dikenali. */
-    const val DEFAULT_ID = DEFAULT_SOURCE_ID
-
-    // DirectSource menerima alamat http(s) apa saja (v0.35.110), jadi HARUS paling akhir: sumber yang lebih khusus menang dulu
-    // v0.36.5: jalur tambahan link langsung ditaruh di belakang (tidak menerima link, hanya dipilih lewat RemoteFile.source)
-    val all: List<LinkSource> = listOf(TeraBoxSource, DriveSource, PixeldrainSource, DirectSource) + DirectLanes.extra
-
-    fun forUrl(url: String): LinkSource? = all.firstOrNull { it.canHandle(url) }
-
-    fun byId(id: String): LinkSource? = all.firstOrNull { it.id == id }
-
-    /** [LinkSource.id] untuk [link] (boleh teks bebas yang memuat link); tidak dikenali = [DEFAULT_ID]. */
-    fun idOf(link: String): String = forUrl(clean(link))?.id ?: DEFAULT_ID
-
-    /** Kunci pembanding link; link yang tidak dikenali dihitung seperti dulu (kunci TeraBox), jadi perilakunya tetap. */
-    fun keyOf(link: String): String {
-        val c = clean(link)
-        return (forUrl(c) ?: TeraBoxSource).keyOf(c)
-    }
-
-    /** Link ini butuh login? Kosong atau tidak dikenali = ya (sumber bawaan), supaya ikon login tidak hilang tanpa sebab. */
-    fun needsLogin(link: String): Boolean = forUrl(clean(link))?.needsLogin ?: true
-
-    private fun clean(link: String): String = (LinkFinder.find(link) ?: link).trim()
 }
 
 /**

@@ -76,7 +76,7 @@ import app.dumulbungkus.extract.CookieStore
 import app.dumulbungkus.extract.DriveAuth
 import app.dumulbungkus.download.DownloadFlow
 import app.dumulbungkus.download.DownloadHub
-import app.dumulbungkus.extract.LinkFinder
+import app.dumulbungkus.core.LinkFinder
 import app.dumulbungkus.extract.LoginActivity
 import app.dumulbungkus.ui.MainViewModel
 import app.dumulbungkus.storage.Prefs
@@ -616,7 +616,7 @@ private fun HostScreen(
             is ResumeUi.Checked -> flow.onResumeChecked(resume)
             is ResumeUi.CheckingFolder -> flow.runFolderSummary(resume)
             is ResumeUi.Web -> if (vm.claimResumeWeb(resume)) {
-                val raw = (app.dumulbungkus.extract.LinkFinder.find(resume.req.session.link) ?: resume.req.session.link).trim()
+                val raw = (app.dumulbungkus.core.LinkFinder.find(resume.req.session.link) ?: resume.req.session.link).trim()
                 onLaunchWeb(if (raw.startsWith("http", ignoreCase = true)) raw else "https://$raw")
             }
             else -> Unit

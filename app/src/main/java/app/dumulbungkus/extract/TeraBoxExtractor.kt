@@ -17,6 +17,8 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import app.dumulbungkus.core.TeraBoxLinks
+import app.dumulbungkus.core.TeraBoxSource
 
 /** Catatan diagnosa untuk membantu cari tahu kenapa daftar file kosong. */
 private class Stats {
@@ -33,15 +35,6 @@ private class Stats {
 private const val TB_MAX_DIR_DEPTH = 12
 private const val TB_MAX_DIRS = 500
 private const val TB_MAX_FILES = 50_000
-
-/** Sumber TeraBox (murni: pengenalan link). Dipakai [TeraBoxExtractor] dan [Sources]. */
-object TeraBoxSource : LinkSource {
-    override val id: String = Sources.DEFAULT_ID // sumber bawaan
-    override val label: String = "TeraBox"
-    override val needsLogin: Boolean = true
-    override fun canHandle(url: String): Boolean = TeraBoxExtractor.isValidTeraBoxUrl(url)
-    override fun keyOf(url: String): String = (TeraBoxExtractor.extractSurl(url)?.removePrefix("1") ?: url).lowercase()
-}
 
 /**
  * Port dari TeraBoxExtractor.java (versi sederhana, tanpa thumbs/stream/proxy).
@@ -477,32 +470,14 @@ class TeraBoxExtractor(
         // sama persis dengan UA halaman dan WebView login: verifikasi TeraBox bisa terikat ke UA
         private const val UA_API = UA_PAGE
 
-        private val HOSTS = listOf(
-            "mirrobox.com", "nephobox.com", "freeterabox.com", "1024tera.com", "4funbox.co",
-            "4funbox.com", "terabox.app", "terabox.com", "1024tera.co", "momerybox.com",
-            "teraboxapp.com", "tibibox.com", "teraboxlink.com", "terasharelink.com",
-            "terafileshare.com", "teraboxshare.com", "terabox.club", "teraboxurl.com",
-            "terasharefile.com", "terabox.fun", "gibibox.com", "terabox1024.com", "1024terabox.com",
-        )
-
         /** Cookie hanya boleh menyentuh host TeraBox: alamat (hasil redirect) di luar itu ditolak. */
         fun requireTeraBox(url: String) {
             if (!isTeraBoxHost(url.toHttpUrlOrNull()?.host.orEmpty())) throw IOException("Link dialihkan ke luar TeraBox, dibatalkan")
         }
 
-        /** [host] persis salah satu domain TeraBox atau subdomainnya ("terabox.com.evil.example" dan "evil.example/?x=terabox.com" bukan). */
-        fun isTeraBoxHost(host: String): Boolean {
-            val h = host.lowercase().trimEnd('.')
-            return h.isNotEmpty() && HOSTS.any { h == it || h.endsWith(".$it") }
-        }
+        fun isTeraBoxHost(host: String): Boolean = TeraBoxLinks.isHost(host)
 
-        fun isValidTeraBoxUrl(url: String): Boolean {
-            val t = url.trim()
-            if (t.isEmpty()) return false
-            // link tanpa skema ("terabox.com/s/1abc") tetap diterima seperti sebelumnya
-            val u = (if (t.contains("://")) t else "https://$t").toHttpUrlOrNull() ?: return false
-            return isTeraBoxHost(u.host)
-        }
+        fun isValidTeraBoxUrl(url: String): Boolean = TeraBoxLinks.isValid(url)
 
         fun findBetween(data: String, first: String, last: String): String? {
             val s = data.indexOf(first)
@@ -516,30 +491,7 @@ class TeraBoxExtractor(
         private val HTML_SIGN = Regex("sign\\\\?\"\\s*:\\s*\\\\?\"([A-Za-z0-9+/=_-]{8,})")
         private val HTML_TS = Regex("timestamp\\\\?\"\\s*:\\s*\\\\?\"?(\\d{9,})")
 
-        private val QUERY_SURL = Regex("[?&]surl=([A-Za-z0-9_-]+)")
-        private val PATH_SURL = Regex("/s/([A-Za-z0-9_-]+)")
-        private val BARE = Regex("([A-Za-z0-9_-]+)")
-
-        fun extractSurl(input: String): String? {
-            var url = input.trim()
-            if (url.startsWith("1")) url = url.substring(1)
-
-            QUERY_SURL.find(url)?.let { return it.groupValues[1] }
-
-            PATH_SURL.find(url)?.let { return it.groupValues[1].removePrefix("1") }
-
-            // v0.36.108: kode polos ("1AbC..." atau "AbC...?pwd=1") diterima, tapi bukan awalan alamat: "https://evil.example"
-            // dulu menghasilkan surl "https", dan "terabox.com/x" menghasilkan "terabox" (identitas .part berbagai link bertabrakan)
-            if (!url.contains("://")) {
-                BARE.find(url)?.let { m ->
-                    val next = url.getOrNull(m.range.last + 1)
-                    if (m.range.first == 0 && (next == null || next == '?' || next == '&' || next == '#' || next.isWhitespace())) {
-                        return m.groupValues[1].removePrefix("1")
-                    }
-                }
-            }
-            return null
-        }
+        fun extractSurl(input: String): String? = TeraBoxLinks.extractSurl(input)
     }
 }
 

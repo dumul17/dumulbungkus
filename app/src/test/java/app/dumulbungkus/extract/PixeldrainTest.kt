@@ -8,6 +8,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.dumulbungkus.core.Sources
+import app.dumulbungkus.core.SourceRouter
+import app.dumulbungkus.core.PixeldrainRef
+import app.dumulbungkus.core.PixeldrainLinks
+import app.dumulbungkus.core.PixeldrainSource
 
 /** v0.36.130: sumber Pixeldrain: pengenalan link, kunci, dan pemilihan sumber ([PixeldrainLinks], [PixeldrainSource]). */
 class PixeldrainTest {

@@ -13,7 +13,7 @@ import android.provider.DocumentsContract
 import androidx.core.app.ServiceCompat
 import app.dumulbungkus.R
 import app.dumulbungkus.extract.Extractors
-import app.dumulbungkus.extract.Sources
+import app.dumulbungkus.core.Sources
 import app.dumulbungkus.media.HlsIndex
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.SessionStatus

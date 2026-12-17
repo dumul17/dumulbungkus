@@ -8,9 +8,10 @@ import org.junit.Test
  * v0.36.348 (arah dependency, batch 1a): package `app.dumulbungkus.core` = tipe dan util murni, paling bawah di graf.
  * Aturannya: `core/` tidak mengimpor package app lain sama sekali (daun), dan isinya dikunci persis supaya tidak
  * jadi tempat sampah util; berkas baru masuk core hanya lewat keputusan sengaja (perbarui [isi]).
+ * v0.36.353 (batch 3b): pengenal link (LinkSource, Sources, LinkFinder, SourceRouter, dan pengenal URL tiap sumber) masuk core.
  */
 class CorePackageBoundaryTest {
-    private val isi = listOf("BodyCap.kt", "DashMark.kt", "DownloadSource.kt", "HlsMark.kt", "LeastBusy.kt", "LinkClean.kt", "MediaKind.kt", "RedirectGuard.kt", "RemoteFile.kt", "ShareInfo.kt", "Site.kt", "SizeText.kt", "UrlFast.kt", "UrlHost.kt")
+    private val isi = listOf("BodyCap.kt", "DashMark.kt", "DirectLinks.kt", "DownloadSource.kt", "DriveLinks.kt", "HlsMark.kt", "LeastBusy.kt", "LinkClean.kt", "LinkFinder.kt", "LinkSource.kt", "MediaKind.kt", "PixeldrainLinks.kt", "RedirectGuard.kt", "RemoteFile.kt", "ShareInfo.kt", "Site.kt", "SizeText.kt", "SourceRouter.kt", "Sources.kt", "TeraBoxLinks.kt", "UrlFast.kt", "UrlHost.kt")
 
     private fun dir(): File {
         val d = listOf("src/main/java/app/dumulbungkus/core", "app/src/main/java/app/dumulbungkus/core").map { File(it) }.firstOrNull { it.isDirectory }

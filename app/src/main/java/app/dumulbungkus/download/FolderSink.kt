@@ -7,7 +7,7 @@ import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.R
 import app.dumulbungkus.core.RemoteFile
-import app.dumulbungkus.extract.Sources
+import app.dumulbungkus.core.Sources
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.IOException

@@ -67,7 +67,7 @@ import app.dumulbungkus.download.ScheduleGate
 import app.dumulbungkus.ui.SpeedTest
 import app.dumulbungkus.core.formatSize
 import app.dumulbungkus.storage.Sessions
-import app.dumulbungkus.extract.TeraBoxSource
+import app.dumulbungkus.core.TeraBoxSource
 
 private const val REPO_URL = "https://github.com/dumul17/dumulbungkus"
 private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"

@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.media.PlayMode
-import app.dumulbungkus.extract.LinkFinder
+import app.dumulbungkus.core.LinkFinder
 import app.dumulbungkus.ui.MainViewModel
 import app.dumulbungkus.R
 import app.dumulbungkus.download.ScanUi

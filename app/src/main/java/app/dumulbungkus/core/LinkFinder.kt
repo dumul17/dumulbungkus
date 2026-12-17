@@ -1,4 +1,4 @@
-package app.dumulbungkus.extract
+package app.dumulbungkus.core
 
 /** Mencari link sumber yang didukung ([Sources]) di dalam teks bebas (hasil Bagikan / clipboard sering berisi teks lain). */
 object LinkFinder {

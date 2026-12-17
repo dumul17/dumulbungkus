@@ -16,39 +16,39 @@ import org.junit.Test
  * v0.36.349: `Site`, `RedirectGuard`, `LinkClean`, dan `UrlHost` ke core (batch 1b+1c).
  * v0.36.351: tipe kontrak download pindah dari ui ke download (batch 2).
  * v0.36.352: model data (`RemoteFile`, `ShareInfo`, `DownloadSource`, penanda media) pindah ke core (batch 3a).
+ * v0.36.353: pengenal link (LinkSource, Sources, LinkFinder, SourceRouter, pengenal URL tiap sumber) pindah dari extract ke core (batch 3b).
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
     private val impor = mapOf(
         "adblock>browser" to 8,
-        "adblock>core" to 5,
-        "adblock>extract" to 1,
+        "adblock>core" to 6,
         "adblock>storage" to 3,
         "browser>adblock" to 26,
-        "browser>core" to 14,
+        "browser>core" to 17,
         "browser>download" to 4,
-        "browser>extract" to 9,
+        "browser>extract" to 6,
         "browser>media" to 6,
         "browser>storage" to 8,
         "browser>ui" to 3,
-        "download>core" to 39,
-        "download>extract" to 15,
+        "download>core" to 45,
+        "download>extract" to 9,
         "download>media" to 12,
         "download>storage" to 36,
         "download>ui" to 1,
         "extract>browser" to 4,
-        "extract>core" to 34,
+        "extract>core" to 47,
         "extract>download" to 1,
         "extract>media" to 5,
         "extract>storage" to 3,
         "media>core" to 8,
         "media>extract" to 4,
         "root>browser" to 1,
-        "storage>core" to 3,
-        "storage>extract" to 6,
-        "ui>core" to 17,
+        "storage>core" to 7,
+        "storage>extract" to 2,
+        "ui>core" to 26,
         "ui>download" to 64,
-        "ui>extract" to 28,
+        "ui>extract" to 19,
         "ui>media" to 12,
         "ui>storage" to 35
     )
@@ -56,7 +56,7 @@ class PackageGraphBoundaryTest {
     /** Referensi fully-qualified di badan kode (bukan KDoc) yang lolos dari ratchet impor. */
     private val fq = mapOf(
         "ui>browser" to 1,
-        "ui>extract" to 1
+        "ui>core" to 1
     )
 
     private val paket = setOf("core", "browser", "download", "ui", "adblock", "extract", "media", "storage")

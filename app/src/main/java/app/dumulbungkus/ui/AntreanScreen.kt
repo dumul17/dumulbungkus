@@ -72,7 +72,7 @@ import app.dumulbungkus.download.ScheduleGate
 import app.dumulbungkus.download.RetryPlan
 import app.dumulbungkus.storage.SessionStatus
 import app.dumulbungkus.storage.Sessions
-import app.dumulbungkus.extract.Sources
+import app.dumulbungkus.core.Sources
 import app.dumulbungkus.core.formatSizePartial
 
 /**

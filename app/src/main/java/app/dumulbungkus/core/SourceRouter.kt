@@ -1,4 +1,4 @@
-package app.dumulbungkus.extract
+package app.dumulbungkus.core
 
 /**
  * Pengenal halaman untuk browser mini ([BrowserActivity]): halaman yang sedang dibuka ini link share yang dikenal ekstraktor?

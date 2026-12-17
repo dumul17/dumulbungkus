@@ -35,9 +35,9 @@ import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.extract.Extractors
 import app.dumulbungkus.extract.HeadlessFailed
 import app.dumulbungkus.extract.HeadlessFetch
-import app.dumulbungkus.extract.LinkFinder
+import app.dumulbungkus.core.LinkFinder
 import app.dumulbungkus.extract.NoSessionException
-import app.dumulbungkus.extract.Sources
+import app.dumulbungkus.core.Sources
 import app.dumulbungkus.extract.VerifyException
 import app.dumulbungkus.media.ExternalPlay
 import app.dumulbungkus.media.FileKind
