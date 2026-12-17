@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.core.ShareInfo
-import app.dumulbungkus.extract.DirectLanes
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.Sessions
 
@@ -58,7 +57,7 @@ object DownloadLauncher {
         val dup = DownloadHub.inFlight().any { it.toFolder && it.uri == r.folder && it.link == r.link }
         if (dup) return Result(Outcome.Duplicate, false, label)
         // v0.36.5: tiap file ke jalur link langsung yang paling lengang, supaya beberapa file jalan bersamaan (bukan antre satu-satu)
-        val lane = DirectLanes.pick(ctx)
+        val lane = DirectLanePick.pick(ctx)
         val moved = r.info.copy(files = r.info.files.map { it.copy(source = lane) })
         // tab penyamaran: link dan judul tidak dicatat permanen di Sesi. Harganya: kalau app dimatikan di tengah unduhan,
         // "Lanjutkan" tidak ditawarkan untuk unduhan ini (file .part-nya tetap di folder).

@@ -7,9 +7,7 @@ import app.dumulbungkus.core.MediaKind
 import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
-import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.media.HlsChoice
-import app.dumulbungkus.core.leastBusyLane
 import app.dumulbungkus.media.HlsIo
 import app.dumulbungkus.media.HlsMedia
 import app.dumulbungkus.media.HlsParser
@@ -53,16 +51,6 @@ object DirectLanes {
 
     /** Jalur yang dipakai untuk file baru dari browser mini: [chosen] jalur pertama. */
     fun active(ctx: android.content.Context): List<String> = ids.take(chosen(ctx))
-
-    /**
-     * Jalur link langsung dengan paling sedikit item (aktif + menunggu) di antara [active]; seri dimenangkan jalur yang
-     * lebih depan. Item lama di jalur yang kini tidak terpilih tetap jalan sampai habis.
-     * v0.36.120: dipakai bersama browser mini ([BrowserActivity]) dan [DownloadFlow] (Lanjutkan, coba
-     * ulang, Cek link), supaya jalur ditentukan saat masuk antrean, bukan diwarisi dari catatan sesi.
-     */
-    fun pick(ctx: android.content.Context): String =
-        leastBusyLane(active(ctx), DownloadHub.activeItems.value.keys, DownloadHub.queue.value.map { it.sourceId })
-            ?: DirectSource.id
 
     /** Semua file [files] bersumber link langsung (jalur mana pun)? Daftar kosong = bukan. */
     fun allDirect(files: List<RemoteFile>): Boolean = files.isNotEmpty() && files.all { it.source in ids }

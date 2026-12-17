@@ -24,6 +24,8 @@ import org.junit.Test
  * adblock sekarang tidak mengimpor browser sama sekali. browser>adblock tetap 26 (impor AdblockPanel hilang, impor AdBlock di AdServiceWorker muncul).
  * v0.36.359 (batch 5, sisa): `extract>browser` 4 -> 0. `WebBanner` pindah ke extract, `SniffHeaders` ke storage (browser>storage 8 -> 15, extract>storage +1),
  * `webOrigin` dari FrameRef ke core.UrlHost (browser>core +1, extract>core +1). extract tidak lagi mengimpor browser sama sekali.
+ * v0.36.361 (batch 5, sisa): `extract>download` 1 -> 0. `DirectLanes.pick` pindah ke `download.DirectLanePick` (download>core +2, extract>core -1; download>extract tetap 9).
+ * extract sekarang tidak mengimpor browser maupun download.
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -41,13 +43,12 @@ class PackageGraphBoundaryTest {
         "browser>script" to 13,
         "browser>storage" to 15,
         "browser>ui" to 3,
-        "download>core" to 45,
+        "download>core" to 47,
         "download>extract" to 9,
         "download>media" to 12,
         "download>storage" to 36,
         "download>ui" to 1,
-        "extract>core" to 47,
-        "extract>download" to 1,
+        "extract>core" to 46,
         "extract>media" to 5,
         "extract>storage" to 4,
         "media>core" to 8,
