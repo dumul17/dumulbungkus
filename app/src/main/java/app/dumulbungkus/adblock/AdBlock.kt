@@ -2,18 +2,10 @@ package app.dumulbungkus.adblock
 
 import android.content.Context
 import android.net.Uri
-import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import androidx.webkit.ServiceWorkerClientCompat
-import androidx.webkit.ServiceWorkerControllerCompat
-import androidx.webkit.WebViewFeature
 import app.dumulbungkus.adblock.AdScripts.DIAG_JS
-import app.dumulbungkus.browser.MediaSniffer
-import app.dumulbungkus.browser.NetLog
-import app.dumulbungkus.R
 import app.dumulbungkus.extract.SourceRouter
-import java.io.ByteArrayInputStream
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -37,9 +29,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * Saklar dan izin situs disimpan [AdPrefs]; [shouldBlock] aman dipanggil dari utas WebView karena hanya membaca nilai yang `@Volatile`.
  */
 object AdBlock {
-    @Volatile
-    private var hosts: Set<String> = emptySet()
-
     /** Jumlah host dari daftar unduhan ([ExtraLists]). */
     val extraCount: Int get() = ExtraLists.hosts.size
 
@@ -70,15 +59,7 @@ object AdBlock {
 
     fun load(ctx: Context) {
         AdPrefs.load(ctx)
-        if (hosts.isEmpty()) {
-            hosts = try {
-                ctx.resources.openRawResource(R.raw.adhosts).bufferedReader().useLines { lines ->
-                    lines.map { it.trim().lowercase() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
-                }
-            } catch (_: Exception) {
-                emptySet() // daftar tidak terbaca: adblock diam, browser tetap jalan
-            }
-        }
+        BundledHosts.load(ctx)
         AdRules.load(ctx)
         ExtraLists.loadAsync(ctx)
         CosmeticJs.load(ctx)
@@ -112,7 +93,7 @@ object AdBlock {
         override fun isNever(host: String): Boolean = this@AdBlock.isNever(host)
         override fun rulesPathHit(text: String, end: Int): Boolean = AdRules.pathHitLow(text, end)
         override fun ruleHosts(): Set<String> = AdRules.allHosts()
-        override fun bundledHosts(): Set<String> = hosts
+        override fun bundledHosts(): Set<String> = BundledHosts.hosts
         override fun extraHosts(): Set<String> = ExtraLists.hosts
     }
 
@@ -126,65 +107,29 @@ object AdBlock {
     fun shouldBlock(url: String, pageHost: String, media: Boolean = false, sub: Boolean = false, host: String? = null): Boolean =
         BlockPolicy.decide(url, pageHost, media, sub, host, enabled, strictVideo, blockEnv)
 
-    /** Balasan kosong untuk permintaan yang diblokir (objek baru tiap kali: aliran datanya sekali pakai). */
-    fun emptyResponse() = WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
-
-    private val MEDIA_EXT = setOf("mp4", "m3u8", "mpd", "webm", "m4s", "ts", "mp3", "m4a", "aac", "mov", "mkv")
-
-    /**
-     * v0.36.70: balasan untuk permintaan yang diblokir. Media (video preroll, segmen) dibalas 404, bukan 200 kosong: pemutar situs
-     * yang menunggu iklan prerollnya (mis. pre_videos di Pornhub) langsung tahu iklannya gagal dan lanjut ke video asli,
-     * tidak menggantung di buffer. Selain media tetap [emptyResponse].
-     */
-    fun blockedResponse(url: String): WebResourceResponse {
-        val ext = url.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase()
-        if (ext !in MEDIA_EXT) return emptyResponse()
-        return WebResourceResponse("text/plain", "UTF-8", 404, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+    /** v0.36.304: bacaan yang dipakai [BlockedResponses.answersEmpty]; semuanya tetap milik AdBlock. */
+    private val emptyEnv = object : BlockedResponses.Env {
+        override fun hostOf(url: String): String = this@AdBlock.hostOf(url)
+        override fun isAllowed(host: String): Boolean = this@AdBlock.isAllowed(host)
+        override fun sameSite(a: String, b: String): Boolean = this@AdBlock.sameSite(a, b)
+        override fun emptyHit(pageHost: String, url: String): Boolean = AdRules.emptyHit(pageHost, url)
     }
 
-    /** v0.36.71: permintaan milik situs sendiri yang harus dijawab kosong ([emptyMode] bukan 0, situs tidak diizinkan, aturan cocok). */
-    fun answersEmpty(url: String, pageHost: String, host: String? = null): Boolean {
-        if (!enabled || emptyMode == 0 || pageHost.isEmpty() || isAllowed(pageHost)) return false
-        if (!sameSite(host ?: hostOf(url), pageHost)) return false
-        return AdRules.emptyHit(pageHost, url)
-    }
+    // ---------- jawaban untuk permintaan yang ditahan; isinya di [BlockedResponses] (v0.36.304) ----------
+
+    fun emptyResponse(): WebResourceResponse = BlockedResponses.empty()
+
+    fun blockedResponse(url: String): WebResourceResponse = BlockedResponses.blocked(url)
+
+    /** v0.36.71: permintaan milik situs sendiri yang harus dijawab kosong. */
+    fun answersEmpty(url: String, pageHost: String, host: String? = null): Boolean =
+        BlockedResponses.answersEmpty(url, pageHost, host, enabled, emptyMode, emptyEnv)
 
     /** Jawaban untuk [answersEmpty] sesuai [emptyMode]. */
-    fun answerEmpty(): WebResourceResponse =
-        when (emptyMode) {
-            1 -> WebResourceResponse("text/plain", "UTF-8", 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-            2 -> WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-            3 -> WebResourceResponse("application/json", "UTF-8", 200, "OK", emptyMap(), ByteArrayInputStream("[]".toByteArray()))
-            else -> WebResourceResponse("application/json", "UTF-8", 200, "OK", emptyMap(), ByteArrayInputStream("{}".toByteArray()))
-        }
+    fun answerEmpty(): WebResourceResponse = BlockedResponses.answerEmpty(emptyMode)
 
-    private var swInstalled = false
-
-    /**
-     * v0.36.85: permintaan yang dibuat Service Worker tidak lewat [WebViewClient.shouldInterceptRequest] halaman, jadi iklan
-     * dan pelacak dari sana lolos dan tidak tercatat. Pencegat khusus ini memakai aturan [shouldBlock] yang sama dan mencatat
-     * ke [NetLog] dengan awalan "SW". Satu kali per proses; tanpa dukungan WebView-nya tidak berbuat apa-apa.
-     */
-    fun installServiceWorker() {
-        if (swInstalled) return
-        swInstalled = true
-        try {
-            if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) ||
-                !WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
-            ) return
-            ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
-                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
-                    val u = request.url.toString()
-                    val ref = request.requestHeaders?.get("Referer").orEmpty()
-                    val ph = if (ref.isNotEmpty()) hostOf(ref) else ""
-                    val block = shouldBlock(u, ph, MediaSniffer.classify(u) != null, sub = true)
-                    NetLog.add("SW " + request.method.orEmpty(), u, false, block)
-                    return if (block) blockedResponse(u) else null
-                }
-            })
-        } catch (_: Throwable) {
-        }
-    }
+    /** Pencegat permintaan Service Worker; aturannya ada di [AdServiceWorker.install]. */
+    fun installServiceWorker() = AdServiceWorker.install()
 
     /** v0.36.301: bacaan yang dipakai [CosmeticJs.build]; semuanya tetap milik AdBlock. */
     private val cosmeticEnv = object : CosmeticJs.Env {
@@ -211,7 +156,7 @@ object AdBlock {
         override val sweep: Boolean get() = this@AdBlock.sweep
         override val workerGuard: Boolean get() = this@AdBlock.workerGuard
         override fun allowed(): Set<String> = AdPrefs.allow
-        override fun bundledHosts(): Set<String> = hosts
+        override fun bundledHosts(): Set<String> = BundledHosts.hosts
         override fun extraHosts(): Set<String> = ExtraLists.hosts
         override fun ruleHosts(): Set<String> = AdRules.allHosts()
     }
