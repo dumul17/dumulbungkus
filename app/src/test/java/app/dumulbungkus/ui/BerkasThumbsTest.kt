@@ -28,8 +28,9 @@ class BerkasThumbsTest {
         val screen = code("BerkasScreen.kt")
         assertFalse(screen.any { "object Thumbs" in it })
         assertFalse(screen.any { "fun rememberThumb(" in it })
-        // layar tetap memakainya (grid dan daftar)
-        assertEquals(2, screen.count { "rememberThumb(tree, e)" in it })
+        // pemakainya (sel grid dan baris daftar) pindah ke BerkasCells.kt di batch 9 (v0.36.330)
+        assertEquals(0, screen.count { "rememberThumb(tree, e)" in it })
+        assertEquals(2, code("BerkasCells.kt").count { "rememberThumb(tree, e)" in it })
     }
 
     @Test fun batasCacheDanGerbangVideoTetap() {
