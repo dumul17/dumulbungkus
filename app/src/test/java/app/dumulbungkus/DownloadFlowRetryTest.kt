@@ -10,9 +10,9 @@ import org.junit.Test
  * Pagar sumber (gaya [DownloadFlowPrepareTest]): kalau merah, pakai `retryState.<anggota>` di [DownloadFlow].
  */
 class DownloadFlowRetryTest {
-    private fun code(): List<String> {
+    private fun code(name: String = "DownloadFlow.kt"): List<String> {
         val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/DownloadFlow.kt").readLines().filterNot {
+        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/$name").readLines().filterNot {
             val t = it.trim()
             t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
         }
@@ -27,6 +27,7 @@ class DownloadFlowRetryTest {
         val c = code()
         assertTrue(c.count { "retryState.retryInfo" in it } >= 1)
         assertTrue(c.count { "retryState.autoMerge" in it } >= 1)
-        assertTrue(c.count { "retryState.pendingName" in it } >= 1)
+        // v0.36.315: `pendingName` dipasang di resumeWithPlan yang pindah ke ResumeFolder (batch 5); tempat lain tak berubah
+        assertTrue(code("ResumeFolder.kt").count { "retryState.pendingName" in it } >= 1)
     }
 }

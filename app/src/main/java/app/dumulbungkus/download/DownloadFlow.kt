@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.R
@@ -84,6 +83,11 @@ class DownloadFlow(
     private val autoZip = AutoZipFlow(
         ctx, probe, prepare, retryState, resumeState, checkState, uiScope, onNotice,
         ::ignoreWhileChecking, ::startZip, ::retryZipName,
+    )
+
+    private val folderResume = ResumeFolder(
+        ctx, probe, dialogs, retryState, resumeState, checkState, uiScope, askThenPick, pickOldZip, goHome,
+        onNotice, onSessionsChanged, ::redoZipName, ::retryZipName,
     )
 
     private val gate = BeginGate(
@@ -395,7 +399,7 @@ class DownloadFlow(
         val session = Sessions.find(ctx, old.toString(), name)
         val hasSelection = checkState.selectedInfo() != null
         if (session == null) {
-            if (hasSelection) continueResume(old) else dialogs.current = PendingDialog.UnknownZip
+            if (hasSelection) folderResume.continueResume(old) else dialogs.current = PendingDialog.UnknownZip
             return
         }
         if (!hasSelection) {
@@ -416,10 +420,10 @@ class DownloadFlow(
         dialogs.current = null
         when (which) {
             0 -> startAutoResume(d.old, d.session)
-            1 -> continueResume(d.old)
+            1 -> folderResume.continueResume(d.old)
             else -> {
                 checkState.selectOnly(d.session.paths, add = true)
-                continueResume(d.old, d.session.keepFolders)
+                folderResume.continueResume(d.old, d.session.keepFolders)
             }
         }
     }
@@ -513,185 +517,38 @@ class DownloadFlow(
         if (session.folder) {
             // setelan struktur folder mengikuti catatan (v0.35.24); berubah = chip Beranda dihitung ulang (v0.35.37)
             val keepBefore = Prefs.keepFolders(this.ctx)
-            applyKeepFromSession(session.keepFolders)
+            folderResume.applyKeepFromSession(session.keepFolders)
             if (Prefs.keepFolders(this.ctx) != keepBefore) checkState.rescan()
             resumeState.resumeUi = ResumeUi.CheckingFolder(u.req, ctx)
         } else {
             resumeState.resumeUi = null
-            continueResume(u.req.old, session.keepFolders, ctx)
+            folderResume.continueResume(u.req.old, session.keepFolders, ctx)
         }
     }
 
-    /**
-     * Lanjutkan mode folder: ringkasan dulu (berapa file sudah utuh di folder, berapa yang akan diunduh, atau folder tidak
-     * bisa dipakai) supaya user tahu sebelum apa pun diunduh. Dijalankan efek layar induk selama panel
-     * [ResumeUi.CheckingFolder] tampil; hanya membaca, jadi aman diulang kalau layar dibuat ulang di tengah jalan.
-     */
-    suspend fun runFolderSummary(u: ResumeUi.CheckingFolder) {
-        val keep = Prefs.keepFolders(ctx)
-        val t0 = System.nanoTime()
-        val sum = withContext(Dispatchers.IO) { folderSummary(u.req.old, u.ctx.info, keep, u.ctx.link) }
-        Log.i("FolderSummary", "files=${sum.total} done=${sum.done} ms=${(System.nanoTime() - t0) / 1_000_000}")
-        dialogs.offer(PendingDialog.ResumeFolder(u.req.old, u.req.session, sum.name, sum.total, sum.done, sum.remaining, u.ctx)) // v0.36.166
-        resumeState.resumeUi = null
-    }
+    // ---------- Lanjutkan bagian folder + rencana: lihat [ResumeFolder] (v0.36.315) ----------
 
-    /** Lanjutkan memakai setelan struktur dari catatan; kalau beda dari Opsi, Opsi diubah dan user diberi tahu (v0.35.24). */
-    private fun applyKeepFromSession(keep: Boolean) {
-        if (keep == Prefs.keepFolders(ctx)) return
-        Prefs.setKeepFolders(ctx, keep)
-        val label = ctx.getString(if (keep) R.string.keep_on_label else R.string.keep_off_label)
-        say(ctx.getString(R.string.resume_keep_changed, label), long = true)
-    }
+    suspend fun runFolderSummary(u: ResumeUi.CheckingFolder) = folderResume.runFolderSummary(u)
 
-    private class FolderSummary(val name: String?, val total: Int, val done: Int, val remaining: Long)
+    fun resumeFolderGo(d: PendingDialog.ResumeFolder) = folderResume.resumeFolderGo(d)
 
-    /** Isi folder [tree] dibanding rencana unduhan [info]: berapa file sudah utuh (nama dan ukuran sama). Blokir: thread IO. */
-    private fun folderSummary(tree: Uri, info: ShareInfo, keep: Boolean, link: String): FolderSummary {
-        val name = probe.usableFolderName(tree) ?: return FolderSummary(null, 0, 0, 0L)
-        return try {
-            val clash = NameClashSetting.chosen(ctx).resolved() // v0.36.126: ringkasan mengikuti setelan nama bentrok
-            val sink = FolderSink(ctx, tree, FolderSink.keyFor(link), clash = clash)
-            val plan = ZipDownloader().plan(info, keep, reserveReport = false) // v0.36.163: tujuan folder, tanpa cadangan nama laporan
-            // v0.35.41: satu query per folder; isi folder yang tidak terbaca jatuh ke FolderSink.has seperti sebelumnya
-            val reader = DirReader(ctx, tree)
-            // v0.36.212 (P2): keputusan per file pindah ke [FolderSummaries.tally] (murni, bisa dites); di sini tinggal merangkai pembacanya
-            val t = FolderSummaries.tally(
-                plan,
-                there = { n, s -> reader.there(n, s, clash) },
-                alreadyThere = { sink.alreadyThere(it.name, it.file) },
-                ledgerStale = { sink.ledgerStale(it.name, it.file) },
-                ledgerDone = { sink.ledgerDone(it.name, it.file) },
-            )
-            Log.i("FolderSummary", "reader queries=${reader.queries} fallback=${t.fallback}")
-            FolderSummary(name, t.total, t.done, t.remaining)
-        } catch (_: Exception) {
-            FolderSummary(null, 0, 0, 0L)
-        }
-    }
+    fun resumeFolderReselect(d: PendingDialog.ResumeFolder) = folderResume.resumeFolderReselect(d)
 
-    /** Dialog ringkasan: unduh ke folder dari catatan. */
-    fun resumeFolderGo(d: PendingDialog.ResumeFolder) {
-        dialogs.current = null
-        retryState.retryInfo = null
-        resumeState.resumeFolder = d.old
-        resumeState.resumeCtx = d.ctx // v0.35.50: link dan file catatan dipakai startFolder sesudah pemilih
-        resumeState.resumeBack = d // v0.35.54: Back dari pemilih folder (kalau terbuka) balik ke dialog ini
-        askThenPick()
-    }
+    fun resumeFolderPickOther(d: PendingDialog.ResumeFolder) = folderResume.resumeFolderPickOther(d)
 
-    /**
-     * Dialog ringkasan: pilih ulang file. Satu-satunya jalan Lanjutkan yang pindah ke Beranda (v0.35.50): file catatan
-     * dicentang di sana, user menambah atau mengurangi, lalu Download (lewat alur biasa) dilanjutkan ke folder catatan
-     * ([MainViewModel.reselect]). Beranda belum memuat link catatan: Cek dulu, sisanya di [onCheckChanged].
-     */
-    fun resumeFolderReselect(d: PendingDialog.ResumeFolder) {
-        dialogs.current = null
-        val req = ResumeRequest(d.old, d.session)
-        val c = checkState.check.value
-        resumeState.reselectFolder = d.folderName ?: d.session.zipName.ifEmpty { "-" }
-        if (c.info != null && !c.loading && Sessions.sameLink(d.session.link, checkState.currentLink)) {
-            checkState.selectOnly(d.session.paths)
-            resumeState.reselect = req
-            goHome()
-            return
-        }
-        if (c.loading) {
-            say(R.string.resume_wait_check)
-            return
-        }
-        resumeState.pendingReselect = req
-        goHome()
-        checkState.clipOffer = null
-        checkState.linkText = d.session.link
-        DownloadHub.clearIdle()
-        checkState.check(d.session.link)
-    }
+    fun resumeGonePick() = folderResume.resumeGonePick()
 
-    /** Dialog ringkasan: pilih folder lain (mis. folder dipindah); file utuh di sana tetap dilewati. */
-    fun resumeFolderPickOther(d: PendingDialog.ResumeFolder) {
-        dialogs.current = null
-        retryState.retryInfo = null
-        resumeState.forcePickFolder = true
-        resumeState.resumeCtx = d.ctx // v0.35.50
-        resumeState.resumeBack = d // v0.35.54
-        askThenPick()
-    }
+    fun resumeGoneRemove(d: PendingDialog.ResumeGone) = folderResume.resumeGoneRemove(d)
+
+    fun structureUseZip(d: PendingDialog.Structure) = folderResume.structureUseZip(d)
+
+    fun structureKeepNow(d: PendingDialog.Structure) = folderResume.structureKeepNow(d)
 
     /** Batal di kartu "Menyiapkan unduhan": hentikan persiapan; yang belum masuk antrean tidak meninggalkan apa pun (v0.35.55). */
     fun prepareCancel() {
         val p = prepare.current ?: return
         prepare.end(p.id)
         p.job?.cancel()
-    }
-
-    /** Dialog zip hilang: pilih zip-nya lagi (mis. sudah dipindah atau diganti nama; dikenali lewat nama zip). */
-    fun resumeGonePick() {
-        dialogs.current = null
-        pickOldZip()
-    }
-
-    /** Dialog zip hilang: buang catatannya. */
-    fun resumeGoneRemove(d: PendingDialog.ResumeGone) {
-        dialogs.current = null
-        Sessions.removeSession(ctx, d.session)
-        onSessionsChanged()
-        say(R.string.data_session_removed)
-    }
-
-    /**
-     * Rencana unduhan dari centangan sekarang. [forceKeep]: setelan struktur folder zip lama kalau diketahui dari
-     * catatan (setelannya disimpan); kalau null, ditebak dari nama entry di zip lama dan user ditanya kalau beda.
-     */
-    private fun continueResume(old: Uri, forceKeep: Boolean? = null, ctx: ResumeCtx? = null) {
-        // v0.35.50: ctx (ResumeJob) membawa file catatan sendiri; tanpa ctx = centangan Beranda seperti dulu
-        val info = ctx?.info ?: checkState.selectedInfo() ?: return
-        if (forceKeep != null) applyKeepFromSession(forceKeep)
-        uiScope.launch {
-            val dl = ZipDownloader()
-            val keep = Prefs.keepFolders(this@DownloadFlow.ctx)
-            val plan = dl.plan(info, keep, reserveReport = true)
-            if (plan.isEmpty()) return@launch
-            if (forceKeep != null) {
-                resumeWithPlan(old, plan, ctx)
-                return@launch
-            }
-            // nama entry di zip lama lebih cocok dengan setelan struktur folder yang berlawanan? Kasih tahu, user yang memilih
-            val names = withContext(Dispatchers.IO) {
-                try {
-                    resolver.openInputStream(old)?.use { dl.peekEntryNames(it, 10) } ?: emptyList<String>()
-                } catch (_: Exception) {
-                    emptyList<String>()
-                }
-            }
-            val other = dl.plan(info, !keep, reserveReport = true)
-            val here = plan.map { it.name }.toSet()
-            val there = other.map { it.name }.toSet()
-            if (names.count { it in there } > names.count { it in here }) {
-                dialogs.offer(PendingDialog.Structure(old, plan, other, keep, ctx)) // v0.36.166
-            } else {
-                resumeWithPlan(old, plan, ctx)
-            }
-        }
-    }
-
-    /** Lanjutkan dari zip lama dengan rencana [plan] (nama entry sudah mengikuti setelan struktur folder yang dipilih). */
-    private fun resumeWithPlan(old: Uri, plan: List<FailedFile>, ctx: ResumeCtx? = null) {
-        retryState.retryInfo = RetryPlan(old, plan, full = true)
-        resumeState.resumeCtx = ctx // v0.35.50: link dan judul catatan dipakai startZip sesudah pemilih
-        retryState.pendingName = retryState.redoName?.takeIf { retryState.redoSource == old }?.let { redoZipName(it) } ?: retryZipName(old)
-        askThenPick()
-    }
-
-    fun structureUseZip(d: PendingDialog.Structure) {
-        dialogs.current = null
-        Prefs.setKeepFolders(ctx, !d.keep)
-        resumeWithPlan(d.old, d.other, d.ctx)
-    }
-
-    fun structureKeepNow(d: PendingDialog.Structure) {
-        dialogs.current = null
-        resumeWithPlan(d.old, d.current, d.ctx)
     }
 
     // ---------- batal unduhan aktif, antrean, penjaga duplikat: lihat [QueueControl] (v0.36.311) ----------
