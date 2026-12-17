@@ -7,11 +7,11 @@ import org.junit.Test
 
 /**
  * v0.36.228 (Fase 4, P4d): berkas prefs `dumulbungkus_browser` hanya dibuka [BrowserPrefs]; lima pemilik kunci (BrowserStore,
- * AdBlock, Privacy, AdRules, FrameRef) memakainya lewat `BrowserPrefs.sp(ctx)` dan kuncinya tidak boleh bentrok. Pagar sumber
+ * AdPrefs, Privacy, AdRules, FrameRef) memakainya lewat `BrowserPrefs.sp(ctx)` dan kuncinya tidak boleh bentrok. Pagar sumber
  * (gaya [PrefsBoundaryTest]). Kalau kunci baru bentrok, ganti namanya; jangan ubah kunci yang sudah ada (format simpanan di HP user).
  */
 class BrowserPrefsOwnerTest {
-    private val owners = listOf("browser/BrowserStore.kt", "adblock/AdBlock.kt", "adblock/Privacy.kt", "adblock/AdRules.kt", "browser/FrameRef.kt")
+    private val owners = listOf("browser/BrowserStore.kt", "adblock/AdPrefs.kt", "adblock/Privacy.kt", "adblock/AdRules.kt", "browser/FrameRef.kt")
 
     private fun dir(): File {
         val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }

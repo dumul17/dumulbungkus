@@ -8,13 +8,11 @@ import android.webkit.WebView
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewFeature
-import app.dumulbungkus.storage.BrowserPrefs
 import app.dumulbungkus.adblock.AdScripts.DIAG_JS
 import app.dumulbungkus.browser.MediaSniffer
 import app.dumulbungkus.browser.NetLog
 import app.dumulbungkus.R
 import app.dumulbungkus.extract.SourceRouter
-import org.json.JSONArray
 import java.io.ByteArrayInputStream
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -36,108 +34,42 @@ import java.util.concurrent.atomic.AtomicInteger
  *   Aman dari bentrok: host penting ([ListParser]) dibuang dari daftar unduhan, dan permintaan yang dikenali pengintai sebagai media
  *   ([shouldBlock] parameter media) hanya diblokir oleh daftar bawaan yang disaring tangan, tidak oleh daftar unduhan.
  *
- * Pengaturan disimpan di SharedPreferences yang sama dengan riwayat browser. Hanya dibaca/diubah dari utas utama; [shouldBlock]
- * aman dipanggil dari utas WebView karena hanya membaca nilai yang `@Volatile`.
+ * Saklar dan izin situs disimpan [AdPrefs]; [shouldBlock] aman dipanggil dari utas WebView karena hanya membaca nilai yang `@Volatile`.
  */
 object AdBlock {
-    private const val KEY_ON = "adblock"
-    private const val KEY_ALLOW = "adblock_allow"
-    private const val KEY_CSS = "adblock_css"
-    private const val KEY_GUARD = "adblock_nav_guard"
-    private const val KEY_SWEEP = "adblock_sweep"
-    private const val KEY_EMPTY = "adblock_empty_mode"
-    private const val KEY_STRICT = "adblock_strict_video"
-    private const val KEY_DIAGNET = "adblock_diag_net"
-    private const val KEY_WGUARD = "adblock_worker_guard"
-
     @Volatile
     private var hosts: Set<String> = emptySet()
 
     /** Jumlah host dari daftar unduhan ([ExtraLists]). */
     val extraCount: Int get() = ExtraLists.hosts.size
 
-    @Volatile
-    var enabled = true
-        private set
+    // ---------- saklar dan izin situs; pemiliknya [AdPrefs] (v0.36.303) ----------
 
-    @Volatile
-    private var allow: Set<String> = emptySet()
+    val enabled: Boolean get() = AdPrefs.enabled
+    val cosmetic: Boolean get() = AdPrefs.cosmetic
+    val sweep: Boolean get() = AdPrefs.sweep
+    val emptyMode: Int get() = AdPrefs.emptyMode
+    val strictVideo: Boolean get() = AdPrefs.strictVideo
+    val diagNet: Boolean get() = AdPrefs.diagNet
+    val workerGuard: Boolean get() = AdPrefs.workerGuard
+    val navGuard: Boolean get() = AdPrefs.navGuard
 
-    /** v0.36.28: sembunyikan elemen iklan dengan CSS (saklar sendiri; ikut mati kalau [enabled] mati). */
-    @Volatile
-    var cosmetic = true
-        private set
-
-    /**
-     * v0.36.67: sapu iklan otomatis ([AdScripts.SWEEP_JS]): menyembunyikan elemen yang berciri iklan walau tidak ada di daftar mana pun
-     * (iframe pihak ketiga berukuran baku iklan, penanda iklan baku, label "Ad"/"Sponsored", lapisan layar penuh tanpa isi).
-     * Saklar sendiri dan BAWAANNYA MATI, karena lebih mungkin salah sembunyi daripada daftar. Hanya halaman utama, murni tampilan.
-     */
-    @Volatile
-    var sweep = false
-        private set
-
-    /**
-     * v0.36.71: cara menjawab permintaan iklan milik situs itu sendiri ([AdRules.emptyHit]), mis. `pornhub.com/_xa/ads` (preroll).
-     * 0 = mati (bawaan), 1 = 204, 2 = 404, 3 = JSON `[]`, 4 = JSON `{}`. Bentuk jawaban yang diterima pemutar situs berbeda-beda,
-     * jadi dibuat bisa diganti dari panel Adblock.
-     */
-    @Volatile
-    var emptyMode = 0
-        private set
-
-    /**
-     * v0.36.84: blokir SDK iklan video Google IMA (`imasdk.googleapis.com`) di halaman pihak lain. Bawaan MATI: SDK yang sama
-     * dipakai banyak pemutar video untuk memuat video itu sendiri, jadi memblokirnya bisa membuat pemutar macet. Nyalakan kalau
-     * preroll yang mengganggu. Ikut mati kalau situsnya diizinkan lewat "Izinkan iklan di situs ini".
-     */
-    @Volatile
-    var strictVideo = false
-        private set
-
-    /**
-     * v0.36.85: pencatat panggilan JS untuk diagnosis ([AdScripts.DIAGNET_JS]): Worker, SharedWorker, sendBeacon, XHR, fetch, WebSocket, src/href
-     * yang diset skrip. Dicatat ke log jaringan sebagai baris "JS ..." (lewat console). Bawaan MATI, murni untuk mencari tahu
-     * permintaan yang tidak pernah sampai ke [shouldInterceptRequest].
-     */
-    @Volatile
-    var diagNet = false
-        private set
-
-    /**
-     * v0.36.86: fetch di dalam Web Worker (blob:) ikut digagalkan untuk host iklan, seperti [AdScripts.NETFAIL_JS] untuk halaman. Permintaan
-     * dari worker SUDAH diblokir di jaringan, tapi balasan 200 kosongnya membuat fetch-nya "berhasil" di mata skrip (alat tes
-     * menghitungnya bocor). Cara kerja: `new Worker(blob:...)` dibungkus blob kecil yang memuat penggagal fetch lalu `importScripts`
-     * blob aslinya. Worker modul dan worker non-blob tidak disentuh. Bawaan MATI (eksperimental).
-     */
-    @Volatile
-    var workerGuard = false
-        private set
-
-    /** v0.36.50: tahan pengalihan halaman utama dari skrip tepat setelah ketukan yang bukan pada tautan ([shouldHoldNav]). */
-    @Volatile
-    var navGuard = true
-        private set
+    fun setEnabled(ctx: Context, on: Boolean) = AdPrefs.setEnabled(ctx, on)
+    fun isAllowed(host: String): Boolean = AdPrefs.isAllowed(host)
+    fun setAllowed(ctx: Context, host: String, on: Boolean) = AdPrefs.setAllowed(ctx, host, on)
+    fun setCosmetic(ctx: Context, on: Boolean) = AdPrefs.setCosmetic(ctx, on)
+    fun setSweep(ctx: Context, on: Boolean) = AdPrefs.setSweep(ctx, on)
+    fun setEmptyMode(ctx: Context, mode: Int) = AdPrefs.setEmptyMode(ctx, mode)
+    fun setStrictVideo(ctx: Context, on: Boolean) = AdPrefs.setStrictVideo(ctx, on)
+    fun setDiagNet(ctx: Context, on: Boolean) = AdPrefs.setDiagNet(ctx, on)
+    fun setWorkerGuard(ctx: Context, on: Boolean) = AdPrefs.setWorkerGuard(ctx, on)
+    fun setNavGuard(ctx: Context, on: Boolean) = AdPrefs.setNavGuard(ctx, on)
 
     /** Jumlah permintaan yang diblokir di halaman yang sedang dibuka (diset ulang tiap halaman mulai dimuat). */
     val blockedOnPage = AtomicInteger(0)
 
     fun load(ctx: Context) {
-        val p = BrowserPrefs.sp(ctx)
-        enabled = p.getBoolean(KEY_ON, true)
-        cosmetic = p.getBoolean(KEY_CSS, true)
-        navGuard = p.getBoolean(KEY_GUARD, true)
-        sweep = p.getBoolean(KEY_SWEEP, false)
-        strictVideo = p.getBoolean(KEY_STRICT, false)
-        diagNet = p.getBoolean(KEY_DIAGNET, false)
-        workerGuard = p.getBoolean(KEY_WGUARD, false)
-        emptyMode = p.getInt(KEY_EMPTY, 0).coerceIn(0, 4)
-        allow = try {
-            val a = JSONArray(p.getString(KEY_ALLOW, null) ?: "[]")
-            (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet()
-        } catch (_: Exception) {
-            emptySet()
-        }
+        AdPrefs.load(ctx)
         if (hosts.isEmpty()) {
             hosts = try {
                 ctx.resources.openRawResource(R.raw.adhosts).bufferedReader().useLines { lines ->
@@ -210,38 +142,6 @@ object AdBlock {
         return WebResourceResponse("text/plain", "UTF-8", 404, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
     }
 
-    fun setEnabled(ctx: Context, on: Boolean) {
-        enabled = on
-        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_ON, on).apply()
-    }
-
-    /** Iklan diizinkan di situs [host] (atau induk domainnya yang ada di daftar izin). */
-    fun isAllowed(host: String): Boolean {
-        var h = host
-        while (true) {
-            if (h in allow) return true
-            val i = h.indexOf('.')
-            if (i < 0) return false
-            h = h.substring(i + 1)
-            if (!h.contains('.')) return false
-        }
-    }
-
-    /** Izinkan ([on] = true) atau blokir lagi iklan di situs [host]. */
-    fun setAllowed(ctx: Context, host: String, on: Boolean) {
-        val next = allow.toMutableSet()
-        if (on) next.add(host) else next.removeAll { host == it || host.endsWith(".$it") }
-        allow = next
-        val a = JSONArray()
-        for (h in next.sorted()) a.put(h)
-        BrowserPrefs.sp(ctx).edit().putString(KEY_ALLOW, a.toString()).apply()
-    }
-
-    fun setEmptyMode(ctx: Context, mode: Int) {
-        emptyMode = mode.coerceIn(0, 4)
-        BrowserPrefs.sp(ctx).edit().putInt(KEY_EMPTY, emptyMode).apply()
-    }
-
     /** v0.36.71: permintaan milik situs sendiri yang harus dijawab kosong ([emptyMode] bukan 0, situs tidak diizinkan, aturan cocok). */
     fun answersEmpty(url: String, pageHost: String, host: String? = null): Boolean {
         if (!enabled || emptyMode == 0 || pageHost.isEmpty() || isAllowed(pageHost)) return false
@@ -257,31 +157,6 @@ object AdBlock {
             3 -> WebResourceResponse("application/json", "UTF-8", 200, "OK", emptyMap(), ByteArrayInputStream("[]".toByteArray()))
             else -> WebResourceResponse("application/json", "UTF-8", 200, "OK", emptyMap(), ByteArrayInputStream("{}".toByteArray()))
         }
-
-    fun setNavGuard(ctx: Context, on: Boolean) {
-        navGuard = on
-        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_GUARD, on).apply()
-    }
-
-    fun setSweep(ctx: Context, on: Boolean) {
-        sweep = on
-        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_SWEEP, on).apply()
-    }
-
-    fun setStrictVideo(ctx: Context, on: Boolean) {
-        strictVideo = on
-        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_STRICT, on).apply()
-    }
-
-    fun setWorkerGuard(ctx: Context, on: Boolean) {
-        workerGuard = on
-        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_WGUARD, on).apply()
-    }
-
-    fun setDiagNet(ctx: Context, on: Boolean) {
-        diagNet = on
-        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_DIAGNET, on).apply()
-    }
 
     private var swInstalled = false
 
@@ -311,11 +186,6 @@ object AdBlock {
         }
     }
 
-    fun setCosmetic(ctx: Context, on: Boolean) {
-        cosmetic = on
-        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_CSS, on).apply()
-    }
-
     /** v0.36.301: bacaan yang dipakai [CosmeticJs.build]; semuanya tetap milik AdBlock. */
     private val cosmeticEnv = object : CosmeticJs.Env {
         override val enabled: Boolean get() = this@AdBlock.enabled
@@ -340,7 +210,7 @@ object AdBlock {
         override val diagNet: Boolean get() = this@AdBlock.diagNet
         override val sweep: Boolean get() = this@AdBlock.sweep
         override val workerGuard: Boolean get() = this@AdBlock.workerGuard
-        override fun allowed(): Set<String> = allow
+        override fun allowed(): Set<String> = AdPrefs.allow
         override fun bundledHosts(): Set<String> = hosts
         override fun extraHosts(): Set<String> = ExtraLists.hosts
         override fun ruleHosts(): Set<String> = AdRules.allHosts()
