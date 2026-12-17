@@ -7,6 +7,7 @@ import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.ui.PendingDialog
+import app.dumulbungkus.ui.ResumeCtx
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,8 +51,12 @@ internal class StartFlow(
         // v0.35.29: Unduh penuh ulang (zip lama hilang): rencana penuh dari catatan diunduh ke zip baru, bukan digabung.
         // Cek link catatan sudah selesai di alur Lanjutkan, jadi judul share dan link sudah yang asli (ctx; alur lama: Beranda).
         val redo = retry != null && retry.full && retryState.redoSource == retry.source
+        // v0.36.344: kartu gagal Unduh penuh ulang dibawa sampai masuk antrean lalu dibuang di sana;
+        // rencana gabungan yang baru dibuat alur Lanjutkan bukan kartu itu, jadi identitasnya tidak cukup
+        val redoPlan = if (redo) retryState.redoPlan else null
         retryState.redoName = null
         retryState.redoSource = null
+        retryState.redoPlan = null
         val merge = if (redo) null else retry
         val info = if (retry != null) {
             ShareInfo(title = if (redo) (ctx?.title ?: checkState.check.value.info?.title.orEmpty()) else "", files = retry.failed.map { it.file })
@@ -70,9 +75,9 @@ internal class StartFlow(
                     (if (merge != null && !merge.full) withContext(Dispatchers.IO) { probe.sizeOf(merge.source) } else 0L)
                 val free = withContext(Dispatchers.IO) { probe.freeBytesAt(uri) }
                 if (free == null || free >= needed) {
-                    gate.begin(uri, info, merge, ctx = ctx)
+                    gate.begin(uri, info, merge, ctx = ctx, retryDone = redoPlan)
                 } else {
-                    dialogs.offer(PendingDialog.Space(uri, info, merge, needed, free, ctx = ctx)) // v0.36.166: hasil async, tidak menimpa dialog lain
+                    dialogs.offer(PendingDialog.Space(uri, info, merge, needed, free, ctx = ctx, retryDone = redoPlan)) // v0.36.166: hasil async, tidak menimpa dialog lain
                 }
             } catch (e: CancellationException) {
                 // v0.35.55: Batal di kartu persiapan (atau layar ditutup): zip kosong buatan pemilih dibuang
@@ -124,8 +129,13 @@ internal class StartFlow(
                 say(R.string.folder_retry_gone, long = true)
                 return@launch
             }
-            val info = ShareInfo(title = "", files = plan.failed.map { it.file })
-            gate.begin(plan.source, info, toFolder = true, items = plan.failed)
+            // v0.36.344: link + judul dari unduhan asal (rencana, cadangan catatan sesi), bukan link Cek
+            // terakhir di Beranda; tanpa keduanya link kosong, bukan link orang lain yang kebetulan dicek
+            val session = Sessions.find(ctx, plan.source.toString(), null)
+            val link = DownloadHub.originLink(plan.link, session?.link)
+            val title = plan.title.ifBlank { session?.title.orEmpty() }
+            val info = ShareInfo(title = title, files = plan.failed.map { it.file })
+            gate.begin(plan.source, info, toFolder = true, items = plan.failed, ctx = ResumeCtx(link, info, title))
         }
     }
 
@@ -145,6 +155,7 @@ internal class StartFlow(
         }
         retryState.redoName = s.zipName
         retryState.redoSource = plan.source
+        retryState.redoPlan = plan // v0.36.344: kartunya dibuang saat penggantinya masuk antrean
         resume.startAutoResume(plan.source, s)
     }
 

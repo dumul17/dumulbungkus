@@ -44,6 +44,7 @@ internal class SubmitFlow(
         ctx: ResumeCtx? = null,
         convertMp4: Boolean = true,
         clash: NameClash? = null,
+        retryDone: RetryPlan? = null, // v0.36.344: kartu Unduh penuh ulang, bukan bahan gabungan
     ) {
         // v0.35.50: Lanjutkan dari ResumeJob memakai link catatan, bukan link Cek terakhir di Beranda
         val curLink = ctx?.link ?: checkState.currentLink
@@ -101,7 +102,7 @@ internal class SubmitFlow(
             smallFirst = Prefs.smallFirst(this.ctx), link = link, label = label, convertMp4 = convertMp4, nameClash = clash,
         )
         // v0.36.185 (Fase 2b): catat sesi + masuk antrean + nyalakan service lewat satu pintu
-        val res = DownloadLauncher.submit(this.ctx, pending, session, retryDone = retry)
+        val res = DownloadLauncher.submit(this.ctx, pending, session, retryDone = retry ?: retryDone)
         val out = res.outcome
         if (out is DownloadLauncher.Outcome.Queued) {
             say(this.ctx.getString(R.string.queue_added, out.waiting))

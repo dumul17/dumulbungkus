@@ -78,8 +78,8 @@ class DownloadFlow(
 
     private val gate = BeginGate(
         ctx, probe, dialogs, prepare, retryState, uiScope,
-    ) { uri, info, wifiOnly, retry, toFolder, items, rctx, convertMp4, clash ->
-        submit.launch(uri, info, wifiOnly, retry, toFolder, items, rctx, convertMp4, clash)
+    ) { uri, info, wifiOnly, retry, toFolder, items, rctx, convertMp4, clash, retryDone ->
+        submit.launch(uri, info, wifiOnly, retry, toFolder, items, rctx, convertMp4, clash, retryDone)
     }
 
     private val resume = ResumeFlow(

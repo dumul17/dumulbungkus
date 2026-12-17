@@ -28,6 +28,7 @@ sealed interface PendingDialog {
         val free: Long,
         val toFolder: Boolean = false, // [uri] adalah folder pilihan user, bukan zip kosong buatan pemilih lokasi
         val ctx: ResumeCtx? = null, // v0.35.50: bahan Lanjutkan (link catatan), dibawa sampai unduhan masuk antrean
+        val retryDone: RetryPlan? = null, // v0.36.344: kartu Unduh penuh ulang yang dibuang saat masuk antrean
     ) : PendingDialog
 
     /** Opsi "hanya Wi-Fi" aktif tapi sedang di data seluler. */
@@ -40,6 +41,7 @@ sealed interface PendingDialog {
         val ctx: ResumeCtx? = null,
         val convertMp4: Boolean = true,
         val clash: NameClash? = null, // v0.36.126: jawaban dialog Clash, dibawa sampai unduhan masuk antrean
+        val retryDone: RetryPlan? = null, // v0.36.344: kartu Unduh penuh ulang yang dibuang saat masuk antrean
     ) : PendingDialog
 
     /**

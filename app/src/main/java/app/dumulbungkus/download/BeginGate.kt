@@ -43,6 +43,7 @@ internal class BeginGate(
         ctx: ResumeCtx?,
         convertMp4: Boolean,
         clash: NameClash?,
+        retryDone: RetryPlan?,
     ) -> Unit,
 ) {
     /** Opsi "hanya Wi-Fi" aktif tapi koneksi aktif bukan Wi-Fi (data seluler): tanya dulu. Selain itu langsung jalan. */
@@ -57,6 +58,7 @@ internal class BeginGate(
         mp4Asked: Boolean = false,
         clash: NameClash? = null,
         clashAsked: Boolean = false,
+        retryDone: RetryPlan? = null, // v0.36.344: kartu Unduh penuh ulang (mode zip; dialog MP4/nama bentrok khusus folder)
     ) {
         // v0.36.24: HLS .ts ke folder akan diubah ke MP4 dan .ts dihapus: beri tahu sekali sebelum jalan
         if (toFolder && !mp4Asked && Prefs.autoMp4(this.ctx) && !Prefs.mp4Informed(this.ctx) &&
@@ -73,10 +75,10 @@ internal class BeginGate(
         }
         val wifiOnly = Prefs.wifiOnly(this.ctx)
         if (!wifiOnly || !NetworkCheck.notOnWifi(this.ctx)) {
-            launchNow(uri, info, wifiOnly, retry, toFolder, items, ctx, convertMp4, clash)
+            launchNow(uri, info, wifiOnly, retry, toFolder, items, ctx, convertMp4, clash, retryDone)
             return
         }
-        dialogs.current = PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx, convertMp4, clash)
+        dialogs.current = PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx, convertMp4, clash, retryDone)
     }
 
     /**
@@ -118,7 +120,7 @@ internal class BeginGate(
 
     fun spaceContinue(d: PendingDialog.Space) {
         dialogs.current = null
-        begin(d.uri, d.info, d.retry, d.toFolder, ctx = d.ctx)
+        begin(d.uri, d.info, d.retry, d.toFolder, ctx = d.ctx, retryDone = d.retryDone)
     }
 
     fun spaceCancel(d: PendingDialog.Space) {
@@ -131,7 +133,7 @@ internal class BeginGate(
     /** [wifiOnly] true = tunggu Wi-Fi; false = pakai data seluler untuk unduhan ini saja. */
     fun wifiChoose(d: PendingDialog.Wifi, wifiOnly: Boolean) {
         dialogs.current = null
-        launchNow(d.uri, d.info, wifiOnly, d.retry, d.toFolder, d.items, d.ctx, d.convertMp4, d.clash)
+        launchNow(d.uri, d.info, wifiOnly, d.retry, d.toFolder, d.items, d.ctx, d.convertMp4, d.clash, d.retryDone)
     }
 
     /** [convert] true = Lanjut dan diingat (tidak ditanya lagi); false = unduhan ini saja tanpa ubah ke MP4. */

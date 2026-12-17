@@ -403,7 +403,7 @@ class DownloadService : Service() {
                 }
             }
             if (lane.userCancelled) throw CancellationException("dibatalkan user") // pembatalan sempat tertelan di dalam unduhan
-            val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed, folder = p.toFolder)
+            val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed, folder = p.toFolder, link = p.link, title = p.label) // v0.36.344: asal coba ulang
             finish(lane, item, DownloadUi.Finished(total, failed.size, retry, merged = p.merge != null, toFolder = p.toFolder))
             val text = if (failed.isEmpty()) {
                 getString(if (p.toFolder) R.string.notif_done_text_folder else R.string.notif_done_text, total)

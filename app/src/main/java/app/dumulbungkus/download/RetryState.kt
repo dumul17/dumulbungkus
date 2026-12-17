@@ -22,6 +22,9 @@ interface RetryState {
     /** Zip lama yang hilang untuk alur itu; [redoName] hanya berlaku kalau rencana yang datang memang untuk zip ini. */
     var redoSource: Uri?
 
+    /** v0.36.344: kartu gagal Unduh penuh ulang itu sendiri; dibuang saat unduhan penggantinya masuk antrean. */
+    var redoPlan: RetryPlan?
+
     /** Zip gabungan di folder zip tersimpan: (Uri zip baru, nama akhir). Hanya berlaku untuk zip dengan Uri itu. */
     var autoMerge: Pair<Uri, String>?
 }

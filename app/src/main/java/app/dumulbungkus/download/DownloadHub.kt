@@ -51,6 +51,9 @@ class RetryPlan(
     val folder: Boolean = false,
     val full: Boolean = false,
     val gone: Boolean = false,
+    /** v0.36.344: link + judul unduhan asalnya; coba ulang folder memakainya, bukan link Cek terakhir di Beranda. */
+    val link: String = "",
+    val title: String = "",
 )
 
 /** Zip sumber penggabungan tidak bisa dibuka lagi (dipindah atau dihapus). Dipisah dari galat lain supaya pesannya jelas. */
@@ -386,8 +389,20 @@ object DownloadHub {
         }
     }
 
-    /** Coba ulang [plan] sudah diantrekan: kartu hasil asalnya tidak perlu tampil lagi. */
+    /** Murni, diuji: link asal coba ulang; catatan sesi hanya cadangan, link Cek terakhir tidak pernah dipakai. */
+    internal fun originLink(planLink: String, sessionLink: String?): String =
+        planLink.ifBlank { sessionLink.orEmpty() }
+
+    /**
+     * Coba ulang [plan] sudah diantrekan: kartu hasil asalnya tidak perlu tampil lagi. v0.36.344: kartu gagal
+     * Unduh penuh ulang ([DownloadUi.Failed.redo], zip sumber hilang) ikut dibuang, bukan hanya kartu selesai.
+     */
     fun dismissRetry(plan: RetryPlan) {
-        _results.update { cur -> cur.filter { (it.state as? DownloadUi.Finished)?.retry !== plan } }
+        _results.update { cur ->
+            cur.filter {
+                (it.state as? DownloadUi.Finished)?.retry !== plan &&
+                    (it.state as? DownloadUi.Failed)?.redo !== plan
+            }
+        }
     }
 }

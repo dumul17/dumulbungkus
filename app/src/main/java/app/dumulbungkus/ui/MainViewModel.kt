@@ -153,6 +153,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var redoName: String? = null
     /** Zip lama yang hilang untuk alur itu; [redoName] hanya berlaku kalau rencana yang datang memang untuk zip ini. */
     var redoSource: android.net.Uri? = null
+    /** v0.36.344: kartu gagal Unduh penuh ulang; dibuang saat penggantinya masuk antrean. */
+    var redoPlan: RetryPlan? = null
 
     /** Zip gabungan di folder zip tersimpan: (Uri zip baru, nama akhir). Hanya berlaku untuk zip dengan Uri itu. */
     var autoMerge: Pair<android.net.Uri, String>? = null
@@ -178,6 +180,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             get() = this@MainViewModel.redoSource
             set(v) {
                 this@MainViewModel.redoSource = v
+            }
+        override var redoPlan: RetryPlan?
+            get() = this@MainViewModel.redoPlan
+            set(v) {
+                this@MainViewModel.redoPlan = v
             }
         override var autoMerge: Pair<android.net.Uri, String>?
             get() = this@MainViewModel.autoMerge
