@@ -52,7 +52,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Iklan yang diblokir tidak pernah masuk daftar Temuan, karena pemblokiran terjadi sebelum pengintai media.
  *
  * - v0.36.44: daftar tambahan yang diunduh di app ([updateExtra], bawaan Peter Lowe, disimpan di filesDir) dipakai bersama daftar bawaan.
- *   Aman dari bentrok: host penting ([NEVER]) dibuang dari daftar unduhan, dan permintaan yang dikenali pengintai sebagai media
+ *   Aman dari bentrok: host penting ([ListParser]) dibuang dari daftar unduhan, dan permintaan yang dikenali pengintai sebagai media
  *   ([shouldBlock] parameter media) hanya diblokir oleh daftar bawaan yang disaring tangan, tidak oleh daftar unduhan.
  *
  * Pengaturan disimpan di SharedPreferences yang sama dengan riwayat browser. Hanya dibaca/diubah dari utas utama; [shouldBlock]
@@ -200,38 +200,9 @@ object AdBlock {
     private const val EXTRA_URL = "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext"
     private const val EXTRA_MAX = 200_000
 
-    /** v0.36.92: daftar domain ABPindo (sintaks Adblock Plus; hanya aturan `||host^` polos yang dipakai, lihat [parseAbpHostLine]). */
+    /** v0.36.92: daftar domain ABPindo (sintaks Adblock Plus; hanya aturan `||host^` polos yang dipakai, lihat [ListParser.parseAbpHostLine]). */
     private const val ABPINDO_FILE = "adhosts-abpindo.txt"
     private const val ABPINDO_URL = "https://raw.githubusercontent.com/ABPindo/indonesianadblockrules/master/subscriptions/abpindo.txt"
-
-    /** Domain yang tidak boleh diblokir daftar unduhan (beserta semua subdomainnya): TeraBox, Google, dan CDN umum. */
-    private val NEVER = listOf(
-        "terabox.com", "1024tera.com", "teraboxapp.com", "4funbox.com", "mirrobox.com", "nephobox.com", "momerybox.com",
-        "tibibox.com", "1024terabox.com", "terasharelink.com", "google.com", "googleusercontent.com", "gstatic.com",
-        "googlevideo.com", "youtube.com", "ytimg.com", "facebook.com", "fbcdn.net", "github.com", "githubusercontent.com",
-        "jsdelivr.net", "cloudflare.com", "cdnjs.cloudflare.com",
-    )
-
-    /** Domain induk CDN besar: hanya dirinya sendiri yang dibuang (subdomain spesifik di daftar iklan tetap dipakai). */
-    private val NEVER_EXACT = setOf("cloudfront.net", "amazonaws.com", "fastly.net", "akamaihd.net", "akamaized.net", "azureedge.net")
-
-    private val WHITESPACE = Regex("\\s+")
-
-    /**
-     * Satu baris format hosts ("0.0.0.0 host", "127.0.0.1 host", atau host saja) jadi host, atau null kalau tidak layak dipakai.
-     * v0.36.121: internal (bukan private) supaya parser-nya bisa diuji unit test; perilaku tidak berubah.
-     */
-    internal fun parseHostLine(raw: String): String? {
-        val line = raw.trimStart('\uFEFF').substringBefore('#').trim().lowercase() // v0.36.122: BOM di awal berkas tidak menggugurkan baris pertama
-        if (line.isEmpty()) return null
-        val parts = line.split(WHITESPACE)
-        val host = (if (parts.size >= 2 && (parts[0].first().isDigit() || parts[0].contains(':'))) parts[1] else parts[0]).removePrefix("www.")
-        if (host == "localhost" || !host.contains('.') || host.contains('/') || host.contains(':')) return null
-        if (host in NEVER_EXACT || NEVER.any { host == it || host.endsWith(".$it") }) return null
-        // v0.36.107: satu baris `co.id` atau `github.io` dari daftar unduhan (atau yang rusak) tidak boleh mematikan semua subdomainnya
-        if (!HostList.valid(host)) return null
-        return host
-    }
 
     /** v0.36.92: gabungan semua berkas daftar unduhan (Peter Lowe + ABPindo); yang belum pernah diunduh dilewati. */
     private fun readExtra(ctx: Context): Set<String> {
@@ -239,43 +210,19 @@ object AdBlock {
         for (src in EXTRA_SOURCES) {
             try {
                 val f = File(ctx.filesDir, src.file)
-                if (f.exists()) f.bufferedReader().useLines { l -> l.mapNotNull { parseHostLine(it) }.forEach { all.add(it) } }
+                if (f.exists()) f.bufferedReader().useLines { l -> l.mapNotNull { ListParser.parseHostLine(it) }.forEach { all.add(it) } }
             } catch (_: Exception) {
             }
         }
         return all
     }
 
-    /**
-     * v0.36.92: satu baris ABP (`||host^`, `||host^$third-party`, `||host^$popup`) jadi host, atau null. Hanya aturan domain polos:
-     * yang punya path, wildcard, pengecualian (`@@`), `domain=`, atau jenis permintaan tertentu ($script, $image, ...) dilewati,
-     * karena app ini memblokir per host, bukan per jenis permintaan. Penyaring [NEVER] ikut lewat [parseHostLine].
-     * v0.36.121: internal (bukan private) supaya parser-nya bisa diuji unit test; perilaku tidak berubah.
-     */
-    internal fun parseAbpHostLine(raw: String): String? {
-        val line = raw.trimStart('\uFEFF').trim()
-        if (!line.startsWith("||")) return null
-        val end = line.indexOf('^')
-        if (end < 3) return null
-        val host = line.substring(2, end).lowercase()
-        val rest = line.substring(end + 1)
-        if (rest.isNotEmpty()) {
-            if (!rest.startsWith("$")) return null // ada path setelah ^: aturan path, bukan host
-            if (rest.substring(1).split(',').any { it.trim().lowercase() !in ABP_OPTS_OK }) return null
-        }
-        if (!ABP_HOST.matches(host)) return null
-        return parseHostLine(host)
-    }
-
-    private val ABP_OPTS_OK = setOf("third-party", "3p", "popup")
-    private val ABP_HOST = Regex("[a-z0-9][a-z0-9.-]*\\.[a-z0-9-]+")
-
     /** v0.36.92: satu sumber daftar host unduhan: berkas sendiri di filesDir, pembaca baris sendiri, dan batas bawah jumlah host. */
     private class ExtraSource(val name: String, val url: String, val file: String, val min: Int, val parse: (String) -> String?)
 
     private val EXTRA_SOURCES = listOf(
-        ExtraSource("Peter Lowe", EXTRA_URL, EXTRA_FILE, 500) { parseHostLine(it) },
-        ExtraSource("ABPindo", ABPINDO_URL, ABPINDO_FILE, 300) { parseAbpHostLine(it) },
+        ExtraSource("Peter Lowe", EXTRA_URL, EXTRA_FILE, 500) { ListParser.parseHostLine(it) },
+        ExtraSource("ABPindo", ABPINDO_URL, ABPINDO_FILE, 300) { ListParser.parseAbpHostLine(it) },
     )
 
     /** v0.36.92: catatan sumber yang gagal pada pembaruan terakhir yang tetap berhasil sebagian (null = semua beres). */
@@ -368,7 +315,7 @@ object AdBlock {
             val s = HashMap<String, MutableList<String>>()
             ctx.resources.openRawResource(R.raw.adcss).bufferedReader().useLines { lines ->
                 for (raw in lines) {
-                    val (domains, sel) = parseCssLine(raw) ?: continue
+                    val (domains, sel) = ListParser.parseCssLine(raw) ?: continue
                     if (domains.isEmpty()) g.add(sel) else for (d in domains) s.getOrPut(d) { ArrayList<String>() }.add(sel)
                 }
             }
@@ -378,29 +325,8 @@ object AdBlock {
         }
     }
 
-    /**
-     * v0.36.121: satu baris [R.raw.adcss] jadi (daftar domain, selektor); domain kosong = semua situs. Null kalau barisnya
-     * kosong, komentar `!`, bukan aturan `##`, selektornya kosong/berkurung kurawal, atau butuh skrip ([UNSUPPORTED]).
-     * Diekstrak apa adanya dari [loadCss] supaya parser-nya bisa diuji unit test; perilaku tidak berubah.
-     */
-    internal fun parseCssLine(raw: String): Pair<List<String>, String>? {
-        val line = raw.trim()
-        if (line.isEmpty() || line.startsWith("!")) return null
-        val i = line.indexOf("##")
-        if (i < 0) return null
-        val sel = line.substring(i + 2).trim()
-        if (sel.isEmpty() || sel.contains('{') || sel.contains('}')) return null
-        if (UNSUPPORTED.any { sel.contains(it) }) return null
-        val domains = line.substring(0, i).split(',')
-            .map { it.trim().lowercase().removePrefix("www.") }
-            .filter { it.isNotEmpty() }
-        return domains to sel
-    }
-
-    private val UNSUPPORTED = listOf(":-abp-", ":has-text(", ":xpath(", ":matches-", ":style(", ":remove(", ":contains(")
-
     /** v0.36.60: host penting yang tidak boleh diblokir aturan apa pun (daftar unduhan, repo, maupun pengguna). */
-    fun isNever(host: String): Boolean = host in NEVER_EXACT || NEVER.any { host == it || host.endsWith(".$it") }
+    fun isNever(host: String): Boolean = ListParser.isNever(host)
 
     /** Host tanpa "www." dan huruf kecil; kosong kalau alamatnya tidak punya host. */
     fun hostOf(url: String): String = hostOfUri(Uri.parse(url))
@@ -745,7 +671,7 @@ object AdBlock {
         override fun sameSite(a: String, b: String): Boolean = this@AdBlock.sameSite(a, b)
         override fun isAllowed(host: String): Boolean = this@AdBlock.isAllowed(host)
         override fun isShare(url: String): Boolean = SourceRouter.match(url) != null
-        override fun never(host: String): Boolean = NEVER.any { host == it || host.endsWith(".$it") }
+        override fun never(host: String): Boolean = ListParser.isNeverDomain(host) // sengaja tanpa NEVER_EXACT, beda dari isNever
     }
 
     /**
