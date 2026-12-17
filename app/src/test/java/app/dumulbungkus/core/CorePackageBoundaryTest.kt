@@ -10,7 +10,7 @@ import org.junit.Test
  * jadi tempat sampah util; berkas baru masuk core hanya lewat keputusan sengaja (perbarui [isi]).
  */
 class CorePackageBoundaryTest {
-    private val isi = listOf("BodyCap.kt", "LeastBusy.kt", "LinkClean.kt", "RedirectGuard.kt", "SizeText.kt", "Site.kt", "UrlFast.kt", "UrlHost.kt")
+    private val isi = listOf("BodyCap.kt", "LeastBusy.kt", "LinkClean.kt", "RedirectGuard.kt", "Site.kt", "SizeText.kt", "UrlFast.kt", "UrlHost.kt")
 
     private fun dir(): File {
         val d = listOf("src/main/java/app/dumulbungkus/core", "app/src/main/java/app/dumulbungkus/core").map { File(it) }.firstOrNull { it.isDirectory }
