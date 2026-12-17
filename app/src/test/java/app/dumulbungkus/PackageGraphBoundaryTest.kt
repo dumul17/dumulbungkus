@@ -37,7 +37,7 @@ class PackageGraphBoundaryTest {
         "download>storage" to 36,
         "download>ui" to 1,
         "extract>browser" to 4,
-        "extract>core" to 47,
+        "extract>core" to 46,
         "extract>download" to 1,
         "extract>media" to 5,
         "extract>storage" to 3,
