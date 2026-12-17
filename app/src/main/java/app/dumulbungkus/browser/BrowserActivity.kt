@@ -495,6 +495,42 @@ class BrowserActivity : AppCompatActivity() {
         override fun rebuildBar() { bottomBar?.rebuild() }
     })
 
+    /** v0.36.291: keadaan dan operasi Activity yang dipakai [BrowserStartup]; WebView titipan hanya disentuh di sini. */
+    private fun startupHost(): BrowserStartup.Host = object : BrowserStartup.Host {
+        override var web: WebView
+            get() = this@BrowserActivity.web
+            set(value) { this@BrowserActivity.web = value }
+        override var pageUrl: String
+            get() = this@BrowserActivity.pageUrl
+            set(value) { this@BrowserActivity.pageUrl = value }
+
+        override fun takeParked(): WebView? {
+            val w = ParkedWeb.view
+            ParkedWeb.view = null
+            return w
+        }
+        override fun curTab(): BrowserStore.Tab = this@BrowserActivity.curTab()
+        override fun createWeb(): WebView =
+            webFactory.create(curTab().incognito, onNoProfile = { downgradeIncognito(curTab()) })
+        override fun applyAgent() { tabAgent.applyAgent(this@BrowserActivity.web, curTab()) }
+        override fun attach() {
+            AutoUnmute.permit.set(tapOk) // v0.36.144: WebView titipan dari activity lama ikut memakai izin activity ini
+            attachWeb(this@BrowserActivity.web)
+            bottomBar?.rebuild() // v0.36.99: tombol bar bawah sesuai susunan simpanan (butuh web dan tab sudah siap)
+        }
+        override fun setUrlText(url: String) { urlBox.setText(url) }
+        override fun showStart(on: Boolean) { this@BrowserActivity.showStart(on) }
+        override fun resumeParked() {
+            collector.resume()
+            refresh()
+        }
+        override fun openGiven(url: String) { this@BrowserActivity.openGiven(url) }
+        override fun watchParkedEmpty(w: WebView) { this@BrowserActivity.watchParkedEmpty(w) }
+        override fun applyRestoredAutoplay() { applyAutoplayForCurrent(this@BrowserActivity.web) }
+        override fun go(input: String) { this@BrowserActivity.go(input) }
+        override fun persistTabs() { this@BrowserActivity.persistTabs() }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -534,21 +570,9 @@ class BrowserActivity : AppCompatActivity() {
         val urlWrap = built.urlWrap
         val bar = built.bar
 
-        // v0.36.6: WebView hidup lebih lama dari activity (dititipkan di ParkedWeb.view saat diminimalkan), jadi dibuat dengan
-        // konteks pembungkus yang bisa ditukar: activity dipasang saat browser tampil, dilepas saat dititipkan (tidak membocorkan activity)
-        val parked = ParkedWeb.view
-        ParkedWeb.view = null
-        (parked?.parent as? ViewGroup)?.removeView(parked)
-        // v0.36.14: memori kosong (app dimatikan sistem, atau browser ditutup lewat X) -> pulihkan tab dari simpanan
-        val restored = BrowserStore.restoreTabs(this)
-        if (BrowserStore.tabs.isEmpty()) BrowserStore.tabs.add(BrowserStore.Tab())
-        // v0.36.41: tidak ada tab penyamaran yang hidup = sisa profil penyamaran (proses dimatikan sistem) dibuang sebelum dipakai lagi
-        if (BrowserStore.tabs.none { it.incognito }) Incognito.wipe()
-        web = parked ?: webFactory.create(curTab().incognito, onNoProfile = { downgradeIncognito(curTab()) })
-        if (parked == null && (curTab().desktop || curTab().ua != 0)) tabAgent.applyAgent(web, curTab()) // sebelum memuat apa pun
-        AutoUnmute.permit.set(tapOk) // v0.36.144: WebView titipan dari activity lama ikut memakai izin activity ini
-        attachWeb(web)
-        bottomBar?.rebuild() // v0.36.99: tombol bar bawah sesuai susunan simpanan (butuh web dan tab sudah siap)
+        // v0.36.291: ambil WebView titipan atau buat baru ([BrowserStartup.attach])
+        val startup = BrowserStartup(this, startupHost())
+        val attached = startup.attach()
 
         // v0.36.16: tombol bulat pengintai; ketuk = nyalakan pengintai (kalau mati) atau buka daftar temuan, tahan = nyala/mati
         // v0.36.11: tidak lagi mengambang di atas halaman, tapi di dalam kolom alamat (lihat [urlWrap])
@@ -623,37 +647,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val given = intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith("http") }
-        if (parked != null) {
-            // dibuka lagi setelah diminimalkan: halaman yang sama, masih hidup (tanpa muat ulang)
-            pageUrl = parked.url.orEmpty()
-            urlBox.setText(pageUrl)
-            showStart(pageUrl.isEmpty() && curTab().url.isEmpty()) // tab baru yang belum dipakai diminimalkan: halaman tab baru lagi
-            collector.resume()
-            refresh()
-            if (given != null) openGiven(given) else watchParkedEmpty(parked) // v0.36.238: dokumen titipan bisa mengosongkan diri selagi dijeda
-
-        } else {
-            val cu = curTab().url
-            when {
-                savedInstanceState != null && web.restoreState(savedInstanceState) != null -> applyAutoplayForCurrent(web) // Kembali/Maju dan gulir ikut pulih; v0.36.169: kebijakan autoplay ikut halaman yang dipulihkan
-                given != null -> {
-                    // v0.36.242: WebView masih kosong, jadi tab baru cukup ditambahkan tanpa membekukan yang lama
-                    if (cu.isNotEmpty() && BrowserStore.tabs.size < BrowserStore.MAX_TABS) {
-                        val inc = curTab().incognito
-                        BrowserStore.tabs.add(BrowserStore.Tab().also { it.incognito = inc })
-                        BrowserStore.cur = BrowserStore.tabs.lastIndex
-                    }
-                    go(given)
-                    persistTabs()
-                }
-                cu.startsWith("http") -> go(cu) // tab yang tersimpan
-                else -> {
-                    // halaman terakhir hanya untuk pemasangan lama yang belum punya tab tersimpan; selain itu halaman tab baru
-                    val last = if (restored) "" else SniffHeaders.lastPage(this)
-                    if (last.startsWith("http")) go(last) else showStart(true)
-                }
-            }
-        }
+        startup.route(attached, given, savedInstanceState)
         updateTabCount()
     }
 

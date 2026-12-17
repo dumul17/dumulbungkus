@@ -1,0 +1,135 @@
+package app.dumulbungkus.browser
+
+import android.content.Context
+import android.os.Bundle
+import android.view.ViewGroup
+import android.webkit.WebView
+
+/** v0.36.291: rute awal browser saat WebView baru dibuat (bukan WebView titipan). Murni supaya bisa dites. */
+internal sealed class StartRoute {
+    /** Keadaan WebView berhasil dipulihkan dari `savedInstanceState`. */
+    object Restored : StartRoute()
+
+    /** Alamat dari luar (widget cari); [newTab] = tab aktif sudah berisi, jadi ditambah tab dulu. */
+    class Given(val url: String, val newTab: Boolean) : StartRoute()
+
+    class Load(val url: String) : StartRoute()
+
+    object Blank : StartRoute()
+
+    companion object {
+        /** [restoreState] dicoba paling dulu; [lastPage] hanya dibaca kalau memang tidak ada tab tersimpan. */
+        fun pick(
+            restoreState: () -> Boolean,
+            given: String?,
+            tabUrl: String,
+            tabCount: Int,
+            maxTabs: Int,
+            tabsRestored: Boolean,
+            lastPage: () -> String,
+        ): StartRoute = when {
+            restoreState() -> Restored
+            given != null -> Given(given, newTab = tabUrl.isNotEmpty() && tabCount < maxTabs)
+            tabUrl.startsWith("http") -> Load(tabUrl)
+            else -> {
+                // halaman terakhir hanya untuk pemasangan lama yang belum punya tab tersimpan; selain itu halaman tab baru
+                val last = if (tabsRestored) "" else lastPage()
+                if (last.startsWith("http")) Load(last) else Blank
+            }
+        }
+    }
+}
+
+/**
+ * v0.36.291: rute hidup parked/restore dipindah dari [BrowserActivity.onCreate], urutan langkahnya sama. [attach] menyiapkan tab dan
+ * WebView (titipan atau baru), [route] memilih isi pertama sesudah tampilan terpasang. Keadaan tetap milik Activity lewat [Host].
+ */
+internal class BrowserStartup(private val context: Context, private val host: Host) {
+    interface Host {
+        var web: WebView
+        var pageUrl: String
+
+        /** Ambil WebView titipan sekaligus kosongkan titipannya. */
+        fun takeParked(): WebView?
+
+        fun curTab(): BrowserStore.Tab
+
+        fun createWeb(): WebView
+
+        fun applyAgent()
+
+        /** Pasang izin AutoUnmute, klien WebView, dan susunan bar bawah. */
+        fun attach()
+
+        fun setUrlText(url: String)
+
+        fun showStart(on: Boolean)
+
+        fun resumeParked()
+
+        fun openGiven(url: String)
+
+        fun watchParkedEmpty(w: WebView)
+
+        fun applyRestoredAutoplay()
+
+        fun go(input: String)
+
+        fun persistTabs()
+    }
+
+    class Attached(val parked: WebView?, val tabsRestored: Boolean)
+
+    fun attach(): Attached {
+        // v0.36.6: WebView hidup lebih lama dari activity (dititipkan saat diminimalkan), jadi dibuat dengan konteks pembungkus
+        // yang bisa ditukar: activity dipasang saat browser tampil, dilepas saat dititipkan (tidak membocorkan activity)
+        val parked = host.takeParked()
+        (parked?.parent as? ViewGroup)?.removeView(parked)
+        // v0.36.14: memori kosong (app dimatikan sistem, atau browser ditutup lewat X) -> pulihkan tab dari simpanan
+        val restored = BrowserStore.restoreTabs(context)
+        if (BrowserStore.tabs.isEmpty()) BrowserStore.tabs.add(BrowserStore.Tab())
+        // v0.36.41: tidak ada tab penyamaran yang hidup = sisa profil penyamaran (proses dimatikan sistem) dibuang sebelum dipakai lagi
+        if (BrowserStore.tabs.none { it.incognito }) Incognito.wipe()
+        host.web = parked ?: host.createWeb()
+        if (parked == null && (host.curTab().desktop || host.curTab().ua != 0)) host.applyAgent() // sebelum memuat apa pun
+        host.attach()
+        return Attached(parked, restored)
+    }
+
+    fun route(attached: Attached, given: String?, savedInstanceState: Bundle?) {
+        val parked = attached.parked
+        if (parked != null) {
+            // dibuka lagi setelah diminimalkan: halaman yang sama, masih hidup (tanpa muat ulang)
+            host.pageUrl = parked.url.orEmpty()
+            host.setUrlText(host.pageUrl)
+            host.showStart(host.pageUrl.isEmpty() && host.curTab().url.isEmpty()) // tab baru yang belum dipakai diminimalkan: halaman tab baru lagi
+            host.resumeParked()
+            if (given != null) host.openGiven(given) else host.watchParkedEmpty(parked) // v0.36.238: dokumen titipan bisa mengosongkan diri selagi dijeda
+            return
+        }
+        val next = StartRoute.pick(
+            restoreState = { savedInstanceState != null && host.web.restoreState(savedInstanceState) != null },
+            given = given,
+            tabUrl = host.curTab().url,
+            tabCount = BrowserStore.tabs.size,
+            maxTabs = BrowserStore.MAX_TABS,
+            tabsRestored = attached.tabsRestored,
+            lastPage = { SniffHeaders.lastPage(context) },
+        )
+        when (next) {
+            is StartRoute.Restored -> host.applyRestoredAutoplay() // Kembali/Maju dan gulir ikut pulih; v0.36.169: kebijakan autoplay ikut halaman yang dipulihkan
+            is StartRoute.Given -> {
+                // v0.36.242: WebView masih kosong, jadi tab baru cukup ditambahkan tanpa membekukan yang lama
+                if (next.newTab) {
+                    val inc = host.curTab().incognito
+                    BrowserStore.tabs.add(BrowserStore.Tab().also { it.incognito = inc })
+                    BrowserStore.cur = BrowserStore.tabs.lastIndex
+                }
+                host.go(next.url)
+                host.persistTabs()
+            }
+            is StartRoute.Load -> host.go(next.url) // tab yang tersimpan, atau halaman terakhir pemasangan lama
+            is StartRoute.Blank -> host.showStart(true)
+        }
+    }
+}
