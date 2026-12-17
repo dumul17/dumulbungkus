@@ -1,7 +1,6 @@
 package app.dumulbungkus.browser
 
 import android.annotation.SuppressLint
-import android.content.MutableContextWrapper
 import android.content.res.ColorStateList
 import android.content.Intent
 import android.net.Uri
@@ -15,7 +14,6 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.ConsoleMessage
-import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -426,6 +424,32 @@ class BrowserActivity : AppCompatActivity() {
         override fun updateGrabBanner(url: String?) = grabBanner.update(url)
         override fun showUrl(url: String?) { if (!urlBox.hasFocus()) urlBox.setText(url) }
     }, collector, verticalGate)
+
+    /** v0.36.287: onPause/onResume/onTrimMemory/onDestroy (dipindah ke [BrowserLifecycle]); isi layar, simpanan, dan titipan [ParkedWeb] tetap di sini lewat Host. */
+    private val life = BrowserLifecycle(object : BrowserLifecycle.Host {
+        override val web: WebView get() = this@BrowserActivity.web
+        override val webReady: Boolean get() = this@BrowserActivity.webReady()
+        override val onStart: Boolean get() = this@BrowserActivity.onStart
+        override val closing: Boolean get() = this@BrowserActivity.closing
+        override val tapOk: () -> Boolean get() = this@BrowserActivity.tapOk
+        override fun syncTab() = this@BrowserActivity.syncTab()
+        override fun persistTabs() = this@BrowserActivity.persistTabs()
+        override fun releaseScreen() {
+            fullscreen.exit()
+            filePicker?.onReceiveValue(null)
+            filePicker = null
+            probePool.shutdownNow()
+            translator.shutdown()
+            popup?.release()
+            downloads.dismiss()
+        }
+        override fun resetStore() {
+            BrowserStore.reset()
+            ParkedWeb.view = null // v0.36.226: dulu bagian BrowserStore.reset()
+        }
+        override fun clearParkedIf(w: WebView?) { if (ParkedWeb.view === w) ParkedWeb.view = null }
+        override fun park(w: WebView) { ParkedWeb.view = w }
+    }, collector, heldWebs, fbHome)
 
     /** v0.36.271: daftar Temuan dan gambar mininya (dipindah ke [HitListDialog]); dideklarasikan sesudah [probePool] dan [probeClient]. */
     private val hitList: HitListDialog = HitListDialog(
@@ -1175,28 +1199,15 @@ class BrowserActivity : AppCompatActivity() {
         web.saveState(outState)
     }
 
+    // v0.36.287: isi onPause/onResume/onTrimMemory/onDestroy dipindah ke [BrowserLifecycle]; urutan dengan super tetap di sini
     override fun onPause() {
-        // video tidak boleh terus berbunyi saat layar ditinggalkan; cookie disimpan ke disk
-        // v0.36.137: dijeda eksplisit dulu; lewat sini juga WebView yang nanti dititipkan di ParkedWeb.view (onDestroy menyusul)
-        MediaHold.pause(web)
-        web.onPause()
-        fbHome.cancel() // v0.36.240: probe tidak boleh menembak selagi halaman dijeda
-        CookieManager.getInstance().flush()
-        syncTab() // alamat/judul terbaru (halaman satu-layar berganti alamat tanpa onPageFinished)
-        persistTabs()
+        life.paused()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        web.onResume()
-        // v0.36.157: onPause menyalakan penjaga ([MediaHold.pause]). v0.36.169 (audit #10): kalau Beranda masih menutupi halaman,
-        // penjaganya tetap menyala; [showStart] melepasnya begitu halaman semula tampil lagi.
-        if (!onStart) MediaHold.release(web)
-        // v0.36.148 (audit #1 antrean): onCreate saja tidak cukup. Activity lain yang sempat memasang izinnya lalu hancur melepasnya
-        // (current jadi null) selagi activity ini masih hidup; tanpa dipasang lagi di sini AutoUnmute mati sampai activity dibuat ulang.
-        AutoUnmute.permit.set(tapOk)
-        if (this::web.isInitialized) fbHome.arm(web) // v0.36.240: balik dari app lain, feed bisa nyangkut skeleton
+        life.resumed()
     }
 
     /**
@@ -1215,56 +1226,13 @@ class BrowserActivity : AppCompatActivity() {
         if (curTab().url.isEmpty()) go(url) else tabOps.newTab(url)
     }
 
-    /** v0.36.98: memori sempit: WebView tab pembuka yang ditahan dibuang dulu (tab-nya tetap bisa dipulihkan dari keadaan bekunya). */
-    @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
-            level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
-        ) {
-            heldWebs.dropAll()
-        }
+        life.trim(level)
     }
 
     override fun onDestroy() {
-        AutoUnmute.permit.clear(tapOk) // v0.36.144: tidak menahan activity ini; tidak menghapus izin activity yang lebih baru
-        heldWebs.dropAll() // v0.36.98
-        if (FrameRef.onMedia === collector.mediaFromFrame) FrameRef.onMedia = null
-        fullscreen.exit()
-        filePicker?.onReceiveValue(null)
-        filePicker = null
-        probePool.shutdownNow()
-        translator.shutdown()
-        popup?.release()
-        downloads.dismiss()
-        if (!closing) syncTab()
-        (web.parent as? ViewGroup)?.removeView(web)
-        if (closing) {
-            BrowserStore.reset()
-            ParkedWeb.view = null // v0.36.226: dulu bagian BrowserStore.reset()
-            web.destroy()
-            Incognito.wipe() // ditutup lewat X: sesi penyamaran berakhir
-        } else {
-            // minimalkan: WebView dititipkan hidup; klien dan konteks activity dilepas supaya activity ini bisa dibuang
-            // klien pengaman (seperti [HeldWebs.hold]): WebViewClient polos membalas false di onRenderProcessGone = proses app dimatikan sistem
-            web.webViewClient = object : WebViewClient() {
-                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-                    if (ParkedWeb.view === view) ParkedWeb.view = null
-                    try {
-                        view?.destroy()
-                    } catch (_: Exception) {
-                    }
-                    return true
-                }
-            }
-            web.webChromeClient = null
-            web.setDownloadListener(null)
-            web.setOnLongClickListener(null)
-            web.setFindListener(null)
-            web.clearMatches()
-            (web.context as? MutableContextWrapper)?.baseContext = applicationContext
-            ParkedWeb.view = web
-        }
+        life.destroyed()
         super.onDestroy()
     }
 

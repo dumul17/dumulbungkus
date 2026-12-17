@@ -39,17 +39,8 @@ internal class HeldWebs(private val appContext: () -> Context) {
     fun hold(t: BrowserStore.Tab, w: WebView) {
         held.firstOrNull { it.tab === t }?.let { drop(it) }
         val h = Held(t, w)
-        // klien pengaman: tanpa ini proses render yang mati (memori sempit) menjatuhkan seluruh app lewat WebViewClient bawaan
-        w.webViewClient = object : WebViewClient() {
-            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-                h.dead = true
-                return true
-            }
-        }
-        w.webChromeClient = null
-        w.setDownloadListener(null)
-        w.setOnLongClickListener(null)
-        w.setFindListener(null)
+        w.webViewClient = safeClient { h.dead = true } // klien pengaman: tanpa ini proses render yang mati menjatuhkan seluruh app
+        unhook(w)
         MediaHold.pause(w) // sebelum onPause: tab pembuka yang ditahan tidak boleh terus berbunyi
         w.onPause()
         (w.context as? MutableContextWrapper)?.baseContext = appContext() // tidak membocorkan activity
@@ -59,10 +50,34 @@ internal class HeldWebs(private val appContext: () -> Context) {
 
     fun drop(h: Held) {
         held.remove(h)
-        try {
-            h.web.destroy()
-        } catch (_: Exception) {
-            // sudah rusak: tidak ada yang perlu dibersihkan lagi
+        destroyQuietly(h.web)
+    }
+
+    /**
+     * v0.36.287: WebView milik activity yang hancur tapi sengaja dibiarkan hidup (diminimalkan) dititipkan lewat sini juga, jadi
+     * klien pengaman dan pelepasan penunjuk ke layar hanya punya satu rumah. Penitipannya sendiri ([ParkedWeb]) tetap di Activity;
+     * [onGone] dipanggil kalau proses render WebView titipan itu mati.
+     */
+    fun park(w: WebView, onGone: (WebView?) -> Unit) {
+        w.webViewClient = safeClient(onGone)
+        unhook(w)
+        w.clearMatches()
+        (w.context as? MutableContextWrapper)?.baseContext = appContext() // activity ini bisa dibuang
+    }
+
+    /** Lepas pendengar yang menunjuk ke layar lama. */
+    private fun unhook(w: WebView) {
+        w.webChromeClient = null
+        w.setDownloadListener(null)
+        w.setOnLongClickListener(null)
+        w.setFindListener(null)
+    }
+
+    /** WebViewClient polos membalas false di onRenderProcessGone = proses app dimatikan sistem; ini membalas true dan menyerahkan ke [onGone]. */
+    private fun safeClient(onGone: (WebView?) -> Unit): WebViewClient = object : WebViewClient() {
+        override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+            onGone(view)
+            return true
         }
     }
 
@@ -70,7 +85,15 @@ internal class HeldWebs(private val appContext: () -> Context) {
         while (held.isNotEmpty()) drop(held[0])
     }
 
-    private companion object {
-        const val MAX_HELD = 2
+    companion object {
+        private const val MAX_HELD = 2
+
+        fun destroyQuietly(w: WebView?) {
+            try {
+                w?.destroy()
+            } catch (_: Exception) {
+                // sudah rusak: tidak ada yang perlu dibersihkan lagi
+            }
+        }
     }
 }
