@@ -24,9 +24,8 @@ class DownloadFlowRetryTest {
     }
 
     @Test fun stateRetryLewatSlot() {
-        val c = code()
         assertTrue(code("StartFlow.kt").count { "retryState.retryInfo" in it } >= 1)
-        assertTrue(c.count { "retryState.autoMerge" in it } >= 1)
+        assertTrue(code("SubmitFlow.kt").count { "retryState.autoMerge" in it } >= 1)
         // v0.36.315: `pendingName` dipasang di resumeWithPlan yang pindah ke ResumeFolder (batch 5); tempat lain tak berubah
         assertTrue(code("ResumeFolder.kt").count { "retryState.pendingName" in it } >= 1)
     }

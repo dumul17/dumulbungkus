@@ -2,21 +2,14 @@ package app.dumulbungkus.download
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
-import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.R
-import app.dumulbungkus.extract.DirectLanes
-import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.storage.DlSession
-import app.dumulbungkus.storage.Prefs
-import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.ui.CheckUi
 import app.dumulbungkus.ui.PendingDialog
-import app.dumulbungkus.ui.ResumeCtx
 import app.dumulbungkus.ui.ResumeUi
 import kotlinx.coroutines.CoroutineScope
 
@@ -59,8 +52,6 @@ class DownloadFlow(
     private val onSessionsChanged: () -> Unit,
 ) {
 
-    private val resolver get() = ctx.contentResolver
-
     /** Pesan singkat lewat [onNotice]; teks dari resource dibaca dengan `getText` (sama seperti `Toast.makeText(ctx, resId, ...)` dulu). */
     private fun say(res: Int, long: Boolean = false) = onNotice(ctx.getText(res), long)
 
@@ -83,10 +74,12 @@ class DownloadFlow(
         onNotice, onSessionsChanged, ::redoZipName, ::retryZipName,
     )
 
+    private val submit = SubmitFlow(ctx, probe, queue, retryState, checkState, onNotice, onSessionsChanged)
+
     private val gate = BeginGate(
         ctx, probe, dialogs, prepare, retryState, uiScope,
     ) { uri, info, wifiOnly, retry, toFolder, items, rctx, convertMp4, clash ->
-        launch(uri, info, wifiOnly, retry, toFolder, items, rctx, convertMp4, clash)
+        submit.launch(uri, info, wifiOnly, retry, toFolder, items, rctx, convertMp4, clash)
     }
 
     private val resume = ResumeFlow(
@@ -236,120 +229,4 @@ class DownloadFlow(
     fun isZipDuplicate(): Boolean = queue.isZipDuplicate()
 
     fun sweepEmptyZips() = queue.sweepEmptyZips()
-
-    // ---------- mulai unduhan ----------
-
-    private fun launch(
-        uri: Uri,
-        info: ShareInfo,
-        wifiOnly: Boolean,
-        retry: RetryPlan? = null,
-        toFolder: Boolean = false,
-        items: List<FailedFile>? = null,
-        ctx: ResumeCtx? = null,
-        convertMp4: Boolean = true,
-        clash: NameClash? = null,
-    ) {
-        // v0.35.50: Lanjutkan dari ResumeJob memakai link catatan, bukan link Cek terakhir di Beranda
-        val curLink = ctx?.link ?: checkState.currentLink
-        // v0.35.35: pintu terakhir mode zip (ketuk dua kali cepat, atau dua pintu sekaligus): link dan file sudah tercakup
-        // item lain, jadi zip kosong yang baru dibuat pemilih dibuang. Coba ulang sebagian (retry bukan full) tidak dicek.
-        if (!toFolder && (retry == null || retry.full)) {
-            val dup = queue.zipDuplicateOf(curLink, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(this.ctx))
-            if (dup != null) {
-                retryState.autoMerge = null
-                probe.discardEmptyZip(uri)
-                queue.toastZipDuplicate(dup)
-                return
-            }
-        }
-        // v0.35.15: Download yang sama ke folder yang sama tidak ditumpuk di antrean (zip: lokasi selalu baru, tidak dicek)
-        if (toFolder && queue.inQueue(uri, curLink, true, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(this.ctx))) {
-            say(R.string.queue_duplicate)
-            return
-        }
-        try {
-            resolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-        } catch (_: Exception) {
-            // tidak semua penyedia dokumen mendukung izin permanen; izin sementara sudah cukup
-        }
-        val session = if (!toFolder) {
-            zipSessionOf(uri, info, retry, ctx)
-        } else {
-            Prefs.setLastFolder(this.ctx, uri.toString())
-            // coba ulang folder hanya membawa file yang gagal: daftar lengkapnya tidak ditimpa
-            if (items == null) folderSessionOf(uri, info, ctx) else null
-        }
-        onSessionsChanged()
-        val finalName = retryState.autoMerge?.takeIf { it.first == uri }?.second
-        retryState.autoMerge = null
-        // v0.35.14 (Fase 5b): masuk antrean; service mengambilnya satu per satu. Lokasi simpan sudah dipilih di sini
-        // coba ulang membawa bahan share lamanya sendiri: link dan judul diambil dari catatannya, bukan dari Cek terakhir
-        val prev = if (retry != null && !retry.full) Sessions.find(this.ctx, retry.source.toString(), null) else null
-        val link = prev?.link ?: curLink
-        val label = info.title.ifBlank { prev?.title.orEmpty().ifBlank { probe.displayNameOf(uri).orEmpty() } }
-        // v0.36.120: file link langsung masuk ke jalur paling lengang saat ini (sama seperti dari browser mini), bukan ke jalur
-        // utama yang diwarisi dari catatan sesi. Dua HLS yang disambung lewat Lanjutkan jadi jalan bersamaan. TeraBox dan Drive
-        // tetap satu jalur per sumber.
-        var pendInfo = info
-        var pendItems = items
-        if (DirectLanes.allDirect(info.files)) {
-            val lane = DirectLanes.pick(this.ctx)
-            pendInfo = info.copy(files = info.files.map { it.copy(source = lane) })
-            pendItems = items?.map { FailedFile(it.name, it.file.copy(source = lane), it.reason) }
-        }
-        val pending = PendingDownload(
-            pendInfo, uri, wifiOnly, Prefs.keepFolders(this.ctx), retry, toFolder, pendItems, finalName,
-            smallFirst = Prefs.smallFirst(this.ctx), link = link, label = label, convertMp4 = convertMp4, nameClash = clash,
-        )
-        // v0.36.185 (Fase 2b): catat sesi + masuk antrean + nyalakan service lewat satu pintu
-        val res = DownloadLauncher.submit(this.ctx, pending, session, retryDone = retry)
-        val out = res.outcome
-        if (out is DownloadLauncher.Outcome.Queued) {
-            say(this.ctx.getString(R.string.queue_added, out.waiting))
-        }
-        if (res.serviceDenied) {
-            say("Buka DumulBungkus untuk memulai unduhan di antrean", long = true)
-        }
-    }
-
-    /**
-     * Catatan unduhan zip ini supaya "Lanjutkan dari zip lama" mengenalinya tanpa Cek dan memilih file lagi. Ditulis oleh
-     * [DownloadLauncher.submit] (v0.36.185); null kalau menyusunnya gagal.
-     */
-    private fun zipSessionOf(uri: Uri, info: ShareInfo, retry: RetryPlan?, ctx: ResumeCtx?): DlSession? {
-        // coba ulang biasa hanya membawa file yang gagal: daftar lengkapnya diwarisi dari catatan zip lama
-        val prev = retry?.let { Sessions.find(this.ctx, it.source.toString(), null) }
-        val full = retry == null || retry.full
-        val paths = if (full || prev == null) info.files.map { it.path } else prev.paths
-        val link = if (full) (ctx?.link ?: checkState.currentLink) else prev?.link ?: checkState.currentLink
-        val keep = if (full) Prefs.keepFolders(this.ctx) else prev?.keepFolders ?: Prefs.keepFolders(this.ctx)
-        val title = when {
-            retry == null -> info.title
-            retry.full -> ctx?.title ?: checkState.check.value.info?.title.orEmpty()
-            else -> prev?.title.orEmpty()
-        }
-        return runCatching {
-            DlSession(uri.toString(), probe.displayNameOf(uri).orEmpty(), link, title, paths, keep, System.currentTimeMillis())
-        }.getOrNull()
-    }
-
-    /** Catatan unduhan mode folder supaya bisa dilanjutkan dari kartu Data (Cek link, centang file, unduh ke folder yang sama). */
-    private fun folderSessionOf(tree: Uri, info: ShareInfo, ctx: ResumeCtx?): DlSession? =
-        runCatching {
-            val name = DocumentFile.fromTreeUri(this.ctx, tree)?.name.orEmpty()
-            DlSession(
-                zipUri = tree.toString(),
-                zipName = name,
-                link = ctx?.link ?: checkState.currentLink,
-                title = info.title,
-                paths = info.files.map { it.path },
-                keepFolders = Prefs.keepFolders(this.ctx),
-                time = System.currentTimeMillis(),
-                folder = true,
-            )
-        }.getOrNull()
 }

@@ -29,7 +29,7 @@ class DownloadFlowVmTest {
         // v0.36.311: kerja `workScope.launch` ikut pindah ke QueueControl/OldZipCleanup; alur cuma meneruskan pintunya
         val c = code()
         assertTrue(c.count { "workScope" in it } >= 1)
-        assertTrue(c.count { "onSessionsChanged()" in it } >= 1)
+        assertTrue(code("SubmitFlow.kt").count { "onSessionsChanged()" in it } >= 1)
         assertTrue(code("QueueControl.kt").count { "workScope.launch" in it } >= 1)
         assertTrue(code("QueueControl.kt").count { "onSessionsChanged()" in it } >= 1)
     }
