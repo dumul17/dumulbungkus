@@ -8,7 +8,6 @@ import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdRules
-import app.dumulbungkus.adblock.AdblockPanel
 import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.storage.Prefs
 import com.google.android.material.dialog.MaterialAlertDialogBuilder

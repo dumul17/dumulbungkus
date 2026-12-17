@@ -20,11 +20,12 @@ import org.junit.Test
  * v0.36.356: `Backup` keluar dari storage ke package `backup` sendiri; storage tidak lagi mengimpor extract.
  * v0.36.357 (batch 4): registry skrip JS (ScriptRegistry, ScriptHandles, ScriptBridges) keluar dari browser ke package `script` (daun baru);
  * `adblock>browser` menyusut 8 -> 3, `adblock>script` 5 dan `browser>script` 13 muncul (impor sepackage lama jadi lintas, bukan dependency baru).
+ * v0.36.358 (batch 5): `AdblockPanel` dan `AdServiceWorker` pindah dari adblock ke browser (penerus `AdBlock.installServiceWorker` dihapus); `adblock>browser` 3 -> 0,
+ * adblock sekarang tidak mengimpor browser sama sekali. browser>adblock tetap 26 (impor AdblockPanel hilang, impor AdBlock di AdServiceWorker muncul).
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
     private val impor = mapOf(
-        "adblock>browser" to 3,
         "adblock>core" to 6,
         "adblock>script" to 5,
         "adblock>storage" to 3,

@@ -1,12 +1,11 @@
-package app.dumulbungkus.adblock
+package app.dumulbungkus.browser
 
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewFeature
-import app.dumulbungkus.browser.MediaSniffer
-import app.dumulbungkus.browser.NetLog
+import app.dumulbungkus.adblock.AdBlock
 
 /**
  * v0.36.85: permintaan yang dibuat Service Worker tidak lewat `shouldInterceptRequest` halaman, jadi iklan dan pelacak

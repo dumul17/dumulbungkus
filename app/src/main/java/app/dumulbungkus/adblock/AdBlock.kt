@@ -129,9 +129,6 @@ object AdBlock {
     /** Jawaban untuk [answersEmpty] sesuai [emptyMode]. */
     fun answerEmpty(): WebResourceResponse = BlockedResponses.answerEmpty(emptyMode)
 
-    /** Pencegat permintaan Service Worker; aturannya ada di [AdServiceWorker.install]. */
-    fun installServiceWorker() = AdServiceWorker.install()
-
     /** v0.36.301: bacaan yang dipakai [CosmeticJs.build]; semuanya tetap milik AdBlock. */
     private val cosmeticEnv = object : CosmeticJs.Env {
         override val enabled: Boolean get() = this@AdBlock.enabled
