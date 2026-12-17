@@ -96,6 +96,7 @@ class DownloadFlow(
 
     private val resume = ResumeFlow(
         ctx, probe, dialogs, resumeState, checkState, uiScope, queue, folderResume, pickOldZip, goHome, onNotice,
+        ::ignoreWhileChecking,
     )
 
     /**

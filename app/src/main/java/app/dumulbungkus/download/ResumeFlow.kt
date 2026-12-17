@@ -35,6 +35,7 @@ internal class ResumeFlow(
     private val pickOldZip: () -> Unit,
     private val goHome: () -> Unit,
     private val onNotice: (text: CharSequence, long: Boolean) -> Unit,
+    private val ignoreWhileChecking: () -> Boolean,
 ) {
     private val resolver get() = ctx.contentResolver
 
