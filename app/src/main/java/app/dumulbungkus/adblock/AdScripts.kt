@@ -222,17 +222,64 @@ internal object AdScripts {
   for (var a = 0; a < allow.length; a++) {
     if (host === allow[a] || host.slice(-allow[a].length - 1) === '.' + allow[a]) return;
   }
-  var S = window.__dumulFbApp = { n: 0, saved: [], log: [] };
+  var S = window.__dumulFbApp = { n: 0, saved: [], log: [], banner: null, moved: [] };
   var LABEL = /^(buka( di)?( aplikasi| app)( facebook)?|gunakan aplikasi( facebook)?|pakai aplikasi( facebook)?|open( in)?( the)?( facebook)? app|use( the)? app|get( the)?( facebook)? app)${'$'}/i;
   var NOCLIMB = /^(header|nav|main|body|html|footer|form|ul|ol|li|article|section)${'$'}/i;
   function txt(e) { return (e.textContent || '').replace(/\s+/g, ' ').trim(); }
   function hide(el) {
     if (!el || el.__dumulFbApp || el === document.body || el === document.documentElement) return;
     el.__dumulFbApp = 1;
+    noteBanner(el); // ukur sebelum disembunyikan
     S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
     el.style.setProperty('display', 'none', 'important');
     S.n++;
     if (S.log.length < 20) S.log.push(el.tagName.toLowerCase());
+  }
+  function isFixed(e) {
+    try { var p = getComputedStyle(e).position; return p === 'fixed' || p === 'sticky'; } catch (x) { return false; }
+  }
+  // spanduk yang menempel di dasar layar: ingat tingginya, bar lain yang ditumpuk di atasnya harus ikut turun
+  function noteBanner(el) {
+    try {
+      var r = el.getBoundingClientRect(), vh = window.innerHeight, p = el, f = false;
+      if (r.width < window.innerWidth * 0.9 || r.height < 30 || r.height > vh * 0.25 || r.top < vh * 0.6) return;
+      while (p && p !== document.body && !(f = isFixed(p))) p = p.parentElement;
+      if (f) S.banner = { el: el, h: r.height };
+    } catch (e) {}
+  }
+  function unmove(m) {
+    m.el.style.removeProperty('transform');
+    if (m.val) m.el.style.setProperty('transform', m.val, m.pri);
+  }
+  // v0.36.339: Facebook menaruh bar "Bergabung grup" tepat di atas spanduk; spanduknya hilang, bar itu jadi melayang.
+  function settle() {
+    try {
+      var vw = window.innerWidth, vh = window.innerHeight, b = S.banner, i, m, r;
+      var h = b && b.el.isConnected ? b.h : 0;
+      // kembalikan geseran yang sudah tidak cocok (Facebook memindah barnya sendiri, layar diputar, spanduk dibuang)
+      for (i = S.moved.length - 1; i >= 0; i--) {
+        m = S.moved[i];
+        r = m.el.getBoundingClientRect();
+        if (h && m.el.isConnected && Math.abs(r.bottom - m.dy - (vh - h)) <= 10) continue;
+        unmove(m);
+        S.moved.splice(i, 1);
+      }
+      if (!h) return;
+      var stack = document.elementsFromPoint(vw / 2, vh - h - 8);
+      for (i = 0; i < stack.length; i++) {
+        var el = stack[i];
+        while (el && el !== document.body && el !== document.documentElement && !isFixed(el)) el = el.parentElement;
+        if (!el || el === document.body || el === document.documentElement) continue;
+        if (S.moved.some(function (x) { return x.el === el; })) continue;
+        r = el.getBoundingClientRect();
+        if (r.width < vw * 0.9 || r.height < 24 || r.height > vh * 0.25 || Math.abs(r.bottom - (vh - h)) > 10) continue;
+        if (getComputedStyle(el).transform !== 'none') continue;
+        var dy = vh - r.bottom;
+        S.moved.push({ el: el, dy: dy, val: el.style.getPropertyValue('transform'), pri: el.style.getPropertyPriority('transform') });
+        el.style.setProperty('transform', 'translateY(' + dy + 'px)', 'important');
+        break;
+      }
+    } catch (e) {}
   }
   var INTER = 'a,button,[role="button"],[tabindex],input,select,textarea';
   function ninter(e) { try { return e.querySelectorAll(INTER).length + (e.matches(INTER) ? 1 : 0); } catch (x) { return 99; } }
@@ -282,6 +329,7 @@ internal object AdScripts {
         if (al[j].__dumulFbApp) continue;
         if (LABEL.test((al[j].getAttribute('aria-label') || '').trim())) { c++; hide(climb(al[j])); }
       }
+      settle();
     } catch (e) {}
   }
   var timer = 0;
@@ -292,12 +340,15 @@ internal object AdScripts {
       var a = S.saved[i];
       try { a[0].style.removeProperty('display'); if (a[1]) a[0].style.setProperty('display', a[1], a[2]); a[0].__dumulFbApp = 0; } catch (e) {}
     }
-    S.saved = []; S.n = 0;
+    for (var k = 0; k < S.moved.length; k++) { try { unmove(S.moved[k]); } catch (e) {} }
+    S.saved = []; S.n = 0; S.moved = []; S.banner = null;
+    window.removeEventListener('resize', later);
   };
   try {
     S.mo = new MutationObserver(later);
     var start = function () { S.mo.observe(document.documentElement, { childList: true, subtree: true }); scan(); };
     if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
+    window.addEventListener('resize', later);
   } catch (e) {}
 })();
 """
