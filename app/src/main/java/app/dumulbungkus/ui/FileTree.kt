@@ -1,7 +1,7 @@
 package app.dumulbungkus.ui
 
-import app.dumulbungkus.extract.RemoteFile
-import app.dumulbungkus.extract.ShareInfo
+import app.dumulbungkus.core.RemoteFile
+import app.dumulbungkus.core.ShareInfo
 
 const val CHECK_NONE = 0
 const val CHECK_ALL = 1

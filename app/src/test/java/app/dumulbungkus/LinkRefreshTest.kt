@@ -1,7 +1,7 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.download.LinkRefresh
-import app.dumulbungkus.extract.RemoteFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

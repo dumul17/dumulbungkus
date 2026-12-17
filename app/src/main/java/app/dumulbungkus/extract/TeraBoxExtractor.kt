@@ -1,7 +1,10 @@
 package app.dumulbungkus.extract
 
 import app.dumulbungkus.core.BODY_PARSE_MAX
+import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RedirectGuard
+import app.dumulbungkus.core.RemoteFile
+import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.textCapped
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

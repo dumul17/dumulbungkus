@@ -1,9 +1,9 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.core.HlsMark
+import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.download.FailedFile
 import app.dumulbungkus.download.FolderSummaries
-import app.dumulbungkus.extract.RemoteFile
-import app.dumulbungkus.media.HlsMark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

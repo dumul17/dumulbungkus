@@ -5,8 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.R
+import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.extract.DirectLanes
-import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.Sessions

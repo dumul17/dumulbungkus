@@ -1,14 +1,14 @@
 package app.dumulbungkus.download
 
 import android.util.Log
-import app.dumulbungkus.extract.DownloadSource
+import app.dumulbungkus.core.DashMark
+import app.dumulbungkus.core.DownloadSource
+import app.dumulbungkus.core.MediaKind
+import app.dumulbungkus.core.RemoteFile
+import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.extract.ExtractScope
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.extract.HeadProbe
-import app.dumulbungkus.extract.RemoteFile
-import app.dumulbungkus.extract.ShareInfo
-import app.dumulbungkus.media.DashMark
-import app.dumulbungkus.media.MediaKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive

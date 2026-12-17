@@ -1,8 +1,8 @@
 package app.dumulbungkus.download
 
 import android.util.Log
-import app.dumulbungkus.extract.DownloadSource
-import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.core.DownloadSource
+import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.textCapped
 import okhttp3.Request
 import java.io.IOException

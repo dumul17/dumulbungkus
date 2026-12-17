@@ -8,6 +8,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.dumulbungkus.R
+import app.dumulbungkus.core.HlsMark
+import app.dumulbungkus.core.RemoteFile
+import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.Bandwidth
 import app.dumulbungkus.download.CheckState
 import app.dumulbungkus.download.CheckUi
@@ -34,13 +37,10 @@ import app.dumulbungkus.extract.HeadlessFailed
 import app.dumulbungkus.extract.HeadlessFetch
 import app.dumulbungkus.extract.LinkFinder
 import app.dumulbungkus.extract.NoSessionException
-import app.dumulbungkus.extract.RemoteFile
-import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.extract.Sources
 import app.dumulbungkus.extract.VerifyException
 import app.dumulbungkus.media.ExternalPlay
 import app.dumulbungkus.media.FileKind
-import app.dumulbungkus.media.HlsMark
 import app.dumulbungkus.media.PlayMode
 import app.dumulbungkus.media.PlayProxy
 import app.dumulbungkus.media.fileKind

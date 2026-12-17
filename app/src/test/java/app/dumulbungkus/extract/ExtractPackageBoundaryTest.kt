@@ -9,7 +9,7 @@ import org.junit.Test
  * [bolehDariLuar]: boleh menyusut, jangan bertambah tanpa sengaja.
  */
 class ExtractPackageBoundaryTest {
-    private val bolehDariLuar = setOf("download.DownloadHub", "browser.FrameRef", "R", "browser.SniffHeaders", "browser.WebBanner", "core.RedirectGuard", "core.BODY_PARSE_MAX", "core.UrlFast", "core.leastBusyLane", "core.textCapped", "media.DashMark", "media.HlsChoice", "media.HlsIo", "media.HlsMark", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "media.MediaKind", "storage.AppPrefs", "storage.Prefs")
+    private val bolehDariLuar = setOf("download.DownloadHub", "browser.FrameRef", "R", "browser.SniffHeaders", "browser.WebBanner", "core.RedirectGuard", "core.BODY_PARSE_MAX", "core.UrlFast", "core.leastBusyLane", "core.textCapped", "media.HlsChoice", "media.HlsIo", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "storage.AppPrefs", "storage.Prefs", "core.DEFAULT_SOURCE_ID", "core.DashMark", "core.DownloadSource", "core.HlsMark", "core.MediaKind", "core.RemoteFile", "core.ShareInfo")
 
     private fun dir(): File {
         val d = listOf("src/main/java/app/dumulbungkus/extract", "app/src/main/java/app/dumulbungkus/extract").map { File(it) }.firstOrNull { it.isDirectory }

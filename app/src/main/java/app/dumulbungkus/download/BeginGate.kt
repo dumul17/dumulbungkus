@@ -3,8 +3,8 @@ package app.dumulbungkus.download
 import android.content.Context
 import android.net.Uri
 import app.dumulbungkus.R
-import app.dumulbungkus.extract.ShareInfo
-import app.dumulbungkus.media.MediaKind
+import app.dumulbungkus.core.MediaKind
+import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.storage.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

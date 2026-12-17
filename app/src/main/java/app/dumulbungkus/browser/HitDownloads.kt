@@ -5,13 +5,13 @@ import android.webkit.WebView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
+import app.dumulbungkus.core.DashMark
+import app.dumulbungkus.core.HlsMark
+import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.Site
 import app.dumulbungkus.download.DownloadLauncher
 import app.dumulbungkus.extract.DirectExtractor
-import app.dumulbungkus.extract.ShareInfo
-import app.dumulbungkus.media.DashMark
 import app.dumulbungkus.media.HlsChoice
-import app.dumulbungkus.media.HlsMark
 import app.dumulbungkus.storage.Prefs
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CoroutineScope

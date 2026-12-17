@@ -1,6 +1,6 @@
 package app.dumulbungkus.download
 
-import app.dumulbungkus.extract.ShareInfo
+import app.dumulbungkus.core.ShareInfo
 import kotlinx.coroutines.Job
 
 /** Hasil langkah "Cek": sedang memuat, berhasil (info), atau gagal (error ramah + detail teknis). */

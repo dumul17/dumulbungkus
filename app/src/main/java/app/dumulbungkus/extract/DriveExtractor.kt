@@ -1,5 +1,8 @@
 package app.dumulbungkus.extract
 
+import app.dumulbungkus.core.DownloadSource
+import app.dumulbungkus.core.RemoteFile
+import app.dumulbungkus.core.ShareInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

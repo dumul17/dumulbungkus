@@ -3,8 +3,8 @@ package app.dumulbungkus.download
 import android.content.Context
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
+import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.media.DashFile
-import app.dumulbungkus.media.DashMark
 import java.io.IOException
 import app.dumulbungkus.media.RemuxCheck
 import app.dumulbungkus.media.TsRemux

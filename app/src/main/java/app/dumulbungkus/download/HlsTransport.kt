@@ -1,8 +1,8 @@
 package app.dumulbungkus.download
 
 import android.util.Log
-import app.dumulbungkus.extract.DownloadSource
-import app.dumulbungkus.media.DashMark
+import app.dumulbungkus.core.DashMark
+import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.media.HlsBudget
 import app.dumulbungkus.media.HlsIndex
 import app.dumulbungkus.media.HlsIo

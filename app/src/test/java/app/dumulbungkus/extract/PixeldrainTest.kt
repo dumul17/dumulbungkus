@@ -1,5 +1,6 @@
 package app.dumulbungkus.extract
 
+import app.dumulbungkus.core.RemoteFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

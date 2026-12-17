@@ -1,7 +1,7 @@
 package app.dumulbungkus.ui
 
 import android.util.Log
-import app.dumulbungkus.extract.DownloadSource
+import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.extract.HeadProbe
 import app.dumulbungkus.core.textCapped

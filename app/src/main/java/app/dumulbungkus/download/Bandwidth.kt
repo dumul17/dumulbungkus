@@ -1,6 +1,6 @@
 package app.dumulbungkus.download
 
-import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.extract.Sources
 
 /**

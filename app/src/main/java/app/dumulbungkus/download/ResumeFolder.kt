@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import app.dumulbungkus.R
-import app.dumulbungkus.extract.ShareInfo
+import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.ResumeRequest
 import app.dumulbungkus.storage.Sessions

@@ -4,8 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
-import app.dumulbungkus.extract.RemoteFile
-import app.dumulbungkus.extract.ShareInfo
+import app.dumulbungkus.core.RemoteFile
+import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.Sessions
 import java.io.FileInputStream

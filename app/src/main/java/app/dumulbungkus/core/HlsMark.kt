@@ -1,11 +1,9 @@
-package app.dumulbungkus.media
-
-import app.dumulbungkus.extract.RemoteFile
+package app.dumulbungkus.core
 
 /**
- * Penanda "ini playlist HLS" pada alamat file: fragment `#hls` (tidak pernah sampai ke server, dibuang [HlsLoader.load] dan
- * [SniffHeaders.keyOf], jadi kunci link dan header titipan tidak berubah). Dipasang [DirectExtractor] di [RemoteFile.dlink], dibaca
- * [DirectExtractor.resolveDownload] untuk memilih [DownloadSource.hls]. Link yang disimpan di riwayat boleh memuatnya.
+ * Penanda "ini playlist HLS" pada alamat file: fragment `#hls` (tidak pernah sampai ke server, dibuang `HlsLoader.load` dan
+ * `SniffHeaders.keyOf`, jadi kunci link dan header titipan tidak berubah). Dipasang `DirectExtractor` di [RemoteFile.dlink], dibaca
+ * `DirectExtractor.resolveDownload` untuk memilih [DownloadSource.hls]. Link yang disimpan di riwayat boleh memuatnya.
  */
 object HlsMark {
     private const val TAG = "hls"

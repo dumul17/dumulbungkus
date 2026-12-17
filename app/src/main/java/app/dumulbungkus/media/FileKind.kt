@@ -1,6 +1,7 @@
 package app.dumulbungkus.media
 
-import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.core.RemoteFile
+
 
 /** Jenis file untuk pilih cepat; dikenali dari ekstensi nama file. */
 enum class FileKind(private val exts: Set<String>) {

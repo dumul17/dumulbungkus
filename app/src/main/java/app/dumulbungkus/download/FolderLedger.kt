@@ -1,9 +1,9 @@
 package app.dumulbungkus.download
 
 import android.content.Context
-import app.dumulbungkus.extract.RemoteFile
-import app.dumulbungkus.media.DashMark
-import app.dumulbungkus.media.MediaKind
+import app.dumulbungkus.core.DashMark
+import app.dumulbungkus.core.MediaKind
+import app.dumulbungkus.core.RemoteFile
 import java.security.MessageDigest
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 

@@ -1,10 +1,10 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.core.RemoteFile
+import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.FailedFile
 import app.dumulbungkus.download.ZipDirectory
 import app.dumulbungkus.download.ZipDownloader
-import app.dumulbungkus.extract.RemoteFile
-import app.dumulbungkus.extract.ShareInfo
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals

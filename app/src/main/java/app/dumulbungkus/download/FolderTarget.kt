@@ -1,7 +1,7 @@
 package app.dumulbungkus.download
 
 import androidx.documentfile.provider.DocumentFile
-import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.core.RemoteFile
 
 /**
  * v0.36.194 (Fase 3a-2): tujuan unduhan berupa folder, sejauh yang dibutuhkan [ZipDownloader.downloadToFolder]. Dulu engine

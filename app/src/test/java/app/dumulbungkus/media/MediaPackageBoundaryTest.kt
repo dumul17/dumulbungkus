@@ -23,7 +23,7 @@ class MediaPackageBoundaryTest {
     }
 
     @Test fun imporRootTidakBertambah() {
-        val boleh = setOf("core.RedirectGuard", "core.BODY_PARSE_MAX", "extract.DownloadSource", "extract.ExtractScope", "extract.Extractor", "extract.HeadProbe", "extract.HlsPlaylist", "extract.RemoteFile", "core.formatSize", "core.textCapped")
+        val boleh = setOf("core.RedirectGuard", "core.BODY_PARSE_MAX", "extract.ExtractScope", "extract.Extractor", "extract.HeadProbe", "extract.HlsPlaylist", "core.formatSize", "core.textCapped", "core.DownloadSource", "core.RemoteFile")
         val pakai = files().flatMap { it.readLines() }
             .filter { it.startsWith("import app.dumulbungkus.") && !it.startsWith("import app.dumulbungkus.media.") }
             .map { it.removePrefix("import app.dumulbungkus.").trim() }.toSet()
@@ -31,6 +31,6 @@ class MediaPackageBoundaryTest {
     }
 
     @Test fun isiMediaLengkap() {
-        assertEquals(listOf("AudioExtract.kt", "ExternalPlay.kt", "FbDash.kt", "FileKind.kt", "HlsBudget.kt", "HlsChoice.kt", "HlsIndex.kt", "HlsIo.kt", "HlsMark.kt", "HlsParser.kt", "MediaKind.kt", "PlayProxy.kt", "RemuxCheck.kt", "TsMp4.kt", "TsRemux.kt"), files().map { it.name }.sorted())
+        assertEquals(listOf("AudioExtract.kt", "ExternalPlay.kt", "FbDash.kt", "FileKind.kt", "HlsBudget.kt", "HlsChoice.kt", "HlsIndex.kt", "HlsIo.kt", "HlsParser.kt", "PlayProxy.kt", "RemuxCheck.kt", "TsMp4.kt", "TsRemux.kt"), files().map { it.name }.sorted())
     }
 }

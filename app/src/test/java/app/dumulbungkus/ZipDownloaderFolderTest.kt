@@ -1,12 +1,12 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.core.RemoteFile
+import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.FailedFile
 import app.dumulbungkus.download.FolderTarget
 import app.dumulbungkus.download.ResumeLostException
 import app.dumulbungkus.download.ZipDownloader
 import app.dumulbungkus.download.ZipProgress
-import app.dumulbungkus.extract.RemoteFile
-import app.dumulbungkus.extract.ShareInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

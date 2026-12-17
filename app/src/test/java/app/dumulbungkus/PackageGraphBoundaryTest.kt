@@ -15,6 +15,7 @@ import org.junit.Test
  * Keadaan awal = v0.36.346 (v0.36.345 + buang impor mati). v0.36.348: `core` jadi package tujuan, daftar disesuaikan dengan tepi yang pindah.
  * v0.36.349: `Site`, `RedirectGuard`, `LinkClean`, dan `UrlHost` ke core (batch 1b+1c).
  * v0.36.351: tipe kontrak download pindah dari ui ke download (batch 2).
+ * v0.36.352: model data (`RemoteFile`, `ShareInfo`, `DownloadSource`, penanda media) pindah ke core (batch 3a).
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -24,31 +25,31 @@ class PackageGraphBoundaryTest {
         "adblock>extract" to 1,
         "adblock>storage" to 3,
         "browser>adblock" to 26,
-        "browser>core" to 11,
+        "browser>core" to 14,
         "browser>download" to 4,
-        "browser>extract" to 10,
-        "browser>media" to 8,
+        "browser>extract" to 9,
+        "browser>media" to 6,
         "browser>storage" to 8,
         "browser>ui" to 3,
-        "download>core" to 5,
-        "download>extract" to 42,
-        "download>media" to 19,
+        "download>core" to 39,
+        "download>extract" to 15,
+        "download>media" to 12,
         "download>storage" to 36,
         "download>ui" to 1,
         "extract>browser" to 4,
-        "extract>core" to 12,
+        "extract>core" to 34,
         "extract>download" to 1,
-        "extract>media" to 9,
+        "extract>media" to 5,
         "extract>storage" to 3,
-        "media>core" to 4,
-        "media>extract" to 9,
+        "media>core" to 8,
+        "media>extract" to 4,
         "root>browser" to 1,
-        "storage>core" to 2,
-        "storage>extract" to 7,
-        "ui>core" to 11,
+        "storage>core" to 3,
+        "storage>extract" to 6,
+        "ui>core" to 17,
         "ui>download" to 64,
-        "ui>extract" to 33,
-        "ui>media" to 13,
+        "ui>extract" to 28,
+        "ui>media" to 12,
         "ui>storage" to 35
     )
 

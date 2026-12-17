@@ -1,34 +1,13 @@
 package app.dumulbungkus.extract
 
 import android.content.Context
-import app.dumulbungkus.media.MediaKind
+import app.dumulbungkus.core.DEFAULT_SOURCE_ID
 import app.dumulbungkus.browser.SniffHeaders
+import app.dumulbungkus.core.DownloadSource
+import app.dumulbungkus.core.RemoteFile
+import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.storage.Prefs
 import java.io.IOException
-
-/** Satu file hasil parse. [path] sudah termasuk struktur folder, mis. "/Album/foto1.jpg". */
-data class RemoteFile(
-    val path: String,
-    val name: String,
-    val size: Long,
-    /** Alamat unduh dari sumbernya (TeraBox: dlink). Cara memakainya ditentukan [Extractor.resolveDownload]. */
-    val dlink: String,
-    /** URL thumbnail (foto/video). Kosong kalau sumbernya tidak menyediakan. */
-    val thumb: String = "",
-    /** [LinkSource.id] sumbernya, supaya unduhan (termasuk Coba ulang dan Lanjutkan) memilih [Extractor] yang benar. */
-    val source: String = Sources.DEFAULT_ID,
-    /** Ukuran belum diketahui (diukur menyusul lewat [Extractor.fillSizes]); [size] 0 belum berarti file kosong. */
-    val sizeUnknown: Boolean = false,
-    /** v0.35.99: id file di sumbernya (TeraBox: fs_id), dipakai untuk streaming HLS. Kosong = tidak diketahui. */
-    val fsid: String = "",
-) {
-    /**
-     * v0.36.205: jenis media, dibaca SEKALI dari [dlink] saat objek dibangun. Properti badan, bukan parameter konstruktor:
-     * `copy(dlink = ...)` memanggil konstruktor lagi jadi jenisnya ikut dihitung ulang, tidak bisa basi atau lupa diisi.
-     * Alamat berpenanda tetap disimpan apa adanya di riwayat dan catatan Lanjutkan; hanya pembacanya yang berpindah ke sini.
-     */
-    val kind: MediaKind = MediaKind.of(dlink)
-}
 
 /**
  * v0.35.99: playlist HLS (M3U8) hasil [Extractor.hlsPlaylist]. [url] = alamat playlist (untuk menyelesaikan alamat relatif),
@@ -43,18 +22,6 @@ class HlsPlaylist(
     val type: String = "",
     /** Tinggi video terbesar yang tertulis di playlist (RESOLUTION=WxH); 0 = playlist tidak menyebutnya. */
     val height: Int = 0,
-)
-
-data class ShareInfo(
-    val title: String,
-    val files: List<RemoteFile>,
-    val debug: String = "",
-    /**
-     * Seluruh file share (v0.35.18), diisi kalau [files] hanya sebagian yang dipilih. Nama file di tujuan dihitung
-     * atas seluruh share ([ZipDownloader.plan]) supaya tidak berubah mengikuti centangan: dua file bernama sama di
-     * subfolder berbeda (mode tanpa struktur folder) selalu mendapat nama yang sama di unduhan bertahap.
-     */
-    val all: List<RemoteFile>? = null,
 )
 
 /** Dilempar kalau share berhasil dibaca tapi tidak ada file yang bisa diunduh. */
@@ -89,29 +56,6 @@ interface LinkSource {
      */
     fun keyOf(url: String): String
 }
-
-/** Satu alamat yang dicoba untuk mengunduh sebuah file. [tag] muncul di alasan gagal (`_gagal.txt`). */
-class DownloadSource(
-    val tag: String,
-    val url: String,
-    val headers: Map<String, String> = emptyMap(),
-    /**
-     * Kalau diisi: balasan `text/html` pada alamat ini berarti halaman web (peringatan, kuota, tidak publik), bukan file.
-     * Pengunduh membuangnya dan mencatat alasan dari fungsi ini (menerima isi halamannya). Null = tidak diperiksa.
-     */
-    val explainHtml: ((String) -> String)? = null,
-    /**
-     * v0.36.7: [url] adalah playlist HLS (media atau master), bukan file. Pengunduh membaca playlist-nya lalu menyambung semua
-     * segmennya jadi satu file ([HlsTransport.pumpHls]); [explainHtml] dan Range tidak dipakai untuk sumber ini.
-     */
-    val hls: Boolean = false,
-    /**
-     * v0.36.25: [url] adalah trek video DASH Facebook dan [dashAudio] trek suaranya (boleh null). Dua-duanya diunduh berurutan
-     * ke satu file `.dash` lewat jalur potongan HLS ([HlsTransport.pumpHls], satu koneksi); digabung jadi MP4 sesudahnya.
-     */
-    val dash: Boolean = false,
-    val dashAudio: String? = null,
-)
 
 /** HEAD tanpa mengikuti redirect: isi header `Location`, atau null kalau tidak ada atau gagal. Disediakan pengunduh. */
 fun interface HeadProbe {
@@ -181,7 +125,7 @@ interface Extractor : LinkSource {
 /** Daftar [LinkSource] yang dikenal (versi murni, tanpa Context). Sumber baru didaftarkan di sini dan di [Extractors]. */
 object Sources {
     /** Sumber bawaan: untuk data lama (sebelum ada `source`) dan cadangan kalau link tidak dikenali. */
-    const val DEFAULT_ID = "terabox"
+    const val DEFAULT_ID = DEFAULT_SOURCE_ID
 
     // DirectSource menerima alamat http(s) apa saja (v0.35.110), jadi HARUS paling akhir: sumber yang lebih khusus menang dulu
     // v0.36.5: jalur tambahan link langsung ditaruh di belakang (tidak menerima link, hanya dipilih lewat RemoteFile.source)

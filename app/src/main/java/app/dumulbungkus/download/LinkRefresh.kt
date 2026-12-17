@@ -1,6 +1,7 @@
 package app.dumulbungkus.download
 
-import app.dumulbungkus.extract.RemoteFile
+import app.dumulbungkus.core.RemoteFile
+
 
 /**
  * v0.36.125: aturan murni untuk "perbarui alamat unduh di tengah unduhan". Alamat unduh bertanda tangan (TeraBox dlink)
