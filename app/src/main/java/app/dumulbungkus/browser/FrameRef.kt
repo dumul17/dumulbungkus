@@ -5,6 +5,9 @@ import android.util.Log
 import android.webkit.WebView
 import androidx.webkit.WebViewFeature
 import app.dumulbungkus.download.note
+import app.dumulbungkus.script.BridgeEntry
+import app.dumulbungkus.script.ScriptEntry
+import app.dumulbungkus.script.ScriptRegistry
 import app.dumulbungkus.storage.BrowserPrefs
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull

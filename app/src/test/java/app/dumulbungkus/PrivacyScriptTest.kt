@@ -1,8 +1,8 @@
 package app.dumulbungkus
 
 import app.dumulbungkus.adblock.Privacy
-import app.dumulbungkus.browser.ScriptHandles
-import app.dumulbungkus.browser.SyncResult
+import app.dumulbungkus.script.ScriptHandles
+import app.dumulbungkus.script.SyncResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

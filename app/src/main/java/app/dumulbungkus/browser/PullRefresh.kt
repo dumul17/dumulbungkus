@@ -7,6 +7,9 @@ import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import app.dumulbungkus.script.BridgeEntry
+import app.dumulbungkus.script.ScriptEntry
+import app.dumulbungkus.script.ScriptRegistry
 import com.google.android.material.color.MaterialColors
 import java.util.WeakHashMap
 

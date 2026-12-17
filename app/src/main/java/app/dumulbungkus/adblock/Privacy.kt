@@ -4,9 +4,9 @@ import android.content.Context
 import android.os.SystemClock
 import android.webkit.WebView
 import androidx.webkit.WebViewCompat
-import app.dumulbungkus.browser.ScriptEntry
-import app.dumulbungkus.browser.ScriptRegistry
-import app.dumulbungkus.browser.SyncResult
+import app.dumulbungkus.script.ScriptEntry
+import app.dumulbungkus.script.ScriptRegistry
+import app.dumulbungkus.script.SyncResult
 import app.dumulbungkus.core.LinkClean
 import app.dumulbungkus.storage.BrowserPrefs
 

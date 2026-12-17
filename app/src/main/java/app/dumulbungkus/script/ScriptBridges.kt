@@ -1,4 +1,4 @@
-package app.dumulbungkus.browser
+package app.dumulbungkus.script
 
 import java.util.WeakHashMap
 
@@ -16,7 +16,7 @@ class BridgeEntry(val name: String, val origins: Set<String>) {
     }
 
     companion object {
-        /** Jembatan yang memang harus menerima pesan dari semua origin/frame: asal frame media ([FrameRef]) dan area gulir dalam ([InnerScroll]). */
+        /** Jembatan yang memang harus menerima pesan dari semua origin/frame: asal frame media (`FrameRef`) dan area gulir dalam (`InnerScroll`). */
         val WIDE_ALLOWED: Set<String> = setOf("dumulFrame", "dumulScroll")
     }
 }

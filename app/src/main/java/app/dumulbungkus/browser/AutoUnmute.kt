@@ -5,6 +5,9 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.webkit.WebView
 import androidx.webkit.WebViewFeature
+import app.dumulbungkus.script.BridgeEntry
+import app.dumulbungkus.script.ScriptEntry
+import app.dumulbungkus.script.ScriptRegistry
 import org.json.JSONObject
 
 /**

@@ -1,6 +1,8 @@
 package app.dumulbungkus.browser
 
 import android.webkit.WebView
+import app.dumulbungkus.script.ScriptEntry
+import app.dumulbungkus.script.ScriptRegistry
 
 /**
  * v0.36.129: zoom halaman dengan gestur cubit (pinch) di browser mini.

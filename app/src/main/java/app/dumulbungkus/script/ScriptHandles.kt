@@ -1,4 +1,4 @@
-package app.dumulbungkus.browser
+package app.dumulbungkus.script
 
 import java.util.WeakHashMap
 

@@ -1,4 +1,4 @@
-package app.dumulbungkus.browser
+package app.dumulbungkus.script
 
 import android.webkit.WebView
 import androidx.webkit.ScriptHandler

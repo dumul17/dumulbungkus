@@ -1,5 +1,7 @@
 package app.dumulbungkus.browser
 
+import app.dumulbungkus.script.ScriptEntry
+
 /**
  * v0.36.47: mode malam halaman di browser mini. Dibuat dengan membalik warna halaman lewat CSS (`filter: invert + hue-rotate`),
  * gambar/video/kanvas dibalik sekali lagi supaya tampil normal. Cara ini jalan di semua versi WebView (tidak bergantung pada
@@ -18,7 +20,7 @@ object NightMode {
      */
     fun js(on: Boolean): String = if (on) ON_JS else OFF_JS
 
-    /** Skrip awal dokumen mode malam sebagai entri registry ([ScriptRegistry]), v0.36.173. Dipasang hanya selagi saklarnya nyala. */
+    /** Skrip awal dokumen mode malam sebagai entri registry (`ScriptRegistry`), v0.36.173. Dipasang hanya selagi saklarnya nyala. */
     val ENTRY = ScriptEntry("night-mode", ON_JS, setOf("*"))
 
     private const val OFF_JS = """

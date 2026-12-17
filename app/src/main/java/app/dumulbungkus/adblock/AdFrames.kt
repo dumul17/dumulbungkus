@@ -10,8 +10,8 @@ import app.dumulbungkus.adblock.AdScripts.SWEEP_JS
 import app.dumulbungkus.adblock.BlockPolicy.HOST_PATH
 import app.dumulbungkus.adblock.BlockPolicy.PATH_HINTS
 import app.dumulbungkus.adblock.BlockPolicy.TRACK_TAILS
-import app.dumulbungkus.browser.ScriptEntry
-import app.dumulbungkus.browser.ScriptRegistry
+import app.dumulbungkus.script.ScriptEntry
+import app.dumulbungkus.script.ScriptRegistry
 import org.json.JSONArray
 
 /**

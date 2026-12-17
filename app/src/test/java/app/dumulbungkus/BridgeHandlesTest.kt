@@ -1,8 +1,8 @@
 package app.dumulbungkus
 
 import app.dumulbungkus.browser.AutoUnmute
-import app.dumulbungkus.browser.BridgeEntry
-import app.dumulbungkus.browser.BridgeHandles
+import app.dumulbungkus.script.BridgeEntry
+import app.dumulbungkus.script.BridgeHandles
 import app.dumulbungkus.browser.FrameRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

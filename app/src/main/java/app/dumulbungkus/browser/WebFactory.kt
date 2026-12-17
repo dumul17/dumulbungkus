@@ -11,6 +11,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.Privacy
+import app.dumulbungkus.script.ScriptRegistry
 
 /**
  * v0.36.284: pabrik WebView browser mini (dipindah dari [BrowserActivity]); isinya tidak berubah. Setelan, skrip awal dokumen,
