@@ -39,7 +39,6 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -117,7 +116,7 @@ class BrowserActivity : AppCompatActivity() {
             t.base.addAll(back)
             wipeHistory = true
             w.stopLoading()
-            applyAutoplay(w, url) // v0.36.158
+            PageAutoplay.apply(w, url) // v0.36.158
             w.loadUrl(url)
         }
         override fun armFbHome(w: WebView) { fbHome.arm(w) }
@@ -210,6 +209,14 @@ class BrowserActivity : AppCompatActivity() {
         override fun launchFilePicker(intent: Intent) { pickFile.launch(intent) }
         override fun createWindow(view: WebView?, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean =
             popupWindows.create(view, isUserGesture, resultMsg)
+    })
+
+    /** v0.36.294: pembungkus tarik-ke-bawah per WebView + pelepasannya (dipindah ke [PullRefresh]). */
+    private val pull: PullRefresh = PullRefresh(this, object : PullRefresh.Host {
+        override fun content(): FrameLayout = this@BrowserActivity.content
+        override fun fullscreenActive(): Boolean = fullscreen.active
+        override fun pinchActive(): Boolean = pinching
+        override fun reload(w: WebView) { recovery.reload(w) }
     })
 
     /** Ditutup sungguhan lewat X: WebView dibuang. Selain itu WebView dititipkan di [ParkedWeb.view] saat activity hancur. */
@@ -432,7 +439,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun freezeCurrent(keep: Boolean) = this@BrowserActivity.freezeCurrent(keep)
         override fun openCurrent(url: String?) = this@BrowserActivity.openCurrent(url)
         override fun freshLoad(w: WebView) = recovery.freshLoad(w)
-        override fun applyAutoplay(w: WebView, url: String?) = this@BrowserActivity.applyAutoplay(w, url)
+        override fun applyAutoplay(w: WebView, url: String?) = PageAutoplay.apply(w, url)
         override fun updateNav() = this@BrowserActivity.updateNav()
         override fun refresh() = this@BrowserActivity.refresh()
         override fun persistTabs() = this@BrowserActivity.persistTabs()
@@ -511,7 +518,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun copyPageUrl() = this@BrowserActivity.copyPageUrl()
         override fun closeBrowser() = this@BrowserActivity.closeBrowser()
         override fun goBackOrLeave() = this@BrowserActivity.goBackOrLeave()
-        override fun applyAutoplayForHistory(delta: Int) = this@BrowserActivity.applyAutoplayForHistory(web, delta)
+        override fun applyAutoplayForHistory(delta: Int) = PageAutoplay.forHistory(web, delta)
         override fun rebuildBar() { bottomBar?.rebuild() }
     })
 
@@ -546,7 +553,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         override fun openGiven(url: String) { this@BrowserActivity.openGiven(url) }
         override fun watchParkedEmpty(w: WebView) { recovery.watchParked(w) }
-        override fun applyRestoredAutoplay() { applyAutoplayForCurrent(this@BrowserActivity.web) }
+        override fun applyRestoredAutoplay() { PageAutoplay.forCurrent(this@BrowserActivity.web) }
         override fun go(input: String) { this@BrowserActivity.go(input) }
         override fun persistTabs() { this@BrowserActivity.persistTabs() }
     }
@@ -614,7 +621,7 @@ class BrowserActivity : AppCompatActivity() {
                 override val pageUrl: String get() = this@BrowserActivity.pageUrl
                 override val blockedPopup: String? get() = this@BrowserActivity.lastBlockedPopup
                 override fun wrappedWeb(): View {
-                    return wrap(this@BrowserActivity.web)
+                    return pull.wrap(this@BrowserActivity.web)
                 }
                 override fun go(input: String) {
                     this@BrowserActivity.go(input)
@@ -692,31 +699,11 @@ class BrowserActivity : AppCompatActivity() {
             // onPageStarted tidak terpicu navigasi SPA, jadi pengecualiannya tidak dipasang ulang di sana.
             setAcceptThirdPartyCookies(w, Privacy.accept3p(AdBlock.hostOf(w.url.orEmpty())))
         }
-        applyAutoplay(w, w.url) // v0.36.158
+        PageAutoplay.apply(w, w.url) // v0.36.158
         verticalGate.reset(UrlSuggest.isVerticalFeed(w.url), !MediaPolicy.requiresGesture(AdBlock.hostOf(w.url.orEmpty()), w.url)) // v0.36.241
     }
 
     private fun curTab(): BrowserStore.Tab = BrowserStore.tabs[BrowserStore.cur]
-
-    /** v0.36.158/v0.36.239: autoplay hanya di host YouTube dan rute feed vertikal ([MediaPolicy]). */
-    private fun applyAutoplay(w: WebView, url: String?) {
-        val need = MediaPolicy.requiresGesture(AdBlock.hostOf(url.orEmpty()), url)
-        if (w.settings.mediaPlaybackRequiresUserGesture != need) w.settings.mediaPlaybackRequiresUserGesture = need
-    }
-
-    /**
-     * v0.36.169 (audit #10): Kembali/Maju memuat alamat dari riwayat tanpa lewat [go], jadi kebijakan autoplay harus dihitung dari
-     * alamat tujuan ([delta] -1 = Kembali, +1 = Maju), bukan dari halaman yang sedang ditinggalkan.
-     */
-    private fun applyAutoplayForHistory(w: WebView, delta: Int) {
-        val l = w.copyBackForwardList()
-        applyAutoplay(w, l.getItemAtIndex(l.currentIndex + delta)?.url)
-    }
-
-    /** v0.36.169 (audit #10): sesudah `restoreState`, kebijakan autoplay mengikuti halaman aktif yang dipulihkan. */
-    private fun applyAutoplayForCurrent(w: WebView) {
-        applyAutoplay(w, w.copyBackForwardList().currentItem?.url ?: w.url)
-    }
 
     /**
      * WebView menolak profil penyamaran: tab ini sebenarnya berjalan di profil biasa. Jangan ditampilkan sebagai penyamaran
@@ -743,32 +730,6 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /** Popup skrip yang tetap diizinkan: ke situs yang sama dengan halaman, atau ke layanan login yang lazim memakai jendela popup. */
-
-    /**
-     * v0.36.11: tiap WebView dibungkus [SwipeRefreshLayout] sendiri: tarik ke bawah dari paling atas halaman = muat ulang.
-     * Pembungkus mengingat targetnya sekali saja, jadi WebView baru (tab lain) selalu dapat pembungkus baru, dan pembungkus lama
-     * dibuang bersama WebView-nya ([unmount]). Halaman yang isinya menggulir sendiri (bukan WebView-nya) tetap dibaca "di paling atas".
-     */
-    private fun wrap(w: WebView): SwipeRefreshLayout = SwipeRefreshLayout(this).apply {
-        setDistanceToTriggerSync((96 * resources.displayMetrics.density).toInt())
-        setProgressBackgroundColorSchemeColor(
-            MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY),
-        )
-        setColorSchemeColors(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorPrimary, Color.BLUE))
-        setOnChildScrollUpCallback { _, _ -> w.canScrollVertically(-1) || fullscreen.active || pinching || UrlSuggest.isVerticalFeed(w.url) } // v0.36.238/v0.36.239: feed vertikal menggulir di kontainer internal, tarik-ke-bawah mencuri gesturnya
-        setOnRefreshListener {
-            recovery.reload(w) // v0.36.98
-            postDelayed({ isRefreshing = false }, 12_000) // jaring pengaman kalau halaman tidak pernah melapor selesai
-        }
-        addView(w, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-    }
-
-    /** Lepas [w] dari layar bersama pembungkus tarik-ke-bawahnya. */
-    private fun unmount(w: WebView) {
-        val p = w.parent as? ViewGroup ?: return
-        p.removeView(w)
-        if (p is SwipeRefreshLayout) content.removeView(p)
-    }
 
     /** Maju pudar dan mati kalau tidak ada halaman di depan. */
     private fun updateNav() {
@@ -870,7 +831,7 @@ class BrowserActivity : AppCompatActivity() {
             web.saveState(b)
             t.state = b
         }
-        unmount(web)
+        pull.unmount(web)
         if (keep && hold) {
             heldWebs.hold(t, web) // v0.36.98: tab pembuka ditahan hidup, tidak dibuang
             return
@@ -908,7 +869,7 @@ class BrowserActivity : AppCompatActivity() {
             MediaHold.release(w) // v0.36.157: tab yang ditahan tampil lagi
         }
         web = w
-        content.addView(wrap(w), 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        content.addView(pull.wrap(w), 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         hits.clear()
         collector.resetDisguised() // temuan halaman tab sebelumnya tidak berlaku; halaman ini mencari sendiri saat dimuat
         fbTracks.clear()
@@ -931,12 +892,12 @@ class BrowserActivity : AppCompatActivity() {
             }
             url != null -> go(url)
             st != null && w.restoreState(st) != null -> {
-                applyAutoplayForCurrent(w) // v0.36.169 (audit #10): halaman yang dipulihkan bukan lewat go()
+                PageAutoplay.forCurrent(w) // v0.36.169 (audit #10): halaman yang dipulihkan bukan lewat go()
                 recovery.armRestore(w, t.snap)
                 fbHome.arm(w) // v0.36.240: shell FB selesai dimuat melucuti pengawas pemulihan walau feed masih skeleton
             }
             t.url.startsWith("http") -> {
-                applyAutoplay(w, t.url) // v0.36.158
+                PageAutoplay.apply(w, t.url) // v0.36.158
                 w.loadUrl(t.url)
             }
             else -> showStart(true) // tab baru: halaman awal buatan sendiri, tidak lagi langsung ke mesin pencari
@@ -966,7 +927,7 @@ class BrowserActivity : AppCompatActivity() {
                 refresh()
             }
             web.canGoBack() -> {
-                applyAutoplayForHistory(web, -1) // v0.36.169 (audit #10)
+                PageAutoplay.forHistory(web, -1) // v0.36.169 (audit #10)
                 web.goBack()
             }
             curTab().base.isNotEmpty() -> {
@@ -1088,7 +1049,7 @@ class BrowserActivity : AppCompatActivity() {
         recovery.cancel() // v0.36.98: user memuat alamat lain: pengawas pemulihan tidak berlaku
         fbHome.cancel()
         curTab().url = url // langsung, supaya tab yang diminimalkan sebelum onPageStarted tidak dikira tab baru
-        applyAutoplay(web, url) // v0.36.158: alamat diketik langsung: host sudah diketahui sebelum dimuat
+        PageAutoplay.apply(web, url) // v0.36.158: alamat diketik langsung: host sudah diketahui sebelum dimuat
         verticalGate.pageStarted(UrlSuggest.isVerticalFeed(url), !MediaPolicy.requiresGesture(AdBlock.hostOf(url), url)) // v0.36.241
         web.loadUrl(url)
     }
