@@ -31,7 +31,6 @@ import app.dumulbungkus.adblock.AdRules
 import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.adblock.PrivateNet
 import app.dumulbungkus.adblock.RedirectGuard
-import app.dumulbungkus.extract.DirectExtractor
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.ui.ComposeHostActivity
 import androidx.activity.OnBackPressedCallback
