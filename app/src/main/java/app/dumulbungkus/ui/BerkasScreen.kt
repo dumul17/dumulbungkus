@@ -185,7 +185,7 @@ private fun tap(
 }
 
 /** Progres jalur yang sedang menulis `.part` ini (nama cocok), atau null kalau tidak ada yang menulisnya (v0.35.72). */
-private fun writingNow(e: Entry, active: List<ZipProgress>): ZipProgress? {
+internal fun writingNow(e: Entry, active: List<ZipProgress>): ZipProgress? {
     if (!e.isPart) return null
     val base = e.name.dropLast(".part".length)
     return active.firstOrNull { base.equals(it.name.substringAfterLast('/'), ignoreCase = true) }
@@ -195,7 +195,7 @@ private fun writingNow(e: Entry, active: List<ZipProgress>): ZipProgress? {
  * Toast untuk `.part` yang tidak bisa dilanjutkan dari sini. Sedang diunduh (nama cocok dengan file aktif) = bilang begitu
  * dengan persennya; ada unduhan lain berjalan = tunggu dulu (Download memang terkunci); selain itu petunjuk lama.
  */
-private fun partToast(ctx: Context, e: Entry, busy: Boolean, active: ZipProgress?) {
+internal fun partToast(ctx: Context, e: Entry, busy: Boolean, active: ZipProgress?) {
     val msg = when {
         active != null ->
             ctx.getString(R.string.berkas_part_active, active.filePercent)
@@ -674,160 +674,31 @@ internal fun BerkasScreen(
                 )
             }
             confirmDel?.let { e ->
-                AlertDialog(
-                    onDismissRequest = { confirmDel = null },
-                    title = { Text(stringResource(R.string.berkas_delete_title)) },
-                    text = {
-                        Text(stringResource(if (e.isDir) R.string.berkas_delete_folder_msg else R.string.berkas_delete_msg, e.name))
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                confirmDel = null
-                                scope.launch {
-                                    when (withContext(Dispatchers.IO) { deleteEntry(ctx, t, e) }) {
-                                        OpResult.OK -> {
-                                            hits = hits.filter { it.docId != e.docId }
-                                            rev++
-                                            Toast.makeText(ctx, R.string.berkas_deleted, Toast.LENGTH_SHORT).show()
-                                        }
-                                        OpResult.NO_PERMISSION ->
-                                            Toast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
-                                        OpResult.FAILED ->
-                                            Toast.makeText(ctx, R.string.berkas_delete_fail, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                        ) { Text(stringResource(R.string.berkas_delete)) }
-                    },
-                    dismissButton = { TextButton(onClick = { confirmDel = null }) { Text(stringResource(R.string.btn_cancel)) } },
-                )
+                ConfirmDeleteDialog(ctx, t, scope, e, onDismiss = { confirmDel = null }) {
+                    hits = hitsAfterDelete(hits, e)
+                    rev++
+                }
             }
             partDel?.let { e ->
-                AlertDialog(
-                    onDismissRequest = { partDel = null },
-                    title = { Text(stringResource(R.string.berkas_part_del_title)) },
-                    text = { Text(stringResource(R.string.berkas_part_del_msg, e.name, formatSize(e.size.coerceAtLeast(0L)))) },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                partDel = null
-                                scope.launch {
-                                    // dicek lagi: unduhan bisa saja mulai menulis `.part` ini selagi dialog terbuka
-                                    val writing = writingNow(e, active())
-                                    if (writing != null) {
-                                        partToast(ctx, e, busy, writing)
-                                        return@launch
-                                    }
-                                    val res = withContext(Dispatchers.IO) {
-                                        deleteEntry(ctx, t, e).also { r0 ->
-                                            if (r0 == OpResult.OK) forgetPartIdentity(ctx, t, e, Sessions.load(ctx))
-                                        }
-                                    }
-                                    when (res) {
-                                        OpResult.OK -> {
-                                            hits = hits.filter { it.docId != e.docId }
-                                            rev++
-                                            Toast.makeText(ctx, R.string.berkas_deleted, Toast.LENGTH_SHORT).show()
-                                        }
-                                        OpResult.NO_PERMISSION ->
-                                            Toast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
-                                        OpResult.FAILED ->
-                                            Toast.makeText(ctx, R.string.berkas_delete_fail, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                        ) { Text(stringResource(R.string.berkas_delete)) }
-                    },
-                    dismissButton = { TextButton(onClick = { partDel = null }) { Text(stringResource(R.string.btn_cancel)) } },
-                )
+                PartDeleteDialog(ctx, t, scope, e, busy, active, onDismiss = { partDel = null }) {
+                    hits = hitsAfterDelete(hits, e)
+                    rev++
+                }
             }
             if (confirmSisa) {
-                val nama = sisa.map { it.e.name } + sisaPart.map { it.e.name }
-                val totalSisa = sisa.sumOf { it.e.size.coerceAtLeast(0L) } + sisaPart.sumOf { it.e.size.coerceAtLeast(0L) }
-                val daftar = nama.take(8).joinToString("\n") { "\u2022 $it" } + if (nama.size > 8) "\n\u2026" else ""
-                AlertDialog(
-                    onDismissRequest = { confirmSisa = false },
-                    title = { Text(stringResource(R.string.berkas_sisa_title, nama.size)) },
-                    text = { Text(stringResource(R.string.berkas_sisa_msg, formatSize(totalSisa), daftar)) },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                confirmSisa = false
-                                scope.launch {
-                                    // dihitung ulang dari catatan dan zip saat ini: yang dihapus hanya yang masih sisa sekarang
-                                    val fresh = findSisa(
-                                        ctx,
-                                        t,
-                                        entries.orEmpty(),
-                                        withContext(Dispatchers.IO) { Sessions.load(ctx) },
-                                        DownloadHub.busyZips(),
-                                    )
-                                    // `.part` dibandingkan ulang byte demi byte dari daftar folder yang baru dibaca
-                                    val freshPart = findSisaPart(
-                                        ctx,
-                                        t,
-                                        withContext(Dispatchers.IO) { curId?.let { listDir(ctx, t, it) } }.orEmpty(),
-                                        DownloadHub.inFlight().any { it.toFolder },
-                                        false,
-                                    )
-                                    var ok = 0
-                                    var failed = 0
-                                    var denied = false
-                                    for (h in fresh) {
-                                        if (denied) {
-                                            failed++
-                                        } else {
-                                            val res = withContext(Dispatchers.IO) {
-                                                deleteEntry(ctx, t, h.e).also { r0 ->
-                                                    if (r0 == OpResult.OK) Sessions.removeSession(ctx, h.rec)
-                                                }
-                                            }
-                                            when (res) {
-                                                OpResult.OK -> ok++
-                                                OpResult.NO_PERMISSION -> {
-                                                    denied = true
-                                                    failed++
-                                                }
-                                                OpResult.FAILED -> failed++
-                                            }
-                                        }
-                                    }
-                                    for (h in freshPart) {
-                                        // unduhan folder yang mulai di tengah penghapusan: `.part` tidak disentuh lagi
-                                        if (denied || DownloadHub.inFlight().any { it.toFolder }) {
-                                            failed++
-                                            continue
-                                        }
-                                        val res = withContext(Dispatchers.IO) {
-                                            deleteEntry(ctx, t, h.e).also { r0 ->
-                                                if (r0 == OpResult.OK) forgetPartIdentity(ctx, t, h.e, Sessions.load(ctx))
-                                            }
-                                        }
-                                        when (res) {
-                                            OpResult.OK -> ok++
-                                            OpResult.NO_PERMISSION -> {
-                                                denied = true
-                                                failed++
-                                            }
-                                            OpResult.FAILED -> failed++
-                                        }
-                                    }
-                                    sisaOnly = false
-                                    rev++
-                                    val msg = when {
-                                        fresh.isEmpty() && freshPart.isEmpty() -> ctx.getString(R.string.berkas_sisa_none)
-                                        denied && ok == 0 -> ctx.getString(R.string.berkas_no_write)
-                                        ok == 0 -> ctx.getString(R.string.berkas_delete_fail)
-                                        failed == 0 -> ctx.getString(R.string.berkas_deleted_many, ok)
-                                        else -> ctx.getString(R.string.berkas_deleted_some, ok, failed)
-                                    }
-                                    Toast.makeText(ctx, msg, if (denied && ok == 0) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                        ) { Text(stringResource(R.string.berkas_sisa_delete)) }
+                SisaDeleteDialog(
+                    ctx = ctx,
+                    t = t,
+                    scope = scope,
+                    sisa = sisa,
+                    sisaPart = sisaPart,
+                    entries = { entries },
+                    curId = curId,
+                    onDismiss = { confirmSisa = false },
+                    onDone = {
+                        sisaOnly = false
+                        rev++
                     },
-                    dismissButton = { TextButton(onClick = { confirmSisa = false }) { Text(stringResource(R.string.btn_cancel)) } },
                 )
             }
             renaming?.let { e ->
@@ -836,106 +707,27 @@ internal fun BerkasScreen(
                     onDismiss = { renaming = null },
                     onConfirm = { n ->
                         renaming = null
-                        when {
-                            n.endsWith(".part", ignoreCase = true) ->
-                                Toast.makeText(ctx, R.string.berkas_name_part, Toast.LENGTH_SHORT).show()
-                            e.parentPath.isEmpty() && entries?.any { it.docId != e.docId && it.name.equals(n, ignoreCase = true) } == true ->
-                                Toast.makeText(ctx, R.string.berkas_name_exists, Toast.LENGTH_SHORT).show()
-                            else -> scope.launch {
-                                val (res, newId) = withContext(Dispatchers.IO) { renameEntry(ctx, t, e, n) }
-                                when (res) {
-                                    OpResult.OK -> {
-                                        hits = if (newId != null) {
-                                            hits.map {
-                                                if (it.docId == e.docId) {
-                                                    Entry(newId, n, e.mime, e.size, e.modified, e.flags).also { x ->
-                                                        x.parentPath = e.parentPath
-                                                        x.parentId = e.parentId
-                                                    }
-                                                } else {
-                                                    it
-                                                }
-                                            }
-                                        } else {
-                                            hits.filter { it.docId != e.docId }
-                                        }
-                                        rev++
-                                    }
-                                    OpResult.NO_PERMISSION ->
-                                        Toast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
-                                    OpResult.FAILED ->
-                                        Toast.makeText(ctx, R.string.berkas_rename_fail, Toast.LENGTH_SHORT).show()
-                                }
-                            }
+                        launchRename(ctx, t, scope, e, n, entries) { newId ->
+                            hits = hitsAfterRename(hits, e, n, newId)
+                            rev++
                         }
                     },
                 )
             }
             if (confirmMany) {
                 val list = pruneNested(picked.values)
-                val dirCount = list.count { it.isDir }
-                AlertDialog(
-                    onDismissRequest = { confirmMany = false },
-                    title = { Text(stringResource(R.string.berkas_delete_title)) },
-                    text = {
-                        Text(
-                            if (dirCount > 0) {
-                                stringResource(R.string.berkas_delete_many_dirs_msg, list.size, dirCount)
-                            } else {
-                                stringResource(R.string.berkas_delete_many_msg, list.size)
-                            },
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                confirmMany = false
-                                scope.launch {
-                                    val r = withContext(Dispatchers.IO) { deleteMany(ctx, t, list) }
-                                    val goneDirs = list.filter { it.isDir && it.docId in r.okIds }
-                                    hits = hits.filter { h -> h.docId !in r.okIds && goneDirs.none { d -> under(h, d) } }
-                                    exitSelect()
-                                    rev++
-                                    val denied = r.ok == 0 && r.noPermission
-                                    val msg = when {
-                                        denied -> ctx.getString(R.string.berkas_no_write)
-                                        r.ok == 0 -> ctx.getString(R.string.berkas_delete_fail)
-                                        r.failed == 0 -> ctx.getString(R.string.berkas_deleted_many, r.ok)
-                                        else -> ctx.getString(R.string.berkas_deleted_some, r.ok, r.failed)
-                                    }
-                                    Toast.makeText(ctx, msg, if (denied) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                        ) { Text(stringResource(R.string.berkas_delete)) }
-                    },
-                    dismissButton = { TextButton(onClick = { confirmMany = false }) { Text(stringResource(R.string.btn_cancel)) } },
-                )
+                ConfirmManyDialog(ctx, t, scope, list, onDismiss = { confirmMany = false }) { r ->
+                    hits = hitsAfterDeleteMany(hits, list, r.okIds)
+                    exitSelect()
+                    rev++
+                }
             }
             if (creating) {
                 CreateDialog(
                     onDismiss = { creating = false },
                     onConfirm = { n, folder ->
                         creating = false
-                        val parent = curId
-                        when {
-                            parent == null -> {}
-                            n.endsWith(".part", ignoreCase = true) ->
-                                Toast.makeText(ctx, R.string.berkas_name_part, Toast.LENGTH_SHORT).show()
-                            entries?.any { it.name.equals(n, ignoreCase = true) } == true ->
-                                Toast.makeText(ctx, R.string.berkas_name_exists, Toast.LENGTH_SHORT).show()
-                            else -> scope.launch {
-                                when (withContext(Dispatchers.IO) { createEntry(ctx, t, parent, n, folder) }) {
-                                    OpResult.OK -> {
-                                        rev++
-                                        Toast.makeText(ctx, R.string.berkas_created, Toast.LENGTH_SHORT).show()
-                                    }
-                                    OpResult.NO_PERMISSION ->
-                                        Toast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
-                                    OpResult.FAILED ->
-                                        Toast.makeText(ctx, R.string.berkas_create_fail, Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
+                        launchCreate(ctx, t, scope, curId, n, folder, entries) { rev++ }
                     },
                 )
             }
