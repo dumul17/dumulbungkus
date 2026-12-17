@@ -759,40 +759,13 @@ internal fun BerkasScreen(
                 )
             }
             partPick?.let { pk ->
-                AlertDialog(
-                    onDismissRequest = { partPick = null },
-                    title = { Text(stringResource(R.string.berkas_part_pick_title)) },
-                    text = {
-                        Column {
-                            Text(
-                                text = stringResource(R.string.berkas_part_pick_msg, pk.e.name),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                            pk.cands.forEach { c ->
-                                TextButton(
-                                    onClick = {
-                                        partPick = null
-                                        sheet = SheetReq(pk.e, false, c)
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        Text(c.title.ifEmpty { c.link }, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        Text(
-                                            text = c.link,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                PartPickDialog(
+                    pk = pk,
+                    onDismiss = { partPick = null },
+                    onPick = { c ->
+                        partPick = null
+                        sheet = SheetReq(pk.e, false, c)
                     },
-                    confirmButton = {},
-                    dismissButton = { TextButton(onClick = { partPick = null }) { Text(stringResource(R.string.btn_cancel)) } },
                 )
             }
             confirmDel?.let { e ->
@@ -1062,44 +1035,10 @@ internal fun BerkasScreen(
                 )
             }
             BerkasRemux.name?.let { n ->
-                AlertDialog(
-                    onDismissRequest = {},
-                    title = { Text(stringResource(if (BerkasRemux.audio) R.string.berkas_audio_title else R.string.berkas_remux_title)) },
-                    text = {
-                        Column {
-                            Text(n, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                            LinearProgressIndicator(
-                                progress = { BerkasRemux.pct / 100f },
-                                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                            )
-                            Text(
-                                text = "${BerkasRemux.pct}%",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                            Text(
-                                text = stringResource(if (BerkasRemux.audio) R.string.berkas_audio_note else R.string.berkas_remux_note),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
-                    },
-                    confirmButton = { TextButton(onClick = { BerkasRemux.job?.cancel() }) { Text(stringResource(R.string.btn_cancel)) } },
-                )
+                RemuxProgressDialog(n)
             }
             if (BerkasClip.pasting) {
-                AlertDialog(
-                    onDismissRequest = {},
-                    confirmButton = {},
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
-                            Spacer(Modifier.width(16.dp))
-                            Text(stringResource(R.string.berkas_pasting))
-                        }
-                    },
-                )
+                PastingDialog()
             }
             info?.let { e ->
                 InfoDialog(
