@@ -17,6 +17,10 @@ internal class TabAgent(
     private val chromeUa: () -> String,
     private val persistTabs: () -> Unit,
 ) {
+    /**
+     * Alamat browser tab [t]: pilihan Agen pengguna ([UserAgents], v0.36.20) kalau ada; selain itu [BrowserStore.Tab.desktop] = Chrome Linux
+     * (tanpa "Android" dan "Mobile"); selain itu bawaan WebView tanpa "; wv".
+     */
     private fun uaFor(t: BrowserStore.Tab): String = UserAgents.compose(chromeUa(), t.ua, t.desktop)
 
     fun applyAgent(w: WebView, t: BrowserStore.Tab) {

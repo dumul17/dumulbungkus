@@ -307,6 +307,9 @@ class BrowserActivity : AppCompatActivity() {
         .followRedirects(true)
         .build()
 
+    /** v0.36.279: Mode malam, Hapus data, dan Terjemahkan dari menu (dipindah ke [PageModes]). */
+    private val pageModes = PageModes(this, web = { web }, incognito = { curTab().incognito }, onStart = { onStart }, translator = translator, applyNight = { w, on -> applyNight(w, on) })
+
     /** v0.36.278: Mode desktop dan Agen pengguna per tab (dipindah ke [TabAgent]). */
     private val tabAgent = TabAgent(this, web = { web }, curTab = { curTab() }, onStart = { onStart }, chromeUa = { chromeUa() }, persistTabs = { persistTabs() })
 
@@ -359,13 +362,13 @@ class BrowserActivity : AppCompatActivity() {
         override val sniffOn: Boolean get() = this@BrowserActivity.sniffOn
         override val pageHost: String get() = this@BrowserActivity.pageHost
         override fun newTab() = this@BrowserActivity.newTab()
-        override fun toggleTranslate() = this@BrowserActivity.toggleTranslate()
+        override fun toggleTranslate() = pageModes.toggleTranslate()
         override fun showHistory() = this@BrowserActivity.showHistory()
         override fun showBookmarks() = this@BrowserActivity.showBookmarks()
         override fun toggleBookmark() = pageActions.toggleBookmark()
         override fun showSearchEngine() = this@BrowserActivity.showSearchEngine()
-        override fun toggleNight() = this@BrowserActivity.toggleNight()
-        override fun showClearData() = this@BrowserActivity.showClearData()
+        override fun toggleNight() = pageModes.toggleNight()
+        override fun showClearData() = pageModes.showClearData()
         override fun savePage() = pageSaver.save()
         override fun reloadPage() = this@BrowserActivity.reloadPage()
         override fun openFind() { find?.open() }
@@ -1187,24 +1190,6 @@ class BrowserActivity : AppCompatActivity() {
     // ---------- terjemahkan halaman (v0.36.43) ----------
 
     /** Menu Terjemahkan: belum diterjemahkan = terjemahkan ke Indonesia; sudah = pilih Tampilkan asli atau Terjemahkan konten baru. */
-    private fun toggleTranslate() {
-        if (onStart || web.url.isNullOrEmpty()) {
-            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (!translator.active) {
-            translator.start()
-            return
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Halaman diterjemahkan")
-            .setItems(arrayOf("Tampilkan asli", "Terjemahkan konten baru")) { _, which ->
-                if (which == 0) translator.restore() else translator.start()
-            }
-            .setNegativeButton("Tutup", null)
-            .show()
-    }
-
     // ---------- mode penyamaran (v0.36.41) ----------
 
     /** Tombol Penyamaran di daftar tab: buka tab penyamaran baru (di HP tanpa profil WebView terpisah, tanya dulu). */
@@ -1265,10 +1250,6 @@ class BrowserActivity : AppCompatActivity() {
         WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
     }
 
-    /**
-     * Alamat browser tab [t]: pilihan Agen pengguna ([UserAgents], v0.36.20) kalau ada; selain itu [BrowserStore.Tab.desktop] = Chrome Linux
-     * (tanpa "Android" dan "Mobile"); selain itu bawaan WebView tanpa "; wv".
-     */
     private fun canSwipeTab(dir: Int): Boolean = TabRange.canMove(BrowserStore.cur, BrowserStore.tabs.size, dir)
 
     private var swipeToast: Toast? = null
@@ -1550,33 +1531,6 @@ class BrowserActivity : AppCompatActivity() {
     private fun showSearchEngine() = BrowserDialogs.searchEngine(this)
 
     /** Mode malam/siang isi halaman ([NightMode]): berlaku langsung di halaman ini, dan di halaman lain begitu dimuat. */
-    private fun toggleNight() {
-        val on = !BrowserStore.nightMode(this)
-        BrowserStore.setNightMode(this, on)
-        applyNight(web, on)
-        web.evaluateJavascript(NightMode.js(on), null) // halaman yang sudah terbuka berubah sekarang juga
-        Toast.makeText(this, if (on) "Mode malam nyala" else "Mode siang", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun showClearData() = BrowserDialogs.clearData(this) { clearData(it) }
-
-    /** [c] searah dengan daftar di [BrowserDialogs.clearData]. Cache, penyimpanan web, dan cookie mengikuti profil tab aktif (penyamaran punya profil sendiri). */
-    @Suppress("DEPRECATION")
-    private fun clearData(c: BooleanArray) {
-        val inc = curTab().incognito
-        if (c[0]) web.clearCache(true)
-        if (c[1]) web.clearFormData()
-        if (c[2]) BrowserStore.clear(this)
-        if (c[3]) BrowserStore.closed.clear()
-        if (c[4]) Incognito.webStorage(inc).deleteAllData()
-        if (c[5]) {
-            val cm = Incognito.cookies(inc)
-            cm.removeAllCookies(null)
-            cm.flush()
-        }
-        Toast.makeText(this, "Data dihapus", Toast.LENGTH_SHORT).show()
-    }
-
     /** Bookmark dan Riwayat: satu panel layar penuh ([BrowserPanels.showLibrary]); ketuk = buka di tab ini. */
     private fun showBookmarks() = BrowserPanels.showLibrary(this, startOnBookmarks = true) { go(it) }
 
