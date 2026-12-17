@@ -103,10 +103,25 @@ class BrowserActivity : AppCompatActivity() {
         override fun exitIncognito() = incognitoTabs.confirmExit()
     }, heldWebs)
 
-    /** v0.36.98: pemulihan dari [WebView.restoreState] belum selesai dimuat (lihat [armRestoreWatch]). */
-    private var restoreDone = true
-    private var restoreSeq = 0
-    private var restoreBack: List<String> = emptyList()
+    /** v0.36.293: pengawas restoreState, muat segar, dan muat ulang (dipindah ke [PageRecovery]). */
+    private val recovery: PageRecovery<WebView> = PageRecovery(object : PageRecovery.Host<WebView> {
+        override fun shown(w: WebView): Boolean = w === web
+        override fun current(w: WebView): Boolean = w === web && !isFinishing && !isDestroyed
+        override fun later(w: WebView, delayMs: Long, block: () -> Unit) { w.postDelayed({ block() }, delayMs) }
+        override fun probeEmpty(w: WebView, act: (Boolean) -> Unit) { DocProbe.run(w) { act(it == "empty") } }
+        override fun reload(w: WebView) { w.reload() }
+        override fun tabUrl(): String = curTab().url
+        override fun loadFresh(w: WebView, url: String, back: List<String>) {
+            val t = curTab()
+            t.base.clear()
+            t.base.addAll(back)
+            wipeHistory = true
+            w.stopLoading()
+            applyAutoplay(w, url) // v0.36.158
+            w.loadUrl(url)
+        }
+        override fun armFbHome(w: WebView) { fbHome.arm(w) }
+    })
 
     /** v0.36.240: token watchdog skeleton beranda FB, sendiri supaya tidak saling membatalkan pengawas pemulihan. */
     private val fbHome = FbHomeWatch(object : FbHomeWatch.Host {
@@ -116,8 +131,8 @@ class BrowserActivity : AppCompatActivity() {
         override fun probe(w: WebView, act: (String) -> Unit) = DocProbe.run(w, act)
         override fun loadFresh(w: WebView) {
             syncTab() // alamat SPA beranda belum tentu ada di tab; freshLoad memuat dari alamat tab
-            restoreBack = effectiveBack(curTab()) // jangan timpa riwayat Kembali dengan restoreBack basi
-            freshLoad(w)
+            recovery.back = effectiveBack(curTab()) // jangan timpa riwayat Kembali dengan daftar basi
+            recovery.freshLoad(w)
         }
     })
 
@@ -404,11 +419,11 @@ class BrowserActivity : AppCompatActivity() {
             get() = this@BrowserActivity.pageUrl
             set(value) { this@BrowserActivity.pageUrl = value }
         override var restoreDone: Boolean
-            get() = this@BrowserActivity.restoreDone
-            set(value) { this@BrowserActivity.restoreDone = value }
+            get() = recovery.done
+            set(value) { recovery.done = value }
         override var restoreBack: List<String>
-            get() = this@BrowserActivity.restoreBack
-            set(value) { this@BrowserActivity.restoreBack = value }
+            get() = recovery.back
+            set(value) { recovery.back = value }
         override var wipeHistory: Boolean
             get() = this@BrowserActivity.wipeHistory
             set(value) { this@BrowserActivity.wipeHistory = value }
@@ -416,7 +431,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun effectiveBack(t: BrowserStore.Tab) = this@BrowserActivity.effectiveBack(t)
         override fun freezeCurrent(keep: Boolean) = this@BrowserActivity.freezeCurrent(keep)
         override fun openCurrent(url: String?) = this@BrowserActivity.openCurrent(url)
-        override fun freshLoad(w: WebView) = this@BrowserActivity.freshLoad(w)
+        override fun freshLoad(w: WebView) = recovery.freshLoad(w)
         override fun applyAutoplay(w: WebView, url: String?) = this@BrowserActivity.applyAutoplay(w, url)
         override fun updateNav() = this@BrowserActivity.updateNav()
         override fun refresh() = this@BrowserActivity.refresh()
@@ -479,7 +494,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun toggleNight() = pageModes.toggleNight()
         override fun showClearData() = pageModes.showClearData()
         override fun savePage() = pageSaver.save()
-        override fun reloadPage() = this@BrowserActivity.reloadPage()
+        override fun reloadPage() = recovery.reload(web)
         override fun openFind() { find?.open() }
         override fun showZoom() = this@BrowserActivity.showZoom()
         override fun showSource() = pageActions.showSource()
@@ -530,7 +545,7 @@ class BrowserActivity : AppCompatActivity() {
             refresh()
         }
         override fun openGiven(url: String) { this@BrowserActivity.openGiven(url) }
-        override fun watchParkedEmpty(w: WebView) { this@BrowserActivity.watchParkedEmpty(w) }
+        override fun watchParkedEmpty(w: WebView) { recovery.watchParked(w) }
         override fun applyRestoredAutoplay() { applyAutoplayForCurrent(this@BrowserActivity.web) }
         override fun go(input: String) { this@BrowserActivity.go(input) }
         override fun persistTabs() { this@BrowserActivity.persistTabs() }
@@ -742,7 +757,7 @@ class BrowserActivity : AppCompatActivity() {
         setColorSchemeColors(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorPrimary, Color.BLUE))
         setOnChildScrollUpCallback { _, _ -> w.canScrollVertically(-1) || fullscreen.active || pinching || UrlSuggest.isVerticalFeed(w.url) } // v0.36.238/v0.36.239: feed vertikal menggulir di kontainer internal, tarik-ke-bawah mencuri gesturnya
         setOnRefreshListener {
-            reloadPage(w) // v0.36.98
+            recovery.reload(w) // v0.36.98
             postDelayed({ isRefreshing = false }, 12_000) // jaring pengaman kalau halaman tidak pernah melapor selesai
         }
         addView(w, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -868,68 +883,13 @@ class BrowserActivity : AppCompatActivity() {
         web.destroy()
     }
 
-    private val RESTORE_WATCH_MS = 10_000L
-
-    /**
-     * v0.36.98: jaring pengaman untuk tab beku yang dipulihkan lewat restoreState: kalau dalam [RESTORE_WATCH_MS] halamannya belum
-     * selesai dimuat (putih kosong, tidak mau muat ulang), halaman dimuat dari alamatnya lagi ([freshLoad]).
-     */
-    private fun armRestoreWatch(w: WebView, t: BrowserStore.Tab) {
-        val seq = ++restoreSeq
-        restoreDone = false
-        restoreBack = t.snap
-        w.postDelayed({
-            if (seq != restoreSeq || restoreDone || w !== web || isFinishing || isDestroyed) return@postDelayed
-            freshLoad(w)
-        }, RESTORE_WATCH_MS)
-    }
-
-    /** Muat alamat tab aktif dari nol (tanpa riwayat hasil pulihan yang rusak); halaman-halaman sebelumnya diingat di [BrowserStore.Tab.base]. */
-    private fun freshLoad(w: WebView) {
-        val t = curTab()
-        val u = t.url
-        restoreSeq++
-        restoreDone = true
-        if (!u.startsWith("http")) {
-            w.reload()
-            return
-        }
-        t.base.clear()
-        t.base.addAll(restoreBack)
-        wipeHistory = true
-        w.stopLoading()
-        applyAutoplay(w, u) // v0.36.158
-        w.loadUrl(u)
-    }
-
-    private fun ifDocEmpty(w: WebView, act: (Boolean) -> Unit) = DocProbe.run(w) { act(it == "empty") }
-
-    /** v0.36.238: sesudah WebView titipan dipasang lagi, cek sekali isi dokumennya; kosong = muat segar dari alamat tab. */
-    private fun watchParkedEmpty(w: WebView) {
-        val seq = ++restoreSeq
-        w.postDelayed({
-            if (seq != restoreSeq || w !== web || isFinishing || isDestroyed) return@postDelayed
-            ifDocEmpty(w) { empty -> if (empty && seq == restoreSeq && w === web && !isFinishing && !isDestroyed) freshLoad(w) }
-        }, 600) // beri SPA kesempatan remount dulu sesudah onResume
-        fbHome.arm(w) // v0.36.240: skeleton lolos cek kosong di atas, watchdog yang menangkapnya
-    }
-
-    /** Muat ulang: kalau halaman hasil pulihan belum utuh atau dokumennya kosong polos, muat dari nol (reload() di WebView seperti itu tidak berefek). */
-    private fun reloadPage(w: WebView = web) {
-        if (w !== web) { w.reload(); return }
-        if (!restoreDone) { freshLoad(w); return }
-        // cek dulu sebelum reload: reload yang sudah jalan membuat readyState sibuk dan cek kosongnya tidak akan kena
-        ifDocEmpty(w) { empty -> if (w === web) { if (empty) freshLoad(w) else w.reload() } }
-    }
-
     /** Pasang WebView baru untuk tab aktif: muat [url] kalau diberikan, selain itu pulihkan keadaan bekunya, atau halaman awal. */
     private fun openCurrent(url: String?) {
         zoomPanel.dismiss() // panel zoom milik tab sebelumnya
         translator.reset()
         val t = curTab()
-        restoreSeq++ // pengawas pemulihan tab sebelumnya tidak berlaku lagi
+        recovery.cancel() // pengawas pemulihan tab sebelumnya tidak berlaku lagi
         fbHome.cancel() // v0.36.240: watchdog tab sebelumnya tidak berlaku lagi
-        restoreDone = true
         // v0.36.98: tab ini ditahan hidup waktu ditinggalkan: pakai WebView-nya lagi, tanpa muat ulang atau pulihkan riwayat
         val reuse = heldWebs.of(t)
         if (reuse != null && (reuse.dead || url != null)) {
@@ -972,8 +932,8 @@ class BrowserActivity : AppCompatActivity() {
             url != null -> go(url)
             st != null && w.restoreState(st) != null -> {
                 applyAutoplayForCurrent(w) // v0.36.169 (audit #10): halaman yang dipulihkan bukan lewat go()
-                armRestoreWatch(w, t)
-                fbHome.arm(w) // v0.36.240: shell FB selesai dimuat melucuti armRestoreWatch walau feed masih skeleton
+                recovery.armRestore(w, t.snap)
+                fbHome.arm(w) // v0.36.240: shell FB selesai dimuat melucuti pengawas pemulihan walau feed masih skeleton
             }
             t.url.startsWith("http") -> {
                 applyAutoplay(w, t.url) // v0.36.158
@@ -1125,9 +1085,8 @@ class BrowserActivity : AppCompatActivity() {
         if (t.isEmpty()) return
         val url = UrlSuggest.toUrl(t) { BrowserStore.searchUrl(this, it) } // v0.36.47: mesin pencari pilihan user (menu Mesin pencari), bawaan DuckDuckGo
         showStart(false)
-        restoreSeq++ // v0.36.98: user memuat alamat lain: pengawas pemulihan tidak berlaku
+        recovery.cancel() // v0.36.98: user memuat alamat lain: pengawas pemulihan tidak berlaku
         fbHome.cancel()
-        restoreDone = true
         curTab().url = url // langsung, supaya tab yang diminimalkan sebelum onPageStarted tidak dikira tab baru
         applyAutoplay(web, url) // v0.36.158: alamat diketik langsung: host sudah diketahui sebelum dimuat
         verticalGate.pageStarted(UrlSuggest.isVerticalFeed(url), !MediaPolicy.requiresGesture(AdBlock.hostOf(url), url)) // v0.36.241
