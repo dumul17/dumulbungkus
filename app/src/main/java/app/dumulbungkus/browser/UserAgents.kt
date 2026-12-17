@@ -22,6 +22,13 @@ object UserAgents {
     )
 
     /**
+     * v0.36.284: UA bawaan WebView dibersihkan jadi bentuk Chrome seluler (dipindah dari BrowserActivity.chromeUa): "; wv" membuat
+     * sebagian situs menganggap ini WebView dan menyajikan halaman lain / menolak, dan token " Version/4.0" hanya ada di WebView
+     * (Chrome asli tidak punya).
+     */
+    fun chrome(raw: String): String = raw.replace("; wv", "").replace(" Version/4.0", "")
+
+    /**
      * v0.36.252: UA akhir sebuah tab (dipindah dari BrowserActivity.uaFor). [base] = UA Chrome seluler bawaan WebView, [preset] =
      * indeks di [presets] (0 = Bawaan), [desktop] = Mode desktop (hanya berlaku kalau preset Bawaan). Versi Chrome dibaca dari [base].
      */

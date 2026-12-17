@@ -11,7 +11,6 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -21,7 +20,6 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
@@ -46,8 +44,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewFeature
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.color.MaterialColors
@@ -91,6 +87,11 @@ class BrowserActivity : AppCompatActivity() {
 
     /** v0.36.281: WebView tab pembuka yang ditahan hidup (dipindah ke [HeldWebs]). */
     private val heldWebs = HeldWebs { applicationContext }
+
+    /** v0.36.284: pabrik WebView (dipindah ke [WebFactory]); cubitan dicatat di [pinching]. */
+    private val webFactory = WebFactory({ applicationContext }, object : WebFactory.Host {
+        override fun pinch(on: Boolean) { pinching = on }
+    })
 
     /** v0.36.98: pemulihan dari [WebView.restoreState] belum selesai dimuat (lihat [armRestoreWatch]). */
     private var restoreDone = true
@@ -296,10 +297,10 @@ class BrowserActivity : AppCompatActivity() {
         .build()
 
     /** v0.36.279: Mode malam, Hapus data, dan Terjemahkan dari menu (dipindah ke [PageModes]). */
-    private val pageModes = PageModes(this, web = { web }, incognito = { curTab().incognito }, onStart = { onStart }, translator = translator, applyNight = { w, on -> applyNight(w, on) })
+    private val pageModes = PageModes(this, web = { web }, incognito = { curTab().incognito }, onStart = { onStart }, translator = translator, applyNight = { w, on -> webFactory.applyNight(w, on) })
 
     /** v0.36.278: Mode desktop dan Agen pengguna per tab (dipindah ke [TabAgent]). */
-    private val tabAgent = TabAgent(this, web = { web }, curTab = { curTab() }, onStart = { onStart }, chromeUa = { chromeUa() }, persistTabs = { persistTabs() })
+    private val tabAgent = TabAgent(this, web = { web }, curTab = { curTab() }, onStart = { onStart }, chromeUa = { webFactory.chromeUa() }, persistTabs = { persistTabs() })
 
     /** v0.36.276: bookmark, pintasan, dan lihat sumber halaman aktif (dipindah ke [PageActions]). */
     private val pageActions = PageActions(this, web = { web }, incognito = { curTab().incognito })
@@ -555,7 +556,7 @@ class BrowserActivity : AppCompatActivity() {
         if (BrowserStore.tabs.isEmpty()) BrowserStore.tabs.add(BrowserStore.Tab())
         // v0.36.41: tidak ada tab penyamaran yang hidup = sisa profil penyamaran (proses dimatikan sistem) dibuang sebelum dipakai lagi
         if (BrowserStore.tabs.none { it.incognito }) Incognito.wipe()
-        web = parked ?: newWebView(curTab().incognito, onNoProfile = { downgradeIncognito(curTab()) })
+        web = parked ?: webFactory.create(curTab().incognito, onNoProfile = { downgradeIncognito(curTab()) })
         if (parked == null && (curTab().desktop || curTab().ua != 0)) tabAgent.applyAgent(web, curTab()) // sebelum memuat apa pun
         AutoUnmute.permit.set(tapOk) // v0.36.144: WebView titipan dari activity lama ikut memakai izin activity ini
         attachWeb(web)
@@ -693,80 +694,6 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     // ---------- tab (v0.36.11) ----------
-
-    /** WebView baru dengan setelan browser. Konteksnya pembungkus yang bisa ditukar (lihat [attachWeb]). */
-    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
-    private fun newWebView(incognito: Boolean = false, onNoProfile: (() -> Unit)? = null) = WebView(MutableContextWrapper(applicationContext)).apply {
-        // sebelum apa pun, WebView belum boleh memuat. Ditolak = tab tidak boleh berpura-pura penyamaran (lihat [downgradeIncognito])
-        if (incognito && !Incognito.attach(this)) onNoProfile?.invoke()
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-        settings.javaScriptCanOpenWindowsAutomatically = false // tanpa popup yang tidak diminta user (lihat onCreateWindow)
-        // v0.36.158 (audit #2): autoplay tanpa ketukan hanya untuk host YouTube ([MediaPolicy]); bawaan WebView (butuh ketukan) di tempat lain.
-        // Dipasang per halaman lewat [applyAutoplay] (onPageStarted, [go], [attachWeb]); sebelum host diketahui tetap yang paling ketat.
-        // Tab di latar tetap dijeda lewat [MediaHold.pause] dan onPause.
-        settings.mediaPlaybackRequiresUserGesture = true
-        settings.setSupportMultipleWindows(true) // target=_blank dan window.open dari ketukan user -> tab baru
-        // v0.36.129: zoom halaman dengan cubit (tombol +/- bawaan WebView tidak ditampilkan); meta viewport yang mengunci zoom dilonggarkan [PinchZoom]
-        settings.setSupportZoom(true)
-        settings.builtInZoomControls = true
-        settings.displayZoomControls = false
-        PinchZoom.install(this)
-        setOnTouchListener { _, e ->
-            when (e.actionMasked) {
-                MotionEvent.ACTION_POINTER_DOWN -> pinching = true
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> pinching = false
-            }
-            false // WebView tetap memproses sentuhannya sendiri
-        }
-        // v0.36.19: UA dibuat sama persis dengan Chrome seluler ([chromeUa]); header X-Requested-With (berisi nama paket app, penanda
-        // WebView yang dibaca Cloudflare dkk.) tidak dikirim ke situs mana pun
-        settings.userAgentString = chromeUa()
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
-            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
-        }
-        // v0.36.47: situs tidak mengikuti tema sistem (prefers-color-scheme dipaksa terang); gelap-terang halaman hanya ditentukan
-        // saklar Mode malam/siang ([NightMode]). Tanpa ini situs yang punya tema gelap ikut gelap sendiri saat HP mode malam, lalu
-        // bertabrakan dengan pembalikan warna (terang sesaat, lalu gelap).
-        lockLightScheme(settings)
-        applyNight(this, BrowserStore.nightMode(applicationContext))
-        AdBlock.installFrames(this) // v0.36.48: pemburu spanduk di semua frame (termasuk iframe lintas situs)
-        Privacy.install(this) // v0.36.82: sinyal opt-out + derau sidik jari di awal dokumen semua frame
-        FrameRef.install(this) // v0.36.48: asal frame untuk Referer/Origin media di iframe lintas situs
-        // v0.36.141: video halaman tontonan YouTube dibunyikan otomatis (tanpa ketuk "Ketuk untuk bunyikan").
-        // v0.36.143 (audit #1): ketukan sintetis hanya lewat saat activity sedang tampil dan Beranda tidak menutupi WebView.
-        // v0.36.144: izinnya dipasang activity yang tampil lewat [tapOk] (bukan ditangkap di sini), supaya WebView titipan tetap bekerja.
-        AutoUnmute.install(this)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun lockLightScheme(settings: WebSettings) {
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
-            WebSettingsCompat.setForceDark(settings, WebSettingsCompat.FORCE_DARK_OFF)
-        }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false)
-        }
-    }
-
-    /**
-     * v0.36.47: pasang ([on]) atau lepas mode malam di [w]. Skrip awal dokumen jalan sebelum halaman digambar (tanpa kedipan terang)
-     * di setiap halaman baru; latar WebView ikut hitam supaya tidak ada kilatan putih di antara halaman.
-     */
-    private fun applyNight(w: WebView, on: Boolean) {
-        w.setBackgroundColor(if (on) Color.BLACK else Color.WHITE)
-        // v0.36.173: pegangan skripnya dipegang [ScriptRegistry] (cadangan kalau WebView tanpa skrip awal dokumen: [Client.applyNight] per halaman).
-        // v0.36.174: [ScriptRegistry.sync] (nyala = pasang kalau belum, mati = lepas); tidak lagi lepas-pasang manual tiap panggilan.
-        ScriptRegistry.sync(w, NightMode.ENTRY.name, if (on) NightMode.ENTRY else null)
-    }
-
-    /**
-     * UA bawaan WebView dibersihkan jadi bentuk Chrome seluler: "; wv" membuat sebagian situs menganggap ini WebView dan
-     * menyajikan halaman lain / menolak, dan token " Version/4.0" hanya ada di WebView (Chrome asli tidak punya).
-     */
-    private fun chromeUa(): String =
-        WebSettings.getDefaultUserAgent(applicationContext).replace("; wv", "").replace(" Version/4.0", "")
 
     /**
      * v0.36.6: WebView hidup lebih lama dari activity (dititipkan di ParkedWeb.view saat diminimalkan), jadi konteksnya
@@ -1104,7 +1031,7 @@ class BrowserActivity : AppCompatActivity() {
             heldWebs.release(reuse)
         }
         val keepAlive = reuse?.takeIf { !it.dead && url == null }
-        val w = keepAlive?.web ?: newWebView(t.incognito, onNoProfile = { downgradeIncognito(t) })
+        val w = keepAlive?.web ?: webFactory.create(t.incognito, onNoProfile = { downgradeIncognito(t) })
         NetLog.off = t.incognito // log jaringan tidak mencatat tab penyamaran
         NetLog.clear()
         if (keepAlive == null && (t.desktop || t.ua != 0)) tabAgent.applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
