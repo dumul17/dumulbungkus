@@ -16,8 +16,8 @@ class BridgeEntry(val name: String, val origins: Set<String>) {
     }
 
     companion object {
-        /** Satu-satunya jembatan yang memang harus menerima pesan dari semua origin/frame (pelapor asal frame media, [FrameRef]). */
-        val WIDE_ALLOWED: Set<String> = setOf("dumulFrame")
+        /** Jembatan yang memang harus menerima pesan dari semua origin/frame: asal frame media ([FrameRef]) dan area gulir dalam ([InnerScroll]). */
+        val WIDE_ALLOWED: Set<String> = setOf("dumulFrame", "dumulScroll")
     }
 }
 

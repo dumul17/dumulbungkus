@@ -4,6 +4,7 @@ import app.dumulbungkus.adblock.AdFrames
 import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.browser.AutoUnmute
 import app.dumulbungkus.browser.FrameRef
+import app.dumulbungkus.browser.InnerScroll
 import app.dumulbungkus.browser.NightMode
 import app.dumulbungkus.browser.PinchZoom
 import org.junit.Assert.assertEquals
@@ -15,7 +16,7 @@ import org.junit.Test
  * Nama harus unik (nama = kunci pegangan per WebView); entri baru wajib ditambahkan ke daftar ini.
  */
 class ScriptInventoryTest {
-    private val entries = listOf(PinchZoom.ENTRY, NightMode.ENTRY, FrameRef.ENTRY, FrameRef.AV1_ENTRY, AutoUnmute.ENTRY)
+    private val entries = listOf(PinchZoom.ENTRY, NightMode.ENTRY, FrameRef.ENTRY, FrameRef.AV1_ENTRY, AutoUnmute.ENTRY, InnerScroll.ENTRY)
 
     @Test
     fun namaEntriUnik() {
@@ -24,7 +25,7 @@ class ScriptInventoryTest {
 
     @Test
     fun namaEntriTerkunci() {
-        assertEquals(setOf("pinch-zoom", "night-mode", "frame-ref", "hide-av1", "auto-unmute"), entries.map { it.name }.toSet())
+        assertEquals(setOf("pinch-zoom", "night-mode", "frame-ref", "hide-av1", "auto-unmute", "inner-scroll"), entries.map { it.name }.toSet())
     }
 
     @Test

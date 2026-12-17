@@ -92,6 +92,6 @@ class BridgeHandlesTest {
         assertEquals(setOf("*"), FrameRef.BRIDGE.origins)
         assertEquals("dumulUnmute", AutoUnmute.BRIDGE.name)
         assertEquals(setOf("https://*.youtube.com"), AutoUnmute.BRIDGE.origins)
-        assertEquals(setOf("dumulFrame"), BridgeEntry.WIDE_ALLOWED)
+        assertEquals(setOf("dumulFrame", "dumulScroll"), BridgeEntry.WIDE_ALLOWED)
     }
 }
