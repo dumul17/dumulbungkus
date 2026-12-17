@@ -12,7 +12,6 @@ import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.R
 import app.dumulbungkus.extract.DirectLanes
 import app.dumulbungkus.extract.ShareInfo
-import app.dumulbungkus.media.MediaKind
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.ResumeRequest
@@ -87,6 +86,12 @@ class DownloadFlow(
         ::ignoreWhileChecking, ::startZip, ::retryZipName,
     )
 
+    private val gate = BeginGate(
+        ctx, probe, dialogs, prepare, retryState, uiScope,
+    ) { uri, info, wifiOnly, retry, toFolder, items, rctx, convertMp4, clash ->
+        launch(uri, info, wifiOnly, retry, toFolder, items, rctx, convertMp4, clash)
+    }
+
     /**
      * v0.35.37: ringkasan folder untuk dialog "Lanjutkan unduhan folder" sedang dihitung (2-3 detik di share besar).
      * Selama itu Lanjutkan dan Download lain diabaikan dengan toast, supaya tidak ada dua alur membuka dialog.
@@ -137,7 +142,7 @@ class DownloadFlow(
                     (if (merge != null && !merge.full) withContext(Dispatchers.IO) { probe.sizeOf(merge.source) } else 0L)
                 val free = withContext(Dispatchers.IO) { probe.freeBytesAt(uri) }
                 if (free == null || free >= needed) {
-                    begin(uri, info, merge, ctx = ctx)
+                    gate.begin(uri, info, merge, ctx = ctx)
                 } else {
                     dialogs.offer(PendingDialog.Space(uri, info, merge, needed, free, ctx = ctx)) // v0.36.166: hasil async, tidak menimpa dialog lain
                 }
@@ -200,7 +205,7 @@ class DownloadFlow(
                 return@launch
             }
             val info = ShareInfo(title = "", files = plan.failed.map { it.file })
-            begin(plan.source, info, toFolder = true, items = plan.failed)
+            gate.begin(plan.source, info, toFolder = true, items = plan.failed)
         }
     }
 
@@ -258,12 +263,12 @@ class DownloadFlow(
                 if (other > 0) say(this@DownloadFlow.ctx.getString(R.string.folder_structure_differs, other), long = true)
                 val free = withContext(Dispatchers.IO) { probe.freeBytesAtFolder(tree) }
                 if (free == null || free >= total) {
-                    begin(tree, info, toFolder = true, ctx = ctx)
+                    gate.begin(tree, info, toFolder = true, ctx = ctx)
                     return@launch
                 }
                 val needed = withContext(Dispatchers.IO) { probe.remainingBytes(tree, info, ctx?.link ?: checkState.currentLink) }?.plus(reserve) ?: total
                 if (free >= needed) {
-                    begin(tree, info, toFolder = true, ctx = ctx)
+                    gate.begin(tree, info, toFolder = true, ctx = ctx)
                 } else {
                     dialogs.offer(PendingDialog.Space(tree, info, null, needed, free, toFolder = true, ctx = ctx)) // v0.36.166
                 }
@@ -273,114 +278,23 @@ class DownloadFlow(
         }
     }
 
-    /** Opsi "hanya Wi-Fi" aktif tapi koneksi aktif bukan Wi-Fi (data seluler): tanya dulu. Selain itu langsung jalan. */
-    private fun begin(
-        uri: Uri,
-        info: ShareInfo,
-        retry: RetryPlan? = null,
-        toFolder: Boolean = false,
-        items: List<FailedFile>? = null,
-        ctx: ResumeCtx? = null,
-        convertMp4: Boolean = true,
-        mp4Asked: Boolean = false,
-        clash: NameClash? = null,
-        clashAsked: Boolean = false,
-    ) {
-        // v0.36.24: HLS .ts ke folder akan diubah ke MP4 dan .ts dihapus: beri tahu sekali sebelum jalan
-        if (toFolder && !mp4Asked && Prefs.autoMp4(this.ctx) && !Prefs.mp4Informed(this.ctx) &&
-            (items?.map { it.file } ?: info.files).any { it.kind == MediaKind.HLS && it.name.endsWith(".ts", ignoreCase = true) }
-        ) {
-            dialogs.current = PendingDialog.Mp4(uri, info, retry, toFolder, items, ctx)
-            return
-        }
-        // v0.36.126: setelan nama bentrok = Tanya: periksa folder dulu, tanya hanya kalau ada file yang bentrok. Urutan dialog:
-        // ruang, MP4, nama bentrok, Wi-Fi; jawabannya ikut sampai unduhan masuk antrean
-        if (toFolder && !clashAsked && NameClashSetting.chosen(this.ctx) == NameClash.ASK) {
-            askClash(uri, info, retry, items, ctx, convertMp4)
-            return
-        }
-        val wifiOnly = Prefs.wifiOnly(this.ctx)
-        if (!wifiOnly || !NetworkCheck.notOnWifi(this.ctx)) {
-            launch(uri, info, wifiOnly, retry, toFolder, items, ctx, convertMp4, clash)
-            return
-        }
-        dialogs.current = PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx, convertMp4, clash)
-    }
+    // ---------- gerbang dialog sebelum antre: lihat [BeginGate] (v0.36.314) ----------
 
-    /**
-     * v0.36.126: baca isi folder tujuan (kartu persiapan tampil), lalu tanya kalau ada file yang bentrok. Tidak ada yang bentrok =
-     * lanjut tanpa dialog, dengan perilaku Otomatis (tidak ada yang perlu diputuskan).
-     */
-    private fun askClash(uri: Uri, info: ShareInfo, retry: RetryPlan?, items: List<FailedFile>?, ctx: ResumeCtx?, convertMp4: Boolean) {
-        uiScope.launch {
-            val pid = prepare.begin(info.title, R.string.prepare_stage_folder, coroutineContext[Job])
-            val clashing = try {
-                withContext(Dispatchers.IO) { probe.clashingNames(uri, info, items) }
-            } catch (e: CancellationException) {
-                retryState.autoMerge = null
-                throw e
-            } finally {
-                prepare.end(pid)
-            }
-            if (clashing.isEmpty()) {
-                begin(uri, info, retry, true, items, ctx, convertMp4, mp4Asked = true, clash = NameClash.AUTO, clashAsked = true)
-            } else {
-                dialogs.offer(PendingDialog.Clash(uri, info, retry, items, ctx, convertMp4, clashing.size, clashing.take(3))) // v0.36.156: tidak menimpa dialog lain
-            }
-        }
-    }
+    fun clashChoose(d: PendingDialog.Clash, choice: NameClash) = gate.clashChoose(d, choice)
 
-    /** Jawaban dialog nama bentrok: [choice] berlaku untuk unduhan ini saja (setelan Opsi tidak berubah). */
-    fun clashChoose(d: PendingDialog.Clash, choice: NameClash) {
-        dialogs.current = null
-        begin(d.uri, d.info, d.retry, true, d.items, d.ctx, d.convertMp4, mp4Asked = true, clash = choice, clashAsked = true)
-    }
+    fun clashCancel(d: PendingDialog.Clash) = gate.clashCancel(d)
 
-    /** Batal dari dialog nama bentrok (mode folder: folder pilihan user tidak pernah dihapus). */
-    fun clashCancel(d: PendingDialog.Clash) {
-        dialogs.current = null
-        retryState.autoMerge = null
-    }
+    fun spaceContinue(d: PendingDialog.Space) = gate.spaceContinue(d)
 
-    // ---------- keputusan dari dialog ----------
+    fun spaceCancel(d: PendingDialog.Space) = gate.spaceCancel(d)
 
-    fun spaceContinue(d: PendingDialog.Space) {
-        dialogs.current = null
-        begin(d.uri, d.info, d.retry, d.toFolder, ctx = d.ctx)
-    }
+    fun wifiChoose(d: PendingDialog.Wifi, wifiOnly: Boolean) = gate.wifiChoose(d, wifiOnly)
 
-    fun spaceCancel(d: PendingDialog.Space) {
-        dialogs.current = null
-        retryState.autoMerge = null
-        // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
-        if (!d.toFolder) probe.discardEmptyZip(d.uri)
-    }
+    fun mp4Choose(d: PendingDialog.Mp4, convert: Boolean) = gate.mp4Choose(d, convert)
 
-    /** [wifiOnly] true = tunggu Wi-Fi; false = pakai data seluler untuk unduhan ini saja. */
-    fun wifiChoose(d: PendingDialog.Wifi, wifiOnly: Boolean) {
-        dialogs.current = null
-        launch(d.uri, d.info, wifiOnly, d.retry, d.toFolder, d.items, d.ctx, d.convertMp4, d.clash)
-    }
+    fun mp4Cancel(d: PendingDialog.Mp4) = gate.mp4Cancel(d)
 
-    /** [convert] true = Lanjut dan diingat (tidak ditanya lagi); false = unduhan ini saja tanpa ubah ke MP4. */
-    fun mp4Choose(d: PendingDialog.Mp4, convert: Boolean) {
-        dialogs.current = null
-        if (convert) Prefs.setMp4Informed(ctx, true)
-        begin(d.uri, d.info, d.retry, d.toFolder, d.items, d.ctx, convertMp4 = convert, mp4Asked = true)
-    }
-
-    /** Batal dari dialog MP4 (hanya mode folder, folder pilihan user tidak pernah dihapus). */
-    fun mp4Cancel(d: PendingDialog.Mp4) {
-        dialogs.current = null
-        retryState.autoMerge = null
-    }
-
-    fun wifiCancel(d: PendingDialog.Wifi) {
-        dialogs.current = null
-        retryState.autoMerge = null
-        // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
-        if (!d.toFolder) probe.discardEmptyZip(d.uri)
-    }
+    fun wifiCancel(d: PendingDialog.Wifi) = gate.wifiCancel(d)
 
     // ---------- zip lama setelah coba ulang ----------
 
