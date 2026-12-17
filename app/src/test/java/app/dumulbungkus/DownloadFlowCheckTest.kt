@@ -27,6 +27,7 @@ class DownloadFlowCheckTest {
     }
 
     @Test fun cekLewatSlot() {
+        val c = code()
         assertTrue(c.count { "checkState.check.value" in it } >= 1)
         // v0.36.316: Cek lewat Beranda ikut pindah ke ResumeFlow (batch 6)
         assertTrue(code("ResumeFlow.kt").count { "checkState.check(" in it } >= 1)

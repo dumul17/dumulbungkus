@@ -24,6 +24,7 @@ class DownloadFlowPrepareTest {
     }
 
     @Test fun persiapanLewatSlot() {
+        val c = code()
         assertTrue(code("StartFlow.kt").count { "prepare.begin(" in it } >= 1)
         assertTrue(c.count { "prepare.end(" in it } >= 1)
     }
