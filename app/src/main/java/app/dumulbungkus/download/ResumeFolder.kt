@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
  * struktur. Pintu publik `DownloadFlow.runFolderSummary`/`resumeFolder*`/`resumeGone*`/`structure*` tetap sebagai penerus,
  * jadi `ComposeHostActivity` dan `DownloadDialogs` tidak berubah. `prepareCancel` sengaja tetap di [DownloadFlow] (urusan
  * kartu persiapan, bukan Lanjutkan). [applyKeepFromSession] dan [continueResume] `internal` karena `onResumeChecked`,
- * `decideResume`, dan `resumeChoose` masih di [DownloadFlow].
+ * `decideResume`, dan `resumeChoose` ada di luar kelas ini (sejak v0.36.316 di [ResumeFlow]).
  *
  * Urutan baca-kosongkan state sekali-pakai dan penetapan `resumeBack`/`forcePickFolder`/`resumeFolder` sebelum
  * [askThenPick] (Back dari pemilih membacanya) dipindah apa adanya. [redoZipName]/[retryZipName] masih milik [DownloadFlow]

@@ -13,12 +13,10 @@ import app.dumulbungkus.extract.DirectLanes
 import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.Prefs
-import app.dumulbungkus.storage.ResumeRequest
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.ui.CheckUi
 import app.dumulbungkus.ui.PendingDialog
 import app.dumulbungkus.ui.ResumeCtx
-import app.dumulbungkus.ui.ResumeJob
 import app.dumulbungkus.ui.ResumeUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -95,6 +93,10 @@ class DownloadFlow(
     ) { uri, info, wifiOnly, retry, toFolder, items, rctx, convertMp4, clash ->
         launch(uri, info, wifiOnly, retry, toFolder, items, rctx, convertMp4, clash)
     }
+
+    private val resume = ResumeFlow(
+        ctx, probe, dialogs, resumeState, checkState, uiScope, queue, folderResume, pickOldZip, goHome, onNotice,
+    )
 
     /**
      * v0.35.37: ringkasan folder untuk dialog "Lanjutkan unduhan folder" sedang dihitung (2-3 detik di share besar).
@@ -229,7 +231,7 @@ class DownloadFlow(
         }
         retryState.redoName = s.zipName
         retryState.redoSource = plan.source
-        startAutoResume(plan.source, s)
+        resume.startAutoResume(plan.source, s)
     }
 
     /** Nama usulan zip gabungan: nama zip lama + " (lengkap)". Nama bisa diubah user di pemilih lokasi. */
@@ -311,219 +313,33 @@ class DownloadFlow(
 
     fun oldZipKeep() = oldZips.keep()
 
-    // ---------- lanjutkan dari zip lama (6c) ----------
+    // ---------- Lanjutkan: pintu masuk + hasil Cek, lihat [ResumeFlow] (v0.36.316) ----------
 
-    /** Tombol Lanjutkan dari zip lama: jelaskan dulu; pemilih zip dibuka dari dialognya. */
-    fun showResumeIntro() {
-        if (DownloadHub.isRunning) return
-        dialogs.current = PendingDialog.ResumeIntro
-    }
+    fun showResumeIntro() = resume.showResumeIntro()
 
-    fun resumeIntroPick() {
-        dialogs.current = null
-        pickOldZip()
-    }
+    fun resumeIntroPick() = resume.resumeIntroPick()
+
+    fun onOldZipPicked(old: Uri) = resume.onOldZipPicked(old)
+
+    fun resumeFromSession(s: DlSession) = resume.resumeFromSession(s)
+
+    fun resumeKnownGo(d: PendingDialog.ResumeKnown) = resume.resumeKnownGo(d)
+
+    fun resumeChoose(d: PendingDialog.ResumeChoice, which: Int) = resume.resumeChoose(d, which)
+
+    fun resumeCancel() = resume.resumeCancel()
+
+    fun resumeRetry(u: ResumeUi.Failed) = resume.resumeRetry(u)
+
+    fun resumeViaHome(u: ResumeUi.Failed) = resume.resumeViaHome(u)
+
+    fun onCheckChanged(c: CheckUi) = resume.onCheckChanged(c)
+
+    fun onResumeChecked(u: ResumeUi.Checked) = resume.onResumeChecked(u)
 
     /** Dialog yang hanya punya tombol batal atau OK: kosongkan saja. */
     fun dismissDialog() {
         dialogs.current = null
-    }
-
-    /** Zip lama sudah dipilih: simpan izinnya, pastikan benar zip, lalu tentukan daftar file yang dilanjutkan. */
-    fun onOldZipPicked(old: Uri) {
-        try {
-            resolver.takePersistableUriPermission(
-                old,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-        } catch (_: Exception) {
-            try {
-                resolver.takePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Exception) {
-                // izin sementara sudah cukup untuk membaca
-            }
-        }
-        uiScope.launch {
-            // jangan sampai file bukan-zip dianggap zip lama lalu ditawarkan untuk dihapus
-            val isZip = withContext(Dispatchers.IO) { probe.looksLikeZip(old) }
-            if (!isZip) {
-                say(R.string.resume_zip_not_zip, long = true)
-                return@launch
-            }
-            val name = withContext(Dispatchers.IO) { probe.displayNameOf(old) }
-            decideResume(old, name)
-        }
-    }
-
-    /**
-     * Lanjutkan dari satu catatan di tab Lainnya: zip (atau folder) sudah diketahui dari catatan, jadi pemilih
-     * dilewati. Zip yang sudah dihapus atau izinnya hilang memberi tahu user (catatannya tetap, user yang memutuskan).
-     * Catatan mode folder: Cek link, centang file dari catatan, lalu unduh ke folder yang sama; file yang sudah utuh di
-     * sana dilewati dan sisa .part diteruskan ([FolderSink]).
-     */
-    fun resumeFromSession(s: DlSession) {
-        if (ignoreWhileChecking()) return
-        val old = Uri.parse(s.zipUri)
-        // v0.35.15: Lanjutkan boleh saat ada unduhan lain (masuk antrean), kecuali yang ini sendiri sedang jalan atau antre
-        if (queue.inQueue(old, s.link, s.folder)) {
-            say(R.string.queue_duplicate)
-            return
-        }
-        // v0.35.35: catatan lain untuk link dan file yang sama sudah jalan atau antre (alamat zipnya beda): satu unduhan saja
-        if (!s.folder) {
-            queue.zipDuplicateOf(s.link, s.paths.toHashSet(), s.keepFolders)?.let {
-                queue.toastZipDuplicate(it)
-                return
-            }
-        }
-        if (s.folder) {
-            // mode folder tidak punya zip untuk dicek; foldernya diperiksa setelah Cek link (startFolderAt)
-            startAutoResume(old, s)
-            return
-        }
-        uiScope.launch {
-            val ok = withContext(Dispatchers.IO) { probe.looksLikeZip(old) }
-            if (!ok) {
-                dialogs.current = PendingDialog.ResumeGone(s)
-                return@launch
-            }
-            decideResume(old, s.zipName)
-        }
-    }
-
-    /**
-     * Daftar file yang dilanjutkan: dari catatan unduhan zip ini, dari centangan sekarang, atau gabungan keduanya.
-     * Kalau dua-duanya ada, user yang memilih.
-     */
-    private fun decideResume(old: Uri, name: String?) {
-        val session = Sessions.find(ctx, old.toString(), name)
-        val hasSelection = checkState.selectedInfo() != null
-        if (session == null) {
-            if (hasSelection) folderResume.continueResume(old) else dialogs.current = PendingDialog.UnknownZip
-            return
-        }
-        if (!hasSelection) {
-            dialogs.current = PendingDialog.ResumeKnown(old, session)
-            return
-        }
-        val both = if (Sessions.sameLink(session.link, checkState.currentLink)) checkState.unionCount(session.paths) else null
-        dialogs.current = PendingDialog.ResumeChoice(old, session, checkState.tree.value.selectedCount, both)
-    }
-
-    fun resumeKnownGo(d: PendingDialog.ResumeKnown) {
-        dialogs.current = null
-        startAutoResume(d.old, d.session)
-    }
-
-    /** [which]: 0 = daftar lama, 1 = centangan sekarang, 2 = gabungan. */
-    fun resumeChoose(d: PendingDialog.ResumeChoice, which: Int) {
-        dialogs.current = null
-        when (which) {
-            0 -> startAutoResume(d.old, d.session)
-            1 -> folderResume.continueResume(d.old)
-            else -> {
-                checkState.selectOnly(d.session.paths, add = true)
-                folderResume.continueResume(d.old, d.session.keepFolders)
-            }
-        }
-    }
-
-    /**
-     * Pakai daftar dari catatan. v0.35.50 (ResumeJob): Cek link catatan dikerjakan [MainViewModel.startResumeJob] lepas
-     * dari Cek dan centangan Beranda (tidak pindah tab, pilihan user di Beranda tidak ditimpa); panel proses tampil di
-     * tab mana pun ([ResumePanelHost]) dan kelanjutannya digerakkan layar induk lewat [onResumeChecked].
-     */
-    private fun startAutoResume(old: Uri, session: DlSession) {
-        if (resumeState.resumeUi != null) return
-        val c = checkState.check.value
-        // hasil Cek Beranda untuk link yang sama sudah ada: dipakai langsung, tanpa Cek ulang
-        val known = c.info?.takeIf { !c.loading && Sessions.sameLink(session.link, checkState.currentLink) }
-        resumeState.startResumeJob(ResumeRequest(old, session), known)
-    }
-
-    /** Batal di panel proses: hentikan Cek-nya. */
-    fun resumeCancel() {
-        resumeState.cancelResumeJob()
-    }
-
-    /** Panel gagal, Coba lagi: Cek link catatan diulang. */
-    fun resumeRetry(u: ResumeUi.Failed) {
-        resumeState.startResumeJob(u.req, null)
-    }
-
-    /**
-     * Panel gagal, Buka di Beranda: jalan lama (Cek di Beranda, jadi spinner, galat, dan halaman web verifikasi kelihatan
-     * di sana); begitu hasil Cek ada, Lanjutkan diteruskan lewat panel proses yang sama ([onCheckChanged]).
-     */
-    fun resumeViaHome(u: ResumeUi.Failed) {
-        resumeState.resumeUi = null
-        if (checkState.check.value.loading) {
-            say(R.string.resume_wait_check)
-            return
-        }
-        resumeState.pendingResume = u.req
-        goHome() // Cek (spinner, galat, verifikasi web) kelihatan di Beranda
-        checkState.clipOffer = null
-        checkState.linkText = u.req.session.link
-        DownloadHub.clearIdle() // hapus pesan unduhan lama (slot yang berjalan tidak disentuh)
-        checkState.check(u.req.session.link)
-    }
-
-    /**
-     * Dipanggil layar tiap hasil Cek Beranda berubah: Cek lewat Beranda yang menunggu ([resumeViaHome]) diteruskan ke
-     * panel proses, dan Pilih ulang yang menunggu Cek link-nya mencentang file catatan lalu memasang spanduknya.
-     */
-    fun onCheckChanged(c: CheckUi) {
-        val req = resumeState.pendingResume
-        if (req != null) {
-            when {
-                c.info != null && !c.loading -> {
-                    resumeState.pendingResume = null
-                    if (Sessions.sameLink(req.session.link, checkState.currentLink)) resumeState.startResumeJob(req, c.info)
-                }
-                c.error != null && !c.needsWeb && !c.loading -> resumeState.pendingResume = null // Cek gagal: pesannya sudah tampil
-            }
-        }
-        val re = resumeState.pendingReselect ?: return
-        when {
-            c.info != null && !c.loading -> {
-                resumeState.pendingReselect = null
-                if (Sessions.sameLink(re.session.link, checkState.currentLink)) {
-                    checkState.selectOnly(re.session.paths)
-                    resumeState.reselect = re
-                }
-            }
-            c.error != null && !c.needsWeb && !c.loading -> resumeState.pendingReselect = null
-        }
-    }
-
-    /**
-     * Hasil Cek link catatan sudah ada (panel [ResumeUi.Checked], dipanggil layar induk): pilih file catatan yang masih
-     * ada di link, lalu zip lanjut ke [continueResume] dan folder ke ringkasan ([ResumeUi.CheckingFolder]). Centangan
-     * Beranda tidak disentuh.
-     */
-    fun onResumeChecked(u: ResumeUi.Checked) {
-        val session = u.req.session
-        val sel = ResumeJob.select(u.info, session)
-        val ctx = sel.ctx
-        if (ctx == null) {
-            resumeState.resumeUi = null
-            say(R.string.resume_none_match, long = true)
-            return
-        }
-        if (sel.hit < sel.wanted) {
-            say(this.ctx.getString(R.string.resume_some_missing, sel.wanted - sel.hit), long = true)
-        }
-        if (session.folder) {
-            // setelan struktur folder mengikuti catatan (v0.35.24); berubah = chip Beranda dihitung ulang (v0.35.37)
-            val keepBefore = Prefs.keepFolders(this.ctx)
-            folderResume.applyKeepFromSession(session.keepFolders)
-            if (Prefs.keepFolders(this.ctx) != keepBefore) checkState.rescan()
-            resumeState.resumeUi = ResumeUi.CheckingFolder(u.req, ctx)
-        } else {
-            resumeState.resumeUi = null
-            folderResume.continueResume(u.req.old, session.keepFolders, ctx)
-        }
     }
 
     // ---------- Lanjutkan bagian folder + rencana: lihat [ResumeFolder] (v0.36.315) ----------

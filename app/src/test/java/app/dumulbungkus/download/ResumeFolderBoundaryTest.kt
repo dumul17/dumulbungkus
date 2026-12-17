@@ -35,7 +35,8 @@ class ResumeFolderBoundaryTest {
         assertTrue(flow.any { "ResumeFolder(" in it })
         // pemanggil yang masih di DownloadFlow memanggil lewat instance, tidak ada panggilan telanjang
         assertEquals(emptyList<String>(), flow.filter { Regex("(?<![\\w.])(continueResume|applyKeepFromSession|resumeWithPlan)\\(").containsMatchIn(it) })
-        assertTrue(flow.count { "folderResume.continueResume(" in it } >= 4)
+        // v0.36.316: pemanggil continueResume pindah ke ResumeFlow (batch 6)
+        assertTrue(code("ResumeFlow.kt").count { "folderResume.continueResume(" in it } >= 4)
         // prepareCancel sengaja tidak ikut pindah (urusan kartu persiapan)
         assertTrue(flow.any { Regex("^\\s*fun prepareCancel\\(").containsMatchIn(it) })
     }

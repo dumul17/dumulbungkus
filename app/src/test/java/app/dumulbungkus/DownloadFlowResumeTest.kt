@@ -10,9 +10,9 @@ import org.junit.Test
  * Pagar sumber (gaya [DownloadFlowRetryTest]): kalau merah, pakai `resumeState.<anggota>` di [DownloadFlow].
  */
 class DownloadFlowResumeTest {
-    private fun code(): List<String> {
+    private fun code(name: String = "DownloadFlow.kt"): List<String> {
         val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/DownloadFlow.kt").readLines().filterNot {
+        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/$name").readLines().filterNot {
             val t = it.trim()
             t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
         }
@@ -30,6 +30,7 @@ class DownloadFlowResumeTest {
         val c = code()
         assertTrue(c.count { "resumeState.resumeCtx" in it } >= 1)
         assertTrue(c.count { "resumeState.resumeUi" in it } >= 1)
-        assertTrue(c.count { "resumeState.startResumeJob(" in it } >= 1)
+        // v0.36.316: startResumeJob ikut pindah ke ResumeFlow (batch 6)
+        assertTrue(code("ResumeFlow.kt").count { "resumeState.startResumeJob(" in it } >= 1)
     }
 }
