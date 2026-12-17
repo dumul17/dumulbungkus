@@ -91,17 +91,8 @@ class BrowserActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
 
-    /**
-     * v0.36.98: WebView tab pembuka yang ditahan hidup (tidak dibuang) selagi tab dari link-nya dipakai. Dulu tiap pindah tab
-     * WebView lama dibuang lalu dipulihkan dari [WebView.saveState]; untuk Facebook (halaman satu-layar dengan banyak entri riwayat)
-     * hasilnya sering halaman putih kosong yang tidak mau dimuat ulang. Ditahan, tab pembuka kembali persis seperti ditinggalkan.
-     * Paling banyak [MAX_HELD]; yang lebih tua dibuang, dan semuanya dibuang kalau memori sempit atau activity hancur.
-     */
-    private class Held(val tab: BrowserStore.Tab, val web: WebView) {
-        @Volatile var dead = false // proses render-nya mati saat ditahan: jangan dipakai lagi
-    }
-
-    private val held = ArrayList<Held>()
+    /** v0.36.281: WebView tab pembuka yang ditahan hidup (dipindah ke [HeldWebs]). */
+    private val heldWebs = HeldWebs { applicationContext }
 
     /** v0.36.98: pemulihan dari [WebView.restoreState] belum selesai dimuat (lihat [armRestoreWatch]). */
     private var restoreDone = true
@@ -992,7 +983,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         unmount(web)
         if (keep && hold) {
-            holdWeb(t, web) // v0.36.98: tab pembuka ditahan hidup, tidak dibuang
+            heldWebs.hold(t, web) // v0.36.98: tab pembuka ditahan hidup, tidak dibuang
             return
         }
         web.webViewClient = WebViewClient() // panggilan balik terakhir tidak boleh menyentuh layar ini
@@ -1003,43 +994,7 @@ class BrowserActivity : AppCompatActivity() {
         web.destroy()
     }
 
-    private val MAX_HELD = 2
     private val RESTORE_WATCH_MS = 10_000L
-
-    /** v0.36.98: titipkan [w] (milik tab [t], sudah dilepas dari layar) hidup-hidup; yang paling lama ditahan dibuang kalau lewat [MAX_HELD]. */
-    private fun holdWeb(t: BrowserStore.Tab, w: WebView) {
-        held.firstOrNull { it.tab === t }?.let { dropHeld(it) }
-        val h = Held(t, w)
-        // klien pengaman: tanpa ini proses render yang mati (memori sempit) menjatuhkan seluruh app lewat WebViewClient bawaan
-        w.webViewClient = object : WebViewClient() {
-            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-                h.dead = true
-                return true
-            }
-        }
-        w.webChromeClient = null
-        w.setDownloadListener(null)
-        w.setOnLongClickListener(null)
-        w.setFindListener(null)
-        MediaHold.pause(w) // sebelum onPause: tab pembuka yang ditahan tidak boleh terus berbunyi
-        w.onPause()
-        (w.context as? MutableContextWrapper)?.baseContext = applicationContext // tidak membocorkan activity
-        held.add(h)
-        while (held.size > MAX_HELD) dropHeld(held[0])
-    }
-
-    private fun dropHeld(h: Held) {
-        held.remove(h)
-        try {
-            h.web.destroy()
-        } catch (_: Exception) {
-            // sudah rusak: tidak ada yang perlu dibersihkan lagi
-        }
-    }
-
-    private fun dropAllHeld() {
-        while (held.isNotEmpty()) dropHeld(held[0])
-    }
 
     /**
      * v0.36.98: jaring pengaman untuk tab beku yang dipulihkan lewat restoreState: kalau dalam [RESTORE_WATCH_MS] halamannya belum
@@ -1102,11 +1057,11 @@ class BrowserActivity : AppCompatActivity() {
         fbHome.cancel() // v0.36.240: watchdog tab sebelumnya tidak berlaku lagi
         restoreDone = true
         // v0.36.98: tab ini ditahan hidup waktu ditinggalkan: pakai WebView-nya lagi, tanpa muat ulang atau pulihkan riwayat
-        val reuse = held.firstOrNull { it.tab === t }
+        val reuse = heldWebs.of(t)
         if (reuse != null && (reuse.dead || url != null)) {
-            dropHeld(reuse)
+            heldWebs.drop(reuse)
         } else if (reuse != null) {
-            held.remove(reuse)
+            heldWebs.release(reuse)
         }
         val keepAlive = reuse?.takeIf { !it.dead && url == null }
         val w = keepAlive?.web ?: newWebView(t.incognito, onNoProfile = { downgradeIncognito(t) })
@@ -1218,7 +1173,7 @@ class BrowserActivity : AppCompatActivity() {
         BrowserStore.cur = (before - 1).coerceIn(0, tabs.lastIndex)
         if (wasIncognito) openCurrent(null) else updateTabCount()
         // WebView penyamaran yang masih dititipkan menahan profilnya: tanpa dibuang dulu, deleteProfile gagal dan cookie hidup lagi
-        for (h in held.filter { it.tab.incognito }) dropHeld(h)
+        for (h in heldWebs.incognito()) heldWebs.drop(h)
         Incognito.wipe()
         persistTabs()
     }
@@ -1291,7 +1246,7 @@ class BrowserActivity : AppCompatActivity() {
         val tabs = BrowserStore.tabs
         if (i !in tabs.indices) return
         val gone = tabs[i]
-        held.firstOrNull { it.tab === gone }?.let { dropHeld(it) } // v0.36.98
+        heldWebs.of(gone)?.let { heldWebs.drop(it) } // v0.36.98
         if (undoable && !gone.incognito && (gone.url.isNotEmpty() || gone.state != null)) {
             if (i == BrowserStore.cur) {
                 // WebView-nya sebentar lagi dibuang: simpan halaman dan riwayat Kembali/Maju-nya di tab dulu
@@ -1416,13 +1371,13 @@ class BrowserActivity : AppCompatActivity() {
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
             level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
         ) {
-            dropAllHeld()
+            heldWebs.dropAll()
         }
     }
 
     override fun onDestroy() {
         AutoUnmute.permit.clear(tapOk) // v0.36.144: tidak menahan activity ini; tidak menghapus izin activity yang lebih baru
-        dropAllHeld() // v0.36.98
+        heldWebs.dropAll() // v0.36.98
         if (FrameRef.onMedia === collector.mediaFromFrame) FrameRef.onMedia = null
         fullscreen.exit()
         filePicker?.onReceiveValue(null)
@@ -1440,7 +1395,7 @@ class BrowserActivity : AppCompatActivity() {
             Incognito.wipe() // ditutup lewat X: sesi penyamaran berakhir
         } else {
             // minimalkan: WebView dititipkan hidup; klien dan konteks activity dilepas supaya activity ini bisa dibuang
-            // klien pengaman (seperti [holdWeb]): WebViewClient polos membalas false di onRenderProcessGone = proses app dimatikan sistem
+            // klien pengaman (seperti [HeldWebs.hold]): WebViewClient polos membalas false di onRenderProcessGone = proses app dimatikan sistem
             web.webViewClient = object : WebViewClient() {
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                     if (ParkedWeb.view === view) ParkedWeb.view = null
