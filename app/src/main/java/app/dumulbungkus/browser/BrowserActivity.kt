@@ -562,59 +562,35 @@ class BrowserActivity : AppCompatActivity() {
         )
         foundButton.update(sniffOn, onStart)
 
-        // spanduk "Unduh" ala IDM: muncul sendiri di dasar halaman untuk media terbesar yang terdeteksi
-        val closeButton = { onClose: () -> Unit -> iconButton(R.drawable.ic_close, "Tutup", onClick = onClose) }
-        downloadBanner = DownloadBanner(this, ink, closeButton) { downloads.enqueue(listOf(it)) }
-        // spanduk "Ambil file" di atas halaman: link share yang dikenal ekstraktor dioper ke Cek di Beranda (seperti menu Bagikan)
-        grabBanner = GrabBanner(this, ink, closeButton, pageUrl = { pageUrl })
-
-        val popupBar = PopupBar(this, ink, banner = { downloadBanner.view }, blocked = { lastBlockedPopup }, onOpen = { openBlockedPopup() })
-        popup = popupBar
-
-        val findBar = FindBar(this, ink, web = { web }) { onClose -> iconButton(R.drawable.ic_close, "Tutup pencarian", onClick = onClose) }
-        find = findBar
-
-        val suggestPanel = SuggestPanel(this, urlBox, pageUrl = { pageUrl }, availableHeight = { content.height }, onGo = { go(it) })
-        suggest = suggestPanel
-        start = StartPage(this, onOpen = { go(it) })
-        content = FrameLayout(this).apply {
-            addView(wrap(web), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            // tepat di atas WebView (indeks 1), di bawah spanduk; pembungkus WebView tab baru selalu masuk di indeks 0
-            addView(start.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(
-                grabBanner.view,
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    gravity = Gravity.TOP
-                    setMargins((16 * dp).toInt(), (8 * dp).toInt(), (16 * dp).toInt(), 0)
-                },
-            )
-            addView(
-                downloadBanner.view,
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    gravity = Gravity.BOTTOM
-                    setMargins((16 * dp).toInt(), 0, (16 * dp).toInt(), (16 * dp).toInt())
-                },
-            )
-            addView(
-                popupBar.view, // v0.36.80: di atas spanduk Unduh (margin bawahnya diatur di PopupBar.show)
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    gravity = Gravity.BOTTOM
-                    setMargins((16 * dp).toInt(), 0, (16 * dp).toInt(), (16 * dp).toInt())
-                },
-            )
-            addView(
-                suggestPanel.view, // v0.36.79: saran alamat, tepat di atas bar bawah
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    gravity = Gravity.BOTTOM
-                },
-            )
-            addView(
-                findBar.view, // paling akhir = paling atas, menutupi spanduk selagi mencari
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    gravity = Gravity.BOTTOM
-                },
-            )
-        }
+        // v0.36.290: spanduk, cari di halaman, saran alamat, dan halaman tab baru dirakit [BrowserContent]; field-nya dipasang di sini
+        val layers = BrowserContent(
+            this,
+            object : BrowserContent.Host {
+                override val web: WebView get() = this@BrowserActivity.web
+                override val pageUrl: String get() = this@BrowserActivity.pageUrl
+                override val blockedPopup: String? get() = this@BrowserActivity.lastBlockedPopup
+                override fun wrappedWeb(): View {
+                    return wrap(this@BrowserActivity.web)
+                }
+                override fun go(input: String) {
+                    this@BrowserActivity.go(input)
+                }
+                override fun openBlockedPopup() {
+                    this@BrowserActivity.openBlockedPopup()
+                }
+                override fun download(hit: Hit) {
+                    downloads.enqueue(listOf(hit))
+                }
+            },
+            urlBox, ink,
+        ) { res, desc, pad, onClick -> iconButton(res, desc, pad, onClick) }.build()
+        downloadBanner = layers.downloadBanner
+        grabBanner = layers.grabBanner
+        popup = layers.popupBar
+        find = layers.findBar
+        suggest = layers.suggestPanel
+        start = layers.startPage
+        content = layers.content
         zoomPanel = ZoomPanel(this, content, get = { BrowserStore.zoomFor(this, zoomHost()) }, set = { setPageZoom(it) })
         setContentView(
             LinearLayout(this).apply {
