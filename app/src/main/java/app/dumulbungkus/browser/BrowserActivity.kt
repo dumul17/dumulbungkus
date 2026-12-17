@@ -5,13 +5,11 @@ import android.content.res.ColorStateList
 import android.content.MutableContextWrapper
 import android.content.Intent
 import android.net.Uri
-import android.webkit.ValueCallback
 import android.graphics.Color
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
-import android.webkit.ConsoleMessage
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -37,6 +35,7 @@ import app.dumulbungkus.extract.DirectExtractor
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.ui.ComposeHostActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -184,12 +183,19 @@ class BrowserActivity : AppCompatActivity() {
 
     // v0.36.12: video layar penuh dan upload file dari halaman
     private val fullscreen = FullscreenVideo(this) // v0.36.280: tampilan + callback layar penuh ada di sini
-    private var filePicker: ValueCallback<Array<Uri>>? = null
-    private val pickFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val cb = filePicker
-        filePicker = null
-        cb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res.resultCode, res.data)) // batal = null
+    private val pickFile: ActivityResultLauncher<Intent> = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        pageChrome.picked(res.resultCode, res.data)
     }
+
+    /** v0.36.292: konsol, kemajuan, layar penuh, pilih file, dan jendela baru dari halaman (dipindah ke [PageChrome]). */
+    private val pageChrome: PageChrome = PageChrome(object : PageChrome.Host {
+        override val loadBar: ProgressBar get() = this@BrowserActivity.loadBar
+        override fun showFullscreen(view: View?, callback: WebChromeClient.CustomViewCallback?) { fullscreen.show(view, callback) }
+        override fun exitFullscreen() { fullscreen.exit() }
+        override fun launchFilePicker(intent: Intent) { pickFile.launch(intent) }
+        override fun createWindow(view: WebView?, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean =
+            popupWindows.create(view, isUserGesture, resultMsg)
+    })
 
     /** Ditutup sungguhan lewat X: WebView dibuang. Selain itu WebView dititipkan di [ParkedWeb.view] saat activity hancur. */
     private var closing = false
@@ -434,8 +440,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun persistTabs() = this@BrowserActivity.persistTabs()
         override fun releaseScreen() {
             fullscreen.exit()
-            filePicker?.onReceiveValue(null)
-            filePicker = null
+            pageChrome.cancelPick()
             probePool.shutdownNow()
             translator.shutdown()
             popup?.release()
@@ -657,66 +662,10 @@ class BrowserActivity : AppCompatActivity() {
      * v0.36.6: WebView hidup lebih lama dari activity (dititipkan di ParkedWeb.view saat diminimalkan), jadi konteksnya
      * pembungkus: activity dipasang saat browser tampil, dilepas saat dititipkan (tidak membocorkan activity).
      */
-    /**
-     * v0.36.137: poster pengganti untuk <video> tanpa atribut poster (player MSE/blob seperti YouTube). Tanpa ini WebView memakai
-     * ikon bawaannya (ic_media_video_poster) yang direntangkan ke seluruh kotak video, jadi muncul oval "play" raksasa.
-     */
-    private val blankPoster: Bitmap by lazy {
-        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.BLACK) }
-    }
-
     private fun attachWeb(w: WebView) {
         (w.context as? MutableContextWrapper)?.baseContext = this
         w.webViewClient = Client()
-        w.webChromeClient = object : WebChromeClient() {
-            override fun getDefaultVideoPoster(): Bitmap? = blankPoster
-
-            // v0.36.85: pencatat panggilan JS ([AdBlock.diagNet]) menulis lewat console; dipindah ke log jaringan sebagai baris "JS ..."
-            override fun onConsoleMessage(cm: ConsoleMessage?): Boolean {
-                val m = cm?.message().orEmpty()
-                if (!m.startsWith("__dumul|")) return super.onConsoleMessage(cm)
-                val parts = m.split('|', limit = 4)
-                if (parts.size >= 3) NetLog.add("JS " + parts[1], parts[2] + (if (parts.size == 4) "  [" + parts[3] + "]" else ""), false, false)
-                return true
-            }
-
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                loadBar.progress = newProgress
-                loadBar.visibility = if (newProgress in 1..99) android.view.View.VISIBLE else android.view.View.GONE
-                if (newProgress >= 100) (view?.parent as? SwipeRefreshLayout)?.isRefreshing = false
-            }
-
-            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                fullscreen.show(view, callback)
-            }
-
-            override fun onHideCustomView() = fullscreen.exit()
-
-            override fun onShowFileChooser(
-                webView: WebView?,
-                cb: ValueCallback<Array<Uri>>?,
-                params: FileChooserParams?,
-            ): Boolean {
-                val intent = try {
-                    params?.createIntent()
-                } catch (_: Exception) {
-                    null
-                }
-                if (cb == null || intent == null) return false
-                filePicker?.onReceiveValue(null) // pilihan sebelumnya yang masih menggantung dibatalkan
-                filePicker = cb
-                try {
-                    pickFile.launch(intent)
-                } catch (_: Exception) {
-                    filePicker = null
-                    cb.onReceiveValue(null)
-                }
-                return true
-            }
-
-            override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean =
-                popupWindows.create(view, isUserGesture, resultMsg)
-        }
+        w.webChromeClient = pageChrome.client()
         w.setOnLongClickListener { linkPanel.longPress() }
         w.setFindListener { active, total, _ -> find?.showCount(active, total) }
         // tautan yang memang unduhan (Content-Disposition: attachment, dll.) diperlakukan seperti temuan
