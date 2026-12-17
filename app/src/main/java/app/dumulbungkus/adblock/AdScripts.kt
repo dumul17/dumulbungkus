@@ -1073,9 +1073,43 @@ internal object AdScripts {
       if (p2 && (p2.position === 'fixed' || p2.position === 'sticky') && p2.display !== 'none' && floats.length < 12) {
         var r = n.getBoundingClientRect();
         if (r.width > 60 && r.height > 30) floats.push(desc(n) + ' ' + p2.position + ' z' + p2.zIndex + ' ' + rect(n) + (n.shadowRoot ? ' [shadow]' : '') +
+          ' transform=' + p2.transform +
+          (n.style && n.style.getPropertyValue('transform') ? ' inline-transform=' + n.style.getPropertyValue('transform') : '') +
           ' "' + (n.innerText || '').replace(/\s+/g, ' ').slice(0, 30) + '"');
       }
     }
+  }
+  // v0.36.341: keadaan spanduk FB apa adanya, buat membedakan noteBanner tidak mencatat, h salah ukur,
+  // elemen spanduk terlepas dari DOM, dan bar yang dilewati gerbang transform di settle().
+  function fbApp() {
+    try {
+      var s = window.__dumulFbApp, a = ['viewport=' + window.innerWidth + 'x' + window.innerHeight];
+      if (!s) { a.push('__dumulFbApp=(tidak terpasang)'); return a; }
+      a.push('__dumulFbApp disembunyikan=' + s.n + ' log=' + JSON.stringify(s.log || []));
+      var saved = s.saved || [], sd = [];
+      for (var i = 0; i < saved.length && i < 6; i++) sd.push(desc(saved[i][0]) + ' terhubung=' + !!saved[i][0].isConnected);
+      a.push('saved=' + saved.length + (sd.length ? ' [' + sd.join(', ') + ']' : ''));
+      var b = s.banner;
+      if (!b) a.push('banner=null (noteBanner tidak mencatat spanduk)');
+      else {
+        var bc = b.el ? cs(b.el) : null;
+        a.push('banner h=' + (typeof b.h === 'number' ? Math.round(b.h * 10) / 10 : b.h) +
+          ' el=' + (b.el ? desc(b.el) : '?') + ' terhubung=' + !!(b.el && b.el.isConnected) +
+          ' rect=' + (b.el ? rect(b.el) : '?') + ' display=' + (bc ? bc.display : '?') +
+          ' transform=' + (bc ? bc.transform : '?'));
+      }
+      var mv = s.moved || [];
+      a.push('moved=' + mv.length);
+      for (var j = 0; j < mv.length; j++) {
+        var m = mv[j], mc = m.el ? cs(m.el) : null;
+        a.push(' moved[' + j + '] dy=' + m.dy + ' el=' + (m.el ? desc(m.el) : '?') +
+          ' terhubung=' + !!(m.el && m.el.isConnected) + ' rect=' + (m.el ? rect(m.el) : '?') +
+          ' transform=' + (mc ? mc.transform : '?') +
+          ' inline=' + ((m.el && m.el.style.getPropertyValue('transform')) || '(kosong)') +
+          ' asal=' + (m.val || '(kosong)'));
+      }
+      return a;
+    } catch (e) { return ['__dumulFbApp=(gagal dibaca: ' + e + ')']; }
   }
   walk(document.documentElement);
   var patched = false;
@@ -1085,6 +1119,7 @@ internal object AdScripts {
   out.push('--- teks typing/join me ---'); typing.length ? out.push.apply(out, typing) : out.push('(tidak ada di dokumen utama/shadow terbuka)');
   out.push('--- iframe ---'); frames.length ? out.push.apply(out, frames) : out.push('(tidak ada)');
   out.push('--- elemen fixed/sticky (>60x30) ---'); floats.length ? out.push.apply(out, floats) : out.push('(tidak ada)');
+  out.push('--- spanduk FB (__dumulFbApp) ---'); out.push.apply(out, fbApp());
   out.push('--- gambar besar (>=200x100) ---'); imgs.length ? out.push.apply(out, imgs) : out.push('(tidak ada)');
   out.push('--- tautan besar tanpa teks ke situs lain ---'); links.length ? out.push.apply(out, links) : out.push('(tidak ada)');
   out.push('--- catatan pemburu (frame lain ikut melapor) ---'); (window.__dumulAdLog || []).length ? out.push.apply(out, window.__dumulAdLog) : out.push('(kosong)');

@@ -45,6 +45,17 @@ class AdScriptsTest {
         for ((n, g) in guard) assertTrue("$n tanpa $g", g in all.getValue(n))
     }
 
+    // v0.36.341: Diagnosa harus mencetak transform elemen melayang + keadaan banner/moved spanduk FB,
+    // supaya kegagalan settle() bisa dibedakan dari laporan HP tanpa menebak.
+    @Test fun diagMencetakTransformDanBanner() {
+        val d = AdScripts.DIAG_JS
+        assertTrue("transform elemen melayang", "transform=' + p2.transform" in d)
+        assertTrue("keadaan __dumulFbApp", "__dumulFbApp" in d)
+        assertTrue("tinggi banner", "banner h=" in d)
+        assertTrue("banner tidak tercatat", "banner=null" in d)
+        assertTrue("geseran moved", "moved=" in d)
+    }
+
     @Test fun tiapSkripSatuFungsiLangsungDipanggil() {
         for ((n, s) in all) {
             val t = s.trim()
