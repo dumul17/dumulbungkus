@@ -852,48 +852,30 @@ object AdBlock {
 
     // ---------- pengalihan halaman utama dari skrip (v0.36.50) ----------
 
-    /** Layanan login/pembayaran/CDN yang lazim melempar halaman utama lewat skrip: tidak pernah ditahan (sebagai tujuan maupun asal). */
-    private val TRUSTED_NAV = listOf(
-        "accounts.google.com", "appleid.apple.com", "apple.com", "login.microsoftonline.com", "login.live.com", "microsoft.com",
-        "twitter.com", "x.com", "discord.com", "paypal.com", "line.me", "telegram.org", "twitch.tv", "tiktok.com", "stripe.com",
-    )
-
-    private fun trusted(h: String) = NEVER.any { h == it || h.endsWith(".$it") } || TRUSTED_NAV.any { h == it || h.endsWith(".$it") }
+    /** v0.36.297: bacaan yang dipakai [NavHold.decide]; semua tetap milik AdBlock. */
+    private val navEnv = object : NavHold.Env {
+        override fun hostOf(url: String): String = this@AdBlock.hostOf(url)
+        override fun sameSite(a: String, b: String): Boolean = this@AdBlock.sameSite(a, b)
+        override fun isAllowed(host: String): Boolean = this@AdBlock.isAllowed(host)
+        override fun isShare(url: String): Boolean = SourceRouter.match(url) != null
+        override fun never(host: String): Boolean = NEVER.any { host == it || host.endsWith(".$it") }
+    }
 
     /**
-     * v0.36.50: iklan "klik di mana saja": ketukan pada video/halaman membuat skrip situs mengganti halaman utama ke situs lain
-     * (`location.href = ...`) tanpa popup, jadi daftar host dan pemblokir popup tidak kena. Ciri yang bisa dibedakan dari tautan sungguhan:
-     * ada ketukan ([gesture]) tapi bukan pada tautan ([onLink] = hasil hitTest SRC_ANCHOR/SRC_IMAGE_ANCHOR), dan tujuannya situs lain.
-     * Lompatan lanjutan dari server ([redirect]), tujuan/asal layanan login, link share yang dikenal ekstraktor, dan situs yang
-     * diizinkan tidak ditahan. Hanya tautan berupa `<a>` yang ditutup transparan di atas video yang lolos dari sini; itu urusan daftar
-     * host dan aturan CSS.
+     * v0.36.50: tahan pengalihan halaman utama dari skrip tepat setelah ketukan yang bukan pada tautan (aturan lengkap di
+     * [NavHold.decide], dipindah v0.36.297).
      */
-    fun shouldHoldNav(url: String, pageHost: String, onLink: Boolean, gesture: Boolean, redirect: Boolean): Boolean {
-        if (!enabled || !navGuard || onLink || redirect || !gesture) return false
-        val h = hostOf(url)
-        if (h.isEmpty() || pageHost.isEmpty() || sameSite(h, pageHost) || isAllowed(pageHost)) return false
-        if (SourceRouter.match(url) != null) return false
-        return !(trusted(h) || trusted(pageHost))
-    }
+    fun shouldHoldNav(url: String, pageHost: String, onLink: Boolean, gesture: Boolean, redirect: Boolean): Boolean =
+        NavHold.decide(url, pageHost, onLink, gesture, redirect, enabled, navGuard, navEnv)
 
-    private val navs = ArrayList<Pair<Long, String>>()
+    private val navLog = NavLog()
 
     /** Catat satu navigasi halaman utama untuk laporan Diagnosa ([navReport]); tidak dikosongkan saat halaman berganti. */
-    @Synchronized
-    fun noteNav(url: String, gesture: Boolean, redirect: Boolean, onLink: Boolean, verdict: String) {
-        if (navs.size >= 14) navs.removeAt(0)
-        val u = url.substringBefore('#').let { if (it.length > 120) it.take(120) + "..." else it }
-        val flags = (if (gesture) "g" else "-") + (if (redirect) "r" else "-") + (if (onLink) "L" else "-")
-        navs.add(Pair(System.currentTimeMillis(), "$flags $verdict $u"))
-    }
+    fun noteNav(url: String, gesture: Boolean, redirect: Boolean, onLink: Boolean, verdict: String) =
+        navLog.note(url, gesture, redirect, onLink, verdict)
 
     /** g = ada ketukan, r = lompatan server, L = ketukan pada tautan; "TAHAN" = ditahan, "BLOK" = host iklan. */
-    @Synchronized
-    fun navReport(): String {
-        if (navs.isEmpty()) return "(belum ada)"
-        val now = System.currentTimeMillis()
-        return navs.joinToString("\n") { "-" + ((now - it.first) / 1000) + "s " + it.second }
-    }
+    fun navReport(): String = navLog.report()
 
     // ---------- diagnosa iklan melayang (v0.36.49) ----------
 

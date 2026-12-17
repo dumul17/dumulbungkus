@@ -1,0 +1,76 @@
+package app.dumulbungkus.adblock
+
+/**
+ * v0.36.297: keputusan "tahan pengalihan halaman utama dari skrip" dan catatan navigasi untuk laporan Diagnosa, dipindah apa adanya
+ * dari [AdBlock] (pecah AdBlock). Pintu publiknya tetap [AdBlock.shouldHoldNav] / [AdBlock.noteNav] / [AdBlock.navReport], jadi
+ * pemanggil (NavGuard, PopupWindows, PopupBar, Privacy, AdblockSheet) tidak berubah. Di sini tanpa Android: bacaan yang butuh
+ * Uri/prefs/ekstraktor datang lewat [Env] supaya urutan dan hubung-singkat keputusannya bisa dikunci test.
+ */
+internal object NavHold {
+    /** Bacaan yang disuntik [AdBlock]; dipanggil malas, sesuai urutan keputusan aslinya. */
+    interface Env {
+        fun hostOf(url: String): String
+        fun sameSite(a: String, b: String): Boolean
+        fun isAllowed(host: String): Boolean
+
+        /** Alamat ini link share yang dikenal ekstraktor ([app.dumulbungkus.extract.SourceRouter]). */
+        fun isShare(url: String): Boolean
+
+        /** Host penting [AdBlock] (persis atau subdomainnya): tidak pernah ditahan. */
+        fun never(host: String): Boolean
+    }
+
+    /** Layanan login/pembayaran/CDN yang lazim melempar halaman utama lewat skrip: tidak pernah ditahan (sebagai tujuan maupun asal). */
+    val TRUSTED_NAV = listOf(
+        "accounts.google.com", "appleid.apple.com", "apple.com", "login.microsoftonline.com", "login.live.com", "microsoft.com",
+        "twitter.com", "x.com", "discord.com", "paypal.com", "line.me", "telegram.org", "twitch.tv", "tiktok.com", "stripe.com",
+    )
+
+    fun trusted(h: String, env: Env) = env.never(h) || TRUSTED_NAV.any { h == it || h.endsWith(".$it") }
+
+    /**
+     * v0.36.50: iklan "klik di mana saja": ketukan pada video/halaman membuat skrip situs mengganti halaman utama ke situs lain
+     * (`location.href = ...`) tanpa popup, jadi daftar host dan pemblokir popup tidak kena. Ciri yang bisa dibedakan dari tautan sungguhan:
+     * ada ketukan ([gesture]) tapi bukan pada tautan ([onLink] = hasil hitTest SRC_ANCHOR/SRC_IMAGE_ANCHOR), dan tujuannya situs lain.
+     * Lompatan lanjutan dari server ([redirect]), tujuan/asal layanan login, link share yang dikenal ekstraktor, dan situs yang
+     * diizinkan tidak ditahan. Hanya tautan berupa `<a>` yang ditutup transparan di atas video yang lolos dari sini; itu urusan daftar
+     * host dan aturan CSS. [enabled] dan [navGuard] = saklar [AdBlock.enabled] dan [AdBlock.navGuard].
+     */
+    fun decide(
+        url: String,
+        pageHost: String,
+        onLink: Boolean,
+        gesture: Boolean,
+        redirect: Boolean,
+        enabled: Boolean,
+        navGuard: Boolean,
+        env: Env,
+    ): Boolean {
+        if (!enabled || !navGuard || onLink || redirect || !gesture) return false
+        val h = env.hostOf(url)
+        if (h.isEmpty() || pageHost.isEmpty() || env.sameSite(h, pageHost) || env.isAllowed(pageHost)) return false
+        if (env.isShare(url)) return false
+        return !(trusted(h, env) || trusted(pageHost, env))
+    }
+}
+
+/** v0.36.297: catatan 14 navigasi halaman utama terakhir untuk Diagnosa (dipindah dari [AdBlock]). Satu per pemilik; aman antar-utas. */
+internal class NavLog {
+    private val navs = ArrayList<Pair<Long, String>>()
+
+    /** Catat satu navigasi halaman utama untuk laporan Diagnosa ([report]); tidak dikosongkan saat halaman berganti. */
+    @Synchronized
+    fun note(url: String, gesture: Boolean, redirect: Boolean, onLink: Boolean, verdict: String, at: Long = System.currentTimeMillis()) {
+        if (navs.size >= 14) navs.removeAt(0)
+        val u = url.substringBefore('#').let { if (it.length > 120) it.take(120) + "..." else it }
+        val flags = (if (gesture) "g" else "-") + (if (redirect) "r" else "-") + (if (onLink) "L" else "-")
+        navs.add(Pair(at, "$flags $verdict $u"))
+    }
+
+    /** g = ada ketukan, r = lompatan server, L = ketukan pada tautan; "TAHAN" = ditahan, "BLOK" = host iklan. */
+    @Synchronized
+    fun report(now: Long = System.currentTimeMillis()): String {
+        if (navs.isEmpty()) return "(belum ada)"
+        return navs.joinToString("\n") { "-" + ((now - it.first) / 1000) + "s " + it.second }
+    }
+}
