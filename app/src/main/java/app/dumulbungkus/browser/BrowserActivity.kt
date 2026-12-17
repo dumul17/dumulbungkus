@@ -94,7 +94,7 @@ class BrowserActivity : AppCompatActivity() {
     })
 
     /** v0.36.285: pengelolaan tab (dipindah ke [TabOps]); WebView-nya tetap di sini lewat Host. */
-    private val tabOps = TabOps(this, object : TabOps.Host {
+    private val tabOps: TabOps = TabOps(this, object : TabOps.Host {
         override val web: WebView get() = this@BrowserActivity.web
         override fun curTab() = this@BrowserActivity.curTab()
         override fun freezeCurrent(keep: Boolean, hold: Boolean) = this@BrowserActivity.freezeCurrent(keep, hold)
