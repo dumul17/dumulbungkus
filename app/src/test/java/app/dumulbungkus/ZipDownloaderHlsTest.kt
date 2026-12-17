@@ -193,21 +193,30 @@ class ZipDownloaderHlsTest {
     @Test fun parallelFetchesAheadButWritesInPlaylistOrderWithinTheWindowAndProgressNeverGoesBack() {
         val inFlight = AtomicInteger(0)
         val peak = AtomicInteger(0)
+        val pairSeen = AtomicBoolean(false) // dua segmen pernah dilayani bersamaan (bukti paralelnya, lihat v0.36.332 di bawah)
         val slowReleased = AtomicBoolean(false)
         val earlyIndexes = CopyOnWriteArrayList<Int>() // segmen selain yang pertama yang diminta SEBELUM segmen pertama dilepas
 
         fun serveTracked(ex: Exchange, i: Int) {
-            peak.accumulateAndGet(inFlight.incrementAndGet()) { a, b -> maxOf(a, b) }
+            if (peak.accumulateAndGet(inFlight.incrementAndGet()) { a, b -> maxOf(a, b) } >= 2) pairSeen.set(true)
             try {
-                if (i == 0) {
+                if (i in 0..2) {
                     // v0.36.224: dulu tidur tetap 500 ms; di runner lambat segmen lain belum sempat datang, `peak` tinggal 1 dan test
-                    // merah tanpa ada yang salah di engine. Sekarang segmen pertama ditahan sampai segmen lain benar-benar sedang
-                    // dilayani bersamaan (batas 10 detik supaya paralel yang betul-betul mati tetap gagal, bukan menggantung), lalu
-                    // diberi jeda singkat supaya permintaan yang melanggar jendela tarikan sempat kelihatan di `earlyIndexes`.
+                    // merah tanpa ada yang salah di engine. Lalu segmen pertama ditahan sampai segmen lain datang.
+                    // v0.36.332: itu pun masih flaky (CI merah lagi di `peak >= 2`). Urutan klaim pekerja bukan urutan tiba di server:
+                    // segmen 0 bisa tiba paling akhir, sesudah 1-3 selesai, dan saat itu jendela tarikan (koneksi + 1) melarang
+                    // segmen baru datang, jadi gerbang menahan segmen 0 sendirian sampai batas waktu dan `peak` tinggal 1.
+                    // Sekarang tiga segmen pertama (klaim awal tiga pekerja) sama-sama menunggu `pairSeen`: yang tiba pertama
+                    // menunggu, yang tiba kedua menyalakan `pairSeen`, jadi tidak ada segmen yang selesai sebelum dua benar-benar
+                    // dilayani bersamaan, urutan tiba bagaimana pun. Yang tiba ketiga sesudah pasangan terlihat langsung lolos.
+                    // Batas 10 detik supaya paralel yang betul-betul mati tetap gagal di `peak`, bukan menggantung.
                     val deadline = System.nanoTime() + 10_000_000_000L
-                    while (inFlight.get() < 2 && System.nanoTime() < deadline) Thread.sleep(10)
-                    Thread.sleep(300)
-                    slowReleased.set(true) // sebelum badan dikirim: permintaan berikutnya yang melihat true pasti datang sesudah segmen pertama sampai
+                    while (!pairSeen.get() && System.nanoTime() < deadline) Thread.sleep(10)
+                    if (i == 0) {
+                        // jeda singkat supaya permintaan yang melanggar jendela tarikan sempat kelihatan di `earlyIndexes`
+                        Thread.sleep(300)
+                        slowReleased.set(true) // sebelum badan dikirim: permintaan berikutnya yang melihat true pasti datang sesudah segmen pertama sampai
+                    }
                 } else if (!slowReleased.get()) {
                     earlyIndexes += i
                 }
