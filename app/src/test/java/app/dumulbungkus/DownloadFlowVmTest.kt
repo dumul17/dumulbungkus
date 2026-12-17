@@ -11,9 +11,9 @@ import org.junit.Test
  * Pagar sumber (gaya [DownloadFlowCheckTest]): kalau merah, pakai `workScope`/`onSessionsChanged` di [DownloadFlow].
  */
 class DownloadFlowVmTest {
-    private fun code(): List<String> {
+    private fun code(name: String = "DownloadFlow.kt"): List<String> {
         val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/DownloadFlow.kt").readLines().filterNot {
+        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/$name").readLines().filterNot {
             val t = it.trim()
             t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
         }
@@ -26,8 +26,11 @@ class DownloadFlowVmTest {
     }
 
     @Test fun kerjaDanCatatanLewatPintu() {
+        // v0.36.311: kerja `workScope.launch` ikut pindah ke QueueControl/OldZipCleanup; alur cuma meneruskan pintunya
         val c = code()
-        assertTrue(c.count { "workScope.launch" in it } >= 1)
+        assertTrue(c.count { "workScope" in it } >= 1)
         assertTrue(c.count { "onSessionsChanged()" in it } >= 1)
+        assertTrue(code("QueueControl.kt").count { "workScope.launch" in it } >= 1)
+        assertTrue(code("QueueControl.kt").count { "onSessionsChanged()" in it } >= 1)
     }
 }
