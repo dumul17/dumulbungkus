@@ -10,10 +10,7 @@ import android.graphics.Color
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.webkit.ConsoleMessage
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -519,108 +516,23 @@ class BrowserActivity : AppCompatActivity() {
             setOnClickListener { onClick() }
         }
 
-        urlBox = EditText(this).apply {
-            // v0.36.99: kolom alamat hanya berfokus kalau diketuk ([SwipeBar.focusUrl]). Dulu EditText ini fokus sendiri tiap WebView
-            // dibuang/dipasang (pindah tab): Android memberi fokus ke tampilan pertama yang bisa fokus di layar, dan clearFocus()
-            // pun mengembalikannya ke sini, jadi kursor dan keyboard nyangkut di kolom alamat
-            isFocusableInTouchMode = false
-            setSingleLine()
-            hint = "Cari atau ketik alamat"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_ACTION_GO
-            setSelectAllOnFocus(true)
-            setOnEditorActionListener { _, action, event ->
-                if (action == EditorInfo.IME_ACTION_GO ||
-                    (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
-                ) {
-                    go(text.toString())
-                    getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
-                    clearFocus()
-                    true
-                } else {
-                    false
-                }
-            }
-        }
-        // v0.36.30: geser ke kiri/kanan di seluruh bar bawah = pindah tab, ditangani [SwipeBar] (bukan lagi fling di kolom alamat)
-        // v0.36.11: lencana pengintai media (tombol Temuan) tinggal di dalam kolom alamat, di kanan; teks diberi ruang supaya tidak tertutup
-        // v0.36.12: kolom alamat jadi pil bulat tanpa garis bawah, supaya lencana di dalamnya tidak lagi menimpa tepi kolom
-        urlBox.background = null
-        urlBox.minHeight = 0
-        urlBox.textSize = 15f
-        urlBox.setPaddingRelative((16 * dp).toInt(), (10 * dp).toInt(), (44 * dp).toInt(), (10 * dp).toInt())
-        // v0.36.79: saran alamat dari bookmark, pintasan, riwayat, dan situs populer selagi mengetik
-        urlBox.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) {
-                suggest?.update(s?.toString().orEmpty())
-            }
-        })
-        urlBox.setOnFocusChangeListener { _, has ->
-            if (!has) {
-                suggest?.hide()
-                urlBox.isFocusableInTouchMode = false // v0.36.99: fokus lepas = tidak boleh diambil lagi tanpa ketukan
-            }
-        }
-        val pillColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY)
-        val urlWrap = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = 22 * dp
-                setColor(pillColor)
-            }
-            addView(
-                urlBox,
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL),
-            )
-        }
-        tabBtn = TextView(this).apply {
-            gravity = Gravity.CENTER
-            setTextColor(ink)
-            textSize = 12f
-            contentDescription = "Tab"
-            background = GradientDrawable().apply {
-                setStroke((2 * dp).toInt(), ink)
-                cornerRadius = 4 * dp
-            }
-            setOnClickListener { tabOps.showTabs() }
-        }
-        val bar = SwipeBar(this, urlBox, { foundButton.view }, tabOps::canSwipeTab, tabOps::swipeTab, { isFinishing }).apply {
-            pill = urlWrap
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            // v0.36.12: bar pindah ke bawah (ala Brave); warnanya dibedakan dari halaman, dan naik bersama keyboard (adjustResize)
-            setBackgroundColor(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurface, Color.BLACK))
-            elevation = 4 * dp
-            setPadding((4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt())
-            // v0.36.99: tombol kiri (bawaan Kembali dan Maju) bisa diganti lewat Menu > Sesuaikan bar bawah; diisi [BottomBar.rebuild]
-            val barSlots = LinearLayout(this@BrowserActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            bottomBar = BottomBar(this@BrowserActivity, barSlots, barHost)
-            addView(barSlots)
-            addView(
-                urlWrap,
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins((4 * dp).toInt(), 0, (4 * dp).toInt(), 0) },
-            )
-            addView(
-                tabBtn,
-                LinearLayout.LayoutParams((26 * dp).toInt(), (26 * dp).toInt()).apply { setMargins((6 * dp).toInt(), 0, (6 * dp).toInt(), 0) },
-            )
-            val menuBtn = iconButton(R.drawable.ic_menu, "Menu", pad = 10) {}
-            menuBtn.setOnClickListener { browserMenu.show() }
-            menuBtn.setOnLongClickListener { // v0.36.99: pintasan ke Sesuaikan bar bawah
-                browserMenu.customizeBar()
-                true
-            }
-            addView(menuBtn)
-        }
-
-        loadBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            visibility = android.view.View.GONE
-        }
+        // v0.36.289: bar bawah dan bilah kemajuan dibuat oleh [BrowserBar]; field-nya dipasang di sini
+        val built = BrowserBar(
+            this,
+            object : BrowserBar.Host {
+                override fun go(input: String) = this@BrowserActivity.go(input)
+                override fun foundView(): View = foundButton.view
+                override fun suggestUpdate(text: String) { suggest?.update(text) }
+                override fun suggestHide() { suggest?.hide() }
+            },
+            tabOps, browserMenu, barHost, ink,
+        ) { res, desc, pad, onClick -> iconButton(res, desc, pad, onClick) }.build()
+        urlBox = built.urlBox
+        tabBtn = built.tabBtn
+        bottomBar = built.bottomBar
+        loadBar = built.loadBar
+        val urlWrap = built.urlWrap
+        val bar = built.bar
 
         // v0.36.6: WebView hidup lebih lama dari activity (dititipkan di ParkedWeb.view saat diminimalkan), jadi dibuat dengan
         // konteks pembungkus yang bisa ditukar: activity dipasang saat browser tampil, dilepas saat dititipkan (tidak membocorkan activity)
