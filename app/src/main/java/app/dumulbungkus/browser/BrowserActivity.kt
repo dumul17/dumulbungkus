@@ -158,9 +158,6 @@ class BrowserActivity : AppCompatActivity() {
         lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !onStart && !homeOver
     }
 
-    /** v0.36.36: keyboard sedang tampil atau tidak (pantauan terakhir), untuk melepas fokus kolom alamat saat keyboard ditutup. */
-    private var imeShown = false
-
     /** v0.36.39: panel Zoom halaman ([ZoomPanel]); zoom disimpan per situs di [BrowserStore.zoomFor]. */
     private lateinit var zoomPanel: ZoomPanel
 
@@ -180,16 +177,6 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         zoomPanel.show()
-    }
-
-    private fun imeVisible(): Boolean {
-        val d = window.decorView
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            return androidx.core.view.ViewCompat.getRootWindowInsets(d)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        }
-        val r = android.graphics.Rect()
-        d.getWindowVisibleDisplayFrame(r)
-        return d.rootView.height - r.bottom > d.rootView.height * 0.15f
     }
 
     // v0.36.12: cari di halaman
@@ -660,18 +647,14 @@ class BrowserActivity : AppCompatActivity() {
             },
         )
 
-        // v0.36.36: keyboard ditutup lewat tombol Kembali sistem tidak melepas fokus kolom alamat, jadi kursornya tertinggal dan geser tab
-        // mati (SwipeBar nonaktif selama kolom alamat berfokus). Begitu keyboard hilang, fokusnya dilepas.
-        window.decorView.viewTreeObserver.addOnGlobalLayoutListener {
-            val ime = imeVisible()
-            if (imeShown && !ime && urlBox.hasFocus()) {
-                // v0.36.37: kolom alamat dikembalikan ke alamat halaman (kosong di halaman tab baru): hapus teks lalu tutup keyboard
-                // tanpa menekan Go tidak lagi meninggalkan kolomnya kosong atau berisi ketikan setengah jadi
-                urlBox.clearFocus()
-                urlBox.setText(pageUrl)
-            }
-            imeShown = ime
-        }
+        // v0.36.338: pantauan keyboard (lepas fokus kolom alamat saat keyboard ditutup) ada di [ImeWatch]
+        ImeWatch(
+            window,
+            object : ImeWatch.Host {
+                override val urlBox: EditText get() = this@BrowserActivity.urlBox
+                override val pageUrl: String get() = this@BrowserActivity.pageUrl
+            },
+        ).install()
 
         val given = intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith("http") }
         startup.route(attached, given, savedInstanceState)
