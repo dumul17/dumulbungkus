@@ -126,9 +126,8 @@ class BrowserActivity : AppCompatActivity() {
         }
     })
 
-    /** v0.36.241: gerbang masuk rute vertikal lewat SPA (lihat [VerticalEntry]); anti-loop muat segar per tab+alamat. */
+    /** v0.36.241: gerbang masuk rute vertikal lewat SPA (lihat [VerticalEntry]); anti-loop muat segar per tab+alamat ada di [PageEvents]. */
     private val verticalGate = VerticalEntry.Gate()
-    private val verticalFresh = FreshLoadGuard(15_000L)
     private lateinit var content: FrameLayout // wadah halaman: WebView di indeks 0, spanduk dan tombol di atasnya
     private lateinit var tabBtn: TextView
     private var bottomBar: BottomBar? = null // v0.36.99: tombol bar bawah yang bisa disesuaikan, di kiri kolom alamat (diisi saat bar dibuat)
@@ -390,6 +389,43 @@ class BrowserActivity : AppCompatActivity() {
             popup?.show(url)
         }
     })
+
+    /** v0.36.286: sisa panggilan balik halaman (render mati, mulai, alamat SPA berganti, selesai), dipindah dari [Client]; dideklarasikan sesudah [collector]. */
+    private val pageEvents = PageEvents(this, object : PageEvents.Host {
+        override val web: WebView get() = this@BrowserActivity.web
+        override val isFinishing: Boolean get() = this@BrowserActivity.isFinishing
+        override val isDestroyed: Boolean get() = this@BrowserActivity.isDestroyed
+        override val onStart: Boolean get() = this@BrowserActivity.onStart
+        override val homeOver: Boolean get() = this@BrowserActivity.homeOver
+        override val sniffOn: Boolean get() = this@BrowserActivity.sniffOn
+        override var pageUrl: String
+            get() = this@BrowserActivity.pageUrl
+            set(value) { this@BrowserActivity.pageUrl = value }
+        override var restoreDone: Boolean
+            get() = this@BrowserActivity.restoreDone
+            set(value) { this@BrowserActivity.restoreDone = value }
+        override var restoreBack: List<String>
+            get() = this@BrowserActivity.restoreBack
+            set(value) { this@BrowserActivity.restoreBack = value }
+        override var wipeHistory: Boolean
+            get() = this@BrowserActivity.wipeHistory
+            set(value) { this@BrowserActivity.wipeHistory = value }
+        override fun curTab() = this@BrowserActivity.curTab()
+        override fun effectiveBack(t: BrowserStore.Tab) = this@BrowserActivity.effectiveBack(t)
+        override fun freezeCurrent(keep: Boolean) = this@BrowserActivity.freezeCurrent(keep)
+        override fun openCurrent(url: String?) = this@BrowserActivity.openCurrent(url)
+        override fun freshLoad(w: WebView) = this@BrowserActivity.freshLoad(w)
+        override fun applyAutoplay(w: WebView, url: String?) = this@BrowserActivity.applyAutoplay(w, url)
+        override fun updateNav() = this@BrowserActivity.updateNav()
+        override fun refresh() = this@BrowserActivity.refresh()
+        override fun persistTabs() = this@BrowserActivity.persistTabs()
+        override fun stopPickAd() = adPicker.stop()
+        override fun resetPopup() { popup?.reset() }
+        override fun resetTranslator() = translator.reset()
+        override fun armFbHome(w: WebView) = fbHome.arm(w)
+        override fun updateGrabBanner(url: String?) = grabBanner.update(url)
+        override fun showUrl(url: String?) { if (!urlBox.hasFocus()) urlBox.setText(url) }
+    }, collector, verticalGate)
 
     /** v0.36.271: daftar Temuan dan gambar mininya (dipindah ke [HitListDialog]); dideklarasikan sesudah [probePool] dan [probeClient]. */
     private val hitList: HitListDialog = HitListDialog(
@@ -1305,126 +1341,17 @@ class BrowserActivity : AppCompatActivity() {
         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
             navGuard.shouldOverride(view, request) // v0.36.283: dipindah ke [NavGuard]
 
-        /**
-         * v0.36.19: proses render WebView mati (biasanya dimatikan sistem karena memori sempit, apalagi saat halaman berat seperti
-         * verifikasi Cloudflare dibiarkan lama). Tanpa penanganan ini seluruh app ikut mati. Di sini WebView yang mati dibuang dan
-         * tab aktif dimuat ulang dari alamatnya.
-         */
-        override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-            if (view !== web) return true
-            view?.post {
-                if (view !== web || isFinishing) return@post
-                val t = curTab()
-                val back = effectiveBack(t)
-                t.base.clear()
-                t.base.addAll(back) // riwayat WebView yang mati diingat supaya Kembali tetap jalan di WebView baru
-                freezeCurrent(keep = false)
-                openCurrent(null)
-                Toast.makeText(this@BrowserActivity, "Halaman dimatikan sistem (memori sempit), dimuat ulang", Toast.LENGTH_SHORT).show()
-            }
-            return true
-        }
+        // v0.36.286: lima panggilan balik halaman di bawah dipindah ke [PageEvents]
+        override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean = pageEvents.renderGone(view)
 
-        /** v0.36.28: pasang CSS penyembunyi iklan ([AdBlock.cosmeticJs]); aman dipanggil berulang, hanya sekali per dokumen. */
-        private fun hideAds(view: WebView?, url: String?) {
-            val js = AdBlock.cosmeticJs(url.orEmpty()) ?: return
-            view?.evaluateJavascript(js, null)
-        }
+        override fun onPageCommitVisible(view: WebView?, url: String?) = pageEvents.commitVisible(view, url)
 
-        /** v0.36.47: mode malam ([NightMode]) dipasang di tiap halaman yang dimuat selagi saklarnya nyala. */
-        private fun applyNight(view: WebView?) {
-            if (BrowserStore.nightMode(this@BrowserActivity)) view?.evaluateJavascript(NightMode.js(true), null)
-        }
-
-        override fun onPageCommitVisible(view: WebView?, url: String?) {
-            hideAds(view, url)
-            applyNight(view)
-        }
-
-        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-            adPicker.stop() // v0.36.62: halaman baru: pemilih iklan batal
-            view?.let { AdBlock.installFrames(it) } // pengaturan bisa berubah dari tab lain: segarkan untuk halaman berikutnya
-            view?.let { v ->
-                Privacy.install(v) // v0.36.82
-                Incognito.cookies(curTab().incognito).setAcceptThirdPartyCookies(v, Privacy.accept3p(AdBlock.hostOf(url.orEmpty())))
-                applyAutoplay(v, url) // v0.36.158
-                verticalGate.pageStarted(UrlSuggest.isVerticalFeed(url), !MediaPolicy.requiresGesture(AdBlock.hostOf(url.orEmpty()), url)) // v0.36.241
-            }
-            hideAds(view, url)
-            applyNight(view)
-            if (url?.startsWith("http") == true) view?.evaluateJavascript(InlineFile.HOOK_JS, null) // v0.36.132: catat Blob buatan halaman (tombol Export/Download)
-            AdBlock.blockedOnPage.set(0)
-            popup?.reset() // v0.36.80: halaman baru: spanduk popup lama dan daftar diamnya tidak berlaku
-            translator.reset() // halaman baru: terjemahan halaman sebelumnya tidak berlaku
-            NetLog.off = curTab().incognito
-            NetLog.clear() // v0.36.29: log jaringan per halaman
-            pageUrl = url.orEmpty()
-            if (pageUrl.isNotEmpty()) curTab().url = pageUrl
-            // v0.36.39: zoom tersimpan situs ini dipasang sebelum halaman digambar (100 kalau belum pernah diatur)
-            view?.let { v ->
-                val z = BrowserStore.zoomFor(this@BrowserActivity, hostOf(pageUrl))
-                if (v.settings.textZoom != z) v.settings.textZoom = z
-            }
-            // temuan halaman sebelumnya sudah basi (link bertanda tangan, bukan video halaman ini)
-            hits.clear()
-        collector.resetDisguised()
-            fbTracks.clear()
-            dismissed.clear()
-            refresh()
-            if (!urlBox.hasFocus()) urlBox.setText(url)
-        }
+        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) = pageEvents.started(view, url)
 
         // halaman satu-layar (SPA) berganti alamat tanpa onPageStarted; TeraBox begitu saat membuka share
-        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
-            // v0.36.239: masuk/keluar rute feed vertikal itu navigasi SPA tanpa onPageStarted; kebijakan autoplay
-            // harus ikut alamat baru di sini, kalau tidak pelonggaran reel tidak pernah terpasang dari feed.
-            view?.let { applyAutoplay(it, url) }
-            // v0.36.241: tapi membalik setelan di tengah dokumen terbukti tidak mempan (reel diam sesudah 2-3 video,
-            // muat ulang menyembuhkan). Masuk rute vertikal dari dokumen ketat = muat segar sekali supaya setelan
-            // longgar terpasang sebelum dokumen dimuat; geser antar-reel tidak memicu (lihat [VerticalEntry]).
-            if (view === web && url != null) {
-                val vertical = UrlSuggest.isVerticalFeed(url)
-                val needsFresh = vertical && MediaPolicy.requiresGesture(AdBlock.hostOf(url), null) // FB/IG saja; YouTube longgar semua rute
-                if (verticalGate.history(vertical, needsFresh) && !isReload && !onStart && !homeOver &&
-                    !isFinishing && !isDestroyed && url.startsWith("http")
-                ) {
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (verticalFresh.allow(curTab(), url, now)) {
-                        curTab().url = url // alamat SPA belum tentu ada di tab; freshLoad memuat dari alamat tab
-                        restoreBack = effectiveBack(curTab()) // jangan timpa riwayat Kembali dengan restoreBack basi
-                        freshLoad(web)
-                    }
-                }
-            }
-            if (view === web) fbHome.arm(web) // v0.36.240: pintu SPA/Kembali ke beranda; rute lain membatalkan watchdog
-            grabBanner.update(url)
-            updateNav()
-        }
+        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) = pageEvents.historyUpdated(view, url, isReload)
 
-        override fun onPageFinished(view: WebView?, url: String?) {
-            if (view === web) { restoreDone = true; fbHome.arm(web) } // v0.36.98/v0.36.240
-            hideAds(view, url) // cadangan kalau pemasangan lebih awal kena dokumen lama
-            applyNight(view)
-            if (url?.startsWith("http") == true) view?.evaluateJavascript(InlineFile.HOOK_JS, null) // v0.36.132: cadangan kalau onPageStarted kena dokumen lama
-            (view?.parent as? SwipeRefreshLayout)?.isRefreshing = false
-            if (wipeHistory && view === web) {
-                wipeHistory = false
-                view?.clearHistory()
-            }
-            updateNav()
-            if (!url.isNullOrEmpty() && url.startsWith("http")) {
-                if (!curTab().incognito) { // penyamaran: tidak ada riwayat dan halaman terakhir tidak dicatat
-                    SniffHeaders.setLastPage(this@BrowserActivity, url)
-                    BrowserStore.record(this@BrowserActivity, url, view?.title)
-                }
-                curTab().apply {
-                    this.url = url
-                    view?.title?.takeIf { it.isNotEmpty() }?.let { title = it }
-                }
-                persistTabs()
-            }
-            if (sniffOn) collector.scanDom(null)
-        }
+        override fun onPageFinished(view: WebView?, url: String?) = pageEvents.finished(view, url)
     }
 
     private fun refresh() {

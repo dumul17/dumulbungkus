@@ -1,0 +1,176 @@
+package app.dumulbungkus.browser
+
+import android.content.Context
+import android.webkit.WebView
+import android.widget.Toast
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.adblock.Privacy
+
+/**
+ * v0.36.286: sisa panggilan balik halaman ([WebViewClient]: onRenderProcessGone, onPageCommitVisible, onPageStarted,
+ * doUpdateVisitedHistory, onPageFinished) dipindah dari [BrowserActivity.Client]; isinya tidak berubah. Ketiga yang terakhir satu
+ * keluarga (urutannya: mulai, alamat SPA berganti, selesai), makanya satu kelas. Keadaan activity dibaca/diubah lewat [Host];
+ * [verticalGate] dipegang activity (dipakai juga di luar sini), [verticalFresh] hanya dipakai di sini jadi ikut pindah.
+ */
+internal class PageEvents(
+    private val ctx: Context,
+    private val host: Host,
+    private val collector: SniffCollector,
+    private val verticalGate: VerticalEntry.Gate,
+) {
+    interface Host {
+        val web: WebView
+        val isFinishing: Boolean
+        val isDestroyed: Boolean
+        val onStart: Boolean
+        val homeOver: Boolean
+        val sniffOn: Boolean
+        var pageUrl: String
+        var restoreDone: Boolean
+        var restoreBack: List<String>
+        var wipeHistory: Boolean
+
+        fun curTab(): BrowserStore.Tab
+        fun effectiveBack(t: BrowserStore.Tab): List<String>
+        fun freezeCurrent(keep: Boolean)
+        fun openCurrent(url: String?)
+        fun freshLoad(w: WebView)
+        fun applyAutoplay(w: WebView, url: String?)
+        fun updateNav()
+        fun refresh()
+        fun persistTabs()
+        fun stopPickAd()
+        fun resetPopup()
+        fun resetTranslator()
+        fun armFbHome(w: WebView)
+        fun updateGrabBanner(url: String?)
+
+        /** Isi kolom alamat dengan [url] kecuali sedang diketik user (punya fokus). */
+        fun showUrl(url: String?)
+    }
+
+    /** v0.36.241: anti-loop muat segar per tab+alamat saat masuk rute vertikal lewat SPA. */
+    private val verticalFresh = FreshLoadGuard(15_000L)
+
+    /**
+     * v0.36.19: proses render WebView mati (biasanya dimatikan sistem karena memori sempit, apalagi saat halaman berat seperti
+     * verifikasi Cloudflare dibiarkan lama). Tanpa penanganan ini seluruh app ikut mati. Di sini WebView yang mati dibuang dan
+     * tab aktif dimuat ulang dari alamatnya.
+     */
+    fun renderGone(view: WebView?): Boolean {
+        if (view !== host.web) return true
+        view?.post {
+            if (view !== host.web || host.isFinishing) return@post
+            val t = host.curTab()
+            val back = host.effectiveBack(t)
+            t.base.clear()
+            t.base.addAll(back) // riwayat WebView yang mati diingat supaya Kembali tetap jalan di WebView baru
+            host.freezeCurrent(keep = false)
+            host.openCurrent(null)
+            Toast.makeText(ctx, "Halaman dimatikan sistem (memori sempit), dimuat ulang", Toast.LENGTH_SHORT).show()
+        }
+        return true
+    }
+
+    /** v0.36.28: pasang CSS penyembunyi iklan ([AdBlock.cosmeticJs]); aman dipanggil berulang, hanya sekali per dokumen. */
+    private fun hideAds(view: WebView?, url: String?) {
+        val js = AdBlock.cosmeticJs(url.orEmpty()) ?: return
+        view?.evaluateJavascript(js, null)
+    }
+
+    /** v0.36.47: mode malam ([NightMode]) dipasang di tiap halaman yang dimuat selagi saklarnya nyala. */
+    private fun applyNight(view: WebView?) {
+        if (BrowserStore.nightMode(ctx)) view?.evaluateJavascript(NightMode.js(true), null)
+    }
+
+    fun commitVisible(view: WebView?, url: String?) {
+        hideAds(view, url)
+        applyNight(view)
+    }
+
+    fun started(view: WebView?, url: String?) {
+        host.stopPickAd() // v0.36.62: halaman baru: pemilih iklan batal
+        view?.let { AdBlock.installFrames(it) } // pengaturan bisa berubah dari tab lain: segarkan untuk halaman berikutnya
+        view?.let { v ->
+            Privacy.install(v) // v0.36.82
+            Incognito.cookies(host.curTab().incognito).setAcceptThirdPartyCookies(v, Privacy.accept3p(AdBlock.hostOf(url.orEmpty())))
+            host.applyAutoplay(v, url) // v0.36.158
+            verticalGate.pageStarted(UrlSuggest.isVerticalFeed(url), !MediaPolicy.requiresGesture(AdBlock.hostOf(url.orEmpty()), url)) // v0.36.241
+        }
+        hideAds(view, url)
+        applyNight(view)
+        if (url?.startsWith("http") == true) view?.evaluateJavascript(InlineFile.HOOK_JS, null) // v0.36.132: catat Blob buatan halaman (tombol Export/Download)
+        AdBlock.blockedOnPage.set(0)
+        host.resetPopup() // v0.36.80: halaman baru: spanduk popup lama dan daftar diamnya tidak berlaku
+        host.resetTranslator() // halaman baru: terjemahan halaman sebelumnya tidak berlaku
+        NetLog.off = host.curTab().incognito
+        NetLog.clear() // v0.36.29: log jaringan per halaman
+        host.pageUrl = url.orEmpty()
+        if (host.pageUrl.isNotEmpty()) host.curTab().url = host.pageUrl
+        // v0.36.39: zoom tersimpan situs ini dipasang sebelum halaman digambar (100 kalau belum pernah diatur)
+        view?.let { v ->
+            val z = BrowserStore.zoomFor(ctx, PageHost.of(host.pageUrl))
+            if (v.settings.textZoom != z) v.settings.textZoom = z
+        }
+        // temuan halaman sebelumnya sudah basi (link bertanda tangan, bukan video halaman ini)
+        BrowserStore.hits.clear()
+        collector.resetDisguised()
+        BrowserStore.fbTracks.clear()
+        BrowserStore.dismissed.clear()
+        host.refresh()
+        host.showUrl(url)
+    }
+
+    /** Halaman satu-layar (SPA) berganti alamat tanpa onPageStarted; TeraBox begitu saat membuka share. */
+    fun historyUpdated(view: WebView?, url: String?, isReload: Boolean) {
+        // v0.36.239: masuk/keluar rute feed vertikal itu navigasi SPA tanpa onPageStarted; kebijakan autoplay
+        // harus ikut alamat baru di sini, kalau tidak pelonggaran reel tidak pernah terpasang dari feed.
+        view?.let { host.applyAutoplay(it, url) }
+        // v0.36.241: tapi membalik setelan di tengah dokumen terbukti tidak mempan (reel diam sesudah 2-3 video,
+        // muat ulang menyembuhkan). Masuk rute vertikal dari dokumen ketat = muat segar sekali supaya setelan
+        // longgar terpasang sebelum dokumen dimuat; geser antar-reel tidak memicu (lihat [VerticalEntry]).
+        if (view === host.web && url != null) {
+            val vertical = UrlSuggest.isVerticalFeed(url)
+            val needsFresh = vertical && MediaPolicy.requiresGesture(AdBlock.hostOf(url), null) // FB/IG saja; YouTube longgar semua rute
+            if (verticalGate.history(vertical, needsFresh) && !isReload && !host.onStart && !host.homeOver &&
+                !host.isFinishing && !host.isDestroyed && url.startsWith("http")
+            ) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (verticalFresh.allow(host.curTab(), url, now)) {
+                    host.curTab().url = url // alamat SPA belum tentu ada di tab; freshLoad memuat dari alamat tab
+                    host.restoreBack = host.effectiveBack(host.curTab()) // jangan timpa riwayat Kembali dengan restoreBack basi
+                    host.freshLoad(host.web)
+                }
+            }
+        }
+        if (view === host.web) host.armFbHome(host.web) // v0.36.240: pintu SPA/Kembali ke beranda; rute lain membatalkan watchdog
+        host.updateGrabBanner(url)
+        host.updateNav()
+    }
+
+    fun finished(view: WebView?, url: String?) {
+        if (view === host.web) { host.restoreDone = true; host.armFbHome(host.web) } // v0.36.98/v0.36.240
+        hideAds(view, url) // cadangan kalau pemasangan lebih awal kena dokumen lama
+        applyNight(view)
+        if (url?.startsWith("http") == true) view?.evaluateJavascript(InlineFile.HOOK_JS, null) // v0.36.132: cadangan kalau onPageStarted kena dokumen lama
+        (view?.parent as? SwipeRefreshLayout)?.isRefreshing = false
+        if (host.wipeHistory && view === host.web) {
+            host.wipeHistory = false
+            view?.clearHistory()
+        }
+        host.updateNav()
+        if (!url.isNullOrEmpty() && url.startsWith("http")) {
+            if (!host.curTab().incognito) { // penyamaran: tidak ada riwayat dan halaman terakhir tidak dicatat
+                SniffHeaders.setLastPage(ctx, url)
+                BrowserStore.record(ctx, url, view?.title)
+            }
+            host.curTab().apply {
+                this.url = url
+                view?.title?.takeIf { it.isNotEmpty() }?.let { title = it }
+            }
+            host.persistTabs()
+        }
+        if (host.sniffOn) collector.scanDom(null)
+    }
+}
