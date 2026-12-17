@@ -1,0 +1,179 @@
+package app.dumulbungkus.adblock
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * v0.36.298: karakterisasi keputusan blokir ([BlockPolicy.decide], dipindah apa adanya dari AdBlock.shouldBlock). Env palsu
+ * menggantikan Uri/prefs/aturan; yang dikunci: urutan dan hubung-singkat cek, pengecualian satu situs dan izin per situs,
+ * pola path pihak ketiga vs berkas iklan milik situs sendiri, mode ketat IMA, pelacak per host campuran, heuristik label
+ * subdomain (hanya sumber daya, bukan media, bukan NEVER), daftar host dengan penelusuran induk domain, dan daftar unduhan
+ * yang tidak boleh memblokir media.
+ */
+class BlockPolicyTest {
+    private class Env(
+        val allowed: Set<String> = emptySet(),
+        val never: Set<String> = emptySet(),
+        val rulePath: String? = null,
+        val rules: Set<String> = emptySet(),
+        val bundled: Set<String> = emptySet(),
+        val extra: Set<String> = emptySet(),
+    ) : BlockPolicy.Env {
+        val calls = ArrayList<String>()
+        override fun hostOf(url: String): String {
+            calls.add("host")
+            if ("://" !in url) return ""
+            return url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':').lowercase().removePrefix("www.")
+        }
+        override fun isAllowed(host: String): Boolean { calls.add("allowed"); return host in allowed }
+        override fun isNever(host: String): Boolean = host in never
+        override fun rulesPathHit(text: String, end: Int): Boolean = rulePath != null && text.substring(0, end).contains(rulePath)
+        override fun ruleHosts(): Set<String> = rules
+        override fun bundledHosts(): Set<String> = bundled
+        override fun extraHosts(): Set<String> { calls.add("extra"); return extra }
+    }
+
+    private fun block(
+        url: String,
+        page: String = "news.example.com",
+        media: Boolean = false,
+        sub: Boolean = false,
+        host: String? = null,
+        enabled: Boolean = true,
+        strict: Boolean = false,
+        env: Env = Env(),
+    ) = BlockPolicy.decide(url, page, media, sub, host, enabled, strict, env)
+
+    // ---------- saklar dan hubung-singkat ----------
+
+    @Test fun matiTidakMemblokirDanTidakMembacaEnv() {
+        val e = Env(bundled = setOf("ads.example.net"))
+        assertFalse(block("https://ads.example.net/x.js", enabled = false, env = e))
+        assertEquals(emptyList<String>(), e.calls)
+    }
+
+    @Test fun hostDariPemanggilDipakaiTanpaMembacaUlang() {
+        val e = Env(bundled = setOf("ads.example.net"))
+        assertTrue(block("https://ads.example.net/x.js", host = "ads.example.net", env = e))
+        assertFalse("host" in e.calls)
+    }
+
+    // ---------- daftar host ----------
+
+    @Test fun hostDaftarPihakKetigaDiblokir() {
+        assertTrue(block("https://ads.example.net/x.js", env = Env(bundled = setOf("ads.example.net"))))
+        assertTrue(block("https://ads.example.net/x.js", env = Env(rules = setOf("ads.example.net"))))
+    }
+
+    @Test fun subdomainDariHostDaftarIkutDiblokir() {
+        assertTrue(block("https://a.b.tracker.net/p", env = Env(bundled = setOf("tracker.net"))))
+    }
+
+    @Test fun tingkatTeratasTidakPernahDicocokkan() {
+        val e = Env(bundled = setOf("net"))
+        assertFalse(block("https://ads.net/x", env = e))
+        assertFalse(block("https://a.b.net/x", env = e))
+    }
+
+    @Test fun situsSendiriDanSitusDiizinkanTidakDiblokir() {
+        val e = Env(bundled = setOf("cdn.example.com"))
+        assertFalse(block("https://cdn.example.com/a.js", page = "news.example.com", env = e))
+        assertFalse(block("https://cdn.example.com/a.js", page = "other.example.org", env = Env(bundled = setOf("cdn.example.com"), allowed = setOf("other.example.org"))))
+    }
+
+    @Test fun halamanKosongTetapMemblokirHostDaftar() {
+        assertTrue(block("https://ads.example.net/x", page = "", env = Env(bundled = setOf("ads.example.net"))))
+    }
+
+    @Test fun hostKosongTidakDiblokirDaftar() {
+        assertFalse(block("about:blank", env = Env(bundled = setOf("ads.example.net"))))
+    }
+
+    @Test fun daftarUnduhanTidakBolehMemblokirMedia() {
+        val e = Env(extra = setOf("bigads.net"))
+        assertTrue(block("https://bigads.net/v.js", media = false, env = e))
+        val m = Env(extra = setOf("bigads.net"))
+        assertFalse(block("https://bigads.net/v.mp4", media = true, env = m))
+        assertFalse("extra" in m.calls) // daftar unduhan tidak dibaca sama sekali untuk media
+    }
+
+    @Test fun daftarBawaanDanAturanTetapMemblokirMedia() {
+        assertTrue(block("https://ads.example.net/v.mp4", media = true, env = Env(bundled = setOf("ads.example.net"))))
+        assertTrue(block("https://ads.example.net/v.mp4", media = true, env = Env(rules = setOf("ads.example.net"))))
+    }
+
+    // ---------- pola path ----------
+
+    @Test fun potonganPathJaringanIklanHanyaPihakKetiga() {
+        val u = "https://other.example.org/bn/alternative/x.js"
+        assertTrue(block(u))
+        assertFalse(block(u, page = "other.example.org")) // satu situs
+        assertFalse(block(u, env = Env(allowed = setOf("news.example.com")))) // situs diizinkan
+        assertTrue(block(u, page = "")) // halaman kosong: tetap diblokir
+    }
+
+    @Test fun ujungPathPelacakHarusDiAkhirPath() {
+        assertTrue(block("https://t.example.org/matomo.php?x=1"))
+        assertTrue(block("https://t.example.org/analytics/tr"))
+        assertFalse(block("https://t.example.org/analytics/trends"))
+    }
+
+    @Test fun aturanPathDariRepoDanPenggunaIkutPihakKetiga() {
+        val e = Env(rulePath = "/custom-ad/")
+        assertTrue(block("https://t.example.org/custom-ad/a.js", env = e))
+        assertFalse(block("https://t.example.org/custom-ad/a.js", page = "t.example.org", env = Env(rulePath = "/custom-ad/")))
+    }
+
+    @Test fun berkasIklanMilikSitusSendiriHanyaUntukSumberDayaHalaman() {
+        assertTrue(block("https://news.example.com/pagead.js", sub = true))
+        assertFalse(block("https://news.example.com/pagead.js", sub = false)) // navigasi/popup tidak ditahan
+        assertFalse(block("https://news.example.com/pagead.js", sub = true, env = Env(allowed = setOf("news.example.com"))))
+        assertTrue(block("https://news.example.com/pagead.js", page = "", sub = true))
+        assertTrue(block("https://news.example.com/x_ads_banner.png", sub = true))
+        assertTrue(block("https://news.example.com/widget/ads.js?v=2", sub = true))
+        assertFalse(block("https://news.example.com/widget/ads.json", sub = true))
+    }
+
+    // ---------- mode ketat, host campuran, label subdomain ----------
+
+    @Test fun sdkIklanVideoImaHanyaDiModeKetat() {
+        val u = "https://imasdk.googleapis.com/js/sdkloader/ima3.js"
+        assertTrue(block(u, strict = true))
+        assertTrue(block("https://x.imasdk.googleapis.com/a.js", strict = true))
+        assertFalse(block(u, strict = false))
+        assertFalse(block(u, page = "imasdk.googleapis.com", strict = true))
+    }
+
+    @Test fun pelacakPerPathDiHostCampuran() {
+        assertTrue(block("https://connect.facebook.net/en_US/fbevents.js"))
+        assertFalse(block("https://connect.facebook.net/en_US/sdk.js"))
+        assertTrue(block("https://www.facebook.com/tr/?id=1"))
+        assertTrue(block("https://www.facebook.com/tr?id=1"))
+        assertFalse(block("https://www.facebook.com/trending"))
+        assertFalse(block("https://www.facebook.com/tr/?id=1", page = "facebook.com"))
+        assertTrue(block("https://s.pinimg.com/ct/core.js"))
+        assertTrue(block("https://www.redditstatic.com/ads/pixel.js"))
+    }
+
+    @Test fun labelSubdomainPelacakHanyaSumberDayaBukanMediaBukanNever() {
+        val u = "https://ads.trackerexample.com/p.gif"
+        assertTrue(block(u, sub = true))
+        assertFalse(block(u, sub = false)) // tautan yang diketuk
+        assertFalse(block(u, sub = true, media = true))
+        assertFalse(block(u, sub = true, env = Env(never = setOf("ads.trackerexample.com"))))
+        assertFalse(block("https://ads.com/x", sub = true)) // bukan subdomain
+        assertFalse(block("https://ad.example.org/x", sub = true)) // label terlalu pendek
+        assertFalse(block("https://adserverx.example.org/x", sub = true)) // bukan label baku
+        assertTrue(block("https://adserver.example.org/x", sub = true))
+        assertTrue(block("https://telemetry.example.org/x", sub = true))
+        assertFalse(block(u, page = "trackerexample.com", sub = true)) // satu situs
+    }
+
+    @Test fun urutanBacaanEnvTidakBerubah() {
+        val e = Env(bundled = setOf("ads.example.net"))
+        assertTrue(block("https://ads.example.net/x.js", env = e))
+        assertEquals(listOf("host", "extra", "allowed"), e.calls)
+    }
+}

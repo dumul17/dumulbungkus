@@ -1,0 +1,177 @@
+package app.dumulbungkus.adblock
+
+/**
+ * v0.36.298: keputusan blokir permintaan (jalur panas `shouldBlock`) dipindah apa adanya dari [AdBlock], bersama data polanya
+ * (potongan path iklan, ujung path pelacak, pelacak per host campuran, label subdomain). Pintu publiknya tetap
+ * [AdBlock.shouldBlock]. Di sini tanpa Android dan tanpa state: saklar dan bacaan yang berubah-ubah (izin per situs, aturan repo/
+ * pengguna, daftar host bawaan/unduhan) datang lewat [Env] yang dipanggil malas, sesuai urutan dan hubung-singkat aslinya, supaya
+ * keputusannya bisa dikunci test. Catatan: [enabled] dan [strictVideo] dibaca sekali di awal panggilan (aslinya `strictVideo`
+ * dibaca di tengah); keduanya `@Volatile` yang hanya berubah dari utas utama, jadi hasilnya sama.
+ */
+internal object BlockPolicy {
+    /** Bacaan yang disuntik [AdBlock]. */
+    interface Env {
+        fun hostOf(url: String): String
+        fun isAllowed(host: String): Boolean
+        fun isNever(host: String): Boolean
+
+        /** [AdRules.pathHitLow]: aturan path dari repo/pengguna. */
+        fun rulesPathHit(text: String, end: Int): Boolean
+
+        /** Host dari aturan ([AdRules.allHosts]). */
+        fun ruleHosts(): Set<String>
+
+        /** Daftar host bawaan yang disaring tangan. */
+        fun bundledHosts(): Set<String>
+
+        /** Daftar host unduhan; hanya dibaca kalau bukan media. */
+        fun extraHosts(): Set<String>
+    }
+
+    /**
+     * v0.36.59: potongan path yang khas jaringan iklan spanduk yang domainnya terus berganti (agtcmuohbt.in, playhubconnect.com, ...).
+     * Dipakai hanya untuk permintaan ke situs lain dari halaman yang dibuka ([shouldBlock]).
+     */
+    internal val PATH_HINTS = listOf(
+        "/bn/alternative/", "/static/video/bn/", "/profile.min.js", "/adx/get/",
+        "/solid.gif", "/chicken.gif", "/whob.gif", "/whoa.gif",
+        "/ads/system/context.js", "/ads/system/adsbyyandex.js", // v0.36.81: Yandex Direct (host-nya juga melayani situs biasa)
+    )
+
+    /**
+     * v0.36.81: berkas iklan baku yang dilayani situs ITU SENDIRI (bukan host iklan), jadi tidak kena daftar host maupun
+     * [PATH_HINTS] (pihak ketiga saja). Hanya ujung path yang cocok persis, atau potongan nama spanduk iklan yang khas.
+     * Situs yang rusak karenanya: Menu > Adblock > izinkan iklan di situs itu.
+     */
+    private val OWN_AD_TAIL = listOf("/pagead.js", "/adsbygoogle.js", "/widget/ads.js")
+    private val OWN_AD_PART = listOf("_ads_banner.", "/ads_banner.")
+
+    /**
+     * v0.36.119: pencocok satu lintasan untuk [OWN_AD_PART] (contains) + [OWN_AD_TAIL] (endsWith)
+     * (dibangun sekali; polanya tetap). Hasilnya sama persis dengan contains/endsWith per pola yang lama.
+     */
+    private val ownAdMatcher = PathMatcher(OWN_AD_PART, OWN_AD_TAIL)
+
+    /** [p] = [LowPath.of]: berkas iklan baku milik situs sendiri. */
+    private fun ownAdPath(p: LowPath.View): Boolean = ownAdMatcher.matches(p.text, p.end)
+
+    /** [p] = [LowPath.of]: potongan path jaringan iklan (pihak ketiga) atau ujung path pelacak (v0.36.83). */
+    private fun pathHit(p: LowPath.View): Boolean = pathMatcher.matches(p.text, p.end)
+
+    // >>> v0.36.83 (pemblokiran pihak ketiga di luar daftar host)
+    /**
+     * v0.36.83: ujung path pelacak/iklan baku (cocok di AKHIR path, bukan potongan, supaya `/analytics/tr` tidak ikut menangkap
+     * `/analytics/trends`). Hanya untuk permintaan ke situs LAIN dari halaman yang dibuka. Matomo/Piwik ikut: situs sering memuatnya
+     * dari host sendiri-sendiri, jadi tidak bisa ditangkap daftar host.
+     */
+    internal val TRACK_TAILS = listOf(
+        "/analytics/collect", "/analytics/beacon", "/analytics/tr",
+        "/ads/banner.js", "/pagead/gpt.js",
+        "/matomo.js", "/matomo.php", "/piwik.js", "/piwik.php",
+    )
+
+    /** v0.36.119: pencocok satu lintasan [PATH_HINTS] (contains) + [TRACK_TAILS] (endsWith). */
+    private val pathMatcher = PathMatcher(PATH_HINTS, TRACK_TAILS)
+
+    /**
+     * v0.36.83: pelacak yang hidup di host yang JUGA melayani produk biasa (jadi tidak masuk daftar host), diblokir per path:
+     * Facebook Pixel (`connect.facebook.net/.../fbevents.js`, `facebook.com/tr`), Pinterest Tag (`s.pinimg.com/ct/`), Reddit Pixel
+     * (`redditstatic.com/ads/`). SDK Facebook (`sdk.js`), gambar Pinterest, dan Reddit sendiri tidak tersentuh. [prefix] = path harus
+     * diawali [pat] (termasuk query); kalau tidak, [pat] cukup ada di path.
+     */
+    internal class HostPath(val host: String, val pat: String, val prefix: Boolean)
+
+    internal val HOST_PATH = listOf(
+        HostPath("connect.facebook.net", "/fbevents.js", false),
+        HostPath("facebook.com", "/tr/", true),
+        HostPath("facebook.com", "/tr?", true),
+        HostPath("s.pinimg.com", "/ct/", true),
+        HostPath("redditstatic.com", "/ads/", true),
+    )
+
+    private fun hostPathHit(url: String, h: String): Boolean {
+        var low: String? = null
+        for (e in HOST_PATH) {
+            if (!Site.under(h, e.host)) continue // v0.36.113: tanpa string sambungan per entri per permintaan
+            val r = low ?: ("/" + url.substringAfter("://").substringAfter('/', "").substringBefore('#')).lowercase().also { low = it }
+            if (if (e.prefix) r.startsWith(e.pat) else r.substringBefore('?').contains(e.pat)) return true
+        }
+        return false
+    }
+
+    /** Subdomain berawalan nama pelacak/iklan baku (`ads.x.com`, `track.x.com`, `pixel.x.com`, ...); harus subdomain, bukan `ads.com`. */
+    private val TRACK_LABELS = setOf("ads", "adserver", "track", "tracking", "tracker", "pixel", "telemetry", "analytics")
+
+    private fun trackLabel(h: String, env: Env): Boolean {
+        val i = h.indexOf('.')
+        if (i < 3 || i > 9) return false // v0.36.113: label terpendek "ads" (3), terpanjang "telemetry"/"analytics" (9): selain itu pasti bukan
+        return h.substring(0, i) in TRACK_LABELS && Site.isSub(h) && !env.isNever(h)
+    }
+    // <<< v0.36.83
+
+    /**
+     * true kalau permintaan ke [url] dari halaman berhost [pageHost] ([hostOf]) harus diblokir. [media]: pengintai mengenali
+     * permintaan ini sebagai media (video, playlist): hanya daftar bawaan yang boleh memblokirnya, supaya Temuan tidak kehilangan
+     * video gara-gara daftar unduhan yang luas. [sub]: permintaan sumber daya halaman (bukan navigasi/popup); hanya itu yang kena
+     * heuristik nama subdomain ([trackLabel]), supaya tautan yang diketuk ke mis. tracking.kurir.com tidak diblokir.
+     */
+    fun decide(
+        url: String,
+        pageHost: String,
+        media: Boolean,
+        sub: Boolean,
+        host: String?,
+        enabled: Boolean,
+        strictVideo: Boolean,
+        env: Env,
+    ): Boolean {
+        if (!enabled) return false
+        // v0.36.113: hot path: path huruf kecil dan host dihitung sekali per permintaan ([host] dari pemanggil kalau sudah ada)
+        // v0.36.119: tanpa alokasi string baru kalau alamatnya sudah huruf kecil ([LowPath])
+        val low = LowPath.of(url)
+        // v0.36.81: berkas iklan baku milik situs sendiri (tidak lewat pemeriksaan "satu situs" di bawah)
+        // hanya sumber daya halaman ([sub]): tautan yang diketuk user (navigasi/popup) ke path semacam ini tidak ditahan
+        if (sub && ownAdPath(low) && (pageHost.isEmpty() || !env.isAllowed(pageHost))) return true
+        val h = host ?: env.hostOf(url)
+        // v0.36.59: pola path jaringan iklan yang berganti-ganti domain (hanya pihak ketiga); berlaku juga untuk media
+        if (pathHit(low) || env.rulesPathHit(low.text, low.end)) {
+            if (h.isNotEmpty() && (pageHost.isEmpty() || (!Site.same(h, pageHost) && !env.isAllowed(pageHost)))) return true
+        }
+        // v0.36.84: SDK iklan video IMA (mode ketat, hanya pihak ketiga)
+        if (strictVideo && (h == "imasdk.googleapis.com" || h.endsWith(".imasdk.googleapis.com")) &&
+            (pageHost.isEmpty() || (!Site.same(h, pageHost) && !env.isAllowed(pageHost)))
+        ) return true
+        // v0.36.83: pelacak per path di host campuran, dan subdomain bernama ads./track./pixel./...; hanya pihak ketiga
+        if (h.isNotEmpty() && (hostPathHit(url, h) || (sub && !media && trackLabel(h, env))) &&
+            (pageHost.isEmpty() || (!Site.same(h, pageHost) && !env.isAllowed(pageHost)))
+        ) return true
+        // v0.36.60: aturan dari repo ([AdRules]) dan dari pengguna ("Tandai iklan"): berlaku juga untuk media, karena disaring tangan
+        // v0.36.113: tiga daftar host dicek dalam SATU penelusuran induk domain (dulu tiga kali)
+        if (h.isEmpty() || !hostListed(h, media, env)) return false
+        if (pageHost.isNotEmpty()) {
+            if (Site.same(h, pageHost)) return false // situsnya sendiri
+            if (env.isAllowed(pageHost)) return false
+        }
+        return true
+    }
+
+    /**
+     * v0.36.113: [h] atau salah satu induk domainnya ada di aturan ([AdRules]), daftar bawaan [hosts], atau (kecuali [media]) daftar
+     * unduhan [extra]. Sama dengan tiga [inSet] terpisah yang di-OR, tapi satu penelusuran dan satu rangkaian substring.
+     */
+    private fun hostListed(h: String, media: Boolean, env: Env): Boolean {
+        val a = env.ruleHosts()
+        val b = env.bundledHosts()
+        val c: Set<String> = if (media) emptySet() else env.extraHosts()
+        if (a.isEmpty() && b.isEmpty() && c.isEmpty()) return false
+        var x = h
+        while (true) {
+            if (x in a || x in b || x in c) return true
+            val i = x.indexOf('.')
+            if (i < 0) return false
+            val rest = x.substring(i + 1)
+            if (rest.indexOf('.') < 0) return false // berhenti sebelum tingkat teratas, seperti inSet
+            x = rest
+        }
+    }
+}
