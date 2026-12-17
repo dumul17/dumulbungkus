@@ -40,8 +40,6 @@ import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.adblock.PrivateNet
 import app.dumulbungkus.adblock.RedirectGuard
 import app.dumulbungkus.extract.DirectExtractor
-import app.dumulbungkus.extract.DisguisedHls
-import app.dumulbungkus.media.FbDash
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.ui.ComposeHostActivity
 import androidx.activity.OnBackPressedCallback
@@ -357,6 +355,24 @@ class BrowserActivity : AppCompatActivity() {
         override fun headersFor(url: String, referer: String) = this@BrowserActivity.headersFor(url, referer)
         override fun refresh() = this@BrowserActivity.refresh()
         override fun stopPickAd() = adPicker.stop()
+    })
+
+    /** v0.36.283: jalur permintaan WebView (adblock + pengintai media), dipindah dari [Client]; dideklarasikan sesudah [collector]. */
+    private val requestTap = RequestTap(object : RequestTap.Host {
+        override val web: WebView get() = this@BrowserActivity.web
+        override val pageUrl: String get() = this@BrowserActivity.pageUrl
+        override val pageHost: String get() = this@BrowserActivity.pageHost
+        override val sniffOn: Boolean get() = this@BrowserActivity.sniffOn
+        override fun onUi(block: () -> Unit) = runOnUiThread { block() }
+    }, collector)
+
+    /** v0.36.283: keputusan navigasi halaman utama, dipindah dari [Client]. Popup yang ditahan: [lastBlockedPopup] + spanduk [popup]. */
+    private val navGuard = NavGuard(object : NavGuard.Host {
+        override val pageHost: String get() = this@BrowserActivity.pageHost
+        override fun held(url: String) {
+            lastBlockedPopup = url
+            popup?.show(url)
+        }
     })
 
     /** v0.36.271: daftar Temuan dan gambar mininya (dipindah ke [HitListDialog]); dideklarasikan sesudah [probePool] dan [probeClient]. */
@@ -1461,117 +1477,11 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private inner class Client : WebViewClient() {
-        override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-            val r = request ?: return null
-            val uri = r.url
-            val u = uri.toString()
-            val main = r.isForMainFrame
-            // v0.36.113: hot path (jalan untuk SETIAP subresource, di utas WebView): jenis media dihitung SEKALI (dulu dua kali, tiap kali
-            // parse HttpUrl penuh) dan host diambil dari Uri yang sudah ada (dulu Uri.parse ulang di adblock, dua kali per permintaan)
-            val sniff = sniffOn
-            val kind = if (sniff) MediaSniffer.classify(u) else null
-            val host = if (main) "" else AdBlock.hostOfUri(uri)
-            // v0.36.44: permintaan yang dikenali pengintai sebagai media (saat pengintai nyala) tidak diblokir daftar unduhan
-            val blockedByAd = !main && AdBlock.shouldBlock(u, pageHost, kind != null, sub = true, host = host)
-            val emptied = !blockedByAd && !main && AdBlock.answersEmpty(u, pageHost, host) // v0.36.71: permintaan iklan milik situs sendiri
-            NetLog.add(r.method.orEmpty(), u, main, blockedByAd || emptied) // v0.36.29: log jaringan
-            // v0.36.17: adblock lebih dulu, jadi iklan tidak pernah sampai ke pengintai media (halaman utama tidak pernah diblokir di sini)
-            if (blockedByAd) {
-                AdBlock.blockedOnPage.incrementAndGet()
-                return AdBlock.blockedResponse(u)
-            }
-            if (emptied) {
-                AdBlock.blockedOnPage.incrementAndGet()
-                return AdBlock.answerEmpty()
-            }
-            if (!sniff) return null // pengintai mati (bawaan): tidak ada yang dicatat atau diukur
-            // v0.36.111: generasi halaman saat permintaan ini terlihat. Balasan yang baru sampai di utas utama setelah halaman berganti
-            // (onPageStarted memanggil resetDisguised) dibuang, jadi temuan halaman lama tidak masuk daftar halaman baru.
-            // Permintaan main-frame tidak diperiksa: justru ia yang membuka halaman baru, dan urutannya dengan onPageStarted tidak dijamin.
-            val gen = collector.disguiseGen
-            // v0.36.25: trek DASH Facebook (potongan dengan bytestart/byteend) dicatat sebagai satu trek utuh, bukan ratusan temuan
-            val fb = FbDash.track(u)
-            if (fb != null) {
-                val fref = PageReferer.of(r.requestHeaders, pageUrl)
-                runOnUiThread { if (view === web && (main || gen == collector.disguiseGen)) collector.addFbTrack(fb, fref) }
-                return null
-            }
-            if (kind != null) {
-                // v0.36.113: alamat yang sudah masuk daftar halaman ini tidak diposting lagi ke utas utama (pemutar meminta Range ke file yang
-                // sama berkali-kali). Ditandai di utas utama, setelah addHit benar-benar menerimanya; dikosongkan di resetDisguised.
-                if (main || !collector.postedHits.contains(u)) {
-                    val ref = PageReferer.of(r.requestHeaders, pageUrl)
-                    // view === web: balasan susulan dari WebView tab lain (sudah berganti) tidak boleh masuk daftar tab ini
-                    runOnUiThread {
-                        // v0.36.118: main-frame juga dijaga: lolos kalau generasinya masih sama, atau kalau WebView memang sedang membuka
-                        // alamat ini (onPageStarted-nya sudah lebih dulu naik generasi); permintaan main-frame halaman yang ditinggalkan dibuang
-                        if (view === web && (gen == collector.disguiseGen || (main && FrameGuard.mainRequestCurrent(u, listOf(web.url, web.originalUrl))))) {
-                            collector.addHit(u, kind, ref)
-                            if (sniffOn) collector.postedHits.add(u)
-                        }
-                    }
-                }
-            } else if (!main && r.method == "GET" && view === web && !collector.disguiseDone) {
-                // v0.36.56: playlist HLS yang disamarkan (.css, .txt, dst.): calon dicatat; potongan/kunci HLS memicu pemeriksaan
-                // v0.36.113: sesudah pemeriksaan halaman ini selesai ([disguiseDone]) catatan calon tidak dibaca lagi sampai halaman baru,
-                // jadi tidak dikerjakan; ekstensi dihitung sekali; satu pemeriksaan tertunda cukup (dulu satu runnable per potongan HLS)
-                val e = DisguisedHls.extOf(u)
-                if (e != null) {
-                    if (DisguisedHls.isSegmentLikeExt(e)) {
-                        if (collector.disguisePending.compareAndSet(false, true)) {
-                            runOnUiThread {
-                                collector.disguisePending.set(false)
-                                if (view === web && gen == collector.disguiseGen) collector.checkDisguised()
-                            }
-                        }
-                    } else if (DisguisedHls.isCandidateExt(e)) {
-                        DisguisedHls.note(u, PageReferer.of(r.requestHeaders, pageUrl), e)
-                    }
-                }
-            }
-            return null // tidak mengubah request: halaman jalan seperti biasa
-        }
+        override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
+            requestTap.intercept(view, request) // v0.36.283: dipindah ke [RequestTap]
 
-        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-            // skema selain http(s) (intent:, market:, dll.) tidak dibuka: situs tidak boleh melempar user keluar ke app lain
-            val s = request?.url?.scheme?.lowercase()
-            if (s != "http" && s != "https") {
-                // v0.36.88: dicatat ke Diagnosa (dulu ditolak diam-diam)
-                AdBlock.noteNav(request?.url?.toString().orEmpty(), request?.hasGesture() == true, request?.isRedirect == true, false, "SKEMA-TOLAK")
-                return true
-            }
-            // v0.36.17: halaman melempar ke host iklan (redirect, popunder): ditahan. Alamat dari kolom alamat (loadUrl) tidak lewat sini
-            if (request != null && request.isForMainFrame) {
-                val u = request.url.toString()
-                if (AdBlock.shouldBlock(u, pageHost)) {
-                    AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, false, "BLOK")
-                    AdBlock.blockedOnPage.incrementAndGet()
-                    return true
-                }
-                // v0.36.82: buang parameter pelacak (utm_*, fbclid, ...) dari tautan sebelum dimuat; bukan untuk situs yang diizinkan
-                if (request.method == "GET" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {
-                    val clean = Privacy.strip(u)
-                    if (clean != null) {
-                        view?.loadUrl(clean)
-                        return true
-                    }
-                }
-                // v0.36.50: ketukan pada video/halaman yang membuat skrip mengganti halaman utama ke situs lain ([AdBlock.shouldHoldNav])
-                val hit = view?.hitTestResult
-                val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
-                val hold = AdBlock.shouldHoldNav(u, pageHost, onLink, request.hasGesture(), request.isRedirect)
-                AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else "ok")
-                if (hold) {
-                    AdBlock.blockedOnPage.incrementAndGet()
-                    lastBlockedPopup = u
-                    // v0.36.47: tanpa toast (tiap ketukan di video memunculkannya); yang ditahan tetap bisa dibuka dari Menu > Adblock
-                    // v0.36.80: plus spanduk Buka (hilang sendiri; X mendiamkan host itu di halaman ini)
-                    popup?.show(u)
-                    return true
-                }
-            }
-            return false
-        }
+        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
+            navGuard.shouldOverride(view, request) // v0.36.283: dipindah ke [NavGuard]
 
         /**
          * v0.36.19: proses render WebView mati (biasanya dimatikan sistem karena memori sempit, apalagi saat halaman berat seperti
