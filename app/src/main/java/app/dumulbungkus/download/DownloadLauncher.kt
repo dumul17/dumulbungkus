@@ -95,6 +95,7 @@ object DownloadLauncher {
         val laneBusy = DownloadHub.activeItems.value.containsKey(sid) || DownloadHub.queue.value.any { it.sourceId == sid }
         DownloadHub.enqueue(pending)
         if (retryDone != null) DownloadHub.dismissRetry(retryDone)
+        DownloadHub.dismissFolderRetry(pending) // v0.36.343: coba ulang folder
         val outcome = if (laneBusy) {
             outcomeOf(true, DownloadHub.queue.value.count { it.sourceId == sid })
         } else {

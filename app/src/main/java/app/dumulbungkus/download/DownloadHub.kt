@@ -365,6 +365,27 @@ object DownloadHub {
         _results.value = emptyList()
     }
 
+    /** Murni, diuji: pesanan folder dengan daftar [items] ini adalah coba ulang dari rencana folder ([source], [failed]). */
+    internal fun isFolderRetryOf(source: String, failed: List<String>, target: String, items: List<String>): Boolean =
+        source == target && failed.toSet() == items.toSet()
+
+    /**
+     * v0.36.343: coba ulang mode folder masuk antrean tanpa [RetryPlan] ([PendingDownload.merge] khusus zip), jadi
+     * [dismissRetry] tidak pernah kena. Kartunya dikenali dari folder tujuan + daftar nama file yang gagal.
+     */
+    fun dismissFolderRetry(p: PendingDownload) {
+        val items = p.items?.map { it.name } ?: return
+        if (!p.toFolder) return
+        val target = p.uri.toString()
+        _results.update { cur ->
+            cur.filterNot { r ->
+                val plan = (r.state as? DownloadUi.Finished)?.retry
+                plan != null && plan.folder &&
+                    isFolderRetryOf(plan.source.toString(), plan.failed.map { it.name }, target, items)
+            }
+        }
+    }
+
     /** Coba ulang [plan] sudah diantrekan: kartu hasil asalnya tidak perlu tampil lagi. */
     fun dismissRetry(plan: RetryPlan) {
         _results.update { cur -> cur.filter { (it.state as? DownloadUi.Finished)?.retry !== plan } }
