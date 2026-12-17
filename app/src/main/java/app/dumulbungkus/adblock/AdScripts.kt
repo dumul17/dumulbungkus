@@ -256,6 +256,7 @@ internal object AdScripts {
     try {
       var vw = window.innerWidth, vh = window.innerHeight, b = S.banner, i, m, r;
       var h = b && b.el.isConnected ? b.h : 0;
+      S.dbg = 'h=' + h;
       // kembalikan geseran yang sudah tidak cocok (Facebook memindah barnya sendiri, layar diputar, spanduk dibuang)
       for (i = S.moved.length - 1; i >= 0; i--) {
         m = S.moved[i];
@@ -265,7 +266,11 @@ internal object AdScripts {
         S.moved.splice(i, 1);
       }
       if (!h) return;
-      var stack = document.elementsFromPoint(vw / 2, vh - h - 8);
+      // v0.36.342: jangan cuma mengandalkan hit-test (meleset untuk pointer-events:none dan celah di dalam bar):
+      // wadah fixed Facebook juga diperiksa langsung
+      var stack = Array.prototype.slice.call(document.querySelectorAll('.fixed-container'))
+        .concat(document.elementsFromPoint(vw / 2, vh - h - 8));
+      S.dbg += ' kandidat=' + stack.length;
       for (i = 0; i < stack.length; i++) {
         var el = stack[i];
         while (el && el !== document.body && el !== document.documentElement && !isFixed(el)) el = el.parentElement;
@@ -273,7 +278,7 @@ internal object AdScripts {
         if (S.moved.some(function (x) { return x.el === el; })) continue;
         r = el.getBoundingClientRect();
         if (r.width < vw * 0.9 || r.height < 24 || r.height > vh * 0.25 || Math.abs(r.bottom - (vh - h)) > 10) continue;
-        if (getComputedStyle(el).transform !== 'none') continue;
+        if (getComputedStyle(el).transform !== 'none') { S.dbg += ' sedang-transform'; continue; }
         var dy = vh - r.bottom;
         S.moved.push({ el: el, dy: dy, val: el.style.getPropertyValue('transform'), pri: el.style.getPropertyPriority('transform') });
         el.style.setProperty('transform', 'translateY(' + dy + 'px)', 'important');
@@ -332,10 +337,17 @@ internal object AdScripts {
       settle();
     } catch (e) {}
   }
+  // v0.36.342: bar bisa digeser Facebook lewat style/class saja (tanpa elemen baru), yang tidak memicu scan
+  var still = 0;
+  function settleLater() { if (still || !S.banner) return; still = setTimeout(function () { still = 0; settle(); }, 300); }
   var timer = 0;
   function later() { if (timer) return; timer = setTimeout(function () { timer = 0; scan(); }, 400); }
   S.undo = function () {
     try { if (S.mo) S.mo.disconnect(); } catch (e) {}
+    try { if (S.ma) S.ma.disconnect(); } catch (e) {}
+    clearTimeout(still);
+    document.removeEventListener('transitionend', settleLater, true);
+    document.removeEventListener('animationend', settleLater, true);
     for (var i = 0; i < S.saved.length; i++) {
       var a = S.saved[i];
       try { a[0].style.removeProperty('display'); if (a[1]) a[0].style.setProperty('display', a[1], a[2]); a[0].__dumulFbApp = 0; } catch (e) {}
@@ -346,7 +358,14 @@ internal object AdScripts {
   };
   try {
     S.mo = new MutationObserver(later);
-    var start = function () { S.mo.observe(document.documentElement, { childList: true, subtree: true }); scan(); };
+    S.ma = new MutationObserver(settleLater);
+    var start = function () {
+      S.mo.observe(document.documentElement, { childList: true, subtree: true });
+      S.ma.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'], subtree: true });
+      scan();
+    };
+    document.addEventListener('transitionend', settleLater, true);
+    document.addEventListener('animationend', settleLater, true);
     if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
     window.addEventListener('resize', later);
   } catch (e) {}
@@ -1099,7 +1118,7 @@ internal object AdScripts {
           ' transform=' + (bc ? bc.transform : '?'));
       }
       var mv = s.moved || [];
-      a.push('moved=' + mv.length);
+      a.push('moved=' + mv.length + ' settle=' + (s.dbg || '-'));
       for (var j = 0; j < mv.length; j++) {
         var m = mv[j], mc = m.el ? cs(m.el) : null;
         a.push(' moved[' + j + '] dy=' + m.dy + ' el=' + (m.el ? desc(m.el) : '?') +
