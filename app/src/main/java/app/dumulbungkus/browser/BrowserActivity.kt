@@ -183,8 +183,7 @@ class BrowserActivity : AppCompatActivity() {
     private var find: FindBar? = null
 
     // v0.36.12: video layar penuh dan upload file dari halaman
-    private var customView: View? = null
-    private var customCallback: WebChromeClient.CustomViewCallback? = null
+    private val fullscreen = FullscreenVideo(this) // v0.36.280: tampilan + callback layar penuh ada di sini
     private var filePicker: ValueCallback<Array<Uri>>? = null
     private val pickFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val cb = filePicker
@@ -772,23 +771,10 @@ class BrowserActivity : AppCompatActivity() {
             }
 
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                if (view == null || customView != null) {
-                    callback?.onCustomViewHidden()
-                    return
-                }
-                customView = view
-                customCallback = callback
-                (window.decorView as FrameLayout).addView(
-                    view,
-                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-                )
-                WindowInsetsControllerCompat(window, window.decorView).apply {
-                    systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    hide(WindowInsetsCompat.Type.systemBars())
-                }
+                fullscreen.show(view, callback)
             }
 
-            override fun onHideCustomView() = exitFullscreen()
+            override fun onHideCustomView() = fullscreen.exit()
 
             override fun onShowFileChooser(
                 webView: WebView?,
@@ -889,7 +875,7 @@ class BrowserActivity : AppCompatActivity() {
             MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY),
         )
         setColorSchemeColors(MaterialColors.getColor(this@BrowserActivity, com.google.android.material.R.attr.colorPrimary, Color.BLUE))
-        setOnChildScrollUpCallback { _, _ -> w.canScrollVertically(-1) || customView != null || pinching || UrlSuggest.isVerticalFeed(w.url) } // v0.36.238/v0.36.239: feed vertikal menggulir di kontainer internal, tarik-ke-bawah mencuri gesturnya
+        setOnChildScrollUpCallback { _, _ -> w.canScrollVertically(-1) || fullscreen.active || pinching || UrlSuggest.isVerticalFeed(w.url) } // v0.36.238/v0.36.239: feed vertikal menggulir di kontainer internal, tarik-ke-bawah mencuri gesturnya
         setOnRefreshListener {
             reloadPage(w) // v0.36.98
             postDelayed({ isRefreshing = false }, 12_000) // jaring pengaman kalau halaman tidak pernah melapor selesai
@@ -995,7 +981,7 @@ class BrowserActivity : AppCompatActivity() {
     /** Lepas WebView tab aktif. [keep]: simpan keadaannya di tab (beku); false = tab ini dibuang. */
     private fun freezeCurrent(keep: Boolean, hold: Boolean = false) {
         val t = curTab()
-        exitFullscreen()
+        fullscreen.exit()
         find?.close()
         if (keep) {
             syncTab()
@@ -1239,17 +1225,6 @@ class BrowserActivity : AppCompatActivity() {
 
     // ---------- layar penuh, cari di halaman, mode desktop (v0.36.12) ----------
 
-    /** Tutup video layar penuh (tombol Kembali, atau tab ditinggalkan) dan tampilkan lagi bilah sistem. */
-    private fun exitFullscreen() {
-        val v = customView ?: return
-        (v.parent as? ViewGroup)?.removeView(v)
-        customView = null
-        val cb = customCallback
-        customCallback = null
-        cb?.onCustomViewHidden()
-        WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
-    }
-
     private fun canSwipeTab(dir: Int): Boolean = TabRange.canMove(BrowserStore.cur, BrowserStore.tabs.size, dir)
 
     private var swipeToast: Toast? = null
@@ -1274,7 +1249,7 @@ class BrowserActivity : AppCompatActivity() {
     /** Kembali di halaman; kalau sudah di halaman pertama: tab dari link ditutup (balik ke tab sebelumnya), selain itu minimalkan. */
     private fun goBackOrLeave() {
         when {
-            customView != null -> exitFullscreen()
+            fullscreen.active -> fullscreen.exit()
             find?.isOpen == true -> find?.close()
             onStart && homeOver -> {
                 // Beranda ditutup: halaman semula tampil lagi
@@ -1449,7 +1424,7 @@ class BrowserActivity : AppCompatActivity() {
         AutoUnmute.permit.clear(tapOk) // v0.36.144: tidak menahan activity ini; tidak menghapus izin activity yang lebih baru
         dropAllHeld() // v0.36.98
         if (FrameRef.onMedia === collector.mediaFromFrame) FrameRef.onMedia = null
-        exitFullscreen()
+        fullscreen.exit()
         filePicker?.onReceiveValue(null)
         filePicker = null
         probePool.shutdownNow()
