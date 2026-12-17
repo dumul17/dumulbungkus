@@ -14,6 +14,7 @@ import org.junit.Test
  * `R` (generated) dan impor ke package yang sama tidak dihitung. Root (`SearchWidget`) dihitung sebagai `root`.
  * Keadaan awal = v0.36.346 (v0.36.345 + buang impor mati). v0.36.348: `core` jadi package tujuan, daftar disesuaikan dengan tepi yang pindah.
  * v0.36.349: `Site`, `RedirectGuard`, `LinkClean`, dan `UrlHost` ke core (batch 1b+1c).
+ * v0.36.351: tipe kontrak download pindah dari ui ke download (batch 2).
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -29,11 +30,11 @@ class PackageGraphBoundaryTest {
         "browser>media" to 8,
         "browser>storage" to 8,
         "browser>ui" to 3,
-        "download>core" to 4,
-        "download>extract" to 36,
+        "download>core" to 5,
+        "download>extract" to 42,
         "download>media" to 19,
-        "download>storage" to 33,
-        "download>ui" to 27,
+        "download>storage" to 36,
+        "download>ui" to 1,
         "extract>browser" to 4,
         "extract>core" to 12,
         "extract>download" to 1,
@@ -44,11 +45,11 @@ class PackageGraphBoundaryTest {
         "root>browser" to 1,
         "storage>core" to 2,
         "storage>extract" to 7,
-        "ui>core" to 12,
-        "ui>download" to 57,
-        "ui>extract" to 38,
+        "ui>core" to 11,
+        "ui>download" to 64,
+        "ui>extract" to 33,
         "ui>media" to 13,
-        "ui>storage" to 38
+        "ui>storage" to 35
     )
 
     /** Referensi fully-qualified di badan kode (bukan KDoc) yang lolos dari ratchet impor. */

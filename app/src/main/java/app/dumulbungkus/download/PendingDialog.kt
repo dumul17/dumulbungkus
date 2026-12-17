@@ -1,14 +1,11 @@
-package app.dumulbungkus.ui
+package app.dumulbungkus.download
 
 import android.net.Uri
-import app.dumulbungkus.download.FailedFile
-import app.dumulbungkus.download.NameClash
-import app.dumulbungkus.download.RetryPlan
 import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.storage.DlSession
 
 /**
- * Dialog yang sedang menunggu keputusan user. Disimpan di [MainViewModel] (bukan di Activity), jadi kalau layar dibuat
+ * Dialog yang sedang menunggu keputusan user. Disimpan di `MainViewModel` (bukan di Activity), jadi kalau layar dibuat
  * ulang (ganti tema gelap/terang, bahasa, dll.) dialognya muncul lagi dan tidak ada keputusan yang hilang diam-diam.
  * Dikosongkan begitu user memutuskan (tombol atau batal).
  */

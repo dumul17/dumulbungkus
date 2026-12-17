@@ -1,6 +1,5 @@
 package app.dumulbungkus.download
 
-import app.dumulbungkus.ui.PendingDialog
 
 /**
  * v0.36.217 (Fase 3, murnikan ikatan layar [DownloadFlow], P7): satu-satunya pintu [DownloadFlow] ke dialog keputusan. Dulu alur

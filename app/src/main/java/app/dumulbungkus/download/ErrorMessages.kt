@@ -1,4 +1,4 @@
-package app.dumulbungkus.ui
+package app.dumulbungkus.download
 
 import android.content.Context
 import app.dumulbungkus.R

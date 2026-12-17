@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
+import app.dumulbungkus.download.ResumeUi
 import kotlinx.coroutines.launch
 import net.openid.appauth.AuthorizationService
 import app.dumulbungkus.extract.CookieStore
@@ -85,7 +86,6 @@ import app.dumulbungkus.storage.UpdateCheck
 import app.dumulbungkus.storage.UpdateInfo
 import app.dumulbungkus.storage.Updater
 import app.dumulbungkus.R
-import app.dumulbungkus.ui.ResumeUi
 import app.dumulbungkus.storage.ReleaseNote
 import app.dumulbungkus.download.RetryPlan
 import app.dumulbungkus.extract.WebFetchActivity

@@ -11,7 +11,6 @@ import androidx.core.app.NotificationCompat
 import app.dumulbungkus.R
 import app.dumulbungkus.extract.Sources
 import app.dumulbungkus.ui.ComposeHostActivity
-import app.dumulbungkus.ui.speedEtaText
 
 /** Semua urusan notifikasi unduhan: progres (foreground service) dan hasil akhir. */
 object Notifications {

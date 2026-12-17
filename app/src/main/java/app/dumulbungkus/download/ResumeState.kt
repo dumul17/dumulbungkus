@@ -3,9 +3,6 @@ package app.dumulbungkus.download
 import android.net.Uri
 import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.storage.ResumeRequest
-import app.dumulbungkus.ui.PendingDialog
-import app.dumulbungkus.ui.ResumeCtx
-import app.dumulbungkus.ui.ResumeUi
 
 /**
  * v0.36.220 (Fase 3, murnikan ikatan layar [DownloadFlow], P8c: tema "Lanjutkan"): pintu [DownloadFlow] ke state dan pekerjaan

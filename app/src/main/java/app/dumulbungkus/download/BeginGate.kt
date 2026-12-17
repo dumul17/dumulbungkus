@@ -6,8 +6,6 @@ import app.dumulbungkus.R
 import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.media.MediaKind
 import app.dumulbungkus.storage.Prefs
-import app.dumulbungkus.ui.PendingDialog
-import app.dumulbungkus.ui.ResumeCtx
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

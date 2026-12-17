@@ -8,10 +8,6 @@ import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.ResumeRequest
 import app.dumulbungkus.storage.Sessions
-import app.dumulbungkus.ui.CheckUi
-import app.dumulbungkus.ui.PendingDialog
-import app.dumulbungkus.ui.ResumeJob
-import app.dumulbungkus.ui.ResumeUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -134,7 +130,7 @@ internal class ResumeFlow(
             return
         }
         val both = if (Sessions.sameLink(session.link, checkState.currentLink)) checkState.unionCount(session.paths) else null
-        dialogs.current = PendingDialog.ResumeChoice(old, session, checkState.tree.value.selectedCount, both)
+        dialogs.current = PendingDialog.ResumeChoice(old, session, checkState.selectedCount, both)
     }
 
     fun resumeKnownGo(d: PendingDialog.ResumeKnown) {

@@ -10,11 +10,17 @@ import androidx.lifecycle.viewModelScope
 import app.dumulbungkus.R
 import app.dumulbungkus.download.Bandwidth
 import app.dumulbungkus.download.CheckState
+import app.dumulbungkus.download.CheckUi
 import app.dumulbungkus.download.DialogSlot
 import app.dumulbungkus.download.DownloadHub
+import app.dumulbungkus.download.ErrorMessages
 import app.dumulbungkus.download.FileState
+import app.dumulbungkus.download.PendingDialog
 import app.dumulbungkus.download.PrepareSlot
+import app.dumulbungkus.download.PrepareUi
+import app.dumulbungkus.download.ResumeCtx
 import app.dumulbungkus.download.ResumeState
+import app.dumulbungkus.download.ResumeUi
 import app.dumulbungkus.download.RetryPlan
 import app.dumulbungkus.download.RetryState
 import app.dumulbungkus.download.ScanRaw
@@ -49,22 +55,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** Hasil langkah "Cek": sedang memuat, berhasil (info), atau gagal (error ramah + detail teknis). */
-data class CheckUi(
-    val loading: Boolean = false,
-    val info: ShareInfo? = null,
-    val error: String? = null,
-    val detail: String? = null,
-    val needsWeb: Boolean = false, // sumber (yang needsLogin) minta verifikasi: ambil daftar file lewat halaman web
-    val relogin: Boolean = false, // v0.35.66: sesi login bermasalah (tanpa link unduhan): galat menawarkan tombol Login ulang
-)
-
-/**
- * v0.35.55: persiapan unduhan antara pemilih lokasi dan masuk antrean (cek ruang, cek isi folder). Tampil sebagai kartu
- * di Antrean. [stage]: id string tahap yang berjalan; [job]: coroutine persiapan, dibatalkan lewat tombol Batal kartu.
- */
-data class PrepareUi(val id: Long, val label: String, val stage: Int, val job: Job?)
 
 /** Daftar baris yang terlihat + ringkasan pilihan. */
 data class TreeUi(
@@ -533,8 +523,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         override val check: StateFlow<CheckUi>
             get() = this@MainViewModel.check
 
-        override val tree: StateFlow<TreeUi>
-            get() = this@MainViewModel.tree
+        override val selectedCount: Int
+            get() = this@MainViewModel.tree.value.selectedCount
 
         override val currentLink: String
             get() = this@MainViewModel.currentLink

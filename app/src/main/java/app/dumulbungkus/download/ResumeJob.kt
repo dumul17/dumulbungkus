@@ -1,4 +1,4 @@
-package app.dumulbungkus.ui
+package app.dumulbungkus.download
 
 import app.dumulbungkus.extract.ShareInfo
 import app.dumulbungkus.storage.DlSession
@@ -7,13 +7,13 @@ import app.dumulbungkus.storage.ResumeRequest
 /**
  * v0.35.50 (ResumeJob): bahan satu Lanjutkan yang dikerjakan lepas dari Cek dan centangan Beranda. [link] dan [title]
  * adalah milik catatan yang dilanjutkan (bukan isi kolom Beranda), [info] hanya berisi file catatan yang masih ada di
- * link (sama bentuknya dengan [MainViewModel.selectedInfo]). Disimpan sementara di [MainViewModel.resumeCtx] dari
+ * link (sama bentuknya dengan `MainViewModel.selectedInfo`). Disimpan sementara di `MainViewModel.resumeCtx` dari
  * titik keputusan user (Lanjutkan atau Pilih folder lain, Lanjutkan zip) sampai unduhan masuk antrean.
  */
 class ResumeCtx(val link: String, val info: ShareInfo, val title: String)
 
 /**
- * Keadaan panel proses Lanjutkan ([MainViewModel.resumeUi]). Null = tidak ada. Selama tidak null, panel modal tampil
+ * Keadaan panel proses Lanjutkan (`MainViewModel.resumeUi`). Null = tidak ada. Selama tidak null, panel modal tampil
  * di tab mana pun dan memblokir ketukan; hanya Batal (atau tombol di panel gagal) yang menutupnya.
  */
 sealed interface ResumeUi {

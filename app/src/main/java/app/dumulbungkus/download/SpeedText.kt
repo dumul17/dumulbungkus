@@ -1,8 +1,7 @@
-package app.dumulbungkus.ui
+package app.dumulbungkus.download
 
 import android.content.Context
 import app.dumulbungkus.R
-import app.dumulbungkus.download.ZipProgress
 import app.dumulbungkus.core.formatSize
 
 fun formatEta(ctx: Context, seconds: Long): String = when {

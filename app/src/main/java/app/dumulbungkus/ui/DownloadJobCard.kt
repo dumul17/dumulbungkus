@@ -40,11 +40,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.dumulbungkus.download.Bandwidth
 import app.dumulbungkus.download.DownloadUi
+import app.dumulbungkus.download.speedEtaText
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.R
 import app.dumulbungkus.download.ScheduleGate
 import app.dumulbungkus.core.formatSize
-import app.dumulbungkus.ui.speedEtaText
 
 /**
  * Kartu satu unduhan: progres (dengan Jeda dan Batal) selama berjalan, atau hasilnya (selesai, gagal, dibatalkan)

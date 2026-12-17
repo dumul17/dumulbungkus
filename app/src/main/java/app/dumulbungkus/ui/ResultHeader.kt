@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumulbungkus.download.Bandwidth
+import app.dumulbungkus.download.formatEta
 import app.dumulbungkus.media.FileKind
 import app.dumulbungkus.ui.HomeSort
 import app.dumulbungkus.ui.MainViewModel
@@ -64,7 +65,6 @@ import app.dumulbungkus.R
 import app.dumulbungkus.download.ScanUi
 import app.dumulbungkus.ui.TreeUi
 import app.dumulbungkus.download.ZipKind
-import app.dumulbungkus.ui.formatEta
 import app.dumulbungkus.core.formatSize
 import app.dumulbungkus.core.formatSizePartial
 import kotlinx.coroutines.delay

@@ -1,8 +1,6 @@
 package app.dumulbungkus.download
 
 import app.dumulbungkus.extract.ShareInfo
-import app.dumulbungkus.ui.CheckUi
-import app.dumulbungkus.ui.TreeUi
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -17,8 +15,8 @@ interface CheckState {
     /** Hasil Cek link di Beranda (memuat/gagal/info). */
     val check: StateFlow<CheckUi>
 
-    /** Pohon file hasil Cek beserta centangannya. */
-    val tree: StateFlow<TreeUi>
+    /** Jumlah file yang dicentang di pohon hasil Cek. */
+    val selectedCount: Int
 
     /** Link dari Cek terakhir. */
     val currentLink: String
