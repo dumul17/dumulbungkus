@@ -205,6 +205,10 @@ internal object AdScripts {
 """
 
     /**
+     * v0.36.345: bar "Bergabung grup" yang menumpuk di atas spanduk ikut disembunyikan sekalian (permintaan Dumul sesudah v342
+     * terbukti menggesernya ke dasar layar di HP), bukan digeser lagi. Yang disembunyikan hanya bar yang lolos gerbang geometri
+     * settle() DAN teks/aria-label-nya persis ajakan gabung grup; kandidat geometri lain tetap digeser turun seperti v342,
+     * jadi bar sah lain (composer/komentar) tidak ikut hilang dan varian bahasa yang meleset tetap nempel dasar, bukan melayang.
      * v0.36.95: tombol pembungkus teks ikut hilang (dulu naik berhenti di tombol itu sendiri, jadi sisa kotak biru).
      * v0.36.94: pembungkus ikut hilang (naik sampai 10 tingkat, selama teks dan tombolnya sama), teks terbelah di beberapa span dan aria-label ikut dikenali.
      * v0.36.93: sembunyikan ajakan "Buka aplikasi" / "Open app" milik Facebook web (facebook.com, m.facebook.com, dst.): tombol biru di
@@ -222,18 +226,30 @@ internal object AdScripts {
   for (var a = 0; a < allow.length; a++) {
     if (host === allow[a] || host.slice(-allow[a].length - 1) === '.' + allow[a]) return;
   }
-  var S = window.__dumulFbApp = { n: 0, saved: [], log: [], banner: null, moved: [] };
+  var S = window.__dumulFbApp = { n: 0, saved: [], log: [], banner: null, moved: [], barHidden: [] };
   var LABEL = /^(buka( di)?( aplikasi| app)( facebook)?|gunakan aplikasi( facebook)?|pakai aplikasi( facebook)?|open( in)?( the)?( facebook)? app|use( the)? app|get( the)?( facebook)? app)${'$'}/i;
+  // v0.36.345: ajakan gabung grup persis (Indonesia + Inggris saja; bahasa lain jatuh ke geseran v342, bukan hilang)
+  var JOIN = /^((bergabung|gabung)( ke)? grup|join( this)? group)${'$'}/i;
   var NOCLIMB = /^(header|nav|main|body|html|footer|form|ul|ol|li|article|section)${'$'}/i;
   function txt(e) { return (e.textContent || '').replace(/\s+/g, ' ').trim(); }
-  function hide(el) {
+  function isJoin(el) {
+    try {
+      if (JOIN.test(txt(el))) return true;
+      if (JOIN.test((el.getAttribute('aria-label') || '').trim())) return true;
+      var al = el.querySelectorAll('[aria-label]');
+      for (var i = 0; i < al.length; i++) if (JOIN.test((al[i].getAttribute('aria-label') || '').trim())) return true;
+    } catch (e) {}
+    return false;
+  }
+  function hide(el, bar) {
     if (!el || el.__dumulFbApp || el === document.body || el === document.documentElement) return;
     el.__dumulFbApp = 1;
-    noteBanner(el); // ukur sebelum disembunyikan
+    // bar gabung jangan dicatat sebagai spanduk: ukurannya lolos noteBanner dan akan menimpa tinggi spanduk aslinya
+    if (bar) S.barHidden.push(el); else noteBanner(el); // ukur sebelum disembunyikan
     S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
     el.style.setProperty('display', 'none', 'important');
     S.n++;
-    if (S.log.length < 20) S.log.push(el.tagName.toLowerCase());
+    if (S.log.length < 20) S.log.push(bar ? 'bar-gabung' : el.tagName.toLowerCase());
   }
   function isFixed(e) {
     try { var p = getComputedStyle(e).position; return p === 'fixed' || p === 'sticky'; } catch (x) { return false; }
@@ -252,16 +268,36 @@ internal object AdScripts {
     if (m.val) m.el.style.setProperty('transform', m.val, m.pri);
   }
   // v0.36.339: Facebook menaruh bar "Bergabung grup" tepat di atas spanduk; spanduknya hilang, bar itu jadi melayang.
+  // v0.36.345: bar gabungnya disembunyikan sekalian; bar lain yang menumpuk di tempat yang sama tetap digeser turun.
   function settle() {
     try {
       var vw = window.innerWidth, vh = window.innerHeight, b = S.banner, i, m, r;
       var h = b && b.el.isConnected ? b.h : 0;
       S.dbg = 'h=' + h;
-      // kembalikan geseran yang sudah tidak cocok (Facebook memindah barnya sendiri, layar diputar, spanduk dibuang)
+      // wadah bar yang dipakai ulang Facebook buat isi lain (teksnya bukan ajakan gabung lagi) dikembalikan tampil;
+      // teks kosong sesaat saat render ulang tidak cukup bukti, jadi bar tetap tersembunyi sampai ada teks lain
+      for (i = S.barHidden.length - 1; i >= 0; i--) {
+        var bh = S.barHidden[i];
+        if (!bh.isConnected) { S.barHidden.splice(i, 1); continue; }
+        if (isJoin(bh) || !txt(bh)) continue;
+        for (var j = S.saved.length - 1; j >= 0; j--) {
+          if (S.saved[j][0] !== bh) continue;
+          bh.style.removeProperty('display');
+          if (S.saved[j][1]) bh.style.setProperty('display', S.saved[j][1], S.saved[j][2]);
+          S.saved.splice(j, 1);
+          break;
+        }
+        bh.__dumulFbApp = 0;
+        S.barHidden.splice(i, 1);
+        if (S.n > 0) S.n--;
+        S.dbg += ' bar-dipakai-ulang';
+      }
+      // kembalikan geseran yang sudah tidak cocok (Facebook memindah barnya sendiri, layar diputar, spanduk dibuang);
+      // bar yang teksnya berubah jadi ajakan gabung juga dilepas geserannya supaya di bawah disembunyikan
       for (i = S.moved.length - 1; i >= 0; i--) {
         m = S.moved[i];
         r = m.el.getBoundingClientRect();
-        if (h && m.el.isConnected && Math.abs(r.bottom - m.dy - (vh - h)) <= 10) continue;
+        if (h && m.el.isConnected && !isJoin(m.el) && Math.abs(r.bottom - m.dy - (vh - h)) <= 10) continue;
         unmove(m);
         S.moved.splice(i, 1);
       }
@@ -275,13 +311,20 @@ internal object AdScripts {
         var el = stack[i];
         while (el && el !== document.body && el !== document.documentElement && !isFixed(el)) el = el.parentElement;
         if (!el || el === document.body || el === document.documentElement) continue;
+        if (el.__dumulFbApp) continue; // sudah disembunyikan (spanduk/bar gabung); rect-nya nol, jangan diproses ulang
         if (S.moved.some(function (x) { return x.el === el; })) continue;
         r = el.getBoundingClientRect();
         if (r.width < vw * 0.9 || r.height < 24 || r.height > vh * 0.25 || Math.abs(r.bottom - (vh - h)) > 10) continue;
         if (getComputedStyle(el).transform !== 'none') { S.dbg += ' sedang-transform'; continue; }
+        if (isJoin(el)) {
+          hide(el, true);
+          S.dbg += ' sembunyi-gabung';
+          break;
+        }
         var dy = vh - r.bottom;
         S.moved.push({ el: el, dy: dy, val: el.style.getPropertyValue('transform'), pri: el.style.getPropertyPriority('transform') });
         el.style.setProperty('transform', 'translateY(' + dy + 'px)', 'important');
+        S.dbg += ' geser-bukan-gabung "' + txt(el).slice(0, 30) + '"';
         break;
       }
     } catch (e) {}
@@ -345,7 +388,8 @@ internal object AdScripts {
   S.undo = function () {
     try { if (S.mo) S.mo.disconnect(); } catch (e) {}
     try { if (S.ma) S.ma.disconnect(); } catch (e) {}
-    clearTimeout(still);
+    clearTimeout(still); still = 0;
+    clearTimeout(timer); timer = 0; // pindai tertunda jangan menyembunyikan lagi sesudah diurungkan
     document.removeEventListener('transitionend', settleLater, true);
     document.removeEventListener('animationend', settleLater, true);
     for (var i = 0; i < S.saved.length; i++) {
@@ -353,7 +397,7 @@ internal object AdScripts {
       try { a[0].style.removeProperty('display'); if (a[1]) a[0].style.setProperty('display', a[1], a[2]); a[0].__dumulFbApp = 0; } catch (e) {}
     }
     for (var k = 0; k < S.moved.length; k++) { try { unmove(S.moved[k]); } catch (e) {} }
-    S.saved = []; S.n = 0; S.moved = []; S.banner = null;
+    S.saved = []; S.n = 0; S.moved = []; S.barHidden = []; S.banner = null;
     window.removeEventListener('resize', later);
   };
   try {
@@ -1126,6 +1170,17 @@ internal object AdScripts {
           ' transform=' + (mc ? mc.transform : '?') +
           ' inline=' + ((m.el && m.el.style.getPropertyValue('transform')) || '(kosong)') +
           ' asal=' + (m.val || '(kosong)'));
+      }
+      // v0.36.345: bar "Bergabung grup" yang disembunyikan settle(), buat membuktikan di HP bar hilang karena
+      // disembunyikan (bukan kegeser/dibuang Facebook) dan teksnya masih ajakan gabung
+      var bh = s.barHidden || [];
+      a.push('barGabungTersembunyi=' + bh.length);
+      for (var k = 0; k < bh.length; k++) {
+        var bc2 = bh[k] ? cs(bh[k]) : null;
+        a.push(' barGabung[' + k + '] el=' + (bh[k] ? desc(bh[k]) : '?') +
+          ' terhubung=' + !!(bh[k] && bh[k].isConnected) +
+          ' display=' + (bc2 ? bc2.display : '?') +
+          ' "' + ((bh[k] && bh[k].textContent) || '').replace(/\s+/g, ' ').trim().slice(0, 30) + '"');
       }
       return a;
     } catch (e) { return ['__dumulFbApp=(gagal dibaca: ' + e + ')']; }

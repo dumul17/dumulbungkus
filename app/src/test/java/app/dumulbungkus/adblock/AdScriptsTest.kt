@@ -56,6 +56,17 @@ class AdScriptsTest {
         assertTrue("geseran moved", "moved=" in d)
     }
 
+    // v0.36.345: bar "Bergabung grup" disembunyikan hanya kalau teks/aria-label-nya persis ajakan gabung;
+    // kandidat geometri lain tetap digeser. Pagar sumber: pola JOIN + penanda dbg + cetakan Diagnosa bar tersembunyi.
+    @Test fun fbAppBarMenyembunyikanBarGabung() {
+        val s = AdScripts.FB_APPBAR_JS
+        assertTrue("pola ajakan gabung", "(bergabung|gabung)( ke)? grup" in s)
+        assertTrue("varian Inggris", "join( this)? group" in s)
+        assertTrue("bar disembunyikan", "sembunyi-gabung" in s)
+        assertTrue("bukan gabung tetap digeser", "geser-bukan-gabung" in s)
+        assertTrue("diagnosa bar tersembunyi", "barGabungTersembunyi=" in AdScripts.DIAG_JS)
+    }
+
     @Test fun tiapSkripSatuFungsiLangsungDipanggil() {
         for ((n, s) in all) {
             val t = s.trim()
