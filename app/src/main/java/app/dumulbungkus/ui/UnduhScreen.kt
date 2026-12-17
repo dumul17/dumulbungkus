@@ -2,7 +2,6 @@ package app.dumulbungkus.ui
 
 import android.content.ClipboardManager
 import android.net.Uri
-import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -13,7 +12,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +24,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,7 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -56,7 +52,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -96,11 +91,9 @@ import app.dumulbungkus.download.Bandwidth
 import app.dumulbungkus.ui.CHECK_ALL
 import app.dumulbungkus.ui.CHECK_SOME
 import app.dumulbungkus.download.DownloadHub
-import app.dumulbungkus.extract.Sources
 import app.dumulbungkus.media.FileKind
 import app.dumulbungkus.media.PlayMode
 import app.dumulbungkus.download.FileState
-import app.dumulbungkus.storage.History
 import app.dumulbungkus.ui.HomeSort
 import app.dumulbungkus.extract.LinkFinder
 import app.dumulbungkus.ui.MainViewModel
@@ -1175,110 +1168,4 @@ private fun DownloadBar(
             }
         }
     }
-}
-
-/** Tawaran memakai link (TeraBox, Google Drive, atau Pixeldrain) yang baru disalin. Tetap tampil sampai dipakai atau diabaikan. */
-@Composable
-private fun ClipOfferCard(link: String, onUse: () -> Unit, onDismiss: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
-                Text(
-                    text = stringResource(R.string.clip_found, Sources.byId(Sources.idOf(link))?.label ?: "TeraBox"),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = link,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            TextButton(onClick = onUse) { Text(stringResource(R.string.clip_use)) }
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.clip_dismiss)) }
-        }
-    }
-}
-
-/** Link yang pernah berhasil di-Cek: ketuk untuk Cek lagi, tahan untuk hapus satu, atau Hapus semua. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun HistoryDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    val ctx = LocalContext.current
-    var list by remember { mutableStateOf(History.load(ctx)) }
-    var confirmClear by rememberSaveable { mutableStateOf(false) }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            text = { Text(stringResource(R.string.history_clear_confirm)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        History.clear(ctx)
-                        list = emptyList()
-                        confirmClear = false
-                    },
-                ) { Text(stringResource(R.string.history_clear)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.btn_cancel)) } },
-        )
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.history_title)) },
-        text = {
-            if (list.isEmpty()) {
-                Text(stringResource(R.string.history_empty))
-            } else {
-                LazyColumn(modifier = Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.5f).coerceIn(120f, 360f).dp)) {
-                    items(list, key = { it.link }) { h ->
-                        val ago = remember(h.time) {
-                            DateUtils.getRelativeTimeSpanString(h.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = { onPick(h.link) },
-                                    onLongClick = {
-                                        History.remove(ctx, h.link)
-                                        list = list.filter { it.link != h.link }
-                                    },
-                                )
-                                .padding(vertical = 10.dp),
-                        ) {
-                            Text(
-                                text = h.title.ifEmpty { h.link },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = stringResource(R.string.history_meta, h.fileCount, formatSize(h.totalBytes), ago),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) } },
-        dismissButton = if (list.isNotEmpty()) {
-            { TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.history_clear)) } }
-        } else {
-            null
-        },
-    )
 }
