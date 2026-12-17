@@ -452,108 +452,13 @@ internal fun BerkasScreen(
                     Toast.makeText(ctx, ctx.getString(msg, usable.size), Toast.LENGTH_SHORT).show()
                 }
             }
-            // v0.36.9: .ts -> .mp4 (satu per satu; jalan di BerkasRemux.scope supaya tidak ikut batal saat pindah tab)
-            val startRemux: (Entry) -> Unit = start@{ m ->
-                if (BerkasRemux.name != null) {
-                    Toast.makeText(ctx, R.string.berkas_remux_busy, Toast.LENGTH_SHORT).show()
-                    return@start
-                }
-                val app = ctx.applicationContext
-                val tr: Uri = t
-                BerkasRemux.name = m.name
-                BerkasRemux.pct = 0
-                BerkasRemux.audio = false
-                val job = BerkasRemux.scope.launch {
-                    val res = try {
-                        remuxEntry(app, tr, m, kotlin.coroutines.coroutineContext[Job]) { BerkasRemux.pct = it }
-                    } catch (ex: Exception) {
-                        RemuxOutcome(false, error = app.getString(R.string.berkas_remux_fail, ex.message.orEmpty()))
-                    }
-                    withContext(Dispatchers.Main) {
-                        BerkasRemux.name = null
-                        BerkasRemux.job = null
-                        rev++
-                        val msg = when {
-                            res.ok -> app.getString(R.string.berkas_remux_done)
-                            res.cancelled -> app.getString(R.string.berkas_remux_cancelled)
-                            else -> res.error
-                        }
-                        Toast.makeText(app, msg, if (res.ok || res.cancelled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
-                    }
-                }
-                BerkasRemux.job = job
-            }
-            // v0.36.132: ambil suara jadi .m4a; memakai tempat dan dialog progres yang sama dengan pengubahan ke MP4 (satu pekerjaan saja)
-            val startAudio: (Entry) -> Unit = start@{ m ->
-                if (BerkasRemux.name != null) {
-                    Toast.makeText(ctx, R.string.berkas_remux_busy, Toast.LENGTH_SHORT).show()
-                    return@start
-                }
-                val app = ctx.applicationContext
-                val tr: Uri = t
-                BerkasRemux.name = m.name
-                BerkasRemux.pct = 0
-                BerkasRemux.audio = true
-                val job = BerkasRemux.scope.launch {
-                    val res = try {
-                        audioEntry(app, tr, m, kotlin.coroutines.coroutineContext[Job]) { BerkasRemux.pct = it }
-                    } catch (ex: Exception) {
-                        RemuxOutcome(false, error = app.getString(R.string.berkas_audio_fail, ex.message.orEmpty()))
-                    }
-                    withContext(Dispatchers.Main) {
-                        BerkasRemux.name = null
-                        BerkasRemux.job = null
-                        rev++
-                        val msg = when {
-                            res.ok -> app.getString(R.string.berkas_audio_done)
-                            res.cancelled -> app.getString(R.string.berkas_remux_cancelled)
-                            else -> res.error
-                        }
-                        Toast.makeText(app, msg, if (res.ok || res.cancelled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
-                    }
-                }
-                BerkasRemux.job = job
-            }
+            // v0.36.9 / v0.36.132: .ts -> .mp4 dan ambil suara jadi .m4a; badannya di BerkasConvert.kt (launchRemux/launchAudio, tetap di BerkasRemux.scope)
+            val startRemux: (Entry) -> Unit = { m -> launchRemux(ctx, t, m) { rev++ } }
+            val startAudio: (Entry) -> Unit = { m -> launchAudio(ctx, t, m) { rev++ } }
             val clipOn = BerkasClip.items.isNotEmpty() && BerkasClip.treeKey == t.toString()
             val doPaste: () -> Unit = paste@{
                 val dest = curId ?: return@paste
-                val items = BerkasClip.items.toList()
-                if (BerkasClip.pasting || items.isEmpty()) return@paste
-                // folder tidak boleh ditempel ke dirinya sendiri atau ke dalam isinya (folder terbuka = dia atau salah satu induk di tumpukan)
-                if (items.any { it.isDir && (it.docId == dest || stack.any { s -> s.first == it.docId }) }) {
-                    Toast.makeText(ctx, R.string.berkas_paste_into_self, Toast.LENGTH_LONG).show()
-                    return@paste
-                }
-                val op = BerkasClip.op
-                val gen = BerkasClip.gen
-                val app = ctx.applicationContext
-                val tr: Uri = t
-                BerkasClip.pasting = true
-                BerkasClip.scope.launch {
-                    val res = try {
-                        pasteItems(app, tr, dest, op, items)
-                    } catch (e: Exception) {
-                        PasteResult(0, items.size, 0, false)
-                    }
-                    withContext(Dispatchers.Main) {
-                        BerkasClip.pasting = false
-                        // yang sudah pindah keluar dari papan klip; yang gagal atau dilewati tetap di sana untuk dicoba lagi.
-                        // Papan klip yang diganti selagi menempel (gen berubah) tidak disentuh.
-                        if (op == ClipOp.CUT && gen == BerkasClip.gen) BerkasClip.drop(res.movedIds)
-                        val kept = op == ClipOp.CUT && res.failed > 0
-                        rev++
-                        val denied = res.ok == 0 && res.noPermission
-                        val msg = when {
-                            denied -> app.getString(R.string.berkas_no_write)
-                            res.ok == 0 && res.failed == 0 && res.skipped > 0 -> app.getString(R.string.berkas_paste_same)
-                            res.ok == 0 -> app.getString(if (kept) R.string.berkas_paste_fail_kept else R.string.berkas_paste_fail)
-                            res.failed == 0 ->
-                                app.getString(if (op == ClipOp.CUT) R.string.berkas_moved_many else R.string.berkas_copied_many, res.ok)
-                            else -> app.getString(if (kept) R.string.berkas_paste_some_kept else R.string.berkas_paste_some, res.ok, res.failed)
-                        }
-                        Toast.makeText(app, msg, if (denied) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
-                    }
-                }
+                launchPaste(ctx, t, dest, stack) { rev++ }
             }
 
             Column(modifier = Modifier.fillMaxSize()) {

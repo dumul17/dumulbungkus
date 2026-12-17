@@ -3,6 +3,7 @@ package app.dumulbungkus.ui
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /*
  * v0.36.324 (bedah BerkasScreen batch 4): converter remux `.ts`→`.mp4` dan ekstrak audio dipindah verbatim dari
@@ -116,4 +119,72 @@ internal fun audioEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
         dropDst()
         RemuxOutcome(false, error = ctx.getString(R.string.berkas_audio_fail, ex.message.orEmpty()))
     }
+}
+
+/**
+ * v0.36.9: .ts -> .mp4 (satu per satu; jalan di [BerkasRemux].scope supaya tidak ikut batal saat pindah tab).
+ * v0.36.336 (bedah BerkasScreen batch 13): dipindah dari layar; [onFinished] dipanggil di thread utama sesudah pekerjaan
+ * selesai (layar memakainya untuk membaca ulang daftar, tadinya `rev++` di tempat yang sama).
+ */
+internal fun launchRemux(ctx: Context, t: Uri, m: Entry, onFinished: () -> Unit) {
+    if (BerkasRemux.name != null) {
+        Toast.makeText(ctx, R.string.berkas_remux_busy, Toast.LENGTH_SHORT).show()
+        return
+    }
+    val app = ctx.applicationContext
+    val tr: Uri = t
+    BerkasRemux.name = m.name
+    BerkasRemux.pct = 0
+    BerkasRemux.audio = false
+    val job = BerkasRemux.scope.launch {
+        val res = try {
+            remuxEntry(app, tr, m, kotlin.coroutines.coroutineContext[Job]) { BerkasRemux.pct = it }
+        } catch (ex: Exception) {
+            RemuxOutcome(false, error = app.getString(R.string.berkas_remux_fail, ex.message.orEmpty()))
+        }
+        withContext(Dispatchers.Main) {
+            BerkasRemux.name = null
+            BerkasRemux.job = null
+            onFinished()
+            val msg = when {
+                res.ok -> app.getString(R.string.berkas_remux_done)
+                res.cancelled -> app.getString(R.string.berkas_remux_cancelled)
+                else -> res.error
+            }
+            Toast.makeText(app, msg, if (res.ok || res.cancelled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+        }
+    }
+    BerkasRemux.job = job
+}
+
+/** v0.36.132: ambil suara jadi .m4a; memakai tempat dan dialog progres yang sama dengan pengubahan ke MP4 (satu pekerjaan saja). Lihat [launchRemux] untuk [onFinished]. */
+internal fun launchAudio(ctx: Context, t: Uri, m: Entry, onFinished: () -> Unit) {
+    if (BerkasRemux.name != null) {
+        Toast.makeText(ctx, R.string.berkas_remux_busy, Toast.LENGTH_SHORT).show()
+        return
+    }
+    val app = ctx.applicationContext
+    val tr: Uri = t
+    BerkasRemux.name = m.name
+    BerkasRemux.pct = 0
+    BerkasRemux.audio = true
+    val job = BerkasRemux.scope.launch {
+        val res = try {
+            audioEntry(app, tr, m, kotlin.coroutines.coroutineContext[Job]) { BerkasRemux.pct = it }
+        } catch (ex: Exception) {
+            RemuxOutcome(false, error = app.getString(R.string.berkas_audio_fail, ex.message.orEmpty()))
+        }
+        withContext(Dispatchers.Main) {
+            BerkasRemux.name = null
+            BerkasRemux.job = null
+            onFinished()
+            val msg = when {
+                res.ok -> app.getString(R.string.berkas_audio_done)
+                res.cancelled -> app.getString(R.string.berkas_remux_cancelled)
+                else -> res.error
+            }
+            Toast.makeText(app, msg, if (res.ok || res.cancelled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+        }
+    }
+    BerkasRemux.job = job
 }

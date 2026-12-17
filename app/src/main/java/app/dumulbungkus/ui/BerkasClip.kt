@@ -3,13 +3,17 @@ package app.dumulbungkus.ui
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.dumulbungkus.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /*
  * v0.36.325 (bedah BerkasScreen batch 5): papan klip dan tempel dipindah verbatim dari BerkasScreen.kt ([ClipOp],
@@ -180,4 +184,49 @@ internal fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, ite
         }
     }
     return PasteResult(ok, failed, skipped, false, movedIds)
+}
+
+/**
+ * Tempel papan klip ke [dest] (folder yang sedang terbuka; [stack] = tumpukan subfolder yang dibuka, untuk menolak tempel folder ke
+ * dalam dirinya). v0.36.336 (bedah BerkasScreen batch 13): dipindah dari layar; [onFinished] dipanggil di thread utama sesudah
+ * tempel selesai (layar memakainya untuk membaca ulang daftar, tadinya `rev++` di tempat yang sama).
+ */
+internal fun launchPaste(ctx: Context, t: Uri, dest: String, stack: List<Pair<String, String>>, onFinished: () -> Unit) {
+    val items = BerkasClip.items.toList()
+    if (BerkasClip.pasting || items.isEmpty()) return
+    // folder tidak boleh ditempel ke dirinya sendiri atau ke dalam isinya (folder terbuka = dia atau salah satu induk di tumpukan)
+    if (items.any { it.isDir && (it.docId == dest || stack.any { s -> s.first == it.docId }) }) {
+        Toast.makeText(ctx, R.string.berkas_paste_into_self, Toast.LENGTH_LONG).show()
+        return
+    }
+    val op = BerkasClip.op
+    val gen = BerkasClip.gen
+    val app = ctx.applicationContext
+    val tr: Uri = t
+    BerkasClip.pasting = true
+    BerkasClip.scope.launch {
+        val res = try {
+            pasteItems(app, tr, dest, op, items)
+        } catch (e: Exception) {
+            PasteResult(0, items.size, 0, false)
+        }
+        withContext(Dispatchers.Main) {
+            BerkasClip.pasting = false
+            // yang sudah pindah keluar dari papan klip; yang gagal atau dilewati tetap di sana untuk dicoba lagi.
+            // Papan klip yang diganti selagi menempel (gen berubah) tidak disentuh.
+            if (op == ClipOp.CUT && gen == BerkasClip.gen) BerkasClip.drop(res.movedIds)
+            val kept = op == ClipOp.CUT && res.failed > 0
+            onFinished()
+            val denied = res.ok == 0 && res.noPermission
+            val msg = when {
+                denied -> app.getString(R.string.berkas_no_write)
+                res.ok == 0 && res.failed == 0 && res.skipped > 0 -> app.getString(R.string.berkas_paste_same)
+                res.ok == 0 -> app.getString(if (kept) R.string.berkas_paste_fail_kept else R.string.berkas_paste_fail)
+                res.failed == 0 ->
+                    app.getString(if (op == ClipOp.CUT) R.string.berkas_moved_many else R.string.berkas_copied_many, res.ok)
+                else -> app.getString(if (kept) R.string.berkas_paste_some_kept else R.string.berkas_paste_some, res.ok, res.failed)
+            }
+            Toast.makeText(app, msg, if (denied) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+        }
+    }
 }
