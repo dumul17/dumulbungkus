@@ -11,18 +11,12 @@ import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewFeature
 import app.dumulbungkus.storage.BrowserPrefs
-import app.dumulbungkus.adblock.AdScripts.COSMETIC_JS
 import app.dumulbungkus.adblock.AdScripts.DIAG_JS
-import app.dumulbungkus.adblock.AdScripts.FB_APPBAR_JS
-import app.dumulbungkus.adblock.AdScripts.FB_BOX_JS
-import app.dumulbungkus.adblock.AdScripts.PUSH_JS
-import app.dumulbungkus.adblock.AdScripts.SWEEP_JS
 import app.dumulbungkus.browser.MediaSniffer
 import app.dumulbungkus.browser.NetLog
 import app.dumulbungkus.R
 import app.dumulbungkus.extract.SourceRouter
 import org.json.JSONArray
-import org.json.JSONObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
@@ -84,7 +78,7 @@ object AdBlock {
         private set
 
     /**
-     * v0.36.67: sapu iklan otomatis ([SWEEP_JS]): menyembunyikan elemen yang berciri iklan walau tidak ada di daftar mana pun
+     * v0.36.67: sapu iklan otomatis ([AdScripts.SWEEP_JS]): menyembunyikan elemen yang berciri iklan walau tidak ada di daftar mana pun
      * (iframe pihak ketiga berukuran baku iklan, penanda iklan baku, label "Ad"/"Sponsored", lapisan layar penuh tanpa isi).
      * Saklar sendiri dan BAWAANNYA MATI, karena lebih mungkin salah sembunyi daripada daftar. Hanya halaman utama, murni tampilan.
      */
@@ -134,13 +128,6 @@ object AdBlock {
     var navGuard = true
         private set
 
-    /** Selektor untuk semua situs dan per situs (kunci = domain, cocok juga dengan subdomainnya). */
-    @Volatile
-    private var cssGlobal: List<String> = emptyList()
-
-    @Volatile
-    private var cssSite: Map<String, List<String>> = emptyMap()
-
     /** Jumlah permintaan yang diblokir di halaman yang sedang dibuka (diset ulang tiap halaman mulai dimuat). */
     val blockedOnPage = AtomicInteger(0)
 
@@ -184,7 +171,7 @@ object AdBlock {
                 }
             }.start()
         }
-        if (cssGlobal.isEmpty() && cssSite.isEmpty()) loadCss(ctx)
+        CosmeticJs.load(ctx)
     }
 
     // ---------- daftar tambahan yang diunduh (v0.36.44) ----------
@@ -294,27 +281,6 @@ object AdBlock {
             if (!tmp.renameTo(File(app.filesDir, src.file))) throw java.io.IOException("gagal menyimpan")
         } finally {
             if (tmp.exists()) tmp.delete() // sisa kalau gagal; setelah rename sudah tidak ada
-        }
-    }
-
-    /**
-     * Baca [R.raw.adcss]: satu aturan per baris, `!` = komentar. `##selektor` berlaku di semua situs,
-     * `a.com,b.com##selektor` hanya di situs itu. Hanya CSS biasa; aturan ala ABP yang butuh skrip (`:has-text`, `:xpath`, dst.)
-     * dilewati. Tidak terbaca = tidak ada yang disembunyikan, browser tetap jalan.
-     */
-    private fun loadCss(ctx: Context) {
-        try {
-            val g = ArrayList<String>()
-            val s = HashMap<String, MutableList<String>>()
-            ctx.resources.openRawResource(R.raw.adcss).bufferedReader().useLines { lines ->
-                for (raw in lines) {
-                    val (domains, sel) = ListParser.parseCssLine(raw) ?: continue
-                    if (domains.isEmpty()) g.add(sel) else for (d in domains) s.getOrPut(d) { ArrayList<String>() }.add(sel)
-                }
-            }
-            cssGlobal = g
-            cssSite = s
-        } catch (_: Exception) {
         }
     }
 
@@ -474,52 +440,20 @@ object AdBlock {
         BrowserPrefs.sp(ctx).edit().putBoolean(KEY_CSS, on).apply()
     }
 
-    /**
-     * Skrip yang memasang CSS penyembunyi iklan di halaman [pageUrl], atau null kalau tidak perlu: adblock atau saklar CSS mati,
-     * situs diizinkan, link share yang dikenal ekstraktor, atau tidak ada aturan untuk situs ini. Dijalankan dari
-     * `evaluateJavascript` (aman dipasang berulang: sekali per dokumen). Hanya halaman utama, tidak masuk ke iframe.
-     */
-    fun cosmeticJs(pageUrl: String): String? {
-        if (!enabled || !pageUrl.startsWith("http", ignoreCase = true)) return null
-        val host = hostOf(pageUrl)
-        if (host.isEmpty() || isAllowed(host) || SourceRouter.match(pageUrl) != null) return null
-        val sweepJs = if (sweep) SWEEP_JS else "" // v0.36.67
-        if (!cosmetic) return sweepJs.ifEmpty { null }
-        // v0.36.115: halaman yang sama minta skrip ini tiga kali berturut-turut (onPageStarted, onPageCommitVisible, onPageFinished);
-        // hasil terakhir dipakai ulang selama host, saklar sapuan, dan semua sumber aturan masih objek yang sama.
-        // `rid` dibaca SEBELUM aturan dipakai: kalau aturan berganti di tengah jalan, hasilnya tercatat dengan penanda lama dan
-        // dibangun ulang di panggilan berikutnya (tidak pernah ada hasil lama di bawah penanda baru).
-        val rid = AdRules.snapshotId()
-        val g = cssGlobal
-        val s = cssSite
-        val c = cosmCache
-        if (c != null && c.host == host && c.sweep == sweep && c.rules === rid && c.global === g && c.site === s) return c.out
-        val sel = ArrayList<String>(g)
-        for ((d, l) in s) if (host == d || host.endsWith(".$d")) sel.addAll(l)
-        sel.addAll(AdRules.css(host)) // v0.36.60: aturan dari repo dan dari "Tandai iklan"
-        val out = if (sel.isEmpty()) {
-            PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
-        } else {
-            // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
-            val css = sel.joinToString("") { "$it{display:none!important}" }
-            COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
-        }
-        cosmCache = CosmCache(host, sweep, rid, g, s, out)
-        return out
+    /** v0.36.301: bacaan yang dipakai [CosmeticJs.build]; semuanya tetap milik AdBlock. */
+    private val cosmeticEnv = object : CosmeticJs.Env {
+        override val enabled: Boolean get() = this@AdBlock.enabled
+        override val cosmetic: Boolean get() = this@AdBlock.cosmetic
+        override val sweep: Boolean get() = this@AdBlock.sweep
+        override fun hostOf(url: String): String = this@AdBlock.hostOf(url)
+        override fun isAllowed(host: String): Boolean = this@AdBlock.isAllowed(host)
+        override fun isShare(url: String): Boolean = SourceRouter.match(url) != null
+        override fun ruleSnapshot(): Any = AdRules.snapshotId()
+        override fun ruleCss(host: String): List<String> = AdRules.css(host)
     }
 
-    /** v0.36.115: hasil [cosmeticJs] terakhir beserta masukan yang membentuknya; objek tak berubah, diganti utuh (aman dari utas mana pun). */
-    private class CosmCache(
-        val host: String,
-        val sweep: Boolean,
-        val rules: Any,
-        val global: List<String>,
-        val site: Map<String, List<String>>,
-        val out: String,
-    )
-
-    @Volatile
-    private var cosmCache: CosmCache? = null
+    /** Skrip CSS penyembunyi iklan untuk halaman [pageUrl]; aturannya ada di [CosmeticJs.build] (dipindah v0.36.301). */
+    fun cosmeticJs(pageUrl: String): String? = CosmeticJs.build(pageUrl, cosmeticEnv)
 
     // ---------- pemburu di semua frame (v0.36.48) ----------
 

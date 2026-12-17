@@ -67,7 +67,7 @@ internal object ListParser {
     /**
      * v0.36.121: satu baris [R.raw.adcss] jadi (daftar domain, selektor); domain kosong = semua situs. Null kalau barisnya
      * kosong, komentar `!`, bukan aturan `##`, selektornya kosong/berkurung kurawal, atau butuh skrip ([UNSUPPORTED]).
-     * Dipakai [AdBlock] saat memuat CSS bawaan.
+     * Dipakai [CosmeticJs] saat memuat CSS bawaan.
      */
     fun parseCssLine(raw: String): Pair<List<String>, String>? {
         val line = raw.trim()
