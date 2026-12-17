@@ -5,8 +5,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,13 +21,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +42,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumulbungkus.download.DownloadHub
@@ -56,7 +51,6 @@ import app.dumulbungkus.ui.MainViewModel
 import app.dumulbungkus.R
 import app.dumulbungkus.download.ScanUi
 import app.dumulbungkus.ui.Row as TreeRow
-import app.dumulbungkus.ui.formatSizePartial
 
 /**
  * Layar Unduh versi Compose (Fase 1): status login, kolom link, Tempel, Cek, galat, ringkasan hasil, dan daftar file
@@ -344,57 +338,4 @@ fun UnduhScreen(
 /** Satu item di bagian atas daftar, dengan jarak 12dp ke bawah (baris file sendiri dibuat rapat). */
 private fun LazyListScope.headerItem(content: @Composable () -> Unit) {
     item { Box(Modifier.padding(bottom = 12.dp)) { content() } }
-}
-
-/**
- * Palang bawah: Opsi (bottom sheet) dan tombol Download dengan jumlah dan ukuran file terpilih. Selama ada unduhan
- * berjalan ([running]) muncul keterangan yang membuka Antrean; Download tetap bisa ditekan dan masuk antrean (v0.35.14).
- */
-@Composable
-private fun DownloadBar(
-    count: Int,
-    bytes: Long,
-    hasUnknown: Boolean,
-    hasLink: Boolean,
-    enabled: Boolean,
-    running: Boolean,
-    onOptions: () -> Unit,
-    onDownload: () -> Unit,
-    onOpenAntrean: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (running) {
-            Text(
-                text = stringResource(R.string.home_running_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clickable(onClick = onOpenAntrean),
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedIconButton(onClick = onOptions) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_tune),
-                    contentDescription = stringResource(R.string.compose_btn_options),
-                )
-            }
-            Button(enabled = enabled, onClick = onDownload, modifier = Modifier.weight(1f)) {
-                Text(
-                    text = when {
-                        !hasLink -> stringResource(R.string.compose_btn_download_nolink)
-                        count > 0 -> stringResource(R.string.compose_btn_download_sel, count, formatSizePartial(bytes, hasUnknown))
-                        else -> stringResource(R.string.compose_btn_download_none)
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
 }
