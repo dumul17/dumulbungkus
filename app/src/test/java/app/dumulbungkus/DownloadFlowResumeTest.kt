@@ -27,8 +27,7 @@ class DownloadFlowResumeTest {
     }
 
     @Test fun lanjutkanLewatSlot() {
-        val c = code()
-        assertTrue(c.count { "resumeState.resumeCtx" in it } >= 1)
+        assertTrue(code("StartFlow.kt").count { "resumeState.resumeCtx" in it } >= 1)
         assertTrue(c.count { "resumeState.resumeUi" in it } >= 1)
         // v0.36.316: startResumeJob ikut pindah ke ResumeFlow (batch 6)
         assertTrue(code("ResumeFlow.kt").count { "resumeState.startResumeJob(" in it } >= 1)

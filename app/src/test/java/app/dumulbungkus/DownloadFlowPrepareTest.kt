@@ -10,9 +10,9 @@ import org.junit.Test
  * Pagar sumber (gaya [DownloadFlowDialogTest]): kalau merah, pakai `prepare.begin/stage/end/current` di [DownloadFlow].
  */
 class DownloadFlowPrepareTest {
-    private fun code(): List<String> {
+    private fun code(name: String = "DownloadFlow.kt"): List<String> {
         val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/DownloadFlow.kt").readLines().filterNot {
+        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/$name").readLines().filterNot {
             val t = it.trim()
             t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
         }
@@ -24,8 +24,7 @@ class DownloadFlowPrepareTest {
     }
 
     @Test fun persiapanLewatSlot() {
-        val c = code()
-        assertTrue(c.count { "prepare.begin(" in it } >= 1)
+        assertTrue(code("StartFlow.kt").count { "prepare.begin(" in it } >= 1)
         assertTrue(c.count { "prepare.end(" in it } >= 1)
     }
 }

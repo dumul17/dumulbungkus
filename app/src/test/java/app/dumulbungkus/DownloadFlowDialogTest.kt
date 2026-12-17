@@ -10,9 +10,9 @@ import org.junit.Test
  * Pagar sumber (gaya [DownloadFlowScopeTest]): kalau merah, pakai `dialogs.current` / `dialogs.offer(...)` di [DownloadFlow].
  */
 class DownloadFlowDialogTest {
-    private fun code(): List<String> {
+    private fun code(name: String = "DownloadFlow.kt"): List<String> {
         val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/DownloadFlow.kt").readLines().filterNot {
+        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/$name").readLines().filterNot {
             val t = it.trim()
             t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
         }
@@ -24,6 +24,6 @@ class DownloadFlowDialogTest {
 
     @Test fun dialogLewatSlot() {
         assertTrue(code().count { "dialogs.current" in it } >= 1)
-        assertTrue(code().count { "dialogs.offer(" in it } >= 1)
+        assertTrue(code("StartFlow.kt").count { "dialogs.offer(" in it } >= 1)
     }
 }

@@ -10,9 +10,9 @@ import org.junit.Test
  * Pagar sumber (gaya [DownloadFlowNoticeTest]): kalau merah, pakai `uiScope.launch` di [DownloadFlow].
  */
 class DownloadFlowScopeTest {
-    private fun code(): List<String> {
+    private fun code(name: String = "DownloadFlow.kt"): List<String> {
         val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/DownloadFlow.kt").readLines().filterNot {
+        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/$name").readLines().filterNot {
             val t = it.trim()
             t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
         }
@@ -23,7 +23,7 @@ class DownloadFlowScopeTest {
     }
 
     @Test fun launchAktivitasLewatUiScope() {
-        assertTrue(code().count { "uiScope.launch" in it } >= 1)
+        assertTrue(code("StartFlow.kt").count { "uiScope.launch" in it } >= 1)
         assertEquals(emptyList<String>(), code().filter { "activity.lifecycleScope" in it })
     }
 }
