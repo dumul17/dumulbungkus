@@ -93,6 +93,21 @@ class BrowserActivity : AppCompatActivity() {
         override fun pinch(on: Boolean) { pinching = on }
     })
 
+    /** v0.36.285: pengelolaan tab (dipindah ke [TabOps]); WebView-nya tetap di sini lewat Host. */
+    private val tabOps = TabOps(this, object : TabOps.Host {
+        override val web: WebView get() = this@BrowserActivity.web
+        override fun curTab() = this@BrowserActivity.curTab()
+        override fun freezeCurrent(keep: Boolean, hold: Boolean) = this@BrowserActivity.freezeCurrent(keep, hold)
+        override fun openCurrent(url: String?) = this@BrowserActivity.openCurrent(url)
+        override fun persistTabs() = this@BrowserActivity.persistTabs()
+        override fun updateTabCount() = this@BrowserActivity.updateTabCount()
+        override fun syncTab() = this@BrowserActivity.syncTab()
+        override fun effectiveBack(t: BrowserStore.Tab) = this@BrowserActivity.effectiveBack(t)
+        override fun go(input: String) = this@BrowserActivity.go(input)
+        override fun openIncognito() = incognitoTabs.open()
+        override fun exitIncognito() = incognitoTabs.confirmExit()
+    }, heldWebs)
+
     /** v0.36.98: pemulihan dari [WebView.restoreState] belum selesai dimuat (lihat [armRestoreWatch]). */
     private var restoreDone = true
     private var restoreSeq = 0
@@ -268,7 +283,7 @@ class BrowserActivity : AppCompatActivity() {
             get() = this@BrowserActivity.lastBlockedPopup
             set(value) { this@BrowserActivity.lastBlockedPopup = value }
         override fun startPickAd() = adPicker.start()
-        override fun openBlocked(url: String) = newTab(url, fromLink = true)
+        override fun openBlocked(url: String) = tabOps.newTab(url, fromLink = true)
         override fun info(msg: String) = adPicker.info(msg)
     })
 
@@ -311,7 +326,7 @@ class BrowserActivity : AppCompatActivity() {
         object : IncognitoTabs.Host {
             override fun curTab() = this@BrowserActivity.curTab()
             override fun newTab(url: String?, fromLink: Boolean, incognito: Boolean) {
-                this@BrowserActivity.newTab(url, fromLink, incognito)
+                tabOps.newTab(url, fromLink, incognito)
             }
             override fun freezeCurrent(keep: Boolean) {
                 this@BrowserActivity.freezeCurrent(keep)
@@ -334,7 +349,7 @@ class BrowserActivity : AppCompatActivity() {
         this,
         web = { web },
         grab = { grabBanner.open(it) },
-        openTab = { newTab(it, fromLink = true) },
+        openTab = { tabOps.newTab(it, fromLink = true) },
         openIncognito = { incognitoTabs.open(it) },
         download = { downloads.link(it) },
     )
@@ -345,7 +360,7 @@ class BrowserActivity : AppCompatActivity() {
         override val pageHost: String get() = this@BrowserActivity.pageHost
         override fun rememberBlocked(url: String) { lastBlockedPopup = url }
         override fun showBlocked(url: String) { popup?.show(url) }
-        override fun openTab(url: String) = newTab(url, fromLink = true)
+        override fun openTab(url: String) = tabOps.newTab(url, fromLink = true)
     })
 
     /** v0.36.272: pencatatan, pemindaian, dan pengukuran temuan (dipindah ke [SniffCollector]); dideklarasikan sesudah [probePool] dan [probeClient]. */
@@ -392,7 +407,7 @@ class BrowserActivity : AppCompatActivity() {
         override val customUa: Boolean get() = curTab().ua != 0
         override val sniffOn: Boolean get() = this@BrowserActivity.sniffOn
         override val pageHost: String get() = this@BrowserActivity.pageHost
-        override fun newTab() = this@BrowserActivity.newTab()
+        override fun newTab() = tabOps.newTab()
         override fun toggleTranslate() = pageModes.toggleTranslate()
         override fun showHistory() = this@BrowserActivity.showHistory()
         override fun showBookmarks() = this@BrowserActivity.showBookmarks()
@@ -507,9 +522,9 @@ class BrowserActivity : AppCompatActivity() {
                 setStroke((2 * dp).toInt(), ink)
                 cornerRadius = 4 * dp
             }
-            setOnClickListener { showTabs() }
+            setOnClickListener { tabOps.showTabs() }
         }
-        val bar = SwipeBar(this, urlBox, { foundButton.view }, ::canSwipeTab, ::swipeTab, { isFinishing }).apply {
+        val bar = SwipeBar(this, urlBox, { foundButton.view }, tabOps::canSwipeTab, tabOps::swipeTab, { isFinishing }).apply {
             pill = urlWrap
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -817,7 +832,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         lastBlockedPopup = null
         popup?.hide()
-        newTab(u, fromLink = true)
+        tabOps.newTab(u, fromLink = true)
     }
 
     /** Popup skrip yang tetap diizinkan: ke situs yang sama dengan halaman, atau ke layanan login yang lazim memakai jendela popup. */
@@ -1078,45 +1093,10 @@ class BrowserActivity : AppCompatActivity() {
         updateTabCount()
     }
 
-    /** [fromLink]: dibuka dari link di halaman (bukan tombol Tab baru), jadi Kembali di halaman pertamanya menutup tab ini. */
-    private fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = curTab().incognito) {
-        if (BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
-            // penuh: link tetap terbuka, di tab yang sama
-            if (url != null) go(url) else Toast.makeText(this, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
-            return
-        }
-        freezeCurrent(keep = true, hold = fromLink) // v0.36.98: tab pembuka ditahan hidup supaya Kembali ke sana instan
-        BrowserStore.tabs.add(BrowserStore.Tab().also {
-            it.fromLink = fromLink
-            it.incognito = incognito // tab baru dari tab penyamaran (tombol +, link) ikut penyamaran
-        })
-        BrowserStore.cur = BrowserStore.tabs.lastIndex
-        openCurrent(url)
-        persistTabs()
-    }
-
     // ---------- terjemahkan halaman (v0.36.43) ----------
 
     /** Menu Terjemahkan: belum diterjemahkan = terjemahkan ke Indonesia; sudah = pilih Tampilkan asli atau Terjemahkan konten baru. */
     // ---------- layar penuh, cari di halaman, mode desktop (v0.36.12) ----------
-
-    private fun canSwipeTab(dir: Int): Boolean = TabRange.canMove(BrowserStore.cur, BrowserStore.tabs.size, dir)
-
-    private var swipeToast: Toast? = null
-
-    /** Pindah ke tab sebelah ([dir] 1 = berikutnya, -1 = sebelumnya). Di ujung tidak berputar. Dipanggil dari [SwipeBar]. */
-    private fun swipeTab(dir: Int) {
-        val i = BrowserStore.cur + dir
-        if (i !in BrowserStore.tabs.indices) return
-        switchTab(i)
-        val t = curTab()
-        swipeToast?.cancel() // geser beruntun: toast lama diganti, tidak antre
-        swipeToast = Toast.makeText(
-            this,
-            "${i + 1}/${BrowserStore.tabs.size} · " + t.title.ifEmpty { hostOf(t.url).ifEmpty { "Tab baru" } },
-            Toast.LENGTH_SHORT,
-        ).also { it.show() }
-    }
 
     /** v0.36.21: bersihkan riwayat WebView begitu halaman hasil Kembali cadangan selesai dimuat ([goBackOrLeave]). */
     private var wipeHistory = false
@@ -1145,99 +1125,14 @@ class BrowserActivity : AppCompatActivity() {
                 wipeHistory = true
                 go(u)
             }
-            curTab().fromLink && BrowserStore.tabs.size > 1 -> closeTab(BrowserStore.cur, undoable = false)
+            curTab().fromLink && BrowserStore.tabs.size > 1 -> tabOps.closeTab(BrowserStore.cur, undoable = false)
             else -> minimize()
         }
-    }
-
-    private fun switchTab(i: Int) {
-        if (i == BrowserStore.cur || i !in BrowserStore.tabs.indices) return
-        freezeCurrent(keep = true)
-        BrowserStore.cur = i
-        openCurrent(null)
-        persistTabs()
-    }
-
-    /**
-     * Tutup tab [i]. Tab terakhir yang ditutup diganti satu tab baru (halaman awal). [undoable]: tab biasa yang punya halaman
-     * dicatat di [BrowserStore.closed] supaya bisa diurungkan ([undoCloseTab]); tab penyamaran tidak pernah dicatat.
-     */
-    private fun closeTab(i: Int, undoable: Boolean = true) {
-        val tabs = BrowserStore.tabs
-        if (i !in tabs.indices) return
-        val gone = tabs[i]
-        heldWebs.of(gone)?.let { heldWebs.drop(it) } // v0.36.98
-        if (undoable && !gone.incognito && (gone.url.isNotEmpty() || gone.state != null)) {
-            if (i == BrowserStore.cur) {
-                // WebView-nya sebentar lagi dibuang: simpan halaman dan riwayat Kembali/Maju-nya di tab dulu
-                syncTab()
-                gone.snap = effectiveBack(gone)
-                val b = Bundle()
-                web.saveState(b)
-                gone.state = b
-            }
-            BrowserStore.closed.add(BrowserStore.Closed(i, gone, i == BrowserStore.cur))
-            while (BrowserStore.closed.size > BrowserStore.MAX_CLOSED) BrowserStore.closed.removeAt(0)
-        }
-        if (i == BrowserStore.cur) {
-            val wasLink = curTab().fromLink
-            freezeCurrent(keep = false)
-            tabs.removeAt(i)
-            if (tabs.isEmpty()) tabs.add(BrowserStore.Tab())
-            // tab dari link: kembali ke tab di depannya (pembukanya); selain itu tab yang menggantikan posisinya
-            BrowserStore.cur = (if (wasLink) i - 1 else i).coerceIn(0, tabs.lastIndex)
-            openCurrent(null)
-        } else {
-            tabs.removeAt(i)
-            if (i < BrowserStore.cur) BrowserStore.cur--
-            updateTabCount()
-        }
-        if (tabs.none { it.incognito }) Incognito.wipe() // tab penyamaran terakhir tertutup: cookie dan data situsnya ikut hilang
-        persistTabs()
-    }
-
-    /** Urungkan penutupan tab terakhir dari daftar tab: kembali di posisi semula; kalau dulu tab aktif, jadi tab aktif lagi. */
-    private fun undoCloseTab() {
-        val tabs = BrowserStore.tabs
-        val c = BrowserStore.lastClosed() ?: return
-        if (tabs.size >= BrowserStore.MAX_TABS) {
-            Toast.makeText(this, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
-            return
-        }
-        BrowserStore.closed.removeAt(BrowserStore.closed.lastIndex)
-        val at = c.index.coerceIn(0, tabs.size)
-        if (c.wasCur) {
-            freezeCurrent(keep = true)
-            tabs.add(at, c.tab)
-            BrowserStore.cur = at
-            openCurrent(null)
-        } else {
-            tabs.add(at, c.tab)
-            if (at <= BrowserStore.cur) BrowserStore.cur++
-            updateTabCount()
-        }
-        persistTabs()
     }
 
     private fun copyText(t: String) = LinkActions.copy(this, t)
 
     private fun shareText(t: String) = LinkActions.share(this, t)
-
-    private fun showTabs() {
-        syncTab()
-        BrowserPanels.showTabs(
-            this,
-            onPick = { switchTab(it) },
-            onClose = { closeTab(it) },
-            onNew = { newTab(incognito = false) },
-            onNewIncognito = { incognitoTabs.open() },
-            onCloseIncognito = { incognitoTabs.confirmExit() },
-            undoLabel = {
-                BrowserStore.lastClosed()?.tab?.let { t -> t.title.ifEmpty { hostOf(t.url) }.ifEmpty { "Tab" } }
-            },
-            onUndo = { undoCloseTab() },
-        )
-    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -1281,7 +1176,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /** v0.36.242: alamat dari widget cari tidak menimpa tab yang sedang berisi halaman. */
     private fun openGiven(url: String) {
-        if (curTab().url.isEmpty()) go(url) else newTab(url)
+        if (curTab().url.isEmpty()) go(url) else tabOps.newTab(url)
     }
 
     /** v0.36.98: memori sempit: WebView tab pembuka yang ditahan dibuang dulu (tab-nya tetap bisa dipulihkan dari keadaan bekunya). */
