@@ -1,0 +1,132 @@
+package app.dumulbungkus.download
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import app.dumulbungkus.R
+import app.dumulbungkus.storage.Prefs
+import app.dumulbungkus.storage.Sessions
+import app.dumulbungkus.ui.PendingDialog
+import app.dumulbungkus.ui.formatSize
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** v0.36.310: urusan zip lama setelah coba ulang, dipindah verbatim dari [DownloadFlow]. */
+internal class OldZipCleanup(
+    private val ctx: Context,
+    private val probe: TargetProbe,
+    private val dialogs: DialogSlot,
+    private val workScope: CoroutineScope,
+    private val onNotice: (text: CharSequence, long: Boolean) -> Unit,
+    private val onSessionsChanged: () -> Unit,
+) {
+    private val resolver get() = ctx.contentResolver
+
+    private fun say(res: Int, long: Boolean = false) = onNotice(ctx.getText(res), long)
+
+    /**
+     * Dipanggil layar untuk tiap hasil unduhan ([ResultItem]). Kalau zip gabungan baru jadi, zip lama tinggal makan
+     * ruang: dihapus otomatis kalau user memilih begitu dan zip baru ukurannya masuk akal (tidak lebih kecil dari zip
+     * lama), selain itu ditanya dulu. Sekali per hasil: [ResultItem.oldZip] dikosongkan dulu supaya tidak ada dialog dobel.
+     */
+    fun onFinished(r: ResultItem) {
+        val old = r.oldZip ?: return
+        r.oldZip = null
+        val fresh = r.newZip
+        r.newZip = null
+        val finalName = r.finalZipName
+        r.finalZipName = null
+        val allOk = (r.state as? DownloadUi.Finished)?.failed == 0
+        workScope.launch {
+            val oldSize = withContext(Dispatchers.IO) { probe.sizeOf(old) }
+            val freshSize = withContext(Dispatchers.IO) { fresh?.let { probe.sizeOf(it) } ?: 0L }
+            val safe = fresh != null && safeSize(freshSize, oldSize)
+            if (finalName != null && fresh != null && safe && allOk) {
+                // zip lama di folder zip tersimpan: diganti zip lengkap yang namanya dikembalikan ke nama asli
+                replaceOldZip(old, fresh, finalName)
+                return@launch
+            }
+            if (Prefs.autoDeleteOldZip(ctx) && safe) {
+                deleteOldZip(old)
+            } else {
+                // nama dan ukuran supaya jelas apa yang dihapus
+                val name = withContext(Dispatchers.IO) { probe.displayNameOf(old) } ?: ctx.getString(R.string.old_zip_unnamed)
+                val label = if (oldSize > 0) "$name (${formatSize(oldSize)})" else name
+                dialogs.offer(PendingDialog.OldZip(old, label)) // v0.36.156: dialog lain yang terbuka selama pengecekan ukuran tidak ditimpa
+            }
+        }
+    }
+
+    /**
+     * Zip gabungan [fresh] sudah lengkap dan masuk akal: hapus zip lama [old], lalu namai zip gabungan [finalName].
+     * Kalau zip lama tidak bisa dihapus, keduanya dibiarkan (tidak ada yang hilang); kalau nama tidak bisa dikembalikan,
+     * zip gabungan tetap ada dengan nama sementaranya.
+     */
+    private suspend fun replaceOldZip(old: Uri, fresh: Uri, finalName: String) {
+        val deleted = withContext(Dispatchers.IO) {
+            try {
+                DocumentsContract.deleteDocument(resolver, old)
+            } catch (_: Exception) {
+                false
+            }
+        }
+        if (!deleted) {
+            say(R.string.old_zip_fail, long = true)
+            return
+        }
+        Sessions.remove(ctx, old.toString())
+        val renamed = withContext(Dispatchers.IO) {
+            try {
+                DocumentsContract.renameDocument(resolver, fresh, finalName)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        if (renamed != null) {
+            // catatan zip gabungan pindah ke Uri dan nama barunya supaya Lanjutkan tetap mengenalinya
+            val rec = Sessions.load(ctx).firstOrNull { !it.folder && it.zipUri == fresh.toString() }
+            if (rec != null) {
+                Sessions.remove(ctx, fresh.toString())
+                Sessions.add(ctx, rec.copy(zipUri = renamed.toString(), zipName = finalName))
+            }
+        }
+        onSessionsChanged()
+        say(if (renamed != null) R.string.zip_replaced else R.string.zip_rename_fail, long = true)
+    }
+
+    fun delete(d: PendingDialog.OldZip) {
+        dialogs.current = null
+        deleteOldZip(d.old)
+    }
+
+    /** Hapus sekarang dan nyalakan opsi hapus zip lama otomatis (sama dengan checkbox di Opsi). */
+    fun always(d: PendingDialog.OldZip) {
+        dialogs.current = null
+        Prefs.setAutoDeleteOldZip(ctx, true)
+        deleteOldZip(d.old)
+    }
+
+    fun keep() {
+        dialogs.current = null
+    }
+
+    private fun deleteOldZip(old: Uri) {
+        val ok = try {
+            DocumentsContract.deleteDocument(resolver, old)
+        } catch (_: Exception) {
+            false
+        }
+        if (ok) {
+            Sessions.remove(ctx, old.toString())
+            onSessionsChanged()
+        }
+        say(if (ok) R.string.old_zip_deleted else R.string.old_zip_fail, long = true)
+    }
+
+    companion object {
+        /** Zip baru dianggap masuk akal: ada isinya dan tidak lebih kecil dari zip lama (kelonggaran 64 KB). */
+        fun safeSize(freshSize: Long, oldSize: Long): Boolean = freshSize > 0 && freshSize + 64L * 1024 >= oldSize
+    }
+}
