@@ -306,13 +306,37 @@ class BrowserActivity : AppCompatActivity() {
     /** v0.36.276: bookmark, pintasan, dan lihat sumber halaman aktif (dipindah ke [PageActions]). */
     private val pageActions = PageActions(this, web = { web }, incognito = { curTab().incognito })
 
+    /** v0.36.282: mode penyamaran di daftar tab (dipindah ke [IncognitoTabs]); tab dan penyimpanannya tetap di sini lewat Host. */
+    private val incognitoTabs = IncognitoTabs(
+        this,
+        object : IncognitoTabs.Host {
+            override fun curTab() = this@BrowserActivity.curTab()
+            override fun newTab(url: String?, fromLink: Boolean, incognito: Boolean) {
+                this@BrowserActivity.newTab(url, fromLink, incognito)
+            }
+            override fun freezeCurrent(keep: Boolean) {
+                this@BrowserActivity.freezeCurrent(keep)
+            }
+            override fun openCurrent(url: String?) {
+                this@BrowserActivity.openCurrent(url)
+            }
+            override fun updateTabCount() {
+                this@BrowserActivity.updateTabCount()
+            }
+            override fun persistTabs() {
+                this@BrowserActivity.persistTabs()
+            }
+        },
+        heldWebs,
+    )
+
     /** v0.36.275: tahan lama di link atau gambar (dipindah ke [LinkPanel]). */
     private val linkPanel = LinkPanel(
         this,
         web = { web },
         grab = { grabBanner.open(it) },
         openTab = { newTab(it, fromLink = true) },
-        openIncognito = { openIncognitoTab(it) },
+        openIncognito = { incognitoTabs.open(it) },
         download = { downloads.link(it) },
     )
 
@@ -1131,53 +1155,6 @@ class BrowserActivity : AppCompatActivity() {
     // ---------- terjemahkan halaman (v0.36.43) ----------
 
     /** Menu Terjemahkan: belum diterjemahkan = terjemahkan ke Indonesia; sudah = pilih Tampilkan asli atau Terjemahkan konten baru. */
-    // ---------- mode penyamaran (v0.36.41) ----------
-
-    /** Tombol Penyamaran di daftar tab: buka tab penyamaran baru (di HP tanpa profil WebView terpisah, tanya dulu). */
-    private fun openIncognitoTab(url: String? = null) {
-        // v0.36.79: dengan [url] (tahan link > Buka di tab Privat). Tab penuh: jangan jatuh ke tab biasa, karena itu membocorkan penyamaran
-        if (url != null && BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
-            Toast.makeText(this, "Maksimal ${BrowserStore.MAX_TABS} tab, tutup satu dulu", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (Incognito.supported()) {
-            newTab(url, fromLink = url != null, incognito = true)
-            return
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Mode penyamaran")
-            .setMessage("WebView di HP ini belum bisa memisahkan cookie. Tab penyamaran tetap tanpa riwayat dan tidak disimpan, tapi cookie dan login-nya tercampur dengan tab biasa. Perbarui Android System WebView supaya terpisah sepenuhnya.")
-            .setPositiveButton("Lanjut") { _, _ -> newTab(url, fromLink = url != null, incognito = true) }
-            .setNegativeButton("Batal", null)
-            .show()
-    }
-
-    private fun confirmExitIncognito() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Tutup semua tab penyamaran?")
-            .setMessage("Semua tab penyamaran ditutup dan cookie serta data situsnya dihapus.")
-            .setPositiveButton("Tutup") { _, _ -> exitIncognito() }
-            .setNegativeButton("Batal", null)
-            .show()
-    }
-
-    /** Tutup semua tab penyamaran, hapus profilnya, lalu pindah ke tab biasa terdekat sebelum kelompok penyamaran. */
-    private fun exitIncognito() {
-        val tabs = BrowserStore.tabs
-        if (tabs.none { it.incognito }) return
-        val before = tabs.take(BrowserStore.cur + 1).count { !it.incognito }
-        val wasIncognito = curTab().incognito
-        if (wasIncognito) freezeCurrent(keep = false)
-        tabs.removeAll { it.incognito }
-        if (tabs.isEmpty()) tabs.add(BrowserStore.Tab())
-        BrowserStore.cur = (before - 1).coerceIn(0, tabs.lastIndex)
-        if (wasIncognito) openCurrent(null) else updateTabCount()
-        // WebView penyamaran yang masih dititipkan menahan profilnya: tanpa dibuang dulu, deleteProfile gagal dan cookie hidup lagi
-        for (h in heldWebs.incognito()) heldWebs.drop(h)
-        Incognito.wipe()
-        persistTabs()
-    }
-
     // ---------- layar penuh, cari di halaman, mode desktop (v0.36.12) ----------
 
     private fun canSwipeTab(dir: Int): Boolean = TabRange.canMove(BrowserStore.cur, BrowserStore.tabs.size, dir)
@@ -1310,8 +1287,8 @@ class BrowserActivity : AppCompatActivity() {
             onPick = { switchTab(it) },
             onClose = { closeTab(it) },
             onNew = { newTab(incognito = false) },
-            onNewIncognito = { openIncognitoTab() },
-            onCloseIncognito = { confirmExitIncognito() },
+            onNewIncognito = { incognitoTabs.open() },
+            onCloseIncognito = { incognitoTabs.confirmExit() },
             undoLabel = {
                 BrowserStore.lastClosed()?.tab?.let { t -> t.title.ifEmpty { hostOf(t.url) }.ifEmpty { "Tab" } }
             },
