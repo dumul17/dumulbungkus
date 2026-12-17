@@ -7,6 +7,7 @@ import org.junit.Test
 /**
  * v0.36.233 (Fase 5): package `app.dumulbungkus.storage` (pemilik berkas prefs, riwayat, sesi). Impor dari luar package dikunci di
  * [bolehDariLuar]: boleh menyusut, jangan bertambah tanpa sengaja.
+ * v0.36.360: `SniffHeaders` (header titipan per URL, dulu di browser) masuk storage (batch 5); daun, nol impor package app.
  */
 class StoragePackageBoundaryTest {
     private val bolehDariLuar = setOf("core.BODY_PARSE_MAX", "core.LinkFinder", "core.ShareInfo", "core.Sources", "core.textCapped")
@@ -23,7 +24,7 @@ class StoragePackageBoundaryTest {
     }
 
     @Test fun isiStorageLengkap() {
-        assertEquals(listOf("AppPrefs.kt", "BrowserPrefs.kt", "History.kt", "Prefs.kt", "Sessions.kt", "Updater.kt"), files().map { it.name }.sorted())
+        assertEquals(listOf("AppPrefs.kt", "BrowserPrefs.kt", "History.kt", "Prefs.kt", "Sessions.kt", "SniffHeaders.kt", "Updater.kt"), files().map { it.name }.sorted())
     }
 
     @Test fun imporRootTidakBertambah() {
