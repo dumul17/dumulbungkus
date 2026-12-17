@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.adblock.AdFrames
 import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.browser.AutoUnmute
 import app.dumulbungkus.browser.FrameRef
@@ -31,9 +31,9 @@ class ScriptInventoryTest {
     fun namaEntriAdBlockTerkunciDanTidakBentrok() {
         assertEquals(
             listOf("adblock-netfail", "adblock-push", "adblock-fb-box", "adblock-fb-appbar", "adblock-diagnet", "adblock-sweep"),
-            AdBlock.FRAME_NAMES,
+            AdFrames.FRAME_NAMES,
         )
-        val all = entries.map { it.name } + AdBlock.FRAME_NAMES
+        val all = entries.map { it.name } + AdFrames.FRAME_NAMES
         assertEquals(all.size, all.toSet().size)
     }
 
@@ -47,7 +47,7 @@ class ScriptInventoryTest {
     fun namaEntriPrivacyTidakBentrokDenganYangLain() {
         // Privacy dinamis (isinya bergantung setelan): namanya tetap, jadi ikut dikunci di sini
         assertEquals("privacy", Privacy.SCRIPT_NAME)
-        val all = entries.map { it.name } + AdBlock.FRAME_NAMES + Privacy.SCRIPT_NAME
+        val all = entries.map { it.name } + AdFrames.FRAME_NAMES + Privacy.SCRIPT_NAME
         assertEquals(all.size, all.toSet().size)
     }
 

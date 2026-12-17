@@ -412,7 +412,7 @@ object AdRules {
      */
     fun snapshotId(): Any = rules
 
-    /** v0.36.81: seluruh host aturan (repo dan pengguna), untuk skrip penggagal fetch di halaman ([AdBlock.buildFrameEntries]). */
+    /** v0.36.81: seluruh host aturan (repo dan pengguna), untuk skrip penggagal fetch di halaman ([AdFrames.buildFrameEntries]). */
     fun allHosts(): Set<String> = rules.hosts
 
     fun pathHit(url: String): Boolean = LowPath.of(url).let { pathHitLow(it.text, it.end) }

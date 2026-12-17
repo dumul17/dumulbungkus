@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.adblock.AdFrames
 import app.dumulbungkus.browser.FrameRef
 import app.dumulbungkus.browser.NightMode
 import app.dumulbungkus.browser.PinchZoom
@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v0.36.180 (Fase 1c): [AdBlock.buildFrameEntries] memecah skrip komposit AdBlock jadi entri registry. Mengunci nama, urutan,
+ * v0.36.180 (Fase 1c): [AdFrames.buildFrameEntries] memecah skrip komposit AdBlock jadi entri registry. Mengunci nama, urutan,
  * saklar, dan awalan daftar izin. Isi tiap skrip dikenali lewat penjaga `window.__dumul*` miliknya.
  */
 class AdBlockFrameEntriesTest {
@@ -19,7 +19,7 @@ class AdBlockFrameEntriesTest {
     private val pre = "window.__dumulAdAllow=$allow;"
 
     private fun build(cosmetic: Boolean = false, diag: Boolean = false, sweep: Boolean = false, wg: Boolean = true) =
-        AdBlock.buildFrameEntries("NET;", allow, cosmetic, diag, sweep, wg)
+        AdFrames.buildFrameEntries("NET;", allow, cosmetic, diag, sweep, wg)
 
     @Test
     fun hanyaPenggagalFetchKalauSaklarMati() {
@@ -40,13 +40,13 @@ class AdBlockFrameEntriesTest {
             listOf("adblock-netfail", "adblock-push", "adblock-fb-box", "adblock-fb-appbar", "adblock-diagnet", "adblock-sweep"),
             e.map { it.name },
         )
-        assertEquals(AdBlock.FRAME_NAMES, e.map { it.name })
+        assertEquals(AdFrames.FRAME_NAMES, e.map { it.name })
     }
 
     @Test
     fun urutanSebagianTetapMengikutiDaftarNama() {
         val e = build(cosmetic = true, sweep = true)
-        val order = AdBlock.FRAME_NAMES.filter { n -> e.any { it.name == n } }
+        val order = AdFrames.FRAME_NAMES.filter { n -> e.any { it.name == n } }
         assertEquals(order, e.map { it.name })
     }
 
@@ -89,7 +89,7 @@ class AdBlockFrameEntriesTest {
         val a = build(cosmetic = true)
         val b = build(cosmetic = true)
         assertTrue(a.indices.all { a[it].sameContent(b[it]) })
-        val c = AdBlock.buildFrameEntries("NET;", "[\"c.example\"]", true, false, false, true)
+        val c = AdFrames.buildFrameEntries("NET;", "[\"c.example\"]", true, false, false, true)
         assertFalse(a[0].sameContent(c[0]))
     }
 
@@ -100,13 +100,13 @@ class AdBlockFrameEntriesTest {
         assertEquals(null, e.getValue("adblock-diagnet").stopJs)
         // tiap skrip henti memanggil fungsi yang memang didefinisikan skrip pasangannya
         assertTrue(e.getValue("adblock-push").js.contains("window.__dumulAdPushStop = function"))
-        assertEquals(AdBlock.PUSH_STOP, e.getValue("adblock-push").stopJs)
+        assertEquals(AdFrames.PUSH_STOP, e.getValue("adblock-push").stopJs)
         assertTrue(e.getValue("adblock-sweep").js.contains("window.__dumulSweepUndo = function"))
-        assertEquals(AdBlock.SWEEP_STOP, e.getValue("adblock-sweep").stopJs)
+        assertEquals(AdFrames.SWEEP_STOP, e.getValue("adblock-sweep").stopJs)
         assertTrue(e.getValue("adblock-fb-box").js.contains("window.__dumulFbBoxUndo = function"))
-        assertEquals(AdBlock.FB_BOX_STOP, e.getValue("adblock-fb-box").stopJs)
+        assertEquals(AdFrames.FB_BOX_STOP, e.getValue("adblock-fb-box").stopJs)
         assertTrue(e.getValue("adblock-fb-appbar").js.contains("S.undo = function"))
-        assertEquals(AdBlock.FB_APPBAR_STOP, e.getValue("adblock-fb-appbar").stopJs)
+        assertEquals(AdFrames.FB_APPBAR_STOP, e.getValue("adblock-fb-appbar").stopJs)
     }
 
     @Test
