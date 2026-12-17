@@ -1,14 +1,14 @@
-package app.dumulbungkus.browser
+package app.dumulbungkus.storage
 
 import android.content.Context
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
 /**
- * v0.36.0: header (User-Agent, Referer, Cookie) milik temuan browser mini ([BrowserActivity]), disimpan per alamat file.
+ * v0.36.0: header (User-Agent, Referer, Cookie) milik temuan browser mini (`BrowserActivity`), disimpan per alamat file.
  *
  * Banyak CDN menolak (403) permintaan yang tidak membawa Referer atau cookie halaman asalnya. Browser mini menitipkan header itu
- * di sini sebelum menyerahkan link ke alur unduh biasa; [DirectExtractor] membacanya lagi saat Cek dan tiap percobaan unduh
+ * di sini sebelum menyerahkan link ke alur unduh biasa; `DirectExtractor` membacanya lagi saat Cek dan tiap percobaan unduh
  * (termasuk Lanjutkan setelah app dimatikan, makanya disimpan di SharedPreferences, bukan di memori). Dibatasi [MAX] alamat
  * terakhir supaya cookie situs lain tidak menumpuk.
  */

@@ -6,6 +6,7 @@ import android.webkit.WebView
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import app.dumulbungkus.storage.SniffHeaders
 
 /**
  * v0.36.41: mode penyamaran browser mini. Tab penyamaran ([BrowserStore.Tab.incognito]) memakai profil WebView sendiri

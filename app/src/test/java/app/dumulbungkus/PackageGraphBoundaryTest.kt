@@ -22,6 +22,8 @@ import org.junit.Test
  * `adblock>browser` menyusut 8 -> 3, `adblock>script` 5 dan `browser>script` 13 muncul (impor sepackage lama jadi lintas, bukan dependency baru).
  * v0.36.358 (batch 5): `AdblockPanel` dan `AdServiceWorker` pindah dari adblock ke browser (penerus `AdBlock.installServiceWorker` dihapus); `adblock>browser` 3 -> 0,
  * adblock sekarang tidak mengimpor browser sama sekali. browser>adblock tetap 26 (impor AdblockPanel hilang, impor AdBlock di AdServiceWorker muncul).
+ * v0.36.359 (batch 5, sisa): `extract>browser` 4 -> 0. `WebBanner` pindah ke extract, `SniffHeaders` ke storage (browser>storage 8 -> 15, extract>storage +1),
+ * `webOrigin` dari FrameRef ke core.UrlHost (browser>core +1, extract>core +1). extract tidak lagi mengimpor browser sama sekali.
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -32,23 +34,22 @@ class PackageGraphBoundaryTest {
         "backup>extract" to 2,
         "backup>storage" to 2,
         "browser>adblock" to 26,
-        "browser>core" to 17,
+        "browser>core" to 18,
         "browser>download" to 4,
         "browser>extract" to 6,
         "browser>media" to 6,
         "browser>script" to 13,
-        "browser>storage" to 8,
+        "browser>storage" to 15,
         "browser>ui" to 3,
         "download>core" to 45,
         "download>extract" to 9,
         "download>media" to 12,
         "download>storage" to 36,
         "download>ui" to 1,
-        "extract>browser" to 4,
-        "extract>core" to 46,
+        "extract>core" to 47,
         "extract>download" to 1,
         "extract>media" to 5,
-        "extract>storage" to 3,
+        "extract>storage" to 4,
         "media>core" to 8,
         "media>extract" to 4,
         "root>browser" to 1,

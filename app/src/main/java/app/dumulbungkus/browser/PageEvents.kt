@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.Privacy
+import app.dumulbungkus.storage.SniffHeaders
 
 /**
  * v0.36.286: sisa panggilan balik halaman ([WebViewClient]: onRenderProcessGone, onPageCommitVisible, onPageStarted,

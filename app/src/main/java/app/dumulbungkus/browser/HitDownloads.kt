@@ -13,6 +13,7 @@ import app.dumulbungkus.download.DownloadLauncher
 import app.dumulbungkus.extract.DirectExtractor
 import app.dumulbungkus.media.HlsChoice
 import app.dumulbungkus.storage.Prefs
+import app.dumulbungkus.storage.SniffHeaders
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -1,11 +1,11 @@
 package app.dumulbungkus.extract
 
 import android.content.Context
-import app.dumulbungkus.browser.SniffHeaders
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.storage.Prefs
+import app.dumulbungkus.storage.SniffHeaders
 import java.io.IOException
 import app.dumulbungkus.core.LinkSource
 

@@ -11,7 +11,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import app.dumulbungkus.browser.FrameRef
+import app.dumulbungkus.core.UrlHost
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -150,7 +150,7 @@ function (id, url, range, max) {
     fun get(url: String, range: String?, max: Long, timeoutMs: Long): Result {
         if (Looper.myLooper() == Looper.getMainLooper()) throw IOException("WebGet tidak boleh di utas utama")
         val ctx = app ?: throw IOException("WebView belum siap")
-        val origin = FrameRef.webOrigin(url) ?: throw IOException("alamat tidak valid")
+        val origin = UrlHost.webOrigin(url) ?: throw IOException("alamat tidak valid")
         val id = ids.incrementAndGet()
         val job = Job()
         job.origin = origin

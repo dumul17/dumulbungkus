@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.WebView
+import app.dumulbungkus.storage.SniffHeaders
 
 /** v0.36.291: rute awal browser saat WebView baru dibuat (bukan WebView titipan). Murni supaya bisa dites. */
 internal sealed class StartRoute {

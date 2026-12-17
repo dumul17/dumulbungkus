@@ -76,12 +76,12 @@ object DirectLanes {
  * v0.36.7: playlist HLS (.m3u8) juga masuk lewat sini ([fetchHls]); alamat berpenanda [HlsMark] diunduh oleh [HlsTransport.pumpHls].
  *
  * Link biasa tidak membawa login, cookie, atau Referer. Link temuan browser mini ([BrowserActivity]) membawanya lewat
- * [SniffHeaders]; link bertanda tangan yang sudah kedaluwarsa tetap gagal dengan pesan jelas.
+ * `SniffHeaders`; link bertanda tangan yang sudah kedaluwarsa tetap gagal dengan pesan jelas.
  */
 class DirectExtractor(
     /** v0.36.5: jalur yang dilayani instance ini ([DirectSource.id] = jalur utama, atau salah satu [DirectLanes.extra]). */
     private val laneId: String = DirectSource.id,
-    /** v0.36.0: header titipan browser mini ([SniffHeaders]) untuk sebuah alamat; kosong = tidak ada (link biasa). */
+    /** v0.36.0: header titipan browser mini (`SniffHeaders`) untuk sebuah alamat; kosong = tidak ada (link biasa). */
     private val headersFor: (String) -> Map<String, String> = { emptyMap() },
 ) : Extractor {
 

@@ -23,7 +23,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.dumulbungkus.R
-import app.dumulbungkus.browser.WebBanner
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import com.google.android.material.dialog.MaterialAlertDialogBuilder

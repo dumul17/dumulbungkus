@@ -1,4 +1,4 @@
-package app.dumulbungkus.browser
+package app.dumulbungkus.extract
 
 import android.content.Context
 import android.content.res.ColorStateList
@@ -16,7 +16,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 
 /**
- * v0.36.27: spanduk melayang yang sama dengan spanduk "Ambil file" / "Unduh" di [BrowserActivity] (pil membulat, warna
+ * v0.36.27: spanduk melayang yang sama dengan spanduk "Ambil file" / "Unduh" di `BrowserActivity` (pil membulat, warna
  * permukaan, bayangan 8dp, teks + tombol utama + ikon), dipakai layar [LoginActivity] dan [WebFetchActivity] supaya
  * tampilannya seragam dengan browser. Dipasang di dalam FrameLayout dengan [params] (menempel di dasar, margin 16dp).
  */

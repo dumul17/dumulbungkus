@@ -1,5 +1,6 @@
 package app.dumulbungkus.browser
 
+import app.dumulbungkus.storage.SniffHeaders
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 

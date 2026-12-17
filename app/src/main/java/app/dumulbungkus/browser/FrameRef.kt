@@ -4,13 +4,13 @@ import android.content.Context
 import android.util.Log
 import android.webkit.WebView
 import androidx.webkit.WebViewFeature
+import app.dumulbungkus.core.UrlHost
 import app.dumulbungkus.download.note
 import app.dumulbungkus.script.BridgeEntry
 import app.dumulbungkus.script.ScriptEntry
 import app.dumulbungkus.script.ScriptRegistry
 import app.dumulbungkus.storage.BrowserPrefs
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import app.dumulbungkus.storage.SniffHeaders
 
 /**
  * v0.36.48: asal frame (origin) untuk alamat media yang diminta dari dalam iframe.
@@ -225,20 +225,14 @@ object FrameRef {
     /** Origin frame yang meminta [url] (mis. "https://luplaylu.com"), atau null kalau tidak pernah dilaporkan. */
     fun originOf(url: String): String? = synchronized(map) { map[SniffHeaders.keyOf(url)] }
 
-    /** "skema://host[:port]" dari [url], atau null kalau bukan alamat http(s). */
-    fun webOrigin(url: String): String? {
-        val u = url.toHttpUrlOrNull() ?: return null
-        return u.scheme + "://" + u.host + if (u.port != HttpUrl.defaultPort(u.scheme)) ":" + u.port else ""
-    }
-
     /** Header Referer/Origin untuk [url] bila frame peminta diketahui dan beda situs dengan halaman utama [pageUrl]; kalau tidak, kosong. */
     fun headersFor(url: String, pageUrl: String): Map<String, String> {
         val fo = originOf(url) ?: return emptyMap()
-        val po = webOrigin(pageUrl)
+        val po = UrlHost.webOrigin(pageUrl)
         if (fo == po) return emptyMap() // satu origin dengan halaman utama: Referer halaman penuh yang lama sudah benar
         val out = LinkedHashMap<String, String>()
         out["Referer"] = "$fo/"
-        if (webOrigin(url) != fo) out["Origin"] = fo // minta lintas origin (CORS): browser mengirim Origin
+        if (UrlHost.webOrigin(url) != fo) out["Origin"] = fo // minta lintas origin (CORS): browser mengirim Origin
         Log.d("FrameRef", "$url -> Referer=${out["Referer"]} Origin=${out["Origin"]}")
         return out
     }
