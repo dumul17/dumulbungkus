@@ -17,6 +17,7 @@ import org.junit.Test
  * v0.36.351: tipe kontrak download pindah dari ui ke download (batch 2).
  * v0.36.352: model data (`RemoteFile`, `ShareInfo`, `DownloadSource`, penanda media) pindah ke core (batch 3a).
  * v0.36.353: pengenal link (LinkSource, Sources, LinkFinder, SourceRouter, pengenal URL tiap sumber) pindah dari extract ke core (batch 3b).
+ * v0.36.356: `Backup` keluar dari storage ke package `backup` sendiri; storage tidak lagi mengimpor extract.
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -24,6 +25,8 @@ class PackageGraphBoundaryTest {
         "adblock>browser" to 8,
         "adblock>core" to 6,
         "adblock>storage" to 3,
+        "backup>extract" to 2,
+        "backup>storage" to 2,
         "browser>adblock" to 26,
         "browser>core" to 17,
         "browser>download" to 4,
@@ -45,12 +48,12 @@ class PackageGraphBoundaryTest {
         "media>extract" to 4,
         "root>browser" to 1,
         "storage>core" to 7,
-        "storage>extract" to 2,
+        "ui>backup" to 1,
         "ui>core" to 26,
         "ui>download" to 64,
         "ui>extract" to 19,
         "ui>media" to 12,
-        "ui>storage" to 35
+        "ui>storage" to 34
     )
 
     /** Referensi fully-qualified di badan kode (bukan KDoc) yang lolos dari ratchet impor. */
@@ -59,7 +62,7 @@ class PackageGraphBoundaryTest {
         "ui>core" to 1
     )
 
-    private val paket = setOf("core", "browser", "download", "ui", "adblock", "extract", "media", "storage")
+    private val paket = setOf("core", "backup", "browser", "download", "ui", "adblock", "extract", "media", "storage")
 
     private fun root(): File {
         val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
@@ -71,7 +74,7 @@ class PackageGraphBoundaryTest {
     private fun paketDari(f: File): String = f.relativeTo(root()).path.substringBefore(File.separatorChar, "").ifEmpty { "root" }
 
     private val imporApp = Regex("""^import app\.dumulbungkus\.(\w+)\.(.+)$""")
-    private val rujukanFq = Regex("""\bapp\.dumulbungkus\.(core|browser|download|ui|adblock|extract|media|storage)\.[A-Za-z_]\w*""")
+    private val rujukanFq = Regex("""\bapp\.dumulbungkus\.(core|backup|browser|download|ui|adblock|extract|media|storage)\.[A-Za-z_]\w*""")
 
     private fun hitungImpor(): Map<String, Int> {
         val hasil = sortedMapOf<String, Int>()
