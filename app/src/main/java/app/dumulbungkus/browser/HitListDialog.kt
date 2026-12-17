@@ -8,7 +8,7 @@ import android.widget.ListView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.extract.WebGet
-import app.dumulbungkus.ui.formatSize
+import app.dumulbungkus.core.formatSize
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import okhttp3.OkHttpClient
 import java.util.concurrent.ExecutorService

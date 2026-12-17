@@ -1,4 +1,4 @@
-package app.dumulbungkus.extract
+package app.dumulbungkus.core
 
 import okhttp3.ResponseBody
 import java.io.IOException

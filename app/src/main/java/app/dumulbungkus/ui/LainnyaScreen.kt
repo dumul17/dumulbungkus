@@ -65,7 +65,7 @@ import app.dumulbungkus.download.DownloadService
 import app.dumulbungkus.R
 import app.dumulbungkus.download.ScheduleGate
 import app.dumulbungkus.ui.SpeedTest
-import app.dumulbungkus.ui.formatSize
+import app.dumulbungkus.core.formatSize
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.extract.TeraBoxSource
 

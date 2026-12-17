@@ -7,8 +7,8 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.FileProvider
-import app.dumulbungkus.extract.BODY_PARSE_MAX
-import app.dumulbungkus.extract.textCapped
+import app.dumulbungkus.core.BODY_PARSE_MAX
+import app.dumulbungkus.core.textCapped
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive

@@ -17,7 +17,7 @@ import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.extract.SourceRouter
 import app.dumulbungkus.ui.ComposeHostActivity
-import app.dumulbungkus.ui.formatSize
+import app.dumulbungkus.core.formatSize
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 

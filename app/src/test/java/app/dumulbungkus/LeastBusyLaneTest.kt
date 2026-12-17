@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.download.leastBusyLane
+import app.dumulbungkus.core.leastBusyLane
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

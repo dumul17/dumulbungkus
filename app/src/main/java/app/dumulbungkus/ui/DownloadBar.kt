@@ -20,7 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
-import app.dumulbungkus.ui.formatSizePartial
+import app.dumulbungkus.core.formatSizePartial
 
 // v0.36.309: bar Opsi/Download di bawah Beranda, dipindah verbatim dari UnduhScreen.kt (batch 5, penutup).
 

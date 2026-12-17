@@ -55,10 +55,3 @@ class Lane(
         currentItemId = -1L
     }
 }
-
-/**
- * v0.36.120: jalur dengan paling sedikit item (aktif + menunggu) di antara [lanes]; seri dimenangkan yang lebih depan.
- * Murni (tanpa Android) supaya mudah diuji; [DirectLanes.pick] mengisinya dari [DownloadHub].
- */
-fun leastBusyLane(lanes: List<String>, activeIds: Set<String>, queuedIds: List<String>): String? =
-    lanes.minByOrNull { id -> (if (id in activeIds) 1 else 0) + queuedIds.count { it == id } }

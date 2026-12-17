@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import app.dumulbungkus.extract.Sources
 import app.dumulbungkus.storage.History
 import app.dumulbungkus.R
-import app.dumulbungkus.ui.formatSize
+import app.dumulbungkus.core.formatSize
 
 // v0.36.306: dialog Riwayat link dan kartu tawaran clipboard, dipindah verbatim dari UnduhScreen.kt (batch 2).
 

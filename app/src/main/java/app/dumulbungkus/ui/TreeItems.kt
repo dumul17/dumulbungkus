@@ -48,7 +48,7 @@ import app.dumulbungkus.download.FileState
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.R
 import app.dumulbungkus.ui.Row as TreeRow
-import app.dumulbungkus.ui.formatSizePartial
+import app.dumulbungkus.core.formatSizePartial
 import coil.compose.AsyncImage
 
 // v0.36.308: baris dan sel grid daftar file Beranda, dipindah verbatim dari UnduhScreen.kt (batch 4).

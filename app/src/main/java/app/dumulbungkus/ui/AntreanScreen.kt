@@ -73,7 +73,7 @@ import app.dumulbungkus.download.RetryPlan
 import app.dumulbungkus.storage.SessionStatus
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.extract.Sources
-import app.dumulbungkus.ui.formatSizePartial
+import app.dumulbungkus.core.formatSizePartial
 
 /**
  * Tab Antrean. v0.35.14 (Fase 5b): daftar yang bisa dilipat per sumber (TeraBox, Google Drive). Tiap sumber memuat

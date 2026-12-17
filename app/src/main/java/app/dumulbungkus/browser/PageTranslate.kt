@@ -3,8 +3,8 @@ package app.dumulbungkus.browser
 import android.app.Activity
 import android.webkit.WebView
 import android.widget.Toast
-import app.dumulbungkus.extract.BODY_PARSE_MAX
-import app.dumulbungkus.extract.textCapped
+import app.dumulbungkus.core.BODY_PARSE_MAX
+import app.dumulbungkus.core.textCapped
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request

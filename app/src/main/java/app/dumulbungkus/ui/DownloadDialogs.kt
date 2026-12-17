@@ -33,7 +33,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.ui.ResumeUi
 import app.dumulbungkus.ui.TabRequest
 import app.dumulbungkus.download.describeNetwork
-import app.dumulbungkus.ui.formatSize
+import app.dumulbungkus.core.formatSize
 
 /**
  * Dialog yang menunggu keputusan user (ruang kurang, bukan Wi-Fi, hapus zip lama, dan yang dari Lanjutkan dari zip

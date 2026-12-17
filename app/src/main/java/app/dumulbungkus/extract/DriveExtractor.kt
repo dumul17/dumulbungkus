@@ -17,6 +17,8 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import app.dumulbungkus.core.BODY_PARSE_MAX
+import app.dumulbungkus.core.textCapped
 
 /** Galat yang pesannya sudah ramah dan boleh ditampilkan apa adanya (tanpa diterjemahkan [ErrorMessages]). */
 class FriendlyException(message: String) : IOException(message)

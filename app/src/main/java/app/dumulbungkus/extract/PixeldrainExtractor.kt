@@ -9,6 +9,8 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import app.dumulbungkus.core.BODY_PARSE_MAX
+import app.dumulbungkus.core.textCapped
 
 /** v0.36.130: rujukan ke sesuatu di Pixeldrain: satu file (`/u/ID`) atau satu daftar (`/l/ID`). */
 data class PixeldrainRef(val id: String, val isList: Boolean)

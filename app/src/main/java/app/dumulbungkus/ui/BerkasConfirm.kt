@@ -12,6 +12,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.download.ZipProgress
 import app.dumulbungkus.storage.Sessions
+import app.dumulbungkus.core.formatSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

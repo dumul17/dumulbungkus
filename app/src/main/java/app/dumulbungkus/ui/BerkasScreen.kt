@@ -99,7 +99,6 @@ import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.R
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.download.ZipProgress
-import app.dumulbungkus.ui.formatSize
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException

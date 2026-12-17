@@ -5,7 +5,7 @@ import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import app.dumulbungkus.adblock.Site
 import app.dumulbungkus.storage.Prefs
-import app.dumulbungkus.ui.formatSize
+import app.dumulbungkus.core.formatSize
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**

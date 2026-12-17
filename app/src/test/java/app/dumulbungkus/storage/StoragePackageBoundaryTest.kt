@@ -9,7 +9,7 @@ import org.junit.Test
  * [bolehDariLuar]: boleh menyusut, jangan bertambah tanpa sengaja.
  */
 class StoragePackageBoundaryTest {
-    private val bolehDariLuar = setOf("extract.BODY_PARSE_MAX", "extract.CookieStore", "extract.DriveAuth", "extract.LinkFinder", "extract.ShareInfo", "extract.Sources", "extract.textCapped")
+    private val bolehDariLuar = setOf("core.BODY_PARSE_MAX", "extract.CookieStore", "extract.DriveAuth", "extract.LinkFinder", "extract.ShareInfo", "extract.Sources", "core.textCapped")
 
     private fun dir(): File {
         val d = listOf("src/main/java/app/dumulbungkus/storage", "app/src/main/java/app/dumulbungkus/storage").map { File(it) }.firstOrNull { it.isDirectory }

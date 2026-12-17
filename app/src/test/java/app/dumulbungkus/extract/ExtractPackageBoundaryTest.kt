@@ -9,7 +9,7 @@ import org.junit.Test
  * [bolehDariLuar]: boleh menyusut, jangan bertambah tanpa sengaja.
  */
 class ExtractPackageBoundaryTest {
-    private val bolehDariLuar = setOf("download.DownloadHub", "browser.FrameRef", "R", "browser.SniffHeaders", "browser.WebBanner", "adblock.RedirectGuard", "adblock.UrlFast", "download.leastBusyLane", "media.DashMark", "media.HlsChoice", "media.HlsIo", "media.HlsMark", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "media.MediaKind", "storage.AppPrefs", "storage.Prefs")
+    private val bolehDariLuar = setOf("download.DownloadHub", "browser.FrameRef", "R", "browser.SniffHeaders", "browser.WebBanner", "adblock.RedirectGuard", "core.BODY_PARSE_MAX", "core.UrlFast", "core.leastBusyLane", "core.textCapped", "media.DashMark", "media.HlsChoice", "media.HlsIo", "media.HlsMark", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "media.MediaKind", "storage.AppPrefs", "storage.Prefs")
 
     private fun dir(): File {
         val d = listOf("src/main/java/app/dumulbungkus/extract", "app/src/main/java/app/dumulbungkus/extract").map { File(it) }.firstOrNull { it.isDirectory }
@@ -23,7 +23,7 @@ class ExtractPackageBoundaryTest {
     }
 
     @Test fun isiExtractLengkap() {
-        assertEquals(listOf("BodyCap.kt", "DirectExtractor.kt", "DisguisedHls.kt", "DriveAuth.kt", "DriveExtractor.kt", "ExtractCancel.kt", "Extractor.kt", "HeadlessFetch.kt", "LinkFinder.kt", "LoginActivity.kt", "PixeldrainExtractor.kt", "SourceRouter.kt", "TeraBoxCookies.kt", "TeraBoxExtractor.kt", "WebFetchActivity.kt", "WebGet.kt"), files().map { it.name }.sorted())
+        assertEquals(listOf("DirectExtractor.kt", "DisguisedHls.kt", "DriveAuth.kt", "DriveExtractor.kt", "ExtractCancel.kt", "Extractor.kt", "HeadlessFetch.kt", "LinkFinder.kt", "LoginActivity.kt", "PixeldrainExtractor.kt", "SourceRouter.kt", "TeraBoxCookies.kt", "TeraBoxExtractor.kt", "WebFetchActivity.kt", "WebGet.kt"), files().map { it.name }.sorted())
     }
 
     @Test fun imporRootTidakBertambah() {

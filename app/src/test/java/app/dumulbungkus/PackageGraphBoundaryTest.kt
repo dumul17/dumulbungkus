@@ -12,7 +12,7 @@ import org.junit.Test
  * - tepi berkurang = test juga merah sampai angkanya diturunkan di sini, jadi kemajuan batch dependency terkunci dan
  *   tiap batch wajib menghapus tepi yang diputusnya dari daftar ini.
  * `R` (generated) dan impor ke package yang sama tidak dihitung. Root (`SearchWidget`) dihitung sebagai `root`.
- * Keadaan awal = keadaan v0.36.346 (v0.36.345 + buang impor mati); selisih dengan inventaris v345 hanya impor mati itu.
+ * Keadaan awal = v0.36.346 (v0.36.345 + buang impor mati). v0.36.348: `core` jadi package tujuan, daftar disesuaikan dengan tepi yang pindah.
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -20,29 +20,34 @@ class PackageGraphBoundaryTest {
         "adblock>browser" to 9,
         "adblock>extract" to 1,
         "adblock>storage" to 3,
-        "browser>adblock" to 30,
+        "browser>adblock" to 29,
+        "browser>core" to 6,
         "browser>download" to 4,
-        "browser>extract" to 12,
+        "browser>extract" to 10,
         "browser>media" to 8,
         "browser>storage" to 8,
-        "browser>ui" to 6,
+        "browser>ui" to 3,
         "download>adblock" to 1,
-        "download>extract" to 38,
+        "download>core" to 3,
+        "download>extract" to 36,
         "download>media" to 19,
         "download>storage" to 33,
-        "download>ui" to 28,
-        "extract>adblock" to 3,
+        "download>ui" to 27,
+        "extract>adblock" to 2,
         "extract>browser" to 4,
-        "extract>download" to 2,
+        "extract>core" to 10,
+        "extract>download" to 1,
         "extract>media" to 9,
         "extract>storage" to 3,
         "media>adblock" to 1,
-        "media>extract" to 11,
-        "media>ui" to 1,
+        "media>core" to 3,
+        "media>extract" to 9,
         "root>browser" to 1,
-        "storage>extract" to 9,
+        "storage>core" to 2,
+        "storage>extract" to 7,
+        "ui>core" to 12,
         "ui>download" to 57,
-        "ui>extract" to 39,
+        "ui>extract" to 38,
         "ui>media" to 13,
         "ui>storage" to 38
     )
@@ -53,7 +58,7 @@ class PackageGraphBoundaryTest {
         "ui>extract" to 1
     )
 
-    private val paket = setOf("browser", "download", "ui", "adblock", "extract", "media", "storage")
+    private val paket = setOf("core", "browser", "download", "ui", "adblock", "extract", "media", "storage")
 
     private fun root(): File {
         val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
@@ -65,7 +70,7 @@ class PackageGraphBoundaryTest {
     private fun paketDari(f: File): String = f.relativeTo(root()).path.substringBefore(File.separatorChar, "").ifEmpty { "root" }
 
     private val imporApp = Regex("""^import app\.dumulbungkus\.(\w+)\.(.+)$""")
-    private val rujukanFq = Regex("""\bapp\.dumulbungkus\.(browser|download|ui|adblock|extract|media|storage)\.[A-Za-z_]\w*""")
+    private val rujukanFq = Regex("""\bapp\.dumulbungkus\.(core|browser|download|ui|adblock|extract|media|storage)\.[A-Za-z_]\w*""")
 
     private fun hitungImpor(): Map<String, Int> {
         val hasil = sortedMapOf<String, Int>()

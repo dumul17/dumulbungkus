@@ -7,7 +7,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.ui.PendingDialog
-import app.dumulbungkus.ui.formatSize
+import app.dumulbungkus.core.formatSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
