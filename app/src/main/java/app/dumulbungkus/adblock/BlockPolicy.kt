@@ -1,5 +1,7 @@
 package app.dumulbungkus.adblock
 
+import app.dumulbungkus.core.Site
+
 /**
  * v0.36.298: keputusan blokir permintaan (jalur panas `shouldBlock`) dipindah apa adanya dari [AdBlock], bersama data polanya
  * (potongan path iklan, ujung path pelacak, pelacak per host campuran, label subdomain). Pintu publiknya tetap

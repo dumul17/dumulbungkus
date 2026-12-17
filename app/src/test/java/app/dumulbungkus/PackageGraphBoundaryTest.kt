@@ -13,34 +13,33 @@ import org.junit.Test
  *   tiap batch wajib menghapus tepi yang diputusnya dari daftar ini.
  * `R` (generated) dan impor ke package yang sama tidak dihitung. Root (`SearchWidget`) dihitung sebagai `root`.
  * Keadaan awal = v0.36.346 (v0.36.345 + buang impor mati). v0.36.348: `core` jadi package tujuan, daftar disesuaikan dengan tepi yang pindah.
+ * v0.36.349: `Site`, `RedirectGuard`, `LinkClean`, dan `UrlHost` ke core (batch 1b+1c).
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
     private val impor = mapOf(
-        "adblock>browser" to 9,
+        "adblock>browser" to 8,
+        "adblock>core" to 5,
         "adblock>extract" to 1,
         "adblock>storage" to 3,
-        "browser>adblock" to 29,
-        "browser>core" to 6,
+        "browser>adblock" to 26,
+        "browser>core" to 11,
         "browser>download" to 4,
         "browser>extract" to 10,
         "browser>media" to 8,
         "browser>storage" to 8,
         "browser>ui" to 3,
-        "download>adblock" to 1,
-        "download>core" to 3,
+        "download>core" to 4,
         "download>extract" to 36,
         "download>media" to 19,
         "download>storage" to 33,
         "download>ui" to 27,
-        "extract>adblock" to 2,
         "extract>browser" to 4,
-        "extract>core" to 10,
+        "extract>core" to 12,
         "extract>download" to 1,
         "extract>media" to 9,
         "extract>storage" to 3,
-        "media>adblock" to 1,
-        "media>core" to 3,
+        "media>core" to 4,
         "media>extract" to 9,
         "root>browser" to 1,
         "storage>core" to 2,

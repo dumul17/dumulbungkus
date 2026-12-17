@@ -1,10 +1,10 @@
-package app.dumulbungkus.adblock
+package app.dumulbungkus.core
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Satu definisi "situs" (eTLD+1) untuk seluruh app: adblock ([AdBlock.sameSite], [AdBlock] trackLabel) dan penjaga redirect
+ * Satu definisi "situs" (eTLD+1) untuk seluruh app: adblock (`AdBlock.sameSite`, `AdBlock` trackLabel) dan penjaga redirect
  * ([RedirectGuard]) memakai ini, supaya "satu situs" berarti hal yang sama di keduanya.
  *
  * Relasinya kesetaraan (`of(a) == of(b)`), jadi transitif dan simetris: `app.example.com`, `analytics.example.com`, dan

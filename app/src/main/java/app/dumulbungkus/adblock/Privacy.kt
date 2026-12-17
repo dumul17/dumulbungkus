@@ -4,10 +4,10 @@ import android.content.Context
 import android.os.SystemClock
 import android.webkit.WebView
 import androidx.webkit.WebViewCompat
-import app.dumulbungkus.browser.LinkClean
 import app.dumulbungkus.browser.ScriptEntry
 import app.dumulbungkus.browser.ScriptRegistry
 import app.dumulbungkus.browser.SyncResult
+import app.dumulbungkus.core.LinkClean
 import app.dumulbungkus.storage.BrowserPrefs
 
 /**

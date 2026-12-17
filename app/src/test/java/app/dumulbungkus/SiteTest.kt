@@ -1,7 +1,7 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.adblock.RedirectGuard
-import app.dumulbungkus.adblock.Site
+import app.dumulbungkus.core.RedirectGuard
+import app.dumulbungkus.core.Site
 import app.dumulbungkus.extract.TeraBoxExtractor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

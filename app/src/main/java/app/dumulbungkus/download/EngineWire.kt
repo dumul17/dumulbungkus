@@ -1,6 +1,6 @@
 package app.dumulbungkus.download
 
-import app.dumulbungkus.adblock.RedirectGuard
+import app.dumulbungkus.core.RedirectGuard
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import java.util.Collections

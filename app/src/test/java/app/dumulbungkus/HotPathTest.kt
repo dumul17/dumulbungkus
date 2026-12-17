@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.adblock.Site
+import app.dumulbungkus.core.Site
 import app.dumulbungkus.core.UrlFast
 import app.dumulbungkus.browser.MediaSniffer
 import app.dumulbungkus.browser.NetLog

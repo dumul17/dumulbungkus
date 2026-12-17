@@ -1,4 +1,4 @@
-package app.dumulbungkus.adblock
+package app.dumulbungkus.core
 
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient

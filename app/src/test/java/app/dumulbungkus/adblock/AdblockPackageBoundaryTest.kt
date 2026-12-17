@@ -10,7 +10,7 @@ import org.junit.Test
  * pindah package atau dicabut, perbarui daftarnya.
  */
 class AdblockPackageBoundaryTest {
-    private val bolehDariRoot = setOf("browser.BrowserPanels", "browser.LinkClean", "browser.MediaSniffer", "browser.NetLog", "R", "browser.ScriptEntry", "browser.ScriptRegistry", "browser.SyncResult", "extract.SourceRouter", "storage.BrowserPrefs")
+    private val bolehDariRoot = setOf("browser.BrowserPanels", "browser.MediaSniffer", "browser.NetLog", "R", "browser.ScriptEntry", "browser.ScriptRegistry", "browser.SyncResult", "core.LinkClean", "core.Site", "extract.SourceRouter", "storage.BrowserPrefs")
 
     private fun dir(): File {
         val d = listOf("src/main/java/app/dumulbungkus/adblock", "app/src/main/java/app/dumulbungkus/adblock").map { File(it) }.firstOrNull { it.isDirectory }
@@ -24,7 +24,7 @@ class AdblockPackageBoundaryTest {
     }
 
     @Test fun isiAdblockLengkap() {
-        assertEquals(listOf("AdBlock.kt", "AdFrames.kt", "AdPrefs.kt", "AdRules.kt", "AdScripts.kt", "AdServiceWorker.kt", "AdblockPanel.kt", "BlockPolicy.kt", "BlockedResponses.kt", "BundledHosts.kt", "CosmeticJs.kt", "ExtraLists.kt", "HostList.kt", "ListParser.kt", "NavHold.kt", "PathMatch.kt", "Privacy.kt", "PrivateNet.kt", "RedirectGuard.kt", "Site.kt"), files().map { it.name }.sorted())
+        assertEquals(listOf("AdBlock.kt", "AdFrames.kt", "AdPrefs.kt", "AdRules.kt", "AdScripts.kt", "AdServiceWorker.kt", "AdblockPanel.kt", "BlockPolicy.kt", "BlockedResponses.kt", "BundledHosts.kt", "CosmeticJs.kt", "ExtraLists.kt", "HostList.kt", "ListParser.kt", "NavHold.kt", "PathMatch.kt", "Privacy.kt", "PrivateNet.kt"), files().map { it.name }.sorted())
     }
 
     @Test fun imporRootTidakBertambah() {

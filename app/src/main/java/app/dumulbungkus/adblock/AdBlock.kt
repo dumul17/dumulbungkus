@@ -5,6 +5,7 @@ import android.net.Uri
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import app.dumulbungkus.adblock.AdScripts.DIAG_JS
+import app.dumulbungkus.core.Site
 import app.dumulbungkus.extract.SourceRouter
 import java.util.concurrent.atomic.AtomicInteger
 

@@ -3,7 +3,7 @@ package app.dumulbungkus.browser
 import android.app.Activity
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
-import app.dumulbungkus.adblock.Site
+import app.dumulbungkus.core.Site
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.core.formatSize
 import com.google.android.material.dialog.MaterialAlertDialogBuilder

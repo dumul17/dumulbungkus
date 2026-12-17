@@ -1,5 +1,7 @@
 package app.dumulbungkus.browser
 
+import app.dumulbungkus.core.UrlHost
+
 /**
  * v0.36.79: saran alamat di kolom URL browser. Murni logika (tanpa Android), supaya mudah diuji.
  *
@@ -22,10 +24,10 @@ object UrlSuggest {
         "liputan6.com", "kumparan.com", "tribunnews.com", "traveloka.com", "tiket.com", "gojek.com", "vidio.com",
     )
 
-    /** Alamat tanpa skema, tanpa "www.", tanpa garis miring penutup, huruf kecil: dipakai untuk membandingkan. */
-    fun norm(u: String): String = u.trim().lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
+    /** Aturannya di [UrlHost] (core), dipakai bersama `LinkClean`. */
+    fun norm(u: String): String = UrlHost.norm(u)
 
-    fun hostOf(u: String): String = norm(u).substringBefore('/').substringBefore('?').substringBefore('#')
+    fun hostOf(u: String): String = UrlHost.hostOf(u)
 
     /**
      * v0.36.238/v0.36.239: rute feed vertikal (reel Facebook/Instagram, Shorts YouTube). Isinya menggulir sendiri di
@@ -121,34 +123,6 @@ object UrlSuggest {
             out.add(Item(s.c.url, s.c.title, s.c.kind))
         }
         return out
-    }
-}
-
-/** v0.36.79: "Salin tautan yang bersih": buang parameter pelacak (utm_*, fbclid, gclid, ...) dari sebuah alamat. */
-object LinkClean {
-    private val EXACT = setOf(
-        "fbclid", "gclid", "gclsrc", "dclid", "msclkid", "mc_eid", "mc_cid", "igshid", "igsh", "yclid", "_ga", "_gl",
-        "wbraid", "gbraid", "ttclid", "twclid", "ref_src", "s_kwcid", "ocid",
-    )
-
-    /** `si` = penanda bagikan milik YouTube dan Spotify; di situs lain bisa berarti hal lain, jadi tidak disentuh. */
-    private val SI_HOSTS = listOf("youtube.com", "youtu.be", "spotify.com")
-
-    fun clean(url: String): String {
-        val hashAt = url.indexOf('#')
-        val frag = if (hashAt >= 0) url.substring(hashAt) else ""
-        val noFrag = if (hashAt >= 0) url.substring(0, hashAt) else url
-        val q = noFrag.indexOf('?')
-        if (q < 0) return url
-        val base = noFrag.substring(0, q)
-        val host = UrlSuggest.hostOf(base)
-        val dropSi = SI_HOSTS.any { host == it || host.endsWith(".$it") }
-        val keep = noFrag.substring(q + 1).split('&').filter { p ->
-            if (p.isEmpty()) return@filter false
-            val k = p.substringBefore('=').lowercase()
-            !(k.startsWith("utm_") || k in EXACT || (dropSi && k == "si"))
-        }
-        return base + (if (keep.isEmpty()) "" else "?" + keep.joinToString("&")) + frag
     }
 }
 

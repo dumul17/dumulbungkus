@@ -23,7 +23,7 @@ class MediaPackageBoundaryTest {
     }
 
     @Test fun imporRootTidakBertambah() {
-        val boleh = setOf("adblock.RedirectGuard", "core.BODY_PARSE_MAX", "extract.DownloadSource", "extract.ExtractScope", "extract.Extractor", "extract.HeadProbe", "extract.HlsPlaylist", "extract.RemoteFile", "core.formatSize", "core.textCapped")
+        val boleh = setOf("core.RedirectGuard", "core.BODY_PARSE_MAX", "extract.DownloadSource", "extract.ExtractScope", "extract.Extractor", "extract.HeadProbe", "extract.HlsPlaylist", "extract.RemoteFile", "core.formatSize", "core.textCapped")
         val pakai = files().flatMap { it.readLines() }
             .filter { it.startsWith("import app.dumulbungkus.") && !it.startsWith("import app.dumulbungkus.media.") }
             .map { it.removePrefix("import app.dumulbungkus.").trim() }.toSet()

@@ -2,8 +2,8 @@ package app.dumulbungkus.media
 
 import android.net.Uri
 import android.util.Log
-import app.dumulbungkus.adblock.RedirectGuard
 import app.dumulbungkus.core.BODY_PARSE_MAX
+import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.extract.DownloadSource
 import app.dumulbungkus.extract.ExtractScope
 import app.dumulbungkus.extract.HlsPlaylist
