@@ -129,7 +129,7 @@ class BrowserActivity : AppCompatActivity() {
     private var bottomBar: BottomBar? = null // v0.36.99: tombol bar bawah yang bisa disesuaikan, di kiri kolom alamat (diisi saat bar dibuat)
     private fun webReady() = ::web.isInitialized
     private val barHost = object : BottomBar.Host {
-        override fun defs(bookmarked: Boolean) = barDefs(bookmarked)
+        override fun defs(bookmarked: Boolean) = browserMenu.barDefs(bookmarked)
         override fun ready() = webReady()
         override fun canGoForward() = web.canGoForward()
         override fun pageUrl(): String? = web.url
@@ -347,6 +347,44 @@ class BrowserActivity : AppCompatActivity() {
         enqueue = { downloads.enqueue(it) },
     )
 
+    /** v0.36.277: menu browser + daftar tombol menu/bar (dipindah ke [BrowserMenu]); aksi dan keadaan tetap di sini lewat Host. */
+    private val browserMenu = BrowserMenu(this, object : BrowserMenu.Host {
+        override val web: WebView get() = this@BrowserActivity.web
+        override val translatorActive: Boolean get() = translator.active
+        override val desktop: Boolean get() = curTab().desktop
+        override val customUa: Boolean get() = curTab().ua != 0
+        override val sniffOn: Boolean get() = this@BrowserActivity.sniffOn
+        override val pageHost: String get() = this@BrowserActivity.pageHost
+        override fun newTab() = this@BrowserActivity.newTab()
+        override fun toggleTranslate() = this@BrowserActivity.toggleTranslate()
+        override fun showHistory() = this@BrowserActivity.showHistory()
+        override fun showBookmarks() = this@BrowserActivity.showBookmarks()
+        override fun toggleBookmark() = pageActions.toggleBookmark()
+        override fun showSearchEngine() = this@BrowserActivity.showSearchEngine()
+        override fun toggleNight() = this@BrowserActivity.toggleNight()
+        override fun showClearData() = this@BrowserActivity.showClearData()
+        override fun savePage() = pageSaver.save()
+        override fun reloadPage() = this@BrowserActivity.reloadPage()
+        override fun openFind() { find?.open() }
+        override fun showZoom() = this@BrowserActivity.showZoom()
+        override fun showSource() = pageActions.showSource()
+        override fun toggleDesktop() = this@BrowserActivity.toggleDesktop()
+        override fun showUserAgent() = this@BrowserActivity.showUserAgent()
+        override fun toggleSniff() = this@BrowserActivity.toggleSniff()
+        override fun showAdblock() = adblockSheet.show()
+        override fun addShortcut() = pageActions.addShortcut()
+        override fun choosePickFolder() = this@BrowserActivity.choosePickFolder(null)
+        override fun showSettings() = this@BrowserActivity.showSettings()
+        override fun openQueue() = openHost(queue = true)
+        override fun goHome() = this@BrowserActivity.goHome()
+        override fun shareUrl() = this@BrowserActivity.shareUrl()
+        override fun copyPageUrl() = this@BrowserActivity.copyPageUrl()
+        override fun closeBrowser() = this@BrowserActivity.closeBrowser()
+        override fun goBackOrLeave() = this@BrowserActivity.goBackOrLeave()
+        override fun applyAutoplayForHistory(delta: Int) = this@BrowserActivity.applyAutoplayForHistory(web, delta)
+        override fun rebuildBar() { bottomBar?.rebuild() }
+    })
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -458,9 +496,9 @@ class BrowserActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams((26 * dp).toInt(), (26 * dp).toInt()).apply { setMargins((6 * dp).toInt(), 0, (6 * dp).toInt(), 0) },
             )
             val menuBtn = iconButton(R.drawable.ic_menu, "Menu", pad = 10) {}
-            menuBtn.setOnClickListener { showMenu(menuBtn) }
+            menuBtn.setOnClickListener { browserMenu.show() }
             menuBtn.setOnLongClickListener { // v0.36.99: pintasan ke Sesuaikan bar bawah
-                customizeBar()
+                browserMenu.customizeBar()
                 true
             }
             addView(menuBtn)
@@ -1501,93 +1539,6 @@ class BrowserActivity : AppCompatActivity() {
         }
         super.onDestroy()
     }
-
-    // ---------- menu, minimalkan, riwayat, setelan (v0.36.5) ----------
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun showMenu(anchor: View) {
-        val bookmarked = web.url?.let { BrowserStore.isBookmarked(this, it) } == true
-        val defs = menuDefs(bookmarked)
-        val (used, _) = BrowserStore.menuLayout(this, defs.map { it.id }, BarCustomize.MENU_DEFAULT_HIDDEN)
-        val byId = defs.associateBy { it.id }
-        // item "Sesuaikan menu" selalu ada di ujung dan tidak bisa disembunyikan, supaya jalan kembali ke pengaturan tidak pernah hilang
-        val items = used.mapNotNull { byId[it]?.item } +
-            BrowserPanels.MenuItem(R.drawable.ic_widgets, "Sesuaikan menu") { customizeMenu(defs) } +
-            BrowserPanels.MenuItem(R.drawable.ic_settings, "Sesuaikan bar bawah") { customizeBar() }
-        BrowserPanels.showMenu(this, items, onPower = { closeBrowser() })
-    }
-
-    /** Urutan di sini = susunan bawaan (halaman 1 lalu halaman 2). Jangan ubah id yang sudah ada: id dipakai di simpanan. */
-    private fun menuDefs(bookmarked: Boolean, night: Boolean = BrowserStore.nightMode(this)): List<MenuDef> = listOf(
-        MenuDef("tab_baru", "Tab baru", BrowserPanels.MenuItem(R.drawable.ic_add, "Tab baru") { newTab() }),
-        MenuDef("terjemah", "Terjemahkan", BrowserPanels.MenuItem(R.drawable.ic_translate, "Terjemahkan", translator.active) { toggleTranslate() }),
-        MenuDef("riwayat", "Riwayat", BrowserPanels.MenuItem(R.drawable.ic_history, "Riwayat") { showHistory() }),
-        MenuDef("bookmark", "Bookmark", BrowserPanels.MenuItem(R.drawable.ic_bookmark_border, "Bookmark") { showBookmarks() }),
-        MenuDef(
-            "tambah_bookmark",
-            "Tambah bookmark",
-            BrowserPanels.MenuItem(
-                if (bookmarked) R.drawable.ic_star else R.drawable.ic_star_border,
-                if (bookmarked) "Hapus bookmark" else "Tambah bookmark",
-                bookmarked,
-            ) { pageActions.toggleBookmark() },
-        ),
-        // v0.36.47: empat tombol baru, di halaman pertama setelah bookmark
-        MenuDef("mesin_cari", "Mesin pencari", BrowserPanels.MenuItem(R.drawable.ic_travel_explore, "Mesin pencari") { showSearchEngine() }),
-        MenuDef(
-            "malam",
-            "Mode malam/siang",
-            BrowserPanels.MenuItem(
-                if (night) R.drawable.ic_wb_sunny else R.drawable.ic_brightness_2,
-                if (night) "Mode siang" else "Mode malam",
-                night,
-            ) { toggleNight() },
-        ),
-        MenuDef("hapus_data", "Hapus data", BrowserPanels.MenuItem(R.drawable.ic_delete_forever, "Hapus data") { showClearData() }),
-        MenuDef("simpan", "Simpan halaman", BrowserPanels.MenuItem(R.drawable.ic_save, "Simpan") { pageSaver.save() }),
-        MenuDef("muat_ulang", "Muat ulang", BrowserPanels.MenuItem(R.drawable.ic_refresh, "Muat ulang") { reloadPage() }),
-        MenuDef("cari", "Cari di halaman", BrowserPanels.MenuItem(R.drawable.ic_search, "Cari di halaman") { find?.open() }),
-        MenuDef(
-            "zoom",
-            "Zoom halaman",
-            BrowserPanels.MenuItem(R.drawable.ic_zoom_in, "Zoom halaman", web.settings.textZoom != 100) { showZoom() },
-        ),
-        MenuDef("sumber", "Lihat sumber", BrowserPanels.MenuItem(R.drawable.ic_code, "Lihat sumber") { pageActions.showSource() }),
-        MenuDef("log", "Log jaringan", BrowserPanels.MenuItem(R.drawable.ic_swap_vert, "Log jaringan") { BrowserTools.showNetLog(this, pageHost) }),
-        MenuDef("desktop", "Mode desktop", BrowserPanels.MenuItem(R.drawable.ic_desktop, "Mode desktop", curTab().desktop) { toggleDesktop() }),
-        MenuDef("agen", "Agen pengguna", BrowserPanels.MenuItem(R.drawable.ic_phone, "Agen pengguna", curTab().ua != 0) { showUserAgent() }),
-        MenuDef("pengintai", "Pengintai media", BrowserPanels.MenuItem(R.drawable.ic_videocam, "Pengintai media", sniffOn) { toggleSniff() }),
-        MenuDef("adblock", "Adblock", BrowserPanels.MenuItem(R.drawable.ic_shield, "Adblock", AdBlock.enabled) { adblockSheet.show() }),
-        MenuDef("pintasan", "Tambah pintasan", BrowserPanels.MenuItem(R.drawable.ic_apps, "Tambah pintasan") { pageActions.addShortcut() }),
-        MenuDef("folder", "Folder simpan", BrowserPanels.MenuItem(R.drawable.ic_folder, "Folder simpan") { choosePickFolder(null) }),
-        MenuDef("setelan", "Setelan unduhan", BrowserPanels.MenuItem(R.drawable.ic_tune, "Setelan unduhan") { showSettings() }),
-        MenuDef("antrean", "Antrean unduhan", BrowserPanels.MenuItem(R.drawable.ic_download, "Antrean unduhan") { openHost(queue = true) }),
-        // id "layar_utama" dipertahankan (dipakai di simpanan Sesuaikan menu); sejak v0.36.35 isinya Beranda browser (tab kosong), bukan layar utama app
-        MenuDef("layar_utama", "Beranda", BrowserPanels.MenuItem(R.drawable.ic_home, "Beranda") { goHome() }),
-        // bawaan tersembunyi: baru muncul kalau ditambahkan lewat Sesuaikan menu
-        MenuDef("bagikan", "Bagikan", BrowserPanels.MenuItem(R.drawable.ic_share, "Bagikan") { shareUrl() }),
-        MenuDef("salin_link", "Salin link", BrowserPanels.MenuItem(R.drawable.ic_content_copy, "Salin link") { copyPageUrl() }),
-    )
-
-    // ---------- bar bawah yang bisa disesuaikan (v0.36.99) ----------
-
-    /** Semua tombol yang bisa ditaruh di bar bawah: Kembali, Maju, lalu semua item menu. Id disimpan, jangan diubah. */
-    private fun barDefs(bookmarked: Boolean = false): List<MenuDef> = listOf(
-        MenuDef("kembali", "Kembali", BrowserPanels.MenuItem(R.drawable.ic_arrow_back, "Kembali") { goBackOrLeave() }),
-        MenuDef("maju", "Maju", BrowserPanels.MenuItem(R.drawable.ic_arrow_forward, "Maju") {
-            if (web.canGoForward()) {
-                applyAutoplayForHistory(web, 1) // v0.36.169 (audit #10)
-                web.goForward()
-            }
-        }),
-    ) + menuDefs(bookmarked)
-
-    /** Bawaan bar: hanya Kembali dan Maju; item lain (termasuk yang baru di versi berikutnya) tidak tampil sampai ditambahkan user. */
-    /** Layar Sesuaikan bar bawah ([BarCustomize.bar]); [BottomBar.rebuild] dijalankan tiap susunan berubah. */
-    private fun customizeBar() = BarCustomize.bar(this, barDefs(false)) { bottomBar?.rebuild() }
-
-    /** v0.36.32: layar Sesuaikan menu ([BarCustomize.menu]). */
-    private fun customizeMenu(defs: List<MenuDef>) = BarCustomize.menu(this, defs)
 
     private fun shareUrl() = withPageUrl { shareText(it) }
 

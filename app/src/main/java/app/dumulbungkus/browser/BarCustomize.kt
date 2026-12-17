@@ -7,7 +7,7 @@ internal class MenuDef(val id: String, val name: String, val item: BrowserPanels
 
 /**
  * v0.36.268 (pecah BrowserActivity, blok menu/bar langkah 1): layar Sesuaikan menu dan Sesuaikan bar bawah dipindah apa adanya dari
- * [BrowserActivity]. Daftar item ([MenuDef]) tetap dirakit Activity karena aksinya memegang statusnya; di sini hanya tampilan
+ * [BrowserActivity]. Daftar item ([MenuDef]) dirakit [BrowserMenu]; di sini hanya tampilan
  * penyesuaian dan penyimpanan susunannya ([BrowserStore]).
  */
 internal object BarCustomize {

@@ -7,13 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v0.36.268: id item menu dan bar browser disimpan di preferensi user (Sesuaikan menu / bar bawah), jadi tidak boleh berubah
+ * v0.36.268 (daftarnya pindah ke BrowserMenu v0.36.277): id item menu dan bar browser disimpan di preferensi user
+ * (Sesuaikan menu / bar bawah), jadi tidak boleh berubah
  * atau kembar. Pagar sumber (gaya [BrowserStoreBoundaryTest]): kalau merah karena id diganti, susunan simpanan user ikut rusak.
  */
 class MenuIdsTest {
     private fun source(): String {
         val d = listOf("src/main/java/app/dumulbungkus/browser", "app/src/main/java/app/dumulbungkus/browser").map { File(it) }.firstOrNull { it.isDirectory }
-        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "BrowserActivity.kt").readText()
+        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "BrowserMenu.kt").readText()
     }
 
     private val idRe = Regex("""MenuDef\(\s*"([^"]+)"""")
@@ -26,7 +27,7 @@ class MenuIdsTest {
     }
 
     @Test fun idMenuTetapDuaPuluhLimaDanTidakKembar() {
-        val ids = idRe.findAll(between(source(), "private fun menuDefs(", "private fun barDefs(")).map { it.groupValues[1] }.toList()
+        val ids = idRe.findAll(between(source(), "fun menuDefs(", "fun barDefs(")).map { it.groupValues[1] }.toList()
         assertEquals(
             listOf(
                 "tab_baru", "terjemah", "riwayat", "bookmark", "tambah_bookmark", "mesin_cari", "malam", "hapus_data", "simpan",
@@ -39,12 +40,12 @@ class MenuIdsTest {
     }
 
     @Test fun barMenambahKembaliDanMajuDiDepan() {
-        val ids = idRe.findAll(between(source(), "private fun barDefs(", "private fun customizeBar(")).map { it.groupValues[1] }.toList()
+        val ids = idRe.findAll(between(source(), "fun barDefs(", "fun customizeBar(")).map { it.groupValues[1] }.toList()
         assertEquals(listOf("kembali", "maju"), ids)
     }
 
     @Test fun bawaanTersembunyiAdaDiDaftarMenu() {
-        val ids = idRe.findAll(between(source(), "private fun menuDefs(", "private fun barDefs(")).map { it.groupValues[1] }.toSet()
+        val ids = idRe.findAll(between(source(), "fun menuDefs(", "fun barDefs(")).map { it.groupValues[1] }.toSet()
         assertEquals(listOf("bagikan", "salin_link"), BarCustomize.MENU_DEFAULT_HIDDEN)
         assertTrue(ids.containsAll(BarCustomize.MENU_DEFAULT_HIDDEN))
     }

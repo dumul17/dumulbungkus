@@ -20,8 +20,8 @@ internal object BarMetrics {
 
 /**
  * v0.36.269 (pecah BrowserActivity, blok menu/bar langkah 2): tombol bar bawah yang bisa disesuaikan (v0.36.99) dipindah apa
- * adanya dari [BrowserActivity]. [slots] = wadah tombol di kiri kolom alamat; daftar tombolnya ([MenuDef]) tetap dirakit
- * Activity lewat [Host.defs] karena aksinya memegang statusnya. Utas utama saja.
+ * adanya dari [BrowserActivity]. [slots] = wadah tombol di kiri kolom alamat; daftar tombolnya ([MenuDef]) dirakit
+ * [BrowserMenu] dan diteruskan Activity lewat [Host.defs]. Utas utama saja.
  */
 internal class BottomBar(
     private val a: AppCompatActivity,
@@ -29,7 +29,7 @@ internal class BottomBar(
     private val host: Host,
 ) {
     interface Host {
-        /** Semua tombol yang bisa ditaruh di bar ([BrowserActivity.barDefs]); [bookmarked] menentukan ikon bintang. */
+        /** Semua tombol yang bisa ditaruh di bar ([BrowserMenu.barDefs]); [bookmarked] menentukan ikon bintang. */
         fun defs(bookmarked: Boolean): List<MenuDef>
 
         /** WebView sudah ada (belum ada selama [BrowserActivity.onCreate] belum sampai ke sana). */
