@@ -14,8 +14,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 579
-        versionName = "0.36.375"
+        versionCode = 580
+        versionName = "0.36.376"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -76,6 +76,9 @@ android {
 }
 
 dependencies {
+    // v0.36.376 (multi-module, batch 7): package core (tipe + util murni, 25 berkas) pindah ke modul :core. OkHttp/coroutines di bawah
+    // sengaja tetap: app memakainya langsung di mana-mana.
+    implementation(project(":core"))
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")

@@ -43,7 +43,7 @@ APK ditandatangani dengan kunci rahasia yang sama setiap kali (keystore disimpan
 
 ## Struktur kode
 
-Semua di `app/src/main/java/app/dumulbungkus/`; UI Compose di subpaket `ui`.
+Hampir semua di `app/src/main/java/app/dumulbungkus/`; UI Compose di subpaket `ui`. Package `core` (tipe dan util murni, daun graf) ada di modul Gradle `:core`: `core/src/main/java/app/dumulbungkus/core/` (Android library, package tetap `app.dumulbungkus.core`).
 
 | File | Peran |
 | --- | --- |
