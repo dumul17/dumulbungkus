@@ -12,6 +12,7 @@ import org.junit.Test
  * v0.36.383 (multi-module, media): ketiga belas berkas pindah verbatim ke modul Gradle `:media` (`media/src/main/java/...`). Satu-satunya perubahan
  * produksi: yang tadinya `internal` demi test di :app (`TsMp4` + `nextStart`/`spsSize`/companion, `AudioExtract.copyChecked`/`destinationTruncated`)
  * jadi public, karena `internal` tidak tembus modul. `HlsBudget.Lease` tetap `internal constructor` (hanya dibuat HlsBudget sendiri).
+ * v0.36.386: test subjek media sudah pindah ke `:media` (v0.36.385), jadi kelima anggota di atas kembali `internal`.
  */
 class MediaPackageBoundaryTest {
     private fun files() = AkarSumber.kt("media").toList()

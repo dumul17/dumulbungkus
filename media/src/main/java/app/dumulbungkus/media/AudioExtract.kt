@@ -37,7 +37,7 @@ object AudioExtract {
      * [copied] byte yang ditulis. Dulu 0 ikut dilewati bersama -1, jadi penyedia yang memotong sampai 0 byte lolos sebagai sukses.
      * Null (tidak terbaca) dan negatif (-1 = tidak dilaporkan) tetap dilewati: tidak ada pembanding.
      */
-    fun destinationTruncated(dstLen: Long?, copied: Long): Boolean = dstLen != null && dstLen >= 0L && dstLen < copied // v0.36.383: public (dulu internal): test di :app tidak melihat internal modul :media
+    internal fun destinationTruncated(dstLen: Long?, copied: Long): Boolean = dstLen != null && dstLen >= 0L && dstLen < copied // v0.36.386: internal lagi (test sudah di :media)
 
     fun canExtract(name: String): Boolean = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in SOURCE_EXTS
 
@@ -47,7 +47,7 @@ object AudioExtract {
      * (selain itu [Fail]): dulu salinan jalan terus sampai selesai walau user sudah batal, dan hasil yang pendek dilaporkan sukses.
      * Mengembalikan jumlah byte yang tertulis.
      */
-    fun copyChecked( // v0.36.383: public (dulu internal): test di :app tidak melihat internal modul :media
+    internal fun copyChecked( // v0.36.386: internal lagi (test sudah di :media)
         input: java.io.InputStream,
         output: java.io.OutputStream,
         expected: Long,
