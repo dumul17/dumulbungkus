@@ -29,10 +29,11 @@ import org.junit.Test
  * v0.36.362 (batch 5, sisa): `browser>ui` 3 -> 2. Impor `ui.Row` di `HitListAdapter` ternyata mati: kelas bersarang privat `Row` di berkas itu
  * menutupinya, jadi `Row(ctx)` tidak pernah menunjuk ke data class `ui.Row` (ImporLintasPackageTest tidak menangkapnya karena nama `Row` ada di badan).
  * Dua tepi sisanya (`BrowserActivity`, `SniffViews` -> `ui.ComposeHostActivity`) adalah tujuan Intent, pengecualian sah yang tidak diabstraksi:
- * identitasnya dikunci di [tepiBrowserKeUiHanyaTujuanIntentActivityHost] dan [pemakaianPengecualianHanyaTujuanIntent].
+ * identitasnya dikunci di `PackageDirectionTest` (v0.36.364 memindahkan dan memperluas kuncinya ke semua pengecualian Intent, plus arah lapisan).
  * v0.36.363 (batch 5, sisa): `media>extract` 4 -> 0. `ExtractScope`, `HlsPlaylist`, dan `HeadProbe` (tipe kontrak kecil milik Extractor) pindah ke core;
  * `ExternalPlay.resolveAll` tidak lagi menerima `Extractor` tapi lambda `(HeadProbe) -> List<DownloadSource>` (satu-satunya pemanggil, MainViewModel,
  * meneruskan `extractor.resolveDownload`). media sekarang tidak mengimpor extract sama sekali.
+ * v0.36.364 (batch 6): arah dikunci di `PackageDirectionTest` (tiap tepi turun menurut lapisan, pengecualian Intent terdaftar); test ini tetap mengunci jumlah tepi.
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -129,41 +130,6 @@ class PackageGraphBoundaryTest {
     @Test fun imporLintasPackageSamaDenganDaftar() = banding("impor", hitungImpor(), impor)
 
     @Test fun rujukanFullyQualifiedSamaDenganDaftar() = banding("fq", hitungFq(), fq)
-
-    /**
-     * Pengecualian sah `browser>ui`: Intent ke Activity host. Ini wiring Android (butuh kelas tujuan), bukan dependency logika,
-     * jadi tidak diabstraksi. Yang dikunci identitasnya (berkas + nama), bukan cuma jumlah, supaya tepi lain tidak bisa
-     * menyelinap lewat tukar angka di [impor].
-     */
-    private val pengecualianIntent = setOf(
-        "browser/BrowserActivity.kt" to "ComposeHostActivity",
-        "browser/SniffViews.kt" to "ComposeHostActivity"
-    )
-
-    private fun jalur(f: File): String = f.relativeTo(root()).path.replace(File.separatorChar, '/')
-
-    @Test fun tepiBrowserKeUiHanyaTujuanIntentActivityHost() {
-        val ada = files().filter { paketDari(it) == "browser" }.flatMap { f ->
-            f.readLines().mapNotNull { imporApp.matchEntire(it.trim()) }
-                .filter { it.groupValues[1] == "ui" }
-                .map { jalur(f) to it.groupValues[2] }
-        }.toSet()
-        assertEquals(pengecualianIntent, ada)
-    }
-
-    @Test fun pemakaianPengecualianHanyaTujuanIntent() {
-        val salah = mutableListOf<String>()
-        for ((berkas, nama) in pengecualianIntent) {
-            val f = files().first { jalur(it) == berkas }
-            val badan = f.readLines().filterNot { it.trim().startsWith("import ") || it.trim().startsWith("package ") }.joinToString("\n")
-                .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
-                .replace(Regex("//.*"), "")
-            for (m in Regex("\\b" + nama + "(?!::class\\.java|\\.EXTRA_)").findAll(badan)) {
-                salah += "$berkas: ${badan.substring(m.range.first, minOf(badan.length, m.range.first + 40)).substringBefore('\n')}"
-            }
-        }
-        assertEquals(emptyList<String>(), salah)
-    }
 
     @Test fun tidakAdaImporBintangKePackageApp() {
         val bintang = files().flatMap { f -> f.readLines().filter { it.trim().startsWith("import app.dumulbungkus.") && it.trim().endsWith(".*") }.map { "${f.name}: ${it.trim()}" } }
