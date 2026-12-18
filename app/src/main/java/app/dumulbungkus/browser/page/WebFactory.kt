@@ -33,6 +33,10 @@ internal class WebFactory(private val app: () -> Context, private val host: Host
         if (incognito && !Incognito.attach(this)) onNoProfile?.invoke()
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
+        // v0.36.394 (password manager, batch 1): WebView tidak menyimpan data form sendiri (bawaannya menyala); kalau nanti ada vault,
+        // satu-satunya penyimpan kredensial adalah vault. Dikunci [FormSaveTest].
+        @Suppress("DEPRECATION")
+        settings.saveFormData = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         settings.javaScriptCanOpenWindowsAutomatically = false // tanpa popup yang tidak diminta user (lihat onCreateWindow)
         // v0.36.158 (audit #2): autoplay tanpa ketukan hanya untuk host YouTube ([MediaPolicy]); bawaan WebView (butuh ketukan) di tempat lain.

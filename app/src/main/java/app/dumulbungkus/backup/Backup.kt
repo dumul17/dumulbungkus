@@ -5,6 +5,7 @@ import android.os.Build
 import android.util.Base64
 import app.dumulbungkus.extract.CookieStore
 import app.dumulbungkus.extract.DriveAuth
+import app.dumulbungkus.storage.Envelope
 import app.dumulbungkus.storage.History
 import app.dumulbungkus.storage.Prefs
 import org.json.JSONArray
@@ -13,17 +14,13 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
-import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
 
 /**
  * Cadangan pengaturan: satu berkas JSON berisi pengaturan unduhan, riwayat link, dan (opsional) login TeraBox dan
  * Google. Kalau login ikut, seluruh isi dienkripsi: kunci AES-256 dari kata sandi lewat PBKDF2 (garam acak), mode
  * AES-GCM (kata sandi salah atau berkas diubah = gagal dibuka). Tanpa login, berkas berupa JSON biasa.
  * Kata sandi tidak disimpan di mana pun.
+ * v0.36.394: operasi kripto (PBKDF2, AES-GCM) pindah ke [Envelope] di storage; format berkas dan perilaku tidak berubah.
  */
 object Backup {
     const val MIN_PASSWORD = 6
@@ -77,10 +74,8 @@ object Backup {
         val salt = ByteArray(16).also { rnd.nextBytes(it) }
         val iv = ByteArray(12).also { rnd.nextBytes(it) }
         // PBKDF2 dengan SHA-256 baru ada sejak Android 8; HP lebih lama memakai SHA-1 (nama algoritma ikut tersimpan)
-        val kdf = if (Build.VERSION.SDK_INT >= 26) "PBKDF2WithHmacSHA256" else "PBKDF2WithHmacSHA1"
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key(password, salt, kdf, ITERATIONS), GCMParameterSpec(128, iv))
-        val data = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        val kdf = if (Build.VERSION.SDK_INT >= 26) Envelope.KDF_SHA256 else Envelope.KDF_SHA1
+        val data = Envelope.seal(Envelope.deriveKey(password, salt, kdf, ITERATIONS), iv, plain.toByteArray(Charsets.UTF_8))
         return JSONObject()
             .put("app", APP)
             .put("schema", SCHEMA)
@@ -112,16 +107,15 @@ object Backup {
         val iter = enc.getInt("iter")
         require(iter in 10_000..1_000_000) { "parameter enkripsi tidak wajar" }
         val kdf = enc.getString("kdf")
-        require(kdf == "PBKDF2WithHmacSHA256" || kdf == "PBKDF2WithHmacSHA1") { "algoritma tidak dikenal" }
-        require(!(kdf == "PBKDF2WithHmacSHA256" && Build.VERSION.SDK_INT < 26)) { "berkas ini butuh Android 8 atau lebih baru" }
+        require(Envelope.isKnownKdf(kdf)) { "algoritma tidak dikenal" }
+        require(!(kdf == Envelope.KDF_SHA256 && Build.VERSION.SDK_INT < 26)) { "berkas ini butuh Android 8 atau lebih baru" }
         val salt = Base64.decode(enc.getString("salt"), Base64.NO_WRAP)
         val iv = Base64.decode(enc.getString("iv"), Base64.NO_WRAP)
         val data = Base64.decode(o.getString("data"), Base64.NO_WRAP)
-        require(iv.size == 12) { "parameter enkripsi tidak wajar" }
+        require(iv.size == Envelope.IV_BYTES) { "parameter enkripsi tidak wajar" }
+        // derivasi kunci ikut di dalam try, seperti sebelum Envelope: kata sandi yang ditolak penyedia kripto = gagal buka, bukan crash
         return try {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, key(password, salt, kdf, iter), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(data), Charsets.UTF_8)
+            Envelope.open(Envelope.deriveKey(password, salt, kdf, iter), iv, data)?.let { String(it, Charsets.UTF_8) }
         } catch (e: GeneralSecurityException) {
             null
         }
@@ -172,15 +166,6 @@ object Backup {
             if (out.size() > MAX_BYTES) return null
         }
         return out.toString("UTF-8")
-    }
-
-    private fun key(password: CharArray, salt: ByteArray, kdf: String, iterations: Int): SecretKeySpec {
-        val spec = PBEKeySpec(password, salt, iterations, 256)
-        try {
-            return SecretKeySpec(SecretKeyFactory.getInstance(kdf).generateSecret(spec).encoded, "AES")
-        } finally {
-            spec.clearPassword()
-        }
     }
 
     private fun b64(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)

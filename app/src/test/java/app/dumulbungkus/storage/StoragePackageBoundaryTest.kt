@@ -22,7 +22,7 @@ class StoragePackageBoundaryTest {
     }
 
     @Test fun isiStorageLengkap() {
-        assertEquals(listOf("AppPrefs.kt", "BrowserPrefs.kt", "History.kt", "Prefs.kt", "Sessions.kt", "SniffHeaders.kt", "Updater.kt"), files().map { it.name }.sorted())
+        assertEquals(listOf("AppPrefs.kt", "BrowserPrefs.kt", "Envelope.kt", "History.kt", "Prefs.kt", "Sessions.kt", "SniffHeaders.kt", "Updater.kt"), files().map { it.name }.sorted())
     }
 
     @Test fun imporRootTidakBertambah() {

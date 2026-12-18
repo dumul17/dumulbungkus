@@ -37,6 +37,7 @@ import org.junit.Test
  * v0.36.377 (putus pengecualian Intent): `browser>ui` 2 -> 0, `download>ui` 1 -> 0, fq `ui>browser` 1 -> 0; Activity tujuan dibuka lewat nama string
  * `core.ActivityTargets` (browser>core +2, download>core +1, ui>core +1). Tidak ada lagi tepi naik/datar di graf.
  * v0.36.373 (multi-module, langkah 1): berkas dibaca lewat [AkarSumber.semuaBerkas] (semua akar sumber), bukan menebak satu path dari direktori kerja.
+ * v0.36.394 (password manager, batch 1): kripto envelope turun dari `Backup` ke `storage.Envelope`; `backup>storage` 2 -> 3.
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -45,7 +46,7 @@ class PackageGraphBoundaryTest {
         "adblock>script" to 5,
         "adblock>storage" to 3,
         "backup>extract" to 2,
-        "backup>storage" to 2,
+        "backup>storage" to 3,
         "browser>adblock" to 26,
         "browser>core" to 20,
         "browser>download" to 4,
