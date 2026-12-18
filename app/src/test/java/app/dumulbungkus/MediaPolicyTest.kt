@@ -25,9 +25,12 @@ class MediaPolicyTest {
         assertFalse(MediaPolicy.requiresGesture("m.youtube.com", "https://m.youtube.com/shorts/1"))
     }
 
-    @Test fun feedOutsideVerticalRouteStillNeedsGesture() {
-        assertTrue(MediaPolicy.requiresGesture("www.facebook.com", "https://www.facebook.com/"))
-        assertTrue(MediaPolicy.requiresGesture("www.instagram.com", "https://www.instagram.com/explore/"))
-        assertTrue(MediaPolicy.requiresGesture("www.facebook.com", null))
+    /** v0.36.371: FB/IG longgar di semua rute (dokumen longgar sejak awal, tanpa muat segar masuk reel); host lain tetap ketat. */
+    @Test fun facebookInstagramLonggarSemuaRute() {
+        assertFalse(MediaPolicy.requiresGesture("www.facebook.com", "https://www.facebook.com/"))
+        assertFalse(MediaPolicy.requiresGesture("m.facebook.com", null))
+        assertFalse(MediaPolicy.requiresGesture("www.instagram.com", "https://www.instagram.com/explore/"))
+        assertTrue(MediaPolicy.requiresGesture("facebook.com.evil.example", "https://facebook.com.evil.example/"))
+        assertTrue(MediaPolicy.requiresGesture("notfacebook.com", null))
     }
 }

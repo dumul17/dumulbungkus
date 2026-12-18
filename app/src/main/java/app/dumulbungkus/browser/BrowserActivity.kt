@@ -913,8 +913,11 @@ class BrowserActivity : AppCompatActivity() {
                 fbHome.arm(web) // v0.36.368: probe mati selagi Beranda menutupi; halaman semula bisa masih skeleton
             }
             web.canGoBack() -> {
-                PageAutoplay.forHistory(web, -1) // v0.36.169 (audit #10)
-                web.goBack()
+                // v0.36.371: dari rangkaian reel langsung ke halaman sebelumnya (beranda), seperti tombol "<" Reels di halaman
+                val l = web.copyBackForwardList()
+                val n = BackJump.stepsOutOfVertical((0..l.currentIndex).map { l.getItemAtIndex(it)?.url }, l.currentIndex)
+                PageAutoplay.forHistory(web, -n) // v0.36.169 (audit #10)
+                if (n == 1) web.goBack() else web.goBackOrForward(-n)
             }
             curTab().base.isNotEmpty() -> {
                 // v0.36.21: riwayat WebView habis tapi halaman sebelumnya masih diingat: muat itu, lalu riwayat dibersihkan

@@ -18,6 +18,21 @@ internal object BackTrail {
     }
 }
 
+/** v0.36.371: Kembali dari rute reel/shorts langsung ke halaman sebelum rangkaian reel (satu ketukan = satu langkah keluar, bukan satu reel). */
+internal object BackJump {
+    /**
+     * Berapa langkah mundur (minimal 1) dari [cur] di [urls] (riwayat WebView, indeks 0..cur). Kalau [cur] rute vertikal dan ada
+     * halaman bukan-vertikal sebelum rangkaiannya, lompat ke situ; geseran reel di FB/IG itu navigasi SPA jadi tanpa muat ulang.
+     * Seluruh riwayat reel (dibuka langsung) atau halaman biasa = 1, seperti Kembali biasa.
+     */
+    fun stepsOutOfVertical(urls: List<String?>, cur: Int): Int {
+        if (cur !in urls.indices || !UrlSuggest.isVerticalFeed(urls[cur])) return 1
+        var i = cur
+        while (i >= 0 && UrlSuggest.isVerticalFeed(urls[i])) i--
+        return if (i < 0) 1 else cur - i
+    }
+}
+
 /** Nama dasar berkas "Simpan halaman" (tanpa ekstensi). */
 internal object SaveName {
     const val MAX_LENGTH = 80

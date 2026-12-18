@@ -30,6 +30,6 @@ class PageAutoplayTest {
     @Test fun ruteFeedVertikalBebasKetukan() {
         assertFalse(PageAutoplay.need("https://www.facebook.com/reel/1", host))
         assertFalse(PageAutoplay.need("https://www.instagram.com/reels/", host))
-        assertTrue(PageAutoplay.need("https://www.facebook.com/", host))
+        assertFalse(PageAutoplay.need("https://www.facebook.com/", host)) // v0.36.371: FB/IG longgar semua rute
     }
 }

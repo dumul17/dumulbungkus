@@ -9,7 +9,13 @@ package app.dumulbungkus.browser
  * yang memang butuh: tambahkan di daftar ini satu per satu, jangan dibuka global lagi. Murni, tanpa Android.
  */
 object MediaPolicy {
-    val AUTOPLAY_HOSTS = listOf("youtube.com", "youtu.be", "youtube-nocookie.com")
+    /**
+     * v0.36.371: Facebook dan Instagram ikut, semua rute. Dulu hanya rute reel yang longgar, dan setelan tidak mempan dibalik di
+     * tengah dokumen, jadi masuk reel dari beranda memaksa muat segar ([VerticalEntry]): layar berkedip/berubah, riwayat dibuang
+     * sehingga Kembali memuat ulang beranda. Dengan dokumen longgar sejak awal, beranda -> reel -> Kembali murni navigasi SPA.
+     * Harganya: video feed mulai sendiri (FB memulainya tanpa suara). Mau dikembalikan: cabut dua host ini.
+     */
+    val AUTOPLAY_HOSTS = listOf("youtube.com", "youtu.be", "youtube-nocookie.com", "facebook.com", "instagram.com")
 
     /** [host] (huruf kecil, tanpa titik di ujung) boleh memutar media tanpa ketukan? Kosong = tidak. */
     fun autoplayHost(host: String): Boolean {
