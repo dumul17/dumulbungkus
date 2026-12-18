@@ -5,14 +5,12 @@ import android.net.Uri
 import android.provider.Settings
 import android.text.format.DateUtils
 import android.widget.Toast
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -74,12 +72,16 @@ private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
 private const val ISSUES_URL = "$REPO_URL/issues/new"
 private const val TELEGRAM_URL = "https://t.me/dumul17"
 private const val TRAKTEER_URL = "https://trakteer.id/dumul/tip"
+private const val SITE_URL = "https://dumul.web.id"
+private const val PRIVACY_URL = "$SITE_URL/privacy.html"
+private const val TERMS_URL = "$SITE_URL/terms.html"
 
 /**
  * Tab Lainnya (Fase 2): kartu Akun (TeraBox dan Google: status, Login, Keluar), Tentang (nama, versi, sumber yang
  * didukung, pembuat, kode sumber, Laporkan Bug & Saran), Dukungan, Lisensi (GPL-3.0), dan pustaka yang dipakai.
  * v0.36.45: Dukungan dan Tentang berbentuk daftar baris ([LinkRow]: ikon, judul, keterangan, penanda buka di luar app).
  * v0.36.46: baris Donasi dan baris Telegram. v0.36.392: Donasi membuka halaman Trakteer (QR DANA dicopot).
+ * v0.36.393: baris Kebijakan Privasi dan Ketentuan Layanan (dumul.web.id) di Tentang, buat verifikasi Google.
  * Teks yang dicek tes: `versi X.Y.Z` dan `GPL-3.0` (`tes lihat Lainnya "versi" "GPL-3.0"`).
  */
 @Composable
@@ -315,6 +317,8 @@ fun LainnyaScreen(
             LinkRow(R.drawable.ic_link, R.string.about_telegram_title, R.string.about_telegram_desc) { open(TELEGRAM_URL) }
             // ikon sementara: ganti ke ic_bug_report (resmi, lewat ambil-ikon.sh) kalau sudah diunggah
             LinkRow(R.drawable.ic_info, R.string.about_report_title, R.string.about_report_desc) { open(ISSUES_URL) }
+            LinkRow(R.drawable.ic_shield, R.string.about_privacy_title, R.string.about_privacy_desc) { open(PRIVACY_URL) }
+            LinkRow(R.drawable.ic_description, R.string.about_terms_title, R.string.about_terms_desc) { open(TERMS_URL) }
         }
         Section {
             Text(text = stringResource(R.string.about_license_title), style = MaterialTheme.typography.titleMedium)

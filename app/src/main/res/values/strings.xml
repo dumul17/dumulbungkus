@@ -206,6 +206,10 @@
     <string name="about_code_desc">github.com/dumul17/dumulbungkus</string>
     <string name="about_report_title">Laporkan Bug &amp; Saran</string>
     <string name="about_report_desc">Temuan bug atau ide fitur, lewat GitHub Issues.</string>
+    <string name="about_privacy_title">Kebijakan Privasi</string>
+    <string name="about_privacy_desc">dumul.web.id/privacy.html</string>
+    <string name="about_terms_title">Ketentuan Layanan</string>
+    <string name="about_terms_desc">dumul.web.id/terms.html</string>
     <string name="about_license_title">Lisensi</string>
     <string name="about_license_name">GPL-3.0</string>
     <string name="about_license_desc">Bungkus adalah perangkat lunak bebas berlisensi GNU GPL versi 3. Kamu boleh memakai, mempelajari, mengubah, dan menyebarkannya; turunan yang disebarkan harus tetap terbuka dengan lisensi yang sama. Tanpa jaminan apa pun.</string>
