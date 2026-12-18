@@ -26,6 +26,7 @@ internal class TabAgent(
     fun applyAgent(w: WebView, t: BrowserStore.Tab) {
         val wide = t.desktop || (t.ua != 0 && UserAgents.presets.getOrNull(t.ua)?.wide == true)
         w.settings.userAgentString = uaFor(t)
+        UaHints.apply(w.settings) // v0.36.372: UA-CH disamakan dengan UA tab ini
         w.settings.useWideViewPort = wide // mati = perilaku bawaan sebelum ada mode desktop
         w.settings.loadWithOverviewMode = wide
     }

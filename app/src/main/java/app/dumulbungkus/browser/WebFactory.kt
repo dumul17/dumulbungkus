@@ -53,6 +53,7 @@ internal class WebFactory(private val app: () -> Context, private val host: Host
         // v0.36.19: UA dibuat sama persis dengan Chrome seluler ([chromeUa]); header X-Requested-With (berisi nama paket app, penanda
         // WebView yang dibaca Cloudflare dkk.) tidak dikirim ke situs mana pun
         settings.userAgentString = chromeUa()
+        UaHints.apply(settings) // v0.36.372: UA-CH ikut Chrome, bukan "Android WebView"
         if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
             WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
         }
