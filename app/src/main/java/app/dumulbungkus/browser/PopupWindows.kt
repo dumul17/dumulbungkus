@@ -82,7 +82,27 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         }
         tmp.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
-                take(request?.url?.toString())
+                val u = request?.url?.toString()
+                // v0.36.365: tautan target=_blank ke Telegram ([create] sudah memastikan ada ketukan)
+                val app = AppLink.parse(u)
+                if (app == null) {
+                    take(u)
+                } else if (!done) {
+                    done = true
+                    val opened = AppLink.open(activity, app)
+                    AdBlock.noteNav(app.url, true, false, onLink, if (opened) "APP" else "APP-GAGAL")
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        killTmp()
+                        if (!opened && !activity.isFinishing && !activity.isDestroyed) {
+                            val back = app.fallback
+                            if (back != null && !AdBlock.shouldBlock(back, page.pageHost)) {
+                                page.openTab(back)
+                            } else {
+                                Toast.makeText(activity, "Aplikasi Telegram tidak ditemukan", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
                 return true
             }
 

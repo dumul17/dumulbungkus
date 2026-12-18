@@ -2,6 +2,7 @@ package app.dumulbungkus.browser
 
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.widget.Toast
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.Privacy
 
@@ -19,9 +20,26 @@ internal class NavGuard(private val host: Host) {
 
     fun shouldOverride(view: WebView?, request: WebResourceRequest?): Boolean {
         // skema selain http(s) (intent:, market:, dll.) tidak dibuka: situs tidak boleh melempar user keluar ke app lain
+        // v0.36.365: kecuali link Telegram yang diketuk user ([AppLink])
         if (!isWebScheme(request?.url?.scheme)) {
-            // v0.36.88: dicatat ke Diagnosa (dulu ditolak diam-diam)
-            AdBlock.noteNav(request?.url?.toString().orEmpty(), request?.hasGesture() == true, request?.isRedirect == true, false, "SKEMA-TOLAK")
+            val raw = request?.url?.toString().orEmpty()
+            val gesture = request?.hasGesture() == true
+            val app = if (gesture && view != null) AppLink.parse(raw) else null
+            var label = "SKEMA-TOLAK" // v0.36.88: dicatat ke Diagnosa (dulu ditolak diam-diam)
+            if (view != null && app != null) {
+                if (AppLink.open(view.context, app)) {
+                    label = "APP"
+                } else {
+                    label = "APP-GAGAL"
+                    val back = app.fallback
+                    if (back != null && !AdBlock.shouldBlock(back, host.pageHost)) {
+                        view.loadUrl(back)
+                    } else {
+                        Toast.makeText(view.context, "Aplikasi Telegram tidak ditemukan", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            AdBlock.noteNav(raw, gesture, request?.isRedirect == true, false, label)
             return true
         }
         // v0.36.17: halaman melempar ke host iklan (redirect, popunder): ditahan. Alamat dari kolom alamat (loadUrl) tidak lewat sini
