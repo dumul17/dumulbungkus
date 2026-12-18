@@ -1,5 +1,6 @@
 package app.dumulbungkus.browser
 
+import android.os.SystemClock
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.widget.Toast
@@ -17,6 +18,9 @@ internal class NavGuard(private val host: Host) {
         /** Navigasi ke [url] ditahan ([AdBlock.shouldHoldNav]): simpan sebagai popup terakhir dan tampilkan spanduk Buka. */
         fun held(url: String)
     }
+
+    private var lastRescue: String? = null
+    private var lastRescueAt = 0L
 
     fun shouldOverride(view: WebView?, request: WebResourceRequest?): Boolean {
         // skema selain http(s) (intent:, market:, dll.) tidak dibuka: situs tidak boleh melempar user keluar ke app lain
@@ -37,6 +41,19 @@ internal class NavGuard(private val host: Host) {
                     } else {
                         Toast.makeText(view.context, "Aplikasi Telegram tidak ditemukan", Toast.LENGTH_SHORT).show()
                     }
+                }
+            }
+            // v0.36.369: FB mengalihkan halaman utama ke intent://native_post/... (app FB): ditolak di atas membuat tab kosong
+            // (Halaman: null). Muat padanan web-nya, sekali per alamat dalam [RESCUE_GAP_MS] supaya tidak berputar.
+            if (view != null && app == null && request?.isForMainFrame == true) {
+                val web = AppLink.webFor(raw)
+                val now = SystemClock.elapsedRealtime()
+                if (web != null && !(web == lastRescue && now - lastRescueAt < RESCUE_GAP_MS) && !AdBlock.shouldBlock(web, host.pageHost)) {
+                    lastRescue = web
+                    lastRescueAt = now
+                    AdBlock.noteNav(raw, gesture, request.isRedirect, false, "SKEMA-WEB")
+                    view.loadUrl(web)
+                    return true
                 }
             }
             AdBlock.noteNav(raw, gesture, request?.isRedirect == true, false, label)
@@ -75,6 +92,9 @@ internal class NavGuard(private val host: Host) {
     }
 
     companion object {
+        /** v0.36.369: jeda minimal sebelum alamat pengganti yang sama dimuat lagi (anti-putar kalau FB mengalihkan lagi). */
+        const val RESCUE_GAP_MS = 15_000L
+
         /** Hanya http(s) yang boleh dimuat; intent:, market:, dll. tidak (situs tidak boleh melempar user ke app lain). */
         fun isWebScheme(scheme: String?): Boolean {
             val s = scheme?.lowercase()
