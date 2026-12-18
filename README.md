@@ -88,7 +88,7 @@ Di Android 12+ membaca isi clipboard memunculkan toast sistem. App hanya membaca
 | Tampil di atas app lain | Hanya untuk gelembung tempel link (opsional, mati bawaan) |
 | Pasang paket | Memasang pembaruan yang diunduh dari Rilis GitHub (Android tetap meminta konfirmasimu) |
 
-Kebijakan privasi lengkap: [PRIVACY.md](PRIVACY.md).
+Kebijakan privasi lengkap: [PRIVACY.md](PRIVACY.md). Ketentuan layanan: [TERMS.md](TERMS.md).
 
 ## Catatan
 
