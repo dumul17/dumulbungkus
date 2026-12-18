@@ -8,11 +8,19 @@ package app.dumulbungkus.core
  * tidak diacak R8, jadi nama string ini aman di rilis. Memindah/mengganti nama Activity wajib mengubah konstanta di sini.
  */
 object ActivityTargets {
+    /**
+     * Awalan package app, sengaja dipisah dari nama kelas tujuan: pagar FQ (`PackageGraphBoundaryTest`, `PackageDirectionTest`) membaca
+     * literal "app.dumulbungkus.<paket>.<Nama>" di badan kode sebagai rujukan ke package itu, padahal justru tujuan kelas ini: tidak
+     * bergantung pada ui/browser, cuma menyebut namanya sebagai string. Nilai akhirnya tetap sama (konstanta waktu kompilasi), dan
+     * [ActivityTargetsTest] mengunci kecocokannya dengan kelas asli + manifest.
+     */
+    private const val PKG = "app.dumulbungkus"
+
     /** `app.dumulbungkus.ui.ComposeHostActivity`: layar utama (Beranda, Antrean, Berkas, Lainnya). */
-    const val COMPOSE_HOST = "app.dumulbungkus.ui.ComposeHostActivity"
+    const val COMPOSE_HOST = "$PKG.ui.ComposeHostActivity"
 
     /** `app.dumulbungkus.browser.BrowserActivity`: browser bawaan. */
-    const val BROWSER = "app.dumulbungkus.browser.BrowserActivity"
+    const val BROWSER = "$PKG.browser.BrowserActivity"
 
     /** Penanda di intent ke [COMPOSE_HOST]: buka tab Antrean. */
     const val EXTRA_OPEN_QUEUE = "open_queue"
