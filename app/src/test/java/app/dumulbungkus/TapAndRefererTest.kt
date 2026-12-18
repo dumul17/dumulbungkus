@@ -1,9 +1,9 @@
 package app.dumulbungkus
 
 import android.webkit.WebView
-import app.dumulbungkus.browser.FreshLoadGuard
-import app.dumulbungkus.browser.PageReferer
-import app.dumulbungkus.browser.TapTarget
+import app.dumulbungkus.browser.tools.FreshLoadGuard
+import app.dumulbungkus.browser.tools.PageReferer
+import app.dumulbungkus.browser.tools.TapTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

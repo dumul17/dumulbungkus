@@ -3,6 +3,13 @@ package app.dumulbungkus.browser
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebView
+import app.dumulbungkus.browser.page.AutoUnmute
+import app.dumulbungkus.browser.page.FbHomeWatch
+import app.dumulbungkus.browser.page.FrameRef
+import app.dumulbungkus.browser.page.HeldWebs
+import app.dumulbungkus.browser.page.MediaHold
+import app.dumulbungkus.browser.sniff.SniffCollector
+import app.dumulbungkus.browser.tab.Incognito
 
 /**
  * v0.36.287: isi siklus hidup [BrowserActivity] (onPause, onResume, onTrimMemory, onDestroy) dipindah apa adanya; urutan dengan

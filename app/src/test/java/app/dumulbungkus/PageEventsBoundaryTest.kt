@@ -7,8 +7,8 @@ import org.junit.Test
 
 /**
  * v0.36.286: pagar sumber (gaya [BrowserStoreBoundaryTest]) supaya `BrowserActivity.Client` tetap hanya meneruskan panggilan
- * balik WebView ke [app.dumulbungkus.browser.RequestTap], [app.dumulbungkus.browser.NavGuard], dan
- * [app.dumulbungkus.browser.PageEvents]. Kalau merah: jangan isi logika di Client, taruh di kelas tujuannya.
+ * balik WebView ke [app.dumulbungkus.browser.page.RequestTap], [app.dumulbungkus.browser.page.NavGuard], dan
+ * [app.dumulbungkus.browser.page.PageEvents]. Kalau merah: jangan isi logika di Client, taruh di kelas tujuannya.
  */
 class PageEventsBoundaryTest {
     private fun browserDir(): File {
@@ -45,7 +45,7 @@ class PageEventsBoundaryTest {
     }
 
     @Test fun limaPanggilanBalikAdaDiPageEvents() {
-        val src = code(File(browserDir(), "PageEvents.kt")).joinToString("\n")
+        val src = code(File(browserDir(), "page/PageEvents.kt")).joinToString("\n")
         for (f in listOf("fun renderGone", "fun commitVisible", "fun started", "fun historyUpdated", "fun finished")) assertTrue("PageEvents tanpa $f", f in src)
     }
 }

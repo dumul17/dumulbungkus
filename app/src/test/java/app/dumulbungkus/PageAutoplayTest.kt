@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.PageAutoplay
+import app.dumulbungkus.browser.page.PageAutoplay
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

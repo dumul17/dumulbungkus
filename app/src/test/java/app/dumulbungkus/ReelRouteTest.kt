@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.UrlSuggest
+import app.dumulbungkus.browser.shell.UrlSuggest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,21 +65,21 @@ class FbHomeWatchTest {
         assertFalse(UrlSuggest.isFbHome(""))
     }
     @Test fun skeletonTidakBergerakNyangkut() {
-        assertTrue(app.dumulbungkus.browser.FbSkeleton.stuck("skeleton:120", "skeleton:120"))
-        assertTrue(app.dumulbungkus.browser.FbSkeleton.stuck("skeleton:120", "skeleton:90"))
+        assertTrue(app.dumulbungkus.browser.shell.FbSkeleton.stuck("skeleton:120", "skeleton:120"))
+        assertTrue(app.dumulbungkus.browser.shell.FbSkeleton.stuck("skeleton:120", "skeleton:90"))
     }
     @Test fun skeletonBergerakAtauSehatTidakNyangkut() {
-        assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck("skeleton:120", "skeleton:400"))
-        assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck("skeleton:120", "feed:900"))
-        assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck("busy", "skeleton:120"))
-        assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck(null, "skeleton:120"))
-        assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck("skeleton:120", null))
+        assertFalse(app.dumulbungkus.browser.shell.FbSkeleton.stuck("skeleton:120", "skeleton:400"))
+        assertFalse(app.dumulbungkus.browser.shell.FbSkeleton.stuck("skeleton:120", "feed:900"))
+        assertFalse(app.dumulbungkus.browser.shell.FbSkeleton.stuck("busy", "skeleton:120"))
+        assertFalse(app.dumulbungkus.browser.shell.FbSkeleton.stuck(null, "skeleton:120"))
+        assertFalse(app.dumulbungkus.browser.shell.FbSkeleton.stuck("skeleton:120", null))
     }
 }
 
 /** v0.36.241: masuk rute vertikal lewat SPA dari dokumen ketat muat segar sekali; geser antar-reel tidak. */
 class VerticalEntryTest {
-    private fun gate() = app.dumulbungkus.browser.VerticalEntry.Gate()
+    private fun gate() = app.dumulbungkus.browser.shell.VerticalEntry.Gate()
 
     @Test fun masukReelDariFeedKetatMuatSegar() {
         val g = gate()
@@ -116,7 +116,7 @@ class VerticalEntryTest {
     }
 
     @Test fun placeholderTanpaPenandaLoadingJugaNyangkut() {
-        assertTrue(app.dumulbungkus.browser.FbSkeleton.stuck("thin:0", "thin:0"))
-        assertFalse(app.dumulbungkus.browser.FbSkeleton.stuck("thin:10", "ok"))
+        assertTrue(app.dumulbungkus.browser.shell.FbSkeleton.stuck("thin:0", "thin:0"))
+        assertFalse(app.dumulbungkus.browser.shell.FbSkeleton.stuck("thin:10", "ok"))
     }
 }

@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.DownloadSettingsText
+import app.dumulbungkus.browser.sniff.DownloadSettingsText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

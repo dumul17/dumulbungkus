@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.PopupVerdict
+import app.dumulbungkus.browser.tools.PopupVerdict
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

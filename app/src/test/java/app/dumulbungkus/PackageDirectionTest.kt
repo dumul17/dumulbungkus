@@ -42,7 +42,7 @@ class PackageDirectionTest {
      */
     private val pengecualian = setOf(
         Tepi("browser/BrowserActivity.kt", "browser", "ui", "ComposeHostActivity", false),
-        Tepi("browser/SniffViews.kt", "browser", "ui", "ComposeHostActivity", false),
+        Tepi("browser/sniff/SniffViews.kt", "browser", "ui", "ComposeHostActivity", false),
         Tepi("download/Notifications.kt", "download", "ui", "ComposeHostActivity", false),
         Tepi("ui/ComposeHostActivity.kt", "ui", "browser", "BrowserActivity", true)
     )

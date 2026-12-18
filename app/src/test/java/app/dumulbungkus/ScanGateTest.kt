@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.ScanGate
+import app.dumulbungkus.browser.sniff.ScanGate
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

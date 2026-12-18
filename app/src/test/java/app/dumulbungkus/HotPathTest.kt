@@ -2,9 +2,9 @@ package app.dumulbungkus
 
 import app.dumulbungkus.core.Site
 import app.dumulbungkus.core.UrlFast
-import app.dumulbungkus.browser.MediaSniffer
-import app.dumulbungkus.browser.NetLog
-import app.dumulbungkus.browser.SniffKind
+import app.dumulbungkus.browser.sniff.MediaSniffer
+import app.dumulbungkus.browser.tools.NetLog
+import app.dumulbungkus.browser.sniff.SniffKind
 import app.dumulbungkus.extract.DisguisedHls
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

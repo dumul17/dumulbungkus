@@ -1,7 +1,7 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.TapGate
-import app.dumulbungkus.browser.TapPermit
+import app.dumulbungkus.browser.page.TapGate
+import app.dumulbungkus.browser.page.TapPermit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

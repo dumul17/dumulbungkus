@@ -15,6 +15,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import app.dumulbungkus.R
+import app.dumulbungkus.browser.tab.BrowserStore
 
 /**
  * v0.36.96: kotak ketik kecil yang dibuka ketukan widget [SearchWidget]. Layar transparan dengan satu kolom di atas, keyboard langsung

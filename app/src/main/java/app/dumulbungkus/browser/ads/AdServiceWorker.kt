@@ -1,0 +1,40 @@
+package app.dumulbungkus.browser.ads
+
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
+import androidx.webkit.WebViewFeature
+import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.browser.sniff.MediaSniffer
+import app.dumulbungkus.browser.tools.NetLog
+
+/**
+ * v0.36.85: permintaan yang dibuat Service Worker tidak lewat `shouldInterceptRequest` halaman, jadi iklan dan pelacak
+ * dari sana lolos dan tidak tercatat. Pencegat ini memakai aturan [AdBlock.shouldBlock] yang sama dan mencatat ke [NetLog]
+ * dengan awalan "SW". Satu kali per proses; tanpa dukungan WebView-nya tidak berbuat apa-apa. Dipindah verbatim v0.36.304.
+ */
+internal object AdServiceWorker {
+    private var installed = false
+
+    fun install() {
+        if (installed) return
+        installed = true
+        try {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) ||
+                !WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
+            ) return
+            ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                    val u = request.url.toString()
+                    val ref = request.requestHeaders?.get("Referer").orEmpty()
+                    val ph = if (ref.isNotEmpty()) AdBlock.hostOf(ref) else ""
+                    val block = AdBlock.shouldBlock(u, ph, MediaSniffer.classify(u) != null, sub = true)
+                    NetLog.add("SW " + request.method.orEmpty(), u, false, block)
+                    return if (block) AdBlock.blockedResponse(u) else null
+                }
+            })
+        } catch (_: Throwable) {
+        }
+    }
+}

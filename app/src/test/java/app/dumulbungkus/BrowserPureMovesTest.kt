@@ -1,10 +1,10 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.HitProbe
-import app.dumulbungkus.browser.PopupAuth
-import app.dumulbungkus.browser.SniffKind
-import app.dumulbungkus.browser.UrlSuggest
-import app.dumulbungkus.browser.UserAgents
+import app.dumulbungkus.browser.sniff.HitProbe
+import app.dumulbungkus.browser.sniff.PopupAuth
+import app.dumulbungkus.browser.sniff.SniffKind
+import app.dumulbungkus.browser.shell.UrlSuggest
+import app.dumulbungkus.browser.page.UserAgents
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

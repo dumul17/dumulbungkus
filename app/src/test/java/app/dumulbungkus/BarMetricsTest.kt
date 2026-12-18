@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.BarMetrics
+import app.dumulbungkus.browser.shell.BarMetrics
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

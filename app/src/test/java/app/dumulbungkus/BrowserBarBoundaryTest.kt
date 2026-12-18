@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * v0.36.289: pagar sumber (gaya [PageEventsBoundaryTest]). Bar bawah dan bilah kemajuan dibuat oleh
- * [app.dumulbungkus.browser.BrowserBar]; onCreate [app.dumulbungkus.browser.BrowserActivity] hanya memasang hasilnya ke field.
+ * [app.dumulbungkus.browser.shell.BrowserBar]; onCreate [app.dumulbungkus.browser.BrowserActivity] hanya memasang hasilnya ke field.
  * Kalau merah: jangan bangun tampilan bar di onCreate lagi, taruh di BrowserBar.
  */
 class BrowserBarBoundaryTest {
@@ -24,7 +24,7 @@ class BrowserBarBoundaryTest {
     }
 
     @Test fun barDibangunDiBrowserBar() {
-        val src = code("BrowserBar.kt")
+        val src = code("shell/BrowserBar.kt")
         for (k in listOf("SwipeBar(", "EditText(", "ProgressBar(", "BottomBar(", "TextWatcher")) assertTrue("BrowserBar tanpa $k", src.any { k in it })
     }
 }

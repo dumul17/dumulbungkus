@@ -11,7 +11,7 @@ import org.junit.Test
  * (gaya [PrefsBoundaryTest]). Kalau kunci baru bentrok, ganti namanya; jangan ubah kunci yang sudah ada (format simpanan di HP user).
  */
 class BrowserPrefsOwnerTest {
-    private val owners = listOf("browser/BrowserStore.kt", "adblock/AdPrefs.kt", "adblock/Privacy.kt", "adblock/AdRules.kt", "browser/FrameRef.kt")
+    private val owners = listOf("browser/tab/BrowserStore.kt", "adblock/AdPrefs.kt", "adblock/Privacy.kt", "adblock/AdRules.kt", "browser/page/FrameRef.kt")
 
     private fun dir(): File = AkarSumber.folder()
 

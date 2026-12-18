@@ -1,7 +1,7 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.RenderDeathBrake
-import app.dumulbungkus.browser.RenderDeathBrake.Verdict
+import app.dumulbungkus.browser.tools.RenderDeathBrake
+import app.dumulbungkus.browser.tools.RenderDeathBrake.Verdict
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

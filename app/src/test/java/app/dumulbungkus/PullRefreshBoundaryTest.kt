@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * v0.36.294: pagar sumber (gaya [PageRecoveryBoundaryTest]). Pembungkus tarik-ke-bawah ada di
- * [app.dumulbungkus.browser.PullRefresh]. Kalau merah: jangan pasang SwipeRefreshLayout di Activity, taruh di PullRefresh.
+ * [app.dumulbungkus.browser.page.PullRefresh]. Kalau merah: jangan pasang SwipeRefreshLayout di Activity, taruh di PullRefresh.
  */
 class PullRefreshBoundaryTest {
     private fun code(name: String): List<String> {
@@ -25,7 +25,7 @@ class PullRefreshBoundaryTest {
     }
 
     @Test fun pembungkusAdaDiPullRefresh() {
-        val src = code("PullRefresh.kt")
+        val src = code("page/PullRefresh.kt")
         for (k in listOf("fun wrap(w: WebView)", "fun unmount(w: WebView)", "setOnChildScrollUpCallback", "object PullGate", "fun canScrollUp(")) {
             assertTrue("PullRefresh tanpa $k", src.any { k in it })
         }

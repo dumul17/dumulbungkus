@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.BarCustomize
+import app.dumulbungkus.browser.shell.BarCustomize
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -14,7 +14,7 @@ import org.junit.Test
 class MenuIdsTest {
     private fun source(): String {
         val d = AkarSumber.folderOrNull("browser")
-        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "BrowserMenu.kt").readText()
+        return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "shell/BrowserMenu.kt").readText()
     }
 
     private val idRe = Regex("""MenuDef\(\s*"([^"]+)"""")

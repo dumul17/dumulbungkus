@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.BackJump
+import app.dumulbungkus.browser.tools.BackJump
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.UserAgents
+import app.dumulbungkus.browser.page.UserAgents
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

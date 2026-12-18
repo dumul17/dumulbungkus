@@ -2,11 +2,11 @@ package app.dumulbungkus
 
 import app.dumulbungkus.adblock.AdFrames
 import app.dumulbungkus.adblock.Privacy
-import app.dumulbungkus.browser.AutoUnmute
-import app.dumulbungkus.browser.FrameRef
-import app.dumulbungkus.browser.InnerScroll
-import app.dumulbungkus.browser.NightMode
-import app.dumulbungkus.browser.PinchZoom
+import app.dumulbungkus.browser.page.AutoUnmute
+import app.dumulbungkus.browser.page.FrameRef
+import app.dumulbungkus.browser.page.InnerScroll
+import app.dumulbungkus.browser.page.NightMode
+import app.dumulbungkus.browser.page.PinchZoom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

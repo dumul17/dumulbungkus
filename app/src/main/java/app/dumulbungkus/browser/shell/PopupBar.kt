@@ -1,0 +1,119 @@
+package app.dumulbungkus.browser.shell
+
+import android.app.Activity
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.TextView
+import app.dumulbungkus.R
+import app.dumulbungkus.adblock.AdBlock
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
+
+/**
+ * v0.36.80: spanduk "Popup diblokir" (tombol Buka + tutup) di dasar halaman. Hilang sendiri setelah beberapa detik, saat
+ * halaman baru mulai, atau saat ditutup; host yang spanduknya ditutup user tidak memunculkannya lagi untuk sementara.
+ * v0.36.260 (pecah BrowserActivity): dipindah apa adanya dari [BrowserActivity]. Popup terakhir yang ditahan tetap
+ * dipegang activity dan dibaca lewat [blocked].
+ */
+internal class PopupBar(
+    private val activity: Activity,
+    ink: Int,
+    private val banner: () -> View,
+    private val blocked: () -> String?,
+    onOpen: () -> Unit,
+) {
+    private val muted = HashMap<String, Long>() // v0.36.90: host -> waktu (elapsedRealtime) diamnya habis
+    private val autoHide = Runnable { view.visibility = View.GONE }
+
+    private val text = TextView(activity).apply {
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        setTextColor(ink)
+    }
+
+    val view: LinearLayout = LinearLayout(activity).apply {
+        val dp = resources.displayMetrics.density
+        val go = MaterialButton(activity).apply {
+            text = "Buka"
+            setOnClickListener { onOpen() }
+        }
+        val close = ImageButton(activity).apply {
+            val pad = (12 * dp).toInt()
+            setImageResource(R.drawable.ic_close)
+            imageTintList = ColorStateList.valueOf(ink)
+            contentDescription = "Tutup"
+            background = null
+            setPadding(pad, pad, pad, pad)
+            setOnClickListener {
+                blocked()?.let { muted[AdBlock.hostOf(it)] = SystemClock.elapsedRealtime() + MUTE_MS }
+                hide()
+            }
+        }
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding((16 * dp).toInt(), 0, 0, 0)
+        background = GradientDrawable().apply {
+            cornerRadius = 16 * dp
+            setColor(MaterialColors.getColor(activity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY))
+        }
+        elevation = 8 * dp
+        visibility = View.GONE
+        addView(this@PopupBar.text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(go)
+        addView(close)
+    }
+
+    /** Tampilkan spanduk Buka untuk popup [u] yang baru ditahan (kecuali hostnya sedang didiamkan). */
+    fun show(u: String) {
+        activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+            val host = AdBlock.hostOf(u)
+            val muteUntil = muted[host]
+            if (muteUntil != null && SystemClock.elapsedRealtime() < muteUntil) {
+                AdBlock.noteNav(u, false, false, false, "SPANDUK-DIAM") // v0.36.88
+                return@runOnUiThread
+            }
+            text.text = "Popup diblokir: ${host.ifEmpty { "?" }}"
+            // di atas spanduk Unduh kalau sedang tampil; kalau tidak, sejajar dengannya
+            (view.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                val dp = activity.resources.displayMetrics.density
+                val other = banner()
+                lp.bottomMargin = (16 * dp).toInt() +
+                    if (other.visibility == View.VISIBLE) ((maxOf(other.height, (56 * dp).toInt())) + 8 * dp).toInt() else 0
+                view.layoutParams = lp
+            }
+            view.visibility = View.VISIBLE
+            view.removeCallbacks(autoHide)
+            view.postDelayed(autoHide, 8_000)
+        }
+    }
+
+    fun hide() {
+        release()
+        view.visibility = View.GONE
+    }
+
+    /** Halaman baru: daftar diam dikosongkan dan spanduk lama disembunyikan. */
+    fun reset() {
+        muted.clear()
+        hide()
+    }
+
+    fun release() {
+        view.removeCallbacks(autoHide)
+    }
+
+    private companion object {
+        /** v0.36.90: lama X di spanduk mendiamkan host itu. */
+        const val MUTE_MS = 15_000L
+    }
+}

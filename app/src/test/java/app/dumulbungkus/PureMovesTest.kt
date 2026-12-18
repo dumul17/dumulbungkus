@@ -1,9 +1,9 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.BackTrail
-import app.dumulbungkus.browser.PageHost
-import app.dumulbungkus.browser.SaveName
-import app.dumulbungkus.browser.UrlSuggest
+import app.dumulbungkus.browser.tools.BackTrail
+import app.dumulbungkus.browser.tools.PageHost
+import app.dumulbungkus.browser.tools.SaveName
+import app.dumulbungkus.browser.shell.UrlSuggest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

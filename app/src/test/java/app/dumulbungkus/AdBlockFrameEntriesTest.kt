@@ -1,9 +1,9 @@
 package app.dumulbungkus
 
 import app.dumulbungkus.adblock.AdFrames
-import app.dumulbungkus.browser.FrameRef
-import app.dumulbungkus.browser.NightMode
-import app.dumulbungkus.browser.PinchZoom
+import app.dumulbungkus.browser.page.FrameRef
+import app.dumulbungkus.browser.page.NightMode
+import app.dumulbungkus.browser.page.PinchZoom
 import app.dumulbungkus.script.ScriptEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

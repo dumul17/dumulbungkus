@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.PageRecovery
+import app.dumulbungkus.browser.page.PageRecovery
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

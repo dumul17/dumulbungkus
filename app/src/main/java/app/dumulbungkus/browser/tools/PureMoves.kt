@@ -1,0 +1,243 @@
+package app.dumulbungkus.browser.tools
+
+import app.dumulbungkus.browser.shell.UrlSuggest
+import app.dumulbungkus.browser.sniff.SniffKind
+import app.dumulbungkus.browser.tab.FbTrack
+import app.dumulbungkus.browser.tab.SniffHit
+
+/**
+ * v0.36.254 (pecah BrowserActivity, cicilan aman): tiga potongan logika murni (tanpa WebView, Context, dan jaringan)
+ * dipindah apa adanya dari [BrowserActivity] supaya bisa dites. Perilaku tidak berubah.
+ */
+
+/** Susunan daftar Kembali satu tab (alamat web saja, tanpa kembar berurutan). */
+internal object BackTrail {
+    /**
+     * Tambahkan [url] ke [out] kalau berupa alamat web (`http...`) dan bukan kembaran langsung dari item terakhir [out].
+     * Yang sama tapi tidak berurutan (A, B, A) tetap masuk. Mengembalikan true kalau ditambahkan.
+     */
+    fun offer(out: MutableList<String>, url: String?): Boolean {
+        if (url == null || !url.startsWith("http") || out.lastOrNull() == url) return false
+        out.add(url)
+        return true
+    }
+}
+
+/** v0.36.371: Kembali dari rute reel/shorts langsung ke halaman sebelum rangkaian reel (satu ketukan = satu langkah keluar, bukan satu reel). */
+internal object BackJump {
+    /**
+     * Berapa langkah mundur (minimal 1) dari [cur] di [urls] (riwayat WebView, indeks 0..cur). Kalau [cur] rute vertikal dan ada
+     * halaman bukan-vertikal sebelum rangkaiannya, lompat ke situ; geseran reel di FB/IG itu navigasi SPA jadi tanpa muat ulang.
+     * Seluruh riwayat reel (dibuka langsung) atau halaman biasa = 1, seperti Kembali biasa.
+     */
+    fun stepsOutOfVertical(urls: List<String?>, cur: Int): Int {
+        if (cur !in urls.indices || !UrlSuggest.isVerticalFeed(urls[cur])) return 1
+        var i = cur
+        while (i >= 0 && UrlSuggest.isVerticalFeed(urls[i])) i--
+        return if (i < 0) 1 else cur - i
+    }
+}
+
+/** Nama dasar berkas "Simpan halaman" (tanpa ekstensi). */
+internal object SaveName {
+    const val MAX_LENGTH = 80
+    const val FALLBACK = "halaman"
+    private val forbidden = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+")
+
+    /**
+     * Judul halaman ([title]; kosong atau spasi saja = [host]) tanpa karakter terlarang di nama file (tiap rentetannya jadi satu
+     * spasi), dipotong [MAX_LENGTH] karakter, lalu dirapikan. Hasil kosong jadi [FALLBACK].
+     */
+    fun of(title: String?, host: String): String =
+        title.orEmpty().ifBlank { host }
+            .replace(forbidden, " ").trim().take(MAX_LENGTH).trim().ifEmpty { FALLBACK }
+}
+
+/**
+ * Host dari alamat lewat `java.net.URI`. Sengaja BUKAN [UrlSuggest.hostOf] (potongan string, huruf kecil, tanpa `www.`) dan bukan
+ * `AdBlock.hostOf`: hasil ketiganya beda untuk alamat yang sama, jadi jangan disatukan tanpa menguji pemakainya satu per satu.
+ */
+internal object PageHost {
+    fun of(url: String): String =
+        try {
+            java.net.URI(url).host.orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+}
+
+/**
+ * v0.36.265 (pecah BrowserActivity, cicilan aman kedua): lima potongan pembukuan murni (tanpa WebView, Context, dan jaringan)
+ * dipindah apa adanya dari [BrowserActivity] supaya bisa dites. Perilaku tidak berubah.
+ */
+
+/** Batas geser antar tab. */
+internal object TabRange {
+    /** true kalau tab di [cur] + [dir] masih ada di antara [size] tab. Di ujung tidak berputar. */
+    fun canMove(cur: Int, size: Int, dir: Int): Boolean = (cur + dir) in 0 until size
+}
+
+/** Susunan awal tombol bar browser. */
+internal object BarDefaults {
+    /** Bawaan bar: hanya Kembali dan Maju; id lain (termasuk yang baru di versi berikutnya) tersembunyi sampai ditambahkan user. */
+    fun hidden(ids: List<String>): List<String> = ids.filter { it != "kembali" && it != "maju" }
+}
+
+/** Daftar trek DASH Facebook yang pernah terlihat di halaman ini. */
+internal object FbTrackBook {
+    /**
+     * Catat trek baru di [tracks] kecuali [key]-nya sudah ada (mengembalikan null). Urutan [FbTrack.seq] melanjutkan yang
+     * terbesar yang masih ada, lalu yang paling lama dibuang sampai tinggal [max]. Mengembalikan trek yang baru dicatat.
+     */
+    fun offer(tracks: MutableList<FbTrack>, url: String, key: String, audio: Boolean, label: String, max: Int): FbTrack? {
+        if (tracks.any { it.key == key }) return null
+        val t = FbTrack(key, url, audio, label, (tracks.maxOfOrNull { it.seq } ?: 0) + 1)
+        tracks.add(t)
+        while (tracks.size > max) tracks.removeAt(0)
+        return t
+    }
+}
+
+/** Batas jumlah temuan per halaman. */
+internal object HitBook {
+    /**
+     * Buang temuan paling lama dari [hits] sampai tinggal [maxHits]; alamat dan kunci yang terbuang ikut dikeluarkan dari
+     * [posted], kalau tidak alamat itu tak bisa masuk lagi di halaman ini. Kalau [posted] lebih dari [maxPosted] isinya dikosongkan
+     * (terburuknya satu alamat diposting ulang sekali).
+     */
+    fun trim(hits: MutableMap<String, SniffHit>, posted: MutableSet<String>, maxHits: Int, maxPosted: Int) {
+        while (hits.size > maxHits) {
+            val gone = hits.remove(hits.keys.first()) ?: break
+            posted.remove(gone.url)
+            posted.remove(gone.key)
+        }
+        if (posted.size > maxPosted) posted.clear()
+    }
+}
+
+/** Header yang dititipkan ke pengunduh untuk satu alamat temuan. */
+internal object RequestHeaders {
+    /**
+     * User-Agent, lalu Referer ([referer], kosong = [pageUrl], keduanya kosong = tanpa Referer), lalu [frame] (Referer/Origin milik frame
+     * player, menimpa Referer di tempatnya), lalu Cookie kalau [cookie] tidak kosong. Urutan kunci dijaga.
+     */
+    fun compose(userAgent: String, referer: String, pageUrl: String, frame: Map<String, String>, cookie: String?): Map<String, String> {
+        val headers = LinkedHashMap<String, String>()
+        headers["User-Agent"] = userAgent
+        val ref = referer.ifEmpty { pageUrl }
+        if (ref.isNotEmpty()) headers["Referer"] = ref
+        headers.putAll(frame)
+        cookie?.takeIf { it.isNotEmpty() }?.let { headers["Cookie"] = it }
+        return headers
+    }
+}
+
+/**
+ * v0.36.266 (pecah BrowserActivity, cicilan aman ketiga): dua potongan murni lagi dipindah apa adanya dari [BrowserActivity]
+ * supaya bisa dites. Perilaku tidak berubah.
+ */
+
+/**
+ * Jatah per halaman: pengukuran temuan ([BrowserActivity.probe]) dan unduhan tanpa dialog ([BrowserActivity.downloadLink]).
+ * Diisi ulang tiap halaman dimulai ([reset]). Utas utama saja.
+ */
+internal class PageQuota(private val maxProbes: Int, private val maxAutoStarts: Int) {
+    private var probes = maxProbes
+    private var starts = 0
+
+    /** Isi ulang kedua jatah. */
+    fun reset() {
+        probes = maxProbes
+        starts = 0
+    }
+
+    /** Ambil satu jatah pengukuran; false kalau sudah habis (tiap panggilan tetap dihitung). */
+    fun takeProbe(): Boolean = --probes >= 0
+
+    /** Ambil satu jatah unduhan tanpa dialog; false kalau sudah lewat batas (tiap panggilan tetap dihitung). */
+    fun takeAutoStart(): Boolean = ++starts <= maxAutoStarts
+}
+
+/** Jenis temuan dari laporan frame. */
+internal object FrameMediaKind {
+    /** [classified] (hasil [MediaSniffer.classify]) menang; kalau null, huruf laporan [k]: `a` = audio, `h` = HLS, selain itu video. */
+    fun of(classified: SniffKind?, k: Char): SniffKind = classified ?: when (k) {
+        'a' -> SniffKind.AUDIO
+        'h' -> SniffKind.HLS
+        else -> SniffKind.VIDEO
+    }
+}
+
+/**
+ * v0.36.267 (pecah BrowserActivity, cicilan aman keempat): tiga potongan keputusan kecil dipindah apa adanya dari
+ * [BrowserActivity] supaya bisa dites. Perilaku tidak berubah.
+ */
+
+/** Jenis sasaran ketukan ([android.webkit.WebView.HitTestResult]). */
+internal object TapTarget {
+    /** Tautan teks atau gambar bertautan. */
+    fun isAnchor(type: Int): Boolean =
+        type == android.webkit.WebView.HitTestResult.SRC_ANCHOR_TYPE || type == android.webkit.WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+
+    /** Tautan sungguhan: jenis [isAnchor] dan [extra] berupa alamat `http...` (huruf besar-kecil tidak dibedakan). */
+    fun onHttpLink(type: Int, extra: String?): Boolean = isAnchor(type) && extra?.startsWith("http", ignoreCase = true) == true
+}
+
+/** Referer permintaan sub-sumber daya. */
+internal object PageReferer {
+    /** Header `Referer` dari [headers] kalau ada dan tidak kosong, kalau tidak [pageUrl]. */
+    fun of(headers: Map<String, String>?, pageUrl: String): String = headers?.get("Referer").orEmpty().ifEmpty { pageUrl }
+}
+
+/** Anti-loop muat segar: tab dan alamat yang sama tidak dimuat segar lagi dalam [windowMs]. Utas utama saja. */
+internal class FreshLoadGuard(private val windowMs: Long) {
+    private var tab: Any? = null
+    private var url: String? = null
+    private var at = 0L
+
+    /** true = boleh (dan dicatat sebagai terakhir); false = kembaran dari tab dan alamat yang sama dalam [windowMs]. */
+    fun allow(tab: Any, url: String, now: Long): Boolean {
+        if (this.tab === tab && this.url == url && now - at < windowMs) return false
+        this.tab = tab
+        this.url = url
+        at = now
+        return true
+    }
+}
+
+/**
+ * v0.36.370: rem lingkaran "proses render mati -> muat ulang -> mati lagi" per tab. Kunci per tab saja (bukan alamat: SPA
+ * mengganti alamat antar-kematian). Kematian pertama dimuat ulang dengan toast, kedua sampai sebelum [max] dimuat ulang diam-diam,
+ * ke-[max] dalam [windowMs] dihentikan (tidak dimuat ulang lagi). Sesudah berhenti hitungan mulai dari nol. Utas utama saja.
+ */
+internal class RenderDeathBrake(private val windowMs: Long = 60_000L, private val max: Int = 3) {
+    enum class Verdict { RELOAD_TOAST, RELOAD_QUIET, STOP }
+
+    private var tab: Any? = null
+    private val at = ArrayList<Long>()
+
+    fun died(tab: Any, now: Long): Verdict {
+        if (this.tab !== tab) { this.tab = tab; at.clear() }
+        at.removeAll { now - it >= windowMs }
+        at.add(now)
+        if (at.size >= max) { at.clear(); return Verdict.STOP }
+        return if (at.size == 1) Verdict.RELOAD_TOAST else Verdict.RELOAD_QUIET
+    }
+}
+
+/** Nasib popup yang sudah punya alamat; [label] = baris di Diagnosa. */
+internal enum class PopupVerdict(val label: String) {
+    AD("POPUP-IKLAN"),
+    SCRIPT("POPUP-SKRIP"),
+    TAB("POPUP-TAB"),
+    ;
+
+    companion object {
+        /** [siteAllowed] dan [sameSiteOrLogin] hanya ditanya kalau syarat di depannya lolos. */
+        fun of(ad: Boolean, adblockOn: Boolean, onLink: Boolean, siteAllowed: () -> Boolean, sameSiteOrLogin: () -> Boolean): PopupVerdict = when {
+            ad -> AD
+            adblockOn && !onLink && !siteAllowed() && !sameSiteOrLogin() -> SCRIPT
+            else -> TAB
+        }
+    }
+}

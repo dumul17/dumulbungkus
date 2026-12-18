@@ -1,7 +1,7 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.DiagReport
-import app.dumulbungkus.browser.NetLog
+import app.dumulbungkus.browser.tools.DiagReport
+import app.dumulbungkus.browser.tools.NetLog
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

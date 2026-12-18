@@ -1,9 +1,9 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.FbTrack
-import app.dumulbungkus.browser.HitNames
-import app.dumulbungkus.browser.SniffHit
-import app.dumulbungkus.browser.SniffKind
+import app.dumulbungkus.browser.tab.FbTrack
+import app.dumulbungkus.browser.sniff.HitNames
+import app.dumulbungkus.browser.tab.SniffHit
+import app.dumulbungkus.browser.sniff.SniffKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

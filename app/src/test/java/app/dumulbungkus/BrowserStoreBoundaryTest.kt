@@ -20,7 +20,7 @@ class BrowserStoreBoundaryTest {
     private fun kt() = AkarSumber.kt()
 
     @Test fun browserStoreTidakTahuWebView() {
-        assertEquals(emptyList<String>(), code(File(dir(), "browser/BrowserStore.kt")).filter { "WebView" in it || "android.webkit" in it })
+        assertEquals(emptyList<String>(), code(File(dir(), "browser/tab/BrowserStore.kt")).filter { "WebView" in it || "android.webkit" in it })
     }
 
     @Test fun tidakAdaYangMemakaiParkedLama() {

@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * v0.36.292: pagar sumber (gaya [BrowserStartupBoundaryTest]). [android.webkit.WebChromeClient] browser ada di
- * [app.dumulbungkus.browser.PageChrome]. Kalau merah: jangan tambah panggilan balik chrome di Activity, taruh di PageChrome.
+ * [app.dumulbungkus.browser.page.PageChrome]. Kalau merah: jangan tambah panggilan balik chrome di Activity, taruh di PageChrome.
  */
 class PageChromeBoundaryTest {
     private val parts = listOf("fun onConsoleMessage", "fun onProgressChanged", "fun onShowFileChooser", "fun onCreateWindow", "fun getDefaultVideoPoster")
@@ -25,7 +25,7 @@ class PageChromeBoundaryTest {
     }
 
     @Test fun panggilanChromeAdaDiPageChrome() {
-        val src = code("PageChrome.kt")
+        val src = code("page/PageChrome.kt")
         for (k in parts) assertTrue("PageChrome tanpa $k", src.any { k in it })
     }
 }

@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * v0.36.287: pagar sumber (gaya [PageEventsBoundaryTest]). Siklus hidup [app.dumulbungkus.browser.BrowserActivity] hanya meneruskan
  * ke [app.dumulbungkus.browser.BrowserLifecycle], dan klien pengaman WebView yang dititipkan hanya punya satu rumah di
- * [app.dumulbungkus.browser.HeldWebs]. Kalau merah: jangan isi logika di override Activity dan jangan pasang klien pengaman baru di sana.
+ * [app.dumulbungkus.browser.page.HeldWebs]. Kalau merah: jangan isi logika di override Activity dan jangan pasang klien pengaman baru di sana.
  */
 class BrowserLifecycleBoundaryTest {
     private fun browserDir(): File {
@@ -42,6 +42,6 @@ class BrowserLifecycleBoundaryTest {
 
     @Test fun klienPengamanHanyaDiHeldWebs() {
         assertTrue(code("BrowserActivity.kt").none { "object : WebViewClient()" in it })
-        assertTrue(code("HeldWebs.kt").any { "object : WebViewClient()" in it })
+        assertTrue(code("page/HeldWebs.kt").any { "object : WebViewClient()" in it })
     }
 }

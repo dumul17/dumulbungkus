@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * v0.36.295: pagar sumber (gaya [PullRefreshBoundaryTest]). Pemasangan kebijakan autoplay ada di
- * [app.dumulbungkus.browser.PageAutoplay]. Kalau merah: jangan set mediaPlaybackRequiresUserGesture di Activity.
+ * [app.dumulbungkus.browser.page.PageAutoplay]. Kalau merah: jangan set mediaPlaybackRequiresUserGesture di Activity.
  */
 class PageAutoplayBoundaryTest {
     private fun code(name: String): List<String> {
@@ -25,7 +25,7 @@ class PageAutoplayBoundaryTest {
     }
 
     @Test fun pemasanganAdaDiPageAutoplay() {
-        val src = code("PageAutoplay.kt")
+        val src = code("page/PageAutoplay.kt")
         for (k in listOf("fun apply(w: WebView", "fun forHistory(", "fun forCurrent(", "mediaPlaybackRequiresUserGesture", "MediaPolicy.requiresGesture")) {
             assertTrue("PageAutoplay tanpa $k", src.any { k in it })
         }

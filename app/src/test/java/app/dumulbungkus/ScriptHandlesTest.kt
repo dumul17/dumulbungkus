@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.PinchZoom
+import app.dumulbungkus.browser.page.PinchZoom
 import app.dumulbungkus.script.ScriptEntry
 import app.dumulbungkus.script.ScriptHandles
 import org.junit.Assert.assertEquals

@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * v0.36.293: pagar sumber (gaya [PageChromeBoundaryTest]). Pemulihan halaman ada di
- * [app.dumulbungkus.browser.PageRecovery]. Kalau merah: jangan tambah pengawas di Activity, taruh di PageRecovery.
+ * [app.dumulbungkus.browser.page.PageRecovery]. Kalau merah: jangan tambah pengawas di Activity, taruh di PageRecovery.
  */
 class PageRecoveryBoundaryTest {
     private val parts = listOf("fun armRestore", "fun freshLoad(w: W)", "fun watchParked(", "RESTORE_WATCH_MS")
@@ -27,7 +27,7 @@ class PageRecoveryBoundaryTest {
     }
 
     @Test fun pengawasAdaDiPageRecovery() {
-        val src = code("PageRecovery.kt")
+        val src = code("page/PageRecovery.kt")
         for (k in parts) assertTrue("PageRecovery tanpa $k", src.any { k in it })
     }
 }

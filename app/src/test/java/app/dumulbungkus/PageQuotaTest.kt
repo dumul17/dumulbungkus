@@ -1,8 +1,8 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.FrameMediaKind
-import app.dumulbungkus.browser.PageQuota
-import app.dumulbungkus.browser.SniffKind
+import app.dumulbungkus.browser.tools.FrameMediaKind
+import app.dumulbungkus.browser.tools.PageQuota
+import app.dumulbungkus.browser.sniff.SniffKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -1,13 +1,13 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.browser.BarDefaults
-import app.dumulbungkus.browser.FbTrackBook
-import app.dumulbungkus.browser.HitBook
-import app.dumulbungkus.browser.RequestHeaders
-import app.dumulbungkus.browser.SniffHit
-import app.dumulbungkus.browser.SniffKind
-import app.dumulbungkus.browser.TabRange
-import app.dumulbungkus.browser.FbTrack
+import app.dumulbungkus.browser.tools.BarDefaults
+import app.dumulbungkus.browser.tools.FbTrackBook
+import app.dumulbungkus.browser.tools.HitBook
+import app.dumulbungkus.browser.tools.RequestHeaders
+import app.dumulbungkus.browser.tab.SniffHit
+import app.dumulbungkus.browser.sniff.SniffKind
+import app.dumulbungkus.browser.tools.TabRange
+import app.dumulbungkus.browser.tab.FbTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * v0.36.290: pagar sumber (gaya [BrowserBarBoundaryTest]). Lapisan konten halaman dirakit
- * [app.dumulbungkus.browser.BrowserContent]; onCreate [app.dumulbungkus.browser.BrowserActivity] hanya memasang hasilnya ke field.
+ * [app.dumulbungkus.browser.shell.BrowserContent]; onCreate [app.dumulbungkus.browser.BrowserActivity] hanya memasang hasilnya ke field.
  * Kalau merah: jangan rakit spanduk/panel di onCreate lagi, taruh di BrowserContent.
  */
 class BrowserContentBoundaryTest {
@@ -27,7 +27,7 @@ class BrowserContentBoundaryTest {
     }
 
     @Test fun lapisanDirakitDiBrowserContent() {
-        val src = code("BrowserContent.kt")
+        val src = code("shell/BrowserContent.kt")
         for (k in parts) assertTrue("BrowserContent tanpa ${k.pattern}", src.any { k.containsMatchIn(it) })
     }
 }
