@@ -8,21 +8,9 @@ import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.SniffHeaders
 import java.io.IOException
 import app.dumulbungkus.core.LinkSource
-
-/**
- * v0.35.99: playlist HLS (M3U8) hasil [Extractor.hlsPlaylist]. [url] = alamat playlist (untuk menyelesaikan alamat relatif),
- * [text] = isinya, [headers] = header untuk mengambil ulang playlist (mis. Cookie).
- */
-class HlsPlaylist(
-    val url: String,
-    val text: String,
-    val headers: Map<String, String> = emptyMap(),
-    /** v0.35.108: resolusi (p) dari jenis streaming yang diterima server, dan jenisnya (mis. M3U8_AUTO_720); 0/kosong = tidak diketahui. */
-    val quality: Int = 0,
-    val type: String = "",
-    /** Tinggi video terbesar yang tertulis di playlist (RESOLUTION=WxH); 0 = playlist tidak menyebutnya. */
-    val height: Int = 0,
-)
+import app.dumulbungkus.core.ExtractScope
+import app.dumulbungkus.core.HlsPlaylist
+import app.dumulbungkus.core.HeadProbe
 
 /** Dilempar kalau share berhasil dibaca tapi tidak ada file yang bisa diunduh. */
 class NoFilesException(message: String) : IOException(message)
@@ -32,11 +20,6 @@ class NoFilesException(message: String) : IOException(message)
  * [LinkSource.needsLogin] yang melemparnya; ini yang membuka halaman web verifikasi.
  */
 class VerifyException(message: String) : IOException(message)
-
-/** HEAD tanpa mengikuti redirect: isi header `Location`, atau null kalau tidak ada atau gagal. Disediakan pengunduh. */
-fun interface HeadProbe {
-    fun location(url: String, headers: Map<String, String>): String?
-}
 
 /** Sumber link yang bisa mengambil daftar file dan menyiapkan alamat unduh. */
 interface Extractor : LinkSource {

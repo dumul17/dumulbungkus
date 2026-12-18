@@ -19,6 +19,9 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import app.dumulbungkus.core.TeraBoxLinks
 import app.dumulbungkus.core.TeraBoxSource
+import app.dumulbungkus.core.ExtractScope
+import app.dumulbungkus.core.HlsPlaylist
+import app.dumulbungkus.core.HeadProbe
 
 /** Catatan diagnosa untuk membantu cari tahu kenapa daftar file kosong. */
 private class Stats {

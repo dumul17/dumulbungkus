@@ -6,9 +6,9 @@ import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.MediaKind
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
-import app.dumulbungkus.extract.ExtractScope
+import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.extract.Extractor
-import app.dumulbungkus.extract.HeadProbe
+import app.dumulbungkus.core.HeadProbe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive

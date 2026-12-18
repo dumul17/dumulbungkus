@@ -1,4 +1,4 @@
-package app.dumulbungkus.extract
+package app.dumulbungkus.core
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -18,11 +18,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * adalah instance lain lagi. Membatalkan lewat extractor akan membunuh operasi tetangga yang tidak bersalah;
  * membatalkan lewat scope ini hanya memutus call dan jeda retry milik operasi itu sendiri.
  *
- * Pemakaian: operasi suspend ([Extractor.fetch], [Extractor.fillSizes]) membuat scope sendiri lalu [bind] ke
+ * Pemakaian: operasi suspend (`Extractor.fetch`, `Extractor.fillSizes`) membuat scope sendiri lalu [bind] ke
  * Job coroutine-nya, jadi membatalkan coroutine benar-benar memutus call OkHttp yang sedang jalan dan membangunkan
  * [sleep] retry, bukan hanya menandai coroutine-nya batal sementara thread IO-nya terus bekerja sampai timeout.
- * Operasi non-suspend ([Extractor.hlsPlaylist]) menerima scope dari pemanggilnya: pemanggil yang menentukan
- * siapa pemiliknya (job Putar untuk ambilan pertama, sesi [PlayProxy] untuk refresh saat streaming).
+ * Operasi non-suspend (`Extractor.hlsPlaylist`) menerima scope dari pemanggilnya: pemanggil yang menentukan
+ * siapa pemiliknya (job Putar untuk ambilan pertama, sesi `PlayProxy` untuk refresh saat streaming).
  */
 class ExtractScope {
     private val cancelled = AtomicBoolean(false)

@@ -1,5 +1,7 @@
 package app.dumulbungkus.extract
 
+import app.dumulbungkus.core.ExtractScope
+
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

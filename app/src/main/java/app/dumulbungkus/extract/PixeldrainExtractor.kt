@@ -15,6 +15,8 @@ import app.dumulbungkus.core.BODY_PARSE_MAX
 import app.dumulbungkus.core.textCapped
 import app.dumulbungkus.core.PixeldrainLinks
 import app.dumulbungkus.core.PixeldrainSource
+import app.dumulbungkus.core.ExtractScope
+import app.dumulbungkus.core.HeadProbe
 
 /**
  * v0.36.130: Pixeldrain lewat API JSON resminya (https://pixeldrain.com/api): info file `/file/ID/info`, daftar `/list/ID`,

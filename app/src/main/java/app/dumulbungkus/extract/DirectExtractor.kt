@@ -30,6 +30,8 @@ import app.dumulbungkus.core.DirectLinks
 import app.dumulbungkus.core.DirectSource
 import app.dumulbungkus.core.DirectLaneSource
 import app.dumulbungkus.core.DirectLaneSet
+import app.dumulbungkus.core.ExtractScope
+import app.dumulbungkus.core.HeadProbe
 
 object DirectLanes {
     /** Jumlah jalur yang didaftarkan (batas atas pilihan user), termasuk jalur utama. */

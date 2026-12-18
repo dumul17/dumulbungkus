@@ -3,9 +3,9 @@ package app.dumulbungkus
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
-import app.dumulbungkus.extract.ExtractScope
+import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.extract.Extractor
-import app.dumulbungkus.extract.HeadProbe
+import app.dumulbungkus.core.HeadProbe
 import java.io.BufferedOutputStream
 import java.io.InputStream
 import java.io.OutputStream

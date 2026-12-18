@@ -5,9 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import app.dumulbungkus.core.DownloadSource
-import app.dumulbungkus.core.RemoteFile
-import app.dumulbungkus.extract.Extractor
-import app.dumulbungkus.extract.HeadProbe
+import app.dumulbungkus.core.HeadProbe
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -15,7 +13,7 @@ import java.util.concurrent.TimeUnit
 /**
  * v0.35.97: putar video langsung dari link (tanpa unduh dulu) lewat pemutar luar (MiXplorer, MX Player, VLC, dll.).
  * Tidak ada library pemutar di app, jadi ukuran APK tidak bertambah. Alamat dihitung lewat
- * [Extractor.resolveDownload] saat tombol Putar ditekan (link CDN bertanda tangan tidak sempat kedaluwarsa).
+ * `Extractor.resolveDownload` saat tombol Putar ditekan (link CDN bertanda tangan tidak sempat kedaluwarsa).
  * v0.35.98: bisa lewat [PlayProxy] (alamat lokal; header dibuat app, bukan pemutar).
  */
 /** Cara memutar: streaming HLS resmi (480p), file asli lewat proxy lokal, atau file asli langsung ke server. */
@@ -45,9 +43,12 @@ object ExternalPlay {
         }
     }
 
-    /** Semua alamat http(s) untuk [file], urut dari yang dicoba lebih dulu. Panggil dari thread IO. */
-    fun resolveAll(extractor: Extractor, file: RemoteFile): List<DownloadSource> =
-        extractor.resolveDownload(file, probe).filter { it.url.startsWith("http", ignoreCase = true) }
+    /**
+     * Semua alamat http(s) yang dihitung [resolve] (pemanggil meneruskan `Extractor.resolveDownload` dengan probe yang diberikan),
+     * urut dari yang dicoba lebih dulu. Panggil dari thread IO. v0.36.363: tidak lagi menerima `Extractor` (media tidak mengimpor extract).
+     */
+    fun resolveAll(resolve: (HeadProbe) -> List<DownloadSource>): List<DownloadSource> =
+        resolve(probe).filter { it.url.startsWith("http", ignoreCase = true) }
 
     /** Jenis media dari nama file; bawaan video/mp4. */
     fun mimeOf(name: String): String =

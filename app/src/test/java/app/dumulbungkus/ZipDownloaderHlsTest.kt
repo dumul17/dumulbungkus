@@ -7,7 +7,7 @@ import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.ZipDownloader
 import app.dumulbungkus.download.ZipProgress
 import app.dumulbungkus.extract.Extractor
-import app.dumulbungkus.extract.HeadProbe
+import app.dumulbungkus.core.HeadProbe
 import app.dumulbungkus.media.HlsIndex
 import app.dumulbungkus.media.HlsParser
 import kotlinx.coroutines.runBlocking

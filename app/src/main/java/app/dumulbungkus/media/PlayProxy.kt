@@ -5,8 +5,8 @@ import android.util.Log
 import app.dumulbungkus.core.BODY_PARSE_MAX
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RedirectGuard
-import app.dumulbungkus.extract.ExtractScope
-import app.dumulbungkus.extract.HlsPlaylist
+import app.dumulbungkus.core.ExtractScope
+import app.dumulbungkus.core.HlsPlaylist
 import app.dumulbungkus.core.textCapped
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient

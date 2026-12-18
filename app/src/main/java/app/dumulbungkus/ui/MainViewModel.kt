@@ -30,7 +30,7 @@ import app.dumulbungkus.download.ScanRaw
 import app.dumulbungkus.download.ScanUi
 import app.dumulbungkus.download.ShareScan
 import app.dumulbungkus.download.ZipNames
-import app.dumulbungkus.extract.ExtractScope
+import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.extract.Extractors
 import app.dumulbungkus.extract.HeadlessFailed
@@ -819,7 +819,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 return@launch
             }
-            val resolve = { ExternalPlay.resolveAll(extractor, file) }
+            val resolve = { ExternalPlay.resolveAll { probe -> extractor.resolveDownload(file, probe) } }
             val list = try {
                 withContext(Dispatchers.IO) { resolve() }
             } catch (e: CancellationException) {

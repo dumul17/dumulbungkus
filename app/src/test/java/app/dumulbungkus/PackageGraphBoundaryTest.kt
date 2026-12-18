@@ -30,6 +30,9 @@ import org.junit.Test
  * menutupinya, jadi `Row(ctx)` tidak pernah menunjuk ke data class `ui.Row` (ImporLintasPackageTest tidak menangkapnya karena nama `Row` ada di badan).
  * Dua tepi sisanya (`BrowserActivity`, `SniffViews` -> `ui.ComposeHostActivity`) adalah tujuan Intent, pengecualian sah yang tidak diabstraksi:
  * identitasnya dikunci di [tepiBrowserKeUiHanyaTujuanIntentActivityHost] dan [pemakaianPengecualianHanyaTujuanIntent].
+ * v0.36.363 (batch 5, sisa): `media>extract` 4 -> 0. `ExtractScope`, `HlsPlaylist`, dan `HeadProbe` (tipe kontrak kecil milik Extractor) pindah ke core;
+ * `ExternalPlay.resolveAll` tidak lagi menerima `Extractor` tapi lambda `(HeadProbe) -> List<DownloadSource>` (satu-satunya pemanggil, MainViewModel,
+ * meneruskan `extractor.resolveDownload`). media sekarang tidak mengimpor extract sama sekali.
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -47,22 +50,21 @@ class PackageGraphBoundaryTest {
         "browser>script" to 13,
         "browser>storage" to 15,
         "browser>ui" to 2,
-        "download>core" to 47,
-        "download>extract" to 9,
+        "download>core" to 49,
+        "download>extract" to 7,
         "download>media" to 12,
         "download>storage" to 36,
         "download>ui" to 1,
-        "extract>core" to 46,
+        "extract>core" to 58,
         "extract>media" to 5,
         "extract>storage" to 4,
-        "media>core" to 8,
-        "media>extract" to 4,
+        "media>core" to 10,
         "root>browser" to 1,
         "storage>core" to 7,
         "ui>backup" to 1,
-        "ui>core" to 26,
+        "ui>core" to 28,
         "ui>download" to 64,
-        "ui>extract" to 19,
+        "ui>extract" to 17,
         "ui>media" to 12,
         "ui>storage" to 34
     )

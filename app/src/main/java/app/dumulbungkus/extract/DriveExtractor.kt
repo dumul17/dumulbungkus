@@ -25,6 +25,8 @@ import app.dumulbungkus.core.textCapped
 import app.dumulbungkus.core.DriveRef
 import app.dumulbungkus.core.DriveLinks
 import app.dumulbungkus.core.DriveSource
+import app.dumulbungkus.core.ExtractScope
+import app.dumulbungkus.core.HeadProbe
 
 /** Galat yang pesannya sudah ramah dan boleh ditampilkan apa adanya (tanpa diterjemahkan [ErrorMessages]). */
 class FriendlyException(message: String) : IOException(message)
