@@ -35,8 +35,9 @@ android {
 }
 
 dependencies {
-    // OkHttp + coroutines ikut lewat `api` milik :core (dipakai Updater dan SniffHeaders).
-    implementation(project(":core"))
+    // v0.36.384: `api`, bukan `implementation`: tipe core muncul di tanda tangan publik storage (History.add(ShareInfo)),
+    // jadi konsumen :storage wajib melihat :core di compile classpath. OkHttp + coroutines ikut lewat `api` milik :core.
+    api(project(":core"))
     // FileProvider (Updater.install). Versi sama dengan yang sudah ditarik appcompat/activity di :app.
     implementation("androidx.core:core:1.13.0")
 }

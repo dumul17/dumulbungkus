@@ -35,6 +35,8 @@ android {
 }
 
 dependencies {
-    // OkHttp + coroutines ikut lewat `api` milik :core (HlsIo, PlayProxy, ExternalPlay memakai OkHttp).
-    implementation(project(":core"))
+    // v0.36.384: `api`, bukan `implementation`: tipe core muncul di tanda tangan publik media (ExternalPlay.resolveAll/launch
+    // dan PlayProxy.start/startHls memakai DownloadSource/HeadProbe/HlsPlaylist/ExtractScope, FileKind memakai RemoteFile),
+    // jadi konsumen :media wajib melihat :core di compile classpath. OkHttp + coroutines ikut lewat `api` milik :core.
+    api(project(":core"))
 }

@@ -49,6 +49,8 @@ class MediaPackageBoundaryTest {
         val build = java.io.File(modul(), "build.gradle.kts").readLines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
         val proyek = Regex("""project\s*\(\s*"([^"]+)"\s*\)""").findAll(build).map { it.groupValues[1] }.toList()
         assertEquals(listOf(":core"), proyek)
+        // v0.36.384: wajib `api`, bukan `implementation` — tipe core bocor di tanda tangan publik modul ini.
+        assertTrue("dependensi :core harus api(project(\":core\"))", build.contains("api(project(\":core\"))"))
         val settings = java.io.File(modul().parentFile, "settings.gradle.kts").readText()
         assertTrue(settings.contains("\":media\""))
     }
