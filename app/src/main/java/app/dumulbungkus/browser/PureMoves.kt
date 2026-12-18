@@ -185,6 +185,26 @@ internal class FreshLoadGuard(private val windowMs: Long) {
     }
 }
 
+/**
+ * v0.36.370: rem lingkaran "proses render mati -> muat ulang -> mati lagi" per tab. Kunci per tab saja (bukan alamat: SPA
+ * mengganti alamat antar-kematian). Kematian pertama dimuat ulang dengan toast, kedua sampai sebelum [max] dimuat ulang diam-diam,
+ * ke-[max] dalam [windowMs] dihentikan (tidak dimuat ulang lagi). Sesudah berhenti hitungan mulai dari nol. Utas utama saja.
+ */
+internal class RenderDeathBrake(private val windowMs: Long = 60_000L, private val max: Int = 3) {
+    enum class Verdict { RELOAD_TOAST, RELOAD_QUIET, STOP }
+
+    private var tab: Any? = null
+    private val at = ArrayList<Long>()
+
+    fun died(tab: Any, now: Long): Verdict {
+        if (this.tab !== tab) { this.tab = tab; at.clear() }
+        at.removeAll { now - it >= windowMs }
+        at.add(now)
+        if (at.size >= max) { at.clear(); return Verdict.STOP }
+        return if (at.size == 1) Verdict.RELOAD_TOAST else Verdict.RELOAD_QUIET
+    }
+}
+
 /** Nasib popup yang sudah punya alamat; [label] = baris di Diagnosa. */
 internal enum class PopupVerdict(val label: String) {
     AD("POPUP-IKLAN"),

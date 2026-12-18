@@ -54,6 +54,9 @@ internal class PageEvents(
     /** v0.36.241: anti-loop muat segar per tab+alamat saat masuk rute vertikal lewat SPA. */
     private val verticalFresh = FreshLoadGuard(15_000L)
 
+    /** v0.36.370: rem lingkaran proses render mati -> muat ulang -> mati lagi (lihat [RenderDeathBrake]). */
+    private val renderBrake = RenderDeathBrake()
+
     /**
      * v0.36.19: proses render WebView mati (biasanya dimatikan sistem karena memori sempit, apalagi saat halaman berat seperti
      * verifikasi Cloudflare dibiarkan lama). Tanpa penanganan ini seluruh app ikut mati. Di sini WebView yang mati dibuang dan
@@ -67,9 +70,22 @@ internal class PageEvents(
             val back = host.effectiveBack(t)
             t.base.clear()
             t.base.addAll(back) // riwayat WebView yang mati diingat supaya Kembali tetap jalan di WebView baru
+            // v0.36.370: rem lingkaran muat ulang. Halaman berat yang terus mati tidak dimuat ulang tanpa henti dan toast tidak
+            // berulang tiap mati: toast hanya kematian pertama, lalu diam, lalu berhenti dengan satu toast.
+            val verdict = renderBrake.died(t, android.os.SystemClock.elapsedRealtime())
+            if (verdict == RenderDeathBrake.Verdict.STOP) {
+                BackTrail.offer(t.base, t.url) // alamatnya tetap bisa dibuka dengan Kembali (sengaja, bukan otomatis)
+                t.url = ""
+                host.freezeCurrent(keep = false)
+                host.openCurrent(null) // tab tanpa alamat = halaman awal, tidak memuat apa pun
+                Toast.makeText(ctx, "Halaman terlalu berat untuk memori HP, tidak dimuat ulang lagi. Tutup tab lain, lalu tekan Kembali untuk coba lagi", Toast.LENGTH_LONG).show()
+                return@post
+            }
             host.freezeCurrent(keep = false)
             host.openCurrent(null)
-            Toast.makeText(ctx, "Halaman dimatikan sistem (memori sempit), dimuat ulang", Toast.LENGTH_SHORT).show()
+            if (verdict == RenderDeathBrake.Verdict.RELOAD_TOAST) {
+                Toast.makeText(ctx, "Halaman dimatikan sistem (memori sempit), dimuat ulang", Toast.LENGTH_SHORT).show()
+            }
         }
         return true
     }
