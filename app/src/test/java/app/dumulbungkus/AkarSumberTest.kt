@@ -39,7 +39,7 @@ class AkarSumberTest {
     }
 
     @Test fun folderPackageAdaDanYangTidakAdaNull() {
-        for (p in listOf("core", "download", "ui", "browser", "adblock", "extract", "media", "script", "storage", "backup")) {
+        for (p in listOf("core", "download", "ui", "browser", "adblock", "extract", "media", "script", "storage", "backup", "vault")) {
             assertTrue(p, AkarSumber.folder(p).isDirectory)
         }
         assertNull(AkarSumber.folderOrNull("tidak-ada-folder-ini"))

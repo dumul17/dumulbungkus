@@ -10,7 +10,7 @@ import org.junit.Test
  * lebih tinggi ke lebih rendah. Tepi ke package selapisan (termasuk antar-peer) dan tepi naik DILARANG kecuali tercatat di [pengecualian].
  * Peer selapisan sengaja tidak boleh saling impor; kalau suatu hari perlu, naikkan/turunkan lapisannya dengan sengaja di sini.
  *
- * Susunan (atas ke bawah): root > ui, browser > backup, download > extract, adblock > media, storage, script > core.
+ * Susunan (atas ke bawah): root > ui, browser > backup, vault, download > extract, adblock > media, storage, script > core.
  * Package baru wajib diberi lapisan ([semuaPackageAdaDiLapisan]); pengecualian wajib masih ada (tidak boleh basi) dan hanya
  * tujuan Intent ([pengecualianHanyaTujuanIntent]). Nol perubahan produksi.
  * v0.36.377 (putus pengecualian Intent): daftar [pengecualian] kosong, semua tepi wajib turun menurut lapisan tanpa kecuali.
@@ -24,6 +24,7 @@ class PackageDirectionTest {
         "ui" to 4,
         "browser" to 4,
         "backup" to 3,
+        "vault" to 3,
         "download" to 3,
         "extract" to 2,
         "adblock" to 2,

@@ -38,6 +38,7 @@ import org.junit.Test
  * `core.ActivityTargets` (browser>core +2, download>core +1, ui>core +1). Tidak ada lagi tepi naik/datar di graf.
  * v0.36.373 (multi-module, langkah 1): berkas dibaca lewat [AkarSumber.semuaBerkas] (semua akar sumber), bukan menebak satu path dari direktori kerja.
  * v0.36.394 (password manager, batch 1): kripto envelope turun dari `Backup` ke `storage.Envelope`; `backup>storage` 2 -> 3.
+ * v0.36.395 (password manager, batch 2): package `vault` baru (lapisan 3): `vault>core` 1 (UrlHost), `vault>storage` 2 (Envelope).
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -69,7 +70,9 @@ class PackageGraphBoundaryTest {
         "ui>download" to 64,
         "ui>extract" to 17,
         "ui>media" to 12,
-        "ui>storage" to 34
+        "ui>storage" to 34,
+        "vault>core" to 1,
+        "vault>storage" to 2
     )
 
     /** Referensi fully-qualified di badan kode (bukan KDoc) yang lolos dari ratchet impor. */
@@ -77,12 +80,12 @@ class PackageGraphBoundaryTest {
         "ui>core" to 1
     )
 
-    private val paket = setOf("core", "backup", "browser", "download", "ui", "adblock", "extract", "media", "script", "storage")
+    private val paket = setOf("core", "backup", "browser", "download", "ui", "adblock", "extract", "media", "script", "storage", "vault")
 
     private fun files() = AkarSumber.semuaBerkas()
 
     private val imporApp = Regex("""^import app\.dumulbungkus\.(\w+)\.(.+)$""")
-    private val rujukanFq = Regex("""\bapp\.dumulbungkus\.(core|backup|browser|download|ui|adblock|extract|media|script|storage)\.[A-Za-z_]\w*""")
+    private val rujukanFq = Regex("""\bapp\.dumulbungkus\.(core|backup|browser|download|ui|adblock|extract|media|script|storage|vault)\.[A-Za-z_]\w*""")
 
     private fun hitungImpor(berkas: List<AkarSumber.Berkas> = files()): Map<String, Int> {
         val hasil = sortedMapOf<String, Int>()

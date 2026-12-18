@@ -1,0 +1,221 @@
+package app.dumulbungkus.vault
+
+import app.dumulbungkus.storage.Envelope
+import java.io.IOException
+import java.security.GeneralSecurityException
+import java.security.SecureRandom
+
+/**
+ * v0.36.395 (password manager, batch 2): sesi vault (inti, tanpa UI). Memegang kunci vault dan daftar entri di memori hanya saat
+ * terbuka; [lock] menimpa nol kunci dan membuang daftar. Tiap perubahan langsung disimpan atomik ([VaultStore]); simpan gagal =
+ * memori tidak berubah. Semua operasi aman antar-thread (satu kunci). Operasi dengan PBKDF2 ([create], [unlock], [changeMaster])
+ * memblokir ratusan milidetik: panggil dari thread IO. Kunci otomatis ([AutoLock]) dicek di tiap operasi dan lewat [lockIfExpired].
+ *
+ * [kdf] dipilih pemanggil menurut perangkat ([kdfFor]); [iterations] bawaan 600 ribu (SHA-256) atau 1,3 juta (SHA-1, Android < 8).
+ * [now] = jam dinding untuk cap waktu entri.
+ */
+class Vault(
+    private val store: VaultStore,
+    private val kdf: String,
+    private val iterations: Int = VaultFile.defaultIterations(kdf),
+    private val random: SecureRandom = SecureRandom(),
+    private val now: () -> Long = { System.currentTimeMillis() },
+    val autoLock: AutoLock = AutoLock(),
+) {
+    enum class CreateResult { Created, AlreadyExists, TooShort, Unsupported, WriteFailed }
+    enum class UnlockResult { Unlocked, WrongPassword, Corrupt, Missing, Unsupported }
+    enum class ChangeMasterResult { Changed, Locked, WrongPassword, TooShort, Unsupported, WriteFailed }
+
+    sealed class EditResult {
+        class Saved(val entry: VaultEntry) : EditResult()
+        class Invalid(val reason: String) : EditResult()
+        object Locked : EditResult()
+        object NotFound : EditResult()
+        object WriteFailed : EditResult()
+    }
+
+    private var key: ByteArray? = null
+    private var header: VaultFile.Header? = null
+    private var list: List<VaultEntry> = emptyList()
+
+    @Synchronized fun exists(): Boolean = store.exists()
+
+    @Synchronized fun isUnlocked(): Boolean = key != null
+
+    @Synchronized
+    fun create(master: CharArray): CreateResult {
+        if (store.exists()) return CreateResult.AlreadyExists
+        if (MasterPolicy.problem(master) != null) return CreateResult.TooShort
+        val newKey = VaultFile.newVaultKey(random)
+        val plain = VaultCodec.encode(emptyList())
+        try {
+            val sealed = VaultFile.wrap(newKey, master, kdf, iterations, plain, random)
+            store.write(sealed.file)
+            startSession(newKey, sealed.header, emptyList())
+            return CreateResult.Created
+        } catch (e: GeneralSecurityException) {
+            newKey.fill(0)
+            return CreateResult.Unsupported
+        } catch (e: IOException) {
+            newKey.fill(0)
+            return CreateResult.WriteFailed
+        } finally {
+            plain.fill(0)
+        }
+    }
+
+    @Synchronized
+    fun unlock(master: CharArray): UnlockResult {
+        lock()
+        val main = store.readMain()
+        val bak = store.readBackup()
+        if (main == null && bak == null) return UnlockResult.Missing
+        if (master.isEmpty()) return UnlockResult.WrongPassword
+        var r: VaultFile.OpenResult? = main?.let { VaultFile.open(it, master) }
+        // berkas utama hilang/rusak (bukan kata sandi salah): coba salinan sebelumnya
+        if ((r == null || r is VaultFile.OpenResult.Malformed || r === VaultFile.OpenResult.Corrupt) && bak != null) {
+            val rb = VaultFile.open(bak, master)
+            if (rb is VaultFile.OpenResult.Ok) r = rb else if (r == null) r = rb
+        }
+        return when (r) {
+            is VaultFile.OpenResult.Ok -> {
+                val entries = try {
+                    VaultCodec.decode(r.plain)
+                } catch (e: VaultFormatException) {
+                    r.vaultKey.fill(0)
+                    return UnlockResult.Corrupt
+                } finally {
+                    r.plain.fill(0)
+                }
+                startSession(r.vaultKey, r.header, entries)
+                UnlockResult.Unlocked
+            }
+            VaultFile.OpenResult.WrongPassword -> UnlockResult.WrongPassword
+            VaultFile.OpenResult.Unsupported -> UnlockResult.Unsupported
+            else -> UnlockResult.Corrupt
+        }
+    }
+
+    @Synchronized
+    fun lock() {
+        key?.fill(0)
+        key = null
+        header = null
+        list = emptyList()
+    }
+
+    /** Kunci kalau batas diam terlewati; true kalau vault terkunci sesudahnya. */
+    @Synchronized
+    fun lockIfExpired(): Boolean {
+        if (key != null && autoLock.expired()) lock()
+        return key == null
+    }
+
+    /** Salinan daftar entri, atau null kalau terkunci (termasuk baru saja kena kunci otomatis). */
+    @Synchronized
+    fun entries(): List<VaultEntry>? = if (ensureOpen()) list.toList() else null
+
+    @Synchronized
+    fun add(title: String, origin: String?, username: String, password: String, notes: String): EditResult {
+        if (!ensureOpen()) return EditResult.Locked
+        if (list.size >= VaultCodec.MAX_ENTRIES) return EditResult.Invalid("terlalu banyak entri")
+        val t = now()
+        val e = VaultEntry(newId(), title, origin, username, password, notes, t, t)
+        e.problem()?.let { return EditResult.Invalid(it) }
+        return if (persist(list + e)) EditResult.Saved(e) else EditResult.WriteFailed
+    }
+
+    @Synchronized
+    fun update(id: String, title: String, origin: String?, username: String, password: String, notes: String): EditResult {
+        if (!ensureOpen()) return EditResult.Locked
+        val old = list.firstOrNull { it.id == id } ?: return EditResult.NotFound
+        val e = old.copy(title = title, origin = origin, username = username, password = password, notes = notes, updatedAt = now())
+        e.problem()?.let { return EditResult.Invalid(it) }
+        return if (persist(list.map { if (it.id == id) e else it })) EditResult.Saved(e) else EditResult.WriteFailed
+    }
+
+    @Synchronized
+    fun delete(id: String): EditResult {
+        if (!ensureOpen()) return EditResult.Locked
+        val old = list.firstOrNull { it.id == id } ?: return EditResult.NotFound
+        return if (persist(list.filter { it.id != id })) EditResult.Saved(old) else EditResult.WriteFailed
+    }
+
+    /**
+     * Ganti kata sandi utama: verifikasi yang lama, lalu bungkus ulang kunci vault yang sama dengan garam/IV baru (parameter KDF ikut
+     * disegarkan ke bawaan perangkat). Isi disegel ulang dengan IV baru karena header (AAD) berubah, tanpa menurunkan kunci isi lagi.
+     */
+    @Synchronized
+    fun changeMaster(old: CharArray, new: CharArray): ChangeMasterResult {
+        if (!ensureOpen()) return ChangeMasterResult.Locked
+        if (MasterPolicy.problem(new) != null) return ChangeMasterResult.TooShort
+        val k = key ?: return ChangeMasterResult.Locked
+        val h = header ?: return ChangeMasterResult.Locked
+        when (VaultFile.checkMaster(h, old)) {
+            null -> return ChangeMasterResult.Unsupported
+            false -> return ChangeMasterResult.WrongPassword
+            true -> Unit
+        }
+        val plain = VaultCodec.encode(list)
+        try {
+            val sealed = VaultFile.wrap(k, new, kdf, iterations, plain, random)
+            store.write(sealed.file)
+            header = sealed.header
+            autoLock.touch()
+            return ChangeMasterResult.Changed
+        } catch (e: GeneralSecurityException) {
+            return ChangeMasterResult.Unsupported
+        } catch (e: IOException) {
+            return ChangeMasterResult.WriteFailed
+        } finally {
+            plain.fill(0)
+        }
+    }
+
+    private fun startSession(k: ByteArray, h: VaultFile.Header, entries: List<VaultEntry>) {
+        key = k
+        header = h
+        list = entries
+        autoLock.touch()
+    }
+
+    /** True kalau terbuka dan belum lewat batas diam (sekaligus menghitungnya sebagai aktivitas). */
+    private fun ensureOpen(): Boolean {
+        if (key == null) return false
+        if (autoLock.expired()) {
+            lock()
+            return false
+        }
+        autoLock.touch()
+        return true
+    }
+
+    private fun persist(newList: List<VaultEntry>): Boolean {
+        val k = key ?: return false
+        val h = header ?: return false
+        val plain = VaultCodec.encode(newList)
+        return try {
+            val sealed = VaultFile.reseal(h, k, plain, random)
+            store.write(sealed.file)
+            header = sealed.header
+            list = newList
+            true
+        } catch (e: IOException) {
+            false
+        } catch (e: GeneralSecurityException) {
+            false
+        } finally {
+            plain.fill(0)
+        }
+    }
+
+    private fun newId(): String {
+        val b = ByteArray(16).also { random.nextBytes(it) }
+        return b.joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        /** PBKDF2-SHA256 baru ada sejak Android 8 (API 26); di bawahnya SHA-1 dengan iterasi lebih banyak. */
+        fun kdfFor(sdkInt: Int): String = if (sdkInt >= 26) Envelope.KDF_SHA256 else Envelope.KDF_SHA1
+    }
+}

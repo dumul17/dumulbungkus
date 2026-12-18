@@ -1,0 +1,45 @@
+package app.dumulbungkus.vault
+
+import app.dumulbungkus.AkarSumber
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * v0.36.395 (password manager, batch 2): package `app.dumulbungkus.vault` (inti vault, lapisan 3 sejajar `backup`/`download`). Isinya
+ * dikunci persis; impor dari package app lain dikunci di [bolehDariLuar] (boleh menyusut, jangan bertambah tanpa sengaja); dan
+ * paket ini TIDAK memakai API Android sama sekali (murni JVM: bisa diuji penuh di unit test, tidak bisa membocorkan kunci ke
+ * Log/Context). Pemasangan ke Android (folder privat, jam elapsedRealtime, UI) hidup di package lain pada batch berikutnya.
+ */
+class VaultPackageBoundaryTest {
+    private val isi = listOf("AutoLock.kt", "MasterPolicy.kt", "PasswordGenerator.kt", "Vault.kt", "VaultCodec.kt", "VaultEntry.kt", "VaultFile.kt", "VaultOrigin.kt", "VaultStore.kt")
+    private val bolehDariLuar = setOf("core.UrlHost", "storage.Envelope")
+
+    private fun files() = AkarSumber.kt("vault").toList()
+
+    @Test fun semuaBerkasBerpaketVault() {
+        for (f in files()) assertEquals(f.name, "package app.dumulbungkus.vault", f.readLines().first { it.startsWith("package ") })
+    }
+
+    @Test fun isiVaultLengkap() {
+        assertEquals(isi, files().map { it.name }.sorted())
+    }
+
+    @Test fun imporRootTidakBertambah() {
+        val pakai = files().flatMap { it.readLines() }
+            .filter { it.startsWith("import app.dumulbungkus.") && !it.startsWith("import app.dumulbungkus.vault.") }
+            .map { it.removePrefix("import app.dumulbungkus.").trim() }.toSet()
+        assertEquals(emptySet<String>(), pakai - bolehDariLuar)
+    }
+
+    @Test fun tanpaApiAndroidDanTanpaLog() {
+        val android = files().flatMap { f -> f.readLines().filter { it.trim().startsWith("import android.") || it.trim().startsWith("import androidx.") }.map { "${f.name}: ${it.trim()}" } }
+        assertEquals(emptyList<String>(), android)
+        val log = files().filter { f -> f.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.any { Regex("""\b(Log\.|println\(|printStackTrace)""").containsMatchIn(it) } }.map { it.name }
+        assertEquals(emptyList<String>(), log)
+    }
+
+    @Test fun vaultTidakAdaDiLapisanDiBawahBackupDanTidakMengimporBackup() {
+        assertTrue(files().none { f -> f.readLines().any { it.startsWith("import app.dumulbungkus.backup.") } })
+    }
+}
