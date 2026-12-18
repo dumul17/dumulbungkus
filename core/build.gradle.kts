@@ -16,7 +16,7 @@ android {
     }
 
     testOptions {
-        // sama dengan :app, disiapkan untuk saat test core pindah ke sini
+        // sama dengan :app; v0.36.387: test subjek core (4 berkas, 26 test) sekarang tinggal di sini
         unitTests.isReturnDefaultValues = true
     }
 
@@ -39,4 +39,7 @@ dependencies {
     // jadi konsumen core wajib melihatnya di compile classpath.
     api("com.squareup.okhttp3:okhttp:4.12.0")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // v0.36.387: test core pindah ke modul ini (junit saja).
+    testImplementation("junit:junit:4.13.2")
 }
