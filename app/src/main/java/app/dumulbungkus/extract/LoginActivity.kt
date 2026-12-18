@@ -108,6 +108,7 @@ object CookieStore {
                 val o = JSONObject(snap)
                 for (url in o.keys()) restoreInto(cm, url, o.getString(url))
                 cm.flush()
+                bridgeLogin(cm, ctx)
                 return
             } catch (e: Exception) {
                 // salinan rusak: pakai cara lama di bawah
@@ -120,6 +121,26 @@ object CookieStore {
             "https://www.1024terabox.com" to "1024terabox.com",
             "https://dm.1024tera.com" to "1024tera.com",
         )) restoreInto(cm, url, stored, root)
+        cm.flush()
+        bridgeLogin(cm, ctx)
+    }
+
+    /**
+     * v0.36.366 (bug ndus): login dibuat di satu domain TeraBox, tapi link share bisa di domain lain yang tidak berbagi cookie
+     * (mis. 1024terabox.com). Domain yang belum punya ndus diberi ndus yang tersimpan; yang sudah punya tidak ditimpa.
+     */
+    private fun bridgeLogin(cm: CookieManager, ctx: Context) {
+        val snap = prefs(ctx).getString(KEY_SNAP, null)
+        val fromSnap = try {
+            snap?.let { s -> JSONObject(s).let { o -> o.keys().asSequence().mapNotNull { TeraBoxCookies.ndusOf(o.optString(it)) }.firstOrNull() } }
+        } catch (e: Exception) {
+            null
+        }
+        val ndus = fromSnap ?: TeraBoxCookies.ndusOf(load(ctx)) ?: return
+        for (root in TeraBoxCookies.ROOTS) {
+            val url = "https://www.$root"
+            if (TeraBoxCookies.ndusOf(cm.getCookie(url)) == null) cm.setCookie(url, TeraBoxCookies.bridgeCookie(ndus, root))
+        }
         cm.flush()
     }
 
