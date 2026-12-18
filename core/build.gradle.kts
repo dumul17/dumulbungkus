@@ -16,7 +16,7 @@ android {
     }
 
     testOptions {
-        // sama dengan :app; v0.36.387: test subjek core (4 berkas, 26 test) sekarang tinggal di sini
+        // sama dengan :app; v0.36.387: test subjek core (4 berkas, 25 test; satu test Pixeldrain yang butuh PixeldrainExtractor tinggal di :app) sekarang tinggal di sini
         unitTests.isReturnDefaultValues = true
     }
 

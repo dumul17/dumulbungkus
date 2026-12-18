@@ -141,7 +141,9 @@ object AudioExtract {
                     if (t < 0L) break // habis
                     buf.clear()
                     val n = ex.readSampleData(buf, 0)
-                    if (n < 0) break
+                    // v0.36.389 (audit): sampleTime >= 0 berarti masih ada sampel; bacaan negatif di sini bukan EOF normal. Dulu di-break dan hasil
+                    // terpotong tetap sukses selama written > 0.
+                    if (n < 0) throw Fail("data suara terpotong di tengah sumber")
                     if (base < 0L) base = t
                     info.set(0, n, (t - base).coerceAtLeast(0L), android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME)
                     m.writeSampleData(outTrack, buf, info)
