@@ -1,5 +1,6 @@
 package app.dumulbungkus.extract
 
+import app.dumulbungkus.AkarSumber
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
