@@ -17,7 +17,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.dumulbungkus.R
-import app.dumulbungkus.ui.Row
 import com.google.android.material.color.MaterialColors
 
 /**
