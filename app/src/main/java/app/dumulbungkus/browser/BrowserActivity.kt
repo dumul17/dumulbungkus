@@ -122,10 +122,13 @@ class BrowserActivity : AppCompatActivity() {
     })
 
     /** v0.36.240: token watchdog skeleton beranda FB, sendiri supaya tidak saling membatalkan pengawas pemulihan. */
-    private val fbHome = FbHomeWatch(object : FbHomeWatch.Host {
+    private val fbHome = FbHomeWatch<WebView>(object : FbHomeWatch.Host<WebView> {
         override fun covered() = onStart || homeOver
         override fun current(w: WebView) = w === web && !isFinishing && !isDestroyed
-        override fun tab() = curTab()
+        override fun tab(): Any = curTab()
+        override fun url(w: WebView): String? = w.url
+        override fun later(w: WebView, delayMs: Long, block: () -> Unit) { w.postDelayed(block, delayMs) }
+        override fun now() = android.os.SystemClock.elapsedRealtime()
         override fun probe(w: WebView, act: (String) -> Unit) = DocProbe.run(w, act)
         override fun loadFresh(w: WebView) {
             syncTab() // alamat SPA beranda belum tentu ada di tab; freshLoad memuat dari alamat tab
@@ -907,6 +910,7 @@ class BrowserActivity : AppCompatActivity() {
                 pageUrl = web.url.orEmpty()
                 if (!urlBox.hasFocus()) urlBox.setText(pageUrl)
                 refresh()
+                fbHome.arm(web) // v0.36.368: probe mati selagi Beranda menutupi; halaman semula bisa masih skeleton
             }
             web.canGoBack() -> {
                 PageAutoplay.forHistory(web, -1) // v0.36.169 (audit #10)

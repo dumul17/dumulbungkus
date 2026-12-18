@@ -14,7 +14,7 @@ internal class BrowserLifecycle(
     private val host: Host,
     private val collector: SniffCollector,
     private val heldWebs: HeldWebs,
-    private val fbHome: FbHomeWatch,
+    private val fbHome: FbHomeWatch<WebView>,
 ) {
     interface Host {
         val web: WebView
