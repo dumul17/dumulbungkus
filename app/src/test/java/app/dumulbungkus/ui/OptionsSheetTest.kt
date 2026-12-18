@@ -16,7 +16,7 @@ class OptionsSheetTest {
     }
 
     @Test fun unduhScreenTidakMemegangOpsiLagi() {
-        val d = listOf("src/main/java/app/dumulbungkus/ui", "app/src/main/java/app/dumulbungkus/ui").map { File(it) }.firstOrNull { it.isDirectory }
+        val d = AkarSumber.folderOrNull("ui")
         val src = File(checkNotNull(d), "UnduhScreen.kt").readText()
         for (k in listOf("fun OptionsSheet(", "fun OptionRow(", "fun clashLabel(", "NameClashSetting")) {
             assertTrue("UnduhScreen masih memuat $k", k !in src)

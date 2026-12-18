@@ -1,6 +1,5 @@
 package app.dumulbungkus.extract
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -16,12 +15,7 @@ import org.junit.Test
 class ExtractPackageBoundaryTest {
     private val bolehDariLuar = setOf("R", "core.BODY_PARSE_MAX", "core.DashMark", "core.DirectLaneSet", "core.DirectLaneSource", "core.DirectLinks", "core.DirectSource", "core.DownloadSource", "core.DriveLinks", "core.DriveRef", "core.DriveSource", "core.ExtractScope", "core.HeadProbe", "core.HlsMark", "core.HlsPlaylist", "core.LinkSource", "core.MediaKind", "core.PixeldrainLinks", "core.PixeldrainSource", "core.RedirectGuard", "core.RemoteFile", "core.ShareInfo", "core.Sources", "core.TeraBoxLinks", "core.TeraBoxSource", "core.UrlFast", "core.UrlHost", "core.textCapped", "media.HlsChoice", "media.HlsIo", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "storage.AppPrefs", "storage.Prefs", "storage.SniffHeaders")
 
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus/extract", "app/src/main/java/app/dumulbungkus/extract").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
-
-    private fun files() = dir().walkTopDown().filter { it.extension == "kt" }.toList()
+    private fun files() = AkarSumber.kt("extract").toList()
 
     @Test fun semuaBerkasBerpaketExtract() {
         for (f in files()) assertEquals(f.name, "package app.dumulbungkus.extract", f.readLines().first { it.startsWith("package ") })

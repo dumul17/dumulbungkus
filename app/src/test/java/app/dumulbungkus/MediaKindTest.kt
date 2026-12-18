@@ -4,7 +4,6 @@ import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.HlsMark
 import app.dumulbungkus.core.MediaKind
 import app.dumulbungkus.core.RemoteFile
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -76,10 +75,9 @@ class MediaKindTest {
      * alamat masukan (string, belum jadi [RemoteFile]). Berkas lain tidak boleh menambah; baca [RemoteFile.kind].
      */
     @Test fun markerParsingStaysInOnePlace() {
-        val dir = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.first { it.isDirectory }
         val re = Regex("(HlsMark|DashMark)\\.isMarked\\s*\\(")
         val allowed = mapOf("MediaKind.kt" to 2, "DirectExtractor.kt" to 2)
-        for (f in dir.walkTopDown().filter { it.isFile && it.extension == "kt" }) {
+        for (f in AkarSumber.kt()) {
             var n = 0
             f.forEachLine { line ->
                 val t = line.trim()

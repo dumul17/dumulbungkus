@@ -12,7 +12,7 @@ import org.junit.Test
  */
 class BrowserLifecycleBoundaryTest {
     private fun browserDir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus/browser", "app/src/main/java/app/dumulbungkus/browser").map { File(it) }.firstOrNull { it.isDirectory }
+        val d = AkarSumber.folderOrNull("browser")
         return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
     }
 

@@ -30,8 +30,7 @@ class BerkasConvertTest {
 
     /** v0.36.367: ruang dicek SEBELUM nama dan dokumen tujuan dibuat; kurang = dialog, bukan toast. */
     @Test fun ruangDiperiksaSebelumTujuanDibuat() {
-        val d = listOf("src/main/java/app/dumulbungkus/ui", "app/src/main/java/app/dumulbungkus/ui")
-            .map { java.io.File(it) }.first { it.isDirectory }
+        val d = AkarSumber.folder("ui")
         val c = java.io.File(d, "BerkasConvert.kt").readText()
         val body = c.substringAfter("internal fun remuxEntry(").substringBefore("internal fun audioEntry(")
         assertTrue(body.indexOf("TsRemux.spaceShortage(") in 0 until body.indexOf("freeMp4Name("))

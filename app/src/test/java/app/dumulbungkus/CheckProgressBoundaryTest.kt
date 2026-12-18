@@ -13,10 +13,7 @@ import org.junit.Test
  * Pagar sumber (gaya [PrefsBoundaryTest]): kalau merah, jangan hidupkan lagi state global; teruskan lewat lambda/ViewModel.
  */
 class CheckProgressBoundaryTest {
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
+    private fun dir(): File = AkarSumber.folder()
 
     private fun code(f: File): List<String> = f.readLines().filterNot {
         val t = it.trim()
@@ -25,7 +22,7 @@ class CheckProgressBoundaryTest {
 
     @Test fun objekGlobalCheckProgressSudahTiada() {
         assertFalse(File(dir(), "CheckProgress.kt").exists())
-        val hit = dir().walkTopDown().filter { it.extension == "kt" }
+        val hit = AkarSumber.kt()
             .flatMap { f -> code(f).filter { "CheckProgress" in it }.asSequence() }.toList()
         assertEquals(emptyList<String>(), hit)
     }

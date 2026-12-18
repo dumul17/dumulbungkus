@@ -10,7 +10,7 @@ import org.junit.Test
  */
 class AdScriptsBoundaryTest {
     private fun lines(name: String): List<String> {
-        val d = listOf("src/main/java/app/dumulbungkus/adblock", "app/src/main/java/app/dumulbungkus/adblock").map { File(it) }.firstOrNull { it.isDirectory }
+        val d = AkarSumber.folderOrNull("adblock")
         return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }.let { File(it, name) }.readLines()
     }
 

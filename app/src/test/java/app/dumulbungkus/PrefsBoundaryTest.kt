@@ -11,10 +11,7 @@ import org.junit.Test
  * Pagar sumber (gaya [DownloadFlowVmTest]): kalau merah, pindahkan logikanya ke pembaca, jangan balikkan impor ke `Prefs`.
  */
 class PrefsBoundaryTest {
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
+    private fun dir(): File = AkarSumber.folder()
 
     private fun code(name: String): List<String> = File(dir(), name).readLines().filterNot {
         val t = it.trim()
@@ -32,7 +29,7 @@ class PrefsBoundaryTest {
 
     @Test fun pemanggilTidakMembacaKebijakanLewatPrefs() {
         val bad = listOf("Prefs.directLanes", "Prefs.setDirectLanes", "Prefs.nameClash", "Prefs.setNameClash")
-        val hit = dir().walkTopDown().filter { it.extension == "kt" }
+        val hit = AkarSumber.kt()
             .flatMap { f -> f.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.filter { l -> bad.any { it in l } }.asSequence() }
             .toList()
         assertEquals(emptyList<String>(), hit)

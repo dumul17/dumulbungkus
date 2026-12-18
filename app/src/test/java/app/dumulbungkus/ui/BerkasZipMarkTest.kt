@@ -11,10 +11,7 @@ import org.junit.Test
  * murni diuji langsung dan sisanya pagar sumber (gaya CheckProgressBoundaryTest) untuk angka dan aturan yang pernah diputuskan.
  */
 class BerkasZipMarkTest {
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus/ui", "app/src/main/java/app/dumulbungkus/ui").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
+    private fun dir(): File = AkarSumber.folder("ui")
 
     private fun mark(): String = File(dir(), "BerkasZipMark.kt").readText()
 

@@ -1,6 +1,5 @@
 package app.dumulbungkus.adblock
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -13,12 +12,7 @@ import org.junit.Test
 class AdblockPackageBoundaryTest {
     private val bolehDariRoot = setOf("R", "core.LinkClean", "core.Site", "core.SourceRouter", "script.ScriptEntry", "script.ScriptRegistry", "script.SyncResult", "storage.BrowserPrefs")
 
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus/adblock", "app/src/main/java/app/dumulbungkus/adblock").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
-
-    private fun files() = dir().walkTopDown().filter { it.extension == "kt" }.toList()
+    private fun files() = AkarSumber.kt("adblock").toList()
 
     @Test fun semuaBerkasBerpaketAdblock() {
         for (f in files()) assertEquals(f.name, "package app.dumulbungkus.adblock", f.readLines().first { it.startsWith("package ") })

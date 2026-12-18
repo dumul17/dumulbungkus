@@ -9,10 +9,7 @@ import org.junit.Test
  * nama komponennya dipegang launcher (widget yang sudah terpasang hilang kalau diganti) dan dipakai `upd.sh`.
  */
 class RootPackageBoundaryTest {
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
+    private fun dir(): File = AkarSumber.folder()
 
     private fun kt(sub: String) = File(dir(), sub).listFiles().orEmpty().filter { it.extension == "kt" }
 

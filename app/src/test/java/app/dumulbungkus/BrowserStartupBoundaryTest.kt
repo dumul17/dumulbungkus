@@ -12,7 +12,7 @@ class BrowserStartupBoundaryTest {
     private val parts = listOf("restoreTabs(", "Incognito.wipe()", "SniffHeaders.lastPage(")
 
     private fun code(name: String): List<String> {
-        val d = listOf("src/main/java/app/dumulbungkus/browser", "app/src/main/java/app/dumulbungkus/browser").map { File(it) }.firstOrNull { it.isDirectory }
+        val d = AkarSumber.folderOrNull("browser")
         return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }.let { File(it, name) }.readLines().filterNot {
             val t = it.trim()
             t.isEmpty() || t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")

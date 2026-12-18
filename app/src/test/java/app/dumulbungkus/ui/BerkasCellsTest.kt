@@ -54,7 +54,7 @@ class BerkasCellsTest {
     }
 
     private fun cells(): String {
-        val d = listOf("src/main/java/app/dumulbungkus/ui", "app/src/main/java/app/dumulbungkus/ui").map { File(it) }.firstOrNull { it.isDirectory }
+        val d = AkarSumber.folderOrNull("ui")
         return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "BerkasCells.kt").readText()
     }
 
@@ -68,7 +68,7 @@ class BerkasCellsTest {
     }
 
     @Test fun layarTidakMemilikiLagiSel() {
-        val d = listOf("src/main/java/app/dumulbungkus/ui", "app/src/main/java/app/dumulbungkus/ui").map { File(it) }.first { it.isDirectory }
+        val d = AkarSumber.folder("ui")
         val screen = File(d, "BerkasScreen.kt").readText()
         for (n in listOf("fun GridCell(", "fun ListRow(", "fun UpRow(", "fun UpCell(", "fun TileContent(", "fun iconFor(", "fun subtitleOf(")) {
             assertFalse(n, n in screen)

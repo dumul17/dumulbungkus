@@ -10,7 +10,7 @@ import org.junit.Test
  */
 class AdBlockFacadeBoundaryTest {
     @Test fun adBlockTinggalFasad() {
-        val d = listOf("src/main/java/app/dumulbungkus/adblock", "app/src/main/java/app/dumulbungkus/adblock").map { File(it) }.firstOrNull { it.isDirectory }
+        val d = AkarSumber.folderOrNull("adblock")
         val src = File(checkNotNull(d), "AdBlock.kt").readLines().filterNot {
             val t = it.trim()
             t.isEmpty() || t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")

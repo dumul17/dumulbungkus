@@ -3,7 +3,6 @@ package app.dumulbungkus.download
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * v0.36.344: coba ulang folder memakai link asal, kartu Unduh penuh ulang hilang sendiri.
@@ -11,12 +10,7 @@ import java.io.File
  */
 class RetryOriginTest {
     private fun src(name: String): String {
-        val roots = listOf(
-            File("src/main/java/app/dumulbungkus"),
-            File("app/src/main/java/app/dumulbungkus"),
-        )
-        val root = roots.firstOrNull { it.isDirectory } ?: error("akar sumber tidak ketemu")
-        return root.walkTopDown().first { it.name == name }.readText()
+        return AkarSumber.kt().first { it.name == name }.readText()
     }
 
     @Test

@@ -27,7 +27,7 @@ class BerkasSisaTest {
     }
 
     private fun src(): String {
-        val d = listOf("src/main/java/app/dumulbungkus/ui", "app/src/main/java/app/dumulbungkus/ui").map { File(it) }.firstOrNull { it.isDirectory }
+        val d = AkarSumber.folderOrNull("ui")
         return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "BerkasSisa.kt").readText()
     }
 
@@ -57,7 +57,7 @@ class BerkasSisaTest {
     }
 
     @Test fun layarTidakMemilikiLagiBagianSisa() {
-        val d = listOf("src/main/java/app/dumulbungkus/ui", "app/src/main/java/app/dumulbungkus/ui").map { File(it) }.first { it.isDirectory }
+        val d = AkarSumber.folder("ui")
         val screen = File(d, "BerkasScreen.kt").readText()
         for (n in listOf("fun recFor(", "fun recStrict(", "fun findSisa(", "fun findSisaPart(", "fun partCandidates(", "fun SisaBar(")) {
             assertFalse(n, n in screen)

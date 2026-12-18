@@ -75,8 +75,7 @@ class BerkasConfirmTest {
 
     // ---- pagar sumber ----
 
-    private fun dir(): File = listOf("src/main/java/app/dumulbungkus/ui", "app/src/main/java/app/dumulbungkus/ui")
-        .map { File(it) }.firstOrNull { it.isDirectory } ?: error("sumber tidak ketemu dari ${File(".").absolutePath}")
+    private fun dir(): File = AkarSumber.folder("ui")
 
     private fun code(name: String): String = File(dir(), name).readLines().filterNot {
         val t = it.trim()

@@ -12,7 +12,7 @@ class PageRecoveryBoundaryTest {
     private val parts = listOf("fun armRestore", "fun freshLoad(w: W)", "fun watchParked(", "RESTORE_WATCH_MS")
 
     private fun code(name: String): List<String> {
-        val d = listOf("src/main/java/app/dumulbungkus/browser", "app/src/main/java/app/dumulbungkus/browser").map { File(it) }.firstOrNull { it.isDirectory }
+        val d = AkarSumber.folderOrNull("browser")
         return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }.let { File(it, name) }.readLines().filterNot {
             val t = it.trim()
             t.isEmpty() || t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")

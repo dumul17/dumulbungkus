@@ -13,6 +13,8 @@ import org.junit.Test
  * Susunan (atas ke bawah): root > ui, browser > backup, download > extract, adblock > media, storage, script > core.
  * Package baru wajib diberi lapisan ([semuaPackageAdaDiLapisan]); pengecualian wajib masih ada (tidak boleh basi) dan hanya
  * tujuan Intent ([pengecualianHanyaTujuanIntent]). Nol perubahan produksi.
+ * v0.36.373 (multi-module, langkah 1): berkas dibaca lewat [AkarSumber.semuaBerkas], yaitu SEMUA akar sumber sekaligus, jadi pindah
+ * package ke modul Gradle lain tidak membuat pagar ini buta ([membacaBanyakAkarSumber] membuktikannya dengan dua akar).
  */
 class PackageDirectionTest {
     /** Angka lebih besar = lebih atas. */
@@ -45,39 +47,30 @@ class PackageDirectionTest {
         Tepi("ui/ComposeHostActivity.kt", "ui", "browser", "BrowserActivity", true)
     )
 
-    private fun root(): File {
-        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
-
-    private fun files() = root().walkTopDown().filter { it.extension == "kt" }.toList()
-
-    private fun jalur(f: File): String = f.relativeTo(root()).path.replace(File.separatorChar, '/')
-
-    private fun paketDari(f: File): String = jalur(f).substringBefore('/', "").ifEmpty { "root" }
+    private fun files() = AkarSumber.semuaBerkas()
 
     private val imporApp = Regex("""^import app\.dumulbungkus\.(\w+)\.(.+)$""")
     private val rujukanFq = Regex("""\bapp\.dumulbungkus\.(\w+)\.([A-Za-z_]\w*)""")
 
-    private fun badan(f: File): String = f.readLines()
+    private fun badan(b: AkarSumber.Berkas): String = b.file.readLines()
         .filterNot { it.trim().startsWith("import ") || it.trim().startsWith("package ") }.joinToString("\n")
         .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
         .replace(Regex("//.*"), "")
 
-    private fun semuaTepi(): Set<Tepi> {
+    private fun semuaTepi(berkas: List<AkarSumber.Berkas> = files()): Set<Tepi> {
         val hasil = mutableSetOf<Tepi>()
-        for (f in files()) {
-            val dari = paketDari(f)
-            for (l in f.readLines()) {
+        for (b in berkas) {
+            val dari = b.paket
+            for (l in b.file.readLines()) {
                 val m = imporApp.matchEntire(l.trim()) ?: continue
                 val ke = m.groupValues[1]
                 if (ke !in paket || ke == dari) continue
-                hasil += Tepi(jalur(f), dari, ke, m.groupValues[2].substringBefore('.'), false)
+                hasil += Tepi(b.jalur, dari, ke, m.groupValues[2].substringBefore('.'), false)
             }
-            for (m in rujukanFq.findAll(badan(f))) {
+            for (m in rujukanFq.findAll(badan(b))) {
                 val ke = m.groupValues[1]
                 if (ke !in paket || ke == dari) continue
-                hasil += Tepi(jalur(f), dari, ke, m.groupValues[2], true)
+                hasil += Tepi(b.jalur, dari, ke, m.groupValues[2], true)
             }
         }
         return hasil
@@ -86,7 +79,7 @@ class PackageDirectionTest {
     private fun turun(t: Tepi): Boolean = lapisan.getValue(t.dari) > lapisan.getValue(t.ke)
 
     @Test fun semuaPackageAdaDiLapisan() {
-        assertEquals(emptySet<String>(), files().map { paketDari(it) }.toSet() - lapisan.keys)
+        assertEquals(emptySet<String>(), files().map { it.paket }.toSet() - lapisan.keys)
     }
 
     @Test fun tidakAdaTepiNaikAtauDatarBaru() {
@@ -107,7 +100,7 @@ class PackageDirectionTest {
     @Test fun pengecualianHanyaTujuanIntent() {
         val salah = mutableListOf<String>()
         for (t in pengecualian) {
-            val f = files().first { jalur(it) == t.berkas }
+            val f = files().first { it.jalur == t.berkas }
             val pola = if (t.fq) """\bapp\.dumulbungkus\.${t.ke}\.${t.nama}\b""" else """\b${t.nama}\b"""
             for (m in Regex(pola + """(?!::class\.java|\.EXTRA_)""").findAll(badan(f))) {
                 val b = badan(f)
@@ -115,5 +108,35 @@ class PackageDirectionTest {
             }
         }
         assertEquals(emptyList<String>(), salah)
+    }
+
+    private fun tulis(akar: File, jalur: String, isi: String) {
+        val f = File(akar, jalur)
+        f.parentFile.mkdirs()
+        f.writeText(isi)
+    }
+
+    /** Dua akar sumber (dua "modul"): tepi dari kedua akar terbaca, jalurnya relatif ke akar masing-masing, dan tepi naik tetap ketahuan. */
+    @Test fun membacaBanyakAkarSumber() {
+        val tmp = java.nio.file.Files.createTempDirectory("arah").toFile()
+        try {
+            val a = File(tmp, "a")
+            val b = File(tmp, "b")
+            tulis(a, "ui/Layar.kt", "package app.dumulbungkus.ui\n\nimport app.dumulbungkus.download.Antre\n")
+            tulis(b, "download/Antre.kt", "package app.dumulbungkus.download\n\nimport app.dumulbungkus.core.Model\nimport app.dumulbungkus.ui.Layar\n")
+            tulis(b, "core/Model.kt", "package app.dumulbungkus.core\n")
+            val tepi = semuaTepi(AkarSumber.berkasDi(listOf(a, b)))
+            assertEquals(
+                setOf(
+                    Tepi("ui/Layar.kt", "ui", "download", "Antre", false),
+                    Tepi("download/Antre.kt", "download", "core", "Model", false),
+                    Tepi("download/Antre.kt", "download", "ui", "Layar", false)
+                ),
+                tepi
+            )
+            assertEquals(setOf(Tepi("download/Antre.kt", "download", "ui", "Layar", false)), tepi.filterNot { turun(it) }.toSet())
+        } finally {
+            tmp.deleteRecursively()
+        }
     }
 }

@@ -1,6 +1,5 @@
 package app.dumulbungkus
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,15 +10,10 @@ import org.junit.Test
  * lewat [ScriptRegistry] (skrip awal dokumen, jembatan) atau, untuk `evaluateJavascript`, tambahkan keputusannya ke daftar ini dengan sadar.
  */
 class RegistryRatchetTest {
-    private fun srcDir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
-
     private fun counts(call: String): Map<String, Int> {
         val re = Regex(Regex.escape(call) + "\\s*\\(")
         val out = sortedMapOf<String, Int>()
-        srcDir().walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
+        AkarSumber.kt().forEach { f ->
             var n = 0
             f.forEachLine { line ->
                 val t = line.trim()

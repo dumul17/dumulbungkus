@@ -12,10 +12,7 @@ import org.junit.Test
  * pernah diputuskan tidak berubah diam-diam.
  */
 class BerkasThumbsTest {
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus/ui", "app/src/main/java/app/dumulbungkus/ui").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
+    private fun dir(): File = AkarSumber.folder("ui")
 
     private fun code(name: String): List<String> = File(dir(), name).readLines().filterNot {
         val t = it.trim()

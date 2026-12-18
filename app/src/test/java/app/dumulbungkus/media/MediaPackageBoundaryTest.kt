@@ -1,6 +1,5 @@
 package app.dumulbungkus.media
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,12 +10,7 @@ import org.junit.Test
  * v0.36.363 (batch 5, sisa): media tidak lagi mengimpor extract sama sekali (`ExtractScope`/`HlsPlaylist`/`HeadProbe` ke core, `ExternalPlay.resolveAll` memakai lambda).
  */
 class MediaPackageBoundaryTest {
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus/media", "app/src/main/java/app/dumulbungkus/media").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
-
-    private fun files() = dir().walkTopDown().filter { it.extension == "kt" }.toList()
+    private fun files() = AkarSumber.kt("media").toList()
 
     @Test fun semuaBerkasBerpaketMedia() {
         assertTrue(files().isNotEmpty())

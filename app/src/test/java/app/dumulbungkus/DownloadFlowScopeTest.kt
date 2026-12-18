@@ -11,7 +11,7 @@ import org.junit.Test
  */
 class DownloadFlowScopeTest {
     private fun code(name: String = "DownloadFlow.kt"): List<String> {
-        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
+        val d = AkarSumber.folderOrNull()
         return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "download/$name").readLines().filterNot {
             val t = it.trim()
             t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")

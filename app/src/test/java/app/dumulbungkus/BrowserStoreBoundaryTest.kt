@@ -10,17 +10,14 @@ import org.junit.Test
  * balikkan `WebView` ke `BrowserStore`; kalau pemakai baru butuh WebView titipan, lewatkan lewat `BrowserActivity`.
  */
 class BrowserStoreBoundaryTest {
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
+    private fun dir(): File = AkarSumber.folder()
 
     private fun code(f: File): List<String> = f.readLines().filterNot {
         val t = it.trim()
         t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
     }
 
-    private fun kt() = dir().walkTopDown().filter { it.extension == "kt" }
+    private fun kt() = AkarSumber.kt()
 
     @Test fun browserStoreTidakTahuWebView() {
         assertEquals(emptyList<String>(), code(File(dir(), "browser/BrowserStore.kt")).filter { "WebView" in it || "android.webkit" in it })

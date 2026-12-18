@@ -13,10 +13,7 @@ import org.junit.Test
 class AppPrefsOwnerTest {
     private val owners = listOf("storage/Prefs.kt", "storage/History.kt", "storage/Sessions.kt", "extract/DriveAuth.kt")
 
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
+    private fun dir(): File = AkarSumber.folder()
 
     private fun code(f: File): List<String> = f.readLines().filterNot {
         val t = it.trim()
@@ -24,7 +21,7 @@ class AppPrefsOwnerTest {
     }
 
     @Test fun hanyaAppPrefsYangMenyebutNamaBerkas() {
-        val users = dir().walkTopDown().filter { it.extension == "kt" }
+        val users = AkarSumber.kt()
             .filter { f -> code(f).any { "\"dumulbungkus_prefs\"" in it } }.map { it.name }.toList()
         assertEquals(listOf("AppPrefs.kt"), users)
     }

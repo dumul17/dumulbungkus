@@ -8,7 +8,7 @@ import org.junit.Test
 /** v0.36.318: bedah DownloadFlow batch 7. Mulai unduhan + coba ulang tinggal di [StartFlow]; pagar sumber. */
 class StartFlowBoundaryTest {
     private fun code(name: String): List<String> {
-        val d = listOf("src/main/java/app/dumulbungkus/download", "app/src/main/java/app/dumulbungkus/download").map { File(it) }.firstOrNull { it.isDirectory }
+        val d = AkarSumber.folderOrNull("download")
         return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, name).readLines().filterNot {
             val t = it.trim()
             t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")

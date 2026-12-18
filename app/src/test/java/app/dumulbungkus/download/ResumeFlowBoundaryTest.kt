@@ -8,7 +8,7 @@ import org.junit.Test
 /** v0.36.316: bedah DownloadFlow batch 6. Pintu masuk Lanjutkan + hasil Cek tinggal di [ResumeFlow]; pagar sumber. */
 class ResumeFlowBoundaryTest {
     private fun code(name: String): List<String> {
-        val d = listOf("src/main/java/app/dumulbungkus/download", "app/src/main/java/app/dumulbungkus/download").map { File(it) }.firstOrNull { it.isDirectory }
+        val d = AkarSumber.folderOrNull("download")
         return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, name).readLines().filterNot {
             val t = it.trim()
             t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")

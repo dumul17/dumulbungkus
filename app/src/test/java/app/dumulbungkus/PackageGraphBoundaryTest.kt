@@ -34,6 +34,7 @@ import org.junit.Test
  * `ExternalPlay.resolveAll` tidak lagi menerima `Extractor` tapi lambda `(HeadProbe) -> List<DownloadSource>` (satu-satunya pemanggil, MainViewModel,
  * meneruskan `extractor.resolveDownload`). media sekarang tidak mengimpor extract sama sekali.
  * v0.36.364 (batch 6): arah dikunci di `PackageDirectionTest` (tiap tepi turun menurut lapisan, pengecualian Intent terdaftar); test ini tetap mengunci jumlah tepi.
+ * v0.36.373 (multi-module, langkah 1): berkas dibaca lewat [AkarSumber.semuaBerkas] (semua akar sumber), bukan menebak satu path dari direktori kerja.
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -78,23 +79,16 @@ class PackageGraphBoundaryTest {
 
     private val paket = setOf("core", "backup", "browser", "download", "ui", "adblock", "extract", "media", "script", "storage")
 
-    private fun root(): File {
-        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
-
-    private fun files() = root().walkTopDown().filter { it.extension == "kt" }.toList()
-
-    private fun paketDari(f: File): String = f.relativeTo(root()).path.substringBefore(File.separatorChar, "").ifEmpty { "root" }
+    private fun files() = AkarSumber.semuaBerkas()
 
     private val imporApp = Regex("""^import app\.dumulbungkus\.(\w+)\.(.+)$""")
     private val rujukanFq = Regex("""\bapp\.dumulbungkus\.(core|backup|browser|download|ui|adblock|extract|media|script|storage)\.[A-Za-z_]\w*""")
 
-    private fun hitungImpor(): Map<String, Int> {
+    private fun hitungImpor(berkas: List<AkarSumber.Berkas> = files()): Map<String, Int> {
         val hasil = sortedMapOf<String, Int>()
-        for (f in files()) {
-            val dari = paketDari(f)
-            for (l in f.readLines()) {
+        for (b in berkas) {
+            val dari = b.paket
+            for (l in b.file.readLines()) {
                 val m = imporApp.matchEntire(l.trim()) ?: continue
                 val ke = m.groupValues[1]
                 if (ke !in paket || ke == dari) continue
@@ -104,11 +98,11 @@ class PackageGraphBoundaryTest {
         return hasil
     }
 
-    private fun hitungFq(): Map<String, Int> {
+    private fun hitungFq(berkas: List<AkarSumber.Berkas> = files()): Map<String, Int> {
         val hasil = sortedMapOf<String, Int>()
-        for (f in files()) {
-            val dari = paketDari(f)
-            val badan = f.readLines().filterNot { it.trim().startsWith("import ") || it.trim().startsWith("package ") }.joinToString("\n")
+        for (b in berkas) {
+            val dari = b.paket
+            val badan = b.file.readLines().filterNot { it.trim().startsWith("import ") || it.trim().startsWith("package ") }.joinToString("\n")
                 .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
                 .replace(Regex("//.*"), "")
             for (m in rujukanFq.findAll(badan)) {
@@ -132,7 +126,25 @@ class PackageGraphBoundaryTest {
     @Test fun rujukanFullyQualifiedSamaDenganDaftar() = banding("fq", hitungFq(), fq)
 
     @Test fun tidakAdaImporBintangKePackageApp() {
-        val bintang = files().flatMap { f -> f.readLines().filter { it.trim().startsWith("import app.dumulbungkus.") && it.trim().endsWith(".*") }.map { "${f.name}: ${it.trim()}" } }
+        val bintang = files().flatMap { b -> b.file.readLines().filter { it.trim().startsWith("import app.dumulbungkus.") && it.trim().endsWith(".*") }.map { "${b.file.name}: ${it.trim()}" } }
         assertEquals(emptyList<String>(), bintang)
+    }
+
+    /** Dua akar sumber (dua "modul"): tepi lintas akar dihitung sama seperti satu akar, sehingga pindah package antar-modul tidak mengubah angka. */
+    @Test fun menghitungTepiLintasBanyakAkar() {
+        val tmp = java.nio.file.Files.createTempDirectory("graf").toFile()
+        try {
+            val a = File(tmp, "a")
+            val b = File(tmp, "b")
+            File(a, "ui").mkdirs()
+            File(b, "download").mkdirs()
+            File(a, "ui/Layar.kt").writeText("package app.dumulbungkus.ui\n\nimport app.dumulbungkus.download.Antre\nimport app.dumulbungkus.download.Lain\n")
+            File(b, "download/Antre.kt").writeText("package app.dumulbungkus.download\n\nval x = app.dumulbungkus.core.Model\n")
+            val semua = AkarSumber.berkasDi(listOf(a, b))
+            assertEquals(mapOf("ui>download" to 2), hitungImpor(semua))
+            assertEquals(mapOf("download>core" to 1), hitungFq(semua))
+        } finally {
+            tmp.deleteRecursively()
+        }
     }
 }

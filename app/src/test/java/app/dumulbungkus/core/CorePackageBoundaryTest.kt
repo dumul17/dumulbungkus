@@ -1,6 +1,5 @@
 package app.dumulbungkus.core
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -14,12 +13,7 @@ import org.junit.Test
 class CorePackageBoundaryTest {
     private val isi = listOf("BodyCap.kt", "DashMark.kt", "DirectLinks.kt", "DownloadSource.kt", "DriveLinks.kt", "ExtractScope.kt", "HeadProbe.kt", "HlsMark.kt", "HlsPlaylist.kt", "LeastBusy.kt", "LinkClean.kt", "LinkFinder.kt", "LinkSource.kt", "MediaKind.kt", "PixeldrainLinks.kt", "RedirectGuard.kt", "RemoteFile.kt", "ShareInfo.kt", "Site.kt", "SizeText.kt", "SourceRouter.kt", "Sources.kt", "TeraBoxLinks.kt", "UrlFast.kt", "UrlHost.kt")
 
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus/core", "app/src/main/java/app/dumulbungkus/core").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
-
-    private fun files() = dir().walkTopDown().filter { it.extension == "kt" }.toList()
+    private fun files() = AkarSumber.kt("core").toList()
 
     @Test fun semuaBerkasBerpaketCore() {
         for (f in files()) assertEquals(f.name, "package app.dumulbungkus.core", f.readLines().first { it.startsWith("package ") })

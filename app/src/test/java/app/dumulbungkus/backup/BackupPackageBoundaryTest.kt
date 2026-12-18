@@ -1,6 +1,5 @@
 package app.dumulbungkus.backup
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -12,12 +11,7 @@ import org.junit.Test
 class BackupPackageBoundaryTest {
     private val bolehDariLuar = setOf("extract.CookieStore", "extract.DriveAuth", "storage.History", "storage.Prefs")
 
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus/backup", "app/src/main/java/app/dumulbungkus/backup").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
-
-    private fun files() = dir().walkTopDown().filter { it.extension == "kt" }.toList()
+    private fun files() = AkarSumber.kt("backup").toList()
 
     @Test fun semuaBerkasBerpaketBackup() {
         for (f in files()) assertEquals(f.name, "package app.dumulbungkus.backup", f.readLines().first { it.startsWith("package ") })

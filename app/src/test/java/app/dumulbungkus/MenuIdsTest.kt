@@ -13,7 +13,7 @@ import org.junit.Test
  */
 class MenuIdsTest {
     private fun source(): String {
-        val d = listOf("src/main/java/app/dumulbungkus/browser", "app/src/main/java/app/dumulbungkus/browser").map { File(it) }.firstOrNull { it.isDirectory }
+        val d = AkarSumber.folderOrNull("browser")
         return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "BrowserMenu.kt").readText()
     }
 

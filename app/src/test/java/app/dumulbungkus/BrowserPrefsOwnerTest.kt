@@ -13,10 +13,7 @@ import org.junit.Test
 class BrowserPrefsOwnerTest {
     private val owners = listOf("browser/BrowserStore.kt", "adblock/AdPrefs.kt", "adblock/Privacy.kt", "adblock/AdRules.kt", "browser/FrameRef.kt")
 
-    private fun dir(): File {
-        val d = listOf("src/main/java/app/dumulbungkus", "app/src/main/java/app/dumulbungkus").map { File(it) }.firstOrNull { it.isDirectory }
-        return checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }
-    }
+    private fun dir(): File = AkarSumber.folder()
 
     private fun code(f: File): List<String> = f.readLines().filterNot {
         val t = it.trim()
@@ -24,7 +21,7 @@ class BrowserPrefsOwnerTest {
     }
 
     @Test fun hanyaBrowserPrefsYangMenyebutNamaBerkas() {
-        val users = dir().walkTopDown().filter { it.extension == "kt" }
+        val users = AkarSumber.kt()
             .filter { f -> code(f).any { "\"dumulbungkus_browser\"" in it } }.map { it.name }.toList()
         assertEquals(listOf("BrowserPrefs.kt"), users)
     }
