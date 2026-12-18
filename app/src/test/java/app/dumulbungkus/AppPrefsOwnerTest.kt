@@ -13,8 +13,6 @@ import org.junit.Test
 class AppPrefsOwnerTest {
     private val owners = listOf("storage/Prefs.kt", "storage/History.kt", "storage/Sessions.kt", "extract/DriveAuth.kt")
 
-    private fun dir(): File = AkarSumber.folder()
-
     private fun code(f: File): List<String> = f.readLines().filterNot {
         val t = it.trim()
         t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
@@ -29,15 +27,15 @@ class AppPrefsOwnerTest {
     @Test fun empatPemilikTidakMembukaBerkasSendiri() {
         for (n in owners) {
             // Sessions masih membuka berkas penanda aktifnya sendiri (ACTIVE_FILE); itu berkas lain
-            val direct = code(File(dir(), n)).filter { "getSharedPreferences" in it && "ACTIVE_FILE" !in it }
+            val direct = code(AkarSumber.berkas(n)).filter { "getSharedPreferences" in it && "ACTIVE_FILE" !in it }
             assertEquals(n, emptyList<String>(), direct)
-            assertTrue(n, code(File(dir(), n)).any { "AppPrefs.sp(" in it })
+            assertTrue(n, code(AkarSumber.berkas(n)).any { "AppPrefs.sp(" in it })
         }
     }
 
     @Test fun kunciAntarPemilikUnikDanTidakHilang() {
         val re = Regex("""const val (KEY\w*)\s*=\s*"([^"]+)"""")
-        val keys = owners.flatMap { n -> code(File(dir(), n)).mapNotNull { re.find(it)?.groupValues?.get(2) } }
+        val keys = owners.flatMap { n -> code(AkarSumber.berkas(n)).mapNotNull { re.find(it)?.groupValues?.get(2) } }
         assertEquals("kunci bentrok: ${keys.groupBy { it }.filter { it.value.size > 1 }.keys}", keys.size, keys.toSet().size)
         assertTrue(keys.size >= 40)
         for (k in listOf("wifi_only", "history", "sessions", "actives", "google_refresh", "name_clash", "direct_lanes")) assertTrue(k, k in keys)

@@ -1,6 +1,5 @@
 package app.dumulbungkus
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,9 +10,7 @@ import org.junit.Test
  * Pagar sumber (gaya [DownloadFlowVmTest]): kalau merah, pindahkan logikanya ke pembaca, jangan balikkan impor ke `Prefs`.
  */
 class PrefsBoundaryTest {
-    private fun dir(): File = AkarSumber.folder()
-
-    private fun code(name: String): List<String> = File(dir(), name).readLines().filterNot {
+    private fun code(name: String): List<String> = AkarSumber.berkas(name).readLines().filterNot {
         val t = it.trim()
         t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
     }

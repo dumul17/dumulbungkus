@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "DumulBungkus"
-include(":app", ":core", ":script")
+include(":app", ":core", ":script", ":storage")

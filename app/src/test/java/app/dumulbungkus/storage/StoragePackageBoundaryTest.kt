@@ -2,12 +2,15 @@ package app.dumulbungkus.storage
 
 import app.dumulbungkus.AkarSumber
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * v0.36.233 (Fase 5): package `app.dumulbungkus.storage` (pemilik berkas prefs, riwayat, sesi). Impor dari luar package dikunci di
  * [bolehDariLuar]: boleh menyusut, jangan bertambah tanpa sengaja.
  * v0.36.360: `SniffHeaders` (header titipan per URL, dulu di browser) masuk storage (batch 5); daun, nol impor package app.
+ * v0.36.382 (multi-module, storage): ketujuh berkas pindah verbatim ke modul Gradle `:storage` (`storage/src/main/java/...`). Satu-satunya
+ * perubahan produksi: `Updater.compareVersions` dari `internal` jadi public (dipakai ComposeHostActivity di :app; `internal` tidak tembus modul).
  */
 class StoragePackageBoundaryTest {
     private val bolehDariLuar = setOf("core.BODY_PARSE_MAX", "core.LinkFinder", "core.ShareInfo", "core.Sources", "core.textCapped")
@@ -27,5 +30,25 @@ class StoragePackageBoundaryTest {
             .filter { it.startsWith("import app.dumulbungkus.") && !it.startsWith("import app.dumulbungkus.storage.") }
             .map { it.removePrefix("import app.dumulbungkus.").trim() }.toSet()
         assertEquals(emptySet<String>(), pakai - bolehDariLuar)
+    }
+
+    /** Akar modul = tujuh tingkat di atas berkas (`<modul>/src/main/java/app/dumulbungkus/storage/X.kt`). */
+    private fun modul(): java.io.File {
+        var d = AkarSumber.berkas("storage/Prefs.kt")
+        repeat(7) { d = d.parentFile }
+        return d
+    }
+
+    @Test fun berkasStorageHidupDiModulStorage() {
+        assertEquals("storage", modul().name)
+        for (f in files()) assertTrue(f.path, f.absoluteFile.startsWith(modul().absoluteFile))
+    }
+
+    @Test fun modulStorageHanyaBergantungCore() {
+        val build = java.io.File(modul(), "build.gradle.kts").readLines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
+        val proyek = Regex("""project\s*\(\s*"([^"]+)"\s*\)""").findAll(build).map { it.groupValues[1] }.toList()
+        assertEquals(listOf(":core"), proyek)
+        val settings = java.io.File(modul().parentFile, "settings.gradle.kts").readText()
+        assertTrue(settings.contains("\":storage\""))
     }
 }

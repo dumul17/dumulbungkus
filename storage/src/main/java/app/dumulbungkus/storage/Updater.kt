@@ -86,7 +86,7 @@ object Updater {
     }
 
     /** Positif kalau [a] lebih baru dari [b]. Bagian yang kurang dianggap 0. */
-    internal fun compareVersions(a: String, b: String): Int {
+    fun compareVersions(a: String, b: String): Int {
         val x = parseVersion(a) ?: return 0
         val y = parseVersion(b) ?: return 1
         for (i in 0 until maxOf(x.size, y.size)) {
