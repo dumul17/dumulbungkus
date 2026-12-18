@@ -12,7 +12,7 @@ import org.junit.Test
  * v0.36.363 (batch 5, sisa): tipe kontrak kecil Extractor masuk core: `ExtractScope` (pembatalan satu operasi; cuma okhttp3 + coroutines), `HlsPlaylist`, `HeadProbe`.
  */
 class CorePackageBoundaryTest {
-    private val isi = listOf("BodyCap.kt", "DashMark.kt", "DirectLinks.kt", "DownloadSource.kt", "DriveLinks.kt", "ExtractScope.kt", "HeadProbe.kt", "HlsMark.kt", "HlsPlaylist.kt", "LeastBusy.kt", "LinkClean.kt", "LinkFinder.kt", "LinkSource.kt", "MediaKind.kt", "PixeldrainLinks.kt", "RedirectGuard.kt", "RemoteFile.kt", "ShareInfo.kt", "Site.kt", "SizeText.kt", "SourceRouter.kt", "Sources.kt", "TeraBoxLinks.kt", "UrlFast.kt", "UrlHost.kt")
+    private val isi = listOf("ActivityTargets.kt", "BodyCap.kt", "DashMark.kt", "DirectLinks.kt", "DownloadSource.kt", "DriveLinks.kt", "ExtractScope.kt", "HeadProbe.kt", "HlsMark.kt", "HlsPlaylist.kt", "LeastBusy.kt", "LinkClean.kt", "LinkFinder.kt", "LinkSource.kt", "MediaKind.kt", "PixeldrainLinks.kt", "RedirectGuard.kt", "RemoteFile.kt", "ShareInfo.kt", "Site.kt", "SizeText.kt", "SourceRouter.kt", "Sources.kt", "TeraBoxLinks.kt", "UrlFast.kt", "UrlHost.kt")
 
     private fun files() = AkarSumber.kt("core").toList()
 

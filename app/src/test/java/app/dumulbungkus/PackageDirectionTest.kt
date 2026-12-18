@@ -13,6 +13,7 @@ import org.junit.Test
  * Susunan (atas ke bawah): root > ui, browser > backup, download > extract, adblock > media, storage, script > core.
  * Package baru wajib diberi lapisan ([semuaPackageAdaDiLapisan]); pengecualian wajib masih ada (tidak boleh basi) dan hanya
  * tujuan Intent ([pengecualianHanyaTujuanIntent]). Nol perubahan produksi.
+ * v0.36.377 (putus pengecualian Intent): daftar [pengecualian] kosong, semua tepi wajib turun menurut lapisan tanpa kecuali.
  * v0.36.373 (multi-module, langkah 1): berkas dibaca lewat [AkarSumber.semuaBerkas], yaitu SEMUA akar sumber sekaligus, jadi pindah
  * package ke modul Gradle lain tidak membuat pagar ini buta ([membacaBanyakAkarSumber] membuktikannya dengan dua akar).
  */
@@ -37,15 +38,11 @@ class PackageDirectionTest {
     private data class Tepi(val berkas: String, val dari: String, val ke: String, val nama: String, val fq: Boolean)
 
     /**
-     * Pengecualian sah: Intent ke Activity (wiring Android, butuh kelas tujuan, bukan dependency logika), tidak diabstraksi.
-     * Diidentifikasi per berkas + nama, jadi tepi lain tidak bisa menyelinap.
+     * Pengecualian sah (diidentifikasi per berkas + nama, jadi tepi lain tidak bisa menyelinap). Sejak v0.36.377 KOSONG: empat tujuan
+     * Intent lama (BrowserActivity, SniffViews, Notifications -> ComposeHostActivity; ComposeHostActivity -> BrowserActivity) kini
+     * lewat nama string `core.ActivityTargets`. [tidakAdaPengecualianIntent] menguncinya kosong; menambah satu = keputusan sadar.
      */
-    private val pengecualian = setOf(
-        Tepi("browser/BrowserActivity.kt", "browser", "ui", "ComposeHostActivity", false),
-        Tepi("browser/sniff/SniffViews.kt", "browser", "ui", "ComposeHostActivity", false),
-        Tepi("download/Notifications.kt", "download", "ui", "ComposeHostActivity", false),
-        Tepi("ui/ComposeHostActivity.kt", "ui", "browser", "BrowserActivity", true)
-    )
+    private val pengecualian = emptySet<Tepi>()
 
     private fun files() = AkarSumber.semuaBerkas()
 
@@ -95,6 +92,10 @@ class PackageDirectionTest {
     @Test fun tidakAdaPackageBawahMengimporUiAtauBrowser() {
         val naik = semuaTepi().filter { (it.ke == "ui" || it.ke == "browser") && it.dari !in setOf("ui", "browser", "root") }.toSet()
         assertEquals(emptySet<Tepi>(), naik - pengecualian)
+    }
+
+    @Test fun tidakAdaPengecualianIntent() {
+        assertEquals(emptySet<Tepi>(), pengecualian)
     }
 
     @Test fun pengecualianHanyaTujuanIntent() {

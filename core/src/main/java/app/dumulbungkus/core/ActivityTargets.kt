@@ -1,0 +1,25 @@
+package app.dumulbungkus.core
+
+/**
+ * v0.36.377 (multi-module, putus pengecualian Intent): nama kelas Activity tujuan dan kunci extra-nya sebagai string di daun `core`,
+ * supaya package yang butuh membuka layar lain (browser, download, ui) tidak mengimpor package layar itu hanya demi `X::class.java`.
+ * Cara pakai: `Intent().setClassName(context, ActivityTargets.COMPOSE_HOST)`. Intent tetap eksplisit (nama paket = paket app).
+ * Kecocokan nama dengan kelas aslinya dan dengan AndroidManifest dikunci `ActivityTargetsTest`; kelas yang dideklarasikan di manifest
+ * tidak diacak R8, jadi nama string ini aman di rilis. Memindah/mengganti nama Activity wajib mengubah konstanta di sini.
+ */
+object ActivityTargets {
+    /** `app.dumulbungkus.ui.ComposeHostActivity`: layar utama (Beranda, Antrean, Berkas, Lainnya). */
+    const val COMPOSE_HOST = "app.dumulbungkus.ui.ComposeHostActivity"
+
+    /** `app.dumulbungkus.browser.BrowserActivity`: browser bawaan. */
+    const val BROWSER = "app.dumulbungkus.browser.BrowserActivity"
+
+    /** Penanda di intent ke [COMPOSE_HOST]: buka tab Antrean. */
+    const val EXTRA_OPEN_QUEUE = "open_queue"
+
+    /** Penanda di intent tombol Batal notifikasi: tampilkan dialog konfirmasi batal (v0.35.26). */
+    const val EXTRA_ASK_CANCEL = "ask_cancel"
+
+    /** Pelengkap [EXTRA_ASK_CANCEL] (v0.35.73): id item yang diwakili notifikasi; -1 = item aktif pertama. */
+    const val EXTRA_CANCEL_ITEM = "cancel_item"
+}

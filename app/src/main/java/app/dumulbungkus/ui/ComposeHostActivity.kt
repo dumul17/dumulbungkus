@@ -76,6 +76,7 @@ import app.dumulbungkus.extract.CookieStore
 import app.dumulbungkus.extract.DriveAuth
 import app.dumulbungkus.download.DownloadFlow
 import app.dumulbungkus.download.DownloadHub
+import app.dumulbungkus.core.ActivityTargets
 import app.dumulbungkus.core.LinkFinder
 import app.dumulbungkus.extract.LoginActivity
 import app.dumulbungkus.ui.MainViewModel
@@ -100,13 +101,13 @@ import app.dumulbungkus.download.ZipNames
 class ComposeHostActivity : ComponentActivity() {
     companion object {
         /** Penanda di intent notifikasi: buka tab Antrean. */
-        const val EXTRA_OPEN_QUEUE = "open_queue"
+        const val EXTRA_OPEN_QUEUE = ActivityTargets.EXTRA_OPEN_QUEUE
 
         /** Penanda di intent tombol Batal notifikasi: tampilkan dialog konfirmasi batal (v0.35.26). */
-        const val EXTRA_ASK_CANCEL = "ask_cancel"
+        const val EXTRA_ASK_CANCEL = ActivityTargets.EXTRA_ASK_CANCEL
 
         /** Pelengkap EXTRA_ASK_CANCEL (v0.35.73): id item yang diwakili notifikasi; -1 = item aktif pertama. */
-        const val EXTRA_CANCEL_ITEM = "cancel_item"
+        const val EXTRA_CANCEL_ITEM = ActivityTargets.EXTRA_CANCEL_ITEM
     }
 
     private val vm: MainViewModel by viewModels()
@@ -669,7 +670,7 @@ private fun HostScreen(
                         showExtras = onHome,
                         historyEnabled = !chk.loading,
                         onHistory = { showHistory = true },
-                        onBrowser = { ctx.startActivity(Intent(ctx, app.dumulbungkus.browser.BrowserActivity::class.java)) },
+                        onBrowser = { ctx.startActivity(Intent().setClassName(ctx, ActivityTargets.BROWSER)) },
                         bellBadge = bellUnread,
                         onBell = {
                             bellOpen = true

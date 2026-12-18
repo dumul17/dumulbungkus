@@ -18,7 +18,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tab.SniffHit
 import app.dumulbungkus.core.SourceRouter
-import app.dumulbungkus.ui.ComposeHostActivity
+import app.dumulbungkus.core.ActivityTargets
 import app.dumulbungkus.core.formatSize
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
@@ -196,7 +196,7 @@ internal class GrabBanner(
     fun open(m: SourceRouter.Match? = grabMatch) {
         if (m == null) return
         activity.startActivity(
-            Intent(activity, ComposeHostActivity::class.java)
+            Intent().setClassName(activity, ActivityTargets.COMPOSE_HOST)
                 .setAction(Intent.ACTION_SEND)
                 .setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, m.link),

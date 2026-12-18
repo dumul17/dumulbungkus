@@ -34,6 +34,8 @@ import org.junit.Test
  * `ExternalPlay.resolveAll` tidak lagi menerima `Extractor` tapi lambda `(HeadProbe) -> List<DownloadSource>` (satu-satunya pemanggil, MainViewModel,
  * meneruskan `extractor.resolveDownload`). media sekarang tidak mengimpor extract sama sekali.
  * v0.36.364 (batch 6): arah dikunci di `PackageDirectionTest` (tiap tepi turun menurut lapisan, pengecualian Intent terdaftar); test ini tetap mengunci jumlah tepi.
+ * v0.36.377 (putus pengecualian Intent): `browser>ui` 2 -> 0, `download>ui` 1 -> 0, fq `ui>browser` 1 -> 0; Activity tujuan dibuka lewat nama string
+ * `core.ActivityTargets` (browser>core +2, download>core +1, ui>core +1). Tidak ada lagi tepi naik/datar di graf.
  * v0.36.373 (multi-module, langkah 1): berkas dibaca lewat [AkarSumber.semuaBerkas] (semua akar sumber), bukan menebak satu path dari direktori kerja.
  */
 class PackageGraphBoundaryTest {
@@ -45,18 +47,16 @@ class PackageGraphBoundaryTest {
         "backup>extract" to 2,
         "backup>storage" to 2,
         "browser>adblock" to 26,
-        "browser>core" to 18,
+        "browser>core" to 20,
         "browser>download" to 4,
         "browser>extract" to 6,
         "browser>media" to 6,
         "browser>script" to 13,
         "browser>storage" to 15,
-        "browser>ui" to 2,
-        "download>core" to 49,
+        "download>core" to 50,
         "download>extract" to 7,
         "download>media" to 12,
         "download>storage" to 36,
-        "download>ui" to 1,
         "extract>core" to 58,
         "extract>media" to 5,
         "extract>storage" to 4,
@@ -64,7 +64,7 @@ class PackageGraphBoundaryTest {
         "root>browser" to 1,
         "storage>core" to 7,
         "ui>backup" to 1,
-        "ui>core" to 29,
+        "ui>core" to 30,
         "ui>download" to 64,
         "ui>extract" to 17,
         "ui>media" to 12,
@@ -73,7 +73,6 @@ class PackageGraphBoundaryTest {
 
     /** Referensi fully-qualified di badan kode (bukan KDoc) yang lolos dari ratchet impor. */
     private val fq = mapOf(
-        "ui>browser" to 1,
         "ui>core" to 1
     )
 

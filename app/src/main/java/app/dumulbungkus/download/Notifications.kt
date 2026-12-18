@@ -10,7 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import app.dumulbungkus.R
 import app.dumulbungkus.core.Sources
-import app.dumulbungkus.ui.ComposeHostActivity
+import app.dumulbungkus.core.ActivityTargets
 
 /** Semua urusan notifikasi unduhan: progres (foreground service) dan hasil akhir. */
 object Notifications {
@@ -57,9 +57,9 @@ object Notifications {
     }
 
     private fun openApp(ctx: Context): PendingIntent {
-        val intent = Intent(ctx, ComposeHostActivity::class.java)
+        val intent = Intent().setClassName(ctx, ActivityTargets.COMPOSE_HOST)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(ComposeHostActivity.EXTRA_OPEN_QUEUE, true) // unduhan: langsung ke tab Antrean
+            .putExtra(ActivityTargets.EXTRA_OPEN_QUEUE, true) // unduhan: langsung ke tab Antrean
         return PendingIntent.getActivity(
             ctx, 0, intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -83,11 +83,11 @@ object Notifications {
         // v0.35.26: Batal membuka app di tab Antrean dengan dialog konfirmasi (simpan progres atau hapus), tidak langsung membatalkan
         val cancel = PendingIntent.getActivity(
             ctx, notifId * 4 + 1,
-            Intent(ctx, ComposeHostActivity::class.java)
+            Intent().setClassName(ctx, ActivityTargets.COMPOSE_HOST)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra(ComposeHostActivity.EXTRA_OPEN_QUEUE, true)
-                .putExtra(ComposeHostActivity.EXTRA_ASK_CANCEL, true)
-                .putExtra(ComposeHostActivity.EXTRA_CANCEL_ITEM, itemId),
+                .putExtra(ActivityTargets.EXTRA_OPEN_QUEUE, true)
+                .putExtra(ActivityTargets.EXTRA_ASK_CANCEL, true)
+                .putExtra(ActivityTargets.EXTRA_CANCEL_ITEM, itemId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val toggle = PendingIntent.getService(

@@ -90,7 +90,7 @@ import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RequestHeaders
 import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.storage.Prefs
-import app.dumulbungkus.ui.ComposeHostActivity
+import app.dumulbungkus.core.ActivityTargets
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1063,8 +1063,8 @@ class BrowserActivity : AppCompatActivity() {
      * di [ParkedWeb.view] (sama seperti [GrabBanner.open]): tombol Browser di Beranda memasangnya lagi tanpa muat ulang.
      */
     private fun openHost(queue: Boolean) {
-        val i = Intent(this, ComposeHostActivity::class.java)
-        if (queue) i.putExtra(ComposeHostActivity.EXTRA_OPEN_QUEUE, true)
+        val i = Intent().setClassName(this, ActivityTargets.COMPOSE_HOST)
+        if (queue) i.putExtra(ActivityTargets.EXTRA_OPEN_QUEUE, true)
         startActivity(i)
     }
 
