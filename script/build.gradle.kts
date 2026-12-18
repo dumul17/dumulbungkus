@@ -15,7 +15,7 @@ android {
     }
 
     testOptions {
-        // sama dengan :app dan :core, disiapkan untuk saat test script pindah ke sini
+        // sama dengan :app dan :core; v0.36.388: ScriptMatchesTest (6 test) sekarang tinggal di sini
         unitTests.isReturnDefaultValues = true
     }
 
@@ -37,4 +37,7 @@ dependencies {
     // `api`, bukan `implementation`: WebViewCompat.WebMessageListener muncul di tanda tangan publik ScriptRegistry.installBridge,
     // jadi konsumen (:app) wajib melihatnya di compile classpath. Versi sama dengan :app.
     api("androidx.webkit:webkit:1.12.1")
+
+    // v0.36.388: test script pindah ke modul ini (junit saja).
+    testImplementation("junit:junit:4.13.2")
 }
