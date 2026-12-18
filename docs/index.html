@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bungkus — pengunduh link berbagi untuk Android</title>
+<meta name="description" content="Bungkus adalah app Android sumber terbuka untuk mengunduh semua file dari link berbagi TeraBox, Google Drive, dan Pixeldrain sekaligus, tanpa iklan dan tanpa pelacak.">
+<link rel="icon" href="logo.png">
+<style>
+:root { --bg:#fff; --fg:#1d1d1f; --mute:#5f6368; --line:#e3e3e8; --link:#1a56db; --btn:#1a56db; --btnfg:#fff; }
+@media (prefers-color-scheme: dark) { :root { --bg:#121317; --fg:#e8e8ec; --mute:#a0a3ab; --line:#2a2c33; --link:#8ab4f8; --btn:#8ab4f8; --btnfg:#10131a; } }
+html { background:var(--bg); color:var(--fg); }
+body { font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; max-width:46rem; margin:0 auto; padding:1rem 1.1rem 4rem; }
+a { color:var(--link); }
+nav { display:flex; gap:1rem; flex-wrap:wrap; align-items:center; padding:.5rem 0 1rem; border-bottom:1px solid var(--line); margin-bottom:1.5rem; }
+nav img { width:28px; height:28px; border-radius:6px; }
+nav b { margin-right:auto; }
+header { text-align:center; padding:1rem 0 .5rem; }
+header img { width:96px; height:96px; border-radius:20px; }
+h1 { margin:.6rem 0 .2rem; font-size:2rem; }
+.sub { color:var(--mute); margin:0 0 1.2rem; }
+.btn { display:inline-block; background:var(--btn); color:var(--btnfg); padding:.7rem 1.2rem; border-radius:10px; text-decoration:none; font-weight:600; }
+h2 { margin-top:2.2rem; font-size:1.3rem; }
+.shots { display:flex; gap:.6rem; overflow-x:auto; padding:.4rem 0; }
+.shots img { height:340px; width:auto; border-radius:10px; border:1px solid var(--line); }
+footer { margin-top:3rem; color:var(--mute); font-size:.9rem; }
+</style>
+</head>
+<body>
+<nav><img src="logo.png" alt=""><b>Bungkus</b>
+<a href="privacy.html">Kebijakan Privasi</a><a href="terms.html">Ketentuan Layanan</a><a href="https://github.com/dumul17/dumulbungkus">GitHub</a></nav>
+
+<header>
+<img src="logo.png" alt="Logo Bungkus">
+<h1>Bungkus</h1>
+<p class="sub">Unduh semua file dari satu link berbagi, langsung di HP Android kamu.</p>
+<a class="btn" href="https://github.com/dumul17/dumulbungkus/releases">Unduh APK terbaru</a>
+</header>
+
+<h2>Apa itu Bungkus</h2>
+<p>Bungkus adalah app Android gratis dan sumber terbuka (GPL-3.0) untuk mengunduh isi link berbagi dari <b>TeraBox</b>, <b>Google Drive</b> (publik dan privat), dan <b>Pixeldrain</b>, ditambah tautan langsung <code>https://</code> dan streaming HLS. Hasilnya disimpan sebagai satu berkas <code>.zip</code> atau langsung ke folder pilihanmu.</p>
+<ul>
+<li><b>Satu link, banyak file:</b> folder dibaca sampai ke dalam, strukturnya tetap utuh, dan kamu tinggal mencentang yang mau diambil.</li>
+<li><b>Bisa dijeda dan dilanjutkan:</b> unduhan yang putus dilanjutkan dari byte terakhir, bukan dari nol.</li>
+<li><b>Antrean dan notifikasi:</b> unduhan berjalan di latar walau layar mati.</li>
+<li><b>Peramban mini:</b> membuka halaman web, menemukan video di halaman, dengan pemblokir iklan dan terjemahan halaman.</li>
+<li><b>Privat:</b> semua berjalan di HP kamu. Tidak ada server milik pengembang, tanpa iklan, tanpa analitik, tanpa pelacak.</li>
+</ul>
+
+<h2>Login Google dan data kamu</h2>
+<p>Login Google bersifat opsional dan hanya dipakai untuk mengunduh file Google Drive privat milikmu. Bungkus meminta izin baca-saja (<code>drive.readonly</code>) dan memakainya hanya untuk melihat daftar dan mengunduh file yang kamu minta di dalam app. Token disimpan hanya di penyimpanan privat app di HP kamu, tidak dikirim ke pengembang maupun pihak ketiga. Rinciannya ada di <a href="privacy.html">Kebijakan Privasi</a>, dan aturan pemakaian ada di <a href="terms.html">Ketentuan Layanan</a>.</p>
+
+<h2>Tampilan</h2>
+<div class="shots">
+<img src="screenshots/beranda.jpg" alt="Beranda" loading="lazy">
+<img src="screenshots/antrean.jpg" alt="Antrean" loading="lazy">
+<img src="screenshots/berkas.jpg" alt="Berkas" loading="lazy">
+<img src="screenshots/lainnya.jpg" alt="Lainnya" loading="lazy">
+<img src="screenshots/browser.jpg" alt="Peramban mini" loading="lazy">
+</div>
+
+<h2>English</h2>
+<p>Bungkus is a free, open-source (GPL-3.0) Android app that downloads everything behind a share link from TeraBox, Google Drive (public and private), and Pixeldrain, plus direct links and HLS streams, into a single zip file or a folder. It supports pause and resume, a download queue, and a built-in mini browser. Everything runs on your device: there is no developer server, no ads, no analytics, and no trackers. Optional Google sign-in requests read-only Drive access (<code>drive.readonly</code>) solely to list and download the files you ask for inside the app. See the <a href="privacy.html">Privacy Policy</a> and <a href="terms.html">Terms of Service</a>.</p>
+
+<footer>Bungkus tidak berafiliasi dengan TeraBox, Google, maupun Pixeldrain. Pertanyaan: <a href="https://github.com/dumul17/dumulbungkus/issues">GitHub Issues</a> atau <a href="mailto:dumuldumbowl@gmail.com">dumuldumbowl@gmail.com</a>.</footer>
+</body>
+</html>
