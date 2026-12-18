@@ -16,7 +16,7 @@ android {
     }
 
     testOptions {
-        // sama dengan :app dan :core, disiapkan untuk saat test media pindah ke sini
+        // sama dengan :app dan :core; v0.36.385: test subjek media (10 berkas, 111 test) sekarang tinggal di sini
         unitTests.isReturnDefaultValues = true
     }
 
@@ -39,4 +39,7 @@ dependencies {
     // dan PlayProxy.start/startHls memakai DownloadSource/HeadProbe/HlsPlaylist/ExtractScope, FileKind memakai RemoteFile),
     // jadi konsumen :media wajib melihat :core di compile classpath. OkHttp + coroutines ikut lewat `api` milik :core.
     api(project(":core"))
+
+    // v0.36.385: test media pindah ke modul ini (junit saja; modul library belum punya).
+    testImplementation("junit:junit:4.13.2")
 }
