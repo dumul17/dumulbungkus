@@ -16,7 +16,7 @@ import app.dumulbungkus.media.FbDash
  * tidak berubah. Jalan untuk SETIAP subresource di utas WebView (hot path, lihat v0.36.113): adblock lebih dulu, lalu pengintai
  * media. Keadaan halaman dibaca lewat [Host] (getter, bukan salinan), temuan dicatat ke [collector] di utas utama.
  */
-internal class RequestTap(private val host: Host, private val collector: SniffCollector) {
+internal class RequestTap(private val host: Host, private val collector: SniffCollector, private val errors: PageErrors) {
     interface Host {
         val web: WebView
         val pageUrl: String
@@ -32,6 +32,7 @@ internal class RequestTap(private val host: Host, private val collector: SniffCo
         val uri = r.url
         val u = uri.toString()
         val main = r.isForMainFrame
+        if (main) errors.take(u)?.let { return it } // v0.36.390: halaman galat custom menjawab muat ulang alamat yang gagal ([PageErrors])
         // v0.36.113: hot path (jalan untuk SETIAP subresource, di utas WebView): jenis media dihitung SEKALI (dulu dua kali, tiap kali
         // parse HttpUrl penuh) dan host diambil dari Uri yang sudah ada (dulu Uri.parse ulang di adblock, dua kali per permintaan)
         val sniff = host.sniffOn

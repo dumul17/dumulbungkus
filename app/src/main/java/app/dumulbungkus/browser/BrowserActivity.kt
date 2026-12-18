@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -45,6 +46,7 @@ import app.dumulbungkus.browser.page.NavGuard
 import app.dumulbungkus.browser.page.PageActions
 import app.dumulbungkus.browser.page.PageAutoplay
 import app.dumulbungkus.browser.page.PageChrome
+import app.dumulbungkus.browser.page.PageErrors
 import app.dumulbungkus.browser.page.PageEvents
 import app.dumulbungkus.browser.page.PageModes
 import app.dumulbungkus.browser.page.PageRecovery
@@ -443,6 +445,12 @@ class BrowserActivity : AppCompatActivity() {
         override fun stopPickAd() = adPicker.stop()
     })
 
+    /** v0.36.390: halaman galat custom pixel-art (galat halaman utama + jawaban muat ulang lewat [requestTap]). */
+    private val pageErrors = PageErrors(this, object : PageErrors.Host {
+        override val web: WebView get() = this@BrowserActivity.web
+        override val isFinishing: Boolean get() = this@BrowserActivity.isFinishing
+    })
+
     /** v0.36.283: jalur permintaan WebView (adblock + pengintai media), dipindah dari [Client]; dideklarasikan sesudah [collector]. */
     private val requestTap = RequestTap(object : RequestTap.Host {
         override val web: WebView get() = this@BrowserActivity.web
@@ -450,7 +458,7 @@ class BrowserActivity : AppCompatActivity() {
         override val pageHost: String get() = this@BrowserActivity.pageHost
         override val sniffOn: Boolean get() = this@BrowserActivity.sniffOn
         override fun onUi(block: () -> Unit) = runOnUiThread { block() }
-    }, collector)
+    }, collector, pageErrors)
 
     /** v0.36.283: keputusan navigasi halaman utama, dipindah dari [Client]. Popup yang ditahan: [lastBlockedPopup] + spanduk [popup]. */
     private val navGuard = NavGuard(object : NavGuard.Host {
@@ -1119,6 +1127,11 @@ class BrowserActivity : AppCompatActivity() {
         override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) = pageEvents.historyUpdated(view, url, isReload)
 
         override fun onPageFinished(view: WebView?, url: String?) = pageEvents.finished(view, url)
+
+        // v0.36.390: galat halaman utama -> halaman galat custom ([PageErrors])
+        override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) = pageErrors.failed(view, request, error)
+
+        override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) = pageErrors.httpFailed(request, errorResponse)
     }
 
     private fun refresh() {
