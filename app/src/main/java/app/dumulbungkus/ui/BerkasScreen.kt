@@ -726,6 +726,9 @@ internal fun BerkasScreen(
             BerkasRemux.name?.let { n ->
                 RemuxProgressDialog(n)
             }
+            BerkasRemux.spaceAlert?.let { s ->
+                RemuxSpaceDialog(s.first, s.second) { BerkasRemux.spaceAlert = null }
+            }
             if (BerkasClip.pasting) {
                 PastingDialog()
             }

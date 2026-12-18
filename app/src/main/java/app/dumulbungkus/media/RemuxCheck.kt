@@ -23,6 +23,23 @@ object RemuxCheck {
         }
     }
 
+    /** Kebutuhan dan sisa ruang di tempat yang paling sempit ([needed] dan [free] dalam byte). */
+    class Shortage(val needed: Long, val free: Long)
+
+    /**
+     * v0.36.367: aturan yang sama dengan [spaceProblem], tapi mengembalikan angkanya supaya user bisa diberi tahu butuh berapa dan
+     * tersisa berapa SEBELUM pengubahan dimulai. Null = cukup (atau [dstFree] tidak diketahui).
+     */
+    fun shortage(cacheFree: Long, dstFree: Long, sameVolume: Boolean, srcSize: Long): Shortage? {
+        if (srcSize <= 0L) return null
+        val needCache = if (sameVolume) srcSize * 2 else srcSize
+        return when {
+            cacheFree < needCache -> Shortage(needCache, maxOf(cacheFree, 0L))
+            dstFree in 0L until srcSize -> Shortage(srcSize, dstFree)
+            else -> null
+        }
+    }
+
     /** Berkas sementara isi sampel ([actual] byte) harus sepanjang [expected] byte yang dihitung penulis. */
     fun tmpProblem(actual: Long, expected: Long): String? =
         if (actual == expected) null else "berkas sementara $actual byte, seharusnya $expected"

@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
+import app.dumulbungkus.core.formatSize
 import app.dumulbungkus.storage.DlSession
 
 /*
@@ -94,6 +95,17 @@ internal fun RemuxProgressDialog(n: String) {
             }
         },
         confirmButton = { TextButton(onClick = { BerkasRemux.job?.cancel() }) { Text(stringResource(R.string.btn_cancel)) } },
+    )
+}
+
+/** v0.36.367: peringatan ruang penyimpanan tidak cukup untuk pengubahan .ts ke MP4 ([needed] dan [free] dalam byte); tidak ada yang dibuat atau diubah. */
+@Composable
+internal fun RemuxSpaceDialog(needed: Long, free: Long, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.berkas_remux_space_title)) },
+        text = { Text(stringResource(R.string.berkas_remux_space_msg, formatSize(needed), formatSize(free))) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.berkas_remux_space_ok)) } },
     )
 }
 

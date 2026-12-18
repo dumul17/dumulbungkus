@@ -32,11 +32,19 @@ internal object BerkasRemux {
     var name by mutableStateOf<String?>(null)
     var audio by mutableStateOf(false) // v0.36.132: pekerjaan yang jalan = ekstrak audio (judul dialog beda), bukan ubah ke MP4
     var pct by mutableIntStateOf(0)
+    /** v0.36.367: (butuh, sisa) byte kalau pengubahan ditolak karena ruang kurang; dialog peringatan tampil selama tidak null. */
+    var spaceAlert by mutableStateOf<Pair<Long, Long>?>(null)
     var job: Job? = null
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 }
 
-internal class RemuxOutcome(val ok: Boolean, val cancelled: Boolean = false, val error: String = "")
+internal class RemuxOutcome(
+    val ok: Boolean,
+    val cancelled: Boolean = false,
+    val error: String = "",
+    /** v0.36.367: (butuh, sisa) byte kalau ditolak karena ruang kurang; layar menampilkannya sebagai dialog, bukan toast. */
+    val space: Pair<Long, Long>? = null,
+)
 
 /** Nama `base.mp4` kalau bebas di folder [parent], kalau tidak `base (2).mp4`, `base (3).mp4`, dst. */
 private fun freeMp4Name(ctx: Context, parent: Uri, base: String, ext: String = "mp4"): String {
@@ -58,6 +66,14 @@ private fun freeMp4Name(ctx: Context, parent: Uri, base: String, ext: String = "
 internal fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (Int) -> Unit): RemuxOutcome {
     if (e.parentId.isEmpty()) return RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_no_parent))
     val parent = DocumentsContract.buildDocumentUriUsingTree(tree, e.parentId)
+    // v0.36.367: ruang dicek dulu, sebelum nama dan dokumen tujuan dibuat; kurang = peringatan, tidak ada yang disentuh
+    TsRemux.spaceShortage(ctx, docUri(tree, e), e.size)?.let {
+        return RemuxOutcome(
+            false,
+            error = ctx.getString(R.string.berkas_remux_fail, ctx.getString(R.string.berkas_remux_space_short)),
+            space = Pair(it.needed, it.free),
+        )
+    }
     // v0.36.64: tidak mengandalkan penyedia dokumen untuk nama kembar (sebagian menimpa): pilih nama bebas sendiri
     val outName = freeMp4Name(ctx, parent, e.name.substringBeforeLast('.'))
     val dst = try {
@@ -146,6 +162,11 @@ internal fun launchRemux(ctx: Context, t: Uri, m: Entry, onFinished: () -> Unit)
             BerkasRemux.name = null
             BerkasRemux.job = null
             onFinished()
+            val short = res.space
+            if (short != null) {
+                BerkasRemux.spaceAlert = short // v0.36.367: peringatan ruang berupa dialog
+                return@withContext
+            }
             val msg = when {
                 res.ok -> app.getString(R.string.berkas_remux_done)
                 res.cancelled -> app.getString(R.string.berkas_remux_cancelled)

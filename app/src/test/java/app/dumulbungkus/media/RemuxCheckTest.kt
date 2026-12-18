@@ -93,4 +93,25 @@ class RemuxCheckTest {
         org.junit.Assert.assertNull(RemuxCheck.spaceProblem(150, -1, false, 100))
         org.junit.Assert.assertNotNull(RemuxCheck.spaceProblem(150, 50, false, 100))
     }
+
+    /** v0.36.367: [RemuxCheck.shortage] harus sependapat dengan [RemuxCheck.spaceProblem] untuk semua kombinasi, dan membawa angkanya. */
+    @Test
+    fun shortageSependapatDenganSpaceProblem() {
+        for (cache in listOf(0L, 99L, 100L, 150L, 199L, 200L, 1000L)) {
+            for (dst in listOf(-1L, 0L, 50L, 99L, 100L, 1000L)) {
+                for (same in listOf(true, false)) {
+                    val p = RemuxCheck.spaceProblem(cache, dst, same, 100)
+                    val s = RemuxCheck.shortage(cache, dst, same, 100)
+                    org.junit.Assert.assertEquals("cache=$cache dst=$dst same=$same", p == null, s == null)
+                }
+            }
+        }
+        val a = RemuxCheck.shortage(150, 150, true, 100)!!
+        org.junit.Assert.assertEquals(200L, a.needed)
+        org.junit.Assert.assertEquals(150L, a.free)
+        val b = RemuxCheck.shortage(150, 50, false, 100)!!
+        org.junit.Assert.assertEquals(100L, b.needed)
+        org.junit.Assert.assertEquals(50L, b.free)
+        org.junit.Assert.assertNull(RemuxCheck.shortage(0, 0, true, 0))
+    }
 }

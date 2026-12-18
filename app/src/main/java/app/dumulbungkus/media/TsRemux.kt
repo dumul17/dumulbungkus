@@ -106,6 +106,13 @@ object TsRemux {
         }
     }
 
+    /**
+     * v0.36.367: periksa ruang SEBELUM tujuan dibuat dan sebelum apa pun dibaca. [near] = dokumen di folder tujuan (mis. sumber
+     * `.ts` itu sendiri: folder yang sama berarti volume yang sama). Null = cukup atau tidak bisa dicek.
+     */
+    fun spaceShortage(ctx: Context, near: Uri, srcSize: Long): RemuxCheck.Shortage? =
+        RemuxCheck.shortage(ctx.cacheDir.usableSpace, freeAt(ctx, near), onPrimary(near), srcSize)
+
     /** Ruang kosong di volume [dst]; -1 kalau penyedianya tidak bisa ditanya. */
     private fun freeAt(ctx: Context, dst: Uri): Long = try {
         ctx.contentResolver.openFileDescriptor(dst, "r")?.use {

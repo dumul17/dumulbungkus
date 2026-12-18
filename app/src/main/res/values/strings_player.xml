@@ -165,6 +165,10 @@
     <string name="berkas_remux_note">Isi video tidak disandi ulang, jadi cepat. File .ts asli tidak diubah.</string>
     <string name="berkas_remux_done">Selesai. File MP4 ada di folder yang sama.</string>
     <string name="berkas_remux_fail">Gagal mengubah ke MP4: %1$s</string>
+    <string name="berkas_remux_space_short">ruang penyimpanan tidak cukup</string>
+    <string name="berkas_remux_space_title">Ruang penyimpanan tidak cukup</string>
+    <string name="berkas_remux_space_msg">Mengubah ke MP4 butuh sekitar %1$s, tapi sisa ruang hanya %2$s. Kosongkan ruang dulu; file .ts asli tidak diubah dan tidak ada yang dibuat.</string>
+    <string name="berkas_remux_space_ok">Mengerti</string>
     <string name="berkas_remux_cancelled">Dibatalkan</string>
     <string name="berkas_remux_busy">Masih ada pengubahan ke MP4 yang berjalan</string>
     <string name="berkas_remux_no_parent">Folder file ini tidak diketahui. Buka file dari daftar folder biasa.</string>
