@@ -14,7 +14,7 @@ Terima kasih sudah mau membantu. Kamu tidak harus bisa coding: laporan bug yang 
 ## Dengan kode
 
 1. Fork repo ini, buat cabang baru dari `main`
-2. Ubah, lalu pastikan bisa dibangun: `gradle assembleDebug` (butuh JDK 17 dan Android SDK; lihat [docs/PENGEMBANGAN.md](docs/PENGEMBANGAN.md)). Build di fork juga jalan lewat GitHub Actions, hanya saja ditandatangani kunci debug acak
+2. Ubah, lalu pastikan bisa dibangun: `./gradlew assembleDebug` (butuh JDK 17 dan Android SDK; lihat [docs/PENGEMBANGAN.md](docs/PENGEMBANGAN.md)). Build di fork juga jalan lewat GitHub Actions, hanya saja ditandatangani kunci debug acak
 3. Buka Pull Request kecil yang fokus pada satu hal, dan jelaskan apa yang berubah serta kenapa. Sertakan cara kamu mengetesnya
 
 Pedoman singkat:

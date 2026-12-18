@@ -35,8 +35,8 @@ gh release edit v0.36.46 --prerelease=false --latest
 Build lokal (butuh JDK 17 dan Android SDK):
 
 ```
-gradle assembleDebug     # untuk investigasi
-gradle assembleRelease   # R8 aktif, dipakai sehari-hari
+./gradlew assembleDebug     # untuk investigasi
+./gradlew assembleRelease   # R8 aktif, dipakai sehari-hari
 ```
 
 APK ditandatangani dengan kunci rahasia yang sama setiap kali (keystore disimpan di GitHub Secrets `KEYSTORE_BASE64` dan `KEYSTORE_PASSWORD`, tidak ada di repo), jadi APK baru bisa menimpa versi lama tanpa uninstall dan login tidak hilang. Tanpa Secrets itu (mis. fork) build tetap jalan, tapi memakai kunci debug acak dan tidak bisa dipakai untuk memperbarui app yang sudah terpasang.

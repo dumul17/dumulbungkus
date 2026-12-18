@@ -36,13 +36,15 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # v0.36.381: Gradle dijalankan lewat wrapper (./gradlew, versi + checksum distribusi dikunci di gradle/wrapper/gradle-wrapper.properties),
+      # bukan lagi gradle-version di sini. validate-wrappers mencocokkan gradle-wrapper.jar dengan daftar checksum resmi Gradle: jar tak dikenal = run merah.
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.9"
+          validate-wrappers: true
 
       # Unit test dulu (cepat, gagal = run merah sebelum buang waktu build APK): SiteTest dkk. jangan sampai membusuk diam-diam.
       - name: Unit test
-        run: gradle testDebugUnitTest --no-daemon
+        run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Siapkan kunci tanda tangan
         env:
@@ -59,7 +61,7 @@ jobs:
         if: env.WANT_DEBUG == 'true'
         env:
           DUMULTERA_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: gradle assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v7
         if: env.WANT_DEBUG == 'true'
@@ -75,7 +77,7 @@ jobs:
         continue-on-error: ${{ env.WANT_DEBUG == 'true' }}
         env:
           DUMULTERA_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: gradle assembleRelease --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
 
       - name: Ukuran APK
         if: always()
