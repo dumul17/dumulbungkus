@@ -9,6 +9,9 @@ import org.junit.Test
  * Fase 5: package `app.dumulbungkus.media`. Sejak v236 `FileKind`/`HlsMark`/`ExternalPlay`/`PlayProxy` ikut masuk dan memang memakai
  * tipe luar (mis. `RemoteFile`), jadi impor dari luar package dikunci sebagai daftar: boleh menyusut, jangan bertambah tanpa sengaja.
  * v0.36.363 (batch 5, sisa): media tidak lagi mengimpor extract sama sekali (`ExtractScope`/`HlsPlaylist`/`HeadProbe` ke core, `ExternalPlay.resolveAll` memakai lambda).
+ * v0.36.383 (multi-module, media): ketiga belas berkas pindah verbatim ke modul Gradle `:media` (`media/src/main/java/...`). Satu-satunya perubahan
+ * produksi: yang tadinya `internal` demi test di :app (`TsMp4` + `nextStart`/`spsSize`/companion, `AudioExtract.copyChecked`/`destinationTruncated`)
+ * jadi public, karena `internal` tidak tembus modul. `HlsBudget.Lease` tetap `internal constructor` (hanya dibuat HlsBudget sendiri).
  */
 class MediaPackageBoundaryTest {
     private fun files() = AkarSumber.kt("media").toList()
@@ -28,5 +31,25 @@ class MediaPackageBoundaryTest {
 
     @Test fun isiMediaLengkap() {
         assertEquals(listOf("AudioExtract.kt", "ExternalPlay.kt", "FbDash.kt", "FileKind.kt", "HlsBudget.kt", "HlsChoice.kt", "HlsIndex.kt", "HlsIo.kt", "HlsParser.kt", "PlayProxy.kt", "RemuxCheck.kt", "TsMp4.kt", "TsRemux.kt"), files().map { it.name }.sorted())
+    }
+
+    /** Akar modul = tujuh tingkat di atas berkas (`<modul>/src/main/java/app/dumulbungkus/media/X.kt`). */
+    private fun modul(): java.io.File {
+        var d = AkarSumber.berkas("media/TsMp4.kt")
+        repeat(7) { d = d.parentFile }
+        return d
+    }
+
+    @Test fun berkasMediaHidupDiModulMedia() {
+        assertEquals("media", modul().name)
+        for (f in files()) assertTrue(f.path, f.absoluteFile.startsWith(modul().absoluteFile))
+    }
+
+    @Test fun modulMediaHanyaBergantungCore() {
+        val build = java.io.File(modul(), "build.gradle.kts").readLines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
+        val proyek = Regex("""project\s*\(\s*"([^"]+)"\s*\)""").findAll(build).map { it.groupValues[1] }.toList()
+        assertEquals(listOf(":core"), proyek)
+        val settings = java.io.File(modul().parentFile, "settings.gradle.kts").readText()
+        assertTrue(settings.contains("\":media\""))
     }
 }

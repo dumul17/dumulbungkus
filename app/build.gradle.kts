@@ -14,8 +14,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 586
-        versionName = "0.36.382"
+        versionCode = 587
+        versionName = "0.36.383"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -83,6 +83,8 @@ dependencies {
     implementation(project(":script"))
     // v0.36.382 (multi-module, storage): package storage (7 berkas) pindah ke modul :storage.
     implementation(project(":storage"))
+    // v0.36.383 (multi-module, media): package media (13 berkas) pindah ke modul :media.
+    implementation(project(":media"))
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")

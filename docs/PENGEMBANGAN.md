@@ -43,7 +43,7 @@ APK ditandatangani dengan kunci rahasia yang sama setiap kali (keystore disimpan
 
 ## Struktur kode
 
-Hampir semua di `app/src/main/java/app/dumulbungkus/`; UI Compose di subpaket `ui`. Package `core` (tipe dan util murni, daun graf) ada di modul Gradle `:core`: `core/src/main/java/app/dumulbungkus/core/` (Android library, package tetap `app.dumulbungkus.core`). Package `script` (registry skrip JS + jembatan, daun tanpa impor package app) ada di modul `:script`: `script/src/main/java/app/dumulbungkus/script/` (v0.36.379, Android library, hanya bergantung androidx.webkit). Package `storage` (prefs, riwayat, sesi, header titipan, Updater; hanya mengimpor `core`) ada di modul `:storage`: `storage/src/main/java/app/dumulbungkus/storage/` (v0.36.382, Android library, bergantung `:core` + androidx.core).
+Hampir semua di `app/src/main/java/app/dumulbungkus/`; UI Compose di subpaket `ui`. Package `core` (tipe dan util murni, daun graf) ada di modul Gradle `:core`: `core/src/main/java/app/dumulbungkus/core/` (Android library, package tetap `app.dumulbungkus.core`). Package `script` (registry skrip JS + jembatan, daun tanpa impor package app) ada di modul `:script`: `script/src/main/java/app/dumulbungkus/script/` (v0.36.379, Android library, hanya bergantung androidx.webkit). Package `storage` (prefs, riwayat, sesi, header titipan, Updater; hanya mengimpor `core`) ada di modul `:storage`: `storage/src/main/java/app/dumulbungkus/storage/` (v0.36.382, Android library, bergantung `:core` + androidx.core). Package `media` (parser HLS/DASH, TS ke MP4, ekstrak audio, PlayProxy; hanya mengimpor `core`) ada di modul `:media`: `media/src/main/java/app/dumulbungkus/media/` (v0.36.383, Android library, hanya bergantung `:core`).
 
 | File | Peran |
 | --- | --- |

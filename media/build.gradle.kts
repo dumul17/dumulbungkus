@@ -1,0 +1,40 @@
+// v0.36.383 (multi-module, media): modul :media = package app.dumulbungkus.media (parser HLS/DASH, TS->MP4, ekstrak audio, PlayProxy, ExternalPlay).
+// Satu lapis di atas :core: hanya mengimpor package core (DownloadSource, RemoteFile, ExtractScope, HlsPlaylist, HeadProbe, RedirectGuard,
+// formatSize, textCapped, BODY_PARSE_MAX), tidak ke package app lain. Android library (bukan JVM murni) karena memakai MediaMuxer/MediaExtractor/
+// MediaCodec, Context, Uri, dan org.json dari android.jar. Tanpa AndroidManifest.xml dan resource.
+plugins {
+    id("com.android.library")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "app.dumulbungkus.media"
+    compileSdk = 35
+
+    defaultConfig {
+        minSdk = 24
+    }
+
+    testOptions {
+        // sama dengan :app dan :core, disiapkan untuk saat test media pindah ke sini
+        unitTests.isReturnDefaultValues = true
+    }
+
+    // sama dengan :app dan :core: lint tidak ikut assembleRelease
+    lint {
+        checkReleaseBuilds = false
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    // OkHttp + coroutines ikut lewat `api` milik :core (HlsIo, PlayProxy, ExternalPlay memakai OkHttp).
+    implementation(project(":core"))
+}

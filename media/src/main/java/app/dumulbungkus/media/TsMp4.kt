@@ -22,7 +22,8 @@ import java.io.OutputStream
  *
  * Yang tidak didukung (video selain H.264, suara selain AAC ADTS) dilaporkan lewat [Unsupported]; pemanggil lalu memakai jalur lama.
  */
-internal class TsMp4(
+// v0.36.383: public (dulu internal): TsMp4ParserTest di :app tidak melihat internal modul :media
+class TsMp4(
     private val input: InputStream,
     private val srcSize: Long,
     private val tmp: File,
@@ -438,7 +439,7 @@ internal class TsMp4(
     }
 
     // v0.36.121: internal (bukan private) supaya bisa diuji langsung di TsMp4ParserTest; perilaku tidak berubah
-    internal fun nextStart(d: ByteArray, from: Int, n: Int): Int {
+    fun nextStart(d: ByteArray, from: Int, n: Int): Int {
         var i = from
         while (i + 2 < n) {
             val c = d[i + 2].toInt()
@@ -526,7 +527,7 @@ internal class TsMp4(
     }
 
     // v0.36.121: internal (bukan private) supaya bisa diuji langsung di TsMp4ParserTest; perilaku tidak berubah
-    internal fun spsSize(s: ByteArray): IntArray {
+    fun spsSize(s: ByteArray): IntArray {
         val o = ByteArrayOutputStream()
         var z = 0
         for (i in 1 until s.size) {
@@ -827,7 +828,7 @@ internal class TsMp4(
     }
 
     // v0.36.121: internal (bukan private) supaya signed33 bisa diuji langsung di TsMp4ParserTest; perilaku tidak berubah
-    internal companion object {
+    companion object {
         const val MOD33 = 1L shl 33
         const val HALF33 = 1L shl 32
         val SR = intArrayOf(96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350)
