@@ -4,9 +4,11 @@ package app.dumulbungkus.vault
  * v0.36.395 (password manager, batch 2): syarat kata sandi utama (lebih ketat dari Backup yang cukup 6).
  * v0.36.397 (batch 3): [strength], meter kekuatan sederhana untuk layar buat vault. Hanya petunjuk kasar (panjang, ragam jenis karakter,
  * jumlah karakter berbeda), BUKAN penaksir entropi dan BUKAN syarat: satu-satunya syarat tetap [MIN_LENGTH].
+ * v0.36.403: [MIN_LENGTH] diturunkan 10 -> 8 atas keputusan Dumul; kata sandi ekspor ikut 8 karena
+ * `VaultExport.MIN_PASSWORD` memang menunjuk konstanta ini (satu kebijakan), meter tetap menilai 8-11 karakter lemah.
  */
 object MasterPolicy {
-    const val MIN_LENGTH = 10
+    const val MIN_LENGTH = 8
 
     enum class Strength { TooShort, Weak, Good, Strong }
 

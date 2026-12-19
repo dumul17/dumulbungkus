@@ -65,7 +65,7 @@ class VaultImportExportTest {
         val v = vaultA()
         isiBank(v)
         val sebelum = dirA.bytes()
-        assertTrue(v.export("123456789".toCharArray()) is Vault.ExportResult.TooShort)
+        assertTrue(v.export("1234567".toCharArray()) is Vault.ExportResult.TooShort)
         assertTrue(sebelum.contentEquals(dirA.bytes()))
         assertEquals(3, v.entries()!!.size)
     }

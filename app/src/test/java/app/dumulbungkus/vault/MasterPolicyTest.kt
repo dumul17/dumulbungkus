@@ -10,20 +10,21 @@ import org.junit.Test
 class MasterPolicyTest {
     private fun s(t: String) = MasterPolicy.strength(t.toCharArray())
 
-    @Test fun syaratHanyaPanjangMinimalSepuluh() {
-        assertNotNull(MasterPolicy.problem("123456789".toCharArray()))
-        assertNull(MasterPolicy.problem("1234567890".toCharArray()))
-        assertNull(MasterPolicy.problem("aaaaaaaaaa".toCharArray())) // meter menilai lemah, tapi syarat tetap panjang saja
+    @Test fun syaratHanyaPanjangMinimalDelapan() {
+        assertNotNull(MasterPolicy.problem("1234567".toCharArray()))
+        assertNull(MasterPolicy.problem("12345678".toCharArray()))
+        assertNull(MasterPolicy.problem("aaaaaaaa".toCharArray())) // meter menilai lemah, tapi syarat tetap panjang saja
     }
 
     @Test fun terlaluPendek() {
         assertEquals(Strength.TooShort, s(""))
-        assertEquals(Strength.TooShort, s("Ab1!Ab1!A"))
+        assertEquals(Strength.TooShort, s("Ab1!Ab1"))
     }
 
     @Test fun lemahKalauMonotonAtauPendekDanSedikitRagam() {
         assertEquals(Strength.Weak, s("aaaaaaaaaaaaaaaaaaaa"))
         assertEquals(Strength.Weak, s("abababababab"))
+        assertEquals(Strength.Weak, s("abcdefgh"))
         assertEquals(Strength.Weak, s("abcdefghij"))
         assertEquals(Strength.Weak, s("abcdefghijk"))
     }

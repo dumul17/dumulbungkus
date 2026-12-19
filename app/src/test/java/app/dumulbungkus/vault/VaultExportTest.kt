@@ -67,11 +67,11 @@ class VaultExportTest {
         assertFalse(a.iv.contentEquals(b.iv))
     }
 
-    @Test fun kataSandiEksporMinimalSepuluhKarakter() {
-        assertEquals(null, VaultExport.passwordProblem("1234567890".toCharArray()))
-        assertNotEquals(null, VaultExport.passwordProblem("123456789".toCharArray()))
+    @Test fun kataSandiEksporMinimalDelapanKarakter() {
+        assertEquals(null, VaultExport.passwordProblem("12345678".toCharArray()))
+        assertNotEquals(null, VaultExport.passwordProblem("1234567".toCharArray()))
         try {
-            seal(p = "123456789".toCharArray())
+            seal(p = "1234567".toCharArray())
             fail("seharusnya menolak kata sandi pendek")
         } catch (e: IllegalArgumentException) {
             // diharapkan

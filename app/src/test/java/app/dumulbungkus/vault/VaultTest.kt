@@ -51,11 +51,11 @@ class VaultTest {
         assertEquals(Vault.CreateResult.AlreadyExists, bikin().create("kata-sandi-lain-123".toCharArray()))
     }
 
-    @Test fun kataSandiUtamaMinimalSepuluhKarakter() {
+    @Test fun kataSandiUtamaMinimalDelapanKarakter() {
         val v = bikin()
-        assertEquals(Vault.CreateResult.TooShort, v.create("123456789".toCharArray()))
+        assertEquals(Vault.CreateResult.TooShort, v.create("1234567".toCharArray()))
         assertFalse(v.exists())
-        assertEquals(Vault.CreateResult.Created, v.create("1234567890".toCharArray()))
+        assertEquals(Vault.CreateResult.Created, v.create("12345678".toCharArray()))
     }
 
     @Test fun entriBertahanLintasSesiDanKunciMembuangIsi() {
