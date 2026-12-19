@@ -6,7 +6,7 @@ package app.dumulbungkus.adblock
  */
 internal object ListParser {
     /** Domain yang tidak boleh diblokir daftar unduhan (beserta semua subdomainnya): TeraBox, Google, dan CDN umum. */
-    private val NEVER = listOf(
+    internal val NEVER = listOf(
         "terabox.com", "1024tera.com", "teraboxapp.com", "4funbox.com", "mirrobox.com", "nephobox.com", "momerybox.com",
         "tibibox.com", "1024terabox.com", "terasharelink.com", "google.com", "googleusercontent.com", "gstatic.com",
         "googlevideo.com", "youtube.com", "ytimg.com", "facebook.com", "fbcdn.net", "github.com", "githubusercontent.com",
@@ -14,7 +14,7 @@ internal object ListParser {
     )
 
     /** Domain induk CDN besar: hanya dirinya sendiri yang dibuang (subdomain spesifik di daftar iklan tetap dipakai). */
-    private val NEVER_EXACT = setOf("cloudfront.net", "amazonaws.com", "fastly.net", "akamaihd.net", "akamaized.net", "azureedge.net")
+    internal val NEVER_EXACT = setOf("cloudfront.net", "amazonaws.com", "fastly.net", "akamaihd.net", "akamaized.net", "azureedge.net")
 
     private val WHITESPACE = Regex("\\s+")
 

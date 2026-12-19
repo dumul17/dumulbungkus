@@ -27,12 +27,13 @@ class AdScriptsTest {
         assertEquals(1, count(AdScripts.NETFAIL_JS, "__HOSTS__"))
         assertEquals(1, count(AdScripts.NETFAIL_JS, "__HP__"))
         assertEquals(1, count(AdScripts.NETFAIL_JS, "__TAILS__"))
+        assertEquals(1, count(AdScripts.NETFAIL_JS, "__RULES__")) // v0.36.402
         assertEquals(1, count(AdScripts.COSMETIC_JS, "__CSS__"))
     }
 
     @Test fun penandaTidakBocorKeSkripLain() {
         for ((n, s) in all) {
-            if (n != "NETFAIL_JS") for (k in listOf("__HOSTS__", "__HP__", "__TAILS__")) assertEquals("$n memuat $k", 0, count(s, k))
+            if (n != "NETFAIL_JS") for (k in listOf("__HOSTS__", "__HP__", "__TAILS__", "__RULES__")) assertEquals("$n memuat $k", 0, count(s, k))
             if (n != "COSMETIC_JS") assertEquals("$n memuat __CSS__", 0, count(s, "__CSS__"))
         }
     }

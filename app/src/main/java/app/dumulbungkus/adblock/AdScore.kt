@@ -37,16 +37,16 @@ internal object AdScore {
     private const val SCAN_PATH = 1024
     private const val SCAN_QUERY = 512
 
-    private const val W_FIRST = 50
-    private const val W_INNER = 30
-    private const val W_DOMAIN = 15
-    private const val W_PATH_STRONG = 35
-    private const val W_PATH = 20
-    private const val CAP_PATH = 60
-    private const val W_QUERY = 10
-    private const val CAP_QUERY = 20
-    private const val W_POST = 10
-    private const val MEDIA_DROP = 30
+    internal const val W_FIRST = 50
+    internal const val W_INNER = 30
+    internal const val W_DOMAIN = 15
+    internal const val W_PATH_STRONG = 35
+    internal const val W_PATH = 20
+    internal const val CAP_PATH = 60
+    internal const val W_QUERY = 10
+    internal const val CAP_QUERY = 20
+    internal const val W_POST = 10
+    internal const val MEDIA_DROP = 30
 
     /** Pencocok token utuh tanpa alokasi: daftar per panjang, bandingkan rentang string dengan `regionMatches`. */
     private class TokenSet(words: Collection<String>) {
@@ -61,12 +61,19 @@ internal object AdScore {
         }
     }
 
+    // v0.36.402: daftar kata dibuka (internal) supaya [AdFrames.rulesJson] membangkitkan JSON untuk penggagal transport di JS dari SUMBER yang sama.
     /** Sumber label yang sama dengan [BlockPolicy.trackLabel], ditambah beberapa nama baku. */
-    private val HOST_WORDS = TokenSet(BlockPolicy.TRACK_LABELS + listOf("ad", "adx", "beacon", "collect", "metrics", "rum", "replay", "trk", "px"))
-    private val PATH_STRONG_WORDS = TokenSet(listOf("collect", "beacon", "pagead", "prebid", "vast", "impression", "impressions", "conversion", "adserver", "adsystem", "adview"))
-    private val PATH_WORDS = TokenSet(listOf("ad", "ads", "adv", "track", "tracker", "tracking", "pixel", "tr", "event", "events", "analytics", "telemetry", "rum", "ima", "click", "clicks", "banner", "banners", "sponsor", "sponsored"))
-    private val QUERY_WORDS = TokenSet(listOf("collect", "beacon", "impression", "conversion", "pixel", "track", "tracking"))
-    private val MEDIA_EXTS = TokenSet(listOf("mp4", "m3u8", "mpd", "webm", "m4s", "ts", "mp3", "m4a", "aac"))
+    internal val HOST_LIST: List<String> = BlockPolicy.TRACK_LABELS.sorted() + listOf("ad", "adx", "beacon", "collect", "metrics", "rum", "replay", "trk", "px")
+    internal val PATH_STRONG_LIST: List<String> = listOf("collect", "beacon", "pagead", "prebid", "vast", "impression", "impressions", "conversion", "adserver", "adsystem", "adview")
+    internal val PATH_LIST: List<String> = listOf("ad", "ads", "adv", "track", "tracker", "tracking", "pixel", "tr", "event", "events", "analytics", "telemetry", "rum", "ima", "click", "clicks", "banner", "banners", "sponsor", "sponsored")
+    internal val QUERY_LIST: List<String> = listOf("collect", "beacon", "impression", "conversion", "pixel", "track", "tracking")
+    internal val MEDIA_LIST: List<String> = listOf("mp4", "m3u8", "mpd", "webm", "m4s", "ts", "mp3", "m4a", "aac")
+
+    private val HOST_WORDS = TokenSet(HOST_LIST)
+    private val PATH_STRONG_WORDS = TokenSet(PATH_STRONG_LIST)
+    private val PATH_WORDS = TokenSet(PATH_LIST)
+    private val QUERY_WORDS = TokenSet(QUERY_LIST)
+    private val MEDIA_EXTS = TokenSet(MEDIA_LIST)
 
     private fun isTok(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
 

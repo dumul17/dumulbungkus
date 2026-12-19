@@ -45,14 +45,17 @@ internal object BlockPolicy {
      * [PATH_HINTS] (pihak ketiga saja). Hanya ujung path yang cocok persis, atau potongan nama spanduk iklan yang khas.
      * Situs yang rusak karenanya: Menu > Adblock > izinkan iklan di situs itu.
      */
-    private val OWN_AD_TAIL = listOf("/pagead.js", "/adsbygoogle.js", "/widget/ads.js")
-    private val OWN_AD_PART = listOf("_ads_banner.", "/ads_banner.")
+    internal val OWN_AD_TAIL = listOf("/pagead.js", "/adsbygoogle.js", "/widget/ads.js")
+    internal val OWN_AD_PART = listOf("_ads_banner.", "/ads_banner.")
 
     /**
      * v0.36.119: pencocok satu lintasan untuk [OWN_AD_PART] (contains) + [OWN_AD_TAIL] (endsWith)
      * (dibangun sekali; polanya tetap). Hasilnya sama persis dengan contains/endsWith per pola yang lama.
      */
     private val ownAdMatcher = PathMatcher(OWN_AD_PART, OWN_AD_TAIL)
+
+    /** v0.36.402: daftar platform multi-tenant ([Site.PLATFORMS]) untuk aproksimasi satu-situs di JS ([AdFrames.rulesJson]); lewat sini supaya AdFrames tidak mengimpor core. */
+    internal fun platforms(): Set<String> = Site.PLATFORMS
 
     /** [p] = [LowPath.of]: berkas iklan baku milik situs sendiri. */
     private fun ownAdPath(p: LowPath.View): Boolean = ownAdMatcher.matches(p.text, p.end)

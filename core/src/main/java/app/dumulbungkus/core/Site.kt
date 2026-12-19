@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object Site {
     /** Platform tempat tiap penyewa subdomain-nya adalah situs sendiri (jaring pengaman di atas PSL). */
-    private val PLATFORMS = setOf(
+    val PLATFORMS = setOf(
         "github.io", "gitlab.io", "blogspot.com", "wordpress.com", "pages.dev", "workers.dev", "vercel.app", "netlify.app",
         "herokuapp.com", "web.app", "firebaseapp.com", "appspot.com", "azurewebsites.net", "cloudfront.net", "s3.amazonaws.com",
         "fly.dev", "onrender.com", "glitch.me", "repl.co", "weebly.com", "wixsite.com", "tumblr.com",

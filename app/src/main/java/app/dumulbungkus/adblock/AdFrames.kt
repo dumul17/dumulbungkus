@@ -48,6 +48,32 @@ internal object AdFrames {
         Pair(hp.toString(), JSONArray().put(tails).put(hints).toString())
     }
 
+    /** v0.36.402: akhiran dua tingkat umum (`co.id`, `com.au`, ...) untuk aproksimasi satu-situs di JS; dipakai bersama TLD dua huruf. */
+    internal val NF_SLD = listOf("ac", "co", "com", "edu", "go", "gov", "ne", "net", "or", "org", "sch")
+
+    internal fun jsonList(l: Collection<String>): String =
+        l.joinToString(",", "[", "]") { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }
+
+    /**
+     * v0.36.402 (adblock adaptif 2a): aturan yang dicerminkan ke penggagal transport di JS, dibangkitkan dari konstanta pemiliknya
+     * (bukan salinan tangan, supaya tidak drift): label pelacak ([BlockPolicy.TRACK_LABELS]), daftar NEVER ([ListParser]; gerbang HANYA
+     * untuk label dan skor), kata+bobot skor ([AdScore]), berkas iklan situs sendiri ([BlockPolicy.OWN_AD_TAIL]/[BlockPolicy.OWN_AD_PART]),
+     * platform multi-tenant dan akhiran dua tingkat untuk aproksimasi `Site`. Urutan daftar diurut supaya JSON stabil.
+     */
+    internal fun rulesJson(): String {
+        val w = listOf(AdScore.W_FIRST, AdScore.W_INNER, AdScore.W_DOMAIN, AdScore.W_PATH_STRONG, AdScore.W_PATH, AdScore.CAP_PATH, AdScore.W_QUERY, AdScore.CAP_QUERY, AdScore.W_POST, AdScore.MEDIA_DROP)
+        val sc = "{\"host\":" + jsonList(AdScore.HOST_LIST.sorted()) + ",\"ps\":" + jsonList(AdScore.PATH_STRONG_LIST.sorted()) +
+            ",\"p\":" + jsonList(AdScore.PATH_LIST.sorted()) + ",\"q\":" + jsonList(AdScore.QUERY_LIST.sorted()) +
+            ",\"m\":" + jsonList(AdScore.MEDIA_LIST.sorted()) + ",\"w\":" + w.joinToString(",", "[", "]") + ",\"block\":" + AdScore.BLOCK + "}"
+        return "{\"lab\":" + jsonList(BlockPolicy.TRACK_LABELS.sorted()) +
+            ",\"nev\":[" + jsonList(ListParser.NEVER.sorted()) + "," + jsonList(ListParser.NEVER_EXACT.sorted()) + "]" +
+            ",\"sc\":" + sc +
+            ",\"own\":[" + jsonList(BlockPolicy.OWN_AD_TAIL.sorted()) + "," + jsonList(BlockPolicy.OWN_AD_PART.sorted()) + "]" +
+            ",\"plat\":" + jsonList(BlockPolicy.platforms().sorted()) + ",\"sld\":" + jsonList(NF_SLD) + "}"
+    }
+
+    private val nfRulesJson: String by lazy { rulesJson() }
+
     // cadangan skrip penggagal fetch: dibangun ulang hanya kalau salah satu daftarnya diganti (dibaca dari utas utama)
     private var nfHosts: Set<String>? = null
     private var nfExtra: Set<String>? = null
@@ -72,6 +98,7 @@ internal object AdFrames {
             nfJs = NETFAIL_JS.replace("__HOSTS__", arr.toString())
                 .replace("__HP__", nfPathJson.first)
                 .replace("__TAILS__", nfPathJson.second)
+                .replace("__RULES__", nfRulesJson)
             nfHosts = h
             nfExtra = ex
             nfRules = ru

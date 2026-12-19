@@ -117,8 +117,19 @@ internal object AdScripts {
     internal const val NETFAIL_JS = """
 (function () {
   try {
-    if (window.__dumulNetFail || window.top !== window) return;
+    if (window.__dumulNetFail) return;
+    // v0.36.402 (adblock adaptif 2a): jalan di SEMUA frame. Host halaman utama (untuk izin dan satu-situs) di iframe diambil dari
+    // ancestorOrigins (induk teratas), sama dengan RequestTap.pageHost; kalau kosong/opak jatuh ke hostname frame sendiri.
     var ph = (location.hostname || '').toLowerCase();
+    try {
+      if (window.top !== window) {
+        var ao = location.ancestorOrigins;
+        if (ao && ao.length) {
+          var th = new URL(ao[ao.length - 1]).hostname.toLowerCase();
+          if (th) ph = th;
+        }
+      }
+    } catch (e) {}
     if (ph.indexOf('www.') === 0) ph = ph.slice(4);
     var allow = window.__dumulAdAllow || [];
     for (var i = 0; i < allow.length; i++) {
@@ -127,51 +138,190 @@ internal object AdScripts {
     var of = window.fetch;
     if (typeof of !== 'function') return;
     window.__dumulNetFail = true;
-    var hs = new Set(__HOSTS__);
-    var hp = __HP__, tails = __TAILS__;
-    var MEDIA = {mp4:1,m3u8:1,mpd:1,webm:1,m4s:1,ts:1,mp3:1,m4a:1,aac:1,mov:1,mkv:1};
-    var bad = function (u) {
-      try {
-        var x = new URL(u, location.href);
-        if (x.protocol !== 'http:' && x.protocol !== 'https:') return false;
-        var h = x.hostname.toLowerCase();
-        if (h.indexOf('www.') === 0) h = h.slice(4);
-        if (!h || !ph || h === ph || h.endsWith('.' + ph) || ph.endsWith('.' + h)) return false;
-        if (MEDIA[x.pathname.split('.').pop().toLowerCase()]) return false;
-        var pl = x.pathname.toLowerCase(), pr = (x.pathname + x.search).toLowerCase(), h0 = h;
-        for (var a = 0; a < hp.length; a++) {
-          var e = hp[a];
-          if (h0 === e[0] || h0.endsWith('.' + e[0])) {
-            if (e[2] ? pr.indexOf(e[1]) === 0 : pl.indexOf(e[1]) >= 0) return true;
+    var cfg = {h: __HOSTS__, hp: __HP__, t: __TAILS__, r: __RULES__};
+    // Penentu vonis dibuat lewat satu fungsi tanpa variabel bebas, supaya shim Worker memuat salinannya lewat toString() tanpa ada yang tertinggal.
+    // Cermin BlockPolicy.decide (sub=true): berkas iklan situs sendiri, satu situs/izin mengalahkan, daftar path, label pelacak, daftar host;
+    // ditambah skor >= ambang (AdScore, pihak ketiga saja). Set host dibangun malas pada panggilan pertama.
+    var mkBad = function (ph, cfg) {
+      var R = cfg.r, hp = cfg.hp, tails = cfg.t, hs = null, lab = null, SC = null;
+      var MEDIA = {mp4:1,m3u8:1,mpd:1,webm:1,m4s:1,ts:1,mp3:1,m4a:1,aac:1,mov:1,mkv:1};
+      var IPV4 = /^\d{1,3}(\.\d{1,3}){3}${'$'}/;
+      var set = function (a) { var o = Object.create(null); for (var i = 0; i < a.length; i++) o[a[i]] = 1; return o; };
+      // eTLD+1 aproksimasi: dua label terakhir; tiga label kalau label kedua dari belakang akhiran dua tingkat umum + TLD 2 huruf, atau
+      // platform multi-tenant. Beda dari Site.of untuk PSL privat/akhiran eksotik (kebanyakan fail-open: dianggap satu situs).
+      var site = function (h) {
+        if (!h || h.indexOf('.') < 0 || h.indexOf(':') >= 0 || IPV4.test(h)) return h;
+        var pl = R.plat;
+        for (var i = 0; i < pl.length; i++) {
+          var p = pl[i];
+          if (h === p) return h;
+          if (h.length > p.length + 1 && h.endsWith('.' + p)) {
+            var l = h.slice(0, h.length - p.length - 1);
+            return l.slice(l.lastIndexOf('.') + 1) + '.' + p;
           }
         }
-        for (var b = 0; b < tails[0].length; b++) if (pl.endsWith(tails[0][b])) return true;
-        for (var c = 0; c < tails[1].length; c++) if (pl.indexOf(tails[1][c]) >= 0) return true;
-        while (true) {
-          if (hs.has(h)) return true;
-          var k = h.indexOf('.');
-          if (k < 0) return false;
-          h = h.slice(k + 1);
-          if (h.indexOf('.') < 0) return false;
+        var s = h.split('.'), n = s.length;
+        if (n <= 2) return h;
+        if (s[n - 1].length === 2 && R.sld.indexOf(s[n - 2]) >= 0) return s.slice(n - 3).join('.');
+        return s.slice(n - 2).join('.');
+      };
+      var never = function (h) {
+        var a = R.nev[0];
+        for (var i = 0; i < a.length; i++) if (h === a[i] || h.endsWith('.' + a[i])) return true;
+        return R.nev[1].indexOf(h) >= 0;
+      };
+      var trackLabel = function (h) {
+        var k = h.indexOf('.');
+        if (k < 3 || k > 9) return false;
+        if (!lab) lab = set(R.lab);
+        return lab[h.slice(0, k)] === 1 && h !== site(h) && !never(h);
+      };
+      var isTok = function (c) { return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57); };
+      // cermin AdScore.of: token UTUH, host (label pertama/tengah/domain), path <=1024, query <=512, POST, ekstensi media menurunkan
+      var score = function (s, m) {
+        if (!SC) SC = {host: set(R.sc.host), ps: set(R.sc.ps), p: set(R.sc.p), q: set(R.sc.q), m: set(R.sc.m)};
+        var w = R.sc.w, n = s.length, a = s.indexOf('://') + 3, i, c;
+        if (a < 3) return -1;
+        var ae = a;
+        while (ae < n) { c = s.charAt(ae); if (c === '/' || c === '?' || c === '#') break; ae++; }
+        if (ae === a) return -1;
+        var hb = a;
+        for (i = a; i < ae; i++) if (s.charAt(i) === '@') hb = i + 1;
+        var he = ae;
+        for (i = hb; i < ae; i++) if (s.charAt(i) === ':') { he = i; break; }
+        if (he <= hb) return -1;
+        var labels = 1;
+        for (i = hb; i < he; i++) if (s.charAt(i) === '.') labels++;
+        var host = 0, idx = 0, ls = hb;
+        for (i = hb; i <= he; i++) {
+          if (i === he || s.charAt(i) === '.') {
+            if (idx < labels - 1 && i - ls >= 2 && SC.host[s.slice(ls, i).toLowerCase()] === 1) {
+              var first = labels >= 3 && idx === 0;
+              var wt = first ? w[0] : (idx === labels - 2 ? w[2] : w[1]);
+              if (wt > host) host = wt;
+            }
+            idx++;
+            ls = i + 1;
+          }
         }
-      } catch (e) { return false; }
+        var pe = ae, pl = ae + 1024 < n ? ae + 1024 : n;
+        while (pe < pl) { c = s.charAt(pe); if (c === '?' || c === '#') break; pe++; }
+        var strong = 0, weak = 0, j = ae, k, t;
+        while (j < pe) {
+          if (isTok(s.charCodeAt(j))) {
+            k = j + 1;
+            while (k < pe && isTok(s.charCodeAt(k))) k++;
+            if (k - j >= 2) { t = s.slice(j, k).toLowerCase(); if (SC.ps[t] === 1) strong++; else if (SC.p[t] === 1) weak++; }
+            j = k;
+          } else j++;
+        }
+        var path = strong * w[3] + weak * w[4];
+        if (path > w[5]) path = w[5];
+        var query = 0;
+        if (pe < n && s.charAt(pe) === '?') {
+          var qs = pe + 1, qe = qs, ql = qs + 512 < n ? qs + 512 : n;
+          while (qe < ql && s.charAt(qe) !== '#') qe++;
+          var q = qs;
+          while (q < qe) {
+            if (isTok(s.charCodeAt(q))) {
+              k = q + 1;
+              while (k < qe && isTok(s.charCodeAt(k))) k++;
+              if (k - q >= 2 && SC.q[s.slice(q, k).toLowerCase()] === 1) query += w[6];
+              q = k;
+            } else q++;
+          }
+          if (query > w[7]) query = w[7];
+        }
+        var sco = host + path + query;
+        if (sco > 0 && String(m).toUpperCase() === 'POST') sco += w[8];
+        var d = pe - 1;
+        while (d > ae && s.charAt(d) !== '.' && s.charAt(d) !== '/') d--;
+        if (d > ae && s.charAt(d) === '.' && SC.m[s.slice(d + 1, pe).toLowerCase()] === 1) sco = sco > w[9] ? sco - w[9] : 0;
+        return sco > 100 ? 100 : sco;
+      };
+      return function (u, m) {
+        try {
+          if (!ph) return false;
+          var x = new URL(u, location.href);
+          if (x.protocol !== 'http:' && x.protocol !== 'https:') return false;
+          var h = x.hostname.toLowerCase();
+          if (h.indexOf('www.') === 0) h = h.slice(4);
+          if (!h) return false;
+          var pl = x.pathname.toLowerCase(), a, e;
+          // berkas iklan baku milik situs sendiri: sebelum cek satu-situs, seperti BlockPolicy.decide
+          for (a = 0; a < R.own[0].length; a++) if (pl.endsWith(R.own[0][a])) return true;
+          for (a = 0; a < R.own[1].length; a++) if (pl.indexOf(R.own[1][a]) >= 0) return true;
+          if (h === ph || site(h) === site(ph)) return false;
+          if (MEDIA[pl.split('.').pop()]) return false;
+          var pr = (x.pathname + x.search).toLowerCase();
+          for (a = 0; a < hp.length; a++) {
+            e = hp[a];
+            if (h === e[0] || h.endsWith('.' + e[0])) {
+              if (e[2] ? pr.indexOf(e[1]) === 0 : pl.indexOf(e[1]) >= 0) return true;
+            }
+          }
+          for (a = 0; a < tails[0].length; a++) if (pl.endsWith(tails[0][a])) return true;
+          for (a = 0; a < tails[1].length; a++) if (pl.indexOf(tails[1][a]) >= 0) return true;
+          if (trackLabel(h)) return true;
+          if (!hs) hs = set(cfg.h);
+          var hh = h;
+          while (true) {
+            if (hs[hh] === 1) return true;
+            var k = hh.indexOf('.');
+            if (k < 0) break;
+            hh = hh.slice(k + 1);
+            if (hh.indexOf('.') < 0) break;
+          }
+          return !never(h) && score(x.href, m) >= R.sc.block;
+        } catch (e) { return false; }
+      };
     };
+    var bad = mkBad(ph, cfg);
     window.fetch = function (input, init) {
       try {
         var u = typeof input === 'string' ? input : ((input && input.url) || String(input));
-        if (bad(u)) return Promise.reject(new TypeError('Failed to fetch'));
+        var m = (init && init.method) || (input && input.method) || 'GET';
+        if (bad(u, m)) return Promise.reject(new TypeError('Failed to fetch'));
       } catch (e) {}
       return of.apply(this, arguments);
     };
+    // v0.36.402: XHR ke tujuan yang digagalkan dialihkan ke about:blank (skema yang tidak didukung XHR), jadi urutan event gagal jaringan,
+    // readyState, status 0, dan galat sinkron untuk XHR sinkron semuanya bawaan browser, bukan tiruan.
+    try {
+      var XP = window.XMLHttpRequest && window.XMLHttpRequest.prototype;
+      if (XP && typeof XP.open === 'function') {
+        var oOpen = XP.open;
+        XP.open = function (method, url) {
+          try {
+            if (bad(String(url), method || 'GET')) {
+              var a = Array.prototype.slice.call(arguments);
+              a[1] = 'about:blank';
+              return oOpen.apply(this, a);
+            }
+          } catch (e) {}
+          return oOpen.apply(this, arguments);
+        };
+      }
+    } catch (e) {}
+    // sendBeacon ke tujuan yang digagalkan: false tanpa kirim (UA menolak mengantre), tidak pernah "true" palsu
+    try {
+      var NP = window.Navigator && window.Navigator.prototype;
+      if (NP && typeof NP.sendBeacon === 'function') {
+        var oBeacon = NP.sendBeacon;
+        NP.sendBeacon = function (url) {
+          try { if (bad(String(url), 'POST')) return false; } catch (e) {}
+          return oBeacon.apply(this, arguments);
+        };
+      }
+    } catch (e) {}
     // v0.36.86: worker blob: dibungkus supaya fetch-nya juga digagalkan ([workerGuard])
     if (window.__dumulWG && typeof Worker === 'function' && window.Blob && URL.createObjectURL) {
       var shimUrl = null, kept = {};
       var mkShim = function () {
         if (shimUrl) return shimUrl;
-        var src = '(function(){try{var of=self.fetch;if(typeof of!=="function")return;var ph=' + JSON.stringify(ph) +
-          ',hs=new Set(' + JSON.stringify(Array.from(hs)) + '),hp=' + JSON.stringify(hp) + ',tails=' + JSON.stringify(tails) + ',MEDIA=' + JSON.stringify(MEDIA) + ',bad=' + bad.toString() +
-          ';self.fetch=function(i,n){try{var u=typeof i==="string"?i:((i&&i.url)||String(i));' +
-          'if(bad(u))return Promise.reject(new TypeError("Failed to fetch"));}catch(e){}return of.apply(this,arguments);};}catch(e){}})();';
+        var src = '(function(){try{var of=self.fetch;if(typeof of!=="function")return;var mk=' + mkBad.toString() + ';var bad=mk(' + JSON.stringify(ph) + ',' + JSON.stringify(cfg) + ');' +
+          'self.fetch=function(i,n){try{var u=typeof i===\"string\"?i:((i&&i.url)||String(i));var m=(n&&n.method)||(i&&i.method)||\"GET\";' +
+          'if(bad(u,m))return Promise.reject(new TypeError(\"Failed to fetch\"));}catch(e){}return of.apply(this,arguments);};}catch(e){}})();';
         shimUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
         return shimUrl;
       };
