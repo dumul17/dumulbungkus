@@ -28,11 +28,12 @@ class ActivityTargetsTest {
     @Test fun namaKelasCocokDenganSumber() {
         assertEquals(namaKelas("ui/ComposeHostActivity.kt", "ComposeHostActivity"), ActivityTargets.COMPOSE_HOST)
         assertEquals(namaKelas("browser/BrowserActivity.kt", "BrowserActivity"), ActivityTargets.BROWSER)
+        assertEquals(namaKelas("ui/VaultActivity.kt", "VaultActivity"), ActivityTargets.VAULT)
     }
 
     @Test fun manifestMendeklarasikanKeduaTujuan() {
         val m = manifest()
-        for (nama in listOf(ActivityTargets.COMPOSE_HOST, ActivityTargets.BROWSER)) {
+        for (nama in listOf(ActivityTargets.COMPOSE_HOST, ActivityTargets.BROWSER, ActivityTargets.VAULT)) {
             val pendek = nama.removePrefix("app.dumulbungkus")
             assertTrue("$nama belum ada di manifest", "android:name=\"$pendek\"" in m)
         }

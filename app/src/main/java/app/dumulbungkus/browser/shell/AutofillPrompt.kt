@@ -1,10 +1,11 @@
 package app.dumulbungkus.browser.shell
 
-import android.app.Activity
-import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -12,13 +13,13 @@ import android.webkit.WebView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.vault.AutofillFill
 import app.dumulbungkus.vault.AutofillMode
 import app.dumulbungkus.vault.VaultEntry
 import app.dumulbungkus.vault.VaultOrigin
 import app.dumulbungkus.vaultsession.VaultHolder
-import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.util.concurrent.Executors
 
@@ -41,7 +42,7 @@ import java.util.concurrent.Executors
  * `capturePageMoved`). Toast hasil singkat tanpa password, berhasil maupun gagal.
  */
 internal class AutofillPrompt(
-    private val activity: Activity,
+    private val activity: AppCompatActivity,
     private val unlock: VaultUnlockDialog,
     private val host: Host,
 ) {
@@ -80,7 +81,7 @@ internal class AutofillPrompt(
             return
         }
         if (!VaultHolder.get(activity).exists()) {
-            toast("Brankas password belum dibuat. Buat dulu di Lainnya > Password.")
+            toast("Brankas password belum dibuat. Buat dulu di menu browser > Password.")
             return
         }
         busy = true
@@ -89,28 +90,47 @@ internal class AutofillPrompt(
         loadEntries(origin)
     }
 
-    /** Bar native di atas bar bawah browser; dibuat sekali, awalnya sembunyi. Ketuk = [start], X = sembunyi sampai blur/pindah. */
+    /**
+     * Bar native di atas bar bawah browser; dibuat sekali, awalnya sembunyi. Ketuk = [start], X = sembunyi sampai blur/pindah.
+     * v0.36.411: kartu membulat melayang (jarak tepi dipasang BrowserActivity), judul + domain dua baris (domain dipotong di tengah),
+     * tombol X seluas 48dp.
+     */
     fun barView(): View {
         bar?.let { return it }
-        val dp = activity.resources.displayMetrics.density
-        val ink = MaterialColors.getColor(activity, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
-        val label = TextView(activity).apply {
+        val l = BrowserPanels.Look(activity)
+        val title = TextView(activity).apply {
             text = "Isi password"
-            setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_lock, 0, 0, 0)
-            compoundDrawablePadding = (8 * dp).toInt()
-            textSize = 15f
-            setTextColor(ink)
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(l.ink)
+            maxLines = 1
+        }
+        val domain = TextView(activity).apply {
+            textSize = 12f
+            setTextColor(l.ink)
+            alpha = 0.7f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        }
+        val texts = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(title)
+            addView(domain)
+        }
+        val label = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((16 * dp).toInt(), (10 * dp).toInt(), (16 * dp).toInt(), (10 * dp).toInt())
+            setPadding(l.px(16), l.px(10), l.px(8), l.px(10))
+            l.pressable(this)
+            contentDescription = "Isi password"
+            addView(l.icon(R.drawable.ic_lock, l.ink), l.lp(l.px(20), l.px(20)))
+            addView(texts, l.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = l.px(12) })
             setOnClickListener { start() }
         }
-        val close = TextView(activity).apply {
-            text = "\u2715"
-            textSize = 15f
-            setTextColor(ink)
+        val close = l.icon(R.drawable.ic_close, l.ink).apply {
             contentDescription = "Sembunyikan bar isi password"
-            gravity = Gravity.CENTER
-            setPadding((16 * dp).toInt(), (10 * dp).toInt(), (16 * dp).toInt(), (10 * dp).toInt())
+            setPadding(l.px(12), l.px(12), l.px(12), l.px(12))
+            l.pressable(this)
             setOnClickListener {
                 barDismissedOrigin = barOrigin
                 hideBar()
@@ -119,13 +139,20 @@ internal class AutofillPrompt(
         return LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(MaterialColors.getColor(activity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY))
-            elevation = 8 * dp
+            background = GradientDrawable().apply {
+                setColor(l.variant)
+                cornerRadius = l.px(16).toFloat()
+            }
+            clipToOutline = true // riak ketukan tidak keluar dari sudut membulat
+            elevation = l.px(8).toFloat()
             visibility = View.GONE
             addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(close)
-        }.also { bar = it; barLabel = label }
+            addView(close, l.lp(l.px(48), l.px(48)))
+        }.also { bar = it; barLabel = domain }
     }
+
+    /** Domain tanpa skema untuk teks ke user (bar, pemilih, toast), supaya seragam. */
+    private fun shown(origin: String): String = origin.removePrefix("https://")
 
     private fun hideBar() {
         bar?.visibility = View.GONE
@@ -148,7 +175,7 @@ internal class AutofillPrompt(
         if (barOrigin == origin && bar?.visibility == View.VISIBLE) return
         if (!allowTransition()) return
         barOrigin = origin
-        barLabel?.text = "Isi password \u00B7 " + origin.removePrefix("https://")
+        barLabel?.text = shown(origin)
         bar?.visibility = View.VISIBLE
     }
 
@@ -213,7 +240,7 @@ internal class AutofillPrompt(
                 if (entries == null) {
                     unlock.showUnlock(
                         io,
-                        "Masukkan kata sandi utama untuk mengisi login $origin.",
+                        "Masukkan kata sandi utama untuk mengisi login ${shown(origin)}.",
                         "Buka brankas",
                         onUnlocked = { loadEntries(origin) },
                         onCancel = { finish() },
@@ -228,7 +255,7 @@ internal class AutofillPrompt(
     private fun showPicker(origin: String, matches: List<VaultEntry>) {
         if (matches.isEmpty()) {
             finish()
-            toast("Tidak ada password tersimpan untuk $origin.")
+            toast("Tidak ada password tersimpan untuk ${shown(origin)}.")
             return
         }
         val labels = matches.map { e ->
@@ -237,7 +264,7 @@ internal class AutofillPrompt(
         }.toTypedArray()
         var decided = false
         val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle("Isi password untuk $origin")
+            .setTitle("Isi password untuk ${shown(origin)}")
             .setItems(labels) { _, which ->
                 decided = true
                 probeThenFill(origin, matches[which])
@@ -279,7 +306,7 @@ internal class AutofillPrompt(
                 if (activity.isFinishing || activity.isDestroyed) return@evaluateJavascript
                 toast(
                     when (AutofillFill.parseResult(rawFill)) {
-                        AutofillMode.OK -> "Terisi untuk $origin."
+                        AutofillMode.OK -> "Terisi untuk ${shown(origin)}."
                         AutofillMode.AMBIGUOUS -> "Form login tidak jelas, tidak diisi."
                         AutofillMode.ORIGIN_MISMATCH -> "Halaman berubah, pengisian dibatalkan."
                         else -> "Gagal mengisi form login."

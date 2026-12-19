@@ -62,7 +62,7 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
                 hintShown = true
                 Toast.makeText(
                     activity,
-                    "Brankas password belum dibuat. Buat dulu di Lainnya > Password, lalu login lagi untuk menyimpan.",
+                    "Brankas password belum dibuat. Buat dulu di menu browser > Password, lalu login lagi untuk menyimpan.",
                     Toast.LENGTH_LONG,
                 ).show()
             }

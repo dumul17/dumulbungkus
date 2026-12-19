@@ -3,9 +3,6 @@
     <!-- v0.36.397 (password manager, batch 3): teks layar Password/brankas -->
     <string name="vault_title">Password</string>
     <string name="vault_back">Kembali</string>
-    <string name="vault_section_title">Password</string>
-    <string name="vault_section_desc">Simpan nama pengguna dan kata sandi di brankas terenkripsi di HP ini. Dikunci kata sandi utama, tidak ikut cadangan Android, dan tidak pernah dikirim ke mana pun.</string>
-    <string name="vault_open">Buka Password</string>
     <string name="vault_setup_title">Buat brankas</string>
     <string name="vault_setup_desc">Isi brankas dienkripsi dengan kunci acak yang dikunci oleh kata sandi utamamu. Semuanya tersimpan hanya di HP ini.</string>
     <string name="vault_setup_warning">Kalau kata sandi utama lupa, isi brankas hilang selamanya. Tidak ada pemulihan, tidak ada reset lewat email, dan tidak ada pintu belakang.</string>

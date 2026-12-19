@@ -22,6 +22,9 @@ object ActivityTargets {
     /** `app.dumulbungkus.browser.BrowserActivity`: browser bawaan. */
     const val BROWSER = "$PKG.browser.BrowserActivity"
 
+    /** `app.dumulbungkus.ui.VaultActivity`: brankas password; dibuka dari menu browser (v0.36.411). */
+    const val VAULT = "$PKG.ui.VaultActivity"
+
     /** Penanda di intent ke [COMPOSE_HOST]: buka tab Antrean. */
     const val EXTRA_OPEN_QUEUE = "open_queue"
 

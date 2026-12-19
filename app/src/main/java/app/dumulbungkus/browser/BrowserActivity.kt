@@ -598,6 +598,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun toggleSniff() = this@BrowserActivity.toggleSniff()
         override fun showAdblock() = adblockSheet.show()
         override fun fillPassword() = autofillPrompt.start()
+        override fun openVault() = startActivity(Intent().setClassName(this@BrowserActivity, ActivityTargets.VAULT))
         override fun addShortcut() = pageActions.addShortcut()
         override fun choosePickFolder() = this@BrowserActivity.choosePickFolder(null)
         override fun showSettings() = this@BrowserActivity.showSettings()
@@ -737,7 +738,10 @@ class BrowserActivity : AppCompatActivity() {
         content.addView(
             autofillPrompt.barView(),
             (content.childCount - 1).coerceAtLeast(0),
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
+                val m = (8 * resources.displayMetrics.density).toInt() // bar melayang dengan jarak tepi, bukan menempel penuh
+                setMargins(m, 0, m, m)
+            },
         )
         zoomPanel = ZoomPanel(this, content, get = { BrowserStore.zoomFor(this, zoomHost()) }, set = { setPageZoom(it) })
         setContentView(

@@ -44,6 +44,7 @@ internal class BrowserMenu(
         fun toggleSniff()
         fun showAdblock()
         fun fillPassword()
+        fun openVault()
         fun addShortcut()
         fun choosePickFolder()
         fun showSettings()
@@ -86,6 +87,8 @@ internal class BrowserMenu(
                 bookmarked,
             ) { host.toggleBookmark() },
         ),
+        // v0.36.411: pintu ke brankas password dipindah dari tab Lainnya ke menu browser (seperti Chrome/Brave); buka layar vault sendiri
+        MenuDef("password", "Password", BrowserPanels.MenuItem(R.drawable.ic_key, "Password") { host.openVault() }),
         // v0.36.47: empat tombol baru, di halaman pertama setelah bookmark
         MenuDef("mesin_cari", "Mesin pencari", BrowserPanels.MenuItem(R.drawable.ic_travel_explore, "Mesin pencari") { host.showSearchEngine() }),
         MenuDef(
