@@ -117,6 +117,7 @@ object HeadlessFetch {
             web = w
             w.settings.javaScriptEnabled = true
             w.settings.domStorageEnabled = true
+            w.settings.saveFormData = false // v0.36.397
             w.settings.userAgentString = WebFetchActivity.DESKTOP_UA
             w.settings.allowFileAccess = false
             w.settings.allowContentAccess = false

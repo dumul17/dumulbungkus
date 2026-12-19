@@ -93,6 +93,7 @@ class WebFetchActivity : AppCompatActivity() {
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.saveFormData = false // v0.36.397: kredensial hanya boleh disimpan vault, bukan WebView
             settings.userAgentString = DESKTOP_UA
             settings.allowFileAccess = false // halaman tidak punya urusan dengan file:// atau content://, apalagi dengan jembatan Android
             settings.allowContentAccess = false

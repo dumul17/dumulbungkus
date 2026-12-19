@@ -197,6 +197,7 @@ function (id, url, range, max) {
                 val w = WebView(ctx)
                 w.settings.javaScriptEnabled = true
                 w.settings.domStorageEnabled = true
+                w.settings.saveFormData = false // v0.36.397
                 if (ua.isNotEmpty()) w.settings.userAgentString = ua
                 w.addJavascriptInterface(Bridge(), "dumulGet")
                 w.webViewClient = object : WebViewClient() {

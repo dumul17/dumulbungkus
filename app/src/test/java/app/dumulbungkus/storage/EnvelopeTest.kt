@@ -128,6 +128,26 @@ class EnvelopeTest {
         assertFalse(Envelope.isKnownKdf("MD5"))
     }
 
+    @Test fun kunciBukan32ByteDitolakSealDanOpen() {
+        for (panjang in listOf(0, 16, 24, 31, 33, 64)) {
+            val k = ByteArray(panjang) { 7 }
+            try {
+                Envelope.seal(k, iv, plain)
+                fail("kunci $panjang byte harus ditolak di seal")
+            } catch (e: IllegalArgumentException) {
+                assertNotNull(e.message)
+            }
+            try {
+                Envelope.open(k, iv, hex(ctSha256))
+                fail("kunci $panjang byte harus ditolak di open")
+            } catch (e: IllegalArgumentException) {
+                assertNotNull(e.message)
+            }
+        }
+        assertEquals(32, Envelope.KEY_BYTES)
+        assertEquals(32, Envelope.deriveKey(sandi, salt, Envelope.KDF_SHA256, 1_000).size)
+    }
+
     @Test fun deriveKeyMenimpaKataSandiSesudahDipakai() {
         val p = "rahasia-sementara".toCharArray()
         Envelope.deriveKey(p, salt, Envelope.KDF_SHA256, 1_000)

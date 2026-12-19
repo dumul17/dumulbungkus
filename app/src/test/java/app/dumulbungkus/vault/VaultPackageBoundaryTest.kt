@@ -10,9 +10,10 @@ import org.junit.Test
  * dikunci persis; impor dari package app lain dikunci di [bolehDariLuar] (boleh menyusut, jangan bertambah tanpa sengaja); dan
  * paket ini TIDAK memakai API Android sama sekali (murni JVM: bisa diuji penuh di unit test, tidak bisa membocorkan kunci ke
  * Log/Context). Pemasangan ke Android (folder privat, jam elapsedRealtime, UI) hidup di package lain pada batch berikutnya.
+ * v0.36.397 (batch 3): tambah [VaultForm], [VaultSearch], [ClipGuard], [SecretChars] (logika murni yang dipakai UI; pemasangan Android-nya di `ui/`).
  */
 class VaultPackageBoundaryTest {
-    private val isi = listOf("AutoLock.kt", "MasterPolicy.kt", "PasswordGenerator.kt", "Vault.kt", "VaultCodec.kt", "VaultEntry.kt", "VaultFile.kt", "VaultOrigin.kt", "VaultStore.kt")
+    private val isi = listOf("AutoLock.kt", "ClipGuard.kt", "MasterPolicy.kt", "PasswordGenerator.kt", "SecretChars.kt", "Vault.kt", "VaultCodec.kt", "VaultEntry.kt", "VaultFile.kt", "VaultForm.kt", "VaultOrigin.kt", "VaultSearch.kt", "VaultStore.kt")
     private val bolehDariLuar = setOf("core.UrlHost", "storage.Envelope")
 
     private fun files() = AkarSumber.kt("vault").toList()

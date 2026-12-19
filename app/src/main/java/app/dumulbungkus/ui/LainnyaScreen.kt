@@ -248,6 +248,18 @@ fun LainnyaScreen(
                 Text(stringResource(R.string.data_clear_sessions))
             }
         }
+        // v0.36.397 (password manager, batch 3): pintu ke brankas password (Activity sendiri dengan FLAG_SECURE)
+        Section {
+            Text(text = stringResource(R.string.vault_section_title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = stringResource(R.string.vault_section_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = { ctx.startActivity(Intent(ctx, VaultActivity::class.java)) }) {
+                Text(stringResource(R.string.vault_open))
+            }
+        }
         BackupCard(
             busy = busy,
             onApplied = {

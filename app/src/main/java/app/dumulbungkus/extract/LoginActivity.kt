@@ -191,6 +191,7 @@ class LoginActivity : AppCompatActivity() {
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.saveFormData = false // v0.36.397: kredensial hanya boleh disimpan vault, bukan WebView
             // pakai tampilan desktop supaya tombol Log in terlihat (versi mobile menyembunyikannya)
             settings.userAgentString = DESKTOP_UA
             settings.useWideViewPort = true

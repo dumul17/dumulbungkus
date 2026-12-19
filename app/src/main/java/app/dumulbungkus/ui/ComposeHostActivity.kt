@@ -401,6 +401,7 @@ class ComposeHostActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        VaultClip.onFocus(this, hasFocus) // v0.36.397: sandi vault yang disalin dibersihkan begitu app berfokus lagi sesudah 30 dtk
         if (hasFocus) offerClipboardLink()
     }
 

@@ -11,10 +11,11 @@ class AutoLock(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
     minutes: Int = DEFAULT_MINUTES,
 ) {
-    var timeoutMs: Long = (if (minutes in OPTIONS_MINUTES) minutes else DEFAULT_MINUTES) * 60_000L
+    @Volatile var timeoutMs: Long = (if (minutes in OPTIONS_MINUTES) minutes else DEFAULT_MINUTES) * 60_000L
         private set
 
-    private var last: Long = clock()
+    // diubah dari thread UI (sentuhan) dan dibaca dari thread IO/pewaktu: @Volatile cukup (satu Long, tanpa baca-ubah-tulis)
+    @Volatile private var last: Long = clock()
 
     /** Ganti batas; hanya nilai di [OPTIONS_MINUTES] diterima. */
     fun setMinutes(minutes: Int): Boolean {

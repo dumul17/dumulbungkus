@@ -39,6 +39,14 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
+        <!-- v0.36.397 (password manager, batch 3): layar vault, FLAG_SECURE dipasang di kode; tidak bisa dibuka dari app lain -->
+        <activity
+            android:name=".ui.VaultActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:theme="@style/Theme.DumulBungkus.Compose"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".ui.ComposeHostActivity"
             android:exported="true"

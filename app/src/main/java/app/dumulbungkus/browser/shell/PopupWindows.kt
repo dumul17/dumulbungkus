@@ -44,6 +44,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         val hit = view?.hitTestResult
         val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
         val tmp = WebView(activity.applicationContext)
+        tmp.settings.saveFormData = false // v0.36.397
         // popup dari tab penyamaran: WebView sementara ini memuat alamat popup (dan menerima cookie-nya), jadi harus di profil
         // penyamaran juga; kalau profilnya tidak bisa dipasang, popup ditolak daripada dimuat di profil biasa
         if (page.incognito && !Incognito.attach(tmp)) {
