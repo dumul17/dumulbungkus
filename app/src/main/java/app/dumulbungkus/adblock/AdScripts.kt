@@ -1068,21 +1068,21 @@ internal object AdScripts {
       var k = el.childNodes;
       for (var i = 0; i < k.length && st.ok; i++) {
         var c = k[i];
-        if (c.nodeType === 3) { st.txt += (c.nodeValue || '').trim().length; continue; }
+        if (c.nodeType === 3) { var tt = (c.nodeValue || '').trim(); if (tt.length && !LABEL.test(tt)) { st.txt += tt.length; if (!st.tx) st.tx = tt.slice(0, 40); } continue; }
         if (c.nodeType !== 1 || INERT.test(c.tagName)) continue;
-        if (++st.n > 80 || d > 6) { st.ok = false; return; }
+        if (++st.n > 80 || d > 6) { st.ok = false; st.why = 'simpul>80 atau dalam>6'; return; }
         var tg = String(c.tagName).toUpperCase();
         var role = c.getAttribute && c.getAttribute('role');
-        if (STRUCT.test(tg) || PROSE.test(tg) || (role && ROLE.test(role))) { st.ok = false; return; }
-        if (tg === 'IFRAME') { if (adFrame(c)) st.slot = true; else st.ok = false; continue; }
+        if (STRUCT.test(tg) || PROSE.test(tg) || (role && ROLE.test(role))) { st.ok = false; st.why = 'tag ' + tg + (role ? ' role=' + role : ''); return; }
+        if (tg === 'IFRAME') { if (adFrame(c)) st.slot = true; else { st.ok = false; st.why = 'iframe aman'; } continue; }
         if (tg === 'INS' || isSlot(c) || gptSlot(c)) { st.slot = true; continue; }
         if (label(c)) continue;
-        if (STRUCT2.test(tg)) { if (tg === 'BUTTON' && closeLike(c)) continue; st.ok = false; return; }
+        if (STRUCT2.test(tg)) { if (tg === 'BUTTON' && closeLike(c)) continue; st.ok = false; st.why = 'tag ' + tg; return; }
         if (tg === 'A') {
           if (closeLike(c)) continue;
-          if (/^https?:/i.test(c.getAttribute('href') || '')) { st.ok = false; return; }
+          if (/^https?:/i.test(c.getAttribute('href') || '')) { st.ok = false; st.why = 'tautan http'; return; }
         }
-        if (tg === 'IMG') { if (tinyEl(c)) continue; st.ok = false; return; }
+        if (tg === 'IMG') { if (tinyEl(c)) continue; st.ok = false; st.why = 'gambar besar'; return; }
         if (closeLike(c)) continue;
         if (tinyEl(c)) continue;
         walk(c, d + 1);
@@ -1097,14 +1097,13 @@ internal object AdScripts {
     var lim = Math.min(list.length, 120);
     for (var i = 0; i < lim; i++) {
       var el = list[i];
-      if (el.__dumulCol || el.__dumulNoPs || STRUCT.test(el.tagName)) continue;
+      if (el.__dumulCol || (el.__dumulNoPs && S.runs - el.__dumulNoPs < 3) || STRUCT.test(el.tagName)) continue;
       var role = el.getAttribute && el.getAttribute('role');
       if (role && ROLE.test(role)) continue;
-      if (!pseudoLabel(el)) { el.__dumulNoPs = 1; continue; }
+      if (!pseudoLabel(el)) { el.__dumulNoPs = S.runs || 1; continue; }
       try { if (getComputedStyle(el).display === 'none') continue; } catch (e) { continue; }
-      var r = pseudoWalk(el), t = 0;
-      try { t = (el.textContent || '').replace(LABWORDS, '').trim().length; } catch (e) {}
-      if (!r.ok || !r.slot || t > 60) { el.__dumulPend = 0; continue; }
+      var r = pseudoWalk(el);
+      if (!r.ok || !r.slot || r.txt > 60) { el.__dumulPend = 0; continue; }
       try { var rc = el.getBoundingClientRect(); if (rc.height > vh * 0.9 || rc.width > vw * 1.5) continue; } catch (e) {}
       if (!el.__dumulPend) { el.__dumulPend = S.runs; continue; }
       if (el.__dumulPend >= S.runs) continue;
@@ -1117,6 +1116,19 @@ internal object AdScripts {
       if (a[i] && !a[i].__dumulCol && label(a[i])) hide(a[i], 'label');
     }
   }
+  // v0.36.419: teks yang benar-benar tampil: simpul teks selain di dalam script/style/dst. (textContent ikut menghitung isi script GPT)
+  function liveText(el) {
+    var n = 0, len = 0, tw, tn;
+    try { tw = document.createTreeWalker(el, 4, null); } catch (e) { return 0; }
+    while ((tn = tw.nextNode()) && n < 200) {
+      n++;
+      var pe = tn.parentElement;
+      if (pe && INERT.test(pe.tagName)) continue;
+      var v = (tn.nodeValue || '').trim();
+      if (v.length && !LABEL.test(v)) len += v.length;
+    }
+    return len;
+  }
   function revive() {
     var keep = [];
     for (var i = 0; i < S.wraps.length; i++) {
@@ -1125,9 +1137,8 @@ internal object AdScripts {
     S.wraps = keep;
     var kl = [];
     for (var j = 0; j < S.lbox.length; j++) {
-      var b = S.lbox[j], t = '';
-      try { t = (b.textContent || '').replace(LABWORDS, '').trim(); } catch (e) {}
-      var live = t.length > 0;
+      var b = S.lbox[j];
+      var live = liveText(b) > 0;
       try { if (!live && b.querySelector(MEDIAQ)) live = true; } catch (e) {}
       if (live) unhide(b); else kl.push(b);
     }
@@ -1135,7 +1146,7 @@ internal object AdScripts {
     var kp = [];
     for (var m = 0; m < S.pbox.length; m++) {
       var pb = S.pbox[m], plive = false;
-      try { if ((pb.textContent || '').replace(LABWORDS, '').trim().length > 60) plive = true; } catch (e) {}
+      try { if (liveText(pb) > 60) plive = true; } catch (e) {}
       try { if (!plive && pb.querySelector(MEDIAQ + ',a[href^="http"]')) plive = true; } catch (e) {}
       // iframe pihak ketiga = bukti slot (pseudoWalk menyembunyikannya), jadi hanya iframe satu situs/pemutar yang menghidupkan lagi
       try {
@@ -1187,6 +1198,33 @@ internal object AdScripts {
       cur = cur.parentElement; n++;
     }
     return out.join(' | ');
+  };
+  // v0.36.419: untuk Diagnosa ([DIAG_JS]): kenapa kotak berlabel CSS ini (tidak) diruntuhkan + sketsa isinya, tanpa mengubah apa pun
+  window.__dumulPseudoWhy = function (el) {
+    var o = [];
+    try {
+      var r = pseudoWalk(el), rc = el.getBoundingClientRect();
+      o.push('ok=' + r.ok + ' slot=' + r.slot + ' teks=' + r.txt + (r.why ? ' tolak=' + r.why : '') + (r.tx ? ' contoh="' + r.tx + '"' : ''));
+      o.push('pend=' + (el.__dumulPend || 0) + ' noPs=' + (el.__dumulNoPs || 0) + ' disembunyikan=' + (el.__dumulCol ? 'ya' : 'tidak') + ' kotak=' + Math.round(rc.width) + 'x' + Math.round(rc.height) + ' vh=' + (window.innerHeight || 0) + ' runs=' + S.runs);
+      if (rc.height > 0) {
+        var sk = [];
+        (function g(e, d) {
+          for (var i = 0; i < e.children.length && sk.length < 14; i++) {
+            var c = e.children[i], sg = c.tagName.toLowerCase();
+            if (c.id) sg += '#' + String(c.id).slice(0, 24);
+            var cl = (typeof c.className === 'string' ? c.className : '').trim().split(/\s+/)[0];
+            if (cl) sg += '.' + cl.slice(0, 20);
+            if (c.children.length === 0) { var tx = (c.textContent || '').trim(); if (tx) sg += '"' + tx.slice(0, 30) + '"'; }
+            if (c.tagName === 'A') sg += '[href=' + String(c.getAttribute('href') || '').slice(0, 24) + ']';
+            if (c.tagName === 'IFRAME') sg += '[src=' + String(c.getAttribute('src') || '').slice(0, 30) + ']';
+            sk.push(new Array(d + 1).join('>') + sg);
+            if (d < 3) g(c, d + 1);
+          }
+        })(el, 0);
+        o.push('isi: ' + sk.join(' '));
+      }
+    } catch (e) { o.push('(gagal: ' + e + ')'); }
+    return o.join(' | ');
   };
   window.__dumulCollapseUndo = function () {
     S.off = true;
@@ -1809,7 +1847,7 @@ internal object AdScripts {
         a.push('  rantai: ' + chain.join(' < '));
       }
       a.push('label bersimpul teks=' + seen);
-      var all = document.getElementsByTagName('*'), ps = [];
+      var all = document.getElementsByTagName('*'), ps = [], pel = [];
       for (var q = 0; q < all.length && q < 3500 && ps.length < 6; q++) {
         var el = all[q];
         for (var w2 = 0; w2 < 2; w2++) {
@@ -1818,11 +1856,14 @@ internal object AdScripts {
           if (!pc || pc === 'none' || pc === 'normal') continue;
           var pt = /^["']/.test(pc) ? pc.slice(1, -1) : pc;
           pt = pt.trim();
-          if (pt.length && pt.length <= 24 && LABRE.test(pt)) { ps.push(desc(el) + ' ' + rect(el) + ' ' + (w2 ? '::after' : '::before') + '="' + pt + '"'); break; }
+          if (pt.length && pt.length <= 24 && LABRE.test(pt)) { ps.push(desc(el) + ' ' + rect(el) + ' ' + (w2 ? '::after' : '::before') + '="' + pt + '"'); pel.push(el); break; }
         }
       }
       a.push('label buatan CSS (::before/::after)=' + (ps.length ? ps.length : '(tidak ada)'));
-      for (var z = 0; z < ps.length; z++) a.push('  ' + ps[z]);
+      for (var z = 0; z < ps.length; z++) {
+        a.push('  ' + ps[z]);
+        if (window.__dumulPseudoWhy) a.push('    sebab: ' + window.__dumulPseudoWhy(pel[z]));
+      }
     } catch (e) { a.push('(gagal dibaca: ' + e + ')'); }
     return a;
   }

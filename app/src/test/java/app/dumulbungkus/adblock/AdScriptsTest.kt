@@ -143,7 +143,7 @@ class AdScriptsTest {
         assertTrue("batas kandidat", s.contains("Math.min(list.length, 120)"))
         assertTrue("label dibaca dari ::before/::after", s.contains("'::after' : '::before'"))
         assertTrue("wajib ada slot", s.contains("!r.slot"))
-        assertTrue("teks pendek saja", s.contains("t > 60"))
+        assertTrue("teks pendek saja", s.contains("r.txt > 60") && !s.contains("textContent || '').replace(LABWORDS"))
         assertTrue("prosa dan tautan ditolak", s.contains("var PROSE = ") && s.contains("/^https?:/i.test(c.getAttribute('href')"))
         assertTrue("dua pindai sebelum menyembunyikan", s.contains("el.__dumulPend >= S.runs"))
         assertTrue("pembungkus ikut runtuh", s.contains("S.pbox.push(el); collapseUp(el)"))
@@ -161,5 +161,16 @@ class AdScriptsTest {
         assertTrue("alasan per kotak", "__dumulCollapseWhy" in d)
         assertTrue("label buatan CSS", "'::before'" in d && "'::after'" in d)
         assertTrue("kait alasan ada di skrip runtuh slot", "window.__dumulCollapseWhy = function" in AdScripts.COLLAPSE_JS)
+    }
+
+    // v0.36.419: Diagnosa menjelaskan kenapa kotak berlabel CSS tidak diruntuhkan (alasan tolak, hitungan pindai, sketsa isi)
+    @Test fun diagnosaMemuatSebabKotakLabelCss() {
+        val c = AdScripts.COLLAPSE_JS
+        assertTrue("kait sebab ada di skrip runtuh slot", c.contains("window.__dumulPseudoWhy = function"))
+        assertTrue("alasan tolak dicatat", c.contains("st.why = 'tautan http'") && c.contains("st.why = 'gambar besar'"))
+        assertTrue("teks tampil tanpa isi script (revive lbox/pbox)", c.contains("function liveText(") && c.contains("INERT.test(pe.tagName)") && c.contains("liveText(pb) > 60") && c.contains("liveText(b) > 0"))
+        assertTrue("cache non-label kedaluwarsa", c.contains("S.runs - el.__dumulNoPs < 3"))
+        val d = AdScripts.DIAG_JS
+        assertTrue("Diagnosa memanggil kait", d.contains("window.__dumulPseudoWhy(pel[z])"))
     }
 }
