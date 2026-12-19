@@ -1,0 +1,126 @@
+package app.dumulbungkus.browser.shell
+
+import android.app.Activity
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.view.View
+import android.view.WindowManager
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import app.dumulbungkus.vault.Vault
+import app.dumulbungkus.vaultsession.VaultHolder
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.util.concurrent.ExecutorService
+
+/**
+ * v0.36.405 (password manager, batch 6): dialog unlock inline bersama capture (batch 5) dan autofill ketuk, plus satu slot
+ * dialog brankas untuk keduanya — prompt simpan dan pemilih autofill tidak pernah bertumpuk. Diekstrak dari CapturePrompt
+ * apa adanya: `FLAG_SECURE` di jendela dialog sendiri sebelum tampil, kolom kata sandi utama tanpa autofill sistem,
+ * master disalin ke `CharArray`, kolom dikosongkan segera (`text.clear()`), salinan ditimpa nol sesudah unlock, PBKDF2
+ * di thread IO pemanggil. Salah sandi = dialog tetap terbuka.
+ */
+internal class VaultUnlockDialog(private val activity: Activity) {
+    private val main = Handler(Looper.getMainLooper())
+    private var current: AlertDialog? = null
+
+    val isShowing: Boolean get() = current?.isShowing == true
+
+    /** Tampilkan [dialog] di slot bersama dengan FLAG_SECURE; false kalau slot sedang terisi (dialog dibuang, bukan diantre). */
+    fun showSecure(dialog: AlertDialog, onDismiss: () -> Unit = {}): Boolean {
+        if (current?.isShowing == true) return false
+        dialog.window?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        current = dialog
+        dialog.setOnDismissListener {
+            if (current === dialog) current = null
+            onDismiss()
+        }
+        dialog.show()
+        return true
+    }
+
+    fun dismiss() {
+        current?.dismiss()
+        current = null
+    }
+
+    /**
+     * Minta kata sandi utama lalu unlock di [io]. [onUnlocked] jalan di thread utama sesudah dialog tertutup;
+     * [onCancel] jalan kalau user membatalkan/menutup atau brankas tidak bisa dibuka. Salah sandi tidak memanggil keduanya.
+     */
+    fun showUnlock(
+        io: ExecutorService,
+        message: String,
+        positiveLabel: String,
+        onUnlocked: () -> Unit,
+        onCancel: () -> Unit,
+    ) {
+        val dp = activity.resources.displayMetrics.density
+        val field = EditText(activity).apply {
+            hint = "Kata sandi utama"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            if (Build.VERSION.SDK_INT >= 26) {
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            }
+        }
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), 0)
+            addView(field)
+        }
+        var decided = false
+        val dialog = MaterialAlertDialogBuilder(activity)
+            .setTitle("Brankas terkunci")
+            .setMessage(message)
+            .setView(box)
+            .setPositiveButton(positiveLabel, null) // klik dipasang sesudah show supaya salah sandi tidak menutup dialog
+            .setNegativeButton("Batal", null)
+            .create()
+        if (!showSecure(dialog) { if (!decided) onCancel() }) {
+            onCancel()
+            return
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val text = field.text
+            val chars = CharArray(text.length)
+            text.getChars(0, text.length, chars, 0)
+            text.clear() // kolom dikosongkan segera; yang hidup tinggal salinan CharArray yang di-wipe di bawah
+            if (chars.isEmpty()) {
+                chars.fill('\u0000')
+                Toast.makeText(activity, "Kata sandi utama kosong.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+            io.execute {
+                val result = try {
+                    VaultHolder.unlockChars(activity, chars)
+                } finally {
+                    chars.fill('\u0000')
+                }
+                main.post {
+                    if (activity.isFinishing || activity.isDestroyed) return@post
+                    when (result) {
+                        Vault.UnlockResult.Unlocked -> {
+                            decided = true
+                            dialog.dismiss()
+                            onUnlocked()
+                        }
+                        Vault.UnlockResult.WrongPassword -> {
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                            Toast.makeText(activity, "Kata sandi utama salah.", Toast.LENGTH_SHORT).show()
+                        }
+                        else -> {
+                            decided = true
+                            dialog.dismiss()
+                            Toast.makeText(activity, "Brankas tidak bisa dibuka.", Toast.LENGTH_LONG).show()
+                            onCancel()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

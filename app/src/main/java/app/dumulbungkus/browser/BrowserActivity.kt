@@ -62,7 +62,9 @@ import app.dumulbungkus.browser.shell.BrowserContent
 import app.dumulbungkus.browser.shell.BrowserDialogs
 import app.dumulbungkus.browser.shell.BrowserMenu
 import app.dumulbungkus.browser.shell.BrowserPanels
+import app.dumulbungkus.browser.shell.AutofillPrompt
 import app.dumulbungkus.browser.shell.CapturePrompt
+import app.dumulbungkus.browser.shell.VaultUnlockDialog
 import app.dumulbungkus.browser.shell.FindBar
 import app.dumulbungkus.browser.shell.LinkActions
 import app.dumulbungkus.browser.shell.LinkPanel
@@ -224,7 +226,14 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /** v0.36.400 (password manager, batch 5 capture): prompt simpan login; keadaan tab dibaca saat pesan tiba, bukan saat install. */
-    private val capturePrompt = CapturePrompt(this)
+    private val vaultUnlock = VaultUnlockDialog(this)
+    private val capturePrompt = CapturePrompt(this, vaultUnlock)
+    private val autofillPrompt = AutofillPrompt(this, vaultUnlock, object : AutofillPrompt.Host {
+        override val web: WebView get() = this@BrowserActivity.web
+        override val tabKey: Long get() = System.identityHashCode(curTab()).toLong()
+        override val incognito: Boolean get() = curTab().incognito
+        override fun tapOk(): Boolean = this@BrowserActivity.tapOk()
+    })
     private val captureHost: (WebView, String, CaptureCandidate) -> Unit = { view, origin, candidate ->
         // hanya WebView tab aktif yang sedang tampil: bukan titipan/parkir, bukan penyamaran, bukan tertutup Beranda
         if (webReady() && view === web && tapOk() && !curTab().incognito) {
@@ -518,6 +527,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun showUrl(url: String?) { if (!urlBox.hasFocus()) urlBox.setText(url) }
         override fun capturePageMoved(url: String?) {
             capturePrompt.pageMoved(System.identityHashCode(curTab()).toLong(), url)
+            autofillPrompt.pageMoved(url) // v0.36.405: pemilih autofill batal kalau halaman pindah origin
         }
     }, collector, verticalGate)
 
@@ -538,6 +548,7 @@ class BrowserActivity : AppCompatActivity() {
             popup?.release()
             downloads.dismiss()
             capturePrompt.shutdown() // v0.36.401: sekalian matikan executor IO prompt capture
+            autofillPrompt.shutdown() // v0.36.405: executor IO autofill ikut mati di jalur yang sama
         }
         override fun resetStore() {
             BrowserStore.reset()
@@ -580,6 +591,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun showUserAgent() = tabAgent.showUserAgent()
         override fun toggleSniff() = this@BrowserActivity.toggleSniff()
         override fun showAdblock() = adblockSheet.show()
+        override fun fillPassword() = autofillPrompt.start()
         override fun addShortcut() = pageActions.addShortcut()
         override fun choosePickFolder() = this@BrowserActivity.choosePickFolder(null)
         override fun showSettings() = this@BrowserActivity.showSettings()

@@ -37,7 +37,7 @@ class RegistryRatchetTest {
         "evaluateJavascript",
         mapOf(
             "PageEvents.kt" to 4, "PageActions.kt" to 1, "PageModes.kt" to 1, "SniffCollector.kt" to 2, "PageSaver.kt" to 1, "AdPicker.kt" to 2, "PageGuards.kt" to 3, "AdblockSheet.kt" to 4, "InlineSaver.kt" to 4, "PageTranslate.kt" to 3, "WebGet.kt" to 2, "WebFetchActivity.kt" to 1,
-            "LoginActivity.kt" to 1, "HeadlessFetch.kt" to 1, "ScriptRegistry.kt" to 1,
+            "LoginActivity.kt" to 1, "HeadlessFetch.kt" to 1, "ScriptRegistry.kt" to 1, "AutofillPrompt.kt" to 2, // v0.36.405 batch 6: probe+isi, keputusan sadar
         ),
     )
 

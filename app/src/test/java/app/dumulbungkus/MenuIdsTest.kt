@@ -26,12 +26,12 @@ class MenuIdsTest {
         return s.substring(a, b)
     }
 
-    @Test fun idMenuTetapDuaPuluhLimaDanTidakKembar() {
+    @Test fun idMenuTetapDuaPuluhEnamDanTidakKembar() {
         val ids = idRe.findAll(between(source(), "fun menuDefs(", "fun barDefs(")).map { it.groupValues[1] }.toList()
         assertEquals(
             listOf(
                 "tab_baru", "terjemah", "riwayat", "bookmark", "tambah_bookmark", "mesin_cari", "malam", "hapus_data", "simpan",
-                "muat_ulang", "cari", "zoom", "sumber", "log", "desktop", "agen", "pengintai", "adblock", "pintasan", "folder",
+                "muat_ulang", "cari", "zoom", "sumber", "log", "desktop", "agen", "pengintai", "adblock", "isi_password", "pintasan", "folder",
                 "setelan", "antrean", "layar_utama", "bagikan", "salin_link",
             ),
             ids,

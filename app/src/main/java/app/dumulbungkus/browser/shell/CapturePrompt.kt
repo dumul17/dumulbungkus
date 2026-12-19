@@ -1,17 +1,10 @@
 package app.dumulbungkus.browser.shell
 
 import android.app.Activity
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.InputType
-import android.view.View
-import android.view.WindowManager
-import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import app.dumulbungkus.vault.CaptureCandidate
 import app.dumulbungkus.vault.CaptureClass
 import app.dumulbungkus.vault.CaptureClassify
@@ -46,10 +39,9 @@ import java.util.concurrent.Executors
  * memori saja ([CapturePromptGate]). Password kandidat adalah `String` dari pesan jembatan dan tidak bisa di-wipe;
  * umurnya dibuat sependek mungkin dan tidak pernah di-log/disimpan ke saved state.
  */
-internal class CapturePrompt(private val activity: Activity) {
+internal class CapturePrompt(private val activity: Activity, private val unlock: VaultUnlockDialog) {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private var current: AlertDialog? = null
     private var busy = false // slot terisi: dialog tampil atau klasifikasi/unlock/simpan sedang jalan
     private var lockWatch: Runnable? = null
 
@@ -60,7 +52,7 @@ internal class CapturePrompt(private val activity: Activity) {
             pending.put(tabKey, origin, candidate.username, now)
             return
         }
-        if (activity.isFinishing || activity.isDestroyed || busy || current?.isShowing == true) return
+        if (activity.isFinishing || activity.isDestroyed || busy || unlock.isShowing) return
         val username = candidate.username.ifEmpty { pending.take(tabKey, origin, now) ?: "" }
         if (gate.isMuted(origin, username, now)) return
         val vault = VaultHolder.get(activity)
@@ -104,8 +96,7 @@ internal class CapturePrompt(private val activity: Activity) {
     }
 
     fun dismiss() {
-        current?.dismiss()
-        current = null
+        unlock.dismiss()
         busy = false
     }
 
@@ -160,103 +151,50 @@ internal class CapturePrompt(private val activity: Activity) {
             }
             .setNegativeButton("Jangan simpan", null)
             .create()
-        dialog.setOnDismissListener {
-            if (current === dialog) current = null
-            if (!decided) {
-                // ditolak/ditutup: jangan tanya lagi origin+username ini (memori saja); slot bebas
-                gate.mute(origin, username, SystemClock.elapsedRealtime())
-                busy = false
+        if (!unlock.showSecure(dialog) {
+                if (!decided) {
+                    // ditolak/ditutup: jangan tanya lagi origin+username ini (memori saja); slot bebas
+                    gate.mute(origin, username, SystemClock.elapsedRealtime())
+                    busy = false
+                }
             }
+        ) {
+            busy = false
         }
-        showSecure(dialog)
     }
 
     private fun showUnlock(origin: String, username: String, candidate: CaptureCandidate) {
-        val dp = activity.resources.displayMetrics.density
-        val field = EditText(activity).apply {
-            hint = "Kata sandi utama"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            if (Build.VERSION.SDK_INT >= 26) {
-                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-            }
-        }
-        val box = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), 0)
-            addView(field)
-        }
-        var decided = false
-        val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle("Brankas terkunci")
-            .setMessage("Masukkan kata sandi utama untuk menyimpan login $origin.")
-            .setView(box)
-            .setPositiveButton("Buka dan simpan", null) // klik dipasang sesudah show supaya salah sandi tidak menutup dialog
-            .setNegativeButton("Batal", null)
-            .create()
-        dialog.setOnDismissListener {
-            if (current === dialog) current = null
-            if (!decided) {
+        // v0.36.405: dialog unlock bersama autofill (VaultUnlockDialog); sesudah terbuka klasifikasi jalan di IO
+        unlock.showUnlock(
+            io,
+            "Masukkan kata sandi utama untuk menyimpan login $origin.",
+            "Buka dan simpan",
+            onUnlocked = {
+                io.execute {
+                    val cls = VaultHolder.get(activity).entries()
+                        ?.let { CaptureClassify.classify(it, origin, username, candidate.password) }
+                    main.post {
+                        if (activity.isFinishing || activity.isDestroyed) {
+                            busy = false
+                            return@post
+                        }
+                        when (cls) {
+                            is CaptureClass.Same -> {
+                                busy = false
+                                Toast.makeText(activity, "Sudah tersimpan sama persis di brankas.", Toast.LENGTH_SHORT).show()
+                            }
+                            // user sudah setuju simpan; kalau ternyata bentrok password, tanya perbarui secara eksplisit
+                            is CaptureClass.Update -> showConfirm(origin, username, candidate, cls)
+                            else -> save(origin, username, candidate, CaptureClass.New)
+                        }
+                    }
+                }
+            },
+            onCancel = {
                 gate.mute(origin, username, SystemClock.elapsedRealtime())
                 busy = false
-            }
-        }
-        showSecure(dialog)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val text = field.text
-            val chars = CharArray(text.length)
-            text.getChars(0, text.length, chars, 0)
-            text.clear() // kolom dikosongkan segera; yang hidup tinggal salinan CharArray yang di-wipe di bawah
-            if (chars.isEmpty()) {
-                chars.fill('\u0000')
-                Toast.makeText(activity, "Kata sandi utama kosong.", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
-            io.execute {
-                val result = try {
-                    VaultHolder.unlockChars(activity, chars)
-                } finally {
-                    chars.fill('\u0000')
-                }
-                val cls = if (result == Vault.UnlockResult.Unlocked) {
-                    VaultHolder.get(activity).entries()
-                        ?.let { CaptureClassify.classify(it, origin, username, candidate.password) }
-                } else {
-                    null
-                }
-                main.post {
-                    if (activity.isFinishing || activity.isDestroyed) {
-                        busy = false
-                        return@post
-                    }
-                    when (result) {
-                        Vault.UnlockResult.Unlocked -> {
-                            decided = true
-                            dialog.dismiss()
-                            when (cls) {
-                                is CaptureClass.Same -> {
-                                    busy = false
-                                    Toast.makeText(activity, "Sudah tersimpan sama persis di brankas.", Toast.LENGTH_SHORT).show()
-                                }
-                                // user sudah setuju simpan; kalau ternyata bentrok password, tanya perbarui secara eksplisit
-                                is CaptureClass.Update -> showConfirm(origin, username, candidate, cls)
-                                else -> save(origin, username, candidate, CaptureClass.New)
-                            }
-                        }
-                        Vault.UnlockResult.WrongPassword -> {
-                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                            Toast.makeText(activity, "Kata sandi utama salah.", Toast.LENGTH_SHORT).show()
-                        }
-                        else -> {
-                            decided = true
-                            dialog.dismiss()
-                            busy = false
-                            Toast.makeText(activity, "Brankas tidak bisa dibuka.", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }
-            }
-        }
+            },
+        )
     }
 
     private fun save(origin: String, username: String, candidate: CaptureCandidate, cls: CaptureClass) {
@@ -280,13 +218,6 @@ internal class CapturePrompt(private val activity: Activity) {
                 Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
             }
         }
-    }
-
-    private fun showSecure(dialog: AlertDialog) {
-        // FLAG_SECURE di jendela dialog sendiri sebelum tampil: screenshot/thumbnail prompt dan kolom master diblokir
-        dialog.window?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        current = dialog
-        dialog.show()
     }
 
     private companion object {

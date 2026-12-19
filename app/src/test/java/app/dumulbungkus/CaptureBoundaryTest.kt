@@ -53,16 +53,17 @@ class CaptureBoundaryTest {
 
     @Test fun promptFlagSecureWipeDanTanpaLog() {
         val k = kode(prompt)
-        assertTrue("FLAG_SECURE" in k)
         assertFalse(Regex("\\b(Log\\.|println\\(|printStackTrace)").containsMatchIn(k))
         assertFalse("rememberSaveable" in k)
-        // master: salin CharArray, kolom dikosongkan, salinan ditimpa nol sesudah unlock
-        assertTrue("text.clear()" in k)
-        assertTrue("chars.fill('\\u0000')" in k)
-        assertTrue("VaultHolder.unlockChars(" in k)
-        assertTrue("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS" in k)
+        // v0.36.405: dialog unlock+FLAG_SECURE pindah ke helper bersama autofill; pagarnya ikut ke sana
+        val h = kode("browser/shell/VaultUnlockDialog.kt")
+        assertTrue("FLAG_SECURE" in h)
+        assertTrue("text.clear()" in h)
+        assertTrue("chars.fill('\\u0000')" in h)
+        assertTrue("VaultHolder.unlockChars(" in h)
+        assertTrue("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS" in h)
         // satu slot: prompt kedua selagi sibuk/tampil dibuang, bukan diantre
-        assertTrue("busy || current?.isShowing" in k)
+        assertTrue("busy || unlock.isShowing" in k)
     }
 
     @Test fun holderTanpaLogDanSecretCharsUtuh() {

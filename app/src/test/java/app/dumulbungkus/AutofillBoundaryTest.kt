@@ -1,0 +1,73 @@
+package app.dumulbungkus
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * v0.36.405 (password manager, batch 6 autofill ketuk): pagar sumber autofill, gaya [CaptureBoundaryTest]. Perilaku
+ * WebView/dialog tidak bisa diuji JVM, jadi aturan keamanannya dikunci di teks sumber:
+ * - dimulai hanya dari menu native, tidak lewat jembatan capture, tanpa skrip registry baru;
+ * - pemilih/unlock FLAG_SECURE di slot bersama capture, label tanpa password, tanpa Log/clipboard/rememberSaveable;
+ * - master CharArray di-wipe di helper bersama, cek ulang origin/tab/penyamaran sebelum isi;
+ * - tepat dua evaluateJavascript (probe+isi) di berkas prompt autofill.
+ */
+class AutofillBoundaryTest {
+    private fun kode(jalur: String) = AkarSumber.berkas(jalur).readText()
+        .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
+        .replace(Regex("//.*"), "")
+
+    private val prompt = "browser/shell/AutofillPrompt.kt"
+    private val helper = "browser/shell/VaultUnlockDialog.kt"
+
+    @Test fun tanpaJembatanClipboardLogAtauSavedState() {
+        for (f in listOf(prompt, helper)) {
+            val k = kode(f)
+            assertFalse(f, "dumulVault" in k)
+            assertFalse(f, "Clipboard" in k)
+            assertFalse(f, "rememberSaveable" in k)
+            assertFalse(f, Regex("\\b(Log\\.|println\\(|printStackTrace)").containsMatchIn(k))
+        }
+    }
+
+    @Test fun flagSecureSlotBersamaDanWipeMaster() {
+        val h = kode(helper)
+        assertTrue("FLAG_SECURE" in h)
+        assertTrue("text.clear()" in h)
+        assertTrue("chars.fill('\\u0000')" in h)
+        assertTrue("VaultHolder.unlockChars(" in h)
+        assertTrue("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS" in h)
+        // capture dan autofill memakai helper/slot yang sama, bukan dialog unlock kedua
+        assertTrue("VaultUnlockDialog" in kode("browser/shell/CapturePrompt.kt"))
+        assertTrue("unlock.showSecure(dialog)" in kode(prompt).replace("unlock.showSecure(dialog) {", "unlock.showSecure(dialog)"))
+    }
+
+    @Test fun cekUlangSebelumIsiDanDuaEvaluate() {
+        val k = kode(prompt)
+        assertEquals(2, Regex("evaluateJavascript\\(").findAll(k).count()) // probe + isi
+        assertTrue("VaultOrigin.of(it)" in k)
+        assertTrue("web.url?.let { VaultOrigin.of(it) } != origin" in k)
+        assertTrue("host.incognito" in k)
+        assertTrue("host.tabKey != pendingTab" in k)
+        assertTrue("AutofillFill.probeScript(origin)" in k)
+        assertTrue("AutofillFill.fillScript(origin" in k)
+        assertTrue("AutofillFill.matching(entries, origin)" in k)
+    }
+
+    @Test fun labelPemilihTanpaPassword() {
+        val k = kode(prompt)
+        val label = k.substringAfter("val labels").substringBefore("var decided")
+        assertTrue("e.username" in label)
+        assertFalse("e.password" in label)
+        // toast hasil tidak membawa password
+        assertFalse(Regex("toast\\([^)]*entry\\.password").containsMatchIn(k))
+    }
+
+    @Test fun menuSelaluTampilSatuIdBaru() {
+        val menu = kode("browser/shell/BrowserMenu.kt")
+        assertEquals(1, Regex("\"isi_password\"").findAll(menu).count())
+        assertTrue("R.drawable.ic_lock" in menu)
+        assertTrue("host.fillPassword()" in menu)
+    }
+}
