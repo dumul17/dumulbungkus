@@ -133,4 +133,14 @@ class AdScriptsTest {
         assertTrue("dikembalikan kalau ada media/formulir", s.contains("b.querySelector(MEDIAQ)"))
         for (tag in listOf("INPUT", "TEXTAREA", "BUTTON")) assertTrue("STRUCT2 tanpa $tag", s.contains(tag))
     }
+
+    // v0.36.416: Diagnosa menjelaskan kenapa label iklan tidak diruntuhkan (keadaan sesi, rantai kotak, label buatan CSS)
+    @Test fun diagnosaMemuatBagianRuntuhSlot() {
+        val d = AdScripts.DIAG_JS
+        assertTrue("judul bagian", "--- runtuh slot dan label iklan (COLLAPSE_JS) ---" in d)
+        assertTrue("keadaan sesi", "__dumulCollapse runs=" in d)
+        assertTrue("alasan per kotak", "__dumulCollapseWhy" in d)
+        assertTrue("label buatan CSS", "'::before'" in d && "'::after'" in d)
+        assertTrue("kait alasan ada di skrip runtuh slot", "window.__dumulCollapseWhy = function" in AdScripts.COLLAPSE_JS)
+    }
 }
