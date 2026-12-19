@@ -537,8 +537,7 @@ class BrowserActivity : AppCompatActivity() {
             translator.shutdown()
             popup?.release()
             downloads.dismiss()
-            capturePrompt.dismiss()
-            capturePrompt.stopAutoLockWatch()
+            capturePrompt.shutdown() // v0.36.401: sekalian matikan executor IO prompt capture
         }
         override fun resetStore() {
             BrowserStore.reset()

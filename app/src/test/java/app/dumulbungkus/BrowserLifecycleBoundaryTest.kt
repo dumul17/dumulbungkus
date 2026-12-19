@@ -35,9 +35,9 @@ class BrowserLifecycleBoundaryTest {
     @Test fun overrideSiklusHidupHanyaMeneruskan() {
         val src = code("BrowserActivity.kt")
         assertEquals(listOf("        life.paused()", "        super.onPause()"), body(src, "override fun onPause()"))
-        assertEquals(listOf("        super.onResume()", "        life.resumed()"), body(src, "override fun onResume()"))
+        assertEquals(listOf("        super.onResume()", "        life.resumed()", "        CaptureScript.host.set(captureHost) // activity lain yang sempat memasang host lalu hancur tidak mematikan capture di sini"), body(src, "override fun onResume()"))
         assertEquals(listOf("        super.onTrimMemory(level)", "        life.trim(level)"), body(src, "override fun onTrimMemory"))
-        assertEquals(listOf("        life.destroyed()", "        super.onDestroy()"), body(src, "override fun onDestroy()"))
+        assertEquals(listOf("        CaptureScript.host.clear(captureHost)", "        life.destroyed()", "        super.onDestroy()"), body(src, "override fun onDestroy()"))
     }
 
     @Test fun klienPengamanHanyaDiHeldWebs() {

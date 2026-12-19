@@ -109,6 +109,13 @@ internal class CapturePrompt(private val activity: Activity) {
         busy = false
     }
 
+    /** v0.36.401: activity hancur — dialog + pewaktu dilepas dan executor IO dimatikan (tugas antre selesai dulu, lalu thread mati; tidak menahan activity lama). */
+    fun shutdown() {
+        dismiss()
+        stopAutoLockWatch()
+        io.shutdown()
+    }
+
     /** Pewaktu kunci otomatis sisi browser: sesi yang dibuka dari prompt ikut terkunci walau layar vault tidak hidup. */
     fun startAutoLockWatch() {
         if (lockWatch != null) return
