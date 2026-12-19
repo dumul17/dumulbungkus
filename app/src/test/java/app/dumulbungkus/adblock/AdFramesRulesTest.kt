@@ -82,16 +82,16 @@ class AdFramesRulesTest {
     }
 
     @Test fun perakitMenyisipkanPathAturanTepatSekaliDanTanpaPenandaSisa() {
-        val js = AdFrames.assembleNetFail("[\"h.example\"]", AdFrames.rulePathsJson(listOf("/bn/alternative/")))
+        val js = AdFrames.assembleNetFail("[\"h.example\"]", "[]", "[[],[]]", AdFrames.rulePathsJson(listOf("/bn/alternative/")))
         assertTrue(js.contains("rp: [\"/bn/alternative/\"]"))
         assertTrue(js.contains("h: [\"h.example\"]"))
         for (k in listOf("__HOSTS__", "__HP__", "__TAILS__", "__RULES__", "__RPATHS__")) assertFalse("sisa $k", js.contains(k))
-        assertTrue("tanpa aturan = daftar kosong", AdFrames.assembleNetFail("[]", "[]").contains("rp: []"))
+        assertTrue("tanpa aturan = daftar kosong", AdFrames.assembleNetFail("[]", "[]", "[[],[]]", "[]").contains("rp: []"))
     }
 
     // path dari pengguna disisipkan TERAKHIR: teks yang menyerupai penanda lain tidak boleh ikut diganti
     @Test fun pathAturanBerisiTeksPenandaTidakDiganti() {
-        val js = AdFrames.assembleNetFail("[]", AdFrames.jsonList(listOf("/__HOSTS__/x", "/__RULES__/y")))
+        val js = AdFrames.assembleNetFail("[]", "[]", "[[],[]]", AdFrames.jsonList(listOf("/__HOSTS__/x", "/__RULES__/y")))
         assertTrue(js.contains("rp: [\"/__HOSTS__/x\",\"/__RULES__/y\"]"))
         assertEquals(1, Regex("/__HOSTS__/x").findAll(js).count())
     }

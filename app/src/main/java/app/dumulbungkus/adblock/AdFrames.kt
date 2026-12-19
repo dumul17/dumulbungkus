@@ -86,12 +86,13 @@ internal object AdFrames {
 
     /**
      * Perakit murni [NETFAIL_JS]. `__RPATHS__` diganti TERAKHIR: isinya dari pengguna, jadi teks yang kebetulan menyerupai penanda lain
-     * (`__HOSTS__`, dst.) tidak boleh ikut diganti oleh penggantian sesudahnya.
+     * (`__HOSTS__`, dst.) tidak boleh ikut diganti oleh penggantian sesudahnya. JSON host-path dan ekor path diterima sebagai parameter
+     * (bukan dibaca dari [nfPathJson], yang memakai `JSONArray` dan tidak bisa dipanggil di unit test JVM).
      */
-    internal fun assembleNetFail(hostsJson: String, rulePathsJson: String): String =
+    internal fun assembleNetFail(hostsJson: String, hostPathJson: String, tailsJson: String, rulePathsJson: String): String =
         NETFAIL_JS.replace("__HOSTS__", hostsJson)
-            .replace("__HP__", nfPathJson.first)
-            .replace("__TAILS__", nfPathJson.second)
+            .replace("__HP__", hostPathJson)
+            .replace("__TAILS__", tailsJson)
             .replace("__RULES__", nfRulesJson)
             .replace("__RPATHS__", rulePathsJson)
 
@@ -118,7 +119,7 @@ internal object AdFrames {
         if (h !== nfHosts || ex !== nfExtra || ru !== nfRules || rp !== nfRulePaths) {
             val arr = JSONArray()
             for (x in netFailHosts(h, ru, ex)) arr.put(x)
-            nfJs = assembleNetFail(arr.toString(), rulePathsJson(rp))
+            nfJs = assembleNetFail(arr.toString(), nfPathJson.first, nfPathJson.second, rulePathsJson(rp))
             nfHosts = h
             nfExtra = ex
             nfRules = ru
