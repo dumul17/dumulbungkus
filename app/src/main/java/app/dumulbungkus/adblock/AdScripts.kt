@@ -1094,6 +1094,23 @@ internal object AdScripts {
     walk(root, 0);
     return st;
   }
+  // v0.36.421: cangkang luar slot yang sudah runtuh (overlay, header iklan pendek, tombol tutup). emptyShell menolaknya (teks bukan label, tombol),
+  // jadi dinilai pseudoWalk: tinggal slot terbungkam + perabot, teks <= 60, tanpa konten. Masuk S.pbox (BUKAN S.wraps: revive wraps memakai
+  // emptyShell yang akan membukanya lagi tiap pindai). Naik paling banyak 2 tingkat dari ancestor tersembunyi teratas.
+  function shellUp(el) {
+    var t = el, p, n = 0;
+    while (t.parentElement && t.parentElement.__dumulCol === 1) t = t.parentElement;
+    p = t.parentElement;
+    while (p && n < 2 && p !== document.body && p !== document.documentElement && !STRUCT.test(p.tagName) && !p.__dumulCol) {
+      var role = p.getAttribute && p.getAttribute('role');
+      if (role && ROLE.test(role)) break;
+      var r = pseudoWalk(p);
+      if (!r.ok || !r.slot || r.txt > 60) break;
+      if (!hide(p, 'cangkang')) break;
+      S.pbox.push(p);
+      p = p.parentElement; n++;
+    }
+  }
   function scanPseudo(vw, vh) {
     var list;
     try { list = document.body.querySelectorAll(PSQ); } catch (e) { return; }
@@ -1110,7 +1127,7 @@ internal object AdScripts {
       try { var rc = el.getBoundingClientRect(); if (rc.height > vh * 0.9 || rc.width > vw * 1.5) continue; } catch (e) {}
       if (!el.__dumulPend) { el.__dumulPend = S.runs; continue; }
       if (el.__dumulPend >= S.runs) continue;
-      if (hide(el, 'label-css')) { S.pbox.push(el); collapseUp(el); }
+      if (hide(el, 'label-css')) { S.pbox.push(el); collapseUp(el); shellUp(el); }
     }
   }
   function sideLabels(el) {

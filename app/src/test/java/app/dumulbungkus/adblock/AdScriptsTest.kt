@@ -181,4 +181,14 @@ class AdScriptsTest {
         assertTrue("harus subdomain satu situs, bukan KEEP", s.contains("sh && ADSUB.test(sh) && sh !== base(sh) && base(sh) === base(host) && !KEEP.test(src)"))
         assertTrue("aturan lama tetap", s.contains("if (!sh || base(sh) === base(host) || KEEP.test(src)) return false;"))
     }
+
+    // v0.36.421: cangkang luar pushdown (overlay, header iklan, tombol tutup) ikut runtuh lewat pseudoWalk dan masuk pbox, bukan wraps
+    @Test fun cangkangLuarSlotRuntuhDanTidakKedip() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue("fungsi cangkang", s.contains("function shellUp(el)"))
+        assertTrue("dipanggil sesudah collapseUp", s.contains("collapseUp(el); shellUp(el);"))
+        assertTrue("dinilai pseudoWalk, wajib ada slot, teks pendek", s.contains("var r = pseudoWalk(p);") && s.contains("r.txt > 60) break;"))
+        assertTrue("masuk pbox, bukan wraps (revive wraps memakai emptyShell)", s.contains("hide(p, 'cangkang')) break;\n      S.pbox.push(p);"))
+        assertTrue("batas naik dan akar dilewati", s.contains("n < 2 && p !== document.body"))
+    }
 }
