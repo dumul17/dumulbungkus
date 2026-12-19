@@ -75,7 +75,7 @@ import kotlinx.coroutines.withContext
 /**
  * v0.36.397 (password manager, batch 3): UI vault manual (daftar, cari, tambah/ubah/hapus entri, buat vault, buka kunci, ganti kata
  * sandi utama, atur kunci otomatis, salin username/sandi, generator). Tanpa capture dan tanpa autofill (batch 5 dan 6); ekspor/impor
- * menyusul di batch 4. Semua keputusan sah/tidak ada di logika murni package `vault` ([VaultForm], [VaultSearch], [MasterPolicy]),
+ * terenkripsi ada di [VaultTransfer] (v0.36.399, batch 4b). Semua keputusan sah/tidak ada di logika murni package `vault` ([VaultForm], [VaultSearch], [MasterPolicy]),
  * layar ini hanya menampilkan dan memanggil [Vault] lewat [VaultHolder].
  *
  * Aturan yang dijaga di sini (dikunci [app.dumulbungkus.ui.VaultUiBoundaryTest]):
@@ -86,11 +86,13 @@ import kotlinx.coroutines.withContext
  * - kunci otomatis: sentuhan dan ketikan menghitung aktivitas, pewaktu 1 detik memanggil [Vault.lockIfExpired] (yang TIDAK
  *   menghitung aktivitas); begitu terkunci, daftar entri dan isian yang sedang diedit dibuang dari state.
  */
-private val SecureDialog = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)
+internal val SecureDialog = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)
 
 private sealed interface VaultPage {
     data object Home : VaultPage
     data object Settings : VaultPage
+
+    data object Transfer : VaultPage
     data class Entry(val id: String?) : VaultPage
 }
 
@@ -132,6 +134,20 @@ internal fun VaultRoot(onClose: () -> Unit) {
         dropSession()
     }
 
+    // v0.36.399 (batch 4b): ekspor/impor. Pemilih SAF dipasang di akar (bukan di halamannya) supaya hasilnya tetap sampai walau kunci
+    // otomatis menutup halaman saat pemilih masih terbuka; tahap impor (isi hasil dekripsi) dibuang tiap kali vault terkunci.
+    val transfer = rememberVaultTransfer(
+        vault = vault,
+        scope = scope,
+        setBusy = { busy = it },
+        onLocked = { dropSession() },
+        onImported = {
+            reload()
+            page = VaultPage.Home
+        },
+    )
+    LaunchedEffect(unlocked) { if (!unlocked) transfer.clearImport() }
+
     LaunchedEffect(Unit) { if (unlocked) reload() }
 
     // pewaktu kunci otomatis; berhenti selama operasi PBKDF2 supaya thread UI tidak menunggu kunci vault yang sedang dipegang thread IO
@@ -145,7 +161,11 @@ internal fun VaultRoot(onClose: () -> Unit) {
         if (unlocked && !busy && vault.lockIfExpired()) dropSession()
     }
     BackHandler(enabled = unlocked && page != VaultPage.Home) {
-        page = VaultPage.Home
+        when {
+            page == VaultPage.Transfer && transfer.stage != null -> transfer.clearImport()
+            page == VaultPage.Transfer -> page = VaultPage.Settings
+            else -> page = VaultPage.Home
+        }
         message = null
     }
 
@@ -295,6 +315,16 @@ internal fun VaultRoot(onClose: () -> Unit) {
                     }
                 },
             )
+            p is VaultPage.Transfer -> TransferScreen(
+                transfer = transfer,
+                entryCount = entries.size,
+                busy = busy,
+                onActivity = onActivity,
+                onBack = {
+                    page = VaultPage.Settings
+                    message = null
+                },
+            )
             p is VaultPage.Settings -> SettingsScreen(
                 minutes = minutes,
                 busy = busy,
@@ -307,6 +337,10 @@ internal fun VaultRoot(onClose: () -> Unit) {
                 },
                 onSetMinutes = { m ->
                     if (VaultHolder.setAutoLockMinutes(ctx, m)) minutes = m
+                },
+                onTransfer = {
+                    message = null
+                    page = VaultPage.Transfer
                 },
                 onChangeMaster = { old, new ->
                     scope.launch {
@@ -359,7 +393,7 @@ internal fun VaultRoot(onClose: () -> Unit) {
 }
 
 @Composable
-private fun ScreenColumn(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+internal fun ScreenColumn(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -368,7 +402,7 @@ private fun ScreenColumn(content: @Composable androidx.compose.foundation.layout
 }
 
 @Composable
-private fun TitleRow(@androidx.annotation.StringRes title: Int, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+internal fun TitleRow(@androidx.annotation.StringRes title: Int, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         IconButton(onClick = onBack) {
             Icon(painter = painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.vault_back))
@@ -395,7 +429,7 @@ private fun MessageText(message: Msg?) {
 }
 
 @Composable
-private fun SecretField(
+internal fun SecretField(
     value: String,
     onValueChange: (String) -> Unit,
     @androidx.annotation.StringRes label: Int,
@@ -741,6 +775,7 @@ private fun SettingsScreen(
     onActivity: () -> Unit,
     onBack: () -> Unit,
     onSetMinutes: (Int) -> Unit,
+    onTransfer: () -> Unit,
     onChangeMaster: (String, String) -> Unit,
     onLockNow: () -> Unit,
 ) {
@@ -764,6 +799,13 @@ private fun SettingsScreen(
                         OutlinedButton(onClick = { onSetMinutes(m) }, modifier = Modifier.weight(1f)) { Text(label) }
                     }
                 }
+            }
+        }
+        Section {
+            Text(text = stringResource(R.string.vault_xfer_title), style = MaterialTheme.typography.titleMedium)
+            Text(text = stringResource(R.string.vault_xfer_settings_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = onTransfer, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.vault_xfer_open))
             }
         }
         Section {

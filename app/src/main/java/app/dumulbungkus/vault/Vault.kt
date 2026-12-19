@@ -247,6 +247,19 @@ class Vault(
         }
     }
 
+    /**
+     * v0.36.399 (batch 4b): apakah [candidate] sama dengan kata sandi utama. Hanya untuk memperingatkan kata sandi ekspor yang sama
+     * dengan sandi utama; tidak mengubah apa pun. null = terkunci atau algoritma tidak didukung perangkat (pemanggil lanjut saja,
+     * operasi berikutnya melapor galatnya sendiri). BLOKIR (PBKDF2): thread IO. Pemanggil menimpa nol [candidate].
+     */
+    @Synchronized
+    fun masterMatches(candidate: CharArray): Boolean? {
+        if (!ensureOpen()) return null
+        val h = header ?: return null
+        if (candidate.isEmpty()) return false
+        return VaultFile.checkMaster(h, candidate)
+    }
+
     /** Pratinjau impor terhadap isi sekarang ("N baru, M bentrok, K sama"), atau null kalau terkunci. Tidak mengubah apa pun. */
     @Synchronized
     fun previewImport(incoming: List<VaultEntry>): VaultMerge.Plan? = if (ensureOpen()) VaultMerge.plan(list, incoming) else null

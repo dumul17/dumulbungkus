@@ -16,7 +16,7 @@ class VaultUiBoundaryTest {
 
     private fun kode(n: String) = src(n).replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "").replace(Regex("//.*"), "")
 
-    private val berkasVault = listOf("VaultActivity.kt", "VaultClip.kt", "VaultHolder.kt", "VaultScreen.kt")
+    private val berkasVault = listOf("VaultActivity.kt", "VaultClip.kt", "VaultHolder.kt", "VaultScreen.kt", "VaultTransfer.kt")
 
     private fun manifest(): String {
         val f = AkarSumber.akarSemua().map { File(it, "../../../AndroidManifest.xml") }.firstOrNull { it.isFile }
@@ -48,12 +48,14 @@ class VaultUiBoundaryTest {
     }
 
     @Test fun semuaDialogMemakaiSecureOn() {
-        val k = kode("VaultScreen.kt")
-        val dialog = Regex("AlertDialog\\(").findAll(k).count()
-        val aman = Regex("properties\\s*=\\s*SecureDialog").findAll(k).count()
-        assertTrue(dialog > 0)
-        assertEquals("tiap AlertDialog wajib properties = SecureDialog", dialog, aman)
-        assertTrue("SecureFlagPolicy.SecureOn" in k)
+        for (n in listOf("VaultScreen.kt", "VaultTransfer.kt")) {
+            val k = kode(n)
+            val dialog = Regex("AlertDialog\\(").findAll(k).count()
+            val aman = Regex("properties\\s*=\\s*SecureDialog").findAll(k).count()
+            assertTrue("$n tanpa dialog", dialog > 0)
+            assertEquals("tiap AlertDialog di $n wajib properties = SecureDialog", dialog, aman)
+        }
+        assertTrue("SecureFlagPolicy.SecureOn" in kode("VaultScreen.kt"))
     }
 
     @Test fun rahasiaTidakMasukSavedState() {
@@ -81,6 +83,60 @@ class VaultUiBoundaryTest {
         assertTrue("ClipGuard" in k && "evaluate(" in k)
         assertTrue("clearPrimaryClip" in k)
         assertTrue("onFocus" in kode("ComposeHostActivity.kt") && "VaultClip.onFocus" in kode("ComposeHostActivity.kt"))
+    }
+
+    /** v0.36.399 (batch 4b): aturan keamanan UI ekspor/impor yang tidak bisa diuji di JVM dikunci di teks sumbernya. */
+    @Test fun eksporDisegelSebelumPemilihDibukaDanDiThreadIo() {
+        val k = kode("VaultTransfer.kt")
+        val segel = k.indexOf("withContext(Dispatchers.IO) { seal(")
+        val pemilih = k.indexOf("launchCreate(TransferFiles.fileName(")
+        assertTrue("seal di thread IO tidak ada", segel > 0)
+        assertTrue("pemilih berkas tidak ada", pemilih > 0)
+        assertTrue("berkas harus disegel SEBELUM pemilih dibuka (kunci otomatis tidak boleh membatalkan ekspor yang sudah jalan)", segel < pemilih)
+        assertTrue("vault.export( harus di dalam seal(", k.indexOf("vault.export(") > k.indexOf("private fun seal("))
+    }
+
+    @Test fun kataSandiEksporDiperingatkanKalauSamaDenganUtama() {
+        val k = kode("VaultTransfer.kt")
+        assertTrue("masterMatches(" in k)
+        assertTrue("SameAsMaster" in k)
+        assertTrue("allowSame" in k)
+    }
+
+    @Test fun kataSandiEksporImporLewatSecretCharsDanTanpaIterasiDariUi() {
+        val k = kode("VaultTransfer.kt")
+        assertTrue(Regex("SecretChars\\.use\\(pass\\)").findAll(k).count() >= 2) // ekspor (seal) dan impor (open)
+        assertTrue("VaultExport.open(" in k)
+        val buka = k.indexOf("VaultExport.open(")
+        assertTrue("VaultExport.open( harus di thread IO", k.substring(maxOf(0, buka - 120), buka).contains("Dispatchers.IO"))
+        assertFalse("UI tidak boleh mengoper iterasi sendiri", "iterations" in k || "MIN_ITERATIONS" in k)
+    }
+
+    @Test fun imporDiperiksaStrukturDanBatasUkuranSebelumKataSandi() {
+        val k = kode("VaultTransfer.kt")
+        val baca = k.indexOf("private fun read(")
+        assertTrue(baca > 0)
+        assertTrue("TransferFiles.readLimited(" in k.substring(baca))
+        assertTrue("VaultExport.parse( harus ada di read()", k.indexOf("VaultExport.parse(") > baca)
+        assertTrue("read() harus di thread IO", "withContext(Dispatchers.IO) { read(uri) }" in k)
+    }
+
+    @Test fun tahapImporDibuangSaatTerkunciDanPemilihDiAkar() {
+        val k = kode("VaultTransfer.kt")
+        assertTrue("fun clearImport()" in k)
+        val root = kode("VaultScreen.kt")
+        assertTrue("rememberVaultTransfer(" in root)
+        assertTrue("LaunchedEffect(unlocked) { if (!unlocked) transfer.clearImport() }" in root)
+        // pemilih SAF dipasang di akar layar vault, bukan di halaman transfer yang bisa tertutup kunci otomatis
+        assertTrue("rememberLauncherForActivityResult" in k && "rememberVaultTransfer" in k)
+        assertFalse("TransferScreen tidak boleh memasang pemilih sendiri", Regex("fun TransferScreen\\([\\s\\S]*?\\n}\\n").find(k)!!.value.contains("rememberLauncherForActivityResult"))
+    }
+
+    @Test fun pratinjauTidakMenampilkanKataSandi() {
+        val k = kode("VaultTransfer.kt")
+        assertFalse(".password" in k)
+        assertFalse(".notes" in k)
+        assertTrue("TransferFiles.differences(" in k)
     }
 
     @Test fun tidakAdaLogDiBerkasVault() {

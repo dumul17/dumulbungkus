@@ -41,6 +41,7 @@ import org.junit.Test
  * v0.36.395 (password manager, batch 2): package `vault` baru (lapisan 3): `vault>core` 1 (UrlHost), `vault>storage` 2 (Envelope).
  * v0.36.397 (password manager, batch 3): UI vault di `ui/` memakai package `vault`: `ui>vault` 13 (VaultScreen 8, VaultHolder 4, VaultClip 1).
  * v0.36.398 (password manager, batch 4 inti): `VaultExport` memakai `storage.Envelope`; `vault>storage` 2 -> 3.
+ * v0.36.399 (password manager, batch 4b): UI ekspor/impor `VaultTransfer.kt` (controller + layar SAF) memakai package `vault`: `ui>vault` 13 -> 22 (VaultTransfer 9, VaultScreen 8, VaultHolder 4, VaultClip 1).
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -73,7 +74,7 @@ class PackageGraphBoundaryTest {
         "ui>extract" to 17,
         "ui>media" to 12,
         "ui>storage" to 34,
-        "ui>vault" to 13,
+        "ui>vault" to 22,
         "vault>core" to 1,
         "vault>storage" to 3
     )
