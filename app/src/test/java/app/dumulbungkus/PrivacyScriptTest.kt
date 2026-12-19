@@ -65,4 +65,24 @@ class PrivacyScriptTest {
         assertNotNull(handles.names(tabB).firstOrNull()) // tab B masih memegang skrip lama sampai halaman barunya memanggil install
         assertEquals(SyncResult.REPLACED, sync(tabB, true, true)) // onPageStarted tab B
     }
+
+    // v0.36.424: saklar WebRTC: skrip membuang konstruktor RTC; dengan saklar lain mati pun tetap ada entri; setelan beda = isi beda
+    @Test
+    fun webRtcDipasangSendiriDanMembuangKonstruktor() {
+        assertNull(Privacy.entryFor(false, false, false))
+        val e = Privacy.entryFor(false, false, true)!!
+        assertTrue(e.js.contains("var OPT=false,FARBLE=false;\nvar RTC=true;\n"))
+        assertTrue(e.js.contains("'RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection'"))
+        assertTrue(Privacy.entryFor(true, false)!!.js.contains("var RTC=false;\n")) // bawaan pemanggil lama: tidak membuang
+        assertFalse(Privacy.entryFor(true, false, false)!!.sameContent(Privacy.entryFor(true, false, true)!!))
+    }
+
+    @Test
+    fun ubahSaklarWebRtcMenggantiSkripDiWebView() {
+        val w = Any()
+        assertEquals(SyncResult.INSTALLED, handles.sync(w, Privacy.SCRIPT_NAME, Privacy.entryFor(true, false, true)))
+        assertEquals(SyncResult.UNCHANGED, handles.sync(w, Privacy.SCRIPT_NAME, Privacy.entryFor(true, false, true)))
+        assertEquals(SyncResult.REPLACED, handles.sync(w, Privacy.SCRIPT_NAME, Privacy.entryFor(true, false, false)))
+        assertEquals(SyncResult.REMOVED, handles.sync(w, Privacy.SCRIPT_NAME, Privacy.entryFor(false, false, false)))
+    }
 }

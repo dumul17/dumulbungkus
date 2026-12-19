@@ -25,6 +25,9 @@ import app.dumulbungkus.storage.BrowserPrefs
  * - [farble]: kanvas 2D dan audio diberi derau sangat kecil yang tetap sama selama satu dokumen tapi berganti tiap dokumen,
  *   supaya sidik jari kanvas/audio tidak stabil antar kunjungan. Eksperimental dan BAWAANNYA MATI (derau bisa mengganggu
  *   tantangan Cloudflare, pembaca QR, atau editor gambar). Tidak menyentuh WebGL, font, atau ukuran layar.
+ * - [noRtc] (v0.36.424): konstruktor WebRTC (`RTCPeerConnection` dan kawan-kawannya) dibuang dari halaman, supaya situs tidak bisa
+ *   membocorkan IP asli (lokal/publik) lewat kandidat ICE di balik VPN/proxy, termasuk di tab penyamaran. BAWAANNYA NYALA; situs
+ *   panggilan video/suara berbasis browser (Meet, Discord web, dst.) tidak jalan selama nyala. Worker dan WebView ekstraktor di luar lingkup.
  *
  * Skripnya dipasang sebagai skrip awal dokumen di semua frame (sama seperti [AdBlock.installFrames]); tanpa DOCUMENT_START_SCRIPT
  * hanya [block3p] dan [stripParams] yang jalan. Pengaturan di SharedPreferences yang sama dengan browser.
@@ -34,6 +37,7 @@ object Privacy {
     private const val KEY_OPT = "priv_optout"
     private const val KEY_STRIP = "priv_strip"
     private const val KEY_FARBLE = "priv_farble"
+    private const val KEY_NORTC = "priv_nortc"
 
     @Volatile
     var block3p = true
@@ -51,6 +55,10 @@ object Privacy {
     var farble = false
         private set
 
+    @Volatile
+    var noRtc = true
+        private set
+
     private var loaded = false
 
     fun load(ctx: Context) {
@@ -61,6 +69,7 @@ object Privacy {
         optOut = p.getBoolean(KEY_OPT, true)
         stripParams = p.getBoolean(KEY_STRIP, true)
         farble = p.getBoolean(KEY_FARBLE, false)
+        noRtc = p.getBoolean(KEY_NORTC, true)
     }
 
     private fun put(ctx: Context, key: String, on: Boolean) {
@@ -71,6 +80,7 @@ object Privacy {
     fun setOptOut(ctx: Context, on: Boolean) { optOut = on; put(ctx, KEY_OPT, on) }
     fun setStripParams(ctx: Context, on: Boolean) { stripParams = on; put(ctx, KEY_STRIP, on) }
     fun setFarble(ctx: Context, on: Boolean) { farble = on; put(ctx, KEY_FARBLE, on) }
+    fun setNoRtc(ctx: Context, on: Boolean) { noRtc = on; put(ctx, KEY_NORTC, on) }
 
     /** true kalau halaman berhost [pageHost] boleh menyimpan cookie pihak ketiga. */
     fun accept3p(pageHost: String): Boolean =
@@ -106,19 +116,20 @@ object Privacy {
     /** v0.36.175 (Fase 1b): nama entri di [ScriptRegistry]. */
     const val SCRIPT_NAME = "privacy"
 
-    /** Skrip untuk setelan [opt]/[frb], atau null kalau keduanya mati (tidak ada yang dipasang). Murni, supaya bisa diuji unit. */
-    internal fun jsFor(opt: Boolean, frb: Boolean): String? {
-        if (!opt && !frb) return null
+    /** Skrip untuk setelan [opt]/[frb]/[rtc] (rtc = buang WebRTC, v0.36.424), atau null kalau semuanya mati (tidak ada yang dipasang). Murni, supaya bisa diuji unit. */
+    internal fun jsFor(opt: Boolean, frb: Boolean, rtc: Boolean = false): String? {
+        if (!opt && !frb && !rtc) return null
         val sb = StringBuilder("(function(){try{if(window.__dumulPriv)return;window.__dumulPriv=1;}catch(e){}\n")
         sb.append("var OPT=").append(opt).append(",FARBLE=").append(frb).append(";\n")
+        sb.append("var RTC=").append(rtc).append(";\n")
         sb.append(BODY_JS)
         sb.append("})();")
         return sb.toString()
     }
 
-    /** Entri registry untuk setelan [opt]/[frb], atau null kalau keduanya mati. Isinya bergantung setelan, jadi dipasang lewat `sync`. */
-    internal fun entryFor(opt: Boolean, frb: Boolean): ScriptEntry? =
-        jsFor(opt, frb)?.let { ScriptEntry(SCRIPT_NAME, it, setOf("*")) }
+    /** Entri registry untuk setelan [opt]/[frb]/[rtc], atau null kalau semuanya mati. Isinya bergantung setelan, jadi dipasang lewat `sync`. */
+    internal fun entryFor(opt: Boolean, frb: Boolean, rtc: Boolean = false): ScriptEntry? =
+        jsFor(opt, frb, rtc)?.let { ScriptEntry(SCRIPT_NAME, it, setOf("*")) }
 
     /**
      * v0.36.176: penentu kapan kegagalan pasang dicatat. Satu catatan per setelan yang gagal; kegagalan yang sama berikutnya
@@ -152,8 +163,8 @@ object Privacy {
     fun install(w: WebView) {
         if (!ScriptRegistry.supported()) return
         try {
-            val r = ScriptRegistry.sync(w, SCRIPT_NAME, entryFor(optOut, farble))
-            if (failNote.shouldLog(r == SyncResult.FAILED, "$optOut/$farble")) {
+            val r = ScriptRegistry.sync(w, SCRIPT_NAME, entryFor(optOut, farble, noRtc))
+            if (failNote.shouldLog(r == SyncResult.FAILED, "$optOut/$farble/$noRtc")) {
                 AdBlock.noteNav("(skrip privasi tidak terpasang)", false, false, false, "PRIVASI-GAGAL")
             }
         } catch (_: Exception) {
@@ -204,6 +215,13 @@ if (OPT) {
       };
     }
   } catch (e) {}
+}
+if (RTC) {
+  // v0.36.424: tanpa konstruktor WebRTC tidak ada kandidat ICE, jadi IP asli tidak bocor lewat STUN. Situs yang cek keberadaannya menganggap tidak didukung.
+  ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection', 'RTCSessionDescription', 'RTCIceCandidate'].forEach(function (k) {
+    del(window, k);
+    del(window.Window && Window.prototype, k);
+  });
 }
 if (FARBLE) {
   var seed = (Math.random() * 4294967296) >>> 0;

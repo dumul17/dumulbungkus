@@ -424,6 +424,19 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 )
                 privacy.add(
                     AdblockPanel.Row(
+                        icon = R.drawable.ic_shield,
+                        title = "Matikan WebRTC (cegah bocor IP)",
+                        desc = "Halaman tidak bisa memakai WebRTC, jadi IP asli tidak bocor lewat STUN di balik VPN atau proxy (tab penyamaran ikut). Bawaan nyala. Matikan kalau panggilan video/suara di web (Meet, Discord, dst.) mau dipakai. Worker dan mesin ekstraktor belum tercakup.",
+                        checked = Privacy.noRtc,
+                    ) { c ->
+                        Privacy.setNoRtc(activity, !Privacy.noRtc)
+                        Privacy.install(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+                privacy.add(
+                    AdblockPanel.Row(
                         icon = R.drawable.ic_link,
                         title = "Buang parameter pelacak di tautan",
                         desc = "utm_*, fbclid, gclid, dan sejenisnya dihapus dari tautan yang diketuk sebelum halaman dimuat. Alamat yang kamu ketik sendiri tidak diubah.",
