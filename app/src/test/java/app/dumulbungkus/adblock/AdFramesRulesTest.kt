@@ -42,7 +42,7 @@ class AdFramesRulesTest {
     @Test fun jsonSeimbangDanTanpaPenandaGanti() {
         assertEquals(json.count { it == '{' }, json.count { it == '}' })
         assertEquals(json.count { it == '[' }, json.count { it == ']' })
-        for (k in listOf("__HOSTS__", "__HP__", "__TAILS__", "__RULES__")) assertFalse(json.contains(k))
+        for (k in listOf("__HOSTS__", "__HP__", "__TAILS__", "__RULES__", "__RPATHS__")) assertFalse(json.contains(k))
     }
 
     @Test fun sumberNetFailMemuatPenjagaWebSocketDiBelakangSaklar() {
@@ -71,5 +71,56 @@ class AdFramesRulesTest {
         assertFalse("tidak lagi hanya frame utama", js.contains("window.top !== window) return"))
         for (k in listOf("ancestorOrigins", "XP.open", "'about:blank'", "NP.sendBeacon", "return false;", "R.own[0]", "mkBad.toString()")) assertTrue("tanpa $k", k in js)
         assertFalse("shim worker tidak boleh memuat bad() dengan variabel bebas", js.contains("bad.toString()"))
+    }
+
+    // ---- v0.36.408 (adblock adaptif 2c): aturan path ke JS + pembersih ping ----
+
+    @Test fun jsonPathAturanUrutDanMeloloskanKutip() {
+        assertEquals("[]", AdFrames.rulePathsJson(emptyList()))
+        assertEquals("[\"/a/bbb\",\"/z/yyy\"]", AdFrames.rulePathsJson(listOf("/z/yyy", "/a/bbb")))
+        assertEquals("[\"/a\\\"b/ccc\"]", AdFrames.rulePathsJson(listOf("/a\"b/ccc")))
+    }
+
+    @Test fun perakitMenyisipkanPathAturanTepatSekaliDanTanpaPenandaSisa() {
+        val js = AdFrames.assembleNetFail("[\"h.example\"]", AdFrames.rulePathsJson(listOf("/bn/alternative/")))
+        assertTrue(js.contains("rp: [\"/bn/alternative/\"]"))
+        assertTrue(js.contains("h: [\"h.example\"]"))
+        for (k in listOf("__HOSTS__", "__HP__", "__TAILS__", "__RULES__", "__RPATHS__")) assertFalse("sisa $k", js.contains(k))
+        assertTrue("tanpa aturan = daftar kosong", AdFrames.assembleNetFail("[]", "[]").contains("rp: []"))
+    }
+
+    // path dari pengguna disisipkan TERAKHIR: teks yang menyerupai penanda lain tidak boleh ikut diganti
+    @Test fun pathAturanBerisiTeksPenandaTidakDiganti() {
+        val js = AdFrames.assembleNetFail("[]", AdFrames.jsonList(listOf("/__HOSTS__/x", "/__RULES__/y")))
+        assertTrue(js.contains("rp: [\"/__HOSTS__/x\",\"/__RULES__/y\"]"))
+        assertEquals(1, Regex("/__HOSTS__/x").findAll(js).count())
+    }
+
+    @Test fun sumberNetFailMencocokkanPathAturanSebagaiContainsNonKuat() {
+        val js = AdScripts.NETFAIL_JS
+        for (k in listOf("rp: __RPATHS__", "rp = cfg.rp || []", "pl.indexOf(rp[a]) >= 0")) assertTrue("tanpa $k", k in js)
+        // dijaga `!strong` di blok yang sama dengan ekor path (jumlah `!strong` tetap 3: berkas iklan baku, ekor+petunjuk+aturan, skor)
+        assertEquals(3, Regex("!strong").findAll(js).count())
+        val blok = js.substring(js.indexOf("if (!strong) {\n            for (a = 0; a < tails[0]"))
+        assertTrue("pencocok path aturan harus di blok !strong", blok.indexOf("rp[a]") in 0 until blok.indexOf("trackLabel(h)"))
+    }
+
+    @Test fun pembersihPingTidakMembatalkanNavigasiDanFormTidakDisentuh() {
+        val js = AdScripts.NETFAIL_JS
+        for (k in listOf("composedPath", "an.removeAttribute('ping')", "bad(ps[pj], 'POST')", "window.addEventListener('click', pingClean, true)", "window.addEventListener('auxclick', pingClean, true)")) {
+            assertTrue("tanpa $k", k in js)
+        }
+        assertFalse("pembersih ping tidak boleh membatalkan navigasi", js.contains("preventDefault"))
+        assertFalse("form submit sengaja tidak dibungkus (navigasi ketukan user, Kotlin sub=false)", js.contains("HTMLFormElement"))
+        assertFalse(js.contains("requestSubmit"))
+    }
+
+    @Test fun kunciCacheNetFailMemuatIdentitasPathAturan() {
+        val d = checkNotNull(app.dumulbungkus.AkarSumber.folderOrNull("adblock"))
+        val frames = java.io.File(d, "AdFrames.kt").readText()
+        assertTrue(frames.contains("rp !== nfRulePaths"))
+        assertTrue(frames.contains("nfRulePaths = rp"))
+        val facade = java.io.File(d, "AdBlock.kt").readText()
+        assertTrue(facade.contains("override fun rulePaths(): List<String> = AdRules.allPaths()"))
     }
 }

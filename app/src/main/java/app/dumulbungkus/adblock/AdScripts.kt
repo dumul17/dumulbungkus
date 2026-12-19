@@ -138,12 +138,13 @@ internal object AdScripts {
     var of = window.fetch;
     if (typeof of !== 'function') return;
     window.__dumulNetFail = true;
-    var cfg = {h: __HOSTS__, hp: __HP__, t: __TAILS__, r: __RULES__};
+    // rp (v0.36.408, 2c): potongan path dari aturan repo dan pengguna ([AdRules.paths]), dicocokkan seperti AdRules.pathHitLow (contains pada path)
+    var cfg = {h: __HOSTS__, hp: __HP__, t: __TAILS__, r: __RULES__, rp: __RPATHS__};
     // Penentu vonis dibuat lewat satu fungsi tanpa variabel bebas, supaya shim Worker memuat salinannya lewat toString() tanpa ada yang tertinggal.
     // Cermin BlockPolicy.decide (sub=true): berkas iklan situs sendiri, satu situs/izin mengalahkan, daftar path, label pelacak, daftar host;
     // ditambah skor >= ambang (AdScore, pihak ketiga saja). Set host dibangun malas pada panggilan pertama.
     var mkBad = function (ph, cfg) {
-      var R = cfg.r, hp = cfg.hp, tails = cfg.t, hs = null, lab = null, SC = null;
+      var R = cfg.r, hp = cfg.hp, tails = cfg.t, rp = cfg.rp || [], hs = null, lab = null, SC = null;
       var MEDIA = {mp4:1,m3u8:1,mpd:1,webm:1,m4s:1,ts:1,mp3:1,m4a:1,aac:1,mov:1,mkv:1};
       var IPV4 = /^\d{1,3}(\.\d{1,3}){3}${'$'}/;
       var set = function (a) { var o = Object.create(null); for (var i = 0; i < a.length; i++) o[a[i]] = 1; return o; };
@@ -268,6 +269,7 @@ internal object AdScripts {
           if (!strong) {
             for (a = 0; a < tails[0].length; a++) if (pl.endsWith(tails[0][a])) return true;
             for (a = 0; a < tails[1].length; a++) if (pl.indexOf(tails[1][a]) >= 0) return true;
+            for (a = 0; a < rp.length; a++) if (pl.indexOf(rp[a]) >= 0) return true;
           }
           if (trackLabel(h)) return true;
           if (!hs) hs = set(cfg.h);
@@ -320,6 +322,34 @@ internal object AdScripts {
           return oBeacon.apply(this, arguments);
         };
       }
+    } catch (e) {}
+    // v0.36.408 (adblock adaptif 2c): atribut `ping` pada <a>/<area>. Browser mengirim POST ke alamat ping saat tautan diklik; alamat yang
+    // vonisnya sama dengan transport lain dibuang dari atribut SEBELUM navigasi (pendengar tangkap di window jalan paling awal, termasuk
+    // klik tengah dan Enter). Navigasinya sendiri tidak disentuh: klik tidak dibatalkan, tautan tetap terbuka. Form submit sengaja tidak
+    // dibungkus: itu navigasi ketukan user (Kotlin juga sub=false untuk itu) dan JS tidak punya sinyal gesture yang setara.
+    try {
+      var pingClean = function (ev) {
+        try {
+          var pth = ev.composedPath ? ev.composedPath() : [ev.target];
+          for (var pi = 0; pi < pth.length; pi++) {
+            var an = pth[pi];
+            if (!an || an.nodeType !== 1 || (an.tagName !== 'A' && an.tagName !== 'AREA')) continue;
+            if (an.hasAttribute('ping')) {
+              var ps = String(an.getAttribute('ping')).split(/\s+/), keep = [], drop = false;
+              for (var pj = 0; pj < ps.length; pj++) {
+                if (!ps[pj]) continue;
+                if (bad(ps[pj], 'POST')) drop = true; else keep.push(ps[pj]);
+              }
+              if (drop) {
+                if (keep.length) an.setAttribute('ping', keep.join(' ')); else an.removeAttribute('ping');
+              }
+            }
+            return;
+          }
+        } catch (e) {}
+      };
+      window.addEventListener('click', pingClean, true);
+      window.addEventListener('auxclick', pingClean, true);
     } catch (e) {}
     // v0.36.406 (adblock adaptif 2b): WebSocket/EventSource, satu-satunya transport yang tidak lewat intercept sama sekali. Hanya aktif kalau
     // saklar `wsGuard` menyalakan `__dumulWSG` (bawaan MATI) dan hanya untuk vonis kuat. Gagal = konstruktor melempar SecurityError sinkron:

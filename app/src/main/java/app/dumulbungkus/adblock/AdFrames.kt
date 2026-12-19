@@ -30,6 +30,8 @@ internal object AdFrames {
         fun bundledHosts(): Set<String>
         fun extraHosts(): Set<String>
         fun ruleHosts(): Set<String>
+        /** v0.36.408 (2c): potongan path aturan repo+pengguna ([AdRules.allPaths]); identitas daftar berubah tiap aturan berganti. */
+        fun rulePaths(): List<String>
     }
 
     private const val NETFAIL_EXTRA_MAX = 6000
@@ -75,10 +77,29 @@ internal object AdFrames {
 
     private val nfRulesJson: String by lazy { rulesJson() }
 
+    /**
+     * v0.36.408 (adblock adaptif 2c): aturan PATH dari repo dan pengguna ([AdRules.allPaths]) untuk penggagal transport. Berubah tiap aturan
+     * diubah (beda dari [rulesJson] yang konstanta), jadi disisipkan terpisah dan identitas daftarnya ikut kunci cache [netFailJs].
+     * Sudah huruf kecil, tanpa spasi/`?`/`#` ([AdRules.cleanPath]); diurut supaya JSON stabil.
+     */
+    internal fun rulePathsJson(paths: List<String>): String = jsonList(paths.sorted())
+
+    /**
+     * Perakit murni [NETFAIL_JS]. `__RPATHS__` diganti TERAKHIR: isinya dari pengguna, jadi teks yang kebetulan menyerupai penanda lain
+     * (`__HOSTS__`, dst.) tidak boleh ikut diganti oleh penggantian sesudahnya.
+     */
+    internal fun assembleNetFail(hostsJson: String, rulePathsJson: String): String =
+        NETFAIL_JS.replace("__HOSTS__", hostsJson)
+            .replace("__HP__", nfPathJson.first)
+            .replace("__TAILS__", nfPathJson.second)
+            .replace("__RULES__", nfRulesJson)
+            .replace("__RPATHS__", rulePathsJson)
+
     // cadangan skrip penggagal fetch: dibangun ulang hanya kalau salah satu daftarnya diganti (dibaca dari utas utama)
     private var nfHosts: Set<String>? = null
     private var nfExtra: Set<String>? = null
     private var nfRules: Set<String>? = null
+    private var nfRulePaths: List<String>? = null
     private var nfJs = ""
 
     /**
@@ -93,16 +114,15 @@ internal object AdFrames {
         val h = env.bundledHosts()
         val ex = env.extraHosts()
         val ru = env.ruleHosts()
-        if (h !== nfHosts || ex !== nfExtra || ru !== nfRules) {
+        val rp = env.rulePaths()
+        if (h !== nfHosts || ex !== nfExtra || ru !== nfRules || rp !== nfRulePaths) {
             val arr = JSONArray()
             for (x in netFailHosts(h, ru, ex)) arr.put(x)
-            nfJs = NETFAIL_JS.replace("__HOSTS__", arr.toString())
-                .replace("__HP__", nfPathJson.first)
-                .replace("__TAILS__", nfPathJson.second)
-                .replace("__RULES__", nfRulesJson)
+            nfJs = assembleNetFail(arr.toString(), rulePathsJson(rp))
             nfHosts = h
             nfExtra = ex
             nfRules = ru
+            nfRulePaths = rp
         }
         return nfJs
     }

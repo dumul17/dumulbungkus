@@ -416,6 +416,9 @@ object AdRules {
     /** v0.36.81: seluruh host aturan (repo dan pengguna), untuk skrip penggagal fetch di halaman ([AdFrames.buildFrameEntries]). */
     fun allHosts(): Set<String> = rules.hosts
 
+    /** v0.36.408 (2c): seluruh potongan path aturan (repo dan pengguna) untuk penggagal transport; daftar yang SAMA dikembalikan selama aturan tidak berganti. */
+    fun allPaths(): List<String> = rules.paths
+
     fun pathHit(url: String): Boolean = LowPath.of(url).let { pathHitLow(it.text, it.end) }
 
     /**
