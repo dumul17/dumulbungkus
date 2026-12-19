@@ -3,6 +3,7 @@ package app.dumulbungkus
 import app.dumulbungkus.adblock.AdFrames
 import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.browser.page.AutoUnmute
+import app.dumulbungkus.browser.page.CaptureScript
 import app.dumulbungkus.browser.page.FrameRef
 import app.dumulbungkus.browser.page.InnerScroll
 import app.dumulbungkus.browser.page.NightMode
@@ -16,7 +17,7 @@ import org.junit.Test
  * Nama harus unik (nama = kunci pegangan per WebView); entri baru wajib ditambahkan ke daftar ini.
  */
 class ScriptInventoryTest {
-    private val entries = listOf(PinchZoom.ENTRY, NightMode.ENTRY, FrameRef.ENTRY, FrameRef.AV1_ENTRY, AutoUnmute.ENTRY, InnerScroll.ENTRY)
+    private val entries = listOf(PinchZoom.ENTRY, NightMode.ENTRY, FrameRef.ENTRY, FrameRef.AV1_ENTRY, AutoUnmute.ENTRY, InnerScroll.ENTRY, CaptureScript.ENTRY)
 
     @Test
     fun namaEntriUnik() {
@@ -25,7 +26,7 @@ class ScriptInventoryTest {
 
     @Test
     fun namaEntriTerkunci() {
-        assertEquals(setOf("pinch-zoom", "night-mode", "frame-ref", "hide-av1", "auto-unmute", "inner-scroll"), entries.map { it.name }.toSet())
+        assertEquals(setOf("pinch-zoom", "night-mode", "frame-ref", "hide-av1", "auto-unmute", "inner-scroll", "vault-capture"), entries.map { it.name }.toSet())
     }
 
     @Test
@@ -57,6 +58,14 @@ class ScriptInventoryTest {
         assertEquals("window.__dumulUnmuteStop&&window.__dumulUnmuteStop();", AutoUnmute.ENTRY.stopJs)
         assertTrue(AutoUnmute.ENTRY.js.contains("window.__dumulUnmuteStop = function"))
         assertTrue(AutoUnmute.ENTRY.js.contains("if (stopped) return;"))
+    }
+
+    /** v0.36.400 (batch 5 capture): entri capture berlaku semua origin (situs login mana pun); jembatannya dikunci di BridgeHandlesTest. */
+    @Test
+    fun captureBerlakuDiSemuaOrigin() {
+        assertEquals(setOf("*"), CaptureScript.ENTRY.origins)
+        assertTrue(CaptureScript.ENTRY.js.contains("dumulVault"))
+        assertEquals(CaptureScript.script(), CaptureScript.ENTRY.js)
     }
 
     @Test

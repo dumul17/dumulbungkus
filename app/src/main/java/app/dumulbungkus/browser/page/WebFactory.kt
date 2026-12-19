@@ -75,6 +75,10 @@ internal class WebFactory(private val app: () -> Context, private val host: Host
         // v0.36.143 (audit #1): ketukan sintetis hanya lewat saat activity sedang tampil dan Beranda tidak menutupi WebView.
         // v0.36.144: izinnya dipasang activity yang tampil lewat [tapOk] (bukan ditangkap di sini), supaya WebView titipan tetap bekerja.
         AutoUnmute.install(this)
+        // v0.36.400 (password manager, batch 5 capture): deteksi form login + jembatan satu arah. Dipasang juga di tab
+        // penyamaran (flag bisa flip saat profil ditolak, lihat downgradeIncognito); penolakan penyamaran yang menentukan
+        // adalah cek saat pesan tiba di host activity, bukan saat install.
+        CaptureScript.install(this)
     }
 
     @Suppress("DEPRECATION")

@@ -6,6 +6,7 @@ import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import app.dumulbungkus.vaultsession.VaultHolder
 
 /**
  * v0.36.397 (password manager, batch 3): layar vault, Activity tersendiri (bukan tab) supaya seluruh jendelanya bisa dilindungi:

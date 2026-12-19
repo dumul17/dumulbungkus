@@ -16,7 +16,8 @@ class VaultUiBoundaryTest {
 
     private fun kode(n: String) = src(n).replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "").replace(Regex("//.*"), "")
 
-    private val berkasVault = listOf("VaultActivity.kt", "VaultClip.kt", "VaultHolder.kt", "VaultScreen.kt", "VaultTransfer.kt")
+    // v0.36.400 (batch 5): VaultHolder pindah ke package vaultsession; pagarnya dibaca dari sana di kataSandiUtamaHanyaLewatSecretChars
+    private val berkasVault = listOf("VaultActivity.kt", "VaultClip.kt", "VaultScreen.kt", "VaultTransfer.kt")
 
     private fun manifest(): String {
         val f = AkarSumber.akarSemua().map { File(it, "../../../AndroidManifest.xml") }.firstOrNull { it.isFile }
@@ -64,7 +65,8 @@ class VaultUiBoundaryTest {
 
     @Test fun kataSandiUtamaHanyaLewatSecretChars() {
         for (n in berkasVault) assertFalse("$n memanggil toCharArray langsung", "toCharArray" in kode(n))
-        val h = kode("VaultHolder.kt")
+        val h = AkarSumber.berkas("vaultsession/VaultHolder.kt").readText()
+            .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "").replace(Regex("//.*"), "")
         assertEquals(4, Regex("SecretChars\\.use\\(").findAll(h).count()) // create, unlock, changeMaster (2)
     }
 

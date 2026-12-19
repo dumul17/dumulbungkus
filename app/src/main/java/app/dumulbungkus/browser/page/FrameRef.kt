@@ -150,7 +150,7 @@ object FrameRef {
     internal val ENTRY = ScriptEntry("frame-ref", JS, setOf("*"))
     internal val AV1_ENTRY = ScriptEntry("hide-av1", AV1_JS, setOf("*"))
 
-    /** v0.36.183 (Fase 1e): jembatan pelapor asal frame; satu-satunya yang boleh berorigin "*" ([BridgeEntry.WIDE_ALLOWED]). */
+    /** v0.36.183 (Fase 1e): jembatan pelapor asal frame; berorigin "*" lewat daftar sadar [BridgeEntry.WIDE_ALLOWED]. */
     internal val BRIDGE = BridgeEntry(NAME, setOf("*"))
 
     /** Pasang (atau lepas) skrip AV1 di [w] sesuai setelan. Utas utama. */

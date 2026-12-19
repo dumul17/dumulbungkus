@@ -35,6 +35,7 @@ import app.dumulbungkus.browser.ads.AdPicker
 import app.dumulbungkus.browser.ads.AdServiceWorker
 import app.dumulbungkus.browser.ads.AdblockSheet
 import app.dumulbungkus.browser.page.AutoUnmute
+import app.dumulbungkus.browser.page.CaptureScript
 import app.dumulbungkus.browser.page.DocProbe
 import app.dumulbungkus.browser.page.FbHomeWatch
 import app.dumulbungkus.browser.page.FrameRef
@@ -61,6 +62,7 @@ import app.dumulbungkus.browser.shell.BrowserContent
 import app.dumulbungkus.browser.shell.BrowserDialogs
 import app.dumulbungkus.browser.shell.BrowserMenu
 import app.dumulbungkus.browser.shell.BrowserPanels
+import app.dumulbungkus.browser.shell.CapturePrompt
 import app.dumulbungkus.browser.shell.FindBar
 import app.dumulbungkus.browser.shell.LinkActions
 import app.dumulbungkus.browser.shell.LinkPanel
@@ -93,6 +95,7 @@ import app.dumulbungkus.browser.tools.RequestHeaders
 import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.core.ActivityTargets
+import app.dumulbungkus.vault.CaptureCandidate
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -218,6 +221,15 @@ class BrowserActivity : AppCompatActivity() {
     /** v0.36.144: izin ketuk AutoUnmute milik activity ini (lihat [TapPermit]); dipasang di onCreate, dilepas di onDestroy. */
     private val tapOk: () -> Boolean = {
         lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !onStart && !homeOver
+    }
+
+    /** v0.36.400 (password manager, batch 5 capture): prompt simpan login; keadaan tab dibaca saat pesan tiba, bukan saat install. */
+    private val capturePrompt = CapturePrompt(this)
+    private val captureHost: (WebView, String, CaptureCandidate) -> Unit = { view, origin, candidate ->
+        // hanya WebView tab aktif yang sedang tampil: bukan titipan/parkir, bukan penyamaran, bukan tertutup Beranda
+        if (webReady() && view === web && tapOk() && !curTab().incognito) {
+            capturePrompt.offer(System.identityHashCode(curTab()).toLong(), origin, candidate)
+        }
     }
 
     /** v0.36.39: panel Zoom halaman ([ZoomPanel]); zoom disimpan per situs di [BrowserStore.zoomFor]. */
@@ -504,6 +516,9 @@ class BrowserActivity : AppCompatActivity() {
         override fun armFbHome(w: WebView) = fbHome.arm(w)
         override fun updateGrabBanner(url: String?) = grabBanner.update(url)
         override fun showUrl(url: String?) { if (!urlBox.hasFocus()) urlBox.setText(url) }
+        override fun capturePageMoved(url: String?) {
+            capturePrompt.pageMoved(System.identityHashCode(curTab()).toLong(), url)
+        }
     }, collector, verticalGate)
 
     /** v0.36.287: onPause/onResume/onTrimMemory/onDestroy (dipindah ke [BrowserLifecycle]); isi layar, simpanan, dan titipan [ParkedWeb] tetap di sini lewat Host. */
@@ -522,6 +537,8 @@ class BrowserActivity : AppCompatActivity() {
             translator.shutdown()
             popup?.release()
             downloads.dismiss()
+            capturePrompt.dismiss()
+            capturePrompt.stopAutoLockWatch()
         }
         override fun resetStore() {
             BrowserStore.reset()
@@ -653,6 +670,8 @@ class BrowserActivity : AppCompatActivity() {
         val bar = built.bar
 
         // v0.36.291: ambil WebView titipan atau buat baru ([BrowserStartup.attach])
+        CaptureScript.host.set(captureHost) // v0.36.400: host capture activity ini (dilepas di onDestroy)
+        capturePrompt.startAutoLockWatch()
         val startup = BrowserStartup(this, startupHost())
         val attached = startup.attach()
 
@@ -1016,6 +1035,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         life.resumed()
+        CaptureScript.host.set(captureHost) // activity lain yang sempat memasang host lalu hancur tidak mematikan capture di sini
     }
 
     /**
@@ -1040,6 +1060,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        CaptureScript.host.clear(captureHost)
         life.destroyed()
         super.onDestroy()
     }

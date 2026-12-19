@@ -10,7 +10,9 @@ import org.junit.Test
  * lebih tinggi ke lebih rendah. Tepi ke package selapisan (termasuk antar-peer) dan tepi naik DILARANG kecuali tercatat di [pengecualian].
  * Peer selapisan sengaja tidak boleh saling impor; kalau suatu hari perlu, naikkan/turunkan lapisannya dengan sengaja di sini.
  *
- * Susunan (atas ke bawah): root > ui, browser > backup, vault, download > extract, adblock > media, storage, script > core.
+ * Susunan (atas ke bawah): root > ui, browser > vaultsession > backup, vault, download > extract, adblock > media, storage, script > core.
+ * v0.36.400 (batch 5 capture): package `vaultsession` (sesi vault bersama ui+browser) di lapisan sendiri di atas `vault`;
+ * angka lapisan di atasnya digeser satu supaya arah lama tidak berubah.
  * Package baru wajib diberi lapisan ([semuaPackageAdaDiLapisan]); pengecualian wajib masih ada (tidak boleh basi) dan hanya
  * tujuan Intent ([pengecualianHanyaTujuanIntent]). Nol perubahan produksi.
  * v0.36.377 (putus pengecualian Intent): daftar [pengecualian] kosong, semua tepi wajib turun menurut lapisan tanpa kecuali.
@@ -20,9 +22,10 @@ import org.junit.Test
 class PackageDirectionTest {
     /** Angka lebih besar = lebih atas. */
     private val lapisan = mapOf(
-        "root" to 5,
-        "ui" to 4,
-        "browser" to 4,
+        "root" to 6,
+        "ui" to 5,
+        "browser" to 5,
+        "vaultsession" to 4,
         "backup" to 3,
         "vault" to 3,
         "download" to 3,

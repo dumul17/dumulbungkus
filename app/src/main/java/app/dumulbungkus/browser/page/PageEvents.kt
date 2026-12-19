@@ -60,6 +60,9 @@ internal class PageEvents(
 
         /** Isi kolom alamat dengan [url] kecuali sedang diketik user (punya fokus). */
         fun showUrl(url: String?)
+
+        /** v0.36.400 (batch 5 capture): halaman tab aktif pindah ke [url]; pending username origin lain dibatalkan. */
+        fun capturePageMoved(url: String?)
     }
 
     /** v0.36.241: anti-loop muat segar per tab+alamat saat masuk rute vertikal lewat SPA. */
@@ -130,6 +133,7 @@ internal class PageEvents(
         applyNight(view)
         if (url?.startsWith("http") == true) view?.evaluateJavascript(InlineFile.HOOK_JS, null) // v0.36.132: catat Blob buatan halaman (tombol Export/Download)
         AdBlock.blockedOnPage.set(0)
+        if (view === host.web) host.capturePageMoved(url) // v0.36.400: pending capture origin lain batal saat halaman baru mulai
         host.resetPopup() // v0.36.80: halaman baru: spanduk popup lama dan daftar diamnya tidak berlaku
         host.resetTranslator() // halaman baru: terjemahan halaman sebelumnya tidak berlaku
         NetLog.off = host.curTab().incognito
@@ -172,6 +176,7 @@ internal class PageEvents(
                 }
             }
         }
+        if (view === host.web) host.capturePageMoved(url) // v0.36.400: navigasi SPA pindah origin membatalkan pending capture
         if (view === host.web) host.armFbHome(host.web) // v0.36.240: pintu SPA/Kembali ke beranda; rute lain membatalkan watchdog
         host.updateGrabBanner(url)
         host.updateNav()

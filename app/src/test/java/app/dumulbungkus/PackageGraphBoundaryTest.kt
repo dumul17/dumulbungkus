@@ -42,6 +42,9 @@ import org.junit.Test
  * v0.36.397 (password manager, batch 3): UI vault di `ui/` memakai package `vault`: `ui>vault` 13 (VaultScreen 8, VaultHolder 4, VaultClip 1).
  * v0.36.398 (password manager, batch 4 inti): `VaultExport` memakai `storage.Envelope`; `vault>storage` 2 -> 3.
  * v0.36.399 (password manager, batch 4b): UI ekspor/impor `VaultTransfer.kt` (controller + layar SAF) memakai package `vault`: `ui>vault` 13 -> 22 (VaultTransfer 9, VaultScreen 8, VaultHolder 4, VaultClip 1).
+ * v0.36.400 (password manager, batch 5 capture): `VaultHolder` pindah ui -> package baru `vaultsession` (sesi bersama ui+browser):
+ * `ui>vault` 22 -> 18, `ui>vaultsession` 2, `vaultsession>vault` 4. Capture di browser: `browser>vault` 12 (CaptureScript 3,
+ * CapturePrompt 8, BrowserActivity 1), `browser>vaultsession` 1 (CapturePrompt), `browser>script` 13 -> 16 (CaptureScript).
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -56,7 +59,9 @@ class PackageGraphBoundaryTest {
         "browser>download" to 4,
         "browser>extract" to 6,
         "browser>media" to 6,
-        "browser>script" to 13,
+        "browser>script" to 16,
+        "browser>vault" to 12,
+        "browser>vaultsession" to 1,
         "browser>storage" to 15,
         "download>core" to 50,
         "download>extract" to 7,
@@ -74,9 +79,11 @@ class PackageGraphBoundaryTest {
         "ui>extract" to 17,
         "ui>media" to 12,
         "ui>storage" to 34,
-        "ui>vault" to 22,
+        "ui>vault" to 18,
+        "ui>vaultsession" to 2,
         "vault>core" to 1,
-        "vault>storage" to 3
+        "vault>storage" to 3,
+        "vaultsession>vault" to 4
     )
 
     /** Referensi fully-qualified di badan kode (bukan KDoc) yang lolos dari ratchet impor. */
@@ -84,12 +91,12 @@ class PackageGraphBoundaryTest {
         "ui>core" to 1
     )
 
-    private val paket = setOf("core", "backup", "browser", "download", "ui", "adblock", "extract", "media", "script", "storage", "vault")
+    private val paket = setOf("core", "backup", "browser", "download", "ui", "adblock", "extract", "media", "script", "storage", "vault", "vaultsession")
 
     private fun files() = AkarSumber.semuaBerkas()
 
     private val imporApp = Regex("""^import app\.dumulbungkus\.(\w+)\.(.+)$""")
-    private val rujukanFq = Regex("""\bapp\.dumulbungkus\.(core|backup|browser|download|ui|adblock|extract|media|script|storage|vault)\.[A-Za-z_]\w*""")
+    private val rujukanFq = Regex("""\bapp\.dumulbungkus\.(core|backup|browser|download|ui|adblock|extract|media|script|storage|vault|vaultsession)\.[A-Za-z_]\w*""")
 
     private fun hitungImpor(berkas: List<AkarSumber.Berkas> = files()): Map<String, Int> {
         val hasil = sortedMapOf<String, Int>()

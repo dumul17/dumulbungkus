@@ -16,8 +16,13 @@ class BridgeEntry(val name: String, val origins: Set<String>) {
     }
 
     companion object {
-        /** Jembatan yang memang harus menerima pesan dari semua origin/frame: asal frame media (`FrameRef`) dan area gulir dalam (`InnerScroll`). */
-        val WIDE_ALLOWED: Set<String> = setOf("dumulFrame", "dumulScroll")
+        /**
+         * Jembatan yang memang harus menerima pesan dari semua origin/frame: asal frame media (`FrameRef`), area gulir dalam
+         * (`InnerScroll`), dan capture kredensial vault (`CaptureScript`, v0.36.400 batch 5 — keputusan keamanan sadar:
+         * situs login mana pun harus bisa mengirim, jadi setiap situs/iframe bisa memanggilnya langsung; yang menjaga hanya
+         * validasi native `isMainFrame` + `sourceOrigin` https + prompt user, dan jembatannya satu arah tanpa balasan).
+         */
+        val WIDE_ALLOWED: Set<String> = setOf("dumulFrame", "dumulScroll", "dumulVault")
     }
 }
 

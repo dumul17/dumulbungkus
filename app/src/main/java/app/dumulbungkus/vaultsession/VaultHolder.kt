@@ -1,4 +1,4 @@
-package app.dumulbungkus.ui
+package app.dumulbungkus.vaultsession
 
 import android.content.Context
 import android.os.Build
@@ -10,7 +10,10 @@ import app.dumulbungkus.vault.VaultStore
 import java.io.File
 
 /**
- * v0.36.397 (password manager, batch 3): satu-satunya pemasang [Vault] ke Android. Satu instance per proses (kunci dan daftar entri
+ * v0.36.397 (password manager, batch 3): satu-satunya pemasang [Vault] ke Android.
+ * v0.36.400 (batch 5 capture): pindah dari package `ui` ke `vaultsession` (lapisan di atas `vault`, di bawah `ui`/`browser`)
+ * supaya prompt capture di browser dan layar vault memakai SATU sesi yang sama — `browser` dan `ui` selapisan dan terlarang
+ * saling impor, dan dua instance [Vault] ke berkas yang sama akan membuat keadaan kunci/sesi divergen. Satu instance per proses (kunci dan daftar entri
  * hanya hidup di memori selama terbuka), berkas di `filesDir/vault/` (privat app, `allowBackup=false` jadi tidak ikut cadangan Android),
  * KDF menurut versi Android ([Vault.kdfFor]), jam kunci otomatis `SystemClock.elapsedRealtime` (jalan juga saat HP tidur). Batas kunci
  * otomatis (1/5/15 menit) disimpan di berkas prefs sendiri `dumulbungkus_vault` supaya tidak bercampur dengan kunci pemilik lain.
@@ -53,6 +56,12 @@ internal object VaultHolder {
     fun create(ctx: Context, master: String): Vault.CreateResult = SecretChars.use(master) { get(ctx).create(it) }
 
     fun unlock(ctx: Context, master: String): Vault.UnlockResult = SecretChars.use(master) { get(ctx).unlock(it) }
+
+    /**
+     * v0.36.400 (batch 5 capture): unlock dari dialog prompt browser, yang menyalin kolomnya ke [CharArray] sendiri lalu
+     * mengosongkan kolomnya. [master] milik pemanggil: pemanggil wajib menimpanya nol sesudah panggilan ini (thread IO).
+     */
+    fun unlockChars(ctx: Context, master: CharArray): Vault.UnlockResult = get(ctx).unlock(master)
 
     fun changeMaster(ctx: Context, old: String, new: String): Vault.ChangeMasterResult =
         SecretChars.use(old) { o -> SecretChars.use(new) { n -> get(ctx).changeMaster(o, n) } }

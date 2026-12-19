@@ -1,0 +1,87 @@
+package app.dumulbungkus
+
+import app.dumulbungkus.browser.page.CaptureScript
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * v0.36.400 (password manager, batch 5 capture): pagar sumber capture. Perilaku WebView/dialog tidak bisa diuji JVM, jadi
+ * aturan keamanannya dikunci di teks sumber supaya tidak hilang diam-diam saat refaktor:
+ * - jembatan satu arah: berkas capture tanpa kanal balasan dan tanpa evaluateJavascript (tidak ada oracle ke halaman);
+ * - penolakan iframe/http/penyamaran ada di jalur native (isMainFrame + VaultOrigin.of(sourceOrigin) + cek penyamaran
+ *   saat pesan tiba), bukan hanya guard JS;
+ * - prompt: FLAG_SECURE jendela dialog, tanpa Log, master CharArray di-wipe, PBKDF2 di thread IO;
+ * - skrip: guard frame teratas, isTrusted di handler, tanpa listener input pengintip ketikan.
+ */
+class CaptureBoundaryTest {
+    private fun src(jalur: String) = AkarSumber.berkas(jalur).readText()
+
+    private fun kode(jalur: String) = src(jalur)
+        .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
+        .replace(Regex("//.*"), "")
+
+    private val skrip = "browser/page/CaptureScript.kt"
+    private val prompt = "browser/shell/CapturePrompt.kt"
+
+    @Test fun jembatanSatuArahTanpaKanalBalasan() {
+        for (f in listOf(skrip, prompt)) {
+            val k = kode(f)
+            assertFalse(f, "replyProxy" in k)
+            assertFalse(f, "JavaScriptReplyProxy" in k)
+            assertFalse(f, "evaluateJavascript" in k)
+        }
+        // listener membuang parameter kelima (kanal balasan)
+        assertTrue("isMainFrame, _ ->" in kode(skrip))
+    }
+
+    @Test fun penolakanIframeDanHttpDiNative() {
+        val k = kode(skrip)
+        assertTrue("if (!isMainFrame) return@installBridge" in k)
+        assertTrue("VaultOrigin.of(sourceOrigin.toString())" in k)
+        assertTrue("CapturePayload.parse(data)" in k)
+    }
+
+    @Test fun penyamaranDitolakSaatPesanTiba() {
+        val k = kode("browser/BrowserActivity.kt")
+        assertTrue("!curTab().incognito" in k)
+        assertTrue("view === web" in k)
+        assertTrue("CaptureScript.host.set(captureHost)" in k)
+        assertTrue("CaptureScript.host.clear(captureHost)" in k)
+    }
+
+    @Test fun promptFlagSecureWipeDanTanpaLog() {
+        val k = kode(prompt)
+        assertTrue("FLAG_SECURE" in k)
+        assertFalse(Regex("\\b(Log\\.|println\\(|printStackTrace)").containsMatchIn(k))
+        assertFalse("rememberSaveable" in k)
+        // master: salin CharArray, kolom dikosongkan, salinan ditimpa nol sesudah unlock
+        assertTrue("text.clear()" in k)
+        assertTrue("chars.fill('\\u0000')" in k)
+        assertTrue("VaultHolder.unlockChars(" in k)
+        assertTrue("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS" in k)
+        // satu slot: prompt kedua selagi sibuk/tampil dibuang, bukan diantre
+        assertTrue("busy || current?.isShowing" in k)
+    }
+
+    @Test fun holderTanpaLogDanSecretCharsUtuh() {
+        val k = kode("vaultsession/VaultHolder.kt")
+        assertFalse(Regex("\\b(Log\\.|println\\(|printStackTrace)").containsMatchIn(k))
+        assertFalse("toCharArray" in k)
+        assertEquals(4, Regex("SecretChars\\.use\\(").findAll(k).count()) // create, unlock, changeMaster (2)
+        assertTrue("fun unlockChars(" in k)
+    }
+
+    @Test fun skripGuardTopIsTrustedTanpaPengintipKetikan() {
+        val js = CaptureScript.script()
+        assertTrue(js.contains("if (window.top !== window || window.__dumulVaultCapture) return;"))
+        assertEquals(3, Regex("isTrusted").findAll(js).count()) // submit, klik, Enter
+        assertFalse("addEventListener('input'" in js)
+        assertFalse("addEventListener(\"input\"" in js)
+        // payload tanpa origin/URL: native yang menentukan origin dari sourceOrigin
+        assertFalse("location.href" in js)
+        assertFalse("location.origin" in js)
+        assertTrue(js.contains("JSON.stringify({ k: kind, u: user, p: pass })"))
+    }
+}

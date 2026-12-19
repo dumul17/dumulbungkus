@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import app.dumulbungkus.browser.page.AutoUnmute
+import app.dumulbungkus.browser.page.CaptureScript
 import app.dumulbungkus.script.BridgeEntry
 import app.dumulbungkus.script.BridgeHandles
 import app.dumulbungkus.browser.page.FrameRef
@@ -92,6 +93,9 @@ class BridgeHandlesTest {
         assertEquals(setOf("*"), FrameRef.BRIDGE.origins)
         assertEquals("dumulUnmute", AutoUnmute.BRIDGE.name)
         assertEquals(setOf("https://*.youtube.com"), AutoUnmute.BRIDGE.origins)
-        assertEquals(setOf("dumulFrame", "dumulScroll"), BridgeEntry.WIDE_ALLOWED)
+        // v0.36.400 (batch 5 capture): nama ketiga masuk WIDE_ALLOWED dengan sadar (keputusan keamanan, lihat CaptureScript)
+        assertEquals("dumulVault", CaptureScript.BRIDGE.name)
+        assertEquals(setOf("*"), CaptureScript.BRIDGE.origins)
+        assertEquals(setOf("dumulFrame", "dumulScroll", "dumulVault"), BridgeEntry.WIDE_ALLOWED)
     }
 }
