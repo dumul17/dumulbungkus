@@ -104,7 +104,7 @@ internal class AdRulesDialogs(private val activity: Activity) {
             .setTitle("Tambah aturan iklan")
             .setMessage(
                 "Satu aturan per baris:\n" +
-                    "iklan.com  (blokir sumber)\n" +
+                    "iklan.com  (blokir sumber; boleh banyak sekaligus, pisah koma/spasi/baris)\n" +
                     "/bn/alternative/  (blokir alamat berisi ini)\n" +
                     "situs.com##.selektor  (sembunyikan elemen; tanpa situs = semua situs)\n" +
                     "situs.com|/api/ads  (jawab kosong)\n" +

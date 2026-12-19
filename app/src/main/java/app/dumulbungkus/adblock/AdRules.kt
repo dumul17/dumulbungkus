@@ -323,9 +323,15 @@ object AdRules {
         return Result(added, inc.size - added, next.size, null, emptyList(), next.size >= MAX_TOTAL, inc.skippedBroad)
     }
 
+    /** v0.36.423: pecah satu baris host jadi token (pemisah koma, titik koma, spasi); kata sambung "dan/and/atau/or" dilewati. */
+    internal fun hostTokens(line: String): List<String> =
+        line.split(Regex("[,;\\s]+")).filter { it.isNotEmpty() && it.lowercase() !in CONJ }
+
+    private val CONJ = setOf("dan", "and", "atau", "or")
+
     /**
      * v0.36.77: tambah aturan yang diketik atau ditempel, satu per baris:
-     * `iklan.com` (blokir sumber, alamat lengkap pun boleh), `/bn/alternative/` (blokir alamat berisi ini),
+     * `iklan.com` (blokir sumber, alamat lengkap pun boleh; banyak host sekaligus dipisah koma/spasi), `/bn/alternative/` (blokir alamat berisi ini),
      * `situs.com##.selektor` (sembunyikan elemen; `*##.selektor` atau `##.selektor` = semua situs),
      * `situs.com|/api/ads` (jawab kosong alamat itu di situs itu). Kalau isinya diawali `{`, dianggap adrules.json dan digabung ([importText]).
      */
@@ -374,11 +380,17 @@ object AdRules {
                     ok = true
                 }
             } else {
-                val h = cleanHost(line.substringAfter("://").substringBefore('/').substringBefore(':'))
-                if (h != null) {
-                    hosts.add(h)
-                    ok = true
+                // v0.36.423: banyak host sekaligus dalam satu baris (dipisah koma, titik koma, atau spasi); tiap host dinilai sendiri
+                for (tok in hostTokens(line)) {
+                    val h = cleanHost(tok.substringAfter("://").substringBefore('/').substringBefore(':'))
+                    if (h != null) {
+                        hosts.add(h)
+                        valid++
+                    } else if (bad.size < 5) {
+                        bad.add(tok.take(60))
+                    }
                 }
+                continue
             }
             if (ok) valid++ else if (bad.size < 5) bad.add(line.take(60))
         }
