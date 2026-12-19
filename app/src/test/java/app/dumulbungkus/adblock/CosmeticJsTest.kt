@@ -1,12 +1,15 @@
 package app.dumulbungkus.adblock
 
+import app.dumulbungkus.AkarSumber
 import app.dumulbungkus.adblock.AdScripts.FB_APPBAR_JS
 import app.dumulbungkus.adblock.AdScripts.FB_BOX_JS
 import app.dumulbungkus.adblock.AdScripts.PUSH_JS
 import app.dumulbungkus.adblock.AdScripts.SWEEP_JS
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -63,5 +66,32 @@ class CosmeticJsTest {
         env.rules = Any()
         CosmeticJs.build(url, env)
         assertEquals(2, env.cssReads)
+    }
+
+    // ---- v0.36.414 (adblock adaptif 4): sweep-lite + runtuhkan slot ----
+    private val q = { s: String -> "\"" + s + "\"" }
+
+    @Test fun collapseJsMengisiDaftarSelektorSekali() {
+        val js = CosmeticJs.collapseJs(listOf(".ad-slot", "ins.adsbygoogle", "[data-ad-slot]"), q)
+        assertTrue(js.contains("var SEL = [\".ad-slot\",\"ins.adsbygoogle\",\"[data-ad-slot]\"];"))
+        assertFalse(js.contains("__SEL__"))
+        assertTrue(CosmeticJs.collapseJs(emptyList(), q).contains("var SEL = [];"))
+    }
+
+    @Test fun selektorYangMemuatPenandaTidakDiganti() {
+        val js = CosmeticJs.collapseJs(listOf("__SEL__", ".a"), q)
+        assertEquals(1, js.split("__SEL__").size - 1) // hanya kutipan isi selektor itu sendiri, bukan penanda skrip
+        assertTrue(js.contains("var SEL = [\"__SEL__\",\".a\"];"))
+    }
+
+    @Test fun collapseJsHanyaDiJalurBerSelektorSesudahCssDanSebelumPenyapu() {
+        val src = checkNotNull(AkarSumber.folderOrNull("adblock")) { "sumber tidak ketemu" }.let { java.io.File(it, "CosmeticJs.kt").readText() }
+        val iCss = src.indexOf("COSMETIC_JS.replace(\"__CSS__\"")
+        val iCol = src.indexOf("collapseJs(sel)")
+        val iSweep = src.indexOf("+ sweepJs", iCol)
+        assertTrue("urutan CSS, collapse, penyapu", iCss in 0 until iCol && iCol < iSweep)
+        // jalur tanpa selektor tidak memasang collapse (tidak ada yang dicari)
+        val none = src.substring(src.indexOf("if (sel.isEmpty())"), iCss)
+        assertFalse(none.contains("collapseJs"))
     }
 }

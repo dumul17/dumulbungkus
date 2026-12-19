@@ -2,6 +2,7 @@ package app.dumulbungkus.adblock
 
 import android.content.Context
 import app.dumulbungkus.R
+import app.dumulbungkus.adblock.AdScripts.COLLAPSE_JS
 import app.dumulbungkus.adblock.AdScripts.COSMETIC_JS
 import app.dumulbungkus.adblock.AdScripts.FB_APPBAR_JS
 import app.dumulbungkus.adblock.AdScripts.FB_BOX_JS
@@ -86,11 +87,19 @@ internal object CosmeticJs {
         } else {
             // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
             val css = sel.joinToString("") { "$it{display:none!important}" }
-            COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
+            // v0.36.414 (adaptif 4): sweep-lite + runtuhkan slot memakai daftar selektor yang sama; bawaan nyala, ikut saklar CSS
+            COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + collapseJs(sel) + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
         }
         cosmCache = CosmCache(host, env.sweep, rid, g, s, out)
         return out
     }
+
+    /**
+     * v0.36.414: [COLLAPSE_JS] dengan daftar selektor [sel] (JSON array). [quote] memberi tanda kutip JS (bawaan org.json, yang di unit test JVM
+     * hanya stub, jadi test memberi pengutip sendiri). Penanda `__SEL__` hanya diganti sekali, di skrip, dan isinya tidak dipindai ulang.
+     */
+    internal fun collapseJs(sel: List<String>, quote: (String) -> String = { JSONObject.quote(it) }): String =
+        COLLAPSE_JS.replace("__SEL__", sel.joinToString(",", "[", "]") { quote(it) })
 
     /** v0.36.115: hasil [build] terakhir beserta masukan yang membentuknya; objek tak berubah, diganti utuh (aman dari utas mana pun). */
     private class CosmCache(

@@ -16,6 +16,7 @@ class AdScriptsTest {
         "FB_APPBAR_JS" to AdScripts.FB_APPBAR_JS,
         "COSMETIC_JS" to AdScripts.COSMETIC_JS,
         "SWEEP_JS" to AdScripts.SWEEP_JS,
+        "COLLAPSE_JS" to AdScripts.COLLAPSE_JS, // v0.36.414
         "FB_BOX_JS" to AdScripts.FB_BOX_JS,
         "PUSH_JS" to AdScripts.PUSH_JS,
         "DIAG_JS" to AdScripts.DIAG_JS,
@@ -30,18 +31,20 @@ class AdScriptsTest {
         assertEquals(1, count(AdScripts.NETFAIL_JS, "__RULES__")) // v0.36.402
         assertEquals(1, count(AdScripts.NETFAIL_JS, "__RPATHS__")) // v0.36.408
         assertEquals(1, count(AdScripts.COSMETIC_JS, "__CSS__"))
+        assertEquals(1, count(AdScripts.COLLAPSE_JS, "__SEL__")) // v0.36.414
     }
 
     @Test fun penandaTidakBocorKeSkripLain() {
         for ((n, s) in all) {
             if (n != "NETFAIL_JS") for (k in listOf("__HOSTS__", "__HP__", "__TAILS__", "__RULES__", "__RPATHS__")) assertEquals("$n memuat $k", 0, count(s, k))
             if (n != "COSMETIC_JS") assertEquals("$n memuat __CSS__", 0, count(s, "__CSS__"))
+            if (n != "COLLAPSE_JS") assertEquals("$n memuat __SEL__", 0, count(s, "__SEL__"))
         }
     }
 
     @Test fun penjagaUlangPasangMasihAda() {
         val guard = mapOf(
-            "DIAGNET_JS" to "__dumulDiagNet", "COSMETIC_JS" to "__dumulAdCss", "SWEEP_JS" to "__dumulSweep",
+            "DIAGNET_JS" to "__dumulDiagNet", "COSMETIC_JS" to "__dumulAdCss", "SWEEP_JS" to "__dumulSweep", "COLLAPSE_JS" to "__dumulCollapse",
             "FB_BOX_JS" to "__dumulFbBox", "FB_APPBAR_JS" to "__dumulFbApp", "PUSH_JS" to "__dumulAdPush",
         )
         for ((n, g) in guard) assertTrue("$n tanpa $g", g in all.getValue(n))
@@ -76,5 +79,34 @@ class AdScriptsTest {
             assertTrue("$n tidak ditutup })()", t.endsWith("})();") || t.endsWith("})()"))
             assertEquals("$n kurung kurawal", count(t, "{"), count(t, "}"))
         }
+    }
+
+    // v0.36.414 (adblock adaptif 4): sweep-lite + runtuhkan slot. Eksekusi JS tidak bisa dibuktikan di JVM (dibuktikan lewat harness DOM
+    // scratch + HP); yang dikunci di sini: daftar kecuali sama dengan penyapu, murni display:none, tanpa hapus elemen, batas pindai.
+    @Test fun runtuhSlotMemakaiDaftarKecualiYangSamaDenganPenyapu() {
+        fun skip(js: String): String {
+            val a = js.indexOf("var SKIP = ")
+            assertTrue("tanpa var SKIP", a >= 0)
+            return js.substring(a, js.indexOf(";", a))
+        }
+        assertEquals(skip(AdScripts.SWEEP_JS), skip(AdScripts.COLLAPSE_JS))
+    }
+
+    @Test fun runtuhSlotHanyaMenyembunyikanTidakMenghapus() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue(s.contains("setProperty('display', 'none', 'important')"))
+        for (bad in listOf(".remove()", "removeChild", "innerHTML", "outerHTML", "replaceWith", "insertBefore", "appendChild")) {
+            assertTrue("memuat $bad", !s.contains(bad))
+        }
+        assertTrue("bisa diurungkan", s.contains("window.__dumulCollapseUndo = function"))
+        assertTrue("hanya frame teratas", s.contains("window.top !== window"))
+        assertTrue("batas pindai", s.contains("S.runs >= 30"))
+        assertTrue("pembungkus berisi dikembalikan", s.contains("function revive()"))
+    }
+
+    @Test fun runtuhSlotMelewatiTagStrukturDanMedia() {
+        val s = AdScripts.COLLAPSE_JS
+        for (tag in listOf("MAIN", "ARTICLE", "NAV", "FORM", "TABLE", "VIDEO", "CANVAS")) assertTrue("STRUCT tanpa $tag", s.contains(tag))
+        assertTrue(s.contains("video,audio,object,embed,input,select,textarea,form,canvas"))
     }
 }

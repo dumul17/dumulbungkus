@@ -829,6 +829,166 @@ internal object AdScripts {
 """
 
     /**
+     * v0.36.414 (adblock adaptif 4): "sweep-lite" + runtuhkan slot. Bawaan NYALA, ikut saklar CSS (bukan saklar [SWEEP_JS]), dipasang hanya
+     * lewat [CosmeticJs.build] (halaman utama). `__SEL__` = daftar selektor CSS yang sama dengan yang dipasang [COSMETIC_JS] (bawaan + situs
+     * + aturan pengguna). Semuanya `display:none` yang bisa diurungkan (`window.__dumulCollapseUndo()`), tanpa heuristik bentuk:
+     * (1) elemen yang cocok selektor itu disembunyikan juga lewat style inline kalau CSS-nya tidak berlaku (CSP, WebView lama);
+     * (2) pembungkus yang isinya tinggal slot tersembunyi, label "Advertisement"/"Iklan" berdiri sendiri, atau kotak kosong ikut
+     * disembunyikan, naik paling banyak 3 tingkat, supaya tidak tersisa lubang kosong; (3) label yang bersebelahan langsung dengan slot
+     * ikut disembunyikan; (4) pembungkus yang kemudian diisi konten lain dikembalikan. Elemen tersembunyi LAIN (menu, dialog) membuat
+     * pembungkus dianggap berisi, jadi tidak disentuh. Tidak menyentuh slot yang memuat media/formulir, tag struktur (main, article,
+     * nav, form, tabel, dst.), atau role penting. Satu `querySelectorAll` per pindai, jeda minimal 1,5 dtk, paling banyak 30 pindai.
+     */
+    internal const val COLLAPSE_JS = """
+(function () {
+  if (window.top !== window || window.__dumulCollapse) return;
+  var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
+  var SKIP = /(^|\.)(terabox\.com|1024tera\.com|1024terabox\.com|teraboxapp\.com|drive\.google\.com|docs\.google\.com|youtube\.com|whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|reddit\.com|twitch\.tv|github\.com)${'$'}/;
+  if (!host || SKIP.test(host)) return;
+  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], runs: 0 };
+  var SEL = __SEL__;
+  var LABEL = /^(ad|ads|advertisement|advertisements|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices)${'$'}/i;
+  var STRUCT = /^(BODY|HTML|HEAD|MAIN|ARTICLE|NAV|HEADER|FOOTER|FORM|DIALOG|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|COLGROUP|COL|CAPTION|SELECT|OPTION|VIDEO|AUDIO|OBJECT|EMBED|CANVAS)${'$'}/;
+  var ROLE = /^(main|navigation|banner|contentinfo|form|search|dialog|alertdialog|application|complementary|article)${'$'}/i;
+  var INERT = /^(SCRIPT|STYLE|NOSCRIPT|LINK|META|TEMPLATE|BR)${'$'}/;
+  var SPACER = /^(DIV|SPAN|P|INS)${'$'}/;
+  var q = '';
+  (function () {
+    var ok = ['[id^="google_ads_"]', '[id^="aswift_"]'], frag = null;
+    try { frag = document.createDocumentFragment(); } catch (e) {}
+    for (var i = 0; i < SEL.length; i++) {
+      try { if (frag) { frag.querySelector(SEL[i]); ok.push(SEL[i]); } } catch (e) {}
+    }
+    q = ok.join(',');
+  })();
+  function describe(el) {
+    var s = el.tagName.toLowerCase();
+    if (el.id) s += '#' + String(el.id).slice(0, 30);
+    var c = (typeof el.className === 'string' ? el.className : '').trim().split(/\s+/)[0];
+    if (c) s += '.' + c.slice(0, 30);
+    return s;
+  }
+  function hide(el, why) {
+    if (!el || el.__dumulCol || el === document.body || el === document.documentElement) return false;
+    el.__dumulCol = 1;
+    S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
+    el.style.setProperty('display', 'none', 'important');
+    S.n++;
+    if (S.log.length < 60) S.log.push(why + ': ' + describe(el));
+    return true;
+  }
+  function unhide(el) {
+    try {
+      for (var j = 0; j < S.saved.length; j++) {
+        if (S.saved[j][0] === el) {
+          el.style.removeProperty('display');
+          if (S.saved[j][1]) el.style.setProperty('display', S.saved[j][1], S.saved[j][2]);
+          S.saved.splice(j, 1);
+          break;
+        }
+      }
+      el.__dumulCol = 0;
+      S.n--;
+    } catch (e) {}
+  }
+  function label(el) {
+    return el.nodeType === 1 && el.children.length === 0 && LABEL.test((el.textContent || '').trim());
+  }
+  function isSlot(el) {
+    if (el.__dumulCol === 1) return true;
+    try { return el.matches(q); } catch (e) { return false; }
+  }
+  function spacer(el) {
+    return SPACER.test(el.tagName) && el.children.length === 0 && (el.textContent || '').trim().length === 0;
+  }
+  function emptyShell(w) {
+    if (!w || w.nodeType !== 1 || STRUCT.test(w.tagName)) return false;
+    var role = w.getAttribute && w.getAttribute('role');
+    if (role && ROLE.test(role)) return false;
+    var kids = w.childNodes, any = false;
+    for (var i = 0; i < kids.length; i++) {
+      var c = kids[i];
+      if (c.nodeType === 3) {
+        var t = (c.nodeValue || '').trim();
+        if (t.length && !LABEL.test(t)) return false;
+        continue;
+      }
+      if (c.nodeType !== 1 || INERT.test(c.tagName)) continue;
+      if (isSlot(c) || label(c)) { any = true; continue; }
+      if (spacer(c)) continue;
+      return false;
+    }
+    return any;
+  }
+  function collapseUp(el) {
+    var p = el.parentElement, n = 0;
+    while (p && n < 3 && emptyShell(p)) {
+      if (!hide(p, 'slot')) break;
+      S.wraps.push(p);
+      p = p.parentElement; n++;
+    }
+  }
+  function sideLabels(el) {
+    var a = [el.previousElementSibling, el.nextElementSibling];
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] && !a[i].__dumulCol && label(a[i])) hide(a[i], 'label');
+    }
+  }
+  function revive() {
+    var keep = [];
+    for (var i = 0; i < S.wraps.length; i++) {
+      if (emptyShell(S.wraps[i])) keep.push(S.wraps[i]); else unhide(S.wraps[i]);
+    }
+    S.wraps = keep;
+  }
+  function scan() {
+    if (S.off || !document.body) return;
+    var list;
+    try { list = document.querySelectorAll(q); } catch (e) { return; }
+    revive();
+    var lim = Math.min(list.length, 300);
+    for (var i = 0; i < lim; i++) {
+      var el = list[i];
+      if (STRUCT.test(el.tagName)) continue;
+      var role = el.getAttribute && el.getAttribute('role');
+      if (role && ROLE.test(role)) continue;
+      try { if (el.querySelector('video,audio,object,embed,input,select,textarea,form,canvas')) continue; } catch (e) {}
+      try { if (!el.__dumulCol && getComputedStyle(el).display !== 'none') hide(el, 'slot-aktif'); } catch (e) {}
+      sideLabels(el);
+      collapseUp(el);
+    }
+  }
+  var timer = 0, last = 0;
+  function sched() {
+    if (S.off || S.runs >= 30 || timer) return;
+    var wait = Math.max(300, 1500 - (Date.now() - last));
+    timer = setTimeout(function () { timer = 0; last = Date.now(); S.runs++; scan(); }, wait);
+  }
+  window.__dumulCollapseUndo = function () {
+    S.off = true;
+    var n = 0;
+    for (var i = S.saved.length - 1; i >= 0; i--) {
+      var a = S.saved[i];
+      try {
+        a[0].style.removeProperty('display');
+        if (a[1]) a[0].style.setProperty('display', a[1], a[2]);
+        a[0].__dumulCol = 0;
+        n++;
+      } catch (e) {}
+    }
+    S.saved = []; S.wraps = []; S.log = []; S.n = 0;
+    return n;
+  };
+  [800, 2500, 6000, 12000].forEach(function (ms) { setTimeout(sched, ms); });
+  function watch() {
+    try { new MutationObserver(sched).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { watch(); sched(); });
+  else { watch(); sched(); }
+})();
+"""
+
+    /**
      * v0.36.72: rapikan kotak kosong sisa iklan di Facebook (facebook.com, m.facebook.com, dst.). [SWEEP_JS] sengaja melewati
      * Facebook, dan CSS biasa tidak bisa menembak kelas acaknya, jadi di sini dicari BENTUKNYA: (1) kotak melayang (fixed/sticky) selebar
      * layar tanpa teks, gambar, tombol, tautan, atau gambar latar; (2) kotak selebar layar di dalam feed, tinggi >= 60 px, berlatar

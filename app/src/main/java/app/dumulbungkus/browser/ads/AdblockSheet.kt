@@ -145,7 +145,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     AdblockPanel.Row(
                         icon = R.drawable.ic_code,
                         title = "Sembunyikan elemen iklan (CSS)",
-                        desc = "Sembunyikan kotak iklan yang lolos dari blokir host. Kadang ikut menyembunyikan bagian situs yang bukan iklan.",
+                        desc = "Sembunyikan kotak iklan yang lolos dari blokir host, termasuk kotak kosong dan label \"Iklan\" yang tersisa. Kadang ikut menyembunyikan bagian situs yang bukan iklan.",
                         checked = AdBlock.cosmetic,
                         enabled = on,
                     ) { c ->

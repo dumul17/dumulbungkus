@@ -20,7 +20,7 @@ class AdScriptsBoundaryTest {
 
     @Test fun skripAdaDiAdScripts() {
         val src = lines("AdScripts.kt")
-        for (k in listOf("DIAGNET_JS", "NETFAIL_JS", "FB_APPBAR_JS", "COSMETIC_JS", "SWEEP_JS", "FB_BOX_JS", "PUSH_JS", "DIAG_JS")) {
+        for (k in listOf("DIAGNET_JS", "NETFAIL_JS", "FB_APPBAR_JS", "COSMETIC_JS", "SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "PUSH_JS", "DIAG_JS")) {
             assertTrue("AdScripts tanpa $k", src.any { "internal const val $k = " in it })
         }
     }
