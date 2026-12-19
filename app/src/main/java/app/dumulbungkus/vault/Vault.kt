@@ -214,6 +214,70 @@ class Vault(
         return b.joinToString("") { "%02x".format(it) }
     }
 
+    sealed class ExportResult {
+        class Ok(val file: ByteArray) : ExportResult()
+        object Locked : ExportResult()
+        object TooShort : ExportResult()
+        object TooBig : ExportResult()
+        object Unsupported : ExportResult()
+    }
+
+    sealed class ImportResult {
+        class Done(val added: Int, val replaced: Int, val keptBoth: Int, val keptMine: Int, val identical: Int) : ImportResult()
+        class Invalid(val reason: String) : ImportResult()
+        object TooMany : ImportResult()
+        object Locked : ImportResult()
+        object WriteFailed : ImportResult()
+    }
+
+    /**
+     * v0.36.398 (batch 4 inti): ekspor seluruh isi jadi berkas terenkripsi ([VaultExport]) dengan kata sandi ekspor [password]
+     * (minimal [VaultExport.MIN_PASSWORD]), memakai KDF dan iterasi vault ini. BLOKIR (PBKDF2): thread IO. Hanya saat terbuka; tidak
+     * menyentuh disk dan tidak mengubah vault. Pemanggil menimpa nol [password] sesudah dipakai.
+     */
+    fun export(password: CharArray): ExportResult {
+        val snapshot = entries() ?: return ExportResult.Locked
+        if (VaultExport.passwordProblem(password) != null) return ExportResult.TooShort
+        return try {
+            ExportResult.Ok(VaultExport.seal(snapshot, password, kdf, iterations, random))
+        } catch (e: VaultFormatException) {
+            ExportResult.TooBig
+        } catch (e: GeneralSecurityException) {
+            ExportResult.Unsupported
+        }
+    }
+
+    /** Pratinjau impor terhadap isi sekarang ("N baru, M bentrok, K sama"), atau null kalau terkunci. Tidak mengubah apa pun. */
+    @Synchronized
+    fun previewImport(incoming: List<VaultEntry>): VaultMerge.Plan? = if (ensureOpen()) VaultMerge.plan(list, incoming) else null
+
+    /**
+     * Impor massal: gabung [incoming] (biasanya hasil [VaultExport.open]) ke vault dalam SATU simpan atomik. Pencocokan dihitung ulang
+     * terhadap isi saat ini (bukan rencana basi dari pratinjau). [choices] berkunci id entri impor; yang tidak dipilih memakai
+     * [default] (bawaan [VaultMerge.Resolution.KeepMine]: tidak pernah menimpa tanpa pilihan eksplisit). Entri impor divalidasi ulang
+     * (tidak percaya pemanggil). Gagal apa pun (terkunci, tidak sah, kebanyakan, gagal simpan) = vault tidak berubah. Tidak ada yang
+     * berubah = tidak ada tulis disk.
+     */
+    @Synchronized
+    fun importEntries(
+        incoming: List<VaultEntry>,
+        choices: Map<String, VaultMerge.Resolution> = emptyMap(),
+        default: VaultMerge.Resolution = VaultMerge.Resolution.KeepMine,
+    ): ImportResult {
+        if (!ensureOpen()) return ImportResult.Locked
+        if (incoming.size > VaultCodec.MAX_ENTRIES) return ImportResult.TooMany
+        val ids = HashSet<String>()
+        for (e in incoming) {
+            e.problem()?.let { return ImportResult.Invalid(it) }
+            if (!ids.add(e.id)) return ImportResult.Invalid("id entri ganda")
+        }
+        val m = VaultMerge.merge(list, incoming, choices, default, ::newId)
+        if (m.entries.size > VaultCodec.MAX_ENTRIES) return ImportResult.TooMany
+        val done = ImportResult.Done(m.added, m.replaced, m.keptBoth, m.keptMine, m.identical)
+        if (m.added + m.replaced + m.keptBoth == 0) return done
+        return if (persist(m.entries)) done else ImportResult.WriteFailed
+    }
+
     companion object {
         /** PBKDF2-SHA256 baru ada sejak Android 8 (API 26); di bawahnya SHA-1 dengan iterasi lebih banyak. */
         fun kdfFor(sdkInt: Int): String = if (sdkInt >= 26) Envelope.KDF_SHA256 else Envelope.KDF_SHA1
