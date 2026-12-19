@@ -189,6 +189,26 @@ class DiagReportTest {
     }
 
     @Test fun dipotongSesuaiBatas() {
-        assertEquals(DiagReport.MAX_CHARS, build(emptyList(), js = "x".repeat(10_000)).length)
+        val out = DiagReport.build(
+            url = "https://situs.test/a", fbReport = "isi-fb", jsReport = "isi-js", navReport = "n".repeat(20_000),
+            requests = emptyList(), pageHost = "situs.test",
+        )
+        assertEquals(DiagReport.MAX_CHARS, out.length)
+    }
+
+    // ---- v0.36.427: bagian JS punya jatah sendiri, ekor laporan tidak ikut terbuang ----
+    @Test fun jsRaksasaDipotongDanEkorTetapUtuh() {
+        val out = build(
+            listOf(req("https://iklan.test/f", "dok", blocked = true), req("https://cdn.test/1.js")),
+            js = "x".repeat(20_000),
+        )
+        assertEquals(true, out.contains("...(laporan JS dipotong, ${20_000 - DiagReport.JS_MAX_CHARS} karakter lagi)"))
+        assertEquals(true, out.contains("--- iframe/dokumen non-utama (jaringan) ---\n[X] https://iklan.test/f\n"))
+        assertEquals(true, out.endsWith("--- host pihak ketiga ---\niklan.test x1 dok1 [X]\ncdn.test x1 js1\n"))
+    }
+
+    @Test fun jsSebatasJatahTidakDiubah() {
+        val js = "y".repeat(DiagReport.JS_MAX_CHARS)
+        assertEquals(true, build(emptyList(), js = js).contains(js + "\n--- navigasi"))
     }
 }

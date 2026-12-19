@@ -7,8 +7,14 @@ import app.dumulbungkus.adblock.AdBlock
  * yang sudah diambil pemanggil; tidak menyentuh WebView maupun papan klip.
  */
 internal object DiagReport {
-    /** Batas panjang laporan yang disalin ke papan klip. v0.36.425: 6000 -> 8000, karena pecahan per jenis dan bagian kandidat host menambah ±1,5 KB. */
-    const val MAX_CHARS = 8000
+    /**
+     * Batas panjang laporan yang disalin ke papan klip. v0.36.425: 6000 -> 8000 (pecahan per jenis + kandidat host); v0.36.427: 8000 -> 12000,
+     * karena di situs beriklan berat (Tribun, Kompas) bagian JS saja sudah menghabiskan 8000 dan memotong shadow score/kandidat/host di ekor.
+     */
+    const val MAX_CHARS = 12000
+
+    /** v0.36.427: jatah bagian laporan JS ([jsReport]); lebihnya dipotong dengan penanda, supaya bagian jaringan di ekor selalu muat utuh. */
+    const val JS_MAX_CHARS = 5000
 
     fun build(
         url: String?,
@@ -27,7 +33,7 @@ internal object DiagReport {
         val sb = StringBuilder()
         sb.append("Halaman: ").append(url).append('\n')
         sb.append("--- watchdog beranda FB ---\n").append(fbReport).append('\n')
-        sb.append(jsReport ?: "(JS tidak membalas)").append('\n')
+        sb.append(jsReport?.let { capJs(it) } ?: "(JS tidak membalas)").append('\n')
         sb.append("--- navigasi halaman utama (terbaru; g=ketukan r=lompatan server L=pada tautan) ---\n").append(navReport).append('\n')
         sb.append("--- iframe/dokumen non-utama (jaringan) ---\n")
         val docs = requests.filter { !it.main && it.type == "dok" }
@@ -43,6 +49,9 @@ internal object DiagReport {
         }
         return sb.toString().take(MAX_CHARS)
     }
+
+    private fun capJs(js: String): String =
+        if (js.length <= JS_MAX_CHARS) js else js.take(JS_MAX_CHARS) + "\n...(laporan JS dipotong, " + (js.length - JS_MAX_CHARS) + " karakter lagi)"
 
     /**
      * v0.36.425: pecahan jenis kasar satu host di halaman ini (hanya yang bukan nol): ` js3 lain91 dok1 isi133 p3`. js = ekstensi js,
