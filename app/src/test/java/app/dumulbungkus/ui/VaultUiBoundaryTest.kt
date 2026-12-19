@@ -141,6 +141,17 @@ class VaultUiBoundaryTest {
         assertTrue("TransferFiles.differences(" in k)
     }
 
+    @Test fun imporCsvSatuJalanTanpaEksporCsv() {
+        // v0.36.404: CSV polos boleh masuk (VaultCsv.parse di read), tidak pernah keluar.
+        val k = kode("VaultTransfer.kt")
+        assertTrue("VaultCsv.parse(" in k)
+        assertTrue("vault_csv_warn" in k)
+        for (n in berkasVault) {
+            assertFalse("$n menyebut mime csv", "text/csv" in kode(n))
+            assertFalse("$n mengekspor csv", "\".csv\"" in kode(n))
+        }
+    }
+
     @Test fun tidakAdaLogDiBerkasVault() {
         for (n in berkasVault) assertFalse(n, Regex("\\b(Log\\.|println\\(|printStackTrace)").containsMatchIn(kode(n)))
     }

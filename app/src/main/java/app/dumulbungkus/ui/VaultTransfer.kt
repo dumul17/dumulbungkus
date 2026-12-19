@@ -42,6 +42,7 @@ import app.dumulbungkus.vault.MasterPolicy
 import app.dumulbungkus.vault.SecretChars
 import app.dumulbungkus.vault.TransferFiles
 import app.dumulbungkus.vault.Vault
+import app.dumulbungkus.vault.VaultCsv
 import app.dumulbungkus.vault.VaultEntry
 import app.dumulbungkus.vault.VaultExport
 import app.dumulbungkus.vault.VaultFormatException
@@ -66,6 +67,8 @@ import kotlinx.coroutines.withContext
  *   minta kata sandi. Kata sandi salah / berkas diubah = galat bersih, vault tidak tersentuh. Pratinjau menampilkan jumlah baru / sama /
  *   bentrok, bentrok diputuskan user per entri (bawaan: punyaku dipertahankan), kata sandi TIDAK ditampilkan (hanya "kata sandi beda").
  *   Hasil impor tidak pernah ditulis ke log. Impor dan ekspor berjalan dalam satu simpan atomik milik inti.
+ * v0.36.404 (sisipan impor CSV): berkas bukan `.dbvx` dicoba dikenali CSV password Brave/Chrome ([VaultCsv]), langsung pratinjau
+ * yang sama tanpa tahap kata sandi; peringatan hapus CSV polos di pratinjau + ringkasan. Ekspor CSV tidak pernah dibuat.
  * - Semua kata sandi lewat [SecretChars.use] (salinan CharArray ditimpa nol); semua dialog memakai [SecureDialog]; operasi PBKDF2 di
  *   Dispatchers.IO; tahap impor (isi hasil dekripsi) dibuang begitu vault terkunci atau layar ditutup ([clearImport]).
  */
@@ -79,7 +82,7 @@ internal class VaultTransfer(
         class Password(val bytes: ByteArray) : Stage
 
         /** Berkas terbuka: [entries] hasil dekripsi dan [plan] terhadap isi vault sekarang. */
-        class Preview(val entries: List<VaultEntry>, val plan: VaultMerge.Plan) : Stage
+        class Preview(val entries: List<VaultEntry>, val plan: VaultMerge.Plan, val csvSkipped: Int? = null) : Stage
     }
 
     enum class ExportOutcome { Launched, SameAsMaster, Locked, TooShort, TooBig, Unsupported }
@@ -103,6 +106,8 @@ internal class VaultTransfer(
 
     private sealed interface Picked {
         class Ok(val bytes: ByteArray) : Picked
+
+        class Csv(val result: VaultCsv.Result) : Picked
 
         class Fail(val message: String) : Picked
     }
@@ -190,6 +195,13 @@ internal class VaultTransfer(
                     error = null
                     stage = Stage.Password(picked.bytes)
                 }
+                is Picked.Csv -> {
+                    val plan = withContext(Dispatchers.IO) { vault.previewImport(picked.result.entries) }
+                    if (plan == null) onLocked() else {
+                        error = null
+                        stage = Stage.Preview(picked.result.entries, plan, picked.result.skipped)
+                    }
+                }
                 is Picked.Fail -> toast(picked.message)
             }
         }
@@ -207,7 +219,9 @@ internal class VaultTransfer(
         try {
             VaultExport.parse(bytes)
         } catch (e: VaultFormatException) {
-            return Picked.Fail(ctx.getString(R.string.vault_xfer_err_invalid, e.message ?: ""))
+            val csv = VaultCsv.parse(bytes, System.currentTimeMillis())
+                ?: return Picked.Fail(ctx.getString(R.string.vault_xfer_err_invalid, e.message ?: ""))
+            return Picked.Csv(csv)
         }
         return Picked.Ok(bytes)
     }
@@ -246,7 +260,7 @@ internal class VaultTransfer(
                 val r = withContext(Dispatchers.IO) { vault.importEntries(s.entries, picked) }
                 when (r) {
                     is Vault.ImportResult.Done -> {
-                        toast(summary(r))
+                        toast(if (s.csvSkipped != null) summary(r) + "\n" + ctx.getString(R.string.vault_csv_warn) else summary(r))
                         clearImport()
                         onImported()
                     }
@@ -497,6 +511,12 @@ private fun PreviewScreen(transfer: VaultTransfer, s: VaultTransfer.Stage.Previe
                 Text(text = stringResource(R.string.vault_preview_new, fresh), style = MaterialTheme.typography.bodyMedium)
                 Text(text = stringResource(R.string.vault_preview_same, same), style = MaterialTheme.typography.bodyMedium)
                 Text(text = stringResource(R.string.vault_preview_conflict, conflicts.size), style = MaterialTheme.typography.bodyMedium)
+                if (s.csvSkipped != null) {
+                    if (s.csvSkipped > 0) {
+                        Text(text = stringResource(R.string.vault_preview_skipped, s.csvSkipped), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(text = stringResource(R.string.vault_csv_warn), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
             }
         }
         if (conflicts.isNotEmpty()) {

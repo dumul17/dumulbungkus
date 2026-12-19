@@ -79,7 +79,7 @@
     <string name="vault_xfer_export_button">Ekspor ke berkas…</string>
     <string name="vault_xfer_export_empty">Brankas masih kosong, belum ada yang bisa diekspor.</string>
     <string name="vault_xfer_import_title">Impor</string>
-    <string name="vault_xfer_import_desc">Pilih berkas ekspor brankas (.dbvx), masukkan kata sandi ekspornya, lalu lihat ringkasan sebelum ada yang diubah.</string>
+    <string name="vault_xfer_import_desc">Pilih berkas ekspor brankas (.dbvx) atau CSV password Brave/Chrome, lalu lihat ringkasan sebelum ada yang diubah. Berkas .dbvx meminta kata sandi ekspornya.</string>
     <string name="vault_xfer_import_button">Impor dari berkas…</string>
     <string name="vault_xfer_pass_title">Kata sandi ekspor</string>
     <string name="vault_xfer_pass_msg">Dipakai untuk mengenkripsi berkas ekspor. Minimal %1$d karakter. Kalau lupa, berkas ini tidak bisa dibuka lagi dan tidak ada pemulihan.</string>
@@ -125,5 +125,7 @@
     <string name="vault_diff_password">kata sandi</string>
     <string name="vault_diff_notes">catatan</string>
     <string name="vault_xfer_imported">Impor selesai: %1$d baru, %2$d diganti, %3$d disimpan keduanya, %4$d milikmu dipertahankan, %5$d sama.</string>
+    <string name="vault_csv_warn">Berkas CSV berisi semua password dalam teks polos. Hapus berkas CSV itu sesudah impor selesai.</string>
+    <string name="vault_preview_skipped">Baris rusak/kosong dilewati: %1$d</string>
     <string name="vault_xfer_imported_none">Impor selesai, tidak ada yang berubah.</string>
 </resources>

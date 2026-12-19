@@ -14,9 +14,10 @@ import org.junit.Test
  * v0.36.398 (batch 4 inti): tambah [VaultExport], [VaultMerge] (ekspor/impor terenkripsi + gabung deterministik, tanpa UI/SAF).
  * v0.36.399 (batch 4b): tambah [TransferFiles] (nama berkas ekspor, baca berkas impor berbatas, kolom beda bentrokan; bagian murni UI SAF).
  * v0.36.400 (batch 5 capture): tambah [CaptureClassify] (parse payload, klasifikasi, pending username, rem prompt; murni).
+ * v0.36.404 (sisipan impor CSV): tambah [VaultCsv] (parser CSV Brave/Chrome murni; impor saja, ekspor CSV tidak ada).
  */
 class VaultPackageBoundaryTest {
-    private val isi = listOf("AutoLock.kt", "CaptureClassify.kt", "ClipGuard.kt", "MasterPolicy.kt", "PasswordGenerator.kt", "SecretChars.kt", "TransferFiles.kt", "Vault.kt", "VaultCodec.kt", "VaultEntry.kt", "VaultExport.kt", "VaultFile.kt", "VaultForm.kt", "VaultMerge.kt", "VaultOrigin.kt", "VaultSearch.kt", "VaultStore.kt")
+    private val isi = listOf("AutoLock.kt", "CaptureClassify.kt", "ClipGuard.kt", "MasterPolicy.kt", "PasswordGenerator.kt", "SecretChars.kt", "TransferFiles.kt", "Vault.kt", "VaultCodec.kt", "VaultCsv.kt", "VaultEntry.kt", "VaultExport.kt", "VaultFile.kt", "VaultForm.kt", "VaultMerge.kt", "VaultOrigin.kt", "VaultSearch.kt", "VaultStore.kt")
     private val bolehDariLuar = setOf("core.UrlHost", "storage.Envelope")
 
     private fun files() = AkarSumber.kt("vault").toList()

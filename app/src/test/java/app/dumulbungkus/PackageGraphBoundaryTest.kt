@@ -79,7 +79,7 @@ class PackageGraphBoundaryTest {
         "ui>extract" to 17,
         "ui>media" to 12,
         "ui>storage" to 34,
-        "ui>vault" to 18,
+        "ui>vault" to 19,
         "ui>vaultsession" to 2,
         "vault>core" to 1,
         "vault>storage" to 3,
