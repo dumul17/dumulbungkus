@@ -109,4 +109,28 @@ class AdScriptsTest {
         for (tag in listOf("MAIN", "ARTICLE", "NAV", "FORM", "TABLE", "VIDEO", "CANVAS")) assertTrue("STRUCT tanpa $tag", s.contains(tag))
         assertTrue(s.contains("video,audio,object,embed,input,select,textarea,form,canvas"))
     }
+
+    // v0.36.415: label "Advertisement"/"Iklan" jadi pemicu runtuh slot. Perilaku JS dibuktikan harness DOM scratch + HP; di sini yang dikunci:
+    // daftar KEEP sama dengan penyapu, pembatas (simpul teks, tinggi kotak, iframe satu situs), dan penjaga isi nyata.
+    @Test fun runtuhSlotDaftarKeepSamaDenganPenyapu() {
+        fun keep(js: String): String {
+            val a = js.indexOf("var KEEP = ")
+            assertTrue("tanpa var KEEP", a >= 0)
+            return js.substring(a, js.indexOf(";", a))
+        }
+        assertEquals(keep(AdScripts.SWEEP_JS), keep(AdScripts.COLLAPSE_JS))
+    }
+
+    @Test fun labelJadiPemicuDenganPembatasDanPenjaga() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue(s.contains("createTreeWalker(document.body, 4, null)"))
+        assertTrue(s.contains("function adOnly(root)"))
+        assertTrue(s.contains("function labelBox("))
+        assertTrue("batas simpul teks", s.contains("n < 8000"))
+        assertTrue("kotak setinggi layar dilewati", s.contains("vh * 0.9"))
+        assertTrue("iframe satu situs dan pemutar tidak disentuh", s.contains("base(sh) === base(host) || KEEP.test(src)"))
+        assertTrue("dikembalikan kalau ada teks nyata", s.contains("LABWORDS"))
+        assertTrue("dikembalikan kalau ada media/formulir", s.contains("b.querySelector(MEDIAQ)"))
+        for (tag in listOf("INPUT", "TEXTAREA", "BUTTON")) assertTrue("STRUCT2 tanpa $tag", s.contains(tag))
+    }
 }

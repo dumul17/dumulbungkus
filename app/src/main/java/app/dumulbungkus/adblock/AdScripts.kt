@@ -835,7 +835,10 @@ internal object AdScripts {
      * (1) elemen yang cocok selektor itu disembunyikan juga lewat style inline kalau CSS-nya tidak berlaku (CSP, WebView lama);
      * (2) pembungkus yang isinya tinggal slot tersembunyi, label "Advertisement"/"Iklan" berdiri sendiri, atau kotak kosong ikut
      * disembunyikan, naik paling banyak 3 tingkat, supaya tidak tersisa lubang kosong; (3) label yang bersebelahan langsung dengan slot
-     * ikut disembunyikan; (4) pembungkus yang kemudian diisi konten lain dikembalikan. Elemen tersembunyi LAIN (menu, dialog) membuat
+     * ikut disembunyikan; (4) pembungkus yang kemudian diisi konten lain dikembalikan; (5) v0.36.415: label "Advertisement"/"Iklan" juga
+     * jadi pemicu (slotnya tidak perlu cocok selektor): kotak terdekat yang isinya HANYA label + iframe pihak ketiga/`ins`/kotak kosong
+     * setinggi slot (tanpa teks, tautan, gambar besar, media, formulir) diruntuhkan; label yang terpisah dari slotnya dihapus bersama saudara
+     * slotnya. Elemen tersembunyi LAIN (menu, dialog) membuat
      * pembungkus dianggap berisi, jadi tidak disentuh. Tidak menyentuh slot yang memuat media/formulir, tag struktur (main, article,
      * nav, form, tabel, dst.), atau role penting. Satu `querySelectorAll` per pindai, jeda minimal 1,5 dtk, paling banyak 30 pindai.
      */
@@ -845,13 +848,17 @@ internal object AdScripts {
   var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
   var SKIP = /(^|\.)(terabox\.com|1024tera\.com|1024terabox\.com|teraboxapp\.com|drive\.google\.com|docs\.google\.com|youtube\.com|whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|reddit\.com|twitch\.tv|github\.com)${'$'}/;
   if (!host || SKIP.test(host)) return;
-  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], runs: 0 };
+  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], runs: 0 };
   var SEL = __SEL__;
   var LABEL = /^(ad|ads|advertisement|advertisements|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices)${'$'}/i;
   var STRUCT = /^(BODY|HTML|HEAD|MAIN|ARTICLE|NAV|HEADER|FOOTER|FORM|DIALOG|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|COLGROUP|COL|CAPTION|SELECT|OPTION|VIDEO|AUDIO|OBJECT|EMBED|CANVAS)${'$'}/;
   var ROLE = /^(main|navigation|banner|contentinfo|form|search|dialog|alertdialog|application|complementary|article)${'$'}/i;
   var INERT = /^(SCRIPT|STYLE|NOSCRIPT|LINK|META|TEMPLATE|BR)${'$'}/;
   var SPACER = /^(DIV|SPAN|P|INS)${'$'}/;
+  var STRUCT2 = /^(INPUT|TEXTAREA|BUTTON|PICTURE|UL|OL|DL)${'$'}/;
+  var KEEP = /(youtube|youtu\.be|vimeo|dailymotion|twitch|player|embed|stream|video|tiktok|facebook|instagram|disqus|recaptcha|hcaptcha|turnstile|challenges|maps|spotify|soundcloud|paypal|stripe|login|oauth|accounts\.|captcha|chat|widget)/i;
+  var LABWORDS = /(advertisements?|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices|\bads?\b)/gi;
+  var MEDIAQ = 'video,audio,object,embed,input,select,textarea,form,canvas';
   var q = '';
   (function () {
     var ok = ['[id^="google_ads_"]', '[id^="aswift_"]'], frag = null;
@@ -920,6 +927,95 @@ internal object AdScripts {
     }
     return any;
   }
+  function base(h) { var p = h.split('.'); return p.length > 2 ? p.slice(-2).join('.') : h; }
+  function tinyEl(el) {
+    try { var r = el.getBoundingClientRect(); return r.width <= 40 && r.height <= 40; } catch (e) { return false; }
+  }
+  function adFrame(f) {
+    var src = f.getAttribute('src') || '';
+    if (!src || /^(about:|javascript:|data:)/i.test(src)) return true;
+    var sh = '';
+    try { sh = new URL(src, location.href).hostname.toLowerCase().replace(/^www\./, ''); } catch (e) {}
+    if (!sh || base(sh) === base(host) || KEEP.test(src)) return false;
+    return true;
+  }
+  // v0.36.415: isi [root] HANYA label, iframe pihak ketiga, slot, kotak kosong, atau elemen kecil (ikon AdChoices); st.slot = ada slotnya
+  function adOnly(root) {
+    var st = { ok: true, slot: false, n: 0 };
+    function walk(el) {
+      if (++st.n > 60) { st.ok = false; return; }
+      var kids = el.childNodes;
+      for (var i = 0; i < kids.length && st.ok; i++) {
+        var c = kids[i];
+        if (c.nodeType === 3) {
+          var t = (c.nodeValue || '').trim();
+          if (t.length && !LABEL.test(t)) st.ok = false;
+          continue;
+        }
+        if (c.nodeType !== 1 || INERT.test(c.tagName)) continue;
+        var tg = String(c.tagName).toUpperCase();
+        var role = c.getAttribute && c.getAttribute('role');
+        if (STRUCT.test(tg) || STRUCT2.test(tg) || (role && ROLE.test(role))) { st.ok = false; return; }
+        if (tg === 'IFRAME') { if (adFrame(c)) st.slot = true; else st.ok = false; continue; }
+        if (tg === 'INS' || isSlot(c)) { st.slot = true; continue; }
+        if (label(c)) continue;
+        if (c.childNodes.length === 0) {
+          if (spacer(c)) {
+            try { if (c.getBoundingClientRect().height >= 40) st.slot = true; } catch (e) {}
+          } else if (!tinyEl(c)) st.ok = false;
+          continue;
+        }
+        if (tinyEl(c)) continue;
+        walk(c);
+      }
+    }
+    walk(root);
+    return st;
+  }
+  function labelBox(he, vw, vh) {
+    var leaf = he.children.length === 0 && LABEL.test((he.textContent || '').trim());
+    var cur = leaf ? he.parentElement : he, top = leaf ? he : null, box = null, n = 0;
+    while (cur && n < 3 && cur !== document.body && cur !== document.documentElement && !STRUCT.test(cur.tagName)) {
+      var r = adOnly(cur);
+      if (!r.ok) break;
+      if (r.slot) box = cur; else if (!box) top = cur;
+      cur = cur.parentElement; n++;
+    }
+    var rc;
+    if (box) {
+      try { rc = box.getBoundingClientRect(); if (rc.height > vh * 0.9 || rc.width > vw * 1.5) return; } catch (e) {}
+      if (hide(box, 'label-slot')) { S.lbox.push(box); he.__dumulLab = 1; }
+      return;
+    }
+    if (!top) return;
+    var sib = [top.nextElementSibling, top.previousElementSibling];
+    for (var i = 0; i < sib.length; i++) {
+      var s = sib[i];
+      if (!s || s.__dumulCol || STRUCT.test(s.tagName)) continue;
+      var r2 = adOnly(s);
+      if (!r2.ok || !r2.slot) continue;
+      try { rc = s.getBoundingClientRect(); if (rc.height > vh * 0.9 || rc.width > vw * 1.5) continue; } catch (e) {}
+      if (hide(top, 'label')) S.lbox.push(top);
+      if (hide(s, 'slot-label')) S.lbox.push(s);
+      he.__dumulLab = 1;
+      return;
+    }
+  }
+  function scanLabels(vw, vh) {
+    var tw;
+    try { tw = document.createTreeWalker(document.body, 4, null); } catch (e) { return; }
+    var n = 0, tn;
+    while ((tn = tw.nextNode()) && n < 8000) {
+      n++;
+      var v = tn.nodeValue;
+      if (!v || v.length > 24) continue;
+      var tr = v.trim();
+      if (!tr.length || !LABEL.test(tr)) continue;
+      var he = tn.parentElement;
+      if (!he || he.__dumulCol || he.__dumulLab || INERT.test(he.tagName) || STRUCT.test(he.tagName)) continue;
+      labelBox(he, vw, vh);
+    }
+  }
   function collapseUp(el) {
     var p = el.parentElement, n = 0;
     while (p && n < 3 && emptyShell(p)) {
@@ -940,6 +1036,15 @@ internal object AdScripts {
       if (emptyShell(S.wraps[i])) keep.push(S.wraps[i]); else unhide(S.wraps[i]);
     }
     S.wraps = keep;
+    var kl = [];
+    for (var j = 0; j < S.lbox.length; j++) {
+      var b = S.lbox[j], t = '';
+      try { t = (b.textContent || '').replace(LABWORDS, '').trim(); } catch (e) {}
+      var live = t.length > 0;
+      try { if (!live && b.querySelector(MEDIAQ)) live = true; } catch (e) {}
+      if (live) unhide(b); else kl.push(b);
+    }
+    S.lbox = kl;
   }
   function scan() {
     if (S.off || !document.body) return;
@@ -957,6 +1062,7 @@ internal object AdScripts {
       sideLabels(el);
       collapseUp(el);
     }
+    try { scanLabels(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {}
   }
   var timer = 0, last = 0;
   function sched() {
@@ -976,7 +1082,7 @@ internal object AdScripts {
         n++;
       } catch (e) {}
     }
-    S.saved = []; S.wraps = []; S.log = []; S.n = 0;
+    S.saved = []; S.wraps = []; S.lbox = []; S.log = []; S.n = 0;
     return n;
   };
   [800, 2500, 6000, 12000].forEach(function (ms) { setTimeout(sched, ms); });
