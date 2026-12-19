@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import app.dumulbungkus.browser.page.UserAgents
 import app.dumulbungkus.browser.sniff.SniffKind
+import app.dumulbungkus.browser.tools.HostWatch
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.download.Entry
 import app.dumulbungkus.storage.BrowserPrefs
@@ -415,6 +416,7 @@ object BrowserStore {
     fun clear(ctx: Context) {
         prefs(ctx).edit().remove(KEY).apply()
         histCache = emptyList() // v0.36.115
+        HostWatch.clear() // v0.36.425: memori host pihak ketiga (Diagnosa) ikut riwayat
     }
 
     // ---------- bookmark (v0.36.13): satu daftar di SharedPreferences privat yang sama dengan riwayat, terbaru di depan ----------

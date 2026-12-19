@@ -7,8 +7,8 @@ import app.dumulbungkus.adblock.AdBlock
  * yang sudah diambil pemanggil; tidak menyentuh WebView maupun papan klip.
  */
 internal object DiagReport {
-    /** Batas panjang laporan yang disalin ke papan klip. */
-    const val MAX_CHARS = 6000
+    /** Batas panjang laporan yang disalin ke papan klip. v0.36.425: 6000 -> 8000, karena pecahan per jenis dan bagian kandidat host menambah ±1,5 KB. */
+    const val MAX_CHARS = 8000
 
     fun build(
         url: String?,
@@ -22,6 +22,7 @@ internal object DiagReport {
         shadowScoreOf: (Int) -> Int = { AdBlock.shadowScoreOf(it) },
         shadowWouldBlock: (Int) -> Boolean = { AdBlock.shadowWouldBlock(it) },
         shadowReasons: (Int) -> String = { AdBlock.shadowReasons(it) },
+        watch: List<HostWatch.Row> = emptyList(),
     ): String {
         val sb = StringBuilder()
         sb.append("Halaman: ").append(url).append('\n')
@@ -33,13 +34,63 @@ internal object DiagReport {
         if (docs.isEmpty()) sb.append("(tidak ada)\n")
         docs.takeLast(15).forEach { sb.append(if (it.blocked) "[X] " else "").append(it.url.take(140)).append('\n') }
         appendShadow(sb, requests, hostOf, shadowScoreOf, shadowWouldBlock, shadowReasons)
+        appendWatch(sb, watch)
         sb.append("--- host pihak ketiga ---\n")
         val third = requests.filter { !it.main }.groupBy { hostOf(it.url) }
             .filterKeys { it.isNotEmpty() && !sameSite(it, pageHost) }
         third.entries.sortedByDescending { it.value.size }.take(25).forEach { (h, l) ->
-            sb.append(h).append(" x").append(l.size).append(if (l.any { it.blocked }) " [X]" else "").append('\n')
+            sb.append(h).append(" x").append(l.size).append(kinds(l)).append(if (l.any { it.blocked }) " [X]" else "").append('\n')
         }
         return sb.toString().take(MAX_CHARS)
+    }
+
+    /**
+     * v0.36.425: pecahan jenis kasar satu host di halaman ini (hanya yang bukan nol): ` js3 lain91 dok1 isi133 p3`. js = ekstensi js,
+     * lain = XHR/fetch/iframe tanpa ekstensi, dok = ekstensi html, isi = gambar/media/font/css, p = jumlah POST (ikut terhitung di jenisnya).
+     * Dulu hanya total, jadi CDN gambar sah (x133) dan jaringan iklan nama acak (x91) terlihat sama bentuknya.
+     */
+    private fun kinds(l: List<NetLog.Entry>): String {
+        val n = IntArray(4)
+        var post = 0
+        for (e in l) {
+            n[HostWatch.group(e.type)]++
+            if (e.method.endsWith("POST")) post++
+        }
+        val sb = StringBuilder()
+        if (n[HostWatch.JS] > 0) sb.append(" js").append(n[HostWatch.JS])
+        if (n[HostWatch.LAIN] > 0) sb.append(" lain").append(n[HostWatch.LAIN])
+        if (n[HostWatch.DOK] > 0) sb.append(" dok").append(n[HostWatch.DOK])
+        if (n[HostWatch.ISI] > 0) sb.append(" isi").append(n[HostWatch.ISI])
+        if (post > 0) sb.append(" p").append(post)
+        return sb.toString()
+    }
+
+    /**
+     * v0.36.425 (patch 5a): kandidat promosi host dari memori lintas halaman ([HostWatch]); belum memblokir apa pun. Dicetak hanya kalau
+     * ada data, dan SEBELUM daftar host pihak ketiga (laporan dipotong dari ekor). Kandidat = pernah muncul sebagai js/lain/dok (bukan
+     * hanya konten) dan belum semuanya diblokir; urut situs berbeda lalu jumlah aktif. Di bawahnya "pembanding konten": host yang bukan
+     * kandidat tapi bervolume gambar/media/font, supaya terlihat apakah CDN sah memang terpisah dari kandidat. Host saja, tanpa path/query.
+     */
+    private fun appendWatch(sb: StringBuilder, rows: List<HostWatch.Row>) {
+        if (rows.isEmpty()) return
+        sb.append("--- kandidat host lintas halaman (belum memblokir) ---\n")
+        sb.append("S=situs halaman beda, js/lain/dok/isi=jumlah per jenis, p=POST, X=diblokir, ktk=situsnya pernah diketuk, sk=skor bayangan maks\n")
+        val cand = rows.filter { it.active > 0 && it.blocked < it.total }
+            .sortedWith(compareByDescending<HostWatch.Row> { it.sites }.thenByDescending { it.active }.thenBy { it.host })
+        if (cand.isEmpty()) sb.append("(tidak ada)\n") else cand.take(WATCH_HOSTS).forEach { watchLine(sb, it) }
+        val names = cand.mapTo(HashSet<String>()) { it.host }
+        val rest = rows.filter { it.host !in names && it.isi > 0 }.sortedWith(compareByDescending<HostWatch.Row> { it.isi }.thenBy { it.host }).take(WATCH_REST)
+        if (rest.isNotEmpty()) {
+            sb.append("pembanding konten:\n")
+            rest.forEach { watchLine(sb, it) }
+        }
+    }
+
+    private fun watchLine(sb: StringBuilder, r: HostWatch.Row) {
+        sb.append(r.host).append(" S").append(r.sites).append(if (r.moreSites) "+" else "")
+            .append(" js").append(r.js).append(" lain").append(r.lain).append(" dok").append(r.dok).append(" isi").append(r.isi)
+            .append(" p").append(r.post).append(" X").append(r.blocked).append(" ktk").append(if (r.tapped) 1 else 0)
+            .append(" sk").append(r.score.coerceAtLeast(0)).append('\n')
     }
 
     /**
@@ -84,4 +135,6 @@ internal object DiagReport {
     }
 
     private const val SHADOW_HOSTS = 15
+    private const val WATCH_HOSTS = 12
+    private const val WATCH_REST = 4
 }

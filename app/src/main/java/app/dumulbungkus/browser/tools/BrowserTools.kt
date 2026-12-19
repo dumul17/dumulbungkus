@@ -75,14 +75,15 @@ object NetLog {
         }
     }
 
-    /** Dipanggil dari utas WebView; aman dari utas mana pun. */
-    fun add(method: String, url: String, main: Boolean, blocked: Boolean, shadow: Int = -1) {
-        if (off) return
+    /** Dipanggil dari utas WebView; aman dari utas mana pun. v0.36.425: mengembalikan entri yang dicatat (null kalau [off]), supaya jenisnya tidak dihitung dua kali. */
+    fun add(method: String, url: String, main: Boolean, blocked: Boolean, shadow: Int = -1): Entry? {
+        if (off) return null
         val e = Entry(method, url, main, blocked, typeOf(url, main), shadow = shadow) // v0.36.113: dibuat di luar kunci; kunci hanya untuk antrean
         synchronized(this) {
             if (items.size >= MAX) items.pollFirst()
             items.addLast(e)
         }
+        return e
     }
 
     @Synchronized

@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import app.dumulbungkus.browser.tools.DiagReport
+import app.dumulbungkus.browser.tools.HostWatch
 import app.dumulbungkus.browser.tools.NetLog
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -38,7 +39,7 @@ class DiagReportTest {
                 "isi-js\n" +
                 "--- navigasi halaman utama (terbaru; g=ketukan r=lompatan server L=pada tautan) ---\nisi-nav\n" +
                 "--- iframe/dokumen non-utama (jaringan) ---\n[X] https://iklan.test/f\n" +
-                "--- host pihak ketiga ---\ncdn.test x3\niklan.test x1 [X]\n",
+                "--- host pihak ketiga ---\ncdn.test x3 js3\niklan.test x1 dok1 [X]\n",
             out,
         )
     }
@@ -104,6 +105,80 @@ class DiagReportTest {
         val baris = bagian.trim().lines()
         assertEquals(15, baris.size)
         assertEquals("h20.test s90 x1 alasan90", baris.first())
+    }
+
+    // ---- v0.36.425: pecahan jenis per host + kandidat host lintas halaman (patch 5a) ----
+    private fun jenis(url: String, type: String, method: String = "GET") = NetLog.Entry(method, url, false, false, type)
+
+    @Test fun hostPihakKetigaDipecahPerJenis() {
+        val out = build(
+            listOf(
+                jenis("https://go.jaringan.test/a", "lain"),
+                jenis("https://go.jaringan.test/b", "lain", "POST"),
+                jenis("https://go.jaringan.test/c", "json"),
+                jenis("https://img.cdn.test/1.jpg", "gambar"),
+                jenis("https://img.cdn.test/2.webp", "gambar"),
+                jenis("https://img.cdn.test/x.js", "js"),
+                jenis("https://img.cdn.test/f.woff2", "font"),
+            ),
+        )
+        val bagian = out.substringAfter("--- host pihak ketiga ---\n")
+        assertEquals("go.jaringan.test x3 lain3 p1\nimg.cdn.test x4 js1 isi3\n", bagian)
+    }
+
+    private fun row(host: String, sites: Int, js: Int, lain: Int, dok: Int, isi: Int, post: Int = 0, blocked: Int = 0, tapped: Boolean = false, score: Int = -1, more: Boolean = false) =
+        HostWatch.Row(host, sites, more, js, lain, dok, isi, post, blocked, tapped, score)
+
+    private fun buildWatch(rows: List<HostWatch.Row>) = DiagReport.build(
+        url = "https://situs.test/a",
+        fbReport = "isi-fb",
+        jsReport = "isi-js",
+        navReport = "isi-nav",
+        requests = emptyList(),
+        pageHost = "situs.test",
+        hostOf = { it.substringAfter("://").substringBefore('/') },
+        sameSite = { a, b -> a == b },
+        watch = rows,
+    )
+
+    @Test fun tanpaMemoriBagianKandidatTidakAda() {
+        assertEquals(false, buildWatch(emptyList()).contains("kandidat host"))
+        // tanpa data memori keluarannya sama persis dengan laporan lama
+        assertEquals(build(emptyList()), buildWatch(emptyList()))
+    }
+
+    @Test fun bagianKandidatUrutanDanPembanding() {
+        val out = buildWatch(
+            listOf(
+                row("go.jaringan.net", 3, 0, 91, 0, 0, post = 3, score = 0),
+                row("smart.jaringan.net", 8, 2, 0, 6, 0, score = 45, more = true),
+                row("img.cdn.net", 2, 0, 0, 0, 133),
+                row("diblok.net", 1, 0, 5, 0, 0, blocked = 5, score = 90),
+                row("mitra.com", 2, 0, 2, 0, 40, tapped = true, score = 10),
+            ),
+        )
+        val kepala = "--- kandidat host lintas halaman (belum memblokir) ---\n"
+        assertEquals(true, out.contains(kepala))
+        val bagian = out.substringAfter(kepala).substringAfter('\n').substringBefore("--- host pihak ketiga ---")
+        assertEquals(
+            "smart.jaringan.net S8+ js2 lain0 dok6 isi0 p0 X0 ktk0 sk45\n" +
+                "go.jaringan.net S3 js0 lain91 dok0 isi0 p3 X0 ktk0 sk0\n" +
+                "mitra.com S2 js0 lain2 dok0 isi40 p0 X0 ktk1 sk10\n" +
+                "pembanding konten:\n" +
+                "img.cdn.net S2 js0 lain0 dok0 isi133 p0 X0 ktk0 sk0\n",
+            bagian,
+        )
+        // sebelum daftar host pihak ketiga, supaya pemotongan dari ekor tidak memakannya
+        assertEquals(true, out.indexOf("kandidat host") < out.indexOf("--- host pihak ketiga ---"))
+    }
+
+    @Test fun kandidatBatasDuaBelasDanSemuaKontenTidakAda() {
+        val banyak = (1..15).map { row("h$it.net", 1, 0, it, 0, 0) }
+        val bagian = buildWatch(banyak).substringAfter("sk=skor bayangan maks\n").substringBefore("--- host pihak ketiga ---")
+        assertEquals(12, bagian.trim().lines().size)
+        assertEquals("h15.net S1 js0 lain15 dok0 isi0 p0 X0 ktk0 sk0", bagian.lines().first())
+        val konten = buildWatch(listOf(row("img.cdn.net", 1, 0, 0, 0, 9))).substringAfter("sk=skor bayangan maks\n").substringBefore("--- host pihak ketiga ---")
+        assertEquals("(tidak ada)\npembanding konten:\nimg.cdn.net S1 js0 lain0 dok0 isi9 p0 X0 ktk0 sk0\n", konten)
     }
 
     @Test fun kosongDanJsDiam() {

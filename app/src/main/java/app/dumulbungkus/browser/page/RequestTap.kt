@@ -6,6 +6,7 @@ import android.webkit.WebView
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.browser.sniff.MediaSniffer
 import app.dumulbungkus.browser.sniff.SniffCollector
+import app.dumulbungkus.browser.tools.HostWatch
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PageReferer
 import app.dumulbungkus.extract.DisguisedHls
@@ -44,7 +45,12 @@ internal class RequestTap(private val host: Host, private val collector: SniffCo
         // v0.36.396: skor bayangan sesudah vonis final; hanya dicatat di NetLog, tidak dibaca balik oleh keputusan/balasan di bawah
         val method = r.method.orEmpty()
         val shadow = if (main || NetLog.off) -1 else AdBlock.shadowScore(u, hostName, host.pageHost, method)
-        NetLog.add(method, u, main, blockedByAd || emptied, shadow) // v0.36.29: log jaringan
+        val logged = NetLog.add(method, u, main, blockedByAd || emptied, shadow) // v0.36.29: log jaringan
+        // v0.36.425: memori host pihak ketiga lintas halaman, hanya diamati (belum dibaca vonis mana pun). Hanya tab aktif yang bukan
+        // penyamaran: WebView latar tidak dicatat, dan NetLog.off sudah mengikuti tab aktif
+        if (logged != null && !main && view != null && view === host.web) {
+            HostWatch.note(hostName, host.pageHost, logged.type, method, logged.blocked, if (shadow >= 0) AdBlock.shadowScoreOf(shadow) else -1)
+        }
         // v0.36.17: adblock lebih dulu, jadi iklan tidak pernah sampai ke pengintai media (halaman utama tidak pernah diblokir di sini)
         if (blockedByAd) {
             AdBlock.blockedOnPage.incrementAndGet()

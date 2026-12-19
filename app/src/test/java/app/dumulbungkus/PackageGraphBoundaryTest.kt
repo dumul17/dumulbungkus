@@ -44,7 +44,7 @@ import org.junit.Test
  * v0.36.399 (password manager, batch 4b): UI ekspor/impor `VaultTransfer.kt` (controller + layar SAF) memakai package `vault`: `ui>vault` 13 -> 22 (VaultTransfer 9, VaultScreen 8, VaultHolder 4, VaultClip 1).
  * v0.36.400 (password manager, batch 5 capture): `VaultHolder` pindah ui -> package baru `vaultsession` (sesi bersama ui+browser):
  * `ui>vault` 22 -> 18, `ui>vaultsession` 2, `vaultsession>vault` 4. Capture di browser: `browser>vault` 12 (CaptureScript 3,
- * CapturePrompt 8, BrowserActivity 1), `browser>vaultsession` 1 (CapturePrompt), `browser>script` 13 -> 16 (CaptureScript).
+ * CapturePrompt 8, BrowserActivity 1), `browser>vaultsession` 1 (CapturePrompt), `browser>script` 13 -> 16 (CaptureScript). * v0.36.425 (adblock adaptif, patch 5a): `browser.tools.HostWatch` (memori host pihak ketiga, hanya diamati) memakai `core.Site`: `browser>core` 20 -> 21.
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -55,7 +55,7 @@ class PackageGraphBoundaryTest {
         "backup>extract" to 2,
         "backup>storage" to 3,
         "browser>adblock" to 26,
-        "browser>core" to 20,
+        "browser>core" to 21, // v0.36.425: HostWatch memakai core.Site
         "browser>download" to 4,
         "browser>extract" to 6,
         "browser>media" to 6,

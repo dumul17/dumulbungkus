@@ -36,7 +36,7 @@ class RootPackageBoundaryTest {
         "shell" to listOf("AutofillPrompt.kt", "BarCustomize.kt", "BottomBar.kt", "BrowserBar.kt", "BrowserContent.kt", "BrowserDialogs.kt", "BrowserMenu.kt", "BrowserPanels.kt", "CapturePrompt.kt", "FindBar.kt", "LinkActions.kt", "LinkPanel.kt", "PopupBar.kt", "PopupWindows.kt", "StartPage.kt", "SuggestPanel.kt", "SuggestRow.kt", "SwipeBar.kt", "UrlTools.kt", "VaultUnlockDialog.kt", "ZoomPanel.kt"),
         "sniff" to listOf("DownloadPrompt.kt", "DownloadSettingsText.kt", "HitDownloads.kt", "HitListAdapter.kt", "HitListDialog.kt", "HitNames.kt", "HitProbe.kt", "HitThumbs.kt", "InlineFile.kt", "InlineSaver.kt", "MediaSniffer.kt", "PageSaver.kt", "SaveFolder.kt", "ScanGate.kt", "SniffCollector.kt", "SniffViews.kt"),
         "tab" to listOf("BrowserStore.kt", "Incognito.kt", "IncognitoTabs.kt", "TabAgent.kt", "TabOps.kt"),
-        "tools" to listOf("BrowserTools.kt", "DiagReport.kt", "PureMoves.kt")
+        "tools" to listOf("BrowserTools.kt", "DiagReport.kt", "HostWatch.kt", "PureMoves.kt")
     )
 
     @Test fun browserHanyaPunyaSubpackageYangDikenal() {

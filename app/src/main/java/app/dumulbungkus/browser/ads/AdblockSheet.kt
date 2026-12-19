@@ -14,6 +14,7 @@ import app.dumulbungkus.browser.shell.FbSkeleton
 import app.dumulbungkus.browser.tab.Incognito
 import app.dumulbungkus.browser.tools.BrowserTools
 import app.dumulbungkus.browser.tools.DiagReport
+import app.dumulbungkus.browser.tools.HostWatch
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.storage.Prefs
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -517,6 +518,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     navReport = AdBlock.navReport(),
                     requests = NetLog.snapshot(),
                     pageHost = pageHost,
+                    watch = if (NetLog.off) emptyList() else HostWatch.snapshot(), // v0.36.425: tab penyamaran tidak menampilkan memori tab biasa
                 )
                 activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("diagnosa", report))
                 Toast.makeText(activity, "Laporan disalin, tempel ke chat", Toast.LENGTH_LONG).show()

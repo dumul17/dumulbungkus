@@ -7,6 +7,7 @@ import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewFeature
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.browser.sniff.MediaSniffer
+import app.dumulbungkus.browser.tools.HostWatch
 import app.dumulbungkus.browser.tools.NetLog
 
 /**
@@ -32,7 +33,11 @@ internal object AdServiceWorker {
                     val block = AdBlock.shouldBlock(u, ph, MediaSniffer.classify(u) != null, sub = true)
                     val method = request.method.orEmpty()
                     val shadow = if (NetLog.off) -1 else AdBlock.shadowScore(u, "", ph, method) // v0.36.396: skor bayangan, hanya dicatat
-                    NetLog.add("SW $method", u, false, block, shadow)
+                    val logged = NetLog.add("SW $method", u, false, block, shadow)
+                    // v0.36.425: memori host lintas halaman (hanya diamati); pageHost dari Referer, kosong = tidak dicatat
+                    if (logged != null && ph.isNotEmpty()) {
+                        HostWatch.note(AdBlock.hostOf(u), ph, logged.type, method, block, if (shadow >= 0) AdBlock.shadowScoreOf(shadow) else -1)
+                    }
                     return if (block) AdBlock.blockedResponse(u) else null
                 }
             })

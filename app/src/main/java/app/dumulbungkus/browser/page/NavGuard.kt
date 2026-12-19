@@ -6,6 +6,8 @@ import android.webkit.WebView
 import android.widget.Toast
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.Privacy
+import app.dumulbungkus.browser.tools.HostWatch
+import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.TapTarget
 
 /**
@@ -81,6 +83,8 @@ internal class NavGuard(private val host: Host) {
             val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
             val hold = AdBlock.shouldHoldNav(u, host.pageHost, onLink, request.hasGesture(), request.isRedirect)
             AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else "ok")
+            // v0.36.425: tujuan ketukan sungguhan (ada gestur, bukan lompatan server, tidak ditahan) dicatat sebagai bukti sah host; hanya diamati
+            if (!hold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap(AdBlock.hostOf(u))
             if (hold) {
                 AdBlock.blockedOnPage.incrementAndGet()
                 // v0.36.47: tanpa toast (tiap ketukan di video memunculkannya); yang ditahan tetap bisa dibuka dari Menu > Adblock
