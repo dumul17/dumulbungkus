@@ -41,7 +41,10 @@ internal class RequestTap(private val host: Host, private val collector: SniffCo
         // v0.36.44: permintaan yang dikenali pengintai sebagai media (saat pengintai nyala) tidak diblokir daftar unduhan
         val blockedByAd = !main && AdBlock.shouldBlock(u, host.pageHost, kind != null, sub = true, host = hostName)
         val emptied = !blockedByAd && !main && AdBlock.answersEmpty(u, host.pageHost, hostName) // v0.36.71: permintaan iklan milik situs sendiri
-        NetLog.add(r.method.orEmpty(), u, main, blockedByAd || emptied) // v0.36.29: log jaringan
+        // v0.36.396: skor bayangan sesudah vonis final; hanya dicatat di NetLog, tidak dibaca balik oleh keputusan/balasan di bawah
+        val method = r.method.orEmpty()
+        val shadow = if (main || NetLog.off) -1 else AdBlock.shadowScore(u, hostName, host.pageHost, method)
+        NetLog.add(method, u, main, blockedByAd || emptied, shadow) // v0.36.29: log jaringan
         // v0.36.17: adblock lebih dulu, jadi iklan tidak pernah sampai ke pengintai media (halaman utama tidak pernah diblokir di sini)
         if (blockedByAd) {
             AdBlock.blockedOnPage.incrementAndGet()

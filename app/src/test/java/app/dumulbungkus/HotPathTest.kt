@@ -148,4 +148,23 @@ class HotPathTest {
         NetLog.clear()
         assertTrue(NetLog.snapshot().isEmpty())
     }
+
+    /** v0.36.396: skor bayangan: bawaan -1 (pemanggil lama tidak berubah), tersimpan apa adanya, mengikuti kapasitas dan penyamaran. */
+    @Test fun netLogKeepsShadowScore() {
+        NetLog.off = false
+        NetLog.clear()
+        NetLog.add("GET", "https://x.example.com/a.js", false, false)
+        NetLog.add("GET", "https://x.example.com/b.js", false, false, 82)
+        NetLog.add("GET", "https://x.example.com/c.js", false, true, 0)
+        assertEquals(listOf(-1, 82, 0), NetLog.snapshot().map { it.shadow })
+        NetLog.off = true
+        NetLog.add("GET", "https://x.example.com/d.js", false, false, 90)
+        NetLog.off = false
+        assertEquals(3, NetLog.snapshot().size)
+        NetLog.clear()
+        for (i in 0 until 450) NetLog.add("GET", "https://x.example.com/$i.js", false, false, i % 100)
+        assertEquals(400, NetLog.snapshot().size)
+        assertEquals(50, NetLog.snapshot().first().shadow)
+        NetLog.clear()
+    }
 }

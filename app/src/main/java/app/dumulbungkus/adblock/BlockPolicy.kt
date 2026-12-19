@@ -102,7 +102,7 @@ internal object BlockPolicy {
     }
 
     /** Subdomain berawalan nama pelacak/iklan baku (`ads.x.com`, `track.x.com`, `pixel.x.com`, ...); harus subdomain, bukan `ads.com`. */
-    private val TRACK_LABELS = setOf("ads", "adserver", "track", "tracking", "tracker", "pixel", "telemetry", "analytics")
+    internal val TRACK_LABELS = setOf("ads", "adserver", "track", "tracking", "tracker", "pixel", "telemetry", "analytics")
 
     private fun trackLabel(h: String, env: Env): Boolean {
         val i = h.indexOf('.')

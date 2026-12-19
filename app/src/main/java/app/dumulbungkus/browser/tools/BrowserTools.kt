@@ -43,7 +43,7 @@ import java.net.URL
  * - [showSource]: panel layar penuh sumber HTML halaman (diambil ulang lewat HTTP dengan cookie WebView; kalau gagal, DOM saat ini).
  */
 object NetLog {
-    class Entry(val method: String, val url: String, val main: Boolean, val blocked: Boolean, val type: String, val at: Long = System.currentTimeMillis()) // v0.36.73: waktu catat, untuk salinan log bertanda waktu
+    class Entry(val method: String, val url: String, val main: Boolean, val blocked: Boolean, val type: String, val at: Long = System.currentTimeMillis(), val shadow: Int = -1) // v0.36.73: waktu catat, untuk salinan log bertanda waktu; v0.36.396: skor bayangan terkemas ([AdBlock.shadowScore]), -1 = tidak dinilai
 
     private const val MAX = 400
 
@@ -76,9 +76,9 @@ object NetLog {
     }
 
     /** Dipanggil dari utas WebView; aman dari utas mana pun. */
-    fun add(method: String, url: String, main: Boolean, blocked: Boolean) {
+    fun add(method: String, url: String, main: Boolean, blocked: Boolean, shadow: Int = -1) {
         if (off) return
-        val e = Entry(method, url, main, blocked, typeOf(url, main)) // v0.36.113: dibuat di luar kunci; kunci hanya untuk antrean
+        val e = Entry(method, url, main, blocked, typeOf(url, main), shadow = shadow) // v0.36.113: dibuat di luar kunci; kunci hanya untuk antrean
         synchronized(this) {
             if (items.size >= MAX) items.pollFirst()
             items.addLast(e)
@@ -299,6 +299,10 @@ object BrowserTools {
                 val tag = buildString {
                     append(e.method).append(" · ").append(e.type).append(" · ").append(String.format(java.util.Locale.US, "+%.2fs", (e.at - (t0 ?: e.at)) / 1000.0))
                     if (e.blocked) append(" · diblokir")
+                    if (e.shadow >= 0) { // v0.36.396: skor bayangan; belum vonis, jadi tidak dicat merah
+                        append(" · skor ").append(AdBlock.shadowScoreOf(e.shadow))
+                        if (!e.blocked && AdBlock.shadowWouldBlock(e.shadow)) append(" · shadow")
+                    }
                 }
                 r.addView(l.text(tag, 11f, color).apply { alpha = 0.75f })
                 r.addView(
@@ -334,7 +338,7 @@ object BrowserTools {
             copy(
                 a,
                 rows.asReversed().joinToString("\n") {
-                    String.format(java.util.Locale.US, "+%.2fs ", (it.at - t0) / 1000.0) + (if (it.blocked) "[BLOK] " else "") + "${it.method} ${it.url}"
+                    String.format(java.util.Locale.US, "+%.2fs ", (it.at - t0) / 1000.0) + (if (it.blocked) "[BLOK] " else "") + (if (it.shadow >= 0) "[SKOR${AdBlock.shadowScoreOf(it.shadow)}] " else "") + "${it.method} ${it.url}"
                 },
                 "${rows.size} alamat disalin",
             )

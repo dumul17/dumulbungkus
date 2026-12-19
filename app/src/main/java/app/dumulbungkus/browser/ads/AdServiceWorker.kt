@@ -30,7 +30,9 @@ internal object AdServiceWorker {
                     val ref = request.requestHeaders?.get("Referer").orEmpty()
                     val ph = if (ref.isNotEmpty()) AdBlock.hostOf(ref) else ""
                     val block = AdBlock.shouldBlock(u, ph, MediaSniffer.classify(u) != null, sub = true)
-                    NetLog.add("SW " + request.method.orEmpty(), u, false, block)
+                    val method = request.method.orEmpty()
+                    val shadow = if (NetLog.off) -1 else AdBlock.shadowScore(u, "", ph, method) // v0.36.396: skor bayangan, hanya dicatat
+                    NetLog.add("SW $method", u, false, block, shadow)
                     return if (block) AdBlock.blockedResponse(u) else null
                 }
             })

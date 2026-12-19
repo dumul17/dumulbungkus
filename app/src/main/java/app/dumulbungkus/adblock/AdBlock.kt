@@ -108,6 +108,38 @@ object AdBlock {
     fun shouldBlock(url: String, pageHost: String, media: Boolean = false, sub: Boolean = false, host: String? = null): Boolean =
         BlockPolicy.decide(url, pageHost, media, sub, host, enabled, strictVideo, blockEnv)
 
+    // ---------- skor bayangan (v0.36.396); hitungannya di [AdScore], di sini hanya konteks tahap 2 ----------
+
+    /**
+     * v0.36.396: skor bayangan permintaan (terkemas, lihat [AdScore]) untuk dicatat di [NetLog] dan Diagnosa; tidak pernah mempengaruhi
+     * [shouldBlock] atau balasan. [AdScore.UNRATED] kalau adblock mati atau permintaannya tidak dinilai. Konteks (satu situs, izin, NEVER)
+     * baru dibaca untuk skor >= [AdScore.WATCH], supaya `Site.same` tidak jalan per permintaan. [host] kosong = diturunkan dari [url]
+     * (Service Worker); [pageHost] kosong = halaman tidak diketahui.
+     */
+    fun shadowScore(url: String, host: String, pageHost: String, method: String): Int {
+        if (!enabled) return AdScore.UNRATED
+        val p = AdScore.of(url, method)
+        if (AdScore.scoreOf(p) < AdScore.WATCH) return p
+        val h = host.ifEmpty { AdScore.hostOf(url) }
+        val known = pageHost.isNotEmpty() && h.isNotEmpty()
+        return AdScore.withContext(p, known, known && sameSite(h, pageHost), pageHost.isNotEmpty() && isAllowed(pageHost), h.isNotEmpty() && isNever(h))
+    }
+
+    /** Ambang ember skor bayangan (dikunci AdScoreTest): pantauan mulai di sini. */
+    const val SHADOW_WATCH = AdScore.WATCH
+
+    /** Ambang would-block skor bayangan. */
+    const val SHADOW_BLOCK = AdScore.BLOCK
+
+    /** Skor 0..100 dari hasil [shadowScore]; -1 = tidak dinilai. */
+    fun shadowScoreOf(packed: Int): Int = AdScore.scoreOf(packed)
+
+    /** true kalau skor tinggi, pihak ketiga, dan tidak ditekan satu situs/izin/NEVER. */
+    fun shadowWouldBlock(packed: Int): Boolean = AdScore.wouldBlock(packed)
+
+    /** Alasan sebagai teks `a+b`; hanya untuk panel/Diagnosa. */
+    fun shadowReasons(packed: Int): String = AdScore.reasonText(packed)
+
     /** v0.36.304: bacaan yang dipakai [BlockedResponses.answersEmpty]; semuanya tetap milik AdBlock. */
     private val emptyEnv = object : BlockedResponses.Env {
         override fun hostOf(url: String): String = this@AdBlock.hostOf(url)
