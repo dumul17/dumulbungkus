@@ -148,6 +148,7 @@ class AdScriptsTest {
         assertTrue("dua pindai sebelum menyembunyikan", s.contains("el.__dumulPend >= S.runs"))
         assertTrue("pembungkus ikut runtuh", s.contains("S.pbox.push(el); collapseUp(el)"))
         assertTrue("dikembalikan kalau terisi", s.contains("S.pbox = kp;") && s.contains("naturalWidth > 40"))
+        assertTrue("iframe pihak ketiga tidak menghidupkan lagi (anti kedip)", s.contains("if (!adFrame(fr[f])) plive = true;") && !s.contains("iframe[src]:not"))
         assertTrue("diurungkan lewat Undo", s.contains("S.pbox = []; S.log = []"))
         assertTrue("Diagnosa memuat pbox", AdScripts.DIAG_JS.contains("' pbox=' + (c.pbox || []).length"))
     }

@@ -1136,7 +1136,12 @@ internal object AdScripts {
     for (var m = 0; m < S.pbox.length; m++) {
       var pb = S.pbox[m], plive = false;
       try { if ((pb.textContent || '').replace(LABWORDS, '').trim().length > 60) plive = true; } catch (e) {}
-      try { if (!plive && pb.querySelector(MEDIAQ + ',a[href^="http"],iframe[src]:not([src=""]):not([src^="about:"])')) plive = true; } catch (e) {}
+      try { if (!plive && pb.querySelector(MEDIAQ + ',a[href^="http"]')) plive = true; } catch (e) {}
+      // iframe pihak ketiga = bukti slot (pseudoWalk menyembunyikannya), jadi hanya iframe satu situs/pemutar yang menghidupkan lagi
+      try {
+        var fr = pb.querySelectorAll('iframe[src]');
+        for (var f = 0; f < fr.length && !plive; f++) if (!adFrame(fr[f])) plive = true;
+      } catch (e) {}
       try {
         var im = pb.querySelectorAll('img[src]');
         for (var n = 0; n < im.length && !plive; n++) if (im[n].naturalWidth > 40) plive = true;
