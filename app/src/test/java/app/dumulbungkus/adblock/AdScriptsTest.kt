@@ -134,6 +134,24 @@ class AdScriptsTest {
         for (tag in listOf("INPUT", "TEXTAREA", "BUTTON")) assertTrue("STRUCT2 tanpa $tag", s.contains(tag))
     }
 
+    // v0.36.417: label buatan CSS (::before/::after) jadi pemicu. Perilaku JS dibuktikan harness jsdom scratch + HP; di sini yang dikunci:
+    // kandidat sempit, wajib ada slot, teks pendek saja, tautan/gambar/prosa menolak, dua pindai, dan revive bila terisi.
+    @Test fun labelCssJadiPemicuDenganKandidatSempitDanDuaPindai() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue(s.contains("function scanPseudo("))
+        assertTrue("kandidat sempit, bukan semua div", s.contains("[class*=\"nativeads\"]") && s.contains("[class*=\"ol_big\"]") && s.contains("[class*=\"pushdown\"]"))
+        assertTrue("batas kandidat", s.contains("Math.min(list.length, 120)"))
+        assertTrue("label dibaca dari ::before/::after", s.contains("'::after' : '::before'"))
+        assertTrue("wajib ada slot", s.contains("!r.slot"))
+        assertTrue("teks pendek saja", s.contains("t > 60"))
+        assertTrue("prosa dan tautan ditolak", s.contains("var PROSE = ") && s.contains("/^https?:/i.test(c.getAttribute('href')"))
+        assertTrue("dua pindai sebelum menyembunyikan", s.contains("el.__dumulPend >= S.runs"))
+        assertTrue("pembungkus ikut runtuh", s.contains("S.pbox.push(el); collapseUp(el)"))
+        assertTrue("dikembalikan kalau terisi", s.contains("S.pbox = kp;") && s.contains("naturalWidth > 40"))
+        assertTrue("diurungkan lewat Undo", s.contains("S.pbox = []; S.log = []"))
+        assertTrue("Diagnosa memuat pbox", AdScripts.DIAG_JS.contains("' pbox=' + (c.pbox || []).length"))
+    }
+
     // v0.36.416: Diagnosa menjelaskan kenapa label iklan tidak diruntuhkan (keadaan sesi, rantai kotak, label buatan CSS)
     @Test fun diagnosaMemuatBagianRuntuhSlot() {
         val d = AdScripts.DIAG_JS
