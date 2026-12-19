@@ -15,7 +15,11 @@ package app.dumulbungkus.vault
 enum class CaptureKind(val code: String) {
     LOGIN("login"),
     NEW("new"),
-    USERNAME_ONLY("user");
+    USERNAME_ONLY("user"),
+
+    /** v0.36.407: field login/password terpercaya dapat fokus / kehilangan fokus. Tanpa nilai apa pun, hanya sinyal tampil bar. */
+    FOCUS("focus"),
+    BLUR("blur");
 
     companion object {
         fun of(code: String): CaptureKind? = entries.firstOrNull { it.code == code }
@@ -43,6 +47,8 @@ object CapturePayload {
         if (username.length > VaultEntry.MAX_USERNAME) return null
         if (password.length > VaultEntry.MAX_PASSWORD) return null
         return when (kind) {
+            CaptureKind.FOCUS, CaptureKind.BLUR ->
+                if (username.isEmpty() && password.isEmpty()) CaptureCandidate(kind, "", "") else null
             CaptureKind.USERNAME_ONLY ->
                 if (username.isNotEmpty() && password.isEmpty()) CaptureCandidate(kind, username, "") else null
             CaptureKind.LOGIN, CaptureKind.NEW ->

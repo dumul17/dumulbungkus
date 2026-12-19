@@ -60,8 +60,8 @@ class PackageGraphBoundaryTest {
         "browser>extract" to 6,
         "browser>media" to 6,
         "browser>script" to 16,
-        "browser>vault" to 17, // v0.36.405 batch 6: AutofillPrompt 4 + VaultUnlockDialog 1
-        "browser>vaultsession" to 3, // v0.36.405: CapturePrompt + AutofillPrompt + VaultUnlockDialog
+        "browser>vault" to 18, // v0.36.405 batch 6: AutofillPrompt 4 + VaultUnlockDialog 1; v0.36.407 BrowserActivity +CaptureKind
+        "browser>vaultsession" to 4, // v0.36.405: CapturePrompt + AutofillPrompt + VaultUnlockDialog; v0.36.407 BrowserLifecycle latar vault
         "browser>storage" to 15,
         "download>core" to 50,
         "download>extract" to 7,

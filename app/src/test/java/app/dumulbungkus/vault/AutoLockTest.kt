@@ -10,9 +10,9 @@ class AutoLockTest {
     private var t = 10_000L
     private fun baru(menit: Int = 5) = AutoLock({ t }, menit)
 
-    @Test fun bawaanLimaMenitDanPilihanSatuLimaLimaBelas() {
+    @Test fun bawaanLimaMenitDanPilihanSatuLimaLimaBelasTidak() {
         assertEquals(5 * 60_000L, baru().timeoutMs)
-        assertEquals(listOf(1, 5, 15), AutoLock.OPTIONS_MINUTES)
+        assertEquals(listOf(1, 5, 15, 0), AutoLock.OPTIONS_MINUTES)
         assertEquals(15 * 60_000L, baru(15).timeoutMs)
         assertEquals(5 * 60_000L, baru(7).timeoutMs) // di luar pilihan = bawaan
     }
@@ -56,5 +56,30 @@ class AutoLockTest {
         assertEquals(5 * 60_000L, a.timeoutMs)
         assertTrue(a.setMinutes(15))
         assertEquals(15 * 60_000L, a.timeoutMs)
+    }
+
+    @Test fun tidakTanpaBatasWaktuSelamaDiDepan() {
+        val a = baru(AutoLock.NEVER_MINUTES)
+        assertTrue(a.never)
+        t += 24 * 60 * 60_000L
+        assertFalse(a.expired())
+        assertEquals(Long.MAX_VALUE, a.remainingMs())
+        assertTrue(a.setMinutes(5))
+        assertFalse(a.never)
+        assertTrue(a.setMinutes(AutoLock.NEVER_MINUTES))
+        assertTrue(a.never)
+    }
+
+    @Test fun tidakTetapKedaluwarsaDiLatarLama() {
+        val a = baru(AutoLock.NEVER_MINUTES)
+        a.onBackground()
+        t += AutoLock.BACKGROUND_LIMIT_MS - 1
+        assertFalse(a.onForeground()) // balik sebelum batas latar: catatan latar dibersihkan
+        t += 60 * 60_000L
+        assertFalse(a.expired()) // di depan lagi: tanpa batas waktu
+        a.onBackground()
+        t += AutoLock.BACKGROUND_LIMIT_MS
+        assertTrue(a.onForeground())
+        assertTrue(a.expired())
     }
 }

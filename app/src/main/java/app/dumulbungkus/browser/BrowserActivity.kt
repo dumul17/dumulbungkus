@@ -98,6 +98,7 @@ import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.core.ActivityTargets
 import app.dumulbungkus.vault.CaptureCandidate
+import app.dumulbungkus.vault.CaptureKind
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -237,7 +238,12 @@ class BrowserActivity : AppCompatActivity() {
     private val captureHost: (WebView, String, CaptureCandidate) -> Unit = { view, origin, candidate ->
         // hanya WebView tab aktif yang sedang tampil: bukan titipan/parkir, bukan penyamaran, bukan tertutup Beranda
         if (webReady() && view === web && tapOk() && !curTab().incognito) {
-            capturePrompt.offer(System.identityHashCode(curTab()).toLong(), origin, candidate)
+            // v0.36.407: sinyal fokus/blur field login ke bar autofill; sisanya kandidat capture seperti semula
+            when (candidate.kind) {
+                CaptureKind.FOCUS -> autofillPrompt.onLoginFocus(origin)
+                CaptureKind.BLUR -> autofillPrompt.onLoginBlur()
+                else -> capturePrompt.offer(System.identityHashCode(curTab()).toLong(), origin, candidate)
+            }
         }
     }
 
@@ -727,6 +733,12 @@ class BrowserActivity : AppCompatActivity() {
         suggest = layers.suggestPanel
         start = layers.startPage
         content = layers.content
+        // v0.36.407: bar Isi password overlay dasar content (di atas keyboard, tanpa me-resize WebView), di bawah FindBar
+        content.addView(
+            autofillPrompt.barView(),
+            (content.childCount - 1).coerceAtLeast(0),
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
+        )
         zoomPanel = ZoomPanel(this, content, get = { BrowserStore.zoomFor(this, zoomHost()) }, set = { setPageZoom(it) })
         setContentView(
             LinearLayout(this).apply {

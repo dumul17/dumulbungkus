@@ -77,6 +77,10 @@ object CaptureScript {
     return best;
   }
   function send(kind, user, pass) {
+    if (kind === 'focus' || kind === 'blur') {
+      try { P.postMessage(JSON.stringify({ k: kind, u: '', p: '' })); } catch (e) {}
+      return;
+    }
     if (sent >= 20) return;
     var key = kind + '\u0000' + user + '\u0000' + pass;
     var now = Date.now();
@@ -136,6 +140,24 @@ object CaptureScript {
       if (text.length > 40 || !LOGIN_TEXT.test(text)) return;
     }
     collect(scopeOf(btn));
+  }, true);
+  // v0.36.407: sinyal fokus field login buat bar native "Isi password". Hanya sinyal: tanpa nilai field, tanpa tahu
+  // vault punya entri apa (bar-nya netral; ketuk user baru unlock/pemilih). Halaman bisa memalsukan pesan ini lewat
+  // jembatan, jadi hasil terburuknya hanya bar non-modal berkedip, ditahan rem transisi native.
+  function loginField(el) {
+    if (!el || el.tagName !== 'INPUT' || el.readOnly || !visible(el)) return false;
+    if (el.getRootNode && el.getRootNode() !== document) return false; // shadow DOM tidak bisa diisi probe/isi
+    var t = (el.type || '').toLowerCase(), a = ac(el), toks = a.split(/\s+/);
+    if (t === 'password') return toks.indexOf('new-password') < 0 && toks.indexOf('one-time-code') < 0;
+    return t === 'email' || toks.indexOf('username') >= 0 || toks.indexOf('email') >= 0;
+  }
+  document.addEventListener('focusin', function (e) {
+    if (!e.isTrusted) return;
+    if (loginField(targetOf(e))) send('focus', '', '');
+  }, true);
+  document.addEventListener('focusout', function (e) {
+    if (!e.isTrusted) return;
+    if (loginField(targetOf(e)) && !loginField(e.relatedTarget)) send('blur', '', '');
   }, true);
   document.addEventListener('keydown', function (e) {
     if (!e.isTrusted || e.key !== 'Enter') return;

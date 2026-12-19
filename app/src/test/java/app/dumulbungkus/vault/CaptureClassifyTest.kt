@@ -25,6 +25,14 @@ class CaptureClassifyTest {
         assertEquals("", u.password)
     }
 
+    @Test fun payloadFokusBlurTanpaNilai() {
+        assertEquals(CaptureKind.FOCUS, CapturePayload.parse("""{"k":"focus","u":"","p":""}""")!!.kind)
+        assertEquals(CaptureKind.BLUR, CapturePayload.parse("""{"k":"blur","u":"","p":""}""")!!.kind)
+        // sinyal fokus tidak boleh menyelundupkan nilai
+        assertNull(CapturePayload.parse("""{"k":"focus","u":"a","p":""}"""))
+        assertNull(CapturePayload.parse("""{"k":"blur","u":"","p":"x"}"""))
+    }
+
     @Test fun payloadEscapeUnicodeDanKutip() {
         val c = CapturePayload.parse("""{"k":"login","u":"a\"b","p":"x\\y\nzé"}""")!!
         assertEquals("a\"b", c.username)

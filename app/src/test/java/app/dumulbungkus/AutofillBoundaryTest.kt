@@ -70,4 +70,20 @@ class AutofillBoundaryTest {
         assertTrue("R.drawable.ic_lock" in menu)
         assertTrue("host.fillPassword()" in menu)
     }
+
+    @Test fun barFokusNetralTanpaPemilihOtomatis() {
+        val k = kode(prompt)
+        assertTrue("fun barView()" in k)
+        assertTrue("fun onLoginFocus(origin: String)" in k)
+        assertTrue("host.incognito" in k)
+        assertTrue("host.tapOk()" in k)
+        // sinyal fokus tidak menyentuh sesi/entri: unlock/pemilih hanya sesudah ketukan bar/menu (start)
+        val fokus = k.substringAfter("fun onLoginFocus").substringBefore("fun onLoginBlur")
+        assertFalse("entries()" in fokus)
+        assertFalse("showPicker" in fokus)
+        assertFalse("showUnlock" in fokus)
+        assertTrue("exists()" in fokus)
+        // bar ketuk memakai alur menu yang sama, bukan jalur isi kedua
+        assertTrue("setOnClickListener { start() }" in k)
+    }
 }

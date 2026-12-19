@@ -159,6 +159,7 @@ internal fun VaultRoot(onClose: () -> Unit) {
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        vault.autoLock.onForeground() // v0.36.407: bersihkan catatan latar kalau belum lewat batas
         if (unlocked && !busy && vault.lockIfExpired()) dropSession()
     }
     BackHandler(enabled = unlocked && page != VaultPage.Home) {
@@ -793,13 +794,21 @@ private fun SettingsScreen(
             Text(text = stringResource(R.string.vault_autolock_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 for (m in AutoLock.OPTIONS_MINUTES) {
-                    val label = stringResource(R.string.vault_minutes, m)
+                    val label = if (m == AutoLock.NEVER_MINUTES) stringResource(R.string.vault_autolock_never)
+                    else stringResource(R.string.vault_minutes, m)
                     if (m == minutes) {
                         Button(onClick = { onSetMinutes(m) }, modifier = Modifier.weight(1f)) { Text(label) }
                     } else {
                         OutlinedButton(onClick = { onSetMinutes(m) }, modifier = Modifier.weight(1f)) { Text(label) }
                     }
                 }
+            }
+            if (minutes == AutoLock.NEVER_MINUTES) {
+                Text(
+                    text = stringResource(R.string.vault_autolock_never_warn),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
         }
         Section {

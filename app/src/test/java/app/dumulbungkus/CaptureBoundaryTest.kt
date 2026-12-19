@@ -77,12 +77,15 @@ class CaptureBoundaryTest {
     @Test fun skripGuardTopIsTrustedTanpaPengintipKetikan() {
         val js = CaptureScript.script()
         assertTrue(js.contains("if (window.top !== window || window.__dumulVaultCapture) return;"))
-        assertEquals(3, Regex("isTrusted").findAll(js).count()) // submit, klik, Enter
+        assertEquals(5, Regex("isTrusted").findAll(js).count()) // submit, klik, Enter, focusin, focusout (v0.36.407)
         assertFalse("addEventListener('input'" in js)
         assertFalse("addEventListener(\"input\"" in js)
         // payload tanpa origin/URL: native yang menentukan origin dari sourceOrigin
         assertFalse("location.href" in js)
         assertFalse("location.origin" in js)
         assertTrue(js.contains("JSON.stringify({ k: kind, u: user, p: pass })"))
+        // v0.36.407 sinyal fokus tanpa nilai field
+        assertTrue(js.contains("send('focus', '', '')"))
+        assertTrue(js.contains("send('blur', '', '')"))
     }
 }

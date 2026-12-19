@@ -16,7 +16,7 @@ import java.io.File
  * saling impor, dan dua instance [Vault] ke berkas yang sama akan membuat keadaan kunci/sesi divergen. Satu instance per proses (kunci dan daftar entri
  * hanya hidup di memori selama terbuka), berkas di `filesDir/vault/` (privat app, `allowBackup=false` jadi tidak ikut cadangan Android),
  * KDF menurut versi Android ([Vault.kdfFor]), jam kunci otomatis `SystemClock.elapsedRealtime` (jalan juga saat HP tidur). Batas kunci
- * otomatis (1/5/15 menit) disimpan di berkas prefs sendiri `dumulbungkus_vault` supaya tidak bercampur dengan kunci pemilik lain.
+ * otomatis (1/5/15 menit, atau 0 = Tidak sejak v0.36.407) disimpan di berkas prefs sendiri `dumulbungkus_vault` supaya tidak bercampur dengan kunci pemilik lain.
  *
  * Kata sandi utama masuk sebagai `String` dari kolom teks lalu dijadikan `CharArray` lewat [SecretChars.use] yang menimpanya nol
  * sesudah dipakai. Operasi PBKDF2 (buat, buka, ganti sandi utama) memblokir ratusan milidetik: panggil dari thread IO.
@@ -43,7 +43,10 @@ internal object VaultHolder {
         }
     }
 
-    fun autoLockMinutes(ctx: Context): Int = (get(ctx).autoLock.timeoutMs / 60_000L).toInt()
+    fun autoLockMinutes(ctx: Context): Int {
+        val lock = get(ctx).autoLock
+        return if (lock.never) AutoLock.NEVER_MINUTES else (lock.timeoutMs / 60_000L).toInt()
+    }
 
     /** Ganti batas kunci otomatis dan ingat; false kalau nilainya bukan salah satu [AutoLock.OPTIONS_MINUTES]. */
     fun setAutoLockMinutes(ctx: Context, minutes: Int): Boolean {

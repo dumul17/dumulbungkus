@@ -10,6 +10,7 @@ import app.dumulbungkus.browser.page.HeldWebs
 import app.dumulbungkus.browser.page.MediaHold
 import app.dumulbungkus.browser.sniff.SniffCollector
 import app.dumulbungkus.browser.tab.Incognito
+import app.dumulbungkus.vaultsession.VaultHolder
 
 /**
  * v0.36.287: isi siklus hidup [BrowserActivity] (onPause, onResume, onTrimMemory, onDestroy) dipindah apa adanya; urutan dengan
@@ -47,6 +48,8 @@ internal class BrowserLifecycle(
     }
 
     fun paused() {
+        // v0.36.407: catat masuk latar buat kunci otomatis vault (opsi "Tidak" tetap kedaluwarsa di latar lama/layar mati)
+        try { VaultHolder.get(host.web.context).autoLock.onBackground() } catch (_: Exception) {}
         // video tidak boleh terus berbunyi saat layar ditinggalkan; cookie disimpan ke disk
         // v0.36.137: dijeda eksplisit dulu; lewat sini juga WebView yang nanti dititipkan di ParkedWeb.view (onDestroy menyusul)
         MediaHold.pause(host.web)
@@ -58,6 +61,12 @@ internal class BrowserLifecycle(
     }
 
     fun resumed() {
+        // v0.36.407: balik ke depan lewat batas latar/waktu = vault dikunci sebelum halaman dipakai lagi
+        try {
+            val vault = VaultHolder.get(host.web.context)
+            vault.autoLock.onForeground()
+            vault.lockIfExpired()
+        } catch (_: Exception) {}
         host.web.onResume()
         // v0.36.157: onPause menyalakan penjaga ([MediaHold.pause]). v0.36.169 (audit #10): kalau Beranda masih menutupi halaman,
         // penjaganya tetap menyala; [showStart] melepasnya begitu halaman semula tampil lagi.

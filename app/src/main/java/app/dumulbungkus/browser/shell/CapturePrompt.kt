@@ -48,6 +48,7 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
     /** Kandidat password dari [tabKey] untuk [origin] kanonik. Dipanggil di thread utama sesudah cek view aktif/penyamaran. */
     fun offer(tabKey: Long, origin: String, candidate: CaptureCandidate) {
         val now = SystemClock.elapsedRealtime()
+        if (candidate.kind == CaptureKind.FOCUS || candidate.kind == CaptureKind.BLUR) return // sinyal bar autofill, bukan kandidat
         if (candidate.kind == CaptureKind.USERNAME_ONLY) {
             pending.put(tabKey, origin, candidate.username, now)
             return
