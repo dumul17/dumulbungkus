@@ -46,6 +46,9 @@ class VaultUiBoundaryTest {
         val k = kode("VaultActivity.kt")
         assertTrue("isFinishing" in k && ".lock()" in k)
         assertTrue("onBackground()" in k)
+        // v0.36.413: "Tidak pernah" menjaga sesi sesudah keluar layar; catatan latar tidak dibuat saat finish
+        assertTrue("autoLock.never" in k)
+        assertTrue("if (!isFinishing)" in k)
     }
 
     @Test fun semuaDialogMemakaiSecureOn() {

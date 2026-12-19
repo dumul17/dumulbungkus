@@ -43,7 +43,6 @@ internal class BrowserMenu(
         fun showUserAgent()
         fun toggleSniff()
         fun showAdblock()
-        fun fillPassword()
         fun openVault()
         fun addShortcut()
         fun choosePickFolder()
@@ -115,8 +114,7 @@ internal class BrowserMenu(
         MenuDef("agen", "Agen pengguna", BrowserPanels.MenuItem(R.drawable.ic_phone, "Agen pengguna", host.customUa) { host.showUserAgent() }),
         MenuDef("pengintai", "Pengintai media", BrowserPanels.MenuItem(R.drawable.ic_videocam, "Pengintai media", host.sniffOn) { host.toggleSniff() }),
         MenuDef("adblock", "Adblock", BrowserPanels.MenuItem(R.drawable.ic_shield, "Adblock", AdBlock.enabled) { host.showAdblock() }),
-        // v0.36.405 (batch 6 autofill): selalu tampil di semua halaman — ikon kontekstual mustahil jujur saat vault terkunci dan membocorkan keberadaan akun
-        MenuDef("isi_password", "Isi password", BrowserPanels.MenuItem(R.drawable.ic_lock, "Isi password") { host.fillPassword() }),
+        // v0.36.413: "Isi password" tidak lagi di menu (id isi_password dihapus; susunan simpanan membuang id tak dikenal). Isi lewat bar native yang muncul saat kolom login difokus.
         MenuDef("pintasan", "Tambah pintasan", BrowserPanels.MenuItem(R.drawable.ic_apps, "Tambah pintasan") { host.addShortcut() }),
         MenuDef("folder", "Folder simpan", BrowserPanels.MenuItem(R.drawable.ic_folder, "Folder simpan") { host.choosePickFolder() }),
         MenuDef("setelan", "Setelan unduhan", BrowserPanels.MenuItem(R.drawable.ic_tune, "Setelan unduhan") { host.showSettings() }),

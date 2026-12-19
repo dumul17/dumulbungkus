@@ -14,7 +14,8 @@ import app.dumulbungkus.vaultsession.VaultHolder
  *   Compose punya jendela sendiri yang tidak mewarisi flag ini, jadi semua dialog di layar vault memakai `SecureFlagPolicy.SecureOn`.
  * - Autofill sistem dimatikan untuk seluruh pohon view (layanan autofill lain tidak ditawari menyimpan kata sandi utama / isi vault).
  * - `exported=false` di manifest: hanya app ini yang bisa membukanya.
- * Kunci: keluar dari layar ini (finish) langsung mengunci vault; ke latar mencatat waktu ([app.dumulbungkus.vault.AutoLock.onBackground]),
+ * Kunci: keluar dari layar ini (finish) langsung mengunci vault, KECUALI pilihan kunci otomatis "Tidak pernah" (v0.36.413: sesi tetap
+ * terbuka supaya isi password di browser tidak minta kata sandi utama lagi); ke latar mencatat waktu ([app.dumulbungkus.vault.AutoLock.onBackground]),
  * balik ke depan sesudah lewat batas = terkunci ([VaultRoot] mengecek di ON_START). Rotasi tidak membuat ulang Activity
  * (`configChanges`), jadi isian yang sedang diketik tidak perlu disimpan ke Bundle (kata sandi TIDAK PERNAH masuk saved state).
  */
@@ -34,7 +35,9 @@ class VaultActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        VaultHolder.get(this).autoLock.onBackground()
+        // finish(): layar pemanggil (browser) sudah onResume dan membersihkan catatan latar duluan; mencatat latar lagi di sini
+        // meninggalkan catatan basi yang mengunci vault 5 menit kemudian walau app di depan
+        if (!isFinishing) VaultHolder.get(this).autoLock.onBackground()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -46,7 +49,7 @@ class VaultActivity : ComponentActivity() {
         if (isFinishing) {
             // lock() disinkronkan dengan operasi PBKDF2 yang mungkin masih jalan di thread IO: jangan blokir thread UI menunggunya
             val vault = VaultHolder.get(applicationContext)
-            Thread { vault.lock() }.start()
+            if (!vault.autoLock.never) Thread { vault.lock() }.start()
         }
         super.onDestroy()
     }

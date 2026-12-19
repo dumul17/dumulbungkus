@@ -67,7 +67,7 @@ internal class AutofillPrompt(
     private var mutedUntil = 0L
     private var hideLater: Runnable? = null
 
-    /** Ketukan menu "Isi password". Penolakan penyamaran/http terjadi sebelum master password diminta. */
+    /** Ketukan bar "Isi password" (v0.36.413: menu tidak lagi punya item ini). Penolakan penyamaran/http terjadi sebelum master password diminta. */
     fun start() {
         if (activity.isFinishing || activity.isDestroyed || busy || unlock.isShowing) return
         if (!host.tapOk()) return // v0.36.407: Beranda menutupi/activity pause = diam, bukan pemilih sia-sia

@@ -64,11 +64,13 @@ class AutofillBoundaryTest {
         assertFalse(Regex("toast\\([^)]*entry\\.password").containsMatchIn(k))
     }
 
-    @Test fun menuSelaluTampilSatuIdBaru() {
+    @Test fun menuTanpaIsiPasswordPintuBrankasAda() {
+        // v0.36.413: isi password hanya lewat bar native (menu tidak lagi punya item isi_password); menu punya pintu ke brankas
         val menu = kode("browser/shell/BrowserMenu.kt")
-        assertEquals(1, Regex("\"isi_password\"").findAll(menu).count())
-        assertTrue("R.drawable.ic_lock" in menu)
-        assertTrue("host.fillPassword()" in menu)
+        assertFalse("MenuDef(\"isi_password\"" in menu)
+        assertFalse("fillPassword" in menu)
+        assertTrue("host.openVault()" in menu)
+        assertTrue("R.drawable.ic_key" in menu)
     }
 
     @Test fun barFokusNetralTanpaPemilihOtomatis() {

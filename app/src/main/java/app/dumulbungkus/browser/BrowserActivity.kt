@@ -597,7 +597,6 @@ class BrowserActivity : AppCompatActivity() {
         override fun showUserAgent() = tabAgent.showUserAgent()
         override fun toggleSniff() = this@BrowserActivity.toggleSniff()
         override fun showAdblock() = adblockSheet.show()
-        override fun fillPassword() = autofillPrompt.start()
         override fun openVault() = startActivity(Intent().setClassName(this@BrowserActivity, ActivityTargets.VAULT))
         override fun addShortcut() = pageActions.addShortcut()
         override fun choosePickFolder() = this@BrowserActivity.choosePickFolder(null)
