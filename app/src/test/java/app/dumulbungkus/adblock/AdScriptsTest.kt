@@ -173,4 +173,12 @@ class AdScriptsTest {
         val d = AdScripts.DIAG_JS
         assertTrue("Diagnosa memanggil kait", d.contains("window.__dumulPseudoWhy(pel[z])"))
     }
+
+    // v0.36.420: iframe kreatif dari subdomain iklan satu situs dihitung slot; subdomain biasa, pemutar, dan login tetap aman
+    @Test fun adFrameMengenaliSubdomainIklanSatuSitus() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue("label subdomain iklan", s.contains("var ADSUB = /^(ad|ads[a-z0-9-]*|adx[a-z0-9-]*|adv[a-z0-9-]*|iklan[a-z0-9-]*)"))
+        assertTrue("harus subdomain satu situs, bukan KEEP", s.contains("sh && ADSUB.test(sh) && sh !== base(sh) && base(sh) === base(host) && !KEEP.test(src)"))
+        assertTrue("aturan lama tetap", s.contains("if (!sh || base(sh) === base(host) || KEEP.test(src)) return false;"))
+    }
 }

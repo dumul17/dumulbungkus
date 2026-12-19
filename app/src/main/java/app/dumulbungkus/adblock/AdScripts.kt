@@ -931,11 +931,14 @@ internal object AdScripts {
   function tinyEl(el) {
     try { var r = el.getBoundingClientRect(); return r.width <= 40 && r.height <= 40; } catch (e) { return false; }
   }
+  var ADSUB = /^(ad|ads[a-z0-9-]*|adx[a-z0-9-]*|adv[a-z0-9-]*|iklan[a-z0-9-]*)\./;
   function adFrame(f) {
     var src = f.getAttribute('src') || '';
     if (!src || /^(about:|javascript:|data:)/i.test(src)) return true;
     var sh = '';
     try { sh = new URL(src, location.href).hostname.toLowerCase().replace(/^www\./, ''); } catch (e) {}
+    // v0.36.420: kreatif dari subdomain iklan SATU situs (ads.x.com, adsimg.x.com di halaman x.com) tetap iklan; pemutar/login/dst. (KEEP) tetap aman
+    if (sh && ADSUB.test(sh) && sh !== base(sh) && base(sh) === base(host) && !KEEP.test(src)) return true;
     if (!sh || base(sh) === base(host) || KEEP.test(src)) return false;
     return true;
   }
