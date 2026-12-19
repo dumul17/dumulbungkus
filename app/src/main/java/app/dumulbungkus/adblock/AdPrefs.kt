@@ -18,6 +18,7 @@ internal object AdPrefs {
     private const val KEY_STRICT = "adblock_strict_video"
     private const val KEY_DIAGNET = "adblock_diag_net"
     private const val KEY_WGUARD = "adblock_worker_guard"
+    private const val KEY_WSGUARD = "adblock_ws_guard"
 
     @Volatile
     var enabled = true
@@ -79,6 +80,15 @@ internal object AdPrefs {
     var workerGuard = false
         private set
 
+    /**
+     * v0.36.406: `new WebSocket(...)`/`new EventSource(...)` ke host vonis kuat (daftar host, label pelacak, host-path) melempar SecurityError
+     * sinkron ([AdScripts.NETFAIL_JS]). Dua transport ini tidak pernah lewat intercept jaringan, jadi tidak ada penahan lain. Beda semantik dari
+     * gagal koneksi asli (event error + close 1006), dan live chat/skor pihak ketiga bisa kena, jadi bawaan MATI.
+     */
+    @Volatile
+    var wsGuard = false
+        private set
+
     /** v0.36.50: tahan pengalihan halaman utama dari skrip tepat setelah ketukan yang bukan pada tautan ([AdBlock.shouldHoldNav]). */
     @Volatile
     var navGuard = true
@@ -94,6 +104,7 @@ internal object AdPrefs {
         strictVideo = p.getBoolean(KEY_STRICT, false)
         diagNet = p.getBoolean(KEY_DIAGNET, false)
         workerGuard = p.getBoolean(KEY_WGUARD, false)
+        wsGuard = p.getBoolean(KEY_WSGUARD, false)
         emptyMode = p.getInt(KEY_EMPTY, 0).coerceIn(0, 4)
         allow = try {
             val a = JSONArray(p.getString(KEY_ALLOW, null) ?: "[]")
@@ -163,6 +174,11 @@ internal object AdPrefs {
     fun setWorkerGuard(ctx: Context, on: Boolean) {
         workerGuard = on
         BrowserPrefs.sp(ctx).edit().putBoolean(KEY_WGUARD, on).apply()
+    }
+
+    fun setWsGuard(ctx: Context, on: Boolean) {
+        wsGuard = on
+        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_WSGUARD, on).apply()
     }
 
     fun setDiagNet(ctx: Context, on: Boolean) {

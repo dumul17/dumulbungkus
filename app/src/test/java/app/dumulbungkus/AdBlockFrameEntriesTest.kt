@@ -28,6 +28,24 @@ class AdBlockFrameEntriesTest {
         assertEquals(pre + "window.__dumulWG=true;NET;", e[0].js)
     }
 
+    // ---- v0.36.406 (adblock adaptif 2b): saklar WebSocket/EventSource ----
+    @Test
+    fun penjagaWebSocketHanyaDitulisKalauNyala() {
+        val on = AdFrames.buildFrameEntries("NET;", allow, false, false, false, true, true)
+        assertEquals(pre + "window.__dumulWG=true;window.__dumulWSG=true;NET;", on[0].js)
+        val off = AdFrames.buildFrameEntries("NET;", allow, false, false, false, true, false)
+        assertEquals(pre + "window.__dumulWG=true;NET;", off[0].js) // mati: awalan sama persis dengan sebelum 2b
+        assertFalse(off[0].js.contains("__dumulWSG"))
+        assertEquals(off[0].js, build()[0].js) // bawaan parameter = mati
+    }
+
+    @Test
+    fun penjagaWebSocketTidakMenambahEntri() {
+        val e = AdFrames.buildFrameEntries("NET;", allow, true, true, true, true, true)
+        assertEquals(AdFrames.FRAME_NAMES, e.map { it.name })
+        for (x in e.drop(1)) assertFalse(x.name, x.js.contains("__dumulWSG"))
+    }
+
     @Test
     fun penjagaWorkerIkutSaklar() {
         assertTrue(build(wg = false)[0].js.contains("window.__dumulWG=false;"))

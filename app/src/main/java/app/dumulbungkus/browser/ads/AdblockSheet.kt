@@ -199,6 +199,21 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         c.refresh()
                     },
                 )
+                // v0.36.406: WebSocket/EventSource ke host pelacak ditolak (vonis kuat saja); eksperimental, bawaan mati
+                protect.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_shield,
+                        title = "Saring WebSocket dan EventSource (eksperimental)",
+                        desc = "Sambungan WebSocket/EventSource ke host pelacak yang sudah dikenal ditolak dengan galat langsung, bukan gagal koneksi biasa. Bawaan mati: live chat atau skor langsung pihak ketiga bisa ikut putus, dan sebagian situs menampilkan galat. Muat ulang halaman setelah mengubah.",
+                        checked = AdBlock.wsGuard,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setWsGuard(activity, !AdBlock.wsGuard)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
                 // v0.36.85: diagnostik: catat panggilan JS (Worker, beacon, XHR, ...) ke log jaringan
                 protect.add(
                     AdblockPanel.Row(

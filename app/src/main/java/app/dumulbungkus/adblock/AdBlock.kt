@@ -42,6 +42,7 @@ object AdBlock {
     val strictVideo: Boolean get() = AdPrefs.strictVideo
     val diagNet: Boolean get() = AdPrefs.diagNet
     val workerGuard: Boolean get() = AdPrefs.workerGuard
+    val wsGuard: Boolean get() = AdPrefs.wsGuard
     val navGuard: Boolean get() = AdPrefs.navGuard
 
     fun setEnabled(ctx: Context, on: Boolean) = AdPrefs.setEnabled(ctx, on)
@@ -53,6 +54,7 @@ object AdBlock {
     fun setStrictVideo(ctx: Context, on: Boolean) = AdPrefs.setStrictVideo(ctx, on)
     fun setDiagNet(ctx: Context, on: Boolean) = AdPrefs.setDiagNet(ctx, on)
     fun setWorkerGuard(ctx: Context, on: Boolean) = AdPrefs.setWorkerGuard(ctx, on)
+    fun setWsGuard(ctx: Context, on: Boolean) = AdPrefs.setWsGuard(ctx, on)
     fun setNavGuard(ctx: Context, on: Boolean) = AdPrefs.setNavGuard(ctx, on)
 
     /** Jumlah permintaan yang diblokir di halaman yang sedang dibuka (diset ulang tiap halaman mulai dimuat). */
@@ -185,6 +187,7 @@ object AdBlock {
         override val diagNet: Boolean get() = this@AdBlock.diagNet
         override val sweep: Boolean get() = this@AdBlock.sweep
         override val workerGuard: Boolean get() = this@AdBlock.workerGuard
+        override val wsGuard: Boolean get() = this@AdBlock.wsGuard
         override fun allowed(): Set<String> = AdPrefs.allow
         override fun bundledHosts(): Set<String> = BundledHosts.hosts
         override fun extraHosts(): Set<String> = ExtraLists.hosts

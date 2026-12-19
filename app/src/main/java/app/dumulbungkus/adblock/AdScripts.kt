@@ -239,18 +239,23 @@ internal object AdScripts {
         if (d > ae && s.charAt(d) === '.' && SC.m[s.slice(d + 1, pe).toLowerCase()] === 1) sco = sco > w[9] ? sco - w[9] : 0;
         return sco > 100 ? 100 : sco;
       };
-      return function (u, m) {
+      // [strong] (v0.36.406, WebSocket/EventSource): hanya vonis kuat = host-path, label pelacak, daftar host; tanpa berkas iklan baku,
+      // ekor path, dan skor. Skema ws:/wss: hanya diterima di mode ini.
+      return function (u, m, strong) {
         try {
           if (!ph) return false;
           var x = new URL(u, location.href);
-          if (x.protocol !== 'http:' && x.protocol !== 'https:') return false;
+          var pt = x.protocol;
+          if (pt !== 'http:' && pt !== 'https:' && !(strong && (pt === 'ws:' || pt === 'wss:'))) return false;
           var h = x.hostname.toLowerCase();
           if (h.indexOf('www.') === 0) h = h.slice(4);
           if (!h) return false;
           var pl = x.pathname.toLowerCase(), a, e;
           // berkas iklan baku milik situs sendiri: sebelum cek satu-situs, seperti BlockPolicy.decide
-          for (a = 0; a < R.own[0].length; a++) if (pl.endsWith(R.own[0][a])) return true;
-          for (a = 0; a < R.own[1].length; a++) if (pl.indexOf(R.own[1][a]) >= 0) return true;
+          if (!strong) {
+            for (a = 0; a < R.own[0].length; a++) if (pl.endsWith(R.own[0][a])) return true;
+            for (a = 0; a < R.own[1].length; a++) if (pl.indexOf(R.own[1][a]) >= 0) return true;
+          }
           if (h === ph || site(h) === site(ph)) return false;
           if (MEDIA[pl.split('.').pop()]) return false;
           var pr = (x.pathname + x.search).toLowerCase();
@@ -260,8 +265,10 @@ internal object AdScripts {
               if (e[2] ? pr.indexOf(e[1]) === 0 : pl.indexOf(e[1]) >= 0) return true;
             }
           }
-          for (a = 0; a < tails[0].length; a++) if (pl.endsWith(tails[0][a])) return true;
-          for (a = 0; a < tails[1].length; a++) if (pl.indexOf(tails[1][a]) >= 0) return true;
+          if (!strong) {
+            for (a = 0; a < tails[0].length; a++) if (pl.endsWith(tails[0][a])) return true;
+            for (a = 0; a < tails[1].length; a++) if (pl.indexOf(tails[1][a]) >= 0) return true;
+          }
           if (trackLabel(h)) return true;
           if (!hs) hs = set(cfg.h);
           var hh = h;
@@ -272,7 +279,7 @@ internal object AdScripts {
             hh = hh.slice(k + 1);
             if (hh.indexOf('.') < 0) break;
           }
-          return !never(h) && score(x.href, m) >= R.sc.block;
+          return !strong && !never(h) && score(x.href, m) >= R.sc.block;
         } catch (e) { return false; }
       };
     };
@@ -312,6 +319,32 @@ internal object AdScripts {
           try { if (bad(String(url), 'POST')) return false; } catch (e) {}
           return oBeacon.apply(this, arguments);
         };
+      }
+    } catch (e) {}
+    // v0.36.406 (adblock adaptif 2b): WebSocket/EventSource, satu-satunya transport yang tidak lewat intercept sama sekali. Hanya aktif kalau
+    // saklar `wsGuard` menyalakan `__dumulWSG` (bawaan MATI) dan hanya untuk vonis kuat. Gagal = konstruktor melempar SecurityError sinkron:
+    // BEDA dari browser asli (gagal koneksi = event error lalu close 1006, asinkron); beda itu diakui dan jadi ongkos pilihan user.
+    // Tanpa objek palsu: konstruktor asli dipanggil apa adanya lewat Reflect.construct (instanceof, subclass, konstanta tetap bekerja).
+    try {
+      if (window.__dumulWSG && window.Reflect && typeof Reflect.construct === 'function') {
+        var wrapCtor = function (name) {
+          var O = window[name];
+          if (typeof O !== 'function') return;
+          var W = function (url) {
+            if (!new.target) return O.apply(this, arguments);
+            var hit = false;
+            try { hit = bad(String(url), 'GET', true); } catch (e) {}
+            if (hit) throw new DOMException("Failed to construct '" + name + "': the connection was blocked.", 'SecurityError');
+            return Reflect.construct(O, arguments, new.target);
+          };
+          W.prototype = O.prototype;
+          var cs = ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'];
+          for (var q = 0; q < cs.length; q++) if (cs[q] in O) W[cs[q]] = O[cs[q]];
+          try { Object.defineProperty(W, 'name', { value: O.name }); } catch (e) {}
+          window[name] = W;
+        };
+        wrapCtor('WebSocket');
+        wrapCtor('EventSource');
       }
     } catch (e) {}
     // v0.36.86: worker blob: dibungkus supaya fetch-nya juga digagalkan ([workerGuard])

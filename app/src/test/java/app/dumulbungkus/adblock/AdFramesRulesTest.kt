@@ -45,6 +45,27 @@ class AdFramesRulesTest {
         for (k in listOf("__HOSTS__", "__HP__", "__TAILS__", "__RULES__")) assertFalse(json.contains(k))
     }
 
+    @Test fun sumberNetFailMemuatPenjagaWebSocketDiBelakangSaklar() {
+        val js = AdScripts.NETFAIL_JS
+        for (k in listOf("window.__dumulWSG", "wrapCtor('WebSocket')", "wrapCtor('EventSource')", "Reflect.construct(O, arguments, new.target)", "'SecurityError'", "function (u, m, strong)", "bad(String(url), 'GET', true)")) {
+            assertTrue("tanpa $k", k in js)
+        }
+        // mode kuat melewati berkas iklan baku, ekor path, dan skor: tiga-tiganya dijaga `!strong`
+        assertEquals(3, Regex("!strong").findAll(js).count())
+        assertTrue("saklar WS tidak boleh dibaca sebagai bawaan nyala", js.contains("if (window.__dumulWSG &&"))
+    }
+
+    @Test fun saklarWebSocketBawaanMatiDanKunciSendiri() {
+        val d = checkNotNull(app.dumulbungkus.AkarSumber.folderOrNull("adblock"))
+        val prefs = java.io.File(d, "AdPrefs.kt").readText()
+        assertTrue(prefs.contains("private const val KEY_WSGUARD = \"adblock_ws_guard\""))
+        assertTrue(Regex("var wsGuard = false\\s+private set").containsMatchIn(prefs))
+        assertTrue(prefs.contains("wsGuard = p.getBoolean(KEY_WSGUARD, false)"))
+        assertFalse("kunci tidak boleh dipakai bersama saklar worker", prefs.contains("KEY_WSGUARD = \"adblock_worker_guard\""))
+        val facade = java.io.File(d, "AdBlock.kt").readText()
+        assertFalse("kunci prefs milik AdPrefs, bukan fasad", facade.contains("adblock_ws_guard"))
+    }
+
     @Test fun sumberNetFailMemuatTransportDanSemuaFrame() {
         val js = AdScripts.NETFAIL_JS
         assertFalse("tidak lagi hanya frame utama", js.contains("window.top !== window) return"))

@@ -25,6 +25,7 @@ internal object AdFrames {
         val diagNet: Boolean
         val sweep: Boolean
         val workerGuard: Boolean
+        val wsGuard: Boolean
         fun allowed(): Set<String>
         fun bundledHosts(): Set<String>
         fun extraHosts(): Set<String>
@@ -137,12 +138,12 @@ internal object AdFrames {
      * [NETFAIL_JS]. Penggagal fetch selalu ada; sisanya mengikuti saklar. Murni (tanpa Android) supaya bisa diuji unit.
      */
     internal fun buildFrameEntries(
-        net: String, allowJson: String, cosmetic: Boolean, diagNet: Boolean, sweep: Boolean, workerGuard: Boolean,
+        net: String, allowJson: String, cosmetic: Boolean, diagNet: Boolean, sweep: Boolean, workerGuard: Boolean, wsGuard: Boolean = false,
     ): List<ScriptEntry> {
         val any = setOf("*")
         val pre = "window.__dumulAdAllow=$allowJson;"
         val out = ArrayList<ScriptEntry>(FRAME_NAMES.size)
-        out.add(ScriptEntry(FRAME_NETFAIL, pre + "window.__dumulWG=" + workerGuard + ";" + net, any)) // v0.36.81: fetch ke host iklan gagal sungguhan
+        out.add(ScriptEntry(FRAME_NETFAIL, pre + "window.__dumulWG=" + workerGuard + ";" + (if (wsGuard) "window.__dumulWSG=true;" else "") + net, any)) // v0.36.81: fetch ke host iklan gagal sungguhan
         if (cosmetic) {
             out.add(ScriptEntry(FRAME_PUSH, pre + PUSH_JS, any, PUSH_STOP))
             out.add(ScriptEntry(FRAME_FB_BOX, pre + FB_BOX_JS, any, FB_BOX_STOP)) // v0.36.72: kotak kosong sisa iklan di Facebook
@@ -164,10 +165,11 @@ internal object AdFrames {
         val diagNet = env.diagNet
         val sweep = env.sweep
         val workerGuard = env.workerGuard
-        val flags = (if (cosmetic) 1 else 0) or (if (diagNet) 2 else 0) or (if (sweep) 4 else 0) or (if (workerGuard) 8 else 0)
+        val wsGuard = env.wsGuard
+        val flags = (if (cosmetic) 1 else 0) or (if (diagNet) 2 else 0) or (if (sweep) 4 else 0) or (if (workerGuard) 8 else 0) or (if (wsGuard) 16 else 0)
         val c = frameCache
         if (c != null && c.net === net && c.allow === a && c.flags == flags) return c.out
-        val out = buildFrameEntries(net, JSONArray(a.sorted()).toString(), cosmetic, diagNet, sweep, workerGuard)
+        val out = buildFrameEntries(net, JSONArray(a.sorted()).toString(), cosmetic, diagNet, sweep, workerGuard, wsGuard)
         frameCache = FrameCache(net, a, flags, out)
         return out
     }
