@@ -123,7 +123,8 @@ class DiagReportTest {
             ),
         )
         val bagian = out.substringAfter("--- host pihak ketiga ---\n")
-        assertEquals("go.jaringan.test x3 lain3 p1\nimg.cdn.test x4 js1 isi3\n", bagian)
+        // diurut dari jumlah terbanyak: img (4) dulu, baru go (3)
+        assertEquals("img.cdn.test x4 js1 isi3\ngo.jaringan.test x3 lain3 p1\n", bagian)
     }
 
     private fun row(host: String, sites: Int, js: Int, lain: Int, dok: Int, isi: Int, post: Int = 0, blocked: Int = 0, tapped: Boolean = false, score: Int = -1, more: Boolean = false) =
