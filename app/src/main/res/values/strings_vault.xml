@@ -55,9 +55,9 @@
     <string name="vault_delete_title">Hapus entri?</string>
     <string name="vault_delete_msg">Entri “%1$s” dihapus dari brankas dan tidak bisa dikembalikan.</string>
     <string name="vault_autolock_title">Kunci otomatis</string>
-    <string name="vault_autolock_desc">Brankas terkunci sendiri kalau tidak disentuh selama waktu ini, dan kalau app di latar lebih lama dari itu. Pilihan Tidak berarti tanpa batas waktu selama app dibuka.</string>
-    <string name="vault_autolock_never">Tidak</string>
-    <string name="vault_autolock_never_warn">Peringatan: dengan pilihan Tidak, brankas tetap terbuka selama app dibuka. Siapa pun yang memegang HP yang tidak terkunci bisa mengisi password tanpa kata sandi utama. Brankas tetap terkunci kalau app di latar lama atau layar mati lama.</string>
+    <string name="vault_autolock_desc">Brankas terkunci sendiri kalau tidak disentuh selama waktu yang dipilih. Kalau app di latar lebih dari 5 menit, brankas ikut terkunci.</string>
+    <string name="vault_autolock_never">Tidak pernah</string>
+    <string name="vault_autolock_never_warn">Awas: brankas tidak akan terkunci sendiri selama app terbuka di layar. Siapa pun yang memegang HP-mu bisa memakai isinya tanpa kata sandi utama.</string>
     <string name="vault_minutes">%1$d menit</string>
     <string name="vault_change_title">Ganti kata sandi utama</string>
     <string name="vault_change_button">Ganti kata sandi utama</string>

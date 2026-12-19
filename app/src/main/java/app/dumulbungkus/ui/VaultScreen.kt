@@ -3,6 +3,7 @@ package app.dumulbungkus.ui
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,11 +24,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -45,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -518,6 +522,15 @@ private fun UnlockScreen(busy: Boolean, message: Msg?, onBack: () -> Unit, onSub
         }
         SecretField(pass, { pass = it }, R.string.vault_master_label, imeAction = ImeAction.Done, onDone = { submit() })
         Button(onClick = { submit() }, enabled = !busy && pass.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+            // spinner kecil selama PBKDF2 jalan, supaya jeda sesudah ketuk Buka tidak terasa macet
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                )
+                Spacer(Modifier.width(10.dp))
+            }
             Text(stringResource(if (busy) R.string.vault_unlocking else R.string.vault_unlock))
         }
         MessageText(message)
@@ -792,14 +805,21 @@ private fun SettingsScreen(
         Section {
             Text(text = stringResource(R.string.vault_autolock_title), style = MaterialTheme.typography.titleMedium)
             Text(text = stringResource(R.string.vault_autolock_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            // daftar pilihan vertikal: empat tombol sejajar bikin teks "15 menit" terpotong/turun baris di layar sempit
+            Column(modifier = Modifier.fillMaxWidth()) {
                 for (m in AutoLock.OPTIONS_MINUTES) {
                     val label = if (m == AutoLock.NEVER_MINUTES) stringResource(R.string.vault_autolock_never)
                     else stringResource(R.string.vault_minutes, m)
-                    if (m == minutes) {
-                        Button(onClick = { onSetMinutes(m) }, modifier = Modifier.weight(1f)) { Text(label) }
-                    } else {
-                        OutlinedButton(onClick = { onSetMinutes(m) }, modifier = Modifier.weight(1f)) { Text(label) }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = m == minutes, role = Role.RadioButton, onClick = { onSetMinutes(m) })
+                            .padding(vertical = 2.dp),
+                    ) {
+                        RadioButton(selected = m == minutes, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(text = label, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }

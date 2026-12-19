@@ -9,6 +9,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import app.dumulbungkus.vault.Vault
@@ -71,6 +72,13 @@ internal class VaultUnlockDialog(private val activity: Activity) {
             setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), 0)
             addView(field)
         }
+        // bar indeterminate tipis di bawah kolom: muncul hanya selama PBKDF2 jalan
+        val progress = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        box.addView(progress)
         var decided = false
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle("Brankas terkunci")
@@ -94,6 +102,7 @@ internal class VaultUnlockDialog(private val activity: Activity) {
                 return@setOnClickListener
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+            progress.visibility = View.VISIBLE
             io.execute {
                 val result = try {
                     VaultHolder.unlockChars(activity, chars)
@@ -102,6 +111,7 @@ internal class VaultUnlockDialog(private val activity: Activity) {
                 }
                 main.post {
                     if (activity.isFinishing || activity.isDestroyed) return@post
+                    progress.visibility = View.GONE
                     when (result) {
                         Vault.UnlockResult.Unlocked -> {
                             decided = true
