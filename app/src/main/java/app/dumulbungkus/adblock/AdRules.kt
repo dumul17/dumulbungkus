@@ -579,7 +579,12 @@ object AdRules {
     var x = __FX__ * window.innerWidth, y = __FY__ * window.innerHeight;
   function esc(s) { return String(s).replace(/[^a-zA-Z0-9_-]/g, function (c) { return '\\' + c; }); }
   function uniq(s) { try { return document.querySelectorAll(s).length === 1; } catch (e) { return false; } }
-  function sel(e) {
+  // v0.36.422: kelas modul CSS berhash (root--b74xI) jadi [class*="root--"] supaya aturan bertahan sesudah situs rilis ulang
+  function ctok(c, stable) {
+    var m = stable && /^([A-Za-z][A-Za-z0-9_-]*?)--[A-Za-z0-9_-]{4,10}${'$'}/.exec(c);
+    return m ? '[class*="' + m[1] + '--"]' : '.' + esc(c);
+  }
+  function sel(e, stable) {
     var parts = [], cur = e, n = 0;
     while (cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement && n < 5) {
       var s = cur.tagName.toLowerCase();
@@ -587,7 +592,7 @@ object AdRules {
       var cls = (typeof cur.className === 'string' ? cur.className : '').trim().split(/\s+/).filter(function (c) {
         return c && c.length < 30 && !/[0-9]{3,}/.test(c);
       }).slice(0, 2);
-      if (cls.length) s += '.' + cls.map(esc).join('.');
+      if (cls.length) s += cls.map(function (c) { return ctok(c, stable); }).join('');
       else if (cur.parentNode) { var i = 1, sib = cur; while ((sib = sib.previousElementSibling)) i++; s += ':nth-child(' + i + ')'; }
       parts.unshift(s);
       if (uniq(parts.join('>'))) break;
@@ -605,6 +610,20 @@ object AdRules {
       e = p; c++;
     }
     return e;
+  }
+  // v0.36.422: ketukan di dalam widget melayang kecil (fixed/sticky, bukan layar penuh) memilih widget-nya, bukan anak di dalamnya
+  // (video blob, div tanpa kelas khas, dst. yang tidak punya alamat maupun selektor unik)
+  function floatRoot(e) {
+    var vw = window.innerWidth, vh = window.innerHeight;
+    for (var n = e, i = 0; n && n.nodeType === 1 && n !== document.body && n !== document.documentElement && i < 12; n = n.parentElement, i++) {
+      var p = '';
+      try { p = getComputedStyle(n).position; } catch (x) {}
+      if (p === 'fixed' || p === 'sticky') {
+        var r = n.getBoundingClientRect();
+        if (r.width * r.height <= 0.5 * vw * vh && r.width < vw * 0.95) return n;
+      }
+    }
+    return null;
   }
   function abs(u) { try { u = new URL(String(u), location.href).href; return /^https?:/i.test(u) ? u : ''; } catch (e) { return ''; } }
   function urls(e) {
@@ -637,9 +656,9 @@ object AdRules {
       if (c && c !== document.documentElement && c !== document.body) { e = c; break; }
     }
     if (!e) return JSON.stringify({none: 1});
-    var t = up(e), r = t.getBoundingClientRect();
+    var t = floatRoot(e) || up(e), r = t.getBoundingClientRect();
     var big = r.width * r.height > 0.5 * window.innerWidth * window.innerHeight;
-    var out = JSON.stringify({u: urls(t), s: big ? '' : sel(t), t: t.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height)});
+    var out = JSON.stringify({u: urls(t), s: big ? '' : (sel(t, true) || sel(t, false)), t: t.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height)});
     try {
       t.style.setProperty('outline', '3px solid #f00', 'important');
       setTimeout(function () { try { t.style.removeProperty('outline'); } catch (z) {} }, 1500);

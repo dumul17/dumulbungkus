@@ -191,4 +191,33 @@ class AdScriptsTest {
         assertTrue("masuk pbox, bukan wraps (revive wraps memakai emptyShell)", s.contains("hide(p, 'cangkang')) break;\n      S.pbox.push(p);"))
         assertTrue("batas naik dan akar dilewati", s.contains("n < 2 && p !== document.body"))
     }
+
+    // v0.36.422: widget melayang di sudut berisi media pihak ketiga (cam live) diruntuhkan dari BENTUK + ISI. Perilaku JS dibuktikan harness
+    // Chromium scratch (widget fixed 300x100 z2000000 lolos; header situs, banner cookie, kofi 1 gambar, mini-player satu situs, chat iframe,
+    // widget berformulir tetap aman); di sini yang dikunci: syarat bentuk, bukti isi, penolak, dua pindai, revive, Undo, Diagnosa.
+    @Test fun widgetMelayangDiruntuhkanDariBentukDanIsi() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue("fungsi pindai + alasan", s.contains("function scanFloat(vw, vh)") && s.contains("function floatWhy(el, vw, vh)"))
+        assertTrue("dipanggil tiap pindai", s.contains("scanFloat(window.innerWidth || 1, window.innerHeight || 1)"))
+        assertTrue("wajib fixed/sticky + z tinggi + sudut", s.contains("pos === 'fixed' || pos === 'sticky'") && s.contains("!(z >= 1000)") && s.contains("'bukan sudut'"))
+        assertTrue("kecil saja", s.contains("r.width * r.height > 0.4 * vw * vh"))
+        assertTrue("bukti pihak ketiga dan video", s.contains("cs < 1 || cs + vid < 2"))
+        assertTrue("media/tautan satu situs, iframe aman, formulir menolak", s.contains("'gambar situs ini'") && s.contains("'tautan situs ini'") && s.contains("'iframe aman'") && s.contains("return 'tag ' + tg"))
+        assertTrue("nama chat/cookie/pemutar aman", s.contains("var FSAFE = ") && s.contains("FSAFE.test("))
+        assertTrue("teks panjang menolak", s.contains("liveText(el) > 120"))
+        assertTrue("dua pindai sebelum menyembunyikan", s.contains("el.__dumulFp >= S.runs") && s.contains("hide(el, 'melayang')"))
+        assertTrue("masuk fbox, dikembalikan kalau terisi, diurungkan Undo", s.contains("S.fbox.push(el)") && s.contains("liveText(fb) > 160") && s.contains("S.fbox = []; S.pbox = []"))
+        assertTrue("batas pindai", s.contains("seen < 400") && s.contains("d < 3"))
+        val d = AdScripts.DIAG_JS
+        assertTrue("Diagnosa memuat fbox dan alasan", d.contains("' fbox=' + (c.fbox || []).length") && d.contains("' melayang=' + (n.__dumulFw || 'lolos')"))
+    }
+
+    // v0.36.422: Tandai iklan memilih induk melayang (bukan anak tanpa alamat/selektor unik) dan menulis kelas berhash sebagai [class*="nama--"]
+    @Test fun tandaiIklanMemilihWidgetMelayangDanSelektorStabil() {
+        val j = AdRules.pickAtJs(0.5, 0.5)
+        assertTrue("induk melayang", j.contains("function floatRoot(e)") && j.contains("var t = floatRoot(e) || up(e)"))
+        assertTrue("bukan layar penuh", j.contains("r.width * r.height <= 0.5 * vw * vh && r.width < vw * 0.95"))
+        assertTrue("selektor stabil dulu, lalu persis", j.contains("sel(t, true) || sel(t, false)") && j.contains("function ctok(c, stable)"))
+        assertTrue("penanda koordinat tetap terganti", !j.contains("__FX__") && !j.contains("__FY__"))
+    }
 }
