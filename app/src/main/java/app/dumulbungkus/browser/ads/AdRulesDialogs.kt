@@ -109,6 +109,7 @@ internal class AdRulesDialogs(private val activity: Activity) {
                     "situs.com##.selektor  (sembunyikan elemen; tanpa situs = semua situs)\n" +
                     "situs.com|/api/ads  (jawab kosong)\n" +
                     "situs.com##+js(aopr, a.b.c)  (scriptlet: aopr, set, wod; wajib sebut situs; #@# = pengecualian)\n" +
+                    "situs.com##+js(timer, 10)  (percepat hitung mundur berbasis timer, faktor 2-20)\n" +
                     "Boleh juga tempel adrules.json utuh.",
             )
             .setView(box)

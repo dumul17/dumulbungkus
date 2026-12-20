@@ -14,6 +14,7 @@ package app.dumulbungkus.adblock
  * Murni (tanpa Android) supaya bisa diuji unit. Mesin JS dijalankan di tiap frame, ikut berkas penggagal fetch ([AdFrames.assembleNetFail]),
  * jadi tidak menambah entri skrip frame. Penyimpanan aturan pengguna (baris `situs##+js(nama, arg)`) ada di [AdRules] sejak v0.36.454.
  * v0.36.452: jalur AOPR/set-constant dipagari dua lapis ([validPath] di [parse], `path()` di JS) terhadap `__proto__`, `constructor`, `prototype`.
+ * v0.36.455: nama keempat [TIMER] (`situs##+js(timer, 10)`): hanya aturan pengguna, tidak pernah ada di [adaptive] dan tidak pernah untuk semua situs.
  * v0.36.454: aturan pengguna (`situs##+js(...)` lewat Aturan iklan saya, [AdRules]) ikut dirakit bersama [adaptive] lewat [userRules]; harus menyebut situs.
  * v0.36.453: pemasang properti bertingkat tidak lagi menimpa nilai induk yang sudah ada, memulangkan atribut aslinya saat dilepas, dan jujur soal
  * pemasangan (`S.on` hanya mengaku kalau ada yang benar-benar terpasang).
@@ -22,6 +23,9 @@ internal object Scriptlets {
     const val WOD = "window-open-defuser"
     const val AOPR = "abort-on-property-read"
     const val SET = "set-constant"
+
+    /** v0.36.455: jeda timer yang dipasang SKRIP HALAMAN dibagi faktor (hitung mundur berbasis timer, mis. tombol unduh yang menunggu 10 detik). Hanya aturan pengguna. */
+    const val TIMER = "timer-booster"
 
     /** [hosts] berisi `*` (semua situs) atau domain (termasuk subdomainnya); [exception] = `#@#`, mematikan scriptlet bernama sama di situs itu. */
     class Rule(val hosts: List<String>, val name: String, val args: List<String>, val exception: Boolean)
@@ -35,8 +39,11 @@ internal object Scriptlets {
         return if (hosts.isEmpty()) emptyList() else listOf(Rule(hosts, WOD, emptyList(), false))
     }
 
-    private val ALIAS = mapOf("wod" to WOD, "aopr" to AOPR, "set" to SET)
-    private val ARITY = mapOf(WOD to 0, AOPR to 1, SET to 2)
+    private val ALIAS = mapOf("wod" to WOD, "aopr" to AOPR, "set" to SET, "timer" to TIMER)
+    private val ARITY = mapOf(WOD to 0, AOPR to 1, SET to 2, TIMER to 1)
+    private val FACTOR = Regex("^[1-9][0-9]?\$")
+    internal const val MIN_FACTOR = 2
+    internal const val MAX_FACTOR = 20
     private val HOST_RE = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+\$")
     private val LINE = Regex("^([^#]*)(##|#@#)\\+js\\((.*)\\)\\s*\$")
     private const val MAX_HOSTS = 20
@@ -56,6 +63,9 @@ internal object Scriptlets {
         return p.size in 1..MAX_SEGMENTS && p.all { SEGMENT.matches(it) && it !in FORBIDDEN_SEGMENTS }
     }
 
+    /** v0.36.455: faktor timer sah = bilangan bulat 2..20 tanpa nol di depan (di atas itu jeda 1 detik jadi di bawah 50 md dan callback menumpuk). */
+    internal fun validFactor(s: String): Boolean = FACTOR.matches(s) && s.toInt() in MIN_FACTOR..MAX_FACTOR
+
     /**
      * `situs.com,lain.net##+js(window-open-defuser)` atau `situs.com#@#+js(wod)`; tanpa situs = semua situs. Nama panjang atau singkat
      * (`wod`, `aopr`, `set`); jumlah argumen harus pas. null = bukan baris scriptlet yang sah.
@@ -73,6 +83,7 @@ internal object Scriptlets {
         if (!exception && args.size != arity) return null
         // v0.36.452: argumen pertama AOPR/set-constant adalah jalur properti; jalur yang JS pasti tolak tidak boleh lahir sebagai aturan
         if (!exception && (name == AOPR || name == SET) && !validPath(args[0])) return null
+        if (!exception && name == TIMER && !validFactor(args[0])) return null
         if (args.any { it.length > MAX_ARG || it.any { c -> c.isISOControl() } }) return null
         return Rule(hosts.distinct(), name, args, exception)
     }
@@ -102,7 +113,7 @@ internal object Scriptlets {
 (function () {
   try {
     if (window.__dumulSlet) return;
-    var S = window.__dumulSlet = { on: [], defused: 0, log: [], skip: '' };
+    var S = window.__dumulSlet = { on: [], defused: 0, boosted: 0, log: [], skip: '' };
     // v0.36.442: host halaman utama (iframe: dari ancestorOrigins), sama dengan penggagal fetch
     var ph = (location.hostname || '').toLowerCase();
     try {
@@ -283,7 +294,49 @@ internal object Scriptlets {
         return { configurable: true, enumerable: true, get: function () { return v; }, set: function () {} };
       });
     };
-    var run = { 'window-open-defuser': wod, 'abort-on-property-read': aopr, 'set-constant': setc };
+    // v0.36.455 timer-booster: jeda 1000..60000 md yang dipasang SKRIP HALAMAN dibagi faktor (2..20). Dua penjaga supaya skrip suntikan app sendiri
+    // (sapuan, pindai, jaring 3 detik, AutoUnmute, dst., semuanya memakai setTimeout/setInterval global dengan jeda >= 1 detik) tidak ikut ngebut:
+    // pemanggilnya harus bingkai ber-URL http(s) (skrip situs); bingkai tanpa URL (skrip suntikan, eval) atau tumpukan yang tidak terbaca lewat apa adanya.
+    // ID asli dikembalikan apa adanya (clearTimeout halaman tetap bekerja), callback string dan argumen tambahan diteruskan, jeda < 1 detik tidak disentuh.
+    var timer = function (a) {
+      var fac = +a[0];
+      if (!(fac >= 2 && fac <= 20) || Math.floor(fac) !== fac) return false;
+      var ost = window.setTimeout, osi = window.setInterval;
+      if (typeof ost !== 'function' || typeof osi !== 'function') return false;
+      var wrap = function (orig) {
+        var W = function () {
+          var args = Array.prototype.slice.call(arguments);
+          try {
+            var d = args.length > 1 ? Number(args[1]) : 0;
+            if (d >= 1000 && d <= 60000 && !dead) {
+              var cs = String(new Error().stack || '').split('\n')[2] || '';
+              if (/https?:\/\//.test(cs)) {
+                var nd = Math.floor(d / fac);
+                args[1] = nd;
+                S.boosted++;
+                if (S.log.length < 10) S.log.push('timer ' + d + '>' + nd);
+              }
+            }
+          } catch (e) {}
+          return orig.apply(window, args);
+        };
+        return W;
+      };
+      var WT = wrap(ost), WI = wrap(osi);
+      window.setTimeout = WT;
+      window.setInterval = WI;
+      if (window.setTimeout !== WT || window.setInterval !== WI) {
+        if (window.setTimeout === WT) window.setTimeout = ost;
+        if (window.setInterval === WI) window.setInterval = osi;
+        return false;
+      }
+      undo.push(function () {
+        if (window.setTimeout === WT) window.setTimeout = ost;
+        if (window.setInterval === WI) window.setInterval = osi;
+      });
+      return true;
+    };
+    var run = { 'window-open-defuser': wod, 'abort-on-property-read': aopr, 'set-constant': setc, 'timer-booster': timer };
     for (i = 0; i < act.length; i++) {
       var f = run[act[i].n];
       if (!f) continue;

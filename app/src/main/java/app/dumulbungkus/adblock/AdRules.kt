@@ -21,11 +21,11 @@ import java.io.File
  * - Isi lama (slot impor di `adrules.json` + slot "Tandai iklan" di SharedPreferences) digabung otomatis sekali di [load].
  *
  * Bentuk JSON (kunci lain diabaikan): `{"v":1,"hosts":["a.com"],"paths":["/bn/alternative/"],"css":{"*":["sel"],"situs.com":["sel"]},"empty":{"situs.com":["/api/ads"]},"js":["situs.com##+js(aopr, a.b.c)"]}`.
- * v0.36.454: `js` = scriptlet bernama ([Scriptlets]: window-open-defuser/wod, abort-on-property-read/aopr, set-constant/set), disimpan sebagai baris baku
+ * v0.36.454: `js` = scriptlet bernama ([Scriptlets]: window-open-defuser/wod, abort-on-property-read/aopr, set-constant/set, v0.36.455 timer-booster/timer), disimpan sebagai baris baku
  * ([Scriptlets.line]); wajib menyebut situs (bukan `*`) dan tidak boleh untuk host penting; pengecualian `#@#` boleh.
  * `hosts` cocok juga dengan subdomainnya; `paths` = potongan path request pihak ketiga; `css` = selektor yang disembunyikan.
  * Semua isi divalidasi ketat ([cleanHost], [cleanPath], [cleanSel]) dan host penting ([AdBlock.isNever]) dibuang, jadi berkas yang
- * rusak atau salah ketik tidak bisa memblokir TeraBox, Google, dan kawan-kawannya atau menyuntik CSS berbahaya. Tidak ada skrip bebas: hanya tiga
+ * rusak atau salah ketik tidak bisa memblokir TeraBox, Google, dan kawan-kawannya atau menyuntik CSS berbahaya. Tidak ada skrip bebas: hanya empat
  * scriptlet bernama bawaan app ([Scriptlets]), tanpa kode dari pengguna.
  * Berkas yang tidak sah diabaikan dan aturan lama tetap dipakai. Tidak ada yang diunduh dari internet.
  */
@@ -271,7 +271,7 @@ object AdRules {
             if (ne.addUnique(d, p)) n++
         }
         for (j in add.slets) {
-            if (!room()) break
+            if (!room() || nj.size >= MAX_JS) break // v0.36.455: batas yang sama dengan parse, supaya yang kelihatan tersimpan tidak hilang diam-diam sesudah restart
             if (j !in nj) {
                 nj.add(j)
                 n++
@@ -279,6 +279,9 @@ object AdRules {
         }
         return Rules(nh, np, ng, ns, ne, slets = nj) to n
     }
+
+    /** v0.36.455: daftar penuh = jumlah total di batas, atau scriptlet di batas [MAX_JS] (yang melewatinya tidak masuk dan dilaporkan "penuh"). */
+    private fun full(r: Rules): Boolean = r.size >= MAX_TOTAL || r.slets.size >= MAX_JS
 
     private fun prefs(ctx: Context) = BrowserPrefs.sp(ctx)
 
@@ -354,7 +357,7 @@ object AdRules {
         val (next, added) = if (replace) inc to inc.size else merge(rules, inc)
         if (!write(app, next)) return Result(0, 0, rules.size, "gagal menyimpan")
         rules = next
-        return Result(added, inc.size - added, next.size, null, emptyList(), next.size >= MAX_TOTAL, inc.skippedBroad)
+        return Result(added, inc.size - added, next.size, null, emptyList(), full(next), inc.skippedBroad)
     }
 
     /** v0.36.423: pecah satu baris host jadi token (pemisah koma, titik koma, spasi); kata sambung "dan/and/atau/or" dilewati. */
@@ -441,7 +444,7 @@ object AdRules {
             if (!write(app, next)) return Result(0, 0, rules.size, "gagal menyimpan", bad)
             rules = next
         }
-        return Result(added, valid - added, next.size, null, bad, next.size >= MAX_TOTAL)
+        return Result(added, valid - added, next.size, null, bad, full(next))
     }
 
     // ---------- pencocokan (dipanggil dari utas WebView: hanya membaca nilai @Volatile) ----------
