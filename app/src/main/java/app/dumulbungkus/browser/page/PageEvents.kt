@@ -184,6 +184,7 @@ internal class PageEvents(
 
     fun finished(view: WebView?, url: String?) {
         if (view === host.web) { host.restoreDone = true; host.armFbHome(host.web) } // v0.36.98/v0.36.240
+        if (view === host.web && url?.startsWith("http") == true) host.curTab().popupBornAt = 0L // v0.36.437: halaman pertama selesai = tab popup sudah jadi tab beneran
         hideAds(view, url) // cadangan kalau pemasangan lebih awal kena dokumen lama
         applyNight(view)
         if (url?.startsWith("http") == true) view?.evaluateJavascript(InlineFile.HOOK_JS, null) // v0.36.132: cadangan kalau onPageStarted kena dokumen lama

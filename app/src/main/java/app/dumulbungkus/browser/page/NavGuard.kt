@@ -8,6 +8,7 @@ import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.browser.tools.HostWatch
 import app.dumulbungkus.browser.tools.NetLog
+import app.dumulbungkus.browser.tools.PopupBorn
 import app.dumulbungkus.browser.tools.TapTarget
 
 /**
@@ -20,6 +21,12 @@ internal class NavGuard(private val host: Host) {
 
         /** Navigasi ke [url] ditahan ([AdBlock.shouldHoldNav]): simpan sebagai popup terakhir dan tampilkan spanduk Buka. */
         fun held(url: String)
+
+        /** v0.36.437 (popup B): navigasi utama [view] ke host iklan ([url]) kena BLOK; tab popup yang baru lahir ditutup sendiri ([PopupBorn]). */
+        fun adHopBlocked(view: WebView?, url: String, isRedirect: Boolean, hasGesture: Boolean)
+
+        /** v0.36.437: bukti tab [view] sudah jadi tab beneran ([PopupBorn.settledBy]): penanda popup baru-lahir dicabut. */
+        fun popupSettled(view: WebView?)
     }
 
     private var lastRescue: String? = null
@@ -65,9 +72,12 @@ internal class NavGuard(private val host: Host) {
         // v0.36.17: halaman melempar ke host iklan (redirect, popunder): ditahan. Alamat dari kolom alamat (loadUrl) tidak lewat sini
         if (request != null && request.isForMainFrame) {
             val u = request.url.toString()
+            // v0.36.437: dinilai SEBELUM BLOK: ketukan user atau navigasi non-lompatan-server mencabut penanda popup (tab sudah milik user)
+            if (PopupBorn.settledBy(request.isRedirect, request.hasGesture())) host.popupSettled(view)
             if (AdBlock.shouldBlock(u, host.pageHost)) {
                 AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, false, "BLOK")
                 AdBlock.blockedOnPage.incrementAndGet()
+                host.adHopBlocked(view, u, request.isRedirect, request.hasGesture()) // v0.36.437 (popup B)
                 return true
             }
             // v0.36.82: buang parameter pelacak (utm_*, fbclid, ...) dari tautan sebelum dimuat; bukan untuk situs yang diizinkan

@@ -459,7 +459,7 @@ class BrowserActivity : AppCompatActivity() {
         override val pageHost: String get() = this@BrowserActivity.pageHost
         override fun rememberBlocked(url: String) { lastBlockedPopup = url }
         override fun showBlocked(url: String) { popup?.show(url) }
-        override fun openTab(url: String) = tabOps.newTab(url, fromLink = true)
+        override fun openTab(url: String) = tabOps.newTab(url, fromLink = true, popup = true) // v0.36.437: tab popup baru lahir bertanda ([PopupBorn])
     })
 
     /** v0.36.272: pencatatan, pemindaian, dan pengukuran temuan (dipindah ke [SniffCollector]); dideklarasikan sesudah [probePool] dan [probeClient]. */
@@ -493,6 +493,18 @@ class BrowserActivity : AppCompatActivity() {
         override fun held(url: String) {
             lastBlockedPopup = url
             popup?.show(url)
+        }
+
+        // v0.36.437 (popup B): hop pertama tab popup baru-lahir kena BLOK: tab kosongnya ditutup sendiri (keputusan di PopupBorn, eksekusi di TabOps)
+        override fun adHopBlocked(view: WebView?, url: String, isRedirect: Boolean, hasGesture: Boolean) {
+            tabOps.closeBornPopup(view, isRedirect, hasGesture) {
+                AdBlock.noteNav(url, hasGesture, isRedirect, false, "POPUP-TUTUP")
+                Toast.makeText(this@BrowserActivity, "Popup iklan diblokir", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        override fun popupSettled(view: WebView?) {
+            if (view === web) curTab().popupBornAt = 0L
         }
     })
 

@@ -56,6 +56,13 @@ object BrowserStore {
         /** Dibuka dari link halaman lain (target=_blank, menu tahan-lama): Kembali di halaman pertamanya menutup tab ini. */
         var fromLink = false
 
+        /**
+         * v0.36.437 (popup B): [android.os.SystemClock.elapsedRealtime] saat tab ini lahir dari popup ([TabOps.newTab] `popup = true`);
+         * 0 = bukan tab popup atau penandanya sudah dicabut ([app.dumulbungkus.browser.tools.PopupBorn]). Memori proses saja,
+         * TIDAK ikut [saveTabs]: tab pulihan bukan tab baru lahir.
+         */
+        var popupBornAt = 0L
+
         /** Mode desktop (v0.36.12): alamat browser desktop dan halaman lebar. Per tab, tidak ikut tab lain. */
         var desktop = false
 

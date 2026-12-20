@@ -1,11 +1,15 @@
 package app.dumulbungkus.browser.tab
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.page.HeldWebs
 import app.dumulbungkus.browser.shell.BrowserPanels
 import app.dumulbungkus.browser.tools.PageHost
+import app.dumulbungkus.browser.tools.PopupBorn
 import app.dumulbungkus.browser.tools.TabRange
 
 /**
@@ -28,8 +32,12 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
         fun exitIncognito()
     }
 
-    /** [fromLink]: dibuka dari link di halaman (bukan tombol Tab baru), jadi Kembali di halaman pertamanya menutup tab ini. */
-    fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = host.curTab().incognito) {
+    /**
+     * [fromLink]: dibuka dari link di halaman (bukan tombol Tab baru), jadi Kembali di halaman pertamanya menutup tab ini.
+     * v0.36.437: [popup] = lahir dari window.open / target=_blank ([PopupWindows]); penandanya dipasang di sini, sesudah cek penuh,
+     * jadi tab penuh (alamat dimuat di tab yang sama) tidak pernah menempelkan penanda ke tab user.
+     */
+    fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = host.curTab().incognito, popup: Boolean = false) {
         if (BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
             // penuh: link tetap terbuka, di tab yang sama
             if (url != null) host.go(url) else Toast.makeText(a, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
@@ -39,10 +47,36 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
         BrowserStore.tabs.add(BrowserStore.Tab().also {
             it.fromLink = fromLink
             it.incognito = incognito // tab baru dari tab penyamaran (tombol +, link) ikut penyamaran
+            if (popup) it.popupBornAt = SystemClock.elapsedRealtime() // v0.36.437
         })
         BrowserStore.cur = BrowserStore.tabs.lastIndex
         host.openCurrent(url)
         host.persistTabs()
+    }
+
+    /**
+     * v0.36.437 (popup B): hop pertama tab popup yang baru lahir kena BLOK ([NavGuard]): tab kosongnya ditutup sendiri, balik ke tab pembuka.
+     * Keputusannya di [PopupBorn.shouldClose]. Penanda dipakai sekali (dicabut di sini). Penutupan lewat Handler: callback WebView tab ini
+     * masih di tumpukan dan [closeTab] mengganti WebView aktif; di dalam post semua pagar dinilai ulang. User sempat pindah tab: batal,
+     * tab yang bukan aktif tidak dikejar. [onClosed] = diagnosa dan toast milik pemanggil, hanya jalan kalau tab benar tertutup.
+     */
+    fun closeBornPopup(view: android.webkit.WebView?, isRedirect: Boolean, hasGesture: Boolean, onClosed: () -> Unit) {
+        val t = host.curTab()
+        val born = t.popupBornAt
+        val ok = PopupBorn.shouldClose(
+            born != 0L, isRedirect, hasGesture, host.web.canGoBack(), t.base.isEmpty(),
+            BrowserStore.tabs.size, view === host.web, SystemClock.elapsedRealtime() - born,
+        )
+        if (!ok) return
+        t.popupBornAt = 0L
+        Handler(Looper.getMainLooper()).post {
+            if (a.isFinishing || a.isDestroyed) return@post
+            val i = BrowserStore.cur
+            val still = BrowserStore.tabs.getOrNull(i) === t
+            if (!PopupBorn.shouldClose(true, isRedirect, hasGesture, still && host.web.canGoBack(), t.base.isEmpty(), BrowserStore.tabs.size, still, SystemClock.elapsedRealtime() - born)) return@post
+            closeTab(i, undoable = false) // preseden: goBackOrLeave menutup tab fromLink
+            onClosed()
+        }
     }
 
     fun canSwipeTab(dir: Int): Boolean = TabRange.canMove(BrowserStore.cur, BrowserStore.tabs.size, dir)

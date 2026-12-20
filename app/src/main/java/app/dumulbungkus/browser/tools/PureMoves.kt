@@ -274,6 +274,31 @@ internal object PopupWrap {
     }
 }
 
+/**
+ * v0.36.437 (popup B): tab yang baru lahir dari popup (penanda `Tab.popupBornAt`) dan hop pertamanya kena BLOK (lompatan server tanpa
+ * gestur) ditutup sendiri, balik ke tab pembuka. Semua pagar ada di sini supaya jadi baris test, bukan logika tersebar di Activity.
+ * Hanya BLOK (bukan TAHAN) dan hanya hop server; lompatan JS dan SKEMA-TOLAK sengaja di luar lingkup.
+ */
+internal object PopupBorn {
+    /** Umur maksimum penanda; lewat dari ini tab dianggap milik user. Keputusan rasa: hop server yang sehat selesai jauh di bawah ini. */
+    const val MAX_AGE_MS = 15_000L
+
+    /** [ageMs] = sekarang - waktu lahir; negatif (jam mundur) dianggap tidak sah. */
+    fun shouldClose(
+        popupBorn: Boolean,
+        isRedirect: Boolean,
+        hasGesture: Boolean,
+        canGoBack: Boolean,
+        baseEmpty: Boolean,
+        tabCount: Int,
+        stillCurrent: Boolean,
+        ageMs: Long,
+    ): Boolean = popupBorn && isRedirect && !hasGesture && !canGoBack && baseEmpty && tabCount > 1 && stillCurrent && ageMs in 0..MAX_AGE_MS
+
+    /** Bukti tab ini sudah jadi tab beneran, penanda dicabut: gestur user, atau navigasi utama yang bukan lompatan server. */
+    fun settledBy(isRedirect: Boolean, hasGesture: Boolean): Boolean = hasGesture || !isRedirect
+}
+
 /** Nasib popup yang sudah punya alamat; [label] = baris di Diagnosa. */
 internal enum class PopupVerdict(val label: String) {
     AD("POPUP-IKLAN"),
