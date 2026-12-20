@@ -556,6 +556,7 @@ class BrowserActivity : AppCompatActivity() {
         override val webReady: Boolean get() = this@BrowserActivity.webReady()
         override val onStart: Boolean get() = this@BrowserActivity.onStart
         override val closing: Boolean get() = this@BrowserActivity.closing
+        override val forwarded: Boolean get() = this@BrowserActivity.forwarded
         override val tapOk: () -> Boolean get() = this@BrowserActivity.tapOk
         override fun syncTab() = this@BrowserActivity.syncTab()
         override fun persistTabs() = this@BrowserActivity.persistTabs()
@@ -661,7 +662,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    /** v0.36.450: onCreate berhenti lebih awal karena link TeraBox dikirim ke layar utama; [onDestroy] tidak menyentuh isi yang belum dibuat. */
+    /** v0.36.450: onCreate berhenti lebih awal karena link TeraBox dikirim ke layar utama; [BrowserLifecycle.destroyed] membacanya lewat Host dan tidak menyentuh isi yang belum dibuat (v0.36.451: bukan lagi di onDestroy, pagar siklus hidup mengunci isinya). */
     private var forwarded = false
 
     /**
@@ -1118,10 +1119,6 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        if (forwarded) {
-            super.onDestroy() // belum ada apa pun yang dipasang (onCreate berhenti lebih awal)
-            return
-        }
         CaptureScript.host.clear(captureHost)
         life.destroyed()
         super.onDestroy()

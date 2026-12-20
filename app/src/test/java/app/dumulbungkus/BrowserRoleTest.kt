@@ -62,9 +62,13 @@ class BrowserRoleTest {
         val src = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
         assertTrue(src.contains("ExternalLink.urlOf(i.action, i.dataString, null)")) // extra widget tidak ikut dialihkan
         assertTrue(src.contains("if (sendToDownloader(intent)) return")) // onNewIntent
-        // finish() di onCreate memanggil onDestroy langsung: isinya wajib dijaga supaya tidak menyentuh lateinit yang belum ada
-        val destroy = src.substringAfter("override fun onDestroy() {").substringBefore("CaptureScript.host.clear(captureHost)")
-        assertTrue(destroy.contains("if (forwarded)"))
+        // finish() di onCreate memanggil onDestroy langsung. Isi onDestroy dikunci BrowserLifecycleBoundaryTest (hanya meneruskan), jadi
+        // penjaganya di BrowserLifecycle.destroyed lewat Host.forwarded, sebelum menyentuh host.web (lateinit yang belum ada)
+        assertTrue(src.contains("override val forwarded: Boolean get() = this@BrowserActivity.forwarded"))
+        val life = AkarSumber.berkas("browser/BrowserLifecycle.kt").readText()
+        val destroyed = life.substringAfter("fun destroyed() {").trimStart()
+        assertTrue(destroyed.startsWith("if (host.forwarded) return"))
+        assertTrue(destroyed.indexOf("if (host.forwarded) return") < destroyed.indexOf("host.web"))
     }
 
     private fun manifest(): String {

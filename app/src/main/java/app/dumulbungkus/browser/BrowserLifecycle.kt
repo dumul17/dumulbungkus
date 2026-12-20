@@ -31,6 +31,9 @@ internal class BrowserLifecycle(
         val closing: Boolean
         val tapOk: () -> Boolean
 
+        /** v0.36.451: onCreate berhenti lebih awal (link TeraBox dikirim ke layar utama): belum ada WebView atau layar yang perlu dilepas. */
+        val forwarded: Boolean get() = false
+
         fun syncTab()
         fun persistTabs()
 
@@ -88,6 +91,7 @@ internal class BrowserLifecycle(
     }
 
     fun destroyed() {
+        if (host.forwarded) return // v0.36.451: activity ini ditutup dari onCreate; host.web (lateinit) belum ada
         AutoUnmute.permit.clear(host.tapOk) // v0.36.144: tidak menahan activity ini; tidak menghapus izin activity yang lebih baru
         heldWebs.dropAll() // v0.36.98
         if (FrameRef.onMedia === collector.mediaFromFrame) FrameRef.onMedia = null
