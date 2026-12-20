@@ -2297,6 +2297,7 @@ internal object AdScripts {
   try { patched = !/native code/.test(Function.prototype.toString.call(Element.prototype.attachShadow)); } catch (x) {}
   var ch = window.__dumulChal;
   out.push('pemburu=' + (window.__dumulAdPush ? 'ya' : 'TIDAK') + ' attachShadowDibungkus=' + patched + ' tantangan=' + (ch ? (ch.on ? 'lepas(' + ch.why + ')' : 'siaga') : 'tidak-terpasang') + ' allow=' + JSON.stringify(window.__dumulAdAllow || []));
+  try { var sl = window.__dumulSlet; out.push('scriptlet=' + (sl ? JSON.stringify({on: sl.on, skip: sl.skip, defused: sl.defused, log: (sl.log || []).slice(0, 5)}) : 'tidak-terpasang')); } catch (x) {} // v0.36.442
   try { var ud = navigator.userAgentData; out.push('sinyal: uaData=' + (ud ? JSON.stringify({b: (ud.brands || []).map(function (x) { return x.brand + '/' + x.version; }), m: ud.mobile, p: ud.platform}) : 'tidak-ada') + ' chrome=' + (typeof window.chrome) + ' webdriver=' + navigator.webdriver + ' wv=' + /; wv\)/.test(navigator.userAgent) + ' webrtc=' + (typeof window.RTCPeerConnection)); } catch (x) { out.push('sinyal: (gagal dibaca)'); }
   out.push('shadowOpen=' + shadows + ' elemen~' + (20000 - budget));
   out.push('--- teks typing/join me ---'); typing.length ? out.push.apply(out, typing) : out.push('(tidak ada di dokumen utama/shadow terbuka)');

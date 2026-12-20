@@ -93,16 +93,22 @@ internal object AdFrames {
     internal fun rulePathsJson(paths: List<String>): String = jsonList(paths.sorted())
 
     /**
-     * Perakit murni [NETFAIL_JS]. `__RPATHS__` diganti TERAKHIR: isinya dari pengguna, jadi teks yang kebetulan menyerupai penanda lain
+     * Perakit murni [NETFAIL_JS] + [Scriptlets.JS]. `__RPATHS__` diganti TERAKHIR di antara penanda [NETFAIL_JS]: isinya dari pengguna, jadi teks yang kebetulan menyerupai penanda lain
      * (`__HOSTS__`, dst.) tidak boleh ikut diganti oleh penggantian sesudahnya. JSON host-path dan ekor path diterima sebagai parameter
      * (bukan dibaca dari [nfPathJson], yang memakai `JSONArray` dan tidak bisa dipanggil di unit test JVM).
      */
-    internal fun assembleNetFail(hostsJson: String, hostPathJson: String, tailsJson: String, rulePathsJson: String): String =
+    internal fun assembleNetFail(
+        hostsJson: String, hostPathJson: String, tailsJson: String, rulePathsJson: String,
+        scriptletsJson: String = Scriptlets.json(Scriptlets.BUILTIN),
+    ): String =
         NETFAIL_JS.replace("__HOSTS__", hostsJson)
             .replace("__HP__", hostPathJson)
             .replace("__TAILS__", tailsJson)
             .replace("__RULES__", nfRulesJson)
-            .replace("__RPATHS__", rulePathsJson)
+            .replace("__RPATHS__", rulePathsJson) +
+            // v0.36.442: mesin scriptlet ([Scriptlets]) ditempel SESUDAH semua penggantian di atas (dan memakai `__dumulChal` dari awal NETFAIL_JS), jadi
+            // teks pengguna di path aturan tidak bisa menyentuh penandanya dan daftar entri skrip frame tidak bertambah
+            Scriptlets.JS.replace("__SLET__", scriptletsJson)
 
     // cadangan skrip penggagal fetch: dibangun ulang hanya kalau salah satu daftarnya diganti (dibaca dari utas utama)
     private var nfHosts: Set<String>? = null

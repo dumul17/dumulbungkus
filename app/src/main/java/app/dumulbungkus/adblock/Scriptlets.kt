@@ -1,0 +1,231 @@
+package app.dumulbungkus.adblock
+
+/**
+ * v0.36.442: mesin scriptlet kecil (gaya uBlock Origin, tanpa daftar): potongan JS bernama yang menjinakkan skrip iklan dari dalam halaman.
+ * Bawaan nol aturan situs; satu-satunya aturan bawaan [BUILTIN] = [WOD] (satu ketukan paling banyak satu `window.open`, sisanya dijawab
+ * jendela tiruan), berlaku semua situs kecuali situs yang diizinkan dan pengecualian `situs#@#+js(window-open-defuser)`.
+ *
+ * Pembungkus API bawaan terdeteksi Cloudflare (Turnstile/"Just a moment" memeriksa keaslian `window.open` dan kawan-kawannya), jadi
+ * semua scriptlet ikut aturan mode tantangan [AdScripts.CHALLENGE_JS]: tidak dipasang kalau tantangan sudah aktif, dan yang sudah
+ * terpasang mendaftarkan pelepasnya di `window.__dumulChal.u` supaya API aslinya kembali sebelum skrip tantangan jalan.
+ *
+ * Murni (tanpa Android) supaya bisa diuji unit. Mesin JS dijalankan di tiap frame, ikut berkas penggagal fetch ([AdFrames.assembleNetFail]),
+ * jadi tidak menambah entri skrip frame. Penyimpanan aturan pengguna (baris `situs##+js(nama, arg)`) belum ada; [parse] sudah siap untuk itu.
+ */
+internal object Scriptlets {
+    const val WOD = "window-open-defuser"
+    const val AOPR = "abort-on-property-read"
+    const val SET = "set-constant"
+
+    /** [hosts] berisi `*` (semua situs) atau domain (termasuk subdomainnya); [exception] = `#@#`, mematikan scriptlet bernama sama di situs itu. */
+    class Rule(val hosts: List<String>, val name: String, val args: List<String>, val exception: Boolean)
+
+    /** Satu-satunya aturan yang dibawa app. */
+    val BUILTIN: List<Rule> = listOf(Rule(listOf("*"), WOD, emptyList(), false))
+
+    private val ALIAS = mapOf("wod" to WOD, "aopr" to AOPR, "set" to SET)
+    private val ARITY = mapOf(WOD to 0, AOPR to 1, SET to 2)
+    private val HOST_RE = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+\$")
+    private val LINE = Regex("^([^#]*)(##|#@#)\\+js\\((.*)\\)\\s*\$")
+    private const val MAX_HOSTS = 20
+    private const val MAX_ARG = 200
+
+    /**
+     * `situs.com,lain.net##+js(window-open-defuser)` atau `situs.com#@#+js(wod)`; tanpa situs = semua situs. Nama panjang atau singkat
+     * (`wod`, `aopr`, `set`); jumlah argumen harus pas. null = bukan baris scriptlet yang sah.
+     */
+    fun parse(raw: String): Rule? {
+        val m = LINE.matchEntire(raw.trim()) ?: return null
+        val hosts = m.groupValues[1].split(',').map { it.trim().lowercase().removePrefix("www.") }.filter { it.isNotEmpty() }
+            .ifEmpty { listOf("*") }
+        if (hosts.size > MAX_HOSTS || hosts.any { it != "*" && !HOST_RE.matches(it) }) return null
+        val parts = m.groupValues[3].split(',').map { it.trim().removeSurrounding("\"").removeSurrounding("'") }
+        val name = ALIAS[parts[0]] ?: parts[0]
+        val arity = ARITY[name] ?: return null
+        val args = parts.drop(1)
+        val exception = m.groupValues[2] == "#@#"
+        if (!exception && args.size != arity) return null
+        if (args.any { it.length > MAX_ARG || it.any { c -> c.isISOControl() } }) return null
+        return Rule(hosts.distinct(), name, args, exception)
+    }
+
+    /** Daftar aturan sebagai larik JSON untuk `__SLET__` (pendek: h = situs, n = nama, a = argumen, x = pengecualian). */
+    fun json(rules: List<Rule>): String = rules.joinToString(",", "[", "]") {
+        "{\"h\":" + AdFrames.jsonList(it.hosts) + ",\"n\":\"" + it.name + "\",\"a\":" + AdFrames.jsonList(it.args) + ",\"x\":" + (if (it.exception) 1 else 0) + "}"
+    }
+
+    /** Dipasang di akhir [AdFrames.assembleNetFail]; `__SLET__` diganti [json]. Tanpa tanda dolar dan kutip tiga supaya aman di string mentah. */
+    internal const val JS = """
+(function () {
+  try {
+    if (window.__dumulSlet) return;
+    var S = window.__dumulSlet = { on: [], defused: 0, log: [], skip: '' };
+    // v0.36.442: host halaman utama (iframe: dari ancestorOrigins), sama dengan penggagal fetch
+    var ph = (location.hostname || '').toLowerCase();
+    try {
+      if (window.top !== window) {
+        var ao = location.ancestorOrigins;
+        if (ao && ao.length) {
+          var th = new URL(ao[ao.length - 1]).hostname.toLowerCase();
+          if (th) ph = th;
+        }
+      }
+    } catch (e) {}
+    if (ph.indexOf('www.') === 0) ph = ph.slice(4);
+    var m = function (d) { return d === '*' || ph === d || ph.endsWith('.' + d); };
+    var allow = window.__dumulAdAllow || [];
+    for (var ai = 0; ai < allow.length; ai++) {
+      if (m(allow[ai])) { S.skip = 'izin'; return; }
+    }
+    // mode tantangan Cloudflare: API bawaan tidak boleh dibungkus; yang sudah terbungkus dilepas lewat __dumulChal.u
+    var C = window.__dumulChal;
+    if (C && C.on) { S.skip = 'tantangan'; return; }
+    var R = __SLET__;
+    var ex = {}, act = [], seen = {}, i, r;
+    for (i = 0; i < R.length; i++) {
+      r = R[i];
+      var hit = false;
+      for (var j = 0; j < r.h.length; j++) if (m(r.h[j])) { hit = true; break; }
+      if (hit && r.x) ex[r.n] = 1;
+    }
+    for (i = 0; i < R.length; i++) {
+      r = R[i];
+      var on = false;
+      for (var k = 0; k < r.h.length; k++) if (m(r.h[k])) { on = true; break; }
+      var key = r.n + '|' + (r.a || []).join('\u0001');
+      if (on && !r.x && !ex[r.n] && !seen[key]) { seen[key] = 1; act.push(r); }
+    }
+    if (!act.length) return;
+    var undo = [];
+    var unwind = function () {
+      var u = undo;
+      undo = [];
+      for (var q = u.length - 1; q >= 0; q--) { try { u[q](); } catch (e) {} }
+    };
+    if (C) C.u.push(unwind);
+    var isObj = function (v) { return v !== null && (typeof v === 'object' || typeof v === 'function'); };
+
+    // window-open-defuser: satu ketukan paling banyak satu window.open; sisanya dijawab jendela tiruan (bukan null, supaya
+    // skrip yang menganggap popup diblokir tidak pindah halaman sendiri)
+    var decoy = function () {
+      try {
+        var f = function () {};
+        var p = new Proxy(f, {
+          get: function (t, key) {
+            if (key === 'closed') return false;
+            if (typeof Symbol !== 'undefined' && key === Symbol.toPrimitive) return function () { return ''; };
+            return p;
+          },
+          set: function () { return true; },
+          apply: function () { return undefined; }
+        });
+        return p;
+      } catch (e) { return {}; }
+    };
+    var wod = function () {
+      var oo = window.open;
+      if (typeof oo !== 'function') return false;
+      var budget = 0, stamp = 0, last = 0;
+      var arm = function (e) {
+        try {
+          if (!e || !e.isTrusted) return;
+          var t = Date.now();
+          if (last && t - last < 800) return; // satu ketukan = rentetan pointer/mouse/click; jangan diisi ulang tiap peristiwanya
+          last = t; stamp = t; budget = 1;
+        } catch (x) {}
+      };
+      var evs = ['pointerdown', 'touchstart', 'mousedown', 'click', 'keydown'];
+      for (var e1 = 0; e1 < evs.length; e1++) window.addEventListener(evs[e1], arm, { capture: true, passive: true });
+      var W = function () {
+        try {
+          var tg = arguments.length > 1 ? String(arguments[1] || '') : '';
+          var self = this === undefined || this === null ? window : this;
+          if (tg === '_self' || tg === '_top' || tg === '_parent') return oo.apply(self, arguments);
+          var t = Date.now();
+          if (budget > 0 && t - stamp <= 5000) { budget = 0; return oo.apply(self, arguments); }
+          S.defused++;
+          if (S.log.length < 10) S.log.push(String(arguments[0]).slice(0, 120));
+          return decoy();
+        } catch (e) {}
+        return oo.apply(window, arguments);
+      };
+      window.open = W;
+      undo.push(function () {
+        if (window.open === W) window.open = oo;
+        for (var e2 = 0; e2 < evs.length; e2++) { try { window.removeEventListener(evs[e2], arm, true); } catch (x) {} }
+      });
+      return true;
+    };
+
+    // pemasang properti bertingkat (a.b.c): menunggu induk yang belum ada, lalu memasang pembuat deskriptor [mk] di ujungnya
+    var walk = function (root, parts, n, mk) {
+      var key = parts[n], d = Object.getOwnPropertyDescriptor(root, key);
+      if (d && d.configurable === false) return;
+      if (n === parts.length - 1) {
+        Object.defineProperty(root, key, mk());
+        undo.push(function () { try { if (d) Object.defineProperty(root, key, d); else delete root[key]; } catch (x) {} });
+        return;
+      }
+      if (isObj(root[key])) { walk(root[key], parts, n + 1, mk); return; }
+      var val;
+      Object.defineProperty(root, key, {
+        configurable: true, enumerable: true,
+        get: function () { return val; },
+        set: function (v) { val = v; if (isObj(v)) { try { walk(v, parts, n + 1, mk); } catch (x) {} } }
+      });
+      // pelepasan memulangkan nilai yang sudah diisi halaman (bukan menghapusnya) supaya halaman tidak kehilangan objeknya
+      undo.push(function () {
+        try {
+          if (val === undefined && !d) delete root[key];
+          else Object.defineProperty(root, key, { value: val, writable: true, configurable: true, enumerable: true });
+        } catch (x) {}
+      });
+    };
+    var path = function (s) {
+      var p = String(s || '').split('.');
+      for (var q = 0; q < p.length; q++) if (!p[q] || p[q].replace(/[A-Za-z0-9_]/g, '') !== '' || /^[0-9]/.test(p[q]) || p[q].length > 60) return null;
+      return p.length && p.length <= 6 ? p : null;
+    };
+    var aopr = function (a) {
+      var p = path(a[0]);
+      if (!p) return false;
+      var msg = 'Dumul' + Math.floor(Math.random() * 1e8);
+      walk(window, p, 0, function () {
+        return { configurable: true, enumerable: false, get: function () { throw new ReferenceError(msg); }, set: function () {} };
+      });
+      return true;
+    };
+    var NOPE = {};
+    var cv = function (s) {
+      s = String(s);
+      if (s === 'true') return true;
+      if (s === 'false') return false;
+      if (s === 'null') return null;
+      if (s === 'undefined') return undefined;
+      if (s === 'noopFunc') return function () {};
+      if (s === 'trueFunc') return function () { return true; };
+      if (s === 'falseFunc') return function () { return false; };
+      if (s === 'emptyStr') return '';
+      if (s === 'emptyArr') return [];
+      if (s === 'emptyObj') return {};
+      if (/^-?[0-9]{1,9}/.test(s) && String(+s) === s) return +s;
+      return NOPE;
+    };
+    var setc = function (a) {
+      var p = path(a[0]), v = cv(a[1]);
+      if (!p || v === NOPE) return false;
+      walk(window, p, 0, function () {
+        return { configurable: true, enumerable: true, get: function () { return v; }, set: function () {} };
+      });
+      return true;
+    };
+    var run = { 'window-open-defuser': wod, 'abort-on-property-read': aopr, 'set-constant': setc };
+    for (i = 0; i < act.length; i++) {
+      var f = run[act[i].n];
+      if (!f) continue;
+      try { if (f(act[i].a || [])) S.on.push(act[i].n); } catch (e) {}
+    }
+  } catch (e) {}
+})();
+"""
+}
