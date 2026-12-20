@@ -48,6 +48,7 @@ internal class BrowserMenu(
         fun choosePickFolder()
         fun showSettings()
         fun openQueue()
+        fun showYoutube()
         fun goHome()
         fun shareUrl()
         fun copyPageUrl()
@@ -119,6 +120,8 @@ internal class BrowserMenu(
         MenuDef("folder", "Folder simpan", BrowserPanels.MenuItem(R.drawable.ic_folder, "Folder simpan") { host.choosePickFolder() }),
         MenuDef("setelan", "Setelan unduhan", BrowserPanels.MenuItem(R.drawable.ic_tune, "Setelan unduhan") { host.showSettings() }),
         MenuDef("antrean", "Antrean unduhan", BrowserPanels.MenuItem(R.drawable.ic_download, "Antrean unduhan") { host.openQueue() }),
+        // batch 1 YouTube (branch): baru cek format InnerTube, belum mengantre unduhan
+        MenuDef("youtube", "Unduh YouTube", BrowserPanels.MenuItem(R.drawable.ic_youtube_play, "Unduh YouTube") { host.showYoutube() }),
         // id "layar_utama" dipertahankan (dipakai di simpanan Sesuaikan menu); sejak v0.36.35 isinya Beranda browser (tab kosong), bukan layar utama app
         MenuDef("layar_utama", "Beranda", BrowserPanels.MenuItem(R.drawable.ic_home, "Beranda") { host.goHome() }),
         // bawaan tersembunyi: baru muncul kalau ditambahkan lewat Sesuaikan menu

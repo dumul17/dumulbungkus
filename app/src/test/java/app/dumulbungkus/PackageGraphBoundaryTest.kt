@@ -55,9 +55,9 @@ class PackageGraphBoundaryTest {
         "backup>extract" to 2,
         "backup>storage" to 3,
         "browser>adblock" to 27, // v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
-        "browser>core" to 22, // v0.36.425: HostWatch memakai core.Site; v0.36.450: ExternalLink.forDownloader memakai core.TeraBoxLinks
+        "browser>core" to 24, // v0.36.425: HostWatch memakai core.Site; v0.36.450: ExternalLink.forDownloader memakai core.TeraBoxLinks; batch 1 YouTube (branch): BrowserActivity memakai core.YoutubeLinks + core.formatSize
         "browser>download" to 4,
-        "browser>extract" to 6,
+        "browser>extract" to 7, // batch 1 YouTube (branch): BrowserActivity memakai extract.YoutubeInnerTube
         "browser>media" to 6,
         "browser>script" to 16,
         "browser>vault" to 18, // v0.36.405 batch 6: AutofillPrompt 4 + VaultUnlockDialog 1; v0.36.407 BrowserActivity +CaptureKind
@@ -67,7 +67,7 @@ class PackageGraphBoundaryTest {
         "download>extract" to 7,
         "download>media" to 12,
         "download>storage" to 36,
-        "extract>core" to 58,
+        "extract>core" to 61, // batch 1 YouTube (branch): YoutubeInnerTube memakai core.BODY_PARSE_MAX + core.ExtractScope + core.textCapped
         "extract>media" to 5,
         "extract>storage" to 4,
         "media>core" to 10,

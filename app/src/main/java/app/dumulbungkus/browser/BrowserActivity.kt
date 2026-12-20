@@ -96,6 +96,9 @@ import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RequestHeaders
 import app.dumulbungkus.core.RedirectGuard
+import app.dumulbungkus.core.YoutubeLinks
+import app.dumulbungkus.core.formatSize
+import app.dumulbungkus.extract.YoutubeInnerTube
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.core.ActivityTargets
 import app.dumulbungkus.vault.CaptureCandidate
@@ -267,6 +270,96 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         zoomPanel.show()
+    }
+
+    /** Batch 1 YouTube (branch): satu cek format saja yang jalan; menu tidak punya keadaan sibuk sendiri. */
+    @Volatile
+    private var youtubeBusy = false
+
+    /**
+     * Batch 1 YouTube (branch): cek format InnerTube halaman aktif, tampilkan sebagai dialog.
+     * Belum mengantre unduhan: tujuannya membuktikan format adaptif masih ada di jaringan ini,
+     * atau sudah SABR-only / kena anti-bot. Alamat dibaca hidup dari WebView (navigasi SPA
+     * membuat pageUrl basi), dan dicek ulang saat balasan datang supaya dialog tidak menempel
+     * ke video yang sudah ditinggalkan.
+     */
+    private fun showYoutubeProbe() {
+        if (onStart || homeOver) {
+            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val videoId = YoutubeLinks.videoId(web.url.orEmpty())
+        if (videoId == null) {
+            Toast.makeText(this, "Bukan halaman video YouTube", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (youtubeBusy) {
+            Toast.makeText(this, "Cek format YouTube masih jalan", Toast.LENGTH_SHORT).show()
+            return
+        }
+        youtubeBusy = true
+        val tab = curTab()
+        Toast.makeText(this, "Mengecek format YouTube…", Toast.LENGTH_SHORT).show()
+        bg.launch {
+            val text = try {
+                youtubeProbeText(YoutubeInnerTube.probe(videoId))
+            } catch (e: Exception) {
+                "Gagal cek format YouTube:\n\n" + (e.message ?: e.javaClass.simpleName)
+            }
+            runOnUiThread {
+                youtubeBusy = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (curTab() !== tab || YoutubeLinks.videoId(web.url.orEmpty()) != videoId) {
+                    Toast.makeText(this@BrowserActivity, "Halaman sudah pindah, hasil cek YouTube dibuang", Toast.LENGTH_SHORT).show()
+                    return@runOnUiThread
+                }
+                MaterialAlertDialogBuilder(this@BrowserActivity)
+                    .setTitle("Format YouTube (tes batch 1)")
+                    .setMessage(text)
+                    .setPositiveButton("Tutup", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun youtubeProbeText(p: YoutubeInnerTube.Probe): String = buildString {
+        if (p.title.isNotEmpty()) append(p.title).append("\n")
+        if (p.author.isNotEmpty()) append(p.author)
+        if (p.lengthSeconds > 0) append(" · ").append(p.lengthSeconds / 60).append(":")
+            .append((p.lengthSeconds % 60).toString().padStart(2, '0'))
+        if (p.isLive) append(" · LIVE")
+        append("\n\nStatus: ").append(p.status.ifEmpty { "(kosong)" })
+        if (p.reason.isNotEmpty()) append("\nAlasan: ").append(p.reason)
+        append("\nFormat: ").append(p.totalFormats).append(" total (")
+            .append(p.adaptiveFormats).append(" adaptif, ").append(p.progressiveFormats).append(" progresif), ")
+            .append(p.urlFormats).append(" ber-URL langsung, ").append(p.cipherFormats).append(" tanpa URL")
+        append("\nSABR: ").append(if (p.serverAbr) "ada penanda" else "tidak ada")
+        if (p.hlsManifest) append(" · manifest HLS ada")
+        if (p.expiresInSeconds > 0) append("\nURL kedaluwarsa ±").append(p.expiresInSeconds / 3600).append(" jam")
+        append("\n\n")
+        when {
+            p.sabrOnly -> append("SABR-ONLY: tidak ada format yang bisa diambil jalur ini. Berhenti di batch 1, nilai ulang.")
+            p.usable.isEmpty() -> append("Tidak ada format avc1/mp4a yang bisa digabung mesin remux.")
+            else -> {
+                append("Yang bisa digabung remux (").append(p.usable.size).append("):")
+                for (f in p.usable) {
+                    append("\n• itag ").append(f.itag).append(' ')
+                    append(
+                        when (f.kind) {
+                            YoutubeInnerTube.Kind.VIDEO -> "video"
+                            YoutubeInnerTube.Kind.AUDIO -> "audio"
+                            YoutubeInnerTube.Kind.PROGRESSIVE -> "progresif"
+                        },
+                    )
+                    if (f.qualityLabel.isNotEmpty()) append(' ').append(f.qualityLabel)
+                    if (f.width > 0 && f.height > 0) append(' ').append(f.width).append('x').append(f.height)
+                    if (f.fps > 0) append(' ').append(f.fps).append("fps")
+                    append(' ').append(f.codecs)
+                    if (f.contentLength > 0) append(" · ").append(formatSize(f.contentLength))
+                }
+            }
+        }
+        append("\n\nBatch 1 baru cek format, belum mengunduh.")
     }
 
     // v0.36.12: cari di halaman
@@ -616,6 +709,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun choosePickFolder() = this@BrowserActivity.choosePickFolder(null)
         override fun showSettings() = this@BrowserActivity.showSettings()
         override fun openQueue() = openHost(queue = true)
+        override fun showYoutube() = this@BrowserActivity.showYoutubeProbe()
         override fun goHome() = this@BrowserActivity.goHome()
         override fun shareUrl() = this@BrowserActivity.shareUrl()
         override fun copyPageUrl() = this@BrowserActivity.copyPageUrl()

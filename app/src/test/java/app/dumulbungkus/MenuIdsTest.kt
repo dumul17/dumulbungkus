@@ -26,14 +26,14 @@ class MenuIdsTest {
         return s.substring(a, b)
     }
 
-    @Test fun idMenuTetapDuaPuluhEnamDanTidakKembar() {
+    @Test fun idMenuTetapDuaPuluhTujuhDanTidakKembar() {
         val ids = idRe.findAll(between(source(), "fun menuDefs(", "fun barDefs(")).map { it.groupValues[1] }.toList()
         // v0.36.411: "password" (pintu brankas) disisipkan sesudah tambah_bookmark; v0.36.413: "isi_password" dihapus (isi lewat bar native)
         assertEquals(
             listOf(
                 "tab_baru", "terjemah", "riwayat", "bookmark", "tambah_bookmark", "password", "mesin_cari", "malam", "hapus_data", "simpan",
                 "muat_ulang", "cari", "zoom", "sumber", "log", "desktop", "agen", "pengintai", "adblock", "pintasan", "folder",
-                "setelan", "antrean", "layar_utama", "bagikan", "salin_link",
+                "setelan", "antrean", "youtube", "layar_utama", "bagikan", "salin_link",
             ),
             ids,
         )
