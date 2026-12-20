@@ -1,0 +1,6 @@
+- Aturan scriptlet sendiri per situs di Aturan iklan saya (situs##+js(...)): abort-on-property-read, set-constant, window-open-defuser, plus pengecualian #@#
+- Timer booster opt-in (situs##+js(timer, 10)) untuk mempercepat hitung mundur berbasis timer
+- Perbaikan kasus tepi scriptlet (jalur prototype, nilai induk tertimpa)
+- Cek pembaruan bertanya dulu dan mati secara bawaan
+- Link TeraBox dari app lain langsung membuka layar unduh
+- Tambah metadata toko (fastlane)

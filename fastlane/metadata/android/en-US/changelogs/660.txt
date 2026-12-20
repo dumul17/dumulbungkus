@@ -1,0 +1,6 @@
+- Your own scriptlet rules per site in My ad rules (site##+js(...)): abort-on-property-read, set-constant, window-open-defuser, with #@# exceptions
+- Opt-in timer booster (site##+js(timer, 10)) to speed up timer-based countdowns
+- Fixed scriptlet edge cases (prototype paths, parent values overwritten)
+- Update check asks first and stays off by default
+- TeraBox links from other apps open the download screen directly
+- Added store metadata (fastlane)

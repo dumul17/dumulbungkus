@@ -24,6 +24,15 @@ git push --follow-tags
 
 Run untuk tag itu membuat GitHub Release bertanda **pre-release** dengan APK release terlampir. Di app, tab Lainnya → Pembaruan: cek otomatis saat app dibuka (maksimal sekali per 6 jam), tombol Cek pembaruan, dan saklar Sertakan versi beta. Workflow menolak tag yang berbeda dari `versionName` supaya app tidak menawarkan update yang sama terus-menerus.
 
+### Metadata F-Droid (fastlane)
+
+Folder `fastlane/metadata/android/` berisi judul, deskripsi pendek dan panjang, ikon 512x512, screenshot, dan changelog dalam dua bahasa: `en-US` dan `id`. F-Droid membacanya dari commit yang ditag, jadi perubahan metadata harus sudah ada di commit sebelum tag yang diajukan.
+
+- Changelog bernama `changelogs/<versionCode>.txt` (versionCode dari `app/build.gradle.kts` pada tag itu), maksimal 500 byte. Tiap rilis yang diajukan ke F-Droid butuh berkasnya di kedua bahasa; tanpa berkas itu build tetap jalan, hanya daftar app-nya tanpa catatan perubahan.
+- Batas teks: `title.txt` 50 karakter, `short_description.txt` 80, `full_description.txt` 4000.
+- Tag tetap `vX.Y.Z` yang sama dengan `versionName` (lihat atas); metadata fastlane tidak mengubah cara rilis.
+- Screenshot ada di `images/phoneScreenshots/` (1.jpg sampai 5.jpg, urutan = urutan tampil) dan sama dengan `docs/screenshots/`. Kalau screenshot di docs diganti, salin ke sini juga.
+
 ### Menjadikan rilis beta sebagai rilis stabil
 
 Rilis dari tag selalu bertanda pre-release (beta). Kalau versi itu sudah dites dan mau ditawarkan ke semua pengguna, ubah tandanya:

@@ -1,0 +1,14 @@
+Bungkus downloads every file from a TeraBox, Google Drive or Pixeldrain share link in one go and saves it as a single .zip or straight into a folder. Free, open source (GPL-3.0), no ads and no trackers.
+
+• One link, many files: folders are read all the way down with their structure kept; tick what you want, with search and quick select by file type
+• Pause and resume: interrupted downloads, truncated zips and .part files continue from the last byte, not from zero
+• Many sources: TeraBox, Google Drive (public and private), Pixeldrain (files and lists), direct https:// links and HLS (.m3u8) streams; a small built-in browser can find videos on web pages
+• Queue and notifications: keeps running with the screen off, with Pause and Cancel buttons in the notification
+• Light: a small APK, designed to stay smooth on phones with little RAM
+• Private: everything runs on your phone, logins are stored only on the device and there is no developer server. One optional exception: page translation in the mini browser sends the page text to Google's translation service
+
+Public TeraBox and Google Drive links need no login. Private TeraBox links use an email and password login inside the app; private Drive files use Google login.
+
+Checking for app updates is off by default: the app asks once and does not contact GitHub until you agree.
+
+Needs Android 7.0 or newer.
