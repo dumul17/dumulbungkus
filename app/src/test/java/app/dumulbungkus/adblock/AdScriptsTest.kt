@@ -1,6 +1,7 @@
 package app.dumulbungkus.adblock
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,6 +21,7 @@ class AdScriptsTest {
         "FB_BOX_JS" to AdScripts.FB_BOX_JS,
         "PUSH_JS" to AdScripts.PUSH_JS,
         "DIAG_JS" to AdScripts.DIAG_JS,
+        "HIDDEN_LIST_JS" to AdScripts.HIDDEN_LIST_JS, // v0.36.432
     )
 
     private fun count(s: String, sub: String) = s.split(sub).size - 1
@@ -219,5 +221,25 @@ class AdScriptsTest {
         assertTrue("bukan layar penuh", j.contains("r.width * r.height <= 0.5 * vw * vh && r.width < vw * 0.95"))
         assertTrue("selektor stabil dulu, lalu persis", j.contains("sel(t, true) || sel(t, false)") && j.contains("function ctok(c, stable)"))
         assertTrue("penanda koordinat tetap terganti", !j.contains("__FX__") && !j.contains("__FY__"))
+    }
+
+    // v0.36.432 (UI Aturan iklan saya, patch A): daftar "Disembunyikan di halaman ini" membaca `saved` tiap skrip penyembunyi dan
+    // mengembalikan satu elemen beserta leluhur yang ikut disembunyikan. Skrip pemilik TIDAK diubah: pagar ini menjaga flag-nya.
+    @Test fun daftarDisembunyikanMembacaTigaSumberDanMengembalikanDenganFlagDua() {
+        val s = AdScripts.HIDDEN_LIST_JS
+        for (k in listOf("'__dumulSweep', '__dumulSw'", "'__dumulCollapse', '__dumulCol'", "'__dumulFbBox', '__dumulFb'")) assertTrue("tanpa $k", k in s)
+        assertFalse("spanduk FB sengaja tidak masuk", "__dumulFbApp" in s)
+        assertTrue("flag 2: truthy (hide() menolak) tapi bukan === 1 (isSlot runtuh tidak menganggapnya slot)", "el[it.flag] = 2" in s)
+        assertTrue("leluhur ikut dikembalikan", "p = p.parentElement" in s && "n += undo1(items[j])" in s)
+        for (k in listOf("'wraps', 'lbox', 'pbox', 'fbox'", "o.nl--", "o.n--", "o.seen.delete(el)", "window.__dumulHiddenRestore = function (i)", "JSON.stringify(out)")) assertTrue("tanpa $k", k in s)
+        assertFalse("`$` di raw string Kotlin = templat", s.contains("$"))
+        for ((n, js) in all) if (n != "HIDDEN_LIST_JS") assertFalse("$n memuat __dumulHiddenRestore", "__dumulHiddenRestore" in js)
+    }
+
+    @Test fun fasadDisembunyikanDanUrungkanSemuaMenunjukSkripYangBenar() {
+        assertEquals(AdScripts.HIDDEN_LIST_JS, AdBlock.hiddenListJs())
+        assertEquals("window.__dumulHiddenRestore?window.__dumulHiddenRestore(7):0", AdBlock.hiddenRestoreJs(7))
+        val u = AdBlock.hiddenUndoAllJs()
+        for (k in listOf("__dumulSweepUndo", "__dumulCollapseUndo", "__dumulFbBoxUndo")) assertTrue("tanpa $k", k in u)
     }
 }

@@ -237,4 +237,15 @@ object AdBlock {
 
     /** Skrip laporan struktur halaman (teks "typing", iframe, elemen melayang, shadow DOM, catatan pemburu); hasilnya teks. */
     fun diagJs(): String = DIAG_JS
+
+    // ---------- daftar yang disembunyikan di halaman ini (v0.36.432) ----------
+
+    /** Skrip daftar elemen yang disembunyikan skrip kosmetik di halaman ini; hasilnya JSON `[{s,d,t}]` (lihat [AdScripts.HIDDEN_LIST_JS]). */
+    fun hiddenListJs(): String = AdScripts.HIDDEN_LIST_JS
+
+    /** Kembalikan elemen ke-[i] dari daftar terakhir [hiddenListJs] (beserta leluhur yang ikut disembunyikan); hasilnya jumlah yang dikembalikan. */
+    fun hiddenRestoreJs(i: Int): String = "window.__dumulHiddenRestore?window.__dumulHiddenRestore($i):0"
+
+    /** Urungkan semua penyembunyi sekaligus; hasilnya jumlah elemen yang dikembalikan. */
+    fun hiddenUndoAllJs(): String = AdScripts.HIDDEN_UNDO_ALL_JS
 }

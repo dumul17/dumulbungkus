@@ -84,6 +84,70 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
         }
     }
 
+    /** v0.36.432: satu pintu `evaluateJavascript` untuk daftar "Disembunyikan di halaman ini" (RegistryRatchetTest: AdblockSheet 4→5). */
+    private fun evalTop(code: String, done: (String?) -> Unit) {
+        web.evaluateJavascript(code) { done(it) }
+    }
+
+    /**
+     * v0.36.432 (UI Aturan iklan saya, patch A): daftar elemen yang disembunyikan skrip di halaman ini, bukan daftar aturan mentah.
+     * Ketuk satu untuk mengembalikannya (beserta kotak pembungkus yang ikut disembunyikan). Belum permanen: sesudah halaman dimuat
+     * ulang disembunyikan lagi; pengecualian situs permanen menyusul di patch berikutnya.
+     */
+    private fun showHiddenHere() {
+        evalTop(AdBlock.hiddenListJs()) { raw ->
+            val txt = try {
+                JSONTokener(raw ?: "null").nextValue() as? String
+            } catch (_: Exception) {
+                null
+            }
+            val arr = try {
+                if (txt.isNullOrEmpty()) null else org.json.JSONArray(txt)
+            } catch (_: Exception) {
+                null
+            }
+            if (arr == null || arr.length() == 0) {
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle("Disembunyikan di halaman ini")
+                    .setMessage(
+                        "Belum ada elemen yang disembunyikan skrip di halaman ini (atau halamannya belum selesai dimuat). " +
+                            "Yang disembunyikan aturan CSS (daftar bawaan atau Aturan iklan saya) belum tercantum di sini.",
+                    )
+                    .setPositiveButton("Tutup", null)
+                    .show()
+                return@evalTop
+            }
+            val labels = Array(arr.length()) { i ->
+                val o = arr.optJSONObject(i)
+                val t = o?.optString("t").orEmpty()
+                "[" + o?.optString("s").orEmpty() + "] " + o?.optString("d").orEmpty() + if (t.isEmpty()) "" else "\n" + t
+            }
+            MaterialAlertDialogBuilder(activity)
+                .setTitle("Disembunyikan di halaman ini (${arr.length()})")
+                .setItems(labels) { _, i ->
+                    MaterialAlertDialogBuilder(activity)
+                        .setTitle("Kembalikan elemen ini?")
+                        .setMessage(labels[i] + "\n\nMuncul lagi sampai halaman dimuat ulang.")
+                        .setPositiveButton("Kembalikan") { _, _ ->
+                            evalTop(AdBlock.hiddenRestoreJs(i)) { r ->
+                                Toast.makeText(activity, "${r ?: "0"} elemen dikembalikan", Toast.LENGTH_SHORT).show()
+                                showHiddenHere()
+                            }
+                        }
+                        .setNegativeButton("Batal") { _, _ -> showHiddenHere() }
+                        .setOnCancelListener { showHiddenHere() }
+                        .show()
+                }
+                .setNeutralButton("Kembalikan semua") { _, _ ->
+                    evalTop(AdBlock.hiddenUndoAllJs()) { r ->
+                        Toast.makeText(activity, "${r ?: "0"} elemen dikembalikan (penyembunyi berhenti sampai halaman dimuat ulang)", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("Tutup", null)
+                .show()
+        }
+    }
+
     /**
      * v0.36.68: Adblock sebagai panel layar penuh ([AdblockPanel]) seperti Bookmark/Riwayat: tiap fitur punya ikon, penjelasan singkat,
      * dan saklar (atau panah kalau membuka layar lain). Saklar tidak memuat ulang satu per satu; halaman dimuat ulang sekali saat panel ditutup.
@@ -310,6 +374,15 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                             c.close()
                             startPickAd()
                         },
+                    )
+                    // v0.36.432: daftar yang disembunyikan di halaman ini, ketuk untuk mengembalikan
+                    here.add(
+                        AdblockPanel.Row(
+                            icon = R.drawable.ic_view_list,
+                            title = "Disembunyikan di halaman ini",
+                            desc = "Elemen yang disembunyikan otomatis di halaman ini. Ketuk satu untuk mengembalikannya kalau salah sembunyi.",
+                            enabled = on,
+                        ) { showHiddenHere() },
                     )
                     if (AdBlock.sweep) {
                         here.add(

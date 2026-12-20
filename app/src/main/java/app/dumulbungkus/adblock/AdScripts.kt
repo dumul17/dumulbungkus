@@ -1836,6 +1836,85 @@ internal object AdScripts {
 })();
 """
 
+    /**
+     * v0.36.432 (UI Aturan iklan saya, patch A): daftar elemen yang disembunyikan skrip di halaman ini (penyapu, runtuh slot, kotak FB),
+     * dibaca dari `saved` tiap skrip tanpa mengubah satu pun skrip itu; hasilnya JSON `[{s: sumber, d: deskripsi, t: cuplikan}]`.
+     * Mendefinisikan `window.__dumulHiddenRestore(i)`: mengembalikan elemen ke-i beserta leluhurnya yang ikut disembunyikan (kalau
+     * tidak, elemennya tetap tak terlihat) dan menandainya (flag = 2) supaya skrip pemiliknya tidak menyembunyikannya lagi di halaman
+     * ini. Belum permanen: sesudah dimuat ulang disembunyikan lagi (pengecualian situs menyusul). Spanduk FB (`__dumulFbApp`) sengaja
+     * tidak masuk: pemulihannya satu paket dengan gesernya.
+     */
+    internal const val HIDDEN_LIST_JS = """
+(function () {
+  var SRC = [['Sapu', '__dumulSweep', '__dumulSw'], ['Runtuh', '__dumulCollapse', '__dumulCol'], ['Kotak FB', '__dumulFbBox', '__dumulFb']];
+  var items = window.__dumulHiddenItems = [], out = [], seen = [];
+  function describe(el) {
+    var s = el.tagName.toLowerCase();
+    if (el.id) s += '#' + String(el.id).slice(0, 30);
+    var c = (typeof el.className === 'string' ? el.className : '').trim().split(/\s+/)[0];
+    if (c) s += '.' + c.slice(0, 30);
+    return s;
+  }
+  function snippet(el) {
+    var t = '';
+    try { t = (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60); } catch (e) {}
+    if (!t) {
+      try {
+        var f = el.tagName === 'IFRAME' ? el : el.querySelector('iframe[src]');
+        if (f) t = 'iframe ' + new URL(f.getAttribute('src'), location.href).hostname;
+        else if (el.querySelector('img')) t = '(gambar)';
+      } catch (e) {}
+    }
+    return t;
+  }
+  for (var s = 0; s < SRC.length; s++) {
+    var o = window[SRC[s][1]];
+    if (!o || !o.saved) continue;
+    for (var i = 0; i < o.saved.length; i++) {
+      var el = o.saved[i][0];
+      if (!el || !el.isConnected || seen.indexOf(el) >= 0) continue;
+      seen.push(el);
+      items.push({ el: el, o: o, flag: SRC[s][2] });
+      out.push({ s: SRC[s][0], d: describe(el), t: snippet(el) });
+    }
+  }
+  function undo1(it) {
+    var o = it.o, el = it.el, a = null, k;
+    for (k = 0; k < o.saved.length; k++) {
+      if (o.saved[k][0] === el) { a = o.saved[k]; o.saved.splice(k, 1); break; }
+    }
+    if (!a) return 0;
+    try {
+      el.style.removeProperty('display');
+      if (a[1]) el.style.setProperty('display', a[1], a[2]);
+      el[it.flag] = 2;
+      if (a[3]) { if (o.nl > 0) o.nl--; } else if (o.n > 0) o.n--;
+      var ks = ['wraps', 'lbox', 'pbox', 'fbox'];
+      for (k = 0; k < ks.length; k++) {
+        if (o[ks[k]]) o[ks[k]] = o[ks[k]].filter(function (x) { return x !== el; });
+      }
+      if (o.seen && o.seen.delete) o.seen.delete(el);
+    } catch (e) { return 0; }
+    return 1;
+  }
+  window.__dumulHiddenRestore = function (i) {
+    var it = items[i], n = 0, p, j;
+    if (!it) return 0;
+    for (p = it.el; p; p = p.parentElement) {
+      for (j = 0; j < items.length; j++) if (items[j].el === p) n += undo1(items[j]);
+    }
+    return n;
+  };
+  return JSON.stringify(out);
+})()
+"""
+
+    /** v0.36.432: urungkan semua skrip penyembunyi sekaligus (sama dengan "Urungkan semua" Sapuan, plus runtuh slot dan kotak FB); skrip berhenti sampai dimuat ulang. */
+    internal const val HIDDEN_UNDO_ALL_JS =
+        "(function(){var n=0;try{if(window.__dumulSweepUndo)n+=window.__dumulSweepUndo()}catch(e){}" +
+            "try{if(window.__dumulCollapseUndo)n+=window.__dumulCollapseUndo()}catch(e){}" +
+            "try{if(window.__dumulFbBoxUndo)n+=window.__dumulFbBoxUndo()}catch(e){}return n})()"
+
     internal const val DIAG_JS = """
 (function () {
   var out = [], budget = 20000, shadows = 0, frames = [], floats = [], typing = [], imgs = [], links = [];
