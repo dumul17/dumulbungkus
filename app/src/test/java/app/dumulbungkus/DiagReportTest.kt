@@ -78,7 +78,7 @@ class DiagReportTest {
                 shadow("https://c.test/2", 20, blocked = true),
             ),
         )
-        val bagian = out.substringAfter("--- shadow score (belum memblokir) ---\n").substringBefore("--- host pihak ketiga ---")
+        val bagian = out.substringAfter("--- shadow score (70+ memblokir sub-sumber daya pihak ketiga) ---\n").substringBefore("--- host pihak ketiga ---")
         assertEquals(
             "lolos 0-39=1 40-69=1 70+=2\n" +
                 "diblokir 0-39=1 40-69=0 70+=1\n" +

@@ -2,7 +2,9 @@ package app.dumulbungkus.adblock
 
 /**
  * v0.36.396: skor bayangan (shadow score) permintaan, 0..100, untuk mengukur dulu sebelum ada yang diblokir darinya. Murni: tanpa Android,
- * tanpa state, tanpa impor app (sejajar [BlockPolicy]); tidak pernah dibaca balik oleh [BlockPolicy.decide], balasan, atau hitungan blokir.
+ * tanpa state, tanpa impor app (sejajar [BlockPolicy]). v0.36.429 (patch 3): sejak itu [BlockPolicy.decide] membacanya untuk vonis skor
+ * (satu jalur, `BlockPolicy.scoreBlocks`), jadi intercept Kotlin dan cermin NETFAIL_JS memakai angka dan ambang yang sama; balasan dan
+ * hitungan blokir tetap tidak membacanya.
  * Hasilnya satu `Int` terkemas (skor 7 bit + bitmask alasan di atasnya; [UNRATED] = tidak dinilai) supaya satu permintaan tidak
  * mengalokasi objek hasil. Teks alasan ([label]/[reasonText]) hanya dibuat di panel/Diagnosa, tidak di jalur panas.
  *
@@ -16,7 +18,7 @@ internal object AdScore {
     /** 40..69: dicatat sebagai pantauan. */
     const val WATCH = 40
 
-    /** >= 70: would-block (belum memblokir apa pun di patch ini). */
+    /** >= 70: would-block; sejak v0.36.429 juga vonis blokir sumber daya halaman pihak ketiga di [BlockPolicy.decide]. */
     const val BLOCK = 70
 
     // bitmask alasan (nilai bit dikunci AdScoreTest)

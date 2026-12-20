@@ -10,7 +10,7 @@ import org.junit.Test
 /**
  * v0.36.396 (adblock adaptif, patch 1): skor bayangan [AdScore] dikunci: ambang dan bit alasan, token UTUH (bukan substring), bobot
  * label pertama vs tengah vs domain, path/query/POST/media, batas scan, tahap 2 (satu situs/izin/NEVER) dan would-block. Plus pagar
- * sumber: skor tidak boleh masuk [BlockPolicy.decide] dan tidak boleh mengalokasi lewat `split`/regex. Nilai skor korpus kalibrasi
+ * sumber: skor hanya boleh masuk [BlockPolicy.decide] lewat satu fungsi (v0.36.429) dan tidak boleh mengalokasi lewat `split`/regex. Nilai skor korpus kalibrasi
  * dikunci apa adanya (BUKAN karena sudah ideal: yang lolos di tes Dumul belum >= 70 oleh sinyal patch 1, itu data buat ambang patch 2).
  */
 class AdScoreTest {
@@ -241,14 +241,27 @@ class AdScoreTest {
         for (k in listOf("Regex(", ".split(", "Uri.parse", "NetLog", "Site.", "AdPrefs", "Log.")) assertTrue("AdScore memuat $k", src.none { k in it })
     }
 
-    @Test fun keputusanBlokirTidakMembacaSkor() {
-        for (f in listOf("BlockPolicy.kt", "BlockedResponses.kt")) assertTrue("$f membaca AdScore", kode(f).none { "AdScore" in it })
+    @Test fun hanyaScoreBlocksYangMembacaSkorDiKeputusanBlokir() {
+        assertTrue("BlockedResponses membaca AdScore", kode("BlockedResponses.kt").none { "AdScore" in it })
+        val src = kode("BlockPolicy.kt")
+        val awal = src.indexOfFirst { "private fun scoreBlocks(" in it }
+        assertTrue("scoreBlocks hilang", awal >= 0)
+        val akhir = src.drop(awal).indexOfFirst { it == "    }" } + awal
+        for ((i, baris) in src.withIndex()) if ("AdScore" in baris) assertTrue("AdScore dibaca di luar scoreBlocks: $baris", i in awal..akhir)
+        assertEquals("scoreBlocks dipanggil sekali (plus definisinya)", 2, src.count { "scoreBlocks(" in it })
+        assertTrue("hanya sumber daya halaman non-media", src.any { "return sub && !media && scoreBlocks(url, h, pageHost, method, env)" in it })
+    }
+
+    @Test fun requestTapMenghitungVonisDuluBaruSkorBayanganDanMengirimMetode() {
         val tap = File(checkNotNull(AkarSumber.folderOrNull("browser")), "page/RequestTap.kt").readText()
         val vonis = tap.indexOf("AdBlock.shouldBlock(")
         val skor = tap.indexOf("AdBlock.shadowScore(")
         val log = tap.indexOf("NetLog.add(")
-        assertTrue("skor dihitung sesudah vonis final", vonis in 0 until skor)
-        assertTrue("skor dicatat, bukan dipakai memutuskan", skor < log)
-        assertEquals("skor tidak dipakai di tempat lain di RequestTap", 1, Regex("shadowScore\\(").findAll(tap).count())
+        assertTrue("skor bayangan dihitung sesudah vonis final", vonis in 0 until skor)
+        assertTrue("skor bayangan dicatat, bukan dipakai memutuskan", skor < log)
+        assertEquals("skor bayangan tidak dipakai di tempat lain di RequestTap", 1, Regex("shadowScore\\(").findAll(tap).count())
+        assertTrue("metode masuk vonis", tap.contains("host = hostName, method = method)"))
+        val sw = File(checkNotNull(AkarSumber.folderOrNull("browser")), "ads/AdServiceWorker.kt").readText()
+        assertTrue("Service Worker juga mengirim metode", sw.contains("sub = true, method = method)"))
     }
 }

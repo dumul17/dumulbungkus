@@ -117,7 +117,8 @@ internal object DiagReport {
     }
 
     /**
-     * v0.36.396: ringkasan skor bayangan ([AdBlock.shadowScore]); belum memblokir apa pun. Hanya dicetak kalau ada entri bernilai
+     * v0.36.396: ringkasan skor ([AdBlock.shadowScore]). Sejak v0.36.429 skor >= 70 pihak ketiga memblokir sumber daya halaman non-media
+     * ([AdBlock.shouldBlock]), jadi daftar would-block di bawah tinggal yang lolos (media, navigasi, halaman tidak diketahui). Hanya dicetak kalau ada entri bernilai
      * (supaya keluaran tanpa skor tetap sama persis) dan diletakkan SEBELUM daftar host pihak ketiga, karena laporan dipotong di
      * [MAX_CHARS] dari ekor. Host saja, tanpa path/query (aman ditempel ke chat).
      * Titik buta: fetch yang digagalkan JS sebelum sampai pencegat tidak tercatat, jadi ketiadaan host di sini bukan bukti bersih.
@@ -139,7 +140,7 @@ internal object DiagReport {
             val b = if (s < AdBlock.SHADOW_WATCH) 0 else if (s < AdBlock.SHADOW_BLOCK) 1 else 2
             if (e.blocked) held[b]++ else pass[b]++
         }
-        sb.append("--- shadow score (belum memblokir) ---\n")
+        sb.append("--- shadow score (70+ memblokir sub-sumber daya pihak ketiga) ---\n")
         sb.append("lolos 0-39=").append(pass[0]).append(" 40-69=").append(pass[1]).append(" 70+=").append(pass[2]).append('\n')
         sb.append("diblokir 0-39=").append(held[0]).append(" 40-69=").append(held[1]).append(" 70+=").append(held[2]).append('\n')
         val hits = rated.filter { !it.blocked && wouldBlock(it.shadow) }.groupBy { hostOf(it.url) }.filterKeys { it.isNotEmpty() }

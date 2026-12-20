@@ -44,7 +44,8 @@ class BlockPolicyTest {
         enabled: Boolean = true,
         strict: Boolean = false,
         env: Env = Env(),
-    ) = BlockPolicy.decide(url, page, media, sub, host, enabled, strict, env)
+        method: String = "GET",
+    ) = BlockPolicy.decide(url, page, media, sub, host, enabled, strict, env, method)
 
     // ---------- saklar dan hubung-singkat ----------
 
@@ -169,6 +170,60 @@ class BlockPolicyTest {
         assertTrue(block("https://adserver.example.org/x", sub = true))
         assertTrue(block("https://telemetry.example.org/x", sub = true))
         assertFalse(block(u, page = "trackerexample.com", sub = true)) // satu situs
+    }
+
+    // ---------- vonis skor (v0.36.429, adblock adaptif patch 3) ----------
+    // Label metrics/px bukan label pelacak baku ([BlockPolicy.TRACK_LABELS]) dan host-nya tidak masuk daftar mana pun, jadi satu-satunya
+    // yang bisa memblokirnya hanya skor [AdScore]: host label pertama 50, path kuat +35, path biasa +20, query +10, POST +10.
+
+    @Test fun skorDiAtasAtauTepatDiAmbangDiblokirUntukSumberDayaPihakKetiga() {
+        assertTrue(block("https://metrics.example.org/collect", sub = true)) // 50 + 35 = 85
+        assertTrue(block("https://px.example.org/event", sub = true)) // 50 + 20 = 70, tepat di ambang
+    }
+
+    @Test fun skorDiBawahAmbangTidakDiblokir() {
+        assertFalse(block("https://metrics.example.org/x.js", sub = true)) // 50
+        assertFalse(block("https://px.example.org/x?track=1", sub = true)) // 50 + 10 = 60
+        assertFalse(block("https://cdn.example.org/ad/ads/sponsor.js", sub = true)) // path saja 20+20+20 = 60 (bukan banner.js: itu ekor TRACK_TAILS)
+    }
+
+    @Test fun postMenguatkanSkorSampaiAmbang() {
+        val u = "https://px.example.org/x?track=1" // GET 60, POST 70
+        assertFalse(block(u, sub = true))
+        assertTrue(block(u, sub = true, method = "POST"))
+        assertFalse("POST tidak berdiri sendiri", block("https://cdn.example.org/x.js", sub = true, method = "POST"))
+    }
+
+    @Test fun navigasiDanTemuanPengintaiTidakKenaVonisSkor() {
+        val u = "https://metrics.example.org/collect"
+        assertFalse(block(u, sub = false)) // tautan yang diketuk / popup
+        assertFalse(block(u, sub = true, media = true)) // dikenali pengintai sebagai media
+    }
+
+    @Test fun segmenMediaBerekstensiDilewatiMeskiSkorTinggi() {
+        // host 50 + path kuat (cap 60) = 110, ekstensi .ts menurunkan 30 jadi 80 (>= 70), tapi alasan media membuatnya dilewati
+        assertFalse(block("https://metrics.example.org/collect/beacon/seg.ts", sub = true))
+        assertTrue(block("https://metrics.example.org/collect/beacon/seg.js", sub = true))
+    }
+
+    @Test fun satuSitusIzinNeverDanHalamanTidakDikenalMenekanVonisSkor() {
+        val u = "https://metrics.example.org/collect"
+        assertTrue(block(u, sub = true))
+        assertFalse("satu situs", block(u, page = "example.org", sub = true))
+        assertFalse("situs diizinkan", block(u, sub = true, env = Env(allowed = setOf("news.example.com"))))
+        assertFalse("NEVER", block(u, sub = true, env = Env(never = setOf("metrics.example.org"))))
+        assertFalse("halaman tidak diketahui tidak pernah memblokir, seperti cermin JS", block(u, page = "", sub = true))
+    }
+
+    @Test fun daftarHostTetapMenangDanSkorRendahTidakMembacaIzin() {
+        assertTrue(block("https://metrics.example.org/x.js", sub = true, env = Env(bundled = setOf("metrics.example.org")))) // skor 50 tapi terdaftar
+        val e = Env()
+        assertFalse(block("https://cdn.example.org/app.js", sub = true, env = e))
+        assertFalse("skor rendah tidak membaca izin situs", "allowed" in e.calls)
+    }
+
+    @Test fun matiTetapTidakMemblokirWalauSkorTinggi() {
+        assertFalse(block("https://metrics.example.org/collect", sub = true, enabled = false))
     }
 
     @Test fun urutanBacaanEnvTidakBerubah() {

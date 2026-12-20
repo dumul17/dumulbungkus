@@ -105,16 +105,17 @@ object AdBlock {
      * permintaan ini sebagai media (video, playlist): hanya daftar bawaan yang boleh memblokirnya, supaya Temuan tidak kehilangan
      * video gara-gara daftar unduhan yang luas. [sub]: permintaan sumber daya halaman (bukan navigasi/popup); hanya itu yang kena
      * heuristik nama subdomain, supaya tautan yang diketuk ke mis. tracking.kurir.com tidak diblokir. Aturannya ada di
-     * [BlockPolicy.decide] (dipindah v0.36.298).
+     * [BlockPolicy.decide] (dipindah v0.36.298). [method]: metode HTTP, dibaca vonis skor ([AdScore]) sejak v0.36.429.
      */
-    fun shouldBlock(url: String, pageHost: String, media: Boolean = false, sub: Boolean = false, host: String? = null): Boolean =
-        BlockPolicy.decide(url, pageHost, media, sub, host, enabled, strictVideo, blockEnv)
+    fun shouldBlock(url: String, pageHost: String, media: Boolean = false, sub: Boolean = false, host: String? = null, method: String = "GET"): Boolean =
+        BlockPolicy.decide(url, pageHost, media, sub, host, enabled, strictVideo, blockEnv, method)
 
     // ---------- skor bayangan (v0.36.396); hitungannya di [AdScore], di sini hanya konteks tahap 2 ----------
 
     /**
-     * v0.36.396: skor bayangan permintaan (terkemas, lihat [AdScore]) untuk dicatat di [NetLog] dan Diagnosa; tidak pernah mempengaruhi
-     * [shouldBlock] atau balasan. [AdScore.UNRATED] kalau adblock mati atau permintaannya tidak dinilai. Konteks (satu situs, izin, NEVER)
+     * v0.36.396: skor permintaan (terkemas, lihat [AdScore]) untuk dicatat di [NetLog] dan Diagnosa; fungsi ini sendiri tidak memutuskan apa pun.
+     * Sejak v0.36.429 vonisnya dibaca [BlockPolicy.decide] lewat [AdScore] yang sama (skor >= [AdScore.BLOCK] pihak ketiga, sumber daya halaman
+     * non-media); di sini tetap hanya pencatat dan sisa yang lolos (media, navigasi, halaman tidak diketahui). [AdScore.UNRATED] kalau adblock mati atau permintaannya tidak dinilai. Konteks (satu situs, izin, NEVER)
      * baru dibaca untuk skor >= [AdScore.WATCH], supaya `Site.same` tidak jalan per permintaan. [host] kosong = diturunkan dari [url]
      * (Service Worker); [pageHost] kosong = halaman tidak diketahui.
      */

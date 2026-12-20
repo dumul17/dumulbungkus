@@ -40,10 +40,11 @@ internal class RequestTap(private val host: Host, private val collector: SniffCo
         val kind = if (sniff) MediaSniffer.classify(u) else null
         val hostName = if (main) "" else AdBlock.hostOfUri(uri)
         // v0.36.44: permintaan yang dikenali pengintai sebagai media (saat pengintai nyala) tidak diblokir daftar unduhan
-        val blockedByAd = !main && AdBlock.shouldBlock(u, host.pageHost, kind != null, sub = true, host = hostName)
+        val method = r.method.orEmpty() // v0.36.429: dibaca vonis skor (POST menguatkan), jadi dihitung sebelum vonis
+        val blockedByAd = !main && AdBlock.shouldBlock(u, host.pageHost, kind != null, sub = true, host = hostName, method = method)
         val emptied = !blockedByAd && !main && AdBlock.answersEmpty(u, host.pageHost, hostName) // v0.36.71: permintaan iklan milik situs sendiri
         // v0.36.396: skor bayangan sesudah vonis final; hanya dicatat di NetLog, tidak dibaca balik oleh keputusan/balasan di bawah
-        val method = r.method.orEmpty()
+        // (vonis skor v0.36.429 hidup di BlockPolicy.decide, bukan di sini)
         val shadow = if (main || NetLog.off) -1 else AdBlock.shadowScore(u, hostName, host.pageHost, method)
         val logged = NetLog.add(method, u, main, blockedByAd || emptied, shadow) // v0.36.29: log jaringan
         // v0.36.425: memori host pihak ketiga lintas halaman, hanya diamati (belum dibaca vonis mana pun). Hanya tab aktif yang bukan

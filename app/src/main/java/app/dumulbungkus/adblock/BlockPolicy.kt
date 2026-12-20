@@ -9,6 +9,10 @@ import app.dumulbungkus.core.Site
  * pengguna, daftar host bawaan/unduhan) datang lewat [Env] yang dipanggil malas, sesuai urutan dan hubung-singkat aslinya, supaya
  * keputusannya bisa dikunci test. Catatan: [enabled] dan [strictVideo] dibaca sekali di awal panggilan (aslinya `strictVideo`
  * dibaca di tengah); keduanya `@Volatile` yang hanya berubah dari utas utama, jadi hasilnya sama.
+ *
+ * v0.36.429 (adblock adaptif, patch 3): satu-satunya tempat vonis ini membaca [AdScore] adalah [scoreBlocks], dipanggil di ujung
+ * [decide] hanya untuk sumber daya halaman (`sub`) yang bukan media dan belum kena aturan lain. Aturannya sama dengan cermin di
+ * transport JS (NETFAIL_JS): skor >= [AdScore.BLOCK], pihak ketiga, bukan satu situs, bukan situs yang diizinkan, bukan NEVER.
  */
 internal object BlockPolicy {
     /** Bacaan yang disuntik [AdBlock]. */
@@ -119,6 +123,7 @@ internal object BlockPolicy {
      * permintaan ini sebagai media (video, playlist): hanya daftar bawaan yang boleh memblokirnya, supaya Temuan tidak kehilangan
      * video gara-gara daftar unduhan yang luas. [sub]: permintaan sumber daya halaman (bukan navigasi/popup); hanya itu yang kena
      * heuristik nama subdomain ([trackLabel]), supaya tautan yang diketuk ke mis. tracking.kurir.com tidak diblokir.
+     * [method]: metode HTTP permintaan (POST menguatkan skor di [AdScore.of]); hanya dibaca [scoreBlocks].
      */
     fun decide(
         url: String,
@@ -129,6 +134,7 @@ internal object BlockPolicy {
         enabled: Boolean,
         strictVideo: Boolean,
         env: Env,
+        method: String = "GET",
     ): Boolean {
         if (!enabled) return false
         // v0.36.113: hot path: path huruf kecil dan host dihitung sekali per permintaan ([host] dari pemanggil kalau sudah ada)
@@ -152,12 +158,29 @@ internal object BlockPolicy {
         ) return true
         // v0.36.60: aturan dari repo ([AdRules]) dan dari pengguna ("Tandai iklan"): berlaku juga untuk media, karena disaring tangan
         // v0.36.113: tiga daftar host dicek dalam SATU penelusuran induk domain (dulu tiga kali)
-        if (h.isEmpty() || !hostListed(h, media, env)) return false
+        if (h.isEmpty()) return false
+        // v0.36.429 (adblock adaptif, patch 3): host di luar semua daftar jatuh ke vonis skor, sama dengan cermin NETFAIL_JS. Hanya sumber daya halaman
+        // ([sub]) dan bukan media: tautan yang diketuk (navigasi/popup) dan temuan pengintai tidak ikut. Daftar host tetap menang lebih dulu.
+        if (!hostListed(h, media, env)) return sub && !media && scoreBlocks(url, h, pageHost, method, env)
         if (pageHost.isNotEmpty()) {
             if (Site.same(h, pageHost)) return false // situsnya sendiri
             if (env.isAllowed(pageHost)) return false
         }
         return true
+    }
+
+    /**
+     * v0.36.429 (adblock adaptif, patch 3): vonis skor. true kalau skor [url] >= [AdScore.BLOCK] dan terbukti pihak ketiga dari halaman
+     * [pageHost], tidak satu situs, tidak diizinkan, bukan NEVER ([AdScore.wouldBlock], definisi yang sama dengan skor bayangan). Halaman
+     * tidak diketahui ([pageHost] kosong) tidak pernah memblokir, seperti cermin JS. Segmen media (ekstensi dikenali [AdScore.MEDIA_EXT])
+     * dilewati. Jalur panas: hampir semua permintaan berhenti di cek skor tanpa membaca konteks; [Site.same] dan izin hanya dibaca untuk skor tinggi.
+     */
+    private fun scoreBlocks(url: String, h: String, pageHost: String, method: String, env: Env): Boolean {
+        if (h.isEmpty() || pageHost.isEmpty()) return false
+        val p = AdScore.of(url, method)
+        if (AdScore.scoreOf(p) < AdScore.BLOCK) return false
+        if (AdScore.reasonsOf(p) and AdScore.MEDIA_EXT != 0) return false
+        return AdScore.wouldBlock(AdScore.withContext(p, true, Site.same(h, pageHost), env.isAllowed(pageHost), env.isNever(h)))
     }
 
     /**
