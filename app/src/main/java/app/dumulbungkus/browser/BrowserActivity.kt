@@ -661,8 +661,26 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
+    /** v0.36.450: onCreate berhenti lebih awal karena link TeraBox dikirim ke layar utama; [onDestroy] tidak menyentuh isi yang belum dibuat. */
+    private var forwarded = false
+
+    /**
+     * v0.36.450 (peran browser): link berbagi TeraBox dari app lain (ACTION_VIEW) dikirim ke layar utama, lewat jalur yang sama dengan
+     * filter TeraBox di manifest ([ComposeHostActivity.handleShare]): kolom terisi dan langsung Cek. True = sudah dikirim, jangan dibuka di sini.
+     */
+    private fun sendToDownloader(i: Intent): Boolean {
+        val url = ExternalLink.urlOf(i.action, i.dataString, null)?.takeIf { ExternalLink.forDownloader(it) } ?: return false
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setClassName(this, ActivityTargets.COMPOSE_HOST))
+        return true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (sendToDownloader(intent)) {
+            forwarded = true
+            finish() // finish() di onCreate: sistem langsung memanggil onDestroy, tanpa onStart/onResume
+            return
+        }
         AdServiceWorker.install() // v0.36.85: permintaan Service Worker ikut disaring dan dicatat
         AdBlock.load(applicationContext) // daftar host iklan + saklar; murah, dan tidak memuat ulang daftar kalau sudah ada
         AdRules.load(applicationContext) // v0.36.74: aturan pribadi dibaca dari HP saja, tidak lagi diunduh dari GitHub
@@ -1084,6 +1102,7 @@ class BrowserActivity : AppCompatActivity() {
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (sendToDownloader(intent)) return // v0.36.450: link TeraBox ke layar utama; tab dan intent browser yang sekarang tidak diubah
         setIntent(intent)
         ExternalLink.urlOf(intent.action, intent.dataString, intent.getStringExtra(EXTRA_URL))?.let { openGiven(it) }
     }
@@ -1099,6 +1118,10 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (forwarded) {
+            super.onDestroy() // belum ada apa pun yang dipasang (onCreate berhenti lebih awal)
+            return
+        }
         CaptureScript.host.clear(captureHost)
         life.destroyed()
         super.onDestroy()

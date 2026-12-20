@@ -44,6 +44,29 @@ class BrowserRoleTest {
         assertNull(ExternalLink.urlOf(view, null, null))
     }
 
+    @Test fun linkBerbagiTeraBoxKeLayarUnduh() {
+        for (ok in listOf(
+            "https://terabox.com/s/1AbC_d-9", "https://www.terabox.com/s/1AbC", "https://1024tera.com/sharing/link?surl=AbC123",
+            "https://www.terabox.com/wap/share/filelist?surl=AbC123", "http://dm.terabox.app/s/1xyz",
+        )) assertTrue(ok, ExternalLink.forDownloader(ok))
+    }
+
+    @Test fun halamanTeraBoxBiasaDanSitusLainTetapDiBrowser() {
+        for (no in listOf(
+            "https://terabox.com/", "https://www.terabox.com/main?category=all", "https://evil.example/s/1abc", "https://evil.example/?x=terabox.com&surl=abc",
+            "https://terabox.com.evil.example/s/1abc", "https://drive.google.com/file/d/abc/view", "https://example.com/",
+        )) assertFalse(no, ExternalLink.forDownloader(no))
+    }
+
+    @Test fun teraBoxDikirimHanyaDariLinkLuarBukanExtraWidget() {
+        val src = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        assertTrue(src.contains("ExternalLink.urlOf(i.action, i.dataString, null)")) // extra widget tidak ikut dialihkan
+        assertTrue(src.contains("if (sendToDownloader(intent)) return")) // onNewIntent
+        // finish() di onCreate memanggil onDestroy langsung: isinya wajib dijaga supaya tidak menyentuh lateinit yang belum ada
+        val destroy = src.substringAfter("override fun onDestroy() {").substringBefore("CaptureScript.host.clear(captureHost)")
+        assertTrue(destroy.contains("if (forwarded)"))
+    }
+
     private fun manifest(): String {
         val f = AkarSumber.akarSemua().map { File(it, "../../../AndroidManifest.xml") }.firstOrNull { it.isFile }
         return checkNotNull(f) { "AndroidManifest.xml :app tidak ketemu" }.readText()

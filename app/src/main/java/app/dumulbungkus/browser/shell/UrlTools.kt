@@ -1,5 +1,6 @@
 package app.dumulbungkus.browser.shell
 
+import app.dumulbungkus.core.TeraBoxLinks
 import app.dumulbungkus.core.UrlHost
 
 /**
@@ -223,4 +224,11 @@ object ExternalLink {
         if (action != ACTION_VIEW) return null
         return data?.trim()?.takeIf { WEB.matches(it) }
     }
+
+    /**
+     * v0.36.450: link berbagi TeraBox dari app lain tidak dibuka sebagai halaman web, tapi dikirim ke layar utama (Beranda, langsung Cek).
+     * Syaratnya sama dengan filter TeraBox di manifest layar utama (host TeraBox + kode share), jadi beranda `terabox.com` atau halaman
+     * akun tetap terbuka di browser mini.
+     */
+    fun forDownloader(url: String): Boolean = TeraBoxLinks.isValid(url) && TeraBoxLinks.extractSurl(url) != null
 }
