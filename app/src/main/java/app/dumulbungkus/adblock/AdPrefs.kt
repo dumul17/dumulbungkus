@@ -19,6 +19,7 @@ internal object AdPrefs {
     private const val KEY_DIAGNET = "adblock_diag_net"
     private const val KEY_WGUARD = "adblock_worker_guard"
     private const val KEY_WSGUARD = "adblock_ws_guard"
+    private const val KEY_RUMGUARD = "adblock_rum_guard"
 
     @Volatile
     var enabled = true
@@ -89,6 +90,16 @@ internal object AdPrefs {
     var wsGuard = false
         private set
 
+    /**
+     * v0.36.430 (adblock adaptif, patch 6): blokir pelaporan error, RUM/APM, rekaman sesi, dan analitik produk pihak ketiga
+     * ([BlockPolicy.RUM_HOSTS]: Sentry, Datadog, New Relic, LogRocket, Hotjar, Mixpanel, dst.) untuk sumber daya halaman, fetch/XHR/beacon.
+     * Keputusan produk, bukan celah mesin: situs yang memakai layanan itu untuk fitur sendiri (mis. login lewat Branch, pelacakan error yang
+     * ditunggu skrip) bisa terganggu, jadi bawaan MATI. Ikut mati kalau situsnya diizinkan lewat "Izinkan iklan di situs ini".
+     */
+    @Volatile
+    var rumGuard = false
+        private set
+
     /** v0.36.50: tahan pengalihan halaman utama dari skrip tepat setelah ketukan yang bukan pada tautan ([AdBlock.shouldHoldNav]). */
     @Volatile
     var navGuard = true
@@ -105,6 +116,7 @@ internal object AdPrefs {
         diagNet = p.getBoolean(KEY_DIAGNET, false)
         workerGuard = p.getBoolean(KEY_WGUARD, false)
         wsGuard = p.getBoolean(KEY_WSGUARD, false)
+        rumGuard = p.getBoolean(KEY_RUMGUARD, false)
         emptyMode = p.getInt(KEY_EMPTY, 0).coerceIn(0, 4)
         allow = try {
             val a = JSONArray(p.getString(KEY_ALLOW, null) ?: "[]")
@@ -179,6 +191,11 @@ internal object AdPrefs {
     fun setWsGuard(ctx: Context, on: Boolean) {
         wsGuard = on
         BrowserPrefs.sp(ctx).edit().putBoolean(KEY_WSGUARD, on).apply()
+    }
+
+    fun setRumGuard(ctx: Context, on: Boolean) {
+        rumGuard = on
+        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_RUMGUARD, on).apply()
     }
 
     fun setDiagNet(ctx: Context, on: Boolean) {

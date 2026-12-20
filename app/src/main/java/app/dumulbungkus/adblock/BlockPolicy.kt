@@ -58,6 +58,44 @@ internal object BlockPolicy {
      */
     private val ownAdMatcher = PathMatcher(OWN_AD_PART, OWN_AD_TAIL)
 
+    /**
+     * v0.36.430 (adblock adaptif, patch 6): domain layanan pelaporan error, RUM/APM, rekaman sesi, dan analitik produk/atribusi pihak ketiga.
+     * Hanya dibaca kalau saklar [AdPrefs.rumGuard] nyala (bawaan MATI); cocok untuk domain itu dan semua subdomainnya. Sengaja daftar kecil
+     * yang disaring tangan per layanan (bukan daftar tracker besar, bukan tebakan perilaku): tiap entri adalah domain yang kerjanya memang hanya
+     * menerima telemetri atau memuat agen telemetri. Dicerminkan ke JS lewat [AdFrames.rulesJson] supaya fetch/XHR/beacon ikut gagal sungguhan.
+     */
+    internal val RUM_HOSTS: Set<String> = setOf(
+        // pelaporan error
+        "sentry.io", "sentry-cdn.com", "bugsnag.com", "rollbar.com", "raygun.io", "airbrake.io", "trackjs.com", "instabug.com", "honeybadger.io",
+        // RUM / APM
+        "datadoghq.com", "datadoghq.eu", "datadoghq-browser-agent.com", "browser-intake-datadoghq.com", "browser-intake-datadoghq.eu",
+        "newrelic.com", "nr-data.net", "pingdom.net", "go-mpulse.net", "speedcurve.com", "appdynamics.com", "eum-appdynamics.com",
+        // rekaman sesi / peta panas
+        "logrocket.com", "logrocket.io", "lr-ingest.io", "lr-in.com", "lr-in-prod.com", "hotjar.com", "hotjar.io", "fullstory.com",
+        "mouseflow.com", "smartlook.com", "smartlook.cloud", "clarity.ms", "inspectlet.com", "luckyorange.com", "luckyorange.net", "crazyegg.com",
+        // analitik produk / atribusi
+        "mixpanel.com", "mxpnl.com", "pendo.io", "branch.io", "impactradius.com", "impactradius-event.com",
+    )
+
+    /** [h] atau induk domainnya (berhenti sebelum tingkat teratas) ada di [RUM_HOSTS]. */
+    private fun rumHit(h: String): Boolean {
+        var x = h
+        while (true) {
+            if (x in RUM_HOSTS) return true
+            val i = x.indexOf('.')
+            if (i < 0) return false
+            x = x.substring(i + 1)
+            if (x.indexOf('.') < 0) return false
+        }
+    }
+
+    /**
+     * v0.36.430: vonis saklar RUM. Sumber daya halaman ([sub]) non-media ke host [RUM_HOSTS] dari situs lain; halaman tidak diketahui, situs
+     * yang diizinkan, dan NEVER menekan, sama dengan cermin JS.
+     */
+    private fun rumBlocks(h: String, pageHost: String, env: Env): Boolean =
+        pageHost.isNotEmpty() && rumHit(h) && !Site.same(h, pageHost) && !env.isAllowed(pageHost) && !env.isNever(h)
+
     /** v0.36.402: daftar platform multi-tenant ([Site.PLATFORMS]) untuk aproksimasi satu-situs di JS ([AdFrames.rulesJson]); lewat sini supaya AdFrames tidak mengimpor core. */
     internal fun platforms(): Set<String> = Site.PLATFORMS
 
@@ -124,6 +162,7 @@ internal object BlockPolicy {
      * video gara-gara daftar unduhan yang luas. [sub]: permintaan sumber daya halaman (bukan navigasi/popup); hanya itu yang kena
      * heuristik nama subdomain ([trackLabel]), supaya tautan yang diketuk ke mis. tracking.kurir.com tidak diblokir.
      * [method]: metode HTTP permintaan (POST menguatkan skor di [AdScore.of]); hanya dibaca [scoreBlocks].
+     * [rum]: saklar blokir analitik/RUM/replay ([AdPrefs.rumGuard], bawaan mati), hanya dibaca [rumBlocks].
      */
     fun decide(
         url: String,
@@ -135,6 +174,7 @@ internal object BlockPolicy {
         strictVideo: Boolean,
         env: Env,
         method: String = "GET",
+        rum: Boolean = false,
     ): Boolean {
         if (!enabled) return false
         // v0.36.113: hot path: path huruf kecil dan host dihitung sekali per permintaan ([host] dari pemanggil kalau sudah ada)
@@ -161,6 +201,8 @@ internal object BlockPolicy {
         if (h.isEmpty()) return false
         // v0.36.429 (adblock adaptif, patch 3): host di luar semua daftar jatuh ke vonis skor, sama dengan cermin NETFAIL_JS. Hanya sumber daya halaman
         // ([sub]) dan bukan media: tautan yang diketuk (navigasi/popup) dan temuan pengintai tidak ikut. Daftar host tetap menang lebih dulu.
+        // v0.36.430 (adblock adaptif, patch 6): domain telemetri/RUM/replay, hanya kalau saklarnya nyala; sebelum vonis skor karena lebih pasti
+        if (rum && sub && !media && rumBlocks(h, pageHost, env)) return true
         if (!hostListed(h, media, env)) return sub && !media && scoreBlocks(url, h, pageHost, method, env)
         if (pageHost.isNotEmpty()) {
             if (Site.same(h, pageHost)) return false // situsnya sendiri

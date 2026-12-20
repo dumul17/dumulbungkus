@@ -215,6 +215,21 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         c.refresh()
                     },
                 )
+                // v0.36.430 (adblock adaptif, patch 6): layanan pelaporan error, RUM, rekaman sesi, dan analitik produk pihak ketiga; bawaan mati
+                protect.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_shield,
+                        title = "Blokir analitik, pelaporan error, dan rekaman sesi",
+                        desc = "Tolak layanan pihak ketiga seperti Sentry, Datadog, New Relic, LogRocket, Hotjar, dan Mixpanel (permintaan dan fetch/XHR/beacon-nya). Bawaan mati: situs yang memakai layanan itu untuk fiturnya sendiri bisa terganggu. Muat ulang halaman setelah mengubah.",
+                        checked = AdBlock.rumGuard,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setRumGuard(activity, !AdBlock.rumGuard)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
                 // v0.36.85: diagnostik: catat panggilan JS (Worker, beacon, XHR, ...) ke log jaringan
                 protect.add(
                     AdblockPanel.Row(

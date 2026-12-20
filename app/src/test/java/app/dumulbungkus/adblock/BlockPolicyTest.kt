@@ -45,7 +45,8 @@ class BlockPolicyTest {
         strict: Boolean = false,
         env: Env = Env(),
         method: String = "GET",
-    ) = BlockPolicy.decide(url, page, media, sub, host, enabled, strict, env, method)
+        rum: Boolean = false,
+    ) = BlockPolicy.decide(url, page, media, sub, host, enabled, strict, env, method, rum)
 
     // ---------- saklar dan hubung-singkat ----------
 
@@ -224,6 +225,52 @@ class BlockPolicyTest {
 
     @Test fun matiTetapTidakMemblokirWalauSkorTinggi() {
         assertFalse(block("https://metrics.example.org/collect", sub = true, enabled = false))
+    }
+
+    // ---------- saklar RUM/analitik/replay (v0.36.430, adblock adaptif patch 6) ----------
+
+    @Test fun rumMatiTidakMemblokirDomainTelemetri() {
+        assertFalse(block("https://o1.ingest.sentry.io/api/1/envelope/", sub = true))
+        assertFalse(block("https://static.hotjar.com/c/hotjar-1.js", sub = true))
+    }
+
+    @Test fun rumNyalaMemblokirDomainDanSubdomainPihakKetiga() {
+        assertTrue(block("https://o1.ingest.sentry.io/api/1/envelope/", sub = true, rum = true))
+        assertTrue(block("https://static.hotjar.com/c/hotjar-1.js", sub = true, rum = true))
+        assertTrue(block("https://cdn.mxpnl.com/libs/mixpanel-2-latest.min.js", sub = true, rum = true))
+        assertTrue(block("https://bam.nr-data.net/events/1/abc", sub = true, rum = true))
+        assertTrue(block("https://x.clarity.ms/collect", sub = true, rum = true))
+        assertFalse("akhiran nama bukan subdomain", block("https://notsentry.io/x", sub = true, rum = true))
+        assertFalse("domain lain yang memuat nama layanan di depan", block("https://clarity.ms.contoh.net/x.js", sub = true, rum = true))
+        assertFalse("host biasa tidak tersentuh", block("https://cdn.example.org/app.js", sub = true, rum = true))
+    }
+
+    @Test fun rumHanyaSumberDayaHalamanBukanNavigasiAtauMedia() {
+        val u = "https://o1.ingest.sentry.io/api/1/envelope/"
+        assertFalse("tautan yang diketuk / popup", block(u, sub = false, rum = true))
+        assertFalse("dikenali pengintai sebagai media", block(u, sub = true, media = true, rum = true))
+    }
+
+    @Test fun rumDitekanSatuSitusIzinNeverHalamanKosongDanAdblockMati() {
+        val u = "https://o1.ingest.sentry.io/api/1/envelope/"
+        assertTrue(block(u, sub = true, rum = true))
+        assertFalse("situs layanan itu sendiri", block(u, page = "sentry.io", sub = true, rum = true))
+        assertFalse("situs diizinkan", block(u, sub = true, rum = true, env = Env(allowed = setOf("news.example.com"))))
+        assertFalse("NEVER", block(u, sub = true, rum = true, env = Env(never = setOf("o1.ingest.sentry.io"))))
+        assertFalse("halaman tidak diketahui tidak memblokir, seperti cermin JS", block(u, page = "", sub = true, rum = true))
+        assertFalse("adblock mati", block(u, sub = true, rum = true, enabled = false))
+    }
+
+    @Test fun daftarRumBersihBukanNeverDanTidakBacaEnvKalauMati() {
+        assertTrue(BlockPolicy.RUM_HOSTS.size >= 40)
+        for (h in BlockPolicy.RUM_HOSTS) {
+            assertEquals(h, h.lowercase())
+            assertTrue("$h harus domain penuh", h.contains('.') && !h.startsWith(".") && !h.endsWith("."))
+            assertFalse("$h masuk NEVER", ListParser.isNever(h))
+        }
+        val e = Env()
+        assertFalse(block("https://o1.ingest.sentry.io/x", sub = true, rum = false, env = e))
+        assertFalse("saklar mati tidak membaca izin", "allowed" in e.calls)
     }
 
     @Test fun urutanBacaanEnvTidakBerubah() {

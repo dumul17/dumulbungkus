@@ -139,12 +139,13 @@ internal object AdScripts {
     if (typeof of !== 'function') return;
     window.__dumulNetFail = true;
     // rp (v0.36.408, 2c): potongan path dari aturan repo dan pengguna ([AdRules.paths]), dicocokkan seperti AdRules.pathHitLow (contains pada path)
-    var cfg = {h: __HOSTS__, hp: __HP__, t: __TAILS__, r: __RULES__, rp: __RPATHS__};
+    // rm (v0.36.430, patch 6): saklar RUM ([AdPrefs.rumGuard]) lewat `__dumulRUM`; dibaca di sini, bukan di mkBad, supaya shim Worker ikut lewat cfg
+    var cfg = {h: __HOSTS__, hp: __HP__, t: __TAILS__, r: __RULES__, rp: __RPATHS__, rm: !!window.__dumulRUM};
     // Penentu vonis dibuat lewat satu fungsi tanpa variabel bebas, supaya shim Worker memuat salinannya lewat toString() tanpa ada yang tertinggal.
     // Cermin BlockPolicy.decide (sub=true): berkas iklan situs sendiri, satu situs/izin mengalahkan, daftar path, label pelacak, daftar host;
     // ditambah skor >= ambang (AdScore, pihak ketiga saja). Set host dibangun malas pada panggilan pertama.
     var mkBad = function (ph, cfg) {
-      var R = cfg.r, hp = cfg.hp, tails = cfg.t, rp = cfg.rp || [], hs = null, lab = null, SC = null;
+      var R = cfg.r, hp = cfg.hp, tails = cfg.t, rp = cfg.rp || [], hs = null, lab = null, SC = null, rs = null;
       var MEDIA = {mp4:1,m3u8:1,mpd:1,webm:1,m4s:1,ts:1,mp3:1,m4a:1,aac:1,mov:1,mkv:1};
       var IPV4 = /^\d{1,3}(\.\d{1,3}){3}${'$'}/;
       var set = function (a) { var o = Object.create(null); for (var i = 0; i < a.length; i++) o[a[i]] = 1; return o; };
@@ -280,6 +281,18 @@ internal object AdScripts {
             if (k < 0) break;
             hh = hh.slice(k + 1);
             if (hh.indexOf('.') < 0) break;
+          }
+          // v0.36.430 (patch 6): domain telemetri/RUM/replay ([BlockPolicy.RUM_HOSTS]) hanya kalau saklar nyala; bukan untuk WebSocket/EventSource
+          if (cfg.rm && !strong && !never(h)) {
+            if (!rs) rs = set(R.rum);
+            var rh = h;
+            while (true) {
+              if (rs[rh] === 1) return true;
+              var rk = rh.indexOf('.');
+              if (rk < 0) break;
+              rh = rh.slice(rk + 1);
+              if (rh.indexOf('.') < 0) break;
+            }
           }
           return !strong && !never(h) && score(x.href, m) >= R.sc.block;
         } catch (e) { return false; }

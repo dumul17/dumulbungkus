@@ -32,6 +32,20 @@ class AdFramesRulesTest {
         assertTrue(json.contains("\"block\":70"))
     }
 
+    @Test fun daftarRumDariSumberDanSaklarBawaanMati() {
+        assertTrue(json.contains("\"rum\":" + AdFrames.jsonList(BlockPolicy.RUM_HOSTS.sorted())))
+        val js = AdScripts.NETFAIL_JS
+        for (k in listOf("rm: !!window.__dumulRUM", "cfg.rm && !strong && !never(h)", "set(R.rum)")) assertTrue("tanpa $k", k in js)
+        assertFalse("saklar RUM dibaca di cfg, bukan di mkBad (shim Worker memuatnya lewat toString)", js.substringAfter("var mkBad").substringBefore("var bad = mkBad").contains("__dumulRUM"))
+        val d = checkNotNull(app.dumulbungkus.AkarSumber.folderOrNull("adblock"))
+        val prefs = java.io.File(d, "AdPrefs.kt").readText()
+        assertTrue(prefs.contains("private const val KEY_RUMGUARD = \"adblock_rum_guard\""))
+        assertTrue(Regex("var rumGuard = false\\s+private set").containsMatchIn(prefs))
+        assertTrue(prefs.contains("rumGuard = p.getBoolean(KEY_RUMGUARD, false)"))
+        assertFalse("kunci prefs milik AdPrefs, bukan fasad", java.io.File(d, "AdBlock.kt").readText().contains("adblock_rum_guard"))
+        assertTrue("saklar masuk kunci cache frame", java.io.File(d, "AdFrames.kt").readText().contains("or (if (rumGuard) 32 else 0)"))
+    }
+
     @Test fun beriklanSendiriPlatformDanAkhiranDariSumber() {
         assertTrue(json.contains("\"own\":[" + AdFrames.jsonList(BlockPolicy.OWN_AD_TAIL.sorted()) + "," + AdFrames.jsonList(BlockPolicy.OWN_AD_PART.sorted()) + "]"))
         assertTrue(json.contains("\"plat\":" + AdFrames.jsonList(BlockPolicy.platforms().sorted())))
@@ -50,8 +64,8 @@ class AdFramesRulesTest {
         for (k in listOf("window.__dumulWSG", "wrapCtor('WebSocket')", "wrapCtor('EventSource')", "Reflect.construct(O, arguments, new.target)", "'SecurityError'", "function (u, m, strong)", "bad(String(url), 'GET', true)")) {
             assertTrue("tanpa $k", k in js)
         }
-        // mode kuat melewati berkas iklan baku, ekor path, dan skor: tiga-tiganya dijaga `!strong`
-        assertEquals(3, Regex("!strong").findAll(js).count())
+        // mode kuat melewati berkas iklan baku, ekor path, dan skor: tiga-tiganya dijaga `!strong`; v0.36.430 menambah satu lagi: daftar RUM (saklar sendiri)
+        assertEquals(4, Regex("!strong").findAll(js).count())
         assertTrue("saklar WS tidak boleh dibaca sebagai bawaan nyala", js.contains("if (window.__dumulWSG &&"))
     }
 

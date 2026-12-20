@@ -26,6 +26,9 @@ internal object AdFrames {
         val sweep: Boolean
         val workerGuard: Boolean
         val wsGuard: Boolean
+
+        /** v0.36.430 (patch 6): saklar blokir analitik/RUM/replay ([AdPrefs.rumGuard]). */
+        val rumGuard: Boolean
         fun allowed(): Set<String>
         fun bundledHosts(): Set<String>
         fun extraHosts(): Set<String>
@@ -71,6 +74,7 @@ internal object AdFrames {
         return "{\"lab\":" + jsonList(BlockPolicy.TRACK_LABELS.sorted()) +
             ",\"nev\":[" + jsonList(ListParser.NEVER.sorted()) + "," + jsonList(ListParser.NEVER_EXACT.sorted()) + "]" +
             ",\"sc\":" + sc +
+            ",\"rum\":" + jsonList(BlockPolicy.RUM_HOSTS.sorted()) +
             ",\"own\":[" + jsonList(BlockPolicy.OWN_AD_TAIL.sorted()) + "," + jsonList(BlockPolicy.OWN_AD_PART.sorted()) + "]" +
             ",\"plat\":" + jsonList(BlockPolicy.platforms().sorted()) + ",\"sld\":" + jsonList(NF_SLD) + "}"
     }
@@ -159,12 +163,12 @@ internal object AdFrames {
      * [NETFAIL_JS]. Penggagal fetch selalu ada; sisanya mengikuti saklar. Murni (tanpa Android) supaya bisa diuji unit.
      */
     internal fun buildFrameEntries(
-        net: String, allowJson: String, cosmetic: Boolean, diagNet: Boolean, sweep: Boolean, workerGuard: Boolean, wsGuard: Boolean = false,
+        net: String, allowJson: String, cosmetic: Boolean, diagNet: Boolean, sweep: Boolean, workerGuard: Boolean, wsGuard: Boolean = false, rumGuard: Boolean = false,
     ): List<ScriptEntry> {
         val any = setOf("*")
         val pre = "window.__dumulAdAllow=$allowJson;"
         val out = ArrayList<ScriptEntry>(FRAME_NAMES.size)
-        out.add(ScriptEntry(FRAME_NETFAIL, pre + "window.__dumulWG=" + workerGuard + ";" + (if (wsGuard) "window.__dumulWSG=true;" else "") + net, any)) // v0.36.81: fetch ke host iklan gagal sungguhan
+        out.add(ScriptEntry(FRAME_NETFAIL, pre + "window.__dumulWG=" + workerGuard + ";" + (if (wsGuard) "window.__dumulWSG=true;" else "") + (if (rumGuard) "window.__dumulRUM=true;" else "") + net, any)) // v0.36.81: fetch ke host iklan gagal sungguhan
         if (cosmetic) {
             out.add(ScriptEntry(FRAME_PUSH, pre + PUSH_JS, any, PUSH_STOP))
             out.add(ScriptEntry(FRAME_FB_BOX, pre + FB_BOX_JS, any, FB_BOX_STOP)) // v0.36.72: kotak kosong sisa iklan di Facebook
@@ -187,10 +191,11 @@ internal object AdFrames {
         val sweep = env.sweep
         val workerGuard = env.workerGuard
         val wsGuard = env.wsGuard
-        val flags = (if (cosmetic) 1 else 0) or (if (diagNet) 2 else 0) or (if (sweep) 4 else 0) or (if (workerGuard) 8 else 0) or (if (wsGuard) 16 else 0)
+        val rumGuard = env.rumGuard
+        val flags = (if (cosmetic) 1 else 0) or (if (diagNet) 2 else 0) or (if (sweep) 4 else 0) or (if (workerGuard) 8 else 0) or (if (wsGuard) 16 else 0) or (if (rumGuard) 32 else 0)
         val c = frameCache
         if (c != null && c.net === net && c.allow === a && c.flags == flags) return c.out
-        val out = buildFrameEntries(net, JSONArray(a.sorted()).toString(), cosmetic, diagNet, sweep, workerGuard, wsGuard)
+        val out = buildFrameEntries(net, JSONArray(a.sorted()).toString(), cosmetic, diagNet, sweep, workerGuard, wsGuard, rumGuard)
         frameCache = FrameCache(net, a, flags, out)
         return out
     }

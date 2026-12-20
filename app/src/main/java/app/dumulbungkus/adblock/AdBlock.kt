@@ -43,6 +43,7 @@ object AdBlock {
     val diagNet: Boolean get() = AdPrefs.diagNet
     val workerGuard: Boolean get() = AdPrefs.workerGuard
     val wsGuard: Boolean get() = AdPrefs.wsGuard
+    val rumGuard: Boolean get() = AdPrefs.rumGuard
     val navGuard: Boolean get() = AdPrefs.navGuard
 
     fun setEnabled(ctx: Context, on: Boolean) = AdPrefs.setEnabled(ctx, on)
@@ -55,6 +56,7 @@ object AdBlock {
     fun setDiagNet(ctx: Context, on: Boolean) = AdPrefs.setDiagNet(ctx, on)
     fun setWorkerGuard(ctx: Context, on: Boolean) = AdPrefs.setWorkerGuard(ctx, on)
     fun setWsGuard(ctx: Context, on: Boolean) = AdPrefs.setWsGuard(ctx, on)
+    fun setRumGuard(ctx: Context, on: Boolean) = AdPrefs.setRumGuard(ctx, on)
     fun setNavGuard(ctx: Context, on: Boolean) = AdPrefs.setNavGuard(ctx, on)
 
     /** Jumlah permintaan yang diblokir di halaman yang sedang dibuka (diset ulang tiap halaman mulai dimuat). */
@@ -106,9 +108,10 @@ object AdBlock {
      * video gara-gara daftar unduhan yang luas. [sub]: permintaan sumber daya halaman (bukan navigasi/popup); hanya itu yang kena
      * heuristik nama subdomain, supaya tautan yang diketuk ke mis. tracking.kurir.com tidak diblokir. Aturannya ada di
      * [BlockPolicy.decide] (dipindah v0.36.298). [method]: metode HTTP, dibaca vonis skor ([AdScore]) sejak v0.36.429.
+     * v0.36.430: saklar [rumGuard] ikut dibaca di sini, bukan di pemanggil.
      */
     fun shouldBlock(url: String, pageHost: String, media: Boolean = false, sub: Boolean = false, host: String? = null, method: String = "GET"): Boolean =
-        BlockPolicy.decide(url, pageHost, media, sub, host, enabled, strictVideo, blockEnv, method)
+        BlockPolicy.decide(url, pageHost, media, sub, host, enabled, strictVideo, blockEnv, method, rumGuard)
 
     // ---------- skor bayangan (v0.36.396); hitungannya di [AdScore], di sini hanya konteks tahap 2 ----------
 
@@ -189,6 +192,7 @@ object AdBlock {
         override val sweep: Boolean get() = this@AdBlock.sweep
         override val workerGuard: Boolean get() = this@AdBlock.workerGuard
         override val wsGuard: Boolean get() = this@AdBlock.wsGuard
+        override val rumGuard: Boolean get() = this@AdBlock.rumGuard
         override fun allowed(): Set<String> = AdPrefs.allow
         override fun bundledHosts(): Set<String> = BundledHosts.hosts
         override fun extraHosts(): Set<String> = ExtraLists.hosts

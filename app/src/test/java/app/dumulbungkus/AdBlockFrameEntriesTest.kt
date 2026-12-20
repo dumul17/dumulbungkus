@@ -28,6 +28,26 @@ class AdBlockFrameEntriesTest {
         assertEquals(pre + "window.__dumulWG=true;NET;", e[0].js)
     }
 
+    // ---- v0.36.430 (adblock adaptif patch 6): saklar analitik/RUM/replay ----
+    @Test
+    fun penjagaRumHanyaDitulisKalauNyala() {
+        val on = AdFrames.buildFrameEntries("NET;", allow, false, false, false, true, false, true)
+        assertEquals(pre + "window.__dumulWG=true;window.__dumulRUM=true;NET;", on[0].js)
+        val both = AdFrames.buildFrameEntries("NET;", allow, false, false, false, true, true, true)
+        assertEquals(pre + "window.__dumulWG=true;window.__dumulWSG=true;window.__dumulRUM=true;NET;", both[0].js)
+        val off = AdFrames.buildFrameEntries("NET;", allow, false, false, false, true, true, false)
+        assertEquals(pre + "window.__dumulWG=true;window.__dumulWSG=true;NET;", off[0].js)
+        assertFalse(off[0].js.contains("__dumulRUM"))
+        assertEquals(build()[0].js, AdFrames.buildFrameEntries("NET;", allow, false, false, false, true, false, false)[0].js) // bawaan parameter = mati
+    }
+
+    @Test
+    fun penjagaRumTidakMenambahEntri() {
+        val e = AdFrames.buildFrameEntries("NET;", allow, true, true, true, true, true, true)
+        assertEquals(AdFrames.FRAME_NAMES, e.map { it.name })
+        for (x in e.drop(1)) assertFalse(x.name, x.js.contains("__dumulRUM"))
+    }
+
     // ---- v0.36.406 (adblock adaptif 2b): saklar WebSocket/EventSource ----
     @Test
     fun penjagaWebSocketHanyaDitulisKalauNyala() {
