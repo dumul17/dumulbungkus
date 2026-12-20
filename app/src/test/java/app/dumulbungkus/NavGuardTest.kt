@@ -34,13 +34,44 @@ class NavGuardTest {
         val s = badan()
         val blok = s.indexOf("AdBlock.shouldBlock(u, host.pageHost)")
         val tahan = s.indexOf("val hold = AdBlock.shouldHoldNav(")
-        val panggil = s.indexOf("if (!hold && debounce(view, request, u, onLink)) return true")
+        val pola = s.indexOf("val shapeHold = ")
+        val panggil = s.indexOf("if (!hold && !shapeHold && debounce(view, request, u, onLink)) return true")
         val strip = s.indexOf("val clean = Privacy.strip(u)")
-        assertTrue("BLOK tidak ketemu", blok >= 0 && tahan >= 0 && panggil >= 0 && strip >= 0)
-        assertTrue("BLOK harus lebih dulu dari debounce", blok < panggil)
-        assertTrue("TAHAN harus dihitung sebelum debounce", tahan < panggil)
+        assertTrue("BLOK tidak ketemu", blok >= 0 && tahan >= 0 && pola >= 0 && panggil >= 0 && strip >= 0)
+        // v0.36.445: BLOK < TAHAN < pola < debounce < strip
+        assertTrue("BLOK harus lebih dulu dari TAHAN", blok < tahan)
+        assertTrue("TAHAN harus dihitung sebelum pola", tahan < pola)
+        assertTrue("pola harus dihitung sebelum debounce", pola < panggil)
         assertTrue("debounce harus sebelum buang-pelacak", panggil < strip)
         assertEquals("hold dihitung sekali saja", 1, Regex("val hold = ").findAll(s).count())
+        assertEquals("shapeHold dihitung sekali saja", 1, Regex("val shapeHold = ").findAll(s).count())
+    }
+
+    @Test fun polaMenahanTanpaLompatanServerDenganSaklarAdblockDanNavGuard() {
+        val s = badan()
+        assertTrue(s.contains("val shapeHold = !hold && !request.isRedirect && shapeHeld(u, host.pageHost, AdBlock.enabled && AdBlock.navGuard)"))
+        // label + jalur spanduk sama dengan TAHAN lama
+        assertTrue(s.contains("if (hold) \"TAHAN\" else if (shapeHold) AdShape.NAV_LABEL else \"ok\""))
+        assertTrue(s.contains("if (hold || shapeHold) {"))
+    }
+
+    @Test fun buangPelacakHanyaJalanKalauTidakDitahan() {
+        val s = badan()
+        assertTrue(s.contains("if (!hold && !shapeHold && request.method == \"GET\" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {"))
+        // pembawa strip lama (tanpa gerbang tahan) tidak boleh kembali
+        assertFalse(s.contains("            if (request.method == \"GET\" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {"))
+    }
+
+    @Test fun tujuanDebounceBerbentukPolaDitahanBukanDimuat() {
+        val s = badan()
+        val fn = s.substring(s.indexOf("private fun debounce("), s.indexOf("companion object"))
+        val blok = fn.indexOf("AdBlock.shouldBlock(dest, host.pageHost)")
+        val pola = fn.indexOf("shapeHeld(dest, host.pageHost, AdBlock.enabled && AdBlock.navGuard)")
+        val tahan = fn.indexOf("host.held(dest)")
+        val muat = fn.indexOf("view.loadUrl(")
+        assertTrue("sumber tidak ketemu", blok >= 0 && pola >= 0 && tahan >= 0 && muat >= 0)
+        assertTrue("BLOK < pola < tahan < muat", blok < pola && pola < tahan && tahan < muat)
+        assertTrue(fn.contains("AdShape.NAV_LABEL"))
     }
 
     @Test fun debounceMemegangSemuaPagarKonteks() {

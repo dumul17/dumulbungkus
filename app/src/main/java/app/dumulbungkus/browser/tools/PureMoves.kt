@@ -1,6 +1,7 @@
 package app.dumulbungkus.browser.tools
 
 import app.dumulbungkus.browser.shell.UrlSuggest
+import app.dumulbungkus.browser.sniff.PopupAuth
 import app.dumulbungkus.browser.sniff.SniffKind
 import app.dumulbungkus.browser.tab.FbTrack
 import app.dumulbungkus.browser.tab.SniffHit
@@ -351,6 +352,68 @@ internal object Debounce {
         java.net.URLDecoder.decode(raw, "UTF-8").lowercase()
     } catch (_: IllegalArgumentException) {
         raw.lowercase()
+    }
+}
+
+/**
+ * v0.36.445: bentuk alamat redirector/smartlink iklan `/4/<hex32>` (`vertueuse.org/4/c9b8...`, `araplhn.org/4/f309...?refer=...`): host
+ * berganti-ganti, jalurnya tetap. Dari bukti lapangan saja (log sfile dan suryatunnel, dua hari), sempit sengaja: jalur PERSIS dua segmen,
+ * `/4/` + tepat 32 hex (A-F juga), sesudahnya hanya query/fragmen. Tidak ada syarat query atau nama parameter. Slash ekor, segmen ekstra,
+ * panjang hex lain, `/44/`, `/v4/`, `/blog/4/...`, dan bentuk persen-encoded tidak cocok (mentah saja). Melebarkan sekarang = menebak;
+ * label Diagnosa [POPUP_LABEL]/[NAV_LABEL] yang membuat varian berikutnya terlihat.
+ *
+ * Murni (tanpa Android): hanya tata bahasa + pagar konteks; vonisnya TAHAN + spanduk Buka (bukan blokir keras), eksekusinya milik
+ * [app.dumulbungkus.browser.shell.PopupWindows] dan [app.dumulbungkus.browser.page.NavGuard]. Tanpa state dan tanpa memori host.
+ */
+internal object AdShape {
+    /** Label Diagnosa popup yang ditahan karena bentuk (vonis lain, mis. SCRIPT, kalah supaya buktinya terukur). */
+    const val POPUP_LABEL = "POPUP-POLA"
+
+    /** Label Diagnosa navigasi utama (atau tujuan debounce) yang ditahan karena bentuk. */
+    const val NAV_LABEL = "TAHAN-POLA"
+
+    private const val MAX_URL = 4096
+    private const val HEX_LEN = 32
+
+    /** [url] berbentuk `http(s)://<host>/4/<hex32>` dengan hanya query/fragmen sesudahnya. Murah: dipanggil di popup dan navigasi utama saja. */
+    fun redirector(url: String): Boolean {
+        if (url.length > MAX_URL) return false
+        val rest = when {
+            url.startsWith("https://", ignoreCase = true) -> url.substring(8)
+            url.startsWith("http://", ignoreCase = true) -> url.substring(7)
+            else -> return false
+        }
+        val authority = rest.takeWhile { it != '/' && it != '?' && it != '#' }
+        if (authority.isEmpty() || authority.startsWith(".") || authority.startsWith(":") || authority.startsWith("@")) return false
+        val path = rest.substring(authority.length).substringBefore('?').substringBefore('#')
+        if (path.length != 3 + HEX_LEN || !path.startsWith("/4/")) return false
+        for (i in 3 until path.length) {
+            val c = path[i]
+            if (c !in '0'..'9' && c !in 'a'..'f' && c !in 'A'..'F') return false
+        }
+        return true
+    }
+
+    /**
+     * Ditahan karena bentuk: [enabled] (saklar pemanggil), halaman asal diketahui, [url] berbentuk [redirector], dan pagar konteks:
+     * tujuan beda situs dari asal, asal dan tujuan tidak diizinkan per situs, tujuan bukan NEVER ([isNever]), bukan layanan login
+     * tepercaya ([trustedNav] + [PopupAuth.HOSTS]). Tautan satu situs dengan asal tidak disentuh (urusan situsnya sendiri).
+     * Bacaan datang lewat lambda supaya urutan dan hubung-singkatnya bisa dites tanpa Android.
+     */
+    fun held(
+        url: String,
+        pageHost: String,
+        enabled: Boolean,
+        hostOf: (String) -> String,
+        sameSite: (String, String) -> Boolean,
+        isAllowed: (String) -> Boolean,
+        isNever: (String) -> Boolean,
+        trustedNav: (String) -> Boolean,
+    ): Boolean {
+        if (!enabled || pageHost.isEmpty() || !redirector(url)) return false
+        val h = hostOf(url)
+        if (h.isEmpty() || sameSite(h, pageHost) || isAllowed(pageHost) || isAllowed(h) || isNever(h) || trustedNav(h)) return false
+        return PopupAuth.HOSTS.none { h == it || h.endsWith(".$it") }
     }
 }
 

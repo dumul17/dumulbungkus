@@ -11,8 +11,10 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.browser.page.AppLink
+import app.dumulbungkus.browser.page.NavGuard
 import app.dumulbungkus.browser.sniff.PopupAuth
 import app.dumulbungkus.browser.tab.Incognito
+import app.dumulbungkus.browser.tools.AdShape
 import app.dumulbungkus.browser.tools.PopupBurst
 import app.dumulbungkus.browser.tools.PopupVerdict
 import app.dumulbungkus.browser.tools.PopupWrap
@@ -75,12 +77,16 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             val ad = AdBlock.shouldBlock(u, page.pageHost) || wrapped.any { AdBlock.shouldBlock(it, page.pageHost) } // popup ke host iklan: dibuang, tidak jadi tab
             // popup dari skrip (ketukan bukan pada tautan) ke situs lain: hampir selalu iklan; masuk pintu masuk login dan situs sendiri tetap boleh
             val verdict = PopupVerdict.of(ad, AdBlock.enabled, onLink, { AdBlock.isAllowed(page.pageHost) }, { popupOk(u) && wrapped.all { popupOk(it) } })
+            // v0.36.445: bentuk redirector `/4/<hex32>` beda situs (araplhn.org/4/<hex>?refer=...) ditahan jadi spanduk Buka walau ketukannya di tautan
+            // (vonis TAB); dinilai sesudah vonis iklan, SEBELUM burst, dan menang atas SCRIPT supaya Diagnosa mengukur polanya
+            val shapeHeld = !ad && (NavGuard.shapeHeld(u, page.pageHost, AdBlock.enabled) || wrapped.any { NavGuard.shapeHeld(it, page.pageHost, AdBlock.enabled) })
             // v0.36.440: popup susulan dari satu ketukan (tombol download sfile dst.) ditahan jadi spanduk Buka; hanya vonis TAB, hanya saat adblock
             // nyala dan situs tidak diizinkan, jadi saklar dan izin per situs tetap mematikannya
-            val burstHeld = verdict == PopupVerdict.TAB && AdBlock.enabled && !AdBlock.isAllowed(page.pageHost) &&
+            // v0.36.445: popup yang sudah ditahan pola tidak boleh memanggil burst.admit, supaya slot satu-ketukan tidak termakan popup iklan
+            val burstHeld = !shapeHeld && verdict == PopupVerdict.TAB && AdBlock.enabled && !AdBlock.isAllowed(page.pageHost) &&
                 !burst.admit(openerKey, SystemClock.elapsedRealtime())
-            val scripted = verdict == PopupVerdict.SCRIPT || burstHeld
-            AdBlock.noteNav(u, true, false, onLink, if (burstHeld) PopupBurst.LABEL else verdict.label) // v0.36.88
+            val scripted = verdict == PopupVerdict.SCRIPT || burstHeld || shapeHeld
+            AdBlock.noteNav(u, true, false, onLink, if (shapeHeld) AdShape.POPUP_LABEL else if (burstHeld) PopupBurst.LABEL else verdict.label) // v0.36.88
             if (ad || scripted) {
                 AdBlock.blockedOnPage.incrementAndGet()
                 if (scripted) page.rememberBlocked(u)

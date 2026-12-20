@@ -229,6 +229,9 @@ object AdBlock {
     fun shouldHoldNav(url: String, pageHost: String, onLink: Boolean, gesture: Boolean, redirect: Boolean): Boolean =
         NavHold.decide(url, pageHost, onLink, gesture, redirect, enabled, navGuard, navEnv)
 
+    /** v0.36.445: [host] layanan login/pembayaran tepercaya jalur tahan-pengalihan ([NavHold.trusted]); dipakai pagar konteks `AdShape`. */
+    fun isTrustedNav(host: String): Boolean = NavHold.trusted(host, navEnv)
+
     private val navLog = NavLog()
 
     /** Catat satu navigasi halaman utama untuk laporan Diagnosa ([navReport]); tidak dikosongkan saat halaman berganti. */

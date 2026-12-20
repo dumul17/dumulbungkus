@@ -6,6 +6,7 @@ import android.webkit.WebView
 import android.widget.Toast
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.Privacy
+import app.dumulbungkus.browser.tools.AdShape
 import app.dumulbungkus.browser.tools.Debounce
 import app.dumulbungkus.browser.tools.HostWatch
 import app.dumulbungkus.browser.tools.NetLog
@@ -86,20 +87,24 @@ internal class NavGuard(private val host: Host) {
             val hit = view?.hitTestResult
             val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
             val hold = AdBlock.shouldHoldNav(u, host.pageHost, onLink, request.hasGesture(), request.isRedirect)
+            // v0.36.445: bentuk redirector `/4/<hex32>` beda situs ditahan apa pun gestur/tautannya (tanpa lompatan server: v1 hanya yang terbukti);
+            // sesudah TAHAN, sebelum debounce dan buang-pelacak supaya keduanya tahu sudah ditahan
+            val shapeHold = !hold && !request.isRedirect && shapeHeld(u, host.pageHost, AdBlock.enabled && AdBlock.navGuard)
             // v0.36.444 (debounce): perantara pelacak dilompati; sesudah BLOK dan TAHAN, sebelum buang-pelacak (yang me-loadUrl perantara)
-            if (!hold && debounce(view, request, u, onLink)) return true
+            if (!hold && !shapeHold && debounce(view, request, u, onLink)) return true
             // v0.36.82: buang parameter pelacak (utm_*, fbclid, ...) dari tautan sebelum dimuat; bukan untuk situs yang diizinkan
-            if (request.method == "GET" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {
+            // v0.36.445: hanya yang tidak ditahan; dulu strip me-loadUrl alamat bersih dan melewati vonis tahan (utm_* di alamat pola lolos persis di sini)
+            if (!hold && !shapeHold && request.method == "GET" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {
                 val clean = Privacy.strip(u)
                 if (clean != null) {
                     view?.loadUrl(clean)
                     return true
                 }
             }
-            AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else "ok")
+            AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else if (shapeHold) AdShape.NAV_LABEL else "ok")
             // v0.36.425: tujuan ketukan sungguhan (ada gestur, bukan lompatan server, tidak ditahan) dicatat sebagai bukti sah host; hanya diamati
-            if (!hold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap(AdBlock.hostOf(u))
-            if (hold) {
+            if (!hold && !shapeHold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap(AdBlock.hostOf(u))
+            if (hold || shapeHold) {
                 AdBlock.blockedOnPage.incrementAndGet()
                 // v0.36.47: tanpa toast (tiap ketukan di video memunculkannya); yang ditahan tetap bisa dibuka dari Menu > Adblock
                 // v0.36.80: plus spanduk Buka (hilang sendiri; X mendiamkan host itu di halaman ini)
@@ -130,12 +135,27 @@ internal class NavGuard(private val host: Host) {
             AdBlock.blockedOnPage.incrementAndGet()
             return true
         }
+        // v0.36.445: tujuan berbentuk redirector ditahan (spanduk Buka), bukan dimuat: perantara FB/DDG yang membungkus smartlink bukan jalan tikus
+        if (shapeHeld(dest, host.pageHost, AdBlock.enabled && AdBlock.navGuard)) {
+            AdBlock.noteNav(dest, true, false, onLink, AdShape.NAV_LABEL)
+            AdBlock.blockedOnPage.incrementAndGet()
+            host.held(dest)
+            return true
+        }
         AdBlock.noteNav(dest, true, false, onLink, "DEBOUNCE")
         view.loadUrl(Privacy.strip(dest) ?: dest)
         return true
     }
 
     companion object {
+        /**
+         * v0.36.445: [url] ditahan karena bentuk redirector `/4/<hex32>` ([AdShape.held]) dengan bacaan [AdBlock]; [enabled] = saklar pemanggil
+         * (popup: adblock; navigasi utama: adblock + navGuard). Juga dipakai [app.dumulbungkus.browser.shell.PopupWindows].
+         */
+        fun shapeHeld(url: String, pageHost: String, enabled: Boolean): Boolean = AdShape.held(
+            url, pageHost, enabled, AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed, AdBlock::isNever, AdBlock::isTrustedNav,
+        )
+
         /** v0.36.369: jeda minimal sebelum alamat pengganti yang sama dimuat lagi (anti-putar kalau FB mengalihkan lagi). */
         const val RESCUE_GAP_MS = 15_000L
 
