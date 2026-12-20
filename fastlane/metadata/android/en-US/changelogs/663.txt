@@ -1,0 +1,2 @@
+- The update consent dialog and the Updates setting now say plainly that update APKs are downloaded from GitHub, outside F-Droid's checks
+- Privacy policy updated to match

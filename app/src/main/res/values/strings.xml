@@ -466,9 +466,9 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="update_check_btn">Cek pembaruan</string>
     <string name="update_checking">Mengecek…</string>
     <string name="update_opt_auto">Cek otomatis saat app dibuka</string>
-    <string name="update_opt_auto_desc">Mati secara bawaan. Kalau nyala, Bungkus menghubungi api.github.com saat app dibuka (paling sering sekali per 6 jam) untuk mencari versi baru, dan GitHub bisa melihat alamat IP-mu. Kalau mati, app tidak menghubungi GitHub sampai kamu mengetuk Cek pembaruan atau membuka lonceng.</string>
+    <string name="update_opt_auto_desc">Mati secara bawaan. Kalau nyala, Bungkus menghubungi api.github.com saat app dibuka (paling sering sekali per 6 jam) untuk mencari versi baru, dan GitHub bisa melihat alamat IP-mu. Kalau mati, app tidak menghubungi GitHub sampai kamu mengetuk Cek pembaruan atau membuka lonceng. Pembaruan lewat sini diunduh dari GitHub, di luar pemeriksaan F-Droid.</string>
     <string name="update_ask_title">Cek pembaruan otomatis?</string>
-    <string name="update_ask_body">Bungkus tidak punya server. Kalau kamu setuju, app akan menghubungi GitHub (api.github.com) saat dibuka untuk mencari versi baru, paling sering sekali per 6 jam. GitHub bisa melihat alamat IP-mu; tidak ada data akun, token, atau isi file yang dikirim. Kamu bisa mengubahnya kapan saja di Lainnya → Pembaruan.</string>
+    <string name="update_ask_body">Bungkus tidak punya server. Kalau kamu setuju, app akan menghubungi GitHub (api.github.com) saat dibuka untuk mencari versi baru, paling sering sekali per 6 jam. GitHub bisa melihat alamat IP-mu; tidak ada data akun, token, atau isi file yang dikirim. APK pembaruan juga diunduh dari GitHub, di luar pemeriksaan F-Droid: kalau Bungkus kamu pasang dari F-Droid, pembaruan lewat sini tidak ikut diperiksa F-Droid (lewat F-Droid saja kalau mau tetap di bawah pemeriksaannya). Kamu bisa mengubahnya kapan saja di Lainnya → Pembaruan.</string>
     <string name="update_ask_yes">Nyalakan</string>
     <string name="defbrowser_title">Browser default</string>
     <string name="defbrowser_desc">Jadikan Bungkus browser bawaan HP: link dari app lain (chat, email, dll.) terbuka di browser mini, lengkap dengan adblock dan pelacak video.</string>

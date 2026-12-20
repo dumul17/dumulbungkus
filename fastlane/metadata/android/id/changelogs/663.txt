@@ -1,0 +1,2 @@
+- Dialog persetujuan pembaruan dan keterangan saklar Pembaruan sekarang menyebut terang-terangan bahwa APK pembaruan diunduh dari GitHub, di luar pemeriksaan F-Droid
+- Kebijakan privasi disesuaikan

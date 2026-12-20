@@ -37,6 +37,20 @@ class UpdaterOptInTest {
         assertTrue(kode.contains("KEY_UPDATE_ASKED"))
     }
 
+    private fun stringsId() = AkarSumber.akarSemua()
+        .map { java.io.File(it.parentFile.parentFile.parentFile, "res/values/strings.xml") }
+        .first { it.isFile }.readText()
+
+    /** v0.36.459: gerbang F-Droid, teks persetujuan jujur bahwa APK pembaruan datang dari GitHub, di luar pemeriksaan F-Droid. */
+    @Test fun teksPersetujuanMenyebutUnduhanDiLuarPemeriksaanFDroid() {
+        val xml = stringsId()
+        for (nama in listOf("update_ask_body", "update_opt_auto_desc")) {
+            val isi = Regex("""<string name="$nama">(.*?)</string>""", RegexOption.DOT_MATCHES_ALL).find(xml)!!.groupValues[1]
+            assertTrue("$nama harus menyebut GitHub", isi.contains("GitHub"))
+            assertTrue("$nama harus menyebut di luar pemeriksaan F-Droid", isi.contains("di luar pemeriksaan F-Droid"))
+        }
+    }
+
     @Test fun cekOtomatisDiActivityLewatGerbang() {
         val host = AkarSumber.berkas("ui/ComposeHostActivity.kt").readText()
         assertEquals(1, Regex("""Updater\.shouldAutoCheck\(""").findAll(host).count())
