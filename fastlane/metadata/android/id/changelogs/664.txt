@@ -1,0 +1,1 @@
+- Dialog "Update tersedia" sekarang menampilkan baris sumber: APK diunduh dari GitHub, di luar pemeriksaan F-Droid

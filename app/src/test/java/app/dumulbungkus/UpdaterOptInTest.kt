@@ -51,6 +51,13 @@ class UpdaterOptInTest {
         }
     }
 
+    /** v0.36.460: permukaan ketiga, dialog "Update tersedia" menampilkan baris sumber unduhan. */
+    @Test fun dialogUpdateTersediaMenampilkanBarisSumber() {
+        val isi = Regex("""<string name="update_source">(.*?)</string>""").find(stringsId())!!.groupValues[1]
+        assertTrue(isi.contains("GitHub") && isi.contains("di luar pemeriksaan F-Droid"))
+        assertTrue(AkarSumber.berkas("ui/UpdateDialog.kt").readText().contains("R.string.update_source"))
+    }
+
     @Test fun cekOtomatisDiActivityLewatGerbang() {
         val host = AkarSumber.berkas("ui/ComposeHostActivity.kt").readText()
         assertEquals(1, Regex("""Updater\.shouldAutoCheck\(""").findAll(host).count())

@@ -123,6 +123,11 @@ internal fun UpdateDialog(info: UpdateInfo, onClose: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Text(
+                        text = stringResource(R.string.update_source),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     if (info.notes.isNotEmpty()) {
                         Text(
                             text = info.notes,

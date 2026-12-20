@@ -1,0 +1,1 @@
+- The "Update available" dialog now shows a source line: the APK is downloaded from GitHub, outside F-Droid's checks

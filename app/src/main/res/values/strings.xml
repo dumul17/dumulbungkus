@@ -456,6 +456,7 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="update_size_fmt">Ukuran %1$s</string>
     <string name="update_now">Perbarui</string>
     <string name="update_later">Nanti</string>
+    <string name="update_source">APK diunduh dari GitHub, di luar pemeriksaan F-Droid.</string>
     <string name="update_skip">Lewati versi ini</string>
     <string name="update_downloading">Mengunduh pembaruan…</string>
     <string name="update_need_permission">Izinkan Bungkus memasang app, lalu kembali dan tekan Perbarui lagi.</string>
