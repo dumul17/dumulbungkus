@@ -13,6 +13,7 @@ import app.dumulbungkus.browser.page.AppLink
 import app.dumulbungkus.browser.sniff.PopupAuth
 import app.dumulbungkus.browser.tab.Incognito
 import app.dumulbungkus.browser.tools.PopupVerdict
+import app.dumulbungkus.browser.tools.PopupWrap
 import app.dumulbungkus.browser.tools.TapTarget
 
 /**
@@ -63,9 +64,11 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         fun take(u: String?) {
             if (done || u.isNullOrEmpty() || !u.startsWith("http", ignoreCase = true)) return
             done = true
-            val ad = AdBlock.shouldBlock(u, page.pageHost) // popup ke host iklan: dibuang, tidak jadi tab
+            // v0.36.435: perantara satu situs (`situs/pop?url=<tujuan>`): tujuan di query dinilai dengan mesin yang sama; tautan sungguhan tidak dibongkar
+            val wrapped = PopupWrap.targets(u, onLink, page.pageHost.isNotEmpty() && AdBlock.sameSite(AdBlock.hostOf(u), page.pageHost))
+            val ad = AdBlock.shouldBlock(u, page.pageHost) || wrapped.any { AdBlock.shouldBlock(it, page.pageHost) } // popup ke host iklan: dibuang, tidak jadi tab
             // popup dari skrip (ketukan bukan pada tautan) ke situs lain: hampir selalu iklan; masuk pintu masuk login dan situs sendiri tetap boleh
-            val verdict = PopupVerdict.of(ad, AdBlock.enabled, onLink, { AdBlock.isAllowed(page.pageHost) }, { popupOk(u) })
+            val verdict = PopupVerdict.of(ad, AdBlock.enabled, onLink, { AdBlock.isAllowed(page.pageHost) }, { popupOk(u) && wrapped.all { popupOk(it) } })
             val scripted = verdict == PopupVerdict.SCRIPT
             AdBlock.noteNav(u, true, false, onLink, verdict.label) // v0.36.88
             if (ad || scripted) {

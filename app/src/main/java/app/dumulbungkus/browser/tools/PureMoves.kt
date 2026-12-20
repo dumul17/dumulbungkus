@@ -225,6 +225,55 @@ internal class RenderDeathBrake(private val windowMs: Long = 60_000L, private va
     }
 }
 
+/**
+ * v0.36.435: popup perantara satu situs yang menyelipkan tujuan sebenarnya di query (missav `/pop?url=https%3A%2F%2Fgo.myavlive.com%2F...`).
+ * Alamat perantaranya lolos karena satu situs dengan halaman, padahal tujuannya iklan; hasilnya tab kosong sesudah tujuan kena BLOK.
+ * Murni (tanpa Android): hanya membongkar nilai query, vonisnya tetap milik [PopupVerdict] lewat [PopupWindows].
+ */
+internal object PopupWrap {
+    private const val MAX = 4
+
+    /**
+     * Nilai query [url] yang sesudah dibuka SATU lapis (percent-decode) berupa alamat http(s) utuh berhost, urut kemunculan, maksimal
+     * [MAX]. Nilai yang masih berbentuk `https%3A...` sesudah satu lapis (dienkode dua kali) sengaja tidak dibuka lagi. Fragmen diabaikan.
+     */
+    fun inner(url: String): List<String> {
+        val noFrag = url.substringBefore('#')
+        val q = noFrag.indexOf('?')
+        if (q < 0) return emptyList()
+        val out = ArrayList<String>()
+        for (part in noFrag.substring(q + 1).split('&')) {
+            if (out.size >= MAX) break
+            val raw = part.substringAfter('=', "")
+            if (raw.isEmpty()) continue
+            val v = try {
+                java.net.URLDecoder.decode(raw, "UTF-8")
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+            if (isWebUrl(v)) out.add(v)
+        }
+        return out
+    }
+
+    /**
+     * Tujuan terbungkus yang ikut dinilai: kosong kecuali popup BUKAN pada tautan sungguhan dan perantaranya satu situs dengan halaman
+     * ([wrapperSameSite]). Perantara layanan login ([PopupAuth]) tidak dibongkar: `redirect_uri`/`continue` mereka memang lintas situs.
+     */
+    fun targets(url: String, onLink: Boolean, wrapperSameSite: Boolean): List<String> =
+        if (onLink || !wrapperSameSite) emptyList() else inner(url)
+
+    private fun isWebUrl(s: String): Boolean {
+        val rest = when {
+            s.startsWith("https://", ignoreCase = true) -> s.substring(8)
+            s.startsWith("http://", ignoreCase = true) -> s.substring(7)
+            else -> return false
+        }
+        val host = rest.takeWhile { it != '/' && it != '?' && it != '#' }
+        return host.isNotEmpty() && !host.startsWith(".") && !host.startsWith(":") && !host.startsWith("@")
+    }
+}
+
 /** Nasib popup yang sudah punya alamat; [label] = baris di Diagnosa. */
 internal enum class PopupVerdict(val label: String) {
     AD("POPUP-IKLAN"),
