@@ -2,6 +2,7 @@ package app.dumulbungkus.browser.shell
 
 import android.graphics.Bitmap
 import android.os.Message
+import android.os.SystemClock
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -12,6 +13,7 @@ import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.browser.page.AppLink
 import app.dumulbungkus.browser.sniff.PopupAuth
 import app.dumulbungkus.browser.tab.Incognito
+import app.dumulbungkus.browser.tools.PopupBurst
 import app.dumulbungkus.browser.tools.PopupVerdict
 import app.dumulbungkus.browser.tools.PopupWrap
 import app.dumulbungkus.browser.tools.TapTarget
@@ -30,6 +32,9 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         fun openTab(url: String)
     }
 
+    /** v0.36.440: satu ketukan satu tab; jendela popup beruntun dari halaman pembuka yang sama. */
+    private val burst = PopupBurst()
+
     private fun popupOk(u: String): Boolean = PopupAuth.allows(AdBlock.hostOf(u), page.pageHost) { a, b -> AdBlock.sameSite(a, b) }
 
     fun create(view: WebView?, isUserGesture: Boolean, resultMsg: Message?): Boolean {
@@ -44,6 +49,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         // v0.36.44: yang diketuk user tepat sebelum popup muncul: tautan sungguhan (href http) atau bukan
         val hit = view?.hitTestResult
         val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
+        val openerKey = System.identityHashCode(view) // v0.36.440: pembuka yang sama = halaman yang sama, walau tab aktif sudah berpindah
         val tmp = WebView(activity.applicationContext)
         tmp.settings.saveFormData = false // v0.36.397
         // popup dari tab penyamaran: WebView sementara ini memuat alamat popup (dan menerima cookie-nya), jadi harus di profil
@@ -69,8 +75,12 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             val ad = AdBlock.shouldBlock(u, page.pageHost) || wrapped.any { AdBlock.shouldBlock(it, page.pageHost) } // popup ke host iklan: dibuang, tidak jadi tab
             // popup dari skrip (ketukan bukan pada tautan) ke situs lain: hampir selalu iklan; masuk pintu masuk login dan situs sendiri tetap boleh
             val verdict = PopupVerdict.of(ad, AdBlock.enabled, onLink, { AdBlock.isAllowed(page.pageHost) }, { popupOk(u) && wrapped.all { popupOk(it) } })
-            val scripted = verdict == PopupVerdict.SCRIPT
-            AdBlock.noteNav(u, true, false, onLink, verdict.label) // v0.36.88
+            // v0.36.440: popup susulan dari satu ketukan (tombol download sfile dst.) ditahan jadi spanduk Buka; hanya vonis TAB, hanya saat adblock
+            // nyala dan situs tidak diizinkan, jadi saklar dan izin per situs tetap mematikannya
+            val burstHeld = verdict == PopupVerdict.TAB && AdBlock.enabled && !AdBlock.isAllowed(page.pageHost) &&
+                !burst.admit(openerKey, SystemClock.elapsedRealtime())
+            val scripted = verdict == PopupVerdict.SCRIPT || burstHeld
+            AdBlock.noteNav(u, true, false, onLink, if (burstHeld) PopupBurst.LABEL else verdict.label) // v0.36.88
             if (ad || scripted) {
                 AdBlock.blockedOnPage.incrementAndGet()
                 if (scripted) page.rememberBlocked(u)
