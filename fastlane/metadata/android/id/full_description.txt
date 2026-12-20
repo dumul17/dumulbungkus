@@ -4,10 +4,14 @@ Bungkus mengunduh semua file dari link share TeraBox, Google Drive, atau Pixeldr
 • Bisa dijeda dan dilanjutkan: unduhan yang putus, zip yang terpotong, atau file .part dilanjutkan dari byte terakhir, bukan dari nol
 • Banyak sumber: TeraBox, Google Drive (publik dan privat), Pixeldrain (file dan daftar), link langsung https://, dan streaming HLS (.m3u8); ada juga browser mini yang bisa menemukan video di halaman web
 • Antrean dan notifikasi: jalan di latar walau layar mati, dengan tombol Jeda dan Batal di notifikasi
+• Browser mini dengan adblock adaptif: penjinak popup hanya menyala di situs yang memang spam popup, kamu bisa menulis aturan sendiri per situs, dan bisa dijadikan browser default
+• Pengelola kata sandi lokal: login tersimpan hanya di HP kamu, terenkripsi (AES-256-GCM) dan dikunci dengan kata sandi utama
 • Ringan: APK kecil dan dirancang tetap enak di HP ber-RAM kecil
 • Privat: semua berjalan di HP kamu, login disimpan hanya di HP dan tidak ada server milik pengembang. Satu pengecualian opsional: terjemahan halaman di browser mini mengirim teks halaman ke layanan terjemahan Google
 
 Link publik TeraBox dan Google Drive tidak perlu login. TeraBox privat memakai login email dan password di dalam app; file Drive privat memakai login Google.
+
+Catatan: TeraBox, Google Drive, Pixeldrain, dan terjemahan Google adalah layanan pihak ketiga non-free yang tidak bisa diganti instance sendiri (NonFreeNet/TetheredNet). Memakainya opsional; sisa app tetap jalan tanpa mereka.
 
 Cek pembaruan app mati secara bawaan: app menanyakannya sekali dan tidak menghubungi GitHub sebelum kamu setuju.
 

@@ -1,0 +1,3 @@
+- Perbaikan ubah ke MP4 yang salah gagal di file yang sudah utuh karena penyimpanan melaporkan ukuran basi (MP4 yang bagus ikut terhapus)
+- Ubah ke MP4 yang gagal sekarang menampilkan dialog dengan tombol Kirim log
+- Deskripsi toko lebih jelas: adblock adaptif, pengelola kata sandi lokal, browser default, catatan layanan pihak ketiga

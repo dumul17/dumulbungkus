@@ -4,10 +4,14 @@ Bungkus downloads every file from a TeraBox, Google Drive or Pixeldrain share li
 • Pause and resume: interrupted downloads, truncated zips and .part files continue from the last byte, not from zero
 • Many sources: TeraBox, Google Drive (public and private), Pixeldrain (files and lists), direct https:// links and HLS (.m3u8) streams; a small built-in browser can find videos on web pages
 • Queue and notifications: keeps running with the screen off, with Pause and Cancel buttons in the notification
+• Mini browser with adaptive ad blocking: pop-up defusing switches on only for sites that actually spam them, you can write your own per-site rules, and it can be set as your default browser
+• Local password manager: logins are saved on your phone only, encrypted (AES-256-GCM) and locked by a master password
 • Light: a small APK, designed to stay smooth on phones with little RAM
 • Private: everything runs on your phone, logins are stored only on the device and there is no developer server. One optional exception: page translation in the mini browser sends the page text to Google's translation service
 
 Public TeraBox and Google Drive links need no login. Private TeraBox links use an email and password login inside the app; private Drive files use Google login.
+
+Note: TeraBox, Google Drive, Pixeldrain and Google Translate are proprietary third-party services that cannot be replaced with a self-hosted instance (NonFreeNet/TetheredNet). Using them is optional; the rest of the app works without them.
 
 Checking for app updates is off by default: the app asks once and does not contact GitHub until you agree.
 
