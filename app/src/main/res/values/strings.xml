@@ -466,6 +466,11 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="update_check_btn">Cek pembaruan</string>
     <string name="update_checking">Mengecek…</string>
     <string name="update_opt_auto">Cek otomatis saat app dibuka</string>
+    <string name="update_opt_auto_desc">Mati secara bawaan. Kalau nyala, Bungkus menghubungi api.github.com saat app dibuka (paling sering sekali per 6 jam) untuk mencari versi baru, dan GitHub bisa melihat alamat IP-mu. Kalau mati, app tidak menghubungi GitHub sampai kamu mengetuk Cek pembaruan atau membuka lonceng.</string>
+    <string name="update_ask_title">Cek pembaruan otomatis?</string>
+    <string name="update_ask_body">Bungkus tidak punya server. Kalau kamu setuju, app akan menghubungi GitHub (api.github.com) saat dibuka untuk mencari versi baru, paling sering sekali per 6 jam. GitHub bisa melihat alamat IP-mu; tidak ada data akun, token, atau isi file yang dikirim. Kamu bisa mengubahnya kapan saja di Lainnya → Pembaruan.</string>
+    <string name="update_ask_yes">Nyalakan</string>
+    <string name="update_ask_no">Jangan</string>
     <string name="update_opt_beta">Sertakan versi beta</string>
     <string name="parallel_title">Mode unduh</string>
     <string name="parallel_desc">Mengatur berapa koneksi dipakai untuk SATU file. Berlaku untuk Google Drive, link langsung (mp4, zip, dan HLS/.m3u8) dan unduhan dari browser mini. Beda dengan "File diunduh bersamaan" di Setelan unduhan browser: itu mengatur berapa file jalan sekaligus. Perubahan berlaku mulai file berikutnya, termasuk saat Lanjutkan. TeraBox tetap satu koneksi kecuali opsi eksperimental di bawah dinyalakan.</string>

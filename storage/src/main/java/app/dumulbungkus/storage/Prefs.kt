@@ -20,6 +20,7 @@ object Prefs {
     private const val KEY_HOME_SORT = "home_sort"
     private const val KEY_HOME_DESC = "home_desc"
     private const val KEY_UPDATE_AUTO = "update_auto"
+    private const val KEY_UPDATE_ASKED = "update_asked"
     private const val KEY_UPDATE_BETA = "update_beta"
     private const val KEY_UPDATE_LAST = "update_last_check"
     private const val KEY_UPDATE_SKIP = "update_skip"
@@ -349,12 +350,28 @@ object Prefs {
             .edit().putBoolean(KEY_AUTO_DELETE_OLD, value).apply()
     }
 
-    /** Cek pembaruan otomatis saat app dibuka (paling sering sekali per [Updater.AUTO_EVERY_MS]). Bawaan: ya. */
+    /**
+     * Cek pembaruan otomatis saat app dibuka (paling sering sekali per [Updater.AUTO_EVERY_MS]). Bawaan: TIDAK (opt-in, v0.36.448):
+     * app tanpa server tidak menghubungi GitHub sebelum pengguna menyalakannya (saklar di Lainnya, atau jawaban "Nyalakan" di dialog tanya).
+     */
     fun updateAuto(ctx: Context): Boolean =
-        AppPrefs.sp(ctx).getBoolean(KEY_UPDATE_AUTO, true)
+        AppPrefs.sp(ctx).getBoolean(KEY_UPDATE_AUTO, false)
 
     fun setUpdateAuto(ctx: Context, value: Boolean) {
         AppPrefs.sp(ctx).edit().putBoolean(KEY_UPDATE_AUTO, value).apply()
+    }
+
+    /**
+     * Dialog tanya "Cek pembaruan otomatis?" sudah dijawab. Juga dianggap sudah kalau pengguna pernah memutuskan lewat saklar
+     * (kuncinya tersimpan), jadi pemasang lama yang sudah memilih tidak ditanya lagi.
+     */
+    fun updateAsked(ctx: Context): Boolean {
+        val sp = AppPrefs.sp(ctx)
+        return sp.getBoolean(KEY_UPDATE_ASKED, false) || sp.contains(KEY_UPDATE_AUTO)
+    }
+
+    fun setUpdateAsked(ctx: Context) {
+        AppPrefs.sp(ctx).edit().putBoolean(KEY_UPDATE_ASKED, true).apply()
     }
 
     /** Tawarkan juga rilis pre-release (beta). Bawaan: ya, selama semua rilis masih beta. */

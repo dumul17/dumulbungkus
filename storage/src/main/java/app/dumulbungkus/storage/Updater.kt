@@ -53,6 +53,9 @@ sealed class UpdateCheck {
  * APK ke cache dan memeriksanya, [install] menyerahkannya ke installer sistem (Android selalu minta konfirmasi, dan
  * hanya mau menimpa kalau tanda tangannya sama dengan app yang terpasang).
  *
+ * Opt-in (v0.36.448): app ini tidak punya server dan tidak menghubungi GitHub sendiri. Jaringan hanya disentuh kalau pengguna
+ * menyalakan cek otomatis ([Prefs.updateAuto], bawaan mati), mengetuk Cek pembaruan, atau membuka lonceng catatan rilis.
+ *
  * Artifact Actions TIDAK bisa dipakai di sini (butuh login GitHub); yang dibaca hanya asset `.apk` di Release.
  * Rilis ber-tag `vX.Y.Z` yang ditandai pre-release dihitung sebagai beta dan baru ditawarkan kalau [Prefs.updateBeta] nyala.
  */
@@ -64,6 +67,9 @@ object Updater {
 
     /** Jeda minimal antara dua cek otomatis. */
     const val AUTO_EVERY_MS = 6L * 60 * 60 * 1000
+
+    /** Gerbang cek otomatis: hanya kalau pengguna menyalakannya ([auto]) dan sudah lewat [AUTO_EVERY_MS] dari cek terakhir. */
+    fun shouldAutoCheck(auto: Boolean, now: Long, lastCheck: Long): Boolean = auto && now - lastCheck >= AUTO_EVERY_MS
 
     private val http by lazy {
         OkHttpClient.Builder()

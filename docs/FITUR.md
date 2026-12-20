@@ -116,6 +116,7 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 
 - **Akun**: status dan tombol Login/Keluar untuk TeraBox dan Google. Login, Keluar, dan Hapus sesi terkunci selama ada unduhan
 - **Streaming (HLS)**: resolusi yang diminta untuk Streaming di Beranda (240p sampai 1080p, bawaan 480p; akun gratis TeraBox biasanya dikunci 480p). Saklar **Turun otomatis** mati = mode ketat untuk mengetes: kalau server menolak resolusi itu, muncul pesan galatnya. Tiap putar, pemberitahuan menyebut resolusi yang benar-benar didapat
+- **Pembaruan** (v0.36.448, opt-in): cek otomatis mati secara bawaan. App menanyakannya sekali (Nyalakan / Jangan); selama belum menyala, GitHub hanya dihubungi saat kamu mengetuk Cek pembaruan atau membuka lonceng catatan rilis. Saklar dan keterangan (alamat yang dihubungi, IP terlihat GitHub) ada di Lainnya → Pembaruan. Pemasang lama yang sudah pernah memilih lewat saklar tidak ditanya lagi
 - **Data**: jumlah riwayat link dan riwayat unduhan, dengan tombol hapus
 - **Cadangan**: ekspor pengaturan dan riwayat link ke satu berkas, impor di HP lain atau setelah keluar akun. Login bisa ikut; kalau ikut, seluruh isi dienkripsi (AES-256-GCM, kunci dari kata sandi minimal 6 karakter lewat PBKDF2). Kata sandi tidak disimpan di mana pun
 - **Tentang**, **Lisensi** (GPL-3.0), dan atribusi pustaka

@@ -266,6 +266,11 @@ fun LainnyaScreen(
                 autoUpdate = it
                 Prefs.setUpdateAuto(ctx, it)
             }
+            Text(
+                text = stringResource(R.string.update_opt_auto_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             UpdateSwitchRow(R.string.update_opt_beta, betaUpdate) {
                 betaUpdate = it
                 Prefs.setUpdateBeta(ctx, it)

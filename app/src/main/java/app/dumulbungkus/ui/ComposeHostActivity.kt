@@ -524,12 +524,12 @@ private fun HostScreen(
     // pill top bar (1b-5): dialog Riwayat dibuka dari ikonnya, tampil di UnduhScreen. Akun (status, Login, Keluar)
     // hanya dikelola di tab Lainnya
     var showHistory by rememberSaveable { mutableStateOf(false) }
-    // pembaruan dari GitHub Releases: cek otomatis sekali tiap app dibuka (dibatasi per 6 jam), cek manual dari tab Lainnya
+    // pembaruan dari GitHub Releases: opt-in. Cek otomatis (kalau dinyalakan) sekali tiap app dibuka, dibatasi per 6 jam; cek manual dari tab Lainnya
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val now = System.currentTimeMillis()
-        if (Prefs.updateAuto(ctx) && now - Prefs.updateLastCheck(ctx) >= Updater.AUTO_EVERY_MS) {
+        if (Updater.shouldAutoCheck(Prefs.updateAuto(ctx), now, Prefs.updateLastCheck(ctx))) {
             val r = Updater.check(ctx, Prefs.updateBeta(ctx))
             if (r !is UpdateCheck.Failed) Prefs.setUpdateLastCheck(ctx, now)
             if (r is UpdateCheck.Available && r.info.version != Prefs.updateSkip(ctx)) update = r.info
@@ -551,6 +551,18 @@ private fun HostScreen(
         }
     }
     update?.let { info -> UpdateDialog(info = info, onClose = { update = null }) }
+    // tanya sekali (opt-in): sebelum dijawab, tidak ada permintaan ke GitHub dari cek otomatis
+    var askUpdate by remember { mutableStateOf(!Prefs.updateAsked(ctx)) }
+    if (askUpdate) {
+        UpdateConsentDialog(
+            onAnswer = { yes ->
+                Prefs.setUpdateAuto(ctx, yes)
+                Prefs.setUpdateAsked(ctx)
+                askUpdate = false
+                if (yes) checkUpdateNow()
+            },
+        )
+    }
     // lonceng: menu kecil changelog rilis. Catatan dimuat sekali per app dibuka (kalau cek otomatis nyala) atau saat
     // lonceng diketuk; titik penanda menyala selama ada rilis lebih baru dari yang terakhir dilihat
     var bellOpen by remember { mutableStateOf(false) }

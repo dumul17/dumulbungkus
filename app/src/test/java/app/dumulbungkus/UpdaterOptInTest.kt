@@ -1,0 +1,46 @@
+package app.dumulbungkus
+
+import app.dumulbungkus.storage.Updater
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * v0.36.448 (updater opt-in): app tanpa server tidak menghubungi GitHub sebelum pengguna bilang ya.
+ * Gerbang cek otomatis ([Updater.shouldAutoCheck]) dan pagar sumber: bawaan [Prefs.updateAuto] mati, dan pintu otomatis lewat gerbang itu.
+ */
+class UpdaterOptInTest {
+    private val enamJam = Updater.AUTO_EVERY_MS
+
+    @Test fun matiTidakPernahMengecekWalauSudahLama() {
+        assertFalse(Updater.shouldAutoCheck(auto = false, now = 10 * enamJam, lastCheck = 0L))
+        assertFalse(Updater.shouldAutoCheck(auto = false, now = Long.MAX_VALUE / 2, lastCheck = 0L))
+    }
+
+    @Test fun nyalaMengecekHanyaSetelahJeda() {
+        assertTrue(Updater.shouldAutoCheck(auto = true, now = enamJam, lastCheck = 0L))
+        assertFalse(Updater.shouldAutoCheck(auto = true, now = enamJam - 1, lastCheck = 0L))
+        assertFalse(Updater.shouldAutoCheck(auto = true, now = 5000L, lastCheck = 5000L))
+    }
+
+    private fun prefsKode() = AkarSumber.berkas("storage/Prefs.kt").readText()
+
+    @Test fun bawaanCekOtomatisMati() {
+        assertTrue(prefsKode().contains("getBoolean(KEY_UPDATE_AUTO, false)"))
+        assertFalse(prefsKode().contains("getBoolean(KEY_UPDATE_AUTO, true)"))
+    }
+
+    @Test fun pemasangLamaYangSudahMemilihTidakDitanyaLagi() {
+        val kode = prefsKode()
+        assertTrue(kode.contains("sp.contains(KEY_UPDATE_AUTO)"))
+        assertTrue(kode.contains("KEY_UPDATE_ASKED"))
+    }
+
+    @Test fun cekOtomatisDiActivityLewatGerbang() {
+        val host = AkarSumber.berkas("ui/ComposeHostActivity.kt").readText()
+        assertEquals(1, Regex("""Updater\.shouldAutoCheck\(""").findAll(host).count())
+        // lonceng dimuat otomatis hanya kalau cek otomatis menyala; ketukan lonceng sendiri adalah tindakan pengguna
+        assertTrue(host.contains("LaunchedEffect(Unit) { if (Prefs.updateAuto(ctx)) loadNotes() }"))
+    }
+}

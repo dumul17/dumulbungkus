@@ -47,7 +47,7 @@ Rincian lengkap setiap fitur ada di [docs/FITUR.md](docs/FITUR.md).
 2. Buka berkas APK-nya. Kalau Android meminta, izinkan memasang dari sumber ini
 3. Butuh Android 7.0 (API 24) atau lebih baru
 
-Pembaruan berikutnya bisa langsung dari dalam app: **Lainnya → Pembaruan** (cek otomatis saat app dibuka, ada saklar untuk ikut versi beta). APK selalu ditandatangani kunci yang sama, jadi pembaruan menimpa app lama tanpa uninstall dan login tidak hilang.
+Pembaruan berikutnya bisa langsung dari dalam app: **Lainnya → Pembaruan** (cek otomatis saat app dibuka, **mati secara bawaan**: app menanyakannya sekali dan tidak menghubungi GitHub sebelum kamu setuju; ada saklar untuk ikut versi beta). APK selalu ditandatangani kunci yang sama, jadi pembaruan menimpa app lama tanpa uninstall dan login tidak hilang.
 
 ## Cara pakai
 

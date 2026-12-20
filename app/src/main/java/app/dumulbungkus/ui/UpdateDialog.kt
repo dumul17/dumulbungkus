@@ -142,3 +142,18 @@ internal fun UpdateDialog(info: UpdateInfo, onClose: () -> Unit) {
         )
     }
 }
+
+/**
+ * v0.36.448: dialog tanya sekali "Cek pembaruan otomatis?" (opt-in). Menutup lewat luar dialog atau Kembali = Jangan.
+ * [onAnswer] (true = nyalakan) dipanggil tepat sekali.
+ */
+@Composable
+internal fun UpdateConsentDialog(onAnswer: (Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        title = { Text(stringResource(R.string.update_ask_title)) },
+        text = { Text(stringResource(R.string.update_ask_body), style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text(stringResource(R.string.update_ask_yes)) } },
+        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(stringResource(R.string.update_ask_no)) } },
+    )
+}
