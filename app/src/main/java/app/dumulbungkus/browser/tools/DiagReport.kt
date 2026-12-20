@@ -29,6 +29,7 @@ internal object DiagReport {
         shadowWouldBlock: (Int) -> Boolean = { AdBlock.shadowWouldBlock(it) },
         shadowReasons: (Int) -> String = { AdBlock.shadowReasons(it) },
         watch: List<HostWatch.Row> = emptyList(),
+        isNever: (String) -> Boolean = { AdBlock.isNever(it) },
     ): String {
         val sb = StringBuilder()
         sb.append("Halaman: ").append(url).append('\n')
@@ -40,7 +41,7 @@ internal object DiagReport {
         if (docs.isEmpty()) sb.append("(tidak ada)\n")
         docs.takeLast(15).forEach { sb.append(if (it.blocked) "[X] " else "").append(it.url.take(140)).append('\n') }
         appendShadow(sb, requests, hostOf, shadowScoreOf, shadowWouldBlock, shadowReasons)
-        appendWatch(sb, watch)
+        appendWatch(sb, watch, isNever)
         sb.append("--- host pihak ketiga ---\n")
         val third = requests.filter { !it.main }.groupBy { hostOf(it.url) }
             .filterKeys { it.isNotEmpty() && !sameSite(it, pageHost) }
@@ -77,17 +78,30 @@ internal object DiagReport {
     /**
      * v0.36.425 (patch 5a): kandidat promosi host dari memori lintas halaman ([HostWatch]); belum memblokir apa pun. Dicetak hanya kalau
      * ada data, dan SEBELUM daftar host pihak ketiga (laporan dipotong dari ekor). Kandidat = pernah muncul sebagai js/lain/dok (bukan
-     * hanya konten) dan belum semuanya diblokir; urut situs berbeda lalu jumlah aktif. Di bawahnya "pembanding konten": host yang bukan
-     * kandidat tapi bervolume gambar/media/font, supaya terlihat apakah CDN sah memang terpisah dari kandidat. Host saja, tanpa path/query.
+     * hanya konten) dan belum semuanya diblokir. v0.36.428: host NEVER ([isNever]) tidak jadi kandidat (aturan promosi mengecualikannya
+     * juga; hanya dihitung di baris "disembunyikan"), dan daftar dipecah supaya host satu situs tidak tergeser host banyak situs:
+     * maks [WATCH_MULTI] host di >= 2 situs (urut situs lalu jumlah aktif), lalu maks [WATCH_SINGLE] host satu situs (urut jumlah aktif).
+     * Di bawahnya "pembanding konten": host yang bukan kandidat tapi bervolume gambar/media/font. Host saja, tanpa path/query.
      */
-    private fun appendWatch(sb: StringBuilder, rows: List<HostWatch.Row>) {
+    private fun appendWatch(sb: StringBuilder, rows: List<HostWatch.Row>, isNever: (String) -> Boolean) {
         if (rows.isEmpty()) return
         sb.append("--- kandidat host lintas halaman (belum memblokir) ---\n")
         sb.append("S=situs halaman beda, js/lain/dok/isi=jumlah per jenis, p=POST, X=diblokir, ktk=situsnya pernah diketuk, sk=skor bayangan maks\n")
-        val cand = rows.filter { it.active > 0 && it.blocked < it.total }
-            .sortedWith(compareByDescending<HostWatch.Row> { it.sites }.thenByDescending { it.active }.thenBy { it.host })
-        if (cand.isEmpty()) sb.append("(tidak ada)\n") else cand.take(WATCH_HOSTS).forEach { watchLine(sb, it) }
-        val names = cand.mapTo(HashSet<String>()) { it.host }
+        val live = rows.filter { it.active > 0 && it.blocked < it.total }
+        val cand = live.filterNot { isNever(it.host) }
+        val multi = cand.filter { it.sites >= 2 }
+            .sortedWith(compareByDescending<HostWatch.Row> { it.sites }.thenByDescending { it.active }.thenBy { it.host }).take(WATCH_MULTI)
+        val single = cand.filter { it.sites < 2 }
+            .sortedWith(compareByDescending<HostWatch.Row> { it.active }.thenBy { it.host }).take(WATCH_SINGLE)
+        if (multi.isEmpty() && single.isEmpty()) sb.append("(tidak ada)\n")
+        multi.forEach { watchLine(sb, it) }
+        if (single.isNotEmpty()) {
+            sb.append("satu situs saja:\n")
+            single.forEach { watchLine(sb, it) }
+        }
+        val hidden = live.size - cand.size
+        if (hidden > 0) sb.append('(').append(hidden).append(" host NEVER disembunyikan)\n")
+        val names = live.mapTo(HashSet<String>()) { it.host }
         val rest = rows.filter { it.host !in names && it.isi > 0 }.sortedWith(compareByDescending<HostWatch.Row> { it.isi }.thenBy { it.host }).take(WATCH_REST)
         if (rest.isNotEmpty()) {
             sb.append("pembanding konten:\n")
@@ -144,6 +158,7 @@ internal object DiagReport {
     }
 
     private const val SHADOW_HOSTS = 15
-    private const val WATCH_HOSTS = 12
+    private const val WATCH_MULTI = 8
+    private const val WATCH_SINGLE = 8
     private const val WATCH_REST = 4
 }

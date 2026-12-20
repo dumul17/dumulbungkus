@@ -130,7 +130,7 @@ class DiagReportTest {
     private fun row(host: String, sites: Int, js: Int, lain: Int, dok: Int, isi: Int, post: Int = 0, blocked: Int = 0, tapped: Boolean = false, score: Int = -1, more: Boolean = false) =
         HostWatch.Row(host, sites, more, js, lain, dok, isi, post, blocked, tapped, score)
 
-    private fun buildWatch(rows: List<HostWatch.Row>) = DiagReport.build(
+    private fun buildWatch(rows: List<HostWatch.Row>, isNever: (String) -> Boolean = { false }) = DiagReport.build(
         url = "https://situs.test/a",
         fbReport = "isi-fb",
         jsReport = "isi-js",
@@ -140,6 +140,7 @@ class DiagReportTest {
         hostOf = { it.substringAfter("://").substringBefore('/') },
         sameSite = { a, b -> a == b },
         watch = rows,
+        isNever = isNever,
     )
 
     @Test fun tanpaMemoriBagianKandidatTidakAda() {
@@ -173,13 +174,43 @@ class DiagReportTest {
         assertEquals(true, out.indexOf("kandidat host") < out.indexOf("--- host pihak ketiga ---"))
     }
 
-    @Test fun kandidatBatasDuaBelasDanSemuaKontenTidakAda() {
+    @Test fun kandidatSatuSitusBatasDelapanDanSemuaKontenTidakAda() {
         val banyak = (1..15).map { row("h$it.net", 1, 0, it, 0, 0) }
         val bagian = buildWatch(banyak).substringAfter("sk=skor bayangan maks\n").substringBefore("--- host pihak ketiga ---")
-        assertEquals(12, bagian.trim().lines().size)
-        assertEquals("h15.net S1 js0 lain15 dok0 isi0 p0 X0 ktk0 sk0", bagian.lines().first())
+        val baris = bagian.trim().lines()
+        assertEquals(9, baris.size)
+        assertEquals("satu situs saja:", baris.first())
+        assertEquals("h15.net S1 js0 lain15 dok0 isi0 p0 X0 ktk0 sk0", baris[1])
         val konten = buildWatch(listOf(row("img.cdn.net", 1, 0, 0, 0, 9))).substringAfter("sk=skor bayangan maks\n").substringBefore("--- host pihak ketiga ---")
         assertEquals("(tidak ada)\npembanding konten:\nimg.cdn.net S1 js0 lain0 dok0 isi9 p0 X0 ktk0 sk0\n", konten)
+    }
+
+    @Test fun kandidatBanyakSitusBatasDelapan() {
+        val banyak = (1..10).map { row("m$it.net", 2, 0, it, 0, 0) }
+        val bagian = buildWatch(banyak).substringAfter("sk=skor bayangan maks\n").substringBefore("--- host pihak ketiga ---")
+        val baris = bagian.trim().lines()
+        assertEquals(8, baris.size)
+        assertEquals("m10.net S2 js0 lain10 dok0 isi0 p0 X0 ktk0 sk0", baris.first())
+    }
+
+    @Test fun hostNeverBukanKandidatHanyaDihitungDanSatuSitusTidakTergeser() {
+        val out = buildWatch(
+            listOf(
+                row("fonts.googleapis.com", 4, 0, 12, 0, 0),
+                row("rr5.googlevideo.com", 1, 0, 58, 0, 0, post = 29),
+                row("prebid-server.pbstck.com", 2, 0, 6, 0, 0, post = 4),
+                row("go.myavlive.com", 1, 0, 8, 0, 0),
+            ),
+            isNever = { it == "fonts.googleapis.com" || it.endsWith("googlevideo.com") },
+        )
+        val bagian = out.substringAfter("sk=skor bayangan maks\n").substringBefore("--- host pihak ketiga ---")
+        assertEquals(
+            "prebid-server.pbstck.com S2 js0 lain6 dok0 isi0 p4 X0 ktk0 sk0\n" +
+                "satu situs saja:\n" +
+                "go.myavlive.com S1 js0 lain8 dok0 isi0 p0 X0 ktk0 sk0\n" +
+                "(2 host NEVER disembunyikan)\n",
+            bagian,
+        )
     }
 
     @Test fun kosongDanJsDiam() {
