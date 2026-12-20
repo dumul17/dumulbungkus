@@ -113,8 +113,8 @@ class AdFramesRulesTest {
     @Test fun sumberNetFailMencocokkanPathAturanSebagaiContainsNonKuat() {
         val js = AdScripts.NETFAIL_JS
         for (k in listOf("rp: __RPATHS__", "rp = cfg.rp || []", "pl.indexOf(rp[a]) >= 0")) assertTrue("tanpa $k", k in js)
-        // dijaga `!strong` di blok yang sama dengan ekor path (jumlah `!strong` tetap 3: berkas iklan baku, ekor+petunjuk+aturan, skor)
-        assertEquals(3, Regex("!strong").findAll(js).count())
+        // dijaga `!strong` di blok yang sama dengan ekor path (jumlah `!strong` = 4: berkas iklan baku, ekor+petunjuk+aturan, daftar RUM v0.36.430, skor)
+        assertEquals(4, Regex("!strong").findAll(js).count())
         val blok = js.substring(js.indexOf("if (!strong) {\n            for (a = 0; a < tails[0]"))
         assertTrue("pencocok path aturan harus di blok !strong", blok.indexOf("rp[a]") in 0 until blok.indexOf("trackLabel(h)"))
     }
