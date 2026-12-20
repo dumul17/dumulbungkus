@@ -808,6 +808,9 @@ internal object AdScripts {
      * "Sponsored" / "Iklan" berdiri sendiri di dalam kotak kecil yang memuat tautan, gambar, atau iframe, (4) lapisan melayang
      * layar penuh tanpa teks (penangkap ketukan) dan spanduk melayang berisi iframe/gambar saja. Pemindaian dibatasi: jeda minimal
      * 1,5 dtk antar pindai, paling banyak 40 kali per halaman. Catatan temuan di `window.__dumulSweep.log`.
+     * v0.36.438: lapisan layar penuh (4) baru disembunyikan kalau terlihat kosong di dua pindai berjarak >= 3,9 dtk (kerangka loading pemutar bisa lebih dari satu detik), dan tidak pernah kalau
+     * berperan dialog/modal atau berisi kontrol (svg, tombol, picture); sebelumnya pemutar shorts xHamster (`div.momentsOverlay`, fixed z1600)
+     * yang masih berupa kerangka loading ikut tersapu dan videonya tidak bisa diputar (bukti HP 2026-12-20: sapuan `lapisan: div.momentsOverlay`).
      */
     internal const val SWEEP_JS = """
 (function () {
@@ -862,6 +865,22 @@ internal object AdScripts {
       el = p; p = p.parentElement; n++;
     }
     return el;
+  }
+  // v0.36.438: lapisan layar penuh yang sekadar kosong sesaat (kerangka loading pemutar) tidak boleh langsung disapu
+  var timer = 0, last = 0;
+  function sched() {
+    if (S.off || S.runs >= 40 || timer) return;
+    var wait = Math.max(300, 1500 - (Date.now() - last));
+    timer = setTimeout(function () { timer = 0; last = Date.now(); S.runs++; scan(); }, wait);
+  }
+  function layerSettled(el) {
+    try {
+      if (el.getAttribute('role') === 'dialog' || el.getAttribute('aria-modal') === 'true') return false;
+      if (el.querySelector('svg,button,[role=button],picture')) return false;
+    } catch (e) { return false; }
+    var now = Date.now();
+    if (!el.__dumulLy) { el.__dumulLy = now; setTimeout(sched, 4100); return false; }
+    return now - el.__dumulLy >= 3900;
   }
   function scan() {
     if (S.off || !document.body) return;
@@ -921,10 +940,12 @@ internal object AdScripts {
             if ((cs.position === 'fixed' || cs.position === 'absolute') && z >= 1000) {
               var cr = cur.getBoundingClientRect();
               var txt = (cur.textContent || '').trim().length;
-              if (cr.width >= vw * 0.8 && cr.height >= vh * 0.7 && txt < 20 && !keepInside(cur, false)) {
-                hide(cur, 'lapisan');
+              var big = cr.width >= vw * 0.8 && cr.height >= vh * 0.7;
+              if (big && txt < 20 && !keepInside(cur, false)) {
+                if (layerSettled(cur)) hide(cur, 'lapisan');
                 break;
               }
+              if (big) cur.__dumulLy = 0; // sudah berisi: hitung dua pindai dari awal kalau nanti kosong lagi
               if (cs.position === 'fixed' && cr.width >= vw * 0.9 && cr.height >= 40 && cr.height <= 250 && txt < 80 && !keepInside(cur, true) && cur.querySelector('iframe,img')) {
                 hide(cur, 'spanduk melayang');
                 break;
@@ -935,12 +956,6 @@ internal object AdScripts {
         }
       }
     } catch (e) {}
-  }
-  var timer = 0, last = 0;
-  function sched() {
-    if (S.off || S.runs >= 40 || timer) return;
-    var wait = Math.max(300, 1500 - (Date.now() - last));
-    timer = setTimeout(function () { timer = 0; last = Date.now(); S.runs++; scan(); }, wait);
   }
   window.__dumulSweepUndo = function () {
     S.off = true;
@@ -2267,6 +2282,16 @@ internal object AdScripts {
     } catch (e) { a.push('(gagal dibaca: ' + e + ')'); }
     return a;
   }
+  // v0.36.438: keadaan sapuan otomatis ([SWEEP_JS], saklar Sapu): dulu tidak tercetak, jadi kasus lapisan yang tersapu tidak kelihatan di Diagnosa
+  function sweepDiag() {
+    var a = [];
+    try {
+      var sw = window.__dumulSweep;
+      if (!sw) a.push('__dumulSweep=(tidak terpasang: saklar Sapu mati, situs diizinkan/dikecualikan, atau skrip belum jalan)');
+      else a.push('__dumulSweep runs=' + sw.runs + ' off=' + sw.off + ' disembunyikan=' + sw.n + ' log=' + JSON.stringify((sw.log || []).slice(0, 12)));
+    } catch (e) { a.push('(gagal dibaca: ' + e + ')'); }
+    return a;
+  }
   walk(document.documentElement);
   var patched = false;
   try { patched = !/native code/.test(Function.prototype.toString.call(Element.prototype.attachShadow)); } catch (x) {}
@@ -2279,6 +2304,7 @@ internal object AdScripts {
   out.push('--- elemen fixed/sticky (>60x30) ---'); floats.length ? out.push.apply(out, floats) : out.push('(tidak ada)');
   out.push('--- spanduk FB (__dumulFbApp) ---'); out.push.apply(out, fbApp());
   out.push('--- runtuh slot dan label iklan (COLLAPSE_JS) ---'); out.push.apply(out, collapseDiag());
+  out.push('--- sapuan otomatis (SWEEP_JS) ---'); out.push.apply(out, sweepDiag());
   out.push('--- gambar besar (>=200x100) ---'); imgs.length ? out.push.apply(out, imgs) : out.push('(tidak ada)');
   out.push('--- tautan besar tanpa teks ke situs lain ---'); links.length ? out.push.apply(out, links) : out.push('(tidak ada)');
   out.push('--- catatan pemburu (frame lain ikut melapor) ---'); (window.__dumulAdLog || []).length ? out.push.apply(out, window.__dumulAdLog) : out.push('(kosong)');

@@ -1,0 +1,59 @@
+package app.dumulbungkus.adblock
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * v0.36.438: sapuan otomatis tidak boleh menyapu lapisan layar penuh yang cuma kosong sesaat. Bukti HP 2026-12-20: `lapisan: div.momentsOverlay`
+ * (pemutar shorts xHamster, fixed z1600) ikut tersapu saat masih kerangka loading, dan videonya tidak bisa diputar.
+ */
+class SweepLayerTest {
+    private val js = AdScripts.SWEEP_JS
+
+    private fun count(s: String, sub: String) = s.split(sub).size - 1
+
+    @Test fun lapisanHanyaDisembunyikanLewatPenunggu() {
+        assertEquals(1, count(js, "hide(cur, 'lapisan')"))
+        assertTrue(js.contains("if (layerSettled(cur)) hide(cur, 'lapisan');"))
+    }
+
+    @Test fun penungguMenolakDialogDanKontrol() {
+        val f = js.substring(js.indexOf("function layerSettled"), js.indexOf("function scan()"))
+        assertTrue(f.contains("el.getAttribute('role') === 'dialog'"))
+        assertTrue(f.contains("el.getAttribute('aria-modal') === 'true'"))
+        assertTrue(f.contains("el.querySelector('svg,button,[role=button],picture')"))
+        assertTrue("gagal membaca = tidak disapu", f.contains("catch (e) { return false; }"))
+    }
+
+    @Test fun penungguMenuntutDwellDanMenjadwalPindaiUlang() {
+        val f = js.substring(js.indexOf("function layerSettled"), js.indexOf("function scan()"))
+        assertTrue(f.contains("el.__dumulLy = now; setTimeout(sched, 4100); return false;"))
+        assertTrue(f.contains("return now - el.__dumulLy >= 3900;"))
+    }
+
+    @Test fun penandaDiresetKetikaLapisanSudahBerisi() {
+        assertTrue(js.contains("if (big) cur.__dumulLy = 0;"))
+        // reset ada sesudah cabang sapu, jadi hanya berlaku untuk lapisan besar yang TIDAK lolos syarat kosong
+        assertTrue(js.indexOf("if (layerSettled(cur))") < js.indexOf("if (big) cur.__dumulLy = 0;"))
+    }
+
+    @Test fun penjadwalDidefinisikanSebelumDipakaiDanHanyaSekali() {
+        assertEquals(1, count(js, "function sched()"))
+        assertTrue(js.indexOf("function sched()") < js.indexOf("function layerSettled"))
+    }
+
+    @Test fun skripTetapSeimbangDanTanpaDolar() {
+        assertEquals(count(js, "{"), count(js, "}"))
+        assertEquals(count(js, "("), count(js, ")"))
+        assertFalse("`$` di raw string Kotlin = templat", js.contains("$"))
+    }
+
+    @Test fun diagnosaMencetakKeadaanSapuan() {
+        val d = AdScripts.DIAG_JS
+        assertTrue(d.contains("--- sapuan otomatis (SWEEP_JS) ---"))
+        assertTrue(d.contains("'__dumulSweep runs=' + sw.runs"))
+        assertTrue("sesudah bagian COLLAPSE_JS", d.indexOf("--- runtuh slot dan label iklan (COLLAPSE_JS) ---") < d.indexOf("--- sapuan otomatis (SWEEP_JS) ---"))
+    }
+}
