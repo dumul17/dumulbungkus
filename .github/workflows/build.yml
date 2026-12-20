@@ -83,6 +83,18 @@ jobs:
         if: always()
         run: ls -l app/build/outputs/apk/*/*.apk || true
 
+      # v0.36.461: sidik jari SHA-256 sertifikat APK release, dicetak ke log + ringkasan job (nilai publik) untuk AllowedAPKSigningKeys F-Droid.
+      # Kunci debug acak (tanpa Secrets) ikut terlapor dengan peringatan. Tidak pernah menggagalkan build.
+      - name: Sidik jari sertifikat tanda tangan
+        if: steps.release.outcome == 'success'
+        run: |
+          {
+            echo '### Sidik jari sertifikat APK release'
+            echo '```'
+            bash scripts/sidik-jari.sh app/build/outputs/apk/release/app-release.apk || echo 'sidik jari tidak terbaca (lihat log)'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Tandai kalau release gagal
         if: steps.release.outcome == 'failure'
         run: echo "::warning::Build release GAGAL. Lihat langkah 'Build release APK'."

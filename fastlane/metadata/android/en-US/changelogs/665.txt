@@ -1,0 +1,1 @@
+- Build tooling: the signing-certificate fingerprint is now printed for each release build (groundwork for reproducible builds); no app behavior change

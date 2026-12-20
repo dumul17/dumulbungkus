@@ -1,0 +1,1 @@
+- Perkakas build: sidik jari sertifikat tanda tangan kini dicetak tiap build release (persiapan reproducible build); perilaku app tidak berubah
