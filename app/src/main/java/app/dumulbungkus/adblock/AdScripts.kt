@@ -114,7 +114,63 @@ internal object AdScripts {
 })();
 """
 
-    internal const val NETFAIL_JS = """
+    /**
+     * v0.36.436 (mode tantangan Cloudflare): Turnstile/"Just a moment" memeriksa keaslian API bawaan (`Worker`, `attachShadow`), dan pembungkus
+     * kita (shim Worker [NETFAIL_JS], `attachShadow` terbuka paksa [PUSH_JS]) mudah dikenali: `toString` bukan native, shadow root tertutup jadi
+     * terbuka, sidik fungsi beda. Hasilnya loop muat ulang atau centang gagal. Menyamarkan pembungkus tidak didukung; yang dilakukan: jangan
+     * bungkus di frame `challenges.cloudflare.com` (`on` sejak awal, alasan `frame`), dan di halaman lain kembalikan API aslinya begitu tantangan
+     * terdeteksi, SEBELUM skrip tantangan jalan: `window._cf_chl_opt` diisi (halaman penuh, alasan `halaman`) atau tag script/iframe ke
+     * `challenges.cloudflare.com` muncul (widget Turnstile tertanam, alasan `turnstile`; MutationObserver menerima simpul lewat parser sebelum skrip
+     * selesai diunduh). Tiap pembungkus mendaftarkan pelepasnya di `window.__dumulChal.u`. Blokir jaringan dan kosmetik lain tidak disentuh.
+     * Idempoten; dijalankan sebelum [NETFAIL_JS] di tiap frame. Diagnosa: `tantangan=`.
+     */
+    internal const val CHALLENGE_JS = """
+(function () {
+  try {
+    if (window.__dumulChal) return;
+    var C = window.__dumulChal = { on: false, why: '', u: [] };
+    C.run = function (why) {
+      if (C.on) return;
+      C.on = true;
+      C.why = why;
+      var u = C.u;
+      C.u = [];
+      for (var i = 0; i < u.length; i++) { try { u[i](); } catch (e) {} }
+    };
+    if (/(^|\.)challenges\.cloudflare\.com${'$'}/.test((location.hostname || '').toLowerCase())) {
+      C.on = true;
+      C.why = 'frame';
+      return;
+    }
+    try {
+      Object.defineProperty(window, '_cf_chl_opt', {
+        configurable: true,
+        get: function () { return undefined; },
+        set: function (v) {
+          try { Object.defineProperty(window, '_cf_chl_opt', { value: v, writable: true, configurable: true, enumerable: true }); } catch (e) {}
+          C.run('halaman');
+        }
+      });
+    } catch (e) {}
+    try {
+      var CH = /^https?:\/\/challenges\.cloudflare\.com\//i;
+      var mo = new MutationObserver(function (ms) {
+        if (C.on) { mo.disconnect(); return; }
+        for (var i = 0; i < ms.length; i++) {
+          var a = ms[i].addedNodes;
+          for (var j = 0; j < a.length; j++) {
+            var n = a[j], t = n && n.tagName;
+            if ((t === 'SCRIPT' || t === 'IFRAME') && CH.test(n.src || '')) { C.run('turnstile'); mo.disconnect(); return; }
+          }
+        }
+      });
+      mo.observe(document, { childList: true, subtree: true });
+    } catch (e) {}
+  } catch (e) {}
+})();
+"""
+
+    internal const val NETFAIL_JS = CHALLENGE_JS + """
 (function () {
   try {
     if (window.__dumulNetFail) return;
@@ -391,7 +447,7 @@ internal object AdScripts {
       }
     } catch (e) {}
     // v0.36.86: worker blob: dibungkus supaya fetch-nya juga digagalkan ([workerGuard])
-    if (window.__dumulWG && typeof Worker === 'function' && window.Blob && URL.createObjectURL) {
+    if (window.__dumulWG && !(window.__dumulChal && window.__dumulChal.on) && typeof Worker === 'function' && window.Blob && URL.createObjectURL) {
       var shimUrl = null, kept = {};
       var mkShim = function () {
         if (shimUrl) return shimUrl;
@@ -425,6 +481,8 @@ internal object AdScripts {
         }
         return oRev.apply(this, arguments);
       };
+      // v0.36.436: tantangan Cloudflare terdeteksi sesudah shim terpasang: kembalikan API aslinya ([CHALLENGE_JS])
+      if (window.__dumulChal) window.__dumulChal.u.push(function () { window.Worker = OW; URL.revokeObjectURL = oRev; });
     }
   } catch (e) {}
 })();
@@ -1717,6 +1775,7 @@ internal object AdScripts {
     internal const val PUSH_JS = """
 (function () {
   if (window.__dumulAdPush) return;
+  if (window.__dumulChal && window.__dumulChal.on) return; // v0.36.436: frame tantangan Cloudflare tidak disentuh
   window.__dumulAdPush = true;
   var CHAT = /(^|\.)(whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|teams\.microsoft\.com|linkedin\.com|x\.com|twitter\.com|reddit\.com|twitch\.tv|youtube\.com|youtube-nocookie\.com)$/; // v0.36.244: label Sponsored di pemutar YouTube = iklan video, bukan spanduk
   var isTop = window.top === window;
@@ -1762,6 +1821,8 @@ internal object AdScripts {
       try { if (obs) { r.__dumulW = true; watch(r); } } catch (e) {}
       return r;
     };
+    // v0.36.436: tantangan Cloudflare terdeteksi sesudah pembungkus terpasang: kembalikan `attachShadow` asli ([CHALLENGE_JS])
+    if (window.__dumulChal) window.__dumulChal.u.push(function () { Element.prototype.attachShadow = attach; });
   } catch (e) {}
   function clickable(root) {
     if (root.querySelector('button,a,[role="button"],[onclick],input[type="button"],input[type="submit"]')) return true;
@@ -2209,7 +2270,8 @@ internal object AdScripts {
   walk(document.documentElement);
   var patched = false;
   try { patched = !/native code/.test(Function.prototype.toString.call(Element.prototype.attachShadow)); } catch (x) {}
-  out.push('pemburu=' + (window.__dumulAdPush ? 'ya' : 'TIDAK') + ' attachShadowDibungkus=' + patched + ' allow=' + JSON.stringify(window.__dumulAdAllow || []));
+  var ch = window.__dumulChal;
+  out.push('pemburu=' + (window.__dumulAdPush ? 'ya' : 'TIDAK') + ' attachShadowDibungkus=' + patched + ' tantangan=' + (ch ? (ch.on ? 'lepas(' + ch.why + ')' : 'siaga') : 'tidak-terpasang') + ' allow=' + JSON.stringify(window.__dumulAdAllow || []));
   try { var ud = navigator.userAgentData; out.push('sinyal: uaData=' + (ud ? JSON.stringify({b: (ud.brands || []).map(function (x) { return x.brand + '/' + x.version; }), m: ud.mobile, p: ud.platform}) : 'tidak-ada') + ' chrome=' + (typeof window.chrome) + ' webdriver=' + navigator.webdriver + ' wv=' + /; wv\)/.test(navigator.userAgent) + ' webrtc=' + (typeof window.RTCPeerConnection)); } catch (x) { out.push('sinyal: (gagal dibaca)'); }
   out.push('shadowOpen=' + shadows + ' elemen~' + (20000 - budget));
   out.push('--- teks typing/join me ---'); typing.length ? out.push.apply(out, typing) : out.push('(tidak ada di dokumen utama/shadow terbuka)');

@@ -1,0 +1,84 @@
+package app.dumulbungkus.adblock
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * v0.36.436 (mode tantangan Cloudflare): pembungkus API bawaan (shim Worker, `attachShadow` pemburu) dikenali Turnstile dan bikin loop/centang
+ * gagal. Eksekusi JS tidak bisa dibuktikan di JVM (dibuktikan harness node scratch 34 pernyataan + HP); yang dikunci di sini: urutan, penjaga
+ * frame, pelepas terdaftar di tiap pembungkus, dan tulisan Diagnosa, supaya refaktor tidak diam-diam menghidupkan lagi pembungkus di frame tantangan.
+ */
+class ChallengeModeTest {
+    private fun count(s: String, sub: String) = s.split(sub).size - 1
+
+    @Test fun penjagaTantanganJalanSebelumPenggagalFetchDanHanyaSekali() {
+        val n = AdScripts.NETFAIL_JS
+        assertTrue(n.startsWith(AdScripts.CHALLENGE_JS))
+        assertEquals(1, count(n, "if (window.__dumulChal) return;"))
+        assertTrue(n.indexOf("__dumulChal = {") < n.indexOf("window.__dumulNetFail = true"))
+    }
+
+    @Test fun frameTantanganDikenaliPersisDanSubdomainnya() {
+        val c = AdScripts.CHALLENGE_JS
+        assertTrue(c.contains("""/(^|\.)challenges\.cloudflare\.com$/"""))
+        assertTrue(c.contains("C.why = 'frame'"))
+        // alamat script/iframe tantangan dicocokkan sebagai awalan penuh (bukan "mengandung"), supaya host tiruan tidak memicu
+        assertTrue(c.contains("""/^https?:\/\/challenges\.cloudflare\.com\//i"""))
+    }
+
+    @Test fun halamanPenuhDanWidgetTertanamDideteksiSebelumSkripTantanganJalan() {
+        val c = AdScripts.CHALLENGE_JS
+        assertTrue(c.contains("'_cf_chl_opt'"))
+        assertTrue(c.contains("C.run('halaman')"))
+        assertTrue(c.contains("new MutationObserver"))
+        assertTrue(c.contains("C.run('turnstile')"))
+        // sesudah diisi, properti kembali jadi data biasa (tidak meninggalkan accessor di halaman tantangan)
+        assertTrue(c.contains("value: v, writable: true, configurable: true, enumerable: true"))
+    }
+
+    @Test fun tantanganTidakMenyentuhJaringanAtauKosmetik() {
+        val c = AdScripts.CHALLENGE_JS
+        for (bad in listOf("fetch", "XMLHttpRequest", "sendBeacon", "display", "setProperty", "remove(", "attachShadow", "Worker")) {
+            assertFalse("CHALLENGE_JS memuat $bad", c.contains(bad))
+        }
+    }
+
+    @Test fun shimWorkerDilewatiDiFrameTantanganDanDilepasKalauTerdeteksiKemudian() {
+        val n = AdScripts.NETFAIL_JS
+        assertTrue(n.contains("if (window.__dumulWG && !(window.__dumulChal && window.__dumulChal.on) && typeof Worker === 'function'"))
+        assertTrue(n.contains("window.__dumulChal.u.push(function () { window.Worker = OW; URL.revokeObjectURL = oRev; });"))
+    }
+
+    @Test fun pemburuSpandukDilewatiDiFrameTantanganDanAttachShadowDilepas() {
+        val p = AdScripts.PUSH_JS
+        val guard = p.indexOf("if (window.__dumulChal && window.__dumulChal.on) return;")
+        assertTrue("penjaga frame", guard >= 0)
+        assertTrue("penjaga sebelum penanda terpasang", guard < p.indexOf("window.__dumulAdPush = true;"))
+        assertTrue("penjaga sebelum pembungkus", guard < p.indexOf("Element.prototype.attachShadow = function"))
+        assertTrue(p.contains("window.__dumulChal.u.push(function () { Element.prototype.attachShadow = attach; });"))
+    }
+
+    @Test fun hanyaDuaPembungkusMendaftarkanPelepas() {
+        // pembungkus baru (fetch/XHR/beacon, kanvas) sengaja tidak dilepas: bukti HP 2026-12-20 verifikasi lolos dengan mereka menyala
+        val semua = listOf(AdScripts.NETFAIL_JS, AdScripts.PUSH_JS, AdScripts.SWEEP_JS, AdScripts.COLLAPSE_JS, AdScripts.FB_BOX_JS, AdScripts.FB_APPBAR_JS, AdScripts.COSMETIC_JS, AdScripts.DIAGNET_JS)
+        assertEquals(2, semua.sumOf { count(it, "__dumulChal.u.push(") })
+    }
+
+    @Test fun diagnosaMelaporkanKeadaanMode() {
+        val d = AdScripts.DIAG_JS
+        assertTrue(d.contains("' tantangan=' + (ch ? (ch.on ? 'lepas(' + ch.why + ')' : 'siaga') : 'tidak-terpasang')"))
+        // baris lama tetap ada dengan urutan yang sama, tantangan disisipkan di antara attachShadowDibungkus dan allow
+        assertTrue(d.indexOf("' attachShadowDibungkus=' + patched") < d.indexOf("' tantangan='"))
+        assertTrue(d.indexOf("' tantangan='") < d.indexOf("' allow=' + JSON.stringify"))
+    }
+
+    @Test fun penandaGantiTetapSekaliDanKurungSeimbang() {
+        val n = AdScripts.NETFAIL_JS
+        assertEquals(1, count(n, "__HOSTS__"))
+        assertEquals(count(n, "{"), count(n, "}"))
+        assertEquals(count(n, "("), count(n, ")"))
+        assertEquals(count(AdScripts.CHALLENGE_JS, "{"), count(AdScripts.CHALLENGE_JS, "}"))
+    }
+}
