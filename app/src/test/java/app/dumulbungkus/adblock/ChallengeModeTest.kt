@@ -60,10 +60,13 @@ class ChallengeModeTest {
         assertTrue(p.contains("window.__dumulChal.u.push(function () { Element.prototype.attachShadow = attach; });"))
     }
 
-    @Test fun hanyaDuaPembungkusMendaftarkanPelepas() {
-        // pembungkus baru (fetch/XHR/beacon, kanvas) sengaja tidak dilepas: bukti HP 2026-12-20 verifikasi lolos dengan mereka menyala
-        val semua = listOf(AdScripts.NETFAIL_JS, AdScripts.PUSH_JS, AdScripts.SWEEP_JS, AdScripts.COLLAPSE_JS, AdScripts.FB_BOX_JS, AdScripts.FB_APPBAR_JS, AdScripts.COSMETIC_JS, AdScripts.DIAGNET_JS)
-        assertEquals(2, semua.sumOf { count(it, "__dumulChal.u.push(") })
+    @Test fun hanyaTigaPembungkusMendaftarkanPelepas() {
+        // pembungkus baru (fetch/XHR/beacon, kanvas) sengaja tidak dilepas: bukti HP 2026-12-20 verifikasi lolos dengan mereka menyala.
+        // v0.36.447: pagar basi sejak mesin scriptlet (v0.36.442): pelepas ketiga ada di Scriptlets.JS sebagai `C.u.push(unwind)` (C = __dumulChal),
+        // dua ejaan dihitung bersama, dan scriptlet WOD wajib ikut lepas di frame tantangan
+        val semua = listOf(AdScripts.NETFAIL_JS, AdScripts.PUSH_JS, AdScripts.SWEEP_JS, AdScripts.COLLAPSE_JS, AdScripts.FB_BOX_JS, AdScripts.FB_APPBAR_JS, AdScripts.COSMETIC_JS, AdScripts.DIAGNET_JS, Scriptlets.JS)
+        assertEquals(3, semua.sumOf { count(it, "__dumulChal.u.push(") + count(it, "C.u.push(") })
+        assertEquals(1, count(Scriptlets.JS, "C.u.push(unwind)"))
     }
 
     @Test fun diagnosaMelaporkanKeadaanMode() {

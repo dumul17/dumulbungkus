@@ -34,6 +34,9 @@ internal object AdFrames {
 
         /** v0.36.433 (patch B): pengecualian sembunyi per situs ([AdPrefs.keep]); identitas peta berubah tiap pengecualian berganti. */
         fun keep(): Map<String, Set<String>>
+
+        /** v0.36.447: situs bertanda spam popup ([AdPrefs.activeWod]); identitas himpunan berubah hanya kalau isinya berubah. */
+        fun wod(): Set<String>
         fun bundledHosts(): Set<String>
         fun extraHosts(): Set<String>
         fun ruleHosts(): Set<String>
@@ -99,7 +102,7 @@ internal object AdFrames {
      */
     internal fun assembleNetFail(
         hostsJson: String, hostPathJson: String, tailsJson: String, rulePathsJson: String,
-        scriptletsJson: String = Scriptlets.json(Scriptlets.BUILTIN),
+        scriptletsJson: String = "[]", // v0.36.447: tanpa situs bertanda = nol aturan (dulu WOD di semua situs)
     ): String =
         NETFAIL_JS.replace("__HOSTS__", hostsJson)
             .replace("__HP__", hostPathJson)
@@ -115,6 +118,7 @@ internal object AdFrames {
     private var nfExtra: Set<String>? = null
     private var nfRules: Set<String>? = null
     private var nfRulePaths: List<String>? = null
+    private var nfWod: Set<String>? = null
     private var nfJs = ""
 
     /**
@@ -130,14 +134,16 @@ internal object AdFrames {
         val ex = env.extraHosts()
         val ru = env.ruleHosts()
         val rp = env.rulePaths()
-        if (h !== nfHosts || ex !== nfExtra || ru !== nfRules || rp !== nfRulePaths) {
+        val wd = env.wod() // v0.36.447: situs bertanda spam popup; hanya mesin scriptlet yang membacanya
+        if (h !== nfHosts || ex !== nfExtra || ru !== nfRules || rp !== nfRulePaths || wd !== nfWod) {
             val arr = JSONArray()
             for (x in netFailHosts(h, ru, ex)) arr.put(x)
-            nfJs = assembleNetFail(arr.toString(), nfPathJson.first, nfPathJson.second, rulePathsJson(rp))
+            nfJs = assembleNetFail(arr.toString(), nfPathJson.first, nfPathJson.second, rulePathsJson(rp), Scriptlets.json(Scriptlets.adaptive(wd)))
             nfHosts = h
             nfExtra = ex
             nfRules = ru
             nfRulePaths = rp
+            nfWod = wd
         }
         return nfJs
     }

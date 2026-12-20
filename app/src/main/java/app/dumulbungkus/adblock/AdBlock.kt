@@ -53,6 +53,30 @@ object AdBlock {
     /** v0.36.433: pengecualian sembunyi per situs (elemen yang tidak boleh disembunyikan lagi di situs itu); pemiliknya [AdPrefs]. */
     fun keepFor(host: String): List<String> = AdPrefs.keepFor(host)
     fun setKeep(ctx: Context, host: String, key: String, on: Boolean): Boolean = AdPrefs.setKeep(ctx, host, key, on)
+
+    // ---------- WOD adaptif (v0.36.447): situs yang terbukti membuka popup berlebih; pemiliknya [AdPrefs] ----------
+
+    /** true = tanda situs spam popup disimpan 30 hari; false = hanya selama proses app hidup. */
+    val wodPersist: Boolean get() = AdPrefs.wodPersist
+    fun setWodPersist(ctx: Context, on: Boolean) = AdPrefs.setWodPersist(ctx, on)
+    fun wodMarked(site: String): Boolean = AdPrefs.wodMarked(site)
+
+    /** Tandai atau perpanjang [site] ([wodSite]); true = tanda BARU (daftar situs bertanda bertambah). */
+    fun markWod(ctx: Context, site: String): Boolean = AdPrefs.markWod(ctx, site)
+    fun clearWod(ctx: Context) = AdPrefs.clearWod(ctx)
+
+    /**
+     * Kunci tanda untuk halaman pembuka berhost [host]: eTLD+1 ([Site]), jadi cermin subdomain satu tanda dan tenant platform tetap
+     * terpisah. Kosong (tidak layak ditandai) untuk host kosong, IP, tanpa titik, situs terlalu lebar ([Site.isBroad]), dan host NEVER.
+     */
+    internal fun wodSite(host: String): String {
+        val h = host.trim().lowercase().trimEnd('.')
+        if (h.isEmpty() || !h.contains('.') || h.contains(':') || h.all { it.isDigit() || it == '.' }) return ""
+        val s = Site.of(h)
+        if (s.isEmpty() || !s.contains('.') || Site.isBroad(h) || Site.isBroad(s) || isNever(h) || isNever(s)) return ""
+        return s
+    }
+
     fun setCosmetic(ctx: Context, on: Boolean) = AdPrefs.setCosmetic(ctx, on)
     fun setSweep(ctx: Context, on: Boolean) = AdPrefs.setSweep(ctx, on)
     fun setEmptyMode(ctx: Context, mode: Int) = AdPrefs.setEmptyMode(ctx, mode)
@@ -202,6 +226,7 @@ object AdBlock {
         override val rumGuard: Boolean get() = this@AdBlock.rumGuard
         override fun allowed(): Set<String> = AdPrefs.allow
         override fun keep(): Map<String, Set<String>> = AdPrefs.keep
+        override fun wod(): Set<String> = AdPrefs.activeWod()
         override fun bundledHosts(): Set<String> = BundledHosts.hosts
         override fun extraHosts(): Set<String> = ExtraLists.hosts
         override fun ruleHosts(): Set<String> = AdRules.allHosts()

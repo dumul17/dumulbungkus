@@ -369,6 +369,21 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         c.refresh()
                     },
                 )
+                // v0.36.447: WOD adaptif: situs yang terbukti membuka popup berlebih diingat; opsi ini hanya soal berapa lama
+                protect.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_block,
+                        title = "Ingat situs spam popup 30 hari",
+                        desc = "Situs yang membuka popup berlebih dalam satu ketukan diingat, lalu popup susulannya dijinakkan sejak muat berikutnya. Mati: ingatan hanya selama app hidup. Mengganti ke mati menghapus yang tersimpan. Mode penyamaran tidak pernah mencatat. Hapus riwayat browser juga menghapusnya.",
+                        checked = AdBlock.wodPersist,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setWodPersist(activity, !AdBlock.wodPersist)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
 
                 // v0.36.71: jawab kosong permintaan iklan milik situs sendiri. v0.36.120: ketuk membuka pilihan bentuk jawaban
                 // beserta penjelasannya (dulu berputar satu per satu tanpa keterangan), dan teksnya umum, bukan satu situs.

@@ -2,6 +2,7 @@ package app.dumulbungkus.browser.tab
 
 import android.content.Context
 import android.os.Bundle
+import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.browser.page.UserAgents
 import app.dumulbungkus.browser.sniff.SniffKind
 import app.dumulbungkus.browser.tools.HostWatch
@@ -424,6 +425,7 @@ object BrowserStore {
         prefs(ctx).edit().remove(KEY).apply()
         histCache = emptyList() // v0.36.115
         HostWatch.clear() // v0.36.425: memori host pihak ketiga (Diagnosa) ikut riwayat
+        AdBlock.clearWod(ctx) // v0.36.447: tanda situs spam popup (WOD adaptif) ikut riwayat
     }
 
     // ---------- bookmark (v0.36.13): satu daftar di SharedPreferences privat yang sama dengan riwayat, terbaru di depan ----------

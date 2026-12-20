@@ -1,5 +1,6 @@
 package app.dumulbungkus.adblock
 
+import app.dumulbungkus.AkarSumber
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,14 +11,29 @@ import org.junit.Test
 class ScriptletsTest {
     private fun count(s: String, k: String) = Regex(Regex.escape(k)).findAll(s).count()
 
-    @Test fun bawaanHanyaSatuAturanWindowOpenDefuser() {
-        assertEquals(1, Scriptlets.BUILTIN.size)
-        val r = Scriptlets.BUILTIN[0]
-        assertEquals(listOf("*"), r.hosts)
+    @Test fun adaptifTanpaSitusBertandaNolAturan() {
+        assertEquals(emptyList<Scriptlets.Rule>(), Scriptlets.adaptive(emptyList()))
+        assertEquals("[]", Scriptlets.json(Scriptlets.adaptive(emptySet())))
+        // kosong dan "*" tidak pernah jadi host; aturan wildcard tidak mungkin lahir dari tanda
+        assertEquals(emptyList<Scriptlets.Rule>(), Scriptlets.adaptive(listOf("", "*")))
+    }
+
+    @Test fun adaptifSitusBertandaSatuAturanWindowOpenDefuserHostTerurut() {
+        val rules = Scriptlets.adaptive(setOf("sfile.mobi", "araplhn.org", "sfile.mobi"))
+        assertEquals(1, rules.size)
+        val r = rules[0]
+        assertEquals(listOf("araplhn.org", "sfile.mobi"), r.hosts)
         assertEquals("window-open-defuser", r.name)
         assertTrue(r.args.isEmpty())
         assertFalse(r.exception)
-        assertEquals("[{\"h\":[\"*\"],\"n\":\"window-open-defuser\",\"a\":[],\"x\":0}]", Scriptlets.json(Scriptlets.BUILTIN))
+        assertEquals("[{\"h\":[\"araplhn.org\",\"sfile.mobi\"],\"n\":\"window-open-defuser\",\"a\":[],\"x\":0}]", Scriptlets.json(rules))
+        assertFalse("tidak ada wildcard", Scriptlets.json(rules).contains("\"*\""))
+    }
+
+    @Test fun tidakAdaLagiAturanBawaanUntukSemuaSitus() {
+        val src = AkarSumber.berkas("adblock/Scriptlets.kt").readText()
+        assertFalse(src.contains("val BUILTIN"))
+        assertFalse(src.contains("Rule(listOf(\"*\"), WOD"))
     }
 
     @Test fun barisSahDiurai() {
@@ -65,12 +81,29 @@ class ScriptletsTest {
     }
 
     @Test fun perakitMenempelMesinSesudahPenggantianDanTanpaPenandaSisa() {
-        val js = AdFrames.assembleNetFail("[]", "[]", "[[],[]]", AdFrames.jsonList(listOf("/__SLET__/x")))
+        val wod = Scriptlets.json(Scriptlets.adaptive(listOf("sfile.mobi")))
+        val js = AdFrames.assembleNetFail("[]", "[]", "[[],[]]", AdFrames.jsonList(listOf("/__SLET__/x")), wod)
         assertEquals("mesin dipasang tepat sekali", 1, count(js, "window.__dumulSlet = {"))
         assertTrue(js.contains("\"n\":\"window-open-defuser\""))
         assertEquals("teks pengguna menyerupai penanda tidak diganti", 1, count(js, "/__SLET__/x"))
         assertFalse(AdScripts.NETFAIL_JS.contains("__dumulSlet"))
         assertTrue("shim tantangan (NETFAIL_JS) tetap lebih awal dari mesin", js.indexOf("window.__dumulChal = {") < js.indexOf("window.__dumulSlet = {"))
+    }
+
+    @Test fun perakitBawaanTanpaSitusBertandaTidakMembawaWod() {
+        val js = AdFrames.assembleNetFail("[]", "[]", "[[],[]]", "[]")
+        assertEquals("mesin tetap dipasang", 1, count(js, "window.__dumulSlet = {"))
+        assertFalse(js.contains("\"n\":\"window-open-defuser\""))
+        assertTrue("daftar aturan kosong ditanam", js.contains("var R = [];"))
+    }
+
+    // situs bersih: mesin jalan, tidak menemukan aturan aktif, mencatat alasannya, lalu return SEBELUM window.open disentuh
+    @Test fun situsBersihMencatatSkipAdaptifSebelumPembungkus() {
+        val js = Scriptlets.JS
+        val skip = js.indexOf("if (!act.length) { S.skip = 'adaptif'; return; }")
+        assertTrue("catatan skip adaptif hilang", skip >= 0)
+        assertTrue("return sebelum window.open dibungkus", skip < js.indexOf("window.open = W"))
+        assertTrue("sesudah izin dan tantangan (yang lebih dulu menang)", js.indexOf("S.skip = 'izin'") < skip && js.indexOf("S.skip = 'tantangan'") < skip)
     }
 
     @Test fun diagnosaMenampilkanBarisScriptlet() {

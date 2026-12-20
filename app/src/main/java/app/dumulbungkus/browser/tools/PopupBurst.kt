@@ -35,3 +35,39 @@ internal class PopupBurst(private val windowMs: Long = WINDOW_MS) {
         private const val NONE = Long.MIN_VALUE
     }
 }
+
+/**
+ * v0.36.447 (WOD adaptif): pelacak pasangan popup untuk menandai situs yang membuka popup BERLEBIH. Sekelas [PopupBurst]: murni, satu slot
+ * peristiwa terakhir, jendela yang sama ([PopupBurst.WINDOW_MS]); jam dan kunci situs dikirim dari
+ * [app.dumulbungkus.browser.shell.PopupWindows]. Satu popup buruk sendirian TIDAK menandai (window-open-defuser tidak mengubah nasib popup
+ * pertama; bisa OAuth, share, atau smartlink sekali); buktinya harus kelebihan: popup susulan ([held], vonis [PopupBurst]) atau pasangan
+ * dari situs pembuka yang sama dalam jendela dengan salah satunya buruk.
+ */
+internal class PopupTrail(private val windowMs: Long = PopupBurst.WINDOW_MS) {
+    private var lastSite = ""
+    private var lastAt = NONE
+    private var lastBad = false
+
+    /**
+     * [site] = kunci tanda situs pembuka ("" = tidak layak/tidak boleh dicatat: gerbang menutup, penyamaran, situs diizinkan);
+     * [bad] = vonis AD, SCRIPT, atau pola ([app.dumulbungkus.browser.tools.AdShape]); [held] = ditahan sebagai susulan satu ketukan;
+     * [marked] = [site] sudah bertanda. true = tandai (atau perpanjang). Peristiwa terakhir SELALU diganti yang sekarang.
+     */
+    fun note(site: String, bad: Boolean, held: Boolean, marked: Boolean, nowMs: Long): Boolean {
+        val prevSite = lastSite
+        val prevAt = lastAt
+        val prevBad = lastBad
+        lastSite = site
+        lastAt = nowMs
+        lastBad = bad
+        if (site.isEmpty()) return false
+        val gap = nowMs - prevAt
+        val pair = prevAt != NONE && prevSite == site && gap >= 0 && gap <= windowMs
+        if (pair && (held || bad || prevBad)) return true
+        return marked && (bad || held)
+    }
+
+    private companion object {
+        const val NONE = Long.MIN_VALUE
+    }
+}

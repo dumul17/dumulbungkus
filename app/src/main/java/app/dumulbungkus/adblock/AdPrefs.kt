@@ -25,6 +25,13 @@ internal object AdPrefs {
     private const val KEEP_MAX_HOSTS = 100
     private const val KEEP_MAX_PER_HOST = 200
     private const val KEEP_MAX_LEN = 300
+    private const val KEY_WOD = "adblock_wod_sites"
+    private const val KEY_WOD_PERSIST = "adblock_wod_persist"
+
+    /** v0.36.447: tanda situs spam popup berlaku 30 hari sejak terakhir terbukti; maksimal [WOD_MAX] situs. */
+    internal const val WOD_TTL_MS = 30L * 24 * 60 * 60 * 1000
+    internal const val WOD_MAX = 100
+    private const val WOD_RENEW_MS = 24L * 60 * 60 * 1000 // perpanjangan paling sering sekali sehari (tidak menulis prefs tiap popup buruk)
 
     @Volatile
     var enabled = true
@@ -43,6 +50,23 @@ internal object AdPrefs {
     @Volatile
     var keep: Map<String, Set<String>> = emptyMap()
         private set
+
+    /**
+     * v0.36.447 (WOD adaptif): `window-open-defuser` hanya menyala di situs yang terbukti membuka popup berlebih ([Scriptlets.adaptive]).
+     * [wodPersist] = opsi pengguna "Ingat situs spam popup 30 hari" (bawaan nyala): tanda ditulis ke prefs dan kedaluwarsa 30 hari;
+     * mati = tanda hanya di memori proses (hilang saat app mati). Peta [wodMap] (situs -> kedaluwarsa epoch ms) selalu di memori;
+     * prefs hanya cermin saat opsinya nyala. Diganti utuh tiap berubah; [wodSites] dipublikasikan terpisah dan identitasnya hanya berganti
+     * kalau ISI himpunannya berganti (perpanjangan tidak membangun ulang skrip frame).
+     */
+    @Volatile
+    var wodPersist = true
+        private set
+
+    @Volatile
+    private var wodMap: Map<String, Long> = emptyMap()
+
+    @Volatile
+    private var wodSites: Set<String> = emptySet()
 
     /** v0.36.28: sembunyikan elemen iklan dengan CSS (saklar sendiri; ikut mati kalau [enabled] mati). */
     @Volatile
@@ -132,6 +156,9 @@ internal object AdPrefs {
         wsGuard = p.getBoolean(KEY_WSGUARD, false)
         rumGuard = p.getBoolean(KEY_RUMGUARD, false)
         emptyMode = p.getInt(KEY_EMPTY, 0).coerceIn(0, 4)
+        wodPersist = p.getBoolean(KEY_WOD_PERSIST, true)
+        // mode sesi: tanda di memori proses tidak boleh terhapus oleh pemuatan ulang prefs; yang tersimpan hanya dibaca saat mode 30 hari
+        if (wodPersist) setWodMap(parseWod(p.getString(KEY_WOD, null), System.currentTimeMillis()))
         allow = try {
             val a = JSONArray(p.getString(KEY_ALLOW, null) ?: "[]")
             (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet()
@@ -216,6 +243,99 @@ internal object AdPrefs {
         if (key !in cur) return m
         val rest = cur - key
         return if (rest.isEmpty()) m - host else m + (host to rest)
+    }
+
+    // ---------- WOD adaptif (v0.36.447) ----------
+
+    /** Situs bertanda yang belum kedaluwarsa; himpunan yang SAMA dikembalikan selama isinya tidak berubah (dipakai [AdFrames] sebagai kunci cache). */
+    fun activeWod(now: Long = System.currentTimeMillis()): Set<String> {
+        val m = wodMap
+        if (m.isNotEmpty() && m.values.any { it <= now }) setWodMap(m.filterValues { it > now })
+        return wodSites
+    }
+
+    /** [site] ([AdBlock.wodSite]) bertanda dan belum kedaluwarsa. */
+    fun wodMarked(site: String, now: Long = System.currentTimeMillis()): Boolean = (wodMap[site] ?: 0L) > now
+
+    /** Tandai atau perpanjang [site]; true = tanda BARU (daftar situs bertanda bertambah, skrip frame perlu dipasang ulang). */
+    fun markWod(ctx: Context, site: String, now: Long = System.currentTimeMillis()): Boolean {
+        val before = wodMap
+        val next = withWod(before, site, now)
+        if (next === before) return false
+        val fresh = (before[site] ?: 0L) <= now
+        setWodMap(next)
+        if (wodPersist) saveWod(ctx)
+        return fresh
+    }
+
+    /** Hapus semua tanda, di memori dan di prefs (dipanggil lewat Hapus semua riwayat browser). */
+    fun clearWod(ctx: Context) {
+        setWodMap(emptyMap())
+        BrowserPrefs.sp(ctx).edit().remove(KEY_WOD).apply()
+    }
+
+    /** Ganti mode ingatan. Ke mati: tanda tersimpan dihapus saat itu juga (yang di memori tetap berlaku sampai proses mati); ke nyala: tanda di memori ditulis. */
+    fun setWodPersist(ctx: Context, on: Boolean) {
+        wodPersist = on
+        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_WOD_PERSIST, on).apply()
+        saveWod(ctx)
+    }
+
+    private fun setWodMap(m: Map<String, Long>) {
+        wodMap = m
+        if (m.keys != wodSites) wodSites = m.keys.toSet()
+    }
+
+    private fun saveWod(ctx: Context) {
+        val e = BrowserPrefs.sp(ctx).edit()
+        val m = wodMap
+        if (wodPersist && m.isNotEmpty()) {
+            val o = JSONObject()
+            for ((h, t) in m.toSortedMap()) o.put(h, t)
+            e.putString(KEY_WOD, o.toString())
+        } else {
+            e.remove(KEY_WOD)
+        }
+        e.apply()
+    }
+
+    /** Peta tersimpan (JSON {situs: kedaluwarsa}) -> situs yang belum kedaluwarsa lewat [pruneWod]; rusak = kosong. Bagian JSON sengaja tipis (stub android.jar di unit test tidak mengurai). */
+    internal fun parseWod(raw: String?, now: Long): Map<String, Long> {
+        if (raw.isNullOrEmpty()) return emptyMap()
+        return try {
+            val o = JSONObject(raw)
+            val all = LinkedHashMap<String, Long>()
+            for (h in o.keys()) all[h] = o.optLong(h, 0L)
+            pruneWod(all, now)
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    /** Murni: buang kunci kosong dan yang kedaluwarsa ([now]), simpan maks [WOD_MAX] dengan kedaluwarsa paling jauh. */
+    internal fun pruneWod(all: Map<String, Long>, now: Long): Map<String, Long> =
+        all.entries.filter { it.key.isNotEmpty() && it.value > now }
+            .sortedByDescending { it.value }.take(WOD_MAX)
+            .associate { it.key to it.value }
+
+    /**
+     * Murni: peta baru dengan [site] bertanda sampai [now] + [WOD_TTL_MS], atau [m] sendiri (identitas sama) kalau tidak berarti: [site]
+     * kosong, atau sudah bertanda dan sisa waktunya masih lebih dari 29 hari (perpanjangan paling sering sekali sehari). Entri kedaluwarsa
+     * dibuang saat peta diganti; penuh [WOD_MAX] = buang yang paling dekat kedaluwarsa (bukan [site]).
+     */
+    internal fun withWod(m: Map<String, Long>, site: String, now: Long): Map<String, Long> {
+        if (site.isEmpty()) return m
+        val exp = now + WOD_TTL_MS
+        val cur = m[site]
+        if (cur != null && cur > now && exp - cur < WOD_RENEW_MS) return m
+        val next = LinkedHashMap<String, Long>()
+        for ((h, t) in m) if (h != site && t > now) next[h] = t
+        while (next.size >= WOD_MAX) {
+            val oldest = next.minByOrNull { it.value } ?: break
+            next.remove(oldest.key)
+        }
+        next[site] = exp
+        return next
     }
 
     fun setEmptyMode(ctx: Context, mode: Int) {

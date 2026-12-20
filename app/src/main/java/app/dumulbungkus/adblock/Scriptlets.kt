@@ -2,8 +2,10 @@ package app.dumulbungkus.adblock
 
 /**
  * v0.36.442: mesin scriptlet kecil (gaya uBlock Origin, tanpa daftar): potongan JS bernama yang menjinakkan skrip iklan dari dalam halaman.
- * Bawaan nol aturan situs; satu-satunya aturan bawaan [BUILTIN] = [WOD] (satu ketukan paling banyak satu `window.open`, sisanya dijawab
- * jendela tiruan), berlaku semua situs kecuali situs yang diizinkan dan pengecualian `situs#@#+js(window-open-defuser)`.
+ * Bawaan nol aturan situs. v0.36.447: satu-satunya aturan yang dibawa app adalah [adaptive] = [WOD] (satu ketukan paling banyak satu
+ * `window.open`, sisanya dijawab jendela tiruan) HANYA di situs yang sudah terbukti membuka popup berlebih ([AdPrefs.activeWod]), bukan
+ * lagi semua situs; situs bersih menjalankan mesin tanpa membungkus `window.open` sama sekali. Tetap tidak berlaku di situs yang diizinkan
+ * dan pengecualian `situs#@#+js(window-open-defuser)`.
  *
  * Pembungkus API bawaan terdeteksi Cloudflare (Turnstile/"Just a moment" memeriksa keaslian `window.open` dan kawan-kawannya), jadi
  * semua scriptlet ikut aturan mode tantangan [AdScripts.CHALLENGE_JS]: tidak dipasang kalau tantangan sudah aktif, dan yang sudah
@@ -20,8 +22,14 @@ internal object Scriptlets {
     /** [hosts] berisi `*` (semua situs) atau domain (termasuk subdomainnya); [exception] = `#@#`, mematikan scriptlet bernama sama di situs itu. */
     class Rule(val hosts: List<String>, val name: String, val args: List<String>, val exception: Boolean)
 
-    /** Satu-satunya aturan yang dibawa app. */
-    val BUILTIN: List<Rule> = listOf(Rule(listOf("*"), WOD, emptyList(), false))
+    /**
+     * v0.36.447: satu-satunya aturan yang dibawa app. [sites] = situs bertanda (eTLD+1, [AdPrefs.activeWod]); kosong = nol aturan, tidak
+     * kosong = satu aturan [WOD] dengan host terurut. Tidak pernah memuat `*`: situs yang belum terbukti tidak dibungkus.
+     */
+    fun adaptive(sites: Collection<String>): List<Rule> {
+        val hosts = sites.filter { it.isNotEmpty() && it != "*" }.distinct().sorted()
+        return if (hosts.isEmpty()) emptyList() else listOf(Rule(hosts, WOD, emptyList(), false))
+    }
 
     private val ALIAS = mapOf("wod" to WOD, "aopr" to AOPR, "set" to SET)
     private val ARITY = mapOf(WOD to 0, AOPR to 1, SET to 2)
@@ -95,7 +103,7 @@ internal object Scriptlets {
       var key = r.n + '|' + (r.a || []).join('\u0001');
       if (on && !r.x && !ex[r.n] && !seen[key]) { seen[key] = 1; act.push(r); }
     }
-    if (!act.length) return;
+    if (!act.length) { S.skip = 'adaptif'; return; } // v0.36.447: mesin jalan, sengaja tidak membungkus apa pun (situs belum bertanda)
     var undo = [];
     var unwind = function () {
       var u = undo;

@@ -16,6 +16,7 @@ import app.dumulbungkus.browser.sniff.PopupAuth
 import app.dumulbungkus.browser.tab.Incognito
 import app.dumulbungkus.browser.tools.AdShape
 import app.dumulbungkus.browser.tools.PopupBurst
+import app.dumulbungkus.browser.tools.PopupTrail
 import app.dumulbungkus.browser.tools.PopupVerdict
 import app.dumulbungkus.browser.tools.PopupWrap
 import app.dumulbungkus.browser.tools.TapTarget
@@ -37,6 +38,9 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
     /** v0.36.440: satu ketukan satu tab; jendela popup beruntun dari halaman pembuka yang sama. */
     private val burst = PopupBurst()
 
+    /** v0.36.447: pasangan popup dari situs pembuka yang sama = bukti kelebihan; situs bertanda mendapat window-open-defuser dari dokumen berikutnya. */
+    private val trail = PopupTrail()
+
     private fun popupOk(u: String): Boolean = PopupAuth.allows(AdBlock.hostOf(u), page.pageHost) { a, b -> AdBlock.sameSite(a, b) }
 
     fun create(view: WebView?, isUserGesture: Boolean, resultMsg: Message?): Boolean {
@@ -52,6 +56,9 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         val hit = view?.hitTestResult
         val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
         val openerKey = System.identityHashCode(view) // v0.36.440: pembuka yang sama = halaman yang sama, walau tab aktif sudah berpindah
+        // v0.36.447: host dan mode penyamaran pembuka ditangkap SEKARANG; di take() page.pageHost mengikuti tab aktif dan bisa sudah bergeser
+        val openerHost = page.pageHost
+        val openerIncognito = page.incognito
         val tmp = WebView(activity.applicationContext)
         tmp.settings.saveFormData = false // v0.36.397
         // popup dari tab penyamaran: WebView sementara ini memuat alamat popup (dan menerima cookie-nya), jadi harus di profil
@@ -86,7 +93,14 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             val burstHeld = !shapeHeld && verdict == PopupVerdict.TAB && AdBlock.enabled && !AdBlock.isAllowed(page.pageHost) &&
                 !burst.admit(openerKey, SystemClock.elapsedRealtime())
             val scripted = verdict == PopupVerdict.SCRIPT || burstHeld || shapeHeld
-            AdBlock.noteNav(u, true, false, onLink, if (shapeHeld) AdShape.POPUP_LABEL else if (burstHeld) PopupBurst.LABEL else verdict.label) // v0.36.88
+            // v0.36.447: bukti kelebihan popup -> situs pembuka ditandai (window-open-defuser dari dokumen berikutnya). Gerbang: adblock nyala, situs
+            // tidak diizinkan, bukan penyamaran; di luar gerbang kunci kosong, jadi pelacak hanya melupakan peristiwa sebelumnya
+            val wodSite = if (AdBlock.enabled && !openerIncognito && !AdBlock.isAllowed(openerHost)) AdBlock.wodSite(openerHost) else ""
+            val wodMark = trail.note(wodSite, ad || verdict == PopupVerdict.SCRIPT || shapeHeld, burstHeld, wodSite.isNotEmpty() && AdBlock.wodMarked(wodSite), SystemClock.elapsedRealtime())
+            val wodFresh = wodMark && AdBlock.markWod(activity, wodSite)
+            AdBlock.noteNav(u, true, false, onLink, (if (shapeHeld) AdShape.POPUP_LABEL else if (burstHeld) PopupBurst.LABEL else verdict.label) + (if (wodFresh) "+WOD-TANDA" else "")) // v0.36.88
+            // v0.36.447: skrip awal-dokumen hanya berlaku dokumen berikutnya; pasang ulang di tab pembuka SEKARANG supaya muat ulang pertama sudah bersenjata
+            if (wodFresh && view != null) activity.runOnUiThread { AdBlock.installFrames(view) }
             if (ad || scripted) {
                 AdBlock.blockedOnPage.incrementAndGet()
                 if (scripted) page.rememberBlocked(u)
