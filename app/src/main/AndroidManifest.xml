@@ -35,11 +35,23 @@
             android:name=".extract.WebFetchActivity"
             android:exported="false" />
         <!-- v0.36.0: browser mini + pelacak video/audio; configChanges supaya memutar layar tidak memuat ulang halaman -->
+        <!-- v0.36.449: peran browser. Link http/https dari app lain (dan dari Pengaturan > Aplikasi default > Aplikasi browser) sampai ke sini.
+             Filter tanpa host dengan kategori BROWSABLE itulah syarat Android untuk menampilkan app sebagai pilihan browser.
+             singleTask: browser yang masih hidup dipakai ulang lewat onNewIntent, bukan ditumpuk jadi dua activity yang berebut BrowserStore -->
         <activity
             android:name=".browser.BrowserActivity"
-            android:exported="false"
+            android:exported="true"
+            android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+        </activity>
         <!-- v0.36.397 (password manager, batch 3): layar vault, FLAG_SECURE dipasang di kode; tidak bisa dibuka dari app lain -->
         <activity
             android:name=".ui.VaultActivity"

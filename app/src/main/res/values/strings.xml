@@ -470,6 +470,11 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="update_ask_title">Cek pembaruan otomatis?</string>
     <string name="update_ask_body">Bungkus tidak punya server. Kalau kamu setuju, app akan menghubungi GitHub (api.github.com) saat dibuka untuk mencari versi baru, paling sering sekali per 6 jam. GitHub bisa melihat alamat IP-mu; tidak ada data akun, token, atau isi file yang dikirim. Kamu bisa mengubahnya kapan saja di Lainnya → Pembaruan.</string>
     <string name="update_ask_yes">Nyalakan</string>
+    <string name="defbrowser_title">Browser default</string>
+    <string name="defbrowser_desc">Jadikan Bungkus browser bawaan HP: link dari app lain (chat, email, dll.) terbuka di browser mini, lengkap dengan adblock dan pelacak video.</string>
+    <string name="defbrowser_on">Bungkus sudah jadi browser default. Ubah lewat Pengaturan HP > Aplikasi default > Aplikasi browser.</string>
+    <string name="defbrowser_btn">Jadikan browser default</string>
+    <string name="defbrowser_fail">Tidak bisa membuka pengaturan. Buka Pengaturan HP > Aplikasi default > Aplikasi browser.</string>
     <string name="update_ask_no">Jangan</string>
     <string name="update_opt_beta">Sertakan versi beta</string>
     <string name="parallel_title">Mode unduh</string>

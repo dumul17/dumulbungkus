@@ -205,3 +205,22 @@ object VerticalEntry {
         }
     }
 }
+
+/**
+ * v0.36.449 (peran browser): alamat yang dibawa intent ke [app.dumulbungkus.browser.BrowserActivity]. Murni logika, supaya bisa diuji.
+ *
+ * Dua sumber: [EXTRA_URL] (widget cari, sudah berupa alamat) dan data intent ACTION_VIEW (link dari app lain). Activity ini sekarang
+ * exported, jadi hanya http:// dan https:// yang diterima; `intent:`, `file:`, `content:`, `javascript:`, dan `httpfoo:` ditolak.
+ */
+object ExternalLink {
+    const val ACTION_VIEW = "android.intent.action.VIEW"
+
+    private val WEB = Regex("^https?://\\S+$", RegexOption.IGNORE_CASE)
+
+    /** [extra] menang atas [data]; [data] hanya dibaca kalau [action] = VIEW. Null = tidak ada alamat web. */
+    fun urlOf(action: String?, data: String?, extra: String?): String? {
+        extra?.trim()?.takeIf { WEB.matches(it) }?.let { return it }
+        if (action != ACTION_VIEW) return null
+        return data?.trim()?.takeIf { WEB.matches(it) }
+    }
+}

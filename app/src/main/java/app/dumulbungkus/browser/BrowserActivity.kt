@@ -35,6 +35,7 @@ import app.dumulbungkus.browser.ads.AdPicker
 import app.dumulbungkus.browser.ads.AdServiceWorker
 import app.dumulbungkus.browser.ads.AdblockSheet
 import app.dumulbungkus.browser.page.AutoUnmute
+import app.dumulbungkus.browser.shell.ExternalLink
 import app.dumulbungkus.browser.page.CaptureScript
 import app.dumulbungkus.browser.page.DocProbe
 import app.dumulbungkus.browser.page.FbHomeWatch
@@ -781,7 +782,7 @@ class BrowserActivity : AppCompatActivity() {
             },
         ).install()
 
-        val given = intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith("http") }
+        val given = ExternalLink.urlOf(intent.action, intent.dataString, intent.getStringExtra(EXTRA_URL)) // v0.36.449: link dari app lain (peran browser) ikut
         startup.route(attached, given, savedInstanceState)
         updateTabCount()
     }
@@ -1084,7 +1085,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith("http") }?.let { openGiven(it) }
+        ExternalLink.urlOf(intent.action, intent.dataString, intent.getStringExtra(EXTRA_URL))?.let { openGiven(it) }
     }
 
     /** v0.36.242: alamat dari widget cari tidak menimpa tab yang sedang berisi halaman. */

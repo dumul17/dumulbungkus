@@ -1,10 +1,16 @@
 package app.dumulbungkus.ui
 
+import android.app.role.RoleManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.provider.Settings
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -224,6 +230,7 @@ fun LainnyaScreen(
         ModeUnduhSection()
         HlsSection()
         BubbleSection()
+        DefaultBrowserSection()
         ScheduleSection()
         LowBatterySection()
         Section {
@@ -893,4 +900,48 @@ private fun processAndInstallTimes(ctx: android.content.Context): Pair<Pair<Stri
         0L
     }
     return pair(proc) to pair(apk)
+}
+
+/** v0.36.449: Bungkus sedang jadi aplikasi browser default? Probe link http biasa: tanpa pilihan default, yang menjawab pemilih sistem, bukan kita. */
+private fun isDefaultBrowser(ctx: Context): Boolean {
+    val probe = Intent(Intent.ACTION_VIEW, Uri.parse("http://www.example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
+    val hit = ctx.packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)
+    return hit?.activityInfo?.packageName == ctx.packageName
+}
+
+/** Android 10+: dialog peran browser dari sistem; sebelumnya (atau kalau perannya tidak tersedia) layar Aplikasi default. */
+private fun defaultBrowserIntent(ctx: Context): Intent {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val rm = ctx.getSystemService(RoleManager::class.java)
+        if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_BROWSER) && !rm.isRoleHeld(RoleManager.ROLE_BROWSER)) {
+            return rm.createRequestRoleIntent(RoleManager.ROLE_BROWSER)
+        }
+    }
+    return Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+}
+
+/** v0.36.449: jadikan Bungkus browser default (link dari app lain terbuka di browser mini). Status dibaca ulang tiap kembali ke layar ini. */
+@Composable
+private fun DefaultBrowserSection() {
+    val ctx = LocalContext.current
+    var isDefault by remember { mutableStateOf(isDefaultBrowser(ctx)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { isDefault = isDefaultBrowser(ctx) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isDefault = isDefaultBrowser(ctx) }
+    Section {
+        Text(text = stringResource(R.string.defbrowser_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = stringResource(if (isDefault) R.string.defbrowser_on else R.string.defbrowser_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!isDefault) {
+            OutlinedButton(onClick = {
+                try {
+                    launcher.launch(defaultBrowserIntent(ctx))
+                } catch (_: Exception) {
+                    Toast.makeText(ctx, R.string.defbrowser_fail, Toast.LENGTH_LONG).show()
+                }
+            }) { Text(stringResource(R.string.defbrowser_btn)) }
+        }
+    }
 }
