@@ -108,6 +108,7 @@ internal class AdRulesDialogs(private val activity: Activity) {
                     "/bn/alternative/  (blokir alamat berisi ini)\n" +
                     "situs.com##.selektor  (sembunyikan elemen; tanpa situs = semua situs)\n" +
                     "situs.com|/api/ads  (jawab kosong)\n" +
+                    "situs.com##+js(aopr, a.b.c)  (scriptlet: aopr, set, wod; wajib sebut situs; #@# = pengecualian)\n" +
                     "Boleh juga tempel adrules.json utuh.",
             )
             .setView(box)

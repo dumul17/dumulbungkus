@@ -231,6 +231,7 @@ object AdBlock {
         override fun extraHosts(): Set<String> = ExtraLists.hosts
         override fun ruleHosts(): Set<String> = AdRules.allHosts()
         override fun rulePaths(): List<String> = AdRules.allPaths()
+        override fun scriptlets(): List<String> = AdRules.allScriptlets()
     }
 
     /** Pasang atau segarkan pemburu di semua frame [w]; aturannya ada di [AdFrames.install] (dipindah v0.36.300). */

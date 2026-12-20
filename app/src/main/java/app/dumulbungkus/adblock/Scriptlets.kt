@@ -12,8 +12,9 @@ package app.dumulbungkus.adblock
  * terpasang mendaftarkan pelepasnya di `window.__dumulChal.u` supaya API aslinya kembali sebelum skrip tantangan jalan.
  *
  * Murni (tanpa Android) supaya bisa diuji unit. Mesin JS dijalankan di tiap frame, ikut berkas penggagal fetch ([AdFrames.assembleNetFail]),
- * jadi tidak menambah entri skrip frame. Penyimpanan aturan pengguna (baris `situs##+js(nama, arg)`) belum ada; [parse] sudah siap untuk itu.
+ * jadi tidak menambah entri skrip frame. Penyimpanan aturan pengguna (baris `situs##+js(nama, arg)`) ada di [AdRules] sejak v0.36.454.
  * v0.36.452: jalur AOPR/set-constant dipagari dua lapis ([validPath] di [parse], `path()` di JS) terhadap `__proto__`, `constructor`, `prototype`.
+ * v0.36.454: aturan pengguna (`situs##+js(...)` lewat Aturan iklan saya, [AdRules]) ikut dirakit bersama [adaptive] lewat [userRules]; harus menyebut situs.
  * v0.36.453: pemasang properti bertingkat tidak lagi menimpa nilai induk yang sudah ada, memulangkan atribut aslinya saat dilepas, dan jujur soal
  * pemasangan (`S.on` hanya mengaku kalau ada yang benar-benar terpasang).
  */
@@ -75,6 +76,21 @@ internal object Scriptlets {
         if (args.any { it.length > MAX_ARG || it.any { c -> c.isISOControl() } }) return null
         return Rule(hosts.distinct(), name, args, exception)
     }
+
+    /**
+     * v0.36.454: bentuk baku satu aturan sebagai baris (kebalikan [parse]: `parse(line(r))` memberi aturan yang sama), nama panjang tanpa tanda kutip.
+     * Dipakai penyimpanan aturan pengguna ([AdRules]) supaya `wod` dan `window-open-defuser` tidak tersimpan sebagai dua aturan.
+     */
+    fun line(r: Rule): String {
+        val h = if (r.hosts == listOf("*")) "" else r.hosts.joinToString(",")
+        return h + (if (r.exception) "#@#" else "##") + "+js(" + (listOf(r.name) + r.args).joinToString(", ") + ")"
+    }
+
+    /**
+     * v0.36.454: aturan pengguna yang tersimpan ([lines], baris baku dari [line]) kembali jadi [Rule]. Baris yang tidak sah atau aturan pasang
+     * untuk semua situs (`*`) dibuang di sini juga, bukan hanya waktu disimpan: berkas `adrules.json` bisa diubah tangan.
+     */
+    fun userRules(lines: List<String>): List<Rule> = lines.mapNotNull { parse(it) }.filter { it.exception || "*" !in it.hosts }
 
     /** Daftar aturan sebagai larik JSON untuk `__SLET__` (pendek: h = situs, n = nama, a = argumen, x = pengecualian). */
     fun json(rules: List<Rule>): String = rules.joinToString(",", "[", "]") {

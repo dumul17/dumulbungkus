@@ -42,6 +42,9 @@ internal object AdFrames {
         fun ruleHosts(): Set<String>
         /** v0.36.408 (2c): potongan path aturan repo+pengguna ([AdRules.allPaths]); identitas daftar berubah tiap aturan berganti. */
         fun rulePaths(): List<String>
+
+        /** v0.36.454: scriptlet pengguna ([AdRules.allScriptlets]); identitas daftar berubah tiap aturan berganti. */
+        fun scriptlets(): List<String> = emptyList()
     }
 
     private const val NETFAIL_EXTRA_MAX = 6000
@@ -119,6 +122,7 @@ internal object AdFrames {
     private var nfRules: Set<String>? = null
     private var nfRulePaths: List<String>? = null
     private var nfWod: Set<String>? = null
+    private var nfSlets: List<String>? = null
     private var nfJs = ""
 
     /**
@@ -135,15 +139,17 @@ internal object AdFrames {
         val ru = env.ruleHosts()
         val rp = env.rulePaths()
         val wd = env.wod() // v0.36.447: situs bertanda spam popup; hanya mesin scriptlet yang membacanya
-        if (h !== nfHosts || ex !== nfExtra || ru !== nfRules || rp !== nfRulePaths || wd !== nfWod) {
+        val us = env.scriptlets() // v0.36.454: scriptlet pengguna; juga hanya dibaca mesin scriptlet
+        if (h !== nfHosts || ex !== nfExtra || ru !== nfRules || rp !== nfRulePaths || wd !== nfWod || us !== nfSlets) {
             val arr = JSONArray()
             for (x in netFailHosts(h, ru, ex)) arr.put(x)
-            nfJs = assembleNetFail(arr.toString(), nfPathJson.first, nfPathJson.second, rulePathsJson(rp), Scriptlets.json(Scriptlets.adaptive(wd)))
+            nfJs = assembleNetFail(arr.toString(), nfPathJson.first, nfPathJson.second, rulePathsJson(rp), Scriptlets.json(Scriptlets.adaptive(wd) + Scriptlets.userRules(us)))
             nfHosts = h
             nfExtra = ex
             nfRules = ru
             nfRulePaths = rp
             nfWod = wd
+            nfSlets = us
         }
         return nfJs
     }

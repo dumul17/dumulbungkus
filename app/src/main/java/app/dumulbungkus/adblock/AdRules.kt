@@ -20,10 +20,13 @@ import java.io.File
  * - **Ekspor** ([exportJson]): seluruh daftar sebagai adrules.json, untuk cadangan atau dirawat lewat skrip Termux `aturan`.
  * - Isi lama (slot impor di `adrules.json` + slot "Tandai iklan" di SharedPreferences) digabung otomatis sekali di [load].
  *
- * Bentuk JSON (kunci lain diabaikan): `{"v":1,"hosts":["a.com"],"paths":["/bn/alternative/"],"css":{"*":["sel"],"situs.com":["sel"]},"empty":{"situs.com":["/api/ads"]}}`.
+ * Bentuk JSON (kunci lain diabaikan): `{"v":1,"hosts":["a.com"],"paths":["/bn/alternative/"],"css":{"*":["sel"],"situs.com":["sel"]},"empty":{"situs.com":["/api/ads"]},"js":["situs.com##+js(aopr, a.b.c)"]}`.
+ * v0.36.454: `js` = scriptlet bernama ([Scriptlets]: window-open-defuser/wod, abort-on-property-read/aopr, set-constant/set), disimpan sebagai baris baku
+ * ([Scriptlets.line]); wajib menyebut situs (bukan `*`) dan tidak boleh untuk host penting; pengecualian `#@#` boleh.
  * `hosts` cocok juga dengan subdomainnya; `paths` = potongan path request pihak ketiga; `css` = selektor yang disembunyikan.
  * Semua isi divalidasi ketat ([cleanHost], [cleanPath], [cleanSel]) dan host penting ([AdBlock.isNever]) dibuang, jadi berkas yang
- * rusak atau salah ketik tidak bisa memblokir TeraBox, Google, dan kawan-kawannya atau menyuntik CSS berbahaya. Tidak ada skrip.
+ * rusak atau salah ketik tidak bisa memblokir TeraBox, Google, dan kawan-kawannya atau menyuntik CSS berbahaya. Tidak ada skrip bebas: hanya tiga
+ * scriptlet bernama bawaan app ([Scriptlets]), tanpa kode dari pengguna.
  * Berkas yang tidak sah diabaikan dan aturan lama tetap dipakai. Tidak ada yang diunduh dari internet.
  */
 object AdRules {
@@ -34,6 +37,7 @@ object AdRules {
     private const val MAX_PATHS = 500
     private const val MAX_CSS = 2000
     private const val MAX_TOTAL = 8000
+    private const val MAX_JS = 200
 
     class Rules(
         val hosts: Set<String>,
@@ -44,13 +48,15 @@ object AdRules {
         val empties: Map<String, List<String>> = emptyMap(),
         /** v0.36.122: host di berkas impor yang dibuang karena terlalu lebar (akhiran publik atau platform, mis. co.id, github.io). */
         val skippedBroad: Int = 0,
+        /** v0.36.454: scriptlet pengguna sebagai baris baku ([Scriptlets.line]); identitas daftar berganti tiap aturan berganti. */
+        val slets: List<String> = emptyList(),
     ) {
-        val size: Int get() = hosts.size + paths.size + cssGlobal.size + cssSite.values.sumOf { it.size } + empties.values.sumOf { it.size }
+        val size: Int get() = hosts.size + paths.size + cssGlobal.size + cssSite.values.sumOf { it.size } + empties.values.sumOf { it.size } + slets.size
     }
 
     /**
      * Satu aturan untuk daftar "Aturan iklan saya": [kind] 'h' = blokir host, 'p' = blokir alamat berisi path,
-     * 'e' = jawab kosong alamat itu di [site] (v0.36.71), 'c' = sembunyikan elemen di [site].
+     * 'e' = jawab kosong alamat itu di [site] (v0.36.71), 'j' = scriptlet (v0.36.454, [value] = baris baku), 'c' = sembunyikan elemen di [site].
      */
     class Entry(val kind: Char, val site: String, val value: String) {
         val label: String
@@ -58,6 +64,7 @@ object AdRules {
                 'h' -> "Blokir sumber: $value"
                 'p' -> "Blokir alamat berisi: $value"
                 'e' -> "Jawab kosong di $site: $value"
+                'j' -> "Scriptlet: $value"
                 else -> "Sembunyikan di ${if (site == "*") "semua situs" else site}: $value"
             }
     }
@@ -120,6 +127,20 @@ object AdRules {
         if (s.any { it == '{' || it == '}' || it == ';' || it == '@' || it == '\n' || it == '\r' }) return null
         return s
     }
+
+    /**
+     * v0.36.454: satu baris scriptlet pengguna (`situs.com##+js(aopr, a.b.c)`, atau `#@#` untuk pengecualian) jadi baris baku ([Scriptlets.line]),
+     * atau null. Lewat [Scriptlets.parse] (bentuk, jumlah argumen, jalur properti) ditambah dua syarat khusus penyimpanan: aturan pasang harus menyebut situs
+     * (tidak ada "semua situs": JS-nya tidak mengenal daftar host penting) dan tidak boleh menarget host penting ([AdBlock.isNever]).
+     */
+    internal fun cleanScriptlet(raw: String): String? {
+        val r = Scriptlets.parse(raw) ?: return null
+        if (!r.exception && "*" in r.hosts) return null
+        if (r.hosts.any { it != "*" && AdBlock.isNever(it) }) return null
+        return Scriptlets.line(r)
+    }
+
+    private val JS_MARK = Regex("(##|#@#)\\+js\\(")
 
     private fun MutableMap<String, MutableList<String>>.addUnique(key: String, v: String): Boolean {
         val l = getOrPut(key) { ArrayList() }
@@ -186,7 +207,11 @@ object AdRules {
                 }
             }
         }
-        Rules(hosts, paths, g, s, em, skipped)
+        val js = ArrayList<String>()
+        o.optJSONArray("js")?.let { a ->
+            for (i in 0 until minOf(a.length(), MAX_JS)) cleanScriptlet(a.optString(i))?.let { if (it !in js) js.add(it) }
+        }
+        Rules(hosts, paths, g, s, em, skipped, js)
     } catch (_: Exception) {
         null
     }
@@ -205,6 +230,7 @@ object AdRules {
             for ((d, l) in r.empties) e.put(d, JSONArray(l))
             o.put("empty", e)
         }
+        if (r.slets.isNotEmpty()) o.put("js", JSONArray(r.slets))
         return o.toString()
     }
 
@@ -215,6 +241,7 @@ object AdRules {
         val ng = ArrayList(cur.cssGlobal)
         val ns = copyMap(cur.cssSite)
         val ne = copyMap(cur.empties)
+        val nj = ArrayList(cur.slets)
         var n = 0
         fun room(): Boolean = cur.size + n < MAX_TOTAL
         for (h in add.hosts) {
@@ -243,7 +270,14 @@ object AdRules {
             if (!room()) break
             if (ne.addUnique(d, p)) n++
         }
-        return Rules(nh, np, ng, ns, ne) to n
+        for (j in add.slets) {
+            if (!room()) break
+            if (j !in nj) {
+                nj.add(j)
+                n++
+            }
+        }
+        return Rules(nh, np, ng, ns, ne, slets = nj) to n
     }
 
     private fun prefs(ctx: Context) = BrowserPrefs.sp(ctx)
@@ -333,7 +367,7 @@ object AdRules {
      * v0.36.77: tambah aturan yang diketik atau ditempel, satu per baris:
      * `iklan.com` (blokir sumber, alamat lengkap pun boleh; banyak host sekaligus dipisah koma/spasi), `/bn/alternative/` (blokir alamat berisi ini),
      * `situs.com##.selektor` (sembunyikan elemen; `*##.selektor` atau `##.selektor` = semua situs),
-     * `situs.com|/api/ads` (jawab kosong alamat itu di situs itu). Kalau isinya diawali `{`, dianggap adrules.json dan digabung ([importText]).
+     * `situs.com|/api/ads` (jawab kosong alamat itu di situs itu), `situs.com##+js(aopr, a.b.c)` (v0.36.454: scriptlet; `#@#` = pengecualian). Kalau isinya diawali `{`, dianggap adrules.json dan digabung ([importText]).
      */
     @Synchronized
     fun addText(ctx: Context, text: String): Result {
@@ -348,6 +382,7 @@ object AdRules {
         val g = ArrayList<String>()
         val s = LinkedHashMap<String, MutableList<String>>()
         val e = LinkedHashMap<String, MutableList<String>>()
+        val js = ArrayList<String>()
         val bad = ArrayList<String>()
         var valid = 0
         for (raw in t.lines()) {
@@ -355,7 +390,13 @@ object AdRules {
             if (line.isEmpty()) continue
             var ok = false
             val css = line.indexOf("##")
-            if (css >= 0) {
+            if (JS_MARK.containsMatchIn(line)) {
+                // v0.36.454: `situs##+js(...)` dicek lebih dulu: tanpa ini jatuh ke cabang CSS dan tersimpan sebagai selektor `+js(...)`
+                cleanScriptlet(line)?.let {
+                    if (it !in js) js.add(it)
+                    ok = true
+                }
+            } else if (css >= 0) {
                 val site = line.substring(0, css).trim().lowercase().removePrefix("www.").ifEmpty { "*" }
                 val sel = cleanSel(line.substring(css + 2))
                 if (sel != null) {
@@ -395,7 +436,7 @@ object AdRules {
             if (ok) valid++ else if (bad.size < 5) bad.add(line.take(60))
         }
         if (valid == 0) return Result(0, 0, rules.size, "tidak ada baris yang dikenali", bad)
-        val (next, added) = merge(rules, Rules(hosts, paths, g, s, e))
+        val (next, added) = merge(rules, Rules(hosts, paths, g, s, e, slets = js))
         if (added > 0) {
             if (!write(app, next)) return Result(0, 0, rules.size, "gagal menyimpan", bad)
             rules = next
@@ -427,6 +468,9 @@ object AdRules {
 
     /** v0.36.81: seluruh host aturan (repo dan pengguna), untuk skrip penggagal fetch di halaman ([AdFrames.buildFrameEntries]). */
     fun allHosts(): Set<String> = rules.hosts
+
+    /** v0.36.454: scriptlet pengguna (baris baku) untuk mesin scriptlet di frame; daftar yang SAMA dikembalikan selama aturan tidak berganti. */
+    fun allScriptlets(): List<String> = rules.slets
 
     /** v0.36.408 (2c): seluruh potongan path aturan (repo dan pengguna) untuk penggagal transport; daftar yang SAMA dikembalikan selama aturan tidak berganti. */
     fun allPaths(): List<String> = rules.paths
@@ -493,6 +537,7 @@ object AdRules {
         for (h in u.hosts.sorted()) out.add(Entry('h', "", h))
         for (p in u.paths) out.add(Entry('p', "", p)) // v0.36.69
         for ((d, l) in u.empties.toSortedMap()) for (e in l) out.add(Entry('e', d, e)) // v0.36.71
+        for (j in u.slets) out.add(Entry('j', "", j)) // v0.36.454
         for ((d, l) in u.cssSite.toSortedMap()) for (s in l) out.add(Entry('c', d, s))
         for (s in u.cssGlobal) out.add(Entry('c', "*", s))
         return out
@@ -549,7 +594,10 @@ object AdRules {
         val ne = copyMap(cur.empties)
         var g: List<String> = cur.cssGlobal
         var np: List<String> = cur.paths
-        if (e.kind == 'e') {
+        var nj: List<String> = cur.slets
+        if (e.kind == 'j') {
+            nj = nj.filter { it != e.value }
+        } else if (e.kind == 'e') {
             ne[e.site]?.remove(e.value)
             if (ne[e.site]?.isEmpty() == true) ne.remove(e.site)
         } else if (e.kind == 'h') {
@@ -562,7 +610,7 @@ object AdRules {
             ns[e.site]?.remove(e.value)
             if (ns[e.site]?.isEmpty() == true) ns.remove(e.site)
         }
-        save(ctx, Rules(nh, np, g, ns, ne))
+        save(ctx, Rules(nh, np, g, ns, ne, slets = nj))
     }
 
     /** Pakai [r] sekarang (di memori), lalu tulis ke berkas. Kalau penulisan gagal, aturan tetap berlaku sampai app ditutup. */
