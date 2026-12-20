@@ -1,6 +1,7 @@
 package app.dumulbungkus.ui
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.widget.Toast
@@ -10,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.dumulbungkus.R
 import app.dumulbungkus.media.AudioExtract
+import app.dumulbungkus.media.RemuxLog
 import app.dumulbungkus.media.TsRemux
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +38,16 @@ internal object BerkasRemux {
     var spaceAlert by mutableStateOf<Pair<Long, Long>?>(null)
     var job: Job? = null
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * v0.36.457: pengubahan ke MP4 yang gagal (dari tab Berkas ATAU dari unduhan folder yang jalan diam-diam di Service); dialog
+     * tampil selama tidak null, dengan tombol Kirim log. Diisi lewat [RemuxLog.onFailure], jadi Service tidak perlu tahu layar.
+     */
+    var failAlert by mutableStateOf<RemuxLog.Failure?>(null)
+
+    init {
+        RemuxLog.onFailure = { failAlert = it }
+    }
 }
 
 internal class RemuxOutcome(
@@ -44,7 +56,38 @@ internal class RemuxOutcome(
     val error: String = "",
     /** v0.36.367: (butuh, sisa) byte kalau ditolak karena ruang kurang; layar menampilkannya sebagai dialog, bukan toast. */
     val space: Pair<Long, Long>? = null,
+    /** v0.36.457: sebab gagal tanpa awalan "Gagal mengubah ke MP4:", untuk dialog gagal. Kosong = pakai [error]. */
+    val reason: String = "",
 )
+
+/**
+ * v0.36.457: teks laporan untuk tombol Kirim log: versi app dan perangkat, file dan sebab yang sedang ditampilkan, lalu catatan
+ * [RemuxLog] (codec/trek yang terbaca, semua bacaan ukuran hasil, tahap yang gagal). Dipotong ke ekornya supaya muat dikirim.
+ */
+internal fun remuxLogText(ctx: Context, f: RemuxLog.Failure): String {
+    val ver = try {
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+    } catch (_: Exception) {
+        "?"
+    }
+    val head = "DumulBungkus $ver | Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT}) | " +
+        "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\nFile: ${f.name}\nSebab: ${f.reason}\n--- log remux ---\n"
+    return head + RemuxLog.read(ctx).takeLast(60_000)
+}
+
+/** v0.36.457: kirim [remuxLogText] lewat lembar bagikan (teks biasa: tempel ke chat atau salin). */
+internal fun sendRemuxLog(ctx: Context, f: RemuxLog.Failure) {
+    try {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, ctx.getString(R.string.berkas_remux_log_subject))
+            putExtra(Intent.EXTRA_TEXT, remuxLogText(ctx, f))
+        }
+        ctx.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (ex: Exception) {
+        Toast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
+    }
+}
 
 /** Nama `base.mp4` kalau bebas di folder [parent], kalau tidak `base (2).mp4`, `base (3).mp4`, dst. */
 private fun freeMp4Name(ctx: Context, parent: Uri, base: String, ext: String = "mp4"): String {
@@ -82,7 +125,11 @@ internal fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
         return RemuxOutcome(false, error = ctx.getString(R.string.berkas_no_write))
     } catch (ex: Exception) {
         null
-    } ?: return RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_fail, ctx.getString(R.string.berkas_remux_no_target)))
+    } ?: return RemuxOutcome(
+        false,
+        error = ctx.getString(R.string.berkas_remux_fail, ctx.getString(R.string.berkas_remux_no_target)),
+        reason = ctx.getString(R.string.berkas_remux_no_target),
+    )
     val dropDst = {
         try {
             DocumentsContract.deleteDocument(ctx.contentResolver, dst)
@@ -97,10 +144,10 @@ internal fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
         RemuxOutcome(false, cancelled = true)
     } catch (f: TsRemux.Fail) {
         dropDst()
-        RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_fail, f.message.orEmpty()))
+        RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_fail, f.message.orEmpty()), reason = f.message.orEmpty())
     } catch (ex: Exception) {
         dropDst()
-        RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_fail, ex.message.orEmpty()))
+        RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_fail, ex.message.orEmpty()), reason = ex.message.orEmpty())
     }
 }
 
@@ -173,6 +220,12 @@ internal fun launchRemux(ctx: Context, t: Uri, m: Entry, onFinished: () -> Unit)
                 else -> res.error
             }
             Toast.makeText(app, msg, if (res.ok || res.cancelled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+            if (!res.ok && !res.cancelled) {
+                // v0.36.457: toast hilang dalam beberapa detik dan tidak bisa dikirim; dialog + Kirim log untuk kegagalan nyata
+                val why = res.reason.ifEmpty { res.error }
+                RemuxLog.add(app, "manual: ${m.name} gagal: $why")
+                BerkasRemux.failAlert = RemuxLog.Failure(m.name, why)
+            }
         }
     }
     BerkasRemux.job = job

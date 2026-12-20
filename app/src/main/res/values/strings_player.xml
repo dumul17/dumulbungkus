@@ -169,6 +169,11 @@
     <string name="berkas_remux_space_title">Ruang penyimpanan tidak cukup</string>
     <string name="berkas_remux_space_msg">Mengubah ke MP4 butuh sekitar %1$s, tapi sisa ruang hanya %2$s. Kosongkan ruang dulu; file .ts asli tidak diubah dan tidak ada yang dibuat.</string>
     <string name="berkas_remux_space_ok">Mengerti</string>
+    <string name="berkas_remux_fail_title">Gagal mengubah ke MP4</string>
+    <string name="berkas_remux_fail_msg">%1$s\n\n%2$s\n\nFile .ts asli tidak diubah. Kirim log supaya sebabnya terbaca: codec yang ditemukan, ukuran hasil, dan tahap yang gagal.</string>
+    <string name="berkas_remux_fail_send">Kirim log</string>
+    <string name="berkas_remux_fail_close">Tutup</string>
+    <string name="berkas_remux_log_subject">Log remux DumulBungkus</string>
     <string name="berkas_remux_cancelled">Dibatalkan</string>
     <string name="berkas_remux_busy">Masih ada pengubahan ke MP4 yang berjalan</string>
     <string name="berkas_remux_no_parent">Folder file ini tidak diketahui. Buka file dari daftar folder biasa.</string>

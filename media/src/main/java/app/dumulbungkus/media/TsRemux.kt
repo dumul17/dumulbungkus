@@ -61,8 +61,22 @@ object TsRemux {
         progress: (Int) -> Unit,
         cancelled: () -> Boolean,
     ) {
-        if (!viaOwnDemux(ctx, src, dst, srcSize, progress, cancelled)) {
-            remuxViaExtractor(ctx, src, dst, srcSize, progress, cancelled)
+        RemuxLog.add(ctx, "remux mulai: sumber=${src.lastPathSegment} ($srcSize byte) tujuan=${dst.lastPathSegment}")
+        try {
+            if (!viaOwnDemux(ctx, src, dst, srcSize, progress, cancelled)) {
+                RemuxLog.add(ctx, "jalur sendiri tidak cocok, pakai MediaExtractor + MediaMuxer")
+                remuxViaExtractor(ctx, src, dst, srcSize, progress, cancelled)
+            }
+            RemuxLog.add(ctx, "remux selesai")
+        } catch (c: Cancelled) {
+            RemuxLog.add(ctx, "remux dibatalkan")
+            throw c
+        } catch (f: Fail) {
+            RemuxLog.add(ctx, "remux GAGAL: ${f.message}")
+            throw f
+        } catch (e: Exception) {
+            RemuxLog.add(ctx, "remux GAGAL (${e.javaClass.simpleName}): ${e.message.orEmpty()}")
+            throw e
         }
     }
 
@@ -90,10 +104,12 @@ object TsRemux {
                     BufferedOutputStream(o, 1 shl 20)
                 }
             }
+            RemuxLog.add(ctx, "jalur sendiri selesai menulis: $expected byte direncanakan")
             checkOutput(ctx, dst, expected)
             checkStructure(ctx, dst) // v0.36.111: jalur utama juga: kerangka MP4 utuh sebelum pemanggil menghapus .ts
             return true
         } catch (u: TsMp4.Unsupported) {
+            RemuxLog.add(ctx, "jalur sendiri menolak isi: ${u.message}")
             return false
         } catch (f: Fail) {
             throw f
@@ -130,16 +146,93 @@ object TsRemux {
     /**
      * v0.36.105: MP4 di tujuan harus sepanjang yang ditulis [TsMp4]. Tujuan yang terpotong (disk penuh, penyedia SAF yang menelan
      * galat) tidak boleh dianggap jadi, karena pemanggil menghapus `.ts` sumber begitu MP4-nya "ada". Penyedia yang tidak
-     * melaporkan ukuran (-1) dilewati.
+     * melaporkan ukuran (-1) dilewati. v0.36.457: lewat [sizeProblem] (beberapa bacaan + ulang), bukan satu `statSize`.
      */
     private fun checkOutput(ctx: Context, dst: Uri, expected: Long) {
-        val actual = try {
-            ctx.contentResolver.openFileDescriptor(dst, "r")?.use { it.statSize } ?: -1L
-        } catch (_: Exception) {
-            -1L
-        }
-        RemuxCheck.outputProblem(actual, expected)?.let { throw Fail(it) }
+        sizeProblem(ctx, dst, expected)?.let { throw Fail(it) }
     }
+
+    private const val SIZE_TRIES = 4
+    private const val SIZE_WAIT_MS = 300L
+
+    /**
+     * v0.36.457: bacaan ukuran dokumen [uri] dari tiga sumber: `statSize` fd, `FileChannel.size()` fd yang sama, dan kolom SIZE
+     * penyedia (yang dipakai `DocumentFile.length()`). -1 = sumber itu tidak menjawab. Tidak pernah melempar.
+     */
+    private fun readSizes(ctx: Context, uri: Uri): List<Pair<String, Long>> {
+        var stat = -1L
+        var chan = -1L
+        try {
+            ctx.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                stat = pfd.statSize
+                // channel tidak ditutup di sini: menutupnya menutup fd, lalu `use` menutupnya lagi
+                chan = try {
+                    java.io.FileInputStream(pfd.fileDescriptor).channel.size()
+                } catch (_: Exception) {
+                    -1L
+                }
+            }
+        } catch (_: Exception) {
+        }
+        var query = -1L
+        try {
+            ctx.contentResolver.query(uri, arrayOf(android.provider.DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) query = c.getLong(0)
+            }
+        } catch (_: Exception) {
+        }
+        return listOf("stat" to stat, "channel" to chan, "query" to query)
+    }
+
+    /** Byte yang benar-benar terbaca dari isi [uri] sampai EOF (-1 kalau tidak bisa dibaca): bukti terakhir kalau semua metadata berbeda. */
+    private fun countBytes(ctx: Context, uri: Uri): Long = try {
+        ctx.contentResolver.openInputStream(uri)?.use { ins ->
+            val b = ByteArray(256 * 1024)
+            var n = 0L
+            while (true) {
+                val r = ins.read(b)
+                if (r < 0) break
+                n += r
+            }
+            n
+        } ?: -1L
+    } catch (_: Exception) {
+        -1L
+    }
+
+    /**
+     * v0.36.457: null kalau ukuran [dst] cocok dengan [expected] menurut salah satu bacaan ([readSizes]), diulang beberapa kali
+     * berjeda pendek karena metadata penyedia SAF bisa terlambat. Masih tidak cocok = isinya dihitung langsung ([countBytes]) sebagai
+     * bacaan "isi". Tetap cocok-persis, tidak melonggarkan pagar: kalau semua bacaan, termasuk isi, tetap beda, hasilnya gagal.
+     * Semua bacaan masuk [RemuxLog]. Dipakai juga oleh pemanggil di luar modul (pemeriksa hasil jalur folder).
+     */
+    fun sizeProblem(ctx: Context, dst: Uri, expected: Long): String? {
+        var readings = readSizes(ctx, dst)
+        var problem = RemuxCheck.outputProblem(readings, expected)
+        var tries = 1
+        while (problem != null && tries < SIZE_TRIES) {
+            try {
+                Thread.sleep(SIZE_WAIT_MS)
+            } catch (_: InterruptedException) {
+                break
+            }
+            readings = readSizes(ctx, dst)
+            problem = RemuxCheck.outputProblem(readings, expected)
+            tries++
+        }
+        if (problem != null) {
+            readings = readings + ("isi" to countBytes(ctx, dst))
+            problem = RemuxCheck.outputProblem(readings, expected)
+        }
+        RemuxLog.add(
+            ctx,
+            "ukuran tujuan: ${readings.joinToString(", ") { "${it.first}=${it.second}" }}; diharapkan=$expected; bacaan=$tries -> ${problem ?: "cocok"}",
+        )
+        return problem
+    }
+
+    /** Ukuran terbesar yang dilaporkan salah satu sumber ([readSizes]); -1 kalau tidak ada yang menjawab. Tidak pernah melempar. */
+    fun bestSize(ctx: Context, uri: Uri): Long = readSizes(ctx, uri).maxOf { it.second }
 
     /**
      * v0.36.109: kerangka MP4 hasil ([MediaMuxer] maupun [TsMp4]) harus utuh ([RemuxCheck.mp4Problem]). Penyedia yang tidak
@@ -153,28 +246,79 @@ object TsRemux {
      * v0.36.111: alasan [dst] bukan MP4 utuh, atau null kalau utuh atau tidak bisa diperiksa. Dipakai juga oleh [FolderSink] sebagai
      * gerbang terakhir sebelum `.ts`/`.dash` sumber dihapus (dulu cukup "> 0 byte"). Tidak pernah melempar.
      */
-    fun structureProblem(ctx: Context, dst: Uri): String? = try {
-        ctx.contentResolver.openFileDescriptor(dst, "r")?.use { pfd ->
-            val len = pfd.statSize
-            if (len < 0L) {
-                null
-            } else {
+    fun structureProblem(ctx: Context, dst: Uri): String? {
+        val problem = try {
+            var viaFd: String? = null
+            var decided = false
+            ctx.contentResolver.openFileDescriptor(dst, "r")?.use { pfd ->
                 val ch = java.io.FileInputStream(pfd.fileDescriptor).channel
-                RemuxCheck.mp4Problem(len) { pos, n ->
-                    val b = ByteBuffer.allocate(n)
-                    var at = pos
-                    while (b.hasRemaining()) {
-                        val r = ch.read(b, at)
-                        if (r <= 0) return@mp4Problem null
-                        at += r
+                // v0.36.457: statSize saja bisa basi (0); panjang diambil dari yang terbesar di antara tiga bacaan
+                val len = maxOf(pfd.statSize, try { ch.size() } catch (_: Exception) { -1L }, readSizes(ctx, dst).last().second)
+                if (len != 0L) {
+                    decided = true // len < 0 = penyedia tidak melaporkan ukuran: dilewati seperti dulu
+                    if (len > 0L) {
+                        viaFd = RemuxCheck.mp4Problem(len) { pos, n ->
+                            val b = ByteBuffer.allocate(n)
+                            var at = pos
+                            while (b.hasRemaining()) {
+                                val r = ch.read(b, at)
+                                if (r <= 0) return@mp4Problem null
+                                at += r
+                            }
+                            b.array()
+                        }
                     }
-                    b.array()
                 }
             }
+            if (decided) {
+                viaFd
+            } else {
+                // semua metadata bilang 0 (atau fd tidak ada): hitung isinya langsung, dan baca kotaknya lewat aliran biasa
+                val n = countBytes(ctx, dst)
+                if (n < 0L) null else RemuxCheck.mp4Problem(n, streamReader(ctx, dst))
+            }
+        } catch (_: Exception) {
+            null
         }
-    } catch (_: Exception) {
-        null
+        if (problem != null) RemuxLog.add(ctx, "kerangka MP4 ditolak: $problem")
+        return problem
     }
+
+    /** Pembaca acak lewat aliran biasa (buka, lompati ke [pos], baca [n] byte): cadangan kalau fd tidak jujur soal ukuran. */
+    private fun streamReader(ctx: Context, uri: Uri): (Long, Int) -> ByteArray? = { pos, n ->
+        try {
+            ctx.contentResolver.openInputStream(uri)?.use { ins ->
+                var left = pos
+                var ok = true
+                while (left > 0L && ok) {
+                    val k = ins.skip(left)
+                    if (k > 0L) {
+                        left -= k
+                    } else if (ins.read() < 0) {
+                        ok = false
+                    } else {
+                        left -= 1L
+                    }
+                }
+                if (!ok) {
+                    null
+                } else {
+                    val b = ByteArray(n)
+                    var o = 0
+                    while (o < n && ok) {
+                        val r = ins.read(b, o, n - o)
+                        if (r < 0) ok = false else o += r
+                    }
+                    if (ok) b else null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** v0.36.457: byte yang benar-benar terbaca dari isi [uri] (-1 kalau tidak terbaca); untuk pemanggil di luar modul. */
+    fun readableBytes(ctx: Context, uri: Uri): Long = countBytes(ctx, uri)
 
     /** Jalur cadangan: [MediaExtractor] ke [MediaMuxer]. Tulis langsung ke [dst] (Android 8+) atau lewat file sementara. */
     private fun remuxViaExtractor(
@@ -228,6 +372,11 @@ object TsRemux {
                             }
                     }
                 }
+                RemuxLog.add(
+                    ctx,
+                    "trek terbaca (MediaExtractor): ${(0 until ex.trackCount).joinToString { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty() }}; " +
+                        "ditolak video=$badVideo suara=$badAudio",
+                )
                 if (!hasVideo) {
                     throw Fail(
                         if (badVideo.isNotEmpty()) "codec video ${badVideo.joinToString()} tidak didukung MP4 bawaan Android"
@@ -589,4 +738,72 @@ object TsRemux {
         }
         s.tmp?.delete()
     }
+}
+
+/**
+ * v0.36.457: catatan tahap-tahap pengubahan ke MP4 (jalur mana, trek/codec yang terbaca, semua bacaan ukuran hasil, sebab gagal),
+ * ditulis ke berkas di `filesDir` (tahan app dimatikan sistem) supaya bisa dikirim lewat dialog gagal. Berkasnya dipangkas
+ * sendiri. Tidak pernah melempar dan tidak pernah menahan pengubahan.
+ *
+ * [fail] = kegagalan yang harus sampai ke user: dicatat, lalu diberikan ke [onFailure] kalau layar sudah mendengarkan, kalau
+ * belum disimpan (maks 5) untuk diambil [takePending] begitu layarnya tampil. Jalur otomatis (unduhan folder) gagal diam-diam
+ * di Service, jadi tanpa antrean ini user tidak pernah tahu.
+ */
+object RemuxLog {
+    class Failure(val name: String, val reason: String)
+
+    private const val FILE = "remux-log.txt"
+    private const val MAX_CHARS = 96 * 1024
+    private const val KEEP_CHARS = 48 * 1024
+    private const val MAX_PENDING = 5
+    private val lock = Any()
+    private val pending = ArrayDeque<Failure>()
+
+    /** Dipasang layar yang menampilkan dialog gagal; null = belum ada yang mendengarkan. */
+    @Volatile
+    var onFailure: ((Failure) -> Unit)? = null
+
+    fun add(ctx: Context, msg: String) {
+        android.util.Log.i("RemuxLog", msg)
+        synchronized(lock) {
+            try {
+                val f = File(ctx.filesDir, FILE)
+                if (f.length() > MAX_CHARS) {
+                    val t = f.readText()
+                    val tail = t.takeLast(KEEP_CHARS)
+                    f.writeText(tail.substringAfter('\n', tail))
+                }
+                val stamp = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(java.util.Date())
+                f.appendText("$stamp $msg\n")
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** Seluruh catatan, paling lama di atas; kosong kalau belum ada. */
+    fun read(ctx: Context): String = synchronized(lock) {
+        try {
+            File(ctx.filesDir, FILE).takeIf { it.isFile }?.readText().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /** Catat kegagalan [name] dan teruskan ke user lewat [onFailure] atau antrean [takePending]. */
+    fun fail(ctx: Context, name: String, reason: String) {
+        add(ctx, "GAGAL untuk user: $name: $reason")
+        val f = Failure(name, reason)
+        val cb = onFailure
+        if (cb != null) {
+            cb(f)
+            return
+        }
+        synchronized(lock) {
+            pending.addLast(f)
+            while (pending.size > MAX_PENDING) pending.removeFirst()
+        }
+    }
+
+    /** Kegagalan tertua yang belum ditampilkan, atau null. */
+    fun takePending(): Failure? = synchronized(lock) { pending.removeFirstOrNull() }
 }

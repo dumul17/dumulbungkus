@@ -109,6 +109,21 @@ internal fun RemuxSpaceDialog(needed: Long, free: Long, onDismiss: () -> Unit) {
     )
 }
 
+/**
+ * v0.36.457: pengubahan ke MP4 gagal. Toast hilang sendiri dan tidak membawa sebab lengkap; dialog ini bertahan sampai ditutup
+ * dan punya tombol Kirim log (codec/trek yang terbaca, semua bacaan ukuran hasil, tahap yang gagal).
+ */
+@Composable
+internal fun RemuxFailDialog(name: String, reason: String, onSend: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.berkas_remux_fail_title)) },
+        text = { Text(stringResource(R.string.berkas_remux_fail_msg, name, reason)) },
+        confirmButton = { TextButton(onClick = onSend) { Text(stringResource(R.string.berkas_remux_fail_send)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.berkas_remux_fail_close)) } },
+    )
+}
+
 /** Dialog menunggu selama Tempel berjalan; tidak bisa ditutup. */
 @Composable
 internal fun PastingDialog() {

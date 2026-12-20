@@ -2,6 +2,7 @@ package app.dumulbungkus.media
 
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 
@@ -30,6 +31,37 @@ class RemuxCheckTest {
     @Test fun unknownSizesAreNotChecked() {
         assertNull(RemuxCheck.outputProblem(-1, 5000)) // penyedia tidak melaporkan ukuran
         assertNull(RemuxCheck.outputProblem(5000, -1))
+    }
+
+    // ---- v0.36.457: beberapa bacaan ukuran ----
+
+    private fun r(vararg v: Long) = listOf("stat", "channel", "query", "isi").zip(v.toList())
+
+    @Test fun staleStatButCorrectOtherReadingPasses() {
+        assertNull(RemuxCheck.outputProblem(r(0, 5000), 5000)) // kasus 103931034: stat basi 0, bacaan lain utuh
+        assertNull(RemuxCheck.outputProblem(r(0, 0, 5000), 5000))
+        assertNull(RemuxCheck.outputProblem(r(0, 0, 0, 5000), 5000)) // hanya isi yang cocok
+    }
+
+    @Test fun allReadingsWrongStillFails() {
+        assertNotNull(RemuxCheck.outputProblem(r(0, 0), 5000)) // memang kosong
+        assertNotNull(RemuxCheck.outputProblem(r(4000, 4000), 5000)) // terpotong
+        assertNotNull(RemuxCheck.outputProblem(r(0, 4999), 5000))
+        assertNotNull(RemuxCheck.outputProblem(r(5001, 5001), 5000)) // sisa byte lama di ekor
+    }
+
+    @Test fun unknownReadingsAreIgnored() {
+        assertNull(RemuxCheck.outputProblem(r(-1, 5000), 5000))
+        assertNull(RemuxCheck.outputProblem(r(-1, -1), 5000)) // tidak ada yang melaporkan: tidak bisa diperiksa
+        assertNotNull(RemuxCheck.outputProblem(r(-1, 0), 5000)) // yang menjawab bilang 0
+        assertNull(RemuxCheck.outputProblem(r(0, 0), -1)) // yang diharapkan tidak diketahui
+        assertNull(RemuxCheck.outputProblem(emptyList(), 5000))
+    }
+
+    @Test fun messageCarriesEveryReading() {
+        val m = RemuxCheck.outputProblem(r(0, 0, 0, 0), 103931034)!!
+        assertTrue(m, m.startsWith("MP4 hasil 0 byte, seharusnya 103931034"))
+        for (n in listOf("stat=0", "channel=0", "query=0", "isi=0")) assertTrue(n, n in m)
     }
 
     // ---- v0.36.109: kerangka MP4 jalur cadangan ----

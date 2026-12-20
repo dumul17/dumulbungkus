@@ -77,7 +77,7 @@ class PackageGraphBoundaryTest {
         "ui>core" to 30,
         "ui>download" to 64,
         "ui>extract" to 17,
-        "ui>media" to 12,
+        "ui>media" to 13, // v0.36.457: BerkasConvert mengimpor RemuxLog (failAlert + log remux)
         "ui>storage" to 34,
         "ui>vault" to 19,
         "ui>vaultsession" to 2,
@@ -88,7 +88,8 @@ class PackageGraphBoundaryTest {
 
     /** Referensi fully-qualified di badan kode (bukan KDoc) yang lolos dari ratchet impor. */
     private val fq = mapOf(
-        "ui>core" to 1
+        "ui>core" to 1,
+        "ui>media" to 1 // v0.36.457: BerkasScreen mengambil RemuxLog.takePending() (kegagalan remux dari Service)
     )
 
     private val paket = setOf("core", "backup", "browser", "download", "ui", "adblock", "extract", "media", "script", "storage", "vault", "vaultsession")

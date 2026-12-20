@@ -53,6 +53,23 @@ object RemuxCheck {
         if (actual < 0L || expected < 0L || actual == expected) null else "MP4 hasil $actual byte, seharusnya $expected"
 
     /**
+     * v0.36.457: keputusan ukuran hasil dari BEBERAPA bacaan ([readings] = nama sumber ke ukuran), bukan satu. Kasus nyata: MP4
+     * 103.931.034 byte selesai ditulis dan ditutup bersih, tapi `statSize` penyedia SAF masih membaca 0 (ukuran dokumen saat dibuat),
+     * lalu pemeriksa menghapus MP4 yang sebenarnya utuh. Aturannya tetap persis: lolos hanya kalau SALAH SATU bacaan sama dengan
+     * [expected]; bacaan negatif = penyedia tidak melaporkan, diabaikan, dan kalau semuanya negatif tidak ada yang bisa diperiksa
+     * (lolos, sama seperti [outputProblem] satu bacaan). Pesannya memuat semua bacaan supaya "stat basi" dan "memang kosong" bisa
+     * dibedakan dari toast/log.
+     */
+    fun outputProblem(readings: List<Pair<String, Long>>, expected: Long): String? {
+        if (expected < 0L) return null
+        val known = readings.filter { it.second >= 0L }
+        if (known.isEmpty()) return null
+        if (known.any { it.second == expected }) return null
+        val shown = readings.joinToString(", ") { "${it.first}=${it.second}" }
+        return "MP4 hasil ${known.maxOf { it.second }} byte, seharusnya $expected ($shown)"
+    }
+
+    /**
      * v0.36.109: periksa kerangka MP4 hasil jalur cadangan (MediaMuxer), yang tidak tahu ukuran akhirnya di muka. Rantai kotak
      * tingkat atas harus pas sampai ujung file ([len] byte), dan harus ada `moov` serta `mdat`. File yang terpotong hampir pasti
      * gagal di sini: kotak terakhirnya meminta lebih banyak byte daripada yang tersisa. [read] membaca tepat n byte di posisi

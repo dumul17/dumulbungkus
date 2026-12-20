@@ -179,7 +179,11 @@ object AudioExtract {
                 } catch (_: Exception) {
                     null
                 }
-                if (destinationTruncated(dstLen, copied)) throw Fail("salinan ke tujuan tidak lengkap")
+                // v0.36.457: satu bacaan statSize bisa basi (0 padahal sudah tertulis utuh); curiga = periksa ulang lewat beberapa bacaan
+                // ([TsRemux.sizeProblem]) sebelum menyatakan salinan tidak lengkap
+                if (destinationTruncated(dstLen, copied)) {
+                    TsRemux.sizeProblem(ctx, dst, copied)?.let { throw Fail("salinan ke tujuan tidak lengkap: $it") }
+                }
                 if (cancelled()) throw Cancelled()
                 progress(100)
             } catch (e: Fail) {

@@ -729,6 +729,13 @@ internal fun BerkasScreen(
             BerkasRemux.spaceAlert?.let { s ->
                 RemuxSpaceDialog(s.first, s.second) { BerkasRemux.spaceAlert = null }
             }
+            // v0.36.457: kegagalan yang terjadi selagi layar ini belum tampil (unduhan folder di Service) diambil begitu tampil
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                app.dumulbungkus.media.RemuxLog.takePending()?.let { BerkasRemux.failAlert = it }
+            }
+            BerkasRemux.failAlert?.let { f ->
+                RemuxFailDialog(f.name, f.reason, onSend = { sendRemuxLog(ctx, f) }, onDismiss = { BerkasRemux.failAlert = null })
+            }
             if (BerkasClip.pasting) {
                 PastingDialog()
             }
