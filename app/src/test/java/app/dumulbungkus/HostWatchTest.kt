@@ -109,10 +109,11 @@ class HostWatchTest {
         assertTrue("hanya main=false, WebView tab aktif, dan entri log (NetLog.off = penyamaran)", tap.contains("if (logged != null && !main && view != null && view === host.web)"))
     }
 
+    // v0.36.445: navigasi yang ditahan karena bentuk pola (shapeHold) juga bukan bukti sah host, jadi tidak dicatat
     @Test fun ketukanDiNavGuardTidakDicatatDiPenyamaran() {
         val nav = teks("browser", "page", "NavGuard.kt")
         assertEquals(1, Regex("HostWatch\\.noteTap\\(").findAll(nav).count())
-        assertTrue(nav.contains("if (!hold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap("))
+        assertTrue(nav.contains("if (!hold && !shapeHold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap("))
     }
 
     @Test fun serviceWorkerHanyaMencatatKalauLogAktif() {
