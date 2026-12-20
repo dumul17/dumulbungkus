@@ -35,13 +35,14 @@ class AdScriptsTest {
         assertEquals(1, count(AdScripts.NETFAIL_JS, "__RPATHS__")) // v0.36.408
         assertEquals(1, count(AdScripts.COSMETIC_JS, "__CSS__"))
         assertEquals(1, count(AdScripts.COLLAPSE_JS, "__SEL__")) // v0.36.414
+        assertEquals(1, count(AdScripts.COSMETIC_JS, "__SEL__")) // v0.36.434: pencatat CSS memakai daftar selektor yang sama
     }
 
     @Test fun penandaTidakBocorKeSkripLain() {
         for ((n, s) in all) {
             if (n != "NETFAIL_JS") for (k in listOf("__HOSTS__", "__HP__", "__TAILS__", "__RULES__", "__RPATHS__")) assertEquals("$n memuat $k", 0, count(s, k))
             if (n != "COSMETIC_JS") assertEquals("$n memuat __CSS__", 0, count(s, "__CSS__"))
-            if (n != "COLLAPSE_JS") assertEquals("$n memuat __SEL__", 0, count(s, "__SEL__"))
+            if (n != "COLLAPSE_JS" && n != "COSMETIC_JS") assertEquals("$n memuat __SEL__", 0, count(s, "__SEL__"))
         }
     }
 
@@ -228,9 +229,9 @@ class AdScriptsTest {
     // mengembalikan satu elemen beserta leluhur yang ikut disembunyikan. Skrip pemilik TIDAK diubah: pagar ini menjaga flag-nya.
     @Test fun daftarDisembunyikanMembacaTigaSumberDanMengembalikanDenganFlagDua() {
         val s = AdScripts.HIDDEN_LIST_JS
-        for (k in listOf("'__dumulSweep', '__dumulSw'", "'__dumulCollapse', '__dumulCol'", "'__dumulFbBox', '__dumulFb'")) assertTrue("tanpa $k", k in s)
+        for (k in listOf("'__dumulCssHidden', '__dumulCss'", "'__dumulSweep', '__dumulSw'", "'__dumulCollapse', '__dumulCol'", "'__dumulFbBox', '__dumulFb'")) assertTrue("tanpa $k", k in s)
         assertFalse("spanduk FB sengaja tidak masuk", "__dumulFbApp" in s)
-        assertTrue("flag 2: truthy (hide() menolak) tapi bukan === 1 (isSlot runtuh tidak menganggapnya slot)", "el[it.flag] = 2" in s)
+        assertTrue("flag 2: truthy (hide() menolak) tapi bukan === 1 (isSlot runtuh tidak menganggapnya slot)", "el[it.srcs[s2].flag] = 2" in s)
         assertTrue("leluhur ikut dikembalikan", "p = p.parentElement" in s && "n += undo1(items[j])" in s)
         for (k in listOf("'wraps', 'lbox', 'pbox', 'fbox'", "o.nl--", "o.n--", "o.seen.delete(el)", "window.__dumulHiddenRestore = function (i)", "JSON.stringify(out)")) assertTrue("tanpa $k", k in s)
         assertFalse("`$` di raw string Kotlin = templat", s.contains("$"))
@@ -241,15 +242,15 @@ class AdScriptsTest {
         assertEquals(AdScripts.HIDDEN_LIST_JS, AdBlock.hiddenListJs())
         assertEquals("window.__dumulHiddenRestore?window.__dumulHiddenRestore(7):0", AdBlock.hiddenRestoreJs(7))
         val u = AdBlock.hiddenUndoAllJs()
-        for (k in listOf("__dumulSweepUndo", "__dumulCollapseUndo", "__dumulFbBoxUndo")) assertTrue("tanpa $k", k in u)
+        for (k in listOf("__dumulSweepUndo", "__dumulCollapseUndo", "__dumulFbBoxUndo", "__dumulCssUndo")) assertTrue("tanpa $k", k in u)
     }
 
     // v0.36.433 (UI Aturan iklan saya, patch B): pengecualian situs permanen. Penjaga dipanggil di awal hide() TIGA skrip penyembunyi
     // (penyapu, runtuh slot, kotak FB) dan tidak di skrip lain; kunci elemen memakai fungsi yang sama persis di daftar dan di penjaga.
     @Test fun penjagaPengecualianDiTigaSkripPenyembunyiSaja() {
         val gate = "window.__dumulKept && window.__dumulKept(el)"
-        for (n in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS")) assertEquals("$n: penjaga di hide()", 1, count(all.getValue(n), gate))
-        for ((n, js) in all) if (n !in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS")) assertEquals("$n memuat penjaga", 0, count(js, gate))
+        for (n in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "COSMETIC_JS")) assertEquals("$n: penjaga di hide()", 1, count(all.getValue(n), gate))
+        for ((n, js) in all) if (n !in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "COSMETIC_JS")) assertEquals("$n memuat penjaga", 0, count(js, gate))
         assertEquals("flag pemilik tetap menolak lebih dulu", 1, count(AdScripts.SWEEP_JS, "if (!el || el.__dumulSw || el === document.body"))
     }
 
@@ -276,5 +277,16 @@ class AdScriptsTest {
             }
         }
         assertFalse("isi entri lain tetap sama", e[0].sameContent(none[0]))
+    }
+    // v0.36.434 (UI Aturan iklan saya, patch C): yang disembunyikan aturan CSS tercatat, bisa dikembalikan (revert !important
+    // menimpa lembar gaya), dan pengecualian permanen langsung mengembalikannya tanpa dicatat.
+    @Test fun pencatatCssMencatatMengembalikanDanMenghormatiPengecualian() {
+        val c = AdScripts.COSMETIC_JS
+        for (k in listOf("window.__dumulCssHidden", "getComputedStyle(el).display !== 'none'", "el.__dumulCss = 1", "window.__dumulCssUndo", "'revert', 'important'")) assertTrue("tanpa $k", k in c)
+        assertTrue("pengecualian dicek sebelum dicatat", c.indexOf("__dumulKept(el)") < c.indexOf("S.saved.push"))
+        val s = AdScripts.HIDDEN_LIST_JS
+        assertTrue("sumber CSS di daftar", "['CSS', '__dumulCssHidden', '__dumulCss']" in s)
+        assertTrue("kembalikan CSS pakai revert", "it.srcs[s2].flag === '__dumulCss'" in s && "'revert', 'important'" in s)
+        assertTrue("elemen dua sumber dikembalikan dari keduanya", "items[at].srcs.push" in s)
     }
 }

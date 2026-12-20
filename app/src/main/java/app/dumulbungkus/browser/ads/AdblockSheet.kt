@@ -93,7 +93,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
      * v0.36.432 (UI Aturan iklan saya, patch A): daftar elemen yang disembunyikan skrip di halaman ini, bukan daftar aturan mentah.
      * Ketuk satu untuk mengembalikannya (beserta kotak pembungkus yang ikut disembunyikan).
      * v0.36.433 (patch B): "Selalu di [host]" menyimpan pengecualian permanen per situs ([AdBlock.setKeep]); [onKeepChanged] memberi tahu
-     * panel supaya memasang ulang skrip dan memuat ulang halaman saat ditutup. Yang disembunyikan aturan CSS belum masuk daftar (patch C).
+     * panel supaya memasang ulang skrip dan memuat ulang halaman saat ditutup. v0.36.434 (patch C): yang disembunyikan aturan CSS ikut tercantum dan bisa dikembalikan/dikecualikan permanen.
      */
     private fun showHiddenHere(host: String, onKeepChanged: () -> Unit) {
         evalTop(AdBlock.hiddenListJs()) { raw ->
@@ -111,8 +111,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 MaterialAlertDialogBuilder(activity)
                     .setTitle("Disembunyikan di halaman ini")
                     .setMessage(
-                        "Belum ada elemen yang disembunyikan skrip di halaman ini (atau halamannya belum selesai dimuat). " +
-                            "Yang disembunyikan aturan CSS (daftar bawaan atau Aturan iklan saya) belum tercantum di sini.",
+                        "Belum ada elemen yang disembunyikan di halaman ini (atau halamannya belum selesai dimuat).",
                     )
                     .setPositiveButton("Tutup", null)
                     .show()

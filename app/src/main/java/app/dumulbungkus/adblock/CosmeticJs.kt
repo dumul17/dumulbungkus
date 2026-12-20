@@ -88,7 +88,7 @@ internal object CosmeticJs {
             // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
             val css = sel.joinToString("") { "$it{display:none!important}" }
             // v0.36.414 (adaptif 4): sweep-lite + runtuhkan slot memakai daftar selektor yang sama; bawaan nyala, ikut saklar CSS
-            COSMETIC_JS.replace("__CSS__", JSONObject.quote(css)) + collapseJs(sel) + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
+            COSMETIC_JS.replace("__SEL__", sel.joinToString(",", "[", "]") { JSONObject.quote(it) }).replace("__CSS__", JSONObject.quote(css)) // v0.36.434: selektor yang sama buat pencatat CSS + collapseJs(sel) + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
         }
         cosmCache = CosmCache(host, env.sweep, rid, g, s, out)
         return out

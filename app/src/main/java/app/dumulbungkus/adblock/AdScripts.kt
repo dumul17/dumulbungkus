@@ -643,34 +643,101 @@ internal object AdScripts {
 """
 
     // Lembar gaya konstruktif dulu (tidak kena CSP style-src halaman), elemen <style> sebagai cadangan.
+    /**
+     * v0.36.434 (UI Aturan iklan saya, patch C): selain memasang lembar gaya, skrip ini mencatat elemen yang cocok selektor
+     * (`__SEL__`, daftar yang sama dengan CSS-nya) dan benar-benar `display:none`, ke `window.__dumulCssHidden.saved`, supaya
+     * daftar "Disembunyikan di halaman ini" ([HIDDEN_LIST_JS]) bisa mengembalikannya. Mengembalikan = `display:revert !important`
+     * inline (menimpa lembar gaya; tampilan aslinya kembali, termasuk flex/grid dari aturan situs). Elemen yang dikecualikan
+     * permanen ([KEEP_FN_JS], patch B) langsung dikembalikan begitu dan tidak dicatat, jadi pengecualian berlaku juga buat
+     * aturan CSS sesudah dimuat ulang. Catatan jujur: elemen yang memang disembunyikan situs sendiri tapi cocok selektor ikut
+     * tercatat; mengembalikannya memang pilihan eksplisit pengguna dari daftar.
+     */
     internal const val COSMETIC_JS = """
 (function () {
   if (window.__dumulAdCss) return;
   var css = __CSS__;
+  var SEL = __SEL__;
+  var S = window.__dumulCssHidden = { n: 0, saved: [], off: false, runs: 0 };
+  var q = '';
+  (function () {
+    var ok = [], frag = null;
+    try { frag = document.createDocumentFragment(); } catch (e) {}
+    for (var i = 0; i < SEL.length; i++) {
+      try { if (frag) { frag.querySelector(SEL[i]); ok.push(SEL[i]); } } catch (e) {}
+    }
+    q = ok.join(',');
+  })();
+  function scan() {
+    if (S.off || !q || !document.body) return;
+    var list;
+    try { list = document.querySelectorAll(q); } catch (e) { return; }
+    var lim = Math.min(list.length, 300);
+    for (var i = 0; i < lim; i++) {
+      var el = list[i];
+      if (!el || el.__dumulCss || el === document.body || el === document.documentElement) continue;
+      try {
+        if (window.__dumulKept && window.__dumulKept(el)) {
+          el.style.setProperty('display', 'revert', 'important');
+          el.__dumulCss = 2;
+          continue;
+        }
+        if (getComputedStyle(el).display !== 'none') continue;
+      } catch (e) { continue; }
+      el.__dumulCss = 1;
+      S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
+      S.n++;
+    }
+  }
+  window.__dumulCssUndo = function () {
+    S.off = true;
+    var n = 0;
+    for (var i = S.saved.length - 1; i >= 0; i--) {
+      var a = S.saved[i];
+      try {
+        if (a[2] === 'important' && a[1]) a[0].style.setProperty('display', a[1], 'important');
+        else a[0].style.setProperty('display', 'revert', 'important');
+        a[0].__dumulCss = 2;
+        n++;
+      } catch (e) {}
+    }
+    S.saved = []; S.n = 0;
+    return n;
+  };
+  var timer = 0, last = 0;
+  function sched() {
+    if (S.off || S.runs >= 30 || timer) return;
+    var wait = Math.max(300, 1500 - (Date.now() - last));
+    timer = setTimeout(function () { timer = 0; last = Date.now(); S.runs++; scan(); }, wait);
+  }
   try {
     var sheet = new CSSStyleSheet();
     sheet.replaceSync(css);
     document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sheet]);
     window.__dumulAdCss = true;
-    return;
-  } catch (e) {}
-  var id = '__dumulAdCss';
-  function put() {
+  } catch (e) {
+    var id = '__dumulAdCss';
+    var put = function () {
+      try {
+        var d = document, r = d.head || d.documentElement;
+        if (!r || d.getElementById(id)) return;
+        var st = d.createElement('style');
+        st.id = id;
+        st.textContent = css;
+        r.appendChild(st);
+      } catch (e2) {}
+    };
+    put();
     try {
-      var d = document, r = d.head || d.documentElement;
-      if (!r || d.getElementById(id)) return;
-      var s = d.createElement('style');
-      s.id = id;
-      s.textContent = css;
-      r.appendChild(s);
-    } catch (e) {}
+      if (document.documentElement) {
+        window.__dumulAdCss = true;
+        new MutationObserver(put).observe(document.documentElement, { childList: true });
+      }
+    } catch (e3) {}
   }
-  put();
+  scan();
+  [800, 2500, 6000, 12000].forEach(function (ms) { setTimeout(sched, ms); });
   try {
-    if (document.documentElement) {
-      window.__dumulAdCss = true;
-      new MutationObserver(put).observe(document.documentElement, { childList: true });
-    }
+    if (document.documentElement) new MutationObserver(sched).observe(document.documentElement, { childList: true, subtree: true });
   } catch (e) {}
 })();
 """
@@ -1881,7 +1948,7 @@ internal object AdScripts {
 """
 
     /**
-     * v0.36.432 (UI Aturan iklan saya, patch A): daftar elemen yang disembunyikan skrip di halaman ini (penyapu, runtuh slot, kotak FB),
+     * v0.36.432 (UI Aturan iklan saya, patch A): daftar elemen yang disembunyikan di halaman ini (aturan CSS, penyapu, runtuh slot, kotak FB),
      * dibaca dari `saved` tiap skrip tanpa mengubah satu pun skrip itu; hasilnya JSON `[{s: sumber, d: deskripsi, t: cuplikan}]`.
      * Mendefinisikan `window.__dumulHiddenRestore(i)`: mengembalikan elemen ke-i beserta leluhurnya yang ikut disembunyikan (kalau
      * tidak, elemennya tetap tak terlihat) dan menandainya (flag = 2) supaya skrip pemiliknya tidak menyembunyikannya lagi di halaman
@@ -1890,7 +1957,7 @@ internal object AdScripts {
      */
     internal const val HIDDEN_LIST_JS = """
 (function () {
-  var SRC = [['Sapu', '__dumulSweep', '__dumulSw'], ['Runtuh', '__dumulCollapse', '__dumulCol'], ['Kotak FB', '__dumulFbBox', '__dumulFb']];
+  var SRC = [['CSS', '__dumulCssHidden', '__dumulCss'], ['Sapu', '__dumulSweep', '__dumulSw'], ['Runtuh', '__dumulCollapse', '__dumulCol'], ['Kotak FB', '__dumulFbBox', '__dumulFb']];
   var items = window.__dumulHiddenItems = [], out = [], seen = [];
 """ + KEEP_KEY_JS + """  function describe(el) {
     var s = el.tagName.toLowerCase();
@@ -1916,30 +1983,42 @@ internal object AdScripts {
     if (!o || !o.saved) continue;
     for (var i = 0; i < o.saved.length; i++) {
       var el = o.saved[i][0];
-      if (!el || !el.isConnected || seen.indexOf(el) >= 0) continue;
+      if (!el || !el.isConnected) continue;
+      var at = seen.indexOf(el);
+      if (at >= 0) { items[at].srcs.push({ o: o, flag: SRC[s][2] }); continue; }
       seen.push(el);
-      items.push({ el: el, o: o, flag: SRC[s][2] });
+      items.push({ el: el, srcs: [{ o: o, flag: SRC[s][2] }] });
       out.push({ s: SRC[s][0], d: describe(el), t: snippet(el), k: /[#.]/.test(sig(el)) ? keyOf(el) : '' });
     }
   }
   function undo1(it) {
-    var o = it.o, el = it.el, a = null, k;
-    for (k = 0; k < o.saved.length; k++) {
-      if (o.saved[k][0] === el) { a = o.saved[k]; o.saved.splice(k, 1); break; }
-    }
-    if (!a) return 0;
-    try {
-      el.style.removeProperty('display');
-      if (a[1]) el.style.setProperty('display', a[1], a[2]);
-      el[it.flag] = 2;
-      if (a[3]) { if (o.nl > 0) o.nl--; } else if (o.n > 0) o.n--;
-      var ks = ['wraps', 'lbox', 'pbox', 'fbox'];
-      for (k = 0; k < ks.length; k++) {
-        if (o[ks[k]]) o[ks[k]] = o[ks[k]].filter(function (x) { return x !== el; });
+    var el = it.el, done = 0, s2, o, a, k;
+    for (s2 = 0; s2 < it.srcs.length; s2++) {
+      o = it.srcs[s2].o; a = null;
+      for (k = 0; k < o.saved.length; k++) {
+        if (o.saved[k][0] === el) { a = o.saved[k]; o.saved.splice(k, 1); break; }
       }
-      if (o.seen && o.seen.delete) o.seen.delete(el);
-    } catch (e) { return 0; }
-    return 1;
+      if (!a) continue;
+      try {
+        // v0.36.434: yang disembunyikan lembar gaya CSS hanya kalah oleh inline !important; revert mengembalikan tampilan asli situs
+        if (it.srcs[s2].flag === '__dumulCss') {
+          if (a[2] === 'important' && a[1]) el.style.setProperty('display', a[1], 'important');
+          else el.style.setProperty('display', 'revert', 'important');
+        } else {
+          el.style.removeProperty('display');
+          if (a[1]) el.style.setProperty('display', a[1], a[2]);
+        }
+        el[it.srcs[s2].flag] = 2;
+        if (a[3]) { if (o.nl > 0) o.nl--; } else if (o.n > 0) o.n--;
+        var ks = ['wraps', 'lbox', 'pbox', 'fbox'];
+        for (k = 0; k < ks.length; k++) {
+          if (o[ks[k]]) o[ks[k]] = o[ks[k]].filter(function (x) { return x !== el; });
+        }
+        if (o.seen && o.seen.delete) o.seen.delete(el);
+        done = 1;
+      } catch (e) {}
+    }
+    return done;
   }
   window.__dumulHiddenRestore = function (i) {
     var it = items[i], n = 0, p, j;
@@ -1957,7 +2036,8 @@ internal object AdScripts {
     internal const val HIDDEN_UNDO_ALL_JS =
         "(function(){var n=0;try{if(window.__dumulSweepUndo)n+=window.__dumulSweepUndo()}catch(e){}" +
             "try{if(window.__dumulCollapseUndo)n+=window.__dumulCollapseUndo()}catch(e){}" +
-            "try{if(window.__dumulFbBoxUndo)n+=window.__dumulFbBoxUndo()}catch(e){}return n})()"
+            "try{if(window.__dumulFbBoxUndo)n+=window.__dumulFbBoxUndo()}catch(e){}" +
+            "try{if(window.__dumulCssUndo)n+=window.__dumulCssUndo()}catch(e){}return n})()"
 
     internal const val DIAG_JS = """
 (function () {

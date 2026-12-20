@@ -37,7 +37,7 @@ internal object AdPrefs {
 
     /**
      * v0.36.433 (UI Aturan iklan saya, patch B): pengecualian sembunyi per situs: host -> kunci elemen ([AdScripts.KEEP_KEY_JS]) yang TIDAK
-     * boleh disembunyikan penyapu/runtuh slot/kotak FB di situs itu (dan subdomainnya). Diganti utuh tiap berubah (cache [AdFrames]
+     * boleh disembunyikan aturan CSS/penyapu/runtuh slot/kotak FB di situs itu (dan subdomainnya). Diganti utuh tiap berubah (cache [AdFrames]
      * membandingkan identitasnya). Terpisah dari [allow] (izin seluruh situs) dan dari daftar aturan.
      */
     @Volatile

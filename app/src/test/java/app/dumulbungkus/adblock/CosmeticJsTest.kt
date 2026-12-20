@@ -86,7 +86,7 @@ class CosmeticJsTest {
 
     @Test fun collapseJsHanyaDiJalurBerSelektorSesudahCssDanSebelumPenyapu() {
         val src = checkNotNull(AkarSumber.folderOrNull("adblock")) { "sumber tidak ketemu" }.let { java.io.File(it, "CosmeticJs.kt").readText() }
-        val iCss = src.indexOf("COSMETIC_JS.replace(\"__CSS__\"")
+        val iCss = src.indexOf("COSMETIC_JS.replace(\"__SEL__\"")
         val iCol = src.indexOf("collapseJs(sel)")
         val iSweep = src.indexOf("+ sweepJs", iCol)
         assertTrue("urutan CSS, collapse, penyapu", iCss in 0 until iCol && iCol < iSweep)
