@@ -722,7 +722,7 @@ internal object AdScripts {
     return false;
   }
   function hide(el, why) {
-    if (!el || el.__dumulSw || el === document.body || el === document.documentElement) return;
+    if (!el || el.__dumulSw || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return;
     el.__dumulSw = 1;
     S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
     el.style.setProperty('display', 'none', 'important');
@@ -889,7 +889,7 @@ internal object AdScripts {
     return s;
   }
   function hide(el, why) {
-    if (!el || el.__dumulCol || el === document.body || el === document.documentElement) return false;
+    if (!el || el.__dumulCol || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return false;
     el.__dumulCol = 1;
     S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
     el.style.setProperty('display', 'none', 'important');
@@ -1493,7 +1493,7 @@ internal object AdScripts {
     return s;
   }
   function hide(el, why, lo) {
-    if (!el || el.__dumulFb || el === document.body || el === document.documentElement) return;
+    if (!el || el.__dumulFb || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return;
     el.__dumulFb = 1;
     S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display'), lo ? 1 : 0]);
     el.style.setProperty('display', 'none', 'important');
@@ -1837,6 +1837,50 @@ internal object AdScripts {
 """
 
     /**
+     * v0.36.433 (UI Aturan iklan saya, patch B): ciri elemen untuk pengecualian situs permanen: tag, id, sampai tiga kelas pertama, lalu ciri
+     * induknya (`div.slot-atas.kotak<div#utama`). Dipakai SAMA PERSIS oleh daftar ([HIDDEN_LIST_JS]) dan penjaga ([KEEP_FN_JS]); jangan diubah
+     * sepihak, kunci yang sudah tersimpan di HP ikut tak cocok lagi.
+     */
+    internal const val KEEP_KEY_JS = """
+  function sig(e) {
+    if (!e || e.nodeType !== 1) return '';
+    var s = e.tagName.toLowerCase();
+    if (e.id) s += '#' + String(e.id).slice(0, 40);
+    var c = (typeof e.className === 'string' ? e.className : '').trim().split(/\s+/), j;
+    for (j = 0; j < c.length && j < 3; j++) if (c[j]) s += '.' + c[j].slice(0, 40);
+    return s;
+  }
+  function keyOf(el) { return sig(el) + '<' + sig(el.parentElement); }
+"""
+
+    /**
+     * v0.36.433: penjaga pengecualian situs. Hanya dipasang (di awalan skrip awal-dokumen, [AdFrames.buildFrameEntries]) kalau ada pengecualian
+     * tersimpan; `window.__dumulKeep` = {host: [kunci]}. `window.__dumulKept(el)` benar bila kunci elemen ada di host halaman ini atau induk
+     * domainnya (aturan induk sama dengan daftar izin). Dipanggil di awal hide() penyapu, runtuh slot, dan kotak FB.
+     */
+    internal const val KEEP_FN_JS = "(function () {\n  if (window.__dumulKept) return;\n" + KEEP_KEY_JS + """
+  window.__dumulKept = function (el) {
+    try {
+      var m = window.__dumulKeep;
+      if (!m || !el || el.nodeType !== 1) return false;
+      var k = keyOf(el), d = (location.hostname || '').toLowerCase().replace(/^www\./, ''), a, j, i;
+      while (d) {
+        if (Object.prototype.hasOwnProperty.call(m, d)) {
+          a = m[d];
+          for (j = 0; j < a.length; j++) if (a[j] === k) return true;
+        }
+        i = d.indexOf('.');
+        if (i < 0) break;
+        d = d.slice(i + 1);
+        if (d.indexOf('.') < 0) break;
+      }
+    } catch (e) {}
+    return false;
+  };
+})();
+"""
+
+    /**
      * v0.36.432 (UI Aturan iklan saya, patch A): daftar elemen yang disembunyikan skrip di halaman ini (penyapu, runtuh slot, kotak FB),
      * dibaca dari `saved` tiap skrip tanpa mengubah satu pun skrip itu; hasilnya JSON `[{s: sumber, d: deskripsi, t: cuplikan}]`.
      * Mendefinisikan `window.__dumulHiddenRestore(i)`: mengembalikan elemen ke-i beserta leluhurnya yang ikut disembunyikan (kalau
@@ -1848,7 +1892,7 @@ internal object AdScripts {
 (function () {
   var SRC = [['Sapu', '__dumulSweep', '__dumulSw'], ['Runtuh', '__dumulCollapse', '__dumulCol'], ['Kotak FB', '__dumulFbBox', '__dumulFb']];
   var items = window.__dumulHiddenItems = [], out = [], seen = [];
-  function describe(el) {
+""" + KEEP_KEY_JS + """  function describe(el) {
     var s = el.tagName.toLowerCase();
     if (el.id) s += '#' + String(el.id).slice(0, 30);
     var c = (typeof el.className === 'string' ? el.className : '').trim().split(/\s+/)[0];
@@ -1875,7 +1919,7 @@ internal object AdScripts {
       if (!el || !el.isConnected || seen.indexOf(el) >= 0) continue;
       seen.push(el);
       items.push({ el: el, o: o, flag: SRC[s][2] });
-      out.push({ s: SRC[s][0], d: describe(el), t: snippet(el) });
+      out.push({ s: SRC[s][0], d: describe(el), t: snippet(el), k: /[#.]/.test(sig(el)) ? keyOf(el) : '' });
     }
   }
   function undo1(it) {

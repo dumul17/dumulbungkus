@@ -13,6 +13,7 @@ import app.dumulbungkus.adblock.BlockPolicy.TRACK_TAILS
 import app.dumulbungkus.script.ScriptEntry
 import app.dumulbungkus.script.ScriptRegistry
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * v0.36.300: rakitan skrip awal-dokumen adblock untuk semua frame (penggagal fetch, pemburu spanduk, penyapu, diagnostik),
@@ -30,6 +31,9 @@ internal object AdFrames {
         /** v0.36.430 (patch 6): saklar blokir analitik/RUM/replay ([AdPrefs.rumGuard]). */
         val rumGuard: Boolean
         fun allowed(): Set<String>
+
+        /** v0.36.433 (patch B): pengecualian sembunyi per situs ([AdPrefs.keep]); identitas peta berubah tiap pengecualian berganti. */
+        fun keep(): Map<String, Set<String>>
         fun bundledHosts(): Set<String>
         fun extraHosts(): Set<String>
         fun ruleHosts(): Set<String>
@@ -164,9 +168,11 @@ internal object AdFrames {
      */
     internal fun buildFrameEntries(
         net: String, allowJson: String, cosmetic: Boolean, diagNet: Boolean, sweep: Boolean, workerGuard: Boolean, wsGuard: Boolean = false, rumGuard: Boolean = false,
+        keepJson: String = "",
     ): List<ScriptEntry> {
         val any = setOf("*")
-        val pre = "window.__dumulAdAllow=$allowJson;"
+        // v0.36.433: pengecualian sembunyi hanya ditulis kalau ada (kosong = awalan sama persis dengan sebelumnya)
+        val pre = "window.__dumulAdAllow=$allowJson;" + (if (keepJson.isEmpty()) "" else "window.__dumulKeep=$keepJson;" + AdScripts.KEEP_FN_JS)
         val out = ArrayList<ScriptEntry>(FRAME_NAMES.size)
         out.add(ScriptEntry(FRAME_NETFAIL, pre + "window.__dumulWG=" + workerGuard + ";" + (if (wsGuard) "window.__dumulWSG=true;" else "") + (if (rumGuard) "window.__dumulRUM=true;" else "") + net, any)) // v0.36.81: fetch ke host iklan gagal sungguhan
         if (cosmetic) {
@@ -193,15 +199,24 @@ internal object AdFrames {
         val wsGuard = env.wsGuard
         val rumGuard = env.rumGuard
         val flags = (if (cosmetic) 1 else 0) or (if (diagNet) 2 else 0) or (if (sweep) 4 else 0) or (if (workerGuard) 8 else 0) or (if (wsGuard) 16 else 0) or (if (rumGuard) 32 else 0)
+        val kp = env.keep()
         val c = frameCache
-        if (c != null && c.net === net && c.allow === a && c.flags == flags) return c.out
-        val out = buildFrameEntries(net, JSONArray(a.sorted()).toString(), cosmetic, diagNet, sweep, workerGuard, wsGuard, rumGuard)
-        frameCache = FrameCache(net, a, flags, out)
+        if (c != null && c.net === net && c.allow === a && c.keep === kp && c.flags == flags) return c.out
+        val out = buildFrameEntries(net, JSONArray(a.sorted()).toString(), cosmetic, diagNet, sweep, workerGuard, wsGuard, rumGuard, keepJson(kp))
+        frameCache = FrameCache(net, a, kp, flags, out)
         return out
     }
 
+    /** v0.36.433: pengecualian sebagai objek JSON {host:[kunci]} untuk awalan skrip; kosong ("") kalau tidak ada. */
+    internal fun keepJson(m: Map<String, Set<String>>): String {
+        if (m.isEmpty()) return ""
+        val o = JSONObject()
+        for ((h, ks) in m.toSortedMap()) o.put(h, JSONArray(ks.sorted()))
+        return o.toString()
+    }
+
     /** v0.36.115: hasil [frameEntries] terakhir beserta masukannya; objek tak berubah, diganti utuh. */
-    private class FrameCache(val net: String, val allow: Set<String>, val flags: Int, val out: List<ScriptEntry>)
+    private class FrameCache(val net: String, val allow: Set<String>, val keep: Map<String, Set<String>>, val flags: Int, val out: List<ScriptEntry>)
 
     @Volatile
     private var frameCache: FrameCache? = null

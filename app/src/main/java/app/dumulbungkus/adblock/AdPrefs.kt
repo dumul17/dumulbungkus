@@ -3,6 +3,7 @@ package app.dumulbungkus.adblock
 import android.content.Context
 import app.dumulbungkus.storage.BrowserPrefs
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * v0.36.303: saklar adblock dan daftar izin situs beserta penyimpanannya, dipindah dari [AdBlock] (pintu publik tetap di sana).
@@ -20,6 +21,10 @@ internal object AdPrefs {
     private const val KEY_WGUARD = "adblock_worker_guard"
     private const val KEY_WSGUARD = "adblock_ws_guard"
     private const val KEY_RUMGUARD = "adblock_rum_guard"
+    private const val KEY_KEEP = "adblock_keep"
+    private const val KEEP_MAX_HOSTS = 100
+    private const val KEEP_MAX_PER_HOST = 200
+    private const val KEEP_MAX_LEN = 300
 
     @Volatile
     var enabled = true
@@ -28,6 +33,15 @@ internal object AdPrefs {
     /** Situs yang iklannya diizinkan; diganti utuh tiap berubah (cache [AdFrames] membandingkan identitasnya). */
     @Volatile
     var allow: Set<String> = emptySet()
+        private set
+
+    /**
+     * v0.36.433 (UI Aturan iklan saya, patch B): pengecualian sembunyi per situs: host -> kunci elemen ([AdScripts.KEEP_KEY_JS]) yang TIDAK
+     * boleh disembunyikan penyapu/runtuh slot/kotak FB di situs itu (dan subdomainnya). Diganti utuh tiap berubah (cache [AdFrames]
+     * membandingkan identitasnya). Terpisah dari [allow] (izin seluruh situs) dan dari daftar aturan.
+     */
+    @Volatile
+    var keep: Map<String, Set<String>> = emptyMap()
         private set
 
     /** v0.36.28: sembunyikan elemen iklan dengan CSS (saklar sendiri; ikut mati kalau [enabled] mati). */
@@ -124,6 +138,18 @@ internal object AdPrefs {
         } catch (_: Exception) {
             emptySet()
         }
+        keep = try {
+            val o = JSONObject(p.getString(KEY_KEEP, null) ?: "{}")
+            val m = LinkedHashMap<String, Set<String>>()
+            for (h in o.keys()) {
+                val arr = o.optJSONArray(h) ?: continue
+                val ks = (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() && it.length <= KEEP_MAX_LEN }.toSet()
+                if (h.isNotEmpty() && ks.isNotEmpty()) m[h] = ks
+            }
+            m
+        } catch (_: Exception) {
+            emptyMap()
+        }
     }
 
     fun setEnabled(ctx: Context, on: Boolean) {
@@ -161,6 +187,35 @@ internal object AdPrefs {
         val next = allow.toMutableSet()
         if (on) next.add(host) else next.removeAll { host == it || host.endsWith(".$it") }
         return next
+    }
+
+    /** Kunci pengecualian untuk situs [host] persis (urut), untuk daftar di UI. */
+    fun keepFor(host: String): List<String> = keep[host]?.sorted() ?: emptyList()
+
+    /** Tambah ([on] = true) atau cabut pengecualian [key] di [host]; true kalau sesudahnya keadaannya sesuai permintaan (false = daftar penuh atau kunci tak sah). */
+    fun setKeep(ctx: Context, host: String, key: String, on: Boolean): Boolean {
+        val next = withKeep(keep, host, key, on)
+        val ok = (key in (next[host] ?: emptySet())) == on
+        if (next === keep) return ok
+        keep = next
+        val o = JSONObject()
+        for ((h, ks) in next.toSortedMap()) o.put(h, JSONArray(ks.sorted()))
+        BrowserPrefs.sp(ctx).edit().putString(KEY_KEEP, o.toString()).apply()
+        return ok
+    }
+
+    /** Murni: peta baru, atau [m] sendiri (identitas sama) kalau tidak ada yang berubah (sudah ada/tidak ada, kunci kosong atau kepanjangan, daftar penuh). */
+    internal fun withKeep(m: Map<String, Set<String>>, host: String, key: String, on: Boolean): Map<String, Set<String>> {
+        if (host.isEmpty() || key.isEmpty() || key.length > KEEP_MAX_LEN) return m
+        val cur = m[host] ?: emptySet()
+        if (on) {
+            if (key in cur) return m
+            if (cur.size >= KEEP_MAX_PER_HOST || (host !in m && m.size >= KEEP_MAX_HOSTS)) return m
+            return m + (host to (cur + key))
+        }
+        if (key !in cur) return m
+        val rest = cur - key
+        return if (rest.isEmpty()) m - host else m + (host to rest)
     }
 
     fun setEmptyMode(ctx: Context, mode: Int) {

@@ -49,6 +49,10 @@ object AdBlock {
     fun setEnabled(ctx: Context, on: Boolean) = AdPrefs.setEnabled(ctx, on)
     fun isAllowed(host: String): Boolean = AdPrefs.isAllowed(host)
     fun setAllowed(ctx: Context, host: String, on: Boolean) = AdPrefs.setAllowed(ctx, host, on)
+
+    /** v0.36.433: pengecualian sembunyi per situs (elemen yang tidak boleh disembunyikan lagi di situs itu); pemiliknya [AdPrefs]. */
+    fun keepFor(host: String): List<String> = AdPrefs.keepFor(host)
+    fun setKeep(ctx: Context, host: String, key: String, on: Boolean): Boolean = AdPrefs.setKeep(ctx, host, key, on)
     fun setCosmetic(ctx: Context, on: Boolean) = AdPrefs.setCosmetic(ctx, on)
     fun setSweep(ctx: Context, on: Boolean) = AdPrefs.setSweep(ctx, on)
     fun setEmptyMode(ctx: Context, mode: Int) = AdPrefs.setEmptyMode(ctx, mode)
@@ -194,6 +198,7 @@ object AdBlock {
         override val wsGuard: Boolean get() = this@AdBlock.wsGuard
         override val rumGuard: Boolean get() = this@AdBlock.rumGuard
         override fun allowed(): Set<String> = AdPrefs.allow
+        override fun keep(): Map<String, Set<String>> = AdPrefs.keep
         override fun bundledHosts(): Set<String> = BundledHosts.hosts
         override fun extraHosts(): Set<String> = ExtraLists.hosts
         override fun ruleHosts(): Set<String> = AdRules.allHosts()

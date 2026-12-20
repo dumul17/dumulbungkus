@@ -91,10 +91,11 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
 
     /**
      * v0.36.432 (UI Aturan iklan saya, patch A): daftar elemen yang disembunyikan skrip di halaman ini, bukan daftar aturan mentah.
-     * Ketuk satu untuk mengembalikannya (beserta kotak pembungkus yang ikut disembunyikan). Belum permanen: sesudah halaman dimuat
-     * ulang disembunyikan lagi; pengecualian situs permanen menyusul di patch berikutnya.
+     * Ketuk satu untuk mengembalikannya (beserta kotak pembungkus yang ikut disembunyikan).
+     * v0.36.433 (patch B): "Selalu di [host]" menyimpan pengecualian permanen per situs ([AdBlock.setKeep]); [onKeepChanged] memberi tahu
+     * panel supaya memasang ulang skrip dan memuat ulang halaman saat ditutup. Yang disembunyikan aturan CSS belum masuk daftar (patch C).
      */
-    private fun showHiddenHere() {
+    private fun showHiddenHere(host: String, onKeepChanged: () -> Unit) {
         evalTop(AdBlock.hiddenListJs()) { raw ->
             val txt = try {
                 JSONTokener(raw ?: "null").nextValue() as? String
@@ -125,18 +126,37 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
             MaterialAlertDialogBuilder(activity)
                 .setTitle("Disembunyikan di halaman ini (${arr.length()})")
                 .setItems(labels) { _, i ->
-                    MaterialAlertDialogBuilder(activity)
+                    val key = arr.optJSONObject(i)?.optString("k").orEmpty()
+                    fun restoreNow(done: String) {
+                        evalTop(AdBlock.hiddenRestoreJs(i)) { r ->
+                            Toast.makeText(activity, done.replace("%n", r ?: "0"), Toast.LENGTH_SHORT).show()
+                            showHiddenHere(host, onKeepChanged)
+                        }
+                    }
+                    val dlg = MaterialAlertDialogBuilder(activity)
                         .setTitle("Kembalikan elemen ini?")
-                        .setMessage(labels[i] + "\n\nMuncul lagi sampai halaman dimuat ulang.")
-                        .setPositiveButton("Kembalikan") { _, _ ->
-                            evalTop(AdBlock.hiddenRestoreJs(i)) { r ->
-                                Toast.makeText(activity, "${r ?: "0"} elemen dikembalikan", Toast.LENGTH_SHORT).show()
-                                showHiddenHere()
+                        .setMessage(
+                            labels[i] + "\n\n" + if (key.isEmpty() || host.isEmpty()) {
+                                "Muncul lagi sampai halaman dimuat ulang. Elemen ini tidak punya id atau kelas, jadi tidak bisa dijadikan pengecualian permanen."
+                            } else {
+                                "\"Kembalikan\": muncul lagi sampai halaman dimuat ulang.\n\"Selalu di $host\": tidak disembunyikan lagi di situs ini (elemen dengan ciri sama: tag, id, kelas)."
+                            },
+                        )
+                        .setPositiveButton("Kembalikan") { _, _ -> restoreNow("%n elemen dikembalikan") }
+                        .setNegativeButton("Batal") { _, _ -> showHiddenHere(host, onKeepChanged) }
+                        .setOnCancelListener { showHiddenHere(host, onKeepChanged) }
+                    if (key.isNotEmpty() && host.isNotEmpty()) {
+                        dlg.setNeutralButton("Selalu di $host") { _, _ ->
+                            if (AdBlock.setKeep(activity, host, key, true)) {
+                                onKeepChanged()
+                                restoreNow("%n elemen dikembalikan; di $host tidak disembunyikan lagi (berlaku sesudah muat ulang)")
+                            } else {
+                                Toast.makeText(activity, "Daftar pengecualian penuh", Toast.LENGTH_SHORT).show()
+                                showHiddenHere(host, onKeepChanged)
                             }
                         }
-                        .setNegativeButton("Batal") { _, _ -> showHiddenHere() }
-                        .setOnCancelListener { showHiddenHere() }
-                        .show()
+                    }
+                    dlg.show()
                 }
                 .setNeutralButton("Kembalikan semua") { _, _ ->
                     evalTop(AdBlock.hiddenUndoAllJs()) { r ->
@@ -148,6 +168,32 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
         }
     }
 
+    /** v0.36.433 (patch B): daftar pengecualian sembunyi di [host]; ketuk satu untuk mencabutnya (elemen itu boleh disembunyikan lagi sesudah muat ulang). */
+    private fun showKeepList(host: String, onKeepChanged: () -> Unit) {
+        val keys = AdBlock.keepFor(host)
+        if (keys.isEmpty()) {
+            Toast.makeText(activity, "Belum ada pengecualian di $host", Toast.LENGTH_SHORT).show()
+            return
+        }
+        MaterialAlertDialogBuilder(activity)
+            .setTitle("Pengecualian di $host (${keys.size})")
+            .setItems(keys.toTypedArray()) { _, i ->
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle("Cabut pengecualian ini?")
+                    .setMessage(keys[i] + "\n\nElemen dengan ciri ini boleh disembunyikan lagi di $host sesudah halaman dimuat ulang.")
+                    .setPositiveButton("Cabut") { _, _ ->
+                        AdBlock.setKeep(activity, host, keys[i], false)
+                        onKeepChanged()
+                        showKeepList(host, onKeepChanged)
+                    }
+                    .setNegativeButton("Batal") { _, _ -> showKeepList(host, onKeepChanged) }
+                    .setOnCancelListener { showKeepList(host, onKeepChanged) }
+                    .show()
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
     /**
      * v0.36.68: Adblock sebagai panel layar penuh ([AdblockPanel]) seperti Bookmark/Riwayat: tiap fitur punya ikon, penjelasan singkat,
      * dan saklar (atau panah kalau membuka layar lain). Saklar tidak memuat ulang satu per satu; halaman dimuat ulang sekali saat panel ditutup.
@@ -156,6 +202,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
         val host = AdBlock.hostOf(pageUrl)
         fun allowed() = host.isNotEmpty() && AdBlock.isAllowed(host)
         var needReload = false
+        var keepDirty = false // v0.36.433: pengecualian sembunyi berubah: skrip dipasang ulang sebelum muat ulang
+        val keepChanged = { keepDirty = true; needReload = true }
         AdblockPanel.show(
             activity,
             status = {
@@ -382,8 +430,19 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                             title = "Disembunyikan di halaman ini",
                             desc = "Elemen yang disembunyikan otomatis di halaman ini. Ketuk satu untuk mengembalikannya kalau salah sembunyi.",
                             enabled = on,
-                        ) { showHiddenHere() },
+                        ) { showHiddenHere(host, keepChanged) },
                     )
+                    val kn = AdBlock.keepFor(host).size
+                    if (kn > 0) {
+                        here.add(
+                            AdblockPanel.Row(
+                                icon = R.drawable.ic_flag,
+                                title = "Pengecualian sembunyi di $host",
+                                desc = "Elemen yang sudah kamu tandai \"Selalu\" supaya tidak disembunyikan lagi di situs ini. Ketuk untuk melihat atau mencabut.",
+                                value = "$kn",
+                            ) { showKeepList(host, keepChanged) },
+                        )
+                    }
                     if (AdBlock.sweep) {
                         here.add(
                             AdblockPanel.Row(
@@ -585,7 +644,10 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     AdblockPanel.Section("Video", video),
                 )
             },
-            onDismiss = { if (needReload && !onStart && web.url != null) web.reload() },
+            onDismiss = {
+                if (keepDirty) AdBlock.installFrames(web)
+                if (needReload && !onStart && web.url != null) web.reload()
+            },
         )
     }
 

@@ -22,6 +22,7 @@ class AdScriptsTest {
         "PUSH_JS" to AdScripts.PUSH_JS,
         "DIAG_JS" to AdScripts.DIAG_JS,
         "HIDDEN_LIST_JS" to AdScripts.HIDDEN_LIST_JS, // v0.36.432
+        "KEEP_FN_JS" to AdScripts.KEEP_FN_JS, // v0.36.433
     )
 
     private fun count(s: String, sub: String) = s.split(sub).size - 1
@@ -241,5 +242,39 @@ class AdScriptsTest {
         assertEquals("window.__dumulHiddenRestore?window.__dumulHiddenRestore(7):0", AdBlock.hiddenRestoreJs(7))
         val u = AdBlock.hiddenUndoAllJs()
         for (k in listOf("__dumulSweepUndo", "__dumulCollapseUndo", "__dumulFbBoxUndo")) assertTrue("tanpa $k", k in u)
+    }
+
+    // v0.36.433 (UI Aturan iklan saya, patch B): pengecualian situs permanen. Penjaga dipanggil di awal hide() TIGA skrip penyembunyi
+    // (penyapu, runtuh slot, kotak FB) dan tidak di skrip lain; kunci elemen memakai fungsi yang sama persis di daftar dan di penjaga.
+    @Test fun penjagaPengecualianDiTigaSkripPenyembunyiSaja() {
+        val gate = "window.__dumulKept && window.__dumulKept(el)"
+        for (n in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS")) assertEquals("$n: penjaga di hide()", 1, count(all.getValue(n), gate))
+        for ((n, js) in all) if (n !in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS")) assertEquals("$n memuat penjaga", 0, count(js, gate))
+        assertEquals("flag pemilik tetap menolak lebih dulu", 1, count(AdScripts.SWEEP_JS, "if (!el || el.__dumulSw || el === document.body"))
+    }
+
+    @Test fun kunciElemenSamaDiDaftarDanDiPenjaga() {
+        assertTrue(AdScripts.KEEP_KEY_JS in AdScripts.HIDDEN_LIST_JS)
+        assertTrue(AdScripts.KEEP_KEY_JS in AdScripts.KEEP_FN_JS)
+        assertEquals("kunci hanya dihitung di satu tempat", 1, count(AdScripts.KEEP_KEY_JS, "function keyOf(el)"))
+        val f = AdScripts.KEEP_FN_JS
+        for (k in listOf("window.__dumulKept = function (el)", "if (window.__dumulKept) return;", "Object.prototype.hasOwnProperty.call(m, d)", "if (d.indexOf('.') < 0) break;")) assertTrue("tanpa $k", k in f)
+        assertTrue("kunci kosong untuk elemen tanpa id/kelas", "/[#.]/.test(sig(el)) ? keyOf(el) : ''" in AdScripts.HIDDEN_LIST_JS)
+    }
+
+    @Test fun awalanPengecualianHanyaAdaKalauAdaPengecualian() {
+        val allow = "[\"a.example\"]"
+        val none = AdFrames.buildFrameEntries("NET;", allow, true, true, true, true)
+        for (x in none) assertFalse(x.name, x.js.contains("__dumulKeep"))
+        val keep = "{\"a.example\":[\"div#x.y<body\"]}"
+        val e = AdFrames.buildFrameEntries("NET;", allow, true, true, true, true, false, false, keep)
+        val pre = "window.__dumulAdAllow=$allow;window.__dumulKeep=$keep;"
+        for (x in e) {
+            if (x.name == "adblock-diagnet") assertFalse(x.js.contains("__dumulKeep")) else {
+                assertTrue(x.name, x.js.startsWith(pre))
+                assertTrue(x.name, AdScripts.KEEP_FN_JS in x.js)
+            }
+        }
+        assertFalse("isi entri lain tetap sama", e[0].sameContent(none[0]))
     }
 }
