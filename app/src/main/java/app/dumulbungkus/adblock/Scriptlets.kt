@@ -14,6 +14,8 @@ package app.dumulbungkus.adblock
  * Murni (tanpa Android) supaya bisa diuji unit. Mesin JS dijalankan di tiap frame, ikut berkas penggagal fetch ([AdFrames.assembleNetFail]),
  * jadi tidak menambah entri skrip frame. Penyimpanan aturan pengguna (baris `situs##+js(nama, arg)`) belum ada; [parse] sudah siap untuk itu.
  * v0.36.452: jalur AOPR/set-constant dipagari dua lapis ([validPath] di [parse], `path()` di JS) terhadap `__proto__`, `constructor`, `prototype`.
+ * v0.36.453: pemasang properti bertingkat tidak lagi menimpa nilai induk yang sudah ada, memulangkan atribut aslinya saat dilepas, dan jujur soal
+ * pemasangan (`S.on` hanya mengaku kalau ada yang benar-benar terpasang).
  */
 internal object Scriptlets {
     const val WOD = "window-open-defuser"
@@ -122,9 +124,11 @@ internal object Scriptlets {
     }
     if (!act.length) { S.skip = 'adaptif'; return; } // v0.36.447: mesin jalan, sengaja tidak membungkus apa pun (situs belum bertanda)
     var undo = [];
+    var dead = false; // v0.36.453: diisi unwind; walk dan penunggu berhenti memasang apa pun sesudahnya
     var unwind = function () {
       var u = undo;
       undo = [];
+      dead = true; // v0.36.453: penunggu yang masih tersisa tidak memasang apa pun lagi sesudah dilepas
       for (var q = u.length - 1; q >= 0; q--) { try { u[q](); } catch (e) {} }
     };
     if (C) C.u.push(unwind);
@@ -182,29 +186,45 @@ internal object Scriptlets {
       return true;
     };
 
-    // pemasang properti bertingkat (a.b.c): menunggu induk yang belum ada, lalu memasang pembuat deskriptor [mk] di ujungnya
+    // pemasang properti bertingkat (a.b.c): menunggu induk yang belum ada, lalu memasang pembuat deskriptor [mk] di ujungnya.
+    // v0.36.453: mengembalikan true hanya kalau sesuatu benar-benar terpasang (ujung, atau penunggu induk); nilai induk yang sudah ada tidak ditimpa
     var walk = function (root, parts, n, mk) {
+      if (dead) return false;
       var key = parts[n], d = Object.getOwnPropertyDescriptor(root, key);
-      if (d && d.configurable === false) return;
+      if (d && d.configurable === false) return false;
       if (n === parts.length - 1) {
         Object.defineProperty(root, key, mk());
         undo.push(function () { try { if (d) Object.defineProperty(root, key, d); else delete root[key]; } catch (x) {} });
-        return;
+        return true;
       }
-      if (isObj(root[key])) { walk(root[key], parts, n + 1, mk); return; }
-      var val;
+      var cur = root[key];
+      if (isObj(cur)) return walk(cur, parts, n + 1, mk);
+      // accessor milik halaman tidak diganti pemegang nilai polos: lebih baik tidak terpasang daripada mengubah perilakunya
+      if (d && (d.get || d.set)) return false;
+      // nilai yang sudah ada (primitif, null, undefined) dibaca dulu: bacaan halaman tetap nilai aslinya selama menunggu
+      var val = cur, touched = false, ro = !!d && d.writable === false;
+      var done = typeof WeakSet === 'function' ? new WeakSet() : null;
       Object.defineProperty(root, key, {
-        configurable: true, enumerable: true,
+        configurable: true, enumerable: d ? d.enumerable : true,
         get: function () { return val; },
-        set: function (v) { val = v; if (isObj(v)) { try { walk(v, parts, n + 1, mk); } catch (x) {} } }
+        set: function (v) {
+          if (ro) return;
+          var prev = val;
+          val = v; touched = true;
+          if (!isObj(v) || dead) return;
+          // objek yang sama diisi berulang tidak dipasangi (dan tidak menumpuk pelepas) dua kali
+          if (done) { if (done.has(v)) return; done.add(v); } else if (v === prev) return;
+          try { walk(v, parts, n + 1, mk); } catch (x) {}
+        }
       });
-      // pelepasan memulangkan nilai yang sudah diisi halaman (bukan menghapusnya) supaya halaman tidak kehilangan objeknya
+      // pelepasan memulangkan nilai terakhir dengan atribut aslinya (atau properti biasa kalau halaman yang mengisi); tidak pernah diisi dan tidak ada sebelumnya = dihapus
       undo.push(function () {
         try {
-          if (val === undefined && !d) delete root[key];
-          else Object.defineProperty(root, key, { value: val, writable: true, configurable: true, enumerable: true });
+          if (!d && !touched) delete root[key];
+          else Object.defineProperty(root, key, { value: val, writable: d ? d.writable : true, configurable: d ? d.configurable : true, enumerable: d ? d.enumerable : true });
         } catch (x) {}
       });
+      return true;
     };
     // v0.36.452: segmen yang menembus prototipe ditolak di posisi mana pun (daftar sama dengan Scriptlets.FORBIDDEN_SEGMENTS); string, bukan objek, supaya `__proto__` tidak jadi kunci
     var BAD = '|__proto__|constructor|prototype|';
@@ -220,10 +240,9 @@ internal object Scriptlets {
       var p = path(a[0]);
       if (!p) return false;
       var msg = 'Dumul' + Math.floor(Math.random() * 1e8);
-      walk(window, p, 0, function () {
+      return walk(window, p, 0, function () {
         return { configurable: true, enumerable: false, get: function () { throw new ReferenceError(msg); }, set: function () {} };
       });
-      return true;
     };
     var NOPE = {};
     var cv = function (s) {
@@ -244,10 +263,9 @@ internal object Scriptlets {
     var setc = function (a) {
       var p = path(a[0]), v = cv(a[1]);
       if (!p || v === NOPE) return false;
-      walk(window, p, 0, function () {
+      return walk(window, p, 0, function () {
         return { configurable: true, enumerable: true, get: function () { return v; }, set: function () {} };
       });
-      return true;
     };
     var run = { 'window-open-defuser': wod, 'abort-on-property-read': aopr, 'set-constant': setc };
     for (i = 0; i < act.length; i++) {

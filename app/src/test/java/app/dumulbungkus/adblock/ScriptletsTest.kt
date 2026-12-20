@@ -147,4 +147,34 @@ class ScriptletsTest {
         assertTrue(js.indexOf("var BAD =") < js.indexOf("var aopr = "))
         assertTrue(js.indexOf("var BAD =") < js.indexOf("var setc = "))
     }
+
+    // v0.36.453: cacat dorman 2 (induk primitif ditimpa undefined) dan kejujuran pemasangan. Perilakunya dibuktikan harness node di luar repo; di sini sumbernya dikunci.
+    @Test fun walkMembacaNilaiIndukSebelumPenunggu() {
+        val js = Scriptlets.JS
+        assertFalse("penunggu tidak boleh lagi mulai dari undefined", js.contains("var val;"))
+        assertTrue(js.contains("var val = cur, touched = false"))
+        assertTrue("pemegang nilai polos tidak boleh mengganti accessor halaman", js.contains("if (d && (d.get || d.set)) return false;"))
+        assertTrue("induk read-only tetap read-only selama menunggu", js.contains("ro = !!d && d.writable === false"))
+        // nilai induk dibaca sebelum properti induk dipasangi apa pun
+        assertTrue(js.indexOf("var cur = root[key];") < js.indexOf("get: function () { return val; }"))
+    }
+
+    @Test fun pelepasanMemulangkanAtributAsliBukanDeskriptorPolos() {
+        val js = Scriptlets.JS
+        assertTrue(js.contains("if (!d && !touched) delete root[key];"))
+        assertTrue(js.contains("writable: d ? d.writable : true, configurable: d ? d.configurable : true, enumerable: d ? d.enumerable : true"))
+        assertFalse("deskriptor data polos tanpa memeriksa aslinya sudah diganti", js.contains("{ value: val, writable: true, configurable: true, enumerable: true }"))
+    }
+
+    @Test fun pemasangJujurDanTidakMenumpukSesudahDilepas() {
+        val js = Scriptlets.JS
+        assertEquals("aopr dan set-constant mengembalikan hasil walk", 2, count(js, "return walk(window, p, 0, function () {"))
+        assertTrue("ujung/induk non-configurable = tidak terpasang", js.contains("if (d && d.configurable === false) return false;"))
+        assertTrue(js.contains("if (dead) return false;"))
+        assertTrue("unwind menandai mati", js.contains("dead = true;"))
+        assertTrue("objek sama tidak dipasangi dua kali", js.contains("if (done) { if (done.has(v)) return; done.add(v); } else if (v === prev) return;"))
+        // S.on hanya diisi kalau scriptlet melapor berhasil
+        assertTrue(js.contains("try { if (f(act[i].a || [])) S.on.push(act[i].n); } catch (e) {}"))
+        assertTrue("dead dideklarasi sebelum unwind dipakai", js.indexOf("var dead = false;") < js.indexOf("var unwind = function"))
+    }
 }
