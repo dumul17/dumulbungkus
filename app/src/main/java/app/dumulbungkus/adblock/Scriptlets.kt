@@ -13,6 +13,7 @@ package app.dumulbungkus.adblock
  *
  * Murni (tanpa Android) supaya bisa diuji unit. Mesin JS dijalankan di tiap frame, ikut berkas penggagal fetch ([AdFrames.assembleNetFail]),
  * jadi tidak menambah entri skrip frame. Penyimpanan aturan pengguna (baris `situs##+js(nama, arg)`) belum ada; [parse] sudah siap untuk itu.
+ * v0.36.452: jalur AOPR/set-constant dipagari dua lapis ([validPath] di [parse], `path()` di JS) terhadap `__proto__`, `constructor`, `prototype`.
  */
 internal object Scriptlets {
     const val WOD = "window-open-defuser"
@@ -37,6 +38,20 @@ internal object Scriptlets {
     private val LINE = Regex("^([^#]*)(##|#@#)\\+js\\((.*)\\)\\s*\$")
     private const val MAX_HOSTS = 20
     private const val MAX_ARG = 200
+    private const val MAX_SEGMENTS = 6
+    private val SEGMENT = Regex("^[A-Za-z_][A-Za-z0-9_]{0,59}\$")
+
+    /**
+     * v0.36.452: nama yang tidak boleh jadi segmen jalur AOPR/set-constant di posisi mana pun: lewat `__proto__` atau `constructor.prototype`
+     * aturan situs memasang deskriptor di Object.prototype dan mencemari semua objek halaman. Daftar yang sama dikunci di JS (`path()`).
+     */
+    internal val FORBIDDEN_SEGMENTS = listOf("__proto__", "constructor", "prototype")
+
+    /** Bentuk jalur yang sama dengan `path()` di [JS]: 1-6 segmen, tiap segmen huruf/angka/`_`, tidak diawali angka, paling panjang 60, bukan [FORBIDDEN_SEGMENTS]. */
+    internal fun validPath(s: String): Boolean {
+        val p = s.split('.')
+        return p.size in 1..MAX_SEGMENTS && p.all { SEGMENT.matches(it) && it !in FORBIDDEN_SEGMENTS }
+    }
 
     /**
      * `situs.com,lain.net##+js(window-open-defuser)` atau `situs.com#@#+js(wod)`; tanpa situs = semua situs. Nama panjang atau singkat
@@ -53,6 +68,8 @@ internal object Scriptlets {
         val args = parts.drop(1)
         val exception = m.groupValues[2] == "#@#"
         if (!exception && args.size != arity) return null
+        // v0.36.452: argumen pertama AOPR/set-constant adalah jalur properti; jalur yang JS pasti tolak tidak boleh lahir sebagai aturan
+        if (!exception && (name == AOPR || name == SET) && !validPath(args[0])) return null
         if (args.any { it.length > MAX_ARG || it.any { c -> c.isISOControl() } }) return null
         return Rule(hosts.distinct(), name, args, exception)
     }
@@ -189,9 +206,14 @@ internal object Scriptlets {
         } catch (x) {}
       });
     };
+    // v0.36.452: segmen yang menembus prototipe ditolak di posisi mana pun (daftar sama dengan Scriptlets.FORBIDDEN_SEGMENTS); string, bukan objek, supaya `__proto__` tidak jadi kunci
+    var BAD = '|__proto__|constructor|prototype|';
     var path = function (s) {
       var p = String(s || '').split('.');
-      for (var q = 0; q < p.length; q++) if (!p[q] || p[q].replace(/[A-Za-z0-9_]/g, '') !== '' || /^[0-9]/.test(p[q]) || p[q].length > 60) return null;
+      for (var q = 0; q < p.length; q++) {
+        if (!p[q] || p[q].replace(/[A-Za-z0-9_]/g, '') !== '' || /^[0-9]/.test(p[q]) || p[q].length > 60) return null;
+        if (BAD.indexOf('|' + p[q] + '|') >= 0) return null;
+      }
       return p.length && p.length <= 6 ? p : null;
     };
     var aopr = function (a) {

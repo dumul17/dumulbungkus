@@ -109,4 +109,42 @@ class ScriptletsTest {
     @Test fun diagnosaMenampilkanBarisScriptlet() {
         assertTrue(AdScripts.DIAG_JS.contains("'scriptlet=' + (sl ? JSON.stringify({on: sl.on, skip: sl.skip, defused: sl.defused"))
     }
+
+    // v0.36.452: cacat dorman 1, jalur menembus Object.prototype. Dua lapis: parse (aturan tidak lahir) dan path() JS (aturan dari sumber mana pun).
+    @Test fun parseMenolakSegmenPrototipeDiPosisiMana() {
+        for (bad in listOf("__proto__.x", "a.__proto__.x", "a.__proto__", "constructor.x", "a.constructor.prototype.y", "a.b.constructor", "prototype", "a.prototype.b")) {
+            assertNull("aopr $bad", Scriptlets.parse("a.com##+js(aopr, $bad)"))
+            assertNull("set $bad", Scriptlets.parse("a.com##+js(set, $bad, true)"))
+            assertNull("alias $bad", Scriptlets.parse("a.com##+js(abort-on-property-read, $bad)"))
+        }
+    }
+
+    @Test fun parseMenolakJalurBentukRusakDanMenerimaBatasSah() {
+        for (bad in listOf("a..b", ".a", "a.", "1a", "a.2b", "a-b", "a b", "a.b-c", "a.b.c.d.e.f.g", "x".repeat(61), "a.${"x".repeat(61)}")) {
+            assertNull("aopr $bad", Scriptlets.parse("a.com##+js(aopr, $bad)"))
+        }
+        assertEquals(listOf("a.b.c.d.e.f"), Scriptlets.parse("a.com##+js(aopr, a.b.c.d.e.f)")?.args)
+        assertEquals(listOf("x".repeat(60)), Scriptlets.parse("a.com##+js(aopr, ${"x".repeat(60)})")?.args)
+        // mirip tetapi sah: nama yang hanya mengandung kata terlarang sebagai bagian
+        assertEquals(listOf("my_constructor.prototypes.__proto"), Scriptlets.parse("a.com##+js(aopr, my_constructor.prototypes.__proto)")?.args)
+        assertTrue(Scriptlets.validPath("_x.a1"))
+    }
+
+    @Test fun pengecualianTidakDiperiksaJalurnya() {
+        // #@# hanya mematikan scriptlet bernama sama di situs itu; argumennya tidak pernah dipasang
+        assertTrue(Scriptlets.parse("a.com#@#+js(aopr, a.__proto__.x)")?.exception == true)
+        assertTrue(Scriptlets.parse("a.com#@#+js(aopr)")?.exception == true)
+    }
+
+    @Test fun jsMemuatDaftarTerlarangYangSamaDenganKotlin() {
+        val js = Scriptlets.JS
+        val daftar = "|" + Scriptlets.FORBIDDEN_SEGMENTS.joinToString("|") + "|"
+        assertEquals(listOf("__proto__", "constructor", "prototype"), Scriptlets.FORBIDDEN_SEGMENTS)
+        assertTrue("JS dan Kotlin harus memuat daftar terlarang yang sama", "var BAD = '$daftar';" in js)
+        assertTrue("segmen dicek lewat string, bukan kunci objek", "BAD.indexOf('|' + p[q] + '|') >= 0" in js)
+        assertFalse("tidak boleh jadi literal objek berkunci __proto__", js.contains("'__proto__':") || js.contains("__proto__:"))
+        // pemeriksaan ada di dalam path(), sebelum aopr/setc memakai hasilnya
+        assertTrue(js.indexOf("var BAD =") < js.indexOf("var aopr = "))
+        assertTrue(js.indexOf("var BAD =") < js.indexOf("var setc = "))
+    }
 }
