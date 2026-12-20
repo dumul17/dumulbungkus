@@ -65,14 +65,21 @@ object UrlSuggest {
      */
     fun toUrl(t: String, search: (String) -> String): String = when {
         t.startsWith("http://", true) || t.startsWith("https://", true) -> t
+        LOCAL_ADDR.matches(t) -> "http://$t" // v0.36.443: server lokal biasanya HTTP polos, https:// di sini pasti gagal
         !t.contains(' ') && t.contains('.') -> "https://$t"
         else -> search(t)
     }
 
-    /** Teks yang diketik terlihat seperti alamat (tanpa spasi, ada titik): Enter membukanya, bukan mencarinya. */
+    /**
+     * v0.36.443: alamat perangkat ini sendiri tanpa skema, dengan port dan/atau jalur (`localhost:8080/tes.html`, `127.0.0.1:8000`); nama saja tanpa keduanya tidak dihitung.
+     * Hanya dua nama ini, sama dengan yang diizinkan `res/xml/network_security_config.xml`; IP jaringan lokal lain tidak.
+     */
+    private val LOCAL_ADDR = Regex("""(?i)(localhost|127\.0\.0\.1)(:\d{1,5}([/?#]\S*)?|[/?#]\S*)""")
+
+    /** Teks yang diketik terlihat seperti alamat (tanpa spasi, ada titik, atau alamat perangkat ini): Enter membukanya, bukan mencarinya. */
     fun looksLikeUrl(q: String): Boolean {
         val t = q.trim()
-        return t.isNotEmpty() && !t.contains(' ') && t.contains('.')
+        return t.isNotEmpty() && ((!t.contains(' ') && t.contains('.')) || LOCAL_ADDR.matches(t))
     }
 
     fun suggest(query: String, cands: List<Cand>, limit: Int = 6): List<Item> {

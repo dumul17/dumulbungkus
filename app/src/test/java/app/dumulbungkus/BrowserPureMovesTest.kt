@@ -124,6 +124,25 @@ class BrowserPureMovesTest {
         assertEquals("https://example.com/x", UrlSuggest.toUrl("example.com/x", search))
     }
 
+    @Test fun alamatPerangkatSendiriDiberiHttp() {
+        assertEquals("http://localhost:8080/tes-popup.html", UrlSuggest.toUrl("localhost:8080/tes-popup.html", search))
+        assertEquals("http://127.0.0.1:8000", UrlSuggest.toUrl("127.0.0.1:8000", search))
+        assertEquals("http://LOCALHOST/x?a=1#b", UrlSuggest.toUrl("LOCALHOST/x?a=1#b", search))
+        assertTrue(UrlSuggest.looksLikeUrl("localhost:8080"))
+        assertTrue(UrlSuggest.looksLikeUrl(" 127.0.0.1:8000/x "))
+        // skema yang diketik user dihormati apa adanya
+        assertEquals("https://localhost:8443/", UrlSuggest.toUrl("https://localhost:8443/", search))
+    }
+
+    @Test fun miripLocalhostTapiBukanTetapDiperlakukanBiasa() {
+        assertEquals("https://cari.test/?q=localhost", UrlSuggest.toUrl("localhost", search)) // tanpa port/jalur: tetap dicari
+        assertEquals("https://localhost.evil.com/x", UrlSuggest.toUrl("localhost.evil.com/x", search))
+        assertEquals("https://127.0.0.1.evil.com", UrlSuggest.toUrl("127.0.0.1.evil.com", search))
+        assertEquals("https://cari.test/?q=localhost 8080", UrlSuggest.toUrl("localhost 8080", search))
+        assertEquals("https://192.168.1.1:8080", UrlSuggest.toUrl("192.168.1.1:8080", search)) // IP jaringan lokal lain tidak ikut
+        assertFalse(UrlSuggest.looksLikeUrl("localhost"))
+    }
+
     @Test fun selainItuDicari() {
         assertEquals("https://cari.test/?q=resep nasi", UrlSuggest.toUrl("resep nasi", search))
         assertEquals("https://cari.test/?q=kucing", UrlSuggest.toUrl("kucing", search))
