@@ -237,21 +237,28 @@ internal object PopupWrap {
      * Nilai query [url] yang sesudah dibuka SATU lapis (percent-decode) berupa alamat http(s) utuh berhost, urut kemunculan, maksimal
      * [MAX]. Nilai yang masih berbentuk `https%3A...` sesudah satu lapis (dienkode dua kali) sengaja tidak dibuka lagi. Fragmen diabaikan.
      */
-    fun inner(url: String): List<String> {
+    fun inner(url: String): List<String> = pairs(url).map { it.second }
+
+    /**
+     * v0.36.444: seperti [inner] tapi dengan nama parameternya (huruf kecil) di samping nilainya, karena nama itu pagar utama [Debounce].
+     * [plusIsSpace] = `+` di nilai dibaca spasi (bawaan, perilaku 435 tidak berubah); [Debounce] memakai false supaya tujuan yang akan
+     * DIMUAT tidak rusak (`c++` tidak jadi `c  `), sedangkan penilaian host di [inner] tidak terpengaruh.
+     */
+    fun pairs(url: String, plusIsSpace: Boolean = true): List<Pair<String, String>> {
         val noFrag = url.substringBefore('#')
         val q = noFrag.indexOf('?')
         if (q < 0) return emptyList()
-        val out = ArrayList<String>()
+        val out = ArrayList<Pair<String, String>>()
         for (part in noFrag.substring(q + 1).split('&')) {
             if (out.size >= MAX) break
             val raw = part.substringAfter('=', "")
             if (raw.isEmpty()) continue
             val v = try {
-                java.net.URLDecoder.decode(raw, "UTF-8")
+                java.net.URLDecoder.decode(if (plusIsSpace) raw else raw.replace("+", "%2B"), "UTF-8")
             } catch (_: IllegalArgumentException) {
                 continue
             }
-            if (isWebUrl(v)) out.add(v)
+            if (isWebUrl(v)) out.add(part.substringBefore('=').lowercase() to v)
         }
         return out
     }
@@ -271,6 +278,79 @@ internal object PopupWrap {
         }
         val host = rest.takeWhile { it != '/' && it != '?' && it != '#' }
         return host.isNotEmpty() && !host.startsWith(".") && !host.startsWith(":") && !host.startsWith("@")
+    }
+}
+
+/**
+ * v0.36.444 (debounce): ketukan pada tautan yang menuju perantara pelacak (`l.facebook.com/l.php?u=<tujuan>`, `google.com/url?q=<tujuan>`,
+ * `youtube.com/redirect?q=<tujuan>`, `duckduckgo.com/l/?uddg=<tujuan>`) dilompati: tujuannya dimuat langsung, perantara tidak pernah dimuat.
+ * Di sini hanya tata bahasa alamatnya (murni, tanpa Android); pagar konteks (ketukan pada tautan, GET, bukan lompatan server, saklar,
+ * izin situs, beda situs, vonis iklan, link share) dinilai [app.dumulbungkus.browser.page.NavGuard].
+ *
+ * Sempit sengaja: tepat SATU parameter bernama lazim perantara yang nilainya alamat http(s) utuh (satu lapis percent-decode), tanpa
+ * parameter auth/pembayaran, jalurnya bukan segmen auth/pembayaran/bagikan/terjemah/cari, dan host perantara bukan layanan login/bayar.
+ * Daftar nama ini tata bahasa perantara, bukan daftar iklan. Yang tidak terjangkau (shortener yang menyembunyikan tujuan, ouo/safelinku/
+ * sfl.gl) tetap lewat timer-nya.
+ */
+internal object Debounce {
+    /** Nama parameter yang lazim membawa tujuan di perantara. Nama di luar daftar tidak pernah dilompati, apa pun isinya. */
+    private val PROXY_NAMES = setOf("q", "u", "url", "uddg", "to", "target", "dest", "destination", "redirect", "redir", "out", "goto", "link", "href", "r")
+
+    /** Ada satu saja di alamat: batal walau ada kandidat sah. Itu alamat pulang sesudah login/bayar, bukan perantara pelacak. */
+    private val AUTH_NAMES = setOf(
+        "redirect_uri", "continue", "next", "return_to", "return_url", "cancel_url", "success_url", "callback", "relaystate", "samlrequest",
+        "samlresponse", "code",
+    )
+
+    /**
+     * Segmen jalur yang membatalkan. Auth/pembayaran sesuai inventaris; `share`/`sharer`/`sharing`/`intent`/`translate`/`search`/`submit`
+     * ditambah karena `u=`/`url=`/`q=` di sana berarti "yang dibagikan/diterjemahkan/dicari", bukan tujuan lompatan.
+     */
+    private val BAD_SEGMENTS = setOf(
+        "oauth", "oauth2", "login", "signin", "dialog", "authorize", "auth", "checkout", "pay", "payment", "billing",
+        "share", "sharer", "sharing", "intent", "translate", "search", "submit",
+    )
+
+    /** Host (persis atau subdomainnya) yang tidak pernah jadi perantara pelacak. facebook/instagram/youtube/google/duckduckgo sengaja tidak di sini. */
+    private val SAFE_HOSTS = listOf(
+        "accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "login.live.com", "paypal.com", "stripe.com", "github.com",
+    )
+
+    private const val MAX_URL = 4096
+
+    /** Tujuan yang akan dimuat langsung untuk perantara [url], atau null kalau bukan perantara yang boleh dilompati. */
+    fun candidate(url: String): String? {
+        if (url.length > MAX_URL) return null
+        val rest = when {
+            url.startsWith("https://", ignoreCase = true) -> url.substring(8)
+            url.startsWith("http://", ignoreCase = true) -> url.substring(7)
+            else -> return null
+        }
+        val noFrag = url.substringBefore('#')
+        val q = noFrag.indexOf('?')
+        if (q < 0) return null
+
+        val names = noFrag.substring(q + 1).split('&').map { decodeName(it.substringBefore('=')) }
+        if (names.any { it in AUTH_NAMES } || ("state" in names && "client_id" in names)) return null
+
+        val authority = rest.takeWhile { it != '/' && it != '?' && it != '#' }
+        val host = authority.substringAfterLast('@').substringBefore(':').lowercase().removeSuffix(".").removePrefix("www.")
+        if (host.isEmpty() || SAFE_HOSTS.any { host == it || host.endsWith(".$it") }) return null
+        val path = rest.substring(authority.length).substringBefore('?').substringBefore('#')
+        for (seg in path.lowercase().split('/')) {
+            if (seg.isNotEmpty() && (seg in BAD_SEGMENTS || seg.substringBefore('.') in BAD_SEGMENTS)) return null
+        }
+
+        val cands = PopupWrap.pairs(url, plusIsSpace = false).filter { it.first in PROXY_NAMES }
+        if (cands.size != 1) return null
+        val dest = cands[0].second
+        return if (dest.length > MAX_URL || dest == url) null else dest
+    }
+
+    private fun decodeName(raw: String): String = try {
+        java.net.URLDecoder.decode(raw, "UTF-8").lowercase()
+    } catch (_: IllegalArgumentException) {
+        raw.lowercase()
     }
 }
 

@@ -6,6 +6,7 @@ import android.webkit.WebView
 import android.widget.Toast
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.Privacy
+import app.dumulbungkus.browser.tools.Debounce
 import app.dumulbungkus.browser.tools.HostWatch
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PopupBorn
@@ -80,6 +81,13 @@ internal class NavGuard(private val host: Host) {
                 host.adHopBlocked(view, u, request.isRedirect, request.hasGesture()) // v0.36.437 (popup B)
                 return true
             }
+            // v0.36.50: ketukan pada video/halaman yang membuat skrip mengganti halaman utama ke situs lain ([AdBlock.shouldHoldNav])
+            // v0.36.444: dihitung sebelum buang-pelacak (murni, tanpa efek samping) supaya debounce tahu TAHAN dulu; urutannya dikunci NavGuardTest
+            val hit = view?.hitTestResult
+            val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
+            val hold = AdBlock.shouldHoldNav(u, host.pageHost, onLink, request.hasGesture(), request.isRedirect)
+            // v0.36.444 (debounce): perantara pelacak dilompati; sesudah BLOK dan TAHAN, sebelum buang-pelacak (yang me-loadUrl perantara)
+            if (!hold && debounce(view, request, u, onLink)) return true
             // v0.36.82: buang parameter pelacak (utm_*, fbclid, ...) dari tautan sebelum dimuat; bukan untuk situs yang diizinkan
             if (request.method == "GET" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {
                 val clean = Privacy.strip(u)
@@ -88,10 +96,6 @@ internal class NavGuard(private val host: Host) {
                     return true
                 }
             }
-            // v0.36.50: ketukan pada video/halaman yang membuat skrip mengganti halaman utama ke situs lain ([AdBlock.shouldHoldNav])
-            val hit = view?.hitTestResult
-            val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
-            val hold = AdBlock.shouldHoldNav(u, host.pageHost, onLink, request.hasGesture(), request.isRedirect)
             AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else "ok")
             // v0.36.425: tujuan ketukan sungguhan (ada gestur, bukan lompatan server, tidak ditahan) dicatat sebagai bukti sah host; hanya diamati
             if (!hold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap(AdBlock.hostOf(u))
@@ -104,6 +108,31 @@ internal class NavGuard(private val host: Host) {
             }
         }
         return false
+    }
+
+    /**
+     * v0.36.444 (debounce): ketukan pada tautan ke perantara pelacak ([Debounce.candidate]) memuat tujuannya langsung. Semua pagar konteks
+     * di sini: saklar buang-parameter-pelacak ([Privacy.stripParams], satu keluarga anti-pelacakan) dan adblock nyala, situs asal dan
+     * perantara tidak diizinkan, ketukan sungguhan pada tautan (GET, bukan lompatan server), tujuan beda situs dari perantara, perantara
+     * bukan link share ekstraktor. Tujuan kena vonis iklan: tidak ada yang dimuat (perantara juga tidak), dicatat BLOK. Tujuan dimuat lewat
+     * `loadUrl` (tidak kembali ke sini, jadi satu lapis saja) sesudah [Privacy.strip]; perantara tidak masuk riwayat. `true` = sudah ditangani.
+     */
+    private fun debounce(view: WebView?, request: WebResourceRequest, u: String, onLink: Boolean): Boolean {
+        if (view == null || !Privacy.stripParams || !AdBlock.enabled) return false
+        if (request.method != "GET" || !request.hasGesture() || request.isRedirect || !onLink) return false
+        val mid = AdBlock.hostOf(u)
+        if (AdBlock.isAllowed(host.pageHost) || AdBlock.isAllowed(mid) || AdBlock.isShare(u)) return false
+        val dest = Debounce.candidate(u) ?: return false
+        val destHost = AdBlock.hostOf(dest)
+        if (destHost.isEmpty() || AdBlock.sameSite(destHost, mid)) return false
+        if (AdBlock.shouldBlock(dest, host.pageHost)) {
+            AdBlock.noteNav(dest, true, false, onLink, "BLOK")
+            AdBlock.blockedOnPage.incrementAndGet()
+            return true
+        }
+        AdBlock.noteNav(dest, true, false, onLink, "DEBOUNCE")
+        view.loadUrl(Privacy.strip(dest) ?: dest)
+        return true
     }
 
     companion object {

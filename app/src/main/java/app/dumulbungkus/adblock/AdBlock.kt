@@ -94,6 +94,9 @@ object AdBlock {
     /** v0.36.xx: satu situs = eTLD+1 yang sama ([Site]); transitif dan simetris, dan tidak tergantung nama subdomain halaman. */
     fun sameSite(a: String, b: String) = Site.same(a, b)
 
+    /** v0.36.444: alamat ini link share yang dikenal ekstraktor ([SourceRouter]); dibaca [app.dumulbungkus.browser.page.NavGuard] (debounce). */
+    fun isShare(url: String): Boolean = SourceRouter.match(url) != null
+
 
     /** v0.36.298: bacaan yang dipakai [BlockPolicy.decide]; semuanya tetap milik AdBlock. */
     private val blockEnv = object : BlockPolicy.Env {
