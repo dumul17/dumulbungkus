@@ -1,7 +1,6 @@
 package app.dumulbungkus.adblock
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -47,7 +46,8 @@ class SweepLayerTest {
     @Test fun skripTetapSeimbangDanTanpaDolar() {
         assertEquals(count(js, "{"), count(js, "}"))
         assertEquals(count(js, "("), count(js, ")"))
-        assertFalse("`$` di raw string Kotlin = templat", js.contains("$"))
+        // dua `$` yang sah: jangkar regex SKIP dan LABEL (ditulis `${'$'}` di sumber); tambahan di v0.36.438 tidak boleh menambah
+        assertEquals("hanya jangkar regex SKIP dan LABEL", 2, count(js, "$"))
     }
 
     @Test fun diagnosaMencetakKeadaanSapuan() {
