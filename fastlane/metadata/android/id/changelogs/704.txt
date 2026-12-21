@@ -1,0 +1,1 @@
+Pembaruan rantai build: override transitive classpath plugin dan Dependabot mingguan. Tanpa perubahan fitur.
