@@ -14,8 +14,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 665
-        versionName = "0.36.461"
+        versionCode = 667
+        versionName = "0.36.462-np"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -61,6 +61,8 @@ android {
     }
 
     compileOptions {
+        // Branch youtube-newpipe: NewPipeExtractor mewajibkan desugaring nio untuk minSdk < 33.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -107,6 +109,11 @@ dependencies {
     // login Google untuk Drive privat: OAuth 2.0 + PKCE lewat browser, tanpa Play services (HP tanpa GApps)
     implementation("net.openid:appauth:0.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Branch youtube-newpipe (karakterisasi, belum unduh): extractor YouTube pihak ketiga.
+    // Dipaku 0.26.5, bukan 0.27.2: yang terbaru metadata Kotlin 2.5.0, ditolak compiler
+    // proyek ini (2.0.20). Naik versi = patch sadar sesudah cek format di HP.
+    implementation("com.github.teamnewpipe:NewPipeExtractor:0.26.5")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // tes unit JVM murni (tanpa emulator): gradle testDebugUnitTest
     testImplementation("junit:junit:4.13.2")
 }

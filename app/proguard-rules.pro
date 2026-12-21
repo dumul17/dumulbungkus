@@ -11,3 +11,20 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# Branch youtube-newpipe: aturan minimisasi resmi NewPipeExtractor (Rhino dipakai buat
+# menguraikan JavaScript player YouTube; kelasnya dirujuk lewat refleksi/nama).
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.ClassFileWriter
+-dontwarn org.mozilla.javascript.tools.**
+-keep class org.schabi.newpipe.extractor.timeago.patterns.** { *; }
+-dontwarn org.mozilla.javascript.JavaToJSONConverters
+# Kelas JVM yang dirujuk Rhino/jsoup tapi tidak ada di Android dan jalurnya tidak
+# dipakai extractor di Android (scripting engine, invokedynamic, re2j opsional).
+-dontwarn java.beans.**
+-dontwarn javax.script.**
+-dontwarn jdk.dynalink.**
+-dontwarn com.google.re2j.**
+-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite {
+    <fields>;
+}

@@ -96,6 +96,9 @@ import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RequestHeaders
 import app.dumulbungkus.core.RedirectGuard
+import app.dumulbungkus.core.YoutubeLinks
+import app.dumulbungkus.core.formatSize
+import app.dumulbungkus.extract.YoutubeNewPipe
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.core.ActivityTargets
 import app.dumulbungkus.vault.CaptureCandidate
@@ -267,6 +270,106 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         zoomPanel.show()
+    }
+
+    /** Branch youtube-newpipe: satu cek format saja yang jalan; menu tidak punya keadaan sibuk sendiri. */
+    @Volatile
+    private var youtubeBusy = false
+
+    /**
+     * Branch youtube-newpipe: cek format NewPipeExtractor halaman aktif, tampilkan sebagai dialog.
+     * Belum mengantre unduhan: tujuannya membuktikan extractor memberi format ber-URL langsung
+     * yang bisa digabung remux di jaringan ini, atau kena anti-bot juga. Alamat dibaca hidup dari WebView (navigasi SPA
+     * membuat pageUrl basi), dan dicek ulang saat balasan datang supaya dialog tidak menempel
+     * ke video yang sudah ditinggalkan.
+     */
+    private fun showYoutubeProbe() {
+        if (onStart || homeOver) {
+            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val videoId = YoutubeLinks.videoId(web.url.orEmpty())
+        if (videoId == null) {
+            Toast.makeText(this, "Bukan halaman video YouTube", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (youtubeBusy) {
+            Toast.makeText(this, "Cek format YouTube masih jalan", Toast.LENGTH_SHORT).show()
+            return
+        }
+        youtubeBusy = true
+        val tab = curTab()
+        Toast.makeText(this, "Mengecek format YouTube…", Toast.LENGTH_SHORT).show()
+        bg.launch {
+            val text = try {
+                youtubeProbeText(YoutubeNewPipe.probe(videoId))
+            } catch (e: Exception) {
+                "Gagal cek format YouTube:\n\n" + (e.message ?: e.javaClass.simpleName)
+            }
+            runOnUiThread {
+                youtubeBusy = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (curTab() !== tab || YoutubeLinks.videoId(web.url.orEmpty()) != videoId) {
+                    Toast.makeText(this@BrowserActivity, "Halaman sudah pindah, hasil cek YouTube dibuang", Toast.LENGTH_SHORT).show()
+                    return@runOnUiThread
+                }
+                MaterialAlertDialogBuilder(this@BrowserActivity)
+                    .setTitle("Format YouTube (NewPipe, tes branch)")
+                    .setMessage(text)
+                    .setPositiveButton("Tutup", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun youtubeProbeText(p: YoutubeNewPipe.Probe): String = buildString {
+        if (p.title.isNotEmpty()) append(p.title).append("\n")
+        if (p.uploader.isNotEmpty()) append(p.uploader)
+        if (p.durationSeconds > 0) append(" · ").append(p.durationSeconds / 60).append(":")
+            .append((p.durationSeconds % 60).toString().padStart(2, '0'))
+        if (p.streamType.isNotEmpty()) append(" · ").append(p.streamType)
+        if (p.shortForm) append(" · Shorts")
+        if (p.ageLimit > 0) append(" · umur ").append(p.ageLimit).append("+")
+        append("\n\nExtractor: NewPipeExtractor ").append(YoutubeNewPipe.EXTRACTOR_VERSION)
+        append("\nAliran: ").append(p.formats.size).append(" total (")
+            .append(p.progressiveCount).append(" progresif, ")
+            .append(p.videoOnlyCount).append(" video saja, ")
+            .append(p.audioCount).append(" audio), ")
+            .append(p.directUrlCount).append(" ber-URL langsung")
+        if (p.deliveryCounts.isNotEmpty()) {
+            append("\nPengiriman: ")
+            append(p.deliveryCounts.entries.sortedBy { it.key }.joinToString(", ") { "${it.key}=${it.value}" })
+        }
+        append("\nManifest: DASH ").append(if (p.dashManifest) "ada" else "tidak")
+            .append(" · HLS ").append(if (p.hlsManifest) "ada" else "tidak")
+        if (p.partialErrors.isNotEmpty()) {
+            append("\nGalat sebagian (").append(p.partialErrors.size).append("): ")
+            append(p.partialErrors.take(3).joinToString("; "))
+        }
+        append("\n\n")
+        if (p.usable.isEmpty()) {
+            append("Tidak ada format avc1/mp4a ber-URL langsung yang bisa digabung mesin remux. ")
+            append("Kalau video biasa pun begini, berhenti di karakterisasi dan nilai ulang.")
+        } else {
+            append("Yang bisa digabung remux (").append(p.usable.size).append("):")
+            for (f in p.usable) {
+                append("\n• itag ").append(f.itag).append(' ')
+                append(
+                    when (f.kind) {
+                        YoutubeNewPipe.Kind.VIDEO -> "video"
+                        YoutubeNewPipe.Kind.AUDIO -> "audio"
+                        YoutubeNewPipe.Kind.PROGRESSIVE -> "progresif"
+                    },
+                )
+                if (f.quality.isNotEmpty()) append(' ').append(f.quality)
+                if (f.width > 0 && f.height > 0) append(' ').append(f.width).append('x').append(f.height)
+                if (f.fps > 0) append(' ').append(f.fps).append("fps")
+                append(' ').append(f.codec)
+                append(" · ").append(f.delivery)
+                if (f.contentLength > 0) append(" · ").append(formatSize(f.contentLength))
+            }
+        }
+        append("\n\nTes branch baru cek format, belum mengunduh.")
     }
 
     // v0.36.12: cari di halaman
@@ -616,6 +719,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun choosePickFolder() = this@BrowserActivity.choosePickFolder(null)
         override fun showSettings() = this@BrowserActivity.showSettings()
         override fun openQueue() = openHost(queue = true)
+        override fun showYoutube() = this@BrowserActivity.showYoutubeProbe()
         override fun goHome() = this@BrowserActivity.goHome()
         override fun shareUrl() = this@BrowserActivity.shareUrl()
         override fun copyPageUrl() = this@BrowserActivity.copyPageUrl()

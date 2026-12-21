@@ -23,7 +23,7 @@ class ExtractPackageBoundaryTest {
     }
 
     @Test fun isiExtractLengkap() {
-        assertEquals(listOf("DirectExtractor.kt", "DisguisedHls.kt", "DriveAuth.kt", "DriveExtractor.kt", "Extractor.kt", "HeadlessFetch.kt", "LoginActivity.kt", "PixeldrainExtractor.kt", "TeraBoxCookies.kt", "TeraBoxExtractor.kt", "WebBanner.kt", "WebFetchActivity.kt", "WebGet.kt"), files().map { it.name }.sorted())
+        assertEquals(listOf("DirectExtractor.kt", "DisguisedHls.kt", "DriveAuth.kt", "DriveExtractor.kt", "Extractor.kt", "HeadlessFetch.kt", "LoginActivity.kt", "PixeldrainExtractor.kt", "TeraBoxCookies.kt", "TeraBoxExtractor.kt", "WebBanner.kt", "WebFetchActivity.kt", "WebGet.kt", "YoutubeNewPipe.kt"), files().map { it.name }.sorted())
     }
 
     @Test fun imporRootTidakBertambah() {
