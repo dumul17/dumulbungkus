@@ -1,0 +1,1 @@
+English UI following the system language: Home, Queue, Files, More, Vault, and the player are now translated. Browser panels and some errors are still Indonesian for now.

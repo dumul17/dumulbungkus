@@ -1,0 +1,1 @@
+UI Inggris mengikuti bahasa sistem: Beranda, Antrean, Berkas, Lainnya, Brankas, dan pemutar kini diterjemahkan. Panel browser dan sebagian pesan error masih Indonesia untuk sementara.
