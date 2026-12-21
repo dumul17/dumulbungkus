@@ -1,0 +1,1 @@
+Pembaruan keamanan dependency build: Netty, BouncyCastle, Guava. Tanpa perubahan fitur.

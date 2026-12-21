@@ -1,0 +1,1 @@
+Build dependency security updates: Netty, BouncyCastle, Guava. No feature changes.
