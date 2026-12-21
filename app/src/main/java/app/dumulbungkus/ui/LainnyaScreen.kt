@@ -28,6 +28,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +42,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -204,9 +206,9 @@ fun LainnyaScreen(
         LainnyaKategori(R.string.lainnya_kat_akun, catatan = if (busy) stringResource(R.string.account_busy) else null) {
             AccountCard(
                 title = R.string.account_terabox_title,
-                status = if (teraIn) R.string.account_terabox_ok else R.string.account_terabox_no,
+                rincian = if (teraIn) R.string.account_terabox_ok else R.string.account_terabox_no,
                 loggedIn = teraIn,
-                buttonText = if (teraIn) R.string.account_terabox_logout else R.string.account_terabox_login,
+                buttonText = if (teraIn) R.string.account_btn_logout else R.string.account_btn_login,
                 enabled = !busy,
                 onClick = {
                     if (teraIn) {
@@ -219,9 +221,9 @@ fun LainnyaScreen(
             LainnyaGaris()
             AccountCard(
                 title = R.string.account_google_title,
-                status = if (googleIn) R.string.account_google_ok else R.string.account_google_no,
+                rincian = if (googleIn) R.string.account_google_ok else R.string.account_google_no,
                 loggedIn = googleIn,
-                buttonText = if (googleIn) R.string.account_google_logout else R.string.account_google_login,
+                buttonText = if (googleIn) R.string.account_btn_logout else R.string.account_btn_login,
                 enabled = !busy,
                 onClick = { if (googleIn) askLogout = "google" else onGoogleLogin() },
             )
@@ -371,32 +373,35 @@ fun LainnyaScreen(
     }
 }
 
-/** Satu kartu per akun: ikon + judul, satu baris status, tombol pil (Login atau Keluar). */
+/** Baris akun: status ringkas + tombol inline; ketuk baris untuk keterangan lengkapnya. */
 @Composable
 private fun AccountCard(
     title: Int,
-    status: Int,
+    rincian: Int,
     loggedIn: Boolean,
     buttonText: Int,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Section {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                painter = painterResource(R.drawable.ic_account_circle),
-                contentDescription = null,
-                tint = if (loggedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                modifier = Modifier.padding(end = 8.dp).size(28.dp),
-            )
-            Text(text = stringResource(title), style = MaterialTheme.typography.titleMedium)
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    LainnyaBaris(
+        icon = R.drawable.ic_account_circle,
+        title = stringResource(title),
+        desc = stringResource(if (loggedIn) R.string.account_status_in else R.string.account_status_out),
+        onClick = { terbuka = !terbuka },
+        modifier = Modifier.padding(horizontal = 16.dp),
+    ) {
+        OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.padding(start = 8.dp)) {
+            Text(stringResource(buttonText))
         }
+        LainnyaPanah(terbuka)
+    }
+    LainnyaRincian(terbuka) {
         Text(
-            text = stringResource(status),
-            style = MaterialTheme.typography.bodyMedium,
+            text = stringResource(rincian),
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedButton(onClick = onClick, enabled = enabled) { Text(stringResource(buttonText)) }
     }
 }
 
@@ -462,7 +467,7 @@ private fun LinkRow(
     @androidx.annotation.StringRes desc: Int,
     onClick: () -> Unit,
 ) {
-    LainnyaBaris(icon, title, desc, onClick) {
+    LainnyaBaris(icon, stringResource(title), stringResource(desc), onClick) {
         Icon(
             painter = painterResource(R.drawable.ic_open_in_new),
             contentDescription = null,
@@ -504,33 +509,43 @@ private fun BubbleSection() {
         }
         on = Prefs.bubbleOn(ctx) && Settings.canDrawOverlays(ctx)
     }
-    Section {
-        Text(text = stringResource(R.string.bubble_title), style = MaterialTheme.typography.titleMedium)
-        Text(
-            text = stringResource(R.string.bubble_desc),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        UpdateSwitchRow(R.string.bubble_switch, on) { want ->
-            if (!want) {
-                Prefs.setBubbleOn(ctx, false)
-                on = false
-                BubbleService.stop(ctx)
-            } else if (Settings.canDrawOverlays(ctx)) {
-                Prefs.setBubbleOn(ctx, true)
-                on = true
-                BubbleService.start(ctx)
-            } else {
-                waiting = true
-                GlassToast.makeText(ctx, R.string.bubble_need_perm, Toast.LENGTH_LONG).show()
-                try {
-                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)))
-                } catch (e: Exception) {
-                    waiting = false
-                    GlassToast.makeText(ctx, R.string.bubble_perm_fail, Toast.LENGTH_LONG).show()
-                }
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    val atur: (Boolean) -> Unit = { want ->
+        if (!want) {
+            Prefs.setBubbleOn(ctx, false)
+            on = false
+            BubbleService.stop(ctx)
+        } else if (Settings.canDrawOverlays(ctx)) {
+            Prefs.setBubbleOn(ctx, true)
+            on = true
+            BubbleService.start(ctx)
+        } else {
+            waiting = true
+            GlassToast.makeText(ctx, R.string.bubble_need_perm, Toast.LENGTH_LONG).show()
+            try {
+                ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)))
+            } catch (e: Exception) {
+                waiting = false
+                GlassToast.makeText(ctx, R.string.bubble_perm_fail, Toast.LENGTH_LONG).show()
             }
         }
+    }
+    LainnyaBaris(
+        icon = R.drawable.ic_chat_bubble,
+        title = stringResource(R.string.bubble_title),
+        desc = stringResource(if (on) R.string.lainnya_nyala else R.string.lainnya_mati),
+        onClick = { atur(!on) },
+        modifier = Modifier.padding(horizontal = 16.dp),
+    ) {
+        Switch(checked = on, onCheckedChange = null, modifier = Modifier.padding(start = 8.dp))
+        IconButton(onClick = { terbuka = !terbuka }) { LainnyaPanah(terbuka) }
+    }
+    LainnyaRincian(terbuka) {
+        Text(
+            text = stringResource(R.string.bubble_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

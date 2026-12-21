@@ -17,8 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
@@ -52,6 +55,7 @@ import java.io.IOException
  * SELURUH impor dengan menyebut kuncinya ([ThemeJson.parse]); kontras yang buruk hanya diperingatkan di pratinjau, tidak memblokir.
  * Diterapkan tanpa restart: [TemaAktif] adalah state Compose.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun TemaCard() {
     val ctx = LocalContext.current
@@ -159,81 +163,107 @@ internal fun TemaCard() {
         )
     }
 
-    Section {
-        Text(text = stringResource(R.string.tema_title), style = MaterialTheme.typography.titleMedium)
+    var rincianTema by rememberSaveable { mutableStateOf(false) }
+    var rincianStok by rememberSaveable { mutableStateOf(false) }
+    val stok = listOf("Hijau Daun" to ThemePalette.HijauDaun, "Hijau Daun Terang" to ThemePalette.HijauDaunTerang)
+    val stokAktif = stok.firstOrNull { (nama, palet) -> !TemaAktif.bawaan && TemaAktif.nama == nama && TemaAktif.palet == palet }?.first
+    val tepi = Modifier.padding(horizontal = 16.dp)
+
+    LainnyaBaris(R.drawable.ic_palette, stringResource(R.string.tema_title), aktif, { rincianTema = !rincianTema }, tepi) {
+        LainnyaPanah(rincianTema)
+    }
+    LainnyaRincian(rincianTema) {
         Text(
             text = stringResource(R.string.tema_desc),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(text = stringResource(R.string.tema_aktif, aktif), style = MaterialTheme.typography.bodyMedium)
-        // v0.36.477: pilihan mode bawaan; tema kustom tetap menang, mode berlaku begitu kembali ke bawaan.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((mode, label) in listOf(
-                TemaMode.SISTEM to R.string.tema_mode_sistem,
-                TemaMode.TERANG to R.string.tema_mode_terang,
-                TemaMode.GELAP to R.string.tema_mode_gelap,
-            )) {
-                if (TemaAktif.mode == mode) {
-                    androidx.compose.material3.Button(
-                        onClick = { TemaAktif.setMode(ctx, mode) },
-                        enabled = !working,
-                    ) { Text(stringResource(label)) }
-                } else {
-                    OutlinedButton(
-                        onClick = { TemaAktif.setMode(ctx, mode) },
-                        enabled = !working,
-                    ) { Text(stringResource(label)) }
-                }
-            }
-        }
-        // v0.36.478: stok tema bonus hijau daun (bawaan sampai 477); sekali ketuk berlaku seperti tema kustom.
-        Text(
-            text = stringResource(R.string.tema_stok),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((nama, palet) in listOf(
-                "Hijau Daun" to ThemePalette.HijauDaun,
-                "Hijau Daun Terang" to ThemePalette.HijauDaunTerang,
-            )) {
-                val aktifStok = !TemaAktif.bawaan && TemaAktif.nama == nama && TemaAktif.palet == palet
-                if (aktifStok) {
-                    androidx.compose.material3.Button(onClick = {}, enabled = !working) { Text(nama) }
-                } else {
-                    OutlinedButton(
-                        onClick = {
-                            TemaAktif.terapkan(ctx, nama, palet)
-                            say(R.string.tema_applied, nama)
-                        },
-                        enabled = !working,
-                    ) { Text(nama) }
-                }
-            }
-        }
-        if (!TemaAktif.bawaan) {
-            Text(
-                text = stringResource(R.string.tema_mode_kustom_menang),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    }
+    // v0.36.477: pilihan mode bawaan; tema kustom tetap menang, mode berlaku begitu kembali ke bawaan.
+    Row(modifier = tepi.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((mode, label) in listOf(
+            TemaMode.SISTEM to R.string.tema_mode_sistem,
+            TemaMode.TERANG to R.string.tema_mode_terang,
+            TemaMode.GELAP to R.string.tema_mode_gelap,
+        )) {
+            FilterChip(
+                selected = TemaAktif.mode == mode,
+                onClick = { TemaAktif.setMode(ctx, mode) },
+                enabled = !working,
+                label = { Text(stringResource(label), maxLines = 1) },
             )
         }
-        OutlinedButton(
-            onClick = { create.launch(ThemeJson.namaBerkas(namaEkspor)) },
-            enabled = !working,
-        ) { Text(stringResource(R.string.tema_export)) }
-        OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }, enabled = !working) {
-            Text(stringResource(R.string.tema_import))
-        }
-        OutlinedButton(
-            onClick = {
-                TemaAktif.kembaliKeBawaan(ctx)
-                say(R.string.tema_reset_done)
-            },
-            enabled = !TemaAktif.bawaan && !working,
-        ) { Text(stringResource(R.string.tema_reset)) }
     }
+    if (!TemaAktif.bawaan) {
+        Text(
+            text = stringResource(R.string.tema_mode_kustom_menang),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = tepi,
+        )
+    }
+    LainnyaGaris()
+    // v0.36.478: stok tema bonus hijau daun (bawaan sampai 477); sekali ketuk berlaku seperti tema kustom.
+    LainnyaBaris(R.drawable.ic_palette, stringResource(R.string.tema_stok_judul), stokAktif ?: "\u2014", { rincianStok = !rincianStok }, tepi) {
+        LainnyaPanah(rincianStok)
+    }
+    LainnyaRincian(rincianStok) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((nama, palet) in stok) {
+                FilterChip(
+                    selected = nama == stokAktif,
+                    onClick = {
+                        if (nama != stokAktif) {
+                            TemaAktif.terapkan(ctx, nama, palet)
+                            say(R.string.tema_applied, nama)
+                        }
+                    },
+                    enabled = !working,
+                    label = { Text(nama) },
+                )
+            }
+        }
+    }
+    LainnyaGaris()
+    LainnyaBaris(
+        R.drawable.ic_save,
+        stringResource(R.string.tema_export),
+        stringResource(R.string.tema_export_desc),
+        { create.launch(ThemeJson.namaBerkas(namaEkspor)) },
+        tepi,
+        enabled = !working,
+    ) { PanahAksi() }
+    LainnyaGaris()
+    LainnyaBaris(
+        R.drawable.ic_folder_open,
+        stringResource(R.string.tema_import),
+        stringResource(R.string.tema_import_desc),
+        { open.launch(arrayOf("*/*")) },
+        tepi,
+        enabled = !working,
+    ) { PanahAksi() }
+    LainnyaGaris()
+    LainnyaBaris(
+        R.drawable.ic_refresh,
+        stringResource(R.string.tema_reset),
+        stringResource(if (TemaAktif.bawaan) R.string.tema_reset_sudah else R.string.tema_reset_desc),
+        {
+            TemaAktif.kembaliKeBawaan(ctx)
+            say(R.string.tema_reset_done)
+        },
+        tepi,
+        enabled = !TemaAktif.bawaan && !working,
+    ) { PanahAksi() }
+}
+
+@Composable
+private fun PanahAksi() {
+    Icon(
+        painter = painterResource(R.drawable.ic_arrow_forward),
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.outline,
+        modifier = Modifier.padding(start = 8.dp).size(20.dp),
+    )
 }
 
 /** Pratinjau impor: gradien latar, kartu (surface) dengan teksnya, dan dua aksen. Bukan render ulang seluruh app. */

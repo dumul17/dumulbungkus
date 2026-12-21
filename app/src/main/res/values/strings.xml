@@ -565,4 +565,18 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="lainnya_kat_browser">Browser</string>
     <string name="lainnya_kat_data">Data &amp; cadangan</string>
     <string name="lainnya_kat_tentang">Dukungan &amp; tentang</string>
+    <!-- v0.36.480: baris ringkas Akun dan Tampilan -->
+    <string name="account_status_in">Login tersimpan</string>
+    <string name="account_status_out">Belum login</string>
+    <string name="account_btn_login">Login</string>
+    <string name="account_btn_logout">Keluar</string>
+    <string name="lainnya_nyala">Nyala</string>
+    <string name="lainnya_mati">Mati</string>
+    <string name="lainnya_buka_rincian">Buka rincian</string>
+    <string name="lainnya_tutup_rincian">Tutup rincian</string>
+    <string name="tema_stok_judul">Stok tema bonus</string>
+    <string name="tema_export_desc">Simpan palet aktif ke berkas JSON</string>
+    <string name="tema_import_desc">Pilih berkas JSON, lihat pratinjau dulu</string>
+    <string name="tema_reset_desc">Lepas tema kustom</string>
+    <string name="tema_reset_sudah">Sudah memakai bawaan</string>
 </resources>
