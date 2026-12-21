@@ -93,10 +93,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.activity:activity-ktx:1.9.0")
-    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
@@ -104,12 +104,12 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.webkit:webkit:1.12.1")
     // v0.36.11: tarik-ke-bawah untuk muat ulang halaman di browser
-    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.2.0")
     // v0.36.29: menu browser 2 baris yang bisa digeser (sudah ikut lewat Material, dipasang eksplisit supaya jelas)
     implementation("androidx.viewpager2:viewpager2:1.1.0")
     // login Google untuk Drive privat: OAuth 2.0 + PKCE lewat browser, tanpa Play services (HP tanpa GApps)
     implementation("net.openid:appauth:0.11.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // tes unit JVM murni (tanpa emulator): gradle testDebugUnitTest
     testImplementation("junit:junit:4.13.2")
 }
