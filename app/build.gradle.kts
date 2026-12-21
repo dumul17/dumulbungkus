@@ -64,14 +64,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 
     // Compose (UI baru, berdampingan dengan UI lama). Kompilernya lewat plugin org.jetbrains.kotlin.plugin.compose
     // (versi sama dengan Kotlin), jadi tidak ada lagi composeOptions. Strong skipping menyala bawaan.
     buildFeatures {
         compose = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
