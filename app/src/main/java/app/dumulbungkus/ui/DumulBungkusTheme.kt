@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * Warna dasar tema (v0.36.469): hijau daun pisang yang segar sebagai latar, aksen kuning-jingga dipertahankan
- * (bilah unduhan, judul), dan permukaan (kartu, dialog, menu, toast) berwarna ungu jantung pisang.
+ * (bilah unduhan, judul), dan permukaan (kartu, dialog, menu, toast) berupa kaca hijau tua dengan semburat ungu jantung pisang.
  * Semua teks di atas latar maupun kartu berwarna terang, jadi peran warna Material tidak berubah arti.
  */
 object Cyber {
@@ -35,12 +35,13 @@ object Cyber {
     val Background = Color(0xFF28733A)
     val LeafBottom = Color(0xFF1F5E2C)
 
-    /** Ungu jantung pisang untuk permukaan: kartu (Surface/Variant) dan tingkatan wadah di atasnya. */
-    val Surface = Color(0xFF4F2350)
-    val SurfaceVariant = Color(0xFF5A2A5C)
-    val SurfaceHigh = Color(0xFF66336A)
-    val SurfaceHighest = Color(0xFF723D74)
-    val SurfaceLowest = Color(0xFF3B1A3C)
+    /** v0.36.470: permukaan hijau tua tembus pandang ala kaca (kartu, sheet, dialog, menu, toast); ungu jantung pisang jadi semburat di Modifier.glass. */
+    val Blossom = Color(0xFF8A3F8C)
+    val Surface = Color(0xF01A4A2C)
+    val SurfaceVariant = Color(0xB8123F24)
+    val SurfaceHigh = Color(0xF2205232)
+    val SurfaceHighest = Color(0xF22A6140)
+    val SurfaceLowest = Color(0xFF0F2E1B)
 
     /** v0.36.468: "kaca" tanpa blur: putih hangat tembus pandang di atas latar gradien, dan garis tepinya. Dipakai bilah bawah dan tombol nonaktif. */
     val Glass = Color(0x24FFFFFF)

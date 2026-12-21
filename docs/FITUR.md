@@ -127,4 +127,4 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 **Lain-lain**
 
 - Pesan error dalam bahasa yang mudah dipahami, detail teknis tetap ada di bawahnya
-- Tema Material 3 hijau daun pisang: latar hijau segar, kartu dan dialog ungu jantung pisang, aksen kuning-jingga; aplikasi dikunci portrait
+- Tema Material 3 hijau daun pisang: latar hijau segar, bilah dan kartu berbahan kaca hijau dengan semburat ungu jantung pisang, aksen kuning-jingga; aplikasi dikunci portrait

@@ -48,7 +48,7 @@ internal fun DownloadBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Cyber.Glass)
+            .glassBar()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -74,7 +74,8 @@ internal fun DownloadBar(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
                     contentColor = Color(0xFF2B1D00),
-                    disabledContainerColor = Cyber.Glass,
+                    disabledContainerColor = Color.Transparent,
+                    disabledContentColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -83,7 +84,7 @@ internal fun DownloadBar(
                         if (enabled) {
                             Modifier.background(Brush.horizontalGradient(listOf(Cyber.Yellow, Cyber.Orange)), CircleShape)
                         } else {
-                            Modifier
+                            Modifier.glass(CircleShape)
                         },
                     ),
             ) {

@@ -398,9 +398,7 @@ private fun GroupHeader(label: String, summary: String, open: Boolean, accent: C
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Cyber.SurfaceVariant)
-            .border(1.dp, Cyber.GlassEdge, RoundedCornerShape(14.dp))
+            .glass(RoundedCornerShape(14.dp))
             .drawBehind { if (accent != null) drawRect(accent, size = Size(3.dp.toPx(), size.height)) }
             .clickable(onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 10.dp),

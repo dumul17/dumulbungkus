@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,7 +46,7 @@ fun HomePill(
     onBell: () -> Unit = {},
     bellMenu: @Composable () -> Unit = {},
 ) {
-    Surface(shape = CircleShape, color = Cyber.Glass, border = BorderStroke(1.dp, Cyber.GlassEdge), modifier = modifier) {
+    Surface(shape = CircleShape, color = Color.Transparent, modifier = modifier.glass(CircleShape)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(
                 visible = showExtras,

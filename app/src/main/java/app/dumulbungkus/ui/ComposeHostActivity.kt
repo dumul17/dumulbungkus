@@ -709,11 +709,12 @@ private fun HostScreen(
             )
         },
         bottomBar = {
-            if (!landscape) NavigationBar(containerColor = Cyber.Glass) {
+            if (!landscape) NavigationBar(containerColor = Color.Transparent, modifier = Modifier.glassBar()) {
                 tabs.forEachIndexed { i, tab ->
                     NavigationBarItem(
                         selected = pagerState.currentPage == i,
                         onClick = { goTo(i) },
+                        colors = navItemColors(),
                         icon = {
                             // titik penanda di tab Antrean selama ada unduhan berjalan (kelihatan dari tab lain)
                             BadgedBox(badge = { if (tab == HostTab.Antrean && running) Badge() }) {
@@ -733,13 +734,15 @@ private fun HostScreen(
         Row(Modifier.padding(padding).fillMaxSize()) {
         if (landscape && !hideChrome) {
             NavigationRail(
-                containerColor = Cyber.Glass,
+                containerColor = Color.Transparent,
+                modifier = Modifier.glassBar(),
                 windowInsets = WindowInsets(0, 0, 0, 0),
             ) {
                 tabs.forEachIndexed { i, tab ->
                     NavigationRailItem(
                         selected = pagerState.currentPage == i,
                         onClick = { goTo(i) },
+                        colors = navRailItemColors(),
                         icon = {
                             BadgedBox(badge = { if (tab == HostTab.Antrean && running) Badge() }) {
                                 Icon(painterResource(tab.icon), contentDescription = stringResource(tab.label))
