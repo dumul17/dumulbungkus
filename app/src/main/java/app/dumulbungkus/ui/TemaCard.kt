@@ -179,89 +179,93 @@ internal fun TemaCard() {
     LainnyaBaris(R.drawable.ic_palette, stringResource(R.string.tema_title), aktif, { rincianTema = !rincianTema }, tepi) {
         LainnyaPanah(rincianTema)
     }
-    LainnyaRincian(rincianTema) {
-        Text(
-            text = stringResource(R.string.tema_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    // v0.36.477: pilihan mode bawaan; tema kustom tetap menang, mode berlaku begitu kembali ke bawaan.
-    Row(modifier = tepi.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((mode, label) in listOf(
-            TemaMode.SISTEM to R.string.tema_mode_sistem,
-            TemaMode.TERANG to R.string.tema_mode_terang,
-            TemaMode.GELAP to R.string.tema_mode_gelap,
-        )) {
-            FilterChip(
-                selected = TemaAktif.mode == mode,
-                onClick = { TemaAktif.setMode(ctx, mode) },
-                enabled = !working,
-                label = { Text(stringResource(label), maxLines = 1) },
+    // v0.36.488: chevron Theme melipat seluruh rincian (mode, stok, ekspor/impor, reset); bawaan tertutup ringkas
+    // seperti baris Lainnya lain. Launcher SAF, pending, dan working dipegang di atas, jadi menutup tidak membuang apa pun.
+    if (rincianTema) {
+        LainnyaRincian(rincianTema) {
+            Text(
+                text = stringResource(R.string.tema_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-    if (!TemaAktif.bawaan) {
-        Text(
-            text = stringResource(R.string.tema_mode_kustom_menang),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = tepi,
-        )
-    }
-    LainnyaGaris()
-    // v0.36.478: stok tema bonus hijau daun (bawaan sampai 477); sekali ketuk berlaku seperti tema kustom.
-    LainnyaBaris(R.drawable.ic_palette, stringResource(R.string.tema_stok_judul), stokAktifLabel, { rincianStok = !rincianStok }, tepi) {
-        LainnyaPanah(rincianStok)
-    }
-    LainnyaRincian(rincianStok) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((nama, labelRes, palet) in stok) {
-                val label = stringResource(labelRes)
+        // v0.36.477: pilihan mode bawaan; tema kustom tetap menang, mode berlaku begitu kembali ke bawaan.
+        Row(modifier = tepi.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((mode, label) in listOf(
+                TemaMode.SISTEM to R.string.tema_mode_sistem,
+                TemaMode.TERANG to R.string.tema_mode_terang,
+                TemaMode.GELAP to R.string.tema_mode_gelap,
+            )) {
                 FilterChip(
-                    selected = nama == stokAktif,
-                    onClick = {
-                        if (nama != stokAktif) {
-                            TemaAktif.terapkan(ctx, nama, palet)
-                            say(R.string.tema_applied, label)
-                        }
-                    },
+                    selected = TemaAktif.mode == mode,
+                    onClick = { TemaAktif.setMode(ctx, mode) },
                     enabled = !working,
-                    label = { Text(label) },
+                    label = { Text(stringResource(label), maxLines = 1) },
                 )
             }
         }
+        if (!TemaAktif.bawaan) {
+            Text(
+                text = stringResource(R.string.tema_mode_kustom_menang),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = tepi,
+            )
+        }
+        LainnyaGaris()
+        // v0.36.478: stok tema bonus hijau daun (bawaan sampai 477); sekali ketuk berlaku seperti tema kustom.
+        LainnyaBaris(R.drawable.ic_palette, stringResource(R.string.tema_stok_judul), stokAktifLabel, { rincianStok = !rincianStok }, tepi) {
+            LainnyaPanah(rincianStok)
+        }
+        LainnyaRincian(rincianStok) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((nama, labelRes, palet) in stok) {
+                    val label = stringResource(labelRes)
+                    FilterChip(
+                        selected = nama == stokAktif,
+                        onClick = {
+                            if (nama != stokAktif) {
+                                TemaAktif.terapkan(ctx, nama, palet)
+                                say(R.string.tema_applied, label)
+                            }
+                        },
+                        enabled = !working,
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
+        LainnyaGaris()
+        LainnyaBaris(
+            R.drawable.ic_save,
+            stringResource(R.string.tema_export),
+            stringResource(R.string.tema_export_desc),
+            { create.launch(ThemeJson.namaBerkas(namaEkspor)) },
+            tepi,
+            enabled = !working,
+        ) { PanahAksi() }
+        LainnyaGaris()
+        LainnyaBaris(
+            R.drawable.ic_folder_open,
+            stringResource(R.string.tema_import),
+            stringResource(R.string.tema_import_desc),
+            { open.launch(arrayOf("*/*")) },
+            tepi,
+            enabled = !working,
+        ) { PanahAksi() }
+        LainnyaGaris()
+        LainnyaBaris(
+            R.drawable.ic_refresh,
+            stringResource(R.string.tema_reset),
+            stringResource(if (TemaAktif.bawaan) R.string.tema_reset_sudah else R.string.tema_reset_desc),
+            {
+                TemaAktif.kembaliKeBawaan(ctx)
+                say(R.string.tema_reset_done)
+            },
+            tepi,
+            enabled = !TemaAktif.bawaan && !working,
+        ) { PanahAksi() }
     }
-    LainnyaGaris()
-    LainnyaBaris(
-        R.drawable.ic_save,
-        stringResource(R.string.tema_export),
-        stringResource(R.string.tema_export_desc),
-        { create.launch(ThemeJson.namaBerkas(namaEkspor)) },
-        tepi,
-        enabled = !working,
-    ) { PanahAksi() }
-    LainnyaGaris()
-    LainnyaBaris(
-        R.drawable.ic_folder_open,
-        stringResource(R.string.tema_import),
-        stringResource(R.string.tema_import_desc),
-        { open.launch(arrayOf("*/*")) },
-        tepi,
-        enabled = !working,
-    ) { PanahAksi() }
-    LainnyaGaris()
-    LainnyaBaris(
-        R.drawable.ic_refresh,
-        stringResource(R.string.tema_reset),
-        stringResource(if (TemaAktif.bawaan) R.string.tema_reset_sudah else R.string.tema_reset_desc),
-        {
-            TemaAktif.kembaliKeBawaan(ctx)
-            say(R.string.tema_reset_done)
-        },
-        tepi,
-        enabled = !TemaAktif.bawaan && !working,
-    ) { PanahAksi() }
 }
 
 @Composable

@@ -315,7 +315,7 @@
     <string name="tema_mode_terang">Light</string>
     <string name="tema_mode_gelap">Dark</string>
     <string name="tema_mode_kustom_menang">A custom theme currently overrides the mode; the mode choice takes effect once you return to the default.</string>
-    <string name="tema_stok">Bonus theme stock:</string>
+    <string name="tema_stok">Bonus themes:</string>
     <string name="tema_tanpa_nama">Untitled</string>
     <string name="tema_export">Export theme</string>
     <string name="tema_import">Import theme</string>
@@ -574,7 +574,7 @@ The app copies the zip\'s contents into a new zip, continues cut-off files from 
     <string name="lainnya_mati">Off</string>
     <string name="lainnya_buka_rincian">Show details</string>
     <string name="lainnya_tutup_rincian">Hide details</string>
-    <string name="tema_stok_judul">Bonus theme stock</string>
+    <string name="tema_stok_judul">Bonus themes</string>
     <string name="tema_export_desc">Save the active palette to a JSON file</string>
     <string name="tema_import_desc">Choose a JSON file, preview it first</string>
     <string name="tema_reset_desc">Remove the custom theme</string>
