@@ -14,8 +14,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 669
-        versionName = "0.36.462-np3"
+        versionCode = 670
+        versionName = "0.36.462-np4"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }

@@ -49,6 +49,17 @@ class YoutubePoTokenTest {
         }
     }
 
+    @Test fun tokenPanjangDariVisitorDataPanjangDiterima() {
+        val panjang = "a".repeat(700)
+        val m = YoutubePoToken.parseMintResult(
+            """{"ok":true,"visitorData":"x","playerToken":"$token",""" +
+                """"streamingToken":"$panjang","clientVersion":"2.20261218.01.00"}""",
+        )
+        assertEquals(panjang, m.streamingToken)
+        assertEquals("2.20261218.01.00", m.clientVersion)
+        assertFalse(YoutubePoToken.isPlausibleToken("a".repeat(4097)))
+    }
+
     @Test fun playerWebDihitungDirectLawanCipher() {
         val probe = YoutubePoToken.parseWebPlayer(
             """

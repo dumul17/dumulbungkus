@@ -66,6 +66,7 @@ object YoutubePoToken : PoTokenProvider {
         val streamingToken: String,
         val ttlSecs: Long,
         val elapsedMs: Long,
+        val clientVersion: String = WEB_CLIENT_VERSION,
     )
 
     data class WebProbe(
@@ -225,16 +226,25 @@ object YoutubePoToken : PoTokenProvider {
             streamingToken = o.getString("streamingToken", ""),
             ttlSecs = o.getLong("ttlSecs", 0L),
             elapsedMs = o.getLong("elapsedMs", 0L),
+            clientVersion = o.getString("clientVersion", "").ifEmpty { WEB_CLIENT_VERSION },
         )
         require(minted.visitorData.isNotEmpty()) { "visitorData kosong" }
-        require(isPlausibleToken(minted.playerToken)) { "token player tidak masuk akal" }
-        require(isPlausibleToken(minted.streamingToken)) { "token streaming tidak masuk akal" }
+        require(isPlausibleToken(minted.playerToken)) {
+            "token player tidak masuk akal (panjang ${minted.playerToken.length})"
+        }
+        require(isPlausibleToken(minted.streamingToken)) {
+            "token streaming tidak masuk akal (panjang ${minted.streamingToken.length}, " +
+                "visitorData ${minted.visitorData.length})"
+        }
         return minted
     }
 
-    /** PO token websafe-base64 sekitar 110-128 byte; pagar bentuk saja, bukan bukti diterima server. */
+    /**
+     * Pagar bentuk saja, bukan bukti diterima server. Panjang token ikut panjang pengikatnya:
+     * videoId hanya 11 karakter, visitorData bisa ratusan, jadi batas atasnya longgar.
+     */
     internal fun isPlausibleToken(token: String): Boolean =
-        token.length in 80..400 && token.all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '=' }
+        token.length in 80..4096 && token.all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '=' }
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -249,7 +259,7 @@ object YoutubePoToken : PoTokenProvider {
         val body = JSONObject()
             .put("context", JSONObject().put("client", JSONObject()
                 .put("clientName", "WEB")
-                .put("clientVersion", WEB_CLIENT_VERSION)
+                .put("clientVersion", minted.clientVersion)
                 .put("hl", "id")
                 .put("gl", "ID")
                 .put("visitorData", minted.visitorData)))
@@ -261,7 +271,7 @@ object YoutubePoToken : PoTokenProvider {
             .header("Content-Type", "application/json")
             .header("User-Agent", DESKTOP_UA)
             .header("X-YouTube-Client-Name", "1")
-            .header("X-YouTube-Client-Version", WEB_CLIENT_VERSION)
+            .header("X-YouTube-Client-Version", minted.clientVersion)
             .header("Origin", "https://www.youtube.com")
             .header("Referer", "https://www.youtube.com/watch?v=$videoId")
             .post(body.toRequestBody("application/json".toMediaType()))
@@ -371,7 +381,9 @@ object YoutubePoToken : PoTokenProvider {
             const home = await (await fetch('https://www.youtube.com/', { credentials: 'include' })).text();
             const vm = home.match(/"VISITOR_DATA":"([^"]+)"/);
             if (!vm) throw new Error('VISITOR_DATA tidak ditemukan di beranda');
-            const visitorData = vm[1];
+            // Nilai di HTML adalah string JSON: escape seperti \u003d dibuka dulu.
+            const visitorData = JSON.parse('"' + vm[1] + '"');
+            const cv = home.match(/"INNERTUBE_CLIENT_VERSION":"([0-9.]+)"/);
             const createRes = await fetch('https://www.youtube.com/api/jnn/v1/Create', {
               method: 'POST', headers: headers, credentials: 'include',
               body: JSON.stringify([REQUEST_KEY])
@@ -422,6 +434,7 @@ object YoutubePoToken : PoTokenProvider {
             send({
               ok: true,
               visitorData: visitorData,
+              clientVersion: cv ? cv[1] : '',
               playerToken: playerToken,
               streamingToken: streamingToken,
               ttlSecs: gen[1] || 0,
