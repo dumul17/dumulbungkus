@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -258,11 +259,21 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
     // pengaturan yang dibaca unduhan itu (cookie dibaca ulang tiap permintaan), jadi ikut dikunci oleh [busy]
     val enabled = !working
     val importEnabled = !busy && !working
-    Section {
-        Text(text = stringResource(R.string.backup_title), style = MaterialTheme.typography.titleMedium)
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    val ringkas = stringResource(
+        when {
+            working -> R.string.backup_ringkas_proses
+            busy -> R.string.backup_ringkas_kunci
+            else -> R.string.backup_ringkas
+        },
+    )
+    LainnyaBaris(R.drawable.ic_cloud_upload, stringResource(R.string.backup_title), ringkas, { terbuka = !terbuka }, Modifier.padding(horizontal = 16.dp)) {
+        LainnyaPanah(terbuka)
+    }
+    LainnyaRincian(terbuka) {
         Text(
             text = stringResource(R.string.backup_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {

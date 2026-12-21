@@ -590,4 +590,13 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="defbrowser_ringkas_ya">Bungkus browser default</string>
     <string name="defbrowser_ringkas_belum">Belum jadi default</string>
     <string name="defbrowser_btn_singkat">Jadikan</string>
+    <!-- v0.36.482: ringkasan baris Data, Cadangan, Pembaruan -->
+    <string name="data_ringkas">Riwayat link %1$d · unduhan %2$d</string>
+    <string name="data_ringkas_kunci">" · sebagian terkunci"</string>
+    <string name="backup_ringkas">Pengaturan + riwayat, login opsional terenkripsi</string>
+    <string name="backup_ringkas_kunci">Impor terkunci: ada unduhan</string>
+    <string name="backup_ringkas_proses">Memproses…</string>
+    <string name="update_ringkas">Cek otomatis %1$s · beta %2$s</string>
+    <string name="lainnya_status_nyala">nyala</string>
+    <string name="lainnya_status_mati">mati</string>
 </resources>

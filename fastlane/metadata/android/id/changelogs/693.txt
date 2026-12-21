@@ -1,0 +1,1 @@
+- Tab Lainnya: Data, Cadangan, dan Pembaruan kini juga berupa baris ringkas dengan status; ketuk untuk rincian.

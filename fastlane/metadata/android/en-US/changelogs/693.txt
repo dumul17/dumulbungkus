@@ -1,0 +1,1 @@
+- More tab: Data, Backup, and Updates are now compact rows showing their status too; open a row for details.

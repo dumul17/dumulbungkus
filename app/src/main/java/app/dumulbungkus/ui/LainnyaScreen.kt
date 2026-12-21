@@ -246,28 +246,13 @@ fun LainnyaScreen(
             DefaultBrowserSection()
         }
         LainnyaKategori(R.string.lainnya_kat_data) {
-            Section {
-                Text(text = stringResource(R.string.data_title), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = stringResource(R.string.data_desc, histCount, sessCount),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // v0.35.58: daftar riwayat unduhan pindah ke tab Antrean (Lanjutkan itu aksi unduh); di sini tinggal hitungan dan hapus
-                if (sessCount > 0) {
-                    Text(
-                        text = stringResource(R.string.data_sessions_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { askLogout = "history" }, enabled = histCount > 0) {
-                    Text(stringResource(R.string.data_clear_history))
-                }
-                OutlinedButton(onClick = { askLogout = "sessions" }, enabled = !busy && sessCount > 0) {
-                    Text(stringResource(R.string.data_clear_sessions))
-                }
-            }
+            DataSection(
+                histCount = histCount,
+                sessCount = sessCount,
+                busy = busy,
+                onClearHistory = { askLogout = "history" },
+                onClearSessions = { askLogout = "sessions" },
+            )
             LainnyaGaris()
             // v0.36.411: pintu ke brankas password pindah ke menu browser (BrowserMenu, id "password")
             BackupCard(
@@ -280,27 +265,7 @@ fun LainnyaScreen(
                 },
             )
             LainnyaGaris()
-            Section {
-                var autoUpdate by remember { mutableStateOf(Prefs.updateAuto(ctx)) }
-                var betaUpdate by remember { mutableStateOf(Prefs.updateBeta(ctx)) }
-                Text(text = stringResource(R.string.update_section_title), style = MaterialTheme.typography.titleMedium)
-                UpdateSwitchRow(R.string.update_opt_auto, autoUpdate) {
-                    autoUpdate = it
-                    Prefs.setUpdateAuto(ctx, it)
-                }
-                Text(
-                    text = stringResource(R.string.update_opt_auto_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                UpdateSwitchRow(R.string.update_opt_beta, betaUpdate) {
-                    betaUpdate = it
-                    Prefs.setUpdateBeta(ctx, it)
-                }
-                OutlinedButton(onClick = onCheckUpdate, enabled = !checkingUpdate) {
-                    Text(stringResource(if (checkingUpdate) R.string.update_checking else R.string.update_check_btn))
-                }
-            }
+            UpdateSection(checkingUpdate, onCheckUpdate)
         }
         LainnyaKategori(R.string.lainnya_kat_tentang) {
             Section {
@@ -370,6 +335,77 @@ fun LainnyaScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+/** v0.36.482: baris Data (hitungan) dengan dua tombol hapus di rincian; dialog konfirmasinya milik [LainnyaScreen]. */
+@Composable
+private fun DataSection(histCount: Int, sessCount: Int, busy: Boolean, onClearHistory: () -> Unit, onClearSessions: () -> Unit) {
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    val ringkas = stringResource(R.string.data_ringkas, histCount, sessCount) +
+        (if (busy && sessCount > 0) stringResource(R.string.data_ringkas_kunci) else "")
+    LainnyaBaris(R.drawable.ic_history, stringResource(R.string.data_title), ringkas, { terbuka = !terbuka }, Modifier.padding(horizontal = 16.dp)) {
+        LainnyaPanah(terbuka)
+    }
+    LainnyaRincian(terbuka) {
+        Text(
+            text = stringResource(R.string.data_desc, histCount, sessCount),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // v0.35.58: daftar riwayat unduhan pindah ke tab Antrean (Lanjutkan itu aksi unduh); di sini tinggal hitungan dan hapus
+        if (sessCount > 0) {
+            Text(
+                text = stringResource(R.string.data_sessions_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        OutlinedButton(onClick = onClearHistory, enabled = histCount > 0) {
+            Text(stringResource(R.string.data_clear_history))
+        }
+        OutlinedButton(onClick = onClearSessions, enabled = !busy && sessCount > 0) {
+            Text(stringResource(R.string.data_clear_sessions))
+        }
+    }
+}
+
+/** v0.36.482: baris Pembaruan (status saklar) dengan saklar dan tombol cek di rincian. */
+@Composable
+private fun UpdateSection(checkingUpdate: Boolean, onCheckUpdate: () -> Unit) {
+    val ctx = LocalContext.current
+    var autoUpdate by remember { mutableStateOf(Prefs.updateAuto(ctx)) }
+    var betaUpdate by remember { mutableStateOf(Prefs.updateBeta(ctx)) }
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    val ringkas = if (checkingUpdate) {
+        stringResource(R.string.update_checking)
+    } else {
+        stringResource(
+            R.string.update_ringkas,
+            stringResource(if (autoUpdate) R.string.lainnya_status_nyala else R.string.lainnya_status_mati),
+            stringResource(if (betaUpdate) R.string.lainnya_status_nyala else R.string.lainnya_status_mati),
+        )
+    }
+    LainnyaBaris(R.drawable.ic_refresh, stringResource(R.string.update_section_title), ringkas, { terbuka = !terbuka }, Modifier.padding(horizontal = 16.dp)) {
+        LainnyaPanah(terbuka)
+    }
+    LainnyaRincian(terbuka) {
+        UpdateSwitchRow(R.string.update_opt_auto, autoUpdate) {
+            autoUpdate = it
+            Prefs.setUpdateAuto(ctx, it)
+        }
+        Text(
+            text = stringResource(R.string.update_opt_auto_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        UpdateSwitchRow(R.string.update_opt_beta, betaUpdate) {
+            betaUpdate = it
+            Prefs.setUpdateBeta(ctx, it)
+        }
+        OutlinedButton(onClick = onCheckUpdate, enabled = !checkingUpdate) {
+            Text(stringResource(if (checkingUpdate) R.string.update_checking else R.string.update_check_btn))
         }
     }
 }
