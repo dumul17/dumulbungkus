@@ -1,0 +1,1 @@
+Rantai build diperbarui: Gradle wrapper 8.14.9 dengan checksum terkunci. Tidak ada perubahan perilaku app.
