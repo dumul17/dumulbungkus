@@ -1,0 +1,31 @@
+name: Dependency Submission
+
+# v0.36.494: kirim graf dependency hasil resolusi nyata (termasuk force override
+# transitive di root build.gradle.kts) ke GitHub, supaya Dependabot membaca versi
+# yang benar-benar jalan di CI, bukan graf statis pra-force. Workflow terpisah:
+# tidak menyentuh build/release, tidak memakai secret apa pun selain token bawaan.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dependency-submission-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-submission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Generate and submit dependency graph
+        uses: gradle/actions/dependency-submission@v6

@@ -1,0 +1,1 @@
+Pengiriman graf dependency agar alert Dependabot akurat. Tanpa perubahan fitur.
