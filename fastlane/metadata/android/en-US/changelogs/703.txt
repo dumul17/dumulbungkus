@@ -1,0 +1,1 @@
+Build chain update: Kotlin 2.5.0 with matching Compose compiler. No feature changes.

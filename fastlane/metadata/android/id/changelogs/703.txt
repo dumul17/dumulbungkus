@@ -1,0 +1,1 @@
+Pembaruan rantai build: Kotlin 2.5.0 dengan Compose compiler seversi. Tanpa perubahan fitur.
