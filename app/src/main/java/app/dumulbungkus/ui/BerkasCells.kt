@@ -68,7 +68,7 @@ private fun TileContent(e: Entry, thumb: ImageBitmap?, iconSize: Int, badge: Int
             Icon(
                 painter = painterResource(iconFor(e)),
                 contentDescription = null,
-                tint = if (e.isDir) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (e.isDir) Cyber.Yellow else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(iconSize.dp),
             )
         }
@@ -218,7 +218,7 @@ internal fun UpRow(onClick: () -> Unit) {
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_folder), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+            Icon(painterResource(R.drawable.ic_folder), null, tint = Cyber.Yellow, modifier = Modifier.size(36.dp))
         }
         Text("..", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 12.dp))
     }
@@ -236,7 +236,7 @@ internal fun UpCell(onClick: () -> Unit) {
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_folder), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
+            Icon(painterResource(R.drawable.ic_folder), null, tint = Cyber.Yellow, modifier = Modifier.size(56.dp))
         }
         Text("..", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
     }

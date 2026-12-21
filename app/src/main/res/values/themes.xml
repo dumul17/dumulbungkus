@@ -15,8 +15,8 @@
     <!-- Layar Compose: gelap, warnanya diatur di DumulBungkusTheme; ini hanya mencegah kilat putih dan mewarnai bilah sistem -->
     <style name="Theme.DumulBungkus.Compose" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowBackground">@color/dt_background</item>
-        <item name="android:statusBarColor">@color/dt_background</item>
-        <item name="android:navigationBarColor">@color/dt_surface</item>
+        <item name="android:statusBarColor">@color/dt_top</item>
+        <item name="android:navigationBarColor">@color/dt_bottom</item>
     </style>
 
     <!-- v0.35.111: layar pembaca clipboard dari gelembung: transparan, tanpa animasi -->

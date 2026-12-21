@@ -709,7 +709,7 @@ private fun HostScreen(
             )
         },
         bottomBar = {
-            if (!landscape) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            if (!landscape) NavigationBar(containerColor = Cyber.Glass) {
                 tabs.forEachIndexed { i, tab ->
                     NavigationBarItem(
                         selected = pagerState.currentPage == i,
@@ -733,7 +733,7 @@ private fun HostScreen(
         Row(Modifier.padding(padding).fillMaxSize()) {
         if (landscape && !hideChrome) {
             NavigationRail(
-                containerColor = MaterialTheme.colorScheme.surface,
+                containerColor = Cyber.Glass,
                 windowInsets = WindowInsets(0, 0, 0, 0),
             ) {
                 tabs.forEachIndexed { i, tab ->

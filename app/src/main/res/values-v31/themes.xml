@@ -4,8 +4,8 @@
          bukan ikon polos yang dipotong lingkaran) dan panahnya jatuh masuk. Di bawah 12 tetap windowBackground. -->
     <style name="Theme.DumulBungkus.Compose" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowBackground">@color/dt_background</item>
-        <item name="android:statusBarColor">@color/dt_background</item>
-        <item name="android:navigationBarColor">@color/dt_surface</item>
+        <item name="android:statusBarColor">@color/dt_top</item>
+        <item name="android:navigationBarColor">@color/dt_bottom</item>
         <item name="android:windowSplashScreenBackground">@color/dt_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/dt_surface</item>

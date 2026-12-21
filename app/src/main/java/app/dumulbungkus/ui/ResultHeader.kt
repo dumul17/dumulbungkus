@@ -128,7 +128,8 @@ internal fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: 
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            // menempel (sticky) di atas daftar, jadi harus pekat
+            colors = CardDefaults.cardColors(containerColor = Cyber.SurfaceVariant),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, end = 4.dp),

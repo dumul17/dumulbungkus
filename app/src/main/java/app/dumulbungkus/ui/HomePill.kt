@@ -25,6 +25,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
+import androidx.compose.foundation.BorderStroke
 
 /**
  * Pill di top bar: lonceng, Riwayat, lalu ikon Browser mini di ujung kanan, dipisah garis tipis. v0.36.13: pill selalu tampil di semua tab
@@ -44,7 +45,7 @@ fun HomePill(
     onBell: () -> Unit = {},
     bellMenu: @Composable () -> Unit = {},
 ) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier) {
+    Surface(shape = CircleShape, color = Cyber.Glass, border = BorderStroke(1.dp, Cyber.GlassEdge), modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(
                 visible = showExtras,

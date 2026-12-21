@@ -25,15 +25,19 @@ object Cyber {
     val Warn = Amber
     val Fail = Rose
 
-    val Background = Color(0xFF0D1117)
-    val Surface = Color(0xFF151B23)
-    val SurfaceVariant = Color(0xFF212830)
+    val Background = Color(0xFF17140F)
+    val Surface = Color(0xFF1F1B14)
+    val SurfaceVariant = Color(0xFF2A251C)
+
+    /** v0.36.468: "kaca" tanpa blur: putih hangat tembus pandang di atas latar gradien, dan garis tepinya. */
+    val Glass = Color(0x17FFE7B0)
+    val GlassEdge = Color(0x33F2CC60)
 
     /** Garis batas komponen (kontras >= 3:1 terhadap latar). Jangan diganti ke warna yang lebih gelap. */
-    val Outline = Color(0xFF6E7681)
+    val Outline = Color(0xFF7D766A)
 
     /** Hanya untuk pemisah dekoratif, bukan batas komponen. */
-    val OutlineVariant = Color(0xFF3D444D)
+    val OutlineVariant = Color(0xFF4A4336)
 }
 
 private val DumulBungkusColors = darkColorScheme(
@@ -57,19 +61,19 @@ private val DumulBungkusColors = darkColorScheme(
     onBackground = Color(0xFFE6EDF3),
     surface = Cyber.Surface,
     onSurface = Color(0xFFE6EDF3),
-    surfaceVariant = Cyber.SurfaceVariant,
-    onSurfaceVariant = Color(0xFF9198A1),
+    surfaceVariant = Cyber.Glass,
+    onSurfaceVariant = Color(0xFFB3AA9A),
     outline = Cyber.Outline,
     outlineVariant = Cyber.OutlineVariant,
     // peran permukaan M3 (menu, dialog, kartu bawaan): tanpa ini jatuh ke abu-ungu bawaan Material
     surfaceTint = Cyber.Green,
     surfaceDim = Cyber.Background,
-    surfaceBright = Color(0xFF2D3541),
-    surfaceContainerLowest = Color(0xFF010409),
+    surfaceBright = Color(0xFF3A3428),
+    surfaceContainerLowest = Color(0xFF0C0A07),
     surfaceContainerLow = Cyber.Surface,
     surfaceContainer = Cyber.SurfaceVariant,
-    surfaceContainerHigh = Color(0xFF262D37),
-    surfaceContainerHighest = Color(0xFF2D3541),
+    surfaceContainerHigh = Color(0xFF322C21),
+    surfaceContainerHighest = Color(0xFF3A3428),
     inverseSurface = Color(0xFFE6EDF3),
     inverseOnSurface = Cyber.Background,
     inversePrimary = Color(0xFF238636),

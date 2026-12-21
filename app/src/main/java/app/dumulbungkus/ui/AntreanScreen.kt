@@ -74,6 +74,7 @@ import app.dumulbungkus.storage.SessionStatus
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.core.Sources
 import app.dumulbungkus.core.formatSizePartial
+import androidx.compose.foundation.border
 
 /**
  * Tab Antrean. v0.35.14 (Fase 5b): daftar yang bisa dilipat per sumber (TeraBox, Google Drive). Tiap sumber memuat
@@ -393,12 +394,13 @@ private val celebratedIds = HashSet<Long>()
 @Composable
 private fun GroupHeader(label: String, summary: String, open: Boolean, accent: Color?, onToggle: () -> Unit) {
     val rot by animateFloatAsState(if (open) 0f else -90f, tween(200), label = "group-chevron")
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = MaterialTheme.colorScheme.secondary
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f))
+            .background(Cyber.Glass)
+            .border(1.dp, Cyber.GlassEdge, RoundedCornerShape(14.dp))
             .drawBehind { if (accent != null) drawRect(accent, size = Size(3.dp.toPx(), size.height)) }
             .clickable(onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -608,15 +610,15 @@ private fun HistoryHeader(count: Int, open: Boolean, onToggle: () -> Unit) {
         Text(
             text = count.toString(),
             style = MaterialTheme.typography.labelMedium.tabular(),
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier
-                .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(10.dp))
                 .padding(horizontal = 8.dp, vertical = 2.dp),
         )
         Icon(
             painter = painterResource(R.drawable.ic_arrow_drop_down),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MaterialTheme.colorScheme.secondary,
             modifier = Modifier.size(24.dp).rotate(rot),
         )
     }

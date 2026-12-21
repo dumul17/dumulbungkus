@@ -73,6 +73,7 @@ import app.dumulbungkus.core.formatSize
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.core.TeraBoxSource
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.BorderStroke
 
 private const val REPO_URL = "https://github.com/dumul17/dumulbungkus"
 private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
@@ -413,7 +414,8 @@ internal fun SessionKind(folder: Boolean, name: String = "") {
 internal fun Section(content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = Cyber.Glass),
+        border = BorderStroke(1.dp, Cyber.GlassEdge),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

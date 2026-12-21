@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.Color
 fun VerticalBackground(modifier: Modifier = Modifier) {
     Box(
         modifier.fillMaxSize().background(
-            Brush.verticalGradient(0f to Color(0xFF1A180F), 0.45f to Cyber.Background, 1f to Color(0xFF1F150D)),
+            Brush.verticalGradient(0f to Color(0xFF2B2410), 0.5f to Cyber.Background, 1f to Color(0xFF36200E)),
         ),
     )
 }

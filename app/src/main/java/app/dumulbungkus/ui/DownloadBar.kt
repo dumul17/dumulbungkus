@@ -21,6 +21,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
 import app.dumulbungkus.core.formatSizePartial
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 
 // v0.36.309: bar Opsi/Download di bawah Beranda, dipindah verbatim dari UnduhScreen.kt (batch 5, penutup).
 
@@ -43,7 +48,7 @@ internal fun DownloadBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(Cyber.Glass)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -62,7 +67,26 @@ internal fun DownloadBar(
                     contentDescription = stringResource(R.string.compose_btn_options),
                 )
             }
-            Button(enabled = enabled, onClick = onDownload, modifier = Modifier.weight(1f)) {
+            // v0.36.468: aktif = isi gradien kuning ke jingga; nonaktif = kaca
+            Button(
+                enabled = enabled,
+                onClick = onDownload,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = Color(0xFF2B1D00),
+                    disabledContainerColor = Cyber.Glass,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .then(
+                        if (enabled) {
+                            Modifier.background(Brush.horizontalGradient(listOf(Cyber.Yellow, Cyber.Orange)), CircleShape)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
                 Text(
                     text = when {
                         !hasLink -> stringResource(R.string.compose_btn_download_nolink)
