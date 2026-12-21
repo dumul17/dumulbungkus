@@ -1,0 +1,1 @@
+Build chain update: Android Gradle Plugin 8.13.2. No feature changes.
