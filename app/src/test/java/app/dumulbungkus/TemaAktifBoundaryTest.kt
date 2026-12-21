@@ -33,6 +33,9 @@ class TemaAktifBoundaryTest {
     @Test fun kunciTemaHanyaDiPrefs() {
         val pemakai = AkarSumber.kt().filter { f -> code(f).any { "\"tema_json\"" in it || "\"tema_nama\"" in it } }.map { it.name }.toList()
         assertEquals(listOf("Prefs.kt"), pemakai)
+        // v0.36.477: kunci mode juga hanya di Prefs
+        val mode = AkarSumber.kt().filter { f -> code(f).any { "\"tema_mode\"" in it } }.map { it.name }.toList()
+        assertEquals(listOf("Prefs.kt"), mode)
     }
 
     @Test fun semuaPintuMasukProsesMemuatTema() {

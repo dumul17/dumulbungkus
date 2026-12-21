@@ -3,8 +3,10 @@ package app.dumulbungkus.ui
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import app.dumulbungkus.core.ThemePalette
 
 /**
@@ -71,44 +73,84 @@ object Cyber {
 }
 
 /** Skema Material dari satu palet. Peran permukaan M3 (menu, dialog, kartu bawaan, toast): ungu jantung pisang, bukan abu-ungu bawaan Material. */
-internal fun colorSchemeOf(p: ThemePalette): ColorScheme = darkColorScheme(
-    primary = Color(p.primary),
-    onPrimary = Color(p.onPrimary),
-    primaryContainer = Color(p.primaryContainer),
-    onPrimaryContainer = Color(p.onPrimaryContainer),
-    secondary = Color(p.secondary),
-    onSecondary = Color(p.onSecondary),
-    secondaryContainer = Color(p.secondaryContainer),
-    onSecondaryContainer = Color(p.onSecondaryContainer),
-    tertiary = Color(p.tertiary),
-    onTertiary = Color(p.onTertiary),
-    tertiaryContainer = Color(p.tertiaryContainer),
-    onTertiaryContainer = Color(p.onTertiaryContainer),
-    error = Color(p.error),
-    onError = Color(p.onError),
-    errorContainer = Color(p.errorContainer),
-    onErrorContainer = Color(p.onErrorContainer),
-    background = Color(p.background),
-    onBackground = Color(p.onBackground),
-    surface = Color(p.surface),
-    onSurface = Color(p.onSurface),
-    surfaceVariant = Color(p.surfaceVariant),
-    onSurfaceVariant = Color(p.onSurfaceVariant),
-    outline = Color(p.outline),
-    outlineVariant = Color(p.outlineVariant),
-    // peran turunan yang memang sama persis dengan token lain (tidak jadi token sendiri)
-    surfaceTint = Color(p.primary),
-    surfaceDim = Color(p.surfaceLowest),
-    surfaceBright = Color(p.surfaceHighest),
-    surfaceContainerLowest = Color(p.surfaceLowest),
-    surfaceContainerLow = Color(p.surface),
-    surfaceContainer = Color(p.surfaceVariant),
-    surfaceContainerHigh = Color(p.surfaceHigh),
-    surfaceContainerHighest = Color(p.surfaceHighest),
-    inverseSurface = Color(p.surfaceHigh),
-    inverseOnSurface = Color(p.onSurface),
-    inversePrimary = Color(p.accentB),
-)
+internal fun colorSchemeOf(p: ThemePalette): ColorScheme {
+    // v0.36.477: palet terang memakai skema terang supaya peran turunan yang tidak ditulis eksplisit ikut terang.
+    return if (Color(p.background).luminance() > 0.5f) lightColorScheme(
+        primary = Color(p.primary),
+        onPrimary = Color(p.onPrimary),
+        primaryContainer = Color(p.primaryContainer),
+        onPrimaryContainer = Color(p.onPrimaryContainer),
+        secondary = Color(p.secondary),
+        onSecondary = Color(p.onSecondary),
+        secondaryContainer = Color(p.secondaryContainer),
+        onSecondaryContainer = Color(p.onSecondaryContainer),
+        tertiary = Color(p.tertiary),
+        onTertiary = Color(p.onTertiary),
+        tertiaryContainer = Color(p.tertiaryContainer),
+        onTertiaryContainer = Color(p.onTertiaryContainer),
+        error = Color(p.error),
+        onError = Color(p.onError),
+        errorContainer = Color(p.errorContainer),
+        onErrorContainer = Color(p.onErrorContainer),
+        background = Color(p.background),
+        onBackground = Color(p.onBackground),
+        surface = Color(p.surface),
+        onSurface = Color(p.onSurface),
+        surfaceVariant = Color(p.surfaceVariant),
+        onSurfaceVariant = Color(p.onSurfaceVariant),
+        outline = Color(p.outline),
+        outlineVariant = Color(p.outlineVariant),
+        // peran turunan yang memang sama persis dengan token lain (tidak jadi token sendiri)
+        surfaceTint = Color(p.primary),
+        surfaceDim = Color(p.surfaceLowest),
+        surfaceBright = Color(p.surfaceHighest),
+        surfaceContainerLowest = Color(p.surfaceLowest),
+        surfaceContainerLow = Color(p.surface),
+        surfaceContainer = Color(p.surfaceVariant),
+        surfaceContainerHigh = Color(p.surfaceHigh),
+        surfaceContainerHighest = Color(p.surfaceHighest),
+        inverseSurface = Color(p.surfaceHigh),
+        inverseOnSurface = Color(p.onSurface),
+            inversePrimary = Color(p.accentB),
+    ) else darkColorScheme(
+        primary = Color(p.primary),
+        onPrimary = Color(p.onPrimary),
+        primaryContainer = Color(p.primaryContainer),
+        onPrimaryContainer = Color(p.onPrimaryContainer),
+        secondary = Color(p.secondary),
+        onSecondary = Color(p.onSecondary),
+        secondaryContainer = Color(p.secondaryContainer),
+        onSecondaryContainer = Color(p.onSecondaryContainer),
+        tertiary = Color(p.tertiary),
+        onTertiary = Color(p.onTertiary),
+        tertiaryContainer = Color(p.tertiaryContainer),
+        onTertiaryContainer = Color(p.onTertiaryContainer),
+        error = Color(p.error),
+        onError = Color(p.onError),
+        errorContainer = Color(p.errorContainer),
+        onErrorContainer = Color(p.onErrorContainer),
+        background = Color(p.background),
+        onBackground = Color(p.onBackground),
+        surface = Color(p.surface),
+        onSurface = Color(p.onSurface),
+        surfaceVariant = Color(p.surfaceVariant),
+        onSurfaceVariant = Color(p.onSurfaceVariant),
+        outline = Color(p.outline),
+        outlineVariant = Color(p.outlineVariant),
+        // peran turunan yang memang sama persis dengan token lain (tidak jadi token sendiri)
+        surfaceTint = Color(p.primary),
+        surfaceDim = Color(p.surfaceLowest),
+        surfaceBright = Color(p.surfaceHighest),
+        surfaceContainerLowest = Color(p.surfaceLowest),
+        surfaceContainerLow = Color(p.surface),
+        surfaceContainer = Color(p.surfaceVariant),
+        surfaceContainerHigh = Color(p.surfaceHigh),
+        surfaceContainerHighest = Color(p.surfaceHighest),
+        inverseSurface = Color(p.surfaceHigh),
+        inverseOnSurface = Color(p.onSurface),
+            inversePrimary = Color(p.accentB),
+    )
+}
 
 private class SchemeCache(val src: ThemePalette, val skema: ColorScheme)
 

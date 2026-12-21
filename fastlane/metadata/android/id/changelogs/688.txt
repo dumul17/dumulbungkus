@@ -1,0 +1,1 @@
+- Tema bawaan kini mengikuti mode siang/malam sistem, dengan pilihan Ikuti sistem, Terang, atau Gelap di kartu Tema. Tema kustom hasil impor tetap menang atas mode.

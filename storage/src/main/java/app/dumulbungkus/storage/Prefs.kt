@@ -14,6 +14,7 @@ object Prefs {
     private const val KEY_AUTO_DELETE_OLD = "auto_delete_old_zip"
     private const val KEY_TEMA_JSON = "tema_json"
     private const val KEY_TEMA_NAMA = "tema_nama"
+    private const val KEY_TEMA_MODE = "tema_mode"
     private const val KEY_LAST_FOLDER = "last_folder"
     private const val KEY_ZIP_FOLDER = "zip_folder"
     private const val KEY_ASK_ZIP = "ask_zip_location"
@@ -405,7 +406,14 @@ object Prefs {
         AppPrefs.sp(ctx).edit().putString(KEY_TEMA_JSON, json).putString(KEY_TEMA_NAMA, nama).apply()
     }
 
-    /** Kembali ke tema bawaan: kedua kunci dihapus. */
+    /** v0.36.477: mode tema bawaan (nama enum `core.TemaMode`); tidak ada kunci = SISTEM. Hanya lewat sini. */
+    fun temaMode(ctx: Context): String? = AppPrefs.sp(ctx).getString(KEY_TEMA_MODE, null)
+
+    fun setTemaMode(ctx: Context, mode: String) {
+        AppPrefs.sp(ctx).edit().putString(KEY_TEMA_MODE, mode).apply()
+    }
+
+    /** Kembali ke tema bawaan: kedua kunci dihapus (mode tidak disentuh). */
     fun hapusTema(ctx: Context) {
         AppPrefs.sp(ctx).edit().remove(KEY_TEMA_JSON).remove(KEY_TEMA_NAMA).apply()
     }

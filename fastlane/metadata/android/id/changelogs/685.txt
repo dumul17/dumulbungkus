@@ -1,0 +1,1 @@
+- Palet tema pindah ke satu sumber di core sebagai fondasi ekspor-impor tema, tanpa perubahan tampilan.

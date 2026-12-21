@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- v0.36.477: warna awal mode malam (palet ThemePalette.Bawaan). -->
+    <color name="dt_background">#28733A</color>
+    <color name="dt_surface">#1A4A2C</color>
+    <color name="dt_top">#2A7A35</color>
+    <color name="dt_bottom">#1F5E2C</color>
+</resources>

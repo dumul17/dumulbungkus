@@ -1,0 +1,1 @@
+- The default theme now follows the system light/dark mode, with Follow system, Light, or Dark choices on the Theme card. Imported custom themes still win over the mode.

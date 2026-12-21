@@ -1,41 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- v0.36.472: browser dan panel View memakai palet yang sama dengan Compose (DumulBungkusTheme): hijau daun, kuning-jingga, kaca hijau tua -->
-    <style name="Theme.DumulBungkus" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#F2CC60</item>
-        <item name="colorOnPrimary">#2B1D00</item>
-        <item name="colorPrimaryContainer">#F0883E</item>
+    <!-- v0.36.477: warna awal mode siang mengikuti palet terang; yang gelap di values-night/themes.xml. Panel browser ikut mode sistem di sini (plumbing palet kustom = patch terpisah) -->
+    <style name="Theme.DumulBungkus" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#7A5200</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#F2CC60</item>
         <item name="colorOnPrimaryContainer">#2B1000</item>
-        <item name="colorSecondary">#D6EFA6</item>
-        <item name="colorOnSecondary">#12300F</item>
-        <item name="colorSecondaryContainer">#1F5E2C</item>
-        <item name="colorOnSecondaryContainer">#E6F7BF</item>
-        <item name="colorTertiary">#F0883E</item>
-        <item name="colorOnTertiary">#2B1000</item>
-        <item name="colorTertiaryContainer">#7A3F10</item>
-        <item name="colorOnTertiaryContainer">#FFD9BF</item>
-        <item name="colorError">#FF8F8A</item>
-        <item name="colorOnError">#3A0010</item>
-        <item name="colorErrorContainer">#7A2430</item>
-        <item name="colorOnErrorContainer">#FFE1E3</item>
-        <item name="android:colorBackground">#28733A</item>
-        <item name="colorOnBackground">#F4FBEA</item>
+        <item name="colorSecondary">#356B27</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#D6EFA6</item>
+        <item name="colorOnSecondaryContainer">#12300F</item>
+        <item name="colorTertiary">#A64A00</item>
+        <item name="colorOnTertiary">#FFFFFF</item>
+        <item name="colorTertiaryContainer">#FFDCBE</item>
+        <item name="colorOnTertiaryContainer">#4A2400</item>
+        <item name="colorError">#B3261E</item>
+        <item name="colorOnError">#FFFFFF</item>
+        <item name="colorErrorContainer">#F9DEDC</item>
+        <item name="colorOnErrorContainer">#410E0B</item>
+        <item name="android:colorBackground">#E2F0CB</item>
+        <item name="colorOnBackground">#173A1E</item>
         <!-- colorSurface harus buram: bar dan panel browser memakainya sebagai latar di atas halaman web -->
-        <item name="colorSurface">#1A4A2C</item>
-        <item name="colorOnSurface">#FBEFF8</item>
-        <item name="colorSurfaceVariant">#2B6040</item>
-        <item name="colorOnSurfaceVariant">#E3F0D2</item>
-        <item name="colorOutline">#CFE6B0</item>
-        <item name="colorOutlineVariant">#5E9A5F</item>
-        <item name="colorSurfaceContainerLowest">#0F2E1B</item>
-        <item name="colorSurfaceContainerLow">#F01A4A2C</item>
-        <item name="colorSurfaceContainer">#F0205232</item>
-        <item name="colorSurfaceContainerHigh">#F2205232</item>
-        <item name="colorSurfaceContainerHighest">#F22A6140</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">#1B2A1D</item>
+        <item name="colorSurfaceVariant">#E3F0D8</item>
+        <item name="colorOnSurfaceVariant">#3D5238</item>
+        <item name="colorOutline">#55704C</item>
+        <item name="colorOutlineVariant">#A8C29A</item>
+        <item name="colorSurfaceContainerLowest">#DCECCB</item>
+        <item name="colorSurfaceContainerLow">#F2FFFFFF</item>
+        <item name="colorSurfaceContainer">#F2E3F0D8</item>
+        <item name="colorSurfaceContainerHigh">#F2F4FAEC</item>
+        <item name="colorSurfaceContainerHighest">#F2FFFFFF</item>
     </style>
 
-    <!-- Layar Compose: gelap, warnanya diatur di DumulBungkusTheme; ini hanya mencegah kilat putih dan mewarnai bilah sistem -->
-    <style name="Theme.DumulBungkus.Compose" parent="Theme.Material3.Dark.NoActionBar">
+    <!-- Layar Compose: warnanya diatur di DumulBungkusTheme; ini hanya warna awal sebelum Compose jalan (dt_* ikut values/values-night) -->
+    <style name="Theme.DumulBungkus.Compose" parent="Theme.Material3.Light.NoActionBar">
         <item name="android:windowBackground">@color/dt_background</item>
         <item name="android:statusBarColor">@color/dt_top</item>
         <item name="android:navigationBarColor">@color/dt_bottom</item>

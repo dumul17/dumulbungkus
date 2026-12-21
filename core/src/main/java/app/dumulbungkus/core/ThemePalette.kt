@@ -105,6 +105,32 @@ data class ThemePalette(
         /** Hijau daun + ungu jantung pisang, sama persis dengan nilai sebelum v0.36.474. */
         val Bawaan = ThemePalette()
 
+        /**
+         * v0.36.477: pasangan siang hijau daun — latar hijau sangat muda, kartu putih kehijauan tembus pandang, teks hijau tua,
+         * aksen kuning-jingga digelapkan supaya kontras di atas terang. 41 token yang sama; [ThemeContrast.peringatan] wajib kosong
+         * (dikunci `ThemeContrastTest`, sama seperti [Bawaan]).
+         */
+        val Terang = ThemePalette(
+            backgroundTop = 0xFFEAF5D6, background = 0xFFE2F0CB, backgroundBottom = 0xFFD6EAB8,
+            surface = 0xF2FFFFFF, surfaceVariant = 0xB8E3F0D8, surfaceHigh = 0xF2F4FAEC,
+            surfaceHighest = 0xF2FFFFFF, surfaceLowest = 0xFFDCECCB,
+            primary = 0xFF7A5200, onPrimary = 0xFFFFFFFF,
+            primaryContainer = 0xFFF2CC60, onPrimaryContainer = 0xFF2B1D00,
+            secondary = 0xFF356B27, onSecondary = 0xFFFFFFFF,
+            secondaryContainer = 0xFFD6EFA6, onSecondaryContainer = 0xFF12300F,
+            tertiary = 0xFFA64A00, onTertiary = 0xFFFFFFFF,
+            tertiaryContainer = 0xFFFFDCBE, onTertiaryContainer = 0xFF4A2400,
+            error = 0xFFB3261E, onError = 0xFFFFFFFF,
+            errorContainer = 0xFFF9DEDC, onErrorContainer = 0xFF410E0B,
+            onBackground = 0xFF173A1E, onSurface = 0xFF1B2A1D, onSurfaceVariant = 0xFF3D5238,
+            outline = 0xFF55704C, outlineVariant = 0xFFA8C29A,
+            accentA = 0xFF9A6200, accentB = 0xFFB34A00,
+            brandSoft = 0xFF2E6B24, brandEnd = 0xFFC25E00,
+            glassBase = 0x66FFFFFF, glassSheen = 0x4DB07CC6,
+            toastTop = 0xF2EEF7E2, toastBottom = 0xF2EADFF2, barBase = 0xFFEAF4DE,
+            ok = 0xFF1E6B2E, warn = 0xFF8A5A00, fail = 0xFFB3261E,
+        )
+
         /** Bangun dari peta nama -> ARGB; kunci yang tidak ada jatuh ke [Bawaan] per kunci, kunci tak dikenal diabaikan. */
         fun fromMap(m: Map<String, Long>): ThemePalette {
             val d = Bawaan
@@ -141,9 +167,22 @@ data class ThemePalette(
 }
 
 /**
- * Palet yang sedang dipakai oleh sisi View (toast kaca, `BrowserGlass`, `LoginActivity`). Satu-satunya penulis adalah `ui.TemaAktif`
- * (v0.36.475), yang mengisinya dari penyimpanan saat proses mulai dan tiap tema diganti; sisi Compose membaca state `TemaAktif.palet`.
+ * Palet yang sedang dipakai oleh sisi View (toast kaca, `BrowserGlass`, `LoginActivity`). Satu-satunya penulis adalah `storage.TemaStore`
+ * (v0.36.476), yang mengisinya dari penyimpanan saat proses mulai dan tiap tema diganti; sisi Compose membaca state `TemaAktif.palet`.
  */
+/**
+ * v0.36.477: pilihan mode tema bawaan. Mode hanya menentukan palet bawaan mana yang dipakai; tema kustom hasil impor tetap menang.
+ * Murni di core supaya resolusinya dites JVM.
+ */
+enum class TemaMode { SISTEM, TERANG, GELAP }
+
+/** Palet bawaan untuk [mode]; [sistemGelap] hanya dipakai saat [TemaMode.SISTEM]. */
+fun paletBawaan(mode: TemaMode, sistemGelap: Boolean): ThemePalette = when (mode) {
+    TemaMode.TERANG -> ThemePalette.Terang
+    TemaMode.GELAP -> ThemePalette.Bawaan
+    TemaMode.SISTEM -> if (sistemGelap) ThemePalette.Bawaan else ThemePalette.Terang
+}
+
 object ActivePalette {
     @Volatile
     var current: ThemePalette = ThemePalette.Bawaan

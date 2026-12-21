@@ -12,9 +12,10 @@ import org.junit.Test
  * v0.36.382 (multi-module, storage): ketujuh berkas pindah verbatim ke modul Gradle `:storage` (`storage/src/main/java/...`). Satu-satunya
  * perubahan produksi: `Updater.compareVersions` dari `internal` jadi public (dipakai ComposeHostActivity di :app; `internal` tidak tembus modul).
  * v0.36.476 (tema ekspor-impor, patch 3): `TemaStore` (tema tersimpan + satu-satunya penulis `core.ActivePalette.current`) masuk storage; storage>core 7 -> 10.
+ * v0.36.477 (tema mode sistem): `TemaStore` membaca `core.TemaMode`/`core.paletBawaan`; storage>core 10 -> 12.
  */
 class StoragePackageBoundaryTest {
-    private val bolehDariLuar = setOf("core.ActivePalette", "core.BODY_PARSE_MAX", "core.LinkFinder", "core.ShareInfo", "core.Sources", "core.ThemeJson", "core.ThemePalette", "core.textCapped")
+    private val bolehDariLuar = setOf("core.ActivePalette", "core.BODY_PARSE_MAX", "core.LinkFinder", "core.ShareInfo", "core.Sources", "core.TemaMode", "core.ThemeJson", "core.ThemePalette", "core.paletBawaan", "core.textCapped")
 
     private fun files() = AkarSumber.kt("storage").toList()
 

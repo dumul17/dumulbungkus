@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.core.view.WindowCompat
 import app.dumulbungkus.core.ActivePalette
+import app.dumulbungkus.core.TemaMode
 import app.dumulbungkus.core.ThemePalette
 import app.dumulbungkus.storage.TemaStore
 
@@ -26,13 +27,18 @@ import app.dumulbungkus.storage.TemaStore
 object TemaAktif {
     private var paletState by mutableStateOf(ThemePalette.Bawaan)
     private var namaState by mutableStateOf("")
+    private var modeState by mutableStateOf(TemaMode.SISTEM)
+    private var kustomState by mutableStateOf(false)
 
     val palet: ThemePalette get() = paletState
 
     /** Nama tema aktif; kosong = bawaan. */
     val nama: String get() = namaState
 
-    val bawaan: Boolean get() = paletState === ThemePalette.Bawaan
+    /** v0.36.477: tidak ada tema kustom (paletnya bawaan mode terpilih, terang atau gelap). */
+    val bawaan: Boolean get() = !kustomState
+
+    val mode: TemaMode get() = modeState
 
     fun muat(ctx: Context) {
         TemaStore.muat(ctx)
@@ -50,9 +56,17 @@ object TemaAktif {
         salin()
     }
 
+    /** Ganti mode bawaan; tema kustom tetap menang sampai kembali ke bawaan. */
+    fun setMode(ctx: Context, mode: TemaMode) {
+        TemaStore.setMode(ctx, mode)
+        salin()
+    }
+
     private fun salin() {
         paletState = ActivePalette.current
         namaState = TemaStore.nama
+        modeState = TemaStore.mode
+        kustomState = TemaStore.adaKustom
     }
 }
 

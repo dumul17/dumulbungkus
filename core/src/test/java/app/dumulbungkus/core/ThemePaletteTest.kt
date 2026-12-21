@@ -146,4 +146,12 @@ class ThemePaletteTest {
     @Test fun bomDiawalBerkasDiterima() {
         assertTrue(ThemeJson.parse("\uFEFF{\"bungkusTema\":1}") is ThemeJson.Hasil.Ok)
     }
+
+    @Test fun paletBawaanMengikutiMode() {
+        // v0.36.477: SISTEM mengikuti sistem, TERANG/GELAP memaksa
+        assertEquals(ThemePalette.Terang, paletBawaan(TemaMode.SISTEM, sistemGelap = false))
+        assertEquals(ThemePalette.Bawaan, paletBawaan(TemaMode.SISTEM, sistemGelap = true))
+        assertEquals(ThemePalette.Terang, paletBawaan(TemaMode.TERANG, sistemGelap = true))
+        assertEquals(ThemePalette.Bawaan, paletBawaan(TemaMode.GELAP, sistemGelap = false))
+    }
 }

@@ -81,9 +81,9 @@ class PackageGraphBoundaryTest {
         "extract>storage" to 5, // v0.36.476: LoginActivity memuat tema (TemaStore)
         "media>core" to 10,
         "root>browser" to 1,
-        "storage>core" to 10, // v0.36.476: TemaStore (ActivePalette, ThemeJson, ThemePalette)
+        "storage>core" to 12, // v0.36.477: TemaStore +TemaMode, +paletBawaan; v0.36.476: 10 TemaStore (ActivePalette, ThemeJson, ThemePalette)
         "ui>backup" to 1,
-        "ui>core" to 38, // v0.36.476: kartu Tema ekspor-impor (TemaCard 3, TemaAktif 2); v0.36.475: 36: palet tema (DumulBungkusTheme 1, GlassSurface 1, GlassToast 1, TemaAktif 3); v0.36.474: 35
+        "ui>core" to 40, // v0.36.477: TemaAktif +TemaMode, TemaCard +TemaMode; // v0.36.476: kartu Tema ekspor-impor (TemaCard 3, TemaAktif 2); v0.36.475: 36: palet tema (DumulBungkusTheme 1, GlassSurface 1, GlassToast 1, TemaAktif 3); v0.36.474: 35
         "ui>download" to 64,
         "ui>extract" to 17,
         "ui>media" to 13, // v0.36.457: BerkasConvert mengimpor RemuxLog (failAlert + log remux)

@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
+import app.dumulbungkus.core.TemaMode
 import app.dumulbungkus.core.ThemeContrast
 import app.dumulbungkus.core.ThemeJson
 import app.dumulbungkus.core.ThemePalette
@@ -63,11 +64,20 @@ internal fun TemaCard() {
     }
 
     val aktif = when {
-        TemaAktif.bawaan -> stringResource(R.string.tema_bawaan)
+        TemaAktif.bawaan -> stringResource(
+            when (TemaAktif.mode) {
+                TemaMode.SISTEM -> R.string.tema_bawaan_sistem
+                TemaMode.TERANG -> R.string.tema_bawaan_terang
+                TemaMode.GELAP -> R.string.tema_bawaan_gelap
+            },
+        )
         TemaAktif.nama.isEmpty() -> stringResource(R.string.tema_tanpa_nama)
         else -> TemaAktif.nama
     }
-    val namaEkspor = TemaAktif.nama.ifEmpty { ThemeJson.NAMA_BAWAAN }
+    // v0.36.477: nama ekspor mengikuti palet yang tampil, bukan tetap "Hijau Daun" untuk palet terang.
+    val namaEkspor = TemaAktif.nama.ifEmpty {
+        if (TemaAktif.palet === ThemePalette.Terang) "Hijau Daun Terang" else "Hijau Daun Gelap"
+    }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -152,6 +162,33 @@ internal fun TemaCard() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(text = stringResource(R.string.tema_aktif, aktif), style = MaterialTheme.typography.bodyMedium)
+        // v0.36.477: pilihan mode bawaan; tema kustom tetap menang, mode berlaku begitu kembali ke bawaan.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((mode, label) in listOf(
+                TemaMode.SISTEM to R.string.tema_mode_sistem,
+                TemaMode.TERANG to R.string.tema_mode_terang,
+                TemaMode.GELAP to R.string.tema_mode_gelap,
+            )) {
+                if (TemaAktif.mode == mode) {
+                    androidx.compose.material3.Button(
+                        onClick = { TemaAktif.setMode(ctx, mode) },
+                        enabled = !working,
+                    ) { Text(stringResource(label)) }
+                } else {
+                    OutlinedButton(
+                        onClick = { TemaAktif.setMode(ctx, mode) },
+                        enabled = !working,
+                    ) { Text(stringResource(label)) }
+                }
+            }
+        }
+        if (!TemaAktif.bawaan) {
+            Text(
+                text = stringResource(R.string.tema_mode_kustom_menang),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         OutlinedButton(
             onClick = { create.launch(ThemeJson.namaBerkas(namaEkspor)) },
             enabled = !working,

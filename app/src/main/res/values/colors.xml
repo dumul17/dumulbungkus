@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="dt_background">#28733A</color>
-    <color name="dt_surface">#1A4A2C</color>
-    <color name="dt_top">#2A7A35</color>
-    <color name="dt_bottom">#1F5E2C</color>
+    <!-- v0.36.477: warna awal mode siang (palet ThemePalette.Terang); yang gelap di values-night. Sesudah Compose jalan bilah mengikuti palet. -->
+    <color name="dt_background">#E2F0CB</color>
+    <color name="dt_surface">#FFFFFF</color>
+    <color name="dt_top">#EAF5D6</color>
+    <color name="dt_bottom">#D6EAB8</color>
 </resources>

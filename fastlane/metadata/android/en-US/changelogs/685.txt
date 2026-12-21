@@ -1,0 +1,1 @@
+- Theme palette moved to a single source in core as the foundation for theme export/import, with no visual change.

@@ -22,6 +22,8 @@ class ThemeContrastTest {
 
     @Test fun bawaanBersihDariPeringatan() {
         assertEquals(emptyList<String>(), ThemeContrast.peringatan(ThemePalette.Bawaan))
+        // v0.36.477: palet terang bawaan juga wajib bersih peringatan
+        assertEquals(emptyList<String>(), ThemeContrast.peringatan(ThemePalette.Terang))
     }
 
     @Test fun teksTerangDiLatarTerangDiperingatkan() {
