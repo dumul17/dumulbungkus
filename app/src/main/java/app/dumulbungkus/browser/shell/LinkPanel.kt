@@ -5,6 +5,7 @@ import android.webkit.WebView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.TapTarget
 import app.dumulbungkus.core.LinkClean
@@ -72,15 +73,15 @@ internal class LinkPanel(
             labels.add(label)
             acts.add(act)
         }
-        if (share != null) add("Ambil file (${share.source.label})") { grab(share) }
-        add(if (isImage) "Buka gambar di tab baru" else "Buka di tab baru") { openTab(url) }
-        add("Buka di tab Privat") { openIncognito(url) }
-        add(if (isImage) "Salin alamat gambar" else "Salin URL") { copyText(url) }
+        if (share != null) add(activity.getString(R.string.br_link_grab_file, if (share.source.id == "direct") activity.getString(R.string.br_direct_link_label) else share.source.label)) { grab(share) }
+        add(if (isImage) activity.getString(R.string.br_link_open_image_new_tab) else activity.getString(R.string.br_link_open_new_tab)) { openTab(url) }
+        add(activity.getString(R.string.br_link_open_private_tab)) { openIncognito(url) }
+        add(if (isImage) activity.getString(R.string.br_link_copy_image_address) else activity.getString(R.string.br_link_copy_url)) { copyText(url) }
         val clean = LinkClean.clean(url)
-        if (clean != url) add("Salin tautan yang bersih") { copyText(clean) }
-        if (!isImage && linkText.isNotBlank()) add("Salin teks link") { copyText(linkText.trim()) }
-        add(if (isImage) "Unduh gambar" else "Unduh link") { download(url) }
-        add(if (isImage) "Bagikan alamat gambar" else "Bagikan link") { shareText(url) }
+        if (clean != url) add(activity.getString(R.string.br_link_copy_clean)) { copyText(clean) }
+        if (!isImage && linkText.isNotBlank()) add(activity.getString(R.string.br_link_copy_text)) { copyText(linkText.trim()) }
+        add(if (isImage) activity.getString(R.string.br_link_download_image) else activity.getString(R.string.br_link_download_link)) { download(url) }
+        add(if (isImage) activity.getString(R.string.br_link_share_image) else activity.getString(R.string.br_link_share_link)) { shareText(url) }
         val ink = MaterialColors.getColor(activity, com.google.android.material.R.attr.colorOnSurface, Color.WHITE)
         val dim = MaterialColors.getColor(activity, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.GRAY)
         val head = LinearLayout(activity).apply {

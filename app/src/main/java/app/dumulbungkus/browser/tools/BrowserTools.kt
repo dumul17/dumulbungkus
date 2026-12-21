@@ -114,9 +114,9 @@ object BrowserTools {
         }
     }
 
-    private fun copy(a: AppCompatActivity, text: String, msg: String = "Disalin") {
+    private fun copy(a: AppCompatActivity, text: String, msg: String? = null) {
         a.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("browser", text))
-        BrowserToast.makeText(a, msg, Toast.LENGTH_SHORT).show()
+        BrowserToast.makeText(a, msg ?: a.getString(R.string.br_browser_copied), Toast.LENGTH_SHORT).show()
     }
 
     private fun divider(a: AppCompatActivity, l: BrowserPanels.Look) = View(a).apply {
@@ -137,7 +137,7 @@ object BrowserTools {
             setPadding(l.px(4), l.px(4), l.px(8), l.px(4))
         }
         val back = l.icon(R.drawable.ic_arrow_back).apply {
-            contentDescription = "Kembali"
+            contentDescription = a.getString(R.string.br_browser_back)
             setPadding(l.px(12), l.px(12), l.px(12), l.px(12))
             l.pressable(this)
             setOnClickListener { dlg.dismiss() }
@@ -183,14 +183,14 @@ object BrowserTools {
         val path = if (host != null) pathCandidate(e.url) else null
         val labels = ArrayList<String>()
         val acts = ArrayList<() -> Unit>()
-        labels.add("Salin alamat")
+        labels.add(a.getString(R.string.br_netlog_copy_address))
         acts.add { copy(a, e.url) }
         if (host != null) {
-            labels.add("Blokir semua dari $host")
+            labels.add(a.getString(R.string.br_netlog_block_host, host))
             acts.add { saveRule(a, listOf(host), emptyList()) }
         }
         if (path != null) {
-            labels.add("Blokir alamat berisi $path")
+            labels.add(a.getString(R.string.br_netlog_block_path, path))
             acts.add { saveRule(a, emptyList(), listOf(path)) }
         }
         // v0.36.71: permintaan milik situs sendiri tidak bisa diblokir hostnya, tapi alamat persisnya bisa dijawab kosong (butuh saklar "Jawab kosong" di Adblock)
@@ -201,27 +201,27 @@ object BrowserTools {
         }
         val site = pageHost.removePrefix("www.")
         if (ownPath != null && AdRules.cleanPath(ownPath) != null && !AdBlock.isNever(site)) {
-            labels.add("Jawab kosong $ownPath di $site")
+            labels.add(a.getString(R.string.br_netlog_empty_reply, ownPath, site))
             acts.add {
                 val n = AdRules.addUser(a, emptyList(), null, emptyList(), site to ownPath)
                 BrowserToast.makeText(
                     a,
-                    if (n > 0) "Disimpan. Nyalakan Adblock > Jawab kosong permintaan iklan situs, lalu muat ulang" else "Sudah ada di aturan saya",
+                    if (n > 0) a.getString(R.string.br_netlog_empty_saved) else a.getString(R.string.br_netlog_rule_exists),
                     Toast.LENGTH_LONG,
                 ).show()
             }
         }
         val note = when {
-            e.main -> "Halaman utama tidak bisa diblokir."
-            host == null && labels.size == 1 -> "Situs ini sendiri atau host yang dilindungi, jadi tidak bisa diblokir."
+            e.main -> a.getString(R.string.br_netlog_main_no_block)
+            host == null && labels.size == 1 -> a.getString(R.string.br_netlog_own_no_block)
             else -> null
         }
         val dlg = MaterialAlertDialogBuilder(a).setTitle(e.url.substringAfter("://").take(70))
         if (note != null) {
             // daftar pilihan dan pesan tidak dipakai bersamaan: tinggal satu aksi (salin), jadi jadikan tombol
-            dlg.setMessage(note).setPositiveButton("Salin alamat") { _, _ -> copy(a, e.url) }.setNegativeButton("Tutup", null)
+            dlg.setMessage(note).setPositiveButton(a.getString(R.string.br_netlog_copy_address)) { _, _ -> copy(a, e.url) }.setNegativeButton(a.getString(R.string.br_browser_close), null)
         } else {
-            dlg.setItems(labels.toTypedArray()) { _, i -> acts[i]() }.setNegativeButton("Batal", null)
+            dlg.setItems(labels.toTypedArray()) { _, i -> acts[i]() }.setNegativeButton(a.getString(R.string.br_browser_cancel), null)
         }
         dlg.show()
     }
@@ -230,7 +230,7 @@ object BrowserTools {
         val n = AdRules.addUser(a, hosts, null, paths)
         BrowserToast.makeText(
             a,
-            if (n > 0) "Disimpan ke Aturan iklan saya. Muat ulang halaman supaya berlaku" else "Sudah ada di aturan saya",
+            if (n > 0) a.getString(R.string.br_netlog_rule_saved) else a.getString(R.string.br_netlog_rule_exists),
             Toast.LENGTH_LONG,
         ).show()
     }
@@ -239,9 +239,9 @@ object BrowserTools {
         val l = BrowserPanels.Look(a)
         val dlg = Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar)
         var query = ""
-        val title = l.text("Log jaringan", 17f)
-        val clearBtn = l.text("Bersihkan", 14f)
-        val copyBtn = l.text("Salin", 14f)
+        val title = l.text(a.getString(R.string.br_menu_net_log), 17f)
+        val clearBtn = l.text(a.getString(R.string.br_netlog_clear), 14f)
+        val copyBtn = l.text(a.getString(R.string.br_netlog_copy), 14f)
         val root = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(l.surface)
@@ -251,7 +251,7 @@ object BrowserTools {
         root.addView(header(a, l, dlg, title, copyBtn, clearBtn), l.lp(MATCH, WRAP))
         root.addView(divider(a, l), l.lp(MATCH, 1))
         val search = EditText(a).apply {
-            hint = "Cari alamat"
+            hint = a.getString(R.string.br_netlog_search_hint)
             setSingleLine()
             textSize = 15f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
@@ -276,11 +276,11 @@ object BrowserTools {
 
         fun render() {
             val rows = shown()
-            title.text = "Log jaringan (${rows.size})"
+            title.text = a.getString(R.string.br_netlog_title_count, rows.size)
             list.removeAllViews()
             if (rows.isEmpty()) {
                 list.addView(
-                    l.text(if (query.isBlank()) "Belum ada permintaan tercatat" else "Tidak ada hasil", 15f).apply {
+                    l.text(if (query.isBlank()) a.getString(R.string.br_netlog_empty) else a.getString(R.string.br_browser_no_results), 15f).apply {
                         alpha = 0.6f
                         gravity = Gravity.CENTER
                         setPadding(0, l.px(48), 0, 0)
@@ -300,9 +300,9 @@ object BrowserTools {
                 }
                 val tag = buildString {
                     append(e.method).append(" · ").append(e.type).append(" · ").append(String.format(java.util.Locale.US, "+%.2fs", (e.at - (t0 ?: e.at)) / 1000.0))
-                    if (e.blocked) append(" · diblokir")
+                    if (e.blocked) append(a.getString(R.string.br_netlog_blocked_tag))
                     if (e.shadow >= 0) { // v0.36.396: skor bayangan; belum vonis, jadi tidak dicat merah
-                        append(" · skor ").append(AdBlock.shadowScoreOf(e.shadow))
+                        append(a.getString(R.string.br_netlog_score_tag, AdBlock.shadowScoreOf(e.shadow)))
                         if (!e.blocked && AdBlock.shadowWouldBlock(e.shadow)) append(" · shadow")
                     }
                 }
@@ -342,7 +342,7 @@ object BrowserTools {
                 rows.asReversed().joinToString("\n") {
                     String.format(java.util.Locale.US, "+%.2fs ", (it.at - t0) / 1000.0) + (if (it.blocked) "[BLOK] " else "") + (if (it.shadow >= 0) "[SKOR${AdBlock.shadowScoreOf(it.shadow)}] " else "") + "${it.method} ${it.url}"
                 },
-                "${rows.size} alamat disalin",
+                a.getString(R.string.br_netlog_copied_count, rows.size),
             )
         }
         render()
@@ -403,16 +403,16 @@ object BrowserTools {
         } catch (_: Exception) {
             ""
         }
-        val title = l.text(if (host.isEmpty()) "Sumber" else "Sumber · $host", 17f)
-        val wrapBtn = l.text("Bungkus", 14f)
-        val copyBtn = l.text("Salin", 14f)
+        val title = l.text(if (host.isEmpty()) a.getString(R.string.br_source_title) else a.getString(R.string.br_source_title_host, host), 17f)
+        val wrapBtn = l.text(a.getString(R.string.br_source_wrap), 14f)
+        val copyBtn = l.text(a.getString(R.string.br_netlog_copy), 14f)
         val root = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(l.surface)
         }
         root.addView(header(a, l, dlg, title, wrapBtn, copyBtn), l.lp(MATCH, WRAP))
         root.addView(divider(a, l), l.lp(MATCH, 1))
-        val note = l.text("Mengambil sumber…", 12f).apply {
+        val note = l.text(a.getString(R.string.br_source_fetching), 12f).apply {
             alpha = 0.7f
             setPadding(l.px(16), l.px(6), l.px(16), l.px(6))
         }
@@ -454,25 +454,25 @@ object BrowserTools {
         fun show(text: String?, label: String) {
             if (closed) return
             if (text == null) {
-                note.text = "Sumber tidak bisa diambil"
+                note.text = a.getString(R.string.br_source_fetch_fail)
                 return
             }
             val cut = text.length > SRC_CHARS
             tv.text = if (cut) text.substring(0, SRC_CHARS) else text
-            note.text = label + if (cut) " · ditampilkan ${SRC_CHARS / 1000} rb karakter pertama" else ""
+            note.text = label + if (cut) a.getString(R.string.br_source_truncated, SRC_CHARS / 1000) else ""
         }
 
         if (!url.startsWith("http")) {
-            dom { d -> a.runOnUiThread { show(d, "DOM halaman saat ini") } }
+            dom { d -> a.runOnUiThread { show(d, a.getString(R.string.br_source_dom)) } }
         } else {
             Thread {
                 val src = fetchSource(url, ua, incognito)
                 a.runOnUiThread {
                     if (src != null) {
-                        show(src, "Sumber asli")
+                        show(src, a.getString(R.string.br_source_original))
                     } else {
-                        note.text = "Pengambilan gagal, memakai DOM saat ini…"
-                        dom { d -> a.runOnUiThread { show(d, "DOM halaman saat ini (bukan sumber asli)") } }
+                        note.text = a.getString(R.string.br_source_fallback_dom)
+                        dom { d -> a.runOnUiThread { show(d, a.getString(R.string.br_source_dom_not_original)) } }
                     }
                 }
             }.start()

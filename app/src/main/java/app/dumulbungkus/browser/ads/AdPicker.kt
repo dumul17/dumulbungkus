@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.Toast
 import app.dumulbungkus.browser.shell.BrowserToast
+import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdRules
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -33,7 +34,7 @@ internal class AdPicker(
 
     /** Pesan hasil Tandai iklan lewat dialog (bukan toast: toast bisa tidak tampil di sebagian HP, mis. kalau notifikasi app dimatikan). */
     fun info(msg: String) {
-        MaterialAlertDialogBuilder(activity).setTitle("Tandai iklan").setMessage(msg).setPositiveButton("OK", null).show()
+        MaterialAlertDialogBuilder(activity).setTitle(activity.getString(R.string.br_pick_ad)).setMessage(msg).setPositiveButton(activity.getString(R.string.br_ok), null).show()
     }
 
     /**
@@ -44,7 +45,7 @@ internal class AdPicker(
      */
     fun start() {
         if (!pageUrl().startsWith("http", ignoreCase = true)) {
-            info("Belum ada halaman untuk ditandai.")
+            info(activity.getString(R.string.br_pick_no_page))
             return
         }
         stop()
@@ -54,14 +55,14 @@ internal class AdPicker(
         val ww = w.width
         val wh = w.height
         if (ww <= 0 || wh <= 0) {
-            info("Halaman belum siap. Coba lagi sebentar lagi.")
+            info(activity.getString(R.string.br_pick_not_ready))
             return
         }
         val dp = activity.resources.displayMetrics.density
         val root = android.widget.FrameLayout(activity)
         root.setBackgroundColor(0x33FFBE00)
         val bar = android.widget.TextView(activity).apply {
-            text = "Ketuk iklan yang mau dibuang\nTombol Back = batal"
+            text = activity.getString(R.string.br_pick_tap_hint)
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.BLACK)
             gravity = Gravity.CENTER
@@ -118,7 +119,7 @@ internal class AdPicker(
                 null
             }
             if (payload == null) {
-                info("Tandai iklan gagal: halaman tidak menjawab.")
+                info(activity.getString(R.string.br_pick_fail_no_answer))
             } else {
                 onPicked(payload)
             }
@@ -131,15 +132,15 @@ internal class AdPicker(
         val o = try {
             JSONObject(payload)
         } catch (_: Exception) {
-            info("Tandai iklan gagal: jawaban halaman tidak terbaca.")
+            info(activity.getString(R.string.br_pick_fail_unreadable))
             return
         }
         if (o.optInt("none") == 1) {
-            info("Tidak ada elemen di titik itu. Coba ketuk lagi.")
+            info(activity.getString(R.string.br_pick_none))
             return
         }
         o.optString("err").takeIf { it.isNotEmpty() }?.let {
-            info("Tandai iklan gagal: $it")
+            info(activity.getString(R.string.br_pick_fail, it))
             return
         }
         val pageHost = AdBlock.hostOf(pageUrl())
@@ -156,22 +157,22 @@ internal class AdPicker(
         val labels = ArrayList<String>()
         val kinds = ArrayList<Char>()
         if (hosts.isNotEmpty()) {
-            labels.add("Blokir sumbernya: " + hosts.joinToString(", "))
+            labels.add(activity.getString(R.string.br_pick_block_source, hosts.joinToString(", ")))
             kinds.add('h')
         }
         if (sel.isNotEmpty() && pageHost.isNotEmpty() && AdRules.cleanSel(sel) != null) {
-            labels.add("Sembunyikan kotaknya di $pageHost ($size)")
+            labels.add(activity.getString(R.string.br_pick_hide_box, pageHost, size))
             kinds.add('c')
         }
         if (labels.isEmpty()) {
-            info("Tidak ada yang bisa ditandai di titik itu. Coba ketuk tepat di iklannya.")
+            info(activity.getString(R.string.br_pick_nothing))
             return
         }
         val checked = BooleanArray(labels.size) { true }
         MaterialAlertDialogBuilder(activity)
-            .setTitle("Buang iklan ini?")
+            .setTitle(activity.getString(R.string.br_pick_remove_title))
             .setMultiChoiceItems(labels.toTypedArray(), checked) { _, i, on -> checked[i] = on }
-            .setPositiveButton("Simpan") { _, _ ->
+            .setPositiveButton(activity.getString(R.string.br_pick_save)) { _, _ ->
                 var n = 0
                 var reload = false
                 for (i in kinds.indices) {
@@ -188,10 +189,10 @@ internal class AdPicker(
                         )
                     }
                 }
-                BrowserToast.makeText(activity, if (n > 0) "Disimpan ($n aturan)" else "Sudah ada di aturan saya", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(activity, if (n > 0) activity.getString(R.string.br_pick_saved, n) else activity.getString(R.string.br_pick_already), Toast.LENGTH_SHORT).show()
                 if (reload && n > 0 && !onStart() && web().url != null) web().reload()
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(activity.getString(R.string.br_cancel), null)
             .show()
     }
 }

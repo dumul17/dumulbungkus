@@ -13,6 +13,7 @@ import android.webkit.WebView
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.dumulbungkus.R
 import com.google.android.material.color.MaterialColors
 
 /**
@@ -27,7 +28,7 @@ internal class FindBar(
 ) {
     private val input = EditText(activity).apply {
         setSingleLine()
-        hint = "Cari di halaman"
+        hint = activity.getString(R.string.br_menu_find_in_page)
         imeOptions = EditorInfo.IME_ACTION_SEARCH
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -73,8 +74,8 @@ internal class FindBar(
         visibility = View.GONE
         addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(this@FindBar.count)
-        addView(textButton("\u25B2", "Sebelumnya") { web().findNext(false) })
-        addView(textButton("\u25BC", "Berikutnya") { web().findNext(true) })
+        addView(textButton("\u25B2", activity.getString(R.string.br_find_prev)) { web().findNext(false) })
+        addView(textButton("\u25BC", activity.getString(R.string.br_find_next)) { web().findNext(true) })
         addView(closeButton { close() })
     }
 

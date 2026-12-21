@@ -3,6 +3,7 @@ package app.dumulbungkus.adblock
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import app.dumulbungkus.R
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -80,7 +81,7 @@ internal object ExtraLists {
         val main = Handler(Looper.getMainLooper())
         // v0.36.107: dua ketukan beruntun tidak boleh menjalankan dua pembaruan yang menulis berkas yang sama
         if (!updating.compareAndSet(false, true)) {
-            main.post { onDone(null, "pembaruan sedang berjalan") }
+            main.post { onDone(null, app.getString(R.string.br_extra_busy)) }
             return
         }
         Thread {
@@ -90,10 +91,10 @@ internal object ExtraLists {
                 var okAny = false
                 for (src in SOURCES) {
                     try {
-                        saveHosts(app, src, fetchHosts(client, src))
+                        saveHosts(app, src, fetchHosts(app, client, src))
                         okAny = true
                     } catch (e: Exception) {
-                        errors.add("${src.name}: ${e.message ?: "gagal"}")
+                        errors.add("${src.name}: ${e.message ?: app.getString(R.string.br_extra_failed)}")
                     }
                 }
                 if (okAny) {
@@ -117,20 +118,20 @@ internal object ExtraLists {
     @Volatile
     private var extraTried = false
 
-    private fun fetchHosts(client: OkHttpClient, src: ExtraSource): Set<String> {
+    private fun fetchHosts(app: Context, client: OkHttpClient, src: ExtraSource): Set<String> {
         client.newCall(Request.Builder().url(src.url).build()).execute().use { r ->
             if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
             val set = HashSet<String>()
-            val body = r.body ?: throw java.io.IOException("kosong")
+            val body = r.body ?: throw java.io.IOException(app.getString(R.string.br_extra_empty))
             // v0.36.107: daftar tidak dibaca tanpa batas (server salah atau diganti pihak lain bisa mengirim berkas raksasa)
-            if (body.contentLength() > HostList.MAX_BYTES) throw java.io.IOException("daftar terlalu besar")
-            HostList.capped(body.byteStream()).bufferedReader().useLines { lines ->
+            if (body.contentLength() > HostList.MAX_BYTES) throw java.io.IOException(app.getString(R.string.br_extra_too_big))
+            HostList.capped(body.byteStream(), tooLargeMsg = app.getString(R.string.br_extra_too_big_kb, HostList.MAX_BYTES / 1024)).bufferedReader().useLines { lines ->
                 for (l in lines) {
                     src.parse(l)?.let { set.add(it) }
                     if (set.size >= EXTRA_MAX) break
                 }
             }
-            if (set.size < src.min) throw java.io.IOException("daftar terlalu pendek (${set.size})")
+            if (set.size < src.min) throw java.io.IOException(app.getString(R.string.br_extra_too_short, set.size))
             return set
         }
     }
@@ -139,7 +140,7 @@ internal object ExtraLists {
         val tmp = File.createTempFile("${src.file}.", ".tmp", app.filesDir) // v0.36.107: nama unik per pembaruan
         try {
             tmp.bufferedWriter().use { w -> for (h in set.sorted()) w.appendLine(h) }
-            if (!tmp.renameTo(File(app.filesDir, src.file))) throw java.io.IOException("gagal menyimpan")
+            if (!tmp.renameTo(File(app.filesDir, src.file))) throw java.io.IOException(app.getString(R.string.br_extra_save_fail))
         } finally {
             if (tmp.exists()) tmp.delete() // sisa kalau gagal; setelah rename sudah tidak ada
         }

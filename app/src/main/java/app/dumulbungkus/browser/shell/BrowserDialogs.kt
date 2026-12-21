@@ -5,6 +5,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.sniff.DownloadSettingsText
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.extract.DirectLanes
@@ -21,13 +22,13 @@ internal object BrowserDialogs {
         val engines = BrowserStore.searchEngines
         val cur = engines.indexOfFirst { it.name == BrowserStore.searchEngine(context).name }
         MaterialAlertDialogBuilder(context)
-            .setTitle("Mesin pencari")
+            .setTitle(context.getString(R.string.br_search_engine_title))
             .setSingleChoiceItems(engines.map { it.name }.toTypedArray(), cur) { d, which ->
                 d.dismiss()
                 BrowserStore.setSearchEngine(context, engines[which])
-                BrowserToast.makeText(context, "Mesin pencari: ${engines[which].name}", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(context, context.getString(R.string.br_search_engine_toast, engines[which].name), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(context.getString(R.string.br_browser_cancel), null)
             .show()
     }
 
@@ -37,13 +38,13 @@ internal object BrowserDialogs {
      * ikut mengeluarkan login itu. Urutan centang dipakai pemanggil, jangan diubah sendirian.
      */
     fun clearData(context: Context, onOk: (BooleanArray) -> Unit) {
-        val labels = arrayOf("Cache", "Data formulir", "Riwayat", "Tab yang baru saja ditutup", "Penyimpanan web", "Cookie (Status masuk)")
+        val labels = arrayOf(context.getString(R.string.br_clear_cache), context.getString(R.string.br_clear_form_data), context.getString(R.string.br_browser_history), context.getString(R.string.br_clear_recent_tabs), context.getString(R.string.br_clear_web_storage), context.getString(R.string.br_clear_cookie))
         val checked = booleanArrayOf(true, true, true, true, false, false)
         MaterialAlertDialogBuilder(context)
-            .setTitle("Hapus data")
+            .setTitle(context.getString(R.string.br_clear_data_title))
             .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Oke") { _, _ ->
+            .setNegativeButton(context.getString(R.string.br_browser_cancel), null)
+            .setPositiveButton(context.getString(R.string.br_clear_data_ok)) { _, _ ->
                 if (checked.any { it }) onOk(checked)
             }
             .show()
@@ -64,9 +65,13 @@ internal object BrowserDialogs {
             setPadding(0, (12 * dp).toInt(), 0, 0)
         }
         fun renderLabel(n: Int) {
-            label.text = DownloadSettingsText.label(n)
+            label.text = DownloadSettingsText.label(context.getString(R.string.br_dlsettings_label), n)
             val per = if (Prefs.parallelOn(context)) Prefs.parallelCount(context) else 1
-            note.text = DownloadSettingsText.note(n, per)
+            note.text = DownloadSettingsText.note(
+                context.getString(R.string.br_dlsettings_note),
+                if (per > 1) context.getString(R.string.br_dlsettings_note_parallel, per) else context.getString(R.string.br_dlsettings_note_single),
+                n, per,
+            )
         }
         renderLabel(seek.progress + 1)
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -86,9 +91,9 @@ internal object BrowserDialogs {
             addView(note)
         }
         MaterialAlertDialogBuilder(context)
-            .setTitle("Setelan unduhan browser")
+            .setTitle(context.getString(R.string.br_dlsettings_title))
             .setView(box)
-            .setPositiveButton("Selesai", null)
+            .setPositiveButton(context.getString(R.string.br_browser_done), null)
             .show()
     }
 }

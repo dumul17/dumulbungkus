@@ -120,7 +120,7 @@ class StartPage(
         val link = LinkFinder.findAny(text) ?: return
         if (link == usedClip) return
         val shown = link.removePrefix("https://").removePrefix("http://").removePrefix("www.")
-        clipChip.text = (if (shown.length > 30) shown.take(30) + "…" else shown) + "  ·  Buka"
+        clipChip.text = act.getString(R.string.br_start_clip_open, if (shown.length > 30) shown.take(30) + "…" else shown)
         clipChip.setOnClickListener {
             usedClip = link
             clipChip.visibility = View.GONE
@@ -174,12 +174,12 @@ class StartPage(
             setOnClickListener { onOpen(e.url) }
             setOnLongClickListener {
                 MaterialAlertDialogBuilder(act)
-                    .setMessage("Hapus pintasan \"$name\"?")
-                    .setPositiveButton("Hapus") { _, _ ->
+                    .setMessage(act.getString(R.string.br_start_delete_shortcut, name))
+                    .setPositiveButton(act.getString(R.string.br_browser_delete)) { _, _ ->
                         BrowserStore.removeShortcut(act, e.url)
                         refresh()
                     }
-                    .setNegativeButton("Batal", null)
+                    .setNegativeButton(act.getString(R.string.br_browser_cancel), null)
                     .show()
                 true
             }

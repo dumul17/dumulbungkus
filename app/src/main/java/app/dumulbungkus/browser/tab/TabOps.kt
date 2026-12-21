@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.page.HeldWebs
@@ -41,7 +42,7 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
     fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = host.curTab().incognito, popup: Boolean = false) {
         if (BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
             // penuh: link tetap terbuka, di tab yang sama
-            if (url != null) host.go(url) else BrowserToast.makeText(a, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
+            if (url != null) host.go(url) else BrowserToast.makeText(a, a.getString(R.string.br_tabs_max, BrowserStore.MAX_TABS), Toast.LENGTH_SHORT).show()
             return
         }
         host.freezeCurrent(keep = true, hold = fromLink) // v0.36.98: tab pembuka ditahan hidup supaya Kembali ke sana instan
@@ -92,7 +93,7 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
         swipeToast?.cancel() // geser beruntun: toast lama diganti, tidak antre
         swipeToast = BrowserToast.makeText(
             a,
-            TabPlan.swipeLabel(i, BrowserStore.tabs.size, t.title, t.url),
+            TabPlan.swipeLabel(i, BrowserStore.tabs.size, t.title, t.url, a.getString(R.string.br_browser_new_tab)),
             Toast.LENGTH_SHORT,
         ).also { it.show() }
     }
@@ -148,7 +149,7 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
         val tabs = BrowserStore.tabs
         val c = BrowserStore.lastClosed() ?: return
         if (tabs.size >= BrowserStore.MAX_TABS) {
-            BrowserToast.makeText(a, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(a, a.getString(R.string.br_tabs_max, BrowserStore.MAX_TABS), Toast.LENGTH_SHORT).show()
             return
         }
         BrowserStore.closed.removeAt(BrowserStore.closed.lastIndex)
@@ -176,7 +177,7 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
             onNewIncognito = { host.openIncognito() },
             onCloseIncognito = { host.exitIncognito() },
             undoLabel = {
-                BrowserStore.lastClosed()?.tab?.let { t -> TabPlan.undoLabel(t.title, t.url) }
+                BrowserStore.lastClosed()?.tab?.let { t -> TabPlan.undoLabel(t.title, t.url, a.getString(R.string.br_browser_tab)) }
             },
             onUndo = { undoCloseTab() },
         )
@@ -205,9 +206,9 @@ internal object TabPlan {
     fun swipeTarget(cur: Int, dir: Int, size: Int): Int? = (cur + dir).takeIf { it in 0 until size }
 
     /** Toast sesudah geser: "posisi/jumlah · judul" (judul kosong: host alamat, lalu "Tab baru"). */
-    fun swipeLabel(i: Int, size: Int, title: String, url: String): String =
-        "${i + 1}/$size · " + title.ifEmpty { PageHost.of(url).ifEmpty { "Tab baru" } }
+    fun swipeLabel(i: Int, size: Int, title: String, url: String, newTabLabel: String): String =
+        "${i + 1}/$size · " + title.ifEmpty { PageHost.of(url).ifEmpty { newTabLabel } }
 
     /** Label tombol Urungkan: judul, lalu host alamat, lalu "Tab". */
-    fun undoLabel(title: String, url: String): String = title.ifEmpty { PageHost.of(url) }.ifEmpty { "Tab" }
+    fun undoLabel(title: String, url: String, tabLabel: String): String = title.ifEmpty { PageHost.of(url) }.ifEmpty { tabLabel }
 }

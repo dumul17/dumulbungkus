@@ -25,7 +25,7 @@ class BahasaParityTest {
         Regex("""%(?:\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?[a-zA-Z%]""").findAll(isi).map { it.value }.toList()
 
     @Test fun valuesEnParitasKunciDanFormat() {
-        for (berkas in listOf("strings.xml", "strings_player.xml", "strings_vault.xml")) {
+        for (berkas in listOf("strings.xml", "strings_player.xml", "strings_vault.xml", "strings_browser.xml")) {
             val id = strings("values", berkas)
             val en = strings("values-en", berkas)
             assertTrue("$berkas Indonesia kosong?", id.isNotEmpty())

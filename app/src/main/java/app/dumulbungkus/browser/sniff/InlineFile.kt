@@ -134,9 +134,9 @@ object InlineFile {
      * Nama berkas untuk unduhan `blob:` / `data:`: dari Content-Disposition (atribut `download` halaman) kalau ada, selain itu
      * "unduhan"; ekstensi ditambah dari tipe MIME kalau namanya belum punya. Nama dibersihkan dari karakter terlarang.
      */
-    fun nameFor(disposition: String?, mime: String?): String {
+    fun nameFor(disposition: String?, mime: String?, fallback: String): String {
         var name = (MediaSniffer.dispositionName(disposition) ?: "").replace(ILLEGAL, "_").trim().take(120)
-        if (name.isEmpty()) name = "unduhan"
+        if (name.isEmpty()) name = fallback
         val hasExt = name.substringAfterLast('.', "").let { it.isNotEmpty() && it.length <= 8 }
         if (!hasExt) {
             val m = mime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
@@ -150,10 +150,10 @@ object InlineFile {
      * v0.36.132: nama dari atribut `download` tautan blob ([HOOK_JS] mencatatnya, [blobJs] menyerahkannya), dibersihkan seperti
      * [nameFor]; ekstensi dari [mime] kalau namanya belum punya. Null kalau atributnya kosong.
      */
-    fun nameFromAttr(attr: String?, mime: String?): String? {
+    fun nameFromAttr(attr: String?, mime: String?, fallback: String): String? {
         val a = attr?.replace("\"", "")?.trim().orEmpty()
         if (a.isEmpty()) return null
-        return nameFor("attachment; filename=\"$a\"", mime)
+        return nameFor("attachment; filename=\"$a\"", mime, fallback)
     }
 
     /** Berapa Blob terakhir yang ditahan [HOOK_JS] (tiap Blob paling besar [BLOB_MAX_BYTES]). */

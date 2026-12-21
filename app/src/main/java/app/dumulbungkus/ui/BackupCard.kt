@@ -76,12 +76,12 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
                     try {
                         val plain = Backup.build(ctx, withLogin)
                         val out = if (withLogin) {
-                            Backup.encrypt(plain, (pass ?: throw IllegalStateException("kata sandi kosong")).toCharArray())
+                            Backup.encrypt(plain, (pass ?: throw IllegalStateException(ctx.getString(R.string.br_backup_empty_password))).toCharArray())
                         } else {
                             plain
                         }
                         val stream = ctx.contentResolver.openOutputStream(uri, "wt")
-                            ?: throw IOException("tidak bisa menulis berkas")
+                            ?: throw IOException(ctx.getString(R.string.br_backup_write_fail))
                         stream.use { it.write(out.toByteArray(Charsets.UTF_8)) }
                         null
                     } catch (e: Exception) {

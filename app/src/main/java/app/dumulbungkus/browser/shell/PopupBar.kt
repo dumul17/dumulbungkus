@@ -43,14 +43,14 @@ internal class PopupBar(
     val view: LinearLayout = LinearLayout(activity).apply {
         val dp = resources.displayMetrics.density
         val go = MaterialButton(activity).apply {
-            text = "Buka"
+            text = activity.getString(R.string.br_popup_open)
             setOnClickListener { onOpen() }
         }
         val close = ImageButton(activity).apply {
             val pad = (12 * dp).toInt()
             setImageResource(R.drawable.ic_close)
             imageTintList = ColorStateList.valueOf(ink)
-            contentDescription = "Tutup"
+            contentDescription = activity.getString(R.string.br_browser_close)
             background = null
             setPadding(pad, pad, pad, pad)
             setOnClickListener {
@@ -82,7 +82,7 @@ internal class PopupBar(
                 AdBlock.noteNav(u, false, false, false, "SPANDUK-DIAM") // v0.36.88
                 return@runOnUiThread
             }
-            text.text = "Popup diblokir: ${host.ifEmpty { "?" }}"
+            text.text = activity.getString(R.string.br_popup_blocked_host, host.ifEmpty { "?" })
             // di atas spanduk Unduh kalau sedang tampil; kalau tidak, sejajar dengannya
             (view.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
                 val dp = activity.resources.displayMetrics.density

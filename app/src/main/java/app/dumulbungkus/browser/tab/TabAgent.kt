@@ -2,6 +2,7 @@ package app.dumulbungkus.browser.tab
 
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.page.UaHints
 import app.dumulbungkus.browser.page.UserAgents
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -45,9 +46,9 @@ internal class TabAgent(
     /** Dialog pilih Agen pengguna untuk tab ini; halaman dimuat ulang kalau berubah. */
     fun showUserAgent() {
         val t = curTab()
-        val labels = UserAgents.presets.map { it.label }.toTypedArray()
+        val labels = UserAgents.presets.map { activity.getString(it.labelRes) }.toTypedArray()
         MaterialAlertDialogBuilder(activity)
-            .setTitle("Agen pengguna")
+            .setTitle(activity.getString(R.string.br_browser_user_agent))
             .setSingleChoiceItems(labels, t.ua) { d, which ->
                 d.dismiss()
                 if (which != t.ua) {
@@ -57,7 +58,7 @@ internal class TabAgent(
                     persistTabs()
                 }
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)
             .show()
     }
 }

@@ -270,7 +270,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showZoom() {
         if (onStart || web.url.isNullOrEmpty()) {
-            BrowserToast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(this, this.getString(R.string.br_browser_no_page), Toast.LENGTH_SHORT).show()
             return
         }
         zoomPanel.show()
@@ -355,7 +355,7 @@ class BrowserActivity : AppCompatActivity() {
                 // izin sementara sudah cukup untuk sesi ini
             }
             Prefs.setLastFolder(this, uri.toString())
-            BrowserToast.makeText(this, "Folder simpan: ${SaveFolder.name(this, uri)}", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(this, this.getString(R.string.br_browser_folder_toast, SaveFolder.name(this, uri)), Toast.LENGTH_SHORT).show()
             next?.invoke()
         }
     }
@@ -514,7 +514,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun adHopBlocked(view: WebView?, url: String, isRedirect: Boolean, hasGesture: Boolean) {
             tabOps.closeBornPopup(view, isRedirect, hasGesture) {
                 AdBlock.noteNav(url, hasGesture, isRedirect, false, "POPUP-TUTUP")
-                BrowserToast.makeText(this@BrowserActivity, "Popup iklan diblokir", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(this@BrowserActivity, this@BrowserActivity.getString(R.string.br_browser_popup_blocked_ad), Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -856,7 +856,7 @@ class BrowserActivity : AppCompatActivity() {
      */
     private fun downgradeIncognito(t: BrowserStore.Tab) {
         t.incognito = false
-        BrowserToast.makeText(this, "Penyamaran tidak bisa dipakai di WebView ini. Tab dibuka sebagai tab biasa (riwayat dan cookie tersimpan).", Toast.LENGTH_LONG).show()
+        BrowserToast.makeText(this, this.getString(R.string.br_browser_incognito_unavailable), Toast.LENGTH_LONG).show()
     }
 
     /** v0.36.44: popup skrip terakhir yang ditahan (untuk "Buka popup yang diblokir" di menu Adblock). Utas utama. */
@@ -1149,7 +1149,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun withPageUrl(act: (String) -> Unit) {
         val u = web.url.orEmpty()
         if (u.isEmpty()) {
-            BrowserToast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(this, this.getString(R.string.br_browser_no_page), Toast.LENGTH_SHORT).show()
             return
         }
         act(u)
@@ -1256,10 +1256,10 @@ class BrowserActivity : AppCompatActivity() {
         fbTracks.clear()
         dismissed.clear()
         if (on) {
-            BrowserToast.makeText(this, "Pengintai media nyala di tab ini. Putar videonya; kalau belum muncul, muat ulang halaman.", Toast.LENGTH_LONG).show()
+            BrowserToast.makeText(this, this.getString(R.string.br_browser_sniffer_on_toast), Toast.LENGTH_LONG).show()
             collector.scanDom(null) // video yang sudah ada di halaman
         } else {
-            BrowserToast.makeText(this, "Pengintai media mati", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(this, this.getString(R.string.br_browser_sniffer_off_toast), Toast.LENGTH_SHORT).show()
         }
         refresh()
     }
@@ -1289,7 +1289,7 @@ class BrowserActivity : AppCompatActivity() {
             pickFolder.launch(SaveFolder.current(this) ?: Prefs.lastFolder(this)?.let { Uri.parse(it) })
         } catch (_: Exception) {
             afterFolder = null
-            BrowserToast.makeText(this, "Tidak bisa membuka pemilih folder", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(this, this.getString(R.string.br_browser_folder_picker_fail), Toast.LENGTH_SHORT).show()
         }
     }
 

@@ -72,14 +72,14 @@ class TabPlanTest {
     }
 
     @Test fun labelGeserPakaiJudulLaluHostLaluTabBaru() {
-        assertEquals("2/3 · Judul", TabPlan.swipeLabel(1, 3, "Judul", "https://example.com/a"))
-        assertEquals("2/3 · example.com", TabPlan.swipeLabel(1, 3, "", "https://example.com/a"))
-        assertEquals("1/2 · Tab baru", TabPlan.swipeLabel(0, 2, "", ""))
+        assertEquals("2/3 · Judul", TabPlan.swipeLabel(1, 3, "Judul", "https://example.com/a", "Tab baru"))
+        assertEquals("2/3 · example.com", TabPlan.swipeLabel(1, 3, "", "https://example.com/a", "Tab baru"))
+        assertEquals("1/2 · Tab baru", TabPlan.swipeLabel(0, 2, "", "", "Tab baru"))
     }
 
     @Test fun labelUrungkanPakaiJudulLaluHostLaluTab() {
-        assertEquals("Judul", TabPlan.undoLabel("Judul", "https://example.com/a"))
-        assertEquals("example.com", TabPlan.undoLabel("", "https://example.com/a"))
-        assertEquals("Tab", TabPlan.undoLabel("", ""))
+        assertEquals("Judul", TabPlan.undoLabel("Judul", "https://example.com/a", "Tab"))
+        assertEquals("example.com", TabPlan.undoLabel("", "https://example.com/a", "Tab"))
+        assertEquals("Tab", TabPlan.undoLabel("", "", "Tab"))
     }
 }

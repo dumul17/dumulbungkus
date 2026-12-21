@@ -398,7 +398,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun fetchHeadlessAware(extractor: Extractor, link: String): ShareInfo = try {
         extractor.fetch(link)
     } catch (v: VerifyException) {
-        _checkProgress.value = "Memverifikasi lewat halaman web…"
+        _checkProgress.value = getApplication<Application>().getString(R.string.br_check_verifying_web)
         val l = (LinkFinder.find(link) ?: link).trim()
         try {
             HeadlessFetch.fetch(getApplication<Application>(), if (l.startsWith("http", ignoreCase = true)) l else "https://$l")
@@ -407,7 +407,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             if (e is HeadlessFailed && e.noSession) throw NoSessionException(e.reason)
             val why = (e as? HeadlessFailed)?.reason ?: e.message.orEmpty()
-            throw VerifyException("${v.message} | web tanpa jendela gagal ($why)")
+            throw VerifyException(getApplication<Application>().getString(R.string.br_check_web_fail_msg, v.message, why))
         } finally {
             _checkProgress.value = ""
         }
@@ -611,7 +611,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun headlessCheck(url: String, verify: VerifyException): CheckUi {
         val app = getApplication<Application>()
-        _checkProgress.value = "Memverifikasi lewat halaman web…"
+        _checkProgress.value = app.getString(R.string.br_check_verifying_web)
         val link = LinkFinder.find(url) ?: url.trim()
         return try {
             val info = HeadlessFetch.fetch(app, if (link.startsWith("http", ignoreCase = true)) link else "https://$link")
@@ -624,13 +624,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (e is HeadlessFailed && e.noSession) {
                 return CheckUi(
                     error = app.getString(R.string.err_nosession),
-                    detail = app.getString(R.string.detail_fmt, "web tanpa jendela: ${e.reason}"),
+                    detail = app.getString(R.string.detail_fmt, app.getString(R.string.br_check_web_detail, e.reason)),
                     relogin = true,
                 )
             }
             val f = ErrorMessages.from(app, verify)
             val why = (e as? HeadlessFailed)?.reason ?: e.message.orEmpty()
-            CheckUi(error = f.message, detail = app.getString(R.string.detail_fmt, "web tanpa jendela gagal ($why)"), needsWeb = true)
+            CheckUi(error = f.message, detail = app.getString(R.string.detail_fmt, app.getString(R.string.br_check_web_fail_detail, why)), needsWeb = true)
         }
     }
 
@@ -794,7 +794,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     throw e
                 } catch (e: Exception) {
                     android.util.Log.w("BungkusHls", "gagal: ${e.message}", e)
-                    toastText("HLS gagal: " + (e.message ?: e.javaClass.simpleName).take(160))
+                    toastText(ctx.getString(R.string.br_hls_fail_toast, (e.message ?: e.javaClass.simpleName).take(160)))
                     return@launch
                 }
                 val local = withContext(Dispatchers.IO) {

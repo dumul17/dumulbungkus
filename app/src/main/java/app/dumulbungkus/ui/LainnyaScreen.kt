@@ -905,7 +905,7 @@ private fun ColumnScope.SpeedTestBlock(tes: TesLaju, scope: CoroutineScope, conn
                         if (ex == null || ex.maxConnections <= 1) {
                             tes.error = ctx.getString(R.string.speedtest_err_not_drive)
                         } else {
-                            tes.result = SpeedTest.run(ex, url, conns, chunkMb) { tes.phase = it }
+                            tes.result = SpeedTest.run(ctx, ex, url, conns, chunkMb) { tes.phase = it }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -1012,7 +1012,7 @@ private fun ChipRow(
 
 /** v0.36.66: (teks, milidetik) saat proses ini mulai dan saat APK terpasang terakhir dipasang/diperbarui. */
 private fun processAndInstallTimes(ctx: android.content.Context): Pair<Pair<String, Long>, Pair<String, Long>> {
-    val fmt = java.text.SimpleDateFormat("d MMM HH:mm:ss", java.util.Locale("id", "ID"))
+    val fmt = java.text.SimpleDateFormat("d MMM HH:mm:ss", ctx.resources.configuration.locales[0])
     fun pair(ms: Long) = (if (ms > 0L) fmt.format(java.util.Date(ms)) else "?") to ms
     val proc = try {
         val ago = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()

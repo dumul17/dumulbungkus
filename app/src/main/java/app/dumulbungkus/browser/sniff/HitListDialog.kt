@@ -6,6 +6,7 @@ import android.webkit.WebView
 import android.widget.BaseAdapter
 import android.widget.ListView
 import android.widget.Toast
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.tab.BrowserStore
@@ -37,7 +38,7 @@ internal class HitListDialog(
         val visible = hits.values.filter { !it.hidden }.reversed()
         val list = visible.filter { it.size > 0 }.sortedByDescending { it.size } + visible.filter { it.size <= 0 }
         if (list.isEmpty()) {
-            BrowserToast.makeText(activity, "Belum ada video atau audio terdeteksi. Putar dulu videonya (atau muat ulang halaman), lalu coba lagi.", Toast.LENGTH_LONG).show()
+            BrowserToast.makeText(activity, activity.getString(R.string.br_hit_none_detected), Toast.LENGTH_LONG).show()
             return
         }
         val adapter = HitListAdapter(
@@ -48,11 +49,11 @@ internal class HitListDialog(
             val sz = if (h.size > 0) " · ${formatSize(h.size)}" else ""
             val ms = t?.durationMs ?: 0L
             val dur = if (ms > 0L) " · ${HitThumbs.durText(ms)}" else ""
-            val cost = if (HitThumbs.SHOW_COST && t != null && t.bytes > 0L) " · gambar ${formatSize(t.bytes)}" else ""
-            val why = if (HitThumbs.SHOW_COST && t != null && t.bitmap == null && t.why.isNotEmpty()) " · tanpa gambar: ${t.why}" else ""
+            val cost = if (HitThumbs.SHOW_COST && t != null && t.bytes > 0L) activity.getString(R.string.br_hit_thumb_cost, formatSize(t.bytes)) else ""
+            val why = if (HitThumbs.SHOW_COST && t != null && t.bitmap == null && t.why.isNotEmpty()) activity.getString(R.string.br_hit_no_thumb, t.why) else ""
             val note = when {
-                h.queued -> "  ✓ di antrean"
-                !h.kind.direct -> "  (belum bisa diunduh)"
+                h.queued -> activity.getString(R.string.br_hit_queued_note)
+                !h.kind.direct -> activity.getString(R.string.br_hit_not_downloadable)
                 else -> ""
             }
             "${PageHost.of(h.url)}$sz$dur$cost$why$note"
@@ -60,11 +61,11 @@ internal class HitListDialog(
         // ketuk = centang; yang sudah di antrean tidak ikut tercentang. Tombol Unduh memasukkan semua yang tercentang ke antrean
         val checked = BooleanArray(list.size)
         val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle("Temuan (${list.size})")
+            .setTitle(activity.getString(R.string.br_hit_found_title, list.size))
             .setAdapter(adapter, null)
-            .setPositiveButton("Unduh", null)
-            .setNeutralButton("Semua", null)
-            .setNegativeButton("Tutup", null)
+            .setPositiveButton(activity.getString(R.string.br_browser_download), null)
+            .setNeutralButton(activity.getString(R.string.br_hit_all), null)
+            .setNegativeButton(activity.getString(R.string.br_browser_close), null)
             .create()
         dialog.setOnDismissListener { thumbGen++ } // pengambilan gambar yang belum mulai dibatalkan
         dialog.setOnShowListener {
@@ -76,7 +77,7 @@ internal class HitListDialog(
             lv.setOnItemClickListener { _, _, i, _ ->
                 checked[i] = lv.isItemChecked(i)
                 val n = checked.count { it }
-                go.text = if (n > 0) "Unduh ($n)" else "Unduh"
+                go.text = if (n > 0) activity.getString(R.string.br_hit_download_count, n) else activity.getString(R.string.br_browser_download)
                 go.isEnabled = n > 0
             }
             loadThumbs(list, adapter)
@@ -89,7 +90,7 @@ internal class HitListDialog(
                     // HLS/DASH: alamatnya playlist, bukan file; belum bisa diunduh di sini
                     activity.getSystemService(ClipboardManager::class.java)
                         ?.setPrimaryClip(ClipData.newPlainText("stream", streams.first().url))
-                    BrowserToast.makeText(activity, "Streaming ${streams.first().kind.label} belum bisa diunduh. Alamatnya disalin.", Toast.LENGTH_LONG).show()
+                    BrowserToast.makeText(activity, activity.getString(R.string.br_hit_stream_copied, streams.first().kind.label), Toast.LENGTH_LONG).show()
                 }
                 if (direct.isNotEmpty()) enqueue(direct)
             }
@@ -102,7 +103,7 @@ internal class HitListDialog(
                     dialog.listView.setItemChecked(i, !allOn)
                 }
                 val n = checked.count { it }
-                go.text = if (n > 0) "Unduh ($n)" else "Unduh"
+                go.text = if (n > 0) activity.getString(R.string.br_hit_download_count, n) else activity.getString(R.string.br_browser_download)
                 go.isEnabled = n > 0
             }
         }

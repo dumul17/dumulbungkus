@@ -32,47 +32,47 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
         // v0.36.466: hanya lima saklar privasi; daftar "Unduhan file tanpa tanya" tidak disentuh
         fun resetPlan(): List<AdblockPanel.Setting> {
             fun toggle(title: String, now: Boolean, def: Boolean, set: (Boolean) -> Unit) =
-                AdblockPanel.Setting(title, AdblockPanel.onOff(now), AdblockPanel.onOff(def)) { set(def) }
+                AdblockPanel.Setting(title, AdblockPanel.onOff(activity, now), AdblockPanel.onOff(activity, def)) { set(def) }
             return AdblockPanel.resetPlan(
                 listOf(
                     // efek samping sama dengan saklar manual
-                    toggle("Blokir cookie pihak ketiga", Privacy.block3p, Privacy.DEFAULT_BLOCK_3P) {
+                    toggle(activity.getString(R.string.br_priv_block_3p), Privacy.block3p, Privacy.DEFAULT_BLOCK_3P) {
                         Privacy.setBlock3p(activity, it)
                         Incognito.cookies(page.incognito).setAcceptThirdPartyCookies(web, Privacy.accept3p(host))
                     },
-                    toggle("Sinyal opt-out (GPC)", Privacy.optOut, Privacy.DEFAULT_OPT_OUT) { Privacy.setOptOut(activity, it) },
-                    toggle("Matikan WebRTC", Privacy.noRtc, Privacy.DEFAULT_NO_RTC) { Privacy.setNoRtc(activity, it) },
-                    toggle("Buang parameter pelacak", Privacy.stripParams, Privacy.DEFAULT_STRIP_PARAMS) { Privacy.setStripParams(activity, it) },
-                    toggle("Acak sidik jari kanvas dan audio", Privacy.farble, Privacy.DEFAULT_FARBLE) { Privacy.setFarble(activity, it) },
+                    toggle(activity.getString(R.string.br_priv_optout_short), Privacy.optOut, Privacy.DEFAULT_OPT_OUT) { Privacy.setOptOut(activity, it) },
+                    toggle(activity.getString(R.string.br_priv_no_rtc_short), Privacy.noRtc, Privacy.DEFAULT_NO_RTC) { Privacy.setNoRtc(activity, it) },
+                    toggle(activity.getString(R.string.br_priv_strip_short), Privacy.stripParams, Privacy.DEFAULT_STRIP_PARAMS) { Privacy.setStripParams(activity, it) },
+                    toggle(activity.getString(R.string.br_priv_farble_short), Privacy.farble, Privacy.DEFAULT_FARBLE) { Privacy.setFarble(activity, it) },
                 ),
             )
         }
         AdblockPanel.show(
             activity,
             footer = {
-                AdblockPanel.Footer("Kembalikan saklar Privasi ke bawaan", resetPlan().isNotEmpty()) { c ->
+                AdblockPanel.Footer(activity.getString(R.string.br_priv_reset_footer), resetPlan().isNotEmpty()) { c ->
                     val plan = resetPlan()
                     MaterialAlertDialogBuilder(activity)
-                        .setTitle("Kembalikan ke bawaan?")
-                        .setMessage(AdblockPanel.resetLines(plan) + "\n\nDaftar Unduhan file tanpa tanya tidak diubah.")
-                        .setPositiveButton("Kembalikan") { _, _ ->
+                        .setTitle(activity.getString(R.string.br_reset_title))
+                        .setMessage(AdblockPanel.resetLines(plan) + activity.getString(R.string.br_priv_reset_note))
+                        .setPositiveButton(activity.getString(R.string.br_restore)) { _, _ ->
                             plan.forEach { it.apply() }
                             Privacy.install(web)
                             needReload = true
                             c.refresh()
                         }
-                        .setNegativeButton("Batal", null)
+                        .setNegativeButton(activity.getString(R.string.br_cancel), null)
                         .show()
                 }
             },
-            title = "Privasi",
+            title = activity.getString(R.string.br_privacy),
             icon = R.drawable.ic_lock,
             status = {
                 val states = listOf(Privacy.block3p, Privacy.optOut, Privacy.noRtc, Privacy.stripParams, Privacy.farble)
                 AdblockPanel.Status(
                     on = Privacy.block3p && Privacy.optOut && Privacy.noRtc && Privacy.stripParams,
-                    headline = "${states.count { it }} dari ${states.size} perlindungan privasi nyala",
-                    sub = host.ifEmpty { "Belum ada halaman yang dibuka" },
+                    headline = activity.getString(R.string.br_priv_status, states.count { it }, states.size),
+                    sub = host.ifEmpty { activity.getString(R.string.br_no_page) },
                 )
             },
             build = {
@@ -81,8 +81,8 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                 privacy.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_public,
-                        title = "Blokir cookie pihak ketiga",
-                        desc = "Iklan dan pelacak tidak bisa menaruh cookie lewat situs lain. Situs yang iklannya diizinkan di Adblock ikut dibebaskan, begitu pula YouTube (pemutarnya butuh cookie lintas situs). Matikan kalau login atau pemutar sebuah situs rusak.",
+                        title = activity.getString(R.string.br_priv_block_3p),
+                        desc = activity.getString(R.string.br_priv_block_3p_desc),
                         checked = Privacy.block3p,
                         defaultChecked = Privacy.DEFAULT_BLOCK_3P,
                     ) { c ->
@@ -95,8 +95,8 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                 privacy.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_shield,
-                        title = "Sinyal opt-out (GPC) dan matikan API iklan",
-                        desc = "Beri tahu situs lewat skrip bahwa kamu menolak dilacak, dan buang API iklan Privacy Sandbox. Header Sec-GPC tidak bisa dikirim dari WebView, jadi hanya situs yang membaca sinyal lewat skrip yang menurut.",
+                        title = activity.getString(R.string.br_priv_optout),
+                        desc = activity.getString(R.string.br_priv_optout_desc),
                         checked = Privacy.optOut,
                         defaultChecked = Privacy.DEFAULT_OPT_OUT,
                     ) { c ->
@@ -109,8 +109,8 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                 privacy.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_shield,
-                        title = "Matikan WebRTC (cegah bocor IP)",
-                        desc = "Halaman tidak bisa memakai WebRTC, jadi IP asli tidak bocor lewat STUN di balik VPN atau proxy (tab penyamaran ikut). Matikan kalau panggilan video/suara di web (Meet, Discord, dst.) mau dipakai. Worker dan mesin ekstraktor belum tercakup.",
+                        title = activity.getString(R.string.br_priv_no_rtc),
+                        desc = activity.getString(R.string.br_priv_no_rtc_desc),
                         checked = Privacy.noRtc,
                         defaultChecked = Privacy.DEFAULT_NO_RTC,
                     ) { c ->
@@ -123,8 +123,8 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                 privacy.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_link,
-                        title = "Buang parameter pelacak di tautan",
-                        desc = "utm_*, fbclid, gclid, dan sejenisnya dihapus dari tautan yang diketuk sebelum halaman dimuat. Alamat yang kamu ketik sendiri tidak diubah.",
+                        title = activity.getString(R.string.br_priv_strip),
+                        desc = activity.getString(R.string.br_priv_strip_desc),
                         checked = Privacy.stripParams,
                         defaultChecked = Privacy.DEFAULT_STRIP_PARAMS,
                     ) { c ->
@@ -135,8 +135,8 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                 privacy.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_incognito,
-                        title = "Acak sidik jari kanvas dan audio (eksperimental)",
-                        desc = "Beri derau sangat kecil pada gambar kanvas dan audio supaya sidik jarinya berganti tiap halaman. Bisa mengganggu tantangan Cloudflare atau pembaca QR. Tidak menyentuh WebGL dan font.",
+                        title = activity.getString(R.string.br_priv_farble),
+                        desc = activity.getString(R.string.br_priv_farble_desc),
                         checked = Privacy.farble,
                         defaultChecked = Privacy.DEFAULT_FARBLE,
                     ) { c ->
@@ -150,13 +150,13 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                 engine.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_download,
-                        title = "Unduhan file tanpa tanya",
-                        desc = "Situs yang kamu beri \"Jangan tanya lagi\" di dialog unduhan file. Ketuk untuk mengosongkan daftar: file dari situs itu ditanya lagi. Video, audio, dan HLS tidak pernah ditanya.",
+                        title = activity.getString(R.string.br_priv_dl_trust),
+                        desc = activity.getString(R.string.br_priv_dl_trust_desc),
                         value = Prefs.dlTrustCount(activity).toString(),
                     ) { c ->
                         if (Prefs.dlTrustCount(activity) > 0) {
                             Prefs.clearDlTrust(activity)
-                            BrowserToast.makeText(activity, "Daftar dikosongkan", Toast.LENGTH_SHORT).show()
+                            BrowserToast.makeText(activity, activity.getString(R.string.br_priv_dl_cleared), Toast.LENGTH_SHORT).show()
                         }
                         c.refresh()
                     },
@@ -166,19 +166,19 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                 engine.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_info,
-                        title = "Mesin halaman (WebView sistem)",
+                        title = activity.getString(R.string.br_priv_webview),
                         desc = if (wvMajor != null && wvMajor < 120) {
-                            "Versi $wv tergolong tua: tidak lagi menerima tambalan keamanan dan sebagian situs modern rusak. Perbarui Android System WebView dari pengaturan ROM atau toko app."
+                            activity.getString(R.string.br_priv_webview_old, wv)
                         } else {
-                            "Browser mini memakai WebView sistem, jadi tambalan keamanannya mengikuti versi WebView di HP."
+                            activity.getString(R.string.br_priv_webview_desc)
                         },
                         value = wv?.substringBefore('.') ?: "?",
                     ) { c -> c.refresh() },
                 )
 
                 listOf(
-                    AdblockPanel.Section("Privasi", privacy),
-                    AdblockPanel.Section("Situs dan mesin", engine),
+                    AdblockPanel.Section(activity.getString(R.string.br_privacy), privacy),
+                    AdblockPanel.Section(activity.getString(R.string.br_priv_section_engine), engine),
                 )
             },
             onDismiss = {

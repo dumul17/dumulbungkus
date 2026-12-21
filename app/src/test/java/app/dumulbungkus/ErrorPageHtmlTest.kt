@@ -23,16 +23,16 @@ class ErrorPageHtmlTest {
     }
 
     @Test fun pesanHttpMengikutiStatus() {
-        assertEquals("Terlalu banyak permintaan", ErrorPageHtml.message("http", 429).title)
-        assertEquals("Akses ditolak", ErrorPageHtml.message("http", 403).title)
-        assertEquals("Server bermasalah", ErrorPageHtml.message("http", 503).title)
-        assertTrue("HTTP 418" in ErrorPageHtml.message("http", 418).text)
-        assertFalse("HTTP" in ErrorPageHtml.message("http", 0).text)
+        assertEquals(R.string.br_errpage_http429_title, ErrorPageHtml.message("http", 429).titleRes)
+        assertEquals(R.string.br_errpage_http403_title, ErrorPageHtml.message("http", 403).titleRes)
+        assertEquals(R.string.br_errpage_http5xx_title, ErrorPageHtml.message("http", 503).titleRes)
+        assertEquals(R.string.br_errpage_httpreject_text_http, ErrorPageHtml.message("http", 418).textRes)
+        assertEquals(R.string.br_errpage_httpreject_text, ErrorPageHtml.message("http", 0).textRes)
     }
 
     @Test fun renderMengisiSemuaTokenDanEscape() {
         val t = "{{TITLE}}|{{MSG}}|{{HINT}}|{{URL}}|{{HOST}}|{{CODE}}|{{DESC}}|{{HTTP}}|{{KIND}}"
-        val out = ErrorPageHtml.render(t, "https://a.com/x?q=\"<b>&'", -1, "net::ERR_HTTP_RESPONSE_CODE_FAILURE", 429)
+        val out = ErrorPageHtml.render(t, "https://a.com/x?q=\"<b>&'", -1, "net::ERR_HTTP_RESPONSE_CODE_FAILURE", 429) { "teks" }
         assertFalse("{{" in out)
         assertTrue("https://a.com/x?q=&quot;&lt;b&gt;&amp;&#39;" in out)
         assertTrue("|a.com|-1|net::ERR_HTTP_RESPONSE_CODE_FAILURE|429|http" in out)

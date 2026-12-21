@@ -51,7 +51,7 @@ internal class PageErrors(private val ctx: Context, private val host: Host) {
         if (url == servedUrl && SystemClock.elapsedRealtime() - servedAt < LOOP_MS) return
         val status = http?.takeIf { it.first == url }?.second ?: 0
         val html = try {
-            ErrorPageHtml.render(template, url, e.errorCode, e.description?.toString().orEmpty(), status)
+            ErrorPageHtml.render(template, url, e.errorCode, e.description?.toString().orEmpty(), status) { id -> ctx.getString(id, status) }
         } catch (e: Exception) {
             return // aset tidak terbaca: halaman bawaan tetap tampil
         }

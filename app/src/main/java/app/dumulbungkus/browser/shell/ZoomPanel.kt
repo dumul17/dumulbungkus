@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import app.dumulbungkus.R
 import com.google.android.material.color.MaterialColors
 
 /**
@@ -63,7 +64,7 @@ class ZoomPanel(
         }
 
         label = txt("100 %", 16f).apply { setPadding(px(24), px(14), px(24), px(14)) }
-        val reset = txt("Reset", 16f, bold = true).apply {
+        val reset = txt(act.getString(R.string.br_zoom_reset), 16f, bold = true).apply {
             setTextColor(accent)
             setPadding(px(28), px(14), px(28), px(14))
             setOnClickListener {
@@ -82,7 +83,7 @@ class ZoomPanel(
         }
 
         fun stepBtn(sym: String, dir: Int) = txt(sym, 26f).apply {
-            contentDescription = if (dir < 0) "Perkecil" else "Perbesar"
+            contentDescription = if (dir < 0) act.getString(R.string.br_zoom_out) else act.getString(R.string.br_zoom_in)
             setPadding(px(16), px(6), px(16), px(8))
             setOnClickListener { stepBy(dir) }
         }

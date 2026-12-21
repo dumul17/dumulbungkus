@@ -1,0 +1,1 @@
+Panel, dialog, toast, dan spanduk halaman browser kini ikut bahasa sistem (Inggris/Indonesia), termasuk panel Adblock dan Privasi.

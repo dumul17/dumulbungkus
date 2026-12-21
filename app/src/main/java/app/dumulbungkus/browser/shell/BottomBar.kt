@@ -49,8 +49,8 @@ internal class BottomBar(
     /** Ikon Kembali dan Maju yang tidak berubah, supaya [updateState] tidak membangun seluruh daftar menu hanya untuk dua tombol itu. */
     private val staticDefs: Map<String, MenuDef> by lazy {
         mapOf(
-            "kembali" to MenuDef("kembali", "Kembali", BrowserPanels.MenuItem(R.drawable.ic_arrow_back, "Kembali") {}),
-            "maju" to MenuDef("maju", "Maju", BrowserPanels.MenuItem(R.drawable.ic_arrow_forward, "Maju") {}),
+            "kembali" to MenuDef("kembali", a.getString(R.string.br_browser_back), BrowserPanels.MenuItem(R.drawable.ic_arrow_back, a.getString(R.string.br_browser_back)) {}),
+            "maju" to MenuDef("maju", a.getString(R.string.br_browser_forward), BrowserPanels.MenuItem(R.drawable.ic_arrow_forward, a.getString(R.string.br_browser_forward)) {}),
         )
     }
 

@@ -1,0 +1,1 @@
+Browser panels, dialogs, toasts, and page banners now follow the system language (English/Indonesian), including the Adblock and Privacy panels.

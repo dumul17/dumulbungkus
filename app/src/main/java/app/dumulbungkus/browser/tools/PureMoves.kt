@@ -42,16 +42,15 @@ internal object BackJump {
 /** Nama dasar berkas "Simpan halaman" (tanpa ekstensi). */
 internal object SaveName {
     const val MAX_LENGTH = 80
-    const val FALLBACK = "halaman"
     private val forbidden = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+")
 
     /**
      * Judul halaman ([title]; kosong atau spasi saja = [host]) tanpa karakter terlarang di nama file (tiap rentetannya jadi satu
-     * spasi), dipotong [MAX_LENGTH] karakter, lalu dirapikan. Hasil kosong jadi [FALLBACK].
+     * spasi), dipotong [MAX_LENGTH] karakter, lalu dirapikan. Hasil kosong jadi [fallback] (dari resource pemanggil).
      */
-    fun of(title: String?, host: String): String =
+    fun of(title: String?, host: String, fallback: String): String =
         title.orEmpty().ifBlank { host }
-            .replace(forbidden, " ").trim().take(MAX_LENGTH).trim().ifEmpty { FALLBACK }
+            .replace(forbidden, " ").trim().take(MAX_LENGTH).trim().ifEmpty { fallback }
 }
 
 /**

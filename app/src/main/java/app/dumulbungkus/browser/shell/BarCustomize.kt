@@ -1,6 +1,7 @@
 package app.dumulbungkus.browser.shell
 
 import androidx.appcompat.app.AppCompatActivity
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tools.BarDefaults
 
@@ -38,8 +39,8 @@ internal object BarCustomize {
                 rebuild()
                 BrowserStore.barLayout(a, ids, dflt)
             },
-            screenTitle = "Sesuaikan bar bawah",
-            note = "Yang tampil di bar: $MAX_BAR_SLOTS item pertama, dari kiri. Tahan tombol di bar untuk melihat namanya; tahan tombol Menu untuk membuka layar ini.",
+            screenTitle = a.getString(R.string.br_customize_bar_title),
+            note = a.getString(R.string.br_customize_bar_note, MAX_BAR_SLOTS),
         )
     }
 

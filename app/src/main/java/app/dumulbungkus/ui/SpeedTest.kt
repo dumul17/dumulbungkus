@@ -1,6 +1,8 @@
 package app.dumulbungkus.ui
 
+import android.content.Context
 import android.util.Log
+import app.dumulbungkus.R
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.core.HeadProbe
@@ -107,6 +109,7 @@ object SpeedTest {
      * melainkan tercatat di hasil beserta alasannya.
      */
     suspend fun run(
+        ctx: Context,
         extractor: Extractor,
         link: String,
         conns: Int,
@@ -128,15 +131,15 @@ object SpeedTest {
             val files = info.files.filter { !it.sizeUnknown && it.size > 0 }
             val file = files.firstOrNull { it.size >= 4 * sample }
                 ?: files.firstOrNull { it.size >= 3 * sample }
-                ?: throw IOException("File di link ini terlalu kecil untuk tes. Pakai file Drive minimal ${3 * sample / MB} MB.")
+                ?: throw IOException(ctx.getString(R.string.br_speedtest_file_too_small, 3 * sample / MB))
             val src = extractor.resolveDownload(file, HeadProbe { _, _ -> null }).firstOrNull()
-                ?: throw IOException("Alamat unduh file tidak ditemukan.")
+                ?: throw IOException(ctx.getString(R.string.br_speedtest_no_url))
             Log.i(LOG, "mulai conns=$conns potongan=${nChunks}x${chunkMb}MB sampel=$sample file=${file.size} tag=${src.tag} n=${file.name}")
 
             val singles = ArrayList<Long>(2)
             val protoSingle = AtomicReference("")
             progress(Phase.SINGLE)
-            singles += pass(client, src, 0L, 1, sample, 1, ctl, protoSingle)
+            singles += pass(ctx, client, src, 0L, 1, sample, 1, ctl, protoSingle)
             ensureActive()
 
             val protoH2 = AtomicReference("")
@@ -144,7 +147,7 @@ object SpeedTest {
             var h2 = 0L
             var h2Fail = ""
             try {
-                h2 = pass(client, src, sample, nChunks, chunkBytes, conns, ctl, protoH2)
+                h2 = pass(ctx, client, src, sample, nChunks, chunkBytes, conns, ctl, protoH2)
             } catch (e: IOException) {
                 ensureActive() // pembatalan bukan kegagalan paralel
                 h2Fail = e.message.orEmpty().ifBlank { e.javaClass.simpleName }
@@ -156,7 +159,7 @@ object SpeedTest {
             var h1 = 0L
             var h1Fail = ""
             try {
-                h1 = pass(clientH1, src, 2 * sample, nChunks, chunkBytes, conns, ctl, protoH1)
+                h1 = pass(ctx, clientH1, src, 2 * sample, nChunks, chunkBytes, conns, ctl, protoH1)
             } catch (e: IOException) {
                 ensureActive()
                 h1Fail = e.message.orEmpty().ifBlank { e.javaClass.simpleName }
@@ -165,7 +168,7 @@ object SpeedTest {
             if (file.size >= 4 * sample) {
                 progress(Phase.SINGLE_AGAIN)
                 try {
-                    singles += pass(client, src, 3 * sample, 1, sample, 1, ctl, protoSingle)
+                    singles += pass(ctx, client, src, 3 * sample, 1, sample, 1, ctl, protoSingle)
                 } catch (e: IOException) {
                     ensureActive()
                     Log.i(LOG, "satu koneksi kedua gagal: ${e.message}")
@@ -201,6 +204,7 @@ object SpeedTest {
      * [proto] diisi protokol yang dinegosiasikan permintaan pertama yang selesai.
      */
     private fun pass(
+        ctx: Context,
         http: OkHttpClient,
         src: DownloadSource,
         from: Long,
@@ -222,7 +226,7 @@ object SpeedTest {
                     val k = next.getAndIncrement()
                     if (k >= chunks) break
                     val a = from + k * chunkBytes
-                    fetch(http, src, a, a + chunkBytes - 1, buf, total, ctl, halt, proto)
+                    fetch(ctx, http, src, a, a + chunkBytes - 1, buf, total, ctl, halt, proto)
                 }
             } catch (e: IOException) {
                 failure.compareAndSet(null, e)
@@ -235,15 +239,16 @@ object SpeedTest {
         val threads = List(workers) { Thread(worker, "tes-laju-$it").also { t -> t.start() } }
         threads.forEach { it.join() }
         failure.get()?.let { throw it }
-        if (ctl.cancelled.get()) throw IOException("dibatalkan")
+        if (ctl.cancelled.get()) throw IOException(ctx.getString(R.string.br_speedtest_cancelled))
         val want = chunks * chunkBytes
-        if (total.get() != want) throw IOException("byte kurang: ${total.get()} dari $want")
+        if (total.get() != want) throw IOException(ctx.getString(R.string.br_speedtest_bytes_short, total.get(), want))
         val secs = (System.nanoTime() - t0) / 1e9
         return (total.get() / secs.coerceAtLeast(0.001)).toLong()
     }
 
     /** Satu permintaan Range [a]..[b]: balasan harus 206 dengan Content-Range yang cocok; isinya dihitung lalu dibuang. */
     private fun fetch(
+        ctx: Context,
         http: OkHttpClient,
         src: DownloadSource,
         a: Long,
@@ -274,18 +279,18 @@ object SpeedTest {
                 }
                 if (html && explain != null) throw IOException(explain(body.textCapped()))
                 val cr = r.header("Content-Range") ?: ""
-                if (!cr.startsWith("bytes $a-")) throw IOException("Content-Range tidak cocok: $cr")
+                if (!cr.startsWith("bytes $a-")) throw IOException(ctx.getString(R.string.br_speedtest_range_mismatch, cr))
                 val want = b - a + 1
                 var got = 0L
                 val input = body.byteStream()
                 while (got < want) {
-                    if (halt.get() || ctl.cancelled.get()) throw IOException("dihentikan")
+                    if (halt.get() || ctl.cancelled.get()) throw IOException(ctx.getString(R.string.br_speedtest_stopped))
                     val n = input.read(buf, 0, minOf(buf.size.toLong(), want - got).toInt())
                     if (n == -1) break
                     got += n
                     total.addAndGet(n.toLong())
                 }
-                if (got != want) throw IOException("potongan pendek: $got dari $want byte")
+                if (got != want) throw IOException(ctx.getString(R.string.br_speedtest_chunk_short, got, want))
             }
         } finally {
             ctl.calls.remove(call)

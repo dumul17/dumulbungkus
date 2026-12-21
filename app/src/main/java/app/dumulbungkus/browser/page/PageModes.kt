@@ -2,6 +2,7 @@ package app.dumulbungkus.browser.page
 
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.shell.BrowserDialogs
@@ -24,7 +25,7 @@ internal class PageModes(
 ) {
     fun toggleTranslate() {
         if (onStart() || web().url.isNullOrEmpty()) {
-            BrowserToast.makeText(activity, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, activity.getString(R.string.br_browser_no_page), Toast.LENGTH_SHORT).show()
             return
         }
         if (!translator.active) {
@@ -32,11 +33,11 @@ internal class PageModes(
             return
         }
         MaterialAlertDialogBuilder(activity)
-            .setTitle("Halaman diterjemahkan")
-            .setItems(arrayOf("Tampilkan asli", "Terjemahkan konten baru")) { _, which ->
+            .setTitle(activity.getString(R.string.br_translate_dialog_title))
+            .setItems(arrayOf(activity.getString(R.string.br_translate_show_original), activity.getString(R.string.br_translate_new_content))) { _, which ->
                 if (which == 0) translator.restore() else translator.start()
             }
-            .setNegativeButton("Tutup", null)
+            .setNegativeButton(activity.getString(R.string.br_browser_close), null)
             .show()
     }
 
@@ -45,7 +46,7 @@ internal class PageModes(
         BrowserStore.setNightMode(activity, on)
         applyNight(web(), on)
         web().evaluateJavascript(NightMode.js(on), null) // halaman yang sudah terbuka berubah sekarang juga
-        BrowserToast.makeText(activity, if (on) "Mode malam nyala" else "Mode siang", Toast.LENGTH_SHORT).show()
+        BrowserToast.makeText(activity, if (on) activity.getString(R.string.br_night_on_toast) else activity.getString(R.string.br_browser_day_mode), Toast.LENGTH_SHORT).show()
     }
 
     fun showClearData() = BrowserDialogs.clearData(activity) { clearData(it) }
@@ -64,6 +65,6 @@ internal class PageModes(
             cm.removeAllCookies(null)
             cm.flush()
         }
-        BrowserToast.makeText(activity, "Data dihapus", Toast.LENGTH_SHORT).show()
+        BrowserToast.makeText(activity, activity.getString(R.string.br_clear_data_done), Toast.LENGTH_SHORT).show()
     }
 }

@@ -3,6 +3,7 @@ package app.dumulbungkus.browser.sniff
 import android.app.Activity
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.core.Site
 import app.dumulbungkus.storage.Prefs
@@ -44,25 +45,25 @@ internal class DownloadPrompt(
             ?: name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 8 }?.uppercase()
         val msg = buildString {
             append(name)
-            append("\n\nDari: ").append(fileHost.ifEmpty { "(tidak diketahui)" })
-            if (pageHost.isNotEmpty() && !Site.same(pageHost, fileHost)) append("\nHalaman: ").append(pageHost)
-            if (type != null) append("\nJenis: ").append(type)
-            if (length > 0) append("\nUkuran: ").append(formatSize(length))
+            append(activity.getString(R.string.br_dl_prompt_from, fileHost.ifEmpty { activity.getString(R.string.br_dl_prompt_unknown) }))
+            if (pageHost.isNotEmpty() && !Site.same(pageHost, fileHost)) append(activity.getString(R.string.br_dl_prompt_page, pageHost))
+            if (type != null) append(activity.getString(R.string.br_dl_prompt_type, type))
+            if (length > 0) append(activity.getString(R.string.br_dl_prompt_size, formatSize(length)))
         }
         // tab penyamaran: tidak ada "Jangan tanya lagi", karena daftarnya disimpan permanen dan akan membocorkan situs yang dibuka
         val remember = if (!incog && site.isNotEmpty()) {
-            android.widget.CheckBox(activity).apply { text = "Jangan tanya lagi untuk $site" }
+            android.widget.CheckBox(activity).apply { text = activity.getString(R.string.br_dl_prompt_dont_ask, site) }
         } else {
             null
         }
         val builder = MaterialAlertDialogBuilder(activity)
-            .setTitle("Unduh file ini?")
+            .setTitle(activity.getString(R.string.br_dl_prompt_title))
             .setMessage(msg)
-            .setPositiveButton("Unduh") { _, _ ->
+            .setPositiveButton(activity.getString(R.string.br_browser_download)) { _, _ ->
                 if (remember?.isChecked == true) Prefs.trustDownloads(activity, site)
                 if (start != null) start() else download(url)
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)
         if (remember != null) {
             val box = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL

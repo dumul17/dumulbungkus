@@ -76,7 +76,7 @@ internal class FoundButton(private val activity: AppCompatActivity, onTap: () ->
         found.alpha = if (sniffOn) 1f else 0.75f
         foundBadge.text = if (n > 99) "99+" else n.toString()
         foundBadge.visibility = if (n > 0) View.VISIBLE else View.GONE
-        found.contentDescription = if (sniffOn) "Pengintai media nyala, $n temuan" else "Pengintai media mati, ketuk untuk menyalakan"
+        found.contentDescription = if (sniffOn) activity.getString(R.string.br_sniffer_on_cd, n) else activity.getString(R.string.br_sniffer_off_cd)
         found.visibility = if (onStart) View.GONE else View.VISIBLE
     }
 }
@@ -98,7 +98,7 @@ internal class DownloadBanner(
         setTextColor(ink)
     }
     private val go = MaterialButton(activity).apply {
-        text = "Unduh"
+        text = activity.getString(R.string.br_browser_download)
         setOnClickListener { bannerHit?.let { onDownload(it) } }
     }
     private val close = closeButton {
@@ -153,7 +153,7 @@ internal class GrabBanner(
         setTextColor(ink)
     }
     private val go = MaterialButton(activity).apply {
-        text = "Ambil file"
+        text = activity.getString(R.string.br_browser_grab_file)
         setOnClickListener { open() }
     }
     private val close = closeButton {
@@ -185,7 +185,7 @@ internal class GrabBanner(
             view.visibility = View.GONE
             return
         }
-        grabText.text = "Link ${m.source.label} di halaman ini"
+        grabText.text = activity.getString(R.string.br_grab_link_on_page, if (m.source.id == "direct") activity.getString(R.string.br_direct_link_label) else m.source.label)
         view.visibility = View.VISIBLE
     }
 

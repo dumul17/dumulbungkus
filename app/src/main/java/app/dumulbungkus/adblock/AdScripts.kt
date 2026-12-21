@@ -2033,7 +2033,7 @@ internal object AdScripts {
      */
     internal const val HIDDEN_LIST_JS = """
 (function () {
-  var SRC = [['CSS', '__dumulCssHidden', '__dumulCss'], ['Sapu', '__dumulSweep', '__dumulSw'], ['Runtuh', '__dumulCollapse', '__dumulCol'], ['Kotak FB', '__dumulFbBox', '__dumulFb']];
+  var SRC = [['CSS', '__dumulCssHidden', '__dumulCss'], ['sweep', '__dumulSweep', '__dumulSw'], ['collapse', '__dumulCollapse', '__dumulCol'], ['fbbox', '__dumulFbBox', '__dumulFb']]; // v0.36.485: kode sumber, labelnya diterjemahkan pemanggil
   var items = window.__dumulHiddenItems = [], out = [], seen = [];
 """ + KEEP_KEY_JS + """  function describe(el) {
     var s = el.tagName.toLowerCase();
@@ -2049,7 +2049,7 @@ internal object AdScripts {
       try {
         var f = el.tagName === 'IFRAME' ? el : el.querySelector('iframe[src]');
         if (f) t = 'iframe ' + new URL(f.getAttribute('src'), location.href).hostname;
-        else if (el.querySelector('img')) t = '(gambar)';
+        else if (el.querySelector('img')) t = ''; // v0.36.485: penanda gambar lewat kolom g, labelnya dari pemanggil
       } catch (e) {}
     }
     return t;
@@ -2064,7 +2064,8 @@ internal object AdScripts {
       if (at >= 0) { items[at].srcs.push({ o: o, flag: SRC[s][2] }); continue; }
       seen.push(el);
       items.push({ el: el, srcs: [{ o: o, flag: SRC[s][2] }] });
-      out.push({ s: SRC[s][0], d: describe(el), t: snippet(el), k: /[#.]/.test(sig(el)) ? keyOf(el) : '' });
+      var sn = snippet(el);
+      out.push({ s: SRC[s][0], d: describe(el), t: sn, g: sn ? 0 : (el.querySelector('img') ? 1 : 0), k: /[#.]/.test(sig(el)) ? keyOf(el) : '' });
     }
   }
   function undo1(it) {

@@ -1,6 +1,7 @@
 package app.dumulbungkus.adblock
 
 import android.content.Context
+import app.dumulbungkus.R
 import app.dumulbungkus.core.Site
 import app.dumulbungkus.storage.BrowserPrefs
 import org.json.JSONArray
@@ -59,14 +60,16 @@ object AdRules {
      * 'e' = jawab kosong alamat itu di [site] (v0.36.71), 'j' = scriptlet (v0.36.454, [value] = baris baku), 'c' = sembunyikan elemen di [site].
      */
     class Entry(val kind: Char, val site: String, val value: String) {
-        val label: String
-            get() = when (kind) {
-                'h' -> "Blokir sumber: $value"
-                'p' -> "Blokir alamat berisi: $value"
-                'e' -> "Jawab kosong di $site: $value"
-                'j' -> "Scriptlet: $value"
-                else -> "Sembunyikan di ${if (site == "*") "semua situs" else site}: $value"
-            }
+        fun label(text: (Int, Array<out Any>) -> String): String = when (kind) {
+            'h' -> text(R.string.br_rule_label_host, arrayOf(value))
+            'p' -> text(R.string.br_rule_label_path, arrayOf(value))
+            'e' -> text(R.string.br_rule_label_empty, arrayOf(site, value))
+            'j' -> text(R.string.br_rule_label_scriptlet, arrayOf(value))
+            else -> text(
+                R.string.br_rule_label_hide,
+                arrayOf(if (site == "*") text(R.string.br_rule_label_all_sites, emptyArray()) else site, value),
+            )
+        }
     }
 
     /** Hasil impor atau tambah: [added] aturan baru, [dup] sudah ada, [total] isi daftar sekarang, [error] kalau gagal. */
@@ -349,13 +352,13 @@ object AdRules {
         val app = ctx.applicationContext
         load(app)
         val t = text.trim().trimStart('\uFEFF')
-        if (t.isEmpty()) return Result(0, 0, rules.size, "clipboard kosong")
-        if (t.length > MAX_BYTES) return Result(0, 0, rules.size, "terlalu besar")
+        if (t.isEmpty()) return Result(0, 0, rules.size, ctx.getString(R.string.br_rules_err_clip_empty))
+        if (t.length > MAX_BYTES) return Result(0, 0, rules.size, ctx.getString(R.string.br_rules_err_too_big))
         // v0.36.122: jalur impor menolak host lebar (co.id, github.io); yang diketik sendiri lewat addText tetap boleh
-        val inc = parse(t, strict = true) ?: return Result(0, 0, rules.size, "bukan adrules.json yang sah")
-        if (inc.size == 0) return Result(0, 0, rules.size, "tidak ada aturan sah", skipped = inc.skippedBroad)
+        val inc = parse(t, strict = true) ?: return Result(0, 0, rules.size, ctx.getString(R.string.br_rules_err_invalid))
+        if (inc.size == 0) return Result(0, 0, rules.size, ctx.getString(R.string.br_rules_err_none_valid), skipped = inc.skippedBroad)
         val (next, added) = if (replace) inc to inc.size else merge(rules, inc)
-        if (!write(app, next)) return Result(0, 0, rules.size, "gagal menyimpan")
+        if (!write(app, next)) return Result(0, 0, rules.size, ctx.getString(R.string.br_rules_err_save))
         rules = next
         return Result(added, inc.size - added, next.size, null, emptyList(), full(next), inc.skippedBroad)
     }
@@ -377,9 +380,9 @@ object AdRules {
         val app = ctx.applicationContext
         load(app)
         val t = text.trim().trimStart('\uFEFF') // BOM di depan berkas yang ditempel menggugurkan baris/kurung pertama
-        if (t.isEmpty()) return Result(0, 0, rules.size, "kosong")
+        if (t.isEmpty()) return Result(0, 0, rules.size, ctx.getString(R.string.br_rules_err_empty))
         if (t.startsWith("{")) return importText(app, t, replace = false)
-        if (t.length > MAX_BYTES) return Result(0, 0, rules.size, "terlalu besar")
+        if (t.length > MAX_BYTES) return Result(0, 0, rules.size, ctx.getString(R.string.br_rules_err_too_big))
         val hosts = LinkedHashSet<String>()
         val paths = ArrayList<String>()
         val g = ArrayList<String>()
@@ -438,10 +441,10 @@ object AdRules {
             }
             if (ok) valid++ else if (bad.size < 5) bad.add(line.take(60))
         }
-        if (valid == 0) return Result(0, 0, rules.size, "tidak ada baris yang dikenali", bad)
+        if (valid == 0) return Result(0, 0, rules.size, ctx.getString(R.string.br_rules_err_unrecognized), bad)
         val (next, added) = merge(rules, Rules(hosts, paths, g, s, e, slets = js))
         if (added > 0) {
-            if (!write(app, next)) return Result(0, 0, rules.size, "gagal menyimpan", bad)
+            if (!write(app, next)) return Result(0, 0, rules.size, ctx.getString(R.string.br_rules_err_save), bad)
             rules = next
         }
         return Result(added, valid - added, next.size, null, bad, full(next))

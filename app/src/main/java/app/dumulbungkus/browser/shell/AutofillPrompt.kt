@@ -72,16 +72,16 @@ internal class AutofillPrompt(
         if (activity.isFinishing || activity.isDestroyed || busy || unlock.isShowing) return
         if (!host.tapOk()) return // v0.36.407: Beranda menutupi/activity pause = diam, bukan pemilih sia-sia
         if (host.incognito) {
-            toast("Isi password mati di tab penyamaran.")
+            toast(activity.getString(R.string.br_autofill_off_incognito))
             return
         }
         val origin = host.web.url?.let { VaultOrigin.of(it) }
         if (origin == null) {
-            toast("Isi password hanya untuk situs https.")
+            toast(activity.getString(R.string.br_autofill_https_only))
             return
         }
         if (!VaultHolder.get(activity).exists()) {
-            toast("Brankas password belum dibuat. Buat dulu di menu browser > Password.")
+            toast(activity.getString(R.string.br_autofill_no_vault))
             return
         }
         busy = true
@@ -99,7 +99,7 @@ internal class AutofillPrompt(
         bar?.let { return it }
         val l = BrowserPanels.Look(activity)
         val title = TextView(activity).apply {
-            text = "Isi password"
+            text = activity.getString(R.string.br_autofill_bar_title)
             textSize = 14f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(l.ink)
@@ -122,13 +122,13 @@ internal class AutofillPrompt(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(l.px(16), l.px(10), l.px(8), l.px(10))
             l.pressable(this)
-            contentDescription = "Isi password"
+            contentDescription = activity.getString(R.string.br_autofill_bar_title)
             addView(l.icon(R.drawable.ic_lock, l.ink), l.lp(l.px(20), l.px(20)))
             addView(texts, l.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = l.px(12) })
             setOnClickListener { start() }
         }
         val close = l.icon(R.drawable.ic_close, l.ink).apply {
-            contentDescription = "Sembunyikan bar isi password"
+            contentDescription = activity.getString(R.string.br_autofill_hide_bar)
             setPadding(l.px(12), l.px(12), l.px(12), l.px(12))
             l.pressable(this)
             setOnClickListener {
@@ -240,8 +240,8 @@ internal class AutofillPrompt(
                 if (entries == null) {
                     unlock.showUnlock(
                         io,
-                        "Masukkan kata sandi utama untuk mengisi login ${shown(origin)}.",
-                        "Buka brankas",
+                        activity.getString(R.string.br_autofill_unlock_msg, shown(origin)),
+                        activity.getString(R.string.br_autofill_unlock_btn),
                         onUnlocked = { loadEntries(origin) },
                         onCancel = { finish() },
                     )
@@ -255,21 +255,21 @@ internal class AutofillPrompt(
     private fun showPicker(origin: String, matches: List<VaultEntry>) {
         if (matches.isEmpty()) {
             finish()
-            toast("Tidak ada password tersimpan untuk ${shown(origin)}.")
+            toast(activity.getString(R.string.br_autofill_none_for, shown(origin)))
             return
         }
         val labels = matches.map { e ->
-            val who = e.username.ifEmpty { "(tanpa nama pengguna)" }
+            val who = e.username.ifEmpty { activity.getString(R.string.br_autofill_no_username) }
             if (e.title.isNotBlank()) "$who — ${e.title}" else who
         }.toTypedArray()
         var decided = false
         val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle("Isi password untuk ${shown(origin)}")
+            .setTitle(activity.getString(R.string.br_autofill_picker_title, shown(origin)))
             .setItems(labels) { _, which ->
                 decided = true
                 probeThenFill(origin, matches[which])
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)
             .create()
         if (!unlock.showSecure(dialog) { if (!decided) finish() }) finish()
     }
@@ -277,7 +277,7 @@ internal class AutofillPrompt(
     private fun probeThenFill(origin: String, entry: VaultEntry) {
         val web = checkedWeb(origin) ?: run {
             finish()
-            toast("Halaman berubah, pengisian dibatalkan.")
+            toast(activity.getString(R.string.br_autofill_page_changed))
             return
         }
         web.evaluateJavascript(AutofillFill.probeScript(origin)) { raw ->
@@ -288,9 +288,9 @@ internal class AutofillPrompt(
                 finish()
                 toast(
                     when (mode) {
-                        AutofillMode.AMBIGUOUS -> "Form login tidak jelas, tidak diisi."
-                        AutofillMode.ORIGIN_MISMATCH -> "Halaman berubah, pengisian dibatalkan."
-                        else -> "Tidak ada form login yang bisa diisi di halaman ini."
+                        AutofillMode.AMBIGUOUS -> activity.getString(R.string.br_autofill_ambiguous)
+                        AutofillMode.ORIGIN_MISMATCH -> activity.getString(R.string.br_autofill_page_changed)
+                        else -> activity.getString(R.string.br_autofill_no_form)
                     },
                 )
                 return@evaluateJavascript
@@ -298,7 +298,7 @@ internal class AutofillPrompt(
             val web2 = checkedWeb(origin)
             if (web2 == null) {
                 finish()
-                toast("Halaman berubah, pengisian dibatalkan.")
+                toast(activity.getString(R.string.br_autofill_page_changed))
                 return@evaluateJavascript
             }
             web2.evaluateJavascript(script) { rawFill ->
@@ -306,10 +306,10 @@ internal class AutofillPrompt(
                 if (activity.isFinishing || activity.isDestroyed) return@evaluateJavascript
                 toast(
                     when (AutofillFill.parseResult(rawFill)) {
-                        AutofillMode.OK -> "Terisi untuk ${shown(origin)}."
-                        AutofillMode.AMBIGUOUS -> "Form login tidak jelas, tidak diisi."
-                        AutofillMode.ORIGIN_MISMATCH -> "Halaman berubah, pengisian dibatalkan."
-                        else -> "Gagal mengisi form login."
+                        AutofillMode.OK -> activity.getString(R.string.br_autofill_filled_for, shown(origin))
+                        AutofillMode.AMBIGUOUS -> activity.getString(R.string.br_autofill_ambiguous)
+                        AutofillMode.ORIGIN_MISMATCH -> activity.getString(R.string.br_autofill_page_changed)
+                        else -> activity.getString(R.string.br_autofill_fill_fail)
                     },
                 )
             }

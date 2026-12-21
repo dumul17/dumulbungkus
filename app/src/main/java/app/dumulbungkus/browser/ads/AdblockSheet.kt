@@ -58,7 +58,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 null
             }
             if (txt.isNullOrEmpty()) {
-                pickInfo("Penyapu tidak aktif di halaman ini (situs diizinkan, halaman dikecualikan, atau belum selesai dimuat).")
+                pickInfo(activity.getString(R.string.br_sweep_inactive))
                 return@evaluateJavascript
             }
             val o = try {
@@ -69,16 +69,27 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
             val n = o?.optInt("n") ?: 0
             val log = o?.optJSONArray("log")
             val lines = ArrayList<String>()
-            if (log != null) for (i in 0 until log.length()) lines.add(log.optString(i))
+            if (log != null) for (i in 0 until log.length()) {
+                // v0.36.485: alasan sapuan dari JS diterjemahkan hanya untuk dialog ini; log JS (Diagnosa) tidak diubah
+                val line = log.optString(i)
+                val why = when (line.substringBefore(": ")) {
+                    "penanda" -> activity.getString(R.string.br_sweep_why_marker)
+                    "label" -> activity.getString(R.string.br_sweep_why_label)
+                    "lapisan" -> activity.getString(R.string.br_sweep_why_layer)
+                    "spanduk melayang" -> activity.getString(R.string.br_sweep_why_banner)
+                    else -> null
+                }
+                lines.add(if (why == null) line else why + line.substring(line.indexOf(": ")))
+            }
             MaterialAlertDialogBuilder(activity)
-                .setTitle("Sapuan di halaman ini ($n)")
-                .setMessage(if (lines.isEmpty()) "Belum ada elemen yang disapu di halaman ini." else lines.joinToString("\n"))
-                .setPositiveButton("Urungkan semua") { _, _ ->
+                .setTitle(activity.getString(R.string.br_sweep_title_count, n))
+                .setMessage(if (lines.isEmpty()) activity.getString(R.string.br_sweep_empty) else lines.joinToString("\n"))
+                .setPositiveButton(activity.getString(R.string.br_undo_all)) { _, _ ->
                     web.evaluateJavascript("window.__dumulSweepUndo?window.__dumulSweepUndo():0") { r ->
-                        BrowserToast.makeText(activity, "${r ?: "0"} elemen dikembalikan (sapuan berhenti sampai halaman dimuat ulang)", Toast.LENGTH_LONG).show()
+                        BrowserToast.makeText(activity, activity.getString(R.string.br_sweep_undone, r ?: "0"), Toast.LENGTH_LONG).show()
                     }
                 }
-                .setNegativeButton("Tutup", null)
+                .setNegativeButton(activity.getString(R.string.br_close), null)
                 .show()
         }
     }
@@ -108,21 +119,27 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
             }
             if (arr == null || arr.length() == 0) {
                 MaterialAlertDialogBuilder(activity)
-                    .setTitle("Disembunyikan di halaman ini")
+                    .setTitle(activity.getString(R.string.br_hidden_here))
                     .setMessage(
-                        "Belum ada elemen yang disembunyikan di halaman ini (atau halamannya belum selesai dimuat).",
+                        activity.getString(R.string.br_hidden_empty),
                     )
-                    .setPositiveButton("Tutup", null)
+                    .setPositiveButton(activity.getString(R.string.br_close), null)
                     .show()
                 return@evalTop
             }
             val labels = Array(arr.length()) { i ->
                 val o = arr.optJSONObject(i)
-                val t = o?.optString("t").orEmpty()
-                "[" + o?.optString("s").orEmpty() + "] " + o?.optString("d").orEmpty() + if (t.isEmpty()) "" else "\n" + t
+                val t = if (o?.optInt("g") == 1) activity.getString(R.string.br_hidden_image) else o?.optString("t").orEmpty()
+                val src = when (o?.optString("s")) {
+                    "sweep" -> activity.getString(R.string.br_hidden_src_sweep)
+                    "collapse" -> activity.getString(R.string.br_hidden_src_collapse)
+                    "fbbox" -> activity.getString(R.string.br_hidden_src_fbbox)
+                    else -> activity.getString(R.string.br_hidden_src_css)
+                }
+                "[" + src + "] " + o?.optString("d").orEmpty() + if (t.isEmpty()) "" else "\n" + t
             }
             MaterialAlertDialogBuilder(activity)
-                .setTitle("Disembunyikan di halaman ini (${arr.length()})")
+                .setTitle(activity.getString(R.string.br_hidden_title_count, arr.length()))
                 .setItems(labels) { _, i ->
                     val key = arr.optJSONObject(i)?.optString("k").orEmpty()
                     fun restoreNow(done: String) {
@@ -132,36 +149,36 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         }
                     }
                     val dlg = MaterialAlertDialogBuilder(activity)
-                        .setTitle("Kembalikan elemen ini?")
+                        .setTitle(activity.getString(R.string.br_hidden_restore_title))
                         .setMessage(
                             labels[i] + "\n\n" + if (key.isEmpty() || host.isEmpty()) {
-                                "Muncul lagi sampai halaman dimuat ulang. Elemen ini tidak punya id atau kelas, jadi tidak bisa dijadikan pengecualian permanen."
+                                activity.getString(R.string.br_hidden_restore_msg_plain)
                             } else {
-                                "\"Kembalikan\": muncul lagi sampai halaman dimuat ulang.\n\"Selalu di $host\": tidak disembunyikan lagi di situs ini (elemen dengan ciri sama: tag, id, kelas)."
+                                activity.getString(R.string.br_hidden_restore_msg, host)
                             },
                         )
-                        .setPositiveButton("Kembalikan") { _, _ -> restoreNow("%n elemen dikembalikan") }
-                        .setNegativeButton("Batal") { _, _ -> showHiddenHere(host, onKeepChanged) }
+                        .setPositiveButton(activity.getString(R.string.br_restore)) { _, _ -> restoreNow(activity.getString(R.string.br_hidden_restored, "%n")) }
+                        .setNegativeButton(activity.getString(R.string.br_cancel)) { _, _ -> showHiddenHere(host, onKeepChanged) }
                         .setOnCancelListener { showHiddenHere(host, onKeepChanged) }
                     if (key.isNotEmpty() && host.isNotEmpty()) {
-                        dlg.setNeutralButton("Selalu di $host") { _, _ ->
+                        dlg.setNeutralButton(activity.getString(R.string.br_hidden_always, host)) { _, _ ->
                             if (AdBlock.setKeep(activity, host, key, true)) {
                                 onKeepChanged()
-                                restoreNow("%n elemen dikembalikan; di $host tidak disembunyikan lagi (berlaku sesudah muat ulang)")
+                                restoreNow(activity.getString(R.string.br_hidden_restored_keep, "%n", host))
                             } else {
-                                BrowserToast.makeText(activity, "Daftar pengecualian penuh", Toast.LENGTH_SHORT).show()
+                                BrowserToast.makeText(activity, activity.getString(R.string.br_hidden_keep_full), Toast.LENGTH_SHORT).show()
                                 showHiddenHere(host, onKeepChanged)
                             }
                         }
                     }
                     dlg.show()
                 }
-                .setNeutralButton("Kembalikan semua") { _, _ ->
+                .setNeutralButton(activity.getString(R.string.br_hidden_restore_all)) { _, _ ->
                     evalTop(AdBlock.hiddenUndoAllJs()) { r ->
-                        BrowserToast.makeText(activity, "${r ?: "0"} elemen dikembalikan (penyembunyi berhenti sampai halaman dimuat ulang)", Toast.LENGTH_LONG).show()
+                        BrowserToast.makeText(activity, activity.getString(R.string.br_hidden_undone_all, r ?: "0"), Toast.LENGTH_LONG).show()
                     }
                 }
-                .setNegativeButton("Tutup", null)
+                .setNegativeButton(activity.getString(R.string.br_close), null)
                 .show()
         }
     }
@@ -170,25 +187,25 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
     private fun showKeepList(host: String, onKeepChanged: () -> Unit) {
         val keys = AdBlock.keepFor(host)
         if (keys.isEmpty()) {
-            BrowserToast.makeText(activity, "Belum ada pengecualian di $host", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, activity.getString(R.string.br_keep_none, host), Toast.LENGTH_SHORT).show()
             return
         }
         MaterialAlertDialogBuilder(activity)
-            .setTitle("Pengecualian di $host (${keys.size})")
+            .setTitle(activity.getString(R.string.br_keep_title_count, host, keys.size))
             .setItems(keys.toTypedArray()) { _, i ->
                 MaterialAlertDialogBuilder(activity)
-                    .setTitle("Cabut pengecualian ini?")
-                    .setMessage(keys[i] + "\n\nElemen dengan ciri ini boleh disembunyikan lagi di $host sesudah halaman dimuat ulang.")
-                    .setPositiveButton("Cabut") { _, _ ->
+                    .setTitle(activity.getString(R.string.br_keep_revoke_title))
+                    .setMessage(keys[i] + activity.getString(R.string.br_keep_revoke_msg, host))
+                    .setPositiveButton(activity.getString(R.string.br_keep_revoke)) { _, _ ->
                         AdBlock.setKeep(activity, host, keys[i], false)
                         onKeepChanged()
                         showKeepList(host, onKeepChanged)
                     }
-                    .setNegativeButton("Batal") { _, _ -> showKeepList(host, onKeepChanged) }
+                    .setNegativeButton(activity.getString(R.string.br_cancel)) { _, _ -> showKeepList(host, onKeepChanged) }
                     .setOnCancelListener { showKeepList(host, onKeepChanged) }
                     .show()
             }
-            .setNegativeButton("Tutup", null)
+            .setNegativeButton(activity.getString(R.string.br_close), null)
             .show()
     }
 
@@ -205,45 +222,45 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
         // v0.36.465: hanya saklar global; izin per situs, aturan, pengecualian, daftar host, dan tanda popup tidak disentuh
         fun resetPlan(): List<AdblockPanel.Setting> {
             fun toggle(title: String, now: Boolean, def: Boolean, set: (Boolean) -> Unit) =
-                AdblockPanel.Setting(title, AdblockPanel.onOff(now), AdblockPanel.onOff(def)) { set(def) }
-            val modes = arrayOf("Mati", "204 kosong", "404", "JSON []", "JSON {}")
+                AdblockPanel.Setting(title, AdblockPanel.onOff(activity, now), AdblockPanel.onOff(activity, def)) { set(def) }
+            val modes = arrayOf(activity.getString(R.string.br_mode_off), activity.getString(R.string.br_mode_204), "404", "JSON []", "JSON {}")
             return AdblockPanel.resetPlan(
                 listOf(
-                    toggle("Adblock", AdBlock.enabled, AdPrefs.DEFAULT_ENABLED) { AdBlock.setEnabled(activity, it) },
-                    toggle("Sembunyikan elemen iklan", AdBlock.cosmetic, AdPrefs.DEFAULT_COSMETIC) { AdBlock.setCosmetic(activity, it) },
-                    toggle("Tahan pengalihan halaman", AdBlock.navGuard, AdPrefs.DEFAULT_NAV_GUARD) { AdBlock.setNavGuard(activity, it) },
-                    toggle("Ingat situs spam popup", AdBlock.wodPersist, AdPrefs.DEFAULT_WOD_PERSIST) { AdBlock.setWodPersist(activity, it) },
-                    toggle("Sembunyikan video AV1", FrameRef.hideAv1, FrameRef.DEFAULT_HIDE_AV1) { FrameRef.setHideAv1(activity, it) },
-                    toggle("Sapu iklan otomatis", AdBlock.sweep, AdPrefs.DEFAULT_SWEEP) { AdBlock.setSweep(activity, it) },
-                    toggle("Blokir SDK iklan video", AdBlock.strictVideo, AdPrefs.DEFAULT_STRICT_VIDEO) { AdBlock.setStrictVideo(activity, it) },
-                    toggle("Saring fetch di Web Worker", AdBlock.workerGuard, AdPrefs.DEFAULT_WORKER_GUARD) { AdBlock.setWorkerGuard(activity, it) },
-                    toggle("Saring WebSocket dan EventSource", AdBlock.wsGuard, AdPrefs.DEFAULT_WS_GUARD) { AdBlock.setWsGuard(activity, it) },
-                    toggle("Blokir analitik dan rekaman sesi", AdBlock.rumGuard, AdPrefs.DEFAULT_RUM_GUARD) { AdBlock.setRumGuard(activity, it) },
-                    AdblockPanel.Setting("Jawab kosong", modes[AdBlock.emptyMode], modes[AdPrefs.DEFAULT_EMPTY_MODE]) {
+                    toggle(activity.getString(R.string.br_adblock), AdBlock.enabled, AdPrefs.DEFAULT_ENABLED) { AdBlock.setEnabled(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_hide_elements_short), AdBlock.cosmetic, AdPrefs.DEFAULT_COSMETIC) { AdBlock.setCosmetic(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_nav_guard_short), AdBlock.navGuard, AdPrefs.DEFAULT_NAV_GUARD) { AdBlock.setNavGuard(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_wod_short), AdBlock.wodPersist, AdPrefs.DEFAULT_WOD_PERSIST) { AdBlock.setWodPersist(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_hide_av1), FrameRef.hideAv1, FrameRef.DEFAULT_HIDE_AV1) { FrameRef.setHideAv1(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_sweep), AdBlock.sweep, AdPrefs.DEFAULT_SWEEP) { AdBlock.setSweep(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_strict_video_short), AdBlock.strictVideo, AdPrefs.DEFAULT_STRICT_VIDEO) { AdBlock.setStrictVideo(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_worker_short), AdBlock.workerGuard, AdPrefs.DEFAULT_WORKER_GUARD) { AdBlock.setWorkerGuard(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_ws_short), AdBlock.wsGuard, AdPrefs.DEFAULT_WS_GUARD) { AdBlock.setWsGuard(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_rum_short), AdBlock.rumGuard, AdPrefs.DEFAULT_RUM_GUARD) { AdBlock.setRumGuard(activity, it) },
+                    AdblockPanel.Setting(activity.getString(R.string.br_ad_empty_short), modes[AdBlock.emptyMode], modes[AdPrefs.DEFAULT_EMPTY_MODE]) {
                         AdBlock.setEmptyMode(activity, AdPrefs.DEFAULT_EMPTY_MODE)
                     },
-                    toggle("Catat panggilan JS", AdBlock.diagNet, AdPrefs.DEFAULT_DIAG_NET) { AdBlock.setDiagNet(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_diag_short), AdBlock.diagNet, AdPrefs.DEFAULT_DIAG_NET) { AdBlock.setDiagNet(activity, it) },
                 ),
             )
         }
         AdblockPanel.show(
             activity,
             footer = {
-                AdblockPanel.Footer("Kembalikan saklar Adblock ke bawaan", resetPlan().isNotEmpty()) { c ->
+                AdblockPanel.Footer(activity.getString(R.string.br_ad_reset_footer), resetPlan().isNotEmpty()) { c ->
                     val plan = resetPlan()
                     MaterialAlertDialogBuilder(activity)
-                        .setTitle("Kembalikan ke bawaan?")
+                        .setTitle(activity.getString(R.string.br_reset_title))
                         .setMessage(
                             AdblockPanel.resetLines(plan) +
-                                "\n\nIzin per situs, Aturan iklan saya, pengecualian, dan daftar host tidak diubah.",
+                                activity.getString(R.string.br_ad_reset_note),
                         )
-                        .setPositiveButton("Kembalikan") { _, _ ->
+                        .setPositiveButton(activity.getString(R.string.br_restore)) { _, _ ->
                             plan.forEach { it.apply() }
                             AdBlock.installFrames(web)
                             needReload = true
                             c.refresh()
                         }
-                        .setNegativeButton("Batal", null)
+                        .setNegativeButton(activity.getString(R.string.br_cancel), null)
                         .show()
                 }
             },
@@ -251,13 +268,13 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 AdblockPanel.Status(
                     on = AdBlock.enabled && !allowed(),
                     headline = when {
-                        !AdBlock.enabled -> "Adblock mati"
-                        allowed() -> "Iklan diizinkan di $host"
-                        else -> "${AdBlock.blockedOnPage.get()} diblokir di halaman ini"
+                        !AdBlock.enabled -> activity.getString(R.string.br_ad_status_off)
+                        allowed() -> activity.getString(R.string.br_ad_status_allowed, host)
+                        else -> activity.getString(R.string.br_ad_status_blocked, AdBlock.blockedOnPage.get())
                     },
                     sub = when {
-                        !AdBlock.enabled -> "Tidak ada yang diblokir di semua situs"
-                        host.isEmpty() -> "Belum ada halaman yang dibuka"
+                        !AdBlock.enabled -> activity.getString(R.string.br_ad_status_sub_off)
+                        host.isEmpty() -> activity.getString(R.string.br_no_page)
                         else -> host
                     },
                 )
@@ -268,8 +285,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 utama.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_shield,
-                        title = "Adblock",
-                        desc = "Blokir permintaan ke host iklan dan pelacak, juga popup dari skrip. Berlaku di semua situs.",
+                        title = activity.getString(R.string.br_adblock),
+                        desc = activity.getString(R.string.br_ad_desc),
                         checked = on,
                         defaultChecked = AdPrefs.DEFAULT_ENABLED,
                     ) { c ->
@@ -283,8 +300,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     utama.add(
                         AdblockPanel.Row(
                             icon = R.drawable.ic_public,
-                            title = "Izinkan iklan di $host",
-                            desc = "Matikan adblock hanya untuk situs ini. Situs lain tetap diblokir.",
+                            title = activity.getString(R.string.br_ad_allow_host, host),
+                            desc = activity.getString(R.string.br_ad_allow_host_desc),
                             checked = allowed(),
                             enabled = on,
                         ) { c ->
@@ -299,8 +316,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 utama.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_code,
-                        title = "Sembunyikan elemen iklan (CSS)",
-                        desc = "Sembunyikan kotak iklan yang lolos dari blokir host, termasuk kotak kosong dan label \"Iklan\" yang tersisa. Kadang ikut menyembunyikan bagian situs yang bukan iklan.",
+                        title = activity.getString(R.string.br_ad_cosmetic),
+                        desc = activity.getString(R.string.br_ad_cosmetic_desc),
                         checked = AdBlock.cosmetic,
                         defaultChecked = AdPrefs.DEFAULT_COSMETIC,
                         enabled = on,
@@ -316,8 +333,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 utama.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_block,
-                        title = "Tahan pengalihan halaman dari skrip",
-                        desc = "Cegah skrip melempar halaman ke situs lain waktu video atau halaman diketuk. Yang ditahan bisa dibuka lagi dari panel ini.",
+                        title = activity.getString(R.string.br_ad_nav_guard),
+                        desc = activity.getString(R.string.br_ad_nav_guard_desc),
                         checked = AdBlock.navGuard,
                         defaultChecked = AdPrefs.DEFAULT_NAV_GUARD,
                         enabled = on,
@@ -331,8 +348,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 utama.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_history,
-                        title = "Ingat situs spam popup 30 hari",
-                        desc = "Situs yang membuka popup berlebih dalam satu ketukan diingat, lalu popup susulannya dijinakkan sejak muat berikutnya. Mati: ingatan hanya selama app hidup. Mengganti ke mati menghapus yang tersimpan. Mode penyamaran tidak pernah mencatat. Hapus riwayat browser juga menghapusnya.",
+                        title = activity.getString(R.string.br_ad_wod),
+                        desc = activity.getString(R.string.br_ad_wod_desc),
                         checked = AdBlock.wodPersist,
                         defaultChecked = AdPrefs.DEFAULT_WOD_PERSIST,
                         enabled = on,
@@ -348,8 +365,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 utama.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_videocam,
-                        title = "Sembunyikan video AV1",
-                        desc = "Minta situs memakai H.264 yang ringan didekode HP. Matikan kalau mau AV1: file lebih kecil, tapi lebih berat didekode.",
+                        title = activity.getString(R.string.br_ad_hide_av1),
+                        desc = activity.getString(R.string.br_ad_hide_av1_desc),
                         checked = FrameRef.hideAv1,
                         defaultChecked = FrameRef.DEFAULT_HIDE_AV1,
                     ) { c ->
@@ -364,8 +381,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 ketat.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_cleaning,
-                        title = "Sapu iklan otomatis",
-                        desc = "Cari iklan dari ciri bentuknya: ukuran baku, label Sponsored, lapisan penangkap ketukan. Masih eksperimental: bisa salah menyapu bagian yang bukan iklan.",
+                        title = activity.getString(R.string.br_ad_sweep),
+                        desc = activity.getString(R.string.br_ad_sweep_desc),
                         checked = AdBlock.sweep,
                         defaultChecked = AdPrefs.DEFAULT_SWEEP,
                         enabled = on,
@@ -381,8 +398,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 ketat.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_play_arrow,
-                        title = "Blokir SDK iklan video (IMA)",
-                        desc = "Blokir imasdk.googleapis.com, pemuat iklan preroll Google di banyak pemutar. Pemutar sebagian situs ikut macet kalau SDK-nya tidak ada. Matikan atau izinkan situsnya kalau videonya tidak mau jalan.",
+                        title = activity.getString(R.string.br_ad_strict_video),
+                        desc = activity.getString(R.string.br_ad_strict_video_desc),
                         checked = AdBlock.strictVideo,
                         defaultChecked = AdPrefs.DEFAULT_STRICT_VIDEO,
                         enabled = on,
@@ -397,8 +414,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 ketat.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_memory,
-                        title = "Saring fetch di Web Worker",
-                        desc = "Worker buatan halaman (blob:) tidak bisa lagi memanggil host iklan lewat fetch. Masih eksperimental. Membungkus worker bisa mengganggu situs yang memakai worker sendiri (pemutar, pemroses gambar). Muat ulang halaman setelah mengubah.",
+                        title = activity.getString(R.string.br_ad_worker),
+                        desc = activity.getString(R.string.br_ad_worker_desc),
                         checked = AdBlock.workerGuard,
                         defaultChecked = AdPrefs.DEFAULT_WORKER_GUARD,
                         enabled = on,
@@ -414,8 +431,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 ketat.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_link,
-                        title = "Saring WebSocket dan EventSource",
-                        desc = "Sambungan WebSocket/EventSource ke host pelacak yang sudah dikenal ditolak dengan galat langsung, bukan gagal koneksi biasa. Masih eksperimental. Live chat atau skor langsung pihak ketiga bisa ikut putus, dan sebagian situs menampilkan galat. Muat ulang halaman setelah mengubah.",
+                        title = activity.getString(R.string.br_ad_ws_short),
+                        desc = activity.getString(R.string.br_ad_ws_desc),
                         checked = AdBlock.wsGuard,
                         defaultChecked = AdPrefs.DEFAULT_WS_GUARD,
                         enabled = on,
@@ -431,8 +448,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 ketat.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_bar_chart,
-                        title = "Blokir analitik, pelaporan error, dan rekaman sesi",
-                        desc = "Tolak layanan pihak ketiga seperti Sentry, Datadog, New Relic, LogRocket, Hotjar, dan Mixpanel (permintaan dan fetch/XHR/beacon-nya). Situs yang memakai layanan itu untuk fiturnya sendiri bisa terganggu. Muat ulang halaman setelah mengubah.",
+                        title = activity.getString(R.string.br_ad_rum),
+                        desc = activity.getString(R.string.br_ad_rum_desc),
                         checked = AdBlock.rumGuard,
                         defaultChecked = AdPrefs.DEFAULT_RUM_GUARD,
                         enabled = on,
@@ -446,29 +463,25 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
 
                 // v0.36.71: jawab kosong permintaan iklan milik situs sendiri. v0.36.120: ketuk membuka pilihan bentuk jawaban
                 // beserta penjelasannya (dulu berputar satu per satu tanpa keterangan), dan teksnya umum, bukan satu situs.
-                val modes = arrayOf("Mati", "204 kosong", "404", "JSON []", "JSON {}")
+                val modes = arrayOf(activity.getString(R.string.br_mode_off), activity.getString(R.string.br_mode_204), "404", "JSON []", "JSON {}")
                 val modeInfo = arrayOf(
-                    "Mati\nFitur tidak dipakai. Permintaan iklan milik situs dibiarkan lewat.",
-                    "204 kosong\n\"Berhasil, tapi tanpa isi\". Bentuk paling umum, coba ini dulu.",
-                    "404\n\"Tidak ditemukan\". Pemutar menganggap iklannya tidak ada.",
-                    "JSON []\nDaftar iklan kosong. Untuk pemutar yang mengharapkan jawaban berupa daftar.",
-                    "JSON {}\nObjek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.",
+                    activity.getString(R.string.br_mode_off_info),
+                    activity.getString(R.string.br_mode_204_info),
+                    activity.getString(R.string.br_mode_404_info),
+                    activity.getString(R.string.br_mode_json_list_info),
+                    activity.getString(R.string.br_mode_json_obj_info),
                 )
                 ketat.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_close,
-                        title = "Jawab kosong permintaan iklan situs",
-                        desc = "Untuk iklan yang diminta halaman dari server situs itu sendiri (bukan dari host iklan pihak ketiga), mis. " +
-                            "permintaan \"/ads\" atau \"/preroll\" milik situs video. Permintaannya tidak diblokir, tapi dijawab kosong supaya " +
-                            "pemutar menganggap tidak ada iklan dan langsung memutar video. Hanya berlaku di situs yang ada di daftar " +
-                            "(bawaan atau Aturan iklan saya). Ketuk untuk memilih bentuk jawaban; pemutar tiap situs mengharapkan bentuk " +
-                            "berbeda, jadi kalau video masih macet atau menunggu iklan, coba bentuk lain.",
+                        title = activity.getString(R.string.br_ad_empty),
+                        desc = activity.getString(R.string.br_ad_empty_desc),
                         value = modes[AdBlock.emptyMode],
                         defaultValue = modes[AdPrefs.DEFAULT_EMPTY_MODE],
                         enabled = on,
                     ) { c ->
                         MaterialAlertDialogBuilder(activity)
-                            .setTitle("Bentuk jawaban")
+                            .setTitle(activity.getString(R.string.br_ad_empty_shape))
                             .setSingleChoiceItems(modeInfo, AdBlock.emptyMode) { d, which ->
                                 if (which != AdBlock.emptyMode) {
                                     AdBlock.setEmptyMode(activity, which)
@@ -477,7 +490,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                                 d.dismiss()
                                 c.refresh()
                             }
-                            .setNegativeButton("Batal", null)
+                            .setNegativeButton(activity.getString(R.string.br_cancel), null)
                             .show()
                     },
                 )
@@ -488,8 +501,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     here.add(
                         AdblockPanel.Row(
                             icon = R.drawable.ic_flag,
-                            title = "Tandai iklan",
-                            desc = "Ketuk satu iklan di halaman. Aturannya disimpan dan dipakai di muatan berikutnya.",
+                            title = activity.getString(R.string.br_pick_ad),
+                            desc = activity.getString(R.string.br_ad_pick_desc),
                             enabled = on,
                         ) { c ->
                             needReload = false // memuat ulang sekarang akan menghapus halaman yang mau ditandai
@@ -501,8 +514,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     here.add(
                         AdblockPanel.Row(
                             icon = R.drawable.ic_view_list,
-                            title = "Disembunyikan di halaman ini",
-                            desc = "Elemen yang disembunyikan otomatis di halaman ini. Ketuk satu untuk mengembalikannya kalau salah sembunyi.",
+                            title = activity.getString(R.string.br_hidden_here),
+                            desc = activity.getString(R.string.br_ad_hidden_desc),
                             enabled = on,
                         ) { showHiddenHere(host, keepChanged) },
                     )
@@ -511,8 +524,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         here.add(
                             AdblockPanel.Row(
                                 icon = R.drawable.ic_flag,
-                                title = "Pengecualian sembunyi di $host",
-                                desc = "Elemen yang sudah kamu tandai \"Selalu\" supaya tidak disembunyikan lagi di situs ini. Ketuk untuk melihat atau mencabut.",
+                                title = activity.getString(R.string.br_ad_keep_host, host),
+                                desc = activity.getString(R.string.br_ad_keep_desc),
                                 value = "$kn",
                             ) { showKeepList(host, keepChanged) },
                         )
@@ -521,8 +534,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         here.add(
                             AdblockPanel.Row(
                                 icon = R.drawable.ic_description,
-                                title = "Sapuan di halaman ini",
-                                desc = "Lihat apa saja yang disapu penyapu otomatis. Kalau ada yang salah sembunyi, urungkan dari sana.",
+                                title = activity.getString(R.string.br_sweep_here),
+                                desc = activity.getString(R.string.br_ad_sweep_here_desc),
                             ) { showSweepLog() },
                         )
                     }
@@ -531,8 +544,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     here.add(
                         AdblockPanel.Row(
                             icon = R.drawable.ic_open_in_new,
-                            title = "Buka popup yang diblokir",
-                            desc = "Popup terakhir yang ditahan. Ketuk untuk membukanya di tab baru.",
+                            title = activity.getString(R.string.br_ad_blocked_popup),
+                            desc = activity.getString(R.string.br_ad_blocked_popup_desc),
                             value = AdBlock.hostOf(u).ifEmpty { "?" },
                         ) { c ->
                             lastBlockedPopup = null
@@ -545,16 +558,16 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 here.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_swap_vert,
-                        title = "Log jaringan",
-                        desc = "Semua permintaan halaman ini; yang diblokir merah. Ketuk satu permintaan (mis. mp4 iklan) untuk memblokir hostnya atau alamatnya.",
+                        title = activity.getString(R.string.br_ad_netlog),
+                        desc = activity.getString(R.string.br_ad_netlog_desc),
                     ) { BrowserTools.showNetLog(activity, pageHost) },
                 )
                 // v0.36.85: diagnostik: catat panggilan JS (Worker, beacon, XHR, ...) ke log jaringan
                 here.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_search,
-                        title = "Catat panggilan JS ke log jaringan",
-                        desc = "Tulis Worker, beacon, XHR, fetch, WebSocket, dan src/href yang diset skrip ke log jaringan sebagai baris \"JS ...\". Hanya untuk mencari tahu permintaan yang lolos dari adblock. Muat ulang halamannya setelah menyalakan.",
+                        title = activity.getString(R.string.br_ad_diag_net),
+                        desc = activity.getString(R.string.br_ad_diag_net_desc),
                         checked = AdBlock.diagNet,
                         defaultChecked = AdPrefs.DEFAULT_DIAG_NET,
                         enabled = on,
@@ -569,8 +582,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 here.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_travel_explore,
-                        title = "Diagnosa iklan melayang",
-                        desc = "Salin laporan struktur halaman dan host pihak ketiga ke clipboard, untuk ditempel ke chat.",
+                        title = activity.getString(R.string.br_ad_diag),
+                        desc = activity.getString(R.string.br_ad_diag_desc),
                     ) { adReport() },
                 )
 
@@ -579,38 +592,38 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 rules.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_view_list,
-                        title = "Aturan iklan saya",
-                        desc = "Semua aturan sendiri (dari Tandai iklan, diketik, atau diimpor). Ketuk untuk mencari, menambah, atau menghapus satu per satu.",
+                        title = activity.getString(R.string.br_my_rules),
+                        desc = activity.getString(R.string.br_ad_my_rules_desc),
                         value = "${AdRules.userCount}",
                     ) { AdRulesDialogs(activity).showMyRules() },
                 )
                 rules.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_refresh,
-                        title = "Impor aturan dari clipboard",
-                        desc = "Tambahkan adrules.json dari clipboard ke Aturan iklan saya (tanpa menggandakan), atau ganti seluruhnya. Tidak lewat internet; berlaku di muatan berikutnya.",
+                        title = activity.getString(R.string.br_ad_import_rules),
+                        desc = activity.getString(R.string.br_ad_import_rules_desc),
                     ) { c -> AdRulesDialogs(activity).importRulesFromClipboard { c.refresh() } },
                 )
                 rules.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_open_in_new,
-                        title = "Ekspor aturan ke clipboard",
-                        desc = "Salin seluruh Aturan iklan saya sebagai adrules.json, untuk cadangan atau skrip Termux aturan.",
+                        title = activity.getString(R.string.br_ad_export_rules),
+                        desc = activity.getString(R.string.br_ad_export_rules_desc),
                     ) { AdRulesDialogs(activity).exportUserRules() },
                 )
                 // v0.36.44: daftar host iklan yang jauh lebih luas, diunduh sekali dari internet (bawaan hanya ~170 host)
                 rules.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_download,
-                        title = if (AdBlock.extraCount > 0) "Perbarui daftar host iklan" else "Unduh daftar host iklan lengkap",
-                        desc = "Daftar host iklan yang jauh lebih luas dari bawaan (sekitar 170 host): Peter Lowe dan ABPindo.",
+                        title = if (AdBlock.extraCount > 0) activity.getString(R.string.br_ad_extra_update) else activity.getString(R.string.br_ad_extra_download),
+                        desc = activity.getString(R.string.br_ad_extra_desc),
                         value = if (AdBlock.extraCount > 0) "${AdBlock.extraCount}" else null,
                     ) { c ->
-                        BrowserToast.makeText(activity, "Mengunduh daftar iklan…", Toast.LENGTH_SHORT).show()
+                        BrowserToast.makeText(activity, activity.getString(R.string.br_ad_extra_downloading), Toast.LENGTH_SHORT).show()
                         AdBlock.updateExtra(activity) { n, err ->
                             BrowserToast.makeText(
                                 activity,
-                                if (n != null) "Daftar iklan diperbarui: $n host" + (AdBlock.updateWarning?.let { " (gagal: $it)" } ?: "") else "Gagal memperbarui daftar iklan: $err",
+                                if (n != null) activity.getString(R.string.br_ad_extra_updated, n) + (AdBlock.updateWarning?.let { activity.getString(R.string.br_ad_extra_failed_part, it) } ?: "") else activity.getString(R.string.br_ad_extra_update_fail, err),
                                 Toast.LENGTH_LONG,
                             ).show()
                             c.refresh()
@@ -619,10 +632,10 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 )
 
                 listOf(
-                    AdblockPanel.Section("Utama", utama),
-                    AdblockPanel.Section("Lebih ketat", ketat, "Bawaannya mati karena bisa mengganggu situs. Ikut mati kalau Adblock mati."),
-                    AdblockPanel.Section("Di halaman ini", here),
-                    AdblockPanel.Section("Aturan dan daftar", rules),
+                    AdblockPanel.Section(activity.getString(R.string.br_ad_section_main), utama),
+                    AdblockPanel.Section(activity.getString(R.string.br_ad_section_strict), ketat, activity.getString(R.string.br_ad_section_strict_note)),
+                    AdblockPanel.Section(activity.getString(R.string.br_ad_section_here), here),
+                    AdblockPanel.Section(activity.getString(R.string.br_ad_section_rules), rules),
                 )
             },
             onDismiss = {
@@ -651,8 +664,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     pageHost = pageHost,
                     watch = if (NetLog.off) emptyList() else HostWatch.snapshot(), // v0.36.425: tab penyamaran tidak menampilkan memori tab biasa
                 )
-                activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("diagnosa", report))
-                BrowserToast.makeText(activity, "Laporan disalin, tempel ke chat", Toast.LENGTH_LONG).show()
+                activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.br_ad_diag_clip_label), report))
+                BrowserToast.makeText(activity, activity.getString(R.string.br_ad_diag_copied), Toast.LENGTH_LONG).show()
             }
         }, 900)
     }

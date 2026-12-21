@@ -22,15 +22,18 @@ object HostList {
     /** [host] (huruf kecil, tanpa `www.`) layak jadi aturan: nama host sah, bukan akhiran publik atau platform ([Site.isBroad]). */
     fun valid(host: String): Boolean = host.length <= 253 && HOST_RE.matches(host) && !Site.isBroad(host)
 
-    /** [inp] yang melempar [IOException] begitu lebih dari [max] byte terbaca. */
-    fun capped(inp: InputStream, max: Long = MAX_BYTES): InputStream = Capped(inp, max)
+    /**
+     * [inp] yang melempar [IOException] begitu lebih dari [max] byte terbaca. [tooLargeMsg] pesan galatnya, disiapkan
+     * pemanggil (v0.36.485: teks tampak pengguna datang dari resource pemanggil, berkas ini tetap murni).
+     */
+    fun capped(inp: InputStream, max: Long = MAX_BYTES, tooLargeMsg: String): InputStream = Capped(inp, max, tooLargeMsg)
 
-    private class Capped(inp: InputStream, private val max: Long) : FilterInputStream(inp) {
+    private class Capped(inp: InputStream, private val max: Long, private val tooLargeMsg: String) : FilterInputStream(inp) {
         private var n = 0L
 
         private fun count(k: Long) {
             n += k
-            if (n > max) throw IOException("daftar terlalu besar (lebih dari ${max / 1024} KB)")
+            if (n > max) throw IOException(tooLargeMsg)
         }
 
         override fun read(): Int {

@@ -3,6 +3,7 @@ package app.dumulbungkus.browser.sniff
 import android.app.Activity
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.shell.BrowserToast
 import app.dumulbungkus.browser.tools.BrowserTools
 import app.dumulbungkus.browser.tools.PageHost
@@ -27,7 +28,7 @@ internal class PageSaver(
     fun save(skipRaw: Boolean = false) {
         val url = web().url.orEmpty()
         if (onStart() || !url.startsWith("http", ignoreCase = true)) {
-            toast("Belum ada halaman")
+            toast(activity.getString(R.string.br_browser_no_page))
             return
         }
         val folder = SaveFolder.current(activity)
@@ -41,9 +42,9 @@ internal class PageSaver(
             val w0 = web()
             w0.evaluateJavascript("document.contentType") { raw ->
                 if (web() !== w0 || w0.url != url) {
-                    toast("Halaman sudah pindah, simpan dibatalkan")
+                    toast(activity.getString(R.string.br_pagesave_moved))
                 } else if (InlineFile.isRawText(BrowserTools.decodeJsString(raw))) {
-                    toast("Ini berkas teks: diunduh apa adanya")
+                    toast(activity.getString(R.string.br_pagesave_raw_text))
                     download(url)
                 } else {
                     save(skipRaw = true)
@@ -52,14 +53,14 @@ internal class PageSaver(
             return
         }
         // nama dari judul halaman (tanpa karakter terlarang di nama file); kosong = alamat situsnya
-        val base = SaveName.of(web().title, PageHost.of(url))
+        val base = SaveName.of(web().title, PageHost.of(url), activity.getString(R.string.br_pagesave_fallback_name))
         val app = activity.applicationContext
         val tmp = File(activity.cacheDir, "page-${System.nanoTime()}.mhtml")
-        BrowserToast.makeText(app, "Menyimpan halaman\u2026", Toast.LENGTH_SHORT).show()
+        BrowserToast.makeText(app, app.getString(R.string.br_pagesave_saving), Toast.LENGTH_SHORT).show()
         web().saveWebArchive(tmp.absolutePath, false) { saved -> // utas utama; saved = null kalau gagal
             if (saved == null) {
                 tmp.delete()
-                BrowserToast.makeText(app, "Gagal menyimpan halaman", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(app, app.getString(R.string.br_pagesave_fail), Toast.LENGTH_SHORT).show()
                 return@saveWebArchive
             }
             bg.launch {
@@ -68,7 +69,7 @@ internal class PageSaver(
                 activity.runOnUiThread {
                     BrowserToast.makeText(
                         app,
-                        if (name != null) "Tersimpan: $name ($where)" else "Gagal menyimpan ke folder simpan",
+                        if (name != null) app.getString(R.string.br_browser_saved_to, name, where) else app.getString(R.string.br_browser_save_folder_fail),
                         Toast.LENGTH_LONG,
                     ).show()
                 }

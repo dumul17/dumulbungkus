@@ -79,14 +79,15 @@ internal fun TemaCard() {
         else -> TemaAktif.nama
     }
     // v0.36.478: nama ekspor mengikuti palet yang tampil (netral bawaan atau stok hijau daun).
-    val namaEkspor = TemaAktif.nama.ifEmpty {
+    val namaPaletBawaan = stringResource(
         when (TemaAktif.palet) {
-            ThemePalette.Terang -> "Bungkus Terang"
-            ThemePalette.HijauDaun -> "Hijau Daun"
-            ThemePalette.HijauDaunTerang -> "Hijau Daun Terang"
-            else -> "Bungkus Gelap"
-        }
-    }
+            ThemePalette.Terang -> R.string.br_tema_name_light
+            ThemePalette.HijauDaun -> R.string.br_tema_name_leaf
+            ThemePalette.HijauDaunTerang -> R.string.br_tema_name_leaf_light
+            else -> R.string.br_tema_name_dark
+        },
+    )
+    val namaEkspor = TemaAktif.nama.ifEmpty { namaPaletBawaan }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -95,7 +96,7 @@ internal fun TemaCard() {
                 working = true
                 val err: String? = withContext(Dispatchers.IO) {
                     try {
-                        val stream = ctx.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("tidak bisa menulis berkas")
+                        val stream = ctx.contentResolver.openOutputStream(uri, "wt") ?: throw IOException(ctx.getString(R.string.br_tema_write_fail))
                         stream.use { it.write(teks.toByteArray(Charsets.UTF_8)) }
                         null
                     } catch (e: Exception) {
@@ -165,8 +166,14 @@ internal fun TemaCard() {
 
     var rincianTema by rememberSaveable { mutableStateOf(false) }
     var rincianStok by rememberSaveable { mutableStateOf(false) }
-    val stok = listOf("Hijau Daun" to ThemePalette.HijauDaun, "Hijau Daun Terang" to ThemePalette.HijauDaunTerang)
-    val stokAktif = stok.firstOrNull { (nama, palet) -> !TemaAktif.bawaan && TemaAktif.nama == nama && TemaAktif.palet == palet }?.first
+    // nama stok yang disimpan tetap nama Indonesia lama (kunci simpanan); yang tampil label resource-nya
+    val stok = listOf(
+        Triple("Hijau Daun", R.string.br_tema_name_leaf, ThemePalette.HijauDaun),
+        Triple("Hijau Daun Terang", R.string.br_tema_name_leaf_light, ThemePalette.HijauDaunTerang),
+    )
+    val stokAktifEntri = stok.firstOrNull { (nama, _, palet) -> !TemaAktif.bawaan && TemaAktif.nama == nama && TemaAktif.palet == palet }
+    val stokAktif = stokAktifEntri?.first
+    val stokAktifLabel = if (stokAktifEntri != null) stringResource(stokAktifEntri.second) else "\u2014"
     val tepi = Modifier.padding(horizontal = 16.dp)
 
     LainnyaBaris(R.drawable.ic_palette, stringResource(R.string.tema_title), aktif, { rincianTema = !rincianTema }, tepi) {
@@ -204,22 +211,23 @@ internal fun TemaCard() {
     }
     LainnyaGaris()
     // v0.36.478: stok tema bonus hijau daun (bawaan sampai 477); sekali ketuk berlaku seperti tema kustom.
-    LainnyaBaris(R.drawable.ic_palette, stringResource(R.string.tema_stok_judul), stokAktif ?: "\u2014", { rincianStok = !rincianStok }, tepi) {
+    LainnyaBaris(R.drawable.ic_palette, stringResource(R.string.tema_stok_judul), stokAktifLabel, { rincianStok = !rincianStok }, tepi) {
         LainnyaPanah(rincianStok)
     }
     LainnyaRincian(rincianStok) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((nama, palet) in stok) {
+            for ((nama, labelRes, palet) in stok) {
+                val label = stringResource(labelRes)
                 FilterChip(
                     selected = nama == stokAktif,
                     onClick = {
                         if (nama != stokAktif) {
                             TemaAktif.terapkan(ctx, nama, palet)
-                            say(R.string.tema_applied, nama)
+                            say(R.string.tema_applied, label)
                         }
                     },
                     enabled = !working,
-                    label = { Text(nama) },
+                    label = { Text(label) },
                 )
             }
         }

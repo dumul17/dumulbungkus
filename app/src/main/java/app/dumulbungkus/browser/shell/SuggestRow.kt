@@ -58,7 +58,7 @@ internal object SuggestRow {
                         rotation = 45f // panah kiri diputar jadi serong ke kiri-atas
                         setColorFilter(dim)
                         background = null
-                        contentDescription = "Masukkan ke kolom alamat"
+                        contentDescription = context.getString(R.string.br_suggest_fill_url)
                         setOnClickListener { onFill() }
                     },
                     LinearLayout.LayoutParams((48 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT),

@@ -215,8 +215,14 @@ fun AntreanScreen(
         for (g in groups) {
             val open = toggled[g.id] ?: (g.active != null || !anyActive)
             item(key = "h:" + g.id) {
+                // label sumber inti "Link langsung" (dan jalurnya) diterjemahkan di sini; label inti tidak diubah
+                val lane = g.id.removePrefix("direct").toIntOrNull()
                 GroupHeader(
-                    label = Sources.byId(g.id)?.label ?: g.id,
+                    label = when {
+                        g.id == "direct" -> stringResource(R.string.br_direct_link_label)
+                        lane != null && lane >= 2 -> stringResource(R.string.br_direct_link_lane_label, lane)
+                        else -> Sources.byId(g.id)?.label ?: g.id
+                    },
                     summary = groupSummary(ctx, g),
                     open = open,
                     accent = if (g.active != null) Cyber.Ok else if (g.queued.isNotEmpty()) Cyber.Warn else null,

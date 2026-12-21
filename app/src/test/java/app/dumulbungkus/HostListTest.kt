@@ -58,13 +58,13 @@ class HostListTest {
 
     @Test fun cappedStreamPassesWithinLimit() {
         val data = ByteArray(10) { it.toByte() }
-        val out = HostList.capped(ByteArrayInputStream(data), 10).readBytes()
+        val out = HostList.capped(ByteArrayInputStream(data), 10, "daftar terlalu besar").readBytes()
         assertEquals(10, out.size)
     }
 
     @Test fun cappedStreamStopsBeyondLimit() {
         try {
-            HostList.capped(ByteArrayInputStream(ByteArray(11)), 10).readBytes()
+            HostList.capped(ByteArrayInputStream(ByteArray(11)), 10, "daftar terlalu besar").readBytes()
             fail("seharusnya melempar IOException")
         } catch (e: IOException) {
             assertTrue(e.message!!.contains("terlalu besar"))
@@ -72,7 +72,7 @@ class HostListTest {
     }
 
     @Test fun cappedStreamCountsSingleByteReads() {
-        val s = HostList.capped(ByteArrayInputStream(ByteArray(3)), 2)
+        val s = HostList.capped(ByteArrayInputStream(ByteArray(3)), 2, "daftar terlalu besar")
         s.read()
         s.read()
         try {

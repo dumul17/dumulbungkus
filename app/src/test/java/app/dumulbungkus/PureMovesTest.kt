@@ -49,32 +49,31 @@ class PureMovesTest {
 
     // ---------- SaveName ----------
     @Test fun judulBiasaDipakaiApaAdanya() {
-        assertEquals("Resep nasi goreng", SaveName.of("Resep nasi goreng", "situs.id"))
+        assertEquals("Resep nasi goreng", SaveName.of("Resep nasi goreng", "situs.id", "halaman"))
     }
 
     @Test fun judulKosongAtauSpasiSajaPakaiHost() {
-        assertEquals("situs.id", SaveName.of(null, "situs.id"))
-        assertEquals("situs.id", SaveName.of("", "situs.id"))
-        assertEquals("situs.id", SaveName.of("   ", "situs.id"))
+        assertEquals("situs.id", SaveName.of(null, "situs.id", "halaman"))
+        assertEquals("situs.id", SaveName.of("", "situs.id", "halaman"))
+        assertEquals("situs.id", SaveName.of("   ", "situs.id", "halaman"))
     }
 
     @Test fun karakterTerlarangJadiSatuSpasiLaluDirapikan() {
-        assertEquals("a b", SaveName.of("a/\\:*?\"<>|b", "x"))
-        assertEquals("a b", SaveName.of("a\u0000\u0007b", "x"))
-        assertEquals("judul", SaveName.of("/judul?", "x"))
-        assertEquals("a   b", SaveName.of("a //// b", "x")) // hanya rentetan terlarang yang dilipat; spasi asli di kiri-kanannya tetap
+        assertEquals("a b", SaveName.of("a/\\:*?\"<>|b", "x", "halaman"))
+        assertEquals("a b", SaveName.of("a\u0000\u0007b", "x", "halaman"))
+        assertEquals("judul", SaveName.of("/judul?", "x", "halaman"))
+        assertEquals("a   b", SaveName.of("a //// b", "x", "halaman")) // hanya rentetan terlarang yang dilipat; spasi asli di kiri-kanannya tetap
     }
 
     @Test fun dipotong80KarakterLaluSpasiUjungDibuang() {
-        assertEquals(80, SaveName.of("x".repeat(200), "h").length)
+        assertEquals(80, SaveName.of("x".repeat(200), "h", "halaman").length)
         val t = "x".repeat(79) + " " + "y".repeat(50) // potong di 80 meninggalkan spasi di ujung
-        assertEquals("x".repeat(79), SaveName.of(t, "h"))
+        assertEquals("x".repeat(79), SaveName.of(t, "h", "halaman"))
     }
 
     @Test fun hasilKosongJadiHalaman() {
-        assertEquals("halaman", SaveName.of("///", "h"))
-        assertEquals("halaman", SaveName.of(null, ""))
-        assertEquals("halaman", SaveName.FALLBACK)
+        assertEquals("halaman", SaveName.of("///", "h", "halaman"))
+        assertEquals("halaman", SaveName.of(null, "", "halaman"))
         assertEquals(80, SaveName.MAX_LENGTH)
     }
 

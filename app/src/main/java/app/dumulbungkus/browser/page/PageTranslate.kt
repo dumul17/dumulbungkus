@@ -3,6 +3,7 @@ package app.dumulbungkus.browser.page
 import android.app.Activity
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.shell.BrowserToast
 import app.dumulbungkus.core.BODY_PARSE_MAX
 import app.dumulbungkus.core.textCapped
@@ -54,13 +55,13 @@ class PageTranslate(private val act: Activity, private val web: () -> WebView) {
         val w = web()
         val my = ++gen
         active = true
-        toast("Menerjemahkan…")
+        toast(act.getString(R.string.br_translate_progress))
         w.evaluateJavascript(COLLECT) { raw ->
             if (my != gen || w !== web()) return@evaluateJavascript
             val items = parse(raw)
             if (items.isEmpty()) {
                 active = false
-                toast("Tidak ada teks yang bisa diterjemahkan")
+                toast(act.getString(R.string.br_translate_no_text))
                 return@evaluateJavascript
             }
             pool.execute { runJob(w, my, items) }
@@ -112,7 +113,7 @@ class PageTranslate(private val act: Activity, private val web: () -> WebView) {
                 act.runOnUiThread {
                     if (my == gen) {
                         active = done.isNotEmpty() || !first
-                        toast("Gagal menerjemahkan (cek koneksi, atau layanan sedang membatasi)")
+                        toast(act.getString(R.string.br_translate_fail))
                     }
                 }
                 return
@@ -121,7 +122,7 @@ class PageTranslate(private val act: Activity, private val web: () -> WebView) {
                 act.runOnUiThread {
                     if (my == gen) {
                         active = false
-                        toast("Halaman ini sudah berbahasa Indonesia")
+                        toast(act.getString(R.string.br_translate_already_id))
                     }
                 }
                 return
@@ -130,7 +131,7 @@ class PageTranslate(private val act: Activity, private val web: () -> WebView) {
             val js = "window.__dbTr&&window.__dbTr.apply(" + JSONArray(done.map { JSONArray().put(it.first).put(it.second) }) + ")"
             act.runOnUiThread { if (my == gen && w === web()) w.evaluateJavascript(js, null) }
         }
-        act.runOnUiThread { if (my == gen) toast("Selesai diterjemahkan") }
+        act.runOnUiThread { if (my == gen) toast(act.getString(R.string.br_translate_done)) }
     }
 
     /**

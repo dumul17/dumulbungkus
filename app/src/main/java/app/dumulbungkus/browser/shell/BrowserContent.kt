@@ -56,14 +56,14 @@ internal class BrowserContent(
         lateinit var content: FrameLayout
 
         // spanduk "Unduh" ala IDM: muncul sendiri di dasar halaman untuk media terbesar yang terdeteksi
-        val closeButton = { onClose: () -> Unit -> iconButton(R.drawable.ic_close, "Tutup", 12, onClose) }
+        val closeButton = { onClose: () -> Unit -> iconButton(R.drawable.ic_close, act.getString(R.string.br_browser_close), 12, onClose) }
         val downloadBanner = DownloadBanner(act, ink, closeButton) { host.download(it) }
         // spanduk "Ambil file" di atas halaman: link share yang dikenal ekstraktor dioper ke Cek di Beranda (seperti menu Bagikan)
         val grabBanner = GrabBanner(act, ink, closeButton, pageUrl = { host.pageUrl })
 
         val popupBar = PopupBar(act, ink, banner = { downloadBanner.view }, blocked = { host.blockedPopup }, onOpen = { host.openBlockedPopup() })
 
-        val findBar = FindBar(act, ink, web = { host.web }) { onClose -> iconButton(R.drawable.ic_close, "Tutup pencarian", 12, onClose) }
+        val findBar = FindBar(act, ink, web = { host.web }) { onClose -> iconButton(R.drawable.ic_close, act.getString(R.string.br_browser_close_find), 12, onClose) }
 
         val suggestPanel = SuggestPanel(act, urlBox, pageUrl = { host.pageUrl }, availableHeight = { content.height }, onGo = { host.go(it) })
         val start = StartPage(act, onOpen = { host.go(it) })

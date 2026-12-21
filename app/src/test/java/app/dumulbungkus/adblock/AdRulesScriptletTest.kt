@@ -64,8 +64,8 @@ class AdRulesScriptletTest {
 
     @Test fun labelEntriScriptlet() {
         val e = AdRules.Entry('j', "", "a.com##+js(window-open-defuser)")
-        assertEquals("Scriptlet: a.com##+js(window-open-defuser)", e.label)
-        assertEquals("Blokir sumber: x.com", AdRules.Entry('h', "", "x.com").label)
+        assertEquals("Scriptlet: a.com##+js(window-open-defuser)", e.label { id, args -> if (id == app.dumulbungkus.R.string.br_rule_label_scriptlet) "Scriptlet: ${args[0]}" else "Blokir sumber: ${args[0]}" })
+        assertEquals("Blokir sumber: x.com", AdRules.Entry('h', "", "x.com").label { id, args -> if (id == app.dumulbungkus.R.string.br_rule_label_scriptlet) "Scriptlet: ${args[0]}" else "Blokir sumber: ${args[0]}" })
     }
 
     @Test fun rakitanMenggabungkanAdaptifDanAturanPengguna() {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.browser.tools.BrowserTools
@@ -62,17 +63,17 @@ internal class InlineSaver(private val host: Host) {
     fun saveBlob(w: WebView, url: String, name: String) {
         if (blobBusy) {
             blobQueue.addLast(BlobJob(w, url, name))
-            BrowserToast.makeText(host.context, "Berkas lain masih diambil, yang ini menunggu giliran", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(host.context, host.context.getString(R.string.br_inline_busy), Toast.LENGTH_SHORT).show()
             return
         }
         if (w !== host.current()) { // tab sudah pindah: blob ini milik halaman yang tidak lagi tampil
-            BrowserToast.makeText(host.context, "Halaman sudah pindah, unduhan berkas dari halaman itu dibatalkan", Toast.LENGTH_LONG).show()
+            BrowserToast.makeText(host.context, host.context.getString(R.string.br_inline_page_moved_blob), Toast.LENGTH_LONG).show()
             nextBlob()
             return
         }
         blobBusy = true
         val token = "j${++blobSeq}"
-        BrowserToast.makeText(host.context, "Mengambil berkas dari halaman…", Toast.LENGTH_SHORT).show()
+        BrowserToast.makeText(host.context, host.context.getString(R.string.br_inline_fetching), Toast.LENGTH_SHORT).show()
         w.evaluateJavascript(InlineFile.blobJs(url, token), null)
         val h = android.os.Handler(android.os.Looper.getMainLooper())
         var tries = 0
@@ -95,7 +96,7 @@ internal class InlineSaver(private val host: Host) {
             }
             if (w !== host.current()) { // pindah tab selagi menunggu: jangan baca slot WebView yang sudah bukan yang tampil
                 clear()
-                BrowserToast.makeText(host.context, "Halaman sudah pindah, unduhan berkas dibatalkan", Toast.LENGTH_LONG).show()
+                BrowserToast.makeText(host.context, host.context.getString(R.string.br_inline_page_moved), Toast.LENGTH_LONG).show()
                 return
             }
             w.evaluateJavascript("(function(){var v=window.__dumulBlob;return typeof v==='string'?v:''})()") { raw ->
@@ -107,28 +108,28 @@ internal class InlineSaver(private val host: Host) {
                             h.postDelayed({ poll() }, 250)
                         } else {
                             clear()
-                            BrowserToast.makeText(host.context, "Berkas dari halaman tidak kunjung siap (halaman sudah pindah?)", Toast.LENGTH_LONG).show()
+                            BrowserToast.makeText(host.context, host.context.getString(R.string.br_inline_not_ready), Toast.LENGTH_LONG).show()
                         }
                     }
                     v.startsWith("BIG:") -> {
                         clear()
                         BrowserToast.makeText(
                             host.context,
-                            "Berkas terlalu besar untuk diambil dari halaman (batas ${InlineFile.BLOB_MAX_BYTES / (1024 * 1024)} MB)",
+                            host.context.getString(R.string.br_inline_too_big, InlineFile.BLOB_MAX_BYTES / (1024 * 1024)),
                             Toast.LENGTH_LONG,
                         ).show()
                     }
                     v.startsWith("ERR:") -> {
                         clear()
-                        BrowserToast.makeText(host.context, "Gagal mengambil berkas dari halaman: ${v.removePrefix("ERR:").take(80)}", Toast.LENGTH_LONG).show()
+                        BrowserToast.makeText(host.context, host.context.getString(R.string.br_inline_fetch_fail, v.removePrefix("ERR:").take(80)), Toast.LENGTH_LONG).show()
                     }
                     else -> {
                         // v0.36.132: nama dari atribut download tautannya (dicatat HOOK_JS) mengalahkan nama tebakan "unduhan.xxx"
                         w.evaluateJavascript("(function(){var n=window.__dumulBlobName;return typeof n==='string'?n:''})()") { rawName ->
                             clear()
                             val mimeOfData = InlineFile.parseDataUrl(v)?.mime
-                            val better = InlineFile.nameFromAttr(BrowserTools.decodeJsString(rawName), mimeOfData)
-                            saveDataUrl(v, if (name.startsWith("unduhan") && better != null) better else name)
+                            val better = InlineFile.nameFromAttr(BrowserTools.decodeJsString(rawName), mimeOfData, host.context.getString(R.string.br_inline_fallback_name))
+                            saveDataUrl(v, if (name.startsWith(host.context.getString(R.string.br_inline_fallback_name)) && better != null) better else name)
                         }
                     }
                 }
@@ -146,11 +147,11 @@ internal class InlineSaver(private val host: Host) {
     fun saveDataUrl(url: String, name: String) {
         val d = InlineFile.parseDataUrl(url)
         if (d == null) {
-            BrowserToast.makeText(host.context, "Alamat data tidak terbaca", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(host.context, host.context.getString(R.string.br_inline_data_unreadable), Toast.LENGTH_SHORT).show()
             return
         }
         if (InlineFile.dataTooBig(d)) {
-            BrowserToast.makeText(host.context, "Berkas data terlalu besar (batas ${InlineFile.BLOB_MAX_BYTES / (1024 * 1024)} MB)", Toast.LENGTH_LONG).show()
+            BrowserToast.makeText(host.context, host.context.getString(R.string.br_inline_data_too_big, InlineFile.BLOB_MAX_BYTES / (1024 * 1024)), Toast.LENGTH_LONG).show()
             return
         }
         host.scope.launch {
@@ -160,7 +161,7 @@ internal class InlineSaver(private val host: Host) {
                 null
             }
             if (bytes == null) {
-                host.runOnUi { BrowserToast.makeText(host.context.applicationContext, "Isi berkas tidak terbaca", Toast.LENGTH_SHORT).show() }
+                host.runOnUi { BrowserToast.makeText(host.context.applicationContext, host.context.applicationContext.getString(R.string.br_inline_content_unreadable), Toast.LENGTH_SHORT).show() }
             } else {
                 saveBytes(name, bytes)
             }
@@ -195,7 +196,7 @@ internal class InlineSaver(private val host: Host) {
                 host.runOnUi {
                     BrowserToast.makeText(
                         app,
-                        if (saved != null) "Tersimpan: $saved ($where)" else "Gagal menyimpan ke folder simpan",
+                        if (saved != null) app.getString(R.string.br_browser_saved_to, saved, where) else app.getString(R.string.br_browser_save_folder_fail),
                         Toast.LENGTH_LONG,
                     ).show()
                 }

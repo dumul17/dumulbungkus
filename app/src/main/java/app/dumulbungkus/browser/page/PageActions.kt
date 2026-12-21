@@ -2,6 +2,7 @@ package app.dumulbungkus.browser.page
 
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.tab.BrowserStore
@@ -20,7 +21,7 @@ internal class PageActions(
     fun showSource() {
         val url = web().url.orEmpty()
         if (url.isEmpty()) {
-            BrowserToast.makeText(activity, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, activity.getString(R.string.br_browser_no_page), Toast.LENGTH_SHORT).show()
             return
         }
         BrowserTools.showSource(activity, url, web().settings.userAgentString.orEmpty(), incognito()) { cb ->
@@ -31,23 +32,23 @@ internal class PageActions(
     fun toggleBookmark() {
         val u = web().url?.takeIf { it.startsWith("http", ignoreCase = true) }
         if (u == null) {
-            BrowserToast.makeText(activity, "Belum ada halaman untuk ditandai", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, activity.getString(R.string.br_bookmark_no_page), Toast.LENGTH_SHORT).show()
             return
         }
         val now = BrowserStore.toggleBookmark(activity, u, web().title)
-        BrowserToast.makeText(activity, if (now) "Bookmark ditambahkan" else "Bookmark dihapus", Toast.LENGTH_SHORT).show()
+        BrowserToast.makeText(activity, if (now) activity.getString(R.string.br_bookmark_added) else activity.getString(R.string.br_bookmark_removed), Toast.LENGTH_SHORT).show()
     }
 
     fun addShortcut() {
         val u = web().url?.takeIf { it.startsWith("http", ignoreCase = true) }
         if (u == null) {
-            BrowserToast.makeText(activity, "Belum ada halaman untuk dijadikan pintasan", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, activity.getString(R.string.br_shortcut_no_page), Toast.LENGTH_SHORT).show()
             return
         }
         val ok = BrowserStore.addShortcut(activity, u, web().title)
         BrowserToast.makeText(
             activity,
-            if (ok) "Pintasan ditambahkan" else "Sudah ada di pintasan, atau penuh (maks ${BrowserStore.MAX_SC})",
+            if (ok) activity.getString(R.string.br_shortcut_added) else activity.getString(R.string.br_shortcut_full, BrowserStore.MAX_SC),
             Toast.LENGTH_SHORT,
         ).show()
     }

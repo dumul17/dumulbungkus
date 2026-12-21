@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import app.dumulbungkus.R
 import app.dumulbungkus.vault.Vault
 import app.dumulbungkus.vaultsession.VaultHolder
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -61,7 +62,7 @@ internal class VaultUnlockDialog(private val activity: Activity) {
     ) {
         val dp = activity.resources.displayMetrics.density
         val field = EditText(activity).apply {
-            hint = "Kata sandi utama"
+            hint = activity.getString(R.string.br_vault_master_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             if (Build.VERSION.SDK_INT >= 26) {
                 importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
@@ -81,11 +82,11 @@ internal class VaultUnlockDialog(private val activity: Activity) {
         box.addView(progress)
         var decided = false
         val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle("Brankas terkunci")
+            .setTitle(activity.getString(R.string.br_vault_locked_title))
             .setMessage(message)
             .setView(box)
             .setPositiveButton(positiveLabel, null) // klik dipasang sesudah show supaya salah sandi tidak menutup dialog
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)
             .create()
         if (!showSecure(dialog) { if (!decided) onCancel() }) {
             onCancel()
@@ -98,7 +99,7 @@ internal class VaultUnlockDialog(private val activity: Activity) {
             text.clear() // kolom dikosongkan segera; yang hidup tinggal salinan CharArray yang di-wipe di bawah
             if (chars.isEmpty()) {
                 chars.fill('\u0000')
-                BrowserToast.makeText(activity, "Kata sandi utama kosong.", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(activity, activity.getString(R.string.br_vault_master_empty), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
@@ -120,12 +121,12 @@ internal class VaultUnlockDialog(private val activity: Activity) {
                         }
                         Vault.UnlockResult.WrongPassword -> {
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                            BrowserToast.makeText(activity, "Kata sandi utama salah.", Toast.LENGTH_SHORT).show()
+                            BrowserToast.makeText(activity, activity.getString(R.string.br_vault_master_wrong), Toast.LENGTH_SHORT).show()
                         }
                         else -> {
                             decided = true
                             dialog.dismiss()
-                            BrowserToast.makeText(activity, "Brankas tidak bisa dibuka.", Toast.LENGTH_LONG).show()
+                            BrowserToast.makeText(activity, activity.getString(R.string.br_vault_open_fail), Toast.LENGTH_LONG).show()
                             onCancel()
                         }
                     }

@@ -47,13 +47,13 @@ class InlineFileTest {
 
     @Test
     fun namaBerkasDariDispositionAtauTipe() {
-        assertEquals("laporan.csv", InlineFile.nameFor("attachment; filename=\"laporan.csv\"", "text/csv"))
-        assertEquals("unduhan.json", InlineFile.nameFor(null, "application/json"))
-        assertEquals("unduhan.md", InlineFile.nameFor("", "text/markdown;charset=utf-8"))
-        assertEquals("catatan.txt", InlineFile.nameFor("attachment; filename=catatan", "text/plain"))
-        assertEquals("unduhan.bin", InlineFile.nameFor(null, "application/octet-stream"))
-        assertEquals("unduhan.txt", InlineFile.nameFor(null, "text/x-sesuatu"))
-        assertEquals("a_b.json", InlineFile.nameFor("attachment; filename=\"a:b.json\"", null))
+        assertEquals("laporan.csv", InlineFile.nameFor("attachment; filename=\"laporan.csv\"", "text/csv", "unduhan"))
+        assertEquals("unduhan.json", InlineFile.nameFor(null, "application/json", "unduhan"))
+        assertEquals("unduhan.md", InlineFile.nameFor("", "text/markdown;charset=utf-8", "unduhan"))
+        assertEquals("catatan.txt", InlineFile.nameFor("attachment; filename=catatan", "text/plain", "unduhan"))
+        assertEquals("unduhan.bin", InlineFile.nameFor(null, "application/octet-stream", "unduhan"))
+        assertEquals("unduhan.txt", InlineFile.nameFor(null, "text/x-sesuatu", "unduhan"))
+        assertEquals("a_b.json", InlineFile.nameFor("attachment; filename=\"a:b.json\"", null, "unduhan"))
     }
     /** v0.36.132: tombol unduh GitHub membuat Blob tanpa tipe lalu langsung mencabut alamatnya: Blob dicatat, nama dari atribut download. */
     @Test
@@ -71,12 +71,12 @@ class InlineFileTest {
 
     @Test
     fun namaDariAtributDownload() {
-        assertEquals("README.md", InlineFile.nameFromAttr("README.md", ""))
-        assertEquals("data.csv", InlineFile.nameFromAttr("  data.csv ", "application/octet-stream"))
-        assertEquals("catatan.txt", InlineFile.nameFromAttr("catatan", "text/plain"))
-        assertEquals("a_b.json", InlineFile.nameFromAttr("a:b.json", null))
-        assertNull(InlineFile.nameFromAttr("", "text/plain"))
-        assertNull(InlineFile.nameFromAttr(null, "text/plain"))
+        assertEquals("README.md", InlineFile.nameFromAttr("README.md", "", "unduhan"))
+        assertEquals("data.csv", InlineFile.nameFromAttr("  data.csv ", "application/octet-stream", "unduhan"))
+        assertEquals("catatan.txt", InlineFile.nameFromAttr("catatan", "text/plain", "unduhan"))
+        assertEquals("a_b.json", InlineFile.nameFromAttr("a:b.json", null, "unduhan"))
+        assertNull(InlineFile.nameFromAttr("", "text/plain", "unduhan"))
+        assertNull(InlineFile.nameFromAttr(null, "text/plain", "unduhan"))
     }
 
     @Test

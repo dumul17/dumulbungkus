@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
+import app.dumulbungkus.R
 import app.dumulbungkus.vault.CaptureCandidate
 import app.dumulbungkus.vault.CaptureClass
 import app.dumulbungkus.vault.CaptureClassify
@@ -62,7 +63,7 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
                 hintShown = true
                 BrowserToast.makeText(
                     activity,
-                    "Brankas password belum dibuat. Buat dulu di menu browser > Password, lalu login lagi untuk menyimpan.",
+                    activity.getString(R.string.br_capture_no_vault),
                     Toast.LENGTH_LONG,
                 ).show()
             }
@@ -132,25 +133,25 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
     private fun showConfirm(origin: String, username: String, candidate: CaptureCandidate, cls: CaptureClass?) {
         val update = cls is CaptureClass.Update
         val title = when {
-            update -> "Perbarui password untuk $origin?"
-            candidate.kind == CaptureKind.NEW -> "Simpan akun baru untuk $origin?"
-            else -> "Simpan untuk $origin?"
+            update -> activity.getString(R.string.br_capture_update_title, origin)
+            candidate.kind == CaptureKind.NEW -> activity.getString(R.string.br_capture_new_title, origin)
+            else -> activity.getString(R.string.br_capture_save_title, origin)
         }
-        val who = if (username.isNotEmpty()) "Nama pengguna: $username\n\n" else ""
+        val who = if (username.isNotEmpty()) activity.getString(R.string.br_capture_username, username) else ""
         val msg = who + if (update) {
-            "Password untuk nama pengguna ini di brankas berbeda dengan yang barusan dipakai. Perbarui yang di brankas?"
+            activity.getString(R.string.br_capture_update_msg)
         } else {
-            "Simpan nama pengguna dan password yang barusan dipakai ke brankas terenkripsi di HP ini?"
+            activity.getString(R.string.br_capture_save_msg)
         }
         var decided = false
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(title)
             .setMessage(msg)
-            .setPositiveButton(if (update) "Perbarui" else "Simpan") { _, _ ->
+            .setPositiveButton(if (update) activity.getString(R.string.br_capture_update_btn) else activity.getString(R.string.br_browser_save)) { _, _ ->
                 decided = true
                 if (cls == null) showUnlock(origin, username, candidate) else save(origin, username, candidate, cls)
             }
-            .setNegativeButton("Jangan simpan", null)
+            .setNegativeButton(activity.getString(R.string.br_capture_dont_save), null)
             .create()
         if (!unlock.showSecure(dialog) {
                 if (!decided) {
@@ -168,8 +169,8 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
         // v0.36.405: dialog unlock bersama autofill (VaultUnlockDialog); sesudah terbuka klasifikasi jalan di IO
         unlock.showUnlock(
             io,
-            "Masukkan kata sandi utama untuk menyimpan login $origin.",
-            "Buka dan simpan",
+            activity.getString(R.string.br_capture_unlock_msg, origin),
+            activity.getString(R.string.br_capture_unlock_btn),
             onUnlocked = {
                 io.execute {
                     val cls = VaultHolder.get(activity).entries()
@@ -182,7 +183,7 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
                         when (cls) {
                             is CaptureClass.Same -> {
                                 busy = false
-                                BrowserToast.makeText(activity, "Sudah tersimpan sama persis di brankas.", Toast.LENGTH_SHORT).show()
+                                BrowserToast.makeText(activity, activity.getString(R.string.br_capture_already_saved), Toast.LENGTH_SHORT).show()
                             }
                             // user sudah setuju simpan; kalau ternyata bentrok password, tanya perbarui secara eksplisit
                             is CaptureClass.Update -> showConfirm(origin, username, candidate, cls)
@@ -211,10 +212,10 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
                 busy = false
                 if (activity.isFinishing || activity.isDestroyed) return@post
                 val text = when (result) {
-                    is Vault.EditResult.Saved -> "Tersimpan di brankas."
-                    is Vault.EditResult.Locked -> "Brankas terkunci lagi, login tidak disimpan."
-                    is Vault.EditResult.Invalid -> "Tidak disimpan: ${result.reason}."
-                    else -> "Gagal menyimpan ke brankas."
+                    is Vault.EditResult.Saved -> activity.getString(R.string.br_capture_saved)
+                    is Vault.EditResult.Locked -> activity.getString(R.string.br_capture_locked_again)
+                    is Vault.EditResult.Invalid -> activity.getString(R.string.br_capture_not_saved, result.reason)
+                    else -> activity.getString(R.string.br_capture_save_fail)
                 }
                 BrowserToast.makeText(activity, text, Toast.LENGTH_SHORT).show()
             }

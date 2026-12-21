@@ -1,14 +1,17 @@
 package app.dumulbungkus.browser.page
 
+import app.dumulbungkus.R
+
 /**
  * v0.36.390: bahan halaman galat custom (`assets/error_page.html`, animasi pixel-art 16-bit). Murni, tanpa Android, supaya bisa dites:
- * klasifikasi galat WebView jadi [kind] + teks Indonesia, dan pengisian token `{{...}}` di templat (semua nilai di-escape HTML).
+ * klasifikasi galat WebView jadi [kind] + id resource teks (diisi pemanggil lewat resolver [render]), dan pengisian token `{{...}}`
+ * di templat (semua nilai di-escape HTML).
  */
 internal object ErrorPageHtml {
     /** Judul dokumen halaman galat; dipakai [PageEvents.finished] untuk tidak mencatatnya ke riwayat. */
     const val TITLE = "Halaman tidak tersedia"
 
-    class Msg(val title: String, val text: String, val hint: String)
+    class Msg(val titleRes: Int, val textRes: Int, val hintRes: Int)
 
     fun isErrorTitle(t: String?): Boolean = t == TITLE
 
@@ -31,21 +34,22 @@ internal object ErrorPageHtml {
     }
 
     fun message(kind: String, http: Int): Msg = when (kind) {
-        "off" -> Msg("Tidak ada sinyal", "Hoo... HP sedang offline. Nyalakan data atau Wi-Fi, halaman dimuat ulang otomatis begitu sinyal kembali.", "Kalau Mode pesawat atau hemat data aktif, matikan dulu.")
-        "dns" -> Msg("Alamat tidak ketemu", "Hoo... alamat situs ini tidak ditemukan.", "Cek penulisan alamatnya, atau DNS pribadi/VPN yang sedang aktif.")
-        "time" -> Msg("Kelamaan menunggu", "Hoo... situs tidak menjawab tepat waktu.", "Sinyal lemah atau server sedang sibuk. Coba lagi sebentar lagi.")
-        "ssl" -> Msg("Jabat tangan aman gagal", "Hoo... koneksi aman (HTTPS) ke situs ini gagal dibuat.", "Cek tanggal dan jam HP, atau coba tanpa VPN.")
-        "loop" -> Msg("Pengalihan berputar", "Hoo... situs mengalihkan terus-menerus tanpa ujung.", "Hapus data situs ini lewat menu Hapus data, lalu coba lagi.")
-        "conn" -> Msg("Koneksi gagal", "Hoo... tidak bisa tersambung ke server situs.", "Server mati, atau koneksi diputus. Coba ganti jaringan atau matikan VPN.")
+        "off" -> Msg(R.string.br_errpage_off_title, R.string.br_errpage_off_text, R.string.br_errpage_off_hint)
+        "dns" -> Msg(R.string.br_errpage_dns_title, R.string.br_errpage_dns_text, R.string.br_errpage_dns_hint)
+        "time" -> Msg(R.string.br_errpage_time_title, R.string.br_errpage_time_text, R.string.br_errpage_time_hint)
+        "ssl" -> Msg(R.string.br_errpage_ssl_title, R.string.br_errpage_ssl_text, R.string.br_errpage_ssl_hint)
+        "loop" -> Msg(R.string.br_errpage_loop_title, R.string.br_errpage_loop_text, R.string.br_errpage_loop_hint)
+        "conn" -> Msg(R.string.br_errpage_conn_title, R.string.br_errpage_conn_text, R.string.br_errpage_conn_hint)
         "http" -> when {
-            http == 429 || http == -15 -> Msg("Terlalu banyak permintaan", "Hoo... server membatasi permintaan (HTTP 429). Tunggu beberapa menit, lalu coba lagi.", "Kalau terus begini, matikan VPN atau ganti Agen pengguna.")
-            http == 401 -> Msg("Perlu login", "Hoo... server meminta masuk dulu (HTTP 401).", "Login di situsnya, lalu muat ulang.")
-            http == 403 -> Msg("Akses ditolak", "Hoo... server menolak permintaan ini (HTTP 403).", "Bisa karena IP/VPN diblokir atau perlu login. Coba matikan VPN atau ganti Agen pengguna.")
-            http == 404 || http == 410 -> Msg("Halaman tidak ada", "Hoo... halaman ini tidak ada di server (HTTP $http).", "Cek alamatnya, mungkin sudah dihapus atau dipindah.")
-            http in 500..599 -> Msg("Server bermasalah", "Hoo... server sedang error (HTTP $http).", "Bukan salah HP. Tunggu sebentar lalu coba lagi.")
-            else -> Msg("Server menolak", "Hoo... server membalas dengan kode galat tanpa isi halaman${if (http > 0) " (HTTP $http)" else ""}.", "Coba lagi, atau matikan VPN/ganti Agen pengguna.")
+            http == 429 || http == -15 -> Msg(R.string.br_errpage_http429_title, R.string.br_errpage_http429_text, R.string.br_errpage_http429_hint)
+            http == 401 -> Msg(R.string.br_errpage_http401_title, R.string.br_errpage_http401_text, R.string.br_errpage_http401_hint)
+            http == 403 -> Msg(R.string.br_errpage_http403_title, R.string.br_errpage_http403_text, R.string.br_errpage_http403_hint)
+            http == 404 || http == 410 -> Msg(R.string.br_errpage_http404_title, R.string.br_errpage_http404_text, R.string.br_errpage_http404_hint)
+            http in 500..599 -> Msg(R.string.br_errpage_http5xx_title, R.string.br_errpage_http5xx_text, R.string.br_errpage_http5xx_hint)
+            http > 0 -> Msg(R.string.br_errpage_httpreject_title, R.string.br_errpage_httpreject_text_http, R.string.br_errpage_httpreject_hint)
+            else -> Msg(R.string.br_errpage_httpreject_title, R.string.br_errpage_httpreject_text, R.string.br_errpage_httpreject_hint)
         }
-        else -> Msg("Ada yang error", "Hoo... halaman ini gagal dimuat.", "Lihat DETAIL untuk kode galatnya, lalu coba lagi.")
+        else -> Msg(R.string.br_errpage_generic_title, R.string.br_errpage_generic_text, R.string.br_errpage_generic_hint)
     }
 
     fun esc(s: String): String {
@@ -68,12 +72,12 @@ internal object ErrorPageHtml {
     }
 
     /** Isi token templat. [http] <= 0 = tidak diketahui. */
-    fun render(template: String, url: String, code: Int, desc: String, http: Int): String {
+    fun render(template: String, url: String, code: Int, desc: String, http: Int, text: (Int) -> String): String {
         val k = kind(code, desc)
         val m = message(k, http)
         val u = url.take(2000)
         val vals = mapOf(
-            "TITLE" to m.title, "MSG" to m.text, "HINT" to m.hint, "URL" to u, "HOST" to hostOf(u),
+            "TITLE" to text(m.titleRes), "MSG" to text(m.textRes), "HINT" to text(m.hintRes), "URL" to u, "HOST" to hostOf(u),
             "CODE" to code.toString(), "DESC" to desc.take(200), "HTTP" to if (http > 0) http.toString() else "-", "KIND" to k,
         )
         var out = template

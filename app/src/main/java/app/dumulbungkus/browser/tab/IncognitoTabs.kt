@@ -1,6 +1,7 @@
 package app.dumulbungkus.browser.tab
 
 import android.widget.Toast
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.page.HeldWebs
@@ -31,7 +32,7 @@ internal class IncognitoTabs(
     fun open(url: String? = null) {
         // v0.36.79: dengan [url] (tahan link > Buka di tab Privat). Tab penuh: jangan jatuh ke tab biasa, karena itu membocorkan penyamaran
         if (url != null && BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
-            BrowserToast.makeText(activity, "Maksimal ${BrowserStore.MAX_TABS} tab, tutup satu dulu", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, activity.getString(R.string.br_tabs_max_close_one, BrowserStore.MAX_TABS), Toast.LENGTH_SHORT).show()
             return
         }
         if (Incognito.supported()) {
@@ -39,19 +40,19 @@ internal class IncognitoTabs(
             return
         }
         MaterialAlertDialogBuilder(activity)
-            .setTitle("Mode penyamaran")
-            .setMessage("WebView di HP ini belum bisa memisahkan cookie. Tab penyamaran tetap tanpa riwayat dan tidak disimpan, tapi cookie dan login-nya tercampur dengan tab biasa. Perbarui Android System WebView supaya terpisah sepenuhnya.")
-            .setPositiveButton("Lanjut") { _, _ -> host.newTab(url, fromLink = url != null, incognito = true) }
-            .setNegativeButton("Batal", null)
+            .setTitle(activity.getString(R.string.br_incognito_title))
+            .setMessage(activity.getString(R.string.br_incognito_cookie_msg))
+            .setPositiveButton(activity.getString(R.string.br_incognito_continue)) { _, _ -> host.newTab(url, fromLink = url != null, incognito = true) }
+            .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)
             .show()
     }
 
     fun confirmExit() {
         MaterialAlertDialogBuilder(activity)
-            .setTitle("Tutup semua tab penyamaran?")
-            .setMessage("Semua tab penyamaran ditutup dan cookie serta data situsnya dihapus.")
-            .setPositiveButton("Tutup") { _, _ -> exit() }
-            .setNegativeButton("Batal", null)
+            .setTitle(activity.getString(R.string.br_incognito_close_all_title))
+            .setMessage(activity.getString(R.string.br_incognito_close_all_msg))
+            .setPositiveButton(activity.getString(R.string.br_browser_close)) { _, _ -> exit() }
+            .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)
             .show()
     }
 

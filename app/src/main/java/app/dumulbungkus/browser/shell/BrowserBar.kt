@@ -64,7 +64,7 @@ internal class BrowserBar(
             // pun mengembalikannya ke sini, jadi kursor dan keyboard nyangkut di kolom alamat
             isFocusableInTouchMode = false
             setSingleLine()
-            hint = "Cari atau ketik alamat"
+            hint = act.getString(R.string.br_browser_url_hint)
             // v0.36.478: teks/hint URL dari palet aktif; bawaan tema XML sistem bikin teks pucat saat Terang paksa di sistem malam.
             setTextColor(ink)
             setHintTextColor(ActivePalette.current.onSurfaceVariant.toInt())
@@ -116,7 +116,7 @@ internal class BrowserBar(
             gravity = Gravity.CENTER
             setTextColor(ink)
             textSize = 12f
-            contentDescription = "Tab"
+            contentDescription = act.getString(R.string.br_browser_tab)
             background = GradientDrawable().apply {
                 setStroke((2 * dp).toInt(), ink)
                 cornerRadius = 4 * dp
@@ -147,7 +147,7 @@ internal class BrowserBar(
                 tabBtn,
                 LinearLayout.LayoutParams((26 * dp).toInt(), (26 * dp).toInt()).apply { setMargins((6 * dp).toInt(), 0, (6 * dp).toInt(), 0) },
             )
-            val menuBtn = iconButton(R.drawable.ic_menu, "Menu", 10) {}
+            val menuBtn = iconButton(R.drawable.ic_menu, act.getString(R.string.br_browser_menu), 10) {}
             menuBtn.setOnClickListener { browserMenu.show() }
             menuBtn.setOnLongClickListener { // v0.36.99: pintasan ke Sesuaikan bar bawah
                 browserMenu.customizeBar()

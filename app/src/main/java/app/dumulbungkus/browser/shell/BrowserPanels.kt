@@ -39,7 +39,6 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 /**
  * v0.36.18: panel browser mini yang disederhanakan ala browser Via, menggantikan PopupMenu dan dialog daftar lama:
@@ -216,8 +215,8 @@ object BrowserPanels {
             }
             foot.addView(b, l.lp(l.px(48), l.px(48)))
         }
-        footBtn(R.drawable.ic_power, "Tutup browser", onPower)
-        footBtn(R.drawable.ic_expand_more, "Lipat menu") {}
+        footBtn(R.drawable.ic_power, a.getString(R.string.br_panels_close_browser), onPower)
+        footBtn(R.drawable.ic_expand_more, a.getString(R.string.br_panels_collapse_menu)) {}
 
         val root = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
@@ -249,7 +248,7 @@ object BrowserPanels {
         hidden: List<String>,
         onChange: (List<String>, List<String>) -> Unit,
         onReset: () -> Pair<List<String>, List<String>>,
-        screenTitle: String = "Sesuaikan menu", // v0.36.99: dipakai juga untuk bar bawah
+        screenTitle: String? = null, // v0.36.99: dipakai juga untuk bar bawah; null = "Sesuaikan menu" dari resource
         note: String? = null,
     ) {
         val l = Look(a)
@@ -310,12 +309,12 @@ object BrowserPanels {
                 val id = rows[position]
                 val v = holder.itemView
                 if (id == H1) {
-                    (v as TextView).text = "Tahan dan seret untuk mengatur ulang item. Ketuk untuk menyembunyikan." +
+                    (v as TextView).text = a.getString(R.string.br_customize_hint_shown) +
                         (if (note != null) "\n$note" else "")
                     return
                 }
                 if (id == H2) {
-                    (v as TextView).text = "Tahan dan seret atau ketuk untuk menambahkan item"
+                    (v as TextView).text = a.getString(R.string.br_customize_hint_hidden)
                     return
                 }
                 val e = byId[id] ?: return
@@ -380,11 +379,11 @@ object BrowserPanels {
             }
         }).attachToRecyclerView(rv)
 
-        val title = l.text(screenTitle, 17f).apply {
+        val title = l.text(screenTitle ?: a.getString(R.string.br_customize_menu_title), 17f).apply {
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
         }
-        val resetBtn = l.text("SETEL ULANG", 14f).apply {
+        val resetBtn = l.text(a.getString(R.string.br_customize_reset), 14f).apply {
             setPadding(l.px(12), l.px(12), l.px(12), l.px(12))
             l.pressable(this)
             setOnClickListener {
@@ -399,7 +398,7 @@ object BrowserPanels {
             setPadding(l.px(4), l.px(4), l.px(8), l.px(4))
         }
         val back = l.icon(R.drawable.ic_arrow_back).apply {
-            contentDescription = "Kembali"
+            contentDescription = a.getString(R.string.br_browser_back)
             setPadding(l.px(12), l.px(12), l.px(12), l.px(12))
             l.pressable(this)
             setOnClickListener { dlg.dismiss() }
@@ -460,7 +459,7 @@ object BrowserPanels {
             setPadding(l.px(20), 0, l.px(8), 0)
             visibility = View.GONE
         }
-        val undoBtn = l.text("Urungkan", 14f, l.primary).apply {
+        val undoBtn = l.text(a.getString(R.string.br_tabs_undo), 14f, l.primary).apply {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(l.px(16), 0, l.px(16), 0)
@@ -472,7 +471,7 @@ object BrowserPanels {
         }
         undoBar.addView(undoText, l.lp(0, WRAP, 1f))
         undoBar.addView(undoBtn, l.lp(WRAP, l.px(48)))
-        val closeIncog = l.text("Tutup semua tab penyamaran", 14f, l.primary).apply {
+        val closeIncog = l.text(a.getString(R.string.br_tabs_close_all_incognito), 14f, l.primary).apply {
             gravity = Gravity.CENTER
             l.pressable(this)
             setOnClickListener {
@@ -494,12 +493,12 @@ object BrowserPanels {
             undoBar.visibility = if (last != null) View.VISIBLE else View.GONE
             undoBar.removeCallbacks(recheck)
             if (last != null) undoBar.postDelayed(recheck, 1000)
-            if (last != null) undoText.text = "Ditutup: $last"
+            if (last != null) undoText.text = a.getString(R.string.br_tabs_closed, last)
             closeIncog.visibility = if (BrowserStore.tabs.any { it.incognito }) View.VISIBLE else View.GONE
             BrowserStore.tabs.forEachIndexed { i, t ->
                 val isCur = i == BrowserStore.cur
                 val color = if (isCur) l.primary else l.ink
-                val title = t.title.ifEmpty { hostOf(t.url).ifEmpty { "Tab baru" } }
+                val title = t.title.ifEmpty { hostOf(t.url).ifEmpty { a.getString(R.string.br_browser_new_tab) } }
                 val row = LinearLayout(a).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -522,7 +521,7 @@ object BrowserPanels {
                     rightMargin = l.px(8)
                 })
                 val x = l.icon(R.drawable.ic_close).apply {
-                    contentDescription = "Tutup tab"
+                    contentDescription = a.getString(R.string.br_tabs_close_tab)
                     setPadding(l.px(13), l.px(13), l.px(13), l.px(13))
                     l.pressable(this)
                     setOnClickListener {
@@ -558,8 +557,8 @@ object BrowserPanels {
         val buttons = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(l.px(16), 0, l.px(16), 0)
-            addView(pill("Tab baru", R.drawable.ic_add, onNew), l.lp(0, l.px(48), 1f).apply { marginEnd = l.px(8) })
-            addView(pill("Penyamaran", R.drawable.ic_incognito, onNewIncognito), l.lp(0, l.px(48), 1f).apply { marginStart = l.px(8) })
+            addView(pill(a.getString(R.string.br_browser_new_tab), R.drawable.ic_add, onNew), l.lp(0, l.px(48), 1f).apply { marginEnd = l.px(8) })
+            addView(pill(a.getString(R.string.br_tabs_incognito), R.drawable.ic_incognito, onNewIncognito), l.lp(0, l.px(48), 1f).apply { marginStart = l.px(8) })
         }
         val root = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
@@ -632,10 +631,10 @@ object BrowserPanels {
 
     // ---------- bookmark dan riwayat ----------
 
-    private fun dayLabel(t: Long): String = when {
-        DateUtils.isToday(t) -> "Hari ini"
-        DateUtils.isToday(t + DateUtils.DAY_IN_MILLIS) -> "Kemarin"
-        else -> SimpleDateFormat("d MMM yyyy", Locale("id", "ID")).format(Date(t))
+    private fun dayLabel(a: AppCompatActivity, t: Long): String = when {
+        DateUtils.isToday(t) -> a.getString(R.string.br_history_today)
+        DateUtils.isToday(t + DateUtils.DAY_IN_MILLIS) -> a.getString(R.string.br_history_yesterday)
+        else -> SimpleDateFormat("d MMM yyyy", a.resources.configuration.locales[0]).format(Date(t))
     }
 
     /**
@@ -664,14 +663,14 @@ object BrowserPanels {
             setPadding(l.px(4), l.px(4), l.px(4), l.px(4))
         }
         val back = l.icon(R.drawable.ic_arrow_back).apply {
-            contentDescription = "Kembali"
+            contentDescription = a.getString(R.string.br_browser_back)
             setPadding(l.px(12), l.px(12), l.px(12), l.px(12))
             l.pressable(this)
             setOnClickListener { dlg.dismiss() }
         }
         head.addView(back, l.lp(l.px(48), l.px(48)))
-        val tabBm = l.text("Bookmark", 17f).apply { setPadding(l.px(14), l.px(12), l.px(14), l.px(12)) }
-        val tabHis = l.text("Riwayat", 17f).apply { setPadding(l.px(14), l.px(12), l.px(14), l.px(12)) }
+        val tabBm = l.text(a.getString(R.string.br_browser_bookmark), 17f).apply { setPadding(l.px(14), l.px(12), l.px(14), l.px(12)) }
+        val tabHis = l.text(a.getString(R.string.br_browser_history), 17f).apply { setPadding(l.px(14), l.px(12), l.px(14), l.px(12)) }
         head.addView(tabBm, l.lp(WRAP, WRAP).apply { leftMargin = l.px(8) })
         head.addView(tabHis, l.lp(WRAP, WRAP))
         root.addView(head, l.lp(MATCH, WRAP))
@@ -681,7 +680,7 @@ object BrowserPanels {
         )
 
         val search = EditText(a).apply {
-            hint = "Cari"
+            hint = a.getString(R.string.br_browser_search)
             setSingleLine()
             textSize = 15f
             inputType = InputType.TYPE_CLASS_TEXT
@@ -713,11 +712,11 @@ object BrowserPanels {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(l.px(8), 0, l.px(8), 0)
         }
-        val clearAll = l.text("Hapus semua", 15f, 0xFFE57373.toInt()).apply {
+        val clearAll = l.text(a.getString(R.string.br_history_clear_all), 15f, 0xFFE57373.toInt()).apply {
             setPadding(l.px(12), l.px(16), l.px(12), l.px(16))
             l.pressable(this)
         }
-        val editBtn = l.text("Edit", 15f).apply {
+        val editBtn = l.text(a.getString(R.string.br_browser_edit), 15f).apply {
             setPadding(l.px(12), l.px(16), l.px(12), l.px(16))
             l.pressable(this)
         }
@@ -764,7 +763,7 @@ object BrowserPanels {
             r.addView(col, l.lp(0, WRAP, 1f).apply { leftMargin = l.px(14) })
             if (editing) {
                 val x = l.icon(R.drawable.ic_close).apply {
-                    contentDescription = "Hapus"
+                    contentDescription = a.getString(R.string.br_browser_delete)
                     setPadding(l.px(13), l.px(13), l.px(13), l.px(13))
                     l.pressable(this)
                     setOnClickListener {
@@ -783,7 +782,7 @@ object BrowserPanels {
             tabBm.typeface = if (onBm) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             tabHis.typeface = if (onBm) Typeface.DEFAULT else Typeface.DEFAULT_BOLD
             clearAll.visibility = if (onBm) View.INVISIBLE else View.VISIBLE
-            editBtn.text = if (editing) "Selesai" else "Edit"
+            editBtn.text = if (editing) a.getString(R.string.br_browser_done) else a.getString(R.string.br_browser_edit)
 
             val src = if (onBm) BrowserStore.bookmarks(a) else BrowserStore.history(a).sortedByDescending { it.time }
             val q = query.trim().lowercase()
@@ -791,9 +790,9 @@ object BrowserPanels {
             list.removeAllViews()
             if (shown.isEmpty()) {
                 val msg = when {
-                    q.isNotEmpty() -> "Tidak ada hasil"
-                    onBm -> "Bookmark masih kosong"
-                    else -> "Riwayat masih kosong"
+                    q.isNotEmpty() -> a.getString(R.string.br_browser_no_results)
+                    onBm -> a.getString(R.string.br_bookmarks_empty)
+                    else -> a.getString(R.string.br_history_empty)
                 }
                 list.addView(
                     l.text(msg, 15f).apply {
@@ -808,7 +807,7 @@ object BrowserPanels {
             var lastDay = ""
             for (e in shown) {
                 if (!onBm) {
-                    val day = dayLabel(e.time)
+                    val day = dayLabel(a, e.time)
                     if (day != lastDay) {
                         lastDay = day
                         list.addView(
@@ -838,12 +837,12 @@ object BrowserPanels {
         }
         clearAll.setOnClickListener {
             MaterialAlertDialogBuilder(a)
-                .setMessage("Hapus semua riwayat browser?")
-                .setPositiveButton("Hapus") { _, _ ->
+                .setMessage(a.getString(R.string.br_history_clear_confirm))
+                .setPositiveButton(a.getString(R.string.br_browser_delete)) { _, _ ->
                     BrowserStore.clear(a)
                     render()
                 }
-                .setNegativeButton("Batal", null)
+                .setNegativeButton(a.getString(R.string.br_browser_cancel), null)
                 .show()
         }
         search.addTextChangedListener(object : TextWatcher {

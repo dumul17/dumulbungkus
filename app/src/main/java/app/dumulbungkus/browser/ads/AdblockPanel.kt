@@ -1,6 +1,7 @@
 package app.dumulbungkus.browser.ads
 
 import android.app.Dialog
+import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -53,23 +54,24 @@ object AdblockPanel {
     class Status(val on: Boolean, val headline: String, val sub: String)
 
     /** v0.36.464: label baris yang menyimpang dari bawaan; null kalau sama atau tidak ditandai. */
-    fun changedLabel(checked: Boolean?, defaultChecked: Boolean?, value: String? = null, defaultValue: String? = null): String? {
+    fun changedLabel(text: (Int, Array<out Any>) -> String, checked: Boolean?, defaultChecked: Boolean?, value: String? = null, defaultValue: String? = null): String? {
         val bawaan = when {
-            checked != null && defaultChecked != null && checked != defaultChecked -> if (defaultChecked) "nyala" else "mati"
+            checked != null && defaultChecked != null && checked != defaultChecked -> text(if (defaultChecked) R.string.br_panel_on else R.string.br_panel_off, emptyArray())
             value != null && defaultValue != null && value != defaultValue -> defaultValue.lowercase()
             else -> return null
         }
-        return "Diubah dari bawaan ($bawaan)"
+        return text(R.string.br_panel_changed_from_default, arrayOf(bawaan))
     }
 
-    fun changedSummary(count: Int): String? = if (count > 0) "$count saklar diubah dari bawaan" else null
+    fun changedSummary(text: (Int, Array<out Any>) -> String, count: Int): String? =
+        if (count > 0) text(R.string.br_panel_changed_summary, arrayOf(count)) else null
 
-    private fun Row.changed() = changedLabel(checked, defaultChecked, value, defaultValue)
+    private fun Row.changed(ctx: Context) = changedLabel({ id, args -> ctx.getString(id, *args) }, checked, defaultChecked, value, defaultValue)
 
     /** v0.36.465: satu setelan untuk reset: nilai sekarang, bawaan (keduanya teks tampilan), dan cara mengembalikannya. */
     class Setting(val title: String, val current: String, val default: String, val apply: () -> Unit)
 
-    fun onOff(on: Boolean): String = if (on) "nyala" else "mati"
+    fun onOff(ctx: Context, on: Boolean): String = ctx.getString(if (on) R.string.br_panel_on else R.string.br_panel_off)
 
     /** Hanya yang menyimpang dari bawaan. */
     fun resetPlan(all: List<Setting>): List<Setting> = all.filter { it.current != it.default }
@@ -87,7 +89,7 @@ object AdblockPanel {
         status: () -> Status,
         build: () -> List<Section>,
         onDismiss: () -> Unit,
-        title: String = "Adblock",
+        title: String? = null,
         icon: Int = R.drawable.ic_shield,
         footer: (() -> Footer)? = null,
     ) {
@@ -107,14 +109,14 @@ object AdblockPanel {
             setPadding(l.px(4), l.px(4), l.px(8), l.px(4))
         }
         val back = l.icon(R.drawable.ic_arrow_back).apply {
-            contentDescription = "Kembali"
+            contentDescription = a.getString(R.string.br_panel_back)
             setPadding(l.px(12), l.px(12), l.px(12), l.px(12))
             l.pressable(this)
             setOnClickListener { dlg.dismiss() }
         }
         head.addView(back, l.lp(l.px(48), l.px(48)))
         head.addView(
-            l.text(title, 17f).apply { typeface = Typeface.DEFAULT_BOLD },
+            l.text(title ?: a.getString(R.string.br_adblock), 17f).apply { typeface = Typeface.DEFAULT_BOLD },
             l.lp(0, WRAP, 1f).apply { leftMargin = l.px(8) },
         )
         root.addView(head, l.lp(MATCH, WRAP))
@@ -185,7 +187,7 @@ object AdblockPanel {
             val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
             // v0.36.120: judul dan penjelasan tampil penuh (dulu dipotong "..." di 2 dan 4 baris, penjelasan panjang tidak terbaca)
             col.addView(l.text(r.title, 16f))
-            r.changed()?.let { col.addView(l.text(it, 12f, l.primary).apply { typeface = Typeface.DEFAULT_BOLD }) }
+            r.changed(a)?.let { col.addView(l.text(it, 12f, l.primary).apply { typeface = Typeface.DEFAULT_BOLD }) }
             col.addView(
                 l.text(r.desc, 13f).apply {
                     alpha = 0.75f
@@ -219,7 +221,7 @@ object AdblockPanel {
             list.removeAllViews()
             val sections = build()
             list.addView(
-                statusCard(status(), changedSummary(sections.sumOf { s -> s.rows.count { it.changed() != null } })),
+                statusCard(status(), changedSummary({ id, args -> a.getString(id, *args) }, sections.sumOf { s -> s.rows.count { it.changed(a) != null } })),
                 l.lp(MATCH, WRAP).apply { setMargins(l.px(16), l.px(16), l.px(16), l.px(4)) },
             )
             for (s in sections) {
@@ -243,7 +245,7 @@ object AdblockPanel {
             }
             footer?.invoke()?.let { f ->
                 list.addView(
-                    l.text(if (f.enabled) f.title else "Sudah sesuai bawaan", 15f, l.primary).apply {
+                    l.text(if (f.enabled) f.title else a.getString(R.string.br_panel_already_default), 15f, l.primary).apply {
                         typeface = Typeface.DEFAULT_BOLD
                         gravity = Gravity.CENTER
                         setPadding(l.px(16), l.px(14), l.px(16), l.px(14))
@@ -257,7 +259,7 @@ object AdblockPanel {
                 )
             }
             list.addView(
-                l.text("Kalau ada saklar yang berubah, halaman dimuat ulang otomatis saat panel ditutup.", 12f).apply {
+                l.text(a.getString(R.string.br_panel_reload_note), 12f).apply {
                     alpha = 0.55f
                     setPadding(l.px(16), l.px(20), l.px(16), 0)
                 },

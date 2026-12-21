@@ -9,6 +9,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.browser.page.AppLink
 import app.dumulbungkus.browser.page.NavGuard
@@ -108,7 +109,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                     if (scripted) {
                         page.showBlocked(u) // v0.36.80: spanduk dengan tombol Buka, bukan toast
                     } else {
-                        BrowserToast.makeText(activity, "Popup iklan diblokir", Toast.LENGTH_SHORT).show()
+                        BrowserToast.makeText(activity, activity.getString(R.string.br_browser_popup_blocked_ad), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -137,7 +138,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                             if (back != null && !AdBlock.shouldBlock(back, page.pageHost)) {
                                 page.openTab(back)
                             } else {
-                                BrowserToast.makeText(activity, "Aplikasi Telegram tidak ditemukan", Toast.LENGTH_SHORT).show()
+                                BrowserToast.makeText(activity, activity.getString(R.string.br_browser_telegram_missing), Toast.LENGTH_SHORT).show()
                             }
                         }
                     }

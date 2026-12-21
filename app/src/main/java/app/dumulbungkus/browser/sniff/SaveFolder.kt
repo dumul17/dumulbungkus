@@ -2,6 +2,7 @@ package app.dumulbungkus.browser.sniff
 
 import android.content.Context
 import android.net.Uri
+import app.dumulbungkus.R
 import app.dumulbungkus.storage.Prefs
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
@@ -22,7 +23,7 @@ internal object SaveFolder {
     }
 
     fun name(context: Context, uri: Uri): String =
-        runCatching { DocumentFile.fromTreeUri(context, uri)?.name }.getOrNull().orEmpty().ifEmpty { "folder terpilih" }
+        runCatching { DocumentFile.fromTreeUri(context, uri)?.name }.getOrNull().orEmpty().ifEmpty { context.getString(R.string.br_savefolder_selected) }
 
     /** Salin arsip [tmp] ke [folder] sebagai `base.mhtml` (diberi nomor kalau sudah ada). [tmp] selalu dihapus; null = gagal. Jangan di utas utama. */
     fun writeArchive(app: Context, folder: Uri, tmp: File, base: String): String? = try {

@@ -79,7 +79,7 @@ internal class HitDownloads(
             return
         }
         if (scheme != "http" && scheme != "https") {
-            BrowserToast.makeText(activity, "Alamat unduhan jenis ini tidak didukung", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, activity.getString(R.string.br_hit_unsupported_url), Toast.LENGTH_SHORT).show()
             return
         }
         val incog = page.incognito
@@ -99,7 +99,7 @@ internal class HitDownloads(
      * ditulis ke folder simpan. Aturan tanya-dulu dan batas unduhan otomatis per halaman sama dengan unduhan biasa.
      */
     private fun downloadInline(url: String, scheme: String, disposition: String?, mime: String?, length: Long) {
-        val name = InlineFile.nameFor(disposition, mime)
+        val name = InlineFile.nameFor(disposition, mime, activity.getString(R.string.br_inline_fallback_name))
         val incog = page.incognito
         val site = Site.of(hostOf(page.pageUrl))
         // v0.36.153 (audit #17): blob hanya hidup di halaman asalnya, jadi WebView-nya dicatat sekarang (dialog tanya bisa lama dijawab,
@@ -132,7 +132,7 @@ internal class HitDownloads(
         }
         val todo = list.filter { !it.queued }
         if (todo.isEmpty()) {
-            BrowserToast.makeText(activity, "Sudah di antrean", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, activity.getString(R.string.br_hit_already_queued), Toast.LENGTH_SHORT).show()
             return
         }
         val app = activity.applicationContext
@@ -147,7 +147,7 @@ internal class HitDownloads(
             if (h.kind == SniffKind.FBDASH) {
                 val audio = HitNames.audioFor(fbTracks, h)
                 if (audio == null) {
-                    BrowserToast.makeText(app, "Trek suara belum terlihat: hanya videonya yang diunduh (tanpa suara). Putar videonya lebih lama lalu coba lagi kalau perlu suara.", Toast.LENGTH_LONG).show()
+                    BrowserToast.makeText(app, app.getString(R.string.br_hit_no_audio_track), Toast.LENGTH_LONG).show()
                 }
                 fbLinks[h.key] = DashMark.make(h.url, audio, h.title)
             }
@@ -178,7 +178,7 @@ internal class HitDownloads(
                     withContext(Dispatchers.Main) {
                         h.queued = false // boleh dicoba lagi
                         refreshIfAlive()
-                        BrowserToast.makeText(app, "${HitNames.name(h)}: ${e.message ?: "gagal dicek"}", Toast.LENGTH_LONG).show()
+                        BrowserToast.makeText(app, app.getString(R.string.br_hit_check_fail, HitNames.name(h), e.message ?: app.getString(R.string.br_hit_check_fail_reason)), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -207,10 +207,10 @@ internal class HitDownloads(
             var chosen = 0
             val labels = choices.map { it.label() }.toTypedArray()
             val dialog = MaterialAlertDialogBuilder(activity)
-                .setTitle("Pilih kualitas · ${MediaSniffer.displayName(h.url)}")
+                .setTitle(activity.getString(R.string.br_hit_choose_quality, MediaSniffer.displayName(h.url)))
                 .setSingleChoiceItems(labels, 0) { _, i -> chosen = i }
-                .setPositiveButton("Unduh") { _, _ -> if (cont.isActive) cont.resume(choices[chosen]) }
-                .setNegativeButton("Batal", null)
+                .setPositiveButton(activity.getString(R.string.br_browser_download)) { _, _ -> if (cont.isActive) cont.resume(choices[chosen]) }
+                .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)
                 .setOnDismissListener { if (cont.isActive) cont.resume(null) } // Batal, ketuk di luar, atau activity ditutup
                 .create()
             qualityDialog = dialog
@@ -238,10 +238,10 @@ internal class HitDownloads(
             is DownloadLauncher.Outcome.Queued ->
                 BrowserToast.makeText(app, app.getString(R.string.queue_added, out.waiting) + ": ${res.label}", Toast.LENGTH_SHORT).show()
             is DownloadLauncher.Outcome.Started ->
-                BrowserToast.makeText(app, "Mulai mengunduh: ${res.label}", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(app, app.getString(R.string.br_hit_starting, res.label), Toast.LENGTH_SHORT).show()
         }
         if (res.serviceDenied) {
-            BrowserToast.makeText(app, "Buka DumulBungkus untuk memulai unduhan di antrean", Toast.LENGTH_LONG).show()
+            BrowserToast.makeText(app, app.getString(R.string.br_hit_open_app_queue), Toast.LENGTH_LONG).show()
         }
     }
 

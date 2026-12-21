@@ -10,6 +10,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.tab.BrowserStore
 import com.google.android.material.color.MaterialColors
 
@@ -79,7 +80,7 @@ internal class SuggestPanel(
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowH),
             )
         }
-        val goLabel = if (UrlSuggest.looksLikeUrl(q)) "Buka $q" else "Cari \u201C$q\u201D"
+        val goLabel = if (UrlSuggest.looksLikeUrl(q)) activity.getString(R.string.br_suggest_open, q) else activity.getString(R.string.br_suggest_search, q)
         val engine = if (UrlSuggest.looksLikeUrl(q)) "" else BrowserStore.searchEngine(activity).name
         list.addView(row(goLabel, engine, { pick(q) }, null), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowH))
         val lp = view.layoutParams as FrameLayout.LayoutParams
