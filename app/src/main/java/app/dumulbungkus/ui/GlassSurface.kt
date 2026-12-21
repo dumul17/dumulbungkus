@@ -18,8 +18,8 @@ import androidx.compose.ui.unit.dp
  * di atas yang memudar ke semburat ungu jantung pisang di bawah, dan garis tepi: putih di atas, kuning di bawah.
  * Semua Brush dibuat sekali di sini, tidak ada alokasi per frame.
  */
-private val GlassBase = Color(0x660B2E16)
-private val GlassSheen = Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x0DFFFFFF), Color(0x3D8A3F8C)))
+private val GlassBase = Color(0x590B2E16)
+private val GlassSheen = Brush.verticalGradient(0f to Color(0x40FFFFFF), 0.5f to Color(0x0AFFFFFF), 1f to Color(0x8CA23FA8))
 private val GlassRim = Brush.verticalGradient(listOf(Color(0xB3FFFFFF), Color(0x33FFFFFF), Color(0x66F2CC60)))
 
 /** Kaca berbentuk bebas (pil, kartu, kapsul). Memotong isi sesuai [shape]. */

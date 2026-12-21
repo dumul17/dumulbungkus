@@ -283,7 +283,7 @@ internal class VaultTransfer(
         }
 
     private fun toast(text: String) {
-        Toast.makeText(ctx, text, Toast.LENGTH_LONG).show()
+        GlassToast.makeText(ctx, text, Toast.LENGTH_LONG).show()
     }
 }
 

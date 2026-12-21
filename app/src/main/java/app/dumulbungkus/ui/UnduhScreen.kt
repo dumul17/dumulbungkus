@@ -112,7 +112,7 @@ fun UnduhScreen(
         val clip = ctx.getSystemService(ClipboardManager::class.java).primaryClip
         val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim()
         if (text.isNullOrEmpty()) {
-            Toast.makeText(ctx, R.string.paste_empty, Toast.LENGTH_SHORT).show()
+            GlassToast.makeText(ctx, R.string.paste_empty, Toast.LENGTH_SHORT).show()
         } else {
             vm.linkText = LinkFinder.findAny(text) ?: text
             emptyError = false
@@ -124,7 +124,7 @@ fun UnduhScreen(
         if (vm.useLink(link)) {
             emptyError = false
         } else {
-            Toast.makeText(ctx, R.string.busy_check, Toast.LENGTH_SHORT).show()
+            GlassToast.makeText(ctx, R.string.busy_check, Toast.LENGTH_SHORT).show()
         }
     }
     // pesan "link kosong" hanya selama kolomnya memang masih kosong

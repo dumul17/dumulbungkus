@@ -138,8 +138,8 @@ class BerkasConfirmTest {
     @Test fun urutanKonfirmasiTutupLaluJalanLaluStateLaluToast() {
         val c = confirm()
         assertEquals(4, Regex("""onDismiss\(\)\s+scope\.launch \{""").findAll(c).count())
-        assertTrue(Regex("""OpResult\.OK -> \{\s+onDeleted\(\)\s+Toast\.makeText\(ctx, R\.string\.berkas_deleted,""").containsMatchIn(c))
-        assertTrue(Regex("""OpResult\.OK -> \{\s+onCreated\(\)\s+Toast\.makeText\(ctx, R\.string\.berkas_created,""").containsMatchIn(c))
+        assertTrue(Regex("""OpResult\.OK -> \{\s+onDeleted\(\)\s+GlassToast\.makeText\(ctx, R\.string\.berkas_deleted,""").containsMatchIn(c))
+        assertTrue(Regex("""OpResult\.OK -> \{\s+onCreated\(\)\s+GlassToast\.makeText\(ctx, R\.string\.berkas_created,""").containsMatchIn(c))
         assertTrue(Regex("""onDone\(\)\s+val msg = when \{\s+fresh\.isEmpty\(\)""").containsMatchIn(c))
         assertTrue(Regex("""onDeleted\(r\)\s+val denied = r\.ok == 0 && r\.noPermission""").containsMatchIn(c))
         assertTrue("OpResult.OK -> onRenamed(newId)" in c)

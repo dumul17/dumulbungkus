@@ -643,7 +643,7 @@ private fun EntryScreen(
     fun copy(label: String, value: String) {
         if (value.isEmpty()) return
         VaultClip.copy(ctx, label, value)
-        Toast.makeText(ctx, R.string.vault_copied, Toast.LENGTH_SHORT).show()
+        GlassToast.makeText(ctx, R.string.vault_copied, Toast.LENGTH_SHORT).show()
     }
 
     fun field(f: VaultForm.Field) = bad?.takeIf { it.field == f }

@@ -25,7 +25,7 @@ class ClipPasteActivity : Activity() {
         val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
         val link = LinkFinder.findAny(text)
         if (link == null) {
-            Toast.makeText(this, R.string.bubble_no_link, Toast.LENGTH_SHORT).show()
+            GlassToast.makeText(this, R.string.bubble_no_link, Toast.LENGTH_SHORT).show()
         } else {
             startActivity(
                 Intent(this, ComposeHostActivity::class.java)

@@ -128,7 +128,7 @@ fun LainnyaScreen(
         try {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (e: Exception) {
-            Toast.makeText(ctx, R.string.about_open_fail, Toast.LENGTH_SHORT).show()
+            GlassToast.makeText(ctx, R.string.about_open_fail, Toast.LENGTH_SHORT).show()
         }
     }
     when (askLogout) {
@@ -173,7 +173,7 @@ fun LainnyaScreen(
                     History.clear(ctx)
                     dataRev++
                     askLogout = null
-                    Toast.makeText(ctx, R.string.data_history_cleared, Toast.LENGTH_SHORT).show()
+                    GlassToast.makeText(ctx, R.string.data_history_cleared, Toast.LENGTH_SHORT).show()
                 }) { Text(stringResource(R.string.data_clear_yes)) }
             },
             dismissButton = {
@@ -189,7 +189,7 @@ fun LainnyaScreen(
                     Sessions.clear(ctx)
                     dataRev++
                     askLogout = null
-                    Toast.makeText(ctx, R.string.data_sessions_cleared, Toast.LENGTH_SHORT).show()
+                    GlassToast.makeText(ctx, R.string.data_sessions_cleared, Toast.LENGTH_SHORT).show()
                 }) { Text(stringResource(R.string.data_clear_yes)) }
             },
             dismissButton = {
@@ -516,12 +516,12 @@ private fun BubbleSection() {
                 BubbleService.start(ctx)
             } else {
                 waiting = true
-                Toast.makeText(ctx, R.string.bubble_need_perm, Toast.LENGTH_LONG).show()
+                GlassToast.makeText(ctx, R.string.bubble_need_perm, Toast.LENGTH_LONG).show()
                 try {
                     ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)))
                 } catch (e: Exception) {
                     waiting = false
-                    Toast.makeText(ctx, R.string.bubble_perm_fail, Toast.LENGTH_LONG).show()
+                    GlassToast.makeText(ctx, R.string.bubble_perm_fail, Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -941,7 +941,7 @@ private fun DefaultBrowserSection() {
                 try {
                     launcher.launch(defaultBrowserIntent(ctx))
                 } catch (_: Exception) {
-                    Toast.makeText(ctx, R.string.defbrowser_fail, Toast.LENGTH_LONG).show()
+                    GlassToast.makeText(ctx, R.string.defbrowser_fail, Toast.LENGTH_LONG).show()
                 }
             }) { Text(stringResource(R.string.defbrowser_btn)) }
         }

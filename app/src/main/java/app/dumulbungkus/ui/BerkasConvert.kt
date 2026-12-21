@@ -85,7 +85,7 @@ internal fun sendRemuxLog(ctx: Context, f: RemuxLog.Failure) {
         }
         ctx.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (ex: Exception) {
-        Toast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
+        GlassToast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -191,7 +191,7 @@ internal fun audioEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
  */
 internal fun launchRemux(ctx: Context, t: Uri, m: Entry, onFinished: () -> Unit) {
     if (BerkasRemux.name != null) {
-        Toast.makeText(ctx, R.string.berkas_remux_busy, Toast.LENGTH_SHORT).show()
+        GlassToast.makeText(ctx, R.string.berkas_remux_busy, Toast.LENGTH_SHORT).show()
         return
     }
     val app = ctx.applicationContext
@@ -219,7 +219,7 @@ internal fun launchRemux(ctx: Context, t: Uri, m: Entry, onFinished: () -> Unit)
                 res.cancelled -> app.getString(R.string.berkas_remux_cancelled)
                 else -> res.error
             }
-            Toast.makeText(app, msg, if (res.ok || res.cancelled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+            GlassToast.makeText(app, msg, if (res.ok || res.cancelled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
             if (!res.ok && !res.cancelled) {
                 // v0.36.457: toast hilang dalam beberapa detik dan tidak bisa dikirim; dialog + Kirim log untuk kegagalan nyata
                 val why = res.reason.ifEmpty { res.error }
@@ -234,7 +234,7 @@ internal fun launchRemux(ctx: Context, t: Uri, m: Entry, onFinished: () -> Unit)
 /** v0.36.132: ambil suara jadi .m4a; memakai tempat dan dialog progres yang sama dengan pengubahan ke MP4 (satu pekerjaan saja). Lihat [launchRemux] untuk [onFinished]. */
 internal fun launchAudio(ctx: Context, t: Uri, m: Entry, onFinished: () -> Unit) {
     if (BerkasRemux.name != null) {
-        Toast.makeText(ctx, R.string.berkas_remux_busy, Toast.LENGTH_SHORT).show()
+        GlassToast.makeText(ctx, R.string.berkas_remux_busy, Toast.LENGTH_SHORT).show()
         return
     }
     val app = ctx.applicationContext
@@ -257,7 +257,7 @@ internal fun launchAudio(ctx: Context, t: Uri, m: Entry, onFinished: () -> Unit)
                 res.cancelled -> app.getString(R.string.berkas_remux_cancelled)
                 else -> res.error
             }
-            Toast.makeText(app, msg, if (res.ok || res.cancelled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+            GlassToast.makeText(app, msg, if (res.ok || res.cancelled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
         }
     }
     BerkasRemux.job = job

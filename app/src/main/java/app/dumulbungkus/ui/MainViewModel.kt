@@ -845,11 +845,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun toastText(text: String) {
-        android.widget.Toast.makeText(getApplication<Application>(), text, android.widget.Toast.LENGTH_LONG).show()
+        GlassToast.makeText(getApplication<Application>(), text, android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun toast(res: Int) {
-        android.widget.Toast.makeText(getApplication<Application>(), res, android.widget.Toast.LENGTH_SHORT).show()
+        GlassToast.makeText(getApplication<Application>(), res, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     fun onRowClick(row: Row) {

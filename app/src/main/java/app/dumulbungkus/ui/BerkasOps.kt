@@ -108,7 +108,7 @@ internal fun openWith(ctx: Context, tree: Uri, e: Entry) {
     try {
         ctx.startActivity(Intent.createChooser(viewIntent(tree, e), null))
     } catch (ex: Exception) {
-        Toast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
+        GlassToast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -117,7 +117,7 @@ internal fun openDefault(ctx: Context, tree: Uri, e: Entry) {
     try {
         ctx.startActivity(viewIntent(tree, e))
     } catch (ex: Exception) {
-        Toast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
+        GlassToast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -132,6 +132,6 @@ internal fun share(ctx: Context, tree: Uri, e: Entry) {
         }
         ctx.startActivity(Intent.createChooser(send, null))
     } catch (ex: Exception) {
-        Toast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
+        GlassToast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
     }
 }

@@ -62,7 +62,7 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
     var pending by remember { mutableStateOf<Backup.Payload?>(null) }
 
     fun say(@StringRes res: Int, vararg args: Any) {
-        Toast.makeText(ctx, ctx.getString(res, *args), Toast.LENGTH_LONG).show()
+        GlassToast.makeText(ctx, ctx.getString(res, *args), Toast.LENGTH_LONG).show()
     }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->

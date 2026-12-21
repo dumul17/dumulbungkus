@@ -144,7 +144,7 @@ private fun ResultBody(ctx: Context, res: FileCheck, pasted: String, onPasted: (
     }
     TextButton(onClick = {
         ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("SHA-256", res.sha256))
-        Toast.makeText(ctx, R.string.verify_copied, Toast.LENGTH_SHORT).show()
+        GlassToast.makeText(ctx, R.string.verify_copied, Toast.LENGTH_SHORT).show()
     }) { Text(stringResource(R.string.verify_copy)) }
 
     OutlinedTextField(

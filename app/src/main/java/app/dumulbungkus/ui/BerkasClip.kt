@@ -196,7 +196,7 @@ internal fun launchPaste(ctx: Context, t: Uri, dest: String, stack: List<Pair<St
     if (BerkasClip.pasting || items.isEmpty()) return
     // folder tidak boleh ditempel ke dirinya sendiri atau ke dalam isinya (folder terbuka = dia atau salah satu induk di tumpukan)
     if (items.any { it.isDir && (it.docId == dest || stack.any { s -> s.first == it.docId }) }) {
-        Toast.makeText(ctx, R.string.berkas_paste_into_self, Toast.LENGTH_LONG).show()
+        GlassToast.makeText(ctx, R.string.berkas_paste_into_self, Toast.LENGTH_LONG).show()
         return
     }
     val op = BerkasClip.op
@@ -226,7 +226,7 @@ internal fun launchPaste(ctx: Context, t: Uri, dest: String, stack: List<Pair<St
                     app.getString(if (op == ClipOp.CUT) R.string.berkas_moved_many else R.string.berkas_copied_many, res.ok)
                 else -> app.getString(if (kept) R.string.berkas_paste_some_kept else R.string.berkas_paste_some, res.ok, res.failed)
             }
-            Toast.makeText(app, msg, if (denied) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+            GlassToast.makeText(app, msg, if (denied) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
         }
     }
 }

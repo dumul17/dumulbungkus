@@ -78,12 +78,12 @@ internal fun ConfirmDeleteDialog(
                         when (withContext(Dispatchers.IO) { deleteEntry(ctx, t, e) }) {
                             OpResult.OK -> {
                                 onDeleted()
-                                Toast.makeText(ctx, R.string.berkas_deleted, Toast.LENGTH_SHORT).show()
+                                GlassToast.makeText(ctx, R.string.berkas_deleted, Toast.LENGTH_SHORT).show()
                             }
                             OpResult.NO_PERMISSION ->
-                                Toast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
+                                GlassToast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
                             OpResult.FAILED ->
-                                Toast.makeText(ctx, R.string.berkas_delete_fail, Toast.LENGTH_SHORT).show()
+                                GlassToast.makeText(ctx, R.string.berkas_delete_fail, Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
@@ -128,12 +128,12 @@ internal fun PartDeleteDialog(
                         when (res) {
                             OpResult.OK -> {
                                 onDeleted()
-                                Toast.makeText(ctx, R.string.berkas_deleted, Toast.LENGTH_SHORT).show()
+                                GlassToast.makeText(ctx, R.string.berkas_deleted, Toast.LENGTH_SHORT).show()
                             }
                             OpResult.NO_PERMISSION ->
-                                Toast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
+                                GlassToast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
                             OpResult.FAILED ->
-                                Toast.makeText(ctx, R.string.berkas_delete_fail, Toast.LENGTH_SHORT).show()
+                                GlassToast.makeText(ctx, R.string.berkas_delete_fail, Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
@@ -237,7 +237,7 @@ internal fun SisaDeleteDialog(
                             failed == 0 -> ctx.getString(R.string.berkas_deleted_many, ok)
                             else -> ctx.getString(R.string.berkas_deleted_some, ok, failed)
                         }
-                        Toast.makeText(ctx, msg, if (denied && ok == 0) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+                        GlassToast.makeText(ctx, msg, if (denied && ok == 0) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
                     }
                 },
             ) { Text(stringResource(R.string.berkas_sisa_delete)) }
@@ -283,7 +283,7 @@ internal fun ConfirmManyDialog(
                             r.failed == 0 -> ctx.getString(R.string.berkas_deleted_many, r.ok)
                             else -> ctx.getString(R.string.berkas_deleted_some, r.ok, r.failed)
                         }
-                        Toast.makeText(ctx, msg, if (denied) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+                        GlassToast.makeText(ctx, msg, if (denied) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
                     }
                 },
             ) { Text(stringResource(R.string.berkas_delete)) }
@@ -307,17 +307,17 @@ internal fun launchRename(
 ) {
     when {
         n.endsWith(".part", ignoreCase = true) ->
-            Toast.makeText(ctx, R.string.berkas_name_part, Toast.LENGTH_SHORT).show()
+            GlassToast.makeText(ctx, R.string.berkas_name_part, Toast.LENGTH_SHORT).show()
         e.parentPath.isEmpty() && entries?.any { it.docId != e.docId && it.name.equals(n, ignoreCase = true) } == true ->
-            Toast.makeText(ctx, R.string.berkas_name_exists, Toast.LENGTH_SHORT).show()
+            GlassToast.makeText(ctx, R.string.berkas_name_exists, Toast.LENGTH_SHORT).show()
         else -> scope.launch {
             val (res, newId) = withContext(Dispatchers.IO) { renameEntry(ctx, t, e, n) }
             when (res) {
                 OpResult.OK -> onRenamed(newId)
                 OpResult.NO_PERMISSION ->
-                    Toast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
+                    GlassToast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
                 OpResult.FAILED ->
-                    Toast.makeText(ctx, R.string.berkas_rename_fail, Toast.LENGTH_SHORT).show()
+                    GlassToast.makeText(ctx, R.string.berkas_rename_fail, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -337,19 +337,19 @@ internal fun launchCreate(
     when {
         parent == null -> {}
         n.endsWith(".part", ignoreCase = true) ->
-            Toast.makeText(ctx, R.string.berkas_name_part, Toast.LENGTH_SHORT).show()
+            GlassToast.makeText(ctx, R.string.berkas_name_part, Toast.LENGTH_SHORT).show()
         entries?.any { it.name.equals(n, ignoreCase = true) } == true ->
-            Toast.makeText(ctx, R.string.berkas_name_exists, Toast.LENGTH_SHORT).show()
+            GlassToast.makeText(ctx, R.string.berkas_name_exists, Toast.LENGTH_SHORT).show()
         else -> scope.launch {
             when (withContext(Dispatchers.IO) { createEntry(ctx, t, parent, n, folder) }) {
                 OpResult.OK -> {
                     onCreated()
-                    Toast.makeText(ctx, R.string.berkas_created, Toast.LENGTH_SHORT).show()
+                    GlassToast.makeText(ctx, R.string.berkas_created, Toast.LENGTH_SHORT).show()
                 }
                 OpResult.NO_PERMISSION ->
-                    Toast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
+                    GlassToast.makeText(ctx, R.string.berkas_no_write, Toast.LENGTH_LONG).show()
                 OpResult.FAILED ->
-                    Toast.makeText(ctx, R.string.berkas_create_fail, Toast.LENGTH_SHORT).show()
+                    GlassToast.makeText(ctx, R.string.berkas_create_fail, Toast.LENGTH_SHORT).show()
             }
         }
     }

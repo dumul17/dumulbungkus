@@ -194,7 +194,7 @@ internal fun partToast(ctx: Context, e: Entry, busy: Boolean, active: ZipProgres
         busy -> ctx.getString(R.string.berkas_part_wait)
         else -> ctx.getString(R.string.berkas_part)
     }
-    Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    GlassToast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -437,11 +437,11 @@ internal fun BerkasScreen(
                     !m.isPart && !(m.isZip && recFor(t, m, sessions)?.zipUri?.let { u -> u in busyZips } == true)
                 }
                 if (usable.isEmpty()) {
-                    Toast.makeText(ctx, R.string.berkas_clip_busy, Toast.LENGTH_SHORT).show()
+                    GlassToast.makeText(ctx, R.string.berkas_clip_busy, Toast.LENGTH_SHORT).show()
                 } else {
                     BerkasClip.set(op, t.toString(), usable.map { ClipItem(it.docId, it.parentId.ifEmpty { curId.orEmpty() }, it.name, it.mime) })
                     val msg = if (op == ClipOp.CUT) R.string.berkas_clip_cut_done else R.string.berkas_clip_copy_done
-                    Toast.makeText(ctx, ctx.getString(msg, usable.size), Toast.LENGTH_SHORT).show()
+                    GlassToast.makeText(ctx, ctx.getString(msg, usable.size), Toast.LENGTH_SHORT).show()
                 }
             }
             // v0.36.9 / v0.36.132: .ts -> .mp4 dan ambil suara jadi .m4a; badannya di BerkasConvert.kt (launchRemux/launchAudio, tetap di BerkasRemux.scope)

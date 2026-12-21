@@ -47,7 +47,7 @@ internal fun UpdateDialog(info: UpdateInfo, onClose: () -> Unit) {
     fun start() {
         if (!Updater.canInstall(ctx)) {
             // izin pasang app belum ada: buka pengaturannya dulu (sebelum mengunduh), pengguna menekan Perbarui lagi
-            Toast.makeText(ctx, R.string.update_need_permission, Toast.LENGTH_LONG).show()
+            GlassToast.makeText(ctx, R.string.update_need_permission, Toast.LENGTH_LONG).show()
             Updater.openInstallPermission(ctx)
             return
         }
@@ -65,7 +65,7 @@ internal fun UpdateDialog(info: UpdateInfo, onClose: () -> Unit) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Toast.makeText(
+                GlassToast.makeText(
                     ctx,
                     ctx.getString(R.string.update_fail, e.message?.takeIf { it.isNotBlank() } ?: "?"),
                     Toast.LENGTH_LONG,

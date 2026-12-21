@@ -168,7 +168,7 @@ fun AntreanScreen(
                     Sessions.removeSession(ctx, s)
                     vm.sessionsRev++
                     askRemove = null
-                    Toast.makeText(ctx, R.string.data_session_removed, Toast.LENGTH_SHORT).show()
+                    GlassToast.makeText(ctx, R.string.data_session_removed, Toast.LENGTH_SHORT).show()
                 }) { Text(stringResource(R.string.data_session_remove)) }
             },
             dismissButton = { TextButton(onClick = { askRemove = null }) { Text(stringResource(R.string.btn_cancel)) } },

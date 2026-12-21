@@ -139,7 +139,7 @@ class ComposeHostActivity : ComponentActivity() {
     private fun startRelogin() {
         if (DownloadHub.isRunning) {
             vm.reloginFor = null
-            Toast.makeText(this, R.string.relogin_busy, Toast.LENGTH_LONG).show()
+            GlassToast.makeText(this, R.string.relogin_busy, Toast.LENGTH_LONG).show()
             return
         }
         CookieStore.signOut(this)
@@ -156,7 +156,7 @@ class ComposeHostActivity : ComponentActivity() {
         lifecycleScope.launch {
             val err = DriveAuth.finish(this@ComposeHostActivity, r.data)
             googleRev++
-            Toast.makeText(
+            GlassToast.makeText(
                 this@ComposeHostActivity,
                 if (err == null) getString(R.string.google_login_ok) else getString(R.string.google_login_fail, err),
                 Toast.LENGTH_LONG,
@@ -172,7 +172,7 @@ class ComposeHostActivity : ComponentActivity() {
             val svc = authService ?: AuthorizationService(this).also { authService = it }
             googleAuth.launch(DriveAuth.authIntent(svc))
         } catch (e: Exception) {
-            Toast.makeText(
+            GlassToast.makeText(
                 this,
                 getString(R.string.google_login_fail, e.message ?: e.javaClass.simpleName),
                 Toast.LENGTH_LONG,
@@ -192,7 +192,7 @@ class ComposeHostActivity : ComponentActivity() {
             askThenPick = { askThenPick() },
             pickOldZip = { launchOldZipPicker() },
             goHome = { vm.tabRequest = TabRequest(HostTab.Beranda.ordinal) },
-            onNotice = { text, long -> Toast.makeText(this, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show() },
+            onNotice = { text, long -> GlassToast.makeText(this, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show() },
             uiScope = lifecycleScope,
             dialogs = vm.dialogSlot,
             prepare = vm.prepareSlot,
@@ -278,7 +278,7 @@ class ComposeHostActivity : ComponentActivity() {
         vm.resumeCtx = null // dan bukan Lanjutkan dari catatan (v0.35.50)
         // v0.35.16: zip yang sama sudah berjalan atau menunggu: tahan sebelum pemilih lokasi (tidak ada zip kembar)
         if (vm.reselect?.let { Sessions.sameLink(it.session.link, vm.currentLink) } != true && flow.isZipDuplicate()) {
-            Toast.makeText(this, R.string.queue_duplicate_zip, Toast.LENGTH_SHORT).show()
+            GlassToast.makeText(this, R.string.queue_duplicate_zip, Toast.LENGTH_SHORT).show()
             return
         }
         // "Pilih ulang": link masih sama = lanjut ke folder catatan, apa pun toggle "Simpan ke folder" (v0.35.42)
@@ -330,7 +330,7 @@ class ComposeHostActivity : ComponentActivity() {
             Prefs.askZipLocation(this) -> pickZip.launch(vm.pendingName)
             // folder zip tersimpan: zip langsung dibuat di sana; belum ada atau rusak: pilih folder dulu
             else -> flow.startZipAuto {
-                Toast.makeText(this, R.string.zip_folder_pick_hint, Toast.LENGTH_LONG).show()
+                GlassToast.makeText(this, R.string.zip_folder_pick_hint, Toast.LENGTH_LONG).show()
                 pickZipFolder.launch(null)
             }
         }
@@ -384,13 +384,13 @@ class ComposeHostActivity : ComponentActivity() {
             else -> return
         }
         if (link == null) {
-            Toast.makeText(this, R.string.share_no_link, Toast.LENGTH_LONG).show()
+            GlassToast.makeText(this, R.string.share_no_link, Toast.LENGTH_LONG).show()
             return
         }
         if (vm.useLink(link)) {
             vm.tabRequest = TabRequest(HostTab.Beranda.ordinal)
         } else {
-            Toast.makeText(this, R.string.busy_check, Toast.LENGTH_SHORT).show()
+            GlassToast.makeText(this, R.string.busy_check, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -520,7 +520,7 @@ private fun HostScreen(
             onExit()
         } else {
             lastBackAt = now
-            Toast.makeText(ctx, R.string.back_again, Toast.LENGTH_SHORT).show()
+            GlassToast.makeText(ctx, R.string.back_again, Toast.LENGTH_SHORT).show()
         }
     }
     // pill top bar (1b-5): dialog Riwayat dibuka dari ikonnya, tampil di UnduhScreen. Akun (status, Login, Keluar)
@@ -545,9 +545,9 @@ private fun HostScreen(
                 checkingUpdate = false
                 when (r) {
                     is UpdateCheck.Available -> update = r.info
-                    UpdateCheck.UpToDate -> Toast.makeText(ctx, R.string.update_uptodate, Toast.LENGTH_SHORT).show()
+                    UpdateCheck.UpToDate -> GlassToast.makeText(ctx, R.string.update_uptodate, Toast.LENGTH_SHORT).show()
                     is UpdateCheck.Failed ->
-                        Toast.makeText(ctx, ctx.getString(R.string.update_check_fail, r.reason), Toast.LENGTH_LONG).show()
+                        GlassToast.makeText(ctx, ctx.getString(R.string.update_check_fail, r.reason), Toast.LENGTH_LONG).show()
                 }
             }
         }
