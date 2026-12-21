@@ -15,6 +15,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import app.dumulbungkus.R
+import app.dumulbungkus.browser.shell.BrowserGlass
 import app.dumulbungkus.browser.tab.BrowserStore
 
 /**
@@ -55,11 +56,7 @@ class SearchWidgetActivity : Activity() {
         val card = FrameLayout(this).apply {
             isClickable = true // ketukan di kartu tidak ikut menutup layar
             elevation = 8 * dp
-            background = GradientDrawable().apply {
-                cornerRadius = 28 * dp
-                setColor(getColor(R.color.dt_surface))
-                setStroke(px(1), 0x33FFFFFF)
-            }
+            background = BrowserGlass.pill(dp, 28f) // v0.36.473: kaca hijau yang sama dengan bar browser
             addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         val root = FrameLayout(this).apply {

@@ -23,7 +23,7 @@ object GlassToast {
     @Suppress("DEPRECATION")
     fun makeText(ctx: Context, text: CharSequence, duration: Int): Toast {
         val app = ctx.applicationContext
-        if (!inForeground(app)) return GlassToast.makeText(app, text, duration)
+        if (!inForeground(app)) return Toast.makeText(app, text, duration)
         val dm = app.resources.displayMetrics
         fun dp(v: Int) = (v * dm.density).toInt()
         val bg = GradientDrawable(

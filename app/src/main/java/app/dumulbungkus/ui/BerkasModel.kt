@@ -38,7 +38,7 @@ internal object BerkasNav {
 }
 
 internal enum class Cat(@StringRes val label: Int, val color: Color) {
-    Semua(R.string.berkas_cat_all, Color(0xFF3FB950)),
+    Semua(R.string.berkas_cat_all, Cyber.Green),
     Video(R.string.berkas_cat_video, Color(0xFFB388FF)),
     Audio(R.string.berkas_cat_audio, Color(0xFFFF8A65)),
     Foto(R.string.berkas_cat_photo, Color(0xFF4DB6AC)),

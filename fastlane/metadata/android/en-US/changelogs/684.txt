@@ -1,0 +1,1 @@
+- Fixed a crash risk in glass toasts when the app is in the background, glass toasts on the login screen, and glass look for the search widget.

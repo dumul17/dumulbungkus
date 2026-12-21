@@ -1,7 +1,12 @@
 package app.dumulbungkus.extract
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.widget.TextView
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
@@ -208,7 +213,7 @@ class LoginActivity : AppCompatActivity() {
             webViewClient = object : WebViewClient() {
                 // v0.36.103: tanpa ini sistem mematikan proses app saat proses render WebView mati (memori sempit)
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-                    Toast.makeText(this@LoginActivity, "Mesin halaman web berhenti (memori habis). Tutup layar ini lalu coba lagi.", Toast.LENGTH_LONG).show()
+                    LoginToast.makeText(this@LoginActivity, "Mesin halaman web berhenti (memori habis). Tutup layar ini lalu coba lagi.", Toast.LENGTH_LONG).show()
                     return true
                 }
 
@@ -220,7 +225,7 @@ class LoginActivity : AppCompatActivity() {
                     ) { r ->
                         if (r == "true" && !hintedJson) {
                             hintedJson = true
-                            Toast.makeText(
+                            LoginToast.makeText(
                                 this@LoginActivity,
                                 "Halaman ini hanya membalas kode error. Buka menu titik tiga, pilih \"Halaman login\" untuk login dulu.",
                                 Toast.LENGTH_LONG,
@@ -294,7 +299,7 @@ class LoginActivity : AppCompatActivity() {
         web.clearCache(true)
         web.clearHistory()
         failedOnce = false
-        Toast.makeText(this, "Sesi lama dihapus. Silakan login lagi.", Toast.LENGTH_LONG).show()
+        LoginToast.makeText(this, "Sesi lama dihapus. Silakan login lagi.", Toast.LENGTH_LONG).show()
         web.loadUrl(LOGIN_URL) // login dulu di halaman utama; link share dibuka lewat tombol "Link share"
     }
 
@@ -323,12 +328,12 @@ class LoginActivity : AppCompatActivity() {
         }
 
         if (merged.isEmpty()) {
-            Toast.makeText(this, "Belum ada cookie. Login dulu.", Toast.LENGTH_LONG).show()
+            LoginToast.makeText(this, "Belum ada cookie. Login dulu.", Toast.LENGTH_LONG).show()
             return
         }
         if (!merged.containsKey("ndus") && !failedOnce) {
             failedOnce = true
-            Toast.makeText(
+            LoginToast.makeText(
                 this,
                 "Tanda login (ndus) belum terdeteksi. Pastikan sudah login, atau tekan simpan lagi untuk tetap menyimpan.",
                 Toast.LENGTH_LONG,
@@ -338,7 +343,7 @@ class LoginActivity : AppCompatActivity() {
 
         CookieStore.save(this, merged.entries.joinToString("; ") { "${it.key}=${it.value}" })
         CookieStore.saveSnapshot(this, urls)
-        Toast.makeText(this, "Login tersimpan", Toast.LENGTH_SHORT).show()
+        LoginToast.makeText(this, "Login tersimpan", Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK) // v0.35.66: pemanggil "Login ulang" mengulang Cek/Lanjutkan sesudah ini
         finish()
     }
@@ -356,5 +361,43 @@ class LoginActivity : AppCompatActivity() {
             runCatching { web.destroy() }
         }
         super.onDestroy()
+    }
+}
+
+/**
+ * v0.36.473: toast kaca untuk layar login (kembaran `ui.GlassToast` dan `browser.shell.BrowserToast`, sengaja disalin kecil di sini:
+ * aturan arah package melarang extract memanggil ui atau browser). Tampilan kustom hanya saat app di depan; di latar belakang
+ * Android 11+ membuang toast View kustom, jadi jatuh ke toast teks biasa.
+ */
+private object LoginToast {
+    @Suppress("DEPRECATION")
+    fun makeText(ctx: Context, text: CharSequence, duration: Int): Toast {
+        val app = ctx.applicationContext
+        val info = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(info)
+        if (info.importance != ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) return Toast.makeText(app, text, duration)
+        val dm = app.resources.displayMetrics
+        fun dp(v: Int) = (v * dm.density).toInt()
+        val bg = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#F2255E39"), Color.parseColor("#F21A4A2C"), Color.parseColor("#F26B3470")),
+        ).apply {
+            cornerRadius = dp(22).toFloat()
+            setStroke(dp(1), Color.parseColor("#66F2CC60"))
+        }
+        val tv = TextView(app).apply {
+            this.text = text
+            setTextColor(Color.parseColor("#FBEFF8"))
+            textSize = 14f
+            maxLines = 5
+            maxWidth = (dm.widthPixels * 0.88f).toInt()
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            background = bg
+        }
+        return Toast(app).apply {
+            this.duration = duration
+            view = tv
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, dp(112))
+        }
     }
 }

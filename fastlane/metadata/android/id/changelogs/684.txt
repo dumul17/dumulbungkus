@@ -1,0 +1,1 @@
+- Perbaikan risiko crash di toast kaca saat app di latar belakang, toast kaca di layar login, dan tampilan kaca untuk widget cari.

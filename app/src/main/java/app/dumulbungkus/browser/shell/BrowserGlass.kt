@@ -31,8 +31,8 @@ object BrowserGlass {
     }
 
     /** Kapsul kolom alamat: kaca di atas bar, bertepi putih tipis. */
-    fun pill(density: Float): Drawable {
-        val r = 22 * density
+    fun pill(density: Float, radiusDp: Float = 22f): Drawable {
+        val r = radiusDp * density
         val base = GradientDrawable().apply { cornerRadius = r; setColor(0x990B2E16.toInt()) }
         val shine = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, sheen).apply { cornerRadius = r }
         val rim = GradientDrawable().apply {
