@@ -2,6 +2,7 @@ package app.dumulbungkus.browser.ads
 
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
@@ -155,7 +156,7 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                     ) { c ->
                         if (Prefs.dlTrustCount(activity) > 0) {
                             Prefs.clearDlTrust(activity)
-                            Toast.makeText(activity, "Daftar dikosongkan", Toast.LENGTH_SHORT).show()
+                            BrowserToast.makeText(activity, "Daftar dikosongkan", Toast.LENGTH_SHORT).show()
                         }
                         c.refresh()
                     },

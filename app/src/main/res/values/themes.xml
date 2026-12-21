@@ -1,15 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.DumulBungkus" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorSecondary">#9A5B00</item>
-        <item name="colorOnSecondary">#FFFFFF</item>
-        <item name="colorSecondaryContainer">#FFE0B2</item>
-        <item name="colorOnSecondaryContainer">#2B1700</item>
-        <item name="colorTertiary">#C2410C</item>
-        <item name="colorPrimary">#2E7D32</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorPrimaryContainer">#C8E6C9</item>
-        <item name="colorOnPrimaryContainer">#00210A</item>
+    <!-- v0.36.472: browser dan panel View memakai palet yang sama dengan Compose (DumulBungkusTheme): hijau daun, kuning-jingga, kaca hijau tua -->
+    <style name="Theme.DumulBungkus" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#F2CC60</item>
+        <item name="colorOnPrimary">#2B1D00</item>
+        <item name="colorPrimaryContainer">#F0883E</item>
+        <item name="colorOnPrimaryContainer">#2B1000</item>
+        <item name="colorSecondary">#D6EFA6</item>
+        <item name="colorOnSecondary">#12300F</item>
+        <item name="colorSecondaryContainer">#1F5E2C</item>
+        <item name="colorOnSecondaryContainer">#E6F7BF</item>
+        <item name="colorTertiary">#F0883E</item>
+        <item name="colorOnTertiary">#2B1000</item>
+        <item name="colorTertiaryContainer">#7A3F10</item>
+        <item name="colorOnTertiaryContainer">#FFD9BF</item>
+        <item name="colorError">#FF8F8A</item>
+        <item name="colorOnError">#3A0010</item>
+        <item name="colorErrorContainer">#7A2430</item>
+        <item name="colorOnErrorContainer">#FFE1E3</item>
+        <item name="android:colorBackground">#28733A</item>
+        <item name="colorOnBackground">#F4FBEA</item>
+        <!-- colorSurface harus buram: bar dan panel browser memakainya sebagai latar di atas halaman web -->
+        <item name="colorSurface">#1A4A2C</item>
+        <item name="colorOnSurface">#FBEFF8</item>
+        <item name="colorSurfaceVariant">#2B6040</item>
+        <item name="colorOnSurfaceVariant">#E3F0D2</item>
+        <item name="colorOutline">#CFE6B0</item>
+        <item name="colorOutlineVariant">#5E9A5F</item>
+        <item name="colorSurfaceContainerLowest">#0F2E1B</item>
+        <item name="colorSurfaceContainerLow">#F01A4A2C</item>
+        <item name="colorSurfaceContainer">#F0205232</item>
+        <item name="colorSurfaceContainerHigh">#F2205232</item>
+        <item name="colorSurfaceContainerHighest">#F22A6140</item>
     </style>
 
     <!-- Layar Compose: gelap, warnanya diatur di DumulBungkusTheme; ini hanya mencegah kilat putih dan mewarnai bilah sistem -->

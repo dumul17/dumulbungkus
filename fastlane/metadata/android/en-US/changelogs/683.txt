@@ -1,0 +1,1 @@
+- Browser now matches the app: green theme, glass address bar and bottom bar, glass toasts, banana-blossom purple tint, yellow-orange accents.

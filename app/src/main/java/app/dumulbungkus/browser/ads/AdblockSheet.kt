@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
@@ -74,7 +75,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 .setMessage(if (lines.isEmpty()) "Belum ada elemen yang disapu di halaman ini." else lines.joinToString("\n"))
                 .setPositiveButton("Urungkan semua") { _, _ ->
                     web.evaluateJavascript("window.__dumulSweepUndo?window.__dumulSweepUndo():0") { r ->
-                        Toast.makeText(activity, "${r ?: "0"} elemen dikembalikan (sapuan berhenti sampai halaman dimuat ulang)", Toast.LENGTH_LONG).show()
+                        BrowserToast.makeText(activity, "${r ?: "0"} elemen dikembalikan (sapuan berhenti sampai halaman dimuat ulang)", Toast.LENGTH_LONG).show()
                     }
                 }
                 .setNegativeButton("Tutup", null)
@@ -126,7 +127,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     val key = arr.optJSONObject(i)?.optString("k").orEmpty()
                     fun restoreNow(done: String) {
                         evalTop(AdBlock.hiddenRestoreJs(i)) { r ->
-                            Toast.makeText(activity, done.replace("%n", r ?: "0"), Toast.LENGTH_SHORT).show()
+                            BrowserToast.makeText(activity, done.replace("%n", r ?: "0"), Toast.LENGTH_SHORT).show()
                             showHiddenHere(host, onKeepChanged)
                         }
                     }
@@ -148,7 +149,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                                 onKeepChanged()
                                 restoreNow("%n elemen dikembalikan; di $host tidak disembunyikan lagi (berlaku sesudah muat ulang)")
                             } else {
-                                Toast.makeText(activity, "Daftar pengecualian penuh", Toast.LENGTH_SHORT).show()
+                                BrowserToast.makeText(activity, "Daftar pengecualian penuh", Toast.LENGTH_SHORT).show()
                                 showHiddenHere(host, onKeepChanged)
                             }
                         }
@@ -157,7 +158,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 }
                 .setNeutralButton("Kembalikan semua") { _, _ ->
                     evalTop(AdBlock.hiddenUndoAllJs()) { r ->
-                        Toast.makeText(activity, "${r ?: "0"} elemen dikembalikan (penyembunyi berhenti sampai halaman dimuat ulang)", Toast.LENGTH_LONG).show()
+                        BrowserToast.makeText(activity, "${r ?: "0"} elemen dikembalikan (penyembunyi berhenti sampai halaman dimuat ulang)", Toast.LENGTH_LONG).show()
                     }
                 }
                 .setNegativeButton("Tutup", null)
@@ -169,7 +170,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
     private fun showKeepList(host: String, onKeepChanged: () -> Unit) {
         val keys = AdBlock.keepFor(host)
         if (keys.isEmpty()) {
-            Toast.makeText(activity, "Belum ada pengecualian di $host", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, "Belum ada pengecualian di $host", Toast.LENGTH_SHORT).show()
             return
         }
         MaterialAlertDialogBuilder(activity)
@@ -605,9 +606,9 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         desc = "Daftar host iklan yang jauh lebih luas dari bawaan (sekitar 170 host): Peter Lowe dan ABPindo.",
                         value = if (AdBlock.extraCount > 0) "${AdBlock.extraCount}" else null,
                     ) { c ->
-                        Toast.makeText(activity, "Mengunduh daftar iklan…", Toast.LENGTH_SHORT).show()
+                        BrowserToast.makeText(activity, "Mengunduh daftar iklan…", Toast.LENGTH_SHORT).show()
                         AdBlock.updateExtra(activity) { n, err ->
-                            Toast.makeText(
+                            BrowserToast.makeText(
                                 activity,
                                 if (n != null) "Daftar iklan diperbarui: $n host" + (AdBlock.updateWarning?.let { " (gagal: $it)" } ?: "") else "Gagal memperbarui daftar iklan: $err",
                                 Toast.LENGTH_LONG,
@@ -651,7 +652,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     watch = if (NetLog.off) emptyList() else HostWatch.snapshot(), // v0.36.425: tab penyamaran tidak menampilkan memori tab biasa
                 )
                 activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("diagnosa", report))
-                Toast.makeText(activity, "Laporan disalin, tempel ke chat", Toast.LENGTH_LONG).show()
+                BrowserToast.makeText(activity, "Laporan disalin, tempel ke chat", Toast.LENGTH_LONG).show()
             }
         }, 900)
     }

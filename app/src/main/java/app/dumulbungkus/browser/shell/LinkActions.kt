@@ -10,7 +10,7 @@ import android.widget.Toast
 internal object LinkActions {
     fun copy(context: Context, text: String) {
         context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("link", text))
-        Toast.makeText(context, "Disalin", Toast.LENGTH_SHORT).show()
+        BrowserToast.makeText(context, "Disalin", Toast.LENGTH_SHORT).show()
     }
 
     fun share(context: Context, text: String) {

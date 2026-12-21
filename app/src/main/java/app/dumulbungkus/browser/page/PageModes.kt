@@ -2,6 +2,7 @@ package app.dumulbungkus.browser.page
 
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.shell.BrowserDialogs
 import app.dumulbungkus.browser.tab.BrowserStore
@@ -23,7 +24,7 @@ internal class PageModes(
 ) {
     fun toggleTranslate() {
         if (onStart() || web().url.isNullOrEmpty()) {
-            Toast.makeText(activity, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, "Belum ada halaman", Toast.LENGTH_SHORT).show()
             return
         }
         if (!translator.active) {
@@ -44,7 +45,7 @@ internal class PageModes(
         BrowserStore.setNightMode(activity, on)
         applyNight(web(), on)
         web().evaluateJavascript(NightMode.js(on), null) // halaman yang sudah terbuka berubah sekarang juga
-        Toast.makeText(activity, if (on) "Mode malam nyala" else "Mode siang", Toast.LENGTH_SHORT).show()
+        BrowserToast.makeText(activity, if (on) "Mode malam nyala" else "Mode siang", Toast.LENGTH_SHORT).show()
     }
 
     fun showClearData() = BrowserDialogs.clearData(activity) { clearData(it) }
@@ -63,6 +64,6 @@ internal class PageModes(
             cm.removeAllCookies(null)
             cm.flush()
         }
-        Toast.makeText(activity, "Data dihapus", Toast.LENGTH_SHORT).show()
+        BrowserToast.makeText(activity, "Data dihapus", Toast.LENGTH_SHORT).show()
     }
 }

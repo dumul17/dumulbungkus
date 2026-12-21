@@ -330,7 +330,7 @@ internal class AutofillPrompt(
     }
 
     private fun toast(text: String) {
-        Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
+        BrowserToast.makeText(activity, text, Toast.LENGTH_SHORT).show()
     }
 
 }

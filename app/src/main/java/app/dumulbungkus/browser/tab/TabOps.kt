@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.page.HeldWebs
 import app.dumulbungkus.browser.shell.BrowserPanels
@@ -40,7 +41,7 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
     fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = host.curTab().incognito, popup: Boolean = false) {
         if (BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
             // penuh: link tetap terbuka, di tab yang sama
-            if (url != null) host.go(url) else Toast.makeText(a, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
+            if (url != null) host.go(url) else BrowserToast.makeText(a, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
             return
         }
         host.freezeCurrent(keep = true, hold = fromLink) // v0.36.98: tab pembuka ditahan hidup supaya Kembali ke sana instan
@@ -89,7 +90,7 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
         switchTab(i)
         val t = host.curTab()
         swipeToast?.cancel() // geser beruntun: toast lama diganti, tidak antre
-        swipeToast = Toast.makeText(
+        swipeToast = BrowserToast.makeText(
             a,
             TabPlan.swipeLabel(i, BrowserStore.tabs.size, t.title, t.url),
             Toast.LENGTH_SHORT,
@@ -147,7 +148,7 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
         val tabs = BrowserStore.tabs
         val c = BrowserStore.lastClosed() ?: return
         if (tabs.size >= BrowserStore.MAX_TABS) {
-            Toast.makeText(a, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(a, "Maksimal ${BrowserStore.MAX_TABS} tab", Toast.LENGTH_SHORT).show()
             return
         }
         BrowserStore.closed.removeAt(BrowserStore.closed.lastIndex)

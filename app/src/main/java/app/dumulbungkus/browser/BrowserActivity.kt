@@ -23,6 +23,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.TextView
@@ -264,7 +265,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showZoom() {
         if (onStart || web.url.isNullOrEmpty()) {
-            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
             return
         }
         zoomPanel.show()
@@ -349,7 +350,7 @@ class BrowserActivity : AppCompatActivity() {
                 // izin sementara sudah cukup untuk sesi ini
             }
             Prefs.setLastFolder(this, uri.toString())
-            Toast.makeText(this, "Folder simpan: ${SaveFolder.name(this, uri)}", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(this, "Folder simpan: ${SaveFolder.name(this, uri)}", Toast.LENGTH_SHORT).show()
             next?.invoke()
         }
     }
@@ -508,7 +509,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun adHopBlocked(view: WebView?, url: String, isRedirect: Boolean, hasGesture: Boolean) {
             tabOps.closeBornPopup(view, isRedirect, hasGesture) {
                 AdBlock.noteNav(url, hasGesture, isRedirect, false, "POPUP-TUTUP")
-                Toast.makeText(this@BrowserActivity, "Popup iklan diblokir", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(this@BrowserActivity, "Popup iklan diblokir", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -848,7 +849,7 @@ class BrowserActivity : AppCompatActivity() {
      */
     private fun downgradeIncognito(t: BrowserStore.Tab) {
         t.incognito = false
-        Toast.makeText(this, "Penyamaran tidak bisa dipakai di WebView ini. Tab dibuka sebagai tab biasa (riwayat dan cookie tersimpan).", Toast.LENGTH_LONG).show()
+        BrowserToast.makeText(this, "Penyamaran tidak bisa dipakai di WebView ini. Tab dibuka sebagai tab biasa (riwayat dan cookie tersimpan).", Toast.LENGTH_LONG).show()
     }
 
     /** v0.36.44: popup skrip terakhir yang ditahan (untuk "Buka popup yang diblokir" di menu Adblock). Utas utama. */
@@ -1140,7 +1141,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun withPageUrl(act: (String) -> Unit) {
         val u = web.url.orEmpty()
         if (u.isEmpty()) {
-            Toast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(this, "Belum ada halaman", Toast.LENGTH_SHORT).show()
             return
         }
         act(u)
@@ -1247,10 +1248,10 @@ class BrowserActivity : AppCompatActivity() {
         fbTracks.clear()
         dismissed.clear()
         if (on) {
-            Toast.makeText(this, "Pengintai media nyala di tab ini. Putar videonya; kalau belum muncul, muat ulang halaman.", Toast.LENGTH_LONG).show()
+            BrowserToast.makeText(this, "Pengintai media nyala di tab ini. Putar videonya; kalau belum muncul, muat ulang halaman.", Toast.LENGTH_LONG).show()
             collector.scanDom(null) // video yang sudah ada di halaman
         } else {
-            Toast.makeText(this, "Pengintai media mati", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(this, "Pengintai media mati", Toast.LENGTH_SHORT).show()
         }
         refresh()
     }
@@ -1273,14 +1274,14 @@ class BrowserActivity : AppCompatActivity() {
     /** Buka pemilih folder; [then] dijalankan kalau user memilih. */
     private fun choosePickFolder(then: (() -> Unit)?) {
         if (SaveFolder.current(this) == null && Prefs.lastFolder(this) != null) {
-            Toast.makeText(this, R.string.folder_saved_gone, Toast.LENGTH_LONG).show() // v0.36.91: kasih tahu kenapa ditanya lagi
+            BrowserToast.makeText(this, R.string.folder_saved_gone, Toast.LENGTH_LONG).show() // v0.36.91: kasih tahu kenapa ditanya lagi
         }
         afterFolder = then
         try {
             pickFolder.launch(SaveFolder.current(this) ?: Prefs.lastFolder(this)?.let { Uri.parse(it) })
         } catch (_: Exception) {
             afterFolder = null
-            Toast.makeText(this, "Tidak bisa membuka pemilih folder", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(this, "Tidak bisa membuka pemilih folder", Toast.LENGTH_SHORT).show()
         }
     }
 

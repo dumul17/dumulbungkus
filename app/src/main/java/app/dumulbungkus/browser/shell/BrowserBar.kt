@@ -103,12 +103,8 @@ internal class BrowserBar(
                 urlBox.isFocusableInTouchMode = false // v0.36.99: fokus lepas = tidak boleh diambil lagi tanpa ketukan
             }
         }
-        val pillColor = MaterialColors.getColor(act, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY)
         val urlWrap = FrameLayout(act).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = 22 * dp
-                setColor(pillColor)
-            }
+            background = BrowserGlass.pill(dp)
             addView(
                 urlBox,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL),
@@ -131,7 +127,7 @@ internal class BrowserBar(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // v0.36.12: bar pindah ke bawah (ala Brave); warnanya dibedakan dari halaman, dan naik bersama keyboard (adjustResize)
-            setBackgroundColor(MaterialColors.getColor(act, com.google.android.material.R.attr.colorSurface, Color.BLACK))
+            background = BrowserGlass.bar(dp)
             elevation = 4 * dp
             setPadding((4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt())
             // v0.36.99: tombol kiri (bawaan Kembali dan Maju) bisa diganti lewat Menu > Sesuaikan bar bawah; diisi [BottomBar.rebuild]
@@ -163,8 +159,8 @@ internal class BrowserBar(
             visibility = View.GONE
             // v0.36.467: bilah muat bergradien hijau, kuning, jingga
             val warna = intArrayOf(
-                MaterialColors.getColor(act, com.google.android.material.R.attr.colorPrimary, 0),
                 MaterialColors.getColor(act, com.google.android.material.R.attr.colorSecondary, 0),
+                MaterialColors.getColor(act, com.google.android.material.R.attr.colorPrimary, 0),
                 MaterialColors.getColor(act, com.google.android.material.R.attr.colorTertiary, 0),
             )
             val isi = ClipDrawable(GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, warna), Gravity.START, ClipDrawable.HORIZONTAL)

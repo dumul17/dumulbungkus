@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowInsetsControllerCompat
@@ -115,7 +116,7 @@ object BrowserTools {
 
     private fun copy(a: AppCompatActivity, text: String, msg: String = "Disalin") {
         a.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("browser", text))
-        Toast.makeText(a, msg, Toast.LENGTH_SHORT).show()
+        BrowserToast.makeText(a, msg, Toast.LENGTH_SHORT).show()
     }
 
     private fun divider(a: AppCompatActivity, l: BrowserPanels.Look) = View(a).apply {
@@ -203,7 +204,7 @@ object BrowserTools {
             labels.add("Jawab kosong $ownPath di $site")
             acts.add {
                 val n = AdRules.addUser(a, emptyList(), null, emptyList(), site to ownPath)
-                Toast.makeText(
+                BrowserToast.makeText(
                     a,
                     if (n > 0) "Disimpan. Nyalakan Adblock > Jawab kosong permintaan iklan situs, lalu muat ulang" else "Sudah ada di aturan saya",
                     Toast.LENGTH_LONG,
@@ -227,7 +228,7 @@ object BrowserTools {
 
     private fun saveRule(a: AppCompatActivity, hosts: List<String>, paths: List<String>) {
         val n = AdRules.addUser(a, hosts, null, paths)
-        Toast.makeText(
+        BrowserToast.makeText(
             a,
             if (n > 0) "Disimpan ke Aturan iklan saya. Muat ulang halaman supaya berlaku" else "Sudah ada di aturan saya",
             Toast.LENGTH_LONG,

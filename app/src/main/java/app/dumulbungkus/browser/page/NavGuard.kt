@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.browser.tools.AdShape
@@ -51,7 +52,7 @@ internal class NavGuard(private val host: Host) {
                     if (back != null && !AdBlock.shouldBlock(back, host.pageHost)) {
                         view.loadUrl(back)
                     } else {
-                        Toast.makeText(view.context, "Aplikasi Telegram tidak ditemukan", Toast.LENGTH_SHORT).show()
+                        BrowserToast.makeText(view.context, "Aplikasi Telegram tidak ditemukan", Toast.LENGTH_SHORT).show()
                     }
                 }
             }

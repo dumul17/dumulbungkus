@@ -3,6 +3,7 @@ package app.dumulbungkus.browser.sniff
 import android.net.Uri
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.browser.tab.BrowserStore
@@ -78,7 +79,7 @@ internal class HitDownloads(
             return
         }
         if (scheme != "http" && scheme != "https") {
-            Toast.makeText(activity, "Alamat unduhan jenis ini tidak didukung", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, "Alamat unduhan jenis ini tidak didukung", Toast.LENGTH_SHORT).show()
             return
         }
         val incog = page.incognito
@@ -131,7 +132,7 @@ internal class HitDownloads(
         }
         val todo = list.filter { !it.queued }
         if (todo.isEmpty()) {
-            Toast.makeText(activity, "Sudah di antrean", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, "Sudah di antrean", Toast.LENGTH_SHORT).show()
             return
         }
         val app = activity.applicationContext
@@ -146,7 +147,7 @@ internal class HitDownloads(
             if (h.kind == SniffKind.FBDASH) {
                 val audio = HitNames.audioFor(fbTracks, h)
                 if (audio == null) {
-                    Toast.makeText(app, "Trek suara belum terlihat: hanya videonya yang diunduh (tanpa suara). Putar videonya lebih lama lalu coba lagi kalau perlu suara.", Toast.LENGTH_LONG).show()
+                    BrowserToast.makeText(app, "Trek suara belum terlihat: hanya videonya yang diunduh (tanpa suara). Putar videonya lebih lama lalu coba lagi kalau perlu suara.", Toast.LENGTH_LONG).show()
                 }
                 fbLinks[h.key] = DashMark.make(h.url, audio, h.title)
             }
@@ -177,7 +178,7 @@ internal class HitDownloads(
                     withContext(Dispatchers.Main) {
                         h.queued = false // boleh dicoba lagi
                         refreshIfAlive()
-                        Toast.makeText(app, "${HitNames.name(h)}: ${e.message ?: "gagal dicek"}", Toast.LENGTH_LONG).show()
+                        BrowserToast.makeText(app, "${HitNames.name(h)}: ${e.message ?: "gagal dicek"}", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -231,16 +232,16 @@ internal class HitDownloads(
         val out = res.outcome
         when (out) {
             is DownloadLauncher.Outcome.Duplicate -> {
-                Toast.makeText(app, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(app, R.string.queue_duplicate, Toast.LENGTH_SHORT).show()
                 return
             }
             is DownloadLauncher.Outcome.Queued ->
-                Toast.makeText(app, app.getString(R.string.queue_added, out.waiting) + ": ${res.label}", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(app, app.getString(R.string.queue_added, out.waiting) + ": ${res.label}", Toast.LENGTH_SHORT).show()
             is DownloadLauncher.Outcome.Started ->
-                Toast.makeText(app, "Mulai mengunduh: ${res.label}", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(app, "Mulai mengunduh: ${res.label}", Toast.LENGTH_SHORT).show()
         }
         if (res.serviceDenied) {
-            Toast.makeText(app, "Buka DumulBungkus untuk memulai unduhan di antrean", Toast.LENGTH_LONG).show()
+            BrowserToast.makeText(app, "Buka DumulBungkus untuk memulai unduhan di antrean", Toast.LENGTH_LONG).show()
         }
     }
 

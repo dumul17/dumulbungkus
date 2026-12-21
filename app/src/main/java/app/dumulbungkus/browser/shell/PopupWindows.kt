@@ -108,7 +108,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                     if (scripted) {
                         page.showBlocked(u) // v0.36.80: spanduk dengan tombol Buka, bukan toast
                     } else {
-                        Toast.makeText(activity, "Popup iklan diblokir", Toast.LENGTH_SHORT).show()
+                        BrowserToast.makeText(activity, "Popup iklan diblokir", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -137,7 +137,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                             if (back != null && !AdBlock.shouldBlock(back, page.pageHost)) {
                                 page.openTab(back)
                             } else {
-                                Toast.makeText(activity, "Aplikasi Telegram tidak ditemukan", Toast.LENGTH_SHORT).show()
+                                BrowserToast.makeText(activity, "Aplikasi Telegram tidak ditemukan", Toast.LENGTH_SHORT).show()
                             }
                         }
                     }

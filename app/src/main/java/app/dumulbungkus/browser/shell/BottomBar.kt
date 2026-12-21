@@ -72,7 +72,7 @@ internal class BottomBar(
                     postDelayed({ if (host.alive()) updateState() }, 350) // status nyala/mati menyusul aksinya
                 }
                 setOnLongClickListener {
-                    host.defs(false).firstOrNull { it.id == id }?.let { Toast.makeText(a, it.name, Toast.LENGTH_SHORT).show() }
+                    host.defs(false).firstOrNull { it.id == id }?.let { BrowserToast.makeText(a, it.name, Toast.LENGTH_SHORT).show() }
                     true
                 }
             }

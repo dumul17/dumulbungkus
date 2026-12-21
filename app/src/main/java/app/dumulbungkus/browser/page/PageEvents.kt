@@ -3,6 +3,7 @@ package app.dumulbungkus.browser.page
 import android.content.Context
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.Privacy
@@ -92,13 +93,13 @@ internal class PageEvents(
                 t.url = ""
                 host.freezeCurrent(keep = false)
                 host.openCurrent(null) // tab tanpa alamat = halaman awal, tidak memuat apa pun
-                Toast.makeText(ctx, "Halaman terlalu berat untuk memori HP, tidak dimuat ulang lagi. Tutup tab lain, lalu tekan Kembali untuk coba lagi", Toast.LENGTH_LONG).show()
+                BrowserToast.makeText(ctx, "Halaman terlalu berat untuk memori HP, tidak dimuat ulang lagi. Tutup tab lain, lalu tekan Kembali untuk coba lagi", Toast.LENGTH_LONG).show()
                 return@post
             }
             host.freezeCurrent(keep = false)
             host.openCurrent(null)
             if (verdict == RenderDeathBrake.Verdict.RELOAD_TOAST) {
-                Toast.makeText(ctx, "Halaman dimatikan sistem (memori sempit), dimuat ulang", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(ctx, "Halaman dimatikan sistem (memori sempit), dimuat ulang", Toast.LENGTH_SHORT).show()
             }
         }
         return true

@@ -60,7 +60,7 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
         if (!vault.exists()) {
             if (!hintShown) {
                 hintShown = true
-                Toast.makeText(
+                BrowserToast.makeText(
                     activity,
                     "Brankas password belum dibuat. Buat dulu di menu browser > Password, lalu login lagi untuk menyimpan.",
                     Toast.LENGTH_LONG,
@@ -182,7 +182,7 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
                         when (cls) {
                             is CaptureClass.Same -> {
                                 busy = false
-                                Toast.makeText(activity, "Sudah tersimpan sama persis di brankas.", Toast.LENGTH_SHORT).show()
+                                BrowserToast.makeText(activity, "Sudah tersimpan sama persis di brankas.", Toast.LENGTH_SHORT).show()
                             }
                             // user sudah setuju simpan; kalau ternyata bentrok password, tanya perbarui secara eksplisit
                             is CaptureClass.Update -> showConfirm(origin, username, candidate, cls)
@@ -216,7 +216,7 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
                     is Vault.EditResult.Invalid -> "Tidak disimpan: ${result.reason}."
                     else -> "Gagal menyimpan ke brankas."
                 }
-                Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(activity, text, Toast.LENGTH_SHORT).show()
             }
         }
     }

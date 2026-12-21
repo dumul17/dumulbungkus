@@ -1,6 +1,7 @@
 package app.dumulbungkus.browser.tab
 
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.page.HeldWebs
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -30,7 +31,7 @@ internal class IncognitoTabs(
     fun open(url: String? = null) {
         // v0.36.79: dengan [url] (tahan link > Buka di tab Privat). Tab penuh: jangan jatuh ke tab biasa, karena itu membocorkan penyamaran
         if (url != null && BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
-            Toast.makeText(activity, "Maksimal ${BrowserStore.MAX_TABS} tab, tutup satu dulu", Toast.LENGTH_SHORT).show()
+            BrowserToast.makeText(activity, "Maksimal ${BrowserStore.MAX_TABS} tab, tutup satu dulu", Toast.LENGTH_SHORT).show()
             return
         }
         if (Incognito.supported()) {

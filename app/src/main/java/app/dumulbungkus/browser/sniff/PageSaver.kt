@@ -3,6 +3,7 @@ package app.dumulbungkus.browser.sniff
 import android.app.Activity
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import app.dumulbungkus.browser.tools.BrowserTools
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.SaveName
@@ -54,18 +55,18 @@ internal class PageSaver(
         val base = SaveName.of(web().title, PageHost.of(url))
         val app = activity.applicationContext
         val tmp = File(activity.cacheDir, "page-${System.nanoTime()}.mhtml")
-        Toast.makeText(app, "Menyimpan halaman\u2026", Toast.LENGTH_SHORT).show()
+        BrowserToast.makeText(app, "Menyimpan halaman\u2026", Toast.LENGTH_SHORT).show()
         web().saveWebArchive(tmp.absolutePath, false) { saved -> // utas utama; saved = null kalau gagal
             if (saved == null) {
                 tmp.delete()
-                Toast.makeText(app, "Gagal menyimpan halaman", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(app, "Gagal menyimpan halaman", Toast.LENGTH_SHORT).show()
                 return@saveWebArchive
             }
             bg.launch {
                 val name = SaveFolder.writeArchive(app, folder, tmp, base)
                 val where = SaveFolder.name(app, folder)
                 activity.runOnUiThread {
-                    Toast.makeText(
+                    BrowserToast.makeText(
                         app,
                         if (name != null) "Tersimpan: $name ($where)" else "Gagal menyimpan ke folder simpan",
                         Toast.LENGTH_LONG,
@@ -75,5 +76,5 @@ internal class PageSaver(
         }
     }
 
-    private fun toast(msg: String) = Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = BrowserToast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
 }

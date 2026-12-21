@@ -25,7 +25,7 @@ internal object BrowserDialogs {
             .setSingleChoiceItems(engines.map { it.name }.toTypedArray(), cur) { d, which ->
                 d.dismiss()
                 BrowserStore.setSearchEngine(context, engines[which])
-                Toast.makeText(context, "Mesin pencari: ${engines[which].name}", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(context, "Mesin pencari: ${engines[which].name}", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Batal", null)
             .show()

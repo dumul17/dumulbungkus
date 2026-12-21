@@ -98,7 +98,7 @@ internal class VaultUnlockDialog(private val activity: Activity) {
             text.clear() // kolom dikosongkan segera; yang hidup tinggal salinan CharArray yang di-wipe di bawah
             if (chars.isEmpty()) {
                 chars.fill('\u0000')
-                Toast.makeText(activity, "Kata sandi utama kosong.", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(activity, "Kata sandi utama kosong.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
@@ -120,12 +120,12 @@ internal class VaultUnlockDialog(private val activity: Activity) {
                         }
                         Vault.UnlockResult.WrongPassword -> {
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                            Toast.makeText(activity, "Kata sandi utama salah.", Toast.LENGTH_SHORT).show()
+                            BrowserToast.makeText(activity, "Kata sandi utama salah.", Toast.LENGTH_SHORT).show()
                         }
                         else -> {
                             decided = true
                             dialog.dismiss()
-                            Toast.makeText(activity, "Brankas tidak bisa dibuka.", Toast.LENGTH_LONG).show()
+                            BrowserToast.makeText(activity, "Brankas tidak bisa dibuka.", Toast.LENGTH_LONG).show()
                             onCancel()
                         }
                     }

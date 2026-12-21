@@ -3,6 +3,7 @@ package app.dumulbungkus.browser.page
 import android.app.Activity
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import app.dumulbungkus.core.BODY_PARSE_MAX
 import app.dumulbungkus.core.textCapped
 import okhttp3.FormBody
@@ -35,7 +36,7 @@ class PageTranslate(private val act: Activity, private val web: () -> WebView) {
 
     private class Item(val idx: Int, val text: String)
 
-    private fun toast(msg: String) = Toast.makeText(act, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = BrowserToast.makeText(act, msg, Toast.LENGTH_SHORT).show()
 
     /** Halaman berganti atau tab diganti: hentikan pekerjaan yang jalan dan lupakan keadaan terjemahan. */
     fun reset() {

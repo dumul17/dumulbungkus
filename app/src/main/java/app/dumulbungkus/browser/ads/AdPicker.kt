@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdRules
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -187,7 +188,7 @@ internal class AdPicker(
                         )
                     }
                 }
-                Toast.makeText(activity, if (n > 0) "Disimpan ($n aturan)" else "Sudah ada di aturan saya", Toast.LENGTH_SHORT).show()
+                BrowserToast.makeText(activity, if (n > 0) "Disimpan ($n aturan)" else "Sudah ada di aturan saya", Toast.LENGTH_SHORT).show()
                 if (reload && n > 0 && !onStart() && web().url != null) web().reload()
             }
             .setNegativeButton("Batal", null)

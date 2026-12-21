@@ -6,6 +6,7 @@ import android.webkit.WebView
 import android.widget.BaseAdapter
 import android.widget.ListView
 import android.widget.Toast
+import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tab.SniffHit
@@ -36,7 +37,7 @@ internal class HitListDialog(
         val visible = hits.values.filter { !it.hidden }.reversed()
         val list = visible.filter { it.size > 0 }.sortedByDescending { it.size } + visible.filter { it.size <= 0 }
         if (list.isEmpty()) {
-            Toast.makeText(activity, "Belum ada video atau audio terdeteksi. Putar dulu videonya (atau muat ulang halaman), lalu coba lagi.", Toast.LENGTH_LONG).show()
+            BrowserToast.makeText(activity, "Belum ada video atau audio terdeteksi. Putar dulu videonya (atau muat ulang halaman), lalu coba lagi.", Toast.LENGTH_LONG).show()
             return
         }
         val adapter = HitListAdapter(
@@ -88,7 +89,7 @@ internal class HitListDialog(
                     // HLS/DASH: alamatnya playlist, bukan file; belum bisa diunduh di sini
                     activity.getSystemService(ClipboardManager::class.java)
                         ?.setPrimaryClip(ClipData.newPlainText("stream", streams.first().url))
-                    Toast.makeText(activity, "Streaming ${streams.first().kind.label} belum bisa diunduh. Alamatnya disalin.", Toast.LENGTH_LONG).show()
+                    BrowserToast.makeText(activity, "Streaming ${streams.first().kind.label} belum bisa diunduh. Alamatnya disalin.", Toast.LENGTH_LONG).show()
                 }
                 if (direct.isNotEmpty()) enqueue(direct)
             }
