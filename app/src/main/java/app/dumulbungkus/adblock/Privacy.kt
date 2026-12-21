@@ -33,6 +33,12 @@ import app.dumulbungkus.storage.BrowserPrefs
  * hanya [block3p] dan [stripParams] yang jalan. Pengaturan di SharedPreferences yang sama dengan browser.
  */
 object Privacy {
+    const val DEFAULT_BLOCK_3P = true
+    const val DEFAULT_OPT_OUT = true
+    const val DEFAULT_STRIP_PARAMS = true
+    const val DEFAULT_FARBLE = false
+    const val DEFAULT_NO_RTC = true
+
     private const val KEY_3P = "priv_block_3p"
     private const val KEY_OPT = "priv_optout"
     private const val KEY_STRIP = "priv_strip"
@@ -40,23 +46,23 @@ object Privacy {
     private const val KEY_NORTC = "priv_nortc"
 
     @Volatile
-    var block3p = true
+    var block3p = DEFAULT_BLOCK_3P
         private set
 
     @Volatile
-    var optOut = true
+    var optOut = DEFAULT_OPT_OUT
         private set
 
     @Volatile
-    var stripParams = true
+    var stripParams = DEFAULT_STRIP_PARAMS
         private set
 
     @Volatile
-    var farble = false
+    var farble = DEFAULT_FARBLE
         private set
 
     @Volatile
-    var noRtc = true
+    var noRtc = DEFAULT_NO_RTC
         private set
 
     private var loaded = false
@@ -65,11 +71,11 @@ object Privacy {
         if (loaded) return
         loaded = true
         val p = BrowserPrefs.sp(ctx)
-        block3p = p.getBoolean(KEY_3P, true)
-        optOut = p.getBoolean(KEY_OPT, true)
-        stripParams = p.getBoolean(KEY_STRIP, true)
-        farble = p.getBoolean(KEY_FARBLE, false)
-        noRtc = p.getBoolean(KEY_NORTC, true)
+        block3p = p.getBoolean(KEY_3P, DEFAULT_BLOCK_3P)
+        optOut = p.getBoolean(KEY_OPT, DEFAULT_OPT_OUT)
+        stripParams = p.getBoolean(KEY_STRIP, DEFAULT_STRIP_PARAMS)
+        farble = p.getBoolean(KEY_FARBLE, DEFAULT_FARBLE)
+        noRtc = p.getBoolean(KEY_NORTC, DEFAULT_NO_RTC)
     }
 
     private fun put(ctx: Context, key: String, on: Boolean) {

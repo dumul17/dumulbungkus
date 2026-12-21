@@ -1,0 +1,1 @@
+- The Adblock and Privacy panels now mark switches that differ from their defaults.

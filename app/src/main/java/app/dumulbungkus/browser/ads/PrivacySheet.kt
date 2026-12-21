@@ -48,6 +48,7 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                         title = "Blokir cookie pihak ketiga",
                         desc = "Iklan dan pelacak tidak bisa menaruh cookie lewat situs lain. Situs yang iklannya diizinkan di Adblock ikut dibebaskan, begitu pula YouTube (pemutarnya butuh cookie lintas situs). Matikan kalau login atau pemutar sebuah situs rusak.",
                         checked = Privacy.block3p,
+                        defaultChecked = Privacy.DEFAULT_BLOCK_3P,
                     ) { c ->
                         Privacy.setBlock3p(activity, !Privacy.block3p)
                         Incognito.cookies(page.incognito).setAcceptThirdPartyCookies(web, Privacy.accept3p(host))
@@ -61,6 +62,7 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                         title = "Sinyal opt-out (GPC) dan matikan API iklan",
                         desc = "Beri tahu situs lewat skrip bahwa kamu menolak dilacak, dan buang API iklan Privacy Sandbox. Header Sec-GPC tidak bisa dikirim dari WebView, jadi hanya situs yang membaca sinyal lewat skrip yang menurut.",
                         checked = Privacy.optOut,
+                        defaultChecked = Privacy.DEFAULT_OPT_OUT,
                     ) { c ->
                         Privacy.setOptOut(activity, !Privacy.optOut)
                         Privacy.install(web)
@@ -72,8 +74,9 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                     AdblockPanel.Row(
                         icon = R.drawable.ic_shield,
                         title = "Matikan WebRTC (cegah bocor IP)",
-                        desc = "Halaman tidak bisa memakai WebRTC, jadi IP asli tidak bocor lewat STUN di balik VPN atau proxy (tab penyamaran ikut). Bawaan nyala. Matikan kalau panggilan video/suara di web (Meet, Discord, dst.) mau dipakai. Worker dan mesin ekstraktor belum tercakup.",
+                        desc = "Halaman tidak bisa memakai WebRTC, jadi IP asli tidak bocor lewat STUN di balik VPN atau proxy (tab penyamaran ikut). Matikan kalau panggilan video/suara di web (Meet, Discord, dst.) mau dipakai. Worker dan mesin ekstraktor belum tercakup.",
                         checked = Privacy.noRtc,
+                        defaultChecked = Privacy.DEFAULT_NO_RTC,
                     ) { c ->
                         Privacy.setNoRtc(activity, !Privacy.noRtc)
                         Privacy.install(web)
@@ -87,6 +90,7 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                         title = "Buang parameter pelacak di tautan",
                         desc = "utm_*, fbclid, gclid, dan sejenisnya dihapus dari tautan yang diketuk sebelum halaman dimuat. Alamat yang kamu ketik sendiri tidak diubah.",
                         checked = Privacy.stripParams,
+                        defaultChecked = Privacy.DEFAULT_STRIP_PARAMS,
                     ) { c ->
                         Privacy.setStripParams(activity, !Privacy.stripParams)
                         c.refresh()
@@ -96,8 +100,9 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
                     AdblockPanel.Row(
                         icon = R.drawable.ic_incognito,
                         title = "Acak sidik jari kanvas dan audio (eksperimental)",
-                        desc = "Beri derau sangat kecil pada gambar kanvas dan audio supaya sidik jarinya berganti tiap halaman. Bawaan mati: bisa mengganggu tantangan Cloudflare atau pembaca QR. Tidak menyentuh WebGL dan font.",
+                        desc = "Beri derau sangat kecil pada gambar kanvas dan audio supaya sidik jarinya berganti tiap halaman. Bisa mengganggu tantangan Cloudflare atau pembaca QR. Tidak menyentuh WebGL dan font.",
                         checked = Privacy.farble,
+                        defaultChecked = Privacy.DEFAULT_FARBLE,
                     ) { c ->
                         Privacy.setFarble(activity, !Privacy.farble)
                         Privacy.install(web)

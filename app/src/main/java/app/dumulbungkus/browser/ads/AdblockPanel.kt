@@ -40,6 +40,10 @@ object AdblockPanel {
         val checked: Boolean? = null,
         val value: String? = null,
         val enabled: Boolean = true,
+        /** v0.36.464: bawaan saklar (null = tidak ditandai, mis. izin per situs). */
+        val defaultChecked: Boolean? = null,
+        /** v0.36.464: bawaan untuk baris pemilih yang menampilkan [value]. */
+        val defaultValue: String? = null,
         val onClick: (Ctl) -> Unit,
     )
 
@@ -47,6 +51,20 @@ object AdblockPanel {
 
     /** Kartu status di atas daftar: [on] = perlindungan aktif di halaman ini. */
     class Status(val on: Boolean, val headline: String, val sub: String)
+
+    /** v0.36.464: label baris yang menyimpang dari bawaan; null kalau sama atau tidak ditandai. */
+    fun changedLabel(checked: Boolean?, defaultChecked: Boolean?, value: String? = null, defaultValue: String? = null): String? {
+        val bawaan = when {
+            checked != null && defaultChecked != null && checked != defaultChecked -> if (defaultChecked) "nyala" else "mati"
+            value != null && defaultValue != null && value != defaultValue -> defaultValue.lowercase()
+            else -> return null
+        }
+        return "Diubah dari bawaan ($bawaan)"
+    }
+
+    fun changedSummary(count: Int): String? = if (count > 0) "$count saklar diubah dari bawaan" else null
+
+    private fun Row.changed() = changedLabel(checked, defaultChecked, value, defaultValue)
 
     private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -98,7 +116,7 @@ object AdblockPanel {
         val scroll = ScrollView(a).apply { addView(list, ViewGroup.LayoutParams(MATCH, WRAP)) }
         root.addView(scroll, l.lp(MATCH, 0, 1f))
 
-        fun statusCard(s: Status): View {
+        fun statusCard(s: Status, summary: String?): View {
             val card = LinearLayout(a).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -125,6 +143,7 @@ object AdblockPanel {
                     ellipsize = TextUtils.TruncateAt.END
                 },
             )
+            summary?.let { col.addView(l.text(it, 13f, l.primary)) }
             card.addView(col, l.lp(0, WRAP, 1f).apply { leftMargin = l.px(14) })
             return card
         }
@@ -152,6 +171,7 @@ object AdblockPanel {
             val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
             // v0.36.120: judul dan penjelasan tampil penuh (dulu dipotong "..." di 2 dan 4 baris, penjelasan panjang tidak terbaca)
             col.addView(l.text(r.title, 16f))
+            r.changed()?.let { col.addView(l.text(it, 12f, l.primary).apply { typeface = Typeface.DEFAULT_BOLD }) }
             col.addView(
                 l.text(r.desc, 13f).apply {
                     alpha = 0.75f
@@ -183,11 +203,12 @@ object AdblockPanel {
         fun render() {
             val y = scroll.scrollY
             list.removeAllViews()
+            val sections = build()
             list.addView(
-                statusCard(status()),
+                statusCard(status(), changedSummary(sections.sumOf { s -> s.rows.count { it.changed() != null } })),
                 l.lp(MATCH, WRAP).apply { setMargins(l.px(16), l.px(16), l.px(16), l.px(4)) },
             )
-            for (s in build()) {
+            for (s in sections) {
                 list.addView(
                     l.text(s.title, 13f, l.primary).apply {
                         typeface = Typeface.DEFAULT_BOLD

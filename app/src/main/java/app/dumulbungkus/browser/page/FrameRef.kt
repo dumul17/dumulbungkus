@@ -26,6 +26,8 @@ import app.dumulbungkus.storage.SniffHeaders
  * tetap dipakai. Pesan dari frame hanya dipakai sebagai petunjuk Referer/Origin, tidak pernah dijalankan.
  */
 object FrameRef {
+    const val DEFAULT_HIDE_AV1 = true
+
     private const val NAME = "dumulFrame"
     private const val MAX = 300
 
@@ -137,7 +139,7 @@ object FrameRef {
     private const val KEY_AV1 = "hide_av1"
 
     @Volatile
-    var hideAv1 = true
+    var hideAv1 = DEFAULT_HIDE_AV1
         private set
 
     private var av1Loaded = false
@@ -159,7 +161,7 @@ object FrameRef {
         if (!av1Loaded) {
             av1Loaded = true
             hideAv1 = try {
-                BrowserPrefs.sp(w.context).getBoolean(KEY_AV1, true)
+                BrowserPrefs.sp(w.context).getBoolean(KEY_AV1, DEFAULT_HIDE_AV1)
             } catch (_: Exception) {
                 true
             }

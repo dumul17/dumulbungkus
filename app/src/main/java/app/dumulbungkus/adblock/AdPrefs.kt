@@ -10,6 +10,19 @@ import org.json.JSONObject
  * Kunci dan bawaannya sama persis. Berkasnya sama dengan riwayat browser; hanya diubah dari utas utama, dibaca dari utas mana pun.
  */
 internal object AdPrefs {
+    // v0.36.464: satu sumber bawaan, dipakai load() dan tanda "Diubah dari bawaan" di panel
+    const val DEFAULT_ENABLED = true
+    const val DEFAULT_COSMETIC = true
+    const val DEFAULT_NAV_GUARD = true
+    const val DEFAULT_SWEEP = false
+    const val DEFAULT_STRICT_VIDEO = false
+    const val DEFAULT_DIAG_NET = false
+    const val DEFAULT_WORKER_GUARD = false
+    const val DEFAULT_WS_GUARD = false
+    const val DEFAULT_RUM_GUARD = false
+    const val DEFAULT_WOD_PERSIST = true
+    const val DEFAULT_EMPTY_MODE = 0
+
     private const val KEY_ON = "adblock"
     private const val KEY_ALLOW = "adblock_allow"
     private const val KEY_CSS = "adblock_css"
@@ -34,7 +47,7 @@ internal object AdPrefs {
     private const val WOD_RENEW_MS = 24L * 60 * 60 * 1000 // perpanjangan paling sering sekali sehari (tidak menulis prefs tiap popup buruk)
 
     @Volatile
-    var enabled = true
+    var enabled = DEFAULT_ENABLED
         private set
 
     /** Situs yang iklannya diizinkan; diganti utuh tiap berubah (cache [AdFrames] membandingkan identitasnya). */
@@ -59,7 +72,7 @@ internal object AdPrefs {
      * kalau ISI himpunannya berganti (perpanjangan tidak membangun ulang skrip frame).
      */
     @Volatile
-    var wodPersist = true
+    var wodPersist = DEFAULT_WOD_PERSIST
         private set
 
     @Volatile
@@ -70,7 +83,7 @@ internal object AdPrefs {
 
     /** v0.36.28: sembunyikan elemen iklan dengan CSS (saklar sendiri; ikut mati kalau [enabled] mati). */
     @Volatile
-    var cosmetic = true
+    var cosmetic = DEFAULT_COSMETIC
         private set
 
     /**
@@ -79,7 +92,7 @@ internal object AdPrefs {
      * Saklar sendiri dan BAWAANNYA MATI, karena lebih mungkin salah sembunyi daripada daftar. Hanya halaman utama, murni tampilan.
      */
     @Volatile
-    var sweep = false
+    var sweep = DEFAULT_SWEEP
         private set
 
     /**
@@ -88,7 +101,7 @@ internal object AdPrefs {
      * jadi dibuat bisa diganti dari panel Adblock.
      */
     @Volatile
-    var emptyMode = 0
+    var emptyMode = DEFAULT_EMPTY_MODE
         private set
 
     /**
@@ -97,7 +110,7 @@ internal object AdPrefs {
      * preroll yang mengganggu. Ikut mati kalau situsnya diizinkan lewat "Izinkan iklan di situs ini".
      */
     @Volatile
-    var strictVideo = false
+    var strictVideo = DEFAULT_STRICT_VIDEO
         private set
 
     /**
@@ -106,7 +119,7 @@ internal object AdPrefs {
      * permintaan yang tidak pernah sampai ke `shouldInterceptRequest`.
      */
     @Volatile
-    var diagNet = false
+    var diagNet = DEFAULT_DIAG_NET
         private set
 
     /**
@@ -116,7 +129,7 @@ internal object AdPrefs {
      * blob aslinya. Worker modul dan worker non-blob tidak disentuh. Bawaan MATI (eksperimental).
      */
     @Volatile
-    var workerGuard = false
+    var workerGuard = DEFAULT_WORKER_GUARD
         private set
 
     /**
@@ -125,7 +138,7 @@ internal object AdPrefs {
      * gagal koneksi asli (event error + close 1006), dan live chat/skor pihak ketiga bisa kena, jadi bawaan MATI.
      */
     @Volatile
-    var wsGuard = false
+    var wsGuard = DEFAULT_WS_GUARD
         private set
 
     /**
@@ -135,28 +148,28 @@ internal object AdPrefs {
      * ditunggu skrip) bisa terganggu, jadi bawaan MATI. Ikut mati kalau situsnya diizinkan lewat "Izinkan iklan di situs ini".
      */
     @Volatile
-    var rumGuard = false
+    var rumGuard = DEFAULT_RUM_GUARD
         private set
 
     /** v0.36.50: tahan pengalihan halaman utama dari skrip tepat setelah ketukan yang bukan pada tautan ([AdBlock.shouldHoldNav]). */
     @Volatile
-    var navGuard = true
+    var navGuard = DEFAULT_NAV_GUARD
         private set
 
     /** Baca ulang semua saklar dan izin dari prefs; menimpa memori tiap dipanggil. */
     fun load(ctx: Context) {
         val p = BrowserPrefs.sp(ctx)
-        enabled = p.getBoolean(KEY_ON, true)
-        cosmetic = p.getBoolean(KEY_CSS, true)
-        navGuard = p.getBoolean(KEY_GUARD, true)
-        sweep = p.getBoolean(KEY_SWEEP, false)
-        strictVideo = p.getBoolean(KEY_STRICT, false)
-        diagNet = p.getBoolean(KEY_DIAGNET, false)
-        workerGuard = p.getBoolean(KEY_WGUARD, false)
-        wsGuard = p.getBoolean(KEY_WSGUARD, false)
-        rumGuard = p.getBoolean(KEY_RUMGUARD, false)
-        emptyMode = p.getInt(KEY_EMPTY, 0).coerceIn(0, 4)
-        wodPersist = p.getBoolean(KEY_WOD_PERSIST, true)
+        enabled = p.getBoolean(KEY_ON, DEFAULT_ENABLED)
+        cosmetic = p.getBoolean(KEY_CSS, DEFAULT_COSMETIC)
+        navGuard = p.getBoolean(KEY_GUARD, DEFAULT_NAV_GUARD)
+        sweep = p.getBoolean(KEY_SWEEP, DEFAULT_SWEEP)
+        strictVideo = p.getBoolean(KEY_STRICT, DEFAULT_STRICT_VIDEO)
+        diagNet = p.getBoolean(KEY_DIAGNET, DEFAULT_DIAG_NET)
+        workerGuard = p.getBoolean(KEY_WGUARD, DEFAULT_WORKER_GUARD)
+        wsGuard = p.getBoolean(KEY_WSGUARD, DEFAULT_WS_GUARD)
+        rumGuard = p.getBoolean(KEY_RUMGUARD, DEFAULT_RUM_GUARD)
+        emptyMode = p.getInt(KEY_EMPTY, DEFAULT_EMPTY_MODE).coerceIn(0, 4)
+        wodPersist = p.getBoolean(KEY_WOD_PERSIST, DEFAULT_WOD_PERSIST)
         // mode sesi: tanda di memori proses tidak boleh terhapus oleh pemuatan ulang prefs; yang tersimpan hanya dibaca saat mode 30 hari
         if (wodPersist) setWodMap(parseWod(p.getString(KEY_WOD, null), System.currentTimeMillis()))
         allow = try {

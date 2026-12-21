@@ -1,0 +1,1 @@
+- Panel Adblock dan Privasi kini menandai saklar yang diubah dari bawaan.

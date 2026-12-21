@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.adblock.AdPrefs
 import app.dumulbungkus.adblock.AdRules
 import app.dumulbungkus.browser.page.FrameRef
 import app.dumulbungkus.browser.shell.FbSkeleton
@@ -226,6 +227,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         title = "Adblock",
                         desc = "Blokir permintaan ke host iklan dan pelacak, juga popup dari skrip. Berlaku di semua situs.",
                         checked = on,
+                        defaultChecked = AdPrefs.DEFAULT_ENABLED,
                     ) { c ->
                         AdBlock.setEnabled(activity, !AdBlock.enabled)
                         AdBlock.installFrames(web)
@@ -256,6 +258,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         title = "Sembunyikan elemen iklan (CSS)",
                         desc = "Sembunyikan kotak iklan yang lolos dari blokir host, termasuk kotak kosong dan label \"Iklan\" yang tersisa. Kadang ikut menyembunyikan bagian situs yang bukan iklan.",
                         checked = AdBlock.cosmetic,
+                        defaultChecked = AdPrefs.DEFAULT_COSMETIC,
                         enabled = on,
                     ) { c ->
                         AdBlock.setCosmetic(activity, !AdBlock.cosmetic)
@@ -272,6 +275,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         title = "Tahan pengalihan halaman dari skrip",
                         desc = "Cegah skrip melempar halaman ke situs lain waktu video atau halaman diketuk. Yang ditahan bisa dibuka lagi dari panel ini.",
                         checked = AdBlock.navGuard,
+                        defaultChecked = AdPrefs.DEFAULT_NAV_GUARD,
                         enabled = on,
                     ) { c ->
                         AdBlock.setNavGuard(activity, !AdBlock.navGuard)
@@ -286,6 +290,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         title = "Ingat situs spam popup 30 hari",
                         desc = "Situs yang membuka popup berlebih dalam satu ketukan diingat, lalu popup susulannya dijinakkan sejak muat berikutnya. Mati: ingatan hanya selama app hidup. Mengganti ke mati menghapus yang tersimpan. Mode penyamaran tidak pernah mencatat. Hapus riwayat browser juga menghapusnya.",
                         checked = AdBlock.wodPersist,
+                        defaultChecked = AdPrefs.DEFAULT_WOD_PERSIST,
                         enabled = on,
                     ) { c ->
                         AdBlock.setWodPersist(activity, !AdBlock.wodPersist)
@@ -302,6 +307,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         title = "Sembunyikan video AV1",
                         desc = "Minta situs memakai H.264 yang ringan didekode HP. Matikan kalau mau AV1: file lebih kecil, tapi lebih berat didekode.",
                         checked = FrameRef.hideAv1,
+                        defaultChecked = FrameRef.DEFAULT_HIDE_AV1,
                     ) { c ->
                         FrameRef.setHideAv1(activity, !FrameRef.hideAv1)
                         needReload = true
@@ -315,8 +321,9 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     AdblockPanel.Row(
                         icon = R.drawable.ic_cleaning,
                         title = "Sapu iklan otomatis",
-                        desc = "Cari iklan dari ciri bentuknya: ukuran baku, label Sponsored, lapisan penangkap ketukan. Masih eksperimental: bisa salah menyapu bagian yang bukan iklan. Bawaan mati.",
+                        desc = "Cari iklan dari ciri bentuknya: ukuran baku, label Sponsored, lapisan penangkap ketukan. Masih eksperimental: bisa salah menyapu bagian yang bukan iklan.",
                         checked = AdBlock.sweep,
+                        defaultChecked = AdPrefs.DEFAULT_SWEEP,
                         enabled = on,
                     ) { c ->
                         AdBlock.setSweep(activity, !AdBlock.sweep)
@@ -331,8 +338,9 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     AdblockPanel.Row(
                         icon = R.drawable.ic_play_arrow,
                         title = "Blokir SDK iklan video (IMA)",
-                        desc = "Blokir imasdk.googleapis.com, pemuat iklan preroll Google di banyak pemutar. Bawaan mati: pemutar sebagian situs ikut macet kalau SDK-nya tidak ada. Matikan atau izinkan situsnya kalau videonya tidak mau jalan.",
+                        desc = "Blokir imasdk.googleapis.com, pemuat iklan preroll Google di banyak pemutar. Pemutar sebagian situs ikut macet kalau SDK-nya tidak ada. Matikan atau izinkan situsnya kalau videonya tidak mau jalan.",
                         checked = AdBlock.strictVideo,
+                        defaultChecked = AdPrefs.DEFAULT_STRICT_VIDEO,
                         enabled = on,
                     ) { c ->
                         AdBlock.setStrictVideo(activity, !AdBlock.strictVideo)
@@ -346,8 +354,9 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     AdblockPanel.Row(
                         icon = R.drawable.ic_memory,
                         title = "Saring fetch di Web Worker",
-                        desc = "Worker buatan halaman (blob:) tidak bisa lagi memanggil host iklan lewat fetch. Masih eksperimental. Bawaan mati: membungkus worker bisa mengganggu situs yang memakai worker sendiri (pemutar, pemroses gambar). Muat ulang halaman setelah mengubah.",
+                        desc = "Worker buatan halaman (blob:) tidak bisa lagi memanggil host iklan lewat fetch. Masih eksperimental. Membungkus worker bisa mengganggu situs yang memakai worker sendiri (pemutar, pemroses gambar). Muat ulang halaman setelah mengubah.",
                         checked = AdBlock.workerGuard,
+                        defaultChecked = AdPrefs.DEFAULT_WORKER_GUARD,
                         enabled = on,
                     ) { c ->
                         AdBlock.setWorkerGuard(activity, !AdBlock.workerGuard)
@@ -362,8 +371,9 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     AdblockPanel.Row(
                         icon = R.drawable.ic_link,
                         title = "Saring WebSocket dan EventSource",
-                        desc = "Sambungan WebSocket/EventSource ke host pelacak yang sudah dikenal ditolak dengan galat langsung, bukan gagal koneksi biasa. Masih eksperimental. Bawaan mati: live chat atau skor langsung pihak ketiga bisa ikut putus, dan sebagian situs menampilkan galat. Muat ulang halaman setelah mengubah.",
+                        desc = "Sambungan WebSocket/EventSource ke host pelacak yang sudah dikenal ditolak dengan galat langsung, bukan gagal koneksi biasa. Masih eksperimental. Live chat atau skor langsung pihak ketiga bisa ikut putus, dan sebagian situs menampilkan galat. Muat ulang halaman setelah mengubah.",
                         checked = AdBlock.wsGuard,
+                        defaultChecked = AdPrefs.DEFAULT_WS_GUARD,
                         enabled = on,
                     ) { c ->
                         AdBlock.setWsGuard(activity, !AdBlock.wsGuard)
@@ -378,8 +388,9 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     AdblockPanel.Row(
                         icon = R.drawable.ic_bar_chart,
                         title = "Blokir analitik, pelaporan error, dan rekaman sesi",
-                        desc = "Tolak layanan pihak ketiga seperti Sentry, Datadog, New Relic, LogRocket, Hotjar, dan Mixpanel (permintaan dan fetch/XHR/beacon-nya). Bawaan mati: situs yang memakai layanan itu untuk fiturnya sendiri bisa terganggu. Muat ulang halaman setelah mengubah.",
+                        desc = "Tolak layanan pihak ketiga seperti Sentry, Datadog, New Relic, LogRocket, Hotjar, dan Mixpanel (permintaan dan fetch/XHR/beacon-nya). Situs yang memakai layanan itu untuk fiturnya sendiri bisa terganggu. Muat ulang halaman setelah mengubah.",
                         checked = AdBlock.rumGuard,
+                        defaultChecked = AdPrefs.DEFAULT_RUM_GUARD,
                         enabled = on,
                     ) { c ->
                         AdBlock.setRumGuard(activity, !AdBlock.rumGuard)
@@ -409,6 +420,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                             "(bawaan atau Aturan iklan saya). Ketuk untuk memilih bentuk jawaban; pemutar tiap situs mengharapkan bentuk " +
                             "berbeda, jadi kalau video masih macet atau menunggu iklan, coba bentuk lain.",
                         value = modes[AdBlock.emptyMode],
+                        defaultValue = modes[AdPrefs.DEFAULT_EMPTY_MODE],
                         enabled = on,
                     ) { c ->
                         MaterialAlertDialogBuilder(activity)
@@ -498,8 +510,9 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     AdblockPanel.Row(
                         icon = R.drawable.ic_search,
                         title = "Catat panggilan JS ke log jaringan",
-                        desc = "Tulis Worker, beacon, XHR, fetch, WebSocket, dan src/href yang diset skrip ke log jaringan sebagai baris \"JS ...\". Hanya untuk mencari tahu permintaan yang lolos dari adblock. Bawaan mati; muat ulang halamannya setelah menyalakan.",
+                        desc = "Tulis Worker, beacon, XHR, fetch, WebSocket, dan src/href yang diset skrip ke log jaringan sebagai baris \"JS ...\". Hanya untuk mencari tahu permintaan yang lolos dari adblock. Muat ulang halamannya setelah menyalakan.",
                         checked = AdBlock.diagNet,
+                        defaultChecked = AdPrefs.DEFAULT_DIAG_NET,
                         enabled = on,
                     ) { c ->
                         AdBlock.setDiagNet(activity, !AdBlock.diagNet)
