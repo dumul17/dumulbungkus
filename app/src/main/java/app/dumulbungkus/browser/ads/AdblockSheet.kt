@@ -201,8 +201,51 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
         var needReload = false
         var keepDirty = false // v0.36.433: pengecualian sembunyi berubah: skrip dipasang ulang sebelum muat ulang
         val keepChanged = { keepDirty = true; needReload = true }
+        // v0.36.465: hanya saklar global; izin per situs, aturan, pengecualian, daftar host, dan tanda popup tidak disentuh
+        fun resetPlan(): List<AdblockPanel.Setting> {
+            fun toggle(title: String, now: Boolean, def: Boolean, set: (Boolean) -> Unit) =
+                AdblockPanel.Setting(title, AdblockPanel.onOff(now), AdblockPanel.onOff(def)) { set(def) }
+            val modes = arrayOf("Mati", "204 kosong", "404", "JSON []", "JSON {}")
+            return AdblockPanel.resetPlan(
+                listOf(
+                    toggle("Adblock", AdBlock.enabled, AdPrefs.DEFAULT_ENABLED) { AdBlock.setEnabled(activity, it) },
+                    toggle("Sembunyikan elemen iklan", AdBlock.cosmetic, AdPrefs.DEFAULT_COSMETIC) { AdBlock.setCosmetic(activity, it) },
+                    toggle("Tahan pengalihan halaman", AdBlock.navGuard, AdPrefs.DEFAULT_NAV_GUARD) { AdBlock.setNavGuard(activity, it) },
+                    toggle("Ingat situs spam popup", AdBlock.wodPersist, AdPrefs.DEFAULT_WOD_PERSIST) { AdBlock.setWodPersist(activity, it) },
+                    toggle("Sembunyikan video AV1", FrameRef.hideAv1, FrameRef.DEFAULT_HIDE_AV1) { FrameRef.setHideAv1(activity, it) },
+                    toggle("Sapu iklan otomatis", AdBlock.sweep, AdPrefs.DEFAULT_SWEEP) { AdBlock.setSweep(activity, it) },
+                    toggle("Blokir SDK iklan video", AdBlock.strictVideo, AdPrefs.DEFAULT_STRICT_VIDEO) { AdBlock.setStrictVideo(activity, it) },
+                    toggle("Saring fetch di Web Worker", AdBlock.workerGuard, AdPrefs.DEFAULT_WORKER_GUARD) { AdBlock.setWorkerGuard(activity, it) },
+                    toggle("Saring WebSocket dan EventSource", AdBlock.wsGuard, AdPrefs.DEFAULT_WS_GUARD) { AdBlock.setWsGuard(activity, it) },
+                    toggle("Blokir analitik dan rekaman sesi", AdBlock.rumGuard, AdPrefs.DEFAULT_RUM_GUARD) { AdBlock.setRumGuard(activity, it) },
+                    AdblockPanel.Setting("Jawab kosong", modes[AdBlock.emptyMode], modes[AdPrefs.DEFAULT_EMPTY_MODE]) {
+                        AdBlock.setEmptyMode(activity, AdPrefs.DEFAULT_EMPTY_MODE)
+                    },
+                    toggle("Catat panggilan JS", AdBlock.diagNet, AdPrefs.DEFAULT_DIAG_NET) { AdBlock.setDiagNet(activity, it) },
+                ),
+            )
+        }
         AdblockPanel.show(
             activity,
+            footer = {
+                AdblockPanel.Footer("Kembalikan saklar Adblock ke bawaan", resetPlan().isNotEmpty()) { c ->
+                    val plan = resetPlan()
+                    MaterialAlertDialogBuilder(activity)
+                        .setTitle("Kembalikan ke bawaan?")
+                        .setMessage(
+                            AdblockPanel.resetLines(plan) +
+                                "\n\nIzin per situs, Aturan iklan saya, pengecualian, dan daftar host tidak diubah.",
+                        )
+                        .setPositiveButton("Kembalikan") { _, _ ->
+                            plan.forEach { it.apply() }
+                            AdBlock.installFrames(web)
+                            needReload = true
+                            c.refresh()
+                        }
+                        .setNegativeButton("Batal", null)
+                        .show()
+                }
+            },
             status = {
                 AdblockPanel.Status(
                     on = AdBlock.enabled && !allowed(),

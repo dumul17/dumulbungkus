@@ -1,0 +1,1 @@
+- The Adblock panel can now restore switches to their defaults. Your rules and site exceptions are kept.

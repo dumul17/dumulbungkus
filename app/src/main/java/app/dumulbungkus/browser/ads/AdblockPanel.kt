@@ -66,6 +66,19 @@ object AdblockPanel {
 
     private fun Row.changed() = changedLabel(checked, defaultChecked, value, defaultValue)
 
+    /** v0.36.465: satu setelan untuk reset: nilai sekarang, bawaan (keduanya teks tampilan), dan cara mengembalikannya. */
+    class Setting(val title: String, val current: String, val default: String, val apply: () -> Unit)
+
+    fun onOff(on: Boolean): String = if (on) "nyala" else "mati"
+
+    /** Hanya yang menyimpang dari bawaan. */
+    fun resetPlan(all: List<Setting>): List<Setting> = all.filter { it.current != it.default }
+
+    fun resetLines(plan: List<Setting>): String = plan.joinToString("\n") { "• ${it.title}: ${it.current} → ${it.default}" }
+
+    /** Tombol di kaki panel; [enabled] = false berarti semua sudah sesuai bawaan. */
+    class Footer(val title: String, val enabled: Boolean, val onClick: (Ctl) -> Unit)
+
     private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
@@ -76,6 +89,7 @@ object AdblockPanel {
         onDismiss: () -> Unit,
         title: String = "Adblock",
         icon: Int = R.drawable.ic_shield,
+        footer: (() -> Footer)? = null,
     ) {
         val l = BrowserPanels.Look(a)
         val dlg = Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar)
@@ -226,6 +240,21 @@ object AdblockPanel {
                     )
                 }
                 for (r in s.rows) list.addView(rowView(r), l.lp(MATCH, WRAP))
+            }
+            footer?.invoke()?.let { f ->
+                list.addView(
+                    l.text(if (f.enabled) f.title else "Sudah sesuai bawaan", 15f, l.primary).apply {
+                        typeface = Typeface.DEFAULT_BOLD
+                        gravity = Gravity.CENTER
+                        setPadding(l.px(16), l.px(14), l.px(16), l.px(14))
+                        alpha = if (f.enabled) 1f else 0.4f
+                        if (f.enabled) {
+                            l.pressable(this)
+                            setOnClickListener { f.onClick(ctl) }
+                        }
+                    },
+                    l.lp(MATCH, WRAP).apply { topMargin = l.px(16) },
+                )
             }
             list.addView(
                 l.text("Kalau ada saklar yang berubah, halaman dimuat ulang otomatis saat panel ditutup.", 12f).apply {

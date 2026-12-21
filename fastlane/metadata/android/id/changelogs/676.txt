@@ -1,0 +1,1 @@
+- Panel Adblock punya tombol untuk mengembalikan saklar ke bawaan. Aturan dan izin situsmu tidak ikut diubah.
