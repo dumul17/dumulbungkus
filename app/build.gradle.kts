@@ -14,8 +14,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 670
-        versionName = "0.36.462-np4"
+        versionCode = 672
+        versionName = "0.36.462-np6"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -110,12 +110,9 @@ dependencies {
     implementation("net.openid:appauth:0.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // Branch youtube-newpipe (karakterisasi, belum unduh): extractor YouTube pihak ketiga.
-    // Dipaku 0.26.5, bukan 0.27.2: yang terbaru metadata Kotlin 2.5.0, ditolak compiler
-    // proyek ini (2.0.20). Naik versi = patch sadar sesudah cek format di HP.
-    implementation("com.github.teamnewpipe:NewPipeExtractor:0.26.5")
-    // nanojson sudah transitif runtime extractor; eksplisit supaya parser PO Token
-    // bisa memakainya di compile + unit test. Versi sama persis, nol artefak baru.
-    implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
+    // JAR NewPipeExtractor + dependensinya disalin dari craxid/mousike (terbukti jalan
+    // di HP tanpa login). Khusus branch tes: biner di repo tidak lolos F-Droid.
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar"))))
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // tes unit JVM murni (tanpa emulator): gradle testDebugUnitTest
     testImplementation("junit:junit:4.13.2")

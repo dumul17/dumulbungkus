@@ -21,12 +21,9 @@ import org.schabi.newpipe.extractor.exceptions.PaidContentException
 import org.schabi.newpipe.extractor.exceptions.PrivateContentException
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
-import org.schabi.newpipe.extractor.localization.ContentCountry
-import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
-import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
 import org.schabi.newpipe.extractor.stream.VideoStream
 
 /**
@@ -38,16 +35,11 @@ import org.schabi.newpipe.extractor.stream.VideoStream
  * browser: cookie akun adalah kunci akun, tidak dipinjam keluar WebView. Header yang
  * dibuat extractor sendiri diteruskan apa adanya.
  *
- * Versi extractor dipaku 0.26.5 di build.gradle: 0.27.2 dikompilasi metadata Kotlin
- * 2.5.0 dan ditolak compiler proyek ini (2.0.20). Naik ke 0.27.x berarti naik Kotlin
- * dulu, patch terpisah, bukan diam-diam di branch ini.
+ * Versi extractor dipaku ke commit e8f89145 di build.gradle. Catatan lama: 0.27.2
+ * dikompilasi metadata Kotlin 2.5.0 dan ditolak compiler proyek ini (2.0.20).
  */
 object YoutubeNewPipe {
-    const val EXTRACTOR_VERSION = "0.26.5"
-
-    // UA cadangan ala aplikasi tuan rumah NewPipe; header extractor sendiri menang.
-    private const val FALLBACK_UA =
-        "Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0"
+    const val EXTRACTOR_VERSION = "jar-mousike"
 
     enum class Kind { VIDEO, AUDIO, PROGRESSIVE }
 
@@ -121,12 +113,8 @@ object YoutubeNewPipe {
     @Synchronized
     private fun ensureInit() {
         if (initialized) return
-        NewPipe.init(OkHttpDownloader(client), Localization("id", "ID"), ContentCountry("ID"))
-        // Provider PO Token WEB (cache hasil mint headless). Extractor 0.26.5 jalur
-        // alirannya saat ini hanya meminta token Android/iOS, jadi pendaftaran ini
-        // belum mengubah hasil probe; vonis token WEB dibaca dari YoutubePoToken
-        // .webPlayerProbe. Android/iOS dijawab null (bukan BotGuard WEB).
-        YoutubeStreamExtractor.setPoTokenProvider(YoutubePoToken)
+        // Sama seperti mousike: tanpa Localization/ContentCountry, tanpa PoToken provider.
+        NewPipe.init(OkHttpDownloader(client))
         initialized = true
     }
 
@@ -236,12 +224,9 @@ object YoutubeNewPipe {
         override fun execute(request: NpRequest): NpResponse {
             val headers = request.headers().orEmpty()
             val builder = okhttp3.Request.Builder().url(request.url())
-            var hasUa = false
             for ((name, values) in headers) {
-                if (name.equals("User-Agent", ignoreCase = true)) hasUa = true
                 for (value in values.orEmpty()) builder.addHeader(name, value)
             }
-            if (!hasUa) builder.header("User-Agent", FALLBACK_UA)
             val data = request.dataToSend()
             val method = request.httpMethod().uppercase()
             val body = when {
