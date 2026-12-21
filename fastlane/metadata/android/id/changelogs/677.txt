@@ -1,0 +1,1 @@
+- Panel Privasi punya tombol untuk mengembalikan saklar ke bawaan.

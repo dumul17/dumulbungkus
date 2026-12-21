@@ -8,6 +8,7 @@ import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.browser.tab.Incognito
 import app.dumulbungkus.storage.Prefs
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
  * v0.36.462: panel Privasi, menu browser sendiri (dulu bagian "Privasi" di [AdblockSheet]). Saklar dan efek sampingnya
@@ -27,8 +28,42 @@ internal class PrivacySheet(private val activity: AppCompatActivity, private val
     fun show() {
         val host = AdBlock.hostOf(page.pageUrl)
         var needReload = false
+        // v0.36.466: hanya lima saklar privasi; daftar "Unduhan file tanpa tanya" tidak disentuh
+        fun resetPlan(): List<AdblockPanel.Setting> {
+            fun toggle(title: String, now: Boolean, def: Boolean, set: (Boolean) -> Unit) =
+                AdblockPanel.Setting(title, AdblockPanel.onOff(now), AdblockPanel.onOff(def)) { set(def) }
+            return AdblockPanel.resetPlan(
+                listOf(
+                    // efek samping sama dengan saklar manual
+                    toggle("Blokir cookie pihak ketiga", Privacy.block3p, Privacy.DEFAULT_BLOCK_3P) {
+                        Privacy.setBlock3p(activity, it)
+                        Incognito.cookies(page.incognito).setAcceptThirdPartyCookies(web, Privacy.accept3p(host))
+                    },
+                    toggle("Sinyal opt-out (GPC)", Privacy.optOut, Privacy.DEFAULT_OPT_OUT) { Privacy.setOptOut(activity, it) },
+                    toggle("Matikan WebRTC", Privacy.noRtc, Privacy.DEFAULT_NO_RTC) { Privacy.setNoRtc(activity, it) },
+                    toggle("Buang parameter pelacak", Privacy.stripParams, Privacy.DEFAULT_STRIP_PARAMS) { Privacy.setStripParams(activity, it) },
+                    toggle("Acak sidik jari kanvas dan audio", Privacy.farble, Privacy.DEFAULT_FARBLE) { Privacy.setFarble(activity, it) },
+                ),
+            )
+        }
         AdblockPanel.show(
             activity,
+            footer = {
+                AdblockPanel.Footer("Kembalikan saklar Privasi ke bawaan", resetPlan().isNotEmpty()) { c ->
+                    val plan = resetPlan()
+                    MaterialAlertDialogBuilder(activity)
+                        .setTitle("Kembalikan ke bawaan?")
+                        .setMessage(AdblockPanel.resetLines(plan) + "\n\nDaftar Unduhan file tanpa tanya tidak diubah.")
+                        .setPositiveButton("Kembalikan") { _, _ ->
+                            plan.forEach { it.apply() }
+                            Privacy.install(web)
+                            needReload = true
+                            c.refresh()
+                        }
+                        .setNegativeButton("Batal", null)
+                        .show()
+                }
+            },
             title = "Privasi",
             icon = R.drawable.ic_lock,
             status = {
