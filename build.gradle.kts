@@ -26,7 +26,7 @@ buildscript {
             force("org.bouncycastle:bcpkix-jdk18on:1.86")
             force("org.bouncycastle:bcutil-jdk18on:1.86")
             force("com.google.protobuf:protobuf-java:3.25.5")
-            force("com.google.protobuf:protobuf-java-util:3.25.5")
+            force("com.google.protobuf:protobuf-java-util:4.37.0")
             force("com.google.protobuf:protobuf-kotlin:3.25.5")
             force("org.apache.commons:commons-compress:1.26.0")
             force("com.google.guava:guava:33.8.0-jre")
