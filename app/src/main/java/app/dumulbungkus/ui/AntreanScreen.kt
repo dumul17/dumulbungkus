@@ -399,7 +399,7 @@ private fun GroupHeader(label: String, summary: String, open: Boolean, accent: C
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Cyber.Glass)
+            .background(Cyber.SurfaceVariant)
             .border(1.dp, Cyber.GlassEdge, RoundedCornerShape(14.dp))
             .drawBehind { if (accent != null) drawRect(accent, size = Size(3.dp.toPx(), size.height)) }
             .clickable(onClick = onToggle)

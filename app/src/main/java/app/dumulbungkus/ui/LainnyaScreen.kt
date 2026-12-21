@@ -414,7 +414,7 @@ internal fun SessionKind(folder: Boolean, name: String = "") {
 internal fun Section(content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Cyber.Glass),
+        colors = CardDefaults.cardColors(containerColor = Cyber.SurfaceVariant),
         border = BorderStroke(1.dp, Cyber.GlassEdge),
     ) {
         Column(

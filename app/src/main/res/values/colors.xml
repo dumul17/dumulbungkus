@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="dt_background">#17140F</color>
-    <color name="dt_surface">#2A1C10</color>
-    <color name="dt_top">#2B2410</color>
-    <color name="dt_bottom">#36200E</color>
+    <color name="dt_background">#28733A</color>
+    <color name="dt_surface">#4F2350</color>
+    <color name="dt_top">#2A7A35</color>
+    <color name="dt_bottom">#1F5E2C</color>
 </resources>
