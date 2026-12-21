@@ -304,6 +304,13 @@
     <string name="resume_folder_pick_other">Pilih folder lain</string>
     <string name="data_history_cleared">Riwayat link dihapus</string>
     <string name="data_sessions_cleared">Riwayat unduhan dibersihkan</string>
+    <string name="tema_title">Tema</string>
+    <string name="tema_desc">Warna latar, kartu, dan aksen app. Ekspor dan impor berkas tema menyusul di pembaruan berikutnya.</string>
+    <string name="tema_aktif">Tema aktif: %1$s</string>
+    <string name="tema_bawaan">Bawaan (hijau daun)</string>
+    <string name="tema_tanpa_nama">Tanpa nama</string>
+    <string name="tema_reset">Kembali ke bawaan</string>
+    <string name="tema_reset_done">Tema dikembalikan ke bawaan</string>
     <string name="backup_title">Cadangan</string>
     <string name="backup_desc">Ekspor pengaturan dan riwayat link ke satu berkas, lalu impor di HP lain atau setelah keluar akun. Login bisa ikut, dienkripsi dengan kata sandi.</string>
     <string name="backup_with_login">Sertakan login TeraBox dan Google</string>

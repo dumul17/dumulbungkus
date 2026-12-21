@@ -442,7 +442,9 @@ class ComposeHostActivity : ComponentActivity() {
             handleShare(intent)
             handleOpenQueue(intent)
         }
+        TemaAktif.muat(this) // v0.36.475: tema tersimpan dibaca sekali per proses, sebelum Compose menggambar
         setContent {
+            BilahSistemMengikutiTema(window)
             DumulBungkusTheme {
                 HostScreen(
                     vm = vm,

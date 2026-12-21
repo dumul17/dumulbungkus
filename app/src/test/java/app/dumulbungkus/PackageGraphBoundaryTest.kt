@@ -47,6 +47,9 @@ import org.junit.Test
  * CapturePrompt 8, BrowserActivity 1), `browser>vaultsession` 1 (CapturePrompt), `browser>script` 13 -> 16 (CaptureScript). * v0.36.425 (adblock adaptif, patch 5a): `browser.tools.HostWatch` (memori host pihak ketiga, hanya diamati) memakai `core.Site`: `browser>core` 20 -> 21.
  * v0.36.474 (tema ekspor-impor, patch 1): palet warna di `core` (`ActivePalette`, `ThemePalette`) dibaca ui, browser, dan extract:
  * `ui>core` 30 -> 35 (DumulBungkusTheme 2, GlassSurface 2, GlassToast 1), `browser>core` 22 -> 23 (BrowserGlass), `extract>core` 58 -> 59 (LoginActivity).
+ * v0.36.475 (tema ekspor-impor, patch 2): `ui.TemaAktif` (state Compose + prefs) jadi satu-satunya pembaca palet di sisi Compose; DumulBungkusTheme dan
+ * GlassSurface tidak lagi mengimpor `ActivePalette` (GlassToast tetap, itu sisi View). `ui>core` 35 -> 36 (DumulBungkusTheme 1, GlassSurface 1, GlassToast 1,
+ * TemaAktif 3: ActivePalette, ThemeJson, ThemePalette), `ui>storage` 34 -> 35 (TemaAktif: Prefs).
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -76,11 +79,11 @@ class PackageGraphBoundaryTest {
         "root>browser" to 1,
         "storage>core" to 7,
         "ui>backup" to 1,
-        "ui>core" to 35, // v0.36.474: palet tema (DumulBungkusTheme, GlassSurface, GlassToast)
+        "ui>core" to 36, // v0.36.475: palet tema (DumulBungkusTheme 1, GlassSurface 1, GlassToast 1, TemaAktif 3); v0.36.474: 35
         "ui>download" to 64,
         "ui>extract" to 17,
         "ui>media" to 13, // v0.36.457: BerkasConvert mengimpor RemuxLog (failAlert + log remux)
-        "ui>storage" to 34,
+        "ui>storage" to 35, // v0.36.475: TemaAktif memakai Prefs (tema tersimpan)
         "ui>vault" to 19,
         "ui>vaultsession" to 2,
         "vault>core" to 1,

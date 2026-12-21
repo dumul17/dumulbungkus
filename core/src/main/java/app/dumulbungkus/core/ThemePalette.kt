@@ -141,8 +141,8 @@ data class ThemePalette(
 }
 
 /**
- * Palet yang sedang dipakai. Patch ini hanya membaca [current] (selalu [ThemePalette.Bawaan]); patch berikutnya mengisinya dari
- * penyimpanan dan dari impor berkas.
+ * Palet yang sedang dipakai oleh sisi View (toast kaca, `BrowserGlass`, `LoginActivity`). Satu-satunya penulis adalah `ui.TemaAktif`
+ * (v0.36.475), yang mengisinya dari penyimpanan saat proses mulai dan tiap tema diganti; sisi Compose membaca state `TemaAktif.palet`.
  */
 object ActivePalette {
     @Volatile

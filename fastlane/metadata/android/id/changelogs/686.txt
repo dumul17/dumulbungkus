@@ -1,0 +1,1 @@
+- Kartu Tema baru di tab Lainnya: menampilkan tema aktif dan tombol "Kembali ke bawaan". Dasar untuk ekspor dan impor berkas tema; tampilan tetap sama.

@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
-import app.dumulbungkus.core.ActivePalette
 import app.dumulbungkus.core.ThemePalette
 
 /**
@@ -29,9 +28,9 @@ private class GlassKit(val src: ThemePalette) {
 @Volatile
 private var glassKit: GlassKit? = null
 
-/** v0.36.474: warna kaca dari palet aktif; dibangun sekali per palet, jadi tetap tanpa alokasi per frame. */
+/** v0.36.474: warna kaca dari palet aktif (v0.36.475: [TemaAktif.palet], state Compose); dibangun sekali per palet, jadi tetap tanpa alokasi per frame. */
 private fun kit(): GlassKit {
-    val q = ActivePalette.current
+    val q = TemaAktif.palet
     glassKit?.let { if (it.src === q) return it }
     val baru = GlassKit(q)
     glassKit = baru
@@ -61,13 +60,13 @@ fun Modifier.glassBar(): Modifier {
 @androidx.compose.runtime.Composable
 fun navItemColors() = androidx.compose.material3.NavigationBarItemDefaults.colors(
     selectedIconColor = Cyber.Yellow,
-    unselectedIconColor = Color(ActivePalette.current.onSurfaceVariant),
+    unselectedIconColor = Color(TemaAktif.palet.onSurfaceVariant),
     indicatorColor = Cyber.Yellow.copy(alpha = 0.24f),
 )
 
 @androidx.compose.runtime.Composable
 fun navRailItemColors() = androidx.compose.material3.NavigationRailItemDefaults.colors(
     selectedIconColor = Cyber.Yellow,
-    unselectedIconColor = Color(ActivePalette.current.onSurfaceVariant),
+    unselectedIconColor = Color(TemaAktif.palet.onSurfaceVariant),
     indicatorColor = Cyber.Yellow.copy(alpha = 0.24f),
 )

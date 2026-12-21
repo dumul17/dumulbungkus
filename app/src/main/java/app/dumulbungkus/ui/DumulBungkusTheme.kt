@@ -5,7 +5,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import app.dumulbungkus.core.ActivePalette
 import app.dumulbungkus.core.ThemePalette
 
 /**
@@ -16,9 +15,10 @@ import app.dumulbungkus.core.ThemePalette
  * v0.36.474: nilainya tidak lagi literal di sini. Setiap properti membaca palet aktif ([ActivePalette], `core/ThemePalette.kt`), jadi
  * rujukan `Cyber.*` lama tidak berubah; nilai bawaannya sama persis dengan literal sebelumnya (dikunci `ThemePaletteTest`).
  * Token mati `Blossom`, `Glass`, `GlassEdge` (nol pemakai; semburatnya sudah ditulis di kaca) dibuang.
+ * v0.36.475: palet dibaca dari [TemaAktif.palet] (state Compose), bukan langsung dari [ActivePalette], supaya ganti tema menyusun ulang layar.
  */
 object Cyber {
-    private val p: ThemePalette get() = ActivePalette.current
+    private val p: ThemePalette get() = TemaAktif.palet
 
     /** Hijau muda daun untuk status berhasil dan ujung gradien progres; terbaca di atas kartu ungu. */
     val Green: Color get() = Color(p.ok)
@@ -117,7 +117,7 @@ private var schemeCache: SchemeCache? = null
 
 /** Skema untuk palet aktif; dibangun sekali per palet (identitas objek), bukan per recomposition. */
 private fun skemaAktif(): ColorScheme {
-    val q = ActivePalette.current
+    val q = TemaAktif.palet
     schemeCache?.let { if (it.src === q) return it.skema }
     val baru = SchemeCache(q, colorSchemeOf(q))
     schemeCache = baru

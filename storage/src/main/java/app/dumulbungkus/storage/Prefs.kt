@@ -12,6 +12,8 @@ object Prefs {
     private const val KEY_MP4_INFORMED = "mp4_informed"
     private const val KEY_TO_FOLDER = "to_folder"
     private const val KEY_AUTO_DELETE_OLD = "auto_delete_old_zip"
+    private const val KEY_TEMA_JSON = "tema_json"
+    private const val KEY_TEMA_NAMA = "tema_nama"
     private const val KEY_LAST_FOLDER = "last_folder"
     private const val KEY_ZIP_FOLDER = "zip_folder"
     private const val KEY_ASK_ZIP = "ask_zip_location"
@@ -388,6 +390,24 @@ object Prefs {
 
     fun setUpdateLastCheck(ctx: Context, value: Long) {
         AppPrefs.sp(ctx).edit().putLong(KEY_UPDATE_LAST, value).apply()
+    }
+
+    /**
+     * v0.36.475 (tema ekspor-impor, patch 2): tema aktif yang bukan bawaan, disimpan sebagai teks berkas tema (JSON, format
+     * `core.ThemeJson`) plus namanya. Storage hanya menyimpan teksnya; yang mem-parse dan mengisi palet aktif adalah `ui.TemaAktif`.
+     * Tidak ada kunci = tema bawaan.
+     */
+    fun temaJson(ctx: Context): String? = AppPrefs.sp(ctx).getString(KEY_TEMA_JSON, null)
+
+    fun temaNama(ctx: Context): String = AppPrefs.sp(ctx).getString(KEY_TEMA_NAMA, null) ?: ""
+
+    fun setTema(ctx: Context, json: String, nama: String) {
+        AppPrefs.sp(ctx).edit().putString(KEY_TEMA_JSON, json).putString(KEY_TEMA_NAMA, nama).apply()
+    }
+
+    /** Kembali ke tema bawaan: kedua kunci dihapus. */
+    fun hapusTema(ctx: Context) {
+        AppPrefs.sp(ctx).edit().remove(KEY_TEMA_JSON).remove(KEY_TEMA_NAMA).apply()
     }
 
     /** Versi yang dipilih "Lewati" (cek otomatis tidak menawarkannya lagi; cek manual tetap). */

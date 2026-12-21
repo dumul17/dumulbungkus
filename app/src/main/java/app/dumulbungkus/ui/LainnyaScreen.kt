@@ -268,6 +268,7 @@ fun LainnyaScreen(
                 onAccountsChanged()
             },
         )
+        TemaCard() // v0.36.475: kartu Tema sejajar Cadangan (nama aktif + kembali ke bawaan; ekspor-impor berkas menyusul)
         Section {
             var autoUpdate by remember { mutableStateOf(Prefs.updateAuto(ctx)) }
             var betaUpdate by remember { mutableStateOf(Prefs.updateBeta(ctx)) }

@@ -1,0 +1,1 @@
+- New Theme card in the Others tab: shows the active theme and a "Back to default" button. Groundwork for theme file export and import; the look stays the same.
