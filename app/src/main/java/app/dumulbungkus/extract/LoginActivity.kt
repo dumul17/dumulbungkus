@@ -220,7 +220,7 @@ class LoginActivity : AppCompatActivity() {
             webViewClient = object : WebViewClient() {
                 // v0.36.103: tanpa ini sistem mematikan proses app saat proses render WebView mati (memori sempit)
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-                    LoginToast.makeText(this@LoginActivity, "Mesin halaman web berhenti (memori habis). Tutup layar ini lalu coba lagi.", Toast.LENGTH_LONG).show()
+                    LoginToast.makeText(this@LoginActivity, getString(R.string.err_login_web_gone), Toast.LENGTH_LONG).show()
                     return true
                 }
 
@@ -257,7 +257,7 @@ class LoginActivity : AppCompatActivity() {
         val dp = resources.displayMetrics.density
 
         val banner = WebBanner(this, "Simpan") { saveCookies() }
-        banner.setText("Login TeraBox, lalu tekan Simpan")
+        banner.setText(getString(R.string.err_login_terabox_banner))
         banner.addIcon(R.drawable.ic_more_vert, "Menu") { showMenu(it) }
 
         val content = FrameLayout(this).apply {
@@ -286,8 +286,8 @@ class LoginActivity : AppCompatActivity() {
                 1 -> web.loadUrl(LOGIN_URL)
                 2 -> web.loadUrl(startUrl)
                 3 -> MaterialAlertDialogBuilder(this)
-                    .setTitle("Hapus sesi lama?")
-                    .setMessage("Login TeraBox yang tersimpan dihapus, lalu login dimulai dari awal.")
+                    .setTitle(R.string.err_login_clear_title)
+                    .setMessage(R.string.err_login_clear_msg)
                     .setPositiveButton("Hapus") { _, _ -> clearSession() }
                     .setNegativeButton("Batal", null)
                     .show()
@@ -306,7 +306,7 @@ class LoginActivity : AppCompatActivity() {
         web.clearCache(true)
         web.clearHistory()
         failedOnce = false
-        LoginToast.makeText(this, "Sesi lama dihapus. Silakan login lagi.", Toast.LENGTH_LONG).show()
+        LoginToast.makeText(this, getString(R.string.err_login_cleared), Toast.LENGTH_LONG).show()
         web.loadUrl(LOGIN_URL) // login dulu di halaman utama; link share dibuka lewat tombol "Link share"
     }
 
@@ -335,7 +335,7 @@ class LoginActivity : AppCompatActivity() {
         }
 
         if (merged.isEmpty()) {
-            LoginToast.makeText(this, "Belum ada cookie. Login dulu.", Toast.LENGTH_LONG).show()
+            LoginToast.makeText(this, getString(R.string.err_login_no_cookie), Toast.LENGTH_LONG).show()
             return
         }
         if (!merged.containsKey("ndus") && !failedOnce) {
@@ -350,7 +350,7 @@ class LoginActivity : AppCompatActivity() {
 
         CookieStore.save(this, merged.entries.joinToString("; ") { "${it.key}=${it.value}" })
         CookieStore.saveSnapshot(this, urls)
-        LoginToast.makeText(this, "Login tersimpan", Toast.LENGTH_SHORT).show()
+        LoginToast.makeText(this, getString(R.string.err_login_saved), Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK) // v0.35.66: pemanggil "Login ulang" mengulang Cek/Lanjutkan sesudah ini
         finish()
     }

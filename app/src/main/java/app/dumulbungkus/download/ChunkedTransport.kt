@@ -40,6 +40,7 @@ internal class ChunkedTransport(
     private val chunkMb: () -> Int,
     private val rateMbPerSec: () -> Int,
     private val abortActive: () -> Unit,
+    private val labels: ProgressLabels = ProgressLabels(),
 ) {
     /**
      * v0.35.93 (P4): ukuran potongan untuk [conns] koneksi. Pilihan user (4, 8, 16 MB) dikecilkan setengah-setengah
@@ -137,7 +138,7 @@ internal class ChunkedTransport(
                     data = ready.remove(k)
                 }
                 val chunk = data ?: break // potongan k gagal: yang sudah tertulis tetap dipakai, sisanya satu koneksi
-                waitUntilAllowed(c, e, wire, isPaused)
+                waitUntilAllowed(c, e, wire, isPaused, labels)
                 if (!e.open) {
                     c.sink.begin(e.name, e.done)
                     e.open = true

@@ -127,5 +127,5 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 **Lain-lain**
 
 - Pesan error dalam bahasa yang mudah dipahami, detail teknis tetap ada di bawahnya
-- **Bahasa** (v0.36.484): UI mengikuti bahasa sistem, Indonesia atau Inggris (`values-en` paritas penuh string resource: Beranda, Antrean, Berkas, Lainnya, Brankas, pemutar). Panel Adblock/Privasi, dialog/toast browser, dan spanduk halaman ikut bahasa sistem (v0.36.485); sebagian pesan error unduhan masih Indonesia, menyusul
+- **Bahasa** (v0.36.484): UI mengikuti bahasa sistem, Indonesia atau Inggris (`values-en` paritas penuh string resource: Beranda, Antrean, Berkas, Lainnya, Brankas, pemutar). Panel Adblock/Privasi, dialog/toast browser, dan spanduk halaman ikut bahasa sistem (v0.36.485); pesan error extractor/unduhan dan label progres ikut bahasa sistem (v0.36.486)
 - Tema Material 3 netral terang/gelap mengikuti mode siang/malam sistem (bisa dipaksa Terang/Gelap di Lainnya → Tema); hijau daun pisang + ungu jantung pisang jadi stok tema bonus sekali ketuk di kartu yang sama, berlaku seperti tema kustom hasil impor (menang atas mode, bisa diekspor, kembali ke bawaan balik ke netral); bilah dan kartu berbahan kaca mengikuti palet aktif; aplikasi dikunci portrait

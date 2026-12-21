@@ -11,9 +11,6 @@ import java.io.IOException
 // (waitUntilAllowed, sleepChecked, emit, note, ukur) fungsi bebas internal karena HLS dan chunk paralel yang belum pindah ikut memakainya.
 // Hanya PAUSE_LABEL yang internal (dipakai juga awaitNetwork di ZipDownloader); label dan tag lain private di sini.
 private const val UKUR = "BungkusUkur"
-private const val WAIT_LABEL = "Menunggu Wi-Fi…"
-private const val SKIP_LABEL = "Melewati bagian yang sudah ada…"
-internal const val PAUSE_LABEL = "Dijeda"
 
 /**
  * Catatan ukur kecepatan (langkah ukur v0.31.2, sementara): satu baris `U <jenis> i=<ke>/<total> ... n=<nama>` per
@@ -36,6 +33,7 @@ internal fun note(e: Entry, tag: String, msg: String) {
 internal class SequentialTransport(
     private val wire: EngineWire,
     private val isPaused: () -> Boolean,
+    private val labels: ProgressLabels = ProgressLabels(),
 ) {
     /** Alirkan isi respons ke zip. Mengembalikan hasilnya; error tulis ke zip dilempar ke atas. */
     fun pump(c: Ctx, req: Request, e: Entry, tag: String, explainHtml: ((String) -> String)? = null): Pump {
@@ -119,7 +117,7 @@ internal class SequentialTransport(
             var lastSkipEmit = 0L
             while (toSkip > 0) {
                 c.check()
-                waitUntilAllowed(c, e, wire, isPaused)
+                waitUntilAllowed(c, e, wire, isPaused, labels)
                 val n = try {
                     input.read(c.buf, 0, minOf(c.buf.size.toLong(), toSkip).toInt()).also { wire.pulled(it) }
                 } catch (ex: IOException) {
@@ -142,7 +140,7 @@ internal class SequentialTransport(
                         ZipProgress(
                             index = c.index,
                             total = c.total,
-                            name = SKIP_LABEL,
+                            name = labels.skipExisting,
                             fileBytes = skip - toSkip,
                             fileTotal = skip,
                             overallBytes = c.completedBefore + e.done,
@@ -174,7 +172,7 @@ internal class SequentialTransport(
                     result = Pump.PAUSED // tutup koneksi; setelah dilanjutkan, minta lagi dari byte terakhir
                     return@use
                 }
-                waitUntilAllowed(c, e, wire, isPaused)
+                waitUntilAllowed(c, e, wire, isPaused, labels)
                 val n = try {
                     input.read(c.buf).also { wire.pulled(it) }
                 } catch (ex: IOException) {
@@ -214,9 +212,9 @@ internal class SequentialTransport(
 }
 
 /** Tahan unduhan selama dijeda user atau [Ctx.allowed] false (mis. menunggu Wi-Fi). Tetap bisa dibatalkan. */
-internal fun waitUntilAllowed(c: Ctx, e: Entry, wire: EngineWire, isPaused: () -> Boolean) {
+internal fun waitUntilAllowed(c: Ctx, e: Entry, wire: EngineWire, isPaused: () -> Boolean, labels: ProgressLabels = ProgressLabels()) {
     if (!isPaused() && c.allowed()) return
-    wire.quiet { waitLoop(c, e, isPaused) }
+    wire.quiet { waitLoop(c, e, isPaused, labels) }
 }
 
 /** v0.36.150: tidur [ms] dalam irisan 500 ms. Batal dilempar [Ctx.check]; Jeda memutus tunggu (true). */
@@ -231,14 +229,14 @@ internal fun sleepChecked(c: Ctx, ms: Long, isPaused: () -> Boolean): Boolean {
     }
 }
 
-private fun waitLoop(c: Ctx, e: Entry, isPaused: () -> Boolean) {
+private fun waitLoop(c: Ctx, e: Entry, isPaused: () -> Boolean, labels: ProgressLabels) {
     while (isPaused() || !c.allowed()) {
         c.check()
         c.onProgress(
             ZipProgress(
                 index = c.index,
                 total = c.total,
-                name = if (isPaused()) PAUSE_LABEL else WAIT_LABEL,
+                name = if (isPaused()) labels.paused else labels.waitWifi,
                 fileBytes = e.done,
                 fileTotal = e.expected,
                 overallBytes = c.completedBefore + e.done,

@@ -132,7 +132,7 @@ class DownloadService : Service() {
 
     private fun laneFor(sourceId: String): Lane = lanes.getOrPut(sourceId) {
         val s = DownloadHub.slotFor(sourceId)
-        Lane(sourceId, s, ZipDownloader({ f -> extractors.byId(f.source) }, { s.paused }, { !noNetwork(this) }, { Prefs.parallelConnections(this) }, { Prefs.parallelChunkMb(this) }, { Prefs.parallelRateMb(this) }))
+        Lane(sourceId, s, ZipDownloader({ f -> extractors.byId(f.source) }, { s.paused }, { !noNetwork(this) }, { Prefs.parallelConnections(this) }, { Prefs.parallelChunkMb(this) }, { Prefs.parallelRateMb(this) }, ProgressLabels(getString(R.string.err_progress_paused), getString(R.string.err_progress_wait_wifi), getString(R.string.err_progress_skip_existing), getString(R.string.err_progress_wait_net), getString(R.string.err_progress_copy_zip), getString(R.string.err_cancelled))))
     }
 
     /** Jalur yang sedang menjalankan item [itemId]; -1 = jalur item aktif pertama. Null kalau tidak ada. */

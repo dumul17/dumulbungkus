@@ -1,0 +1,1 @@
+Extractor and download error messages now follow the system language (English/Indonesian), including download progress labels.

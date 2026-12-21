@@ -1,5 +1,7 @@
 package app.dumulbungkus.extract
 
+import app.dumulbungkus.R
+
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
@@ -29,7 +31,16 @@ import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.core.HeadProbe
 
 /** Galat yang pesannya sudah ramah dan boleh ditampilkan apa adanya (tanpa diterjemahkan [ErrorMessages]). */
-class FriendlyException(message: String) : IOException(message)
+class FriendlyException(message: String) : IOException(message) {
+    var resId: Int = 0
+        private set
+    var args: Array<out Any> = emptyArray()
+        private set
+    constructor(resId: Int, vararg args: Any) : this("") {
+        this.resId = resId
+        this.args = args
+    }
+}
 
 /** Satu baris di folder Drive. */
 class DriveEntry(
@@ -123,23 +134,23 @@ class DriveExtractor(
     override suspend fun fetch(url: String): ShareInfo = withContext(Dispatchers.IO) {
         // v0.36.119: scope operasi ini, diikat ke Job pemanggil: Cek dibatalkan = call dan jeda retry di bawah diputus
         val scope = ExtractScope().also { it.bind(coroutineContext[Job]) }
-        val ref = DriveLinks.parse(url.trim()) ?: throw FriendlyException("Bukan link Google Drive yang dikenali")
-        if (ref.kind == DriveRef.Kind.NATIVE) throw FriendlyException(MSG_NATIVE)
+        val ref = DriveLinks.parse(url.trim()) ?: throw FriendlyException(R.string.err_drive_unrecognized)
+        if (ref.kind == DriveRef.Kind.NATIVE) throw FriendlyException(R.string.err_drive_native)
         try {
             fetchPublic(ref, scope)
         } catch (e: FriendlyException) {
             // dokumen Google (Docs/Sheets/Slides) memang tidak didukung, login tidak mengubahnya
-            if (e.message == MSG_ONLY_NATIVE) throw e
+            if (e.resId == R.string.err_drive_only_native) throw e
             // link publik gagal (privat, kosong, atau tidak bisa diunduh): kalau sudah login Google, coba lewat Drive API
-            if (signedIn()) fetchApi(ref, scope) else throw FriendlyException(e.message.orEmpty() + MSG_LOGIN_HINT)
+            if (signedIn()) fetchApi(ref, scope) else throw FriendlyException(R.string.err_drive_login_hint_append, e)
         }
     }
 
     /** Cara lama: tanpa login, membaca halaman publik. Melempar [FriendlyException] kalau tidak bisa dibuka. */
     private suspend fun fetchPublic(ref: DriveRef, scope: ExtractScope): ShareInfo = when (ref.kind) {
-        DriveRef.Kind.NATIVE -> throw FriendlyException(MSG_NATIVE)
+        DriveRef.Kind.NATIVE -> throw FriendlyException(R.string.err_drive_native)
         DriveRef.Kind.FILE -> fetchFile(ref, scope)
-        DriveRef.Kind.FOLDER -> fetchFolder(ref, scope) ?: throw FriendlyException(MSG_EMPTY)
+        DriveRef.Kind.FOLDER -> fetchFolder(ref, scope) ?: throw FriendlyException(R.string.err_drive_empty)
         // link open?id= bisa folder atau file: coba sebagai folder, kalau tidak ada isinya perlakukan sebagai file
         DriveRef.Kind.UNKNOWN -> fetchFolder(ref, scope) ?: fetchFile(ref, scope)
     }
@@ -239,7 +250,7 @@ class DriveExtractor(
         }
 
         if (crawl.files.isEmpty()) {
-            throw FriendlyException(if (crawl.natives > 0) MSG_ONLY_NATIVE else MSG_EMPTY)
+            throw FriendlyException(if (crawl.natives > 0) R.string.err_drive_only_native else R.string.err_drive_empty)
         }
 
         val debug = "[drive: folder=${crawl.folders}, file=${crawl.files.size}, ukuran diukur menyusul, " +
@@ -270,8 +281,8 @@ class DriveExtractor(
             try {
                 val req = Request.Builder().url(DriveLinks.listUrl(id, resourceKey)).build()
                 scope.withCall(client.newCall(req)) { r ->
-                    if (r.request.url.host.startsWith("accounts.google")) throw FriendlyException(MSG_PRIVATE)
-                    if (r.code == 401 || r.code == 403 || r.code == 404) throw FriendlyException(MSG_PRIVATE)
+                    if (r.request.url.host.startsWith("accounts.google")) throw FriendlyException(R.string.err_drive_private)
+                    if (r.code == 401 || r.code == 403 || r.code == 404) throw FriendlyException(R.string.err_drive_private)
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                     return DriveParser.parse(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
                 }
@@ -301,13 +312,13 @@ class DriveExtractor(
 
     /** Daftar dan ukuran dari Drive API resmi, atas nama akun yang login. Ukuran langsung ada, tidak perlu diukur menyusul. */
     private fun fetchApi(ref: DriveRef, scope: ExtractScope): ShareInfo {
-        val tk = token() ?: throw FriendlyException(MSG_LOGIN_EXPIRED)
+        val tk = token() ?: throw FriendlyException(R.string.err_drive_login_expired)
         val meta = apiGet(API_FILES + ref.id + "?fields=" + enc("id,name,mimeType,size") + API_COMMON, tk, ref, scope)
         val mime = meta.optString("mimeType")
         val name = cleanName(meta.optString("name")).ifEmpty { ref.id }
         return when {
             mime == FOLDER_MIME -> fetchApiFolder(ref, name, tk, scope)
-            mime.startsWith("application/vnd.google-apps.") -> throw FriendlyException(MSG_NATIVE)
+            mime.startsWith("application/vnd.google-apps.") -> throw FriendlyException(R.string.err_drive_native)
             else -> {
                 val size = meta.optString("size").toLongOrNull() ?: 0L
                 val file = RemoteFile(
@@ -377,7 +388,7 @@ class DriveExtractor(
             }
         }
         if (crawl.files.isEmpty()) {
-            throw FriendlyException(if (crawl.natives > 0) MSG_ONLY_NATIVE else MSG_EMPTY_LOGIN)
+            throw FriendlyException(if (crawl.natives > 0) R.string.err_drive_only_native else R.string.err_drive_empty_login)
         }
         val debug = "[drive-api: folder=${crawl.folders}, file=${crawl.files.size}, " +
             "dokumen Google dilewati=${crawl.natives}, folder gagal dibaca=${crawl.errors}, dipotong=${crawl.truncated}, folder kembar dilewati=${crawl.dups}]"
@@ -414,11 +425,11 @@ class DriveExtractor(
                     val body = r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
                     when {
                         r.isSuccessful -> return JSONObject(body)
-                        r.code == 401 -> throw FriendlyException(MSG_LOGIN_EXPIRED)
-                        r.code == 404 -> throw FriendlyException(MSG_API_NOT_FOUND)
-                        r.code == 403 -> throw FriendlyException(explainApi403(body))
+                        r.code == 401 -> throw FriendlyException(R.string.err_drive_login_expired)
+                        r.code == 404 -> throw FriendlyException(R.string.err_drive_api_not_found)
+                        r.code == 403 -> throw explainApi403(body)
                         r.code == 429 || r.code >= 500 -> throw IOException("HTTP ${r.code}") // dicoba lagi di bawah
-                        else -> throw FriendlyException("Google Drive menolak permintaan (HTTP ${r.code}).")
+                        else -> throw FriendlyException(R.string.err_drive_refused, r.code)
                     }
                 }
             } catch (e: FriendlyException) {
@@ -434,14 +445,14 @@ class DriveExtractor(
         throw last ?: IOException("Gagal menghubungi Google Drive")
     }
 
-    private fun explainApi403(body: String): String = when {
+    private fun explainApi403(body: String): FriendlyException = when {
         body.contains("accessNotConfigured") || body.contains("SERVICE_DISABLED") ->
-            "Drive API belum diaktifkan di project Google Cloud (APIs & Services, Library, Google Drive API, Enable)."
+            FriendlyException(R.string.err_drive_api_disabled)
         body.contains("rateLimitExceeded") || body.contains("userRateLimitExceeded") ->
-            "Google Drive membatasi permintaan untuk sementara. Coba lagi beberapa menit lagi."
+            FriendlyException(R.string.err_drive_rate)
         body.contains("insufficientPermissions") || body.contains("ACCESS_TOKEN_SCOPE_INSUFFICIENT") ->
-            "Izin Drive belum lengkap. Ketuk ikon akun di kanan atas lalu login Google lagi."
-        else -> "Akun Google yang login tidak punya akses ke file atau folder ini."
+            FriendlyException(R.string.err_drive_scope)
+        else -> FriendlyException(R.string.err_drive_no_access)
     }
 
     private fun apiDownloadUrl(id: String, resourceKey: String): String =
@@ -528,7 +539,7 @@ class DriveExtractor(
     private fun fetchFile(ref: DriveRef, scope: ExtractScope): ShareInfo {
         val url = DriveLinks.downloadUrl(ref.id, ref.resourceKey)
         val p = probe(url, null, scope) ?: throw IOException("Gagal menghubungi Google Drive")
-        if (p.problem.isNotEmpty()) throw FriendlyException("File tidak bisa diunduh: ${p.problem}.")
+        if (p.problem.isNotEmpty()) throw FriendlyException(R.string.err_drive_file_unusable, p.problem)
         val name = cleanName(p.name).ifEmpty { ref.id }
         val file = RemoteFile(path = "/$name", name = name, size = p.size, dlink = url, source = DriveSource.id)
         return ShareInfo(title = "/$name", files = listOf(file), debug = "[drive: file tunggal, ukuran=${p.size}]")
@@ -554,15 +565,9 @@ class DriveExtractor(
         private const val API_FILES = "https://www.googleapis.com/drive/v3/files/"
         private const val API_COMMON = "&supportsAllDrives=true"
         private const val FOLDER_MIME = "application/vnd.google-apps.folder"
-        private const val MSG_LOGIN_HINT = " Kalau file ini memang privat, login Google lewat ikon akun di kanan atas, lalu Cek lagi."
-        private const val MSG_LOGIN_EXPIRED = "Login Google sudah kedaluwarsa atau belum diizinkan. Ketuk ikon akun di kanan atas, login lagi, lalu Cek lagi."
-        private const val MSG_API_NOT_FOUND = "File atau folder tidak ditemukan, atau akun Google yang login tidak punya akses ke sana."
         private const val MSG_EMPTY_LOGIN = "Folder ini kosong."
 
-        private const val MSG_PRIVATE = "Folder atau file ini tidak bisa dibuka. Pastikan aksesnya \"Siapa saja yang memiliki link\"."
         private const val MSG_EMPTY = "Folder ini kosong, atau bukan publik (aksesnya harus \"Siapa saja yang memiliki link\")."
-        private const val MSG_ONLY_NATIVE = "Folder ini hanya berisi Google Docs, Sheets, atau Slides, yang belum didukung."
-        private const val MSG_NATIVE = "Google Docs, Sheets, dan Slides belum didukung. Link file atau folder biasa bisa dipakai."
 
         /** v0.35.90 (Paralel Drive, P1): batas atas koneksi per file. Pilihan user (P4) tidak boleh melewatinya. */
         const val MAX_CONNECTIONS = 6

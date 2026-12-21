@@ -66,6 +66,15 @@ class FailedFile(val name: String, val file: RemoteFile, val reason: String = ""
  * - Tiap file dicoba sampai [MAX_ATTEMPTS] kali. Kalau putus di tengah jalan, dilanjutkan
  *   dengan header Range ke entry zip yang sama, bukan mengulang dari nol.
  */
+data class ProgressLabels(
+    val paused: String = "Dijeda",
+    val waitWifi: String = "Menunggu Wi-Fi…",
+    val skipExisting: String = "Melewati bagian yang sudah ada…",
+    val waitNet: String = "Menunggu koneksi…",
+    val copyZip: String = "Menyalin isi zip lama:",
+    val cancelled: String = "dibatalkan",
+)
+
 class ZipDownloader(
     /** [Extractor] untuk sebuah file (lewat [RemoteFile.source]); dia yang menentukan alamat dan header unduhannya. */
     private val extractorFor: (RemoteFile) -> Extractor? = { null },
@@ -81,19 +90,20 @@ class ZipDownloader(
     private val chunkMb: () -> Int = { 4 },
     /** v0.35.93 (P4): batas laju total unduhan paralel dalam MB/s; 0 = tanpa batas. Dibaca tiap file. */
     private val rateMbPerSec: () -> Int = { 0 },
+    private val labels: ProgressLabels = ProgressLabels(),
 ) {
 
     /** v0.36.198 (Fase 3b-3): koneksi dan penghitung bersama semua jalur transport tinggal di [EngineWire]; di sini hanya penunjuk. */
     private val wire = EngineWire()
     private val noRedirectClient: OkHttpClient get() = wire.noRedirectClient
     /** v0.36.199 (Fase 3b-4): jalur transport sekuensial ([SequentialTransport.pump]); satu bundel [wire] + [isPaused] untuk transport berikutnya. */
-    private val sequential = SequentialTransport(wire, isPaused)
+    private val sequential = SequentialTransport(wire, isPaused, labels)
 
     /** v0.36.200 (Fase 3b-5): jalur chunk paralel ([ChunkedTransport.pumpChunked]); [connectionsFor] tetap keputusan di sini. */
-    private val chunked = ChunkedTransport(wire, isPaused, chunkMb, rateMbPerSec) { abortActive() }
+    private val chunked = ChunkedTransport(wire, isPaused, chunkMb, rateMbPerSec, { abortActive() }, labels)
 
     /** v0.36.204 (Fase 3b-6): jalur HLS/VTT ([HlsTransport.pumpHls]); pembatas lajunya milik [chunked] karena membaca [rateMbPerSec]. */
-    private val hls = HlsTransport(wire, isPaused, { chunked.rateLimiter() }) { abortActive() }
+    private val hls = HlsTransport(wire, isPaused, { chunked.rateLimiter() }, { abortActive() }, labels)
 
     /** Sudah menyerah menunggu koneksi: file berikutnya langsung ditandai gagal selama koneksi belum kembali. */
     @Volatile
@@ -118,7 +128,7 @@ class ZipDownloader(
                 ZipProgress(
                     index = c.index,
                     total = c.total,
-                    name = if (isPaused()) PAUSE_LABEL else WAIT_NET_LABEL,
+                    name = if (isPaused()) labels.paused else labels.waitNet,
                     fileBytes = e.done,
                     fileTotal = e.expected,
                     overallBytes = c.completedBefore + e.done,
@@ -305,7 +315,7 @@ class ZipDownloader(
         if (unfinished.isEmpty()) return
         try {
             val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
-                unfinished.joinToString("\n") { FailedFile(it.name, it.file, "dibatalkan").label() } + "\n"
+                unfinished.joinToString("\n") { FailedFile(it.name, it.file, labels.cancelled).label() } + "\n"
             zip.putNextEntry(ZipEntry(FAIL_REPORT))
             zip.write(report.toByteArray(Charsets.UTF_8))
             zip.closeEntry()
@@ -418,7 +428,7 @@ class ZipDownloader(
             val now = System.currentTimeMillis()
             if (now - lastCopyEmit < 250L) return
             lastCopyEmit = now
-            onProgress(ZipProgress(0, total, "$COPY_LABEL $label", done, size, completed + done, overallTotal - lost))
+            onProgress(ZipProgress(0, total, "${labels.copyZip} $label", done, size, completed + done, overallTotal - lost))
         }
 
         ZipOutputStream(BufferedOutputStream(out, 64 * 1024)).use { zip ->
@@ -446,7 +456,7 @@ class ZipDownloader(
                     val ff = byName[name]
                     if (ff == null) {
                         // file yang tidak ada di rencana (atau sudah utuh): salin apa adanya
-                        onProgress(ZipProgress(0, total, "$COPY_LABEL $name", 0, 0, completed, overallTotal))
+                        onProgress(ZipProgress(0, total, "${labels.copyZip} $name", 0, 0, completed, overallTotal))
                         zip.putNextEntry(ZipEntry(name))
                         var broken = false
                         while (true) {
@@ -598,7 +608,7 @@ class ZipDownloader(
             }
             resumed = false
 
-            waitUntilAllowed(c, e, wire, isPaused)
+            waitUntilAllowed(c, e, wire, isPaused, labels)
             e.lastError = "" // hanya alasan percobaan terakhir yang disimpan
             e.sawExpiry = false
             // .part hilang atau terpotong sejak dicek (dihapus pihak lain, folder berubah): mulai dari awal, jangan lanjut ke lubang.
@@ -839,8 +849,6 @@ class ZipDownloader(
         val MAX_CONNS_BY_MEMORY: Int = (BUFFER_CAP_BYTES / CHUNK_BYTES - 1).toInt().coerceAtLeast(1)
         const val CHUNK_MIN_BYTES = 32L * 1024 * 1024 // sisa file di bawah ini tidak dibelah
         const val OFFLINE_GRACE_MS = 10_000L
-        const val WAIT_NET_LABEL = "Menunggu koneksi…"
-        const val COPY_LABEL = "Menyalin isi zip lama:"
         const val FAIL_REPORT = ZipDirectory.REPORT_NAME
 
         /** Path di dalam zip: dimulai dari nama folder share, tanpa "/" depan dan tanpa "..". */

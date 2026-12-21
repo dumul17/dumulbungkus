@@ -113,7 +113,7 @@ class WebFetchActivity : AppCompatActivity() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     // pindah halaman utama ke luar TeraBox (redirect, tautan, skema aneh): dibatalkan
                     if (request?.isForMainFrame == true && !isFetchHost(request.url.toString())) {
-                        banner.setText("Halaman mencoba pindah ke luar TeraBox (${request.url.host.orEmpty()}), dibatalkan.")
+                        banner.setText(getString(R.string.err_fetch_escape, request.url.host.orEmpty()))
                         return true
                     }
                     return false
@@ -123,14 +123,14 @@ class WebFetchActivity : AppCompatActivity() {
                     if (request?.isForMainFrame != true || destroyed) return
                     busy = false
                     banner.action.isEnabled = true
-                    banner.setText("Halaman gagal dimuat: ${error?.description ?: "galat jaringan"}")
+                    banner.setText(getString(R.string.err_fetch_load_fail, error?.description ?: getString(R.string.err_fetch_network)))
                 }
 
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                     // tanpa ini sistem mematikan proses app saat proses render WebView mati (memori sempit)
                     busy = false
                     if (!destroyed) {
-                        banner.setText("Mesin halaman web berhenti (memori habis). Tutup layar ini lalu coba lagi.")
+                        banner.setText(getString(R.string.err_login_web_gone))
                         banner.action.isEnabled = false
                     }
                     return true
@@ -151,7 +151,7 @@ class WebFetchActivity : AppCompatActivity() {
         }
 
         banner = WebBanner(this, "Ambil file") { fetchList() }
-        banner.setText("Membuka halaman link…")
+        banner.setText(getString(R.string.err_fetch_opening))
         banner.message.setOnClickListener { if (detail.isNotEmpty()) showDetail() }
         infoBtn = banner.addIcon(R.drawable.ic_info, "Detail galat") { showDetail() }.apply { visibility = View.GONE }
         banner.addIcon(R.drawable.ic_close, "Tutup") { finish() }
@@ -170,7 +170,7 @@ class WebFetchActivity : AppCompatActivity() {
 
         val url = intent.getStringExtra("url")?.takeIf { it.startsWith("http") }
         if (url == null) {
-            banner.setText("Link tidak valid")
+            banner.setText(getString(R.string.err_fetch_invalid))
             banner.action.visibility = View.GONE
             return
         }
@@ -185,14 +185,14 @@ class WebFetchActivity : AppCompatActivity() {
     private fun fetchList() {
         if (busy || isFinishing || destroyed) return
         if (!isFetchHost(web.url)) {
-            banner.setText("Halaman ini bukan TeraBox, tidak diambil.")
+            banner.setText(getString(R.string.err_fetch_not_terabox))
             return
         }
         busy = true
         banner.action.isEnabled = false
         detail = ""
         infoBtn.visibility = View.GONE
-        banner.setText("Mengambil daftar file…")
+        banner.setText(getString(R.string.err_fetch_listing))
         web.evaluateJavascript(SCRIPT.replace("__NONCE__", nonce), null)
         // skrip yang tidak pernah membalas (halaman macet, proses render mati) jangan mengunci tombol selamanya
         watchdog?.let { web.removeCallbacks(it) }
@@ -200,7 +200,7 @@ class WebFetchActivity : AppCompatActivity() {
             if (busy && !destroyed) {
                 busy = false
                 banner.action.isEnabled = true
-                banner.setText("Belum ada balasan dari halaman. Tunggu sebentar, atau ketuk Ambil file untuk mengulang.")
+                banner.setText(getString(R.string.err_fetch_no_reply))
             }
         }
         watchdog = wd
@@ -222,14 +222,14 @@ class WebFetchActivity : AppCompatActivity() {
         val o = try {
             JSONObject(json)
         } catch (e: Exception) {
-            banner.setText("Balasan tidak terbaca: ${e.message}")
+            banner.setText(getString(R.string.err_fetch_unreadable, e.message.orEmpty()))
             return
         }
 
         if (o.optBoolean("ok")) {
             val files = parseWebFiles(o)
             if (files.isEmpty()) {
-                banner.setText("Tidak ada file yang bisa diunduh di link ini.")
+                banner.setText(getString(R.string.err_fetch_no_files))
                 return
             }
             WebFetchHub.info = ShareInfo(
@@ -283,7 +283,7 @@ class WebFetchActivity : AppCompatActivity() {
             setPadding(pad, pad / 2, pad, 0)
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle("Detail galat")
+            .setTitle(R.string.err_detail_title)
             .setView(ScrollView(this).apply { addView(body) })
             .setPositiveButton("Salin") { _, _ ->
                 try {

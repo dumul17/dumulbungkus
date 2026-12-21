@@ -1,5 +1,7 @@
 package app.dumulbungkus.extract
 
+import app.dumulbungkus.R
+
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.HlsMark
@@ -101,9 +103,9 @@ class DirectExtractor(
     override suspend fun fetch(url: String): ShareInfo = withContext(Dispatchers.IO) {
         // v0.36.119: scope operasi ini, diikat ke Job pemanggil: Cek dibatalkan = call dan jeda retry di bawah diputus
         val scope = ExtractScope().also { it.bind(coroutineContext[Job]) }
-        val u = DirectLinks.parse(url) ?: throw FriendlyException("Bukan alamat http atau https yang valid")
+        val u = DirectLinks.parse(url) ?: throw FriendlyException(R.string.err_direct_invalid)
         if (u.scheme != "https") {
-            throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung. Coba ganti awalannya jadi https://")
+            throw FriendlyException(R.string.err_http_unsupported_hint)
         }
         // v0.36.25: video + suara DASH Facebook (penanda #dash=) jadi satu file sementara
         if (DashMark.isMarked(url)) return@withContext fetchDash(url, scope)
@@ -115,7 +117,7 @@ class DirectExtractor(
         val type = p.type.substringBefore(';').trim().lowercase(Locale.ROOT)
         val attachment = p.disposition?.contains("attachment", ignoreCase = true) == true
         if (!attachment && type == "text/html") {
-            throw FriendlyException(MSG_HTML)
+            throw FriendlyException(R.string.err_html_direct)
         }
         // alamat playlist tanpa ekstensi dikenali dari Content-Type-nya
         if (!attachment && type.contains("mpegurl")) return@withContext fetchHls(u, null, scope)
@@ -176,21 +178,21 @@ class DirectExtractor(
      * file `nama.dash` (video lalu suara, berurutan); [FolderRemux.afterComplete] menggabungkannya jadi `nama.mp4` sesudah utuh.
      */
     private fun fetchDash(full: String, scope: ExtractScope): ShareInfo {
-        val parts = DashMark.parse(full) ?: throw FriendlyException("Alamat video Facebook tidak valid")
+        val parts = DashMark.parse(full) ?: throw FriendlyException(R.string.err_fb_video_invalid)
         val headers = headersFor(full)
-        val vUrl = DirectLinks.parse(parts.video) ?: throw FriendlyException("Alamat video Facebook tidak valid")
-        if (vUrl.scheme != "https") throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung.")
+        val vUrl = DirectLinks.parse(parts.video) ?: throw FriendlyException(R.string.err_fb_video_invalid)
+        if (vUrl.scheme != "https") throw FriendlyException(R.string.err_http_unsupported)
         val pv = probe(vUrl, headers, scope)
-        if (pv.type.substringBefore(';').trim().lowercase(Locale.ROOT) == "text/html") throw FriendlyException(MSG_HTML)
+        if (pv.type.substringBefore(';').trim().lowercase(Locale.ROOT) == "text/html") throw FriendlyException(R.string.err_html_direct)
         var total = pv.size
         var unknown = pv.size <= 0L
         var audioSize = -1L
         val aRaw = parts.audio
         if (aRaw != null) {
-            val aUrl = DirectLinks.parse(aRaw) ?: throw FriendlyException("Alamat suara Facebook tidak valid")
-            if (aUrl.scheme != "https") throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung.")
+            val aUrl = DirectLinks.parse(aRaw) ?: throw FriendlyException(R.string.err_fb_audio_invalid)
+            if (aUrl.scheme != "https") throw FriendlyException(R.string.err_http_unsupported)
             val pa = probe(aUrl, headers, scope)
-            if (pa.type.substringBefore(';').trim().lowercase(Locale.ROOT) == "text/html") throw FriendlyException(MSG_HTML)
+            if (pa.type.substringBefore(';').trim().lowercase(Locale.ROOT) == "text/html") throw FriendlyException(R.string.err_html_direct)
             audioSize = pa.size
             if (pa.size <= 0L) unknown = true else total += pa.size
         }
@@ -228,7 +230,7 @@ class DirectExtractor(
 
     /** GET sebuah playlist sebagai teks. Galat HTTP dijelaskan dengan bahasa yang sama dengan [probeOnce]. */
     private fun getText(url: String, headers: Map<String, String>, scope: ExtractScope, callTimeoutMs: Long = 0L): String {
-        val httpUrl = url.toHttpUrlOrNull() ?: throw FriendlyException("Alamat playlist tidak valid")
+        val httpUrl = url.toHttpUrlOrNull() ?: throw FriendlyException(R.string.err_playlist_invalid)
         val req = Request.Builder().url(httpUrl)
             .header("User-Agent", UA)
             .apply { for ((n, v) in headers) header(n, v) }
@@ -243,18 +245,18 @@ class DirectExtractor(
                 val code = r.code
                 when {
                     code == 401 || code == 403 ->
-                        throw FriendlyException("Server menolak playlist (HTTP $code). Link mungkin butuh login, sudah kedaluwarsa, atau hanya jalan di browser.")
+                        throw FriendlyException(R.string.err_playlist_refused, code)
                     code == 404 || code == 410 ->
-                        throw FriendlyException("Playlist tidak ditemukan (HTTP $code). Link mungkin salah atau sudah dihapus.")
+                        throw FriendlyException(R.string.err_playlist_not_found, code)
                     code == 429 ->
-                        throw FriendlyException("Server membatasi permintaan (HTTP 429). Tunggu sebentar lalu Cek lagi.")
-                    !r.isSuccessful -> throw FriendlyException("Server membalas HTTP $code")
+                        throw FriendlyException(R.string.err_rate_limited)
+                    !r.isSuccessful -> throw FriendlyException(R.string.err_server_http, code)
                 }
-                val body = r.body ?: throw FriendlyException("Balasan playlist kosong")
+                val body = r.body ?: throw FriendlyException(R.string.err_playlist_empty_reply)
                 HlsIo.readLimited(body.byteStream(), MAX_PLAYLIST_BYTES)
             }
         } catch (e: UnknownServiceException) {
-            throw FriendlyException("Link ini mengarah ke alamat http:// (tanpa enkripsi), yang tidak didukung.")
+            throw FriendlyException(R.string.err_http_redirect)
         }
         return String(bytes, Charsets.UTF_8)
     }
@@ -279,9 +281,9 @@ class DirectExtractor(
     }
 
     private fun requirePlayable(media: HlsMedia) {
-        media.problem?.let { throw FriendlyException("Playlist HLS ini tidak bisa diunduh: $it") }
+        media.problem?.let { throw FriendlyException(R.string.err_hls_unusable, it) }
         if (media.live) {
-            throw FriendlyException("Ini siaran langsung (live), tidak bisa diunduh. Hanya playlist yang sudah lengkap (video biasa) yang didukung.")
+            throw FriendlyException(R.string.err_hls_live)
         }
     }
 
@@ -294,7 +296,7 @@ class DirectExtractor(
         val url = plainUrl(u)
         val headers = headersFor(u.toString())
         val text = preloaded ?: getText(url, headers, scope)
-        if (!HlsParser.isPlaylist(text)) throw FriendlyException("Isinya bukan playlist HLS (tidak diawali #EXTM3U)")
+        if (!HlsParser.isPlaylist(text)) throw FriendlyException(R.string.err_not_hls)
         val base = hlsBaseName(u)
 
         val variants = HlsParser.parseMaster(text, url)
@@ -434,7 +436,7 @@ class DirectExtractor(
             }
         }
         if (out.isEmpty()) {
-            throw FriendlyException("Tidak ada kualitas yang bisa diunduh" + (firstProblem?.let { ": $it" } ?: ""))
+            throw if (firstProblem != null) FriendlyException(R.string.err_no_quality_why, firstProblem) else FriendlyException(R.string.err_no_quality)
         }
         return out
     }
@@ -445,14 +447,14 @@ class DirectExtractor(
      */
     suspend fun hlsChoices(url: String): List<HlsChoice>? = withContext(Dispatchers.IO) {
         val scope = ExtractScope().also { it.bind(coroutineContext[Job]) } // v0.36.119: sama dengan fetch
-        val u = DirectLinks.parse(url) ?: throw FriendlyException("Bukan alamat http atau https yang valid")
+        val u = DirectLinks.parse(url) ?: throw FriendlyException(R.string.err_direct_invalid)
         if (u.scheme != "https") {
-            throw FriendlyException("Link http:// (tanpa enkripsi) tidak didukung. Coba ganti awalannya jadi https://")
+            throw FriendlyException(R.string.err_http_unsupported_hint)
         }
         val plain = plainUrl(u)
         val headers = headersFor(u.toString())
         val text = getText(plain, headers, scope)
-        if (!HlsParser.isPlaylist(text)) throw FriendlyException("Isinya bukan playlist HLS (tidak diawali #EXTM3U)")
+        if (!HlsParser.isPlaylist(text)) throw FriendlyException(R.string.err_not_hls)
         val variants = HlsParser.parseMaster(text, plain) ?: return@withContext null
         loadChoices(variants, plain, headers, scope) + renditionChoices(text, plain, headers, scope) // v0.36.132: hanya audio dan subtitle di bawah kualitas video
     }
@@ -463,12 +465,12 @@ class DirectExtractor(
         for (attempt in 0 until 2) {
             try {
                 return probeOnce(u, extra, withRange = true, scope) ?: probeOnce(u, extra, withRange = false, scope)
-                    ?: throw FriendlyException("Server menolak permintaan ukuran file")
+                    ?: throw FriendlyException(R.string.err_size_refused)
             } catch (e: FriendlyException) {
                 throw e
             } catch (e: UnknownServiceException) {
                 // OkHttp melarang http:// (cleartext) di Android 9+, termasuk lewat redirect dari https
-                throw FriendlyException("Link ini mengarah ke alamat http:// (tanpa enkripsi), yang tidak didukung.")
+                throw FriendlyException(R.string.err_http_redirect)
             } catch (e: IOException) {
                 scope.check() // call diputus karena dibatalkan bukan kegagalan yang perlu diulang
                 lastIo = e
@@ -491,13 +493,13 @@ class DirectExtractor(
             if (code == 416 && withRange) return null
             when {
                 code == 401 || code == 403 ->
-                    throw FriendlyException("Server menolak (HTTP $code). Link mungkin butuh login, sudah kedaluwarsa, atau hanya jalan di browser.")
+                    throw FriendlyException(R.string.err_file_refused, code)
                 code == 404 || code == 410 ->
-                    throw FriendlyException("File tidak ditemukan (HTTP $code). Link mungkin salah atau sudah dihapus.")
+                    throw FriendlyException(R.string.err_file_not_found, code)
                 code == 429 ->
-                    throw FriendlyException("Server membatasi permintaan (HTTP 429). Tunggu sebentar lalu Cek lagi.")
+                    throw FriendlyException(R.string.err_rate_limited)
                 code != 200 && code != 206 ->
-                    throw FriendlyException("Server membalas HTTP $code")
+                    throw FriendlyException(R.string.err_server_http, code)
             }
             val ranges = code == 206
             val total = if (code == 206) {

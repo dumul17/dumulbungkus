@@ -1,5 +1,7 @@
 package app.dumulbungkus.extract
 
+import app.dumulbungkus.R
+
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
@@ -52,16 +54,16 @@ class PixeldrainExtractor : Extractor {
     }
 
     private fun read(url: String, scope: ExtractScope): ShareInfo {
-        val ref = PixeldrainLinks.parse(url) ?: throw FriendlyException("Bukan link Pixeldrain yang dikenali")
+        val ref = PixeldrainLinks.parse(url) ?: throw FriendlyException(R.string.err_pixeldrain_unrecognized)
         return if (ref.isList) readList(ref.id, scope) else readFile(ref.id, scope)
     }
 
     private fun readFile(id: String, scope: ExtractScope): ShareInfo {
         val j = getJson(PixeldrainLinks.infoUrl(id), scope)
-        failure(j)?.let { throw FriendlyException(it) }
+        failure(j)?.let { throw it }
         val avail = j.optString("availability")
         if (avail.isNotEmpty()) {
-            throw FriendlyException("File ini belum bisa diunduh: " + PixeldrainLinks.explain(avail, j.optString("availability_message")) + ".")
+            throw FriendlyException(R.string.err_pixeldrain_file_blocked, explainArg(avail, j.optString("availability_message")))
         }
         val name = PixeldrainLinks.safeName(j.optString("name")).ifEmpty { id }
         val file = RemoteFile(
@@ -77,8 +79,8 @@ class PixeldrainExtractor : Extractor {
 
     private fun readList(id: String, scope: ExtractScope): ShareInfo {
         val j = getJson(PixeldrainLinks.listUrl(id), scope)
-        failure(j)?.let { throw FriendlyException(it) }
-        val arr = j.optJSONArray("files") ?: throw FriendlyException("Daftar ini kosong.")
+        failure(j)?.let { throw it }
+        val arr = j.optJSONArray("files") ?: throw FriendlyException(R.string.err_pixeldrain_list_empty)
         val title = PixeldrainLinks.safeName(j.optString("title")).ifEmpty { id }
         val used = HashSet<String>()
         val files = ArrayList<RemoteFile>()
@@ -97,7 +99,7 @@ class PixeldrainExtractor : Extractor {
             val avail = e.optString("availability")
             if (avail.isNotEmpty()) {
                 blocked++
-                if (firstWhy.isEmpty()) firstWhy = PixeldrainLinks.explain(avail, e.optString("availability_message"))
+                if (firstWhy.isEmpty()) firstWhy = explainArg(avail, e.optString("availability_message"))
                 continue
             }
             val name = PixeldrainLinks.safeName(e.optString("name")).ifEmpty { fid }
@@ -113,8 +115,8 @@ class PixeldrainExtractor : Extractor {
             )
         }
         if (files.isEmpty()) {
-            if (blocked > 0) throw FriendlyException("Semua file di daftar ini belum bisa diunduh: $firstWhy.")
-            throw FriendlyException("Daftar ini kosong, atau semua filenya sudah dihapus.")
+            if (blocked > 0) throw FriendlyException(R.string.err_pixeldrain_all_blocked, firstWhy)
+            throw FriendlyException(R.string.err_pixeldrain_list_gone)
         }
         return ShareInfo(
             title = "/$title",
@@ -125,9 +127,21 @@ class PixeldrainExtractor : Extractor {
     }
 
     /** Balasan 200 yang berisi `{"success":false,...}`: pesan galat untuk user, atau null kalau tidak ada. */
-    private fun failure(j: JSONObject): String? {
+    private fun failure(j: JSONObject): FriendlyException? {
         if (!j.has("success") || j.optBoolean("success", true)) return null
-        return "Pixeldrain: " + PixeldrainLinks.explain(j.optString("value").ifEmpty { "galat tak dikenal" }, j.optString("message")) + "."
+        return FriendlyException(R.string.err_pixeldrain_prefix, explainArg(j.optString("value"), j.optString("message")))
+    }
+
+    /** Kode galat dikenal jadi penanda resource; pesan server/kode asing apa adanya. Diterjemahkan ErrorMessages. */
+    private fun explainArg(value: String, message: String): String = when (value) {
+        "not_found" -> "\u0001err_pixeldrain_not_found"
+        "file_rate_limited_captcha_required" -> "\u0001err_pixeldrain_file_captcha"
+        "ip_download_limited_captcha_required" -> "\u0001err_pixeldrain_ip_captcha"
+        "server_overload_captcha_required" -> "\u0001err_pixeldrain_overload"
+        "virus_detected_captcha_required" -> "\u0001err_pixeldrain_virus"
+        "hotlink_detected" -> "\u0001err_pixeldrain_hotlink"
+        "" -> if (message.isEmpty()) "\u0001err_unknown" else message
+        else -> message.ifEmpty { value }
     }
 
     /** Thumbnail hanya untuk file yang punya (tipe gambar/video/PDF). Server mengisi `thumbnail_href`; kosong = tidak ada. */
@@ -160,7 +174,7 @@ class PixeldrainExtractor : Extractor {
                             val err = try { JSONObject(body) } catch (_: org.json.JSONException) { null }
                             val value = err?.optString("value").orEmpty()
                             val msg = err?.optString("message").orEmpty()
-                            throw FriendlyException("Pixeldrain: " + PixeldrainLinks.explain(value.ifEmpty { "HTTP ${r.code}" }, msg) + ".")
+                            throw FriendlyException(R.string.err_pixeldrain_prefix, explainArg(value.ifEmpty { "HTTP ${r.code}" }, msg))
                         }
                     }
                 }

@@ -25,7 +25,17 @@ object ErrorMessages {
 
         // pesan dari sumber yang sudah ramah (mis. Drive: folder tidak publik), tampilkan apa adanya
         if (e is FriendlyException) {
-            return Friendly(raw ?: ctx.getString(R.string.err_generic), null)
+            fun resolve(f: FriendlyException): String =
+                if (f.resId != 0) ctx.getString(f.resId, *f.args.map { a ->
+                    when {
+                        a is FriendlyException -> resolve(a)
+                        a is String && a.startsWith("\u0001") ->
+                            ctx.getString(ctx.resources.getIdentifier(a.drop(1), "string", ctx.packageName))
+                        else -> a
+                    }
+                }.toTypedArray())
+                else f.message ?: ctx.getString(R.string.err_generic)
+            return Friendly(resolve(e), null)
         }
 
         // pesan dari require(...) sudah ramah, tampilkan apa adanya

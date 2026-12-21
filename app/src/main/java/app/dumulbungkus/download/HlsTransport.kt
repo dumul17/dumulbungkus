@@ -52,6 +52,7 @@ internal class HlsTransport(
     private val isPaused: () -> Boolean,
     private val rateLimiter: () -> RateLimiter?,
     private val abortActive: () -> Unit,
+    private val labels: ProgressLabels = ProgressLabels(),
 ) {
     /**
      * v0.36.7: unduh video HLS. Playlist dibaca ([HlsLoader]), lalu tiap potongan (segmen, atau bagian inisialisasi fMP4)
@@ -313,7 +314,7 @@ internal class HlsTransport(
                 while (true) {
                     c.check()
                     if (isPaused()) return@use HLS_PAUSED
-                    waitUntilAllowed(c, e, wire, isPaused)
+                    waitUntilAllowed(c, e, wire, isPaused, labels)
                     val n = try {
                         input.read(c.buf).also { wire.pulled(it) }
                     } catch (ex: IOException) {
@@ -471,7 +472,7 @@ internal class HlsTransport(
                     data = ready.remove(k)
                 }
                 val chunk = data ?: break // potongan k gagal atau kebesaran: yang sebelumnya sudah tertulis tetap dipakai
-                waitUntilAllowed(c, e, wire, isPaused)
+                waitUntilAllowed(c, e, wire, isPaused, labels)
                 var off = (e.done - cum).coerceIn(0L, chunk.size.toLong()).toInt() // byte potongan ini yang sudah tertulis (Lanjutkan)
                 if (off < chunk.size && !e.open) {
                     c.sink.begin(e.name, e.done)

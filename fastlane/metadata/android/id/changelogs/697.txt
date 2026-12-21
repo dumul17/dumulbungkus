@@ -1,0 +1,1 @@
+Pesan error extractor dan unduhan kini ikut bahasa sistem (Inggris/Indonesia), termasuk label progres unduhan.
