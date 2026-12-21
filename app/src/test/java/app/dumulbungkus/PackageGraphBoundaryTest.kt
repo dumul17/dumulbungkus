@@ -50,6 +50,10 @@ import org.junit.Test
  * v0.36.475 (tema ekspor-impor, patch 2): `ui.TemaAktif` (state Compose + prefs) jadi satu-satunya pembaca palet di sisi Compose; DumulBungkusTheme dan
  * GlassSurface tidak lagi mengimpor `ActivePalette` (GlassToast tetap, itu sisi View). `ui>core` 35 -> 36 (DumulBungkusTheme 1, GlassSurface 1, GlassToast 1,
  * TemaAktif 3: ActivePalette, ThemeJson, ThemePalette), `ui>storage` 34 -> 35 (TemaAktif: Prefs).
+ * v0.36.476 (tema ekspor-impor, patch 3): tema tersimpan pindah ke `storage.TemaStore` supaya layar non-Compose yang jadi pintu pertama proses juga memuatnya:
+ * `storage>core` 7 -> 10 (TemaStore: ActivePalette, ThemeJson, ThemePalette), `browser>storage` 15 -> 17 (BrowserActivity, SearchWidgetActivity),
+ * `extract>storage` 4 -> 5 (LoginActivity), `ui>storage` 35 -> 36 (GlassToast; TemaAktif ganti Prefs dengan TemaStore). Kartu Tema ekspor-impor:
+ * `ui>core` 36 -> 38 (TemaCard +3: ThemeContrast, ThemeJson, ThemePalette; TemaAktif -1: ThemeJson).
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -67,23 +71,23 @@ class PackageGraphBoundaryTest {
         "browser>script" to 16,
         "browser>vault" to 18, // v0.36.405 batch 6: AutofillPrompt 4 + VaultUnlockDialog 1; v0.36.407 BrowserActivity +CaptureKind
         "browser>vaultsession" to 4, // v0.36.405: CapturePrompt + AutofillPrompt + VaultUnlockDialog; v0.36.407 BrowserLifecycle latar vault
-        "browser>storage" to 15,
+        "browser>storage" to 17, // v0.36.476: BrowserActivity + SearchWidgetActivity memuat tema (TemaStore)
         "download>core" to 50,
         "download>extract" to 7,
         "download>media" to 12,
         "download>storage" to 36,
         "extract>core" to 59,
         "extract>media" to 5,
-        "extract>storage" to 4,
+        "extract>storage" to 5, // v0.36.476: LoginActivity memuat tema (TemaStore)
         "media>core" to 10,
         "root>browser" to 1,
-        "storage>core" to 7,
+        "storage>core" to 10, // v0.36.476: TemaStore (ActivePalette, ThemeJson, ThemePalette)
         "ui>backup" to 1,
-        "ui>core" to 36, // v0.36.475: palet tema (DumulBungkusTheme 1, GlassSurface 1, GlassToast 1, TemaAktif 3); v0.36.474: 35
+        "ui>core" to 38, // v0.36.476: kartu Tema ekspor-impor (TemaCard 3, TemaAktif 2); v0.36.475: 36: palet tema (DumulBungkusTheme 1, GlassSurface 1, GlassToast 1, TemaAktif 3); v0.36.474: 35
         "ui>download" to 64,
         "ui>extract" to 17,
         "ui>media" to 13, // v0.36.457: BerkasConvert mengimpor RemuxLog (failAlert + log remux)
-        "ui>storage" to 35, // v0.36.475: TemaAktif memakai Prefs (tema tersimpan)
+        "ui>storage" to 36, // v0.36.476: TemaAktif (TemaStore) + GlassToast (TemaStore); v0.36.475: 35
         "ui>vault" to 19,
         "ui>vaultsession" to 2,
         "vault>core" to 1,

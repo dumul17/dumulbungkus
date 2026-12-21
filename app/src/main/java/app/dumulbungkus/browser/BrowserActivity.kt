@@ -99,6 +99,7 @@ import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RequestHeaders
 import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.storage.Prefs
+import app.dumulbungkus.storage.TemaStore
 import app.dumulbungkus.core.ActivityTargets
 import app.dumulbungkus.vault.CaptureCandidate
 import app.dumulbungkus.vault.CaptureKind
@@ -687,6 +688,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        TemaStore.muat(this) // v0.36.476: bisa jadi layar pertama proses; kaca bar/kapsul membaca palet aktif
         if (sendToDownloader(intent)) {
             forwarded = true
             finish() // finish() di onCreate: sistem langsung memanggil onDestroy, tanpa onStart/onResume

@@ -1,0 +1,1 @@
+- Kartu Tema kini bisa ekspor dan impor berkas tema: pilih berkas JSON, lihat pratinjau warnanya (ada peringatan kontras), lalu terapkan tanpa restart. Tema tersimpan juga ikut dimuat kalau browser atau layar login yang terbuka lebih dulu.

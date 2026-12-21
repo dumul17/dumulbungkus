@@ -8,6 +8,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.StringRes
 import app.dumulbungkus.core.ActivePalette
+import app.dumulbungkus.storage.TemaStore
 
 /**
  * v0.36.471: toast berbahan kaca (hijau daun di atas, semburat ungu jantung pisang di bawah, tepi kuning tipis; v0.36.474: warnanya dari palet aktif), pengganti
@@ -23,6 +24,7 @@ object GlassToast {
     @Suppress("DEPRECATION")
     fun makeText(ctx: Context, text: CharSequence, duration: Int): Toast {
         val app = ctx.applicationContext
+        TemaStore.muat(app) // v0.36.476: toast bisa jadi hal pertama yang tampil di proses baru (mis. dari layanan)
         if (!inForeground(app)) return Toast.makeText(app, text, duration)
         val dm = app.resources.displayMetrics
         fun dp(v: Int) = (v * dm.density).toInt()

@@ -13,6 +13,14 @@ package app.dumulbungkus.core
 object ThemeJson {
     const val VERSI = 1
     const val MAKS_KARAKTER = 64 * 1024
+
+    /** Batas BYTE berkas yang dibaca dari luar (sebelum didekode), supaya berkas raksasa tidak pernah dimuat utuh ke memori. */
+    const val MAKS_BYTES = 64 * 1024
+
+    const val PESAN_TERLALU_BESAR = "Berkas terlalu besar (maksimal 64 KB)"
+
+    /** Nama tema bawaan di berkas ekspor (tema aktif bawaan tidak punya nama tersimpan). */
+    const val NAMA_BAWAAN = "Hijau Daun"
     const val MAKS_NAMA = 40
     private const val MAKS_DALAM = 8
 
@@ -42,6 +50,45 @@ object ThemeJson {
         return if (a == 0xFF) "#%06X".format(rgb) else "#%02X%06X".format(a, rgb)
     }
 
+    /**
+     * v0.36.476: baca [input] paling banyak [MAKS_BYTES] byte; null kalau lebih besar. Berhenti membaca begitu melewati batas
+     * (berkas dari luar tidak dipercaya, jangan baca sampai habis).
+     */
+    fun bacaBatas(input: java.io.InputStream): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            if (out.size() > MAKS_BYTES) return null
+        }
+        return out.toByteArray()
+    }
+
+    /** Baca berkas dari luar dengan batas ukuran lalu [parse]: jalan masuk tunggal impor tema. */
+    fun baca(input: java.io.InputStream): Hasil {
+        val b = bacaBatas(input) ?: return Hasil.Gagal(PESAN_TERLALU_BESAR)
+        return parseBytes(b)
+    }
+
+    /** Dekode UTF-8 lalu [parse]; melewati [MAKS_BYTES] ditolak dengan pesan yang sama dengan batas karakter. */
+    fun parseBytes(b: ByteArray): Hasil {
+        if (b.size > MAKS_BYTES) return Hasil.Gagal(PESAN_TERLALU_BESAR)
+        return parse(String(b, Charsets.UTF_8))
+    }
+
+    /** Nama berkas ekspor: `bungkus-tema-<nama>.json`, nama dijadikan huruf kecil/angka/strip (ASCII); kosong jadi `tema`. */
+    fun namaBerkas(nama: String): String {
+        val slug = StringBuilder()
+        for (c in nama.lowercase()) {
+            val ok = c in 'a'..'z' || c in '0'..'9'
+            if (ok) slug.append(c) else if (slug.isNotEmpty() && slug.last() != '-') slug.append('-')
+        }
+        val isi = slug.toString().trim('-').ifEmpty { "tema" }
+        return "bungkus-tema-$isi.json"
+    }
+
     fun bersihkanNama(s: String): String = s.filterNot { it.isISOControl() }.trim().take(MAKS_NAMA)
 
     /** Tulis palet LENGKAP (semua kunci) supaya berkas hasil ekspor selalu utuh. */
@@ -59,7 +106,7 @@ object ThemeJson {
     }
 
     fun parse(teks: String): Hasil {
-        if (teks.length > MAKS_KARAKTER) return Hasil.Gagal("Berkas terlalu besar (maksimal 64 KB)")
+        if (teks.length > MAKS_KARAKTER) return Hasil.Gagal(PESAN_TERLALU_BESAR)
         val akar = try {
             Pembaca(teks.removePrefix("\uFEFF")).bacaDokumen()
         } catch (e: GalatJson) {

@@ -11,28 +11,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.core.view.WindowCompat
 import app.dumulbungkus.core.ActivePalette
-import app.dumulbungkus.core.ThemeJson
 import app.dumulbungkus.core.ThemePalette
-import app.dumulbungkus.storage.Prefs
+import app.dumulbungkus.storage.TemaStore
 
 /**
- * v0.36.475 (tema ekspor-impor, patch 2): tema yang sedang dipakai, dari penyimpanan sampai layar.
+ * v0.36.475 (tema ekspor-impor, patch 2): tema yang sedang dipakai, sisi Compose.
  *
  * - [palet] dan [nama] adalah state Compose: `Cyber.*`, skema Material, dan `Modifier.glass` membacanya lewat sini, jadi mengganti tema
- *   menyusun ulang layar Compose tanpa restart. Tulisan selalu ikut menyalin palet ke [ActivePalette] (core), yang dibaca sisi View
- *   (toast kaca, `BrowserGlass`, `LoginActivity`) yang tidak boleh mengimpor ui.
- * - Disimpan di `Prefs` sebagai teks berkas tema (format `core.ThemeJson`) + nama. Tidak ada kunci = bawaan ([ThemePalette.Bawaan]).
- * - [muat] dipanggil sekali per proses dari `ComposeHostActivity.onCreate`. Tema tersimpan yang rusak (tidak lolos [ThemeJson.parse])
- *   dibuang dan app jatuh ke bawaan; app tidak pernah gagal start karena tema.
- *
- * Patch ini belum punya jalan masuk tema selain bawaan (impor berkas menyusul di 476), jadi [terapkan] belum dipanggil siapa pun.
+ *   menyusun ulang layar Compose tanpa restart.
+ * - v0.36.476: penyimpanan dan [ActivePalette] (sisi View: toast kaca, `BrowserGlass`, `LoginActivity`) dipegang `storage.TemaStore`,
+ *   supaya layar non-Compose yang jadi pintu pertama proses juga memuat tema tersimpan. Objek ini hanya menyalin hasilnya ke state.
+ * - [muat] dipanggil dari `ComposeHostActivity.onCreate`; tema tersimpan yang rusak dibuang di [TemaStore.muat] (bawaan).
  */
 object TemaAktif {
     private var paletState by mutableStateOf(ThemePalette.Bawaan)
     private var namaState by mutableStateOf("")
-
-    @Volatile
-    private var dimuat = false
 
     val palet: ThemePalette get() = paletState
 
@@ -42,31 +35,24 @@ object TemaAktif {
     val bawaan: Boolean get() = paletState === ThemePalette.Bawaan
 
     fun muat(ctx: Context) {
-        if (dimuat) return
-        dimuat = true
-        val json = Prefs.temaJson(ctx) ?: return
-        when (val h = ThemeJson.parse(json)) {
-            is ThemeJson.Hasil.Ok -> pasang(h.nama.ifEmpty { Prefs.temaNama(ctx) }, h.palet)
-            is ThemeJson.Hasil.Gagal -> Prefs.hapusTema(ctx)
-        }
+        TemaStore.muat(ctx)
+        salin()
     }
 
-    /** Pakai [palet] bernama [nama] dan simpan. Dipakai impor berkas (patch 476). */
+    /** Pakai [palet] bernama [nama] dan simpan (impor berkas tema). */
     fun terapkan(ctx: Context, nama: String, palet: ThemePalette) {
-        val bersih = ThemeJson.bersihkanNama(nama)
-        Prefs.setTema(ctx, ThemeJson.serialize(bersih, palet), bersih)
-        pasang(bersih, palet)
+        TemaStore.terapkan(ctx, nama, palet)
+        salin()
     }
 
     fun kembaliKeBawaan(ctx: Context) {
-        Prefs.hapusTema(ctx)
-        pasang("", ThemePalette.Bawaan)
+        TemaStore.kembaliKeBawaan(ctx)
+        salin()
     }
 
-    private fun pasang(nama: String, palet: ThemePalette) {
-        ActivePalette.current = palet
-        paletState = palet
-        namaState = nama
+    private fun salin() {
+        paletState = ActivePalette.current
+        namaState = TemaStore.nama
     }
 }
 

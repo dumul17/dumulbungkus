@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import app.dumulbungkus.R
 import app.dumulbungkus.browser.shell.BrowserGlass
 import app.dumulbungkus.browser.tab.BrowserStore
+import app.dumulbungkus.storage.TemaStore
 
 /**
  * v0.36.96: kotak ketik kecil yang dibuka ketukan widget [SearchWidget]. Layar transparan dengan satu kolom di atas, keyboard langsung
@@ -29,6 +30,7 @@ class SearchWidgetActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        TemaStore.muat(this) // v0.36.476: layar pertama proses; kapsul kaca membaca palet aktif
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
         val dp = resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()

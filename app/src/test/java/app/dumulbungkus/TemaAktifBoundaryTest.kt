@@ -6,7 +6,8 @@ import org.junit.Test
 
 /**
  * v0.36.475 (tema ekspor-impor, patch 2): pagar sumber untuk tema aktif (gaya [PrefsBoundaryTest]).
- * - `ActivePalette.current` hanya ditulis `ui.TemaAktif`, supaya state Compose dan palet sisi View tidak pernah berselisih.
+ * - `ActivePalette.current` hanya ditulis `storage.TemaStore` (v0.36.476; di 475 masih `ui.TemaAktif`), yang dipanggil `ui.TemaAktif` untuk state Compose,
+ *   supaya state Compose dan palet sisi View tidak pernah berselisih.
  * - Kode Compose di ui membaca palet lewat `TemaAktif.palet` (state, jadi layar ikut tersusun ulang), bukan `ActivePalette` langsung;
  *   satu-satunya pengecualian `GlassToast` (View, dibangun saat tampil).
  * - Kunci tema di prefs hanya dibaca/ditulis lewat `Prefs.temaJson/setTema/hapusTema`, bukan dengan nama kunci di tempat lain.
@@ -20,7 +21,7 @@ class TemaAktifBoundaryTest {
     @Test fun hanyaTemaAktifMenulisPaletAktif() {
         val tulis = Regex("""ActivePalette\.current\s*=[^=]""")
         val pemakai = AkarSumber.kt().filter { f -> code(f).any { tulis.containsMatchIn(it) } }.map { it.name }.toList()
-        assertEquals(listOf("TemaAktif.kt"), pemakai)
+        assertEquals(listOf("TemaStore.kt"), pemakai)
     }
 
     @Test fun composeMembacaPaletLewatTemaAktif() {
@@ -32,6 +33,13 @@ class TemaAktifBoundaryTest {
     @Test fun kunciTemaHanyaDiPrefs() {
         val pemakai = AkarSumber.kt().filter { f -> code(f).any { "\"tema_json\"" in it || "\"tema_nama\"" in it } }.map { it.name }.toList()
         assertEquals(listOf("Prefs.kt"), pemakai)
+    }
+
+    @Test fun semuaPintuMasukProsesMemuatTema() {
+        // layar yang bisa jadi pertama di proses baru memuat tema tersimpan sendiri (v0.36.476); muat idempoten
+        for (n in listOf("browser/BrowserActivity.kt", "browser/SearchWidgetActivity.kt", "extract/LoginActivity.kt", "ui/GlassToast.kt")) {
+            assertTrue(n, code(AkarSumber.berkas(n)).any { "TemaStore.muat(" in it })
+        }
     }
 
     @Test fun hostMemuatTemaDanMenyelaraskanBilahSistem() {

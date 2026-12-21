@@ -1,26 +1,149 @@
 package app.dumulbungkus.ui
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
+import app.dumulbungkus.core.ThemeContrast
+import app.dumulbungkus.core.ThemeJson
+import app.dumulbungkus.core.ThemePalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
- * v0.36.475 (tema ekspor-impor, patch 2): kartu Tema di tab Lainnya, sejajar [BackupCard]. Untuk sekarang hanya nama tema aktif dan
- * "Kembali ke bawaan"; Ekspor dan Impor berkas menyusul di patch berikutnya. Membaca [TemaAktif], jadi ikut berubah begitu tema diganti.
+ * v0.36.475 (tema ekspor-impor, patch 2): kartu Tema di tab Lainnya, sejajar [BackupCard]: nama tema aktif dan "Kembali ke bawaan".
+ * v0.36.476 (patch 3): Ekspor (palet aktif LENGKAP ke `bungkus-tema-<nama>.json`) dan Impor (pilih berkas, validasi, pratinjau, lalu
+ * Terapkan). Pola SAF sama dengan [BackupCard]. Berkas dari luar tidak dipercaya: dibaca paling banyak 64 KB, nilai yang salah menolak
+ * SELURUH impor dengan menyebut kuncinya ([ThemeJson.parse]); kontras yang buruk hanya diperingatkan di pratinjau, tidak memblokir.
+ * Diterapkan tanpa restart: [TemaAktif] adalah state Compose.
  */
 @Composable
 internal fun TemaCard() {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<ThemeJson.Hasil.Ok?>(null) }
+
+    fun say(@StringRes res: Int, vararg args: Any) {
+        GlassToast.makeText(ctx, ctx.getString(res, *args), Toast.LENGTH_LONG).show()
+    }
+
     val aktif = when {
         TemaAktif.bawaan -> stringResource(R.string.tema_bawaan)
         TemaAktif.nama.isEmpty() -> stringResource(R.string.tema_tanpa_nama)
         else -> TemaAktif.nama
     }
+    val namaEkspor = TemaAktif.nama.ifEmpty { ThemeJson.NAMA_BAWAAN }
+
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val teks = ThemeJson.serialize(namaEkspor, TemaAktif.palet) // diambil sekarang: yang diekspor = yang tampil saat ini
+            scope.launch {
+                working = true
+                val err: String? = withContext(Dispatchers.IO) {
+                    try {
+                        val stream = ctx.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("tidak bisa menulis berkas")
+                        stream.use { it.write(teks.toByteArray(Charsets.UTF_8)) }
+                        null
+                    } catch (e: Exception) {
+                        e.message ?: e.javaClass.simpleName
+                    }
+                }
+                working = false
+                if (err == null) say(R.string.tema_export_ok) else say(R.string.tema_export_fail, err)
+            }
+        }
+    }
+
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                working = true
+                val hasil: ThemeJson.Hasil? = withContext(Dispatchers.IO) {
+                    try {
+                        ctx.contentResolver.openInputStream(uri)?.use { ThemeJson.baca(it) }
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                working = false
+                when (hasil) {
+                    null -> say(R.string.tema_import_unreadable)
+                    is ThemeJson.Hasil.Gagal -> say(R.string.tema_import_invalid, hasil.pesan)
+                    is ThemeJson.Hasil.Ok -> pending = hasil
+                }
+            }
+        }
+    }
+
+    pending?.let { h ->
+        val peringatan = remember(h) { ThemeContrast.peringatan(h.palet) }
+        val nama = h.nama.ifEmpty { stringResource(R.string.tema_tanpa_nama) }
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(stringResource(R.string.tema_preview_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(text = nama, style = MaterialTheme.typography.titleSmall)
+                    TemaSwatch(h.palet)
+                    if (h.kunciTakDikenal.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.tema_preview_unknown, h.kunciTakDikenal.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (peringatan.isNotEmpty()) {
+                        Text(text = stringResource(R.string.tema_preview_warn_title), style = MaterialTheme.typography.bodyMedium)
+                        for (w in peringatan) Text(text = w, style = MaterialTheme.typography.bodySmall, color = Cyber.Amber)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    TemaAktif.terapkan(ctx, h.nama, h.palet)
+                    pending = null
+                    say(R.string.tema_applied, nama)
+                }) { Text(stringResource(R.string.tema_preview_apply)) }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+    }
+
     Section {
         Text(text = stringResource(R.string.tema_title), style = MaterialTheme.typography.titleMedium)
         Text(
@@ -30,11 +153,40 @@ internal fun TemaCard() {
         )
         Text(text = stringResource(R.string.tema_aktif, aktif), style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(
+            onClick = { create.launch(ThemeJson.namaBerkas(namaEkspor)) },
+            enabled = !working,
+        ) { Text(stringResource(R.string.tema_export)) }
+        OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }, enabled = !working) {
+            Text(stringResource(R.string.tema_import))
+        }
+        OutlinedButton(
             onClick = {
                 TemaAktif.kembaliKeBawaan(ctx)
-                GlassToast.makeText(ctx, R.string.tema_reset_done, Toast.LENGTH_SHORT).show()
+                say(R.string.tema_reset_done)
             },
-            enabled = !TemaAktif.bawaan,
+            enabled = !TemaAktif.bawaan && !working,
         ) { Text(stringResource(R.string.tema_reset)) }
+    }
+}
+
+/** Pratinjau impor: gradien latar, kartu (surface) dengan teksnya, dan dua aksen. Bukan render ulang seluruh app. */
+@Composable
+private fun TemaSwatch(p: ThemePalette) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Brush.verticalGradient(listOf(Color(p.backgroundTop), Color(p.background), Color(p.backgroundBottom))))
+            .padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Color(p.surface)),
+            contentAlignment = Alignment.Center,
+        ) { Text(text = "Aa", color = Color(p.onSurface), style = MaterialTheme.typography.titleMedium) }
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Color(p.primary)))
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Color(p.accentB)))
     }
 }

@@ -1,0 +1,1 @@
+- Theme card now exports and imports theme files: pick a JSON file, preview the colors (with a contrast warning), then apply without restarting. Saved themes now also load when the browser or login screen opens first.

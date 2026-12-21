@@ -10,10 +10,11 @@ import org.junit.Test
  * jadi tempat sampah util; berkas baru masuk core hanya lewat keputusan sengaja (perbarui [isi]).
  * v0.36.353 (batch 3b): pengenal link (LinkSource, Sources, LinkFinder, SourceRouter, dan pengenal URL tiap sumber) masuk core.
  * v0.36.363 (batch 5, sisa): tipe kontrak kecil Extractor masuk core: `ExtractScope` (pembatalan satu operasi; cuma okhttp3 + coroutines), `HlsPlaylist`, `HeadProbe`.
+ * v0.36.476 (tema ekspor-impor, patch 3): `ThemeContrast` (kontras teks-latar buat peringatan pratinjau impor tema, murni) masuk core.
  * v0.36.474 (tema ekspor-impor, patch 1): `ThemePalette` (token warna tema sebagai ARGB Long + palet aktif) dan `ThemeJson` (baca/tulis berkas tema, murni Kotlin) masuk core.
  */
 class CorePackageBoundaryTest {
-    private val isi = listOf("ActivityTargets.kt", "BodyCap.kt", "DashMark.kt", "DirectLinks.kt", "DownloadSource.kt", "DriveLinks.kt", "ExtractScope.kt", "HeadProbe.kt", "HlsMark.kt", "HlsPlaylist.kt", "LeastBusy.kt", "LinkClean.kt", "LinkFinder.kt", "LinkSource.kt", "MediaKind.kt", "PixeldrainLinks.kt", "RedirectGuard.kt", "RemoteFile.kt", "ShareInfo.kt", "Site.kt", "SizeText.kt", "SourceRouter.kt", "Sources.kt", "TeraBoxLinks.kt", "ThemeJson.kt", "ThemePalette.kt", "UrlFast.kt", "UrlHost.kt")
+    private val isi = listOf("ActivityTargets.kt", "BodyCap.kt", "DashMark.kt", "DirectLinks.kt", "DownloadSource.kt", "DriveLinks.kt", "ExtractScope.kt", "HeadProbe.kt", "HlsMark.kt", "HlsPlaylist.kt", "LeastBusy.kt", "LinkClean.kt", "LinkFinder.kt", "LinkSource.kt", "MediaKind.kt", "PixeldrainLinks.kt", "RedirectGuard.kt", "RemoteFile.kt", "ShareInfo.kt", "Site.kt", "SizeText.kt", "SourceRouter.kt", "Sources.kt", "TeraBoxLinks.kt", "ThemeContrast.kt", "ThemeJson.kt", "ThemePalette.kt", "UrlFast.kt", "UrlHost.kt")
 
     private fun files() = AkarSumber.kt("core").toList()
 

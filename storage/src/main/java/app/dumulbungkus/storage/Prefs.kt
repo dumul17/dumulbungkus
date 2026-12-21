@@ -394,7 +394,7 @@ object Prefs {
 
     /**
      * v0.36.475 (tema ekspor-impor, patch 2): tema aktif yang bukan bawaan, disimpan sebagai teks berkas tema (JSON, format
-     * `core.ThemeJson`) plus namanya. Storage hanya menyimpan teksnya; yang mem-parse dan mengisi palet aktif adalah `ui.TemaAktif`.
+     * `core.ThemeJson`) plus namanya. Prefs hanya menyimpan teksnya; yang mem-parse dan mengisi palet aktif adalah [TemaStore].
      * Tidak ada kunci = tema bawaan.
      */
     fun temaJson(ctx: Context): String? = AppPrefs.sp(ctx).getString(KEY_TEMA_JSON, null)

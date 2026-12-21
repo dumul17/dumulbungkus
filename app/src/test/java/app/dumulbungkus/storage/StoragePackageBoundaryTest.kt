@@ -11,9 +11,10 @@ import org.junit.Test
  * v0.36.360: `SniffHeaders` (header titipan per URL, dulu di browser) masuk storage (batch 5); daun, nol impor package app.
  * v0.36.382 (multi-module, storage): ketujuh berkas pindah verbatim ke modul Gradle `:storage` (`storage/src/main/java/...`). Satu-satunya
  * perubahan produksi: `Updater.compareVersions` dari `internal` jadi public (dipakai ComposeHostActivity di :app; `internal` tidak tembus modul).
+ * v0.36.476 (tema ekspor-impor, patch 3): `TemaStore` (tema tersimpan + satu-satunya penulis `core.ActivePalette.current`) masuk storage; storage>core 7 -> 10.
  */
 class StoragePackageBoundaryTest {
-    private val bolehDariLuar = setOf("core.BODY_PARSE_MAX", "core.LinkFinder", "core.ShareInfo", "core.Sources", "core.textCapped")
+    private val bolehDariLuar = setOf("core.ActivePalette", "core.BODY_PARSE_MAX", "core.LinkFinder", "core.ShareInfo", "core.Sources", "core.ThemeJson", "core.ThemePalette", "core.textCapped")
 
     private fun files() = AkarSumber.kt("storage").toList()
 
@@ -22,7 +23,7 @@ class StoragePackageBoundaryTest {
     }
 
     @Test fun isiStorageLengkap() {
-        assertEquals(listOf("AppPrefs.kt", "BrowserPrefs.kt", "Envelope.kt", "History.kt", "Prefs.kt", "Sessions.kt", "SniffHeaders.kt", "Updater.kt"), files().map { it.name }.sorted())
+        assertEquals(listOf("AppPrefs.kt", "BrowserPrefs.kt", "Envelope.kt", "History.kt", "Prefs.kt", "Sessions.kt", "SniffHeaders.kt", "TemaStore.kt", "Updater.kt"), files().map { it.name }.sorted())
     }
 
     @Test fun imporRootTidakBertambah() {
