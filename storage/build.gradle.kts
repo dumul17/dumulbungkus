@@ -42,5 +42,5 @@ dependencies {
     // jadi konsumen :storage wajib melihat :core di compile classpath. OkHttp + coroutines ikut lewat `api` milik :core.
     api(project(":core"))
     // FileProvider (Updater.install). Versi sama dengan yang sudah ditarik appcompat/activity di :app.
-    implementation("androidx.core:core:1.13.0")
+    implementation("androidx.core:core:1.20.0")
 }
