@@ -10,7 +10,7 @@ buildscript {
         resolutionStrategy {
             // Netty disamakan semua modul yang ada di classpath AGP supaya tidak skew.
             force("io.netty:netty-buffer:4.1.137.Final")
-            force("io.netty:netty-codec:4.1.137.Final")
+            force("io.netty:netty-codec:4.2.22.Final")
             force("io.netty:netty-codec-http:4.1.137.Final")
             force("io.netty:netty-codec-http2:4.1.137.Final")
             force("io.netty:netty-codec-socks:4.1.137.Final")
