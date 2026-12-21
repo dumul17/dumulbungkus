@@ -21,7 +21,7 @@ buildscript {
             force("io.netty:netty-transport:4.1.137.Final")
             force("io.netty:netty-transport-native-unix-common:4.1.137.Final")
             // BouncyCastle: verifikasi tanda tangan di build, jangan dismiss.
-            force("org.bouncycastle:bcprov-jdk18on:1.85")
+            force("org.bouncycastle:bcprov-jdk18on:1.87")
             force("org.bouncycastle:bcpkix-jdk18on:1.85")
             force("org.bouncycastle:bcutil-jdk18on:1.85")
             force("com.google.protobuf:protobuf-java:3.25.5")
