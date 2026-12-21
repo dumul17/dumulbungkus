@@ -1,0 +1,2 @@
+- The More tab is now organized into six groups: Accounts, Appearance, Downloads, Browser, Data & backup, and Support & about.
+- Accounts, theme, paste bubble, download mode, streaming, schedule, low battery, and default browser are now compact rows showing their status; open a row for details.

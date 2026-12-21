@@ -579,4 +579,15 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="tema_import_desc">Pilih berkas JSON, lihat pratinjau dulu</string>
     <string name="tema_reset_desc">Lepas tema kustom</string>
     <string name="tema_reset_sudah">Sudah memakai bawaan</string>
+    <!-- v0.36.481: ringkasan baris Unduhan dan Browser -->
+    <string name="parallel_ringkas">%1$d file × %2$d koneksi</string>
+    <string name="parallel_ringkas_tera">" · TeraBox paralel"</string>
+    <string name="parallel_ringkas_tes">" · Tes laju jalan"</string>
+    <string name="hls_ringkas_turun">turun otomatis nyala</string>
+    <string name="hls_ringkas_ketat">turun otomatis mati</string>
+    <string name="sched_ringkas_selalu">Nyala, tanpa batasan jam</string>
+    <string name="lowbatt_ringkas">Di bawah %1$d%%</string>
+    <string name="defbrowser_ringkas_ya">Bungkus browser default</string>
+    <string name="defbrowser_ringkas_belum">Belum jadi default</string>
+    <string name="defbrowser_btn_singkat">Jadikan</string>
 </resources>

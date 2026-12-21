@@ -1,0 +1,2 @@
+- Tab Lainnya dirapikan jadi enam kategori: Akun, Tampilan, Unduhan, Browser, Data & cadangan, Dukungan & tentang.
+- Akun, Tema, Gelembung, Mode unduh, Streaming, Jadwal, Baterai, dan Browser default kini berupa baris ringkas dengan status; ketuk untuk rincian.

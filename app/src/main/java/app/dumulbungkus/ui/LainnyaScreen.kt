@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
@@ -559,18 +560,27 @@ private fun ScheduleSection() {
     fun pick(current: Int, onPicked: (Int) -> Unit) {
         android.app.TimePickerDialog(ctx, { _, h, m -> onPicked(h * 60 + m) }, current / 60, current % 60, true).show()
     }
-    Section {
-        Text(text = stringResource(R.string.sched_title), style = MaterialTheme.typography.titleMedium)
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    val atur: (Boolean) -> Unit = {
+        on = it
+        Prefs.setScheduleOn(ctx, it)
+        DownloadService.pokeSchedule()
+    }
+    val ringkas = when {
+        !on -> stringResource(R.string.lainnya_mati)
+        start == end -> stringResource(R.string.sched_ringkas_selalu)
+        else -> ScheduleGate.fmt(start) + "\u2013" + ScheduleGate.fmt(end)
+    }
+    LainnyaBaris(R.drawable.ic_schedule, stringResource(R.string.sched_title), ringkas, { atur(!on) }, Modifier.padding(horizontal = 16.dp)) {
+        Switch(checked = on, onCheckedChange = null, modifier = Modifier.padding(start = 8.dp))
+        IconButton(onClick = { terbuka = !terbuka }) { LainnyaPanah(terbuka) }
+    }
+    LainnyaRincian(terbuka) {
         Text(
             text = stringResource(R.string.sched_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        UpdateSwitchRow(R.string.sched_switch, on) {
-            on = it
-            Prefs.setScheduleOn(ctx, it)
-            DownloadService.pokeSchedule()
-        }
         if (on) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
@@ -605,17 +615,22 @@ private fun LowBatterySection() {
     val ctx = LocalContext.current
     var on by remember { mutableStateOf(Prefs.lowBatteryPause(ctx)) }
     var pct by remember { mutableIntStateOf(Prefs.lowBatteryPercent(ctx)) }
-    Section {
-        Text(text = stringResource(R.string.lowbatt_title), style = MaterialTheme.typography.titleMedium)
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    val atur: (Boolean) -> Unit = {
+        on = it
+        Prefs.setLowBatteryPause(ctx, it)
+    }
+    val ringkas = if (on) stringResource(R.string.lowbatt_ringkas, pct) else stringResource(R.string.lainnya_mati)
+    LainnyaBaris(R.drawable.ic_battery, stringResource(R.string.lowbatt_title), ringkas, { atur(!on) }, Modifier.padding(horizontal = 16.dp)) {
+        Switch(checked = on, onCheckedChange = null, modifier = Modifier.padding(start = 8.dp))
+        IconButton(onClick = { terbuka = !terbuka }) { LainnyaPanah(terbuka) }
+    }
+    LainnyaRincian(terbuka) {
         Text(
             text = stringResource(R.string.lowbatt_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        UpdateSwitchRow(R.string.lowbatt_switch, on) {
-            on = it
-            Prefs.setLowBatteryPause(ctx, it)
-        }
         if (on) {
             ChipRow(options = Prefs.LOW_BATT_CHOICES, selected = pct, label = { stringResource(R.string.lowbatt_pct_fmt, it) }) {
                 pct = it
@@ -634,11 +649,16 @@ private fun HlsSection() {
     val ctx = LocalContext.current
     var q by remember { mutableIntStateOf(Prefs.hlsQuality(ctx)) }
     var fallback by remember { mutableStateOf(Prefs.hlsFallback(ctx)) }
-    Section {
-        Text(text = stringResource(R.string.hls_title), style = MaterialTheme.typography.titleMedium)
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    val ringkas = stringResource(R.string.hls_q_fmt, q) + " \u00b7 " +
+        stringResource(if (fallback) R.string.hls_ringkas_turun else R.string.hls_ringkas_ketat)
+    LainnyaBaris(R.drawable.ic_play_arrow, stringResource(R.string.hls_title), ringkas, { terbuka = !terbuka }, Modifier.padding(horizontal = 16.dp)) {
+        LainnyaPanah(terbuka)
+    }
+    LainnyaRincian(terbuka) {
         Text(
             text = stringResource(R.string.hls_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ChipRow(options = Prefs.HLS_QUALITY_CHOICES, selected = q, label = { stringResource(R.string.hls_q_fmt, it) }) {
@@ -671,11 +691,24 @@ private fun ModeUnduhSection() {
     var chunk by remember { mutableIntStateOf(Prefs.parallelChunkMb(ctx)) }
     var rate by remember { mutableIntStateOf(Prefs.parallelRateMb(ctx)) }
     var teraOn by remember { mutableStateOf(Prefs.teraParallel(ctx)) }
-    Section {
-        Text(text = stringResource(R.string.parallel_title), style = MaterialTheme.typography.titleMedium)
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    // state dan scope Tes laju dipegang di sini: menutup rincian tidak membuang hasil atau menghentikan tes
+    val tes = remember { TesLaju(Prefs.speedTestLink(ctx)) }
+    val scope = rememberCoroutineScope()
+    // ringkasan hidup: angka efektif dari semua setelan di bawah (dan jumlah file sekaligus dari browser mini)
+    val lanes = DirectLanes.chosen(ctx)
+    val perFile = if (on) count else 1
+    val teraConn = if (on && teraOn) count else 1
+    val ringkas = stringResource(R.string.parallel_ringkas, lanes, perFile) +
+        (if (teraConn > 1) stringResource(R.string.parallel_ringkas_tera) else "") +
+        (if (tes.running) stringResource(R.string.parallel_ringkas_tes) else "")
+    LainnyaBaris(R.drawable.ic_download, stringResource(R.string.parallel_title), ringkas, { terbuka = !terbuka }, Modifier.padding(horizontal = 16.dp)) {
+        LainnyaPanah(terbuka)
+    }
+    LainnyaRincian(terbuka) {
         Text(
             text = stringResource(R.string.parallel_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ChipRow(
@@ -755,17 +788,13 @@ private fun ModeUnduhSection() {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // ringkasan hidup: angka efektif dari semua setelan di atas (dan jumlah file sekaligus dari browser mini)
-        val lanes = DirectLanes.chosen(ctx)
-        val perFile = if (on) count else 1
-        val teraConn = if (on && teraOn) count else 1
         Text(text = stringResource(R.string.parallel_summary_title), style = MaterialTheme.typography.labelLarge)
         Text(
             text = stringResource(R.string.parallel_summary, lanes, perFile, lanes * perFile, perFile, teraConn),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        SpeedTestBlock(conns = count, chunkMb = chunk)
+        SpeedTestBlock(tes, scope, conns = count, chunkMb = chunk)
     }
     LainnyaGaris()
 }
@@ -775,15 +804,8 @@ private fun ModeUnduhSection() {
  * potongan yang terpilih (walau mode paralel belum menyala), dan file Drive dari link yang ditempel user.
  */
 @Composable
-private fun ColumnScope.SpeedTestBlock(conns: Int, chunkMb: Int) {
+private fun ColumnScope.SpeedTestBlock(tes: TesLaju, scope: CoroutineScope, conns: Int, chunkMb: Int) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var link by remember { mutableStateOf(Prefs.speedTestLink(ctx)) }
-    var running by remember { mutableStateOf(false) }
-    var phase by remember { mutableStateOf<SpeedTest.Phase?>(null) }
-    var result by remember { mutableStateOf<SpeedTest.Result?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var job by remember { mutableStateOf<Job?>(null) }
     Text(text = stringResource(R.string.speedtest_title), style = MaterialTheme.typography.titleSmall)
     Text(
         text = stringResource(R.string.speedtest_hint, conns),
@@ -791,47 +813,47 @@ private fun ColumnScope.SpeedTestBlock(conns: Int, chunkMb: Int) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     OutlinedTextField(
-        value = link,
-        onValueChange = { link = it },
+        value = tes.link,
+        onValueChange = { tes.link = it },
         label = { Text(stringResource(R.string.speedtest_link_label)) },
         singleLine = true,
-        enabled = !running,
+        enabled = !tes.running,
         modifier = Modifier.fillMaxWidth(),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(
-            enabled = !running && link.isNotBlank(),
+            enabled = !tes.running && tes.link.isNotBlank(),
             onClick = {
-                val url = link.trim()
+                val url = tes.link.trim()
                 Prefs.setSpeedTestLink(ctx, url)
-                result = null
-                error = null
-                running = true
-                job = scope.launch {
+                tes.result = null
+                tes.error = null
+                tes.running = true
+                tes.job = scope.launch {
                     try {
                         val ex = Extractors(ctx).forUrl(url)
                         if (ex == null || ex.maxConnections <= 1) {
-                            error = ctx.getString(R.string.speedtest_err_not_drive)
+                            tes.error = ctx.getString(R.string.speedtest_err_not_drive)
                         } else {
-                            result = SpeedTest.run(ex, url, conns, chunkMb) { phase = it }
+                            tes.result = SpeedTest.run(ex, url, conns, chunkMb) { tes.phase = it }
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        error = ctx.getString(R.string.speedtest_err, e.message.orEmpty().ifBlank { e.javaClass.simpleName })
+                        tes.error = ctx.getString(R.string.speedtest_err, e.message.orEmpty().ifBlank { e.javaClass.simpleName })
                     } finally {
-                        running = false
-                        phase = null
+                        tes.running = false
+                        tes.phase = null
                     }
                 }
             },
         ) { Text(stringResource(R.string.speedtest_run)) }
-        if (running) {
-            TextButton(onClick = { job?.cancel() }) { Text(stringResource(R.string.speedtest_cancel)) }
+        if (tes.running) {
+            TextButton(onClick = { tes.job?.cancel() }) { Text(stringResource(R.string.speedtest_cancel)) }
         }
     }
-    if (running) {
-        val label = when (phase) {
+    if (tes.running) {
+        val label = when (tes.phase) {
             SpeedTest.Phase.SINGLE -> stringResource(R.string.speedtest_phase_single)
             SpeedTest.Phase.PARALLEL_H2 -> stringResource(R.string.speedtest_phase_parallel_h2, conns)
             SpeedTest.Phase.PARALLEL_H1 -> stringResource(R.string.speedtest_phase_parallel_h1, conns)
@@ -840,10 +862,10 @@ private fun ColumnScope.SpeedTestBlock(conns: Int, chunkMb: Int) {
         }
         Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
     }
-    error?.let {
+    tes.error?.let {
         Text(text = it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
     }
-    result?.let { r ->
+    tes.result?.let { r ->
         Text(text = stringResource(R.string.speedtest_res_single, formatSize(r.singleAvg) + "/s"), style = MaterialTheme.typography.bodyMedium)
         Text(
             text = if (r.h2Bps > 0) {
@@ -887,6 +909,16 @@ private fun ColumnScope.SpeedTestBlock(conns: Int, chunkMb: Int) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/** v0.36.481: state Tes laju, hidup selama seksi Mode unduh (bukan selama rinciannya terbuka). */
+private class TesLaju(linkAwal: String) {
+    var link by mutableStateOf(linkAwal)
+    var running by mutableStateOf(false)
+    var phase by mutableStateOf<SpeedTest.Phase?>(null)
+    var result by mutableStateOf<SpeedTest.Result?>(null)
+    var error by mutableStateOf<String?>(null)
+    var job by mutableStateOf<Job?>(null)
 }
 
 /** Baris chip pilihan tunggal; bisa digeser ke samping kalau layar sempit. */
@@ -951,21 +983,33 @@ private fun DefaultBrowserSection() {
     var isDefault by remember { mutableStateOf(isDefaultBrowser(ctx)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { isDefault = isDefaultBrowser(ctx) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isDefault = isDefaultBrowser(ctx) }
-    Section {
-        Text(text = stringResource(R.string.defbrowser_title), style = MaterialTheme.typography.titleMedium)
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    LainnyaBaris(
+        R.drawable.ic_browser,
+        stringResource(R.string.defbrowser_title),
+        stringResource(if (isDefault) R.string.defbrowser_ringkas_ya else R.string.defbrowser_ringkas_belum),
+        { terbuka = !terbuka },
+        Modifier.padding(horizontal = 16.dp),
+    ) {
+        if (!isDefault) {
+            OutlinedButton(
+                onClick = {
+                    try {
+                        launcher.launch(defaultBrowserIntent(ctx))
+                    } catch (_: Exception) {
+                        GlassToast.makeText(ctx, R.string.defbrowser_fail, Toast.LENGTH_LONG).show()
+                    }
+                },
+                modifier = Modifier.padding(start = 8.dp),
+            ) { Text(stringResource(R.string.defbrowser_btn_singkat)) }
+        }
+        LainnyaPanah(terbuka)
+    }
+    LainnyaRincian(terbuka) {
         Text(
             text = stringResource(if (isDefault) R.string.defbrowser_on else R.string.defbrowser_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (!isDefault) {
-            OutlinedButton(onClick = {
-                try {
-                    launcher.launch(defaultBrowserIntent(ctx))
-                } catch (_: Exception) {
-                    GlassToast.makeText(ctx, R.string.defbrowser_fail, Toast.LENGTH_LONG).show()
-                }
-            }) { Text(stringResource(R.string.defbrowser_btn)) }
-        }
     }
 }
