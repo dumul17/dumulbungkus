@@ -12,7 +12,7 @@ buildscript {
             force("io.netty:netty-buffer:4.1.137.Final")
             force("io.netty:netty-codec:4.1.137.Final")
             force("io.netty:netty-codec-http:4.1.137.Final")
-            force("io.netty:netty-codec-http2:4.1.137.Final")
+            force("io.netty:netty-codec-http2:4.2.22.Final")
             force("io.netty:netty-codec-socks:4.1.137.Final")
             force("io.netty:netty-common:4.1.137.Final")
             force("io.netty:netty-handler:4.1.137.Final")
