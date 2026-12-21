@@ -1,6 +1,5 @@
 package app.dumulbungkus.browser.shell
 
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.KeyEvent
@@ -17,7 +16,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.browser.tab.TabOps
-import com.google.android.material.color.MaterialColors
+import app.dumulbungkus.core.ActivePalette
 import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.LayerDrawable
 
@@ -66,6 +65,9 @@ internal class BrowserBar(
             isFocusableInTouchMode = false
             setSingleLine()
             hint = "Cari atau ketik alamat"
+            // v0.36.478: teks/hint URL dari palet aktif; bawaan tema XML sistem bikin teks pucat saat Terang paksa di sistem malam.
+            setTextColor(ink)
+            setHintTextColor(ActivePalette.current.onSurfaceVariant.toInt())
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO
             setSelectAllOnFocus(true)
@@ -158,11 +160,8 @@ internal class BrowserBar(
             max = 100
             visibility = View.GONE
             // v0.36.467: bilah muat bergradien hijau, kuning, jingga
-            val warna = intArrayOf(
-                MaterialColors.getColor(act, com.google.android.material.R.attr.colorSecondary, 0),
-                MaterialColors.getColor(act, com.google.android.material.R.attr.colorPrimary, 0),
-                MaterialColors.getColor(act, com.google.android.material.R.attr.colorTertiary, 0),
-            )
+            val pal = ActivePalette.current
+            val warna = intArrayOf(pal.secondary.toInt(), pal.primary.toInt(), pal.tertiary.toInt())
             val isi = ClipDrawable(GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, warna), Gravity.START, ClipDrawable.HORIZONTAL)
             progressDrawable = LayerDrawable(arrayOf(isi)).apply { setId(0, android.R.id.progress) }
         }

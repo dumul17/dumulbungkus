@@ -22,12 +22,14 @@ class ThemeContrastTest {
 
     @Test fun bawaanBersihDariPeringatan() {
         assertEquals(emptyList<String>(), ThemeContrast.peringatan(ThemePalette.Bawaan))
-        // v0.36.477: palet terang bawaan juga wajib bersih peringatan
+        // v0.36.478: palet terang netral dan kedua stok hijau daun juga wajib bersih peringatan
         assertEquals(emptyList<String>(), ThemeContrast.peringatan(ThemePalette.Terang))
+        assertEquals(emptyList<String>(), ThemeContrast.peringatan(ThemePalette.HijauDaun))
+        assertEquals(emptyList<String>(), ThemeContrast.peringatan(ThemePalette.HijauDaunTerang))
     }
 
     @Test fun teksTerangDiLatarTerangDiperingatkan() {
-        val p = ThemePalette(backgroundTop = 0xFFEEEEEE, background = 0xFFEEEEEE, backgroundBottom = 0xFFEEEEEE)
+        val p = ThemePalette.HijauDaun.copy(backgroundTop = 0xFFEEEEEE, background = 0xFFEEEEEE, backgroundBottom = 0xFFEEEEEE)
         val w = ThemeContrast.peringatan(p)
         assertEquals(1, w.size)
         assertTrue(w[0], w[0].startsWith("Teks di latar cuma 1,1:1 (butuh 4,5:1)"))
@@ -35,12 +37,12 @@ class ThemeContrastTest {
 
     @Test fun ujungGradienTerburukYangDipakai() {
         // dua ujung aman, satu ujung putih: tetap diperingatkan
-        val p = ThemePalette(backgroundBottom = 0xFFFFFFFF)
+        val p = ThemePalette.HijauDaun.copy(backgroundBottom = 0xFFFFFFFF)
         assertTrue(ThemeContrast.peringatan(p).any { it.startsWith("Teks di latar") })
     }
 
     @Test fun aksenDiKartuButuhTiga() {
-        val p = ThemePalette(primary = 0xFF1A4A2C)
+        val p = ThemePalette.HijauDaun.copy(primary = 0xFF1A4A2C)
         val w = ThemeContrast.peringatan(p)
         assertTrue(w.toString(), w.any { it.startsWith("Warna utama di kartu") && "(butuh 3:1)" in it && it.endsWith("susah terlihat") })
     }

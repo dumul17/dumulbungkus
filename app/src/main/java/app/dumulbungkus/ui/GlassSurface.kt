@@ -21,8 +21,19 @@ import app.dumulbungkus.core.ThemePalette
  */
 private class GlassKit(val src: ThemePalette) {
     val base = Color(src.glassBase)
-    val sheen = Brush.verticalGradient(0f to Color(0x40FFFFFF), 0.5f to Color(0x0AFFFFFF), 1f to Color(src.glassSheen))
-    val rim = Brush.verticalGradient(listOf(Color(0xB3FFFFFF), Color(0x33FFFFFF), Color(src.rimBottomInt)))
+    // v0.36.478: kilau/tepi dari onSurface palet, bukan putih tetap (pucat di palet terang).
+    val sheen = Brush.verticalGradient(
+        0f to Color(ThemePalette.withAlpha(src.onSurface, 0x26)),
+        0.5f to Color(ThemePalette.withAlpha(src.onSurface, 0x0A)),
+        1f to Color(src.glassSheen),
+    )
+    val rim = Brush.verticalGradient(
+        listOf(
+            Color(ThemePalette.withAlpha(src.onSurface, 0x59)),
+            Color(ThemePalette.withAlpha(src.onSurface, 0x26)),
+            Color(src.rimBottomInt),
+        ),
+    )
 }
 
 @Volatile
@@ -53,7 +64,7 @@ fun Modifier.glassBar(): Modifier {
     return this
         .background(k.base)
         .background(k.sheen)
-        .drawBehind { drawRect(Color(0x80FFFFFF), size = Size(size.width, 1.dp.toPx())) }
+        .drawBehind { drawRect(Color(ThemePalette.withAlpha(k.src.onSurface, 0x40)), size = Size(size.width, 1.dp.toPx())) }
 }
 
 /** Warna item nav bawah: ikon terpilih kuning di dalam kapsul kuning samar (aksen kuning-jingga), sisanya putih hijau pucat. */

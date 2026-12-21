@@ -173,6 +173,11 @@ object CookieStore {
  */
 class LoginActivity : AppCompatActivity() {
 
+    // v0.36.478: uiMode mengikuti palet aktif, sama seperti browser; lihat TemaStore.konteksIkutPalet.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(TemaStore.konteksIkutPalet(newBase))
+    }
+
     private lateinit var web: WebView
     private lateinit var loadBar: ProgressBar
     private var failedOnce = false

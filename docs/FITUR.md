@@ -127,4 +127,4 @@ Empat tab (ketuk ikonnya atau geser kiri-kanan):
 **Lain-lain**
 
 - Pesan error dalam bahasa yang mudah dipahami, detail teknis tetap ada di bawahnya
-- Tema Material 3 hijau daun pisang: latar hijau segar, bilah dan kartu berbahan kaca hijau dengan semburat ungu jantung pisang, aksen kuning-jingga; tema bawaan mengikuti mode siang/malam sistem (bisa dipaksa Terang/Gelap di Lainnya → Tema, tema kustom hasil impor tetap menang); aplikasi dikunci portrait
+- Tema Material 3 netral terang/gelap mengikuti mode siang/malam sistem (bisa dipaksa Terang/Gelap di Lainnya → Tema); hijau daun pisang + ungu jantung pisang jadi stok tema bonus sekali ketuk di kartu yang sama, berlaku seperti tema kustom hasil impor (menang atas mode, bisa diekspor, kembali ke bawaan balik ke netral); bilah dan kartu berbahan kaca mengikuti palet aktif; aplikasi dikunci portrait

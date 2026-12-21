@@ -1,7 +1,6 @@
 package app.dumulbungkus.browser.shell
 
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.Toast
@@ -9,7 +8,7 @@ import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tools.BarDefaults
-import com.google.android.material.color.MaterialColors
+import app.dumulbungkus.core.ActivePalette
 
 /** Ukuran dan pudar tombol bar bawah (murni, supaya bisa dites). */
 internal object BarMetrics {
@@ -85,8 +84,9 @@ internal class BottomBar(
     /** Ikon, warna nyala, dan pudarnya Maju untuk tombol bar bawah yang tampil. */
     fun updateState() {
         if (!host.ready() || buttons.isEmpty()) return
-        val ink = MaterialColors.getColor(a, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
-        val primary = MaterialColors.getColor(a, com.google.android.material.R.attr.colorPrimary, Color.BLUE)
+        // v0.36.478: tinta/aktif dari palet aktif, bukan XML sistem (navbar pucat 477).
+        val ink = ActivePalette.current.onSurface.toInt()
+        val primary = ActivePalette.current.primary.toInt()
         buttons["maju"]?.let {
             val can = host.canGoForward()
             it.isEnabled = can

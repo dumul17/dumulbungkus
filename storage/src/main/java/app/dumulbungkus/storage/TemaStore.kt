@@ -64,6 +64,22 @@ object TemaStore {
         if (kustom == null) nama = ""
     }
 
+    /**
+     * v0.36.478: konteks activity View (browser/login) yang uiMode-nya mengikuti terang/gelap palet AKTIF, bukan sistem.
+     * Sebab navbar pucat 477: latar bar dari palet aktif (terang paksa), tapi tinta ikon/teks dan panel/dialog Material membaca
+     * tema XML `values-night` sistem (tinta nyaris putih di atas bar terang). Dengan uiMode diselaraskan, XML values/values-night
+     * (netral terang/gelap) sepakat dengan palet; hue kustom tetap tidak masuk XML (batas jujur, panel netral sekelas terangnya).
+     * [muat] dipanggil dengan konteks ASLI dulu supaya mode SISTEM membaca sistem yang sebenarnya sebelum uiMode dibalik.
+     */
+    fun konteksIkutPalet(base: Context): Context {
+        muat(base)
+        val cfg = Configuration(base.resources.configuration)
+        val malam = if (ActivePalette.current.terang) Configuration.UI_MODE_NIGHT_NO else Configuration.UI_MODE_NIGHT_YES
+        if ((cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK) == malam) return base
+        cfg.uiMode = (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or malam
+        return base.createConfigurationContext(cfg)
+    }
+
     /** Pakai [palet] bernama [nama] (dibersihkan) dan simpan; menang atas mode sampai kembali ke bawaan. */
     @Synchronized
     fun terapkan(ctx: Context, nama: String, palet: ThemePalette) {

@@ -20,7 +20,7 @@ object ThemeJson {
     const val PESAN_TERLALU_BESAR = "Berkas terlalu besar (maksimal 64 KB)"
 
     /** Nama tema bawaan di berkas ekspor (tema aktif bawaan tidak punya nama tersimpan). */
-    const val NAMA_BAWAAN = "Hijau Daun"
+    const val NAMA_BAWAAN = "Bungkus Gelap"
     const val MAKS_NAMA = 40
     private const val MAKS_DALAM = 8
 

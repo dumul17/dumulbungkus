@@ -1,36 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- v0.36.477: warna awal mode siang mengikuti palet terang; yang gelap di values-night/themes.xml. Panel browser ikut mode sistem di sini (plumbing palet kustom = patch terpisah) -->
+    <!-- v0.36.478: warna awal + panel/dialog Material mode terang mengikuti palet netral terang; yang gelap di values-night.
+         uiMode activity browser/login diselaraskan ke palet aktif (TemaStore.konteksIkutPalet), jadi mode paksa ikut di sini. -->
     <style name="Theme.DumulBungkus" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">#7A5200</item>
+        <item name="colorPrimary">#0B57D0</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorPrimaryContainer">#F2CC60</item>
-        <item name="colorOnPrimaryContainer">#2B1000</item>
-        <item name="colorSecondary">#356B27</item>
+        <item name="colorPrimaryContainer">#D3E3FD</item>
+        <item name="colorOnPrimaryContainer">#041E49</item>
+        <item name="colorSecondary">#444746</item>
         <item name="colorOnSecondary">#FFFFFF</item>
-        <item name="colorSecondaryContainer">#D6EFA6</item>
-        <item name="colorOnSecondaryContainer">#12300F</item>
-        <item name="colorTertiary">#A64A00</item>
+        <item name="colorSecondaryContainer">#E2E3E1</item>
+        <item name="colorOnSecondaryContainer">#1F2020</item>
+        <item name="colorTertiary">#5B5470</item>
         <item name="colorOnTertiary">#FFFFFF</item>
-        <item name="colorTertiaryContainer">#FFDCBE</item>
-        <item name="colorOnTertiaryContainer">#4A2400</item>
+        <item name="colorTertiaryContainer">#E6E0F2</item>
+        <item name="colorOnTertiaryContainer">#211B33</item>
         <item name="colorError">#B3261E</item>
         <item name="colorOnError">#FFFFFF</item>
         <item name="colorErrorContainer">#F9DEDC</item>
         <item name="colorOnErrorContainer">#410E0B</item>
-        <item name="android:colorBackground">#E2F0CB</item>
-        <item name="colorOnBackground">#173A1E</item>
+        <item name="android:colorBackground">#F1F3F4</item>
+        <item name="colorOnBackground">#1F2020</item>
         <!-- colorSurface harus buram: bar dan panel browser memakainya sebagai latar di atas halaman web -->
         <item name="colorSurface">#FFFFFF</item>
-        <item name="colorOnSurface">#1B2A1D</item>
-        <item name="colorSurfaceVariant">#E3F0D8</item>
-        <item name="colorOnSurfaceVariant">#3D5238</item>
-        <item name="colorOutline">#55704C</item>
-        <item name="colorOutlineVariant">#A8C29A</item>
-        <item name="colorSurfaceContainerLowest">#DCECCB</item>
+        <item name="colorOnSurface">#1F2020</item>
+        <item name="colorSurfaceVariant">#E8EAED</item>
+        <item name="colorOnSurfaceVariant">#444746</item>
+        <item name="colorOutline">#747775</item>
+        <item name="colorOutlineVariant">#C4C7C5</item>
+        <item name="colorSurfaceContainerLowest">#DADCE0</item>
         <item name="colorSurfaceContainerLow">#F2FFFFFF</item>
-        <item name="colorSurfaceContainer">#F2E3F0D8</item>
-        <item name="colorSurfaceContainerHigh">#F2F4FAEC</item>
+        <item name="colorSurfaceContainer">#F2E8EAED</item>
+        <item name="colorSurfaceContainerHigh">#F2F8F9FA</item>
         <item name="colorSurfaceContainerHighest">#F2FFFFFF</item>
     </style>
 

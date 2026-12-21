@@ -74,9 +74,14 @@ internal fun TemaCard() {
         TemaAktif.nama.isEmpty() -> stringResource(R.string.tema_tanpa_nama)
         else -> TemaAktif.nama
     }
-    // v0.36.477: nama ekspor mengikuti palet yang tampil, bukan tetap "Hijau Daun" untuk palet terang.
+    // v0.36.478: nama ekspor mengikuti palet yang tampil (netral bawaan atau stok hijau daun).
     val namaEkspor = TemaAktif.nama.ifEmpty {
-        if (TemaAktif.palet === ThemePalette.Terang) "Hijau Daun Terang" else "Hijau Daun Gelap"
+        when (TemaAktif.palet) {
+            ThemePalette.Terang -> "Bungkus Terang"
+            ThemePalette.HijauDaun -> "Hijau Daun"
+            ThemePalette.HijauDaunTerang -> "Hijau Daun Terang"
+            else -> "Bungkus Gelap"
+        }
     }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -179,6 +184,31 @@ internal fun TemaCard() {
                         onClick = { TemaAktif.setMode(ctx, mode) },
                         enabled = !working,
                     ) { Text(stringResource(label)) }
+                }
+            }
+        }
+        // v0.36.478: stok tema bonus hijau daun (bawaan sampai 477); sekali ketuk berlaku seperti tema kustom.
+        Text(
+            text = stringResource(R.string.tema_stok),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((nama, palet) in listOf(
+                "Hijau Daun" to ThemePalette.HijauDaun,
+                "Hijau Daun Terang" to ThemePalette.HijauDaunTerang,
+            )) {
+                val aktifStok = !TemaAktif.bawaan && TemaAktif.nama == nama && TemaAktif.palet == palet
+                if (aktifStok) {
+                    androidx.compose.material3.Button(onClick = {}, enabled = !working) { Text(nama) }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            TemaAktif.terapkan(ctx, nama, palet)
+                            say(R.string.tema_applied, nama)
+                        },
+                        enabled = !working,
+                    ) { Text(nama) }
                 }
             }
         }

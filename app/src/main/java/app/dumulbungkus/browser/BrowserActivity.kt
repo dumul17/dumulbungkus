@@ -5,7 +5,6 @@ import android.content.res.ColorStateList
 import android.content.MutableContextWrapper
 import android.content.Intent
 import android.net.Uri
-import android.graphics.Color
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.Gravity
@@ -97,6 +96,7 @@ import app.dumulbungkus.browser.tools.BackTrail
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RequestHeaders
+import app.dumulbungkus.core.ActivePalette
 import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.TemaStore
@@ -109,7 +109,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.appcompat.app.AppCompatActivity
-import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -145,6 +144,11 @@ private typealias Hit = SniffHit
  * Cookie WebView dipakai bersama dengan layar login TeraBox (satu penyimpanan per app), jadi login situs tetap ada antar sesi.
  */
 class BrowserActivity : AppCompatActivity() {
+
+    // v0.36.478: uiMode mengikuti palet aktif (mode paksa/kustom), bukan sistem; lihat TemaStore.konteksIkutPalet.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(TemaStore.konteksIkutPalet(newBase))
+    }
 
     private lateinit var web: WebView
 
@@ -699,7 +703,8 @@ class BrowserActivity : AppCompatActivity() {
         AdRules.load(applicationContext) // v0.36.74: aturan pribadi dibaca dari HP saja, tidak lagi diunduh dari GitHub
         Privacy.load(applicationContext) // v0.36.82: saklar privasi (cookie pihak ketiga, GPC, parameter pelacak, derau sidik jari)
         FrameRef.onMedia = collector.mediaFromFrame // v0.36.58: media yang dilaporkan frame (termasuk iframe lintas situs) masuk Temuan
-        val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
+        // v0.36.478: tinta bar dari palet aktif, bukan tema XML sistem (sumber navbar pucat saat Terang paksa di sistem malam).
+        val ink = ActivePalette.current.onSurface.toInt()
         val tint = ColorStateList.valueOf(ink)
         val dp = resources.displayMetrics.density
 
@@ -948,9 +953,10 @@ class BrowserActivity : AppCompatActivity() {
         tabBtn.text = BrowserStore.tabs.size.toString()
         // tab penyamaran: kotak hitungan tab diisi warna utama supaya jelas sedang di mode penyamaran
         val inc = BrowserStore.tabs.getOrNull(BrowserStore.cur)?.incognito == true
-        val ink = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
-        val primary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorPrimary, Color.BLUE)
-        val onPrimary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE)
+        val pal = ActivePalette.current
+        val ink = pal.onSurface.toInt()
+        val primary = pal.primary.toInt()
+        val onPrimary = pal.onPrimary.toInt()
         tabBtn.setTextColor(if (inc) onPrimary else ink)
         tabBtn.background = GradientDrawable().apply {
             setStroke((2 * resources.displayMetrics.density).toInt(), if (inc) primary else ink)

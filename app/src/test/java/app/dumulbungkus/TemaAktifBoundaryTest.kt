@@ -45,6 +45,13 @@ class TemaAktifBoundaryTest {
         }
     }
 
+    @Test fun browserDanLoginMenyelaraskanUiModeKePalet() {
+        // v0.36.478: navbar pucat lahir dari uiMode sistem vs palet paksa; kedua activity View wajib menyelaraskan.
+        for (n in listOf("browser/BrowserActivity.kt", "extract/LoginActivity.kt")) {
+            assertTrue(n, code(AkarSumber.berkas(n)).any { "TemaStore.konteksIkutPalet(" in it })
+        }
+    }
+
     @Test fun hostMemuatTemaDanMenyelaraskanBilahSistem() {
         val host = code(AkarSumber.berkas("ui/ComposeHostActivity.kt"))
         assertTrue(host.any { "TemaAktif.muat(this)" in it })

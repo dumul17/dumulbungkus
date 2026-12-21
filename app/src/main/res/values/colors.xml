@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- v0.36.477: warna awal mode siang (palet ThemePalette.Terang); yang gelap di values-night. Sesudah Compose jalan bilah mengikuti palet. -->
-    <color name="dt_background">#E2F0CB</color>
+    <!-- v0.36.478: warna awal mode siang (palet netral terang); yang gelap di values-night. Sesudah Compose jalan bilah mengikuti palet. -->
+    <color name="dt_background">#F1F3F4</color>
     <color name="dt_surface">#FFFFFF</color>
-    <color name="dt_top">#EAF5D6</color>
-    <color name="dt_bottom">#D6EAB8</color>
+    <color name="dt_top">#F8F9FA</color>
+    <color name="dt_bottom">#E8EAED</color>
 </resources>

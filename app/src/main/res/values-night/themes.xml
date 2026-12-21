@@ -1,36 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- v0.36.472: browser dan panel View memakai palet yang sama dengan Compose (DumulBungkusTheme): hijau daun, kuning-jingga, kaca hijau tua -->
+    <!-- v0.36.478: browser dan panel View mode gelap memakai palet netral gelap yang sama dengan Compose. -->
     <style name="Theme.DumulBungkus" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#F2CC60</item>
-        <item name="colorOnPrimary">#2B1D00</item>
-        <item name="colorPrimaryContainer">#F0883E</item>
-        <item name="colorOnPrimaryContainer">#2B1000</item>
-        <item name="colorSecondary">#D6EFA6</item>
-        <item name="colorOnSecondary">#12300F</item>
-        <item name="colorSecondaryContainer">#1F5E2C</item>
-        <item name="colorOnSecondaryContainer">#E6F7BF</item>
-        <item name="colorTertiary">#F0883E</item>
-        <item name="colorOnTertiary">#2B1000</item>
-        <item name="colorTertiaryContainer">#7A3F10</item>
-        <item name="colorOnTertiaryContainer">#FFD9BF</item>
-        <item name="colorError">#FF8F8A</item>
-        <item name="colorOnError">#3A0010</item>
-        <item name="colorErrorContainer">#7A2430</item>
-        <item name="colorOnErrorContainer">#FFE1E3</item>
-        <item name="android:colorBackground">#28733A</item>
-        <item name="colorOnBackground">#F4FBEA</item>
+        <item name="colorPrimary">#A8C7FA</item>
+        <item name="colorOnPrimary">#0B1D33</item>
+        <item name="colorPrimaryContainer">#2B4A73</item>
+        <item name="colorOnPrimaryContainer">#D6E4FF</item>
+        <item name="colorSecondary">#C4C7C5</item>
+        <item name="colorOnSecondary">#2E3130</item>
+        <item name="colorSecondaryContainer">#444746</item>
+        <item name="colorOnSecondaryContainer">#E2E3E1</item>
+        <item name="colorTertiary">#C7C2DC</item>
+        <item name="colorOnTertiary">#2A2438</item>
+        <item name="colorTertiaryContainer">#4A4458</item>
+        <item name="colorOnTertiaryContainer">#E6E0F2</item>
+        <item name="colorError">#FFB4AB</item>
+        <item name="colorOnError">#690005</item>
+        <item name="colorErrorContainer">#93000A</item>
+        <item name="colorOnErrorContainer">#FFDAD6</item>
+        <item name="android:colorBackground">#17191C</item>
+        <item name="colorOnBackground">#E3E3E3</item>
         <!-- colorSurface harus buram: bar dan panel browser memakainya sebagai latar di atas halaman web -->
-        <item name="colorSurface">#1A4A2C</item>
-        <item name="colorOnSurface">#FBEFF8</item>
-        <item name="colorSurfaceVariant">#2B6040</item>
-        <item name="colorOnSurfaceVariant">#E3F0D2</item>
-        <item name="colorOutline">#CFE6B0</item>
-        <item name="colorOutlineVariant">#5E9A5F</item>
-        <item name="colorSurfaceContainerLowest">#0F2E1B</item>
-        <item name="colorSurfaceContainerLow">#F01A4A2C</item>
-        <item name="colorSurfaceContainer">#F0205232</item>
-        <item name="colorSurfaceContainerHigh">#F2205232</item>
-        <item name="colorSurfaceContainerHighest">#F22A6140</item>
+        <item name="colorSurface">#22252B</item>
+        <item name="colorOnSurface">#E8EAED</item>
+        <item name="colorSurfaceVariant">#2E3238</item>
+        <item name="colorOnSurfaceVariant">#C4C7C5</item>
+        <item name="colorOutline">#8E918F</item>
+        <item name="colorOutlineVariant">#444746</item>
+        <item name="colorSurfaceContainerLowest">#0E1013</item>
+        <item name="colorSurfaceContainerLow">#F022252B</item>
+        <item name="colorSurfaceContainer">#F01D2026</item>
+        <item name="colorSurfaceContainerHigh">#F2282C33</item>
+        <item name="colorSurfaceContainerHighest">#F232363E</item>
     </style>
 </resources>

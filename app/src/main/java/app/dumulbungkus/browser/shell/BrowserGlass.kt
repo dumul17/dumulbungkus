@@ -10,6 +10,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.StringRes
 import app.dumulbungkus.core.ActivePalette
+import app.dumulbungkus.core.ThemePalette
 
 /**
  * v0.36.472: bahan "kaca" untuk View browser, kembaran `Modifier.glass` dan `GlassToast` di package ui (tidak diimpor dari sana:
@@ -18,13 +19,23 @@ import app.dumulbungkus.core.ActivePalette
  * v0.36.474: warna dasar, semburat, dan toast dibaca dari palet aktif (`core.ActivePalette`), bukan literal.
  */
 object BrowserGlass {
-    private fun sheen(): IntArray = intArrayOf(0x40FFFFFF, 0x0AFFFFFF, ActivePalette.current.glassSheen.toInt())
+    // v0.36.478: kilau dari onSurface palet (putih di palet gelap, abu tua di palet terang); putih tetap bikin bar terang makin pucat.
+    private fun sheen(): IntArray {
+        val p = ActivePalette.current
+        return intArrayOf(
+            ThemePalette.withAlpha(p.onSurface, 0x26).toInt(),
+            ThemePalette.withAlpha(p.onSurface, 0x0A).toInt(),
+            p.glassSheen.toInt(),
+        )
+    }
 
     /** Latar bar bawah browser: dasar buram, kilau, garis putih 1dp di tepi atas. */
     fun bar(density: Float): Drawable {
         val base = GradientDrawable().apply { setColor(ActivePalette.current.barBase.toInt()) }
         val shine = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, sheen())
-        val edge = GradientDrawable().apply { setColor(0x80FFFFFF.toInt()) }
+        val edge = GradientDrawable().apply {
+            setColor(ThemePalette.withAlpha(ActivePalette.current.onSurface, 0x40).toInt())
+        }
         return LayerDrawable(arrayOf(base, shine, edge)).apply {
             setLayerGravity(2, Gravity.TOP)
             setLayerHeight(2, (1 * density).toInt().coerceAtLeast(1))
@@ -38,7 +49,10 @@ object BrowserGlass {
         val shine = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, sheen()).apply { cornerRadius = r }
         val rim = GradientDrawable().apply {
             cornerRadius = r
-            setStroke((1 * density).toInt().coerceAtLeast(1), 0x59FFFFFF)
+            setStroke(
+                (1 * density).toInt().coerceAtLeast(1),
+                ThemePalette.withAlpha(ActivePalette.current.outline, 0x80).toInt(),
+            )
         }
         return LayerDrawable(arrayOf(base, shine, rim))
     }

@@ -6,9 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v0.36.474 (tema ekspor-impor, patch 1): karakterisasi [ThemePalette.Bawaan] terhadap hex LAMA (literal di `Cyber`, skema Material,
- * `GlassSurface`, tiga toast kaca, `BrowserGlass` sebelum palet dipindah ke core), plus baca/tulis [ThemeJson]. Kalau test pertama merah,
- * tampilan app ikut berubah: patch ini harus nol perubahan visual.
+ * v0.36.474 (tema ekspor-impor, patch 1): karakterisasi hex LAMA hijau daun, plus baca/tulis [ThemeJson].
+ * v0.36.478: hex lama itu sekarang stok bonus [ThemePalette.HijauDaun]; bawaan pindah netral gelap/terang.
  */
 class ThemePaletteTest {
     private val hexLama = linkedMapOf(
@@ -30,8 +29,18 @@ class ThemePaletteTest {
         "ok" to 0xFF7DDB8AL, "warn" to 0xFFE3B341L, "fail" to 0xFFFF8F8AL,
     )
 
-    @Test fun bawaanSamaPersisDenganHexLama() {
-        assertEquals(hexLama, ThemePalette.Bawaan.toMap())
+    @Test fun stokHijauDaunSamaPersisDenganHexLama() {
+        assertEquals(hexLama, ThemePalette.HijauDaun.toMap())
+    }
+
+    @Test fun bawaanNetralDanTerangTerdeteksi() {
+        // v0.36.478: bawaan gelap/terang netral, stok hijau daun tetap ada; terang hanya palet siang.
+        assertTrue(ThemePalette.Terang.terang)
+        assertTrue(ThemePalette.HijauDaunTerang.terang)
+        assertTrue(!ThemePalette.Bawaan.terang)
+        assertTrue(!ThemePalette.HijauDaun.terang)
+        assertTrue(ThemePalette.Bawaan != ThemePalette.HijauDaun)
+        assertTrue(ThemePalette.Terang != ThemePalette.HijauDaunTerang)
     }
 
     /** Menangkap properti baru yang lupa dimasukkan ke toMap/fromMap (ekspor atau impor diam-diam menjatuhkannya). */
@@ -46,7 +55,7 @@ class ThemePaletteTest {
     }
 
     @Test fun turunanViewSamaDenganParseColorLama() {
-        val p = ThemePalette.Bawaan
+        val p = ThemePalette.HijauDaun
         assertEquals(listOf(0xF2255E39L.toInt(), 0xF21A4A2CL.toInt(), 0xF26B3470L.toInt()), p.toastGradient.toList())
         assertEquals(0x66F2CC60, p.rimBottomInt)
         assertEquals(0x990B2E16.toInt(), p.pillBaseInt)
@@ -70,10 +79,10 @@ class ThemePaletteTest {
     }
 
     @Test fun eksporLengkapLaluImporKembaliSama() {
-        val teks = ThemeJson.serialize("Hijau Daun", ThemePalette.Bawaan)
+        val teks = ThemeJson.serialize("Hijau Daun", ThemePalette.HijauDaun)
         val h = ThemeJson.parse(teks) as ThemeJson.Hasil.Ok
         assertEquals("Hijau Daun", h.nama)
-        assertEquals(ThemePalette.Bawaan, h.palet)
+        assertEquals(ThemePalette.HijauDaun, h.palet)
         assertEquals(emptyList<String>(), h.kunciTakDikenal)
         assertEquals(ThemePalette.Bawaan.toMap().size, Regex("\"#[0-9A-F]{6,8}\"").findAll(teks).count())
     }

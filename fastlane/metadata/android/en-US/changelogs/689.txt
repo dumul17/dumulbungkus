@@ -1,0 +1,1 @@
+Default theme is now neutral light/dark following the system. Banana-leaf green is a bonus stock theme in More > Theme. Fixed pale browser navbar in forced light on a dark system.
