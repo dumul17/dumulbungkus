@@ -1,0 +1,1 @@
+Fixed ad-slot collapsing, which had silently stopped being installed since v0.36.434: "Advertisement" boxes collapse again.

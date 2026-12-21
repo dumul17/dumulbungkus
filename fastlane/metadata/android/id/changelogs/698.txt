@@ -1,0 +1,1 @@
+Perbaikan runtuh slot iklan yang diam-diam tidak terpasang sejak v0.36.434: kotak "Advertisement" runtuh lagi.

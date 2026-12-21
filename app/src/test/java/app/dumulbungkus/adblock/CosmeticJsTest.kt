@@ -90,6 +90,14 @@ class CosmeticJsTest {
         val iCol = src.indexOf("collapseJs(sel)")
         val iSweep = src.indexOf("+ sweepJs", iCol)
         assertTrue("urutan CSS, collapse, penyapu", iCss in 0 until iCol && iCol < iSweep)
+        // v0.36.487: urutan teks saja tidak cukup, rangkaian sempat ketelan komentar // sejak v434 dan pagar tetap hijau;
+        // tiap anggota rangkaian harus kode di barisnya, bukan sesudah //
+        val baris = src.substring(iCss, src.indexOf('\n', iSweep))
+        for (anggota in listOf("collapseJs(sel)", "PUSH_JS", "FB_BOX_JS", "FB_APPBAR_JS", "sweepJs")) {
+            val i = baris.indexOf(anggota)
+            assertTrue("$anggota ada di rangkaian", i >= 0)
+            assertFalse("$anggota ketelan komentar", baris.indexOf("//") in 0 until i)
+        }
         // jalur tanpa selektor tidak memasang collapse (tidak ada yang dicari)
         val none = src.substring(src.indexOf("if (sel.isEmpty())"), iCss)
         assertFalse(none.contains("collapseJs"))
