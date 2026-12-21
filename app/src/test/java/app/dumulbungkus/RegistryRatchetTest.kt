@@ -38,6 +38,7 @@ class RegistryRatchetTest {
         mapOf(
             "PageEvents.kt" to 4, "PageActions.kt" to 1, "PageModes.kt" to 1, "SniffCollector.kt" to 2, "PageSaver.kt" to 1, "AdPicker.kt" to 2, "PageGuards.kt" to 3, "AdblockSheet.kt" to 5, /* v0.36.432: evalTop (daftar Disembunyikan di halaman ini), keputusan sadar */ "InlineSaver.kt" to 4, "PageTranslate.kt" to 3, "WebGet.kt" to 2, "WebFetchActivity.kt" to 1,
             "LoginActivity.kt" to 1, "HeadlessFetch.kt" to 1, "ScriptRegistry.kt" to 1, "AutofillPrompt.kt" to 2, // v0.36.405 batch 6: probe+isi, keputusan sadar
+            "YoutubePoToken.kt" to 1, // branch youtube-newpipe: minting BotGuard headless WebView sementara profil terpisah, keputusan sadar
         ),
     )
 
@@ -54,10 +55,10 @@ class RegistryRatchetTest {
         mapOf("ScriptRegistry.kt" to 1, "WebFetchActivity.kt" to 1, "HeadlessFetch.kt" to 1),
     )
 
-    /** JavascriptInterface: hanya tiga WebView sementara (WebFetch, WebGet, HeadlessFetch); browser utama tidak punya. */
+    /** JavascriptInterface: hanya WebView sementara (WebFetch, WebGet, HeadlessFetch, YoutubePoToken branch youtube-newpipe minting BotGuard profil terpisah); browser utama tidak punya. */
     @Test
     fun addJavascriptInterfaceTidakBertambah() = assertNotAbove(
         "addJavascriptInterface",
-        mapOf("WebFetchActivity.kt" to 1, "WebGet.kt" to 1, "HeadlessFetch.kt" to 1),
+        mapOf("WebFetchActivity.kt" to 1, "WebGet.kt" to 1, "HeadlessFetch.kt" to 1, "YoutubePoToken.kt" to 1),
     )
 }
