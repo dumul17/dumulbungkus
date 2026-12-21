@@ -18,6 +18,8 @@ import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.browser.tab.TabOps
 import com.google.android.material.color.MaterialColors
+import android.graphics.drawable.ClipDrawable
+import android.graphics.drawable.LayerDrawable
 
 /**
  * v0.36.289: bar bawah (kolom alamat berbentuk pil, tombol Tab, Menu, slot tombol kiri) dan bilah kemajuan dipindah dari
@@ -159,6 +161,14 @@ internal class BrowserBar(
         val loadBar = ProgressBar(act, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             visibility = View.GONE
+            // v0.36.467: bilah muat bergradien hijau, kuning, jingga
+            val warna = intArrayOf(
+                MaterialColors.getColor(act, com.google.android.material.R.attr.colorPrimary, 0),
+                MaterialColors.getColor(act, com.google.android.material.R.attr.colorSecondary, 0),
+                MaterialColors.getColor(act, com.google.android.material.R.attr.colorTertiary, 0),
+            )
+            val isi = ClipDrawable(GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, warna), Gravity.START, ClipDrawable.HORIZONTAL)
+            progressDrawable = LayerDrawable(arrayOf(isi)).apply { setId(0, android.R.id.progress) }
         }
         return Built(urlBox, urlWrap, tabBtn, bar, bottomBar, loadBar)
     }

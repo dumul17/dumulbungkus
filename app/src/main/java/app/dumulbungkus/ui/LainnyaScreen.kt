@@ -72,6 +72,7 @@ import app.dumulbungkus.ui.SpeedTest
 import app.dumulbungkus.core.formatSize
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.core.TeraBoxSource
+import androidx.compose.ui.graphics.Brush
 
 private const val REPO_URL = "https://github.com/dumul17/dumulbungkus"
 private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
@@ -296,8 +297,7 @@ fun LainnyaScreen(
             GroupHeader(R.string.about_title)
             Text(
                 text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.headlineSmall.copy(brush = Brush.horizontalGradient(Cyber.Brand)),
             )
             Text(
                 text = stringResource(R.string.version_fmt, versionName),
@@ -426,7 +426,7 @@ internal fun Section(content: @Composable ColumnScope.() -> Unit) {
 /** v0.36.45: judul grup (Dukungan, Tentang) berwarna utama di dalam kartu. */
 @Composable
 private fun GroupHeader(@androidx.annotation.StringRes text: Int) {
-    Text(text = stringResource(text), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    Text(text = stringResource(text), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
 }
 
 /** v0.36.45: satu baris tautan: ikon di kiri, judul + keterangan, penanda "buka di luar app" di kanan; seluruh baris bisa diketuk. */

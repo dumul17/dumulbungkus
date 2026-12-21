@@ -92,6 +92,8 @@ import app.dumulbungkus.download.RetryPlan
 import app.dumulbungkus.extract.WebFetchActivity
 import app.dumulbungkus.extract.WebFetchHub
 import app.dumulbungkus.download.ZipNames
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.graphics.Brush
 
 /**
  * Layar utama aplikasi (launcher) dan penerima menu Bagikan. Tab Beranda (link dan pilih file) dan Antrean (unduhan
@@ -660,19 +662,19 @@ private fun HostScreen(
     }
     val hideChrome = landscape && imeOpen
     Box(Modifier.fillMaxSize()) {
-    AmbientBackground()
+    VerticalBackground()
     Scaffold(
         containerColor = Color.Transparent,
         // Scaffold transparan tidak punya warna isi bawaan: tanpa ini teks tanpa warna eksplisit jatuh ke hitam
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             if (!hideChrome) TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
+                title = { Text(stringResource(R.string.app_name), style = LocalTextStyle.current.copy(brush = Brush.horizontalGradient(Cyber.Brand))) },
                 navigationIcon = {
                     Icon(
                         painter = painterResource(R.drawable.ic_bungkus),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.padding(start = 16.dp, end = 4.dp).size(28.dp),
                     )
                 },

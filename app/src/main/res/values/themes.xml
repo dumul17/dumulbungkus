@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.DumulBungkus" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorSecondary">#9A5B00</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#FFE0B2</item>
+        <item name="colorOnSecondaryContainer">#2B1700</item>
+        <item name="colorTertiary">#C2410C</item>
         <item name="colorPrimary">#2E7D32</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorPrimaryContainer">#C8E6C9</item>

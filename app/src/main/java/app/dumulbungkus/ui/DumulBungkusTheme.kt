@@ -13,6 +13,13 @@ object Cyber {
     /** Aksen peringatan ringan (chip "Sebagian", zip belum lengkap). */
     val Amber = Color(0xFFE3B341)
 
+    /** v0.36.467: aksen hangat (kuning, jingga) pendamping hijau, senada bilah unduhan. */
+    val Yellow = Color(0xFFF2CC60)
+    val Orange = Color(0xFFF0883E)
+
+    /** Gradien merek untuk teks "Bungkus". */
+    val Brand = listOf(Green, Yellow, Orange)
+
     /** Warna status: berhasil, perlu perhatian (sisa, belum lengkap), gagal. Satu sumber untuk chip, kartu, dan bilah. */
     val Ok = Green
     val Warn = Amber
@@ -34,10 +41,14 @@ private val DumulBungkusColors = darkColorScheme(
     onPrimary = Color(0xFF04260F),
     primaryContainer = Color(0xFF238636),
     onPrimaryContainer = Color(0xFFFFFFFF),
-    secondary = Color(0xFF56D364),
-    onSecondary = Color(0xFF04260F),
-    secondaryContainer = Color(0xFF1B4721),
-    onSecondaryContainer = Color(0xFFAFF5B4),
+    secondary = Cyber.Yellow,
+    onSecondary = Color(0xFF2B1D00),
+    secondaryContainer = Color(0xFF4A3410),
+    onSecondaryContainer = Color(0xFFFFDF9E),
+    tertiary = Cyber.Orange,
+    onTertiary = Color(0xFF2B1000),
+    tertiaryContainer = Color(0xFF522A0E),
+    onTertiaryContainer = Color(0xFFFFD9BF),
     error = Cyber.Rose,
     onError = Color(0xFF3A0010),
     errorContainer = Color(0xFF5C1A26),

@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.DumulBungkus" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorSecondary">#F2CC60</item>
+        <item name="colorOnSecondary">#2B1D00</item>
+        <item name="colorSecondaryContainer">#4A3410</item>
+        <item name="colorOnSecondaryContainer">#FFDF9E</item>
+        <item name="colorTertiary">#F0883E</item>
         <!-- v0.36.120: sama dengan DumulBungkusTheme (Compose): gelap ala GitHub, supaya browser dan panel Adblock tidak ungu-abu -->
         <item name="colorPrimary">#3FB950</item>
         <item name="colorOnPrimary">#04260F</item>

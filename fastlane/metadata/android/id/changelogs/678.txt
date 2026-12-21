@@ -1,0 +1,1 @@
+- Tampilan dipoles: aksen kuning dan jingga, teks Bungkus bergradien, latar gradien vertikal.

@@ -65,6 +65,7 @@ object BrowserPanels {
         val surface = MaterialColors.getColor(a, com.google.android.material.R.attr.colorSurface, Color.WHITE)
         val primary = MaterialColors.getColor(a, com.google.android.material.R.attr.colorPrimary, Color.BLUE)
         val variant = MaterialColors.getColor(a, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY)
+        val accent = MaterialColors.getColor(a, com.google.android.material.R.attr.colorSecondary, primary)
 
         fun px(v: Int): Int = (v * dp).toInt()
 

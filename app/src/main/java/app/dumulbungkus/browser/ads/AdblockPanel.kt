@@ -224,7 +224,7 @@ object AdblockPanel {
             )
             for (s in sections) {
                 list.addView(
-                    l.text(s.title, 13f, l.primary).apply {
+                    l.text(s.title, 13f, l.accent).apply {
                         typeface = Typeface.DEFAULT_BOLD
                         setPadding(l.px(16), l.px(20), l.px(16), l.px(4))
                     },
