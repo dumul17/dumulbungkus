@@ -14,8 +14,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 667
-        versionName = "0.36.462-np"
+        versionCode = 668
+        versionName = "0.36.462-np2"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -113,6 +113,9 @@ dependencies {
     // Dipaku 0.26.5, bukan 0.27.2: yang terbaru metadata Kotlin 2.5.0, ditolak compiler
     // proyek ini (2.0.20). Naik versi = patch sadar sesudah cek format di HP.
     implementation("com.github.teamnewpipe:NewPipeExtractor:0.26.5")
+    // nanojson sudah transitif runtime extractor; eksplisit supaya parser PO Token
+    // bisa memakainya di compile + unit test. Versi sama persis, nol artefak baru.
+    implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // tes unit JVM murni (tanpa emulator): gradle testDebugUnitTest
     testImplementation("junit:junit:4.13.2")

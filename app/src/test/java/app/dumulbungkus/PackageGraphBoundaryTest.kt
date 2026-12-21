@@ -57,7 +57,7 @@ class PackageGraphBoundaryTest {
         "browser>adblock" to 27, // v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
         "browser>core" to 24, // v0.36.425: HostWatch memakai core.Site; v0.36.450: ExternalLink.forDownloader memakai core.TeraBoxLinks; branch youtube-newpipe: BrowserActivity memakai core.YoutubeLinks + core.formatSize
         "browser>download" to 4,
-        "browser>extract" to 7, // branch youtube-newpipe: BrowserActivity memakai extract.YoutubeNewPipe
+        "browser>extract" to 8, // branch youtube-newpipe: BrowserActivity memakai extract.YoutubeNewPipe + extract.YoutubePoToken
         "browser>media" to 6,
         "browser>script" to 16,
         "browser>vault" to 18, // v0.36.405 batch 6: AutofillPrompt 4 + VaultUnlockDialog 1; v0.36.407 BrowserActivity +CaptureKind

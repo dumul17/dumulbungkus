@@ -99,6 +99,7 @@ import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.core.YoutubeLinks
 import app.dumulbungkus.core.formatSize
 import app.dumulbungkus.extract.YoutubeNewPipe
+import app.dumulbungkus.extract.YoutubePoToken
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.core.ActivityTargets
 import app.dumulbungkus.vault.CaptureCandidate
@@ -299,12 +300,29 @@ class BrowserActivity : AppCompatActivity() {
         }
         youtubeBusy = true
         val tab = curTab()
-        Toast.makeText(this, "Mengecek format YouTube…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Membuat PO Token (headless) lalu cek format YouTube…", Toast.LENGTH_LONG).show()
         bg.launch {
-            val text = try {
-                youtubeProbeText(YoutubeNewPipe.probe(videoId))
+            // Karakterisasi PO Token: mint BotGuard headless dulu, uji player WEB
+            // dengan tokennya, lalu probe extractor seperti sebelumnya. Tiga vonis
+            // terpisah di dialog; kegagalan satu langkah tidak menyembunyikan lainnya.
+            val poSection = try {
+                val minted = YoutubePoToken.mint(this@BrowserActivity, videoId)
+                var web: YoutubePoToken.WebProbe? = null
+                var webError: String? = null
+                try {
+                    web = YoutubePoToken.webPlayerProbe(videoId, minted)
+                } catch (e: Exception) {
+                    webError = e.message ?: e.javaClass.simpleName
+                }
+                youtubePoTokenText(minted, web, webError)
             } catch (e: Exception) {
-                "Gagal cek format YouTube:\n\n" + (e.message ?: e.javaClass.simpleName)
+                "PO Token: gagal mint — " + (e.message ?: e.javaClass.simpleName)
+            }
+            val text = try {
+                poSection + "\n\n— Extractor —\n" + youtubeProbeText(YoutubeNewPipe.probe(videoId))
+            } catch (e: Exception) {
+                poSection + "\n\n— Extractor —\nGagal cek format YouTube:\n\n" +
+                    (e.message ?: e.javaClass.simpleName)
             }
             runOnUiThread {
                 youtubeBusy = false
@@ -318,6 +336,32 @@ class BrowserActivity : AppCompatActivity() {
                     .setMessage(text)
                     .setPositiveButton("Tutup", null)
                     .show()
+            }
+        }
+    }
+
+    /** Vonis PO Token: minting + player WEB. Nilai token tidak pernah ditampilkan. */
+    private fun youtubePoTokenText(
+        minted: YoutubePoToken.Minted,
+        web: YoutubePoToken.WebProbe?,
+        webError: String?,
+    ): String = buildString {
+        append("PO Token: minting BotGuard headless berhasil")
+        append(" (").append(minted.elapsedMs / 1000).append(" dtk")
+        if (minted.ttlSecs > 0) append(", TTL integrity ").append(minted.ttlSecs).append(" dtk")
+        append("). Token tidak ditampilkan.")
+        append("\nPlayer WEB + token: ")
+        if (web == null) {
+            append("gagal — ").append(webError ?: "tidak diketahui")
+        } else {
+            append(web.status.ifEmpty { "(tanpa status)" })
+            if (web.reason.isNotEmpty()) append(" — ").append(web.reason)
+            append("\nFormat WEB: ").append(web.totalFormats).append(" total, ")
+            append(web.directUrlCount).append(" ber-URL langsung, ")
+            append(web.cipherCount).append(" signatureCipher, ")
+            append(web.usableDirectCount).append(" avc1/mp4a langsung bisa digabung remux.")
+            if (web.status == "OK" && web.usableDirectCount == 0) {
+                append("\nPlayer lolos, tapi URL-nya masih cipher: decipher batch berikutnya, belum bisa unduh.")
             }
         }
     }

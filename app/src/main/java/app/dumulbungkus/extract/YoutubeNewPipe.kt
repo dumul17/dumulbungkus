@@ -26,6 +26,7 @@ import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
 import org.schabi.newpipe.extractor.stream.VideoStream
 
 /**
@@ -121,6 +122,11 @@ object YoutubeNewPipe {
     private fun ensureInit() {
         if (initialized) return
         NewPipe.init(OkHttpDownloader(client), Localization("id", "ID"), ContentCountry("ID"))
+        // Provider PO Token WEB (cache hasil mint headless). Extractor 0.26.5 jalur
+        // alirannya saat ini hanya meminta token Android/iOS, jadi pendaftaran ini
+        // belum mengubah hasil probe; vonis token WEB dibaca dari YoutubePoToken
+        // .webPlayerProbe. Android/iOS dijawab null (bukan BotGuard WEB).
+        YoutubeStreamExtractor.setPoTokenProvider(YoutubePoToken)
         initialized = true
     }
 
