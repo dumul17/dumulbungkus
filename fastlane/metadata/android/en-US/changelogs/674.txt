@@ -1,0 +1,1 @@
+- Tidier Adblock panel: everyday switches first, riskier options grouped under a stricter section. Your settings are unchanged.

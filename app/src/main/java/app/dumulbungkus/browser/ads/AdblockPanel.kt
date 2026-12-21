@@ -43,7 +43,7 @@ object AdblockPanel {
         val onClick: (Ctl) -> Unit,
     )
 
-    class Section(val title: String, val rows: List<Row>)
+    class Section(val title: String, val rows: List<Row>, val note: String? = null)
 
     /** Kartu status di atas daftar: [on] = perlindungan aktif di halaman ini. */
     class Status(val on: Boolean, val headline: String, val sub: String)
@@ -195,6 +195,15 @@ object AdblockPanel {
                     },
                     l.lp(MATCH, WRAP),
                 )
+                s.note?.let {
+                    list.addView(
+                        l.text(it, 12f).apply {
+                            alpha = 0.55f
+                            setPadding(l.px(16), 0, l.px(16), l.px(4))
+                        },
+                        l.lp(MATCH, WRAP),
+                    )
+                }
                 for (r in s.rows) list.addView(rowView(r), l.lp(MATCH, WRAP))
             }
             list.addView(

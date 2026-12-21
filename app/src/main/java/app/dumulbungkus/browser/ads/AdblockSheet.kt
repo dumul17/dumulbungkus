@@ -219,8 +219,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
             },
             build = {
                 val on = AdBlock.enabled
-                val protect = ArrayList<AdblockPanel.Row>()
-                protect.add(
+                val utama = ArrayList<AdblockPanel.Row>()
+                utama.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_shield,
                         title = "Adblock",
@@ -234,7 +234,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     },
                 )
                 if (host.isNotEmpty()) {
-                    protect.add(
+                    utama.add(
                         AdblockPanel.Row(
                             icon = R.drawable.ic_public,
                             title = "Izinkan iklan di $host",
@@ -250,7 +250,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     )
                 }
                 // v0.36.28: sembunyikan elemen iklan dengan CSS punya saklar sendiri (lebih mungkin salah sembunyi daripada blokir host)
-                protect.add(
+                utama.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_code,
                         title = "Sembunyikan elemen iklan (CSS)",
@@ -264,97 +264,9 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         c.refresh()
                     },
                 )
-                // v0.36.67: sapu iklan otomatis (heuristik; bawaan mati)
-                protect.add(
-                    AdblockPanel.Row(
-                        icon = R.drawable.ic_cleaning,
-                        title = "Sapu iklan otomatis (eksperimental)",
-                        desc = "Cari iklan dari ciri bentuknya: ukuran baku, label Sponsored, lapisan penangkap ketukan. Bawaan mati.",
-                        checked = AdBlock.sweep,
-                        enabled = on,
-                    ) { c ->
-                        AdBlock.setSweep(activity, !AdBlock.sweep)
-                        AdBlock.installFrames(web)
-                        needReload = true
-                        c.refresh()
-                    },
-                )
-                // v0.36.84: blokir SDK iklan video IMA (preroll); bawaan mati karena bisa membuat pemutar sebagian situs macet
-                protect.add(
-                    AdblockPanel.Row(
-                        icon = R.drawable.ic_block,
-                        title = "Blokir SDK iklan video (IMA)",
-                        desc = "Blokir imasdk.googleapis.com, pemuat iklan preroll Google di banyak pemutar. Bawaan mati: pemutar sebagian situs ikut macet kalau SDK-nya tidak ada. Matikan atau izinkan situsnya kalau videonya tidak mau jalan.",
-                        checked = AdBlock.strictVideo,
-                        enabled = on,
-                    ) { c ->
-                        AdBlock.setStrictVideo(activity, !AdBlock.strictVideo)
-                        needReload = true
-                        c.refresh()
-                    },
-                )
-                // v0.36.86: fetch di Web Worker (blob:) ikut digagalkan untuk host iklan; eksperimental, bawaan mati
-                protect.add(
-                    AdblockPanel.Row(
-                        icon = R.drawable.ic_shield,
-                        title = "Saring fetch di Web Worker (eksperimental)",
-                        desc = "Worker buatan halaman (blob:) tidak bisa lagi memanggil host iklan lewat fetch. Bawaan mati: membungkus worker bisa mengganggu situs yang memakai worker sendiri (pemutar, pemroses gambar). Muat ulang halaman setelah mengubah.",
-                        checked = AdBlock.workerGuard,
-                        enabled = on,
-                    ) { c ->
-                        AdBlock.setWorkerGuard(activity, !AdBlock.workerGuard)
-                        AdBlock.installFrames(web)
-                        needReload = true
-                        c.refresh()
-                    },
-                )
-                // v0.36.406: WebSocket/EventSource ke host pelacak ditolak (vonis kuat saja); eksperimental, bawaan mati
-                protect.add(
-                    AdblockPanel.Row(
-                        icon = R.drawable.ic_shield,
-                        title = "Saring WebSocket dan EventSource (eksperimental)",
-                        desc = "Sambungan WebSocket/EventSource ke host pelacak yang sudah dikenal ditolak dengan galat langsung, bukan gagal koneksi biasa. Bawaan mati: live chat atau skor langsung pihak ketiga bisa ikut putus, dan sebagian situs menampilkan galat. Muat ulang halaman setelah mengubah.",
-                        checked = AdBlock.wsGuard,
-                        enabled = on,
-                    ) { c ->
-                        AdBlock.setWsGuard(activity, !AdBlock.wsGuard)
-                        AdBlock.installFrames(web)
-                        needReload = true
-                        c.refresh()
-                    },
-                )
-                // v0.36.430 (adblock adaptif, patch 6): layanan pelaporan error, RUM, rekaman sesi, dan analitik produk pihak ketiga; bawaan mati
-                protect.add(
-                    AdblockPanel.Row(
-                        icon = R.drawable.ic_shield,
-                        title = "Blokir analitik, pelaporan error, dan rekaman sesi",
-                        desc = "Tolak layanan pihak ketiga seperti Sentry, Datadog, New Relic, LogRocket, Hotjar, dan Mixpanel (permintaan dan fetch/XHR/beacon-nya). Bawaan mati: situs yang memakai layanan itu untuk fiturnya sendiri bisa terganggu. Muat ulang halaman setelah mengubah.",
-                        checked = AdBlock.rumGuard,
-                        enabled = on,
-                    ) { c ->
-                        AdBlock.setRumGuard(activity, !AdBlock.rumGuard)
-                        AdBlock.installFrames(web)
-                        needReload = true
-                        c.refresh()
-                    },
-                )
-                // v0.36.85: diagnostik: catat panggilan JS (Worker, beacon, XHR, ...) ke log jaringan
-                protect.add(
-                    AdblockPanel.Row(
-                        icon = R.drawable.ic_search,
-                        title = "Catat panggilan JS ke log jaringan (diagnostik)",
-                        desc = "Tulis Worker, beacon, XHR, fetch, WebSocket, dan src/href yang diset skrip ke log jaringan sebagai baris \"JS ...\". Hanya untuk mencari tahu permintaan yang lolos dari adblock. Bawaan mati; muat ulang halamannya setelah menyalakan.",
-                        checked = AdBlock.diagNet,
-                        enabled = on,
-                    ) { c ->
-                        AdBlock.setDiagNet(activity, !AdBlock.diagNet)
-                        AdBlock.installFrames(web)
-                        needReload = true
-                        c.refresh()
-                    },
-                )
+
                 // v0.36.50: tahan pengalihan halaman utama dari skrip (klik video yang langsung melempar ke situs lain)
-                protect.add(
+                utama.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_block,
                         title = "Tahan pengalihan halaman dari skrip",
@@ -366,16 +278,111 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         c.refresh()
                     },
                 )
+
                 // v0.36.447: WOD adaptif: situs yang terbukti membuka popup berlebih diingat; opsi ini hanya soal berapa lama
-                protect.add(
+                utama.add(
                     AdblockPanel.Row(
-                        icon = R.drawable.ic_block,
+                        icon = R.drawable.ic_history,
                         title = "Ingat situs spam popup 30 hari",
                         desc = "Situs yang membuka popup berlebih dalam satu ketukan diingat, lalu popup susulannya dijinakkan sejak muat berikutnya. Mati: ingatan hanya selama app hidup. Mengganti ke mati menghapus yang tersimpan. Mode penyamaran tidak pernah mencatat. Hapus riwayat browser juga menghapusnya.",
                         checked = AdBlock.wodPersist,
                         enabled = on,
                     ) { c ->
                         AdBlock.setWodPersist(activity, !AdBlock.wodPersist)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+
+                // v0.36.62: saklar AV1 (sejak v0.36.61 selalu disembunyikan): H.264 ringan didekode tapi file lebih besar, AV1 sebaliknya
+                utama.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_videocam,
+                        title = "Sembunyikan video AV1",
+                        desc = "Minta situs memakai H.264 yang ringan didekode HP. Matikan kalau mau AV1: file lebih kecil, tapi lebih berat didekode.",
+                        checked = FrameRef.hideAv1,
+                    ) { c ->
+                        FrameRef.setHideAv1(activity, !FrameRef.hideAv1)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+
+                val ketat = ArrayList<AdblockPanel.Row>()
+                // v0.36.67: sapu iklan otomatis (heuristik; bawaan mati)
+                ketat.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_cleaning,
+                        title = "Sapu iklan otomatis",
+                        desc = "Cari iklan dari ciri bentuknya: ukuran baku, label Sponsored, lapisan penangkap ketukan. Masih eksperimental: bisa salah menyapu bagian yang bukan iklan. Bawaan mati.",
+                        checked = AdBlock.sweep,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setSweep(activity, !AdBlock.sweep)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+
+                // v0.36.84: blokir SDK iklan video IMA (preroll); bawaan mati karena bisa membuat pemutar sebagian situs macet
+                ketat.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_play_arrow,
+                        title = "Blokir SDK iklan video (IMA)",
+                        desc = "Blokir imasdk.googleapis.com, pemuat iklan preroll Google di banyak pemutar. Bawaan mati: pemutar sebagian situs ikut macet kalau SDK-nya tidak ada. Matikan atau izinkan situsnya kalau videonya tidak mau jalan.",
+                        checked = AdBlock.strictVideo,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setStrictVideo(activity, !AdBlock.strictVideo)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+
+                // v0.36.86: fetch di Web Worker (blob:) ikut digagalkan untuk host iklan; eksperimental, bawaan mati
+                ketat.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_memory,
+                        title = "Saring fetch di Web Worker",
+                        desc = "Worker buatan halaman (blob:) tidak bisa lagi memanggil host iklan lewat fetch. Masih eksperimental. Bawaan mati: membungkus worker bisa mengganggu situs yang memakai worker sendiri (pemutar, pemroses gambar). Muat ulang halaman setelah mengubah.",
+                        checked = AdBlock.workerGuard,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setWorkerGuard(activity, !AdBlock.workerGuard)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+
+                // v0.36.406: WebSocket/EventSource ke host pelacak ditolak (vonis kuat saja); eksperimental, bawaan mati
+                ketat.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_link,
+                        title = "Saring WebSocket dan EventSource",
+                        desc = "Sambungan WebSocket/EventSource ke host pelacak yang sudah dikenal ditolak dengan galat langsung, bukan gagal koneksi biasa. Masih eksperimental. Bawaan mati: live chat atau skor langsung pihak ketiga bisa ikut putus, dan sebagian situs menampilkan galat. Muat ulang halaman setelah mengubah.",
+                        checked = AdBlock.wsGuard,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setWsGuard(activity, !AdBlock.wsGuard)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+
+                // v0.36.430 (adblock adaptif, patch 6): layanan pelaporan error, RUM, rekaman sesi, dan analitik produk pihak ketiga; bawaan mati
+                ketat.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_bar_chart,
+                        title = "Blokir analitik, pelaporan error, dan rekaman sesi",
+                        desc = "Tolak layanan pihak ketiga seperti Sentry, Datadog, New Relic, LogRocket, Hotjar, dan Mixpanel (permintaan dan fetch/XHR/beacon-nya). Bawaan mati: situs yang memakai layanan itu untuk fiturnya sendiri bisa terganggu. Muat ulang halaman setelah mengubah.",
+                        checked = AdBlock.rumGuard,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setRumGuard(activity, !AdBlock.rumGuard)
                         AdBlock.installFrames(web)
                         needReload = true
                         c.refresh()
@@ -392,7 +399,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     "JSON []\nDaftar iklan kosong. Untuk pemutar yang mengharapkan jawaban berupa daftar.",
                     "JSON {}\nObjek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.",
                 )
-                protect.add(
+                ketat.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_close,
                         title = "Jawab kosong permintaan iklan situs",
@@ -486,6 +493,21 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         desc = "Semua permintaan halaman ini; yang diblokir merah. Ketuk satu permintaan (mis. mp4 iklan) untuk memblokir hostnya atau alamatnya.",
                     ) { BrowserTools.showNetLog(activity, pageHost) },
                 )
+                // v0.36.85: diagnostik: catat panggilan JS (Worker, beacon, XHR, ...) ke log jaringan
+                here.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_search,
+                        title = "Catat panggilan JS ke log jaringan",
+                        desc = "Tulis Worker, beacon, XHR, fetch, WebSocket, dan src/href yang diset skrip ke log jaringan sebagai baris \"JS ...\". Hanya untuk mencari tahu permintaan yang lolos dari adblock. Bawaan mati; muat ulang halamannya setelah menyalakan.",
+                        checked = AdBlock.diagNet,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setDiagNet(activity, !AdBlock.diagNet)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
                 // v0.36.49: laporan struktur halaman + host jaringan, disalin ke papan klip supaya bisa ditempel ke chat
                 here.add(
                     AdblockPanel.Row(
@@ -539,25 +561,11 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     },
                 )
 
-                // v0.36.62: saklar AV1 (sejak v0.36.61 selalu disembunyikan): H.264 ringan didekode tapi file lebih besar, AV1 sebaliknya
-                val video = listOf(
-                    AdblockPanel.Row(
-                        icon = R.drawable.ic_videocam,
-                        title = "Sembunyikan video AV1",
-                        desc = "Minta situs memakai H.264 yang ringan didekode HP. Matikan kalau mau AV1: file lebih kecil, tapi lebih berat didekode.",
-                        checked = FrameRef.hideAv1,
-                    ) { c ->
-                        FrameRef.setHideAv1(activity, !FrameRef.hideAv1)
-                        needReload = true
-                        c.refresh()
-                    },
-                )
-
                 listOf(
-                    AdblockPanel.Section("Perlindungan", protect),
+                    AdblockPanel.Section("Utama", utama),
+                    AdblockPanel.Section("Lebih ketat", ketat, "Bawaannya mati karena bisa mengganggu situs. Ikut mati kalau Adblock mati."),
                     AdblockPanel.Section("Di halaman ini", here),
                     AdblockPanel.Section("Aturan dan daftar", rules),
-                    AdblockPanel.Section("Video", video),
                 )
             },
             onDismiss = {
