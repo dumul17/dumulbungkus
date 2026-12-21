@@ -34,6 +34,7 @@ import app.dumulbungkus.adblock.PrivateNet
 import app.dumulbungkus.browser.ads.AdPicker
 import app.dumulbungkus.browser.ads.AdServiceWorker
 import app.dumulbungkus.browser.ads.AdblockSheet
+import app.dumulbungkus.browser.ads.PrivacySheet
 import app.dumulbungkus.browser.page.AutoUnmute
 import app.dumulbungkus.browser.shell.ExternalLink
 import app.dumulbungkus.browser.page.CaptureScript
@@ -387,6 +388,13 @@ class BrowserActivity : AppCompatActivity() {
         override fun info(msg: String) = adPicker.info(msg)
     })
 
+    private val privacySheet = PrivacySheet(this, object : PrivacySheet.Page {
+        override val web: WebView get() = this@BrowserActivity.web
+        override val pageUrl: String get() = this@BrowserActivity.pageUrl
+        override val onStart: Boolean get() = this@BrowserActivity.onStart
+        override val incognito: Boolean get() = curTab().incognito
+    })
+
     private val dismissed = BrowserStore.dismissed // temuan yang spanduknya sudah ditutup user (per halaman)
 
     /** v0.36.273: spanduk "Unduh" dan "Ambil file" (dipindah ke [DownloadBanner] dan [GrabBanner]). */
@@ -611,6 +619,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun showUserAgent() = tabAgent.showUserAgent()
         override fun toggleSniff() = this@BrowserActivity.toggleSniff()
         override fun showAdblock() = adblockSheet.show()
+        override fun showPrivacy() = privacySheet.show()
         override fun openVault() = startActivity(Intent().setClassName(this@BrowserActivity, ActivityTargets.VAULT))
         override fun addShortcut() = pageActions.addShortcut()
         override fun choosePickFolder() = this@BrowserActivity.choosePickFolder(null)

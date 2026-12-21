@@ -1,0 +1,1 @@
+- Privacy now has its own menu in the mini browser, separate from Adblock. Your settings are unchanged.

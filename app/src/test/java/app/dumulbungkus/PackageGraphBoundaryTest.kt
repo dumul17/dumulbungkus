@@ -54,7 +54,7 @@ class PackageGraphBoundaryTest {
         "adblock>storage" to 3,
         "backup>extract" to 2,
         "backup>storage" to 3,
-        "browser>adblock" to 27, // v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
+        "browser>adblock" to 29, // v0.36.462: PrivacySheet (+AdBlock, +Privacy), BrowserMenu +Privacy, AdblockSheet -Privacy; v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
         "browser>core" to 22, // v0.36.425: HostWatch memakai core.Site; v0.36.450: ExternalLink.forDownloader memakai core.TeraBoxLinks
         "browser>download" to 4,
         "browser>extract" to 6,

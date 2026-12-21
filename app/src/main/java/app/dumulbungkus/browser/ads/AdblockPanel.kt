@@ -51,7 +51,14 @@ object AdblockPanel {
     private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-    fun show(a: AppCompatActivity, status: () -> Status, build: () -> List<Section>, onDismiss: () -> Unit) {
+    fun show(
+        a: AppCompatActivity,
+        status: () -> Status,
+        build: () -> List<Section>,
+        onDismiss: () -> Unit,
+        title: String = "Adblock",
+        icon: Int = R.drawable.ic_shield,
+    ) {
         val l = BrowserPanels.Look(a)
         val dlg = Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar)
         lateinit var ctl: Ctl
@@ -75,7 +82,7 @@ object AdblockPanel {
         }
         head.addView(back, l.lp(l.px(48), l.px(48)))
         head.addView(
-            l.text("Adblock", 17f).apply { typeface = Typeface.DEFAULT_BOLD },
+            l.text(title, 17f).apply { typeface = Typeface.DEFAULT_BOLD },
             l.lp(0, WRAP, 1f).apply { leftMargin = l.px(8) },
         )
         root.addView(head, l.lp(MATCH, WRAP))
@@ -101,7 +108,7 @@ object AdblockPanel {
                     setColor(if (s.on) ColorUtils.setAlphaComponent(l.primary, 40) else l.variant)
                 }
             }
-            val badge = l.icon(R.drawable.ic_shield, if (s.on) l.surface else l.ink).apply {
+            val badge = l.icon(icon, if (s.on) l.surface else l.ink).apply {
                 setPadding(l.px(12), l.px(12), l.px(12), l.px(12))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL

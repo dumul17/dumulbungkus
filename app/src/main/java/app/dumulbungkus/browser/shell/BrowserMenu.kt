@@ -4,6 +4,7 @@ import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tools.BrowserTools
 
@@ -43,6 +44,7 @@ internal class BrowserMenu(
         fun showUserAgent()
         fun toggleSniff()
         fun showAdblock()
+        fun showPrivacy()
         fun openVault()
         fun addShortcut()
         fun choosePickFolder()
@@ -114,6 +116,12 @@ internal class BrowserMenu(
         MenuDef("agen", "Agen pengguna", BrowserPanels.MenuItem(R.drawable.ic_phone, "Agen pengguna", host.customUa) { host.showUserAgent() }),
         MenuDef("pengintai", "Pengintai media", BrowserPanels.MenuItem(R.drawable.ic_videocam, "Pengintai media", host.sniffOn) { host.toggleSniff() }),
         MenuDef("adblock", "Adblock", BrowserPanels.MenuItem(R.drawable.ic_shield, "Adblock", AdBlock.enabled) { host.showAdblock() }),
+        // v0.36.462: privasi punya menu sendiri; menyala kalau empat perlindungan bawaan-nyala semuanya nyala
+        MenuDef(
+            "privasi",
+            "Privasi",
+            BrowserPanels.MenuItem(R.drawable.ic_lock, "Privasi", Privacy.block3p && Privacy.optOut && Privacy.noRtc && Privacy.stripParams) { host.showPrivacy() },
+        ),
         // v0.36.413: "Isi password" tidak lagi di menu (id isi_password dihapus; susunan simpanan membuang id tak dikenal). Isi lewat bar native yang muncul saat kolom login difokus.
         MenuDef("pintasan", "Tambah pintasan", BrowserPanels.MenuItem(R.drawable.ic_apps, "Tambah pintasan") { host.addShortcut() }),
         MenuDef("folder", "Folder simpan", BrowserPanels.MenuItem(R.drawable.ic_folder, "Folder simpan") { host.choosePickFolder() }),
