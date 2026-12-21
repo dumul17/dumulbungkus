@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
+import app.dumulbungkus.core.ActivePalette
+import app.dumulbungkus.core.ThemePalette
 
 /**
  * v0.36.470: bahan "kaca" ala liquid glass, tanpa blur sungguhan (ringan di HP 2 GB, tanpa RenderEffect).
@@ -18,34 +20,54 @@ import androidx.compose.ui.unit.dp
  * di atas yang memudar ke semburat ungu jantung pisang di bawah, dan garis tepi: putih di atas, kuning di bawah.
  * Semua Brush dibuat sekali di sini, tidak ada alokasi per frame.
  */
-private val GlassBase = Color(0x590B2E16)
-private val GlassSheen = Brush.verticalGradient(0f to Color(0x40FFFFFF), 0.5f to Color(0x0AFFFFFF), 1f to Color(0x8CA23FA8))
-private val GlassRim = Brush.verticalGradient(listOf(Color(0xB3FFFFFF), Color(0x33FFFFFF), Color(0x66F2CC60)))
+private class GlassKit(val src: ThemePalette) {
+    val base = Color(src.glassBase)
+    val sheen = Brush.verticalGradient(0f to Color(0x40FFFFFF), 0.5f to Color(0x0AFFFFFF), 1f to Color(src.glassSheen))
+    val rim = Brush.verticalGradient(listOf(Color(0xB3FFFFFF), Color(0x33FFFFFF), Color(src.rimBottomInt)))
+}
+
+@Volatile
+private var glassKit: GlassKit? = null
+
+/** v0.36.474: warna kaca dari palet aktif; dibangun sekali per palet, jadi tetap tanpa alokasi per frame. */
+private fun kit(): GlassKit {
+    val q = ActivePalette.current
+    glassKit?.let { if (it.src === q) return it }
+    val baru = GlassKit(q)
+    glassKit = baru
+    return baru
+}
 
 /** Kaca berbentuk bebas (pil, kartu, kapsul). Memotong isi sesuai [shape]. */
-fun Modifier.glass(shape: Shape = RoundedCornerShape(16.dp)): Modifier = this
-    .clip(shape)
-    .background(GlassBase)
-    .background(GlassSheen)
-    .border(1.dp, GlassRim, shape)
+fun Modifier.glass(shape: Shape = RoundedCornerShape(16.dp)): Modifier {
+    val k = kit()
+    return this
+        .clip(shape)
+        .background(k.base)
+        .background(k.sheen)
+        .border(1.dp, k.rim, shape)
+}
 
 /** Kaca untuk bilah persegi yang menempel ke tepi layar (bar unduhan, nav bawah): tanpa tepi samping, hanya garis kilau di atas. */
-fun Modifier.glassBar(): Modifier = this
-    .background(GlassBase)
-    .background(GlassSheen)
-    .drawBehind { drawRect(Color(0x80FFFFFF), size = Size(size.width, 1.dp.toPx())) }
+fun Modifier.glassBar(): Modifier {
+    val k = kit()
+    return this
+        .background(k.base)
+        .background(k.sheen)
+        .drawBehind { drawRect(Color(0x80FFFFFF), size = Size(size.width, 1.dp.toPx())) }
+}
 
 /** Warna item nav bawah: ikon terpilih kuning di dalam kapsul kuning samar (aksen kuning-jingga), sisanya putih hijau pucat. */
 @androidx.compose.runtime.Composable
 fun navItemColors() = androidx.compose.material3.NavigationBarItemDefaults.colors(
     selectedIconColor = Cyber.Yellow,
-    unselectedIconColor = Color(0xFFE3F0D2),
+    unselectedIconColor = Color(ActivePalette.current.onSurfaceVariant),
     indicatorColor = Cyber.Yellow.copy(alpha = 0.24f),
 )
 
 @androidx.compose.runtime.Composable
 fun navRailItemColors() = androidx.compose.material3.NavigationRailItemDefaults.colors(
     selectedIconColor = Cyber.Yellow,
-    unselectedIconColor = Color(0xFFE3F0D2),
+    unselectedIconColor = Color(ActivePalette.current.onSurfaceVariant),
     indicatorColor = Cyber.Yellow.copy(alpha = 0.24f),
 )

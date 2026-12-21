@@ -2,7 +2,6 @@ package app.dumulbungkus.browser.shell
 
 import android.app.ActivityManager
 import android.content.Context
-import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -10,19 +9,21 @@ import android.view.Gravity
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.StringRes
+import app.dumulbungkus.core.ActivePalette
 
 /**
  * v0.36.472: bahan "kaca" untuk View browser, kembaran `Modifier.glass` dan `GlassToast` di package ui (tidak diimpor dari sana:
  * aturan arah package melarang browser memanggil ui). Statis, tanpa blur: dasar hijau tua buram (bar berdiri di atas halaman web, jadi
  * tidak boleh tembus pandang), kilau putih di atas yang memudar ke semburat ungu jantung pisang di bawah, dan garis tepi tipis.
+ * v0.36.474: warna dasar, semburat, dan toast dibaca dari palet aktif (`core.ActivePalette`), bukan literal.
  */
 object BrowserGlass {
-    private val sheen = intArrayOf(0x40FFFFFF, 0x0AFFFFFF, 0x8CA23FA8.toInt())
+    private fun sheen(): IntArray = intArrayOf(0x40FFFFFF, 0x0AFFFFFF, ActivePalette.current.glassSheen.toInt())
 
     /** Latar bar bawah browser: dasar buram, kilau, garis putih 1dp di tepi atas. */
     fun bar(density: Float): Drawable {
-        val base = GradientDrawable().apply { setColor(Color.parseColor("#143D24")) }
-        val shine = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, sheen)
+        val base = GradientDrawable().apply { setColor(ActivePalette.current.barBase.toInt()) }
+        val shine = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, sheen())
         val edge = GradientDrawable().apply { setColor(0x80FFFFFF.toInt()) }
         return LayerDrawable(arrayOf(base, shine, edge)).apply {
             setLayerGravity(2, Gravity.TOP)
@@ -33,8 +34,8 @@ object BrowserGlass {
     /** Kapsul kolom alamat: kaca di atas bar, bertepi putih tipis. */
     fun pill(density: Float, radiusDp: Float = 22f): Drawable {
         val r = radiusDp * density
-        val base = GradientDrawable().apply { cornerRadius = r; setColor(0x990B2E16.toInt()) }
-        val shine = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, sheen).apply { cornerRadius = r }
+        val base = GradientDrawable().apply { cornerRadius = r; setColor(ActivePalette.current.pillBaseInt) }
+        val shine = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, sheen()).apply { cornerRadius = r }
         val rim = GradientDrawable().apply {
             cornerRadius = r
             setStroke((1 * density).toInt().coerceAtLeast(1), 0x59FFFFFF)
@@ -58,16 +59,17 @@ object BrowserToast {
         if (info.importance != ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) return Toast.makeText(app, text, duration)
         val dm = app.resources.displayMetrics
         fun dp(v: Int) = (v * dm.density).toInt()
+        val pal = ActivePalette.current
         val bg = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#F2255E39"), Color.parseColor("#F21A4A2C"), Color.parseColor("#F26B3470")),
+            pal.toastGradient,
         ).apply {
             cornerRadius = dp(22).toFloat()
-            setStroke(dp(1), Color.parseColor("#66F2CC60"))
+            setStroke(dp(1), pal.rimBottomInt)
         }
         val tv = TextView(app).apply {
             this.text = text
-            setTextColor(Color.parseColor("#FBEFF8"))
+            setTextColor(pal.onSurface.toInt())
             textSize = 14f
             maxLines = 5
             maxWidth = (dm.widthPixels * 0.88f).toInt()

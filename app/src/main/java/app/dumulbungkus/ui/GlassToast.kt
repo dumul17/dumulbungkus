@@ -2,15 +2,15 @@ package app.dumulbungkus.ui
 
 import android.app.ActivityManager
 import android.content.Context
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.StringRes
+import app.dumulbungkus.core.ActivePalette
 
 /**
- * v0.36.471: toast berbahan kaca (hijau daun di atas, semburat ungu jantung pisang di bawah, tepi kuning tipis), pengganti
+ * v0.36.471: toast berbahan kaca (hijau daun di atas, semburat ungu jantung pisang di bawah, tepi kuning tipis; v0.36.474: warnanya dari palet aktif), pengganti
  * `Toast.makeText` di package ui. Bentuk pemanggilan sengaja sama persis: `GlassToast.makeText(ctx, teks, Toast.LENGTH_SHORT).show()`.
  *
  * Android 11+ menolak toast berisi View kustom dari app yang sedang di latar belakang (toastnya tidak tampil sama sekali), jadi
@@ -26,16 +26,17 @@ object GlassToast {
         if (!inForeground(app)) return Toast.makeText(app, text, duration)
         val dm = app.resources.displayMetrics
         fun dp(v: Int) = (v * dm.density).toInt()
+        val pal = ActivePalette.current
         val bg = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#F2255E39"), Color.parseColor("#F21A4A2C"), Color.parseColor("#F26B3470")),
+            pal.toastGradient,
         ).apply {
             cornerRadius = dp(22).toFloat()
-            setStroke(dp(1), Color.parseColor("#66F2CC60"))
+            setStroke(dp(1), pal.rimBottomInt)
         }
         val tv = TextView(app).apply {
             this.text = text
-            setTextColor(Color.parseColor("#FBEFF8"))
+            setTextColor(pal.onSurface.toInt())
             textSize = 14f
             maxLines = 5
             maxWidth = (dm.widthPixels * 0.88f).toInt()

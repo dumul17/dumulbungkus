@@ -45,6 +45,8 @@ import org.junit.Test
  * v0.36.400 (password manager, batch 5 capture): `VaultHolder` pindah ui -> package baru `vaultsession` (sesi bersama ui+browser):
  * `ui>vault` 22 -> 18, `ui>vaultsession` 2, `vaultsession>vault` 4. Capture di browser: `browser>vault` 12 (CaptureScript 3,
  * CapturePrompt 8, BrowserActivity 1), `browser>vaultsession` 1 (CapturePrompt), `browser>script` 13 -> 16 (CaptureScript). * v0.36.425 (adblock adaptif, patch 5a): `browser.tools.HostWatch` (memori host pihak ketiga, hanya diamati) memakai `core.Site`: `browser>core` 20 -> 21.
+ * v0.36.474 (tema ekspor-impor, patch 1): palet warna di `core` (`ActivePalette`, `ThemePalette`) dibaca ui, browser, dan extract:
+ * `ui>core` 30 -> 35 (DumulBungkusTheme 2, GlassSurface 2, GlassToast 1), `browser>core` 22 -> 23 (BrowserGlass), `extract>core` 58 -> 59 (LoginActivity).
  */
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
@@ -55,7 +57,7 @@ class PackageGraphBoundaryTest {
         "backup>extract" to 2,
         "backup>storage" to 3,
         "browser>adblock" to 30, // v0.36.464: AdblockSheet +AdPrefs (bawaan); v0.36.462: PrivacySheet (+AdBlock, +Privacy), BrowserMenu +Privacy, AdblockSheet -Privacy; v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
-        "browser>core" to 22, // v0.36.425: HostWatch memakai core.Site; v0.36.450: ExternalLink.forDownloader memakai core.TeraBoxLinks
+        "browser>core" to 23, // v0.36.425: HostWatch memakai core.Site; v0.36.450: ExternalLink.forDownloader memakai core.TeraBoxLinks
         "browser>download" to 4,
         "browser>extract" to 6,
         "browser>media" to 6,
@@ -67,14 +69,14 @@ class PackageGraphBoundaryTest {
         "download>extract" to 7,
         "download>media" to 12,
         "download>storage" to 36,
-        "extract>core" to 58,
+        "extract>core" to 59,
         "extract>media" to 5,
         "extract>storage" to 4,
         "media>core" to 10,
         "root>browser" to 1,
         "storage>core" to 7,
         "ui>backup" to 1,
-        "ui>core" to 30,
+        "ui>core" to 35, // v0.36.474: palet tema (DumulBungkusTheme, GlassSurface, GlassToast)
         "ui>download" to 64,
         "ui>extract" to 17,
         "ui>media" to 13, // v0.36.457: BerkasConvert mengimpor RemuxLog (failAlert + log remux)

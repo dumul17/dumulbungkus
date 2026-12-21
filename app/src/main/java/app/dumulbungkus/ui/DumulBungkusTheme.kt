@@ -1,99 +1,130 @@
 package app.dumulbungkus.ui
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import app.dumulbungkus.core.ActivePalette
+import app.dumulbungkus.core.ThemePalette
 
 /**
  * Warna dasar tema (v0.36.469): hijau daun pisang yang segar sebagai latar, aksen kuning-jingga dipertahankan
  * (bilah unduhan, judul), dan permukaan (kartu, dialog, menu, toast) berupa kaca hijau tua dengan semburat ungu jantung pisang.
  * Semua teks di atas latar maupun kartu berwarna terang, jadi peran warna Material tidak berubah arti.
+ *
+ * v0.36.474: nilainya tidak lagi literal di sini. Setiap properti membaca palet aktif ([ActivePalette], `core/ThemePalette.kt`), jadi
+ * rujukan `Cyber.*` lama tidak berubah; nilai bawaannya sama persis dengan literal sebelumnya (dikunci `ThemePaletteTest`).
+ * Token mati `Blossom`, `Glass`, `GlassEdge` (nol pemakai; semburatnya sudah ditulis di kaca) dibuang.
  */
 object Cyber {
+    private val p: ThemePalette get() = ActivePalette.current
+
     /** Hijau muda daun untuk status berhasil dan ujung gradien progres; terbaca di atas kartu ungu. */
-    val Green = Color(0xFF7DDB8A)
-    val Rose = Color(0xFFFF8F8A)
+    val Green: Color get() = Color(p.ok)
+    val Rose: Color get() = Color(p.fail)
 
     /** Aksen peringatan ringan (chip "Sebagian", zip belum lengkap). */
-    val Amber = Color(0xFFE3B341)
+    val Amber: Color get() = Color(p.warn)
 
     /** v0.36.467: aksen hangat (kuning, jingga) pendamping hijau, senada bilah unduhan. */
-    val Yellow = Color(0xFFF2CC60)
-    val Orange = Color(0xFFF0883E)
+    val Yellow: Color get() = Color(p.accentA)
+    val Orange: Color get() = Color(p.accentB)
 
-    /** Gradien merek untuk teks "Bungkus": hijau pucat daun, kuning, jingga lembut (terbaca di atas hijau latar). */
-    val Brand = listOf(Color(0xFFE6F7BF), Yellow, Color(0xFFFFA352))
+    private class BrandCache(val src: ThemePalette, val warna: List<Color>)
+
+    @Volatile
+    private var brandCache: BrandCache? = null
+
+    /** Gradien merek untuk teks "Bungkus": hijau pucat daun, kuning, jingga lembut (terbaca di atas hijau latar). Daftar dipakai ulang selama palet sama. */
+    val Brand: List<Color>
+        get() {
+            val q = p
+            brandCache?.let { if (it.src === q) return it.warna }
+            val baru = BrandCache(q, listOf(Color(q.brandSoft), Color(q.accentA), Color(q.brandEnd)))
+            brandCache = baru
+            return baru.warna
+        }
 
     /** Warna status: berhasil, perlu perhatian (sisa, belum lengkap), gagal. Satu sumber untuk chip, kartu, dan bilah. */
-    val Ok = Green
-    val Warn = Amber
-    val Fail = Rose
+    val Ok: Color get() = Green
+    val Warn: Color get() = Amber
+    val Fail: Color get() = Rose
 
     /** Latar hijau daun: tiga warna gradien vertikal (atas, tengah, bawah). Teks terang >= 4,5:1 di ketiganya. */
-    val LeafTop = Color(0xFF2A7A35)
-    val Background = Color(0xFF28733A)
-    val LeafBottom = Color(0xFF1F5E2C)
+    val LeafTop: Color get() = Color(p.backgroundTop)
+    val Background: Color get() = Color(p.background)
+    val LeafBottom: Color get() = Color(p.backgroundBottom)
 
     /** v0.36.470: permukaan hijau tua tembus pandang ala kaca (kartu, sheet, dialog, menu, toast); ungu jantung pisang jadi semburat di Modifier.glass. */
-    val Blossom = Color(0xFF8A3F8C)
-    val Surface = Color(0xF01A4A2C)
-    val SurfaceVariant = Color(0xB8123F24)
-    val SurfaceHigh = Color(0xF2205232)
-    val SurfaceHighest = Color(0xF22A6140)
-    val SurfaceLowest = Color(0xFF0F2E1B)
-
-    /** v0.36.468: "kaca" tanpa blur: putih hangat tembus pandang di atas latar gradien, dan garis tepinya. Dipakai bilah bawah dan tombol nonaktif. */
-    val Glass = Color(0x24FFFFFF)
-    val GlassEdge = Color(0x33F2CC60)
+    val Surface: Color get() = Color(p.surface)
+    val SurfaceVariant: Color get() = Color(p.surfaceVariant)
+    val SurfaceHigh: Color get() = Color(p.surfaceHigh)
+    val SurfaceHighest: Color get() = Color(p.surfaceHighest)
+    val SurfaceLowest: Color get() = Color(p.surfaceLowest)
 
     /** Garis batas komponen (kontras >= 3:1 terhadap latar hijau dan kartu ungu). Jangan diganti ke warna yang lebih gelap. */
-    val Outline = Color(0xFFCFE6B0)
+    val Outline: Color get() = Color(p.outline)
 
     /** Hanya untuk pemisah dekoratif, bukan batas komponen. */
-    val OutlineVariant = Color(0xFF5E9A5F)
+    val OutlineVariant: Color get() = Color(p.outlineVariant)
 }
 
-private val DumulBungkusColors = darkColorScheme(
-    primary = Cyber.Yellow,
-    onPrimary = Color(0xFF2B1D00),
-    primaryContainer = Cyber.Orange,
-    onPrimaryContainer = Color(0xFF2B1000),
-    secondary = Color(0xFFD6EFA6),
-    onSecondary = Color(0xFF12300F),
-    secondaryContainer = Color(0xFF1F5E2C),
-    onSecondaryContainer = Color(0xFFE6F7BF),
-    tertiary = Cyber.Orange,
-    onTertiary = Color(0xFF2B1000),
-    tertiaryContainer = Color(0xFF7A3F10),
-    onTertiaryContainer = Color(0xFFFFD9BF),
-    error = Cyber.Rose,
-    onError = Color(0xFF3A0010),
-    errorContainer = Color(0xFF7A2430),
-    onErrorContainer = Color(0xFFFFE1E3),
-    background = Cyber.Background,
-    onBackground = Color(0xFFF4FBEA),
-    surface = Cyber.Surface,
-    onSurface = Color(0xFFFBEFF8),
-    surfaceVariant = Cyber.SurfaceVariant,
-    onSurfaceVariant = Color(0xFFE3F0D2),
-    outline = Cyber.Outline,
-    outlineVariant = Cyber.OutlineVariant,
-    // peran permukaan M3 (menu, dialog, kartu bawaan, toast): ungu jantung pisang, bukan abu-ungu bawaan Material
-    surfaceTint = Cyber.Yellow,
-    surfaceDim = Cyber.SurfaceLowest,
-    surfaceBright = Cyber.SurfaceHighest,
-    surfaceContainerLowest = Cyber.SurfaceLowest,
-    surfaceContainerLow = Cyber.Surface,
-    surfaceContainer = Cyber.SurfaceVariant,
-    surfaceContainerHigh = Cyber.SurfaceHigh,
-    surfaceContainerHighest = Cyber.SurfaceHighest,
-    inverseSurface = Cyber.SurfaceHigh,
-    inverseOnSurface = Color(0xFFFBEFF8),
-    inversePrimary = Cyber.Orange,
+/** Skema Material dari satu palet. Peran permukaan M3 (menu, dialog, kartu bawaan, toast): ungu jantung pisang, bukan abu-ungu bawaan Material. */
+internal fun colorSchemeOf(p: ThemePalette): ColorScheme = darkColorScheme(
+    primary = Color(p.primary),
+    onPrimary = Color(p.onPrimary),
+    primaryContainer = Color(p.primaryContainer),
+    onPrimaryContainer = Color(p.onPrimaryContainer),
+    secondary = Color(p.secondary),
+    onSecondary = Color(p.onSecondary),
+    secondaryContainer = Color(p.secondaryContainer),
+    onSecondaryContainer = Color(p.onSecondaryContainer),
+    tertiary = Color(p.tertiary),
+    onTertiary = Color(p.onTertiary),
+    tertiaryContainer = Color(p.tertiaryContainer),
+    onTertiaryContainer = Color(p.onTertiaryContainer),
+    error = Color(p.error),
+    onError = Color(p.onError),
+    errorContainer = Color(p.errorContainer),
+    onErrorContainer = Color(p.onErrorContainer),
+    background = Color(p.background),
+    onBackground = Color(p.onBackground),
+    surface = Color(p.surface),
+    onSurface = Color(p.onSurface),
+    surfaceVariant = Color(p.surfaceVariant),
+    onSurfaceVariant = Color(p.onSurfaceVariant),
+    outline = Color(p.outline),
+    outlineVariant = Color(p.outlineVariant),
+    // peran turunan yang memang sama persis dengan token lain (tidak jadi token sendiri)
+    surfaceTint = Color(p.primary),
+    surfaceDim = Color(p.surfaceLowest),
+    surfaceBright = Color(p.surfaceHighest),
+    surfaceContainerLowest = Color(p.surfaceLowest),
+    surfaceContainerLow = Color(p.surface),
+    surfaceContainer = Color(p.surfaceVariant),
+    surfaceContainerHigh = Color(p.surfaceHigh),
+    surfaceContainerHighest = Color(p.surfaceHighest),
+    inverseSurface = Color(p.surfaceHigh),
+    inverseOnSurface = Color(p.onSurface),
+    inversePrimary = Color(p.accentB),
 )
+
+private class SchemeCache(val src: ThemePalette, val skema: ColorScheme)
+
+@Volatile
+private var schemeCache: SchemeCache? = null
+
+/** Skema untuk palet aktif; dibangun sekali per palet (identitas objek), bukan per recomposition. */
+private fun skemaAktif(): ColorScheme {
+    val q = ActivePalette.current
+    schemeCache?.let { if (it.src === q) return it.skema }
+    val baru = SchemeCache(q, colorSchemeOf(q))
+    schemeCache = baru
+    return baru.skema
+}
 
 @Composable
 fun DumulBungkusTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = DumulBungkusColors, content = content)
+    MaterialTheme(colorScheme = skemaAktif(), content = content)
 }

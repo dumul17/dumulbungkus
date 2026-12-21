@@ -73,7 +73,7 @@ internal fun DownloadBar(
                 onClick = onDownload,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
-                    contentColor = Color(0xFF2B1D00),
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     disabledContainerColor = Color.Transparent,
                     disabledContentColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
                 ),
