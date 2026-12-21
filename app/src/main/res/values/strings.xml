@@ -558,4 +558,11 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="widget_search_label">Cari di Bungkus</string>
     <string name="widget_search_hint">Cari atau ketik alamat</string>
     <string name="widget_search_desc">Kolom cari untuk browser mini Bungkus</string>
+    <!-- v0.36.479: judul kategori tab Lainnya -->
+    <string name="lainnya_kat_akun">Akun</string>
+    <string name="lainnya_kat_tampilan">Tampilan</string>
+    <string name="lainnya_kat_unduhan">Unduhan</string>
+    <string name="lainnya_kat_browser">Browser</string>
+    <string name="lainnya_kat_data">Data &amp; cadangan</string>
+    <string name="lainnya_kat_tentang">Dukungan &amp; tentang</string>
 </resources>

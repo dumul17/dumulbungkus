@@ -11,7 +11,6 @@ import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +87,7 @@ private const val TERMS_URL = "$SITE_URL/terms.html"
 /**
  * Tab Lainnya (Fase 2): kartu Akun (TeraBox dan Google: status, Login, Keluar), Tentang (nama, versi, sumber yang
  * didukung, pembuat, kode sumber, Laporkan Bug & Saran), Dukungan, Lisensi (GPL-3.0), dan pustaka yang dipakai.
+ * v0.36.479: kartu dikelompokkan jadi enam kategori ([LainnyaKategori]); isi tiap seksi belum berubah.
  * v0.36.45: Dukungan dan Tentang berbentuk daftar baris ([LinkRow]: ikon, judul, keterangan, penanda buka di luar app).
  * v0.36.46: baris Donasi dan baris Telegram. v0.36.392: Donasi membuka halaman Trakteer (QR DANA dicopot).
  * v0.36.393: baris Kebijakan Privasi dan Ketentuan Layanan (dumul.web.id) di Tentang, buat verifikasi Google.
@@ -201,158 +201,172 @@ fun LainnyaScreen(
         modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        AccountCard(
-            title = R.string.account_terabox_title,
-            status = if (teraIn) R.string.account_terabox_ok else R.string.account_terabox_no,
-            loggedIn = teraIn,
-            buttonText = if (teraIn) R.string.account_terabox_logout else R.string.account_terabox_login,
-            enabled = !busy,
-            onClick = {
-                if (teraIn) {
-                    askLogout = "tera"
-                } else {
-                    ctx.startActivity(Intent(ctx, LoginActivity::class.java))
-                }
-            },
-        )
-        AccountCard(
-            title = R.string.account_google_title,
-            status = if (googleIn) R.string.account_google_ok else R.string.account_google_no,
-            loggedIn = googleIn,
-            buttonText = if (googleIn) R.string.account_google_logout else R.string.account_google_login,
-            enabled = !busy,
-            onClick = { if (googleIn) askLogout = "google" else onGoogleLogin() },
-        )
-        if (busy) {
-            Text(
-                text = stringResource(R.string.account_busy),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        LainnyaKategori(R.string.lainnya_kat_akun, catatan = if (busy) stringResource(R.string.account_busy) else null) {
+            AccountCard(
+                title = R.string.account_terabox_title,
+                status = if (teraIn) R.string.account_terabox_ok else R.string.account_terabox_no,
+                loggedIn = teraIn,
+                buttonText = if (teraIn) R.string.account_terabox_logout else R.string.account_terabox_login,
+                enabled = !busy,
+                onClick = {
+                    if (teraIn) {
+                        askLogout = "tera"
+                    } else {
+                        ctx.startActivity(Intent(ctx, LoginActivity::class.java))
+                    }
+                },
+            )
+            LainnyaGaris()
+            AccountCard(
+                title = R.string.account_google_title,
+                status = if (googleIn) R.string.account_google_ok else R.string.account_google_no,
+                loggedIn = googleIn,
+                buttonText = if (googleIn) R.string.account_google_logout else R.string.account_google_login,
+                enabled = !busy,
+                onClick = { if (googleIn) askLogout = "google" else onGoogleLogin() },
             )
         }
-        ModeUnduhSection()
-        HlsSection()
-        BubbleSection()
-        DefaultBrowserSection()
-        ScheduleSection()
-        LowBatterySection()
-        Section {
-            Text(text = stringResource(R.string.data_title), style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = stringResource(R.string.data_desc, histCount, sessCount),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            // v0.35.58: daftar riwayat unduhan pindah ke tab Antrean (Lanjutkan itu aksi unduh); di sini tinggal hitungan dan hapus
-            if (sessCount > 0) {
+        LainnyaKategori(R.string.lainnya_kat_tampilan) {
+            TemaCard()
+            LainnyaGaris()
+            BubbleSection()
+        }
+        LainnyaKategori(R.string.lainnya_kat_unduhan) {
+            ModeUnduhSection() // tanpa sumber paralel: tidak tampil, termasuk garisnya
+            HlsSection()
+            LainnyaGaris()
+            ScheduleSection()
+            LainnyaGaris()
+            LowBatterySection()
+        }
+        LainnyaKategori(R.string.lainnya_kat_browser) {
+            DefaultBrowserSection()
+        }
+        LainnyaKategori(R.string.lainnya_kat_data) {
+            Section {
+                Text(text = stringResource(R.string.data_title), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = stringResource(R.string.data_sessions_hint),
+                    text = stringResource(R.string.data_desc, histCount, sessCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // v0.35.58: daftar riwayat unduhan pindah ke tab Antrean (Lanjutkan itu aksi unduh); di sini tinggal hitungan dan hapus
+                if (sessCount > 0) {
+                    Text(
+                        text = stringResource(R.string.data_sessions_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { askLogout = "history" }, enabled = histCount > 0) {
+                    Text(stringResource(R.string.data_clear_history))
+                }
+                OutlinedButton(onClick = { askLogout = "sessions" }, enabled = !busy && sessCount > 0) {
+                    Text(stringResource(R.string.data_clear_sessions))
+                }
+            }
+            LainnyaGaris()
+            // v0.36.411: pintu ke brankas password pindah ke menu browser (BrowserMenu, id "password")
+            BackupCard(
+                busy = busy,
+                onApplied = {
+                    teraIn = CookieStore.load(ctx).isNotEmpty()
+                    googleIn = DriveAuth.signedIn(ctx)
+                    dataRev++
+                    onAccountsChanged()
+                },
+            )
+            LainnyaGaris()
+            Section {
+                var autoUpdate by remember { mutableStateOf(Prefs.updateAuto(ctx)) }
+                var betaUpdate by remember { mutableStateOf(Prefs.updateBeta(ctx)) }
+                Text(text = stringResource(R.string.update_section_title), style = MaterialTheme.typography.titleMedium)
+                UpdateSwitchRow(R.string.update_opt_auto, autoUpdate) {
+                    autoUpdate = it
+                    Prefs.setUpdateAuto(ctx, it)
+                }
+                Text(
+                    text = stringResource(R.string.update_opt_auto_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            OutlinedButton(onClick = { askLogout = "history" }, enabled = histCount > 0) {
-                Text(stringResource(R.string.data_clear_history))
-            }
-            OutlinedButton(onClick = { askLogout = "sessions" }, enabled = !busy && sessCount > 0) {
-                Text(stringResource(R.string.data_clear_sessions))
-            }
-        }
-        // v0.36.411: pintu ke brankas password pindah ke menu browser (BrowserMenu, id "password")
-        BackupCard(
-            busy = busy,
-            onApplied = {
-                teraIn = CookieStore.load(ctx).isNotEmpty()
-                googleIn = DriveAuth.signedIn(ctx)
-                dataRev++
-                onAccountsChanged()
-            },
-        )
-        TemaCard() // v0.36.475: kartu Tema sejajar Cadangan (nama aktif + kembali ke bawaan; ekspor-impor berkas menyusul)
-        Section {
-            var autoUpdate by remember { mutableStateOf(Prefs.updateAuto(ctx)) }
-            var betaUpdate by remember { mutableStateOf(Prefs.updateBeta(ctx)) }
-            Text(text = stringResource(R.string.update_section_title), style = MaterialTheme.typography.titleMedium)
-            UpdateSwitchRow(R.string.update_opt_auto, autoUpdate) {
-                autoUpdate = it
-                Prefs.setUpdateAuto(ctx, it)
-            }
-            Text(
-                text = stringResource(R.string.update_opt_auto_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            UpdateSwitchRow(R.string.update_opt_beta, betaUpdate) {
-                betaUpdate = it
-                Prefs.setUpdateBeta(ctx, it)
-            }
-            OutlinedButton(onClick = onCheckUpdate, enabled = !checkingUpdate) {
-                Text(stringResource(if (checkingUpdate) R.string.update_checking else R.string.update_check_btn))
+                UpdateSwitchRow(R.string.update_opt_beta, betaUpdate) {
+                    betaUpdate = it
+                    Prefs.setUpdateBeta(ctx, it)
+                }
+                OutlinedButton(onClick = onCheckUpdate, enabled = !checkingUpdate) {
+                    Text(stringResource(if (checkingUpdate) R.string.update_checking else R.string.update_check_btn))
+                }
             }
         }
-        Section {
-            GroupHeader(R.string.support_title)
-            // ikon sementara: ganti ke ic_card_giftcard (resmi, lewat ambil-ikon.sh) kalau sudah diunggah
-            LinkRow(R.drawable.ic_star_border, R.string.donate_title, R.string.donate_desc) { open(TRAKTEER_URL) }
-            LinkRow(R.drawable.ic_star, R.string.support_star_title, R.string.support_star_desc) { open(REPO_URL) }
-        }
-        Section {
-            GroupHeader(R.string.about_title)
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineSmall.copy(brush = Brush.horizontalGradient(Cyber.Brand)),
-            )
-            Text(
-                text = stringResource(R.string.version_fmt, versionName),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            // v0.36.66: kapan proses ini mulai dan kapan APK-nya dipasang. Proses lebih tua dari APK = proses lama masih hidup
-            // (state di memori milik build sebelumnya: fitur patch baru bisa tidak jalan sampai app di-force close).
-            val (procAt, apkAt) = remember { processAndInstallTimes(ctx) }
-            Text(
-                text = stringResource(R.string.diag_process_fmt, procAt.first, apkAt.first),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (procAt.second != 0L && apkAt.second != 0L && procAt.second < apkAt.second) {
+        LainnyaKategori(R.string.lainnya_kat_tentang) {
+            Section {
+                GroupHeader(R.string.support_title)
+                // ikon sementara: ganti ke ic_card_giftcard (resmi, lewat ambil-ikon.sh) kalau sudah diunggah
+                LinkRow(R.drawable.ic_star_border, R.string.donate_title, R.string.donate_desc) { open(TRAKTEER_URL) }
+                LinkRow(R.drawable.ic_star, R.string.support_star_title, R.string.support_star_desc) { open(REPO_URL) }
+            }
+            LainnyaGaris()
+            Section {
+                GroupHeader(R.string.about_title)
                 Text(
-                    text = stringResource(R.string.diag_process_stale),
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineSmall.copy(brush = Brush.horizontalGradient(Cyber.Brand)),
+                )
+                Text(
+                    text = stringResource(R.string.version_fmt, versionName),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // v0.36.66: kapan proses ini mulai dan kapan APK-nya dipasang. Proses lebih tua dari APK = proses lama masih hidup
+                // (state di memori milik build sebelumnya: fitur patch baru bisa tidak jalan sampai app di-force close).
+                val (procAt, apkAt) = remember { processAndInstallTimes(ctx) }
+                Text(
+                    text = stringResource(R.string.diag_process_fmt, procAt.first, apkAt.first),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (procAt.second != 0L && apkAt.second != 0L && procAt.second < apkAt.second) {
+                    Text(
+                        text = stringResource(R.string.diag_process_stale),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Text(text = stringResource(R.string.about_desc), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = stringResource(R.string.about_sources),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(text = stringResource(R.string.about_made_by), style = MaterialTheme.typography.bodyMedium)
+                LinkRow(R.drawable.ic_code, R.string.about_code_title, R.string.about_code_desc) { open(REPO_URL) }
+                LinkRow(R.drawable.ic_link, R.string.about_telegram_title, R.string.about_telegram_desc) { open(TELEGRAM_URL) }
+                // ikon sementara: ganti ke ic_bug_report (resmi, lewat ambil-ikon.sh) kalau sudah diunggah
+                LinkRow(R.drawable.ic_info, R.string.about_report_title, R.string.about_report_desc) { open(ISSUES_URL) }
+                LinkRow(R.drawable.ic_shield, R.string.about_privacy_title, R.string.about_privacy_desc) { open(PRIVACY_URL) }
+                LinkRow(R.drawable.ic_description, R.string.about_terms_title, R.string.about_terms_desc) { open(TERMS_URL) }
+            }
+            LainnyaGaris()
+            Section {
+                Text(text = stringResource(R.string.about_license_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = stringResource(R.string.about_license_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(text = stringResource(R.string.about_license_desc), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { open(LICENSE_URL) }) { Text(stringResource(R.string.about_license_read)) }
+            }
+            LainnyaGaris()
+            Section {
+                Text(text = stringResource(R.string.about_libs_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = stringResource(R.string.about_libs_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(text = stringResource(R.string.about_desc), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                text = stringResource(R.string.about_sources),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(text = stringResource(R.string.about_made_by), style = MaterialTheme.typography.bodyMedium)
-            LinkRow(R.drawable.ic_code, R.string.about_code_title, R.string.about_code_desc) { open(REPO_URL) }
-            LinkRow(R.drawable.ic_link, R.string.about_telegram_title, R.string.about_telegram_desc) { open(TELEGRAM_URL) }
-            // ikon sementara: ganti ke ic_bug_report (resmi, lewat ambil-ikon.sh) kalau sudah diunggah
-            LinkRow(R.drawable.ic_info, R.string.about_report_title, R.string.about_report_desc) { open(ISSUES_URL) }
-            LinkRow(R.drawable.ic_shield, R.string.about_privacy_title, R.string.about_privacy_desc) { open(PRIVACY_URL) }
-            LinkRow(R.drawable.ic_description, R.string.about_terms_title, R.string.about_terms_desc) { open(TERMS_URL) }
-        }
-        Section {
-            Text(text = stringResource(R.string.about_license_title), style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = stringResource(R.string.about_license_name),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(text = stringResource(R.string.about_license_desc), style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = { open(LICENSE_URL) }) { Text(stringResource(R.string.about_license_read)) }
-        }
-        Section {
-            Text(text = stringResource(R.string.about_libs_title), style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = stringResource(R.string.about_libs_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -414,6 +428,14 @@ internal fun SessionKind(folder: Boolean, name: String = "") {
 
 @Composable
 internal fun Section(content: @Composable ColumnScope.() -> Unit) {
+    if (LocalDalamKategori.current) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = content,
+        )
+        return
+    }
     Card(
         modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp)),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
@@ -440,24 +462,7 @@ private fun LinkRow(
     @androidx.annotation.StringRes desc: Int,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(end = 16.dp).size(24.dp),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = stringResource(title), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = stringResource(desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    LainnyaBaris(icon, title, desc, onClick) {
         Icon(
             painter = painterResource(R.drawable.ic_open_in_new),
             contentDescription = null,
@@ -747,6 +752,7 @@ private fun ModeUnduhSection() {
         )
         SpeedTestBlock(conns = count, chunkMb = chunk)
     }
+    LainnyaGaris()
 }
 
 /**
