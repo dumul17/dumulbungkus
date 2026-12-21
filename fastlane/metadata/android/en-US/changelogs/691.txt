@@ -1,0 +1,1 @@
+Account and Appearance in More are now compact rows with status summaries. Theme mode, stock themes, export/import, and the bubble toggle stay in place.

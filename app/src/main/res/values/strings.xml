@@ -599,4 +599,6 @@ App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terak
     <string name="update_ringkas">Cek otomatis %1$s · beta %2$s</string>
     <string name="lainnya_status_nyala">nyala</string>
     <string name="lainnya_status_mati">mati</string>
+    <!-- v0.36.483: judul kecil di atas tab Lainnya -->
+    <string name="lainnya_header">LAINNYA</string>
 </resources>

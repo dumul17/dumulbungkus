@@ -1,0 +1,3 @@
+- Redesigned More tab: six groups (Accounts, Appearance, Downloads, Browser, Data & backup, Support & about).
+- Settings are compact rows showing their status; open one for details.
+- New icons and consistent dividers.

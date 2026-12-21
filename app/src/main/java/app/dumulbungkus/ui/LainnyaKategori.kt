@@ -20,8 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -32,9 +30,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
-
-/** v0.36.479: true di dalam [LainnyaKategori]; [Section] di sana tidak membuat kartu sendiri (tanpa kartu dalam kartu). */
-internal val LocalDalamKategori = compositionLocalOf { false }
 
 /** v0.36.479: satu kategori tab Lainnya: judul kecil aksen, satu kartu kaca, catatan opsional di bawah kartu. */
 @Composable
@@ -54,9 +49,7 @@ internal fun LainnyaKategori(
             modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)),
             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         ) {
-            CompositionLocalProvider(LocalDalamKategori provides true) {
-                Column(modifier = Modifier.padding(vertical = 4.dp), content = content)
-            }
+            Column(modifier = Modifier.padding(vertical = 4.dp), content = content)
         }
         if (catatan != null) {
             Text(

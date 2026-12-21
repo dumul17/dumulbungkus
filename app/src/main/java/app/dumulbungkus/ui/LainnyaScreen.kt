@@ -11,6 +11,7 @@ import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -90,7 +91,7 @@ private const val TERMS_URL = "$SITE_URL/terms.html"
 /**
  * Tab Lainnya (Fase 2): kartu Akun (TeraBox dan Google: status, Login, Keluar), Tentang (nama, versi, sumber yang
  * didukung, pembuat, kode sumber, Laporkan Bug & Saran), Dukungan, Lisensi (GPL-3.0), dan pustaka yang dipakai.
- * v0.36.479: kartu dikelompokkan jadi enam kategori ([LainnyaKategori]); isi tiap seksi belum berubah.
+ * v0.36.479-483: enam kategori ([LainnyaKategori]) berisi baris ringkas ([LainnyaBaris]); rincian dibuka di tempat.
  * v0.36.45: Dukungan dan Tentang berbentuk daftar baris ([LinkRow]: ikon, judul, keterangan, penanda buka di luar app).
  * v0.36.46: baris Donasi dan baris Telegram. v0.36.392: Donasi membuka halaman Trakteer (QR DANA dicopot).
  * v0.36.393: baris Kebijakan Privasi dan Ketentuan Layanan (dumul.web.id) di Tentang, buat verifikasi Google.
@@ -204,6 +205,12 @@ fun LainnyaScreen(
         modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        Text(
+            text = stringResource(R.string.lainnya_header),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
         LainnyaKategori(R.string.lainnya_kat_akun, catatan = if (busy) stringResource(R.string.account_busy) else null) {
             AccountCard(
                 title = R.string.account_terabox_title,
@@ -268,73 +275,114 @@ fun LainnyaScreen(
             UpdateSection(checkingUpdate, onCheckUpdate)
         }
         LainnyaKategori(R.string.lainnya_kat_tentang) {
-            Section {
-                GroupHeader(R.string.support_title)
-                // ikon sementara: ganti ke ic_card_giftcard (resmi, lewat ambil-ikon.sh) kalau sudah diunggah
-                LinkRow(R.drawable.ic_star_border, R.string.donate_title, R.string.donate_desc) { open(TRAKTEER_URL) }
-                LinkRow(R.drawable.ic_star, R.string.support_star_title, R.string.support_star_desc) { open(REPO_URL) }
-            }
+            LinkRow(R.drawable.ic_card_giftcard, R.string.donate_title, R.string.donate_desc) { open(TRAKTEER_URL) }
             LainnyaGaris()
-            Section {
-                GroupHeader(R.string.about_title)
+            LinkRow(R.drawable.ic_star, R.string.support_star_title, R.string.support_star_desc) { open(REPO_URL) }
+            LainnyaGaris()
+            TentangKepala(versionName)
+            LainnyaGaris()
+            LinkRow(R.drawable.ic_code, R.string.about_code_title, R.string.about_code_desc) { open(REPO_URL) }
+            LainnyaGaris()
+            LinkRow(R.drawable.ic_link, R.string.about_telegram_title, R.string.about_telegram_desc) { open(TELEGRAM_URL) }
+            LainnyaGaris()
+            LinkRow(R.drawable.ic_bug_report, R.string.about_report_title, R.string.about_report_desc) { open(ISSUES_URL) }
+            LainnyaGaris()
+            LinkRow(R.drawable.ic_shield, R.string.about_privacy_title, R.string.about_privacy_desc) { open(PRIVACY_URL) }
+            LainnyaGaris()
+            LinkRow(R.drawable.ic_description, R.string.about_terms_title, R.string.about_terms_desc) { open(TERMS_URL) }
+            LainnyaGaris()
+            LisensiSection { open(LICENSE_URL) }
+            LainnyaGaris()
+            TentangKaki()
+        }
+    }
+}
+
+/** v0.36.483: identitas app di dalam kategori Dukungan & tentang. Logo dipakai apa adanya (Image, tanpa tint). */
+@Composable
+private fun TentangKepala(versionName: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(R.drawable.ic_bungkus),
+                contentDescription = null,
+                modifier = Modifier.padding(end = 12.dp).size(40.dp),
+            )
+            Column {
                 Text(
                     text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineSmall.copy(brush = Brush.horizontalGradient(Cyber.Brand)),
+                    style = MaterialTheme.typography.titleLarge.copy(brush = Brush.horizontalGradient(Cyber.Brand)),
                 )
                 Text(
                     text = stringResource(R.string.version_fmt, versionName),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                // v0.36.66: kapan proses ini mulai dan kapan APK-nya dipasang. Proses lebih tua dari APK = proses lama masih hidup
-                // (state di memori milik build sebelumnya: fitur patch baru bisa tidak jalan sampai app di-force close).
-                val (procAt, apkAt) = remember { processAndInstallTimes(ctx) }
-                Text(
-                    text = stringResource(R.string.diag_process_fmt, procAt.first, apkAt.first),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (procAt.second != 0L && apkAt.second != 0L && procAt.second < apkAt.second) {
-                    Text(
-                        text = stringResource(R.string.diag_process_stale),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                Text(text = stringResource(R.string.about_desc), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    text = stringResource(R.string.about_sources),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(text = stringResource(R.string.about_made_by), style = MaterialTheme.typography.bodyMedium)
-                LinkRow(R.drawable.ic_code, R.string.about_code_title, R.string.about_code_desc) { open(REPO_URL) }
-                LinkRow(R.drawable.ic_link, R.string.about_telegram_title, R.string.about_telegram_desc) { open(TELEGRAM_URL) }
-                // ikon sementara: ganti ke ic_bug_report (resmi, lewat ambil-ikon.sh) kalau sudah diunggah
-                LinkRow(R.drawable.ic_info, R.string.about_report_title, R.string.about_report_desc) { open(ISSUES_URL) }
-                LinkRow(R.drawable.ic_shield, R.string.about_privacy_title, R.string.about_privacy_desc) { open(PRIVACY_URL) }
-                LinkRow(R.drawable.ic_description, R.string.about_terms_title, R.string.about_terms_desc) { open(TERMS_URL) }
             }
-            LainnyaGaris()
-            Section {
-                Text(text = stringResource(R.string.about_license_title), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = stringResource(R.string.about_license_name),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(text = stringResource(R.string.about_license_desc), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { open(LICENSE_URL) }) { Text(stringResource(R.string.about_license_read)) }
-            }
-            LainnyaGaris()
-            Section {
-                Text(text = stringResource(R.string.about_libs_title), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = stringResource(R.string.about_libs_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        }
+        Text(text = stringResource(R.string.about_desc), style = MaterialTheme.typography.bodySmall)
+        Text(
+            text = stringResource(R.string.about_sources),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(text = stringResource(R.string.about_made_by), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** v0.36.483: ketuk baris = buka teks lisensi; chevron = penjelasan singkatnya. */
+@Composable
+private fun LisensiSection(onBaca: () -> Unit) {
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    LainnyaBaris(
+        R.drawable.ic_description,
+        stringResource(R.string.about_license_title) + " " + stringResource(R.string.about_license_name),
+        stringResource(R.string.about_license_read),
+        onBaca,
+        Modifier.padding(horizontal = 16.dp),
+    ) {
+        IconButton(onClick = { terbuka = !terbuka }) { LainnyaPanah(terbuka) }
+    }
+    LainnyaRincian(terbuka) {
+        Text(
+            text = stringResource(R.string.about_license_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** v0.36.483: kaki kategori: pustaka dan ikon, lalu diag proses/APK. */
+@Composable
+private fun TentangKaki() {
+    val ctx = LocalContext.current
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(text = stringResource(R.string.about_libs_title), style = MaterialTheme.typography.labelMedium)
+        Text(
+            text = stringResource(R.string.about_libs_desc),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // v0.36.66: kapan proses ini mulai dan kapan APK-nya dipasang. Proses lebih tua dari APK = proses lama masih hidup
+        // (state di memori milik build sebelumnya: fitur patch baru bisa tidak jalan sampai app di-force close).
+        val (procAt, apkAt) = remember { processAndInstallTimes(ctx) }
+        Text(
+            text = stringResource(R.string.diag_process_fmt, procAt.first, apkAt.first),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (procAt.second != 0L && apkAt.second != 0L && procAt.second < apkAt.second) {
+            Text(
+                text = stringResource(R.string.diag_process_stale),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }
@@ -470,14 +518,6 @@ internal fun SessionKind(folder: Boolean, name: String = "") {
 
 @Composable
 internal fun Section(content: @Composable ColumnScope.() -> Unit) {
-    if (LocalDalamKategori.current) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = content,
-        )
-        return
-    }
     Card(
         modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp)),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
@@ -490,12 +530,6 @@ internal fun Section(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-/** v0.36.45: judul grup (Dukungan, Tentang) berwarna utama di dalam kartu. */
-@Composable
-private fun GroupHeader(@androidx.annotation.StringRes text: Int) {
-    Text(text = stringResource(text), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
-}
-
 /** v0.36.45: satu baris tautan: ikon di kiri, judul + keterangan, penanda "buka di luar app" di kanan; seluruh baris bisa diketuk. */
 @Composable
 private fun LinkRow(
@@ -504,7 +538,7 @@ private fun LinkRow(
     @androidx.annotation.StringRes desc: Int,
     onClick: () -> Unit,
 ) {
-    LainnyaBaris(icon, stringResource(title), stringResource(desc), onClick) {
+    LainnyaBaris(icon, stringResource(title), stringResource(desc), onClick, Modifier.padding(horizontal = 16.dp)) {
         Icon(
             painter = painterResource(R.drawable.ic_open_in_new),
             contentDescription = null,

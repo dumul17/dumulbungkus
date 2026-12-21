@@ -1,0 +1,1 @@
+More tab is now grouped into six categories: Account, Appearance, Downloads, Browser, Data & backup, and Support & about. Everything moved as-is.

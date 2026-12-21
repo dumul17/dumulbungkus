@@ -1,0 +1,3 @@
+- Tab Lainnya dirombak: enam kategori (Akun, Tampilan, Unduhan, Browser, Data & cadangan, Dukungan & tentang).
+- Setelan jadi baris ringkas berstatus; ketuk untuk rincian.
+- Ikon baru dan pemisah yang seragam.

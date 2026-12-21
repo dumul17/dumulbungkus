@@ -1,0 +1,1 @@
+Akun dan Tampilan di Lainnya sekarang baris ringkas dengan keterangan status. Mode tema, stok tema, ekspor/impor, dan saklar gelembung tetap di tempatnya.

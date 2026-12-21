@@ -37,4 +37,14 @@ class LainnyaTautanTest {
             assertTrue("LainnyaScreen tidak memuat $k", k in src)
         }
     }
+
+    /** v0.36.483: bentuk final tab: enam kategori dengan urutan tetap, dan semua baris tautan keluar. */
+    @Test fun kategoriDanBarisTautanBentukFinal() {
+        val src = sumber()
+        val kategori = Regex("""LainnyaKategori\(R\.string\.lainnya_kat_(\w+)""").findAll(src).map { it.groupValues[1] }.toList()
+        assertTrue("urutan kategori: $kategori", kategori == listOf("akun", "tampilan", "unduhan", "browser", "data", "tentang"))
+        for (url in listOf("TRAKTEER_URL", "REPO_URL", "TELEGRAM_URL", "ISSUES_URL", "PRIVACY_URL", "TERMS_URL", "LICENSE_URL")) {
+            assertTrue("tidak ada baris yang membuka $url", "open($url)" in src)
+        }
+    }
 }
