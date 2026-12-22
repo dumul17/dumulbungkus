@@ -82,8 +82,8 @@ internal class PopupTrail(private val windowMs: Long = PopupBurst.WINDOW_MS) {
  *
  * Obatnya sempit: hanya tab yang membuka popup vonis TAB yang diawasi, dan hanya navigasi halaman utama LINTAS SITUS
  * TANPA GESTUR dari tab itu yang ditahan (spanduk Buka, bukan blokir keras). Ketukan user berikutnya selalu lolos
- * (gestur), satu situs lolos, dan pagar konteks yang sama dengan vonis lain tetap berlaku: situs pembuka/tujuan
- * diizinkan per situs, tujuan NEVER, layanan login tepercaya, dan link share ekstraktor tidak ditahan. Lompatan server
+ * (gestur), satu situs lolos, dan pagar konteks tetap berlaku: situs pembuka/tujuan diizinkan per situs, layanan
+ * login tepercaya sempit, dan link share ekstraktor tidak ditahan. Lompatan server
  * SENGAJA ikut ditahan di sini: itu persis celahnya.
  *
  * v0.36.523 (tanpa kedaluwarsa): jendela 10 detik 520 terbukti kurang panjang di lapangan (2026-12-22: POPUP-TAB sah,
@@ -96,6 +96,13 @@ internal class PopupTrail(private val windowMs: Long = PopupBurst.WINDOW_MS) {
  * tanpa navigasi (gulir) SENGAJA tidak membatalkan: user yang balik menggulir daftar lalu tabnya dibajak skrip adalah
  * persis kasus lapangannya, dan sentuhan sintetis pembuka suara juga lewat jalur sentuh yang sama. Navigasi satu situs
  * tanpa gestur juga tidak membatalkan: hop pertama bajakan lapangan justru satu situs, hop lintas situsnya yang ditahan.
+ *
+ * v0.36.524 (celah tujuan NEVER): pagar tujuan dulu ikut daftar NEVER utuh, jadi bajakan yang mendarat di
+ * google.com/search (lapangan 2026-12-22: POPUP-TAB sah, 2 detik kemudian tab asal ke google.com/search?q=... tanpa
+ * gestur) lolos tanpa TAHAN-BAJAK. NEVER itu daftar "jangan blokir subresource", bukan "halaman ini login": yang
+ * dikecualikan sekarang hanya host login/pembayaran tepercaya sempit dari pemanggil ([held] parameter trustedNav,
+ * diisi [app.dumulbungkus.adblock.AdBlock.isTrustedLoginNav]); accounts.google.com tetap lolos, google.com ditahan.
+ * Pembuka juga dinilai dengan daftar sempit yang sama: tab google.com yang membuka popup ikut diawasi.
  *
  * v0.36.521 (pindah jejak): ditahan saja menyisakan tab asal dobel dengan tab tujuan, dan batas tab cuma 6. Jadi snapshot
  * jejak pembuka ditempel ke catatan saat tab tujuan lahir ([attachDestination]), dan hanya kalau bajakan benar-benar
@@ -196,7 +203,6 @@ internal class TabHijack {
         hostOf: (String) -> String,
         sameSite: (String, String) -> Boolean,
         isAllowed: (String) -> Boolean,
-        isNever: (String) -> Boolean,
         trustedNav: (String) -> Boolean,
         isShare: (String) -> Boolean,
     ): Boolean {
@@ -208,7 +214,7 @@ internal class TabHijack {
         }
         val h = hostOf(url)
         if (h.isEmpty() || sameSite(h, c.openerHost)) return false
-        if (isAllowed(h) || isNever(h) || trustedNav(h) || isShare(url)) {
+        if (isAllowed(h) || trustedNav(h) || isShare(url)) {
             catatan.remove(key)
             return false
         }

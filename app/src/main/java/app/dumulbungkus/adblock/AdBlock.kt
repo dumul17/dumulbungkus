@@ -265,6 +265,13 @@ object AdBlock {
     /** v0.36.445: [host] layanan login/pembayaran tepercaya jalur tahan-pengalihan ([NavHold.trusted]); dipakai pagar konteks `AdShape`. */
     fun isTrustedNav(host: String): Boolean = NavHold.trusted(host, navEnv)
 
+    /**
+     * v0.36.524: [host] layanan login/pembayaran saja ([NavHold.trustedLogin]), tanpa NEVER utuh; pagar konteks tahan
+     * bajak tab. Beda dari [isTrustedNav] yang ikut NEVER: google.com/search tujuan bajakan harus ditahan, sedangkan
+     * accounts.google.com tetap lolos.
+     */
+    fun isTrustedLoginNav(host: String): Boolean = NavHold.trustedLogin(host)
+
     private val navLog = NavLog()
 
     /** Catat satu navigasi halaman utama untuk laporan Diagnosa ([navReport]); tidak dikosongkan saat halaman berganti. */

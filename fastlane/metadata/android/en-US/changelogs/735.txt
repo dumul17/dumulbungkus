@@ -1,0 +1,1 @@
+Opener-tab hijacks landing on google.com are now held; Google sign-in pages still pass.

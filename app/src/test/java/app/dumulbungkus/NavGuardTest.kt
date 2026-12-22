@@ -70,6 +70,18 @@ class NavGuardTest {
         assertEquals("hijackHold dihitung sekali saja", 1, Regex("val hijackHold = ").findAll(s).count())
     }
 
+    @Test fun bajakTabMemakaiPagarLoginSempitBukanNever() {
+        val s = badan()
+        val bajak = s.indexOf("val hijackHold = ")
+        val panggil = s.indexOf("if (!hold && !shapeHold && !hijackHold && debounce(view, request, u, onLink)) return true")
+        assertTrue("sumber tidak ketemu", bajak >= 0 && panggil >= 0)
+        // v0.36.524: google.com/search tujuan bajakan lolos lewat NEVER; pagarnya login sempit saja
+        val baris = s.substring(bajak, panggil)
+        assertTrue(baris.contains("AdBlock::isTrustedLoginNav"))
+        assertFalse(baris.contains("AdBlock::isNever"))
+        assertFalse(baris.contains("AdBlock::isTrustedNav"))
+    }
+
     @Test fun gesturUserDiTabPembukaMembatalkanPengawasanBajak() {
         val s = badan()
         // v0.36.523: pembatalan sebelum hijackHold dihitung, hanya gestur bukan lompatan server yang tidak ditahan TAHAN/pola

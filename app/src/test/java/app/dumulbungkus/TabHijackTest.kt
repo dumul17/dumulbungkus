@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** v0.36.520: bajak tab asal sesudah popup TAB (popunder) ditahan sempit; ketukan user dan pagar konteks tetap lolos. v0.36.523: tanpa kedaluwarsa waktu, mati hanya kalau user mengambil alih tab pembuka lagi. */
+/** v0.36.520: bajak tab asal sesudah popup TAB (popunder) ditahan sempit; ketukan user dan pagar konteks tetap lolos. v0.36.523: tanpa kedaluwarsa waktu, mati hanya kalau user mengambil alih tab pembuka lagi. v0.36.524: tujuan NEVER utuh (google.com) tidak lagi dikecualikan, hanya login tepercaya sempit. */
 class TabHijackTest {
     private fun hostOf(url: String): String =
         url.substringAfter("://").substringBefore('/').substringBefore('?').lowercase().removePrefix("www.")
@@ -21,12 +21,11 @@ class TabHijackTest {
         gesture: Boolean = false,
         enabled: Boolean = true,
         allowed: Set<String> = emptySet(),
-        never: Set<String> = emptySet(),
         trusted: Set<String> = emptySet(),
         share: Boolean = false,
     ): Boolean = t.held(
         key, url, gesture, enabled, ::hostOf, ::sameSite,
-        { it in allowed }, { it in never }, { it in trusted }, { share },
+        { it in allowed }, { it in trusted }, { share },
     )
 
     private fun sesudahPopup(): TabHijack = TabHijack().also { it.notePopupTab(1, "eporner.com") }
@@ -55,6 +54,28 @@ class TabHijackTest {
         assertTrue(held(t, url = "https://clladss.com/get/?spot_id=1420796"))
     }
 
+    @Test fun bajakanKeGoogleSearchDitahanLoginGoogleLolos() {
+        // v0.36.524 lapangan: POPUP-TAB sah, 2 detik kemudian tab asal ke google.com/search tanpa gestur; dulu lolos
+        // lewat pengecualian NEVER utuh. Sekarang yang dikecualikan hanya host login sempit dari pemanggil.
+        val login = setOf("accounts.google.com")
+        assertTrue(held(sesudahPopup(), url = "https://www.google.com/search?q=demona.blog+-dewagacor&hl=id&gl=ID", trusted = login))
+        assertTrue(held(sesudahPopup(), url = "https://www.youtube.com/watch?v=x", trusted = login))
+        // accounts.google.com tetap lolos, dan catatan basi dibuang seperti pagar konteks lain
+        val t = sesudahPopup()
+        assertFalse(held(t, url = "https://accounts.google.com/o/oauth2/auth", trusted = login))
+        assertFalse(held(t, trusted = login))
+        // pembuka google.com ikut diawasi (bukan login), pembuka accounts.google.com tidak
+        val g = TabHijack().also { it.notePopupTab(1, "google.com") }
+        assertTrue(held(g, trusted = login))
+        val a = TabHijack().also { it.notePopupTab(1, "accounts.google.com") }
+        assertFalse(held(a, trusted = login))
+        // 521 tetap jalan untuk bajakan yang kini ditahan: warisan bisa diintip sesudahnya
+        val w = sesudahPopup()
+        assertTrue(w.attachDestination(1, 2, listOf("https://eporner.com/")))
+        assertTrue(held(w, url = "https://www.google.com/search?q=x", trusted = login))
+        assertEquals(2, w.peekWarisan(1)?.destKey)
+    }
+
     @Test fun userAmbilAlihTabPembukaPengawasanMati() {
         // v0.36.523: navigasi bergestur/alamat diketik/Kembali di tab pembuka membatalkan pengawasan selamanya
         val t = sesudahPopup()
@@ -71,10 +92,9 @@ class TabHijackTest {
     }
 
     @Test fun lintasSitusLolosPagarMembuangCatatanBasi() {
-        // halaman pembuka berganti situs dengan sah (diizinkan/NEVER/tepercaya/share): catatan popup lama basi, dibuang
+        // halaman pembuka berganti situs dengan sah (diizinkan/login tepercaya/share): catatan popup lama basi, dibuang
         for (kasus in listOf<(TabHijack) -> Boolean>(
             { held(it, allowed = setOf("go.gasipedibexide.com")) },
-            { held(it, never = setOf("go.gasipedibexide.com")) },
             { held(it, trusted = setOf("go.gasipedibexide.com")) },
             { held(it, share = true) },
         )) {
@@ -129,7 +149,6 @@ class TabHijackTest {
     @Test fun pagarKonteksLolos() {
         assertFalse(held(sesudahPopup(), allowed = setOf("eporner.com")))
         assertFalse(held(sesudahPopup(), allowed = setOf("go.gasipedibexide.com")))
-        assertFalse(held(sesudahPopup(), never = setOf("go.gasipedibexide.com")))
         assertFalse(held(sesudahPopup(), trusted = setOf("go.gasipedibexide.com")))
         assertFalse(held(sesudahPopup(), trusted = setOf("eporner.com")))
         assertFalse(held(sesudahPopup(), share = true))

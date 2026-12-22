@@ -24,9 +24,20 @@ internal object NavHold {
     val TRUSTED_NAV = listOf(
         "accounts.google.com", "appleid.apple.com", "apple.com", "login.microsoftonline.com", "login.live.com", "microsoft.com",
         "twitter.com", "x.com", "discord.com", "paypal.com", "line.me", "telegram.org", "twitch.tv", "tiktok.com", "stripe.com",
+        // v0.36.524: login Facebook/GitHub (sekelas PopupAuth.HOSTS); dulu lolos jalur bajak tab lewat NEVER, sekarang
+        // eksplisit di sini supaya trustedLogin sempit tidak ikut menahannya. Buat decide() tidak berubah (sudah tepercaya).
+        "facebook.com", "github.com",
     )
 
     fun trusted(h: String, env: Env) = env.never(h) || TRUSTED_NAV.any { h == it || h.endsWith(".$it") }
+
+    /**
+     * v0.36.524: hanya layanan login/pembayaran [TRUSTED_NAV], TANPA daftar NEVER. Dipakai jalur tahan bajak tab
+     * ([app.dumulbungkus.browser.tools.TabHijack]): domain NEVER utuh seperti google.com bukan halaman login, dan
+     * bajakan lapangan 2026-12-22 justru mendarat di google.com/search 2 detik sesudah popup sah. NEVER untuk blokir
+     * subresource dan [decide] tidak berubah.
+     */
+    fun trustedLogin(h: String): Boolean = TRUSTED_NAV.any { h == it || h.endsWith(".$it") }
 
     /**
      * v0.36.50: iklan "klik di mana saja": ketukan pada video/halaman membuat skrip situs mengganti halaman utama ke situs lain

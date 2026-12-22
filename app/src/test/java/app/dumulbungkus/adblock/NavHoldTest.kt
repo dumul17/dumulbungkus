@@ -79,6 +79,24 @@ class NavHoldTest {
         assertFalse(hold(url = "https://xyz.cloudfront.net/a")) // daftar NEVER AdBlock ikut tepercaya
     }
 
+    @Test fun trustedLoginSempitTanpaNeverUtuh() {
+        // v0.36.524: pagar bajak tab hanya login/pembayaran; domain NEVER utuh bukan halaman login
+        assertTrue(NavHold.trustedLogin("accounts.google.com"))
+        assertTrue(NavHold.trustedLogin("m.paypal.com"))
+        assertTrue(NavHold.trustedLogin("facebook.com"))
+        assertTrue(NavHold.trustedLogin("github.com"))
+        assertFalse(NavHold.trustedLogin("google.com"))
+        assertFalse(NavHold.trustedLogin("www.google.com"))
+        assertFalse(NavHold.trustedLogin("youtube.com"))
+        assertFalse(NavHold.trustedLogin("terabox.com"))
+        assertFalse(NavHold.trustedLogin("notpaypal.com"))
+        assertFalse(NavHold.trustedLogin("paypal.com.evil.example"))
+        // trusted() lama tidak berubah: NEVER tetap tepercaya buat decide()/AdShape
+        val e = Env(neverList = listOf("google.com"))
+        assertTrue(NavHold.trusted("www.google.com", e))
+        assertFalse(hold(url = "https://www.google.com/search?q=x", env = e))
+    }
+
     @Test fun akhiranHarusBatasTitik() {
         assertTrue(hold(url = "https://notpaypal.com/x"))
         assertTrue(hold(url = "https://evilx.com/x"))

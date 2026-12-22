@@ -109,10 +109,12 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
             // v0.36.520 (bajak tab asal): tab yang membuka popup TAB lalu navigasi lintas situs tanpa gestur (termasuk
             // lompatan server, celah yang tidak dijangkau TAHAN/pola) ditahan; sesudah TAHAN dan pola, sebelum debounce.
             // v0.36.523: tidak ada jendela waktu lagi, bajakan 107 detik sesudah popup tetap ditahan.
+            // v0.36.524: pagar tepercaya sempit login saja (isTrustedLoginNav), bukan NEVER/isTrustedNav utuh:
+            // bajakan ke google.com/search lolos lewat NEVER, accounts.google.com tetap dikecualikan.
             val hijackHold = !hold && !shapeHold && view != null && tabHijack.held(
                 System.identityHashCode(view), u, request.hasGesture(), AdBlock.enabled && AdBlock.navGuard,
-                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed, AdBlock::isNever,
-                AdBlock::isTrustedNav, AdBlock::isShare,
+                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                AdBlock::isTrustedLoginNav, AdBlock::isShare,
             )
             // v0.36.444 (debounce): perantara pelacak dilompati; sesudah BLOK dan TAHAN, sebelum buang-pelacak (yang me-loadUrl perantara)
             if (!hold && !shapeHold && !hijackHold && debounce(view, request, u, onLink)) return true
