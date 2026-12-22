@@ -123,4 +123,15 @@ class AdRulesScriptletTest {
         assertTrue("Env punya bawaan kosong supaya implementasi lain tidak patah", frames.contains("fun scriptlets(): List<String> = emptyList()"))
         assertTrue(src("AdBlock.kt").contains("override fun scriptlets(): List<String> = AdRules.allScriptlets()"))
     }
+
+    @Test fun perubahanAturanLangsungMemasangUlangSkripAwalDokumen() {
+        // v0.36.499: tanpa ini aturan baru baru ikut di muatan kedua (installFrames di onPageStarted terlambat
+        // untuk dokumen yang sedang mulai); scriptlet YouTube tersimpan tapi Diagnosa tetap on=[] skip=adaptif
+        val dlg = AkarSumber.berkas("browser/ads/AdRulesDialogs.kt").readText()
+        assertTrue(dlg.contains("if (r.error == null && r.added > 0) onRulesChanged()"))
+        assertTrue(dlg.contains("if (r.error == null) onRulesChanged()"))
+        assertTrue("hapus satu per satu juga memasang ulang", dlg.contains("AdRules.removeUser(activity, e)\n                    onRulesChanged()"))
+        val sheet = AkarSumber.berkas("browser/ads/AdblockSheet.kt").readText()
+        assertEquals(2, Regex(Regex.escape("AdRulesDialogs(activity) { AdBlock.installFrames(web) }")).findAll(sheet).count())
+    }
 }

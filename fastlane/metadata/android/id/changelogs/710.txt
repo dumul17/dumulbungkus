@@ -1,0 +1,1 @@
+Aturan iklan saya yang baru ditambah/diimpor/dihapus sekarang langsung dipasang ke skrip awal-dokumen, jadi berlaku di muatan berikutnya yang pertama, bukan muatan kedua.

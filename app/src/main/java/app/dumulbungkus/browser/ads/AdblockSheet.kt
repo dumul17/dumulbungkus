@@ -595,14 +595,14 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         title = activity.getString(R.string.br_my_rules),
                         desc = activity.getString(R.string.br_ad_my_rules_desc),
                         value = "${AdRules.userCount}",
-                    ) { AdRulesDialogs(activity).showMyRules() },
+                    ) { AdRulesDialogs(activity) { AdBlock.installFrames(web) }.showMyRules() },
                 )
                 rules.add(
                     AdblockPanel.Row(
                         icon = R.drawable.ic_refresh,
                         title = activity.getString(R.string.br_ad_import_rules),
                         desc = activity.getString(R.string.br_ad_import_rules_desc),
-                    ) { c -> AdRulesDialogs(activity).importRulesFromClipboard { c.refresh() } },
+                    ) { c -> AdRulesDialogs(activity) { AdBlock.installFrames(web) }.importRulesFromClipboard { c.refresh() } },
                 )
                 rules.add(
                     AdblockPanel.Row(

@@ -14,8 +14,12 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 /**
  * v0.36.247: dialog "Aturan iklan saya" (daftar, tambah, impor, ekspor), dipindah dari [BrowserActivity] tanpa mengubah
  * perilaku. Tidak menyimpan keadaan dan tidak menyentuh WebView; data lewat [AdRules].
+ * v0.36.499: [onRulesChanged] dipanggil sesudah aturan berubah (tambah/impor/hapus) supaya pemanggil memasang ulang skrip
+ * awal-dokumen saat itu juga. Tanpa itu aturan baru hanya ikut terpasang di muatan KEDUA: pemasangan di onPageStarted
+ * terlambat untuk dokumen yang sedang mulai, jadi muatan pertama sesudah menambah aturan masih memakai skrip lama
+ * (scriptlet YouTube v0.36.498 tersimpan tapi Diagnosa tetap on=[] skip=adaptif).
  */
-internal class AdRulesDialogs(private val activity: Activity) {
+internal class AdRulesDialogs(private val activity: Activity, private val onRulesChanged: () -> Unit = {}) {
     /**
      * Daftar "Aturan iklan saya" (v0.36.77: satu daftar untuk semua aturan, termasuk yang diimpor). Ada kolom cari; ketuk satu
      * aturan untuk menghapusnya (daftar dibuka lagi sesudahnya, dengan pencarian yang sama, supaya bisa menghapus beruntun).
@@ -77,6 +81,7 @@ internal class AdRulesDialogs(private val activity: Activity) {
                 .setMessage(e.label { id, args -> activity.getString(id, *args) })
                 .setPositiveButton(activity.getString(R.string.br_rules_delete)) { _, _ ->
                     AdRules.removeUser(activity, e)
+                    onRulesChanged()
                     dlg.dismiss()
                     showMyRules(input.text.toString())
                 }
@@ -109,6 +114,7 @@ internal class AdRulesDialogs(private val activity: Activity) {
             .setView(box)
             .setPositiveButton(activity.getString(R.string.br_rules_add)) { _, _ ->
                 val r = AdRules.addText(activity, input.text.toString())
+                if (r.error == null && r.added > 0) onRulesChanged()
                 val msg = if (r.error != null) {
                     activity.getString(R.string.br_rules_fail, r.error) +
                         if (r.bad.isNotEmpty()) activity.getString(R.string.br_rules_unrecognized, r.bad.joinToString("\n")) else ""
@@ -149,6 +155,7 @@ internal class AdRulesDialogs(private val activity: Activity) {
         val now = AdRules.userCount
         fun run(replace: Boolean) {
             val r = AdRules.importText(activity, txt, replace)
+            if (r.error == null) onRulesChanged()
             rulesInfo(
                 if (r.error != null) {
                     activity.getString(R.string.br_rules_import_fail, r.error)

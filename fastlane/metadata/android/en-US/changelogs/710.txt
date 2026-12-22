@@ -1,0 +1,1 @@
+Newly added/imported/removed My ad rules are now installed into the document-start scripts right away, so they apply on the first next load, not the second.
