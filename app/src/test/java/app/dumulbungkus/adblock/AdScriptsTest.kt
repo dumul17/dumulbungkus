@@ -209,9 +209,21 @@ class AdScriptsTest {
         assertTrue("kandidat kelas persis adsinfo", s.contains("[class~=\"adsinfo\"]") && !s.contains("[class*=\"adsinfo\"]"))
         assertTrue("srcdoc kosong dinilai dari dokumennya", s.contains("function srcdocKosong(f)") && s.contains("f.hasAttribute('srcdoc')") && s.contains("d.body.querySelector('a[href],img"))
         assertTrue("srcdoc terisi menolak", s.contains("st.why = 'srcdoc terisi'"))
-        assertTrue("srcdoc kemudian terisi menghidupkan lagi", s.contains("if (!srcdocKosong(fr[f])) plive = true;"))
+        assertTrue("srcdoc kemudian terisi menghidupkan lagi", s.contains("if (!srcdocKosong(fr[f]) && !pb.__dumulHidup) plive = true;"))
         assertTrue("pengecualian pengguna menang", s.contains("if (promoKept(el)) continue;"))
         assertTrue("dua pindai tetap", s.contains("el.__dumulPend >= S.runs"))
+    }
+
+    // v0.36.522: slot iklan HIDUP berlabel "Ad" (kotak adsinfo, satu iframe srcdoc berisi kreatif) ikut runtuh sempit;
+    // kandidat lain tetap menolak srcdoc terisi, formulir/tombol di dalam menolak, ukuran slot saja, revive bila berubah.
+    @Test fun slotHidupBerlabelAdRuntuhSempit() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue("hidup hanya kotak adsinfo persis", s.contains("function adsInfo(el)") && s.contains("pseudoWalk(el, adsInfo(el))") && s.contains("hidup && !st.hidup && srcdocHidup(c)"))
+        assertTrue("kreatif di dalam, formulir/tombol menolak", s.contains("function srcdocHidup(f)") && s.contains("d.body.querySelector('form,input,select,textarea,button')") && s.contains("a[href^=\"http\"],img,picture,video"))
+        assertTrue("teks dalam pendek", s.contains("return txt <= 300;"))
+        assertTrue("ukuran slot saja", s.contains("rc.width > 760 || rc.height > 620"))
+        assertTrue("ditandai hidup dan dinilai ulang saat revive", s.contains("el.__dumulHidup = 1") && s.contains("var rr = pseudoWalk(pb, true)"))
+        assertTrue("Diagnosa mencatat hidup", s.contains("hidup=1"))
     }
 
     // v0.36.416: Diagnosa menjelaskan kenapa label iklan tidak diruntuhkan (keadaan sesi, rantai kotak, label buatan CSS)

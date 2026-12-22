@@ -1,0 +1,1 @@
+Live ad slots labelled Ad now collapse too, not just empty slots.

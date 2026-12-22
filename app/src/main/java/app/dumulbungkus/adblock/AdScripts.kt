@@ -1008,7 +1008,9 @@ internal object AdScripts {
      * sticky/fixed, teks <= 240 huruf, ada tautan/tombol, di luar artikel, dan tanpa media/formulir; data bayangan 512-513
      * (Tempo 4 calon sticky/fixed bukan artikel, Kompas nol) jadi gerbang promosinya. (7) v0.36.519: kotak `.adsinfo` berlabel CSS
      * "Ad" yang isinya iframe `srcdoc` KOSONG ikut diruntuhkan lewat jalur label-CSS yang sama (dua pindai, teks pendek, tautan http
-     * menolak); `srcdoc` yang terisi teks/tautan/media menolak dan menghidupkan lagi kotak bila kemudian terisi. Elemen tersembunyi LAIN (menu, dialog) membuat
+     * menolak). (8) v0.36.522: kotak yang sama berisi SATU iframe `srcdoc` HIDUP (kreatif iklan: tautan http/gambar/media di dalam,
+     * tanpa formulir/input/tombol, teks dalam <= 300 huruf, kotak <= 760x620) ikut diruntuhkan; kandidat label-CSS lain tetap menolak
+     * srcdoc terisi, dan kotak hidup dihidupkan lagi bila isinya berubah jadi bukan slot. Elemen tersembunyi LAIN (menu, dialog) membuat
      * pembungkus dianggap berisi, jadi tidak disentuh. Tidak menyentuh slot yang memuat media/formulir, tag struktur (main, article,
      * nav, form, tabel, dst.), atau role penting. Satu `querySelectorAll` per pindai, jeda minimal 1,5 dtk, paling banyak 30 pindai.
      */
@@ -1240,6 +1242,37 @@ internal object AdScripts {
       return true;
     } catch (e) { return false; }
   }
+  function adsInfo(el) { return /(^|\s)adsinfo(\s|${'$'})/.test(typeof el.className === 'string' ? el.className : ''); }
+  // v0.36.522: srcdoc HIDUP hanya untuk kotak adsinfo berlabel "Ad": kreatif iklan di dalam (tautan http/gambar/media/latar),
+  // tanpa formulir/input/tombol (login/persetujuan menolak), teks tampil pendek, iframe bersarang pemutar/login menolak.
+  function srcdocHidup(f) {
+    if (!f.hasAttribute || !f.hasAttribute('srcdoc')) return false;
+    try {
+      var d = f.contentDocument;
+      if (!d || !d.body) return false;
+      if (d.body.querySelector('form,input,select,textarea,button')) return false;
+      var fr = d.body.querySelectorAll('iframe[src]');
+      for (var i = 0; i < fr.length; i++) if (KEEP.test(fr[i].getAttribute('src') || '')) return false;
+      var kreatif = !!d.body.querySelector('a[href^="http"],img,picture,video,audio,canvas,svg,iframe[src^="http"]');
+      if (!kreatif) {
+        var all = d.body.querySelectorAll('*'), lim = Math.min(all.length, 40);
+        for (var j = 0; j < lim && !kreatif; j++) {
+          try { var bg = d.defaultView.getComputedStyle(all[j]).backgroundImage; if (bg && bg !== 'none') kreatif = true; } catch (e) {}
+        }
+      }
+      if (!kreatif) return false;
+      var st = [d.body], n = 0, txt = 0;
+      while (st.length) {
+        var e = st.pop();
+        if (++n > 200) return false;
+        for (var c = e.firstChild; c; c = c.nextSibling) {
+          if (c.nodeType === 3) { if (!INERT.test(e.tagName)) txt += (c.nodeValue || '').trim().length; }
+          else if (c.nodeType === 1 && !INERT.test(c.tagName)) st.push(c);
+        }
+      }
+      return txt <= 300;
+    } catch (e) { return false; }
+  }
   function closeLike(c) {
     var t = (c.textContent || '').trim();
     if (t.length > 2) return false;
@@ -1260,7 +1293,7 @@ internal object AdScripts {
     return true;
   }
   function gptSlot(c) { return /^div-/i.test(String(c.id || '')) && scriptOnly(c, 0); }
-  function pseudoWalk(root) {
+  function pseudoWalk(root, hidup) {
     var st = { ok: true, slot: false, n: 0, txt: 0 };
     function walk(el, d) {
       var k = el.childNodes;
@@ -1274,7 +1307,9 @@ internal object AdScripts {
         if (STRUCT.test(tg) || PROSE.test(tg) || (role && ROLE.test(role))) { st.ok = false; st.why = 'tag ' + tg + (role ? ' role=' + role : ''); return; }
         if (tg === 'IFRAME') {
           if (c.hasAttribute && c.hasAttribute('srcdoc')) {
-            if (srcdocKosong(c)) st.slot = true; else { st.ok = false; st.why = 'srcdoc terisi'; }
+            if (srcdocKosong(c)) st.slot = true;
+            else if (hidup && !st.hidup && srcdocHidup(c)) { st.slot = true; st.hidup = 1; } // v0.36.522: satu srcdoc hidup saja
+            else { st.ok = false; st.why = 'srcdoc terisi'; }
           } else if (adFrame(c)) st.slot = true; else { st.ok = false; st.why = 'iframe aman'; }
           continue;
         }
@@ -1322,13 +1357,14 @@ internal object AdScripts {
       if (role && ROLE.test(role)) continue;
       if (!pseudoLabel(el)) { el.__dumulNoPs = S.runs || 1; continue; }
       try { if (getComputedStyle(el).display === 'none') continue; } catch (e) { continue; }
-      var r = pseudoWalk(el);
+      var r = pseudoWalk(el, adsInfo(el));
       if (!r.ok || !r.slot || r.txt > 60) { el.__dumulPend = 0; continue; }
-      try { var rc = el.getBoundingClientRect(); if (rc.height > vh * 0.9 || rc.width > vw * 1.5) continue; } catch (e) {}
+      try { var rc = el.getBoundingClientRect(); if (rc.height > vh * 0.9 || rc.width > vw * 1.5) continue;
+        if (r.hidup && (rc.width > 760 || rc.height > 620 || rc.width < 50 || rc.height < 30)) continue; } catch (e) {} // v0.36.522: ukuran slot saja
       if (!el.__dumulPend) { el.__dumulPend = S.runs; continue; }
       if (el.__dumulPend >= S.runs) continue;
       if (promoKept(el)) continue; // v0.36.519: pengecualian pengguna di kotak/anaknya menang
-      if (hide(el, 'label-css')) { S.pbox.push(el); collapseUp(el); shellUp(el); }
+      if (hide(el, 'label-css')) { if (r.hidup) el.__dumulHidup = 1; S.pbox.push(el); collapseUp(el); shellUp(el); }
     }
   }
   // v0.36.422: widget MELAYANG di sudut layar yang isinya media pihak ketiga (cam live, kartu "tonton sekarang"), tanpa label "Advertisement"
@@ -1523,11 +1559,12 @@ internal object AdScripts {
       var pb = S.pbox[m], plive = false;
       try { if (liveText(pb) > 60) plive = true; } catch (e) {}
       try { if (!plive && pb.querySelector(MEDIAQ + ',a[href^="http"]')) plive = true; } catch (e) {}
+      if (!plive && pb.__dumulHidup) { var rr = pseudoWalk(pb, true); if (!rr.ok || !rr.slot || rr.txt > 60) plive = true; } // v0.36.522: isi berubah jadi bukan slot = kembali
       // iframe pihak ketiga = bukti slot (pseudoWalk menyembunyikannya), jadi hanya iframe satu situs/pemutar yang menghidupkan lagi
       try {
         var fr = pb.querySelectorAll('iframe');
         for (var f = 0; f < fr.length && !plive; f++) {
-          if (fr[f].hasAttribute && fr[f].hasAttribute('srcdoc')) { if (!srcdocKosong(fr[f])) plive = true; } // v0.36.519: srcdoc kemudian terisi = hidup lagi
+          if (fr[f].hasAttribute && fr[f].hasAttribute('srcdoc')) { if (!srcdocKosong(fr[f]) && !pb.__dumulHidup) plive = true; } // v0.36.519/522: srcdoc terisi menghidupkan lagi, kecuali kotak hidup yang memang diruntuhkan karena itu
           else if (fr[f].getAttribute('src')) { if (!adFrame(fr[f])) plive = true; }
         }
       } catch (e) {}
@@ -1596,8 +1633,8 @@ internal object AdScripts {
   window.__dumulPseudoWhy = function (el) {
     var o = [];
     try {
-      var r = pseudoWalk(el), rc = el.getBoundingClientRect();
-      o.push('ok=' + r.ok + ' slot=' + r.slot + ' teks=' + r.txt + (r.why ? ' tolak=' + r.why : '') + (r.tx ? ' contoh="' + r.tx + '"' : ''));
+      var r = pseudoWalk(el, adsInfo(el)), rc = el.getBoundingClientRect();
+      o.push('ok=' + r.ok + ' slot=' + r.slot + (r.hidup ? ' hidup=1' : '') + ' teks=' + r.txt + (r.why ? ' tolak=' + r.why : '') + (r.tx ? ' contoh="' + r.tx + '"' : ''));
       o.push('pend=' + (el.__dumulPend || 0) + ' noPs=' + (el.__dumulNoPs || 0) + ' disembunyikan=' + (el.__dumulCol ? 'ya' : 'tidak') + ' kotak=' + Math.round(rc.width) + 'x' + Math.round(rc.height) + ' vh=' + (window.innerHeight || 0) + ' runs=' + S.runs);
       if (rc.height > 0) {
         var sk = [];
