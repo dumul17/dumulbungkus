@@ -1,0 +1,1 @@
+json-prune now understands the [] segment (every array element, e.g. [].playerResponse.adPlacements for mweb get_watch responses) and accepts up to 12 paths. Still user rules only, no new built-in rules.

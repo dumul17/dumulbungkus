@@ -23,6 +23,8 @@ package app.dumulbungkus.adblock
  * Jalur yang disebut dihapus dari objek hasil `JSON.parse` dan `Response.prototype.json` (respons player/next yang diambil sesudah muatan
  * awal tidak lewat objek global, jadi set-constant saja tidak menjangkaunya). Objek sebaris awal dokumen (mis. `ytInitialPlayerResponse`)
  * TIDAK disentuh scriptlet ini; itu wilayah set-constant.
+ * v0.36.501: jalur json-prune boleh memuat segmen `[]` (tiap elemen larik, mis. `[].playerResponse.adPlacements` untuk respons
+ * get_watch mweb yang akarnya larik); segmen itu hanya untuk json-prune, AOPR/set-constant tetap menolaknya.
  */
 internal object Scriptlets {
     const val WOD = "window-open-defuser"
@@ -50,8 +52,8 @@ internal object Scriptlets {
     private val ALIAS = mapOf("wod" to WOD, "aopr" to AOPR, "set" to SET, "timer" to TIMER, "prune" to PRUNE)
     private val ARITY = mapOf(WOD to 0, AOPR to 1, SET to 2, TIMER to 1)
 
-    /** v0.36.500: json-prune menerima 1..[MAX_PRUNE_PATHS] jalur; nama lain jumlah argumennya tetap persis [ARITY]. */
-    internal const val MAX_PRUNE_PATHS = 8
+    /** v0.36.500: json-prune menerima 1..[MAX_PRUNE_PATHS] jalur (v0.36.501: 12, cukup akar + playerResponse + [].playerResponse); nama lain jumlah argumennya tetap persis [ARITY]. */
+    internal const val MAX_PRUNE_PATHS = 12
     private val FACTOR = Regex("^[1-9][0-9]?\$")
     internal const val MIN_FACTOR = 2
     internal const val MAX_FACTOR = 20
@@ -72,6 +74,16 @@ internal object Scriptlets {
     internal fun validPath(s: String): Boolean {
         val p = s.split('.')
         return p.size in 1..MAX_SEGMENTS && p.all { SEGMENT.matches(it) && it !in FORBIDDEN_SEGMENTS }
+    }
+
+    /**
+     * v0.36.501: jalur json-prune sama dengan [validPath], ditambah segmen `[]` (tiap elemen larik di posisi itu) bukan di ujung,
+     * paling banyak dua per jalur supaya ongkos potong tidak meledak di larik bersarang. Bentuk sama dengan `ppath()` di [JS].
+     */
+    internal fun validPrunePath(s: String): Boolean {
+        val p = s.split('.')
+        return p.size in 1..MAX_SEGMENTS && p.count { it == "[]" } <= 2 && p.last() != "[]" &&
+            p.all { it == "[]" || (SEGMENT.matches(it) && it !in FORBIDDEN_SEGMENTS) }
     }
 
     /** v0.36.455: faktor timer sah = bilangan bulat 2..20 tanpa nol di depan (di atas itu jeda 1 detik jadi di bawah 50 md dan callback menumpuk). */
@@ -98,7 +110,7 @@ internal object Scriptlets {
         if (!exception && (name == AOPR || name == SET) && !validPath(args[0])) return null
         if (!exception && name == TIMER && !validFactor(args[0])) return null
         // v0.36.500: tiap argumen json-prune adalah jalur dari akar hasil parse; jalur rusak/prototipe ditolak di sini juga
-        if (!exception && name == PRUNE && args.any { !validPath(it) }) return null
+        if (!exception && name == PRUNE && args.any { !validPrunePath(it) }) return null
         if (args.any { it.length > MAX_ARG || it.any { c -> c.isISOControl() } }) return null
         return Rule(hosts.distinct(), name, args, exception)
     }
@@ -385,24 +397,39 @@ internal object Scriptlets {
     // TIDAK lewat JSON.parse halaman). XHR responseType 'json' parse-nya bawaan dan tidak terjangkau di sini (diakui, bukan ditambal
     // dengan menebak getter response). Hanya jalur yang disebut aturan, dari akar, tanpa menyapu rekursif: ongkos per parse tetap
     // sebanding jumlah jalur, bukan ukuran respons. Objek beku/tidak bisa dihapus dilewati diam-diam, konten lain tidak disentuh.
+    // v0.36.501: segmen [] = tiap elemen larik di posisi itu (respons get_watch mweb akarnya larik, kunci iklan di
+    // [].playerResponse.*); ppath() cermin validPrunePath di Kotlin, path() lama tetap untuk AOPR/set-constant.
+    var ppath = function (s) {
+      var p = String(s || '').split('.'), arr = 0;
+      for (var q = 0; q < p.length; q++) {
+        if (p[q] === '[]') { arr++; continue; }
+        if (!p[q] || p[q].replace(/[A-Za-z0-9_]/g, '') !== '' || /^[0-9]/.test(p[q]) || p[q].length > 60) return null;
+        if (BAD.indexOf('|' + p[q] + '|') >= 0) return null;
+      }
+      return p.length && p.length <= 6 && arr <= 2 && p[p.length - 1] !== '[]' ? p : null;
+    };
     var prune = function (a) {
       var paths = [];
-      for (var pi = 0; pi < a.length && pi < 8; pi++) { var pp = path(a[pi]); if (pp) paths.push(pp); }
+      for (var pi = 0; pi < a.length && pi < 12; pi++) { var pp = ppath(a[pi]); if (pp) paths.push(pp); }
       if (!paths.length) return false;
+      var cutPath = function (node, segs, idx) {
+        if (!isObj(node) || dead) return;
+        var seg = segs[idx];
+        if (seg === '[]') {
+          if (!Array.isArray(node)) return;
+          for (var ei = 0; ei < node.length; ei++) cutPath(node[ei], segs, idx + 1);
+          return;
+        }
+        if (idx === segs.length - 1) {
+          if (seg in node) { try { delete node[seg]; if (!(seg in node)) S.pruned++; } catch (x) {} }
+          return;
+        }
+        cutPath(node[seg], segs, idx + 1);
+      };
       var cut = function (root) {
         try {
           if (!isObj(root) || dead) return root;
-          for (var ci = 0; ci < paths.length; ci++) {
-            var segs = paths[ci], node = root, ok = true;
-            for (var cj = 0; cj < segs.length - 1; cj++) {
-              if (!isObj(node)) { ok = false; break; }
-              node = node[segs[cj]];
-            }
-            if (ok && isObj(node)) {
-              var leaf = segs[segs.length - 1];
-              if (leaf in node) { try { delete node[leaf]; if (!(leaf in node)) S.pruned++; } catch (x) {} }
-            }
-          }
+          for (var ci = 0; ci < paths.length; ci++) cutPath(root, paths[ci], 0);
         } catch (e) {}
         return root;
       };

@@ -1,0 +1,1 @@
+json-prune kini mengerti segmen [] (tiap elemen larik, mis. [].playerResponse.adPlacements untuk respons get_watch mweb) dan menerima sampai 12 jalur. Tetap hanya aturan pengguna, tanpa aturan bawaan baru.

@@ -15,22 +15,37 @@ class ScriptletPruneTest {
     private val js get() = Scriptlets.JS
     private fun src(f: String) = AkarSumber.berkas("adblock/$f").readText()
 
-    @Test fun parseMenerimaSatuSampaiDelapanJalurDanNamaPendek() {
+    @Test fun parseMenerimaSatuSampaiDuaBelasJalurDanNamaPendek() {
         val r = checkNotNull(Scriptlets.parse("youtube.com##+js(prune, adPlacements, adSlots, playerAds)"))
         assertEquals(Scriptlets.PRUNE, r.name)
         assertEquals(listOf("adPlacements", "adSlots", "playerAds"), r.args)
         assertEquals(Scriptlets.PRUNE, Scriptlets.parse("a.com##+js(json-prune, playerResponse.adPlacements)")?.name)
-        val delapan = (1..8).joinToString(", ") { "k$it" }
-        assertEquals(8, Scriptlets.parse("a.com##+js(json-prune, $delapan)")?.args?.size)
+        val duaBelas = (1..12).joinToString(", ") { "k$it" }
+        assertEquals(12, Scriptlets.parse("a.com##+js(json-prune, $duaBelas)")?.args?.size)
     }
 
-    @Test fun parseMenolakTanpaJalurSembilanJalurDanJalurRusak() {
+    @Test fun parseMenolakTanpaJalurTigaBelasJalurDanJalurRusak() {
         assertNull(Scriptlets.parse("a.com##+js(json-prune)"))
-        val sembilan = (1..9).joinToString(", ") { "k$it" }
-        assertNull(Scriptlets.parse("a.com##+js(json-prune, $sembilan)"))
+        val tigaBelas = (1..13).joinToString(", ") { "k$it" }
+        assertNull(Scriptlets.parse("a.com##+js(json-prune, $tigaBelas)"))
         for (bad in listOf("__proto__", "a.__proto__", "constructor.prototype", "a..b", "9a", "a-b", "")) {
             assertNull("jalur '$bad'", Scriptlets.parse("a.com##+js(json-prune, adSlots, $bad)"))
         }
+    }
+
+    @Test fun segmenLarikHanyaUntukPruneDanTidakDiUjung() {
+        val r = checkNotNull(Scriptlets.parse("youtube.com##+js(json-prune, [].playerResponse.adPlacements, [].playerResponse.playerAds, entries.[].adSlots)"))
+        assertEquals(listOf("[].playerResponse.adPlacements", "[].playerResponse.playerAds", "entries.[].adSlots"), r.args)
+        assertEquals(
+            "youtube.com##+js(json-prune, [].playerResponse.adPlacements)",
+            AdRules.cleanScriptlet("youtube.com##+js(prune, [].playerResponse.adPlacements)"),
+        )
+        for (bad in listOf("[]", "a.[]", "[].a.[].b.[].c", "[].__proto__", "[0].a", "a.[0]", "*")) {
+            assertNull("jalur '$bad'", Scriptlets.parse("a.com##+js(json-prune, $bad)"))
+        }
+        // segmen larik bukan wilayah set-constant/AOPR: jalur window tidak punya arti tiap-elemen
+        assertNull(Scriptlets.parse("a.com##+js(set, [].adPlacements, undefined)"))
+        assertNull(Scriptlets.parse("a.com##+js(aopr, [].adPlacements)"))
     }
 
     @Test fun pengecualianPruneBolehTanpaJalurDanNamaAsingTetapDitolak() {
@@ -66,8 +81,9 @@ class ScriptletPruneTest {
         assertTrue(js.contains("'json-prune': prune"))
         assertTrue("JSON.parse dibungkus", js.contains("JSON.parse = WP;") && js.contains("cut(oParse.apply(JSON, arguments))"))
         assertTrue("Response.json dibungkus", js.contains("RP.json = WJ;") && js.contains("oJson.apply(this, arguments).then(cut)"))
-        assertTrue("jalur dicek ulang di JS", js.contains("var pp = path(a[pi]); if (pp) paths.push(pp);"))
-        assertTrue("paling banyak 8 jalur di JS juga", js.contains("pi < a.length && pi < 8"))
+        assertTrue("jalur dicek ulang di JS", js.contains("var pp = ppath(a[pi]); if (pp) paths.push(pp);"))
+        assertTrue("paling banyak 12 jalur di JS juga", js.contains("pi < a.length && pi < 12"))
+        assertTrue("segmen larik [] di JS", js.contains("seg === '[]'") && js.contains("Array.isArray(node)"))
         assertTrue("dihitung untuk Diagnosa", js.contains("pruned: 0") && js.contains("S.pruned++"))
         assertTrue(src("AdScripts.kt").contains("pruned: sl.pruned || 0"))
         assertTrue("pelepas mengembalikan keduanya", js.contains("if (JSON.parse === WP) JSON.parse = oParse;") && js.contains("if (RP.json === WJ) RP.json = oJson;"))
