@@ -60,7 +60,7 @@ class ScriptletTimerTest {
     @Test fun adaptifTidakPernahMengeluarkanTimer() {
         for (r in Scriptlets.adaptive(listOf("sfile.mobi", "lain.com"))) assertEquals(Scriptlets.WOD, r.name)
         assertEquals(emptyList<Scriptlets.Rule>(), Scriptlets.adaptive(emptyList()))
-        assertFalse("[adaptive] tidak menyebut TIMER", src("Scriptlets.kt").substringAfter("fun adaptive").substringBefore("private val ALIAS").contains("TIMER"))
+        assertFalse("[adaptive] tidak menyebut TIMER", src("Scriptlets.kt").substringAfter("fun adaptive").substringBefore("\n    }\n").contains("TIMER"))
     }
 
     @Test fun jsMemasangTimerDenganDuaPenjagaDanPelepas() {

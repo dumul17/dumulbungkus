@@ -119,9 +119,12 @@ class AdRulesScriptletTest {
         val frames = src("AdFrames.kt")
         assertTrue(frames.contains("us !== nfSlets"))
         assertTrue(frames.contains("nfSlets = us"))
-        assertTrue(frames.contains("Scriptlets.adaptive(wd) + Scriptlets.userRules(us)"))
+        assertTrue("saklar YouTube ikut kunci cache", frames.contains("yt !== nfYoutube") && frames.contains("nfYoutube = yt"))
+        assertTrue(frames.contains("Scriptlets.merge(Scriptlets.adaptive(wd) + Scriptlets.youtubeAds(yt), Scriptlets.userRules(us))"))
+        assertTrue("Env saklar YouTube bawaan mati", frames.contains("val youtubeAds: Boolean get() = false"))
         assertTrue("Env punya bawaan kosong supaya implementasi lain tidak patah", frames.contains("fun scriptlets(): List<String> = emptyList()"))
         assertTrue(src("AdBlock.kt").contains("override fun scriptlets(): List<String> = AdRules.allScriptlets()"))
+        assertTrue(src("AdBlock.kt").contains("override val youtubeAds: Boolean get() = this@AdBlock.youtubeAds"))
     }
 
     @Test fun perubahanAturanLangsungMemasangUlangSkripAwalDokumen() {

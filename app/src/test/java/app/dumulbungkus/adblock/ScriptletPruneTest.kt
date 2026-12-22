@@ -74,7 +74,10 @@ class ScriptletPruneTest {
 
     @Test fun adaptifTidakPernahMengeluarkanPrune() {
         for (r in Scriptlets.adaptive(listOf("sfile.mobi", "lain.com"))) assertEquals(Scriptlets.WOD, r.name)
-        assertFalse(src("Scriptlets.kt").substringAfter("fun adaptive").substringBefore("private val ALIAS").contains("PRUNE"))
+        // Badan adaptive saja: sesudahnya ada youtubeAds opt-in 502 yang memang memakai PRUNE, itu bukan adaptif.
+        val badanAdaptif = src("Scriptlets.kt").substringAfter("fun adaptive").substringBefore("\n    }\n")
+        assertFalse(badanAdaptif.contains("PRUNE"))
+        assertFalse(badanAdaptif.contains("youtubeAds"))
     }
 
     @Test fun jsMembungkusDuaPintuParseDenganPelepasDanHitungan() {
