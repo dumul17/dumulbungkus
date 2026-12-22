@@ -72,6 +72,8 @@ class AdScriptsTest {
         assertTrue("di depan", d.indexOf("--- promo rumah") < d.indexOf("--- teks typing/join me ---"))
         val fn = d.substringAfter("function promoDiag()").substringBefore("walk(document.documentElement);")
         assertTrue("wajib pendek + ada aksi", "len <= 240 && act > 0" in fn)
+        assertTrue("batas per calon", "done.length < 4" in fn && "a.length < 4" !in fn) // v0.36.513
+        assertTrue("posisi kotak terakhir dicek", "var last = pos ? null : cs(box);" in fn) // v0.36.513
         for (k in listOf(".style", "setProperty", "setAttribute", ".remove(")) assertTrue("mengubah halaman: $k", k !in fn)
     }
 

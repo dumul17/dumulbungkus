@@ -1,0 +1,1 @@
+Fixed the diagnostics count and position of in-house promos (observation only).

@@ -2306,7 +2306,7 @@ internal object AdScripts {
     function txt(e) { return (e.textContent || '').replace(/[\s\u00a0]+/g, ' ').trim(); }
     try {
       var tw = document.createTreeWalker(document.body, 4, null), tn, k = 0;
-      while ((tn = tw.nextNode()) && k++ < 8000 && a.length < 4) {
+      while ((tn = tw.nextNode()) && k++ < 8000 && done.length < 4) { // v0.36.513: batas per calon, bukan per baris cetak
         if (!/iklan|\bads?\b|ad-free/i.test(tn.nodeValue || '')) continue;
         var he = tn.parentElement, t = '';
         for (var i = 0; he && i < 3; he = he.parentElement, i++) {
@@ -2315,13 +2315,16 @@ internal object AdScripts {
         }
         if (!he || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA)$/.test(he.tagName) || !PROMO.test(t) || !shown(he)) continue;
         var box = he, pos = '';
-        for (var j = 0; j < 6; j++) {
+        for (var j = 0; j < 8; j++) {
           var st = cs(box);
           if (st && (st.position === 'fixed' || st.position === 'sticky')) { pos = st.position; break; }
           var up = box.parentElement;
           if (!up || up === document.body || txt(up).length > 240) break;
           box = up;
         }
+        // v0.36.513: kotak di tingkat terakhir belum sempat dicek posisinya oleh perulangan di atas
+        var last = pos ? null : cs(box);
+        if (last && (last.position === 'fixed' || last.position === 'sticky')) pos = last.position;
         if (done.indexOf(box) >= 0) continue;
         done.push(box);
         var len = txt(box).length, act = box.querySelectorAll('a[href],button,[role=button]').length + (box.closest('a[href],button') ? 1 : 0);
