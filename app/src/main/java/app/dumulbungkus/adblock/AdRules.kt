@@ -22,7 +22,7 @@ import java.io.File
  * - Isi lama (slot impor di `adrules.json` + slot "Tandai iklan" di SharedPreferences) digabung otomatis sekali di [load].
  *
  * Bentuk JSON (kunci lain diabaikan): `{"v":1,"hosts":["a.com"],"paths":["/bn/alternative/"],"css":{"*":["sel"],"situs.com":["sel"]},"empty":{"situs.com":["/api/ads"]},"js":["situs.com##+js(aopr, a.b.c)"]}`.
- * v0.36.454: `js` = scriptlet bernama ([Scriptlets]: window-open-defuser/wod, abort-on-property-read/aopr, set-constant/set, v0.36.455 timer-booster/timer), disimpan sebagai baris baku
+ * v0.36.454: `js` = scriptlet bernama ([Scriptlets]: window-open-defuser/wod, abort-on-property-read/aopr, set-constant/set, v0.36.455 timer-booster/timer, v0.36.500 json-prune/prune), disimpan sebagai baris baku
  * ([Scriptlets.line]); wajib menyebut situs (bukan `*`) dan tidak boleh untuk host penting; pengecualian `#@#` boleh.
  * `hosts` cocok juga dengan subdomainnya; `paths` = potongan path request pihak ketiga; `css` = selektor yang disembunyikan.
  * Semua isi divalidasi ketat ([cleanHost], [cleanPath], [cleanSel]) dan host penting ([AdBlock.isNever]) dibuang, jadi berkas yang

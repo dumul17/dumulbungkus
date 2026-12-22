@@ -1,0 +1,1 @@
+New user scriptlet json-prune: removes ad-data paths from page JSON responses (e.g. the YouTube player) on sites named by the rule. No new built-in rules.

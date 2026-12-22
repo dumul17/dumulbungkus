@@ -1,0 +1,1 @@
+Scriptlet pengguna baru json-prune: menghapus jalur data iklan dari respons JSON halaman (mis. player YouTube) di situs yang disebut aturan. Tidak ada aturan bawaan baru.

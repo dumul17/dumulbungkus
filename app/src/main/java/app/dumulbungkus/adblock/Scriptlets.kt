@@ -19,6 +19,10 @@ package app.dumulbungkus.adblock
  * v0.36.453: pemasang properti bertingkat tidak lagi menimpa nilai induk yang sudah ada, memulangkan atribut aslinya saat dilepas, dan jujur soal
  * pemasangan (`S.on` hanya mengaku kalau ada yang benar-benar terpasang).
  * v0.36.497: penunggu induk bersama per (objek, kunci), jadi aturan bersaudara di bawah induk yang belum ada semuanya terpasang, bukan satu.
+ * v0.36.500: nama kelima [PRUNE] (`situs##+js(json-prune, adPlacements, adSlots)`): hanya aturan pengguna, tidak pernah bawaan/adaptif.
+ * Jalur yang disebut dihapus dari objek hasil `JSON.parse` dan `Response.prototype.json` (respons player/next yang diambil sesudah muatan
+ * awal tidak lewat objek global, jadi set-constant saja tidak menjangkaunya). Objek sebaris awal dokumen (mis. `ytInitialPlayerResponse`)
+ * TIDAK disentuh scriptlet ini; itu wilayah set-constant.
  */
 internal object Scriptlets {
     const val WOD = "window-open-defuser"
@@ -27,6 +31,9 @@ internal object Scriptlets {
 
     /** v0.36.455: jeda timer yang dipasang SKRIP HALAMAN dibagi faktor (hitung mundur berbasis timer, mis. tombol unduh yang menunggu 10 detik). Hanya aturan pengguna. */
     const val TIMER = "timer-booster"
+
+    /** v0.36.500: hapus jalur properti dari hasil parse JSON halaman. Hanya aturan pengguna. */
+    const val PRUNE = "json-prune"
 
     /** [hosts] berisi `*` (semua situs) atau domain (termasuk subdomainnya); [exception] = `#@#`, mematikan scriptlet bernama sama di situs itu. */
     class Rule(val hosts: List<String>, val name: String, val args: List<String>, val exception: Boolean)
@@ -40,8 +47,11 @@ internal object Scriptlets {
         return if (hosts.isEmpty()) emptyList() else listOf(Rule(hosts, WOD, emptyList(), false))
     }
 
-    private val ALIAS = mapOf("wod" to WOD, "aopr" to AOPR, "set" to SET, "timer" to TIMER)
+    private val ALIAS = mapOf("wod" to WOD, "aopr" to AOPR, "set" to SET, "timer" to TIMER, "prune" to PRUNE)
     private val ARITY = mapOf(WOD to 0, AOPR to 1, SET to 2, TIMER to 1)
+
+    /** v0.36.500: json-prune menerima 1..[MAX_PRUNE_PATHS] jalur; nama lain jumlah argumennya tetap persis [ARITY]. */
+    internal const val MAX_PRUNE_PATHS = 8
     private val FACTOR = Regex("^[1-9][0-9]?\$")
     internal const val MIN_FACTOR = 2
     internal const val MAX_FACTOR = 20
@@ -78,13 +88,17 @@ internal object Scriptlets {
         if (hosts.size > MAX_HOSTS || hosts.any { it != "*" && !HOST_RE.matches(it) }) return null
         val parts = m.groupValues[3].split(',').map { it.trim().removeSurrounding("\"").removeSurrounding("'") }
         val name = ALIAS[parts[0]] ?: parts[0]
-        val arity = ARITY[name] ?: return null
         val args = parts.drop(1)
         val exception = m.groupValues[2] == "#@#"
-        if (!exception && args.size != arity) return null
+        if (!exception) {
+            val ok = if (name == PRUNE) args.size in 1..MAX_PRUNE_PATHS else args.size == (ARITY[name] ?: return null)
+            if (!ok) return null
+        } else if (name != PRUNE && name !in ARITY) return null
         // v0.36.452: argumen pertama AOPR/set-constant adalah jalur properti; jalur yang JS pasti tolak tidak boleh lahir sebagai aturan
         if (!exception && (name == AOPR || name == SET) && !validPath(args[0])) return null
         if (!exception && name == TIMER && !validFactor(args[0])) return null
+        // v0.36.500: tiap argumen json-prune adalah jalur dari akar hasil parse; jalur rusak/prototipe ditolak di sini juga
+        if (!exception && name == PRUNE && args.any { !validPath(it) }) return null
         if (args.any { it.length > MAX_ARG || it.any { c -> c.isISOControl() } }) return null
         return Rule(hosts.distinct(), name, args, exception)
     }
@@ -114,7 +128,7 @@ internal object Scriptlets {
 (function () {
   try {
     if (window.__dumulSlet) return;
-    var S = window.__dumulSlet = { on: [], defused: 0, boosted: 0, log: [], skip: '' };
+    var S = window.__dumulSlet = { on: [], defused: 0, boosted: 0, pruned: 0, log: [], skip: '' };
     // v0.36.442: host halaman utama (iframe: dari ancestorOrigins), sama dengan penggagal fetch
     var ph = (location.hostname || '').toLowerCase();
     try {
@@ -366,7 +380,57 @@ internal object Scriptlets {
       });
       return true;
     };
-    var run = { 'window-open-defuser': wod, 'abort-on-property-read': aopr, 'set-constant': setc, 'timer-booster': timer };
+    // v0.36.500 json-prune: hapus jalur dari akar objek hasil parse. Dua pintu yang benar-benar dipakai halaman untuk JSON:
+    // JSON.parse (XHR responseText / teks fetch yang di-parse sendiri) dan Response.prototype.json (fetch; parse bawaan browser,
+    // TIDAK lewat JSON.parse halaman). XHR responseType 'json' parse-nya bawaan dan tidak terjangkau di sini (diakui, bukan ditambal
+    // dengan menebak getter response). Hanya jalur yang disebut aturan, dari akar, tanpa menyapu rekursif: ongkos per parse tetap
+    // sebanding jumlah jalur, bukan ukuran respons. Objek beku/tidak bisa dihapus dilewati diam-diam, konten lain tidak disentuh.
+    var prune = function (a) {
+      var paths = [];
+      for (var pi = 0; pi < a.length && pi < 8; pi++) { var pp = path(a[pi]); if (pp) paths.push(pp); }
+      if (!paths.length) return false;
+      var cut = function (root) {
+        try {
+          if (!isObj(root) || dead) return root;
+          for (var ci = 0; ci < paths.length; ci++) {
+            var segs = paths[ci], node = root, ok = true;
+            for (var cj = 0; cj < segs.length - 1; cj++) {
+              if (!isObj(node)) { ok = false; break; }
+              node = node[segs[cj]];
+            }
+            if (ok && isObj(node)) {
+              var leaf = segs[segs.length - 1];
+              if (leaf in node) { try { delete node[leaf]; if (!(leaf in node)) S.pruned++; } catch (x) {} }
+            }
+          }
+        } catch (e) {}
+        return root;
+      };
+      var installed = false;
+      var oParse = JSON.parse;
+      if (typeof oParse === 'function') {
+        var WP = function () { return cut(oParse.apply(JSON, arguments)); };
+        try { JSON.parse = WP; } catch (e) {}
+        if (JSON.parse === WP) {
+          installed = true;
+          undo.push(function () { if (JSON.parse === WP) JSON.parse = oParse; });
+        }
+      }
+      try {
+        var RP = window.Response && window.Response.prototype;
+        if (RP && typeof RP.json === 'function') {
+          var oJson = RP.json;
+          var WJ = function () { return oJson.apply(this, arguments).then(cut); };
+          RP.json = WJ;
+          if (RP.json === WJ) {
+            installed = true;
+            undo.push(function () { if (RP.json === WJ) RP.json = oJson; });
+          }
+        }
+      } catch (e) {}
+      return installed;
+    };
+    var run = { 'window-open-defuser': wod, 'abort-on-property-read': aopr, 'set-constant': setc, 'timer-booster': timer, 'json-prune': prune };
     for (i = 0; i < act.length; i++) {
       var f = run[act[i].n];
       if (!f) continue;
