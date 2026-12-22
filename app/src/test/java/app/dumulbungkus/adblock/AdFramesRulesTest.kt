@@ -65,8 +65,8 @@ class AdFramesRulesTest {
         for (k in listOf("window.__dumulWSG", "wrapCtor('WebSocket')", "wrapCtor('EventSource')", "Reflect.construct(O, arguments, new.target)", "'SecurityError'", "function (u, m, strong)", "bad(String(url), 'GET', true)")) {
             assertTrue("tanpa $k", k in js)
         }
-        // mode kuat melewati berkas iklan baku, ekor path, dan skor: tiga-tiganya dijaga `!strong`; v0.36.430 menambah satu lagi: daftar RUM (saklar sendiri)
-        assertEquals(4, Regex("!strong").findAll(js).count())
+        // mode kuat melewati berkas iklan baku, ekor path, pasangan query, dan skor: semuanya dijaga `!strong`; v0.36.430 menambah daftar RUM (saklar sendiri), v0.36.510 pasangan query
+        assertEquals(5, Regex("!strong").findAll(js).count())
         assertTrue("saklar WS tidak boleh dibaca sebagai bawaan nyala", js.contains("if (window.__dumulWSG &&"))
     }
 
@@ -115,8 +115,8 @@ class AdFramesRulesTest {
     @Test fun sumberNetFailMencocokkanPathAturanSebagaiContainsNonKuat() {
         val js = AdScripts.NETFAIL_JS
         for (k in listOf("rp: __RPATHS__", "rp = cfg.rp || []", "pl.indexOf(rp[a]) >= 0")) assertTrue("tanpa $k", k in js)
-        // dijaga `!strong` di blok yang sama dengan ekor path (jumlah `!strong` = 4: berkas iklan baku, ekor+petunjuk+aturan, daftar RUM v0.36.430, skor)
-        assertEquals(4, Regex("!strong").findAll(js).count())
+        // dijaga `!strong` di blok yang sama dengan ekor path (jumlah `!strong` = 5: berkas iklan baku, ekor+petunjuk+aturan, pasangan query v0.36.510, daftar RUM v0.36.430, skor)
+        assertEquals(5, Regex("!strong").findAll(js).count())
         val blok = js.substring(js.indexOf("if (!strong) {\n            for (a = 0; a < tails[0]"))
         assertTrue("pencocok path aturan harus di blok !strong", blok.indexOf("rp[a]") in 0 until blok.indexOf("trackLabel(h)"))
     }
