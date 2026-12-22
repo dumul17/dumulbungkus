@@ -4,6 +4,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.adblock.PickSidik
 import app.dumulbungkus.browser.sniff.MediaSniffer
 import app.dumulbungkus.browser.sniff.SniffCollector
 import app.dumulbungkus.browser.tools.HostWatch
@@ -51,6 +52,11 @@ internal class RequestTap(private val host: Host, private val collector: SniffCo
         // penyamaran: WebView latar tidak dicatat, dan NetLog.off sudah mengikuti tab aktif
         if (logged != null && !main && view != null && view === host.web) {
             HostWatch.note(hostName, host.pageHost, logged.type, method, logged.blocked, if (shadow >= 0) AdBlock.shadowScoreOf(shadow) else -1)
+        }
+        // v0.36.517: sidik picker bayangan, hanya diamati (tab aktif bukan penyamaran)
+        if (PickSidik.active && !NetLog.off && view != null && view === host.web) {
+            val sidikHost = if (main) AdBlock.hostOfUri(uri) else hostName
+            PickSidik.observe(u, sidikHost, host.pageHost, blockedByAd || emptied, main, !main && AdBlock.isAllowed(host.pageHost))
         }
         // v0.36.17: adblock lebih dulu, jadi iklan tidak pernah sampai ke pengintai media (halaman utama tidak pernah diblokir di sini)
         if (blockedByAd) {

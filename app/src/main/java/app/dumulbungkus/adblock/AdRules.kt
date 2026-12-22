@@ -332,6 +332,7 @@ object AdRules {
             }
         }
         rules = base
+        PickSidik.load(app) // v0.36.517
     }
 
     /** Jumlah aturan sah di [text] (bentuk adrules.json), atau null kalau bukan adrules.json yang sah. Tidak mengubah apa pun. */
@@ -625,6 +626,7 @@ object AdRules {
     private fun save(ctx: Context, r: Rules) {
         rules = r
         write(ctx, r)
+        PickSidik.keepOnly(r.paths) // v0.36.517: sidik gugur bersama aturan path-nya
     }
 
     // ---------- "Tandai iklan" ----------

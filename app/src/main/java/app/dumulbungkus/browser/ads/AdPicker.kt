@@ -12,6 +12,8 @@ import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdRules
 import app.dumulbungkus.adblock.PickChoice
+import app.dumulbungkus.adblock.PickSidik
+import app.dumulbungkus.browser.tools.NetLog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -162,13 +164,14 @@ internal class AdPicker(
         }
         // v0.36.515: awalan path bersama keluarga banner sehalaman menggantikan path berkas penuh
         var pathCount = 0
+        var familyHost = "" // v0.36.517: host gambar keluarga, untuk sidik bayangan
         val pageImgs = o.optJSONArray("imgs")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
         o.optJSONArray("u")?.let { a ->
             for (i in 0 until a.length()) {
                 val u = a.optString(i)
                 val h = AdBlock.hostOf(u)
                 if (h.isEmpty() || AdBlock.sameSite(h, pageHost) || AdBlock.isNever(h)) continue
-                PickChoice.prefixPath(u, pageImgs)?.let { (pre, n) -> paths.clear(); paths.add(pre); pathCount = n }
+                PickChoice.prefixPath(u, pageImgs)?.let { (pre, n) -> paths.clear(); paths.add(pre); pathCount = n; familyHost = h }
                 if (pathCount > 0) break
             }
         }
@@ -211,6 +214,7 @@ internal class AdPicker(
                     if (kinds[i] != 'c') {
                         n += when (kinds[i]) {
                             'p' -> AdRules.addUser(activity, emptyList(), null, paths)
+                                .also { saveSidik(familyHost, paths.first(), o.optInt("w"), o.optInt("h"), pageHost, pathCount) }
                             't' -> AdRules.addUser(activity, twins, null)
                             else -> AdRules.addUser(activity, hosts, null)
                         }
@@ -229,5 +233,11 @@ internal class AdPicker(
             }
             .setNegativeButton(activity.getString(R.string.br_cancel), null)
             .show()
+    }
+
+    /** v0.36.517: hanya keluarga (awalan bersama) yang tersimpan sebagai aturan; tab penyamaran tidak mencatat. */
+    private fun saveSidik(host: String, prefix: String, w: Int, h: Int, pageHost: String, family: Int) {
+        if (NetLog.off || host.isEmpty() || pageHost.isEmpty() || family <= 0 || prefix !in AdRules.allPaths()) return
+        PickSidik.add(activity, PickSidik.Sidik(host, prefix, w, h, pageHost, System.currentTimeMillis(), family))
     }
 }

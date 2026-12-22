@@ -31,6 +31,7 @@ internal object DiagReport {
         watch: List<HostWatch.Row> = emptyList(),
         isNever: (String) -> Boolean = { AdBlock.isNever(it) },
         morphOf: (String) -> String = { AdBlock.shadowMorph(it) },
+        sidik: String = "", // v0.36.517: bagian jadi dari PickSidik.report()
     ): String {
         val sb = StringBuilder()
         sb.append("Halaman: ").append(url).append('\n')
@@ -43,6 +44,7 @@ internal object DiagReport {
         docs.takeLast(15).forEach { sb.append(if (it.blocked) "[X] " else "").append(it.url.take(140)).append('\n') }
         appendShadow(sb, requests, hostOf, shadowScoreOf, shadowWouldBlock, shadowReasons)
         appendWatch(sb, watch, isNever)
+        sb.append(sidik)
         appendMorph(sb, watch, isNever, morphOf)
         sb.append("--- host pihak ketiga ---\n")
         val third = requests.filter { !it.main }.groupBy { hostOf(it.url) }

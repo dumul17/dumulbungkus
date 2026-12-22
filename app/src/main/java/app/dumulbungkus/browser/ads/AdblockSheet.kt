@@ -10,6 +10,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdPrefs
 import app.dumulbungkus.adblock.AdRules
+import app.dumulbungkus.adblock.PickSidik
 import app.dumulbungkus.browser.page.FrameRef
 import app.dumulbungkus.browser.shell.FbSkeleton
 import app.dumulbungkus.browser.tools.BrowserTools
@@ -681,6 +682,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     requests = NetLog.snapshot(),
                     pageHost = pageHost,
                     watch = if (NetLog.off) emptyList() else HostWatch.snapshot(), // v0.36.425: tab penyamaran tidak menampilkan memori tab biasa
+                    sidik = if (NetLog.off) "" else PickSidik.report(),
                 )
                 activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.br_ad_diag_clip_label), report))
                 BrowserToast.makeText(activity, activity.getString(R.string.br_ad_diag_copied), Toast.LENGTH_LONG).show()
