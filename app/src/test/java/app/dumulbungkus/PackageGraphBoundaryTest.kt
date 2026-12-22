@@ -58,12 +58,12 @@ import org.junit.Test
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
     private val impor = mapOf(
-        "adblock>core" to 6,
+        "adblock>core" to 7, // v0.36.509: PickChoice memakai core.Site
         "adblock>script" to 5,
         "adblock>storage" to 3,
         "backup>extract" to 2,
         "backup>storage" to 3,
-        "browser>adblock" to 30, // v0.36.464: AdblockSheet +AdPrefs (bawaan); v0.36.462: PrivacySheet (+AdBlock, +Privacy), BrowserMenu +Privacy, AdblockSheet -Privacy; v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
+        "browser>adblock" to 31, // v0.36.509: AdPicker +PickChoice; v0.36.464: AdblockSheet +AdPrefs (bawaan); v0.36.462: PrivacySheet (+AdBlock, +Privacy), BrowserMenu +Privacy, AdblockSheet -Privacy; v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
         "browser>core" to 27, // v0.36.478: tinta navbar dari palet aktif (BrowserActivity, BrowserBar, BottomBar +ActivePalette; BrowserGlass +ThemePalette); v0.36.425: HostWatch core.Site; v0.36.450: core.TeraBoxLinks
         "browser>download" to 4,
         "browser>extract" to 6,
