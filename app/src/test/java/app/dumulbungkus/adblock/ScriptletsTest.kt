@@ -153,8 +153,10 @@ class ScriptletsTest {
         val js = Scriptlets.JS
         assertFalse("penunggu tidak boleh lagi mulai dari undefined", js.contains("var val;"))
         assertTrue(js.contains("var w = { val: cur, touched: false"))
-        assertTrue("pemegang nilai polos tidak boleh mengganti accessor halaman", js.contains("if (d && (d.get || d.set)) return false;"))
-        assertTrue("induk read-only tetap read-only selama menunggu", js.contains("ro = !!d && d.writable === false"))
+        // v0.36.497: bentuknya blok, bukan satu baris; accessor halaman tetap tidak diganti,
+        // anak hanya dipasang di dalam objek yang accessor itu kembalikan, primitif menyerah
+        assertTrue("pemegang nilai polos tidak boleh mengganti accessor halaman", js.contains("if (d && (d.get || d.set)) {\n        if (isObj(cur)) return walk(cur, parts, n + 1, mk);\n        return false;\n      }"))
+        assertTrue("induk read-only tetap read-only selama menunggu", js.contains("ro: !!d && d.writable === false"))
         // nilai induk dibaca sebelum properti induk dipasangi apa pun
         assertTrue(js.indexOf("var cur = root[key];") < js.indexOf("w.get = function () { return w.val; };"))
     }
