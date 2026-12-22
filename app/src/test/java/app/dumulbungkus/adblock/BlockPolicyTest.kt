@@ -1,5 +1,7 @@
 package app.dumulbungkus.adblock
 
+import app.dumulbungkus.AkarSumber
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -83,6 +85,19 @@ class BlockPolicyTest {
         val e = Env(bundled = setOf("cdn.example.com"))
         assertFalse(block("https://cdn.example.com/a.js", page = "news.example.com", env = e))
         assertFalse(block("https://cdn.example.com/a.js", page = "other.example.org", env = Env(bundled = setOf("cdn.example.com"), allowed = setOf("other.example.org"))))
+    }
+
+    @Test fun limaHostAdtech505AdaDiBawaanDiblokirPihakKetigaDanSatuSitusLolos() {
+        val berkas = File(AkarSumber.akar().parentFile.parentFile.parentFile, "res/raw/adhosts.txt")
+        val bawaan = BundledHosts.parse(berkas.readLines().asSequence())
+        for (h in listOf("amxrtb.com", "genieesspv.jp", "jixie.io", "pbstck.com", "pxltag.com")) {
+            assertTrue("$h belum masuk adhosts.txt", h in bawaan)
+            assertFalse("$h tidak boleh masuk NEVER", ListParser.isNever(h))
+            assertTrue("$h pihak ketiga harus diblokir", block("https://$h/x.js", env = Env(bundled = bawaan)))
+            assertTrue("subdomain $h pihak ketiga harus diblokir", block("https://cdn.$h/x.js", env = Env(bundled = bawaan)))
+            assertFalse("$h satu situs harus lolos", block("https://$h/x.js", page = h, env = Env(bundled = bawaan)))
+            assertFalse("subdomain $h satu situs harus lolos", block("https://cdn.$h/x.js", page = "www.$h", env = Env(bundled = bawaan)))
+        }
     }
 
     @Test fun halamanKosongTetapMemblokirHostDaftar() {

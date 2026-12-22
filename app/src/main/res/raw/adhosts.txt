@@ -114,6 +114,12 @@ unityads.unity3d.com
 adcolony.com
 vungle.com
 chartboost.com
+# v0.36.505: host adtech bernama stabil dari aturan pengguna + data lapangan (skor adaptif tidak menangkapnya)
+amxrtb.com
+genieesspv.jp
+jixie.io
+pbstck.com
+pxltag.com
 
 # --- popunder, redirect, dan jaringan iklan situs video ---
 popads.net

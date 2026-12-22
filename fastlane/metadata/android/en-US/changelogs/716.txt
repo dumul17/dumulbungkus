@@ -1,0 +1,1 @@
+Five stable ad-tech hosts from field data are now in the built-in block list. Same-site requests remain allowed.
