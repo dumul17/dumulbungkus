@@ -102,4 +102,16 @@ class CosmeticJsTest {
         val none = src.substring(src.indexOf("if (sel.isEmpty())"), iCss)
         assertFalse(none.contains("collapseJs"))
     }
+
+    // v0.36.507: aturan path ikut menyembunyikan kotaknya (pihak ketiga saja, pembungkus tautan hanya kalau isinya gambar itu)
+    @Test fun aturanPathMenandaiGambarPihakKetiga() {
+        val j = CosmeticJs.pathHideJs(listOf("/thumbs/nov_")) { "'$it'" }
+        assertTrue(j.contains("var PATHS = ['/thumbs/nov_']"))
+        assertTrue(!j.contains("__PATHS__") && !j.contains("__SLD__"))
+        assertTrue("satu situs dibiarkan", j.contains("base(x.hostname) === base(location.hostname)) return false"))
+        assertTrue("tautan hanya kalau sendirian", j.contains("up.tagName === 'A' && alone(up, box)"))
+        assertTrue("data-src hanya untuk src kosong/placeholder", j.contains("if (s && s.indexOf('data:') !== 0) return s;"))
+        assertTrue("pengecualian menang", j.contains("window.__dumulKept(n)") && j.contains("!kept(img)"))
+        assertTrue("dicicil, bukan pindai penuh", j.contains("queue.splice(0, 40)"))
+    }
 }

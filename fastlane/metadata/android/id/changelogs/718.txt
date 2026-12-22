@@ -1,0 +1,1 @@
+Gambar iklan yang diblokir lewat aturan path kini ikut disembunyikan beserta kotak kosongnya (saklar CSS).

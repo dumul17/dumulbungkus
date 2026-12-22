@@ -24,6 +24,9 @@ internal object CosmeticJs {
         fun isShare(url: String): Boolean
         fun ruleSnapshot(): Any
         fun ruleCss(host: String): List<String>
+
+        /** v0.36.507: aturan path repo+pengguna; gambar yang cocok ikut disembunyikan ([PATH_HIDE_JS]). */
+        fun rulePaths(): List<String> = emptyList()
     }
 
     /** Selektor untuk semua situs dan per situs (kunci = domain, cocok juga dengan subdomainnya). */
@@ -82,6 +85,10 @@ internal object CosmeticJs {
         val sel = ArrayList<String>(g)
         for ((d, l) in s) if (host == d || host.endsWith(".$d")) sel.addAll(l)
         sel.addAll(env.ruleCss(host)) // v0.36.60: aturan dari repo dan dari "Tandai iklan"
+        // v0.36.507: gambar pihak ketiga yang diblokir lewat aturan path ditandai, lalu ikut CSS dan runtuh slot yang sama
+        val paths = env.rulePaths()
+        val pathJs = if (paths.isEmpty()) "" else pathHideJs(paths)
+        if (paths.isNotEmpty()) sel.add(PATH_HIDE_SEL)
         val out = if (sel.isEmpty()) {
             PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
         } else {
@@ -89,7 +96,7 @@ internal object CosmeticJs {
             val css = sel.joinToString("") { "$it{display:none!important}" }
             // v0.36.414 (adaptif 4): sweep-lite + runtuhkan slot memakai daftar selektor yang sama; bawaan nyala, ikut saklar CSS
             // v0.36.434: selektor yang sama buat pencatat CSS; v0.36.487: rangkaian ini sempat ketelan komentar sejak v434, collapse tidak pernah terpasang
-            COSMETIC_JS.replace("__SEL__", sel.joinToString(",", "[", "]") { JSONObject.quote(it) }).replace("__CSS__", JSONObject.quote(css)) + collapseJs(sel) + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
+            COSMETIC_JS.replace("__SEL__", sel.joinToString(",", "[", "]") { JSONObject.quote(it) }).replace("__CSS__", JSONObject.quote(css)) + collapseJs(sel) + pathJs + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
         }
         cosmCache = CosmCache(host, env.sweep, rid, g, s, out)
         return out
@@ -101,6 +108,117 @@ internal object CosmeticJs {
      */
     internal fun collapseJs(sel: List<String>, quote: (String) -> String = { JSONObject.quote(it) }): String =
         COLLAPSE_JS.replace("__SEL__", sel.joinToString(",", "[", "]") { quote(it) })
+
+    internal const val PATH_HIDE_SEL = "[data-dumul-ad]"
+
+    /** v0.36.507: [PATH_HIDE_JS] dengan aturan path [paths]; [quote] sama seperti di [collapseJs]. */
+    internal fun pathHideJs(paths: List<String>, quote: (String) -> String = { JSONObject.quote(it) }): String =
+        PATH_HIDE_JS.replace("__SLD__", AdFrames.jsonList(AdFrames.NF_SLD))
+            .replace("__PATHS__", paths.sorted().joinToString(",", "[", "]") { quote(it) })
+
+    /**
+     * v0.36.507: tandai gambar PIHAK KETIGA yang alamatnya kena aturan path (sama dengan yang diblokir jaringan), supaya kotaknya
+     * tidak tersisa kosong. Pembungkus tautan ikut ditandai hanya kalau isinya gambar itu saja. Tanda dicabut kalau gambarnya berganti.
+     */
+    private const val PATH_HIDE_JS = """
+(function () {
+  if (window.top !== window || window.__dumulPathHide) return;
+  window.__dumulPathHide = true;
+  var PATHS = __PATHS__, SLD = __SLD__, A = 'data-dumul-ad';
+  function base(h) {
+    var p = h.toLowerCase().split('.'), n = p.length;
+    if (n < 3) return p.join('.');
+    return p.slice(p[n - 1].length === 2 && SLD.indexOf(p[n - 2]) >= 0 ? -3 : -2).join('.');
+  }
+  function hit(u) {
+    if (!u) return false;
+    try {
+      var x = new URL(u, location.href);
+      if (x.protocol.indexOf('http') !== 0 || base(x.hostname) === base(location.hostname)) return false;
+      var p = x.pathname.toLowerCase();
+      for (var i = 0; i < PATHS.length; i++) if (p.indexOf(PATHS[i]) >= 0) return true;
+    } catch (e) {}
+    return false;
+  }
+  function alone(box, child) {
+    if ((box.textContent || '').trim()) return false;
+    for (var c = box.firstElementChild; c; c = c.nextElementSibling) {
+      if (c !== child && c.tagName !== 'SOURCE' && c.tagName !== 'BR') return false;
+    }
+    return true;
+  }
+  // hanya alamat yang BENAR-BENAR tampil; data-src cuma dibaca kalau src masih kosong atau placeholder data:
+  function shown(img) {
+    var up = img.parentElement, s = img.getAttribute('src') || '';
+    if (img.currentSrc && (img.hasAttribute('srcset') || (up && up.tagName === 'PICTURE'))) return img.currentSrc;
+    if (s && s.indexOf('data:') !== 0) return s;
+    return img.getAttribute('data-src') || '';
+  }
+  // pengecualian permanen (gambar atau pembungkusnya) dan "tampilkan lagi" selalu menang
+  function kept(img) {
+    for (var n = img, i = 0; n && n !== document.body && i < 6; n = n.parentElement, i++) {
+      if (n.__dumulCss === 2 || (window.__dumulKept && window.__dumulKept(n))) return true;
+    }
+    return false;
+  }
+  function judge(img) {
+    var box = null;
+    if (img.isConnected && hit(shown(img)) && !kept(img)) {
+      box = img;
+      var up = box.parentElement;
+      if (up && up.tagName === 'PICTURE' && alone(up, box)) { box = up; up = box.parentElement; }
+      if (up && up.tagName === 'A' && alone(up, box)) box = up;
+    }
+    var prev = img.__dumulPh;
+    if (prev && prev !== box) prev.removeAttribute(A);
+    img.__dumulPh = box;
+    if (box && !box.hasAttribute(A)) box.setAttribute(A, '');
+  }
+  // hanya gambar yang baru/berubah yang dinilai, dikumpulkan lalu dicicil (HP RAM kecil)
+  var queue = [], timer = 0;
+  function add(img) {
+    if (img.__dumulQ) return;
+    img.__dumulQ = 1;
+    queue.push(img);
+    if (!timer) timer = setTimeout(run, 400);
+  }
+  function addAll(n) {
+    if (n.nodeType !== 1) return;
+    if (n.tagName === 'IMG') { add(n); return; }
+    var l = n.getElementsByTagName('img');
+    for (var i = 0; i < l.length; i++) add(l[i]);
+  }
+  function run() {
+    timer = 0;
+    var batch = queue.splice(0, 40);
+    for (var i = 0; i < batch.length; i++) { batch[i].__dumulQ = 0; judge(batch[i]); }
+    if (queue.length) timer = setTimeout(run, 100);
+  }
+  function onChange(list) {
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i], t = r.target;
+      if (r.type === 'attributes') {
+        if (t.tagName === 'IMG') add(t);
+        else if (t.tagName === 'SOURCE' && t.parentElement) addAll(t.parentElement);
+        continue;
+      }
+      for (var j = 0; j < r.addedNodes.length; j++) addAll(r.addedNodes[j]);
+      // isi kotak bertanda berubah: nilai ulang, cabut kalau gambar iklannya sudah tidak ada di dalamnya
+      var box = t.nodeType === 1 && t.closest ? t.closest('[' + A + ']') : null;
+      if (!box) continue;
+      addAll(box);
+      if (box.tagName !== 'IMG' && !box.querySelector('img')) box.removeAttribute(A);
+    }
+  }
+  try {
+    new MutationObserver(onChange).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'data-src', 'srcset'] });
+  } catch (e) {}
+  document.addEventListener('load', function (e) { if (e.target && e.target.tagName === 'IMG') add(e.target); }, true);
+  function all() { if (document.documentElement) addAll(document.documentElement); run(); }
+  document.addEventListener('DOMContentLoaded', all);
+  all();
+})();
+"""
 
     /** v0.36.115: hasil [build] terakhir beserta masukan yang membentuknya; objek tak berubah, diganti utuh (aman dari utas mana pun). */
     private class CosmCache(

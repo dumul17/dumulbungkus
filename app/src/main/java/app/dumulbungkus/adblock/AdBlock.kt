@@ -210,6 +210,7 @@ object AdBlock {
         override fun isShare(url: String): Boolean = SourceRouter.match(url) != null
         override fun ruleSnapshot(): Any = AdRules.snapshotId()
         override fun ruleCss(host: String): List<String> = AdRules.css(host)
+        override fun rulePaths(): List<String> = AdRules.allPaths()
     }
 
     /** Skrip CSS penyembunyi iklan untuk halaman [pageUrl]; aturannya ada di [CosmeticJs.build] (dipindah v0.36.301). */
