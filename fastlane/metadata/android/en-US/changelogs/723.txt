@@ -1,0 +1,1 @@
+Diagnostics now notes in-house "fewer ads" promos (observation only, nothing hidden).

@@ -65,6 +65,16 @@ class AdScriptsTest {
         assertTrue("geseran moved", "moved=" in d)
     }
 
+    // v0.36.512: promo rumah mode bayangan: hanya lapor di Diagnosa, dicetak di depan supaya tidak kena potong, tanpa menyembunyikan.
+    @Test fun diagMencatatPromoRumahTanpaMenyembunyikan() {
+        val d = AdScripts.DIAG_JS
+        assertTrue("judul bagian", "--- promo rumah (bayangan, tidak disembunyikan) ---" in d)
+        assertTrue("di depan", d.indexOf("--- promo rumah") < d.indexOf("--- teks typing/join me ---"))
+        val fn = d.substringAfter("function promoDiag()").substringBefore("walk(document.documentElement);")
+        assertTrue("wajib pendek + ada aksi", "len <= 240 && act > 0" in fn)
+        for (k in listOf(".style", "setProperty", "setAttribute", ".remove(")) assertTrue("mengubah halaman: $k", k !in fn)
+    }
+
     // v0.36.345: bar "Bergabung grup" disembunyikan hanya kalau teks/aria-label-nya persis ajakan gabung;
     // kandidat geometri lain tetap digeser. Pagar sumber: pola JOIN + penanda dbg + cetakan Diagnosa bar tersembunyi.
     @Test fun fbAppBarMenyembunyikanBarGabung() {
