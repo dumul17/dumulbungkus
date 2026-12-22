@@ -1,0 +1,1 @@
+Tandai iklan: selektor wajib punya id atau kelas, posisi saja tidak disimpan.

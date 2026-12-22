@@ -653,21 +653,22 @@ object AdRules {
     return m ? '[class*="' + m[1] + '--"]' : '.' + esc(c);
   }
   function sel(e, stable) {
-    var parts = [], cur = e, n = 0;
-    while (cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement && n < 5) {
+    // v0.36.506: wajib ada jangkar id/kelas; rantai posisi saja (div:nth-child(4)) unik di halaman ini tapi salah sasaran di halaman lain
+    var parts = [], cur = e, n = 0, anchored = false;
+    while (cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement && (n < 5 || (!anchored && n < 8))) {
       var s = cur.tagName.toLowerCase();
-      if (cur.id && cur.id.length < 40 && !/[0-9]{3,}/.test(cur.id)) { parts.unshift(s + '#' + esc(cur.id)); break; }
+      if (cur.id && cur.id.length < 40 && !/[0-9]{3,}/.test(cur.id)) { parts.unshift(s + '#' + esc(cur.id)); anchored = true; break; }
       var cls = (typeof cur.className === 'string' ? cur.className : '').trim().split(/\s+/).filter(function (c) {
         return c && c.length < 30 && !/[0-9]{3,}/.test(c);
       }).slice(0, 2);
-      if (cls.length) s += cls.map(function (c) { return ctok(c, stable); }).join('');
+      if (cls.length) { s += cls.map(function (c) { return ctok(c, stable); }).join(''); anchored = true; }
       else if (cur.parentNode) { var i = 1, sib = cur; while ((sib = sib.previousElementSibling)) i++; s += ':nth-child(' + i + ')'; }
       parts.unshift(s);
-      if (uniq(parts.join('>'))) break;
+      if (anchored && uniq(parts.join('>'))) break;
       cur = cur.parentNode; n++;
     }
     var out = parts.join('>');
-    return uniq(out) ? out : '';
+    return anchored && uniq(out) ? out : '';
   }
   function up(e) {
     var c = 0;

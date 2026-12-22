@@ -225,6 +225,14 @@ class AdScriptsTest {
         assertTrue("penanda koordinat tetap terganti", !j.contains("__FX__") && !j.contains("__FY__"))
     }
 
+    // v0.36.506: selektor tanpa jangkar id/kelas tidak pernah disimpan
+    @Test fun tandaiIklanWajibJangkarIdAtauKelas() {
+        val j = AdRules.pickAtJs(0.5, 0.5)
+        assertTrue("naik terus sampai ada jangkar", j.contains("(n < 5 || (!anchored && n < 8))"))
+        assertTrue("unik saja tidak cukup", j.contains("if (anchored && uniq(parts.join('>'))) break;"))
+        assertTrue("hasil tanpa jangkar dibuang", j.contains("return anchored && uniq(out) ? out : '';"))
+    }
+
     // v0.36.432 (UI Aturan iklan saya, patch A): daftar "Disembunyikan di halaman ini" membaca `saved` tiap skrip penyembunyi dan
     // mengembalikan satu elemen beserta leluhur yang ikut disembunyikan. Skrip pemilik TIDAK diubah: pagar ini menjaga flag-nya.
     @Test fun daftarDisembunyikanMembacaTigaSumberDanMengembalikanDenganFlagDua() {
