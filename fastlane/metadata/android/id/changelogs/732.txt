@@ -1,0 +1,1 @@
+Jejak tab pembuka pindah ke tab tujuan lalu tab asal yang dibajak ditutup.

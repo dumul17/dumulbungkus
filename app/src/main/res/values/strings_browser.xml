@@ -265,6 +265,7 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_browser_no_results">Tidak ada hasil</string>
     <string name="br_browser_grab_file">Ambil file</string>
     <string name="br_browser_popup_blocked_ad">Popup iklan diblokir</string>
+    <string name="br_browser_hijack_closed">Tab asal yang dibajak ditutup</string>
     <string name="br_browser_telegram_missing">Aplikasi Telegram tidak ditemukan</string>
     <string name="br_browser_user_agent">Agen pengguna</string>
     <string name="br_browser_media_sniffer">Pengintai media</string>

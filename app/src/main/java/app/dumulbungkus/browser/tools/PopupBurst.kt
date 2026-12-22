@@ -88,12 +88,25 @@ internal class PopupTrail(private val windowMs: Long = PopupBurst.WINDOW_MS) {
  * alur sah (pengalihan lintas situs tanpa ketukan dalam 10 detik sesudah membuka tab hampir selalu popunder; yang sah
  * tetap bisa dibuka dari spanduk).
  *
+ * v0.36.521 (pindah jejak): ditahan saja menyisakan tab asal dobel dengan tab tujuan, dan batas tab cuma 6. Jadi snapshot
+ * jejak pembuka ditempel ke catatan saat tab tujuan lahir ([attachDestination]), dan hanya kalau bajakan benar-benar
+ * ditahan jejak itu dipindah ke daftar Kembali tab tujuan lalu tab asal ditutup tanpa Urungkan (tab yang sengaja dibuang
+ * tidak boleh hidup lagi dari Urungkan). Popup sah yang tidak dibajak tidak berubah: jejaknya tidak pernah dipindah.
+ *
  * Murni (tanpa Android): kunci pembuka (identitas WebView, sekelas [PopupBurst]), host pembuka, dan jam dikirim pemanggil;
  * bacaan host/situs/izin datang lewat lambda supaya urutan pagarnya bisa dites. State hanya RAM, entri kedaluwarsa dibuang
  * tiap pencatatan; kunci yang sama mencatat ulang memperbarui jendelanya (popup TAB berikutnya dari tab yang sama).
  */
 internal class TabHijack(private val windowMs: Long = WINDOW_MS) {
-    private data class Catatan(val openerHost: String, val atMs: Long)
+    private data class Catatan(
+        val openerHost: String,
+        val atMs: Long,
+        var destKey: Int? = null,
+        var trail: List<String> = emptyList(),
+    )
+
+    /** v0.36.521: warisan tab pembuka buat tab tujuan popup: kunci tab tujuan + jejak alamat pembuka (snapshot saat popup lahir). */
+    class Warisan(val destKey: Int, val trail: List<String>)
 
     private val catatan = HashMap<Int, Catatan>()
 
@@ -102,6 +115,36 @@ internal class TabHijack(private val windowMs: Long = WINDOW_MS) {
         if (openerHost.isEmpty()) return
         catatan.entries.removeAll { nowMs - it.value.atMs > windowMs || nowMs < it.value.atMs }
         catatan[key] = Catatan(openerHost, nowMs)
+    }
+
+    /**
+     * v0.36.521 (pindah jejak): tab tujuan popup benar-benar lahir (bukan dimuat di tab yang sama karena penuh): tempelkan
+     * kunci tab tujuan ([destKey], identitas tab) dan snapshot jejak pembuka ([trail]: daftar Kembali pembuka + halaman
+     * pembuka saat popup lahir, sudah disaring http dan dipotong pemanggil) ke catatan pengawasan. Tanpa catatan (gerbang
+     * 520 tertutup: saklar mati/situs diizinkan) tidak ada yang ditempel dan popup normal tidak berubah apa pun; jejak baru
+     * benar-benar dipindah kalau bajakan ditahan, jadi rasa Kembali popup sah tetap seperti semula. true = tertempel.
+     */
+    fun attachDestination(key: Int, destKey: Int, trail: List<String>): Boolean {
+        val c = catatan[key] ?: return false
+        c.destKey = destKey
+        c.trail = trail.toList()
+        return true
+    }
+
+    /**
+     * v0.36.521: warisan buat bajakan yang baru ditahan di tab [key], atau null (tidak ada catatan / tab tujuan tidak lahir).
+     * Sengaja TIDAK mengonsumsi catatan: kalau penutupan tab asal batal di pagar pemanggil, pengawasan 520 tetap hidup dan
+     * percobaan bajakan berikutnya tetap ditahan. Pemanggil memanggil [forget] hanya sesudah tab asal benar-benar tertutup.
+     */
+    fun peekWarisan(key: Int): Warisan? {
+        val c = catatan[key] ?: return null
+        val dest = c.destKey ?: return null
+        return Warisan(dest, c.trail)
+    }
+
+    /** v0.36.521: tab asal sudah tertutup sesudah bajakannya ditahan: pengawasan selesai, catatan dibuang. */
+    fun forget(key: Int) {
+        catatan.remove(key)
     }
 
     /**
@@ -142,5 +185,30 @@ internal class TabHijack(private val windowMs: Long = WINDOW_MS) {
 
         /** Baris di Diagnosa. */
         const val LABEL = "TAHAN-BAJAK"
+
+        /** v0.36.521: baris Diagnosa sesudah jejak dipindah dan tab asal ditutup. */
+        const val CLOSE_LABEL = "BAJAK-TUTUP"
+
+        /**
+         * v0.36.521: tab asal boleh ditutup sesudah bajakannya ditahan hanya kalau tab tujuan benar-benar tab lain yang masih
+         * ada, mode penyamarannya sama (jejak tidak menyeberang mode), dan bukan tab terakhir. Di luar itu 520 tetap berlaku
+         * apa adanya: navigasi ditahan + spanduk Buka, tab asal tidak disentuh.
+         */
+        fun bolehTutup(jumlahTab: Int, pembukaAda: Boolean, tujuanAda: Boolean, samaTab: Boolean, samaPenyamaran: Boolean): Boolean =
+            jumlahTab > 1 && pembukaAda && tujuanAda && !samaTab && samaPenyamaran
+
+        /**
+         * v0.36.521: gabung jejak pembuka ke daftar Kembali tab tujuan: jejak pembuka dulu (paling lama), lalu daftar tujuan
+         * yang sudah ada, hanya alamat http, tanpa kembaran berurutan ([BackTrail.offer]), dipotong [max] terakhir supaya
+         * halaman pembuka (ujung jejak) dan daftar tujuan yang paling baru yang bertahan. Kembali dari tab tujuan menyusuri
+         * daftar tujuan dulu, lalu halaman pembuka, lalu jejak sebelumya; muat ulang segar, gulir/formulir/SPA tidak ikut
+         * (batas [app.dumulbungkus.browser.tab.BrowserStore.Tab.base] yang sudah diterima sejak v0.36.21).
+         */
+        fun gabungJejak(jejakPembuka: List<String>, daftarTujuan: List<String>, max: Int): List<String> {
+            val out = ArrayList<String>()
+            for (u in jejakPembuka) BackTrail.offer(out, u)
+            for (u in daftarTujuan) BackTrail.offer(out, u)
+            return if (max <= 0) emptyList() else out.takeLast(max)
+        }
     }
 }

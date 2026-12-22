@@ -32,6 +32,13 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
 
         /** v0.36.437: bukti tab [view] sudah jadi tab beneran ([PopupBorn.settledBy]): penanda popup baru-lahir dicabut. */
         fun popupSettled(view: WebView?)
+
+        /**
+         * v0.36.521: bajakan tab asal [view] ke [url] ditahan ([TabHijack]): pindahkan jejak pembuka ke tab tujuan popup lalu
+         * tutup tab asal. true = penutupan dijadwalkan (spanduk Buka tidak ditampilkan); false = pagar penutupan tidak lolos,
+         * pemanggil jatuh ke spanduk Buka seperti 520.
+         */
+        fun hijackHeld(view: WebView?, url: String): Boolean
     }
 
     private var lastRescue: String? = null
@@ -116,9 +123,13 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
             if (!hold && !shapeHold && !hijackHold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap(AdBlock.hostOf(u))
             if (hold || shapeHold || hijackHold) {
                 AdBlock.blockedOnPage.incrementAndGet()
-                // v0.36.47: tanpa toast (tiap ketukan di video memunculkannya); yang ditahan tetap bisa dibuka dari Menu > Adblock
-                // v0.36.80: plus spanduk Buka (hilang sendiri; X mendiamkan host itu di halaman ini)
-                host.held(u)
+                // v0.36.521: bajakan tab asal yang tab tujuannya masih ada ditutup tab asalnya (jejaknya pindah dulu), tanpa
+                // spanduk Buka; pagar penutupan tidak lolos = spanduk seperti 520
+                if (!(hijackHold && host.hijackHeld(view, u))) {
+                    // v0.36.47: tanpa toast (tiap ketukan di video memunculkannya); yang ditahan tetap bisa dibuka dari Menu > Adblock
+                    // v0.36.80: plus spanduk Buka (hilang sendiri; X mendiamkan host itu di halaman ini)
+                    host.held(u)
+                }
                 return true
             }
         }

@@ -34,7 +34,8 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         val pageHost: String
         fun rememberBlocked(url: String)
         fun showBlocked(url: String)
-        fun openTab(url: String)
+        /** v0.36.521: [openerKey] = identitas WebView pembuka, supaya jejak pembuka hanya ditempel kalau tab aktif masih pembukanya. */
+        fun openTab(url: String, openerKey: Int)
     }
 
     /** v0.36.440: satu ketukan satu tab; jendela popup beruntun dari halaman pembuka yang sama. */
@@ -123,7 +124,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             // jadi runnable-nya menunggu "attach" yang tidak datang dan tab link tidak pernah dibuka
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 killTmp()
-                if (!ad && !scripted && !activity.isFinishing && !activity.isDestroyed) page.openTab(u)
+                if (!ad && !scripted && !activity.isFinishing && !activity.isDestroyed) page.openTab(u, openerKey)
             }
         }
         tmp.webViewClient = object : WebViewClient() {
@@ -142,7 +143,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                         if (!opened && !activity.isFinishing && !activity.isDestroyed) {
                             val back = app.fallback
                             if (back != null && !AdBlock.shouldBlock(back, page.pageHost)) {
-                                page.openTab(back)
+                                page.openTab(back, openerKey)
                             } else {
                                 BrowserToast.makeText(activity, activity.getString(R.string.br_browser_telegram_missing), Toast.LENGTH_SHORT).show()
                             }

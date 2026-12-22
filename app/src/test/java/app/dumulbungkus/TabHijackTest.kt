@@ -79,6 +79,66 @@ class TabHijackTest {
         assertTrue(held(t, nowMs = 50_000 + TabHijack.WINDOW_MS))
     }
 
+    @Test fun attachTanpaCatatanNoOp() {
+        // gerbang 520 tertutup (tidak ada catatan): jejak tidak ditempel, popup normal tidak berubah
+        val t = TabHijack()
+        assertFalse(t.attachDestination(1, 2, listOf("https://eporner.com/")))
+        assertEquals(null, t.peekWarisan(1))
+        // catatan ada tapi tab tujuan belum lahir (tab penuh): belum ada warisan
+        val t2 = sesudahPopup()
+        assertEquals(null, t2.peekWarisan(1))
+    }
+
+    @Test fun peekWarisanTidakMengonsumsiForgetMenghapus() {
+        val t = sesudahPopup()
+        val jejak = listOf("https://eporner.com/", "https://www.eporner.com/video-a/")
+        assertTrue(t.attachDestination(1, 2, jejak))
+        assertEquals(2, t.peekWarisan(1)?.destKey)
+        assertEquals(jejak, t.peekWarisan(1)?.trail)
+        // peek tidak mengonsumsi: pengawasan tetap menahan kalau penutupan batal
+        assertTrue(held(t))
+        t.forget(1)
+        assertEquals(null, t.peekWarisan(1))
+        assertFalse(held(t))
+    }
+
+    @Test fun popupBerikutnyaMenghapusWarisanLama() {
+        val t = sesudahPopup()
+        assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
+        t.notePopupTab(1, "eporner.com", 50_000)
+        assertEquals(null, t.peekWarisan(1))
+    }
+
+    @Test fun bolehTutupPagarSempit() {
+        assertTrue(TabHijack.bolehTutup(2, true, true, samaTab = false, samaPenyamaran = true))
+        assertFalse(TabHijack.bolehTutup(1, true, true, samaTab = false, samaPenyamaran = true)) // tab terakhir
+        assertFalse(TabHijack.bolehTutup(2, false, true, samaTab = false, samaPenyamaran = true))
+        assertFalse(TabHijack.bolehTutup(2, true, false, samaTab = false, samaPenyamaran = true))
+        assertFalse(TabHijack.bolehTutup(2, true, true, samaTab = true, samaPenyamaran = true)) // tab penuh: tujuan = asal
+        assertFalse(TabHijack.bolehTutup(2, true, true, samaTab = false, samaPenyamaran = false)) // jejak tidak menyeberang mode
+    }
+
+    @Test fun gabungJejakUrutanSaringDanPotong() {
+        val jejak = listOf("https://a.example/", "https://a.example/", "data:text/html,x", "https://b.example/")
+        val tujuan = listOf("https://b.example/", "https://c.example/")
+        // jejak pembuka dulu, kembaran berurutan dan non-http dibuang
+        assertEquals(
+            listOf("https://a.example/", "https://b.example/", "https://c.example/"),
+            TabHijack.gabungJejak(jejak, tujuan, 30),
+        )
+        // potong dari depan: halaman pembuka (ujung jejak) dan daftar tujuan terbaru yang bertahan
+        assertEquals(
+            listOf("https://b.example/", "https://c.example/"),
+            TabHijack.gabungJejak(jejak, tujuan, 2),
+        )
+    }
+
+    @Test fun gabungJejakKosongDanMaxNol() {
+        assertEquals(listOf("https://c.example/"), TabHijack.gabungJejak(emptyList(), listOf("https://c.example/"), 30))
+        assertEquals(emptyList<String>(), TabHijack.gabungJejak(listOf("https://a.example/"), emptyList(), 0))
+        assertEquals("BAJAK-TUTUP", TabHijack.CLOSE_LABEL)
+    }
+
     @Test fun hostPembukaKosongTidakDicatatDanLabelTetap() {
         val t = TabHijack()
         t.notePopupTab(1, "", 10_000)

@@ -70,6 +70,16 @@ class NavGuardTest {
         assertEquals("hijackHold dihitung sekali saja", 1, Regex("val hijackHold = ").findAll(s).count())
     }
 
+    @Test fun bajakDitahanMenutupTabAsalAtauJatuhKeSpanduk() {
+        val s = badan()
+        // v0.36.521: hijackHold mencoba pindah jejak + tutup tab asal dulu; gagal = spanduk Buka seperti 520
+        val tutup = s.indexOf("if (!(hijackHold && host.hijackHeld(view, u))) {")
+        val spanduk = s.indexOf("host.held(u)", tutup)
+        assertTrue("hijackHeld tidak ketemu", tutup >= 0)
+        assertTrue("spanduk sesudah hijackHeld", tutup < spanduk)
+        assertEquals("hijackHeld dipanggil sekali saja", 1, Regex("host\\.hijackHeld\\(").findAll(s).count())
+    }
+
     @Test fun buangPelacakHanyaJalanKalauTidakDitahan() {
         val s = badan()
         assertTrue(s.contains("if (!hold && !shapeHold && !hijackHold && request.method == \"GET\" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {"))

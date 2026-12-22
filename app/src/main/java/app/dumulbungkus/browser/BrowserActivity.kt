@@ -478,7 +478,7 @@ class BrowserActivity : AppCompatActivity() {
         override val pageHost: String get() = this@BrowserActivity.pageHost
         override fun rememberBlocked(url: String) { lastBlockedPopup = url }
         override fun showBlocked(url: String) { popup?.show(url) }
-        override fun openTab(url: String) = tabOps.newTab(url, fromLink = true, popup = true) // v0.36.437: tab popup baru lahir bertanda ([PopupBorn])
+        override fun openTab(url: String, openerKey: Int) = openPopupTab(url, openerKey)
     }, tabHijack)
 
     /** v0.36.272: pencatatan, pemindaian, dan pengukuran temuan (dipindah ke [SniffCollector]); dideklarasikan sesudah [probePool] dan [probeClient]. */
@@ -525,6 +525,9 @@ class BrowserActivity : AppCompatActivity() {
         override fun popupSettled(view: WebView?) {
             if (view === web) curTab().popupBornAt = 0L
         }
+
+        // v0.36.521: bajakan ditahan: jejak pembuka pindah ke tab tujuan, tab asal ditutup (lihat [hijackHeld])
+        override fun hijackHeld(view: WebView?, url: String): Boolean = this@BrowserActivity.hijackHeld(view, url)
     }, tabHijack)
 
     /** v0.36.286: sisa panggilan balik halaman (render mati, mulai, alamat SPA berganti, selesai), dipindah dari [Client]; dideklarasikan sesudah [collector]. */
@@ -1095,6 +1098,68 @@ class BrowserActivity : AppCompatActivity() {
             curTab().fromLink && BrowserStore.tabs.size > 1 -> tabOps.closeTab(BrowserStore.cur, undoable = false)
             else -> minimize()
         }
+    }
+
+    /**
+     * v0.36.521 (pindah jejak): tab tujuan popup lahir dari [PopupWindows]. Snapshot jejak pembuka (daftar Kembali pembuka +
+     * halaman pembuka sekarang, http saja, paling lama [BrowserStore.MAX_BACK]) ditempel ke catatan pengawasan [tabHijack]
+     * HANYA kalau WebView aktif masih pembukanya ([openerKey] cocok; [effectiveBack] membaca WebView aktif) dan tab tujuan
+     * benar-benar tab baru yang beda dari pembuka (tab penuh = alamat dimuat di tab yang sama, tidak ada yang ditempel).
+     * Tanpa catatan 520 (saklar mati/situs diizinkan) tempelan ini no-op. Jejak belum dipindah di sini.
+     */
+    private fun openPopupTab(url: String, openerKey: Int) {
+        val opener = curTab()
+        val trail = if (System.identityHashCode(web) == openerKey) {
+            val out = ArrayList(effectiveBack(opener))
+            BackTrail.offer(out, web.url ?: opener.url)
+            out.takeLast(BrowserStore.MAX_BACK)
+        } else {
+            emptyList()
+        }
+        val before = BrowserStore.tabs.size
+        tabOps.newTab(url, fromLink = true, popup = true) // v0.36.437: tab popup baru lahir bertanda ([PopupBorn])
+        val dest = curTab()
+        if (trail.isNotEmpty() && BrowserStore.tabs.size > before && dest !== opener) {
+            tabHijack.attachDestination(openerKey, System.identityHashCode(dest), trail)
+        }
+    }
+
+    /**
+     * v0.36.521 (pindah jejak): bajakan tab asal [view] ke [url] baru ditahan [NavGuard]. Kalau warisan popup-nya ada dan
+     * pagar [TabHijack.bolehTutup] lolos, jejak pembuka digabung ke daftar Kembali tab tujuan ([BrowserStore.Tab.base] +
+     * [BrowserStore.Tab.snap] supaya ikut tersimpan) lalu tab asal ditutup `undoable = false` dan user mendarat di tab
+     * tujuan; slot tab bebas lagi tanpa kehilangan jejak Kembali. Penutupan lewat Handler utama: callback WebView tab asal
+     * masih di tumpukan dan [TabOps.closeTab]/[TabOps.switchTab] mengganti WebView aktif (preseden [TabOps.closeBornPopup]);
+     * di dalam post semua pagar dinilai ulang dari identitas tab, dan kalau batal spanduk Buka ditampilkan seperti 520.
+     * false = tidak dijadwalkan, [NavGuard] menampilkan spanduk Buka.
+     */
+    private fun hijackHeld(view: WebView?, url: String): Boolean {
+        val v = view ?: return false
+        val warisan = tabHijack.peekWarisan(System.identityHashCode(v)) ?: return false
+        val opener = if (v === web) curTab() else BrowserStore.tabs.firstOrNull { heldWebs.of(it)?.web === v } ?: return false
+        val dest = BrowserStore.tabs.firstOrNull { System.identityHashCode(it) == warisan.destKey } ?: return false
+        if (!TabHijack.bolehTutup(BrowserStore.tabs.size, true, true, opener === dest, opener.incognito == dest.incognito)) return false
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            if (isFinishing || isDestroyed) return@post
+            val oi = BrowserStore.tabs.indexOf(opener)
+            val di = BrowserStore.tabs.indexOf(dest)
+            if (!TabHijack.bolehTutup(BrowserStore.tabs.size, oi >= 0, di >= 0, opener === dest, opener.incognito == dest.incognito)) {
+                lastBlockedPopup = url
+                popup?.show(url) // batal menutup: spanduk Buka seperti 520, pengawasan tetap hidup
+                return@post
+            }
+            val baseBaru = TabHijack.gabungJejak(warisan.trail, dest.base, BrowserStore.MAX_BACK)
+            dest.base.clear()
+            dest.base.addAll(baseBaru)
+            dest.snap = TabHijack.gabungJejak(warisan.trail, dest.snap, BrowserStore.MAX_BACK)
+            tabHijack.forget(System.identityHashCode(v))
+            if (oi == BrowserStore.cur) tabOps.switchTab(di) // mendarat di tab tujuan dulu, tab asal ditutup sebagai tab bukan-aktif
+            val oi2 = BrowserStore.tabs.indexOf(opener)
+            if (oi2 >= 0) tabOps.closeTab(oi2, undoable = false)
+            AdBlock.noteNav(url, false, false, false, TabHijack.CLOSE_LABEL)
+            BrowserToast.makeText(this, getString(R.string.br_browser_hijack_closed), Toast.LENGTH_SHORT).show()
+        }
+        return true
     }
 
     private fun copyText(t: String) = LinkActions.copy(this, t)

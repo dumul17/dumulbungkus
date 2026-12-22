@@ -265,6 +265,7 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_browser_no_results">No results</string>
     <string name="br_browser_grab_file">Get file</string>
     <string name="br_browser_popup_blocked_ad">Ad popup blocked</string>
+    <string name="br_browser_hijack_closed">Hijacked original tab closed</string>
     <string name="br_browser_telegram_missing">Telegram app not found</string>
     <string name="br_browser_user_agent">User agent</string>
     <string name="br_browser_media_sniffer">Media sniffer</string>
