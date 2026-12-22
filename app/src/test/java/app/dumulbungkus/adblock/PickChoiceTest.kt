@@ -24,7 +24,7 @@ class PickChoiceTest {
     fun awalanBersamaKeluargaBanner() {
         val page = listOf("https://www.gambar123.com/pic/o/logo_001.png") +
             listOf("maluku", "penta", "diva11", "holy").map { "https://www.gambar123.com/xf/tramp/xyz_$it.gif" }
-        assertEquals("/xf/tramp/" to 5, PickChoice.prefixPath(page[1], page))
+        assertEquals("/xf/tramp/" to 4, PickChoice.prefixPath(page[1], page))
     }
 
     @Test
