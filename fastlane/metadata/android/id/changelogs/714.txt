@@ -1,0 +1,1 @@
+README diperbarui ke rilis penuh v0.36.502 dan saklar opt-in Bersihkan iklan YouTube. Tidak ada perubahan perilaku app.

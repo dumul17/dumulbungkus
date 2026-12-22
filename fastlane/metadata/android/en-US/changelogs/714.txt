@@ -1,0 +1,1 @@
+README updated to the v0.36.502 full release and its opt-in Clean YouTube ads switch. No app behavior changes.

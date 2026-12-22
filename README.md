@@ -37,13 +37,14 @@ Nama tampilan: **Bungkus** (sejak v0.30.1; sebelumnya DumulBungkus, dan DumulTer
 - **Banyak sumber**: TeraBox, Google Drive (publik dan privat), Pixeldrain (file dan daftar), link langsung `https://`, dan streaming HLS (`.m3u8`); ada juga browser mini yang bisa menemukan video di halaman web
 - **Antrean dan notifikasi**: jalan di latar walau layar mati, dengan tombol Jeda dan Batal di notifikasi
 - **Ringan**: APK kecil (beberapa MB saja) dan dirancang tetap enak di HP ber-RAM kecil
+- **Saklar iklan YouTube opsional**: panel Adblock punya saklar **Bersihkan iklan YouTube**, mati secara bawaan. Bila dinyalakan, aturan khusus `youtube.com` membersihkan data iklan pemutar tanpa perlu aturan manual; YouTube bisa mengubah datanya atau mendeteksi pemblokiran, jadi saklar ini bisa berhenti bekerja atau perlu dimatikan kalau pemutar bermasalah
 - **Privat**: semua berjalan di HP kamu; login disimpan hanya di HP dan tidak ada server milik pengembang (satu pengecualian opsional: terjemahan halaman di browser mini mengirim teks halaman ke layanan terjemahan Google, lihat [PRIVACY.md](PRIVACY.md))
 
 Rincian lengkap setiap fitur ada di [docs/FITUR.md](docs/FITUR.md).
 
 ## Pasang
 
-1. Buka halaman [Rilis](https://github.com/dumul17/dumulbungkus/releases) dan unduh berkas `Bungkus-v0.36.495.apk` (4.788.057 byte) dari bagian **Assets** pada rilis penuh terbaru v0.36.495. Rilis bertanda **Pre-release** adalah versi beta
+1. Buka halaman [Rilis](https://github.com/dumul17/dumulbungkus/releases) dan unduh berkas `Bungkus-v0.36.502.apk` dari bagian **Assets** pada rilis penuh terbaru v0.36.502. Rilis bertanda **Pre-release** adalah versi beta
 2. Buka berkas APK-nya. Kalau Android meminta, izinkan memasang dari sumber ini
 3. Butuh Android 7.0 (API 24) atau lebih baru
 
