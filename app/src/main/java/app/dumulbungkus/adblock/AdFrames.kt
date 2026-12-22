@@ -89,6 +89,7 @@ internal object AdFrames {
             ",\"sc\":" + sc +
             ",\"rum\":" + jsonList(BlockPolicy.RUM_HOSTS.sorted()) +
             ",\"own\":[" + jsonList(BlockPolicy.OWN_AD_TAIL.sorted()) + "," + jsonList(BlockPolicy.OWN_AD_PART.sorted()) + "]" +
+            ",\"qp\":" + BlockPolicy.QUERY_PAIRS.joinToString(",", "[", "]") { jsonList(listOf(it.first, it.second)) } +
             ",\"plat\":" + jsonList(BlockPolicy.platforms().sorted()) + ",\"sld\":" + jsonList(NF_SLD) + "}"
     }
 

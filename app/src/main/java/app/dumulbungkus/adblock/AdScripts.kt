@@ -329,6 +329,11 @@ internal object AdScripts {
             for (a = 0; a < rp.length; a++) if (pl.indexOf(rp[a]) >= 0) return true;
           }
           if (trackLabel(h)) return true;
+          // pasangan query server iklan ([BlockPolicy.QUERY_PAIRS])
+          if (!strong && !never(h)) {
+            var qs = '&' + x.search.slice(1).toLowerCase();
+            for (a = 0; a < R.qp.length; a++) if (qs.indexOf('&' + R.qp[a][0] + '=') >= 0 && qs.indexOf('&' + R.qp[a][1] + '=') >= 0) return true;
+          }
           if (!hs) hs = set(cfg.h);
           var hh = h;
           while (true) {

@@ -293,4 +293,12 @@ class BlockPolicyTest {
         assertTrue(block("https://ads.example.net/x.js", env = e))
         assertEquals(listOf("host", "extra", "allowed"), e.calls)
     }
+
+    @Test
+    fun pasanganQueryDanGaCollectHanyaPihakKetiga() {
+        assertTrue(block("https://x.example.net/d?zoneid=3&bannerid=9", sub = true))
+        assertFalse(block("https://x.example.net/d?zoneid=3", sub = true))
+        assertTrue(block("https://www.google.com/g/collect?v=2", sub = true))
+        assertFalse(block("https://www.google.com/search?q=a", sub = true))
+    }
 }

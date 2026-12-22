@@ -1,0 +1,1 @@
+Memblokir pasangan query server iklan dan collect Google Analytics di google.com.

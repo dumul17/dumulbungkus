@@ -134,6 +134,7 @@ internal object BlockPolicy {
         HostPath("facebook.com", "/tr?", true),
         HostPath("s.pinimg.com", "/ct/", true),
         HostPath("redditstatic.com", "/ads/", true),
+        HostPath("google.com", "/g/collect", true), // v0.36.510: GA4 lewat google.com (host-nya tidak boleh diblokir utuh)
     )
 
     private fun hostPathHit(url: String, h: String): Boolean {
@@ -144,6 +145,16 @@ internal object BlockPolicy {
             if (if (e.prefix) r.startsWith(e.pat) else r.substringBefore('?').contains(e.pat)) return true
         }
         return false
+    }
+
+    /** v0.36.510: pasangan nama parameter khas server iklan (Revive/OpenX); keduanya harus ada. */
+    internal val QUERY_PAIRS = listOf("zoneid" to "bannerid", "bannerid" to "campaignid")
+
+    private fun queryPairHit(url: String): Boolean {
+        val from = url.indexOf('?')
+        if (from < 0) return false
+        val q = "&" + url.substring(from + 1).substringBefore('#')
+        return QUERY_PAIRS.any { (a, b) -> q.contains("&$a=", ignoreCase = true) && q.contains("&$b=", ignoreCase = true) }
     }
 
     /** Subdomain berawalan nama pelacak/iklan baku (`ads.x.com`, `track.x.com`, `pixel.x.com`, ...); harus subdomain, bukan `ads.com`. */
@@ -195,6 +206,10 @@ internal object BlockPolicy {
         // v0.36.83: pelacak per path di host campuran, dan subdomain bernama ads./track./pixel./...; hanya pihak ketiga
         if (h.isNotEmpty() && (hostPathHit(url, h) || (sub && !media && trackLabel(h, env))) &&
             (pageHost.isEmpty() || (!Site.same(h, pageHost) && !env.isAllowed(pageHost)))
+        ) return true
+        // v0.36.510: pasangan query server iklan; hanya sumber daya halaman non-media pihak ketiga, halaman harus diketahui
+        if (sub && !media && h.isNotEmpty() && pageHost.isNotEmpty() && queryPairHit(url) &&
+            !Site.same(h, pageHost) && !env.isAllowed(pageHost) && !env.isNever(h)
         ) return true
         // v0.36.60: aturan dari repo ([AdRules]) dan dari pengguna ("Tandai iklan"): berlaku juga untuk media, karena disaring tangan
         // v0.36.113: tiga daftar host dicek dalam SATU penelusuran induk domain (dulu tiga kali)
