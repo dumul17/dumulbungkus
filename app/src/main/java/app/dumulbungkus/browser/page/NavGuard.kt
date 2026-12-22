@@ -100,11 +100,18 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
             // v0.36.445: bentuk redirector `/4/<hex32>` beda situs ditahan apa pun gestur/tautannya (tanpa lompatan server: v1 hanya yang terbukti);
             // sesudah TAHAN, sebelum debounce dan buang-pelacak supaya keduanya tahu sudah ditahan
             val shapeHold = !hold && !request.isRedirect && shapeHeld(u, host.pageHost, AdBlock.enabled && AdBlock.navGuard)
-            // v0.36.520 (bajak tab asal): tab yang baru membuka popup TAB lalu navigasi lintas situs tanpa gestur (termasuk
-            // lompatan server, celah yang tidak dijangkau TAHAN/pola) ditahan; sesudah TAHAN dan pola, sebelum debounce
+            // v0.36.523 (bajak tab asal tanpa kedaluwarsa): navigasi bergestur bukan lompatan server yang tidak ditahan
+            // TAHAN/pola = user mengambil alih tab pembuka lagi, pengawasan popup lama mati. Navigasi yang ditahan tidak
+            // membatalkan (user masih di halaman pembuka), lompatan server bergestur juga tidak (rantai pengalihan).
+            if (view != null && request.hasGesture() && !request.isRedirect && !hold && !shapeHold) {
+                tabHijack.userTookOver(System.identityHashCode(view))
+            }
+            // v0.36.520 (bajak tab asal): tab yang membuka popup TAB lalu navigasi lintas situs tanpa gestur (termasuk
+            // lompatan server, celah yang tidak dijangkau TAHAN/pola) ditahan; sesudah TAHAN dan pola, sebelum debounce.
+            // v0.36.523: tidak ada jendela waktu lagi, bajakan 107 detik sesudah popup tetap ditahan.
             val hijackHold = !hold && !shapeHold && view != null && tabHijack.held(
                 System.identityHashCode(view), u, request.hasGesture(), AdBlock.enabled && AdBlock.navGuard,
-                SystemClock.elapsedRealtime(), AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed, AdBlock::isNever,
+                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed, AdBlock::isNever,
                 AdBlock::isTrustedNav, AdBlock::isShare,
             )
             // v0.36.444 (debounce): perantara pelacak dilompati; sesudah BLOK dan TAHAN, sebelum buang-pelacak (yang me-loadUrl perantara)

@@ -70,6 +70,20 @@ class NavGuardTest {
         assertEquals("hijackHold dihitung sekali saja", 1, Regex("val hijackHold = ").findAll(s).count())
     }
 
+    @Test fun gesturUserDiTabPembukaMembatalkanPengawasanBajak() {
+        val s = badan()
+        // v0.36.523: pembatalan sebelum hijackHold dihitung, hanya gestur bukan lompatan server yang tidak ditahan TAHAN/pola
+        val batal = s.indexOf("tabHijack.userTookOver(System.identityHashCode(view))")
+        val bajak = s.indexOf("val hijackHold = ")
+        assertTrue("userTookOver tidak ketemu", batal >= 0 && bajak >= 0)
+        assertTrue("pembatalan harus sebelum hijackHold", batal < bajak)
+        assertTrue(s.contains("if (view != null && request.hasGesture() && !request.isRedirect && !hold && !shapeHold) {"))
+        assertEquals("userTookOver dipanggil sekali saja di NavGuard", 1, Regex("tabHijack\\.userTookOver\\(").findAll(s).count())
+        // tidak ada jam lagi di jalur bajak: pengawasan tidak kedaluwarsa oleh waktu
+        val baris = s.substring(bajak, s.indexOf("if (!hold && !shapeHold && !hijackHold && debounce(view, request, u, onLink)) return true"))
+        assertFalse(baris.contains("elapsedRealtime"))
+    }
+
     @Test fun bajakDitahanMenutupTabAsalAtauJatuhKeSpanduk() {
         val s = badan()
         // v0.36.521: hijackHold mencoba pindah jejak + tutup tab asal dulu; gagal = spanduk Buka seperti 520

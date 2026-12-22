@@ -118,7 +118,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             // v0.36.520 (bajak tab asal): popup TAB yang benar-benar jadi tab memulai pengawasan tab pembuka ([TabHijack]);
             // hanya saat adblock+navGuard nyala dan situs pembuka tidak diizinkan, sekelas gerbang vonis lain di sini
             if (!ad && !scripted && AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) {
-                tabHijack.notePopupTab(openerKey, openerHost, SystemClock.elapsedRealtime())
+                tabHijack.notePopupTab(openerKey, openerHost) // v0.36.523: tanpa jam, pengawasan tidak kedaluwarsa
             }
             // v0.36.89: lewat Handler utama. tmp.post() tidak pernah jalan: WebView sementara tidak menempel di layar,
             // jadi runnable-nya menunggu "attach" yang tidak datang dan tab link tidak pernah dibuka

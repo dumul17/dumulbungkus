@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** v0.36.520: bajak tab asal sesudah popup TAB (popunder) ditahan sempit; ketukan user dan pagar konteks tetap lolos. */
+/** v0.36.520: bajak tab asal sesudah popup TAB (popunder) ditahan sempit; ketukan user dan pagar konteks tetap lolos. v0.36.523: tanpa kedaluwarsa waktu, mati hanya kalau user mengambil alih tab pembuka lagi. */
 class TabHijackTest {
     private fun hostOf(url: String): String =
         url.substringAfter("://").substringBefore('/').substringBefore('?').lowercase().removePrefix("www.")
@@ -20,17 +20,16 @@ class TabHijackTest {
         key: Int = 1,
         gesture: Boolean = false,
         enabled: Boolean = true,
-        nowMs: Long = 13_000,
         allowed: Set<String> = emptySet(),
         never: Set<String> = emptySet(),
         trusted: Set<String> = emptySet(),
         share: Boolean = false,
     ): Boolean = t.held(
-        key, url, gesture, enabled, nowMs, ::hostOf, ::sameSite,
+        key, url, gesture, enabled, ::hostOf, ::sameSite,
         { it in allowed }, { it in never }, { it in trusted }, { share },
     )
 
-    private fun sesudahPopup(): TabHijack = TabHijack().also { it.notePopupTab(1, "eporner.com", 10_000) }
+    private fun sesudahPopup(): TabHijack = TabHijack().also { it.notePopupTab(1, "eporner.com") }
 
     @Test fun bajakanLapanganDitahan() {
         // popup TAB ke video satu situs, 3 detik kemudian tab asal lompat ke redirector lintas situs tanpa gestur
@@ -46,12 +45,76 @@ class TabHijackTest {
         assertFalse(held(sesudahPopup(), url = "https://cdn.eporner.com/x"))
     }
 
-    @Test fun jendelaSepuluhDetikBatasInklusif() {
+    @Test fun bajakanSeratusTujuhDetikSesudahPopupTetapDitahan() {
+        // v0.36.523 lapangan: POPUP-TAB sah, 107 detik kemudian tab asal dinavigasi skrip tanpa gestur ke halaman satu
+        // situs (hop pertama, lolos tapi pengawasan TIDAK mati) lalu redirector lintas situs: hop kedua ditahan
         val t = sesudahPopup()
-        assertTrue(held(t, nowMs = 10_000 + TabHijack.WINDOW_MS))
-        assertFalse(held(t, nowMs = 10_000 + TabHijack.WINDOW_MS + 1))
-        // entri kedaluwarsa dibuang: jam yang sama tidak menahan lagi
-        assertFalse(held(t, nowMs = 10_000 + TabHijack.WINDOW_MS))
+        assertFalse(held(t, url = "https://www.eporner.com/getape/?mobile=1"))
+        assertTrue(held(t, url = "https://clladss.com/get/?spot_id=1420796"))
+        // ditahan tidak mengonsumsi catatan: percobaan berikutnya tetap ditahan (penutupan 521 bisa batal dulu)
+        assertTrue(held(t, url = "https://clladss.com/get/?spot_id=1420796"))
+    }
+
+    @Test fun userAmbilAlihTabPembukaPengawasanMati() {
+        // v0.36.523: navigasi bergestur/alamat diketik/Kembali di tab pembuka membatalkan pengawasan selamanya
+        val t = sesudahPopup()
+        assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
+        t.userTookOver(1)
+        assertEquals(null, t.peekWarisan(1))
+        assertFalse(held(t))
+        // tab lain tidak ikut mati
+        val t2 = sesudahPopup()
+        t2.notePopupTab(2, "eporner.com")
+        t2.userTookOver(2)
+        assertTrue(held(t2))
+        assertFalse(held(t2, key = 2))
+    }
+
+    @Test fun lintasSitusLolosPagarMembuangCatatanBasi() {
+        // halaman pembuka berganti situs dengan sah (diizinkan/NEVER/tepercaya/share): catatan popup lama basi, dibuang
+        for (kasus in listOf<(TabHijack) -> Boolean>(
+            { held(it, allowed = setOf("go.gasipedibexide.com")) },
+            { held(it, never = setOf("go.gasipedibexide.com")) },
+            { held(it, trusted = setOf("go.gasipedibexide.com")) },
+            { held(it, share = true) },
+        )) {
+            val t = sesudahPopup()
+            assertFalse(kasus(t))
+            assertFalse(held(t)) // sesudahnya redirector pun tidak ditahan lagi
+        }
+        // saklar mati dan situs pembuka kini diizinkan/tepercaya juga membuang catatan, bukan menidurkannya
+        val mati = sesudahPopup()
+        assertFalse(held(mati, enabled = false))
+        assertFalse(held(mati))
+        val izin = sesudahPopup()
+        assertFalse(held(izin, allowed = setOf("eporner.com")))
+        assertFalse(held(izin))
+    }
+
+    @Test fun tabTujuanDitutupWarisanCabutPengawasanTetap() {
+        // v0.36.523: tab tujuan ditutup user, jejak tidak bisa dipindah, tapi bajakan tetap ditahan (spanduk Buka)
+        val t = sesudahPopup()
+        assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
+        t.destinationClosed(2)
+        assertEquals(null, t.peekWarisan(1))
+        assertTrue(held(t))
+        // tab lain yang ditutup tidak menyentuh warisan
+        val t2 = sesudahPopup()
+        assertTrue(t2.attachDestination(1, 2, listOf("https://eporner.com/")))
+        t2.destinationClosed(3)
+        assertEquals(2, t2.peekWarisan(1)?.destKey)
+    }
+
+    @Test fun catatanDibatasiEntriTertuaDibuang() {
+        // tanpa kedaluwarsa waktu, kunci WebView lama tidak boleh menumpuk: lewat batas, yang tertua dibuang
+        val t = TabHijack()
+        for (k in 1..TabHijack.MAX_CATATAN + 1) t.notePopupTab(k, "eporner.com")
+        assertFalse(held(t, key = 1))
+        assertTrue(held(t, key = TabHijack.MAX_CATATAN + 1))
+        // mencatat ulang kunci lama menjadikannya termuda, bukan korban berikutnya
+        t.notePopupTab(2, "eporner.com")
+        t.notePopupTab(99, "eporner.com")
+        assertTrue(held(t, key = 2))
     }
 
     @Test fun tabLainDanTanpaPopupLolos() {
@@ -72,11 +135,10 @@ class TabHijackTest {
         assertFalse(held(sesudahPopup(), share = true))
     }
 
-    @Test fun jamMundurLolosDanPopupBerikutnyaMemperbarui() {
+    @Test fun popupBerikutnyaMencatatUlang() {
         val t = sesudahPopup()
-        assertFalse(held(t, nowMs = 9_000))
-        t.notePopupTab(1, "eporner.com", 50_000)
-        assertTrue(held(t, nowMs = 50_000 + TabHijack.WINDOW_MS))
+        t.notePopupTab(1, "eporner.com")
+        assertTrue(held(t))
     }
 
     @Test fun attachTanpaCatatanNoOp() {
@@ -105,7 +167,7 @@ class TabHijackTest {
     @Test fun popupBerikutnyaMenghapusWarisanLama() {
         val t = sesudahPopup()
         assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
-        t.notePopupTab(1, "eporner.com", 50_000)
+        t.notePopupTab(1, "eporner.com")
         assertEquals(null, t.peekWarisan(1))
     }
 
@@ -141,9 +203,9 @@ class TabHijackTest {
 
     @Test fun hostPembukaKosongTidakDicatatDanLabelTetap() {
         val t = TabHijack()
-        t.notePopupTab(1, "", 10_000)
+        t.notePopupTab(1, "")
         assertFalse(held(t))
         assertEquals("TAHAN-BAJAK", TabHijack.LABEL)
-        assertEquals(10_000L, TabHijack.WINDOW_MS)
+        assertEquals(12, TabHijack.MAX_CATATAN)
     }
 }

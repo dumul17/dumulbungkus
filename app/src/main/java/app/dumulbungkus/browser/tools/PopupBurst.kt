@@ -80,27 +80,37 @@ internal class PopupTrail(private val windowMs: Long = PopupBurst.WINDOW_MS) {
  * bajakan ini tanpa gestur, hitTest masih menempel di tautan lama, hop pertamanya lompatan server. Bentuk alamatnya juga
  * bukan `/4/<hex32>` ([AdShape]), jadi pola-tahan tidak kena.
  *
- * Obatnya sempit: hanya tab yang BARU SAJA membuka popup vonis TAB yang diawasi, hanya [WINDOW_MS], dan hanya navigasi
- * halaman utama LINTAS SITUS TANPA GESTUR dari tab itu yang ditahan (spanduk Buka, bukan blokir keras). Ketukan user
- * berikutnya selalu lolos (gestur), satu situs lolos, dan pagar konteks yang sama dengan vonis lain tetap berlaku: situs
- * pembuka/tujuan diizinkan per situs, tujuan NEVER, layanan login tepercaya, dan link share ekstraktor tidak ditahan.
- * Lompatan server SENGAJA ikut ditahan di sini: itu persis celahnya, dan jendelanya cukup pendek untuk tidak mengganggu
- * alur sah (pengalihan lintas situs tanpa ketukan dalam 10 detik sesudah membuka tab hampir selalu popunder; yang sah
- * tetap bisa dibuka dari spanduk).
+ * Obatnya sempit: hanya tab yang membuka popup vonis TAB yang diawasi, dan hanya navigasi halaman utama LINTAS SITUS
+ * TANPA GESTUR dari tab itu yang ditahan (spanduk Buka, bukan blokir keras). Ketukan user berikutnya selalu lolos
+ * (gestur), satu situs lolos, dan pagar konteks yang sama dengan vonis lain tetap berlaku: situs pembuka/tujuan
+ * diizinkan per situs, tujuan NEVER, layanan login tepercaya, dan link share ekstraktor tidak ditahan. Lompatan server
+ * SENGAJA ikut ditahan di sini: itu persis celahnya.
+ *
+ * v0.36.523 (tanpa kedaluwarsa): jendela 10 detik 520 terbukti kurang panjang di lapangan (2026-12-22: POPUP-TAB sah,
+ * 107 detik kemudian tab asal dinavigasi skrip tanpa gestur ke halaman satu situs lalu redirector lintas situs; jendela
+ * sudah mati, tidak ada TAHAN-BAJAK). Jadi pengawasan TIDAK kedaluwarsa oleh waktu: ia hidup selama tab pembuka belum
+ * diambil alih user lagi. Ia mati hanya oleh peristiwa yang benar-benar bisa dideteksi: navigasi bergestur bukan
+ * lompatan server di tab pembuka yang tidak ditahan vonis lain ([userTookOver], dipanggil [NavGuard] dan jalur alamat
+ * diketik/dipilih/Kembali di activity), tab pembuka ditutup ([forget] dari penutupan tab), atau navigasi lintas situs
+ * tanpa gestur yang lolos pagar konteks (halaman pembuka sudah berganti situs, catatan basi dibuang di [held]). Sentuhan
+ * tanpa navigasi (gulir) SENGAJA tidak membatalkan: user yang balik menggulir daftar lalu tabnya dibajak skrip adalah
+ * persis kasus lapangannya, dan sentuhan sintetis pembuka suara juga lewat jalur sentuh yang sama. Navigasi satu situs
+ * tanpa gestur juga tidak membatalkan: hop pertama bajakan lapangan justru satu situs, hop lintas situsnya yang ditahan.
  *
  * v0.36.521 (pindah jejak): ditahan saja menyisakan tab asal dobel dengan tab tujuan, dan batas tab cuma 6. Jadi snapshot
  * jejak pembuka ditempel ke catatan saat tab tujuan lahir ([attachDestination]), dan hanya kalau bajakan benar-benar
  * ditahan jejak itu dipindah ke daftar Kembali tab tujuan lalu tab asal ditutup tanpa Urungkan (tab yang sengaja dibuang
  * tidak boleh hidup lagi dari Urungkan). Popup sah yang tidak dibajak tidak berubah: jejaknya tidak pernah dipindah.
  *
- * Murni (tanpa Android): kunci pembuka (identitas WebView, sekelas [PopupBurst]), host pembuka, dan jam dikirim pemanggil;
- * bacaan host/situs/izin datang lewat lambda supaya urutan pagarnya bisa dites. State hanya RAM, entri kedaluwarsa dibuang
- * tiap pencatatan; kunci yang sama mencatat ulang memperbarui jendelanya (popup TAB berikutnya dari tab yang sama).
+ * Murni (tanpa Android): kunci pembuka (identitas WebView, sekelas [PopupBurst]) dan host pembuka dikirim pemanggil;
+ * bacaan host/situs/izin datang lewat lambda supaya urutan pagarnya bisa dites. State hanya RAM; kunci yang sama
+ * mencatat ulang mengganti catatannya (popup TAB berikutnya dari tab yang sama, warisan lama ikut hilang). Tanpa
+ * kedaluwarsa waktu, catatan dibatasi [MAX_CATATAN] entri tertua dibuang supaya kunci WebView yang sudah dibuang
+ * (tab ditutup tanpa lewat penutupan tab, proses render mati) tidak menumpuk selamanya.
  */
-internal class TabHijack(private val windowMs: Long = WINDOW_MS) {
+internal class TabHijack {
     private data class Catatan(
         val openerHost: String,
-        val atMs: Long,
         var destKey: Int? = null,
         var trail: List<String> = emptyList(),
     )
@@ -108,13 +118,14 @@ internal class TabHijack(private val windowMs: Long = WINDOW_MS) {
     /** v0.36.521: warisan tab pembuka buat tab tujuan popup: kunci tab tujuan + jejak alamat pembuka (snapshot saat popup lahir). */
     class Warisan(val destKey: Int, val trail: List<String>)
 
-    private val catatan = HashMap<Int, Catatan>()
+    private val catatan = LinkedHashMap<Int, Catatan>()
 
-    /** Popup vonis TAB dari tab [key] (host [openerHost]) baru dibuka jadi tab: mulai jendela pengawasan tab pembukanya. */
-    fun notePopupTab(key: Int, openerHost: String, nowMs: Long) {
+    /** Popup vonis TAB dari tab [key] (host [openerHost]) baru dibuka jadi tab: mulai pengawasan tab pembukanya. */
+    fun notePopupTab(key: Int, openerHost: String) {
         if (openerHost.isEmpty()) return
-        catatan.entries.removeAll { nowMs - it.value.atMs > windowMs || nowMs < it.value.atMs }
-        catatan[key] = Catatan(openerHost, nowMs)
+        catatan.remove(key) // mencatat ulang = catatan termuda, bukan menempel di urutan lama
+        catatan[key] = Catatan(openerHost)
+        while (catatan.size > MAX_CATATAN) catatan.remove(catatan.keys.first())
     }
 
     /**
@@ -148,16 +159,40 @@ internal class TabHijack(private val windowMs: Long = WINDOW_MS) {
     }
 
     /**
+     * v0.36.523: user mengambil alih tab pembuka [key] lagi (navigasi bergestur bukan lompatan server yang tidak ditahan
+     * vonis lain, alamat diketik/dipilih, atau Kembali): pengawasan mati, catatan dibuang. Sesudah ini halaman tab itu
+     * pilihan user sendiri, pengalihan lintas situs tanpa gestur berikutnya bukan lagi urusan popup lama.
+     */
+    fun userTookOver(key: Int) {
+        catatan.remove(key)
+    }
+
+    /**
+     * v0.36.523: tab tujuan popup [destKey] ditutup user: warisannya dicabut (jejak tidak bisa dipindah ke tab yang sudah
+     * tidak ada), tapi pengawasan tab pembuka tetap hidup; bajakan berikutnya jatuh ke spanduk Buka seperti 520.
+     */
+    fun destinationClosed(destKey: Int) {
+        for (c in catatan.values) {
+            if (c.destKey == destKey) {
+                c.destKey = null
+                c.trail = emptyList()
+            }
+        }
+    }
+
+    /**
      * Navigasi halaman utama tab [key] ke [url] ditahan sebagai bajakan tab asal: [enabled] (adblock + navGuard), tanpa
-     * [gesture], tab ini tercatat membuka popup TAB dalam jendela, dan tujuan lintas situs dari host pembuka dengan semua
-     * pagar konteks lolos. Entri yang kedaluwarsa dibuang dan tidak menahan.
+     * [gesture], tab ini tercatat membuka popup TAB dan belum diambil alih user, dan tujuan lintas situs dari host
+     * pembuka dengan semua pagar konteks lolos. Tidak ada kedaluwarsa waktu (v0.36.523). Navigasi yang membuktikan
+     * catatan sudah basi membuangnya sekalian: saklar mati, situs pembuka kini diizinkan/tepercaya, atau tujuan lintas
+     * situs yang lolos pagar konteks (halaman pembuka berganti situs dengan sah, pengawasan popup lama selesai).
+     * Navigasi satu situs tidak membuang catatan: hop pertama bajakan lapangan justru satu situs.
      */
     fun held(
         key: Int,
         url: String,
         gesture: Boolean,
         enabled: Boolean,
-        nowMs: Long,
         hostOf: (String) -> String,
         sameSite: (String, String) -> Boolean,
         isAllowed: (String) -> Boolean,
@@ -165,23 +200,24 @@ internal class TabHijack(private val windowMs: Long = WINDOW_MS) {
         trustedNav: (String) -> Boolean,
         isShare: (String) -> Boolean,
     ): Boolean {
-        if (!enabled || gesture) return false
+        if (gesture) return false // pembatalan gestur urusan pemanggil (lompatan server bergestur tidak membatalkan)
         val c = catatan[key] ?: return false
-        val umur = nowMs - c.atMs
-        if (umur < 0 || umur > windowMs) {
+        if (!enabled || isAllowed(c.openerHost) || trustedNav(c.openerHost)) {
             catatan.remove(key)
             return false
         }
-        if (isAllowed(c.openerHost) || trustedNav(c.openerHost)) return false
         val h = hostOf(url)
         if (h.isEmpty() || sameSite(h, c.openerHost)) return false
-        if (isAllowed(h) || isNever(h) || trustedNav(h) || isShare(url)) return false
+        if (isAllowed(h) || isNever(h) || trustedNav(h) || isShare(url)) {
+            catatan.remove(key)
+            return false
+        }
         return true
     }
 
     companion object {
-        /** Keputusan rasa: bajakan lapangan 3 detik sesudah popup; 10 detik menutup redirector lambat tanpa mengawasi lama. */
-        const val WINDOW_MS = 10_000L
+        /** v0.36.523: batas catatan pengawasan (tab maks 6; sisanya ruang kunci WebView lama yang belum sempat dibuang). */
+        const val MAX_CATATAN = 12
 
         /** Baris di Diagnosa. */
         const val LABEL = "TAHAN-BAJAK"

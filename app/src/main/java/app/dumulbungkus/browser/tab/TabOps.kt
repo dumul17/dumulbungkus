@@ -32,6 +32,9 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
         fun go(input: String)
         fun openIncognito()
         fun exitIncognito()
+
+        /** v0.36.523: tab [gone] benar-benar ditutup; [goneWeb] WebView-nya saat ditutup (aktif atau ditahan), null kalau tidak ada. */
+        fun tabClosed(gone: BrowserStore.Tab, goneWeb: android.webkit.WebView?)
     }
 
     /**
@@ -114,6 +117,8 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
         val tabs = BrowserStore.tabs
         if (i !in tabs.indices) return
         val gone = tabs[i]
+        // v0.36.523: WebView tab yang ditutup ditangkap sebelum dibuang, buat membuang catatan pengawasan bajak tab asal
+        val goneWeb = heldWebs.of(gone)?.web ?: if (i == BrowserStore.cur) host.web else null
         heldWebs.of(gone)?.let { heldWebs.drop(it) } // v0.36.98
         if (TabPlan.recordsUndo(undoable, gone.incognito, gone.url.isNotEmpty(), gone.state != null)) {
             if (i == BrowserStore.cur) {
@@ -141,6 +146,7 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
             host.updateTabCount()
         }
         if (tabs.none { it.incognito }) Incognito.wipe() // tab penyamaran terakhir tertutup: cookie dan data situsnya ikut hilang
+        host.tabClosed(gone, goneWeb) // v0.36.523: pengawasan bajak tab asal untuk tab ini selesai
         host.persistTabs()
     }
 

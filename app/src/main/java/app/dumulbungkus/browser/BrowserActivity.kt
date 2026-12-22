@@ -174,6 +174,12 @@ class BrowserActivity : AppCompatActivity() {
         override fun go(input: String) = this@BrowserActivity.go(input)
         override fun openIncognito() = incognitoTabs.open()
         override fun exitIncognito() = incognitoTabs.confirmExit()
+
+        // v0.36.523: tab ditutup = pengawasan bajak tab asalnya selesai; tab tujuan popup ditutup = warisannya dicabut
+        override fun tabClosed(gone: BrowserStore.Tab, goneWeb: WebView?) {
+            if (goneWeb != null) tabHijack.forget(System.identityHashCode(goneWeb))
+            tabHijack.destinationClosed(System.identityHashCode(gone))
+        }
     }, heldWebs)
 
     /** v0.36.293: pengawas restoreState, muat segar, dan muat ulang (dipindah ke [PageRecovery]). */
@@ -728,7 +734,7 @@ class BrowserActivity : AppCompatActivity() {
         val built = BrowserBar(
             this,
             object : BrowserBar.Host {
-                override fun go(input: String) = this@BrowserActivity.go(input)
+                override fun go(input: String) = this@BrowserActivity.goUser(input) // v0.36.523: kolom alamat = user mengambil alih tab
                 override fun foundView(): View = foundButton.view
                 override fun suggestUpdate(text: String) { suggest?.update(text) }
                 override fun suggestHide() { suggest?.hide() }
@@ -771,7 +777,7 @@ class BrowserActivity : AppCompatActivity() {
                     return pull.wrap(this@BrowserActivity.web)
                 }
                 override fun go(input: String) {
-                    this@BrowserActivity.go(input)
+                    this@BrowserActivity.goUser(input) // v0.36.523: saran alamat/Halaman awal diketuk user = ambil alih tab
                 }
                 override fun openBlockedPopup() {
                     this@BrowserActivity.openBlockedPopup()
@@ -1081,6 +1087,7 @@ class BrowserActivity : AppCompatActivity() {
                 fbHome.arm(web) // v0.36.368: probe mati selagi Beranda menutupi; halaman semula bisa masih skeleton
             }
             web.canGoBack() -> {
+                tabHijack.userTookOver(System.identityHashCode(web)) // v0.36.523: Kembali = user mengambil alih tab pembuka
                 // v0.36.371: dari rangkaian reel langsung ke halaman sebelumnya (beranda), seperti tombol "<" Reels di halaman
                 val l = web.copyBackForwardList()
                 val n = BackJump.stepsOutOfVertical((0..l.currentIndex).map { l.getItemAtIndex(it)?.url }, l.currentIndex)
@@ -1093,6 +1100,7 @@ class BrowserActivity : AppCompatActivity() {
                 val t = curTab()
                 val u = t.base.removeAt(t.base.lastIndex)
                 wipeHistory = true
+                tabHijack.userTookOver(System.identityHashCode(web)) // v0.36.523: Kembali cadangan juga ambil alih tab
                 go(u)
             }
             curTab().fromLink && BrowserStore.tabs.size > 1 -> tabOps.closeTab(BrowserStore.cur, undoable = false)
@@ -1256,11 +1264,21 @@ class BrowserActivity : AppCompatActivity() {
 
     /** Mode malam/siang isi halaman ([NightMode]): berlaku langsung di halaman ini, dan di halaman lain begitu dimuat. */
     /** Bookmark dan Riwayat: satu panel layar penuh ([BrowserPanels.showLibrary]); ketuk = buka di tab ini. */
-    private fun showBookmarks() = BrowserPanels.showLibrary(this, startOnBookmarks = true) { go(it) }
+    private fun showBookmarks() = BrowserPanels.showLibrary(this, startOnBookmarks = true) { goUser(it) }
 
-    private fun showHistory() = BrowserPanels.showLibrary(this, startOnBookmarks = false) { go(it) }
+    private fun showHistory() = BrowserPanels.showLibrary(this, startOnBookmarks = false) { goUser(it) }
 
     private fun showSettings() = BrowserDialogs.downloadSettings(this)
+
+    /**
+     * v0.36.523: alamat yang diketik/dipilih user sendiri di tab aktif (kolom alamat, saran, Halaman awal, riwayat,
+     * penanda): user mengambil alih tab pembuka lagi, pengawasan bajak tab asal untuk WebView aktif mati sebelum dimuat.
+     * Jalur muat internal (pulih tab, tautan luar, tab penuh) tetap lewat [go] dan tidak membatalkan apa pun.
+     */
+    private fun goUser(input: String) {
+        tabHijack.userTookOver(System.identityHashCode(web))
+        go(input)
+    }
 
     /** Teks kolom alamat -> alamat: sudah berskema dipakai apa adanya, mirip domain ditambah https://, selain itu dicari. */
     private fun go(input: String) {
