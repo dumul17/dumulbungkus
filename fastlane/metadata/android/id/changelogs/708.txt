@@ -1,0 +1,1 @@
+Perbaikan mesin scriptlet: aturan bersaudara di bawah induk yang sama kini semuanya terpasang, bukan hanya satu.

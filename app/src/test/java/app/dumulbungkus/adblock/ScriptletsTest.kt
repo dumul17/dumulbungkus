@@ -152,17 +152,17 @@ class ScriptletsTest {
     @Test fun walkMembacaNilaiIndukSebelumPenunggu() {
         val js = Scriptlets.JS
         assertFalse("penunggu tidak boleh lagi mulai dari undefined", js.contains("var val;"))
-        assertTrue(js.contains("var val = cur, touched = false"))
+        assertTrue(js.contains("var w = { val: cur, touched: false"))
         assertTrue("pemegang nilai polos tidak boleh mengganti accessor halaman", js.contains("if (d && (d.get || d.set)) return false;"))
         assertTrue("induk read-only tetap read-only selama menunggu", js.contains("ro = !!d && d.writable === false"))
         // nilai induk dibaca sebelum properti induk dipasangi apa pun
-        assertTrue(js.indexOf("var cur = root[key];") < js.indexOf("get: function () { return val; }"))
+        assertTrue(js.indexOf("var cur = root[key];") < js.indexOf("w.get = function () { return w.val; };"))
     }
 
     @Test fun pelepasanMemulangkanAtributAsliBukanDeskriptorPolos() {
         val js = Scriptlets.JS
-        assertTrue(js.contains("if (!d && !touched) delete root[key];"))
-        assertTrue(js.contains("writable: d ? d.writable : true, configurable: d ? d.configurable : true, enumerable: d ? d.enumerable : true"))
+        assertTrue(js.contains("if (!w.d && !w.touched) delete root[key];"))
+        assertTrue(js.contains("writable: w.d ? w.d.writable : true, configurable: w.d ? w.d.configurable : true, enumerable: w.d ? w.d.enumerable : true"))
         assertFalse("deskriptor data polos tanpa memeriksa aslinya sudah diganti", js.contains("{ value: val, writable: true, configurable: true, enumerable: true }"))
     }
 
@@ -172,9 +172,25 @@ class ScriptletsTest {
         assertTrue("ujung/induk non-configurable = tidak terpasang", js.contains("if (d && d.configurable === false) return false;"))
         assertTrue(js.contains("if (dead) return false;"))
         assertTrue("unwind menandai mati", js.contains("dead = true;"))
-        assertTrue("objek sama tidak dipasangi dua kali", js.contains("if (done) { if (done.has(v)) return; done.add(v); } else if (v === prev) return;"))
+        assertTrue("objek sama tidak dipasangi dua kali", js.contains("if (sub.done) { if (sub.done.has(v)) return; sub.done.add(v); }"))
         // S.on hanya diisi kalau scriptlet melapor berhasil
         assertTrue(js.contains("try { if (f(act[i].a || [])) S.on.push(act[i].n); } catch (e) {}"))
         assertTrue("dead dideklarasi sebelum unwind dipakai", js.indexOf("var dead = false;") < js.indexOf("var unwind = function"))
+    }
+
+    // v0.36.497: aturan bersaudara di bawah induk yang belum ada semuanya terpasang lewat penunggu bersama.
+    // Perilaku JS dibuktikan harness node lawan Scriptlets.JS asli; di sini mekanismenya dikunci dari sumber.
+    @Test fun penungguIndukBersamaUntukAturanBersaudara() {
+        val js = Scriptlets.JS
+        assertTrue("registri penunggu per objek", js.contains("var waiters = typeof WeakMap === 'function' ? new WeakMap() : null;"))
+        assertTrue("saudara dikenali dari get penunggu sendiri, bukan sekadar accessor", js.contains("if (w0 && d && d.get === w0.get) {"))
+        assertTrue("saudara menumpang, bukan menyerah", js.contains("w0.subs.push(sub);"))
+        assertTrue("penunggu lama yang diganti halaman tidak ditumpangi", js.contains("if (w0) delete byKey[key];"))
+        assertTrue("semua pelanggan diberi tahu saat induk diisi", js.contains("for (var si = 0; si < subs.length; si++) subs[si].notify(w, v);"))
+        assertTrue("accessor halaman tetap tidak diganti", js.contains("if (d && (d.get || d.set)) {"))
+        assertTrue("registri dibersihkan saat dilepas", js.contains("if (b2 && b2[key] === w) delete b2[key];"))
+        // penunggu bersama dideklarasikan sebelum walk memakainya, dan tidak ada aturan YouTube bawaan yang ikut lahir
+        assertTrue(js.indexOf("var waiters =") < js.indexOf("var walk = function"))
+        assertFalse(js.contains("ytInitialPlayerResponse"))
     }
 }

@@ -18,6 +18,7 @@ package app.dumulbungkus.adblock
  * v0.36.454: aturan pengguna (`situs##+js(...)` lewat Aturan iklan saya, [AdRules]) ikut dirakit bersama [adaptive] lewat [userRules]; harus menyebut situs.
  * v0.36.453: pemasang properti bertingkat tidak lagi menimpa nilai induk yang sudah ada, memulangkan atribut aslinya saat dilepas, dan jujur soal
  * pemasangan (`S.on` hanya mengaku kalau ada yang benar-benar terpasang).
+ * v0.36.497: penunggu induk bersama per (objek, kunci), jadi aturan bersaudara di bawah induk yang belum ada semuanya terpasang, bukan satu.
  */
 internal object Scriptlets {
     const val WOD = "window-open-defuser"
@@ -215,6 +216,11 @@ internal object Scriptlets {
 
     // pemasang properti bertingkat (a.b.c): menunggu induk yang belum ada, lalu memasang pembuat deskriptor [mk] di ujungnya.
     // v0.36.453: mengembalikan true hanya kalau sesuatu benar-benar terpasang (ujung, atau penunggu induk); nilai induk yang sudah ada tidak ditimpa
+    // v0.36.497: penunggu induk BERSAMA per (objek, kunci): aturan bersaudara (a.b, a.c, a.d) di bawah induk yang belum ada dulu hanya
+    // satu yang terpasang, sisanya menyerah melihat accessor penunggu pertama dan mengira accessor halaman. Sekarang saudara berikutnya
+    // menumpang penunggu yang sama (dikenali dari fungsi get-nya sendiri, bukan sekadar ada accessor), jadi accessor asli halaman
+    // tetap tidak diganti. Induk yang sudah berupa objek pun dipasangi penunggu supaya penggantian objek induk memasang ulang semua anak.
+    var waiters = typeof WeakMap === 'function' ? new WeakMap() : null;
     var walk = function (root, parts, n, mk) {
       if (dead) return false;
       var key = parts[n], d = Object.getOwnPropertyDescriptor(root, key);
@@ -224,33 +230,57 @@ internal object Scriptlets {
         undo.push(function () { try { if (d) Object.defineProperty(root, key, d); else delete root[key]; } catch (x) {} });
         return true;
       }
+      var sub = { parts: parts, n: n, mk: mk, done: typeof WeakSet === 'function' ? new WeakSet() : null };
+      var notify = function (w, v) {
+        if (!isObj(v) || dead) return;
+        // objek yang sama diisi berulang tidak dipasangi (dan tidak menumpuk pelepas) dua kali, per aturan
+        if (sub.done) { if (sub.done.has(v)) return; sub.done.add(v); }
+        try { walk(v, sub.parts, sub.n + 1, sub.mk); } catch (x) {}
+      };
+      sub.notify = notify;
+      if (waiters) {
+        var byKey = waiters.get(root);
+        var w0 = byKey ? byKey[key] : null;
+        if (w0 && d && d.get === w0.get) {
+          w0.subs.push(sub);
+          notify(w0, w0.val);
+          return true;
+        }
+        if (w0) delete byKey[key]; // penunggu lama sudah diganti halaman: jangan menumpang yang mati
+      }
       var cur = root[key];
-      if (isObj(cur)) return walk(cur, parts, n + 1, mk);
       // accessor milik halaman tidak diganti pemegang nilai polos: lebih baik tidak terpasang daripada mengubah perilakunya
-      if (d && (d.get || d.set)) return false;
-      // nilai yang sudah ada (primitif, null, undefined) dibaca dulu: bacaan halaman tetap nilai aslinya selama menunggu
-      var val = cur, touched = false, ro = !!d && d.writable === false;
-      var done = typeof WeakSet === 'function' ? new WeakSet() : null;
+      if (d && (d.get || d.set)) {
+        if (isObj(cur)) return walk(cur, parts, n + 1, mk);
+        return false;
+      }
+      // nilai yang sudah ada (primitif, null, undefined, objek) dibaca dulu: bacaan halaman tetap nilai aslinya selama menunggu
+      var w = { val: cur, touched: false, ro: !!d && d.writable === false, d: d, subs: [sub], get: null };
+      w.get = function () { return w.val; };
       Object.defineProperty(root, key, {
         configurable: true, enumerable: d ? d.enumerable : true,
-        get: function () { return val; },
+        get: w.get,
         set: function (v) {
-          if (ro) return;
-          var prev = val;
-          val = v; touched = true;
-          if (!isObj(v) || dead) return;
-          // objek yang sama diisi berulang tidak dipasangi (dan tidak menumpuk pelepas) dua kali
-          if (done) { if (done.has(v)) return; done.add(v); } else if (v === prev) return;
-          try { walk(v, parts, n + 1, mk); } catch (x) {}
+          if (w.ro) return;
+          w.val = v; w.touched = true;
+          var subs = w.subs.slice();
+          for (var si = 0; si < subs.length; si++) subs[si].notify(w, v);
         }
       });
+      if (waiters) {
+        var bk = waiters.get(root);
+        if (!bk) { bk = {}; waiters.set(root, bk); }
+        bk[key] = w;
+      }
       // pelepasan memulangkan nilai terakhir dengan atribut aslinya (atau properti biasa kalau halaman yang mengisi); tidak pernah diisi dan tidak ada sebelumnya = dihapus
       undo.push(function () {
         try {
-          if (!d && !touched) delete root[key];
-          else Object.defineProperty(root, key, { value: val, writable: d ? d.writable : true, configurable: d ? d.configurable : true, enumerable: d ? d.enumerable : true });
+          if (waiters) { var b2 = waiters.get(root); if (b2 && b2[key] === w) delete b2[key]; }
+          if (!w.d && !w.touched) delete root[key];
+          else Object.defineProperty(root, key, { value: w.val, writable: w.d ? w.d.writable : true, configurable: w.d ? w.d.configurable : true, enumerable: w.d ? w.d.enumerable : true });
         } catch (x) {}
       });
+      notify(w, cur);
       return true;
     };
     // v0.36.452: segmen yang menembus prototipe ditolak di posisi mana pun (daftar sama dengan Scriptlets.FORBIDDEN_SEGMENTS); string, bukan objek, supaya `__proto__` tidak jadi kunci
