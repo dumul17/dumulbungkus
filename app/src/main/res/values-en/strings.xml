@@ -194,7 +194,7 @@
     <string name="about_desc">Downloads the contents of share links to a zip or folder, with a file tree, filters, pause, and resume from interrupted downloads.</string>
     <string name="about_sources">Supported sources: TeraBox, Google Drive (public, and private with Google sign-in), Pixeldrain.</string>
     <string name="support_title">Support</string>
-    <string name="donate_title">Donate</string>
+    <string name="donate_title">Support</string>
     <string name="donate_desc">Support Bungkus development via Trakteer.</string>
     <string name="support_star_title">Star on GitHub</string>
     <string name="support_star_desc">Help more people discover Bungkus.</string>

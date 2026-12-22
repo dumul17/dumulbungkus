@@ -1,0 +1,1 @@
+The Donate label in the More tab is now Support. The link and behavior are unchanged.

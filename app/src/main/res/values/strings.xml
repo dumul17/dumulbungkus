@@ -194,7 +194,7 @@
     <string name="about_desc">Mengunduh isi link share ke zip atau folder, dengan pohon file, filter, jeda, dan lanjut dari unduhan yang terputus.</string>
     <string name="about_sources">Sumber yang didukung: TeraBox, Google Drive (publik dan privat dengan login Google), Pixeldrain.</string>
     <string name="support_title">Dukungan</string>
-    <string name="donate_title">Donasi</string>
+    <string name="donate_title">Dukungan</string>
     <string name="donate_desc">Dukung pengembangan Bungkus lewat Trakteer.</string>
     <string name="support_star_title">Beri bintang di GitHub</string>
     <string name="support_star_desc">Bantu Bungkus dikenal lebih banyak orang.</string>
