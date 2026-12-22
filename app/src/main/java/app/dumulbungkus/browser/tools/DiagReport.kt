@@ -30,6 +30,7 @@ internal object DiagReport {
         shadowReasons: (Int) -> String = { AdBlock.shadowReasons(it) },
         watch: List<HostWatch.Row> = emptyList(),
         isNever: (String) -> Boolean = { AdBlock.isNever(it) },
+        morphOf: (String) -> String = { AdBlock.shadowMorph(it) },
     ): String {
         val sb = StringBuilder()
         sb.append("Halaman: ").append(url).append('\n')
@@ -42,6 +43,7 @@ internal object DiagReport {
         docs.takeLast(15).forEach { sb.append(if (it.blocked) "[X] " else "").append(it.url.take(140)).append('\n') }
         appendShadow(sb, requests, hostOf, shadowScoreOf, shadowWouldBlock, shadowReasons)
         appendWatch(sb, watch, isNever)
+        appendMorph(sb, watch, isNever, morphOf)
         sb.append("--- host pihak ketiga ---\n")
         val third = requests.filter { !it.main }.groupBy { hostOf(it.url) }
             .filterKeys { it.isNotEmpty() && !sameSite(it, pageHost) }
@@ -106,6 +108,16 @@ internal object DiagReport {
         if (rest.isNotEmpty()) {
             sb.append("pembanding konten:\n")
             rest.forEach { watchLine(sb, it) }
+        }
+    }
+
+    /** v0.36.511: morfem host, bayangan: tidak memblokir apa pun. Dicetak hanya kalau ada yang cocok. */
+    private fun appendMorph(sb: StringBuilder, rows: List<HostWatch.Row>, isNever: (String) -> Boolean, morphOf: (String) -> String) {
+        val found = rows.filterNot { isNever(it.host) }.mapNotNull { r -> morphOf(r.host).takeIf { it.isNotEmpty() }?.let { r to it } }
+        if (found.isEmpty()) return
+        sb.append("--- morfem host (bayangan, tidak memblokir) ---\n")
+        found.sortedBy { it.first.host }.take(20).forEach { (r, m) ->
+            sb.append(r.host).append(" [").append(m).append("] S").append(r.sites).append(" X").append(r.blocked).append('/').append(r.total).append('\n')
         }
     }
 

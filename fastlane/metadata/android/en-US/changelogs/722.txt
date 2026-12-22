@@ -1,0 +1,1 @@
+Diagnostics now notes ad-like host names (observation only, nothing blocked).

@@ -179,6 +179,9 @@ object AdBlock {
     /** Alasan sebagai teks `a+b`; hanya untuk panel/Diagnosa. */
     fun shadowReasons(packed: Int): String = AdScore.reasonText(packed)
 
+    /** v0.36.511: morfem host (bayangan), untuk Diagnosa saja. */
+    fun shadowMorph(host: String): String = AdMorph.match(host)
+
     /** v0.36.304: bacaan yang dipakai [BlockedResponses.answersEmpty]; semuanya tetap milik AdBlock. */
     private val emptyEnv = object : BlockedResponses.Env {
         override fun hostOf(url: String): String = this@AdBlock.hostOf(url)
