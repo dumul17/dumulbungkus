@@ -1,5 +1,7 @@
 package app.dumulbungkus.adblock
 
+import app.dumulbungkus.AkarSumber
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -270,6 +272,34 @@ class AdBlockParserTest {
         assertEquals(emptyList<String>() to ".ad", ListParser.parseCssLine(",,##.ad")) // semua domain kosong = global
         assertEquals(listOf("example.com") to ".ad", ListParser.parseCssLine("example.com,##.ad"))
         assertEquals(listOf("a.com", "a.com") to ".ad", ListParser.parseCssLine("a.com,a.com##.ad")) // duplikat dipertahankan
+    }
+
+    // v0.36.508: baris baru adcss.txt asli — umum/template global, berita terikat domainnya, tanpa nth-child, tanpa duplikat.
+    // tribunnews.com (bukan m.tribunnews.com): aturan situs cocok juga subdomainnya, id-nya khas banner/anchor iklan.
+    @Test fun css508UmumGlobalBeritaPerSitusTanpaNthChild() {
+        val berkas = File(AkarSumber.akar().parentFile.parentFile.parentFile, "res/raw/adcss.txt")
+        val aturan = berkas.readLines().mapNotNull { ListParser.parseCssLine(it) }
+        val global = aturan.filter { it.first.isEmpty() }.map { it.second }
+        for (sel in listOf(
+            ".box-ads", ".ads-slot", "ins.adsbytrafficjunky", ".adsRemoveButtonWrapper", ".ad-tabSplit",
+            ".happy-header-mobile", ".happy-footer-mobile", ".happy-under-player", ".happy-under-player-mobile",
+        )) {
+            assertEquals("$sel harus global tepat sekali", 1, global.count { it == sel })
+        }
+        for ((domain, sel) in listOf(
+            "tribunnews.com" to "#tapp-banner", "tribunnews.com" to "#anchorads",
+            "kompas.com" to ".premium_div",
+            "cnnindonesia.com" to "#div-gpt-static_detail", "cnnindonesia.com" to ".footer_banner",
+        )) {
+            assertEquals("$sel harus terikat $domain tepat sekali", 1, aturan.count { it == listOf(domain) to sel })
+            assertFalse("$sel tidak boleh global", sel in global)
+        }
+        val baru = setOf(
+            ".box-ads", ".ads-slot", "ins.adsbytrafficjunky", ".adsRemoveButtonWrapper", ".ad-tabSplit",
+            ".happy-header-mobile", ".happy-footer-mobile", ".happy-under-player", ".happy-under-player-mobile",
+            "#tapp-banner", "#anchorads", ".premium_div", "#div-gpt-static_detail", ".footer_banner",
+        )
+        assertTrue("baris 508 nol nth-child", aturan.none { it.second in baru && "nth-child" in it.second })
     }
 
     // ---------- validator aturan pengguna (AdRules) ----------

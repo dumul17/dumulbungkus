@@ -1,0 +1,1 @@
+CSS iklan bawaan ditambah nama khas iklan/template dan slot stabil situs berita Indonesia, tanpa selektor posisi.

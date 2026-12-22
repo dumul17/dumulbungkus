@@ -123,3 +123,21 @@
 ##.native-feed-ad
 ##.sponsored-post
 ##.promoted-post
+
+! --- v0.36.508: nama khas iklan/template dari aturan lapangan yang disaring tangan (tanpa posisi/hash/rantai utilitas) ---
+##.box-ads
+##.ads-slot
+##ins.adsbytrafficjunky
+##.adsRemoveButtonWrapper
+##.ad-tabSplit
+! keluarga template happy-*: pola sama berulang lintas situs, sidik template bukan kebetulan satu situs
+##.happy-header-mobile
+##.happy-footer-mobile
+##.happy-under-player
+##.happy-under-player-mobile
+! per situs berita Indonesia: id/kelas stabil; aturan situs berlaku juga subdomainnya (tribunnews.com menjangkau m.tribunnews.com)
+tribunnews.com###tapp-banner
+tribunnews.com###anchorads
+kompas.com##.premium_div
+cnnindonesia.com###div-gpt-static_detail
+cnnindonesia.com##.footer_banner
