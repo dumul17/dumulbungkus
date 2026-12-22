@@ -2378,6 +2378,45 @@ internal object AdScripts {
     } catch (e) { a.push('(gagal dibaca: ' + e + ')'); }
     return a;
   }
+  // v0.36.518: dinding anti-adblock mode bayangan (kasus TSI: overlay fixed layar penuh "matikan adblock" menahan
+  // masuk walau iklan aslinya sudah bersih). Hanya dibisikkan di Diagnosa, nol mutasi; promosi ke collapse menunggu
+  // data lapangan bahwa syarat sempitnya tidak menangkap dinding persetujuan/login yang sah.
+  function dindingDiag() {
+    var a = [], done = [];
+    var DINDING = /(matikan|nonaktifkan|disable|turn off|izinkan|allow|whitelist|white list)[^.!?]{0,40}(ad ?block|pemblokir iklan)|(ad ?block\w*|adblocking)[^.!?]{0,40}(menyala|nyala|terdeteksi|detected|aktif)/i;
+    function txt(e) { return (e.textContent || '').replace(/[\s\u00a0\-_]+/g, ' ').trim(); }
+    try {
+      var tw = document.createTreeWalker(document.body, 4, null), tn, k = 0;
+      while ((tn = tw.nextNode()) && k++ < 8000 && done.length < 4) {
+        if (!/ad ?block|adblocking|pemblokir iklan/i.test((tn.nodeValue || '').replace(/[-_]+/g, ' '))) continue;
+        var he = tn.parentElement;
+        if (!he || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA)$/.test(he.tagName)) continue;
+        var box = he, pos = '';
+        for (var j = 0; j < 10 && box && box !== document.body; j++) {
+          var st = cs(box);
+          if (st && st.position === 'fixed') { pos = 'fixed'; break; }
+          box = box.parentElement;
+        }
+        if (!box || box === document.body) box = he;
+        if (done.indexOf(box) >= 0) continue;
+        var t = txt(box);
+        if (!DINDING.test(t)) continue;
+        if (!shown(box) && !box.__dumulCol) continue;
+        done.push(box);
+        var r = box.getBoundingClientRect();
+        var act = box.querySelectorAll('a[href],button,[role=button]').length + (box.closest('a[href],button') ? 1 : 0);
+        var med = box.querySelectorAll('img,picture,video,audio,iframe,object,embed,canvas,svg,form,input,select,textarea').length;
+        var art = !!(box.closest && box.closest('article'));
+        var besar = r.width >= innerWidth * 0.5 && r.height >= innerHeight * 0.3;
+        var bst = cs(box);
+        a.push('calon=' + (pos === 'fixed' && besar && act > 0 && t.length <= 800 ? 'ya' : 'tidak') +
+          ' huruf=' + t.length + ' aksi=' + act + ' media=' + med + ' posisi=' + (pos || 'biasa') +
+          ' artikel=' + (art ? 'ya' : 'tidak') + ' z=' + (bst ? bst.zIndex : '?') + ' ' + rect(box) + ' "' + t.slice(0, 60) + '"');
+        a.push('  kotak: ' + path(box));
+      }
+    } catch (e) { a.push('(gagal dibaca: ' + e + ')'); }
+    return a.length ? a : ['(tidak ada)'];
+  }
   // v0.36.512-513: promo rumah mode bayangan; v0.36.514 dipromosikan ke COLLAPSE_JS dengan syarat sempit yang sama seperti
   // calon=ya di sini (sticky/fixed + pendek + aksi + bukan artikel + tanpa media). Fungsi ini tetap hanya membaca.
   function promoDiag() {
@@ -2430,6 +2469,7 @@ internal object AdScripts {
   try { var ud = navigator.userAgentData; out.push('sinyal: uaData=' + (ud ? JSON.stringify({b: (ud.brands || []).map(function (x) { return x.brand + '/' + x.version; }), m: ud.mobile, p: ud.platform}) : 'tidak-ada') + ' chrome=' + (typeof window.chrome) + ' webdriver=' + navigator.webdriver + ' wv=' + /; wv\)/.test(navigator.userAgent) + ' webrtc=' + (typeof window.RTCPeerConnection)); } catch (x) { out.push('sinyal: (gagal dibaca)'); }
   out.push('shadowOpen=' + shadows + ' elemen~' + (20000 - budget));
   out.push('--- promo rumah (collapse syarat sempit) ---'); out.push.apply(out, promoDiag());
+  out.push('--- dinding anti-adblock (bayangan, belum disembunyikan) ---'); out.push.apply(out, dindingDiag());
   out.push('--- teks typing/join me ---'); typing.length ? out.push.apply(out, typing) : out.push('(tidak ada di dokumen utama/shadow terbuka)');
   out.push('--- iframe ---'); frames.length ? out.push.apply(out, frames) : out.push('(tidak ada)');
   out.push('--- elemen fixed/sticky (>60x30) ---'); floats.length ? out.push.apply(out, floats) : out.push('(tidak ada)');

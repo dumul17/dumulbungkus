@@ -77,6 +77,22 @@ class AdScriptsTest {
         for (k in listOf(".style", "setProperty", "setAttribute", ".remove(")) assertTrue("mengubah halaman: $k", k !in fn)
     }
 
+    // v0.36.518: dinding anti-adblock mode bayangan. Diagnosa mencatat calon sempit (fixed besar + frasa matikan
+    // adblock + ada aksi) tanpa menyembunyikan apa pun; collapse belum disentuh.
+    @Test fun diagMencatatDindingAntiAdblockTanpaMenyembunyikan() {
+        val d = AdScripts.DIAG_JS
+        assertTrue("judul bagian", "--- dinding anti-adblock (bayangan, belum disembunyikan) ---" in d)
+        assertTrue("sesudah promo", d.indexOf("--- promo rumah") < d.indexOf("--- dinding anti-adblock"))
+        assertTrue("di depan typing", d.indexOf("--- dinding anti-adblock") < d.indexOf("--- teks typing/join me ---"))
+        val fn = d.substringAfter("function dindingDiag()").substringBefore("function promoDiag()")
+        assertTrue("frasa matikan", "matikan|nonaktifkan" in fn && "adblocking" in fn)
+        assertTrue("calon sempit", "pos === 'fixed' && besar && act > 0 && t.length <= 800" in fn)
+        assertTrue("besar layar", "r.width >= innerWidth * 0.5 && r.height >= innerHeight * 0.3" in fn)
+        assertTrue("batas per calon", "done.length < 4" in fn)
+        for (k in listOf(".style", "setProperty", "setAttribute", ".remove(", ".click(")) assertTrue("mengubah halaman: $k", k !in fn)
+        assertTrue("collapse belum disentuh", "dindingDiag" !in AdScripts.COLLAPSE_JS && "DINDING" !in AdScripts.COLLAPSE_JS)
+    }
+
     // v0.36.514: promosi promo rumah ke collapse. Perilaku JS dibuktikan harness DOM scratch + HP; di sini dikunci syarat sempitnya:
     // sticky/fixed, pendek, ada aksi, luar artikel, tanpa media/formulir, kept menang, revive + undo ikut.
     @Test fun collapsePromoRumahSyaratSempit() {

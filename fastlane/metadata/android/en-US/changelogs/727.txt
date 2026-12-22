@@ -1,0 +1,1 @@
+Cloudflare verification (Turnstile) is no longer disturbed by the ad hunter.
