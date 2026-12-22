@@ -60,6 +60,21 @@ class ChallengeModeTest {
         assertTrue(p.contains("window.__dumulChal.u.push(function () { Element.prototype.attachShadow = attach; });"))
     }
 
+    // v0.36.516: PUSH_JS juga jalan lewat evaluateJavascript, bisa mendahului NETFAIL_JS: penjaganya harus ikut dibawa sendiri
+    @Test fun pemburuMembawaPenjagaTantanganSendiri() {
+        val p = AdScripts.PUSH_JS
+        assertTrue(p.startsWith(AdScripts.CHALLENGE_JS))
+        assertTrue(p.indexOf("__dumulChal = {") < p.indexOf("Element.prototype.attachShadow = function"))
+    }
+
+    @Test fun tantanganYangSudahAdaDiDokumenIkutTerdeteksi() {
+        val c = AdScripts.CHALLENGE_JS
+        val cek = c.indexOf("if (window._cf_chl_opt !== undefined)")
+        assertTrue(cek >= 0)
+        assertTrue("dicek sebelum accessor dipasang", cek < c.indexOf("Object.defineProperty(window, '_cf_chl_opt'"))
+        assertTrue(c.contains("document.querySelectorAll('script[src],iframe[src]')"))
+    }
+
     @Test fun hanyaTigaPembungkusMendaftarkanPelepas() {
         // pembungkus baru (fetch/XHR/beacon, kanvas) sengaja tidak dilepas: bukti HP 2026-12-20 verifikasi lolos dengan mereka menyala.
         // v0.36.447: pagar basi sejak mesin scriptlet (v0.36.442): pelepas ketiga ada di Scriptlets.JS sebagai `C.u.push(unwind)` (C = __dumulChal),

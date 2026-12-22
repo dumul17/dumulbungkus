@@ -142,6 +142,14 @@ internal object AdScripts {
       C.why = 'frame';
       return;
     }
+    // v0.36.516: penjaga bisa dipasang belakangan (lewat evaluateJavascript), jadi tantangan yang SUDAH ada di dokumen diperiksa dulu
+    if (window._cf_chl_opt !== undefined) { C.on = true; C.why = 'halaman'; return; }
+    try {
+      var have = document.querySelectorAll('script[src],iframe[src]');
+      for (var h = 0; h < have.length; h++) {
+        if (/^https?:\/\/challenges\.cloudflare\.com\//i.test(have[h].src || '')) { C.on = true; C.why = 'turnstile'; return; }
+      }
+    } catch (e) {}
     try {
       Object.defineProperty(window, '_cf_chl_opt', {
         configurable: true,
@@ -1858,10 +1866,13 @@ internal object AdScripts {
      *
      * v0.36.49: pengamat juga dipasang di tiap shadow root (isinya sering diisi belakangan), mengamati perubahan teks, memindai dari
      * `<html>` (bukan hanya `<body>`), memindai iframe satu situs yang skripnya tidak terpasang di dalamnya, dan ada pindai berkala
-     * tiap 3 detik sebagai jaring pengaman. Tiap frame mencatat temuan ke `window.__dumulAdLog` (anak frame meneruskan ke induk
+     * tiap 3 detik sebagai jaring pengaman.
+     *
+     * v0.36.516: diawali [CHALLENGE_JS] sendiri, karena skrip ini juga jalan lewat `evaluateJavascript` ([CosmeticJs]) yang bisa mendahului
+     * skrip awal dokumen; tanpa penjaga, `attachShadow` terbungkus tanpa pelepas walau tantangan terdeteksi. Tiap frame mencatat temuan ke `window.__dumulAdLog` (anak frame meneruskan ke induk
      * lewat postMessage) untuk [diagJs].
      */
-    internal const val PUSH_JS = """
+    internal const val PUSH_JS = CHALLENGE_JS + """
 (function () {
   if (window.__dumulAdPush) return;
   if (window.__dumulChal && window.__dumulChal.on) return; // v0.36.436: frame tantangan Cloudflare tidak disentuh
