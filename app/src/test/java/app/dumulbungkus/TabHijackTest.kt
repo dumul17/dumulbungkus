@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** v0.36.520: bajak tab asal sesudah popup TAB (popunder) ditahan sempit; ketukan user dan pagar konteks tetap lolos. v0.36.523: tanpa kedaluwarsa waktu, mati hanya kalau user mengambil alih tab pembuka lagi. v0.36.524: tujuan NEVER utuh (google.com) tidak lagi dikecualikan, hanya login tepercaya sempit. */
+/** v0.36.526: catatan sementara sejak create() menutup balapan POST popunder yang mulai sebelum take() async. v0.36.520: bajak tab asal sesudah popup TAB (popunder) ditahan sempit; ketukan user dan pagar konteks tetap lolos. v0.36.523: tanpa kedaluwarsa waktu, mati hanya kalau user mengambil alih tab pembuka lagi. v0.36.524: tujuan NEVER utuh (google.com) tidak lagi dikecualikan, hanya login tepercaya sempit. */
 class TabHijackTest {
     private fun hostOf(url: String): String =
         url.substringAfter("://").substringBefore('/').substringBefore('?').lowercase().removePrefix("www.")
@@ -289,6 +289,58 @@ class TabHijackTest {
         val u = sesudahPopup()
         u.userTookOver(1)
         assertFalse(startedHeld(u))
+    }
+
+    @Test fun postPopunderMulaiSebelumTakeDitahanCatatanSementara() {
+        // v0.36.526 lapangan sesudah 525: POPUP-TAB sah, tab asal mendarat lagi di gply711 tanpa catatan apa pun.
+        // Sebabnya urutan: catatan dulu baru dibuat di take() async, form POST popunder bisa mulai duluan dan
+        // onPageStarted-nya dinilai tanpa catatan. Catatan sementara dari create() menahannya sejak awal.
+        val t = TabHijack()
+        t.beginPopup(1, "eporner.com")
+        assertTrue(startedHeld(t)) // POST gply711 mulai sebelum take() mengonfirmasi popup
+        assertEquals("https://gply711.com/index?up=exopopunder", t.peekHeldUrl(1))
+        // take() mengonfirmasi, tab tujuan lahir, jejak ditempel: warisan + alamat tertahan siap buat tutup 521
+        t.confirmPopup(1)
+        assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
+        assertEquals(2, t.peekWarisan(1)?.destKey)
+        assertEquals("https://gply711.com/index?up=exopopunder", t.peekHeldUrl(1))
+        // pagar konteks tetap berlaku selagi sementara: login tepercaya lolos, satu situs lolos pengawasan hidup
+        val login = TabHijack()
+        login.beginPopup(1, "eporner.com")
+        assertFalse(startedHeld(login, url = "https://accounts.google.com/o/oauth2/auth", trusted = setOf("accounts.google.com")))
+        val satu = TabHijack()
+        satu.beginPopup(1, "eporner.com")
+        assertFalse(startedHeld(satu, url = "https://www.eporner.com/getape/?mobile=1"))
+        assertTrue(startedHeld(satu))
+    }
+
+    @Test fun popupSementaraBatalPengawasanSebelumnyaKembali() {
+        // popup berikutnya vonis iklan/skrip/kosong: catatan sementara batal, pengawasan popup sebelumnya utuh
+        val t = sesudahPopup()
+        assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
+        t.beginPopup(1, "eporner.com")
+        t.cancelPopup(1)
+        assertEquals(2, t.peekWarisan(1)?.destKey)
+        assertTrue(held(t))
+        // tanpa pengawasan sebelumnya, batal = tidak ada catatan sama sekali
+        val kosong = TabHijack()
+        kosong.beginPopup(1, "eporner.com")
+        kosong.cancelPopup(1)
+        assertFalse(startedHeld(kosong))
+        assertEquals(null, kosong.peekHeldUrl(1))
+        // catatan yang sudah dikonfirmasi tidak bisa dibatalkan jalur sementara
+        val tetap = TabHijack()
+        tetap.beginPopup(1, "eporner.com")
+        tetap.confirmPopup(1)
+        tetap.cancelPopup(1)
+        assertTrue(startedHeld(tetap))
+        // begin beruntun sebelum take: yang dikembalikan tetap pengawasan asli, bukan sementara sebelumnya
+        val beruntun = sesudahPopup()
+        assertTrue(beruntun.attachDestination(1, 2, listOf("https://eporner.com/")))
+        beruntun.beginPopup(1, "eporner.com")
+        beruntun.beginPopup(1, "eporner.com")
+        beruntun.cancelPopup(1)
+        assertEquals(2, beruntun.peekWarisan(1)?.destKey)
     }
 
     @Test fun hostPembukaKosongTidakDicatatDanLabelTetap() {

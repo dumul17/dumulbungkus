@@ -1128,6 +1128,7 @@ class BrowserActivity : AppCompatActivity() {
      */
     private fun openPopupTab(url: String, openerKey: Int) {
         val opener = curTab()
+        val openerWeb = if (System.identityHashCode(web) == openerKey) web else null
         val trail = if (System.identityHashCode(web) == openerKey) {
             val out = ArrayList(effectiveBack(opener))
             BackTrail.offer(out, web.url ?: opener.url)
@@ -1140,6 +1141,11 @@ class BrowserActivity : AppCompatActivity() {
         val dest = curTab()
         if (trail.isNotEmpty() && BrowserStore.tabs.size > before && dest !== opener) {
             tabHijack.attachDestination(openerKey, System.identityHashCode(dest), trail)
+            // v0.36.526: bajakan bisa sudah ditahan selagi catatan masih sementara (POST popunder mulai sebelum
+            // take() mengonfirmasi, tab tujuan belum lahir jadi warisan belum ada dan jatuhnya spanduk Buka).
+            // Sekarang jejaknya sudah ditempel: tutup tab asal 521 seperti bajakan yang ditahan sesudah tab lahir.
+            val heldUrl = tabHijack.peekHeldUrl(openerKey)
+            if (heldUrl != null && openerWeb != null) hijackHeld(openerWeb, heldUrl)
         }
     }
 

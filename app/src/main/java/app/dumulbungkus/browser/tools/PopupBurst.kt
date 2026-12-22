@@ -114,6 +114,16 @@ internal class PopupTrail(private val windowMs: Long = PopupBurst.WINDOW_MS) {
  * sudah dinilai dan diloloskan NavGuard ditandai supaya tidak dinilai dua kali; yang ditahan tidak ditandai, jadi
  * alamat yang sama lewat POST sesudahnya tetap ditahan di sini.
  *
+ * v0.36.526 (balapan catatan): sesudah 525 bajakan POST yang sama masih lolos tak tercatat (lapangan 2026-12-22:
+ * TAHAN-BAJAK+BAJAK-TUTUP livejasmin membuktikan 520/521/523, lalu POPUP-TAB berikutnya tab asal mendarat lagi di
+ * gply711 tanpa catatan). Lubangnya urutan: catatan pengawasan baru dibuat di take() PopupWindows, yang async menunggu
+ * WebView sementara menangkap alamat popup, sedangkan form POST popunder di tab pembuka bisa mulai duluan; saat
+ * onPageStarted-nya dinilai belum ada catatan, dan sesudah take() mencatat tidak ada onPageStarted kedua. Jadi
+ * catatan sementara dipasang sinkron di create() ([beginPopup], sebelum window.open kembali ke skrip halaman),
+ * dikonfirmasi take() kalau popup benar jadi tab ([confirmPopup]), dibatalkan kalau vonisnya iklan/skrip/kosong
+ * ([cancelPopup] mengembalikan catatan pengawasan sebelumnya). Bajakan yang ditahan selagi sementara diingat
+ * ([peekHeldUrl]) supaya tab asal tetap bisa ditutup 521 sesudah tab tujuan lahir dan jejaknya ditempel.
+ *
  * v0.36.521 (pindah jejak): ditahan saja menyisakan tab asal dobel dengan tab tujuan, dan batas tab cuma 6. Jadi snapshot
  * jejak pembuka ditempel ke catatan saat tab tujuan lahir ([attachDestination]), dan hanya kalau bajakan benar-benar
  * ditahan jejak itu dipindah ke daftar Kembali tab tujuan lalu tab asal ditutup tanpa Urungkan (tab yang sengaja dibuang
@@ -131,6 +141,9 @@ internal class TabHijack {
         var destKey: Int? = null,
         var trail: List<String> = emptyList(),
         var assessedUrl: String? = null,
+        var provisional: Boolean = false,
+        var sebelumnya: Catatan? = null,
+        var heldUrl: String? = null,
     )
 
     /** v0.36.521: warisan tab pembuka buat tab tujuan popup: kunci tab tujuan + jejak alamat pembuka (snapshot saat popup lahir). */
@@ -145,6 +158,46 @@ internal class TabHijack {
         catatan[key] = Catatan(openerHost)
         while (catatan.size > MAX_CATATAN) catatan.remove(catatan.keys.first())
     }
+
+    /**
+     * v0.36.526: popup baru mulai dibuat (onCreateWindow, sinkron di dalam window.open): pasang catatan pengawasan
+     * SEMENTARA sekarang, sebelum form POST popunder di tab pembuka sempat mulai dan lolos dari penilaian
+     * onPageStarted karena catatan take() yang async belum ada. Catatan pengawasan sebelumnya disimpan di dalam
+     * catatan sementara dan dikembalikan [cancelPopup] kalau popup ini ternyata tidak jadi tab.
+     */
+    fun beginPopup(key: Int, openerHost: String) {
+        if (openerHost.isEmpty()) return
+        val lama = catatan.remove(key)
+        val sebelumnya = if (lama?.provisional == true) lama.sebelumnya else lama
+        catatan[key] = Catatan(openerHost, provisional = true, sebelumnya = sebelumnya)
+        while (catatan.size > MAX_CATATAN) catatan.remove(catatan.keys.first())
+    }
+
+    /** v0.36.526: popup sementara benar jadi tab (vonis TAB di take()): catatan sementara jadi pengawasan tetap. */
+    fun confirmPopup(key: Int) {
+        val c = catatan[key] ?: return
+        c.provisional = false
+        c.sebelumnya = null
+    }
+
+    /**
+     * v0.36.526: popup sementara tidak jadi tab (vonis iklan/skrip, tanpa alamat, app link, render mati): buang
+     * catatan sementaranya dan kembalikan pengawasan popup sebelumnya apa adanya. Catatan yang sudah dikonfirmasi
+     * tidak disentuh.
+     */
+    fun cancelPopup(key: Int) {
+        val c = catatan[key] ?: return
+        if (!c.provisional) return
+        catatan.remove(key)
+        c.sebelumnya?.let { catatan[key] = it }
+    }
+
+    /**
+     * v0.36.526: alamat bajakan terakhir yang ditahan di tab [key], atau null. Dipakai sesudah tab tujuan lahir:
+     * bajakan yang ditahan selagi catatan masih sementara (tab tujuan belum ada, warisan belum bisa ditempel) tetap
+     * bisa menutup tab asal 521 begitu jejaknya ditempel, bukan berhenti di spanduk Buka.
+     */
+    fun peekHeldUrl(key: Int): String? = catatan[key]?.heldUrl
 
     /**
      * v0.36.521 (pindah jejak): tab tujuan popup benar-benar lahir (bukan dimuat di tab yang sama karena penuh): tempelkan
@@ -238,6 +291,7 @@ internal class TabHijack {
             catatan.remove(key)
             return false
         }
+        c.heldUrl = url // v0.36.526: diingat buat penutupan 521 kalau tab tujuan baru lahir sesudahnya
         return true
     }
 

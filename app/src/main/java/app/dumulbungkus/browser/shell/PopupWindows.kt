@@ -70,6 +70,13 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             tmp.destroy()
             return false
         }
+        // v0.36.526 (balapan catatan): pengawasan tab pembuka dipasang SEMENTARA sekarang, sinkron di dalam
+        // window.open. Dulu catatan baru dibuat di take() yang async menunggu WebView sementara menangkap alamat,
+        // jadi form POST popunder di tab pembuka bisa mulai duluan dan lolos penilaian onPageStarted 525 tanpa
+        // catatan apa pun (lapangan sesudah 525: mendarat lagi di gply711, daftar navigasi berhenti di POPUP-TAB).
+        if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) {
+            tabHijack.beginPopup(openerKey, openerHost)
+        }
         var done = false
         // v0.36.103: WebView sementara ini juga bisa kehilangan proses render; tanpa penanganan sistem mematikan proses app
         var gone = false
@@ -116,9 +123,13 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                 }
             }
             // v0.36.520 (bajak tab asal): popup TAB yang benar-benar jadi tab memulai pengawasan tab pembuka ([TabHijack]);
-            // hanya saat adblock+navGuard nyala dan situs pembuka tidak diizinkan, sekelas gerbang vonis lain di sini
+            // hanya saat adblock+navGuard nyala dan situs pembuka tidak diizinkan, sekelas gerbang vonis lain di sini.
+            // v0.36.526: catatannya sudah dipasang sementara di create(); di sini dikonfirmasi jadi tetap, atau
+            // dibatalkan (pengawasan popup sebelumnya kembali) kalau vonisnya bukan tab.
             if (!ad && !scripted && AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) {
-                tabHijack.notePopupTab(openerKey, openerHost) // v0.36.523: tanpa jam, pengawasan tidak kedaluwarsa
+                tabHijack.confirmPopup(openerKey) // v0.36.523: tanpa jam, pengawasan tidak kedaluwarsa
+            } else {
+                tabHijack.cancelPopup(openerKey)
             }
             // v0.36.89: lewat Handler utama. tmp.post() tidak pernah jalan: WebView sementara tidak menempel di layar,
             // jadi runnable-nya menunggu "attach" yang tidak datang dan tab link tidak pernah dibuka
@@ -136,6 +147,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                     take(u)
                 } else if (!done) {
                     done = true
+                    tabHijack.cancelPopup(openerKey) // v0.36.526: popup app link bukan tab, catatan sementara batal
                     val opened = AppLink.open(activity, app)
                     AdBlock.noteNav(app.url, true, false, onLink, if (opened) "APP" else "APP-GAGAL")
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -157,6 +169,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
 
             override fun onRenderProcessGone(v: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                 done = true
+                tabHijack.cancelPopup(openerKey) // v0.36.526: popup mati sebelum jadi tab, catatan sementara batal
                 killTmp()
                 return true
             }
@@ -167,6 +180,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             if (!done) {
                 done = true
+                tabHijack.cancelPopup(openerKey) // v0.36.526: popup tanpa alamat bukan tab, catatan sementara batal
                 AdBlock.noteNav("(popup tanpa alamat)", true, false, onLink, "POPUP-KOSONG")
                 killTmp()
             }

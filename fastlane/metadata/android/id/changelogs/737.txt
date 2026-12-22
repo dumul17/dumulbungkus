@@ -1,0 +1,1 @@
+Bajakan tab asal lewat popunder yang mulai sebelum popup tercatat kini ditahan juga.

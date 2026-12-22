@@ -121,6 +121,15 @@ class NavGuardTest {
         // yang diloloskan NavGuard ditandai, yang ditahan tidak: POST ke alamat yang sama sesudahnya tetap ditahan
         val g = badan()
         assertTrue(g.contains("if (!hold && !shapeHold && !hijackHold && view != null) tabHijack.markAssessed(System.identityHashCode(view), u)"))
+        // v0.36.526: catatan pengawasan dipasang sementara di create() sinkron, bukan menunggu take() async yang
+        // kalah balapan dari form POST popunder; take() mengonfirmasi atau membatalkannya
+        val w = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
+        val mulai = w.indexOf("tabHijack.beginPopup(openerKey, openerHost)")
+        val ambil = w.indexOf("fun take(u: String?)")
+        val konfirmasi = w.indexOf("tabHijack.confirmPopup(openerKey)", ambil)
+        assertTrue("beginPopup harus di create() sebelum take()", mulai >= 0 && ambil > mulai && konfirmasi > ambil)
+        assertFalse("notePopupTab async di take() tidak boleh kembali", w.contains("tabHijack.notePopupTab("))
+        assertTrue(w.contains("tabHijack.cancelPopup(openerKey)"))
     }
 
     @Test fun buangPelacakHanyaJalanKalauTidakDitahan() {

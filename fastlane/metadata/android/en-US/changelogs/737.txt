@@ -1,0 +1,1 @@
+Opener-tab popunder hijacks that start before the popup is recorded are now held too.
