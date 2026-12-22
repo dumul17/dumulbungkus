@@ -1,0 +1,1 @@
+Mark ad now suggests the shared address prefix of a banner family on the page.

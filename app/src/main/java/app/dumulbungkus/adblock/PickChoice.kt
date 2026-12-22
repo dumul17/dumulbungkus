@@ -21,6 +21,39 @@ object PickChoice {
         return short.length >= 5 && short in long
     }
 
+    private val GENERIC = setOf("img", "images", "image", "static", "uploads", "upload", "media", "thumbs", "thumb", "assets", "files", "data", "pic", "pics")
+
+    private fun pathOf(url: String): String =
+        ("/" + url.substringAfter("://").substringAfter('/', "")).substringBefore('?').substringBefore('#').lowercase()
+
+    /**
+     * v0.36.515: awalan path bersama keluarga banner sehalaman, atau null kalau sendirian/generik.
+     * Calon dari batas segmen dan awalan nama berkas sebelum angka; keluarga minimal 3 gambar lain
+     * sehost yang cocok; segmen terakhir generik tidak pernah cukup (uji contoh-lawan: /thumbs/
+     * menangkap thumbnail konten, /thumbs/nov_ tidak). Hasil: awalan + jumlah gambar cocok.
+     */
+    fun prefixPath(marked: String, page: List<String>): Pair<String, Int>? {
+        val host = marked.substringAfter("://").substringBefore('/').lowercase()
+        val mine = pathOf(marked)
+        if (IMAGE.none { mine.endsWith(it) }) return null
+        val others = page.filter { it != marked && it.substringAfter("://").substringBefore('/').lowercase() == host }
+            .map { pathOf(it) }.filter { p -> IMAGE.any { p.endsWith(it) } }
+        val segs = mine.trim('/').split('/')
+        val cands = LinkedHashSet<String>()
+        for (i in 1 until segs.size) cands.add("/" + segs.take(i).joinToString("/") + "/")
+        val file = segs.last()
+        val cut = file.indexOfFirst { it.isDigit() }
+        if (cut >= 3) cands.add("/" + segs.dropLast(1).joinToString("/").let { if (it.isEmpty()) "" else "$it/" } + file.take(cut))
+        var best: Pair<String, Int>? = null
+        for (c in cands) {
+            val last = c.trim('/').substringAfterLast('/')
+            if (last in GENERIC || c.length < 6) continue
+            val n = others.count { it.startsWith(c) }
+            if (n >= 3 && (best == null || c.length > best.first.length)) best = c to n + 1
+        }
+        return best?.let { (c, n) -> AdRules.cleanPath(c)?.let { it to n } }
+    }
+
     /** Path gambar [url] untuk aturan path, atau null kalau bukan gambar atau tidak ada potongan yang cukup khas. */
     fun imagePath(url: String): String? {
         val path = "/" + url.substringAfter("://").substringAfter('/', "").substringBefore('?').substringBefore('#')

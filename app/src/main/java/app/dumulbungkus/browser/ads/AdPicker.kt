@@ -160,6 +160,18 @@ internal class AdPicker(
                 }
             }
         }
+        // v0.36.515: awalan path bersama keluarga banner sehalaman menggantikan path berkas penuh
+        var pathCount = 0
+        val pageImgs = o.optJSONArray("imgs")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
+        o.optJSONArray("u")?.let { a ->
+            for (i in 0 until a.length()) {
+                val u = a.optString(i)
+                val h = AdBlock.hostOf(u)
+                if (h.isEmpty() || AdBlock.sameSite(h, pageHost) || AdBlock.isNever(h)) continue
+                PickChoice.prefixPath(u, pageImgs)?.let { (pre, n) -> paths.clear(); paths.add(pre); pathCount = n }
+                if (pathCount > 0) break
+            }
+        }
         val sel = o.optString("s")
         val size = "${o.optInt("w")}x${o.optInt("h")}"
         val labels = ArrayList<String>()
@@ -173,7 +185,10 @@ internal class AdPicker(
             kinds.add('t')
         }
         if (paths.isNotEmpty()) {
-            labels.add(activity.getString(R.string.br_pick_block_path, paths.joinToString(", ")))
+            labels.add(
+                if (pathCount > 0) activity.getString(R.string.br_pick_block_path_family, paths.joinToString(", "), pathCount)
+                else activity.getString(R.string.br_pick_block_path, paths.joinToString(", ")),
+            )
             kinds.add('p')
         }
         if (sel.isNotEmpty() && pageHost.isNotEmpty() && AdRules.cleanSel(sel) != null) {

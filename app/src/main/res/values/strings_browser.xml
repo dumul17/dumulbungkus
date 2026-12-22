@@ -57,6 +57,7 @@ Tombol Back = batal</string>
     <string name="br_pick_block_source">Blokir sumbernya: %1$s</string>
     <string name="br_pick_block_twin">Blokir sumbernya (namanya mirip situs ini): %1$s</string>
     <string name="br_pick_block_path">Blokir alamat gambarnya: %1$s</string>
+    <string name="br_pick_block_path_family">Blokir alamat gambarnya: %1$s (%2$d gambar sehalaman)</string>
     <string name="br_pick_hide_box">Sembunyikan kotaknya di %1$s (%2$s)</string>
     <string name="br_pick_remove_title">Buang iklan ini?</string>
     <string name="br_pick_save">Simpan</string>

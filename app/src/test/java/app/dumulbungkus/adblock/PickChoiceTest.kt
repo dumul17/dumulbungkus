@@ -20,4 +20,18 @@ class PickChoiceTest {
         assertNull(PickChoice.imagePath("https://a.example.com/frame.html"))
         assertNull(PickChoice.imagePath("https://a.example.com/a.js"))
     }
+    @Test
+    fun awalanBersamaKeluargaBanner() {
+        val page = listOf("https://www.gambar123.com/pic/o/logo_001.png") +
+            listOf("maluku", "penta", "diva11", "holy").map { "https://www.gambar123.com/xf/tramp/xyz_$it.gif" }
+        assertEquals("/xf/tramp/" to 5, PickChoice.prefixPath(page[1], page))
+    }
+
+    @Test
+    fun awalanGenerikDanSendirianDitolak() {
+        val thumbs = listOf("nov_1.jpg", "nov_2.jpg", "nov_3.jpg", "nov_4.jpg", "konten_1.jpg")
+            .map { "https://assets.example.video/thumbs/$it" }
+        assertEquals("/thumbs/nov_" to 4, PickChoice.prefixPath(thumbs[0], thumbs))
+        assertNull(PickChoice.prefixPath(thumbs[4], thumbs))
+    }
 }

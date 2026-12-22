@@ -57,6 +57,7 @@ Back button = cancel</string>
     <string name="br_pick_block_source">Block its source: %1$s</string>
     <string name="br_pick_block_twin">Block its source (name resembles this site): %1$s</string>
     <string name="br_pick_block_path">Block the image address: %1$s</string>
+    <string name="br_pick_block_path_family">Block the image address: %1$s (%2$d images on this page)</string>
     <string name="br_pick_hide_box">Hide its box on %1$s (%2$s)</string>
     <string name="br_pick_remove_title">Remove this ad?</string>
     <string name="br_pick_save">Save</string>

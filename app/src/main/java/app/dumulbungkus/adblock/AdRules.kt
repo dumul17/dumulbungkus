@@ -727,7 +727,8 @@ object AdRules {
     if (!e) return JSON.stringify({none: 1});
     var t = floatRoot(e) || up(e), r = t.getBoundingClientRect();
     var big = r.width * r.height > 0.5 * window.innerWidth * window.innerHeight;
-    var out = JSON.stringify({u: urls(t), s: big ? '' : (sel(t, true) || sel(t, false)), t: t.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height)});
+    var imgs = []; try { var qi = document.querySelectorAll('img'); for (var k = 0; k < qi.length && imgs.length < 80; k++) { var iu = abs(qi[k].currentSrc || qi[k].src || ''); if (iu && imgs.indexOf(iu) < 0) imgs.push(iu); } } catch (x) {}
+    var out = JSON.stringify({u: urls(t), imgs: imgs, s: big ? '' : (sel(t, true) || sel(t, false)), t: t.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height)});
     try {
       t.style.setProperty('outline', '3px solid #f00', 'important');
       setTimeout(function () { try { t.style.removeProperty('outline'); } catch (z) {} }, 1500);
