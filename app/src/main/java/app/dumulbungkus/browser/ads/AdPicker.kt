@@ -11,6 +11,7 @@ import app.dumulbungkus.browser.shell.BrowserToast
 import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdRules
+import app.dumulbungkus.adblock.PickChoice
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -145,11 +146,18 @@ internal class AdPicker(
         }
         val pageHost = AdBlock.hostOf(pageUrl())
         val hosts = LinkedHashSet<String>()
+        val twins = LinkedHashSet<String>()
+        val paths = LinkedHashSet<String>()
         o.optJSONArray("u")?.let { a ->
             for (i in 0 until a.length()) {
-                val h = AdBlock.hostOf(a.optString(i))
-                if (h.isNotEmpty() && !AdBlock.sameSite(h, pageHost) && !AdBlock.isNever(h) && AdRules.cleanHost(h) != null) hosts.add(h)
-                if (hosts.size >= 6) break
+                val u = a.optString(i)
+                val h = AdBlock.hostOf(u)
+                // aturan path hanya berlaku untuk pihak ketiga, jadi alamat milik situs sendiri tidak ditawarkan
+                if (h.isEmpty() || AdBlock.sameSite(h, pageHost) || AdBlock.isNever(h)) continue
+                if (paths.size < 4) PickChoice.imagePath(u)?.let { paths.add(it) }
+                if (hosts.size + twins.size < 6 && AdRules.cleanHost(h) != null) {
+                    if (PickChoice.isTwin(h, pageHost)) twins.add(h) else hosts.add(h)
+                }
             }
         }
         val sel = o.optString("s")
@@ -160,6 +168,14 @@ internal class AdPicker(
             labels.add(activity.getString(R.string.br_pick_block_source, hosts.joinToString(", ")))
             kinds.add('h')
         }
+        if (twins.isNotEmpty()) {
+            labels.add(activity.getString(R.string.br_pick_block_twin, twins.joinToString(", ")))
+            kinds.add('t')
+        }
+        if (paths.isNotEmpty()) {
+            labels.add(activity.getString(R.string.br_pick_block_path, paths.joinToString(", ")))
+            kinds.add('p')
+        }
         if (sel.isNotEmpty() && pageHost.isNotEmpty() && AdRules.cleanSel(sel) != null) {
             labels.add(activity.getString(R.string.br_pick_hide_box, pageHost, size))
             kinds.add('c')
@@ -168,7 +184,7 @@ internal class AdPicker(
             info(activity.getString(R.string.br_pick_nothing))
             return
         }
-        val checked = BooleanArray(labels.size) { true }
+        val checked = BooleanArray(labels.size) { kinds[it] != 't' } // sumber kembaran harus dicentang sendiri
         MaterialAlertDialogBuilder(activity)
             .setTitle(activity.getString(R.string.br_pick_remove_title))
             .setMultiChoiceItems(labels.toTypedArray(), checked) { _, i, on -> checked[i] = on }
@@ -177,8 +193,12 @@ internal class AdPicker(
                 var reload = false
                 for (i in kinds.indices) {
                     if (!checked[i]) continue
-                    if (kinds[i] == 'h') {
-                        n += AdRules.addUser(activity, hosts, null)
+                    if (kinds[i] != 'c') {
+                        n += when (kinds[i]) {
+                            'p' -> AdRules.addUser(activity, emptyList(), null, paths)
+                            't' -> AdRules.addUser(activity, twins, null)
+                            else -> AdRules.addUser(activity, hosts, null)
+                        }
                         reload = true
                     } else {
                         n += AdRules.addUser(activity, emptyList(), pageHost to sel)

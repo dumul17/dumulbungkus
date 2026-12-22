@@ -1,0 +1,1 @@
+Tandai iklan tidak lagi mencentang otomatis domain kembaran, dan bisa memblokir alamat gambarnya saja.

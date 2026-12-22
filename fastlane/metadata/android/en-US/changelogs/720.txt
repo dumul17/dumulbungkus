@@ -1,0 +1,1 @@
+Mark ad no longer pre-ticks look-alike domains, and can block just the image address.
