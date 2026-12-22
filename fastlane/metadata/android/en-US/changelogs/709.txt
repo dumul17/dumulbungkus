@@ -1,0 +1,1 @@
+User scriptlet rules may now target youtube.com, so the set-constant rules that clear player ad data can be saved. Other protected hosts stay rejected.

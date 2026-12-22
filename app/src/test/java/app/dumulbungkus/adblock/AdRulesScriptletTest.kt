@@ -46,7 +46,23 @@ class AdRulesScriptletTest {
         assertEquals("#@#+js(window-open-defuser)", AdRules.cleanScriptlet("#@#+js(wod)"))
     }
 
+    @Test fun penyaringMenerimaEmpatAturanYoutubeDanSubdomainnya() {
+        for (line in listOf(
+            "youtube.com##+js(set, ytInitialPlayerResponse.playerAds, undefined)",
+            "youtube.com##+js(set, ytInitialPlayerResponse.adPlacements, undefined)",
+            "youtube.com##+js(set, ytInitialPlayerResponse.adSlots, undefined)",
+            "youtube.com##+js(set, playerResponse.adPlacements, undefined)",
+        )) assertEquals(line.replace("set,", "set-constant,"), AdRules.cleanScriptlet(line))
+        assertEquals(
+            "m.youtube.com##+js(set-constant, ytInitialPlayerResponse.adPlacements, undefined)",
+            AdRules.cleanScriptlet("m.youtube.com##+js(set, ytInitialPlayerResponse.adPlacements, undefined)"),
+        )
+        assertEquals("a.com,youtube.com##+js(window-open-defuser)", AdRules.cleanScriptlet("a.com,youtube.com##+js(wod)"))
+    }
+
     @Test fun penyaringMenolakHostPentingDanBarisRusak() {
+        assertNull(AdRules.cleanScriptlet("google.com##+js(wod)"))
+        assertNull("campuran youtube dengan host penting lain tetap gagal", AdRules.cleanScriptlet("youtube.com,terabox.com##+js(wod)"))
         assertNull(AdRules.cleanScriptlet("terabox.com##+js(wod)"))
         assertNull(AdRules.cleanScriptlet("x.terabox.com##+js(aopr, a.b)"))
         assertNull("satu host penting di daftar menggagalkan seluruh baris", AdRules.cleanScriptlet("a.com,terabox.com##+js(wod)"))

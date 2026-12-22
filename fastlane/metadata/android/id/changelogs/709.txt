@@ -1,0 +1,1 @@
+Aturan scriptlet pengguna sekarang boleh menarget youtube.com, jadi aturan set-constant pembersih data iklan pemutar bisa disimpan. Host penting lain tetap ditolak.

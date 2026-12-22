@@ -134,12 +134,14 @@ object AdRules {
     /**
      * v0.36.454: satu baris scriptlet pengguna (`situs.com##+js(aopr, a.b.c)`, atau `#@#` untuk pengecualian) jadi baris baku ([Scriptlets.line]),
      * atau null. Lewat [Scriptlets.parse] (bentuk, jumlah argumen, jalur properti) ditambah dua syarat khusus penyimpanan: aturan pasang harus menyebut situs
-     * (tidak ada "semua situs": JS-nya tidak mengenal daftar host penting) dan tidak boleh menarget host penting ([AdBlock.isNever]).
+     * (tidak ada "semua situs": JS-nya tidak mengenal daftar host penting) dan tidak boleh menarget host penting ([AdBlock.isNever]),
+     * kecuali youtube.com beserta subdomainnya (v0.36.498): aturan set-constant pengguna untuk membersihkan data iklan pemutar
+     * memang harus menyebut situs itu; pengecualian ini hanya di penyaring scriptlet, daftar NEVER jaringan tidak disentuh.
      */
     internal fun cleanScriptlet(raw: String): String? {
         val r = Scriptlets.parse(raw) ?: return null
         if (!r.exception && "*" in r.hosts) return null
-        if (r.hosts.any { it != "*" && AdBlock.isNever(it) }) return null
+        if (r.hosts.any { it != "*" && it != "youtube.com" && !it.endsWith(".youtube.com") && AdBlock.isNever(it) }) return null
         return Scriptlets.line(r)
     }
 
