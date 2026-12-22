@@ -19,6 +19,7 @@ import app.dumulbungkus.browser.tools.FreshLoadGuard
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RenderDeathBrake
+import app.dumulbungkus.browser.tools.TabHijack
 import app.dumulbungkus.storage.SniffHeaders
 
 /**
@@ -32,6 +33,7 @@ internal class PageEvents(
     private val host: Host,
     private val collector: SniffCollector,
     private val verticalGate: VerticalEntry.Gate,
+    private val tabHijack: TabHijack,
 ) {
     interface Host {
         val web: WebView
@@ -65,6 +67,12 @@ internal class PageEvents(
 
         /** v0.36.400 (batch 5 capture): halaman tab aktif pindah ke [url]; pending username origin lain dibatalkan. */
         fun capturePageMoved(url: String?)
+
+        /** v0.36.525: bajakan tak tercatat di tab asal [view] ke [url] ditahan; sama seperti NavGuard.Host.hijackHeld. */
+        fun hijackHeld(view: WebView?, url: String): Boolean
+
+        /** v0.36.525: bajakan ditahan tapi tab asal tidak ditutup: spanduk Buka seperti NavGuard.Host.held. */
+        fun held(url: String)
     }
 
     /** v0.36.241: anti-loop muat segar per tab+alamat saat masuk rute vertikal lewat SPA. */
@@ -123,6 +131,25 @@ internal class PageEvents(
     }
 
     fun started(view: WebView?, url: String?) {
+        // v0.36.525 (bajak tab tak tercatat): navigasi POST halaman utama tidak pernah sampai ke NavGuard
+        // (shouldOverrideUrlLoading tidak dipanggil untuk POST), jadi popunder form POST lolos tanpa catatan.
+        // onPageStarted selalu terpanggil: tab pembuka yang diawasi dinilai di sini sebelum keadaan tab aktif
+        // ditimpa alamat bajakan. Alamat yang sudah dinilai NavGuard/muat internal ditandai dan tidak dinilai ulang.
+        if (view != null && url != null && url.startsWith("http") && tabHijack.startedHeld(
+                System.identityHashCode(view), url, AdBlock.enabled && AdBlock.navGuard,
+                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                AdBlock::isTrustedLoginNav, AdBlock::isShare,
+            )
+        ) {
+            view.stopLoading()
+            AdBlock.noteNav(url, false, false, false, TabHijack.LABEL)
+            AdBlock.blockedOnPage.incrementAndGet()
+            if (!host.hijackHeld(view, url)) {
+                host.held(url) // spanduk Buka seperti 520
+                if (view.canGoBack()) view.goBack() // pulihkan halaman pembuka yang baru saja ditinggalkan POST
+            }
+            return
+        }
         host.stopPickAd() // v0.36.62: halaman baru: pemilih iklan batal
         view?.let { AdBlock.installFrames(it) } // pengaturan bisa berubah dari tab lain: segarkan untuk halaman berikutnya
         view?.let { v ->

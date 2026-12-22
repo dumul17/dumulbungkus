@@ -1,0 +1,1 @@
+Opener-tab hijacks via POST forms (play-button popunders) are now held too.

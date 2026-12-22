@@ -55,6 +55,7 @@ internal class BrowserMenu(
         fun copyPageUrl()
         fun closeBrowser()
         fun goBackOrLeave()
+        fun goForward()
         fun applyAutoplayForHistory(delta: Int)
         fun rebuildBar()
     }
@@ -139,12 +140,7 @@ internal class BrowserMenu(
     /** Semua tombol yang bisa ditaruh di bar bawah: Kembali, Maju, lalu semua item menu. Id disimpan, jangan diubah. */
     fun barDefs(bookmarked: Boolean = false): List<MenuDef> = listOf(
         MenuDef("kembali", activity.getString(R.string.br_browser_back), BrowserPanels.MenuItem(R.drawable.ic_arrow_back, activity.getString(R.string.br_browser_back)) { host.goBackOrLeave() }),
-        MenuDef("maju", activity.getString(R.string.br_browser_forward), BrowserPanels.MenuItem(R.drawable.ic_arrow_forward, activity.getString(R.string.br_browser_forward)) {
-            if (host.web.canGoForward()) {
-                host.applyAutoplayForHistory(1) // v0.36.169 (audit #10)
-                host.web.goForward()
-            }
-        }),
+        MenuDef("maju", activity.getString(R.string.br_browser_forward), BrowserPanels.MenuItem(R.drawable.ic_arrow_forward, activity.getString(R.string.br_browser_forward)) { host.goForward() }),
     ) + menuDefs(bookmarked)
 
     /** Bawaan bar: hanya Kembali dan Maju; item lain (termasuk yang baru di versi berikutnya) tidak tampil sampai ditambahkan user. */

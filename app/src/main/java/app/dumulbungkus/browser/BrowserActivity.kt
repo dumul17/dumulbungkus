@@ -575,7 +575,12 @@ class BrowserActivity : AppCompatActivity() {
             capturePrompt.pageMoved(System.identityHashCode(curTab()).toLong(), url)
             autofillPrompt.pageMoved(url) // v0.36.405: pemilih autofill batal kalau halaman pindah origin
         }
-    }, collector, verticalGate)
+        override fun hijackHeld(view: WebView?, url: String): Boolean = this@BrowserActivity.hijackHeld(view, url)
+        override fun held(url: String) {
+            lastBlockedPopup = url
+            popup?.show(url)
+        }
+    }, collector, verticalGate, tabHijack)
 
     /** v0.36.287: onPause/onResume/onTrimMemory/onDestroy (dipindah ke [BrowserLifecycle]); isi layar, simpanan, dan titipan [ParkedWeb] tetap di sini lewat Host. */
     private val life = BrowserLifecycle(object : BrowserLifecycle.Host {
@@ -649,6 +654,12 @@ class BrowserActivity : AppCompatActivity() {
         override fun copyPageUrl() = this@BrowserActivity.copyPageUrl()
         override fun closeBrowser() = this@BrowserActivity.closeBrowser()
         override fun goBackOrLeave() = this@BrowserActivity.goBackOrLeave()
+        override fun goForward() {
+            if (!web.canGoForward()) return
+            tabHijack.userTookOver(System.identityHashCode(web)) // v0.36.525: Maju = user mengambil alih tab, sekelas Kembali
+            PageAutoplay.forHistory(web, 1) // v0.36.169 (audit #10)
+            web.goForward()
+        }
         override fun applyAutoplayForHistory(delta: Int) = PageAutoplay.forHistory(web, delta)
         override fun rebuildBar() { bottomBar?.rebuild() }
     })
@@ -1289,6 +1300,7 @@ class BrowserActivity : AppCompatActivity() {
         recovery.cancel() // v0.36.98: user memuat alamat lain: pengawas pemulihan tidak berlaku
         fbHome.cancel()
         curTab().url = url // langsung, supaya tab yang diminimalkan sebelum onPageStarted tidak dikira tab baru
+        tabHijack.markAssessed(System.identityHashCode(web), url) // v0.36.525: go() muat internal/user, bukan bajakan tak tercatat
         PageAutoplay.apply(web, url) // v0.36.158: alamat diketik langsung: host sudah diketahui sebelum dimuat
         verticalGate.pageStarted(UrlSuggest.isVerticalFeed(url), !MediaPolicy.requiresGesture(AdBlock.hostOf(url), url)) // v0.36.241
         web.loadUrl(url)

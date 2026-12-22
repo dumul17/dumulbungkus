@@ -104,6 +104,16 @@ internal class PopupTrail(private val windowMs: Long = PopupBurst.WINDOW_MS) {
  * diisi [app.dumulbungkus.adblock.AdBlock.isTrustedLoginNav]); accounts.google.com tetap lolos, google.com ditahan.
  * Pembuka juga dinilai dengan daftar sempit yang sama: tab google.com yang membuka popup ikut diawasi.
  *
+ * v0.36.525 (jalur tak tercatat): bajakan berikutnya tidak tercatat sama sekali di Diagnosa (lapangan 2026-12-22,
+ * sesudah 524: ketukan play membuka popup TAB, tab asal mendarat di gply711.com/index?up=exopopunder, daftar navigasi
+ * berhenti di POPUP-TAB). Sebabnya batas callback Android: shouldOverrideUrlLoading tidak dipanggil untuk navigasi
+ * POST (dan loadUrl programatik), jadi form POST popunder ExoClick tidak pernah dinilai NavGuard dan tidak menulis
+ * catatan. Gestur ketukan play juga tidak bisa membedakan: ia ikut terbawa ke submit-nya. Obatnya penilaian kedua di
+ * onPageStarted ([startedHeld]), yang selalu terpanggil untuk halaman utama: hanya tab pembuka yang diawasi, hanya
+ * alamat yang belum dinilai NavGuard/muat internal ([markAssessed]), pagar konteksnya persis [held]. Navigasi yang
+ * sudah dinilai dan diloloskan NavGuard ditandai supaya tidak dinilai dua kali; yang ditahan tidak ditandai, jadi
+ * alamat yang sama lewat POST sesudahnya tetap ditahan di sini.
+ *
  * v0.36.521 (pindah jejak): ditahan saja menyisakan tab asal dobel dengan tab tujuan, dan batas tab cuma 6. Jadi snapshot
  * jejak pembuka ditempel ke catatan saat tab tujuan lahir ([attachDestination]), dan hanya kalau bajakan benar-benar
  * ditahan jejak itu dipindah ke daftar Kembali tab tujuan lalu tab asal ditutup tanpa Urungkan (tab yang sengaja dibuang
@@ -120,6 +130,7 @@ internal class TabHijack {
         val openerHost: String,
         var destKey: Int? = null,
         var trail: List<String> = emptyList(),
+        var assessedUrl: String? = null,
     )
 
     /** v0.36.521: warisan tab pembuka buat tab tujuan popup: kunci tab tujuan + jejak alamat pembuka (snapshot saat popup lahir). */
@@ -175,6 +186,15 @@ internal class TabHijack {
     }
 
     /**
+     * v0.36.525: alamat [url] di tab [key] sudah dinilai dan diloloskan jalur lain (NavGuard untuk navigasi GET,
+     * muat internal untuk loadUrl programatik): onPageStarted-nya tidak dinilai ulang sebagai bajakan tak tercatat.
+     * Tanpa catatan no-op. Hanya alamat terakhir yang diingat; navigasi berikutnya yang belum dinilai tetap dinilai.
+     */
+    fun markAssessed(key: Int, url: String) {
+        catatan[key]?.assessedUrl = url
+    }
+
+    /**
      * v0.36.523: tab tujuan popup [destKey] ditutup user: warisannya dicabut (jejak tidak bisa dipindah ke tab yang sudah
      * tidak ada), tapi pengawasan tab pembuka tetap hidup; bajakan berikutnya jatuh ke spanduk Buka seperti 520.
      */
@@ -219,6 +239,28 @@ internal class TabHijack {
             return false
         }
         return true
+    }
+
+    /**
+     * v0.36.525: halaman utama tab [key] mulai dimuat ke [url] (onPageStarted) dan alamatnya belum dinilai jalur
+     * lain: ini jalur yang tidak pernah sampai ke NavGuard, terutama form POST popunder (shouldOverrideUrlLoading
+     * tidak dipanggil untuk POST). Dinilai persis [held] tanpa gestur: gestur ketukan play yang memicu popup ikut
+     * terbawa ke submit popunder, jadi ia bukan bukti user mengambil alih tab pembuka. Alamat yang sudah ditandai
+     * [markAssessed] lolos tanpa penilaian ulang. Pagar konteks yang meloloskan (diizinkan/login tepercaya/share)
+     * membuang catatan basi seperti [held].
+     */
+    fun startedHeld(
+        key: Int,
+        url: String,
+        enabled: Boolean,
+        hostOf: (String) -> String,
+        sameSite: (String, String) -> Boolean,
+        isAllowed: (String) -> Boolean,
+        trustedNav: (String) -> Boolean,
+        isShare: (String) -> Boolean,
+    ): Boolean {
+        if (catatan[key]?.assessedUrl?.trimEnd('/') == url.trimEnd('/')) return false // muat internal bisa dinormalisasi WebView (garis miring ujung)
+        return held(key, url, false, enabled, hostOf, sameSite, isAllowed, trustedNav, isShare)
     }
 
     companion object {

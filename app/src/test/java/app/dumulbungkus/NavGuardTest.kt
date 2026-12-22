@@ -106,6 +106,23 @@ class NavGuardTest {
         assertEquals("hijackHeld dipanggil sekali saja", 1, Regex("host\\.hijackHeld\\(").findAll(s).count())
     }
 
+    @Test fun bajakTakTercatatDinilaiDiPageStarted() {
+        // v0.36.525: form POST popunder tidak sampai ke NavGuard; PageEvents.started menilai tab pembuka yang
+        // diawasi sebelum keadaan tab aktif ditimpa, menghentikan muatan, mencatat TAHAN-BAJAK, lalu jalur 521/spanduk
+        val s = AkarSumber.berkas("browser/page/PageEvents.kt").readText()
+        val nilai = s.indexOf("tabHijack.startedHeld(")
+        val stop = s.indexOf("view.stopLoading()", nilai)
+        val catat = s.indexOf("AdBlock.noteNav(url, false, false, false, TabHijack.LABEL)", nilai)
+        val tutup = s.indexOf("host.hijackHeld(view, url)", nilai)
+        val timpa = s.indexOf("host.pageUrl = url.orEmpty()", nilai)
+        assertTrue("startedHeld tidak ketemu", nilai >= 0 && stop > nilai && catat > stop && tutup > catat)
+        assertTrue("penilaian harus sebelum alamat tab ditimpa", tutup < timpa)
+        assertTrue(s.contains("AdBlock::isTrustedLoginNav"))
+        // yang diloloskan NavGuard ditandai, yang ditahan tidak: POST ke alamat yang sama sesudahnya tetap ditahan
+        val g = badan()
+        assertTrue(g.contains("if (!hold && !shapeHold && !hijackHold && view != null) tabHijack.markAssessed(System.identityHashCode(view), u)"))
+    }
+
     @Test fun buangPelacakHanyaJalanKalauTidakDitahan() {
         val s = badan()
         assertTrue(s.contains("if (!hold && !shapeHold && !hijackHold && request.method == \"GET\" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {"))

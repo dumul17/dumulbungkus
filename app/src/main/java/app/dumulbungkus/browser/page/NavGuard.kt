@@ -59,6 +59,7 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                     label = "APP-GAGAL"
                     val back = app.fallback
                     if (back != null && !AdBlock.shouldBlock(back, host.pageHost)) {
+                        tabHijack.markAssessed(System.identityHashCode(view), back) // v0.36.525: muat internal, bukan bajakan tak tercatat
                         view.loadUrl(back)
                     } else {
                         BrowserToast.makeText(view.context, view.context.getString(R.string.br_browser_telegram_missing), Toast.LENGTH_SHORT).show()
@@ -74,6 +75,7 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                     lastRescue = web
                     lastRescueAt = now
                     AdBlock.noteNav(raw, gesture, request.isRedirect, false, "SKEMA-WEB")
+                    tabHijack.markAssessed(System.identityHashCode(view), web) // v0.36.525: muat internal penyelamatan FB
                     view.loadUrl(web)
                     return true
                 }
@@ -123,11 +125,15 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
             if (!hold && !shapeHold && !hijackHold && request.method == "GET" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {
                 val clean = Privacy.strip(u)
                 if (clean != null) {
+                    if (view != null) tabHijack.markAssessed(System.identityHashCode(view), clean) // v0.36.525: alamat bersih muat internal
                     view?.loadUrl(clean)
                     return true
                 }
             }
             AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else if (shapeHold) AdShape.NAV_LABEL else if (hijackHold) TabHijack.LABEL else "ok")
+            // v0.36.525: yang diloloskan di sini ditandai, onPageStarted-nya tidak dinilai ulang; yang ditahan tidak
+            // ditandai, jadi alamat yang sama lewat POST (tak tercatat) sesudahnya tetap ditahan di PageEvents
+            if (!hold && !shapeHold && !hijackHold && view != null) tabHijack.markAssessed(System.identityHashCode(view), u)
             // v0.36.425: tujuan ketukan sungguhan (ada gestur, bukan lompatan server, tidak ditahan) dicatat sebagai bukti sah host; hanya diamati
             if (!hold && !shapeHold && !hijackHold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap(AdBlock.hostOf(u))
             if (hold || shapeHold || hijackHold) {
@@ -173,7 +179,9 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
             return true
         }
         AdBlock.noteNav(dest, true, false, onLink, "DEBOUNCE")
-        view.loadUrl(Privacy.strip(dest) ?: dest)
+        val tujuan = Privacy.strip(dest) ?: dest
+        tabHijack.markAssessed(System.identityHashCode(view), tujuan) // v0.36.525: tujuan debounce muat internal
+        view.loadUrl(tujuan)
         return true
     }
 

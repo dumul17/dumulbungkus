@@ -30,6 +30,19 @@ class TabHijackTest {
 
     private fun sesudahPopup(): TabHijack = TabHijack().also { it.notePopupTab(1, "eporner.com") }
 
+    private fun startedHeld(
+        t: TabHijack,
+        url: String = "https://gply711.com/index?up=exopopunder",
+        key: Int = 1,
+        enabled: Boolean = true,
+        allowed: Set<String> = emptySet(),
+        trusted: Set<String> = emptySet(),
+        share: Boolean = false,
+    ): Boolean = t.startedHeld(
+        key, url, enabled, ::hostOf, ::sameSite,
+        { it in allowed }, { it in trusted }, { share },
+    )
+
     @Test fun bajakanLapanganDitahan() {
         // popup TAB ke video satu situs, 3 detik kemudian tab asal lompat ke redirector lintas situs tanpa gestur
         assertTrue(held(sesudahPopup()))
@@ -218,6 +231,64 @@ class TabHijackTest {
         assertEquals(listOf("https://c.example/"), TabHijack.gabungJejak(emptyList(), listOf("https://c.example/"), 30))
         assertEquals(emptyList<String>(), TabHijack.gabungJejak(listOf("https://a.example/"), emptyList(), 0))
         assertEquals("BAJAK-TUTUP", TabHijack.CLOSE_LABEL)
+    }
+
+    @Test fun bajakanPostTombolPlayDitahanDiStarted() {
+        // v0.36.525 lapangan: ketukan play membuka popup TAB, tab asal mendarat di popunder ExoClick tanpa satu pun
+        // catatan navigasi (form POST tidak sampai ke NavGuard). Penilaian kedua di onPageStarted menahannya.
+        val t = sesudahPopup()
+        assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
+        assertTrue(startedHeld(t))
+        // ditahan tidak mengonsumsi: warisan 521 tetap bisa diintip, percobaan berikutnya tetap ditahan
+        assertEquals(2, t.peekWarisan(1)?.destKey)
+        assertTrue(startedHeld(t))
+    }
+
+    @Test fun startedYangSudahDinilaiTidakDinilaiUlang() {
+        // navigasi GET yang diloloskan NavGuard / muat internal ditandai: onPageStarted-nya bukan bajakan
+        val t = sesudahPopup()
+        t.markAssessed(1, "https://gply711.com/index?up=exopopunder")
+        assertFalse(startedHeld(t))
+        // normalisasi garis miring ujung oleh WebView tidak membatalkan tanda
+        val tSlash = sesudahPopup()
+        tSlash.markAssessed(1, "https://gply711.com")
+        assertFalse(startedHeld(tSlash, url = "https://gply711.com/"))
+        // alamat lain yang belum dinilai tetap dinilai (tanda hanya untuk alamat terakhir itu)
+        assertTrue(startedHeld(t, url = "https://clladss.com/get/?spot_id=1"))
+        // tanda di tab lain / tanpa catatan no-op
+        val t2 = TabHijack()
+        t2.markAssessed(1, "https://gply711.com/index?up=exopopunder")
+        assertFalse(startedHeld(t2))
+        // popup berikutnya mencatat ulang: tanda lama ikut hilang
+        val t3 = sesudahPopup()
+        t3.markAssessed(1, "https://gply711.com/index?up=exopopunder")
+        t3.notePopupTab(1, "eporner.com")
+        assertTrue(startedHeld(t3))
+    }
+
+    @Test fun startedPagarKonteksTetapLolos() {
+        // satu situs (hop pertama) lolos dan pengawasan tetap hidup
+        val t = sesudahPopup()
+        assertFalse(startedHeld(t, url = "https://www.eporner.com/getape/?mobile=1"))
+        assertTrue(startedHeld(t))
+        // login tepercaya / diizinkan / share lolos dan catatan basi dibuang, sekelas jalur NavGuard
+        for (kasus in listOf<(TabHijack) -> Boolean>(
+            { startedHeld(it, url = "https://accounts.google.com/o/oauth2/auth", trusted = setOf("accounts.google.com")) },
+            { startedHeld(it, allowed = setOf("gply711.com")) },
+            { startedHeld(it, share = true) },
+        )) {
+            val s = sesudahPopup()
+            assertFalse(kasus(s))
+            assertFalse(startedHeld(s))
+        }
+        // saklar mati, tab lain, tanpa popup: lolos
+        assertFalse(startedHeld(sesudahPopup(), enabled = false))
+        assertFalse(startedHeld(sesudahPopup(), key = 2))
+        assertFalse(startedHeld(TabHijack()))
+        // user mengambil alih tab pembuka: POST berikutnya bukan urusan popup lama
+        val u = sesudahPopup()
+        u.userTookOver(1)
+        assertFalse(startedHeld(u))
     }
 
     @Test fun hostPembukaKosongTidakDicatatDanLabelTetap() {
