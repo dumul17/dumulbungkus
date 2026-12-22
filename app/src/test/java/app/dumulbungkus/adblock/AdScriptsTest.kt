@@ -65,16 +65,33 @@ class AdScriptsTest {
         assertTrue("geseran moved", "moved=" in d)
     }
 
-    // v0.36.512: promo rumah mode bayangan: hanya lapor di Diagnosa, dicetak di depan supaya tidak kena potong, tanpa menyembunyikan.
+    // v0.36.512-513: promo rumah mode bayangan; v0.36.514 dipromosikan ke collapse syarat sempit. Diagnosa tetap hanya membaca.
     @Test fun diagMencatatPromoRumahTanpaMenyembunyikan() {
         val d = AdScripts.DIAG_JS
-        assertTrue("judul bagian", "--- promo rumah (bayangan, tidak disembunyikan) ---" in d)
+        assertTrue("judul bagian", "--- promo rumah (collapse syarat sempit) ---" in d)
         assertTrue("di depan", d.indexOf("--- promo rumah") < d.indexOf("--- teks typing/join me ---"))
         val fn = d.substringAfter("function promoDiag()").substringBefore("walk(document.documentElement);")
-        assertTrue("wajib pendek + ada aksi", "len <= 240 && act > 0" in fn)
+        assertTrue("calon sempit", "len <= 240 && act > 0 && (pos === 'sticky' || pos === 'fixed') && !art && med === 0" in fn)
         assertTrue("batas per calon", "done.length < 4" in fn && "a.length < 4" !in fn) // v0.36.513
         assertTrue("posisi kotak terakhir dicek", "var last = pos ? null : cs(box);" in fn) // v0.36.513
         for (k in listOf(".style", "setProperty", "setAttribute", ".remove(")) assertTrue("mengubah halaman: $k", k !in fn)
+    }
+
+    // v0.36.514: promosi promo rumah ke collapse. Perilaku JS dibuktikan harness DOM scratch + HP; di sini dikunci syarat sempitnya:
+    // sticky/fixed, pendek, ada aksi, luar artikel, tanpa media/formulir, kept menang, revive + undo ikut.
+    @Test fun collapsePromoRumahSyaratSempit() {
+        val s = AdScripts.COLLAPSE_JS
+        val fn = s.substringAfter("function promoOk(box)").substringBefore("function sideLabels(el)")
+        assertTrue("sticky/fixed saja", "pos !== 'sticky' && pos !== 'fixed'" in fn)
+        assertTrue("di luar artikel", "box.closest('article')" in fn)
+        assertTrue("pendek + frasa", "t.length > 240 || !PROMO.test(t)" in fn)
+        assertTrue("tanpa media/formulir", "PROMOMEDIA" in fn && "img,picture,video,audio,iframe" in s)
+        assertTrue("ada aksi", "a[href],button,[role=button]" in fn)
+        assertTrue("kept menang", "promoKept(box)" in fn && "__dumulKept" in s.substringAfter("function promoKept(box)").substringBefore("function promoOk(box)"))
+        assertTrue("masuk scan", "scanPromo();" in s)
+        assertTrue("revive promo", "promoOk(S.rbox[w])" in s)
+        assertTrue("undo promo", "S.rbox = []" in s)
+        assertTrue("log promo", "hide(box, 'promo')" in s)
     }
 
     // v0.36.345: bar "Bergabung grup" disembunyikan hanya kalau teks/aria-label-nya persis ajakan gabung;

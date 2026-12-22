@@ -996,7 +996,9 @@ internal object AdScripts {
      * ikut disembunyikan; (4) pembungkus yang kemudian diisi konten lain dikembalikan; (5) v0.36.415: label "Advertisement"/"Iklan" juga
      * jadi pemicu (slotnya tidak perlu cocok selektor): kotak terdekat yang isinya HANYA label + iframe pihak ketiga/`ins`/kotak kosong
      * setinggi slot (tanpa teks, tautan, gambar besar, media, formulir) diruntuhkan; label yang terpisah dari slotnya dihapus bersama saudara
-     * slotnya. Elemen tersembunyi LAIN (menu, dialog) membuat
+     * slotnya. (6) v0.36.514: promo rumah sempit ("baca dengan sedikit/tanpa iklan", "ad-free") ikut diruntuhkan HANYA bila kotak
+     * sticky/fixed, teks <= 240 huruf, ada tautan/tombol, di luar artikel, dan tanpa media/formulir; data bayangan 512-513
+     * (Tempo 4 calon sticky/fixed bukan artikel, Kompas nol) jadi gerbang promosinya. Elemen tersembunyi LAIN (menu, dialog) membuat
      * pembungkus dianggap berisi, jadi tidak disentuh. Tidak menyentuh slot yang memuat media/formulir, tag struktur (main, article,
      * nav, form, tabel, dst.), atau role penting. Satu `querySelectorAll` per pindai, jeda minimal 1,5 dtk, paling banyak 30 pindai.
      */
@@ -1006,7 +1008,7 @@ internal object AdScripts {
   var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
   var SKIP = /(^|\.)(terabox\.com|1024tera\.com|1024terabox\.com|teraboxapp\.com|drive\.google\.com|docs\.google\.com|youtube\.com|whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|reddit\.com|twitch\.tv|github\.com)${'$'}/;
   if (!host || SKIP.test(host)) return;
-  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], runs: 0 };
+  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], rbox: [], runs: 0 }; // v0.36.514: rbox = promo rumah
   var SEL = __SEL__;
   var LABEL = /^(ad|ads|advertisement|advertisements|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices)${'$'}/i;
   var STRUCT = /^(BODY|HTML|HEAD|MAIN|ARTICLE|NAV|HEADER|FOOTER|FORM|DIALOG|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|COLGROUP|COL|CAPTION|SELECT|OPTION|VIDEO|AUDIO|OBJECT|EMBED|CANVAS)${'$'}/;
@@ -1381,6 +1383,67 @@ internal object AdScripts {
       }
     }
   }
+  // v0.36.514: promo rumah ("baca dengan sedikit iklan") dipromosikan dari bayangan 512-513 ke collapse, syaratnya SEMPIT:
+  // frasa promo + kotak sticky/fixed + teks <= 240 huruf + ada aksi + di luar artikel + tanpa media/formulir. kept menang,
+  // izin per situs menang di CosmeticJs.build (collapse tidak dipasang), bisa diurungkan dan dihidupkan lagi revive() bila isi berubah.
+  var PROMO = /(sedikit|minim|tanpa|bebas)\s+iklan|iklan\s+(yang\s+)?(lebih\s+)?sedikit|(fewer|less|without|no)\s+ads\b|\bad[- ]free\b/i;
+  var PROMOMEDIA = 'img,picture,video,audio,iframe,object,embed,canvas,svg,form,input,select,textarea';
+  function promoTxt(e) { return (e.textContent || '').replace(/[\s\u00a0]+/g, ' ').trim(); }
+  function promoKept(box) {
+    if (box.__dumulCss === 2) return true;
+    if (window.__dumulKept && window.__dumulKept(box)) return true;
+    try {
+      var all = box.querySelectorAll('*'), lim = Math.min(all.length, 60);
+      for (var i = 0; i < lim; i++) if (all[i].__dumulCss === 2 || (window.__dumulKept && window.__dumulKept(all[i]))) return true;
+    } catch (e) {}
+    return false;
+  }
+  function promoOk(box) {
+    if (!box || box === document.body || box === document.documentElement || STRUCT.test(box.tagName)) return false;
+    var role = box.getAttribute && box.getAttribute('role');
+    if (role && ROLE.test(role)) return false;
+    var pos = '';
+    try { pos = getComputedStyle(box).position; } catch (e) { return false; }
+    if (pos !== 'sticky' && pos !== 'fixed') return false;
+    if (box.closest && box.closest('article')) return false;
+    var t = promoTxt(box);
+    if (t.length > 240 || !PROMO.test(t)) return false;
+    try {
+      if (box.querySelector(PROMOMEDIA) || box.querySelector('article,main,nav,header,footer')) return false;
+      var act = box.querySelectorAll('a[href],button,[role=button]').length + (box.closest('a[href],button') ? 1 : 0);
+      if (!act) return false;
+    } catch (e) { return false; }
+    return !promoKept(box);
+  }
+  function scanPromo() {
+    var tw;
+    try { tw = document.createTreeWalker(document.body, 4, null); } catch (e) { return; }
+    var tn, k = 0, done = [];
+    while ((tn = tw.nextNode()) && k++ < 8000 && done.length < 4) {
+      if (!/iklan|\bads?\b|ad-free/i.test(tn.nodeValue || '')) continue;
+      var he = tn.parentElement, t = '';
+      for (var i = 0; he && i < 3; he = he.parentElement, i++) {
+        t = promoTxt(he);
+        if (t.length > 160 || PROMO.test(t)) break;
+      }
+      if (!he || INERT.test(he.tagName) || he.tagName === 'TEXTAREA' || !PROMO.test(t)) continue;
+      var box = he, pos = '';
+      for (var j = 0; j < 8; j++) {
+        try { pos = getComputedStyle(box).position; } catch (e) { pos = ''; }
+        if (pos === 'fixed' || pos === 'sticky') break;
+        var up = box.parentElement;
+        if (!up || up === document.body || promoTxt(up).length > 240) break;
+        box = up;
+      }
+      if (done.indexOf(box) >= 0) continue;
+      done.push(box);
+      if (box.__dumulCol) continue;
+      var shown = false;
+      try { var cs = getComputedStyle(box); shown = cs.display !== 'none' && cs.visibility !== 'hidden' && box.getClientRects().length > 0; } catch (e) {}
+      if (!shown || !promoOk(box)) continue;
+      if (hide(box, 'promo')) { S.rbox.push(box); collapseUp(box); } // pembungkus kosongnya ikut runtuh
+    }
+  }
   function sideLabels(el) {
     var a = [el.previousElementSibling, el.nextElementSibling];
     for (var i = 0; i < a.length; i++) {
@@ -1439,6 +1502,11 @@ internal object AdScripts {
       if (flive) { unhide(fb); fb.__dumulFp = 0; } else kf.push(fb);
     }
     S.fbox = kf;
+    var kr = [];
+    for (var w = 0; w < S.rbox.length; w++) {
+      if (promoOk(S.rbox[w])) kr.push(S.rbox[w]); else unhide(S.rbox[w]); // v0.36.514: isi berubah jadi konten nyata = kembali
+    }
+    S.rbox = kr;
   }
   function scan() {
     if (S.off || !document.body) return;
@@ -1459,6 +1527,7 @@ internal object AdScripts {
     try { scanLabels(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {}
     try { scanPseudo(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {}
     try { scanFloat(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {}
+    try { scanPromo(); } catch (e) {} // v0.36.514
   }
   var timer = 0, last = 0;
   function sched() {
@@ -1518,7 +1587,7 @@ internal object AdScripts {
         n++;
       } catch (e) {}
     }
-    S.saved = []; S.wraps = []; S.lbox = []; S.fbox = []; S.pbox = []; S.log = []; S.n = 0;
+    S.saved = []; S.wraps = []; S.lbox = []; S.fbox = []; S.pbox = []; S.rbox = []; S.log = []; S.n = 0;
     return n;
   };
   [800, 2500, 6000, 12000].forEach(function (ms) { setTimeout(sched, ms); });
@@ -2298,8 +2367,8 @@ internal object AdScripts {
     } catch (e) { a.push('(gagal dibaca: ' + e + ')'); }
     return a;
   }
-  // v0.36.512: promo rumah ("baca dengan sedikit iklan"), MODE BAYANGAN: hanya dicetak di Diagnosa, tidak menyembunyikan apa pun.
-  // Calon = kotak pendek (<= 240 huruf) berisi frasa promo DAN tautan/tombol; paragraf berita yang menyebut frasanya tercatat calon=tidak.
+  // v0.36.512-513: promo rumah mode bayangan; v0.36.514 dipromosikan ke COLLAPSE_JS dengan syarat sempit yang sama seperti
+  // calon=ya di sini (sticky/fixed + pendek + aksi + bukan artikel + tanpa media). Fungsi ini tetap hanya membaca.
   function promoDiag() {
     var a = [], done = [];
     var PROMO = /(sedikit|minim|tanpa|bebas)\s+iklan|iklan\s+(yang\s+)?(lebih\s+)?sedikit|(fewer|less|without|no)\s+ads\b|\bad[- ]free\b/i;
@@ -2313,7 +2382,10 @@ internal object AdScripts {
           t = txt(he);
           if (t.length > 160 || PROMO.test(t)) break;
         }
-        if (!he || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA)$/.test(he.tagName) || !PROMO.test(t) || !shown(he)) continue;
+        if (!he || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA)$/.test(he.tagName) || !PROMO.test(t)) continue;
+        var hid = false;
+        for (var hp = he; hp; hp = hp.parentElement) if (hp.__dumulCol) { hid = true; break; }
+        if (!shown(he) && !hid) continue;
         var box = he, pos = '';
         for (var j = 0; j < 8; j++) {
           var st = cs(box);
@@ -2328,8 +2400,11 @@ internal object AdScripts {
         if (done.indexOf(box) >= 0) continue;
         done.push(box);
         var len = txt(box).length, act = box.querySelectorAll('a[href],button,[role=button]').length + (box.closest('a[href],button') ? 1 : 0);
-        a.push('calon=' + (len <= 240 && act > 0 ? 'ya' : 'tidak') + ' huruf=' + len + ' aksi=' + act + ' posisi=' + (pos || 'biasa') +
-          ' artikel=' + (box.closest('article') ? 'ya' : 'tidak') + ' ' + rect(box) + ' "' + t.slice(0, 60) + '"');
+        var med = box.querySelectorAll('img,picture,video,audio,iframe,object,embed,canvas,svg,form,input,select,textarea').length;
+        var art = !!(box.closest && box.closest('article'));
+        a.push('calon=' + (len <= 240 && act > 0 && (pos === 'sticky' || pos === 'fixed') && !art && med === 0 ? 'ya' : 'tidak') +
+          ' huruf=' + len + ' aksi=' + act + ' media=' + med + ' posisi=' + (pos || 'biasa') +
+          ' artikel=' + (art ? 'ya' : 'tidak') + ' disembunyikan=' + (box.__dumulCol ? 'ya' : 'tidak') + ' ' + rect(box) + ' "' + t.slice(0, 60) + '"');
         a.push('  kotak: ' + path(box));
       }
     } catch (e) { a.push('(gagal dibaca: ' + e + ')'); }
@@ -2343,7 +2418,7 @@ internal object AdScripts {
   try { var sl = window.__dumulSlet; out.push('scriptlet=' + (sl ? JSON.stringify({on: sl.on, skip: sl.skip, defused: sl.defused, boosted: sl.boosted, pruned: sl.pruned || 0, log: (sl.log || []).slice(0, 5)}) : 'tidak-terpasang')); } catch (x) {} // v0.36.442
   try { var ud = navigator.userAgentData; out.push('sinyal: uaData=' + (ud ? JSON.stringify({b: (ud.brands || []).map(function (x) { return x.brand + '/' + x.version; }), m: ud.mobile, p: ud.platform}) : 'tidak-ada') + ' chrome=' + (typeof window.chrome) + ' webdriver=' + navigator.webdriver + ' wv=' + /; wv\)/.test(navigator.userAgent) + ' webrtc=' + (typeof window.RTCPeerConnection)); } catch (x) { out.push('sinyal: (gagal dibaca)'); }
   out.push('shadowOpen=' + shadows + ' elemen~' + (20000 - budget));
-  out.push('--- promo rumah (bayangan, tidak disembunyikan) ---'); out.push.apply(out, promoDiag());
+  out.push('--- promo rumah (collapse syarat sempit) ---'); out.push.apply(out, promoDiag());
   out.push('--- teks typing/join me ---'); typing.length ? out.push.apply(out, typing) : out.push('(tidak ada di dokumen utama/shadow terbuka)');
   out.push('--- iframe ---'); frames.length ? out.push.apply(out, frames) : out.push('(tidak ada)');
   out.push('--- elemen fixed/sticky (>60x30) ---'); floats.length ? out.push.apply(out, floats) : out.push('(tidak ada)');
