@@ -1,0 +1,1 @@
+Empty srcdoc ad slots labeled Ad now collapse too.

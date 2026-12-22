@@ -1006,7 +1006,9 @@ internal object AdScripts {
      * setinggi slot (tanpa teks, tautan, gambar besar, media, formulir) diruntuhkan; label yang terpisah dari slotnya dihapus bersama saudara
      * slotnya. (6) v0.36.514: promo rumah sempit ("baca dengan sedikit/tanpa iklan", "ad-free") ikut diruntuhkan HANYA bila kotak
      * sticky/fixed, teks <= 240 huruf, ada tautan/tombol, di luar artikel, dan tanpa media/formulir; data bayangan 512-513
-     * (Tempo 4 calon sticky/fixed bukan artikel, Kompas nol) jadi gerbang promosinya. Elemen tersembunyi LAIN (menu, dialog) membuat
+     * (Tempo 4 calon sticky/fixed bukan artikel, Kompas nol) jadi gerbang promosinya. (7) v0.36.519: kotak `.adsinfo` berlabel CSS
+     * "Ad" yang isinya iframe `srcdoc` KOSONG ikut diruntuhkan lewat jalur label-CSS yang sama (dua pindai, teks pendek, tautan http
+     * menolak); `srcdoc` yang terisi teks/tautan/media menolak dan menghidupkan lagi kotak bila kemudian terisi. Elemen tersembunyi LAIN (menu, dialog) membuat
      * pembungkus dianggap berisi, jadi tidak disentuh. Tidak menyentuh slot yang memuat media/formulir, tag struktur (main, article,
      * nav, form, tabel, dst.), atau role penting. Satu `querySelectorAll` per pindai, jeda minimal 1,5 dtk, paling banyak 30 pindai.
      */
@@ -1199,8 +1201,9 @@ internal object AdScripts {
     }
   }
   // v0.36.417: label iklan BUATAN CSS (::before/::after, tanpa simpul teks) jadi pemicu. Kandidat sempit (kelas/id bertoken reserved, nativeads,
-  // ol_big, pushdown, anchor), label cocok LABEL, isi hanya slot + perabot slot (tombol tutup, teks pendek), dan harus lolos dua pindai berurutan.
-  var PSQ = '[class*="reserved"],[class*="nativeads"],[class*="ol_big"],[class*="pushdown"],[class*="anchor"],[id*="pushdown"],[id*="anchor"]';
+  // ol_big, pushdown, anchor; v0.36.519 + kelas persis adsinfo), label cocok LABEL, isi hanya slot + perabot slot (tombol tutup, teks pendek),
+  // dan harus lolos dua pindai berurutan.
+  var PSQ = '[class*="reserved"],[class*="nativeads"],[class*="ol_big"],[class*="pushdown"],[class*="anchor"],[class~="adsinfo"],[id*="pushdown"],[id*="anchor"]';
   var CLOSE = /(close|tutup|dismiss|closebtn|btnclose|closeiklan)/i;
   var PROSE = /^(P|H[1-6]|BLOCKQUOTE|FIGURE|FIGCAPTION|TIME|LI)${'$'}/;
   function pseudoLabel(el) {
@@ -1212,6 +1215,30 @@ internal object AdScripts {
       if (LABEL.test(pt.trim())) return true;
     }
     return false;
+  }
+  // v0.36.519: iframe srcdoc hanya slot bila dokumennya benar-benar kosong (tanpa teks/tautan/media/formulir).
+  // srcdoc terisi = isi nyata, menolak; tidak terbaca = menolak juga (salah ke arah aman).
+  function srcdocKosong(f) {
+    if (!f.hasAttribute || !f.hasAttribute('srcdoc')) return false;
+    try {
+      var d = f.contentDocument;
+      if (!d || !d.body) return true;
+      if (d.body.querySelector('a[href],img,picture,video,audio,iframe,object,embed,canvas,svg,form,input,select,textarea,button')) return false;
+      var all = d.body.querySelectorAll('*'), lim = Math.min(all.length, 40);
+      for (var i = 0; i < lim; i++) {
+        try { var bg = d.defaultView.getComputedStyle(all[i]).backgroundImage; if (bg && bg !== 'none') return false; } catch (e) {}
+      }
+      var st = [d.body], n = 0;
+      while (st.length) {
+        var e = st.pop();
+        if (++n > 200) return false;
+        for (var c = e.firstChild; c; c = c.nextSibling) {
+          if (c.nodeType === 3) { if ((c.nodeValue || '').trim() && !INERT.test(e.tagName)) return false; }
+          else if (c.nodeType === 1 && !INERT.test(c.tagName)) st.push(c);
+        }
+      }
+      return true;
+    } catch (e) { return false; }
   }
   function closeLike(c) {
     var t = (c.textContent || '').trim();
@@ -1245,7 +1272,12 @@ internal object AdScripts {
         var tg = String(c.tagName).toUpperCase();
         var role = c.getAttribute && c.getAttribute('role');
         if (STRUCT.test(tg) || PROSE.test(tg) || (role && ROLE.test(role))) { st.ok = false; st.why = 'tag ' + tg + (role ? ' role=' + role : ''); return; }
-        if (tg === 'IFRAME') { if (adFrame(c)) st.slot = true; else { st.ok = false; st.why = 'iframe aman'; } continue; }
+        if (tg === 'IFRAME') {
+          if (c.hasAttribute && c.hasAttribute('srcdoc')) {
+            if (srcdocKosong(c)) st.slot = true; else { st.ok = false; st.why = 'srcdoc terisi'; }
+          } else if (adFrame(c)) st.slot = true; else { st.ok = false; st.why = 'iframe aman'; }
+          continue;
+        }
         if (tg === 'INS' || isSlot(c) || gptSlot(c)) { st.slot = true; continue; }
         if (label(c)) continue;
         if (STRUCT2.test(tg)) { if (tg === 'BUTTON' && closeLike(c)) continue; st.ok = false; st.why = 'tag ' + tg; return; }
@@ -1295,6 +1327,7 @@ internal object AdScripts {
       try { var rc = el.getBoundingClientRect(); if (rc.height > vh * 0.9 || rc.width > vw * 1.5) continue; } catch (e) {}
       if (!el.__dumulPend) { el.__dumulPend = S.runs; continue; }
       if (el.__dumulPend >= S.runs) continue;
+      if (promoKept(el)) continue; // v0.36.519: pengecualian pengguna di kotak/anaknya menang
       if (hide(el, 'label-css')) { S.pbox.push(el); collapseUp(el); shellUp(el); }
     }
   }
@@ -1492,8 +1525,11 @@ internal object AdScripts {
       try { if (!plive && pb.querySelector(MEDIAQ + ',a[href^="http"]')) plive = true; } catch (e) {}
       // iframe pihak ketiga = bukti slot (pseudoWalk menyembunyikannya), jadi hanya iframe satu situs/pemutar yang menghidupkan lagi
       try {
-        var fr = pb.querySelectorAll('iframe[src]');
-        for (var f = 0; f < fr.length && !plive; f++) if (!adFrame(fr[f])) plive = true;
+        var fr = pb.querySelectorAll('iframe');
+        for (var f = 0; f < fr.length && !plive; f++) {
+          if (fr[f].hasAttribute && fr[f].hasAttribute('srcdoc')) { if (!srcdocKosong(fr[f])) plive = true; } // v0.36.519: srcdoc kemudian terisi = hidup lagi
+          else if (fr[f].getAttribute('src')) { if (!adFrame(fr[f])) plive = true; }
+        }
       } catch (e) {}
       try {
         var im = pb.querySelectorAll('img[src]');

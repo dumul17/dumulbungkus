@@ -202,6 +202,18 @@ class AdScriptsTest {
         assertTrue("Diagnosa memuat pbox", AdScripts.DIAG_JS.contains("' pbox=' + (c.pbox || []).length"))
     }
 
+    // v0.36.519: kotak .adsinfo berlabel CSS "Ad" berisi iframe srcdoc kosong runtuh lewat jalur label-CSS;
+    // srcdoc terisi menolak + menghidupkan lagi, pengecualian pengguna menang, dua pindai tetap.
+    @Test fun slotSrcdocKosongBerlabelAdRuntuhSempit() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue("kandidat kelas persis adsinfo", s.contains("[class~=\"adsinfo\"]") && !s.contains("[class*=\"adsinfo\"]"))
+        assertTrue("srcdoc kosong dinilai dari dokumennya", s.contains("function srcdocKosong(f)") && s.contains("f.hasAttribute('srcdoc')") && s.contains("d.body.querySelector('a[href],img"))
+        assertTrue("srcdoc terisi menolak", s.contains("st.why = 'srcdoc terisi'"))
+        assertTrue("srcdoc kemudian terisi menghidupkan lagi", s.contains("if (!srcdocKosong(fr[f])) plive = true;"))
+        assertTrue("pengecualian pengguna menang", s.contains("if (promoKept(el)) continue;"))
+        assertTrue("dua pindai tetap", s.contains("el.__dumulPend >= S.runs"))
+    }
+
     // v0.36.416: Diagnosa menjelaskan kenapa label iklan tidak diruntuhkan (keadaan sesi, rantai kotak, label buatan CSS)
     @Test fun diagnosaMemuatBagianRuntuhSlot() {
         val d = AdScripts.DIAG_JS
