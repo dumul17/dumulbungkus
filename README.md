@@ -5,7 +5,7 @@
 <h1 align="center">Bungkus</h1>
 
 <p align="center">
-  <a href="https://github.com/dumul17/dumulbungkus/releases"><img src="https://img.shields.io/github/v/release/dumul17/dumulbungkus?include_prereleases&label=rilis" alt="Rilis"></a>
+  <a href="https://github.com/dumul17/dumulbungkus/releases"><img src="https://img.shields.io/github/v/release/dumul17/dumulbungkus?label=rilis" alt="Rilis"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/dumul17/dumulbungkus" alt="Lisensi"></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84" alt="Android">
 </p>
@@ -43,7 +43,7 @@ Rincian lengkap setiap fitur ada di [docs/FITUR.md](docs/FITUR.md).
 
 ## Pasang
 
-1. Buka halaman [Rilis](https://github.com/dumul17/dumulbungkus/releases) dan unduh berkas `Bungkus-vX.Y.Z.apk` dari bagian **Assets** pada rilis terbaru. Rilis bertanda **Pre-release** adalah versi beta
+1. Buka halaman [Rilis](https://github.com/dumul17/dumulbungkus/releases) dan unduh berkas `Bungkus-v0.36.495.apk` (4.788.057 byte) dari bagian **Assets** pada rilis penuh terbaru v0.36.495. Rilis bertanda **Pre-release** adalah versi beta
 2. Buka berkas APK-nya. Kalau Android meminta, izinkan memasang dari sumber ini
 3. Butuh Android 7.0 (API 24) atau lebih baru
 

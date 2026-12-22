@@ -1,0 +1,1 @@
+README menyebut rilis penuh terbaru v0.36.495 dan lencana rilis tidak lagi menghitung pre-release.
