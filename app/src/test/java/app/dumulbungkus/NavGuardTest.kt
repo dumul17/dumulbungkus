@@ -35,7 +35,7 @@ class NavGuardTest {
         val blok = s.indexOf("AdBlock.shouldBlock(u, host.pageHost)")
         val tahan = s.indexOf("val hold = AdBlock.shouldHoldNav(")
         val pola = s.indexOf("val shapeHold = ")
-        val panggil = s.indexOf("if (!hold && !shapeHold && debounce(view, request, u, onLink)) return true")
+        val panggil = s.indexOf("if (!hold && !shapeHold && !hijackHold && debounce(view, request, u, onLink)) return true")
         val strip = s.indexOf("val clean = Privacy.strip(u)")
         assertTrue("BLOK tidak ketemu", blok >= 0 && tahan >= 0 && pola >= 0 && panggil >= 0 && strip >= 0)
         // v0.36.445: BLOK < TAHAN < pola < debounce < strip
@@ -51,13 +51,28 @@ class NavGuardTest {
         val s = badan()
         assertTrue(s.contains("val shapeHold = !hold && !request.isRedirect && shapeHeld(u, host.pageHost, AdBlock.enabled && AdBlock.navGuard)"))
         // label + jalur spanduk sama dengan TAHAN lama
-        assertTrue(s.contains("if (hold) \"TAHAN\" else if (shapeHold) AdShape.NAV_LABEL else \"ok\""))
-        assertTrue(s.contains("if (hold || shapeHold) {"))
+        assertTrue(s.contains("if (hold) \"TAHAN\" else if (shapeHold) AdShape.NAV_LABEL else if (hijackHold) TabHijack.LABEL else \"ok\""))
+        assertTrue(s.contains("if (hold || shapeHold || hijackHold) {"))
+    }
+
+    @Test fun bajakTabAsalSesudahPolaSebelumDebounceTanpaSyaratLompatan() {
+        val s = badan()
+        val pola = s.indexOf("val shapeHold = ")
+        val bajak = s.indexOf("val hijackHold = ")
+        val panggil = s.indexOf("if (!hold && !shapeHold && !hijackHold && debounce(view, request, u, onLink)) return true")
+        assertTrue("sumber tidak ketemu", pola >= 0 && bajak >= 0 && panggil >= 0)
+        assertTrue("pola < bajak < debounce", pola < bajak && bajak < panggil)
+        // celahnya lompatan server: hijackHold tidak boleh mensyaratkan !isRedirect, dan saklarnya adblock+navGuard
+        val baris = s.substring(bajak, panggil)
+        assertFalse(baris.contains("isRedirect"))
+        assertTrue(baris.contains("AdBlock.enabled && AdBlock.navGuard"))
+        assertTrue(baris.contains("request.hasGesture()"))
+        assertEquals("hijackHold dihitung sekali saja", 1, Regex("val hijackHold = ").findAll(s).count())
     }
 
     @Test fun buangPelacakHanyaJalanKalauTidakDitahan() {
         val s = badan()
-        assertTrue(s.contains("if (!hold && !shapeHold && request.method == \"GET\" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {"))
+        assertTrue(s.contains("if (!hold && !shapeHold && !hijackHold && request.method == \"GET\" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {"))
         // pembawa strip lama (tanpa gerbang tahan) tidak boleh kembali
         assertFalse(s.contains("            if (request.method == \"GET\" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {"))
     }

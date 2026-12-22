@@ -96,6 +96,7 @@ import app.dumulbungkus.browser.tools.BackTrail
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RequestHeaders
+import app.dumulbungkus.browser.tools.TabHijack
 import app.dumulbungkus.core.ActivePalette
 import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.storage.Prefs
@@ -468,6 +469,9 @@ class BrowserActivity : AppCompatActivity() {
         download = { downloads.link(it) },
     )
 
+    /** v0.36.520 (bajak tab asal): satu penjaga dipakai bersama [PopupWindows] (mencatat popup TAB) dan [NavGuard] (menahan bajakan tab pembuka). */
+    private val tabHijack = TabHijack()
+
     /** v0.36.274: window.open / target=_blank dari halaman (dipindah ke [PopupWindows]). */
     private val popupWindows = PopupWindows(this, object : PopupWindows.Page {
         override val incognito: Boolean get() = curTab().incognito
@@ -475,7 +479,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun rememberBlocked(url: String) { lastBlockedPopup = url }
         override fun showBlocked(url: String) { popup?.show(url) }
         override fun openTab(url: String) = tabOps.newTab(url, fromLink = true, popup = true) // v0.36.437: tab popup baru lahir bertanda ([PopupBorn])
-    })
+    }, tabHijack)
 
     /** v0.36.272: pencatatan, pemindaian, dan pengukuran temuan (dipindah ke [SniffCollector]); dideklarasikan sesudah [probePool] dan [probeClient]. */
     private val collector: SniffCollector = SniffCollector(this, probePool, probeClient, object : SniffCollector.Page {
@@ -521,7 +525,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun popupSettled(view: WebView?) {
             if (view === web) curTab().popupBornAt = 0L
         }
-    })
+    }, tabHijack)
 
     /** v0.36.286: sisa panggilan balik halaman (render mati, mulai, alamat SPA berganti, selesai), dipindah dari [Client]; dideklarasikan sesudah [collector]. */
     private val pageEvents = PageEvents(this, object : PageEvents.Host {

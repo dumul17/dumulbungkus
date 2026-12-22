@@ -20,13 +20,14 @@ import app.dumulbungkus.browser.tools.PopupBurst
 import app.dumulbungkus.browser.tools.PopupTrail
 import app.dumulbungkus.browser.tools.PopupVerdict
 import app.dumulbungkus.browser.tools.PopupWrap
+import app.dumulbungkus.browser.tools.TabHijack
 import app.dumulbungkus.browser.tools.TapTarget
 
 /**
  * v0.36.274: window.open / target=_blank dari halaman: WebView sementara menangkap alamatnya, lalu diputuskan jadi tab atau
  * diblokir ([PopupVerdict]). Dipindah apa adanya dari [BrowserActivity]; spanduk dan tab tetap milik Activity.
  */
-internal class PopupWindows(private val activity: AppCompatActivity, private val page: Page) {
+internal class PopupWindows(private val activity: AppCompatActivity, private val page: Page, private val tabHijack: TabHijack) {
 
     interface Page {
         val incognito: Boolean
@@ -112,6 +113,11 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                         BrowserToast.makeText(activity, activity.getString(R.string.br_browser_popup_blocked_ad), Toast.LENGTH_SHORT).show()
                     }
                 }
+            }
+            // v0.36.520 (bajak tab asal): popup TAB yang benar-benar jadi tab memulai pengawasan tab pembuka ([TabHijack]);
+            // hanya saat adblock+navGuard nyala dan situs pembuka tidak diizinkan, sekelas gerbang vonis lain di sini
+            if (!ad && !scripted && AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) {
+                tabHijack.notePopupTab(openerKey, openerHost, SystemClock.elapsedRealtime())
             }
             // v0.36.89: lewat Handler utama. tmp.post() tidak pernah jalan: WebView sementara tidak menempel di layar,
             // jadi runnable-nya menunggu "attach" yang tidak datang dan tab link tidak pernah dibuka
