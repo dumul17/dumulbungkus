@@ -44,6 +44,7 @@ object AdBlock {
     val workerGuard: Boolean get() = AdPrefs.workerGuard
     val wsGuard: Boolean get() = AdPrefs.wsGuard
     val rumGuard: Boolean get() = AdPrefs.rumGuard
+    val youtubeAds: Boolean get() = AdPrefs.youtubeAds
     val navGuard: Boolean get() = AdPrefs.navGuard
 
     fun setEnabled(ctx: Context, on: Boolean) = AdPrefs.setEnabled(ctx, on)
@@ -85,6 +86,7 @@ object AdBlock {
     fun setWorkerGuard(ctx: Context, on: Boolean) = AdPrefs.setWorkerGuard(ctx, on)
     fun setWsGuard(ctx: Context, on: Boolean) = AdPrefs.setWsGuard(ctx, on)
     fun setRumGuard(ctx: Context, on: Boolean) = AdPrefs.setRumGuard(ctx, on)
+    fun setYoutubeAds(ctx: Context, on: Boolean) = AdPrefs.setYoutubeAds(ctx, on)
     fun setNavGuard(ctx: Context, on: Boolean) = AdPrefs.setNavGuard(ctx, on)
 
     /** Jumlah permintaan yang diblokir di halaman yang sedang dibuka (diset ulang tiap halaman mulai dimuat). */
@@ -232,6 +234,7 @@ object AdBlock {
         override fun ruleHosts(): Set<String> = AdRules.allHosts()
         override fun rulePaths(): List<String> = AdRules.allPaths()
         override fun scriptlets(): List<String> = AdRules.allScriptlets()
+        override val youtubeAds: Boolean get() = this@AdBlock.youtubeAds
     }
 
     /** Pasang atau segarkan pemburu di semua frame [w]; aturannya ada di [AdFrames.install] (dipindah v0.36.300). */

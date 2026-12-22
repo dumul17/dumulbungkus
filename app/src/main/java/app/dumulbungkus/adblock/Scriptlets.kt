@@ -19,7 +19,8 @@ package app.dumulbungkus.adblock
  * v0.36.453: pemasang properti bertingkat tidak lagi menimpa nilai induk yang sudah ada, memulangkan atribut aslinya saat dilepas, dan jujur soal
  * pemasangan (`S.on` hanya mengaku kalau ada yang benar-benar terpasang).
  * v0.36.497: penunggu induk bersama per (objek, kunci), jadi aturan bersaudara di bawah induk yang belum ada semuanya terpasang, bukan satu.
- * v0.36.500: nama kelima [PRUNE] (`situs##+js(json-prune, adPlacements, adSlots)`): hanya aturan pengguna, tidak pernah bawaan/adaptif.
+ * v0.36.500: nama kelima [PRUNE] (`situs##+js(json-prune, adPlacements, adSlots)`): aturan pengguna; sejak v0.36.502 juga dipakai aturan
+ * bawaan opt-in [youtubeAds] (saklar bawaan mati), tidak pernah adaptif dan tidak pernah untuk semua situs.
  * Jalur yang disebut dihapus dari objek hasil `JSON.parse` dan `Response.prototype.json` (respons player/next yang diambil sesudah muatan
  * awal tidak lewat objek global, jadi set-constant saja tidak menjangkaunya). Objek sebaris awal dokumen (mis. `ytInitialPlayerResponse`)
  * TIDAK disentuh scriptlet ini; itu wilayah set-constant.
@@ -34,7 +35,7 @@ internal object Scriptlets {
     /** v0.36.455: jeda timer yang dipasang SKRIP HALAMAN dibagi faktor (hitung mundur berbasis timer, mis. tombol unduh yang menunggu 10 detik). Hanya aturan pengguna. */
     const val TIMER = "timer-booster"
 
-    /** v0.36.500: hapus jalur properti dari hasil parse JSON halaman. Hanya aturan pengguna. */
+    /** v0.36.500: hapus jalur properti dari hasil parse JSON halaman. Aturan pengguna, plus bawaan opt-in [youtubeAds] sejak v0.36.502. */
     const val PRUNE = "json-prune"
 
     /** [hosts] berisi `*` (semua situs) atau domain (termasuk subdomainnya); [exception] = `#@#`, mematikan scriptlet bernama sama di situs itu. */
@@ -47,6 +48,44 @@ internal object Scriptlets {
     fun adaptive(sites: Collection<String>): List<Rule> {
         val hosts = sites.filter { it.isNotEmpty() && it != "*" }.distinct().sorted()
         return if (hosts.isEmpty()) emptyList() else listOf(Rule(hosts, WOD, emptyList(), false))
+    }
+
+    /**
+     * v0.36.502: aturan bawaan saklar opt-in iklan YouTube, setara persis aturan pengguna yang terbukti di HP (muat penuh dan SPA
+     * bersih): empat [SET] untuk objek sebaris awal dokumen + satu [PRUNE] sembilan jalur untuk respons player/next sesudahnya.
+     * [on] mati = nol aturan. Host hanya youtube.com (subdomain ikut lewat pencocokan JS); tidak pernah `*`.
+     */
+    fun youtubeAds(on: Boolean): List<Rule> {
+        if (!on) return emptyList()
+        val h = listOf("youtube.com")
+        return listOf(
+            Rule(h, SET, listOf("ytInitialPlayerResponse.playerAds", "undefined"), false),
+            Rule(h, SET, listOf("ytInitialPlayerResponse.adPlacements", "undefined"), false),
+            Rule(h, SET, listOf("ytInitialPlayerResponse.adSlots", "undefined"), false),
+            Rule(h, SET, listOf("playerResponse.adPlacements", "undefined"), false),
+            Rule(h, PRUNE, listOf(
+                "adPlacements", "adSlots", "playerAds",
+                "playerResponse.adPlacements", "playerResponse.playerAds", "playerResponse.adSlots",
+                "[].playerResponse.adPlacements", "[].playerResponse.playerAds", "[].playerResponse.adSlots",
+            ), false),
+        )
+    }
+
+    /**
+     * v0.36.502: gabung aturan bawaan/adaptif [base] dengan aturan pengguna [user] tanpa menggandakan yang sudah tercakup:
+     * aturan pengguna bukan pengecualian dibuang bila ada aturan [base] bernama sama yang hostnya menaungi semua host pengguna
+     * dan argumennya sama persis (atau, khusus [PRUNE], argumen pengguna himpunan bagian argumen bawaan, mis. aturan manual
+     * lama dua baris yang kini tercakup saklar). Aturan pengguna lain dan semua pengecualian tetap lewat apa adanya, jadi
+     * Diagnosa `on`/`pruned` tidak menghitung ganda dan aturan manual tidak rusak.
+     */
+    fun merge(base: List<Rule>, user: List<Rule>): List<Rule> {
+        if (base.isEmpty()) return user
+        fun covered(u: Rule): Boolean = !u.exception && base.any { b ->
+            !b.exception && b.name == u.name &&
+                u.hosts.all { uh -> b.hosts.any { bh -> uh == bh || uh.endsWith(".$bh") } } &&
+                (b.args == u.args || (u.name == PRUNE && b.args.containsAll(u.args)))
+        }
+        return base + user.filterNot { covered(it) }
     }
 
     private val ALIAS = mapOf("wod" to WOD, "aopr" to AOPR, "set" to SET, "timer" to TIMER, "prune" to PRUNE)

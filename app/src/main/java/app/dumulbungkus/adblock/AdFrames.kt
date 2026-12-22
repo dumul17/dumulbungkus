@@ -45,6 +45,9 @@ internal object AdFrames {
 
         /** v0.36.454: scriptlet pengguna ([AdRules.allScriptlets]); identitas daftar berubah tiap aturan berganti. */
         fun scriptlets(): List<String> = emptyList()
+
+        /** v0.36.502: saklar opt-in iklan YouTube ([AdPrefs.youtubeAds], bawaan mati). */
+        val youtubeAds: Boolean get() = false
     }
 
     private const val NETFAIL_EXTRA_MAX = 6000
@@ -123,6 +126,7 @@ internal object AdFrames {
     private var nfRulePaths: List<String>? = null
     private var nfWod: Set<String>? = null
     private var nfSlets: List<String>? = null
+    private var nfYoutube: Boolean? = null
     private var nfJs = ""
 
     /**
@@ -140,16 +144,18 @@ internal object AdFrames {
         val rp = env.rulePaths()
         val wd = env.wod() // v0.36.447: situs bertanda spam popup; hanya mesin scriptlet yang membacanya
         val us = env.scriptlets() // v0.36.454: scriptlet pengguna; juga hanya dibaca mesin scriptlet
-        if (h !== nfHosts || ex !== nfExtra || ru !== nfRules || rp !== nfRulePaths || wd !== nfWod || us !== nfSlets) {
+        val yt = env.youtubeAds // v0.36.502: saklar opt-in iklan YouTube; juga hanya dibaca mesin scriptlet
+        if (h !== nfHosts || ex !== nfExtra || ru !== nfRules || rp !== nfRulePaths || wd !== nfWod || us !== nfSlets || yt !== nfYoutube) {
             val arr = JSONArray()
             for (x in netFailHosts(h, ru, ex)) arr.put(x)
-            nfJs = assembleNetFail(arr.toString(), nfPathJson.first, nfPathJson.second, rulePathsJson(rp), Scriptlets.json(Scriptlets.adaptive(wd) + Scriptlets.userRules(us)))
+            nfJs = assembleNetFail(arr.toString(), nfPathJson.first, nfPathJson.second, rulePathsJson(rp), Scriptlets.json(Scriptlets.merge(Scriptlets.adaptive(wd) + Scriptlets.youtubeAds(yt), Scriptlets.userRules(us))))
             nfHosts = h
             nfExtra = ex
             nfRules = ru
             nfRulePaths = rp
             nfWod = wd
             nfSlets = us
+            nfYoutube = yt
         }
         return nfJs
     }

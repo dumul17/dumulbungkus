@@ -145,6 +145,7 @@ Elements with these traits may be hidden again on %1$s after the page is reloade
     <string name="br_ad_worker_short">Filter fetch in Web Workers</string>
     <string name="br_ad_ws_short">Filter WebSocket and EventSource</string>
     <string name="br_ad_rum_short">Block analytics and session recording</string>
+    <string name="br_ad_youtube_short">Clean YouTube ads</string>
     <string name="br_ad_diag_short">Log JS calls</string>
     <string name="br_ad_empty_short">Answer empty</string>
     <string name="br_ad_reset_footer">Restore Adblock switches to defaults</string>
@@ -173,6 +174,8 @@ Per-site allowances, My ad rules, exceptions, and the host list are not changed.
     <string name="br_ad_ws_desc">WebSocket/EventSource connections to known tracker hosts are rejected with an immediate error, not an ordinary connection failure. Still experimental. Third-party live chat or live scores can break too, and some sites show errors. Reload the page after changing this.</string>
     <string name="br_ad_rum">Block analytics, error reporting, and session recording</string>
     <string name="br_ad_rum_desc">Reject third-party services such as Sentry, Datadog, New Relic, LogRocket, Hotjar, and Mixpanel (their requests and fetch/XHR/beacons). Sites that use those services for their own features can be disturbed. Reload the page after changing this.</string>
+    <string name="br_ad_youtube">Clean YouTube ads</string>
+    <string name="br_ad_youtube_desc">Remove YouTube player ad data from the page and its responses, only on youtube.com and its subdomains. Off by default: YouTube may detect ad blocking, or its player may change and break, and these rules need upkeep as they change. Turn this off or allow the site if videos won\'t play. Reload the page after changing this.</string>
     <string name="br_mode_off_info">Off
 The feature isn\'t used. The site\'s own ad requests are let through.</string>
     <string name="br_mode_204_info">204 empty

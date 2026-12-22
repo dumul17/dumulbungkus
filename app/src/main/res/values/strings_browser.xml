@@ -145,6 +145,7 @@ Elemen dengan ciri ini boleh disembunyikan lagi di %1$s sesudah halaman dimuat u
     <string name="br_ad_worker_short">Saring fetch di Web Worker</string>
     <string name="br_ad_ws_short">Saring WebSocket dan EventSource</string>
     <string name="br_ad_rum_short">Blokir analitik dan rekaman sesi</string>
+    <string name="br_ad_youtube_short">Bersihkan iklan YouTube</string>
     <string name="br_ad_diag_short">Catat panggilan JS</string>
     <string name="br_ad_empty_short">Jawab kosong</string>
     <string name="br_ad_reset_footer">Kembalikan saklar Adblock ke bawaan</string>
@@ -173,6 +174,8 @@ Izin per situs, Aturan iklan saya, pengecualian, dan daftar host tidak diubah.</
     <string name="br_ad_ws_desc">Sambungan WebSocket/EventSource ke host pelacak yang sudah dikenal ditolak dengan galat langsung, bukan gagal koneksi biasa. Masih eksperimental. Live chat atau skor langsung pihak ketiga bisa ikut putus, dan sebagian situs menampilkan galat. Muat ulang halaman setelah mengubah.</string>
     <string name="br_ad_rum">Blokir analitik, pelaporan error, dan rekaman sesi</string>
     <string name="br_ad_rum_desc">Tolak layanan pihak ketiga seperti Sentry, Datadog, New Relic, LogRocket, Hotjar, dan Mixpanel (permintaan dan fetch/XHR/beacon-nya). Situs yang memakai layanan itu untuk fiturnya sendiri bisa terganggu. Muat ulang halaman setelah mengubah.</string>
+    <string name="br_ad_youtube">Bersihkan iklan YouTube</string>
+    <string name="br_ad_youtube_desc">Hapus data iklan pemutar YouTube dari halaman dan responsnya, hanya di youtube.com dan subdomainnya. Bawaan mati: YouTube bisa mendeteksi pemblokiran iklan atau pemutarnya berubah dan rusak, dan aturan ini butuh perawatan mengikuti perubahan mereka. Matikan atau izinkan situsnya kalau video tidak mau jalan. Muat ulang halaman setelah mengubah.</string>
     <string name="br_mode_off_info">Mati
 Fitur tidak dipakai. Permintaan iklan milik situs dibiarkan lewat.</string>
     <string name="br_mode_204_info">204 kosong

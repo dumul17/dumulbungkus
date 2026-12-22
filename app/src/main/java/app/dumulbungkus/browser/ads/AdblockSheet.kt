@@ -236,6 +236,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     toggle(activity.getString(R.string.br_ad_worker_short), AdBlock.workerGuard, AdPrefs.DEFAULT_WORKER_GUARD) { AdBlock.setWorkerGuard(activity, it) },
                     toggle(activity.getString(R.string.br_ad_ws_short), AdBlock.wsGuard, AdPrefs.DEFAULT_WS_GUARD) { AdBlock.setWsGuard(activity, it) },
                     toggle(activity.getString(R.string.br_ad_rum_short), AdBlock.rumGuard, AdPrefs.DEFAULT_RUM_GUARD) { AdBlock.setRumGuard(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_youtube_short), AdBlock.youtubeAds, AdPrefs.DEFAULT_YOUTUBE_ADS) { AdBlock.setYoutubeAds(activity, it) },
                     AdblockPanel.Setting(activity.getString(R.string.br_ad_empty_short), modes[AdBlock.emptyMode], modes[AdPrefs.DEFAULT_EMPTY_MODE]) {
                         AdBlock.setEmptyMode(activity, AdPrefs.DEFAULT_EMPTY_MODE)
                     },
@@ -455,6 +456,23 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         enabled = on,
                     ) { c ->
                         AdBlock.setRumGuard(activity, !AdBlock.rumGuard)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+
+                // v0.36.502: saklar opt-in iklan YouTube (set-constant + json-prune hanya youtube.com); bawaan mati
+                ketat.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_play_arrow,
+                        title = activity.getString(R.string.br_ad_youtube),
+                        desc = activity.getString(R.string.br_ad_youtube_desc),
+                        checked = AdBlock.youtubeAds,
+                        defaultChecked = AdPrefs.DEFAULT_YOUTUBE_ADS,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setYoutubeAds(activity, !AdBlock.youtubeAds)
                         AdBlock.installFrames(web)
                         needReload = true
                         c.refresh()

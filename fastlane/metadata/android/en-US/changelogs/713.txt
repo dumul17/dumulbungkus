@@ -1,0 +1,1 @@
+New opt-in Clean YouTube ads switch in the Adblock panel, off by default. When turned on, the set-constant + json-prune rules proven to clean prerolls only on youtube.com are installed without manual rules.

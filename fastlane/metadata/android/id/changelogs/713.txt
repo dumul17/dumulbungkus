@@ -1,0 +1,1 @@
+Saklar opt-in baru Bersihkan iklan YouTube di panel Adblock, bawaan mati. Bila dinyalakan, aturan set-constant + json-prune yang terbukti membersihkan preroll hanya di youtube.com dipasang tanpa perlu aturan manual.
