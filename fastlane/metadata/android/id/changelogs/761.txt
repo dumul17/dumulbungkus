@@ -1,0 +1,1 @@
+Diagnosa ruang kosong kini mencatat semua elemen tinggi sebelum konten pertama, termasuk slot CLOSE AD dan SCROLL sekaligus.

@@ -1,0 +1,1 @@
+Empty-space diagnostics now records every tall element before the first content, including slots with both CLOSE AD and SCROLL text.

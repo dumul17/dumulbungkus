@@ -231,7 +231,20 @@ class AdScriptsTest {
         assertTrue("nol mutasi", "hide(" !in fn && "setProperty" !in fn && "classList" !in fn)
         assertTrue("luar layar dan transparan bukan konten", "r.right > 0 && r.left <" in s && "cs.opacity === '0'" in s)
         assertTrue("telusur sampai body", "depth < 30" in fn && "n === document.body" in fn)
-        assertTrue("di Diagnosa", "ruang kosong atas (bayangan 549" in AdScripts.DIAG_JS && "function gapDiag()" in AdScripts.DIAG_JS)
+        assertTrue("di Diagnosa", "ruang kosong atas (bayangan 549/550" in AdScripts.DIAG_JS && "function gapDiag()" in AdScripts.DIAG_JS)
+    }
+
+    // v0.36.550: probe saudara ruang kosong mencatat semua saudara tinggi >= 80px sebelum konten pertama,
+    // termasuk slot CLOSE AD + SCROLL sekaligus; teks isi tidak dicetak, cuma token perabot + kelas teks.
+    @Test fun probeSaudaraRuangKosong() {
+        val s = AdScripts.COLLAPSE_JS
+        val fn = s.substringAfter("function gapSiblingText(sib)").substringBefore("var timer = 0, last = 0;")
+        assertTrue("semua saudara tinggi", "sr.height < 80" in fn && "previousElementSibling" in fn && "saudaraDicek >= 500" in fn && "batas-periksa" in fn)
+        assertTrue("8 tertinggi urut topDok", "b.h - a.h" in fn && "slice(0, 8)" in fn && "saudaraLebih" in fn && " lagi" in fn && "saudaraLihat" !in fn)
+        assertTrue("token perabot gabungan", "close-ad" in fn && "scroll-continue" in fn && "campuran" in fn && "perabot" in fn)
+        assertTrue("teks lewati script rapikan dulu", "SCRIPT|STYLE|NOSCRIPT|TEMPLATE" in fn && "pieces.join" in fn && "slice(0, 2000)" in fn && "st +" !in fn)
+        assertTrue("format saudara", "saudara=[" in fn && "topDok=" in fn && "describe(sib)" in fn)
+        assertTrue("nol mutasi", "hide(" !in fn && "setProperty" !in fn && "classList" !in fn)
     }
 
     // v0.36.543: sisa Missav tanpa label/selektor (collapse disembunyikan=0): iframe ukuran baku /smartpop/ lintas situs,
