@@ -1,0 +1,1 @@
+Cookie sesi TeraBox kini hanya dikirim ke alamat https host keluarga TeraBox: dlink ke host asing tetap bisa diunduh tapi tanpa cookie. Cookie resmi juga tidak lagi bisa ditimpa cookie halaman terakhir, dan snapshot cookie hanya menyimpan serta memulihkan domain keluarga TeraBox.

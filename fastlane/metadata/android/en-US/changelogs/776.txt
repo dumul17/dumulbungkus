@@ -1,0 +1,1 @@
+The TeraBox session cookie is now only sent to https addresses on TeraBox family hosts: a dlink to a foreign host can still download, but without the cookie. Official cookies can also no longer be overwritten by the last page, and cookie snapshots only store and restore TeraBox family domains.

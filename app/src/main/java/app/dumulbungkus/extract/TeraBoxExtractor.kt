@@ -135,7 +135,10 @@ class TeraBoxExtractor(
      */
     override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> {
         val cookie = cookieProvider()
-        val headers: Map<String, String> = if (cookie.isEmpty()) emptyMap() else mapOf("Cookie" to cookie)
+        // dlink datang dari JSON API/halaman tanpa validasi host: cookie sesi hanya ke https host keluarga
+        // TeraBox. Host asing tetap boleh diunduh tanpa cookie; http memang diblokir cleartext (CDN bertanda tangan memang tanpa).
+        val headers: Map<String, String> =
+            if (cookie.isEmpty() || !TeraBoxCookies.isFamilyUrl(file.dlink)) emptyMap() else mapOf("Cookie" to cookie)
         val direct = probe.location(file.dlink, headers)
         return buildList {
             if (direct != null && direct != file.dlink) add(DownloadSource("CDN", direct))

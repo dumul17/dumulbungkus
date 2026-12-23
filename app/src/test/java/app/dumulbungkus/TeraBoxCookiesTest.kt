@@ -2,6 +2,8 @@ package app.dumulbungkus
 
 import app.dumulbungkus.extract.TeraBoxCookies
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,5 +42,59 @@ class TeraBoxNdusBridgeTest {
 
     @org.junit.Test fun cookieJembatanBerdomainRoot() {
         org.junit.Assert.assertEquals("ndus=abc; Domain=.1024terabox.com; Path=/; Secure", TeraBoxCookies.bridgeCookie("abc", "1024terabox.com"))
+    }
+}
+
+/** v0.36.565: M2+M14 cookie hanya keluarga TeraBox, resmi menang, snapshot whitelist. */
+class TeraBoxCookieGuardTest {
+    @org.junit.Test fun rootKeluargaDanAsing() {
+        assertEquals("1024tera.com", TeraBoxCookies.rootOf("dm-d.1024tera.com"))
+        assertEquals("terabox.com", TeraBoxCookies.rootOf("WWW.TERABOX.COM."))
+        assertNull(TeraBoxCookies.rootOf("terabox.com.evil.example"))
+        assertNull(TeraBoxCookies.rootOf("evilterabox.com"))
+    }
+
+    @org.junit.Test fun urlKeluargaHanyaHttpsHostKeluarga() {
+        assertTrue(TeraBoxCookies.isFamilyUrl("https://dm-d.1024tera.com/file?x=1"))
+        assertTrue(TeraBoxCookies.isFamilyUrl("https://user@www.terabox.com:443/x"))
+        assertFalse(TeraBoxCookies.isFamilyUrl("https://penyerang.example/x"))
+        assertFalse(TeraBoxCookies.isFamilyUrl("http://dm-d.1024tera.com/file"))
+        assertFalse(TeraBoxCookies.isFamilyUrl("https://terabox.com@penyerang.example/x"))
+        // garis miring terbalik mengakhiri host di OkHttp dan WebView
+        assertFalse(TeraBoxCookies.isFamilyUrl("https://penyerang.example\\.terabox.com/x"))
+        assertFalse(TeraBoxCookies.isFamilyUrl("https://penyerang.example\\@terabox.com/x"))
+        assertFalse(TeraBoxCookies.isFamilyUrl(null))
+    }
+
+    @org.junit.Test fun gabunganResmiMenangHalamanTerakhirMengisi() {
+        assertEquals(
+            "ndus=resmi; lang=id; verify=baru",
+            TeraBoxCookies.merge(listOf("ndus=resmi; lang=id", "ndus=palsu; verify=baru", null, "")),
+        )
+    }
+
+    @org.junit.Test fun urutanResmiDmMenangHalamanTerakhirMengisi() {
+        // urutan lama: dm.1024tera.com menang atas terabox.com, halaman terakhir hanya mengisi nama baru
+        assertEquals("https://dm.1024tera.com", TeraBoxCookies.OFFICIAL_PRIORITY.first())
+        assertEquals("https://www.terabox.com", TeraBoxCookies.OFFICIAL_PRIORITY.last())
+        assertEquals(
+            "ndus=baru; csrfToken=baru; verify=halaman",
+            TeraBoxCookies.merge(listOf("ndus=baru; csrfToken=baru", "ndus=lama; csrfToken=lama", "ndus=halaman; verify=halaman")),
+        )
+    }
+
+    @org.junit.Test fun dlinkAsingTanpaCookieKeluargaDenganCookie() {
+        val ex = app.dumulbungkus.extract.TeraBoxExtractor(cookieProvider = { "ndus=rahasia" })
+        fun file(dlink: String) = app.dumulbungkus.core.RemoteFile("/a.zip", "a.zip", 1L, dlink)
+        var probeHeaders: Map<String, String>? = null
+        val probe = app.dumulbungkus.core.HeadProbe { _, h -> probeHeaders = h; null }
+        val asing = ex.resolveDownload(file("https://penyerang.example/a.zip"), probe).single()
+        assertTrue(asing.headers.isEmpty())
+        assertTrue(probeHeaders.orEmpty().isEmpty())
+        val http = ex.resolveDownload(file("http://dm-d.1024tera.com/a.zip"), probe).single()
+        assertTrue(http.headers.isEmpty())
+        val keluarga = ex.resolveDownload(file("https://dm-d.1024tera.com/a.zip"), probe).single()
+        assertEquals("ndus=rahasia", keluarga.headers["Cookie"])
+        assertEquals("ndus=rahasia", probeHeaders?.get("Cookie"))
     }
 }

@@ -52,8 +52,17 @@ object CookieStore {
      * (kalau tidak, cookie akun lama menang atas yang dipulihkan), lalu yang baru dipasang ke WebView.
      */
     fun importRaw(ctx: Context, cookie: String, snap: String) {
+        // snapshot impor hanya boleh memuat alamat keluarga TeraBox: kunci domain lain dibuang, bukan ditanam
+        val cleanSnap = try {
+            val o = JSONObject(snap)
+            val keep = JSONObject()
+            for (url in o.keys()) if (TeraBoxCookies.isFamilyUrl(url)) keep.put(url, o.getString(url))
+            if (keep.length() == 0) "" else keep.toString()
+        } catch (e: Exception) {
+            ""
+        }
         val e = prefs(ctx).edit().putString(KEY, cookie)
-        if (snap.isEmpty()) e.remove(KEY_SNAP) else e.putString(KEY_SNAP, snap)
+        if (cleanSnap.isEmpty()) e.remove(KEY_SNAP) else e.putString(KEY_SNAP, cleanSnap)
         e.apply()
         clearTeraBoxWeb()
         restoreToWebView(ctx)
@@ -90,7 +99,15 @@ object CookieStore {
             JSONObject()
         }
         var changed = false
+        // kunci lama di luar keluarga TeraBox ikut dibuang: snapshot tidak boleh menanam cookie domain lain
+        for (url in o.keys().asSequence().toList()) {
+            if (!TeraBoxCookies.isFamilyUrl(url)) {
+                o.remove(url)
+                changed = true
+            }
+        }
         for (u in urls) {
+            if (!TeraBoxCookies.isFamilyUrl(u)) continue
             val raw = cm.getCookie(u)
             if (!raw.isNullOrBlank()) {
                 o.put(u, raw)
@@ -138,7 +155,7 @@ object CookieStore {
     private fun bridgeLogin(cm: CookieManager, ctx: Context) {
         val snap = prefs(ctx).getString(KEY_SNAP, null)
         val fromSnap = try {
-            snap?.let { s -> JSONObject(s).let { o -> o.keys().asSequence().mapNotNull { TeraBoxCookies.ndusOf(o.optString(it)) }.firstOrNull() } }
+            snap?.let { s -> JSONObject(s).let { o -> o.keys().asSequence().filter { TeraBoxCookies.isFamilyUrl(it) }.mapNotNull { TeraBoxCookies.ndusOf(o.optString(it)) }.firstOrNull() } }
         } catch (e: Exception) {
             null
         }
@@ -151,8 +168,11 @@ object CookieStore {
     }
 
     private fun restoreInto(cm: CookieManager, url: String, raw: String, rootDomain: String? = null) {
+        // hanya alamat keluarga TeraBox yang dipulihkan; root dari whitelist, bukan dua label terakhir host
+        if (!TeraBoxCookies.isFamilyUrl(url)) return
         val host = android.net.Uri.parse(url).host ?: return
-        val root = rootDomain ?: host.split('.').takeLast(2).joinToString(".")
+        val root = TeraBoxCookies.rootOf(host) ?: return
+        if (rootDomain != null && rootDomain != root) return
         val have = cm.getCookie(url).orEmpty().split(";").map { it.trim().substringBefore('=') }.toSet()
         for (pair in raw.split(";")) {
             val p = pair.trim()
@@ -314,25 +334,15 @@ class LoginActivity : AppCompatActivity() {
         val cm = CookieManager.getInstance()
         cm.flush()
 
-        val urls = listOfNotNull(
-            "https://www.terabox.com",
-            "https://terabox.com",
-            "https://www.1024terabox.com",
-            "https://1024terabox.com",
-            "https://www.1024tera.com",
-            "https://dm.1024tera.com",
-            web.url,
-        )
+        val urls = TeraBoxCookies.OFFICIAL_PRIORITY.reversed() + listOfNotNull(web.url)
 
-        val merged = linkedMapOf<String, String>()
-        for (u in urls) {
-            val raw = cm.getCookie(u) ?: continue
-            for (pair in raw.split(";")) {
-                val p = pair.trim()
-                val i = p.indexOf('=')
-                if (i > 0) merged[p.substring(0, i)] = p.substring(i + 1)
-            }
-        }
+        // resmi di depan menang; halaman terakhir hanya mengisi nama yang belum ada dan hanya bila keluarga TeraBox
+        val mergedText = TeraBoxCookies.merge((TeraBoxCookies.OFFICIAL_PRIORITY + listOfNotNull(web.url)).map { if (TeraBoxCookies.isFamilyUrl(it)) cm.getCookie(it) else null })
+        val merged = mergedText.split(";").mapNotNull {
+            val p = it.trim()
+            val i = p.indexOf('=')
+            if (i > 0) p.substring(0, i) to p.substring(i + 1) else null
+        }.toMap()
 
         if (merged.isEmpty()) {
             LoginToast.makeText(this, getString(R.string.err_login_no_cookie), Toast.LENGTH_LONG).show()
@@ -348,7 +358,7 @@ class LoginActivity : AppCompatActivity() {
             return
         }
 
-        CookieStore.save(this, merged.entries.joinToString("; ") { "${it.key}=${it.value}" })
+        CookieStore.save(this, mergedText)
         CookieStore.saveSnapshot(this, urls)
         LoginToast.makeText(this, getString(R.string.err_login_saved), Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK) // v0.35.66: pemanggil "Login ulang" mengulang Cek/Lanjutkan sesudah ini

@@ -350,28 +350,13 @@ internal fun parseWebFiles(o: JSONObject): List<RemoteFile> {
 internal fun saveWebCookies(ctx: Context, pageUrl: String?) {
     val cm = CookieManager.getInstance()
     cm.flush()
-    val merged = linkedMapOf<String, String>()
-    fun add(raw: String?) {
-        raw ?: return
-        for (pair in raw.split(";")) {
-            val p = pair.trim()
-            val i = p.indexOf('=')
-            if (i > 0) merged[p.substring(0, i)] = p.substring(i + 1)
-        }
-    }
-    add(CookieStore.load(ctx))
-    val urls = listOfNotNull(
-        "https://www.terabox.com",
-        "https://terabox.com",
-        "https://www.1024terabox.com",
-        "https://1024terabox.com",
-        "https://www.1024tera.com",
-        "https://dm.1024tera.com",
-        pageUrl,
+    val urls = TeraBoxCookies.OFFICIAL_PRIORITY.reversed() + listOfNotNull(pageUrl)
+    // resmi menang, halaman terakhir hanya keluarga TeraBox dan hanya mengisi nama baru, simpanan lama paling belakang
+    val merged = TeraBoxCookies.merge(
+        (TeraBoxCookies.OFFICIAL_PRIORITY + listOfNotNull(pageUrl)).map { if (TeraBoxCookies.isFamilyUrl(it)) cm.getCookie(it) else null } + CookieStore.load(ctx),
     )
-    for (u in urls) add(cm.getCookie(u))
     if (merged.isNotEmpty()) {
-        CookieStore.save(ctx, merged.entries.joinToString("; ") { "${it.key}=${it.value}" })
+        CookieStore.save(ctx, merged)
     }
     CookieStore.saveSnapshot(ctx, urls)
 }
