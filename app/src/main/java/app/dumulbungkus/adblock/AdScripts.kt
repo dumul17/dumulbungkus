@@ -1151,7 +1151,10 @@ internal object AdScripts {
      * pembungkus dianggap berisi, jadi tidak disentuh. Tidak menyentuh slot yang memuat media/formulir, tag struktur (main, article,
      * nav, form, tabel, dst.), atau role penting. Satu `querySelectorAll` per pindai, jeda minimal 1,5 dtk, paling banyak 30 pindai.
      */
-    internal const val COLLAPSE_JS = """
+    // Susulan 551: COLLAPSE_JS melewati batas 65535 byte konstanta UTF8 JVM (CI run 51298363697),
+    // jadi dipecah dua konstanta dan digabung sekali saat object init. Isi JS-nya identik persis;
+    // jangan jadikan const lagi, gabungan const akan dilipat compiler jadi satu konstanta raksasa.
+    private const val COLLAPSE_JS_1 = """
 (function () {
   if (window.top !== window || window.__dumulCollapse) return;
   var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
@@ -1882,7 +1885,8 @@ internal object AdScripts {
     }
     S.frm = frm;
   }
-  // v0.36.547: bannerContentOk/bannerOk jadi versi why ('' = lolos) supaya Diagnosa mencatat penolak
+"""
+    private const val COLLAPSE_JS_2 = """  // v0.36.547: bannerContentOk/bannerOk jadi versi why ('' = lolos) supaya Diagnosa mencatat penolak
   // persis banner fixed Missav (fbox=0 tanpa sebab); syaratnya sendiri tidak berubah satu pun.
   function bannerContentWhy(el) {
     var role = el.getAttribute && el.getAttribute('role');
@@ -2527,6 +2531,7 @@ internal object AdScripts {
   else { watch(); sched(); }
 })();
 """
+    internal val COLLAPSE_JS = COLLAPSE_JS_1 + COLLAPSE_JS_2
 
     /**
      * v0.36.72: rapikan kotak kosong sisa iklan di Facebook (facebook.com, m.facebook.com, dst.). [SWEEP_JS] sengaja melewati

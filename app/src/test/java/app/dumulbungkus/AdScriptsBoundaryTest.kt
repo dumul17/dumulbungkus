@@ -20,8 +20,13 @@ class AdScriptsBoundaryTest {
 
     @Test fun skripAdaDiAdScripts() {
         val src = lines("AdScripts.kt")
-        for (k in listOf("DIAGNET_JS", "NETFAIL_JS", "FB_APPBAR_JS", "COSMETIC_JS", "SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "PUSH_JS", "DIAG_JS")) {
+        for (k in listOf("DIAGNET_JS", "NETFAIL_JS", "FB_APPBAR_JS", "COSMETIC_JS", "SWEEP_JS", "FB_BOX_JS", "PUSH_JS", "DIAG_JS")) {
             assertTrue("AdScripts tanpa $k", src.any { "internal const val $k = " in it })
         }
+        // Susulan 551: COLLAPSE_JS bukan const lagi (batas konstanta UTF8 JVM), dua potongan const
+        // digabung saat object init. Pagarnya memastikan bentuk pecahannya tidak hilang.
+        assertTrue("COLLAPSE_JS pecahan 1", src.any { "private const val COLLAPSE_JS_1 = " in it })
+        assertTrue("COLLAPSE_JS pecahan 2", src.any { "private const val COLLAPSE_JS_2 = " in it })
+        assertTrue("COLLAPSE_JS gabungan runtime", src.any { "internal val COLLAPSE_JS = COLLAPSE_JS_1 + COLLAPSE_JS_2" in it })
     }
 }
