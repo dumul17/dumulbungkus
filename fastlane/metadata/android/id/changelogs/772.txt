@@ -1,0 +1,1 @@
+Kunci otomatis brankas diperbaiki: membuka brankas sesudah aplikasi lama di latar tidak lagi langsung terkunci lagi, dan halaman web tidak bisa lagi menahan brankas tetap terbuka dengan mengirim kandidat simpan palsu berkala.

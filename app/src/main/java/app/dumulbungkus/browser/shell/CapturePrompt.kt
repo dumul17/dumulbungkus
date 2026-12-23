@@ -69,11 +69,13 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
             }
             return
         }
+        if (!gate.canPrompt(now)) return // v0.36.561 M1: jatah prompt habis = jangan baca entri sama sekali
         if (!unlock.tryClaimFlow()) return // M7: alur autofill sedang jalan (termasuk fase tanpa dialog)
         busy = true
         io.execute {
-            // klasifikasi membaca entries() (ikut touch sesi); vault terkunci = null, prompt generik dulu baru unlock
-            val cls = vault.entries()?.let { CaptureClassify.classify(it, origin, username, candidate.password) }
+            // v0.36.561 M1: klasifikasi snapshot tanpa touch, kiriman halaman tidak memperpanjang sesi;
+            // vault terkunci = null, prompt generik dulu baru unlock
+            val cls = vault.entriesSnapshot()?.let { CaptureClassify.classify(it, origin, username, candidate.password) }
             main.post {
                 if (activity.isFinishing || activity.isDestroyed) {
                     endFlow()
@@ -194,7 +196,7 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
             activity.getString(R.string.br_capture_unlock_btn),
             onUnlocked = {
                 io.execute {
-                    val cls = VaultHolder.get(activity).entries()
+                    val cls = VaultHolder.get(activity).entriesSnapshot() // M1: sesudah unlock pun tanpa touch ekstra
                         ?.let { CaptureClassify.classify(it, origin, username, candidate.password) }
                     main.post {
                         if (activity.isFinishing || activity.isDestroyed) {

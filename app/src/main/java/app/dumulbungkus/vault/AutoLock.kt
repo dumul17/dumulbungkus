@@ -25,6 +25,9 @@ class AutoLock(
     // kapan app masuk latar (null = di depan); batas latar berlaku juga untuk opsi "Tidak"
     @Volatile private var backgroundSince: Long? = null
 
+    // status latar terpisah dari catatan waktunya: sesi bisa lahir selagi app di latar (PBKDF2 masih jalan)
+    @Volatile private var inBackground = false
+
     /** Ganti batas; hanya nilai di [OPTIONS_MINUTES] diterima. */
     fun setMinutes(minutes: Int): Boolean {
         if (minutes !in OPTIONS_MINUTES) return false
@@ -36,6 +39,17 @@ class AutoLock(
         last = clock()
     }
 
+    /**
+     * v0.36.561 (H1): sesi baru dimulai (unlock/create sukses) = aktivitas user sekarang, catatan latar lama
+     * dibuang. Tanpa ini unlock sesudah latar > batas langsung kedaluwarsa lagi oleh [backgroundSince] basi
+     * (onForeground sengaja tidak membersihkannya saat sudah lewat, supaya pemanggil mengunci), jadi user
+     * terkunci dari vault-nya sendiri dalam loop. Batas latar berikutnya tetap berlaku dari onBackground baru.
+     */
+    fun sessionStarted() {
+        backgroundSince = if (inBackground) clock() else null
+        touch()
+    }
+
     fun expired(): Boolean {
         val bg = backgroundSince
         if (bg != null && clock() - bg >= BACKGROUND_LIMIT_MS) return true
@@ -45,6 +59,7 @@ class AutoLock(
     fun remainingMs(): Long = if (never) Long.MAX_VALUE else maxOf(0L, timeoutMs - (clock() - last))
 
     fun onBackground() {
+        inBackground = true
         backgroundSince = clock()
         touch()
     }
@@ -54,6 +69,7 @@ class AutoLock(
      * dibersihkan supaya batas latar tidak menembak belakangan selagi app di depan.
      */
     fun onForeground(): Boolean {
+        inBackground = false
         if (expired()) return true
         backgroundSince = null
         return false

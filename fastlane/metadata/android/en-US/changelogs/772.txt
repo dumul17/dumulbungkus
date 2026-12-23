@@ -1,0 +1,1 @@
+Vault auto-lock fixed: unlocking after the app spent a long time in the background no longer locks again immediately, and a web page can no longer keep the vault open by repeatedly sending fake save candidates.

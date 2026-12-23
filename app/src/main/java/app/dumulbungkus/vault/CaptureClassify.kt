@@ -221,9 +221,23 @@ class CapturePromptGate(
         muted[origin to username] = now + muteMs
     }
 
+    private fun prunePrompts(now: Long) {
+        while (promptTimes.isNotEmpty() && (now - promptTimes.first()) !in 0L until windowMs) promptTimes.removeFirst()
+    }
+
+    /**
+     * v0.36.561 (M1): intip jatah prompt tanpa menghitungnya. Dicek sebelum klasifikasi capture membaca
+     * entri, supaya kiriman kandidat berkala dari halaman tidak menyalin daftar entri di IO tanpa rem
+     * sesudah jatah prompt habis. Prompt yang benar-benar tampil tetap dihitung [allowPrompt].
+     */
+    fun canPrompt(now: Long): Boolean {
+        prunePrompts(now)
+        return promptTimes.size < maxPrompts
+    }
+
     /** true = prompt boleh tampil sekarang (dan dihitung); false = jatah prompt per jendela habis. */
     fun allowPrompt(now: Long): Boolean {
-        while (promptTimes.isNotEmpty() && (now - promptTimes.first()) !in 0L until windowMs) promptTimes.removeFirst()
+        prunePrompts(now)
         if (promptTimes.size >= maxPrompts) return false
         promptTimes.addLast(now)
         return true

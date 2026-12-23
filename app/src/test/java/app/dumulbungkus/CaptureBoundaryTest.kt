@@ -89,6 +89,18 @@ class CaptureBoundaryTest {
         assertTrue("unlock.flowBusy" in k)
     }
 
+    @Test fun captureTidakMemperpanjangSesiDanGateDuluan() {
+        // v0.36.561 M1: klasifikasi capture snapshot tanpa touch; gate diintip sebelum klaim/baca entri
+        val k = kode(prompt)
+        assertFalse(".entries()" in k)
+        assertEquals(2, Regex("entriesSnapshot\\(\\)").findAll(k).count())
+        assertTrue(k.indexOf("gate.canPrompt(now)") in 0 until k.indexOf("unlock.tryClaimFlow()"))
+        assertTrue(k.indexOf("gate.canPrompt(now)") in 0 until k.indexOf("entriesSnapshot()"))
+        val v = kode("vault/Vault.kt")
+        assertTrue("fun entriesSnapshot()" in v)
+        assertTrue("autoLock.sessionStarted()" in v) // H1: sesi baru buang catatan latar basi
+    }
+
     @Test fun holderTanpaLogDanSecretCharsUtuh() {
         val k = kode("vaultsession/VaultHolder.kt")
         assertFalse(Regex("\\b(Log\\.|println\\(|printStackTrace)").containsMatchIn(k))

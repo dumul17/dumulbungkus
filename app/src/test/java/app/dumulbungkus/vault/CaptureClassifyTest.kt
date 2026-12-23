@@ -138,5 +138,14 @@ class CaptureClassifyTest {
         assertTrue(g.allowPrompt(2_000))
         assertFalse(g.allowPrompt(3_000)) // spam prompt halaman jahat tertahan
         assertTrue(g.allowPrompt(60_001)) // jendela lewat
+        // v0.36.561 M1: canPrompt mengintip tanpa menghitung, jatah habis terbaca sebelum baca entri
+        val h = CapturePromptGate(maxPrompts = 2, windowMs = 60_000)
+        assertTrue(h.canPrompt(0))
+        assertTrue(h.canPrompt(0)) // intip dua kali tidak menghabiskan jatah
+        assertTrue(h.allowPrompt(0))
+        assertTrue(h.canPrompt(1_000))
+        assertTrue(h.allowPrompt(1_000))
+        assertFalse(h.canPrompt(2_000))
+        assertTrue(h.canPrompt(60_001))
     }
 }

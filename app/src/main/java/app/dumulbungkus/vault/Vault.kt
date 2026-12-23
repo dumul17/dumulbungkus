@@ -130,6 +130,14 @@ class Vault(
     @Synchronized
     fun entries(): List<VaultEntry>? = if (ensureOpen()) list.toList() else null
 
+    /**
+     * v0.36.561 (M1): salinan daftar entri TANPA menghitung aktivitas, buat klasifikasi capture yang dipicu
+     * halaman web. Halaman jahat bisa mengirim kandidat palsu berkala; lewat [entries] tiap kiriman touch
+     * sesi dan auto-lock tidak pernah jatuh selama halaman terbuka. Lewat batas = kunci sekarang, null.
+     */
+    @Synchronized
+    fun entriesSnapshot(): List<VaultEntry>? = if (isOpen()) list.toList() else null
+
     @Synchronized
     fun add(title: String, origin: String?, username: String, password: String, notes: String): EditResult {
         if (!ensureOpen()) return EditResult.Locked
@@ -191,7 +199,7 @@ class Vault(
         key = k
         header = h
         list = entries
-        autoLock.touch()
+        autoLock.sessionStarted() // v0.36.561 H1: buang catatan latar basi, jangan loop terkunci sesudah unlock
     }
 
     /** True kalau terbuka dan belum lewat batas diam (sekaligus menghitungnya sebagai aktivitas). */

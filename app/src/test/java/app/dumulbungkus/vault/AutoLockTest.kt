@@ -50,6 +50,41 @@ class AutoLockTest {
         assertTrue(a.onForeground())
     }
 
+    @Test fun sesiBaruMembuangCatatanLatarBasi() {
+        // v0.36.561 H1: latar > batas -> foreground kedaluwarsa -> unlock (sessionStarted) tidak loop terkunci
+        val a = baru(5)
+        a.onBackground()
+        t += AutoLock.BACKGROUND_LIMIT_MS + 60_000
+        assertTrue(a.onForeground())
+        assertTrue(a.expired())
+        a.sessionStarted()
+        assertFalse(a.expired())
+        t += 4 * 60_000L
+        assertFalse(a.expired()) // batas diam dihitung dari sesi baru
+        // batas latar berikutnya tetap berlaku, termasuk opsi "Tidak"
+        val b = baru(AutoLock.NEVER_MINUTES)
+        b.onBackground()
+        t += AutoLock.BACKGROUND_LIMIT_MS
+        assertTrue(b.onForeground())
+        b.sessionStarted()
+        assertFalse(b.expired())
+        b.onBackground()
+        t += AutoLock.BACKGROUND_LIMIT_MS
+        assertTrue(b.expired())
+    }
+
+    @Test fun sesiYangLahirDiLatarTetapKenaBatasLatar() {
+        // unlock ditekan lalu layar mati selagi PBKDF2 jalan: sesi tidak boleh terbuka selamanya
+        val a = baru(AutoLock.NEVER_MINUTES)
+        a.onBackground()
+        t += 500
+        a.sessionStarted()
+        assertFalse(a.expired())
+        t += AutoLock.BACKGROUND_LIMIT_MS
+        assertTrue(a.expired())
+        assertTrue(a.onForeground())
+    }
+
     @Test fun setMinutesHanyaMenerimaPilihan() {
         val a = baru(5)
         assertFalse(a.setMinutes(2))
