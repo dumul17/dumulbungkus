@@ -15,14 +15,14 @@ class AdScriptsTest {
         "DIAGNET_JS" to AdDiagScripts.DIAGNET_JS,
         "NETFAIL_JS" to AdScripts.NETFAIL_JS,
         "FB_APPBAR_JS" to AdFbScripts.FB_APPBAR_JS,
-        "COSMETIC_JS" to AdScripts.COSMETIC_JS,
-        "SWEEP_JS" to AdScripts.SWEEP_JS,
+        "COSMETIC_JS" to AdCosmeticScripts.COSMETIC_JS,
+        "SWEEP_JS" to AdCosmeticScripts.SWEEP_JS,
         "COLLAPSE_JS" to AdScripts.COLLAPSE_JS, // v0.36.414
         "FB_BOX_JS" to AdFbScripts.FB_BOX_JS,
         "PUSH_JS" to AdScripts.PUSH_JS,
         "DIAG_JS" to AdDiagScripts.DIAG_JS,
-        "HIDDEN_LIST_JS" to AdScripts.HIDDEN_LIST_JS, // v0.36.432
-        "KEEP_FN_JS" to AdScripts.KEEP_FN_JS, // v0.36.433
+        "HIDDEN_LIST_JS" to AdCosmeticScripts.HIDDEN_LIST_JS, // v0.36.432
+        "KEEP_FN_JS" to AdCosmeticScripts.KEEP_FN_JS, // v0.36.433
     )
 
     private fun count(s: String, sub: String) = s.split(sub).size - 1
@@ -33,9 +33,9 @@ class AdScriptsTest {
         assertEquals(1, count(AdScripts.NETFAIL_JS, "__TAILS__"))
         assertEquals(1, count(AdScripts.NETFAIL_JS, "__RULES__")) // v0.36.402
         assertEquals(1, count(AdScripts.NETFAIL_JS, "__RPATHS__")) // v0.36.408
-        assertEquals(1, count(AdScripts.COSMETIC_JS, "__CSS__"))
+        assertEquals(1, count(AdCosmeticScripts.COSMETIC_JS, "__CSS__"))
         assertEquals(1, count(AdScripts.COLLAPSE_JS, "__SEL__")) // v0.36.414
-        assertEquals(1, count(AdScripts.COSMETIC_JS, "__SEL__")) // v0.36.434: pencatat CSS memakai daftar selektor yang sama
+        assertEquals(1, count(AdCosmeticScripts.COSMETIC_JS, "__SEL__")) // v0.36.434: pencatat CSS memakai daftar selektor yang sama
     }
 
     @Test fun penandaTidakBocorKeSkripLain() {
@@ -323,7 +323,7 @@ class AdScriptsTest {
             assertTrue("tanpa var SKIP", a >= 0)
             return js.substring(a, js.indexOf(";", a))
         }
-        assertEquals(skip(AdScripts.SWEEP_JS), skip(AdScripts.COLLAPSE_JS))
+        assertEquals(skip(AdCosmeticScripts.SWEEP_JS), skip(AdScripts.COLLAPSE_JS))
     }
 
     @Test fun runtuhSlotHanyaMenyembunyikanTidakMenghapus() {
@@ -352,7 +352,7 @@ class AdScriptsTest {
             assertTrue("tanpa var KEEP", a >= 0)
             return js.substring(a, js.indexOf(";", a))
         }
-        assertEquals(keep(AdScripts.SWEEP_JS), keep(AdScripts.COLLAPSE_JS))
+        assertEquals(keep(AdCosmeticScripts.SWEEP_JS), keep(AdScripts.COLLAPSE_JS))
     }
 
     @Test fun labelJadiPemicuDenganPembatasDanPenjaga() {
@@ -490,7 +490,7 @@ class AdScriptsTest {
     // v0.36.432 (UI Aturan iklan saya, patch A): daftar "Disembunyikan di halaman ini" membaca `saved` tiap skrip penyembunyi dan
     // mengembalikan satu elemen beserta leluhur yang ikut disembunyikan. Skrip pemilik TIDAK diubah: pagar ini menjaga flag-nya.
     @Test fun daftarDisembunyikanMembacaTigaSumberDanMengembalikanDenganFlagDua() {
-        val s = AdScripts.HIDDEN_LIST_JS
+        val s = AdCosmeticScripts.HIDDEN_LIST_JS
         for (k in listOf("'__dumulCssHidden', '__dumulCss'", "'__dumulSweep', '__dumulSw'", "'__dumulCollapse', '__dumulCol'", "'__dumulFbBox', '__dumulFb'")) assertTrue("tanpa $k", k in s)
         assertFalse("spanduk FB sengaja tidak masuk", "__dumulFbApp" in s)
         assertTrue("flag 2: truthy (hide() menolak) tapi bukan === 1 (isSlot runtuh tidak menganggapnya slot)", "el[it.srcs[s2].flag] = 2" in s)
@@ -501,7 +501,7 @@ class AdScriptsTest {
     }
 
     @Test fun fasadDisembunyikanDanUrungkanSemuaMenunjukSkripYangBenar() {
-        assertEquals(AdScripts.HIDDEN_LIST_JS, AdBlock.hiddenListJs())
+        assertEquals(AdCosmeticScripts.HIDDEN_LIST_JS, AdBlock.hiddenListJs())
         assertEquals("window.__dumulHiddenRestore?window.__dumulHiddenRestore(7):0", AdBlock.hiddenRestoreJs(7))
         val u = AdBlock.hiddenUndoAllJs()
         for (k in listOf("__dumulSweepUndo", "__dumulCollapseUndo", "__dumulFbBoxUndo", "__dumulCssUndo")) assertTrue("tanpa $k", k in u)
@@ -513,16 +513,16 @@ class AdScriptsTest {
         val gate = "window.__dumulKept && window.__dumulKept(el)"
         for (n in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "COSMETIC_JS")) assertEquals("$n: penjaga di hide()", 1, count(all.getValue(n), gate))
         for ((n, js) in all) if (n !in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "COSMETIC_JS")) assertEquals("$n memuat penjaga", 0, count(js, gate))
-        assertEquals("flag pemilik tetap menolak lebih dulu", 1, count(AdScripts.SWEEP_JS, "if (!el || el.__dumulSw || el === document.body"))
+        assertEquals("flag pemilik tetap menolak lebih dulu", 1, count(AdCosmeticScripts.SWEEP_JS, "if (!el || el.__dumulSw || el === document.body"))
     }
 
     @Test fun kunciElemenSamaDiDaftarDanDiPenjaga() {
-        assertTrue(AdScripts.KEEP_KEY_JS in AdScripts.HIDDEN_LIST_JS)
-        assertTrue(AdScripts.KEEP_KEY_JS in AdScripts.KEEP_FN_JS)
-        assertEquals("kunci hanya dihitung di satu tempat", 1, count(AdScripts.KEEP_KEY_JS, "function keyOf(el)"))
-        val f = AdScripts.KEEP_FN_JS
+        assertTrue(AdCosmeticScripts.KEEP_KEY_JS in AdCosmeticScripts.HIDDEN_LIST_JS)
+        assertTrue(AdCosmeticScripts.KEEP_KEY_JS in AdCosmeticScripts.KEEP_FN_JS)
+        assertEquals("kunci hanya dihitung di satu tempat", 1, count(AdCosmeticScripts.KEEP_KEY_JS, "function keyOf(el)"))
+        val f = AdCosmeticScripts.KEEP_FN_JS
         for (k in listOf("window.__dumulKept = function (el)", "if (window.__dumulKept) return;", "Object.prototype.hasOwnProperty.call(m, d)", "if (d.indexOf('.') < 0) break;")) assertTrue("tanpa $k", k in f)
-        assertTrue("kunci kosong untuk elemen tanpa id/kelas", "/[#.]/.test(sig(el)) ? keyOf(el) : ''" in AdScripts.HIDDEN_LIST_JS)
+        assertTrue("kunci kosong untuk elemen tanpa id/kelas", "/[#.]/.test(sig(el)) ? keyOf(el) : ''" in AdCosmeticScripts.HIDDEN_LIST_JS)
     }
 
     @Test fun awalanPengecualianHanyaAdaKalauAdaPengecualian() {
@@ -535,7 +535,7 @@ class AdScriptsTest {
         for (x in e) {
             if (x.name == "adblock-diagnet") assertFalse(x.js.contains("__dumulKeep")) else {
                 assertTrue(x.name, x.js.startsWith(pre))
-                assertTrue(x.name, AdScripts.KEEP_FN_JS in x.js)
+                assertTrue(x.name, AdCosmeticScripts.KEEP_FN_JS in x.js)
             }
         }
         assertFalse("isi entri lain tetap sama", e[0].sameContent(none[0]))
@@ -543,10 +543,10 @@ class AdScriptsTest {
     // v0.36.434 (UI Aturan iklan saya, patch C): yang disembunyikan aturan CSS tercatat, bisa dikembalikan (revert !important
     // menimpa lembar gaya), dan pengecualian permanen langsung mengembalikannya tanpa dicatat.
     @Test fun pencatatCssMencatatMengembalikanDanMenghormatiPengecualian() {
-        val c = AdScripts.COSMETIC_JS
+        val c = AdCosmeticScripts.COSMETIC_JS
         for (k in listOf("window.__dumulCssHidden", "getComputedStyle(el).display !== 'none'", "el.__dumulCss = 1", "window.__dumulCssUndo", "'revert', 'important'")) assertTrue("tanpa $k", k in c)
         assertTrue("pengecualian dicek sebelum dicatat", c.indexOf("__dumulKept(el)") < c.indexOf("S.saved.push"))
-        val s = AdScripts.HIDDEN_LIST_JS
+        val s = AdCosmeticScripts.HIDDEN_LIST_JS
         assertTrue("sumber CSS di daftar", "['CSS', '__dumulCssHidden', '__dumulCss']" in s)
         assertTrue("kembalikan CSS pakai revert", "it.srcs[s2].flag === '__dumulCss'" in s && "'revert', 'important'" in s)
         assertTrue("elemen dua sumber dikembalikan dari keduanya", "items[at].srcs.push" in s)

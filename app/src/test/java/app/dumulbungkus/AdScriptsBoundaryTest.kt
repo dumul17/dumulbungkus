@@ -20,7 +20,7 @@ class AdScriptsBoundaryTest {
 
     @Test fun skripAdaDiAdScripts() {
         val src = lines("AdScripts.kt")
-        for (k in listOf("NETFAIL_JS", "COSMETIC_JS", "SWEEP_JS", "PUSH_JS")) {
+        for (k in listOf("NETFAIL_JS", "PUSH_JS")) {
             assertTrue("AdScripts tanpa $k", src.any { "internal const val $k = " in it })
         }
         // v0.36.552 diet batch 1: Diagnosa pindah verbatim ke AdDiagScripts.kt.
@@ -33,6 +33,12 @@ class AdScriptsBoundaryTest {
         val fb = lines("AdFbScripts.kt")
         for (k in listOf("FB_APPBAR_JS", "FB_BOX_JS")) {
             assertTrue("AdFbScripts tanpa $k", fb.any { "internal const val $k = " in it })
+            assertTrue("AdScripts masih memuat $k", src.none { "internal const val $k = " in it })
+        }
+        // v0.36.554 diet: kosmetik pindah verbatim ke AdCosmeticScripts.kt.
+        val kosmetik = lines("AdCosmeticScripts.kt")
+        for (k in listOf("COSMETIC_JS", "SWEEP_JS", "KEEP_KEY_JS", "KEEP_FN_JS", "HIDDEN_LIST_JS", "HIDDEN_UNDO_ALL_JS")) {
+            assertTrue("AdCosmeticScripts tanpa $k", kosmetik.any { "internal const val $k = " in it })
             assertTrue("AdScripts masih memuat $k", src.none { "internal const val $k = " in it })
         }
         // Susulan 551: COLLAPSE_JS bukan const lagi (batas konstanta UTF8 JVM), dua potongan const

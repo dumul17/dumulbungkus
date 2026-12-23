@@ -296,12 +296,12 @@ object AdBlock {
 
     // ---------- daftar yang disembunyikan di halaman ini (v0.36.432) ----------
 
-    /** Skrip daftar elemen yang disembunyikan skrip kosmetik di halaman ini; hasilnya JSON `[{s,d,t}]` (lihat [AdScripts.HIDDEN_LIST_JS]). */
-    fun hiddenListJs(): String = AdScripts.HIDDEN_LIST_JS
+    /** Skrip daftar elemen yang disembunyikan skrip kosmetik di halaman ini; hasilnya JSON `[{s,d,t}]` (lihat [AdCosmeticScripts.HIDDEN_LIST_JS]). */
+    fun hiddenListJs(): String = AdCosmeticScripts.HIDDEN_LIST_JS
 
     /** Kembalikan elemen ke-[i] dari daftar terakhir [hiddenListJs] (beserta leluhur yang ikut disembunyikan); hasilnya jumlah yang dikembalikan. */
     fun hiddenRestoreJs(i: Int): String = "window.__dumulHiddenRestore?window.__dumulHiddenRestore($i):0"
 
     /** Urungkan semua penyembunyi sekaligus; hasilnya jumlah elemen yang dikembalikan. */
-    fun hiddenUndoAllJs(): String = AdScripts.HIDDEN_UNDO_ALL_JS
+    fun hiddenUndoAllJs(): String = AdCosmeticScripts.HIDDEN_UNDO_ALL_JS
 }

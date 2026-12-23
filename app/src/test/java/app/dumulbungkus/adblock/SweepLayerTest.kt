@@ -9,7 +9,7 @@ import org.junit.Test
  * (pemutar shorts xHamster, fixed z1600) ikut tersapu saat masih kerangka loading, dan videonya tidak bisa diputar.
  */
 class SweepLayerTest {
-    private val js = AdScripts.SWEEP_JS
+    private val js = AdCosmeticScripts.SWEEP_JS
 
     private fun count(s: String, sub: String) = s.split(sub).size - 1
 

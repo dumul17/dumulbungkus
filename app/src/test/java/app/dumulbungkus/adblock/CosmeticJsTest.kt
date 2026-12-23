@@ -4,7 +4,7 @@ import app.dumulbungkus.AkarSumber
 import app.dumulbungkus.adblock.AdFbScripts.FB_APPBAR_JS
 import app.dumulbungkus.adblock.AdFbScripts.FB_BOX_JS
 import app.dumulbungkus.adblock.AdScripts.PUSH_JS
-import app.dumulbungkus.adblock.AdScripts.SWEEP_JS
+import app.dumulbungkus.adblock.AdCosmeticScripts.SWEEP_JS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

@@ -6,7 +6,7 @@ import app.dumulbungkus.adblock.AdFbScripts.FB_APPBAR_JS
 import app.dumulbungkus.adblock.AdFbScripts.FB_BOX_JS
 import app.dumulbungkus.adblock.AdScripts.NETFAIL_JS
 import app.dumulbungkus.adblock.AdScripts.PUSH_JS
-import app.dumulbungkus.adblock.AdScripts.SWEEP_JS
+import app.dumulbungkus.adblock.AdCosmeticScripts.SWEEP_JS
 import app.dumulbungkus.adblock.BlockPolicy.HOST_PATH
 import app.dumulbungkus.adblock.BlockPolicy.PATH_HINTS
 import app.dumulbungkus.adblock.BlockPolicy.TRACK_TAILS
@@ -197,7 +197,7 @@ internal object AdFrames {
     ): List<ScriptEntry> {
         val any = setOf("*")
         // v0.36.433: pengecualian sembunyi hanya ditulis kalau ada (kosong = awalan sama persis dengan sebelumnya)
-        val pre = "window.__dumulAdAllow=$allowJson;" + (if (keepJson.isEmpty()) "" else "window.__dumulKeep=$keepJson;" + AdScripts.KEEP_FN_JS)
+        val pre = "window.__dumulAdAllow=$allowJson;" + (if (keepJson.isEmpty()) "" else "window.__dumulKeep=$keepJson;" + AdCosmeticScripts.KEEP_FN_JS)
         val out = ArrayList<ScriptEntry>(FRAME_NAMES.size)
         out.add(ScriptEntry(FRAME_NETFAIL, pre + "window.__dumulWG=" + workerGuard + ";" + (if (wsGuard) "window.__dumulWSG=true;" else "") + (if (rumGuard) "window.__dumulRUM=true;" else "") + net, any)) // v0.36.81: fetch ke host iklan gagal sungguhan
         if (cosmetic) {

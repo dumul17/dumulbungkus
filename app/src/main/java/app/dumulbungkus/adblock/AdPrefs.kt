@@ -60,7 +60,7 @@ internal object AdPrefs {
         private set
 
     /**
-     * v0.36.433 (UI Aturan iklan saya, patch B): pengecualian sembunyi per situs: host -> kunci elemen ([AdScripts.KEEP_KEY_JS]) yang TIDAK
+     * v0.36.433 (UI Aturan iklan saya, patch B): pengecualian sembunyi per situs: host -> kunci elemen ([AdCosmeticScripts.KEEP_KEY_JS]) yang TIDAK
      * boleh disembunyikan aturan CSS/penyapu/runtuh slot/kotak FB di situs itu (dan subdomainnya). Diganti utuh tiap berubah (cache [AdFrames]
      * membandingkan identitasnya). Terpisah dari [allow] (izin seluruh situs) dan dari daftar aturan.
      */
@@ -91,7 +91,7 @@ internal object AdPrefs {
         private set
 
     /**
-     * v0.36.67: sapu iklan otomatis ([AdScripts.SWEEP_JS]): menyembunyikan elemen yang berciri iklan walau tidak ada di daftar mana pun
+     * v0.36.67: sapu iklan otomatis ([AdCosmeticScripts.SWEEP_JS]): menyembunyikan elemen yang berciri iklan walau tidak ada di daftar mana pun
      * (iframe pihak ketiga berukuran baku iklan, penanda iklan baku, label "Ad"/"Sponsored", lapisan layar penuh tanpa isi).
      * Saklar sendiri dan BAWAANNYA MATI, karena lebih mungkin salah sembunyi daripada daftar. Hanya halaman utama, murni tampilan.
      */
