@@ -343,6 +343,35 @@ class TabHijackTest {
         assertEquals(2, beruntun.peekWarisan(1)?.destKey)
     }
 
+    @Test fun getapeSatuSitusLaluBajakanDiTabLatarDitahan() {
+        // v0.36.527 lapangan sesudah 526: POPUP-TAB video sah, hop satu situs getape tercatat ok, lalu tab asal yang
+        // sudah ditahan hidup di latar mendarat di 711gp.net/index?up=exopopunder tanpa catatan. Urutan penilaiannya:
+        // getape lolos (satu situs, ditandai sudah dinilai, pengawasan tetap hidup), hop lintas situs berikutnya
+        // ditahan baik lewat shouldOverride (GET/redirect) maupun onPageStarted (POST).
+        val post = TabHijack()
+        post.beginPopup(1, "eporner.com")
+        post.confirmPopup(1)
+        assertTrue(post.attachDestination(1, 2, listOf("https://www.eporner.com/video-x/")))
+        val getape = "https://www.eporner.com/getape/?mobile=1&keywords=teens"
+        assertFalse(held(post, url = getape))
+        post.markAssessed(1, getape) // diloloskan jalur navigasi tab ditahan, onPageStarted-nya tidak dinilai ulang
+        assertFalse(startedHeld(post, url = getape))
+        assertTrue(startedHeld(post, url = "https://711gp.net/index?up=exopopunder"))
+        assertEquals(2, post.peekWarisan(1)?.destKey) // warisan 521 siap: jejak pindah, tab asal ditutup
+        // jalur GET/redirect di tab latar: vonis yang sama tanpa onPageStarted
+        val get = TabHijack()
+        get.beginPopup(1, "eporner.com")
+        get.confirmPopup(1)
+        assertFalse(held(get, url = getape))
+        get.markAssessed(1, getape)
+        assertTrue(held(get, url = "https://711gp.net/index?up=exopopunder"))
+        // pagar konteks di tab latar tetap: login tepercaya dan situs diizinkan lolos
+        val login = sesudahPopup()
+        assertFalse(held(login, url = getape))
+        login.markAssessed(1, getape)
+        assertFalse(startedHeld(login, url = "https://accounts.google.com/o/oauth2/auth", trusted = setOf("accounts.google.com")))
+    }
+
     @Test fun hostPembukaKosongTidakDicatatDanLabelTetap() {
         val t = TabHijack()
         t.notePopupTab(1, "")

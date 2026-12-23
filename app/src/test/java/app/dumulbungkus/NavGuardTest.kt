@@ -132,6 +132,31 @@ class NavGuardTest {
         assertTrue(w.contains("tabHijack.cancelPopup(openerKey)"))
     }
 
+    @Test fun bajakTabDitahanDinilaiDiKlienPengaman() {
+        // v0.36.527: tab pembuka popup ditahan hidup (HeldWebs) selagi tab tujuan dipakai; kliennya dulu diganti
+        // polos, jadi bajakan latar getape->711gp sesudah 526 tidak pernah dinilai dan tidak tercatat. Klien
+        // pengaman sekarang meneruskan navigasi halaman utama + onPageStarted ke penilai bajakan activity,
+        // sisanya tetap polos; titipan parkir (activity hancur) tidak ikut menilai.
+        val h = AkarSumber.berkas("browser/page/HeldWebs.kt").readText()
+        assertTrue(h.contains("w.webViewClient = safeClient({ h.dead = true }, onNav, onStarted)"))
+        assertTrue(h.contains("override fun shouldOverrideUrlLoading"))
+        assertTrue(h.contains("override fun onPageStarted"))
+        assertTrue(h.contains("request?.isForMainFrame != true"))
+        assertTrue(h.contains("w.webViewClient = safeClient(onGone)")) // park tetap polos
+        val a = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        assertTrue(a.contains("heldWebs.hold(t, web, onNav = ::heldNav, onStarted = ::heldStarted)"))
+        val nav = a.indexOf("private fun heldNav(")
+        val nilai = a.indexOf("tabHijack.held(", nav)
+        val tandai = a.indexOf("tabHijack.markAssessed(System.identityHashCode(v), url)", nav)
+        val catat = a.indexOf("AdBlock.noteNav(url, gesture, redirect, false, TabHijack.LABEL)", nav)
+        assertTrue("heldNav menilai lalu menandai yang lolos, mencatat yang ditahan", nav >= 0 && nilai > nav && tandai > nilai && catat > tandai)
+        val mulai = a.indexOf("private fun heldStarted(")
+        val nilaiMulai = a.indexOf("tabHijack.startedHeld(", mulai)
+        val stop = a.indexOf("v.stopLoading()", mulai)
+        assertTrue("heldStarted menilai POST latar lalu menghentikan muatan", mulai >= 0 && nilaiMulai > mulai && stop > nilaiMulai)
+        assertTrue(a.contains("AdBlock::isTrustedLoginNav"))
+    }
+
     @Test fun buangPelacakHanyaJalanKalauTidakDitahan() {
         val s = badan()
         assertTrue(s.contains("if (!hold && !shapeHold && !hijackHold && request.method == \"GET\" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {"))

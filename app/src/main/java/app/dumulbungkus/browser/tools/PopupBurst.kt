@@ -124,6 +124,16 @@ internal class PopupTrail(private val windowMs: Long = PopupBurst.WINDOW_MS) {
  * ([cancelPopup] mengembalikan catatan pengawasan sebelumnya). Bajakan yang ditahan selagi sementara diingat
  * ([peekHeldUrl]) supaya tab asal tetap bisa ditutup 521 sesudah tab tujuan lahir dan jejaknya ditempel.
  *
+ * v0.36.527 (bajak tab latar): sesudah 526 bajakan yang sama masih lolos (lapangan 2026-12-22: POPUP-TAB sah, hop
+ * satu situs getape tercatat ok, lalu tab asal mendarat di 711gp.net/index?up=exopopunder tanpa catatan). Sebabnya
+ * bukan catatannya, tapi kliennya: tab tujuan lahir lewat TabOps.newTab(fromLink=true), tab pembuka dibekukan dan
+ * ditahan hidup di HeldWebs dengan WebViewClient diganti klien pengaman polos (hanya onRenderProcessGone), jadi
+ * navigasi latar sesudah pembekuan tidak pernah sampai ke NavGuard/PageEvents — hop getape tercatat karena ia mulai
+ * sebelum tab tujuan lahir, lompatan terakhirnya sesudah. Klien pengaman tab ditahan sekarang meneruskan navigasi
+ * halaman utama http(s) dan onPageStarted ke penilai bajakan yang sama ([held]/[startedHeld], pagar konteks utuh,
+ * yang diloloskan ditandai [markAssessed]); panggilan balik lain tab latar tetap polos supaya tidak menyentuh
+ * keadaan tab aktif, dan titipan parkir activity hancur tetap polos seluruhnya.
+ *
  * v0.36.521 (pindah jejak): ditahan saja menyisakan tab asal dobel dengan tab tujuan, dan batas tab cuma 6. Jadi snapshot
  * jejak pembuka ditempel ke catatan saat tab tujuan lahir ([attachDestination]), dan hanya kalau bajakan benar-benar
  * ditahan jejak itu dipindah ke daftar Kembali tab tujuan lalu tab asal ditutup tanpa Urungkan (tab yang sengaja dibuang

@@ -36,11 +36,26 @@ internal class HeldWebs(private val appContext: () -> Context) {
         held.remove(h)
     }
 
-    /** v0.36.98: titipkan [w] (milik tab [t], sudah dilepas dari layar) hidup-hidup; yang paling lama ditahan dibuang kalau lewat [MAX_HELD]. */
-    fun hold(t: BrowserStore.Tab, w: WebView) {
+    /**
+     * v0.36.98: titipkan [w] (milik tab [t], sudah dilepas dari layar) hidup-hidup; yang paling lama ditahan dibuang kalau lewat [MAX_HELD].
+     * v0.36.527 (bajak tab latar): klien pengamannya tidak lagi polos seluruhnya. Tab pembuka popup justru ditahan di sini
+     * (TabOps.newTab fromLink) selagi tab tujuan dipakai, dan bajakan popunder-nya berjalan di latar: lapangan 2026-12-22
+     * sesudah 526, POPUP-TAB lalu hop satu situs getape tercatat ok, lalu tab asal mendarat di 711gp.net/index?up=exopopunder
+     * tanpa satu pun catatan — lompatan terakhirnya terjadi sesudah tab dibekukan, saat kliennya sudah diganti polos, jadi
+     * NavGuard/PageEvents tidak pernah melihatnya. [onNav] menilai navigasi halaman utama http(s) tab ditahan (true =
+     * ditahan, jangan dimuat) dan [onStarted] menilai halaman utama yang mulai dimuat (jalur POST); keputusan bajakannya
+     * milik pemanggil, kelas ini hanya meneruskan panggilan baliknya. Sisanya tetap polos: panggilan balik tab latar tidak
+     * boleh menyentuh keadaan tab aktif.
+     */
+    fun hold(
+        t: BrowserStore.Tab,
+        w: WebView,
+        onNav: ((WebView?, String, Boolean, Boolean) -> Boolean)? = null,
+        onStarted: ((WebView?, String?) -> Unit)? = null,
+    ) {
         held.firstOrNull { it.tab === t }?.let { drop(it) }
         val h = Held(t, w)
-        w.webViewClient = safeClient { h.dead = true } // klien pengaman: tanpa ini proses render yang mati menjatuhkan seluruh app
+        w.webViewClient = safeClient({ h.dead = true }, onNav, onStarted) // klien pengaman: tanpa ini proses render yang mati menjatuhkan seluruh app
         unhook(w)
         MediaHold.pause(w) // sebelum onPause: tab pembuka yang ditahan tidak boleh terus berbunyi
         w.onPause()
@@ -74,11 +89,28 @@ internal class HeldWebs(private val appContext: () -> Context) {
         w.setFindListener(null)
     }
 
-    /** WebViewClient polos membalas false di onRenderProcessGone = proses app dimatikan sistem; ini membalas true dan menyerahkan ke [onGone]. */
-    private fun safeClient(onGone: (WebView?) -> Unit): WebViewClient = object : WebViewClient() {
+    /**
+     * WebViewClient polos membalas false di onRenderProcessGone = proses app dimatikan sistem; ini membalas true dan menyerahkan ke [onGone].
+     * v0.36.527: [onNav]/[onStarted] hanya untuk tab ditahan ([hold]); titipan parkir ([park]) tetap polos karena activity-nya sudah hancur.
+     */
+    private fun safeClient(
+        onGone: (WebView?) -> Unit,
+        onNav: ((WebView?, String, Boolean, Boolean) -> Boolean)? = null,
+        onStarted: ((WebView?, String?) -> Unit)? = null,
+    ): WebViewClient = object : WebViewClient() {
         override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
             onGone(view)
             return true
+        }
+
+        override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+            val u = request?.url?.toString().orEmpty()
+            if (onNav == null || request?.isForMainFrame != true || !(u.startsWith("http://") || u.startsWith("https://"))) return false
+            return onNav(view, u, request.hasGesture(), request.isRedirect)
+        }
+
+        override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+            onStarted?.invoke(view, url)
         }
     }
 

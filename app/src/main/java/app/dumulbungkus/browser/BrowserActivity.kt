@@ -1003,7 +1003,9 @@ class BrowserActivity : AppCompatActivity() {
         }
         pull.unmount(web)
         if (keep && hold) {
-            heldWebs.hold(t, web) // v0.36.98: tab pembuka ditahan hidup, tidak dibuang
+            // v0.36.98: tab pembuka ditahan hidup, tidak dibuang. v0.36.527: tapi navigasi halaman utamanya tetap
+            // dinilai bajakan selagi di latar (lihat HeldWebs.hold) — di situlah popunder getape->711gp lolos sesudah 526.
+            heldWebs.hold(t, web, onNav = ::heldNav, onStarted = ::heldStarted)
             return
         }
         web.webViewClient = WebViewClient() // panggilan balik terakhir tidak boleh menyentuh layar ini
@@ -1146,6 +1148,59 @@ class BrowserActivity : AppCompatActivity() {
             // Sekarang jejaknya sudah ditempel: tutup tab asal 521 seperti bajakan yang ditahan sesudah tab lahir.
             val heldUrl = tabHijack.peekHeldUrl(openerKey)
             if (heldUrl != null && openerWeb != null) hijackHeld(openerWeb, heldUrl)
+        }
+    }
+
+    /**
+     * v0.36.527 (bajak tab latar): navigasi halaman utama http(s) di tab pembuka yang sedang ditahan hidup ([HeldWebs]).
+     * Klien tab ditahan dulu polos, jadi sesudah tab tujuan popup lahir dan tab asal dibekukan, lompatan bajakannya
+     * (lapangan 2026-12-22 sesudah 526: getape satu situs tercatat ok, lalu mendarat di 711gp.net/index?up=exopopunder
+     * tanpa catatan) tidak pernah sampai ke NavGuard/PageEvents. Di sini hanya vonis bajakan yang dinilai, persis pagar
+     * [TabHijack.held] jalur NavGuard; vonis lain (BLOK/TAHAN/pola/debounce/strip) tetap urusan tab aktif, dan keadaan
+     * tab aktif tidak disentuh. Yang diloloskan ditandai [TabHijack.markAssessed] supaya onPageStarted-nya tidak dinilai
+     * ulang; hop satu situs (getape) lolos dan pengawasan tetap hidup buat hop lintas situs berikutnya. true = ditahan.
+     */
+    private fun heldNav(view: WebView?, url: String, gesture: Boolean, redirect: Boolean): Boolean {
+        val v = view ?: return false
+        if (gesture && !redirect) tabHijack.userTookOver(System.identityHashCode(v)) // sekelas NavGuard: gestur bukan lompatan server = ambil alih
+        val hijack = tabHijack.held(
+            System.identityHashCode(v), url, gesture, AdBlock.enabled && AdBlock.navGuard,
+            AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+            AdBlock::isTrustedLoginNav, AdBlock::isShare,
+        )
+        if (!hijack) {
+            tabHijack.markAssessed(System.identityHashCode(v), url)
+            return false
+        }
+        AdBlock.noteNav(url, gesture, redirect, false, TabHijack.LABEL)
+        AdBlock.blockedOnPage.incrementAndGet()
+        if (!hijackHeld(v, url)) {
+            lastBlockedPopup = url
+            popup?.show(url) // spanduk Buka seperti 520, pengawasan tetap hidup
+        }
+        return true
+    }
+
+    /**
+     * v0.36.527: halaman utama tab ditahan mulai dimuat ke [url] — jalur POST popunder di latar, yang tidak pernah
+     * sampai ke shouldOverrideUrlLoading. Dinilai persis [PageEvents.started] jalur 525, hanya vonis bajakannya.
+     */
+    private fun heldStarted(view: WebView?, url: String?) {
+        val v = view ?: return
+        if (url == null || !url.startsWith("http")) return
+        if (!tabHijack.startedHeld(
+                System.identityHashCode(v), url, AdBlock.enabled && AdBlock.navGuard,
+                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                AdBlock::isTrustedLoginNav, AdBlock::isShare,
+            )
+        ) return
+        v.stopLoading()
+        AdBlock.noteNav(url, false, false, false, TabHijack.LABEL)
+        AdBlock.blockedOnPage.incrementAndGet()
+        if (!hijackHeld(v, url)) {
+            lastBlockedPopup = url
+            popup?.show(url) // spanduk Buka seperti 520
+            if (v.canGoBack()) v.goBack() // pulihkan halaman pembuka yang baru saja ditinggalkan POST
         }
     }
 

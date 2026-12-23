@@ -1,0 +1,1 @@
+Bajakan tab asal yang berjalan di latar sesudah popup kini ditahan juga.
