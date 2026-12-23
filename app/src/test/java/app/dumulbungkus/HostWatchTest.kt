@@ -116,10 +116,13 @@ class HostWatchTest {
         assertTrue(nav.contains("if (!hold && !shapeHold && !hijackHold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap("))
     }
 
-    @Test fun serviceWorkerHanyaMencatatKalauLogAktif() {
+    // v0.36.531: SW tidak lagi dicatat ke HostWatch (kliennya global, tidak tahu tab pemiliknya, jadi atribusi ke
+    // halaman aktif menyesatkan); pencatatan NetLog hanya jalur record=true dan log aktif, penyamaran record=false
+    @Test fun serviceWorkerTidakMencatatKeHostWatch() {
         val sw = teks("browser", "ads", "AdServiceWorker.kt")
-        assertEquals(1, Regex("HostWatch\\.note\\(").findAll(sw).count())
-        assertTrue(sw.contains("if (logged != null && ph.isNotEmpty())"))
+        assertEquals(0, Regex("HostWatch\\.note\\(").findAll(sw).count())
+        assertTrue(sw.contains("if (record && !NetLog.off)"))
+        assertTrue(sw.contains("intercept(request, record = false)"))
     }
 
     @Test fun hostWatchHanyaBergantungPadaSite() {
