@@ -1,0 +1,1 @@
+Diagnostics now shows Service Worker rows (method, referring host, destination host, and blocked marker), and Service Worker POSTs are counted in the third-party host summary.

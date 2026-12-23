@@ -1,0 +1,1 @@
+Diagnosa kini menampilkan baris Service Worker (metode, host asal, host tujuan, dan tanda diblokir), dan POST dari Service Worker ikut terhitung di ringkasan host pihak ketiga.

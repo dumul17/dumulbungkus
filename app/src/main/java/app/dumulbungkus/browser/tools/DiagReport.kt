@@ -46,6 +46,7 @@ internal object DiagReport {
         appendWatch(sb, watch, isNever)
         sb.append(sidik)
         appendMorph(sb, watch, isNever, morphOf)
+        appendServiceWorker(sb, requests, hostOf)
         sb.append("--- host pihak ketiga ---\n")
         val third = requests.filter { !it.main }.groupBy { hostOf(it.url) }
             .filterKeys { it.isNotEmpty() && !sameSite(it, pageHost) }
@@ -68,7 +69,9 @@ internal object DiagReport {
         var post = 0
         for (e in l) {
             n[HostWatch.group(e.type)]++
-            if (e.method.endsWith("POST")) post++
+            // v0.36.534: POST Service Worker tercatat "SW POST ref=..." ([app.dumulbungkus.browser.ads.SwKonteks]), jadi tidak
+            // berakhiran POST dan dulu tidak terhitung di sini.
+            if (e.method.endsWith("POST") || e.method.startsWith("SW POST ")) post++
         }
         val sb = StringBuilder()
         if (n[HostWatch.JS] > 0) sb.append(" js").append(n[HostWatch.JS])
@@ -77,6 +80,32 @@ internal object DiagReport {
         if (n[HostWatch.ISI] > 0) sb.append(" isi").append(n[HostWatch.ISI])
         if (post > 0) sb.append(" p").append(post)
         return sb.toString()
+    }
+
+    /**
+     * v0.36.534: baris Service Worker. Permintaan SW dicatat [NetLog] dengan method "SW <metode> ref=<host Referer>"
+     * ([app.dumulbungkus.browser.ads.SwKonteks]), tapi laporan ini tidak pernah mencetak method, jadi vonis SW (termasuk
+     * yang terblokir) tidak terbaca di Diagnosa walau tercatat. Dicetak hanya kalau ada entri berawalan "SW " (tanpa itu
+     * keluaran sama persis seperti sebelumnya) dan SEBELUM daftar host pihak ketiga, supaya pemotongan dari ekor tidak
+     * memakannya. Dikelompokkan per (method utuh termasuk ref=, host tujuan, diblokir) dengan hitungan; host saja, tanpa
+     * path/query (aman ditempel ke chat, sekelas bagian shadow). Tab penyamaran tidak mencatat SW sama sekali, jadi
+     * ketiadaan bagian ini di sana memang diharapkan.
+     */
+    private fun appendServiceWorker(sb: StringBuilder, requests: List<NetLog.Entry>, hostOf: (String) -> String) {
+        val sw = requests.filter { it.method.startsWith("SW ") }
+        if (sw.isEmpty()) return
+        sb.append("--- Service Worker (jaringan) ---\n")
+        sw.groupBy { Triple(it.method, hostOf(it.url).ifEmpty { "-" }, it.blocked) }
+            .entries
+            .sortedWith(
+                compareByDescending<Map.Entry<Triple<String, String, Boolean>, List<NetLog.Entry>>> { it.value.size }
+                    .thenBy { it.key.first }.thenBy { it.key.second }.thenBy { it.key.third },
+            )
+            .take(SW_ROWS)
+            .forEach { (k, l) ->
+                sb.append(k.first).append(' ').append(k.second).append(" x").append(l.size)
+                    .append(if (k.third) " [X]" else "").append('\n')
+            }
     }
 
     /**
@@ -172,6 +201,7 @@ internal object DiagReport {
             }
     }
 
+    private const val SW_ROWS = 15
     private const val SHADOW_HOSTS = 15
     private const val WATCH_MULTI = 8
     private const val WATCH_SINGLE = 8

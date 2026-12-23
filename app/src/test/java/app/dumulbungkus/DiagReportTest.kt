@@ -238,6 +238,48 @@ class DiagReportTest {
         assertEquals(true, out.endsWith("--- host pihak ketiga ---\niklan.test x1 dok1 [X]\ncdn.test x1 js1\n"))
     }
 
+    // ---- v0.36.534: baris Service Worker terbaca di Diagnosa ----
+    private fun sw(method: String, url: String, blocked: Boolean = false, type: String = "lain") =
+        NetLog.Entry(method, url, false, blocked, type)
+
+    @Test fun bagianServiceWorkerTampilTanpaPathAtauQuery() {
+        val out = build(
+            listOf(
+                sw("SW GET ref=situs.test", "https://pagead2.googlesyndication.com/pagead/js/ads.js?token=rahasia", blocked = true, type = "js"),
+                sw("SW GET ref=situs.test", "https://pagead2.googlesyndication.com/pagead/js/lain.js?token=rahasia", blocked = true, type = "js"),
+                sw("SW GET ref=situs.test", "https://pagead2.googlesyndication.com/pagead/js/lolos.js"),
+                sw("SW POST ref=-", "https://pelacak.test/kirim?token=rahasia"),
+            ),
+        )
+        val kepala = "--- Service Worker (jaringan) ---\n"
+        val bagian = out.substringAfter(kepala).substringBefore("--- host pihak ketiga ---")
+        assertEquals(
+            "SW GET ref=situs.test pagead2.googlesyndication.com x2 [X]\n" +
+                "SW GET ref=situs.test pagead2.googlesyndication.com x1\n" +
+                "SW POST ref=- pelacak.test x1\n",
+            bagian,
+        )
+        // host saja: path/query tidak ikut, aman ditempel ke chat
+        assertEquals(false, bagian.contains("rahasia"))
+        assertEquals(false, bagian.contains("/pagead/"))
+        // sebelum daftar host pihak ketiga, supaya pemotongan dari ekor tidak memakannya
+        assertEquals(true, out.indexOf(kepala) < out.indexOf("--- host pihak ketiga ---"))
+        // tanpa entri SW bagiannya tidak ada sama sekali (susunanLengkap mengunci keluaran persisnya)
+        assertEquals(false, build(listOf(req("https://cdn.test/1.js"))).contains("Service Worker"))
+    }
+
+    @Test fun postServiceWorkerTerhitungDiHostPihakKetiga() {
+        val out = build(
+            listOf(
+                sw("SW POST ref=situs.test", "https://jaringan.test/a"),
+                sw("SW GET ref=situs.test", "https://jaringan.test/b"),
+                jenis("https://jaringan.test/c", "lain", "POST"),
+            ),
+        )
+        // "SW POST ref=..." tidak berakhiran POST, tapi tetap POST: p2, bukan p1
+        assertEquals("jaringan.test x3 lain3 p2\n", out.substringAfter("--- host pihak ketiga ---\n"))
+    }
+
     @Test fun jsSebatasJatahTidakDiubah() {
         val js = "y".repeat(DiagReport.JS_MAX_CHARS)
         assertEquals(true, build(emptyList(), js = js).contains(js + "\n--- navigasi"))
