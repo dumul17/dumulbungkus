@@ -1135,7 +1135,7 @@ internal object AdScripts {
   var LABEL = /^(ad|ads|advertisement|advertisements|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices)${'$'}/i;
   // v0.36.539: teks perabot slot kosong (Detik parallax/interstitial: label ADVERTISEMENT + "SCROLL TO CONTINUE WITH CONTENT" +
   // "CLOSE AD") bukan konten. Frasa persis saja; teks lain tetap menolak, formulir/media hidup/artikel tetap menolak di jalurnya.
-  var FURNITURE = /^(scroll to continue( with content)?|close ads?|tutup iklan|(gulir|scroll) untuk melanjutkan( konten)?)${'$'}/i;
+  var FURNITURE = /^(scroll to continue( with content)?|close ads?|close|tutup iklan|tutup|(gulir|scroll) untuk melanjutkan( konten)?)${'$'}/i; // v0.36.542: "close" polos (Sindo warp-ads-paralax)
   function furniture(t) { return FURNITURE.test(String(t || '').replace(/[\s\u00a0]+/g, ' ').trim()); }
   var STRUCT = /^(BODY|HTML|HEAD|MAIN|ARTICLE|NAV|HEADER|FOOTER|FORM|DIALOG|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|COLGROUP|COL|CAPTION|SELECT|OPTION|VIDEO|AUDIO|OBJECT|EMBED|CANVAS)${'$'}/;
   var ROLE = /^(main|navigation|banner|contentinfo|form|search|dialog|alertdialog|application|complementary|article)${'$'}/i;
@@ -1296,8 +1296,11 @@ internal object AdScripts {
   function scanLabels(vw, vh) {
     var tw;
     try { tw = document.createTreeWalker(document.body, 4, null); } catch (e) { return; }
-    var n = 0, tn;
-    while ((tn = tw.nextNode()) && n < 8000) {
+    var n = 0, tn, cand = 0;
+    // v0.36.542: cap 8000 simpul teks kehabisan sebelum label parallax Detik yang dalam di list-content
+    // (Diagnosa: label tampil ok=true slot=true tapi tidak pernah dinilai). Jalan lebih jauh, tapi
+    // labelBox dibatasi 80 kandidat supaya pindai tetap murah.
+    while ((tn = tw.nextNode()) && n < 40000 && cand < 80) {
       n++;
       var v = tn.nodeValue;
       if (!v || v.length > 24) continue;
@@ -1313,7 +1316,7 @@ internal object AdScripts {
         if (hid) continue;
         he.__dumulLab = 0;
       }
-      labelBox(he, vw, vh);
+      cand++; labelBox(he, vw, vh);
     }
   }
   function collapseUp(el) {
@@ -1397,6 +1400,7 @@ internal object AdScripts {
   }
   function closeLike(c) {
     var t = (c.textContent || '').trim();
+    if (/^(close|tutup|close ad|tutup iklan)${'$'}/i.test(t)) return true; // v0.36.542: tombol "close" polos Sindo
     if (t.length > 2) return false;
     if (/^[x\u2715\u00d7\u2716\u2573]${'$'}/i.test(t)) return true;
     return CLOSE.test(String(c.id || '') + ' ' + (typeof c.className === 'string' ? c.className : '') + ' ' + (c.getAttribute('aria-label') || ''));
@@ -1757,7 +1761,14 @@ internal object AdScripts {
       // v0.36.540: cangkang luar slot biasa ikut dinilai (Sindo div.warp-ads-paralax fixed berteks "close":
       // slot dalamnya runtuh, pembungkus kosongnya tertinggal makan layar). shellUp syaratnya sempit:
       // pseudoWalk lolos, ada slot runtuh di dalam, teks <= 60, luar artikel, kept menang.
-      if (el.__dumulCol) shellUp(el);
+      // v0.36.542: pemicunya bukan hanya el yang disembunyikan collapse sendiri. Di Sindo slot dalamnya
+      // runtuh lewat wrap collapseUp / CSS kosmetik, el-nya sendiri tidak __dumulCol, jadi shellUp tidak
+      // pernah terpanggil (harness 540 menyembunyikan el langsung, beda dari DOM nyata). Nilai juga bila
+      // el/leluhurnya tersembunyi collapse atau display:none dari CSS.
+      var col = false, anc = el;
+      while (anc) { if (anc.__dumulCol) { col = true; break; } anc = anc.parentElement; }
+      if (!col) { try { col = getComputedStyle(el).display === 'none'; } catch (e) {} }
+      if (col) shellUp(el);
     }
     try { scanLabels(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {}
     try { scanPseudo(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {}

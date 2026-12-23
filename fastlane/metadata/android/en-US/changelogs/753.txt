@@ -1,0 +1,1 @@
+Leftover empty Detik ad slot and Sindo parallax shell now collapse too.

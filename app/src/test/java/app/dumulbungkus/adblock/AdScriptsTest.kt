@@ -134,12 +134,23 @@ class AdScriptsTest {
         val s = AdScripts.COLLAPSE_JS
         assertTrue("revive lbox kriteria adOnly", "var live = !adOnly(b).ok;" in s && "liveText(b) > 0" !in s)
         assertTrue("label tampil dinilai ulang", "he.__dumulLab = 0;" in s)
-        assertTrue("shellUp dari slot biasa", "if (el.__dumulCol) shellUp(el);" in s)
+        assertTrue("shellUp dari slot biasa", "if (col) shellUp(el);" in s)
         assertTrue("shellUp dari label", "S.lbox.push(box); he.__dumulLab = 1; shellUp(box);" in s)
         val fn = s.substringAfter("function shellUp(el)").substringBefore("function scanPseudo(vw, vh)")
         assertTrue("cangkang luar artikel", "p.closest('article')" in fn)
         assertTrue("kept menang di cangkang", "promoKept(p)" in fn)
         assertTrue("wajib slot + teks pendek", "pseudoWalk(p)" in fn && "r.txt > 60" in fn)
+    }
+
+    // v0.36.542: sisa sesudah 540 di HP: label parallax Detik dalam di list-content tidak terjangkau cap
+    // 8000 simpul teks, dan cangkang Sindo tidak dinilai karena slot dalamnya runtuh lewat wrap/CSS
+    // (el sendiri bukan __dumulCol). Perabot "close" polos + tombol close ikut diterima.
+    @Test fun collapseSisaDetikSindoSesudah540() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue("cap label lebih jauh, kandidat dibatasi", "n < 40000 && cand < 80" in s)
+        assertTrue("shellUp juga untuk slot CSS/wrap tersembunyi", "getComputedStyle(el).display === 'none'" in s && "if (col) shellUp(el);" in s)
+        assertTrue("perabot close polos", "close ads?|close|tutup iklan|tutup" in s)
+        assertTrue("tombol close polos", "/^(close|tutup|close ad|tutup iklan)" in s)
     }
 
     // v0.36.345: bar "Bergabung grup" disembunyikan hanya kalau teks/aria-label-nya persis ajakan gabung;
@@ -207,7 +218,7 @@ class AdScriptsTest {
         assertTrue(s.contains("createTreeWalker(document.body, 4, null)"))
         assertTrue(s.contains("function adOnly(root)"))
         assertTrue(s.contains("function labelBox("))
-        assertTrue("batas simpul teks", s.contains("n < 8000"))
+        assertTrue("batas simpul teks", s.contains("n < 40000") && s.contains("cand < 80"))
         assertTrue("kotak setinggi layar dilewati", s.contains("vh * 0.9"))
         assertTrue("iframe satu situs dan pemutar tidak disentuh", s.contains("base(sh) === base(host) || KEEP.test(src)"))
         assertTrue("dikembalikan kalau ada teks nyata", s.contains("LABWORDS"))
