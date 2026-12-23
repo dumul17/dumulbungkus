@@ -1,0 +1,1 @@
+Empty shells left behind by ad slots now collapse too, and labelled slots stay collapsed.

@@ -127,6 +127,21 @@ class AdScriptsTest {
         assertTrue("masuk scan + pbox", "scanAdsSlot(window.innerWidth" in s && "S.pbox.push(el)" in fn)
     }
 
+    // v0.36.540: sisa Detik sesudah 539 (parallax berlabel tampil lagi) + cangkang Sindo (warp-ads-paralax "close").
+    // Revive lbox memakai kriteria hide yang sama (adOnly), label tampil dinilai ulang, shellUp dipanggil dari
+    // jalur slot biasa dan label, pagar artikel + kept di cangkang. Perilaku dibuktikan harness DOM 14/14.
+    @Test fun collapseCangkangSindoDanReviveDetik() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue("revive lbox kriteria adOnly", "var live = !adOnly(b).ok;" in s && "liveText(b) > 0" !in s)
+        assertTrue("label tampil dinilai ulang", "he.__dumulLab = 0;" in s)
+        assertTrue("shellUp dari slot biasa", "if (el.__dumulCol) shellUp(el);" in s)
+        assertTrue("shellUp dari label", "S.lbox.push(box); he.__dumulLab = 1; shellUp(box);" in s)
+        val fn = s.substringAfter("function shellUp(el)").substringBefore("function scanPseudo(vw, vh)")
+        assertTrue("cangkang luar artikel", "p.closest('article')" in fn)
+        assertTrue("kept menang di cangkang", "promoKept(p)" in fn)
+        assertTrue("wajib slot + teks pendek", "pseudoWalk(p)" in fn && "r.txt > 60" in fn)
+    }
+
     // v0.36.345: bar "Bergabung grup" disembunyikan hanya kalau teks/aria-label-nya persis ajakan gabung;
     // kandidat geometri lain tetap digeser. Pagar sumber: pola JOIN + penanda dbg + cetakan Diagnosa bar tersembunyi.
     @Test fun fbAppBarMenyembunyikanBarGabung() {
@@ -196,7 +211,7 @@ class AdScriptsTest {
         assertTrue("kotak setinggi layar dilewati", s.contains("vh * 0.9"))
         assertTrue("iframe satu situs dan pemutar tidak disentuh", s.contains("base(sh) === base(host) || KEEP.test(src)"))
         assertTrue("dikembalikan kalau ada teks nyata", s.contains("LABWORDS"))
-        assertTrue("dikembalikan kalau ada media/formulir", s.contains("b.querySelector(MEDIAQ)"))
+        assertTrue("dikembalikan kalau isi jadi media/formulir/konten (adOnly menolak, v0.36.540)", s.contains("var live = !adOnly(b).ok;"))
         for (tag in listOf("INPUT", "TEXTAREA", "BUTTON")) assertTrue("STRUCT2 tanpa $tag", s.contains(tag))
     }
 
@@ -258,7 +273,7 @@ class AdScriptsTest {
         val c = AdScripts.COLLAPSE_JS
         assertTrue("kait sebab ada di skrip runtuh slot", c.contains("window.__dumulPseudoWhy = function"))
         assertTrue("alasan tolak dicatat", c.contains("st.why = 'tautan http'") && c.contains("st.why = 'gambar besar'"))
-        assertTrue("teks tampil tanpa isi script (revive lbox/pbox)", c.contains("function liveText(") && c.contains("INERT.test(pe.tagName)") && c.contains("liveText(pb) > 60") && c.contains("liveText(b) > 0"))
+        assertTrue("teks tampil tanpa isi script (revive lbox/pbox)", c.contains("function liveText(") && c.contains("INERT.test(pe.tagName)") && c.contains("liveText(pb) > 60") && c.contains("var live = !adOnly(b).ok;"))
         assertTrue("cache non-label kedaluwarsa", c.contains("S.runs - el.__dumulNoPs < 3"))
         val d = AdScripts.DIAG_JS
         assertTrue("Diagnosa memanggil kait", d.contains("window.__dumulPseudoWhy(pel[z])"))

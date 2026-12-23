@@ -1276,7 +1276,7 @@ internal object AdScripts {
     var rc;
     if (box) {
       try { rc = box.getBoundingClientRect(); if (rc.height > vh * 1.5 || rc.width > vw * 1.5) return; } catch (e) {}
-      if (hide(box, 'label-slot')) { S.lbox.push(box); he.__dumulLab = 1; }
+      if (hide(box, 'label-slot')) { S.lbox.push(box); he.__dumulLab = 1; shellUp(box); } // v0.36.540: cangkang luar ikut dinilai
       return;
     }
     if (!top) return;
@@ -1288,7 +1288,7 @@ internal object AdScripts {
       if (!r2.ok || !r2.slot) continue;
       try { rc = s.getBoundingClientRect(); if (rc.height > vh * 1.5 || rc.width > vw * 1.5) continue; } catch (e) {}
       if (hide(top, 'label')) S.lbox.push(top);
-      if (hide(s, 'slot-label')) S.lbox.push(s);
+      if (hide(s, 'slot-label')) { S.lbox.push(s); shellUp(s); } // v0.36.540
       he.__dumulLab = 1;
       return;
     }
@@ -1304,7 +1304,15 @@ internal object AdScripts {
       var tr = v.trim();
       if (!tr.length || !LABEL.test(tr)) continue;
       var he = tn.parentElement;
-      if (!he || he.__dumulCol || he.__dumulLab || INERT.test(he.tagName) || STRUCT.test(he.tagName)) continue;
+      if (!he || he.__dumulCol || INERT.test(he.tagName) || STRUCT.test(he.tagName)) continue;
+      // v0.36.540: tanda selesai hanya berlaku selama kotaknya memang tersembunyi; label yang tampil lagi
+      // (revive/DOM berubah, Detik parallax) dinilai ulang, bukan dilewati selamanya.
+      if (he.__dumulLab) {
+        var anc = he, hid = false;
+        while (anc) { if (anc.__dumulCol) { hid = true; break; } anc = anc.parentElement; }
+        if (hid) continue;
+        he.__dumulLab = 0;
+      }
       labelBox(he, vw, vh);
     }
   }
@@ -1453,6 +1461,8 @@ internal object AdScripts {
     while (p && n < 2 && p !== document.body && p !== document.documentElement && !STRUCT.test(p.tagName) && !p.__dumulCol) {
       var role = p.getAttribute && p.getAttribute('role');
       if (role && ROLE.test(role)) break;
+      if (p.closest && p.closest('article')) break; // v0.36.540: cangkang di dalam artikel tidak diruntuhkan
+      if (promoKept(p)) break; // v0.36.540: pengecualian pengguna di cangkang/anaknya menang
       var r = pseudoWalk(p);
       if (!r.ok || !r.slot || r.txt > 60) break;
       if (!hide(p, 'cangkang')) break;
@@ -1686,8 +1696,11 @@ internal object AdScripts {
     var kl = [];
     for (var j = 0; j < S.lbox.length; j++) {
       var b = S.lbox[j];
-      var live = liveText(b) > 0;
-      try { if (!live && b.querySelector(MEDIAQ)) live = true; } catch (e) {}
+      // v0.36.540: revive dinilai dengan kriteria yang sama seperti hide (adOnly). Teks kecil di dalam slot
+      // (mis. "Close" di parallax Detik) bukan konten; sebelumnya liveText>0 menghidupkan kotaknya lagi dan
+      // label bertanda selesai tidak pernah meruntuhkannya kembali. Isi jadi konten/formulir/media aman =
+      // adOnly menolak = kotak kembali tampil.
+      var live = !adOnly(b).ok;
       if (live) unhide(b); else kl.push(b);
     }
     S.lbox = kl;
@@ -1741,6 +1754,10 @@ internal object AdScripts {
       try { if (!el.__dumulCol && getComputedStyle(el).display !== 'none') hide(el, 'slot-aktif'); } catch (e) {}
       sideLabels(el);
       collapseUp(el);
+      // v0.36.540: cangkang luar slot biasa ikut dinilai (Sindo div.warp-ads-paralax fixed berteks "close":
+      // slot dalamnya runtuh, pembungkus kosongnya tertinggal makan layar). shellUp syaratnya sempit:
+      // pseudoWalk lolos, ada slot runtuh di dalam, teks <= 60, luar artikel, kept menang.
+      if (el.__dumulCol) shellUp(el);
     }
     try { scanLabels(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {}
     try { scanPseudo(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {}
