@@ -110,6 +110,23 @@ class AdScriptsTest {
         assertTrue("log promo", "hide(box, 'promo')" in s)
     }
 
+    // v0.36.539: slot Detik kosong berlabel + teks perabot scroll/close saja boleh runtuh; frasa persis, kept menang,
+    // revive tidak menghidupkan lagi hanya karena teks perabot, kotak ads-slot kosong dua pindai.
+    @Test fun collapseSlotPerabotDetikSyaratSempit() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue("frasa perabot persis", "scroll to continue( with content)?|close ads?" in s)
+        assertTrue("adOnly menerima perabot", "!furniture(t)" in s)
+        assertTrue("liveText mengabaikan perabot", "!furniture(v)" in s)
+        assertTrue("parallax lewat pagar tinggi", "rc.height > vh * 1.5" in s)
+        val fn = s.substringAfter("function scanAdsSlot(vw, vh)").substringBefore("function sideLabels(el)")
+        assertTrue("kelas ads-slot", "[class*=\"ads-slot\"]" in fn)
+        assertTrue("di luar artikel", "el.closest('article')" in fn)
+        assertTrue("isi dinilai pseudoWalk", "pseudoWalk(el)" in fn && "r.txt > 60" in fn)
+        assertTrue("dua pindai", "__dumulPend2" in fn)
+        assertTrue("kept menang", "promoKept(el)" in fn)
+        assertTrue("masuk scan + pbox", "scanAdsSlot(window.innerWidth" in s && "S.pbox.push(el)" in fn)
+    }
+
     // v0.36.345: bar "Bergabung grup" disembunyikan hanya kalau teks/aria-label-nya persis ajakan gabung;
     // kandidat geometri lain tetap digeser. Pagar sumber: pola JOIN + penanda dbg + cetakan Diagnosa bar tersembunyi.
     @Test fun fbAppBarMenyembunyikanBarGabung() {

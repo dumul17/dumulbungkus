@@ -1,0 +1,1 @@
+Empty labelled ad slots with only scroll/close text now collapse too.

@@ -1133,6 +1133,10 @@ internal object AdScripts {
   var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], rbox: [], runs: 0 }; // v0.36.514: rbox = promo rumah
   var SEL = __SEL__;
   var LABEL = /^(ad|ads|advertisement|advertisements|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices)${'$'}/i;
+  // v0.36.539: teks perabot slot kosong (Detik parallax/interstitial: label ADVERTISEMENT + "SCROLL TO CONTINUE WITH CONTENT" +
+  // "CLOSE AD") bukan konten. Frasa persis saja; teks lain tetap menolak, formulir/media hidup/artikel tetap menolak di jalurnya.
+  var FURNITURE = /^(scroll to continue( with content)?|close ads?|tutup iklan|(gulir|scroll) untuk melanjutkan( konten)?)${'$'}/i;
+  function furniture(t) { return FURNITURE.test(String(t || '').replace(/[\s\u00a0]+/g, ' ').trim()); }
   var STRUCT = /^(BODY|HTML|HEAD|MAIN|ARTICLE|NAV|HEADER|FOOTER|FORM|DIALOG|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|COLGROUP|COL|CAPTION|SELECT|OPTION|VIDEO|AUDIO|OBJECT|EMBED|CANVAS)${'$'}/;
   var ROLE = /^(main|navigation|banner|contentinfo|form|search|dialog|alertdialog|application|complementary|article)${'$'}/i;
   var INERT = /^(SCRIPT|STYLE|NOSCRIPT|LINK|META|TEMPLATE|BR)${'$'}/;
@@ -1199,7 +1203,7 @@ internal object AdScripts {
       var c = kids[i];
       if (c.nodeType === 3) {
         var t = (c.nodeValue || '').trim();
-        if (t.length && !LABEL.test(t)) return false;
+        if (t.length && !LABEL.test(t) && !furniture(t)) return false;
         continue;
       }
       if (c.nodeType !== 1 || INERT.test(c.tagName)) continue;
@@ -1234,7 +1238,7 @@ internal object AdScripts {
         var c = kids[i];
         if (c.nodeType === 3) {
           var t = (c.nodeValue || '').trim();
-          if (t.length && !LABEL.test(t)) { st.ok = false; st.why = 'teks "' + t.slice(0, 24) + '"'; }
+          if (t.length && !LABEL.test(t) && !furniture(t)) { st.ok = false; st.why = 'teks "' + t.slice(0, 24) + '"'; }
           continue;
         }
         if (c.nodeType !== 1 || INERT.test(c.tagName)) continue;
@@ -1271,7 +1275,7 @@ internal object AdScripts {
     }
     var rc;
     if (box) {
-      try { rc = box.getBoundingClientRect(); if (rc.height > vh * 0.9 || rc.width > vw * 1.5) return; } catch (e) {}
+      try { rc = box.getBoundingClientRect(); if (rc.height > vh * 1.5 || rc.width > vw * 1.5) return; } catch (e) {}
       if (hide(box, 'label-slot')) { S.lbox.push(box); he.__dumulLab = 1; }
       return;
     }
@@ -1282,7 +1286,7 @@ internal object AdScripts {
       if (!s || s.__dumulCol || STRUCT.test(s.tagName)) continue;
       var r2 = adOnly(s);
       if (!r2.ok || !r2.slot) continue;
-      try { rc = s.getBoundingClientRect(); if (rc.height > vh * 0.9 || rc.width > vw * 1.5) continue; } catch (e) {}
+      try { rc = s.getBoundingClientRect(); if (rc.height > vh * 1.5 || rc.width > vw * 1.5) continue; } catch (e) {}
       if (hide(top, 'label')) S.lbox.push(top);
       if (hide(s, 'slot-label')) S.lbox.push(s);
       he.__dumulLab = 1;
@@ -1409,7 +1413,7 @@ internal object AdScripts {
       var k = el.childNodes;
       for (var i = 0; i < k.length && st.ok; i++) {
         var c = k[i];
-        if (c.nodeType === 3) { var tt = (c.nodeValue || '').trim(); if (tt.length && !LABEL.test(tt)) { st.txt += tt.length; if (!st.tx) st.tx = tt.slice(0, 40); } continue; }
+        if (c.nodeType === 3) { var tt = (c.nodeValue || '').trim(); if (tt.length && !LABEL.test(tt) && !furniture(tt)) { st.txt += tt.length; if (!st.tx) st.tx = tt.slice(0, 40); } continue; }
         if (c.nodeType !== 1 || INERT.test(c.tagName)) continue;
         if (++st.n > 80 || d > 6) { st.ok = false; st.why = 'simpul>80 atau dalam>6'; return; }
         var tg = String(c.tagName).toUpperCase();
@@ -1631,6 +1635,29 @@ internal object AdScripts {
       if (hide(box, 'promo')) { S.rbox.push(box); collapseUp(box); } // pembungkus kosongnya ikut runtuh
     }
   }
+  // v0.36.539: kotak kelas ads-slot* kosong (Detik #MgSlot.ads-slot--mb fixed 320x510 tanpa label/teks) tidak kena selektor
+  // slot dan tidak punya label pemicu. Kelasnya sinyalnya; isinya tetap dinilai pseudoWalk: teks perabot saja, tanpa tautan
+  // http/gambar besar/formulir/prosa, dua pindai berurutan, kept menang, masuk pbox (revive/Undo ikut).
+  function scanAdsSlot(vw, vh) {
+    var list;
+    try { list = document.body.querySelectorAll('[class*="ads-slot"]'); } catch (e) { return; }
+    var lim = Math.min(list.length, 60);
+    for (var i = 0; i < lim; i++) {
+      var el = list[i];
+      if (el.__dumulCol || STRUCT.test(el.tagName)) continue;
+      var role = el.getAttribute && el.getAttribute('role');
+      if (role && ROLE.test(role)) continue;
+      if (el.closest && el.closest('article')) continue;
+      try { if (getComputedStyle(el).display === 'none') continue; } catch (e) { continue; }
+      var r = pseudoWalk(el);
+      if (!r.ok || r.txt > 60 || (!r.slot && r.txt > 0)) { el.__dumulPend2 = 0; continue; }
+      try { var rc = el.getBoundingClientRect(); if (rc.width < 50 || rc.height < 30 || rc.height > vh * 1.5 || rc.width > vw * 1.5) continue; } catch (e) { continue; }
+      if (!el.__dumulPend2) { el.__dumulPend2 = S.runs || 1; continue; }
+      if (el.__dumulPend2 >= S.runs) continue;
+      if (promoKept(el)) continue;
+      if (hide(el, 'ads-slot')) { S.pbox.push(el); collapseUp(el); shellUp(el); }
+    }
+  }
   function sideLabels(el) {
     var a = [el.previousElementSibling, el.nextElementSibling];
     for (var i = 0; i < a.length; i++) {
@@ -1646,7 +1673,7 @@ internal object AdScripts {
       var pe = tn.parentElement;
       if (pe && INERT.test(pe.tagName)) continue;
       var v = (tn.nodeValue || '').trim();
-      if (v.length && !LABEL.test(v)) len += v.length;
+      if (v.length && !LABEL.test(v) && !furniture(v)) len += v.length;
     }
     return len;
   }
@@ -1719,6 +1746,7 @@ internal object AdScripts {
     try { scanPseudo(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {}
     try { scanFloat(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {}
     try { scanPromo(); } catch (e) {} // v0.36.514
+    try { scanAdsSlot(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.539
   }
   var timer = 0, last = 0;
   function sched() {
