@@ -263,7 +263,11 @@ class ZipDownloaderMergeTest {
         val m = merge(dl, plan, old)
 
         assertTrue(m.still.isEmpty())
-        assertEquals(listOf(aName), m.entries.keys.toList())
+        // sesudah entry korup sisa zip lama tidak bisa dienumerasi (bisa jadi ada file di luar rencana), jadi tetap
+        // dilaporkan: gabungan tidak dinyatakan lengkap dan zip lama tidak terhapus otomatis
+        assertEquals(listOf(aName, ZipDirectory.REPORT_NAME), m.entries.keys.toList())
+        assertEquals(1, m.brokenExtra.size)
+        assertTrue(m.brokenExtra[0].contains("tidak terbaca"))
         assertTrue(aData.contentEquals(m.entries.getValue(aName))) // isi benar dari unduh ulang, bukan byte korup
         assertEquals(1, server.hitsOn("/a.bin").size)
     }
