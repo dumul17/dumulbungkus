@@ -153,6 +153,26 @@ class AdScriptsTest {
         assertTrue("tombol close polos", "/^(close|tutup|close ad|tutup iklan)" in s)
     }
 
+    // v0.36.543: sisa Missav tanpa label/selektor (collapse disembunyikan=0): iframe ukuran baku /smartpop/ lintas situs,
+    // iframe ukuran baku about:blank kosong/berisi iframe iklan saja, banner fixed sudut bawah tanpa teks satu tautan
+    // lintas situs. Menetap >= 3,9 dtk dua pindai, kept menang, revive/Undo ikut; widget hidup tidak disentuh.
+    @Test fun collapseSisaMissavTanpaLabel() {
+        val s = AdScripts.COLLAPSE_JS
+        val fn = s.substringAfter("function scanFrames(vw, vh)").substringBefore("function sideLabels(el)")
+        assertTrue("ukuran baku iklan", "adSize(Math.round(rc.width), Math.round(rc.height))" in fn && "[300,250]" in s && "[300,100]" in s)
+        assertTrue("smartpop lintas situs saja", "path.indexOf('/smartpop/') >= 0 && adFrame(f)" in s)
+        assertTrue("blank kosong/iframe iklan saja", "blankSlot(f) ? 'iframe-kosong'" in s && "querySelector('a[href],img,picture,video,audio" in s)
+        assertTrue("nama pemutar/widget menolak", "KEEP.test(nm) || FSAFE.test(nm)" in s)
+        assertTrue("menetap 3,9 dtk", "Date.now() - el[at] >= 3900" in s && "settled(el, '__dumulFrameAt'" in fn && "settled(cur, '__dumulBannerAt'" in fn)
+        assertTrue("kept menang iframe", "promoKept(el)" in fn && "promoKept(par)" in fn)
+        assertTrue("banner fixed sudut bawah", "pos !== 'fixed'" in fn && "vh - r.bottom > 60" in fn && "r.height > 170" in fn)
+        assertTrue("banner tepat satu tautan lintas, tanpa teks", "cross !== 1" in fn && "liveText(el)" in fn && "KEEP.test(href)" in fn)
+        assertTrue("banner tanpa formulir/media", "form,input,textarea,select,video,audio,iframe" in fn)
+        assertTrue("masuk scan", "scanFrames(window.innerWidth" in s && "scanBanner(window.innerWidth" in s)
+        assertTrue("revive iframe + banner", "!frameSlotWhy(pb)" in s && "!bannerContentOk(fb)" in s)
+        assertTrue("log tiga pemicu", "hide(el, why)" in fn && "'banner-melayang'" in fn && "'iframe-smartpop'" in s)
+    }
+
     // v0.36.345: bar "Bergabung grup" disembunyikan hanya kalau teks/aria-label-nya persis ajakan gabung;
     // kandidat geometri lain tetap digeser. Pagar sumber: pola JOIN + penanda dbg + cetakan Diagnosa bar tersembunyi.
     @Test fun fbAppBarMenyembunyikanBarGabung() {

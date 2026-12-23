@@ -1,0 +1,1 @@
+Leftover Missav smartpop, empty ad slot, and floating banner now collapse too.

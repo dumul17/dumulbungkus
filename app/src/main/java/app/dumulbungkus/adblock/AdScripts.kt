@@ -1120,7 +1120,12 @@ internal object AdScripts {
      * "Ad" yang isinya iframe `srcdoc` KOSONG ikut diruntuhkan lewat jalur label-CSS yang sama (dua pindai, teks pendek, tautan http
      * menolak). (8) v0.36.522: kotak yang sama berisi SATU iframe `srcdoc` HIDUP (kreatif iklan: tautan http/gambar/media di dalam,
      * tanpa formulir/input/tombol, teks dalam <= 300 huruf, kotak <= 760x620) ikut diruntuhkan; kandidat label-CSS lain tetap menolak
-     * srcdoc terisi, dan kotak hidup dihidupkan lagi bila isinya berubah jadi bukan slot. Elemen tersembunyi LAIN (menu, dialog) membuat
+     * srcdoc terisi, dan kotak hidup dihidupkan lagi bila isinya berubah jadi bukan slot. (9) v0.36.543: sisa Missav tanpa
+     * label/selektor (collapse disembunyikan=0): iframe ukuran baku iklan yang path-nya `/smartpop/` lintas situs (sudah divonis
+     * jaringan sejak 538, elemennya tertinggal) atau `about:blank` yang dokumennya benar-benar kosong/berisi iframe iklan saja,
+     * dan banner fixed sudut bawah tanpa teks dengan tepat satu tautan lintas situs; ketiganya harus menetap >= 3,9 dtk di dua
+     * pindai, kept menang, revive/Undo ikut. Widget hidup lintas situs (KEEP `widget`) dan iframe lintas generik ukuran baku
+     * (wilayah sapuan opt-in) sengaja tidak disentuh. Elemen tersembunyi LAIN (menu, dialog) membuat
      * pembungkus dianggap berisi, jadi tidak disentuh. Tidak menyentuh slot yang memuat media/formulir, tag struktur (main, article,
      * nav, form, tabel, dst.), atau role penting. Satu `querySelectorAll` per pindai, jeda minimal 1,5 dtk, paling banyak 30 pindai.
      */
@@ -1672,6 +1677,135 @@ internal object AdScripts {
       if (hide(el, 'ads-slot')) { S.pbox.push(el); collapseUp(el); shellUp(el); }
     }
   }
+  // v0.36.543: sisa Missav tanpa label/selektor (Diagnosa WA0045: collapse runs=14 disembunyikan=0). Tiga pemicu sempit
+  // pengganti label, semuanya bentuk terbukti + menetap >= 3,9 dtk di dua pindai (pelajaran 438: kerangka loading):
+  // (a) iframe ukuran baku iklan, path /smartpop/ lintas situs: jaringan sudah memvonisnya (PATH_HINTS 538), elemennya saja
+  //     yang tertinggal; (b) iframe ukuran baku about:blank/tanpa src yang dokumennya kosong atau hanya berisi iframe iklan
+  //     lintas situs (slot pembungkus kreatif yang diblokir); (c) banner fixed sudut bawah tanpa teks, tepat satu tautan
+  //     lintas situs, tanpa formulir/media/tombol selain tutup. Widget hidup (KEEP) dan iframe lintas generik ukuran baku
+  //     (wilayah SWEEP_JS opt-in) tidak disentuh; kept menang, revive menilai isi lagi, Undo ikut saved.
+  var ADSIZES = [[300,250],[336,280],[728,90],[970,90],[970,250],[320,50],[320,100],[300,600],[160,600],[120,600],[468,60],[300,50],[250,250],[300,100],[980,120]];
+  function adSize(w, h) {
+    for (var i = 0; i < ADSIZES.length; i++) if (Math.abs(w - ADSIZES[i][0]) <= 2 && Math.abs(h - ADSIZES[i][1]) <= 2) return true;
+    return false;
+  }
+  function frameName(el) {
+    return String(el.id || '') + ' ' + (typeof el.className === 'string' ? el.className : '') + ' ' +
+      String(el.getAttribute('name') || '') + ' ' + String(el.getAttribute('title') || '') + ' ' + String(el.getAttribute('aria-label') || '');
+  }
+  function blankSlot(f) {
+    try {
+      var d = f.contentDocument;
+      if (!d || !d.body) return false;
+      if (d.body.querySelector('a[href],img,picture,video,audio,object,embed,canvas,svg,form,input,select,textarea,button')) return false;
+      var fr = d.body.querySelectorAll('iframe');
+      for (var i = 0; i < fr.length; i++) if ((fr[i].hasAttribute && fr[i].hasAttribute('srcdoc')) || !adFrame(fr[i])) return false;
+      var all = d.body.querySelectorAll('*'), lim = Math.min(all.length, 40);
+      for (var j = 0; j < lim; j++) {
+        try { var bg = d.defaultView.getComputedStyle(all[j]).backgroundImage; if (bg && bg !== 'none') return false; } catch (e) {}
+      }
+      var st = [d.body], n = 0;
+      while (st.length) {
+        var e = st.pop();
+        if (++n > 200) return false;
+        for (var c = e.firstChild; c; c = c.nextSibling) {
+          if (c.nodeType === 3) { if ((c.nodeValue || '').trim() && !INERT.test(e.tagName)) return false; }
+          else if (c.nodeType === 1 && !INERT.test(c.tagName)) st.push(c);
+        }
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+  function frameSlotWhy(f) {
+    if (f.hasAttribute && f.hasAttribute('srcdoc')) return '';
+    var nm = frameName(f);
+    if (KEEP.test(nm) || FSAFE.test(nm)) return '';
+    var src = f.getAttribute('src') || '';
+    if (!src || /^about:/i.test(src)) return blankSlot(f) ? 'iframe-kosong' : '';
+    var path = '';
+    try { path = new URL(src, location.href).pathname; } catch (e) {}
+    if (path.indexOf('/smartpop/') >= 0 && adFrame(f)) return 'iframe-smartpop';
+    return '';
+  }
+  function settled(el, at, pend) {
+    if (!el[at]) { el[at] = Date.now(); el[pend] = S.runs || 1; setTimeout(sched, 4100); return false; }
+    return el[pend] < S.runs && Date.now() - el[at] >= 3900;
+  }
+  function scanFrames(vw, vh) {
+    var list;
+    try { list = document.body.querySelectorAll('iframe'); } catch (e) { return; }
+    var lim = Math.min(list.length, 120);
+    for (var i = 0; i < lim; i++) {
+      var el = list[i];
+      if (el.__dumulCol) continue;
+      var why = '', rc = null;
+      try {
+        if (getComputedStyle(el).display !== 'none') { rc = el.getBoundingClientRect(); if (adSize(Math.round(rc.width), Math.round(rc.height))) why = frameSlotWhy(el); }
+      } catch (e) {}
+      if (!why) { el.__dumulFrameAt = 0; continue; }
+      if (promoKept(el)) continue;
+      var par = el.parentElement;
+      if (par && par !== document.body && par.children.length <= 8 && promoKept(par)) continue;
+      if (!settled(el, '__dumulFrameAt', '__dumulFramePend')) continue;
+      if (hide(el, why)) { el.__dumulFrame = 1; S.pbox.push(el); collapseUp(el); shellUp(el); }
+    }
+  }
+  function bannerContentOk(el) {
+    var role = el.getAttribute && el.getAttribute('role');
+    if (role && ROLE.test(role)) return false;
+    var nm = String(el.id || '') + ' ' + (typeof el.className === 'string' ? el.className : '');
+    if (FSAFE.test(nm)) return false;
+    try {
+      if (el.querySelectorAll('*').length > 40) return false;
+      if (el.querySelector('form,input,textarea,select,video,audio,iframe,object,embed,canvas,svg,picture')) return false;
+      var btns = el.querySelectorAll('button');
+      for (var b = 0; b < btns.length; b++) if (!closeLike(btns[b])) return false;
+      var links = el.querySelectorAll('a[href]'), cross = 0;
+      for (var i = 0; i < links.length; i++) {
+        var href = links[i].getAttribute('href') || '', hb = hostBase(href);
+        if (hb && hb !== base(host)) { if (KEEP.test(href)) return false; cross++; }
+        else if (hb) return false;
+        else if (!closeLike(links[i])) return false;
+      }
+      if (cross !== 1) return false;
+      var txt = liveText(el);
+      for (var c = 0; c < btns.length; c++) txt -= (btns[c].textContent || '').trim().length; // teks tombol tutup bukan isi
+      return txt <= 0;
+    } catch (e) { return false; }
+  }
+  function bannerOk(el, vw, vh) {
+    if (!el || el === document.body || el.__dumulCol || STRUCT.test(el.tagName)) return false;
+    if (el.closest && el.closest('article,nav,header,footer')) return false;
+    var pos = '';
+    try { pos = getComputedStyle(el).position; } catch (e) { return false; }
+    if (pos !== 'fixed') return false;
+    var r = el.getBoundingClientRect();
+    if (r.width < 180 || r.width > vw * 0.98 || r.height < 50 || r.height > 170) return false;
+    if (vh - r.bottom > 60 || r.top < vh * 0.35 || Math.min(r.left, vw - r.right) > 60) return false;
+    return bannerContentOk(el);
+  }
+  function scanBanner(vw, vh) {
+    var pts = [[0.97,0.97],[0.03,0.97],[0.5,0.97],[0.97,0.85],[0.03,0.85]], done = [];
+    for (var pi = 0; pi < pts.length; pi++) {
+      var stack = [];
+      try { stack = document.elementsFromPoint(pts[pi][0] * vw, pts[pi][1] * vh); } catch (e) { return; }
+      for (var si = 0; si < stack.length && si < 6; si++) {
+        var cur = stack[si], hops = 0;
+        while (cur && hops < 5 && cur !== document.body && cur !== document.documentElement) {
+          hops++;
+          if (done.indexOf(cur) >= 0) break;
+          if (bannerOk(cur, vw, vh)) {
+            done.push(cur);
+            if (!promoKept(cur) && settled(cur, '__dumulBannerAt', '__dumulBannerPend')) {
+              if (hide(cur, 'banner-melayang')) { cur.__dumulBanner = 1; S.fbox.push(cur); }
+            }
+            break;
+          }
+          cur = cur.parentElement;
+        }
+      }
+    }
+  }
   function sideLabels(el) {
     var a = [el.previousElementSibling, el.nextElementSibling];
     for (var i = 0; i < a.length; i++) {
@@ -1726,7 +1860,8 @@ internal object AdScripts {
         var im = pb.querySelectorAll('img[src]');
         for (var n = 0; n < im.length && !plive; n++) if (im[n].naturalWidth > 40) plive = true;
       } catch (e) {}
-      if (plive) { unhide(pb); pb.__dumulPend = 0; } else kp.push(pb);
+      if (!plive && pb.__dumulFrame && !frameSlotWhy(pb)) plive = true; // v0.36.543: slot iframe terisi konten/pemutar = kembali
+      if (plive) { unhide(pb); pb.__dumulPend = 0; pb.__dumulFrameAt = 0; } else kp.push(pb);
     }
     S.pbox = kp;
     var kf = [];
@@ -1734,7 +1869,8 @@ internal object AdScripts {
       var fb = S.fbox[u], flive = false;
       try { if (liveText(fb) > 160) flive = true; } catch (e) {}
       try { if (!flive && fb.querySelector('input,textarea,select,form,audio,canvas')) flive = true; } catch (e) {}
-      if (flive) { unhide(fb); fb.__dumulFp = 0; } else kf.push(fb);
+      if (!flive && fb.__dumulBanner && !bannerContentOk(fb)) flive = true; // v0.36.543: banner berteks/berformulir = kembali
+      if (flive) { unhide(fb); fb.__dumulFp = 0; fb.__dumulBannerAt = 0; } else kf.push(fb);
     }
     S.fbox = kf;
     var kr = [];
@@ -1775,6 +1911,8 @@ internal object AdScripts {
     try { scanFloat(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {}
     try { scanPromo(); } catch (e) {} // v0.36.514
     try { scanAdsSlot(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.539
+    try { scanFrames(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.543
+    try { scanBanner(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.543
   }
   var timer = 0, last = 0;
   function sched() {
