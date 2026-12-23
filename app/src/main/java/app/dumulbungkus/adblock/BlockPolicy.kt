@@ -78,6 +78,9 @@ internal object BlockPolicy {
         "mixpanel.com", "mxpnl.com", "pendo.io", "branch.io", "impactradius.com", "impactradius-event.com",
     )
 
+    /** v0.36.541: mode tes daftar host ([AdPrefs.listTest]): daftar bawaan/unduhan dibaca kosong, aturan pengguna tidak lewat sini. */
+    internal fun listOrEmpty(listTest: Boolean, hosts: Set<String>): Set<String> = if (listTest) emptySet() else hosts
+
     /** [h] atau induk domainnya (berhenti sebelum tingkat teratas) ada di [RUM_HOSTS]. */
     private fun rumHit(h: String): Boolean {
         var x = h

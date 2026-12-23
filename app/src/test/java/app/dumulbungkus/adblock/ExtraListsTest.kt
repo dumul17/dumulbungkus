@@ -26,6 +26,16 @@ class ExtraListsTest {
         assertEquals(setOf("a.example.com", "b.example.com", "shared.example.com"), ExtraLists.read(dir))
     }
 
+    @Test fun resetMenghapusDuaDaftarUnduhanSaja() {
+        val dir = tmp.newFolder()
+        File(dir, "adhosts-extra.txt").writeText("a.example.com\n")
+        File(dir, "adhosts-abpindo.txt").writeText("b.example.com\n")
+        File(dir, "adrules.json").writeText("{}")
+        ExtraLists.resetFiles(dir)
+        assertEquals(emptySet<String>(), ExtraLists.read(dir))
+        assertEquals(true, File(dir, "adrules.json").exists())
+    }
+
     @Test fun berkasBelumAdaDilewati() {
         val dir = tmp.newFolder()
         assertEquals(emptySet<String>(), ExtraLists.read(dir))

@@ -217,6 +217,14 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_ad_extra_updated">Ad list updated: %1$d hosts</string>
     <string name="br_ad_extra_failed_part">" (failed: %1$s)"</string>
     <string name="br_ad_extra_update_fail">Failed to update the ad list: %1$s</string>
+    <string name="br_ad_list_test">Host list test mode</string>
+    <string name="br_ad_list_test_short">Host list test mode</string>
+    <string name="br_ad_list_test_desc">Measure the adaptive engine cleanly: the built-in and downloaded host lists (Peter Lowe, ABPindo) temporarily do not block. My ad rules, adaptive verdicts, and slot collapse keep working. Diagnostics mark this mode. Turn it off after testing; reload the page after changing.</string>
+    <string name="br_ad_extra_reset">Reset the Peter Lowe and ABPindo lists</string>
+    <string name="br_ad_extra_reset_desc">Delete the downloaded host lists, back to the built-in list only. My ad rules are unchanged.</string>
+    <string name="br_ad_extra_reset_msg">The downloaded Peter Lowe and ABPindo lists (%1$d hosts) are deleted, leaving only the built-in list. My ad rules are unchanged. The lists can be downloaded again any time.</string>
+    <string name="br_ad_extra_reset_done">Downloaded lists reset, built-in list only</string>
+    <string name="br_ad_extra_reset_busy">A list update is running, wait for it to finish</string>
     <string name="br_ad_section_main">Main</string>
     <string name="br_ad_section_strict">Stricter</string>
     <string name="br_ad_section_strict_note">Off by default because they can disturb sites. They also turn off when Adblock is off.</string>

@@ -1,0 +1,1 @@
+Host list test mode to measure the adaptive adblock cleanly, plus reset for the Peter Lowe and ABPindo lists.

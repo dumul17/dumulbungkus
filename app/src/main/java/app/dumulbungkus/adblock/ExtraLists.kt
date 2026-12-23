@@ -34,10 +34,11 @@ internal object ExtraLists {
         if (hosts.isEmpty() && !extraTried && loadingExtra.compareAndSet(false, true)) {
             extraTried = true // v0.36.109: daftar memang kosong (belum pernah diunduh) = tidak dibaca lagi tiap load()
             val app = ctx.applicationContext
+            val gen = generation
             Thread {
                 try {
                     val saved = read(app.filesDir)
-                    if (hosts.isEmpty()) hosts = saved // pembaruan yang selesai lebih dulu tidak ditimpa
+                    if (gen == generation && hosts.isEmpty()) hosts = saved // pembaruan/reset yang selesai lebih dulu tidak ditimpa (v0.36.541)
                 } finally {
                     loadingExtra.set(false)
                 }
@@ -79,8 +80,10 @@ internal object ExtraLists {
     fun update(ctx: Context, onDone: (Int?, String?) -> Unit) {
         val app = ctx.applicationContext
         val main = Handler(Looper.getMainLooper())
-        // v0.36.107: dua ketukan beruntun tidak boleh menjalankan dua pembaruan yang menulis berkas yang sama
-        if (!updating.compareAndSet(false, true)) {
+        // v0.36.107: dua ketukan beruntun tidak boleh menjalankan dua pembaruan yang menulis berkas yang sama;
+        // v0.36.541: klaimnya di dalam [lock] yang sama dengan reset, supaya reset tidak balapan dengan pembaruan yang baru mulai
+        val claimed = synchronized(lock) { updating.compareAndSet(false, true) }
+        if (!claimed) {
             main.post { onDone(null, app.getString(R.string.br_extra_busy)) }
             return
         }
@@ -113,6 +116,31 @@ internal object ExtraLists {
     }
 
     private val updating = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val lock = Any()
+
+    /** v0.36.541: naik tiap reset; pembacaan latar dari generasi lama tidak boleh menghidupkan lagi daftar yang sudah direset. */
+    @Volatile
+    private var generation = 0
+
+    /** v0.36.541: hapus berkas dua daftar unduhan di [dir] saja (aturan pengguna berkas lain, tidak disentuh). */
+    internal fun resetFiles(dir: File) {
+        for (src in SOURCES) File(dir, src.file).delete()
+    }
+
+    /**
+     * v0.36.541: reset daftar unduhan Peter Lowe + ABPindo ke keadaan sebelum pernah diunduh (tinggal daftar bawaan tertanam).
+     * false kalau pembaruan sedang jalan (berkasnya sedang ditulis); pemanggil memberi tahu pengguna, bukan menunggu.
+     */
+    fun reset(ctx: Context): Boolean = synchronized(lock) {
+        if (updating.get()) return false
+        generation++
+        resetFiles(ctx.applicationContext.filesDir)
+        hosts = emptySet()
+        updateWarning = null
+        extraTried = true // berkasnya memang sudah tidak ada; jangan dibaca lagi tiap load()
+        true
+    }
+
     private val loadingExtra = java.util.concurrent.atomic.AtomicBoolean(false)
 
     @Volatile

@@ -217,6 +217,14 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_ad_extra_updated">Daftar iklan diperbarui: %1$d host</string>
     <string name="br_ad_extra_failed_part">" (gagal: %1$s)"</string>
     <string name="br_ad_extra_update_fail">Gagal memperbarui daftar iklan: %1$s</string>
+    <string name="br_ad_list_test">Mode tes daftar host</string>
+    <string name="br_ad_list_test_short">Mode tes daftar host</string>
+    <string name="br_ad_list_test_desc">Untuk mengukur mesin adaptif bersih: daftar host bawaan dan unduhan (Peter Lowe, ABPindo) sementara tidak memblokir. Aturan iklan saya, vonis adaptif, dan runtuh slot tetap jalan. Diagnosa menandai mode ini. Matikan lagi sesudah tes; muat ulang halaman setelah mengubah.</string>
+    <string name="br_ad_extra_reset">Reset daftar Peter Lowe dan ABPindo</string>
+    <string name="br_ad_extra_reset_desc">Hapus daftar host unduhan, kembali ke daftar bawaan saja. Aturan iklan saya tidak diubah.</string>
+    <string name="br_ad_extra_reset_msg">Daftar unduhan Peter Lowe dan ABPindo (%1$d host) dihapus, tinggal daftar bawaan. Aturan iklan saya tidak diubah. Daftar bisa diunduh lagi kapan saja.</string>
+    <string name="br_ad_extra_reset_done">Daftar unduhan direset, tinggal daftar bawaan</string>
+    <string name="br_ad_extra_reset_busy">Pembaruan daftar sedang jalan, tunggu selesai dulu</string>
     <string name="br_ad_section_main">Utama</string>
     <string name="br_ad_section_strict">Lebih ketat</string>
     <string name="br_ad_section_strict_note">Bawaannya mati karena bisa mengganggu situs. Ikut mati kalau Adblock mati.</string>

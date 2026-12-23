@@ -249,6 +249,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         AdBlock.setEmptyMode(activity, AdPrefs.DEFAULT_EMPTY_MODE)
                     },
                     toggle(activity.getString(R.string.br_ad_diag_short), AdBlock.diagNet, AdPrefs.DEFAULT_DIAG_NET) { AdBlock.setDiagNet(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_list_test_short), AdBlock.listTest, AdPrefs.DEFAULT_LIST_TEST) { AdBlock.setListTest(activity, it) },
                 ),
             )
         }
@@ -657,6 +658,49 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     },
                 )
 
+                // v0.36.541: mode tes daftar host (bawaan mati) + reset daftar unduhan Peter Lowe/ABPindo
+                rules.add(
+                    AdblockPanel.Row(
+                        icon = R.drawable.ic_search,
+                        title = activity.getString(R.string.br_ad_list_test),
+                        desc = activity.getString(R.string.br_ad_list_test_desc),
+                        checked = AdBlock.listTest,
+                        defaultChecked = AdPrefs.DEFAULT_LIST_TEST,
+                        enabled = on,
+                    ) { c ->
+                        AdBlock.setListTest(activity, !AdBlock.listTest)
+                        AdBlock.installFrames(web)
+                        needReload = true
+                        c.refresh()
+                    },
+                )
+                if (AdBlock.extraCount > 0) {
+                    rules.add(
+                        AdblockPanel.Row(
+                            icon = R.drawable.ic_refresh,
+                            title = activity.getString(R.string.br_ad_extra_reset),
+                            desc = activity.getString(R.string.br_ad_extra_reset_desc),
+                            value = "${AdBlock.extraCount}",
+                        ) { c ->
+                            MaterialAlertDialogBuilder(activity)
+                                .setTitle(activity.getString(R.string.br_ad_extra_reset))
+                                .setMessage(activity.getString(R.string.br_ad_extra_reset_msg, AdBlock.extraCount))
+                                .setPositiveButton(activity.getString(R.string.br_restore)) { _, _ ->
+                                    if (AdBlock.resetExtra(activity)) {
+                                        BrowserToast.makeText(activity, activity.getString(R.string.br_ad_extra_reset_done), Toast.LENGTH_LONG).show()
+                                        AdBlock.installFrames(web)
+                                        needReload = true
+                                    } else {
+                                        BrowserToast.makeText(activity, activity.getString(R.string.br_ad_extra_reset_busy), Toast.LENGTH_LONG).show()
+                                    }
+                                    c.refresh()
+                                }
+                                .setNegativeButton(activity.getString(R.string.br_cancel), null)
+                                .show()
+                        },
+                    )
+                }
+
                 listOf(
                     AdblockPanel.Section(activity.getString(R.string.br_ad_section_main), utama),
                     AdblockPanel.Section(activity.getString(R.string.br_ad_section_strict), ketat, activity.getString(R.string.br_ad_section_strict_note)),
@@ -695,6 +739,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         watch = if (NetLog.off) emptyList() else HostWatch.snapshot(), // v0.36.425: tab penyamaran tidak menampilkan memori tab biasa
                         sidik = if (NetLog.off) "" else PickSidik.report(),
                         slots = BrowserTools.decodeJsString(slotRaw)?.split('\n') ?: emptyList(),
+                        listTest = AdBlock.listTest,
                     )
                     shareReport(report)
                 }

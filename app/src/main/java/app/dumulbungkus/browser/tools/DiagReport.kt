@@ -42,9 +42,11 @@ internal object DiagReport {
         morphOf: (String) -> String = { AdBlock.shadowMorph(it) },
         sidik: String = "", // v0.36.517: bagian jadi dari PickSidik.report()
         slots: List<String> = emptyList(), // v0.36.535: hasil [AdFirstParty.slotJs], urutan sama dengan [firstParty]
+        listTest: Boolean = false, // v0.36.541: mode tes daftar host nyala = ditandai di kepala laporan
     ): String {
         val sb = StringBuilder()
         sb.append("Halaman: ").append(url).append('\n')
+        if (listTest) sb.append("MODE TES DAFTAR HOST: daftar bawaan + Peter Lowe/ABPindo tidak memblokir; aturan pengguna/adaptif/collapse tetap jalan\n")
         sb.append("--- watchdog beranda FB ---\n").append(fbReport).append('\n')
         sb.append(jsReport?.let { capJs(it) } ?: "(JS tidak membalas)").append('\n')
         sb.append("--- navigasi halaman utama (terbaru; g=ketukan r=lompatan server L=pada tautan) ---\n").append(navReport).append('\n')

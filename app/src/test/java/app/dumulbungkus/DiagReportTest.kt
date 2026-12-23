@@ -45,6 +45,16 @@ class DiagReportTest {
         )
     }
 
+    @Test fun modeTesDaftarHostDitandaiDiKepala() {
+        val biasa = build(emptyList())
+        assertEquals(false, biasa.contains("MODE TES"))
+        val tes = DiagReport.build(
+            url = "https://situs.test/a", fbReport = "isi-fb", jsReport = "isi-js", navReport = "isi-nav",
+            requests = emptyList(), pageHost = "situs.test", listTest = true,
+        )
+        assertEquals(true, tes.startsWith("Halaman: https://situs.test/a\nMODE TES DAFTAR HOST:"))
+    }
+
     // ---- v0.36.396: bagian shadow score ----
     private fun shadow(url: String, score: Int, blocked: Boolean = false) =
         NetLog.Entry("GET", url, false, blocked, "js", shadow = score)

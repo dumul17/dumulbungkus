@@ -21,6 +21,7 @@ internal object AdPrefs {
     const val DEFAULT_WS_GUARD = false
     const val DEFAULT_RUM_GUARD = false
     const val DEFAULT_YOUTUBE_ADS = false
+    const val DEFAULT_LIST_TEST = false
     const val DEFAULT_WOD_PERSIST = true
     const val DEFAULT_EMPTY_MODE = 0
 
@@ -36,6 +37,7 @@ internal object AdPrefs {
     private const val KEY_WSGUARD = "adblock_ws_guard"
     private const val KEY_RUMGUARD = "adblock_rum_guard"
     private const val KEY_YOUTUBE_ADS = "adblock_youtube_ads"
+    private const val KEY_LIST_TEST = "adblock_list_test"
     private const val KEY_KEEP = "adblock_keep"
     private const val KEEP_MAX_HOSTS = 100
     private const val KEEP_MAX_PER_HOST = 200
@@ -167,6 +169,15 @@ internal object AdPrefs {
     var youtubeAds = DEFAULT_YOUTUBE_ADS
         private set
 
+    /**
+     * v0.36.541: mode tes daftar host. Bawaan MATI (perilaku lama persis). Nyala: daftar host bawaan tertanam dan daftar unduhan
+     * (Peter Lowe + ABPindo) tidak memblokir, supaya mesin adaptif bisa diukur bersih; aturan pengguna, vonis adaptif, dan
+     * collapse tetap jalan. Diagnosa menandainya supaya data tes tidak ketuker data biasa.
+     */
+    @Volatile
+    var listTest = DEFAULT_LIST_TEST
+        private set
+
     /** Baca ulang semua saklar dan izin dari prefs; menimpa memori tiap dipanggil. */
     fun load(ctx: Context) {
         val p = BrowserPrefs.sp(ctx)
@@ -180,6 +191,7 @@ internal object AdPrefs {
         wsGuard = p.getBoolean(KEY_WSGUARD, DEFAULT_WS_GUARD)
         rumGuard = p.getBoolean(KEY_RUMGUARD, DEFAULT_RUM_GUARD)
         youtubeAds = p.getBoolean(KEY_YOUTUBE_ADS, DEFAULT_YOUTUBE_ADS)
+        listTest = p.getBoolean(KEY_LIST_TEST, DEFAULT_LIST_TEST)
         emptyMode = p.getInt(KEY_EMPTY, DEFAULT_EMPTY_MODE).coerceIn(0, 4)
         wodPersist = p.getBoolean(KEY_WOD_PERSIST, DEFAULT_WOD_PERSIST)
         // mode sesi: tanda di memori proses tidak boleh terhapus oleh pemuatan ulang prefs; yang tersimpan hanya dibaca saat mode 30 hari
@@ -401,6 +413,11 @@ internal object AdPrefs {
     fun setYoutubeAds(ctx: Context, on: Boolean) {
         youtubeAds = on
         BrowserPrefs.sp(ctx).edit().putBoolean(KEY_YOUTUBE_ADS, on).apply()
+    }
+
+    fun setListTest(ctx: Context, on: Boolean) {
+        listTest = on
+        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_LIST_TEST, on).apply()
     }
 
     fun setDiagNet(ctx: Context, on: Boolean) {

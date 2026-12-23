@@ -45,6 +45,7 @@ object AdBlock {
     val wsGuard: Boolean get() = AdPrefs.wsGuard
     val rumGuard: Boolean get() = AdPrefs.rumGuard
     val youtubeAds: Boolean get() = AdPrefs.youtubeAds
+    val listTest: Boolean get() = AdPrefs.listTest
     val navGuard: Boolean get() = AdPrefs.navGuard
 
     fun setEnabled(ctx: Context, on: Boolean) = AdPrefs.setEnabled(ctx, on)
@@ -87,6 +88,7 @@ object AdBlock {
     fun setWsGuard(ctx: Context, on: Boolean) = AdPrefs.setWsGuard(ctx, on)
     fun setRumGuard(ctx: Context, on: Boolean) = AdPrefs.setRumGuard(ctx, on)
     fun setYoutubeAds(ctx: Context, on: Boolean) = AdPrefs.setYoutubeAds(ctx, on)
+    fun setListTest(ctx: Context, on: Boolean) = AdPrefs.setListTest(ctx, on)
     fun setNavGuard(ctx: Context, on: Boolean) = AdPrefs.setNavGuard(ctx, on)
 
     /** Jumlah permintaan yang diblokir di halaman yang sedang dibuka (diset ulang tiap halaman mulai dimuat). */
@@ -107,6 +109,9 @@ object AdBlock {
 
     /** Unduh daftar host iklan dan pakai mulai sekarang; aturannya ada di [ExtraLists.update] (dipindah v0.36.302). */
     fun updateExtra(ctx: Context, onDone: (Int?, String?) -> Unit) = ExtraLists.update(ctx, onDone)
+
+    /** v0.36.541: hapus daftar unduhan Peter Lowe + ABPindo (kembali ke daftar bawaan saja); aturan pengguna tidak disentuh. false = pembaruan sedang jalan. */
+    fun resetExtra(ctx: Context): Boolean = ExtraLists.reset(ctx)
 
     /** v0.36.60: host penting yang tidak boleh diblokir aturan apa pun (daftar unduhan, repo, maupun pengguna). */
     fun isNever(host: String): Boolean = ListParser.isNever(host)
@@ -131,8 +136,8 @@ object AdBlock {
         override fun isNever(host: String): Boolean = this@AdBlock.isNever(host)
         override fun rulesPathHit(text: String, end: Int): Boolean = AdRules.pathHitLow(text, end)
         override fun ruleHosts(): Set<String> = AdRules.allHosts()
-        override fun bundledHosts(): Set<String> = BundledHosts.hosts
-        override fun extraHosts(): Set<String> = ExtraLists.hosts
+        override fun bundledHosts(): Set<String> = BlockPolicy.listOrEmpty(listTest, BundledHosts.hosts)
+        override fun extraHosts(): Set<String> = BlockPolicy.listOrEmpty(listTest, ExtraLists.hosts)
     }
 
     /**
@@ -233,8 +238,8 @@ object AdBlock {
         override fun allowed(): Set<String> = AdPrefs.allow
         override fun keep(): Map<String, Set<String>> = AdPrefs.keep
         override fun wod(): Set<String> = AdPrefs.activeWod()
-        override fun bundledHosts(): Set<String> = BundledHosts.hosts
-        override fun extraHosts(): Set<String> = ExtraLists.hosts
+        override fun bundledHosts(): Set<String> = BlockPolicy.listOrEmpty(listTest, BundledHosts.hosts)
+        override fun extraHosts(): Set<String> = BlockPolicy.listOrEmpty(listTest, ExtraLists.hosts)
         override fun ruleHosts(): Set<String> = AdRules.allHosts()
         override fun rulePaths(): List<String> = AdRules.allPaths()
         override fun scriptlets(): List<String> = AdRules.allScriptlets()

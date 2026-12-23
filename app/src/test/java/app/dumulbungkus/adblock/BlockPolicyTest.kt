@@ -71,6 +71,24 @@ class BlockPolicyTest {
         assertTrue(block("https://ads.example.net/x.js", env = Env(rules = setOf("ads.example.net"))))
     }
 
+    @Test fun modeTesDaftarHostMengosongkanBawaanDanUnduhanSaja() {
+        // v0.36.541: saklar mati = daftar utuh (identitas sama), nyala = kosong; aturan pengguna tidak lewat gerbang ini
+        val daftar = setOf("ads.example.net")
+        assertTrue(BlockPolicy.listOrEmpty(false, daftar) === daftar)
+        assertEquals(emptySet<String>(), BlockPolicy.listOrEmpty(true, daftar))
+        assertFalse(AdPrefs.DEFAULT_LIST_TEST)
+        // env mode tes: host daftar lolos, host aturan pengguna tetap diblokir, adaptif label tetap jalan
+        val tes = Env(
+            rules = setOf("aturan.example.net"),
+            bundled = BlockPolicy.listOrEmpty(true, daftar),
+            extra = BlockPolicy.listOrEmpty(true, setOf("unduhan.example.net")),
+        )
+        assertFalse(block("https://ads.example.net/x.js", env = tes))
+        assertFalse(block("https://unduhan.example.net/x.js", env = tes))
+        assertTrue(block("https://aturan.example.net/x.js", env = tes))
+        assertTrue(block("https://ads.jaringan.test/x.js", sub = true, env = tes))
+    }
+
     @Test fun subdomainDariHostDaftarIkutDiblokir() {
         assertTrue(block("https://a.b.tracker.net/p", env = Env(bundled = setOf("tracker.net"))))
     }
