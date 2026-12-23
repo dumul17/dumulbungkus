@@ -88,7 +88,7 @@ class ScriptletPruneTest {
         assertTrue("paling banyak 12 jalur di JS juga", js.contains("pi < a.length && pi < 12"))
         assertTrue("segmen larik [] di JS", js.contains("seg === '[]'") && js.contains("Array.isArray(node)"))
         assertTrue("dihitung untuk Diagnosa", js.contains("pruned: 0") && js.contains("S.pruned++"))
-        assertTrue(src("AdScripts.kt").contains("pruned: sl.pruned || 0"))
+        assertTrue(src("AdDiagScripts.kt").contains("pruned: sl.pruned || 0"))
         assertTrue("pelepas mengembalikan keduanya", js.contains("if (JSON.parse === WP) JSON.parse = oParse;") && js.contains("if (RP.json === WJ) RP.json = oJson;"))
         assertTrue("sesudah unwind tidak memotong lagi", js.contains("if (!isObj(root) || dead) return root;"))
         assertTrue("pemasangan jujur", js.contains("return installed;"))

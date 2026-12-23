@@ -72,7 +72,7 @@ class ScriptletTimerTest {
         assertTrue("pelepas mengembalikan keduanya", js.contains("if (window.setTimeout === WT) window.setTimeout = ost;") && js.contains("if (window.setInterval === WI) window.setInterval = osi;"))
         assertTrue("pemasangan jujur kalau penimpaan tidak menempel", js.contains("if (window.setTimeout !== WT || window.setInterval !== WI) {"))
         assertTrue("dihitung untuk Diagnosa", js.contains("boosted: 0") && js.contains("S.boosted++"))
-        assertTrue(src("AdScripts.kt").contains("boosted: sl.boosted"))
+        assertTrue(src("AdDiagScripts.kt").contains("boosted: sl.boosted"))
         assertTrue("pelepas ikut mode tantangan lewat undo yang sudah ada", js.indexOf("var timer = function") > js.indexOf("C.u.push(unwind)"))
         assertFalse("tanpa tanda dolar di string mentah", js.contains("$"))
     }

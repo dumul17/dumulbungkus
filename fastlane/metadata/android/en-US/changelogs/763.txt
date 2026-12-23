@@ -1,0 +1,1 @@
+Code diet: diagnostics scripts moved to their own file with no behavior change.

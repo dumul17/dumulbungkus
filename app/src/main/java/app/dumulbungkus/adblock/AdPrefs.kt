@@ -118,7 +118,7 @@ internal object AdPrefs {
         private set
 
     /**
-     * v0.36.85: pencatat panggilan JS untuk diagnosis ([AdScripts.DIAGNET_JS]): Worker, SharedWorker, sendBeacon, XHR, fetch, WebSocket, src/href
+     * v0.36.85: pencatat panggilan JS untuk diagnosis ([AdDiagScripts.DIAGNET_JS]): Worker, SharedWorker, sendBeacon, XHR, fetch, WebSocket, src/href
      * yang diset skrip. Dicatat ke log jaringan sebagai baris "JS ..." (lewat console). Bawaan MATI, murni untuk mencari tahu
      * permintaan yang tidak pernah sampai ke `shouldInterceptRequest`.
      */

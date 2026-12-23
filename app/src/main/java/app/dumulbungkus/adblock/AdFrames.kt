@@ -1,7 +1,7 @@
 package app.dumulbungkus.adblock
 
 import android.webkit.WebView
-import app.dumulbungkus.adblock.AdScripts.DIAGNET_JS
+import app.dumulbungkus.adblock.AdDiagScripts.DIAGNET_JS
 import app.dumulbungkus.adblock.AdScripts.FB_APPBAR_JS
 import app.dumulbungkus.adblock.AdScripts.FB_BOX_JS
 import app.dumulbungkus.adblock.AdScripts.NETFAIL_JS

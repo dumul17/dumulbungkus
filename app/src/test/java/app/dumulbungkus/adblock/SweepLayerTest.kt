@@ -51,7 +51,7 @@ class SweepLayerTest {
     }
 
     @Test fun diagnosaMencetakKeadaanSapuan() {
-        val d = AdScripts.DIAG_JS
+        val d = AdDiagScripts.DIAG_JS
         assertTrue(d.contains("--- sapuan otomatis (SWEEP_JS) ---"))
         assertTrue(d.contains("'__dumulSweep runs=' + sw.runs"))
         assertTrue("sesudah bagian COLLAPSE_JS", d.indexOf("--- runtuh slot dan label iklan (COLLAPSE_JS) ---") < d.indexOf("--- sapuan otomatis (SWEEP_JS) ---"))

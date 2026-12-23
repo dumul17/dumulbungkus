@@ -12,7 +12,7 @@ import org.junit.Test
  */
 class AdScriptsTest {
     private val all = mapOf(
-        "DIAGNET_JS" to AdScripts.DIAGNET_JS,
+        "DIAGNET_JS" to AdDiagScripts.DIAGNET_JS,
         "NETFAIL_JS" to AdScripts.NETFAIL_JS,
         "FB_APPBAR_JS" to AdScripts.FB_APPBAR_JS,
         "COSMETIC_JS" to AdScripts.COSMETIC_JS,
@@ -20,7 +20,7 @@ class AdScriptsTest {
         "COLLAPSE_JS" to AdScripts.COLLAPSE_JS, // v0.36.414
         "FB_BOX_JS" to AdScripts.FB_BOX_JS,
         "PUSH_JS" to AdScripts.PUSH_JS,
-        "DIAG_JS" to AdScripts.DIAG_JS,
+        "DIAG_JS" to AdDiagScripts.DIAG_JS,
         "HIDDEN_LIST_JS" to AdScripts.HIDDEN_LIST_JS, // v0.36.432
         "KEEP_FN_JS" to AdScripts.KEEP_FN_JS, // v0.36.433
     )
@@ -57,7 +57,7 @@ class AdScriptsTest {
     // v0.36.341: Diagnosa harus mencetak transform elemen melayang + keadaan banner/moved spanduk FB,
     // supaya kegagalan settle() bisa dibedakan dari laporan HP tanpa menebak.
     @Test fun diagMencetakTransformDanBanner() {
-        val d = AdScripts.DIAG_JS
+        val d = AdDiagScripts.DIAG_JS
         assertTrue("transform elemen melayang", "transform=' + p2.transform" in d)
         assertTrue("keadaan __dumulFbApp", "__dumulFbApp" in d)
         assertTrue("tinggi banner", "banner h=" in d)
@@ -67,7 +67,7 @@ class AdScriptsTest {
 
     // v0.36.512-513: promo rumah mode bayangan; v0.36.514 dipromosikan ke collapse syarat sempit. Diagnosa tetap hanya membaca.
     @Test fun diagMencatatPromoRumahTanpaMenyembunyikan() {
-        val d = AdScripts.DIAG_JS
+        val d = AdDiagScripts.DIAG_JS
         assertTrue("judul bagian", "--- promo rumah (collapse syarat sempit) ---" in d)
         assertTrue("di depan", d.indexOf("--- promo rumah") < d.indexOf("--- teks typing/join me ---"))
         val fn = d.substringAfter("function promoDiag()").substringBefore("walk(document.documentElement);")
@@ -80,7 +80,7 @@ class AdScriptsTest {
     // v0.36.518: dinding anti-adblock mode bayangan. Diagnosa mencatat calon sempit (fixed besar + frasa matikan
     // adblock + ada aksi) tanpa menyembunyikan apa pun; collapse belum disentuh.
     @Test fun diagMencatatDindingAntiAdblockTanpaMenyembunyikan() {
-        val d = AdScripts.DIAG_JS
+        val d = AdDiagScripts.DIAG_JS
         assertTrue("judul bagian", "--- dinding anti-adblock (bayangan, belum disembunyikan) ---" in d)
         assertTrue("sesudah promo", d.indexOf("--- promo rumah") < d.indexOf("--- dinding anti-adblock"))
         assertTrue("di depan typing", d.indexOf("--- dinding anti-adblock") < d.indexOf("--- teks typing/join me ---"))
@@ -161,7 +161,7 @@ class AdScriptsTest {
         assertTrue("leluhur tersembunyi dilewati", "hiddenAnc(he)" in fn && "skip++; continue;" in fn)
         assertTrue("dilewati sebelum kandidat", fn.indexOf("hiddenAnc(he)") < fn.indexOf("cand++; labelBox"))
         assertTrue("penghitung pindai", "S.lab = { n: n, seen: seen, cand: cand, skip: skip" in fn)
-        assertTrue("penghitung di Diagnosa", "lab[n=' + c.lab.n" in AdScripts.DIAG_JS)
+        assertTrue("penghitung di Diagnosa", "lab[n=' + c.lab.n" in AdDiagScripts.DIAG_JS)
     }
 
     // v0.36.546: parallax Okezone tanpa label (WA0002 collapse=12, label teks=0): frasa Indonesia
@@ -190,13 +190,13 @@ class AdScriptsTest {
         val scr = s.substringAfter("function scanScroll(vw, vh)").substringBefore("function scanFrames(vw, vh)")
         assertTrue("scroll normalisasi sebelum cap", "v.length > 512" in scr && "tr.length > 60" in scr && "v.length > 60" !in scr)
         assertTrue("penghitung scroll", "S.scr = { n: n, seen: seen, cand: cand, skip: skip, why: why }" in scr)
-        assertTrue("penghitung scroll di Diagnosa", "scr[n=' + c.scr.n" in AdScripts.DIAG_JS)
+        assertTrue("penghitung scroll di Diagnosa", "scr[n=' + c.scr.n" in AdDiagScripts.DIAG_JS)
         assertTrue("why banner isi", "function bannerContentWhy(el)" in s && "'media/formulir '" in s && "'tautan lintas '" in s)
         assertTrue("why banner geometri/leluhur", "function bannerWhy(el, vw, vh)" in s && "'leluhur artikel/nav/header/footer'" in s)
         assertTrue("syarat banner tidak berubah", "function bannerContentOk(el) { return !bannerContentWhy(el); }" in s && "function bannerOk(el, vw, vh) { return !bannerWhy(el, vw, vh); }" in s)
-        assertTrue("why banner di Diagnosa", "'banner tolak: '" in AdScripts.DIAG_JS && "S.ban = ban;" in s)
+        assertTrue("why banner di Diagnosa", "'banner tolak: '" in AdDiagScripts.DIAG_JS && "S.ban = ban;" in s)
         assertTrue("ringkasan iframe blank host+path saja", "function blankWhy(f)" in s && "a.hostname" in s && "a.pathname.slice(0, 60)" in s && "a.search" !in s)
-        assertTrue("why iframe di Diagnosa", "'iframe blank tolak: '" in AdScripts.DIAG_JS && "S.frm = frm;" in s)
+        assertTrue("why iframe di Diagnosa", "'iframe blank tolak: '" in AdDiagScripts.DIAG_JS && "S.frm = frm;" in s)
     }
 
     // v0.36.548: syarat dua pindai (label-CSS/ads-slot/parallax-scroll/melayang) menjadwalkan pindai
@@ -210,7 +210,7 @@ class AdScriptsTest {
         assertTrue("pend parallax-scroll dijadwalkan", "target.__dumulPend3 = S.runs || 1; why = 'menunggu pindai kedua'; again();" in s)
         assertTrue("pend melayang dijadwalkan", "el.__dumulFp = S.runs || 1; again();" in s)
         assertTrue("tetap dibatasi 30 pindai", "S.runs >= 30" in s)
-        assertTrue("kotak kosong di Diagnosa", "window.__dumulBlankWhy = function" in s && "kotak di 1/3 atas layar" in AdScripts.DIAG_JS)
+        assertTrue("kotak kosong di Diagnosa", "window.__dumulBlankWhy = function" in s && "kotak di 1/3 atas layar" in AdDiagScripts.DIAG_JS)
         assertTrue("blankWhy tanpa teks/tautan", "elementFromPoint" in s && !Regex("""r\.tx\b""").containsMatchIn(s.substringAfter("window.__dumulBlankWhy").substringBefore("var timer = 0, last = 0;")))
     }
 
@@ -231,7 +231,7 @@ class AdScriptsTest {
         assertTrue("nol mutasi", "hide(" !in fn && "setProperty" !in fn && "classList" !in fn)
         assertTrue("luar layar dan transparan bukan konten", "r.right > 0 && r.left <" in s && "cs.opacity === '0'" in s)
         assertTrue("telusur sampai body", "depth < 30" in fn && "n === document.body" in fn)
-        assertTrue("di Diagnosa", "ruang kosong atas (owl gaze 551" in AdScripts.DIAG_JS && "function gapDiag()" in AdScripts.DIAG_JS)
+        assertTrue("di Diagnosa", "ruang kosong atas (owl gaze 551" in AdDiagScripts.DIAG_JS && "function gapDiag()" in AdDiagScripts.DIAG_JS)
     }
 
     // v0.36.550: probe saudara ruang kosong mencatat semua saudara tinggi >= 80px sebelum konten pertama,
@@ -268,7 +268,7 @@ class AdScriptsTest {
         assertTrue("awasi pasang lagi", "function owlWatch()" in s && "owlWatch(); } catch" in s && "owl-gaze-pasang-lagi" in s && "a[4] + 'px'" in s)
         assertTrue("pasang lagi maks 3 lalu menyerah", "el.__dumulOwlN > 3" in s && "function owlRetry(el, what)" in s && "owl-gaze-menyerah" in s && "pasang-lagi=3" in s && "__dumulOwlMo.disconnect()" in s && "S.owlGive" in s)
         assertTrue("header jauh tetap terbaca cap aman", "document.elementFromPoint" in s && "header,nav,[role=\"banner\"]" in s && "i < 3000" in s && "j < 200" in s)
-        assertTrue("diagnosa semua rekaman sampai 8", "c.gap.slice(0, 8)" in AdScripts.DIAG_JS && "c.gap.slice(0, 3)" !in AdScripts.DIAG_JS && "c.owlGive" in AdScripts.DIAG_JS)
+        assertTrue("diagnosa semua rekaman sampai 8", "c.gap.slice(0, 8)" in AdDiagScripts.DIAG_JS && "c.gap.slice(0, 3)" !in AdDiagScripts.DIAG_JS && "c.owlGive" in AdDiagScripts.DIAG_JS)
         assertTrue("risiko hero bawah slot sadar undo", "hero sah tepat di bawah slot" in s && "jalannya Undo" in s) // susulan2 551: urutan kata di JS, bukan KDoc
         assertTrue("undo pulihkan properti", "Undo memulihkan properti owl gaze" in s && "S.owl = []" in s && "S.gbox = []" in s && "S.owlObs[d].disconnect()" in s)
         assertTrue("revive saudara jadi konten", "saudara owl gaze jadi konten nyata" in s)
@@ -303,7 +303,7 @@ class AdScriptsTest {
         assertTrue("varian Inggris", "join( this)? group" in s)
         assertTrue("bar disembunyikan", "sembunyi-gabung" in s)
         assertTrue("bukan gabung tetap digeser", "geser-bukan-gabung" in s)
-        assertTrue("diagnosa bar tersembunyi", "barGabungTersembunyi=" in AdScripts.DIAG_JS)
+        assertTrue("diagnosa bar tersembunyi", "barGabungTersembunyi=" in AdDiagScripts.DIAG_JS)
     }
 
     @Test fun tiapSkripSatuFungsiLangsungDipanggil() {
@@ -384,7 +384,7 @@ class AdScriptsTest {
         assertTrue("dikembalikan kalau terisi", s.contains("S.pbox = kp;") && s.contains("naturalWidth > 40"))
         assertTrue("iframe pihak ketiga tidak menghidupkan lagi (anti kedip)", s.contains("if (!adFrame(fr[f])) plive = true;") && !s.contains("iframe[src]:not"))
         assertTrue("diurungkan lewat Undo", s.contains("S.pbox = []; S.rbox = []; S.gbox = []") && s.contains("S.log = []")) // v0.36.514 rbox + v0.36.551 gbox/owl di baris Undo yang sama, S.log baris berikutnya
-        assertTrue("Diagnosa memuat pbox", AdScripts.DIAG_JS.contains("' pbox=' + (c.pbox || []).length"))
+        assertTrue("Diagnosa memuat pbox", AdDiagScripts.DIAG_JS.contains("' pbox=' + (c.pbox || []).length"))
     }
 
     // v0.36.519: kotak .adsinfo berlabel CSS "Ad" berisi iframe srcdoc kosong runtuh lewat jalur label-CSS;
@@ -413,7 +413,7 @@ class AdScriptsTest {
 
     // v0.36.416: Diagnosa menjelaskan kenapa label iklan tidak diruntuhkan (keadaan sesi, rantai kotak, label buatan CSS)
     @Test fun diagnosaMemuatBagianRuntuhSlot() {
-        val d = AdScripts.DIAG_JS
+        val d = AdDiagScripts.DIAG_JS
         assertTrue("judul bagian", "--- runtuh slot dan label iklan (COLLAPSE_JS) ---" in d)
         assertTrue("keadaan sesi", "__dumulCollapse runs=" in d)
         assertTrue("alasan per kotak", "__dumulCollapseWhy" in d)
@@ -428,7 +428,7 @@ class AdScriptsTest {
         assertTrue("alasan tolak dicatat", c.contains("st.why = 'tautan http'") && c.contains("st.why = 'gambar besar'"))
         assertTrue("teks tampil tanpa isi script (revive lbox/pbox)", c.contains("function liveText(") && c.contains("INERT.test(pe.tagName)") && c.contains("liveText(pb) > 60") && c.contains("var live = !adOnly(b).ok;"))
         assertTrue("cache non-label kedaluwarsa", c.contains("S.runs - el.__dumulNoPs < 3"))
-        val d = AdScripts.DIAG_JS
+        val d = AdDiagScripts.DIAG_JS
         assertTrue("Diagnosa memanggil kait", d.contains("window.__dumulPseudoWhy(pel[z])"))
     }
 
@@ -466,7 +466,7 @@ class AdScriptsTest {
         assertTrue("dua pindai sebelum menyembunyikan", s.contains("el.__dumulFp >= S.runs") && s.contains("hide(el, 'melayang')"))
         assertTrue("masuk fbox, dikembalikan kalau terisi, diurungkan Undo", s.contains("S.fbox.push(el)") && s.contains("liveText(fb) > 160") && s.contains("S.fbox = []; S.pbox = []"))
         assertTrue("batas pindai", s.contains("seen < 400") && s.contains("d < 3"))
-        val d = AdScripts.DIAG_JS
+        val d = AdDiagScripts.DIAG_JS
         assertTrue("Diagnosa memuat fbox dan alasan", d.contains("' fbox=' + (c.fbox || []).length") && d.contains("' melayang=' + (n.__dumulFw || 'lolos')"))
     }
 

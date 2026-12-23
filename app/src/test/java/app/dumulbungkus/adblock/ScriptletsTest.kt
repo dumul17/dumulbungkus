@@ -107,7 +107,7 @@ class ScriptletsTest {
     }
 
     @Test fun diagnosaMenampilkanBarisScriptlet() {
-        assertTrue(AdScripts.DIAG_JS.contains("'scriptlet=' + (sl ? JSON.stringify({on: sl.on, skip: sl.skip, defused: sl.defused"))
+        assertTrue(AdDiagScripts.DIAG_JS.contains("'scriptlet=' + (sl ? JSON.stringify({on: sl.on, skip: sl.skip, defused: sl.defused"))
     }
 
     // v0.36.452: cacat dorman 1, jalur menembus Object.prototype. Dua lapis: parse (aturan tidak lahir) dan path() JS (aturan dari sumber mana pun).
