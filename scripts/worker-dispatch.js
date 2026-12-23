@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// v0.36.532: harness dispatch konstruktor Worker dari NETFAIL_JS asli (AdScripts.kt).
+// v0.36.532: harness dispatch konstruktor Worker dari NETFAIL_JS asli (AdNetScripts.kt).
 // Yang diuji bukan vonis mkBad (itu korpus differential 530), tapi pengirimannya ke Worker:
 // blob classic dibungkus shim, data/URL diteruskan apa adanya, SharedWorker tidak dibungkus,
 // saklar workerGuard mati / mode tantangan tidak membungkus sama sekali.
@@ -15,13 +15,13 @@ const vm = require('vm');
 
 const akar = path.join(__dirname, '..');
 const src = fs.readFileSync(
-  path.join(akar, 'app/src/main/java/app/dumulbungkus/adblock/AdScripts.kt'), 'utf8');
+  path.join(akar, 'app/src/main/java/app/dumulbungkus/adblock/AdNetScripts.kt'), 'utf8');
 
 // CHALLENGE_JS + NETFAIL_JS dari sumber Kotlin: dua string mentah """...""", satu-satunya
 // interpolasi di dalamnya ${'$'} (dolar harfiah untuk regex).
 function stringMentah(nama) {
   const i = src.indexOf('const val ' + nama);
-  if (i < 0) throw new Error(nama + ' tidak ketemu di AdScripts.kt');
+  if (i < 0) throw new Error(nama + ' tidak ketemu di AdNetScripts.kt');
   const buka = src.indexOf('"""', i);
   const tutup = src.indexOf('"""', buka + 3);
   if (buka < 0 || tutup < 0) throw new Error('string mentah ' + nama + ' tidak terbaca');

@@ -4,8 +4,8 @@ import android.webkit.WebView
 import app.dumulbungkus.adblock.AdDiagScripts.DIAGNET_JS
 import app.dumulbungkus.adblock.AdFbScripts.FB_APPBAR_JS
 import app.dumulbungkus.adblock.AdFbScripts.FB_BOX_JS
-import app.dumulbungkus.adblock.AdScripts.NETFAIL_JS
-import app.dumulbungkus.adblock.AdScripts.PUSH_JS
+import app.dumulbungkus.adblock.AdNetScripts.NETFAIL_JS
+import app.dumulbungkus.adblock.AdNetScripts.PUSH_JS
 import app.dumulbungkus.adblock.AdCosmeticScripts.SWEEP_JS
 import app.dumulbungkus.adblock.BlockPolicy.HOST_PATH
 import app.dumulbungkus.adblock.BlockPolicy.PATH_HINTS

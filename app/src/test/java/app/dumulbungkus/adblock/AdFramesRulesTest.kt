@@ -34,7 +34,7 @@ class AdFramesRulesTest {
 
     @Test fun daftarRumDariSumberDanSaklarBawaanMati() {
         assertTrue(json.contains("\"rum\":" + AdFrames.jsonList(BlockPolicy.RUM_HOSTS.sorted())))
-        val js = AdScripts.NETFAIL_JS
+        val js = AdNetScripts.NETFAIL_JS
         for (k in listOf("rm: !!window.__dumulRUM", "cfg.rm && !strong && !never(h)", "set(R.rum)")) assertTrue("tanpa $k", k in js)
         assertFalse("saklar RUM dibaca di cfg, bukan di mkBad (shim Worker memuatnya lewat toString)", js.substringAfter("var mkBad").substringBefore("var bad = mkBad").contains("__dumulRUM"))
         val d = checkNotNull(app.dumulbungkus.AkarSumber.folderOrNull("adblock"))
@@ -61,7 +61,7 @@ class AdFramesRulesTest {
     }
 
     @Test fun sumberNetFailMemuatPenjagaWebSocketDiBelakangSaklar() {
-        val js = AdScripts.NETFAIL_JS
+        val js = AdNetScripts.NETFAIL_JS
         for (k in listOf("window.__dumulWSG", "wrapCtor('WebSocket')", "wrapCtor('EventSource')", "Reflect.construct(O, arguments, new.target)", "'SecurityError'", "function (u, m, strong)", "bad(String(url), 'GET', true)")) {
             assertTrue("tanpa $k", k in js)
         }
@@ -83,7 +83,7 @@ class AdFramesRulesTest {
     }
 
     @Test fun sumberNetFailMemuatTransportDanSemuaFrame() {
-        val js = AdScripts.NETFAIL_JS
+        val js = AdNetScripts.NETFAIL_JS
         assertFalse("tidak lagi hanya frame utama", js.contains("window.top !== window) return"))
         for (k in listOf("ancestorOrigins", "XP.open", "'about:blank'", "NP.sendBeacon", "return false;", "R.own[0]", "mkBad.toString()")) assertTrue("tanpa $k", k in js)
         assertFalse("shim worker tidak boleh memuat bad() dengan variabel bebas", js.contains("bad.toString()"))
@@ -113,7 +113,7 @@ class AdFramesRulesTest {
     }
 
     @Test fun sumberNetFailMencocokkanPathAturanSebagaiContainsNonKuat() {
-        val js = AdScripts.NETFAIL_JS
+        val js = AdNetScripts.NETFAIL_JS
         for (k in listOf("rp: __RPATHS__", "rp = cfg.rp || []", "pl.indexOf(rp[a]) >= 0")) assertTrue("tanpa $k", k in js)
         // dijaga `!strong` di blok yang sama dengan ekor path (jumlah `!strong` = 5: berkas iklan baku, ekor+petunjuk+aturan, pasangan query v0.36.510, daftar RUM v0.36.430, skor)
         assertEquals(5, Regex("!strong").findAll(js).count())
@@ -122,7 +122,7 @@ class AdFramesRulesTest {
     }
 
     @Test fun pembersihPingTidakMembatalkanNavigasiDanFormTidakDisentuh() {
-        val js = AdScripts.NETFAIL_JS
+        val js = AdNetScripts.NETFAIL_JS
         for (k in listOf("composedPath", "an.removeAttribute('ping')", "bad(ps[pj], 'POST')", "window.addEventListener('click', pingClean, true)", "window.addEventListener('auxclick', pingClean, true)")) {
             assertTrue("tanpa $k", k in js)
         }

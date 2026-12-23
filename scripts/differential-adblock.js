@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // v0.36.530: differential test adblock sisi JS. Korpus yang sama dengan test JVM
 // (app/src/test/resources/differential-korpus.tsv) dijalankan terhadap mkBad ASLI yang diekstrak
-// dari NETFAIL_JS di AdScripts.kt, dengan cfg dirakit dari konstanta pemiliknya di sumber Kotlin
+// dari NETFAIL_JS di AdNetScripts.kt, dengan cfg dirakit dari konstanta pemiliknya di sumber Kotlin
 // (BlockPolicy/AdScore/ListParser/AdFrames/Site) — bukan salinan tangan, jadi konstanta yang
 // berubah ikut teruji dan format konstanta yang berubah membuat skrip ini gagal keras.
 // Sisi Kotlin: DifferentialAdblockTest (BlockPolicy.decide). Relasi per kasus di korpus:
@@ -18,7 +18,7 @@ const srcScore = baca(adblock + 'AdScore.kt');
 const srcList = baca(adblock + 'ListParser.kt');
 const srcFrames = baca(adblock + 'AdFrames.kt');
 const srcSite = baca('core/src/main/java/app/dumulbungkus/core/Site.kt');
-const srcScripts = baca(adblock + 'AdScripts.kt');
+const srcScripts = baca(adblock + 'AdNetScripts.kt');
 
 // Daftar string dari `val NAMA = ...(...)` pertama sesudah nama; gagal keras kalau tidak ketemu.
 function daftar(src, nama) {
@@ -70,7 +70,7 @@ if (!hp.length || !rules.qp.length) throw new Error('HOST_PATH/QUERY_PAIRS tidak
 // mkBad asli dari NETFAIL_JS; satu-satunya interpolasi Kotlin di dalamnya ${'$'}.
 const awal = srcScripts.indexOf('var mkBad = function');
 const akhir = srcScripts.indexOf('var bad = mkBad', awal);
-if (awal < 0 || akhir < 0) throw new Error('mkBad tidak ketemu di AdScripts.kt');
+if (awal < 0 || akhir < 0) throw new Error('mkBad tidak ketemu di AdNetScripts.kt');
 const mkBadSrc = srcScripts.slice(awal, akhir).replace(/\$\{'\$'\}/g, '$');
 const mkBad = new Function(mkBadSrc + '\nreturn mkBad;')();
 

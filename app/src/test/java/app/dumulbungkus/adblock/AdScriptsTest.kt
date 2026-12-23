@@ -13,13 +13,13 @@ import org.junit.Test
 class AdScriptsTest {
     private val all = mapOf(
         "DIAGNET_JS" to AdDiagScripts.DIAGNET_JS,
-        "NETFAIL_JS" to AdScripts.NETFAIL_JS,
+        "NETFAIL_JS" to AdNetScripts.NETFAIL_JS,
         "FB_APPBAR_JS" to AdFbScripts.FB_APPBAR_JS,
         "COSMETIC_JS" to AdCosmeticScripts.COSMETIC_JS,
         "SWEEP_JS" to AdCosmeticScripts.SWEEP_JS,
         "COLLAPSE_JS" to AdScripts.COLLAPSE_JS, // v0.36.414
         "FB_BOX_JS" to AdFbScripts.FB_BOX_JS,
-        "PUSH_JS" to AdScripts.PUSH_JS,
+        "PUSH_JS" to AdNetScripts.PUSH_JS,
         "DIAG_JS" to AdDiagScripts.DIAG_JS,
         "HIDDEN_LIST_JS" to AdCosmeticScripts.HIDDEN_LIST_JS, // v0.36.432
         "KEEP_FN_JS" to AdCosmeticScripts.KEEP_FN_JS, // v0.36.433
@@ -28,11 +28,11 @@ class AdScriptsTest {
     private fun count(s: String, sub: String) = s.split(sub).size - 1
 
     @Test fun penandaGantiMasihAdaTepatSekali() {
-        assertEquals(1, count(AdScripts.NETFAIL_JS, "__HOSTS__"))
-        assertEquals(1, count(AdScripts.NETFAIL_JS, "__HP__"))
-        assertEquals(1, count(AdScripts.NETFAIL_JS, "__TAILS__"))
-        assertEquals(1, count(AdScripts.NETFAIL_JS, "__RULES__")) // v0.36.402
-        assertEquals(1, count(AdScripts.NETFAIL_JS, "__RPATHS__")) // v0.36.408
+        assertEquals(1, count(AdNetScripts.NETFAIL_JS, "__HOSTS__"))
+        assertEquals(1, count(AdNetScripts.NETFAIL_JS, "__HP__"))
+        assertEquals(1, count(AdNetScripts.NETFAIL_JS, "__TAILS__"))
+        assertEquals(1, count(AdNetScripts.NETFAIL_JS, "__RULES__")) // v0.36.402
+        assertEquals(1, count(AdNetScripts.NETFAIL_JS, "__RPATHS__")) // v0.36.408
         assertEquals(1, count(AdCosmeticScripts.COSMETIC_JS, "__CSS__"))
         assertEquals(1, count(AdScripts.COLLAPSE_JS, "__SEL__")) // v0.36.414
         assertEquals(1, count(AdCosmeticScripts.COSMETIC_JS, "__SEL__")) // v0.36.434: pencatat CSS memakai daftar selektor yang sama

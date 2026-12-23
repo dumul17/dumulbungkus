@@ -8,7 +8,7 @@ package app.dumulbungkus.adblock
  * dan pengecualian `situs#@#+js(window-open-defuser)`.
  *
  * Pembungkus API bawaan terdeteksi Cloudflare (Turnstile/"Just a moment" memeriksa keaslian `window.open` dan kawan-kawannya), jadi
- * semua scriptlet ikut aturan mode tantangan [AdScripts.CHALLENGE_JS]: tidak dipasang kalau tantangan sudah aktif, dan yang sudah
+ * semua scriptlet ikut aturan mode tantangan [AdNetScripts.CHALLENGE_JS]: tidak dipasang kalau tantangan sudah aktif, dan yang sudah
  * terpasang mendaftarkan pelepasnya di `window.__dumulChal.u` supaya API aslinya kembali sebelum skrip tantangan jalan.
  *
  * Murni (tanpa Android) supaya bisa diuji unit. Mesin JS dijalankan di tiap frame, ikut berkas penggagal fetch ([AdFrames.assembleNetFail]),

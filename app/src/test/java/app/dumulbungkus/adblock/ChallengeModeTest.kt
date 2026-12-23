@@ -14,14 +14,14 @@ class ChallengeModeTest {
     private fun count(s: String, sub: String) = s.split(sub).size - 1
 
     @Test fun penjagaTantanganJalanSebelumPenggagalFetchDanHanyaSekali() {
-        val n = AdScripts.NETFAIL_JS
-        assertTrue(n.startsWith(AdScripts.CHALLENGE_JS))
+        val n = AdNetScripts.NETFAIL_JS
+        assertTrue(n.startsWith(AdNetScripts.CHALLENGE_JS))
         assertEquals(1, count(n, "if (window.__dumulChal) return;"))
         assertTrue(n.indexOf("__dumulChal = {") < n.indexOf("window.__dumulNetFail = true"))
     }
 
     @Test fun frameTantanganDikenaliPersisDanSubdomainnya() {
-        val c = AdScripts.CHALLENGE_JS
+        val c = AdNetScripts.CHALLENGE_JS
         assertTrue(c.contains("""/(^|\.)challenges\.cloudflare\.com$/"""))
         assertTrue(c.contains("C.why = 'frame'"))
         // alamat script/iframe tantangan dicocokkan sebagai awalan penuh (bukan "mengandung"), supaya host tiruan tidak memicu
@@ -29,7 +29,7 @@ class ChallengeModeTest {
     }
 
     @Test fun halamanPenuhDanWidgetTertanamDideteksiSebelumSkripTantanganJalan() {
-        val c = AdScripts.CHALLENGE_JS
+        val c = AdNetScripts.CHALLENGE_JS
         assertTrue(c.contains("'_cf_chl_opt'"))
         assertTrue(c.contains("C.run('halaman')"))
         assertTrue(c.contains("new MutationObserver"))
@@ -39,20 +39,20 @@ class ChallengeModeTest {
     }
 
     @Test fun tantanganTidakMenyentuhJaringanAtauKosmetik() {
-        val c = AdScripts.CHALLENGE_JS
+        val c = AdNetScripts.CHALLENGE_JS
         for (bad in listOf("fetch", "XMLHttpRequest", "sendBeacon", "display", "setProperty", "remove(", "attachShadow", "Worker")) {
             assertFalse("CHALLENGE_JS memuat $bad", c.contains(bad))
         }
     }
 
     @Test fun shimWorkerDilewatiDiFrameTantanganDanDilepasKalauTerdeteksiKemudian() {
-        val n = AdScripts.NETFAIL_JS
+        val n = AdNetScripts.NETFAIL_JS
         assertTrue(n.contains("if (window.__dumulWG && !(window.__dumulChal && window.__dumulChal.on) && typeof Worker === 'function'"))
         assertTrue(n.contains("window.__dumulChal.u.push(function () { window.Worker = OW; URL.revokeObjectURL = oRev; });"))
     }
 
     @Test fun pemburuSpandukDilewatiDiFrameTantanganDanAttachShadowDilepas() {
-        val p = AdScripts.PUSH_JS
+        val p = AdNetScripts.PUSH_JS
         val guard = p.indexOf("if (window.__dumulChal && window.__dumulChal.on) return;")
         assertTrue("penjaga frame", guard >= 0)
         assertTrue("penjaga sebelum penanda terpasang", guard < p.indexOf("window.__dumulAdPush = true;"))
@@ -62,13 +62,13 @@ class ChallengeModeTest {
 
     // v0.36.516: PUSH_JS juga jalan lewat evaluateJavascript, bisa mendahului NETFAIL_JS: penjaganya harus ikut dibawa sendiri
     @Test fun pemburuMembawaPenjagaTantanganSendiri() {
-        val p = AdScripts.PUSH_JS
-        assertTrue(p.startsWith(AdScripts.CHALLENGE_JS))
+        val p = AdNetScripts.PUSH_JS
+        assertTrue(p.startsWith(AdNetScripts.CHALLENGE_JS))
         assertTrue(p.indexOf("__dumulChal = {") < p.indexOf("Element.prototype.attachShadow = function"))
     }
 
     @Test fun tantanganYangSudahAdaDiDokumenIkutTerdeteksi() {
-        val c = AdScripts.CHALLENGE_JS
+        val c = AdNetScripts.CHALLENGE_JS
         val cek = c.indexOf("if (window._cf_chl_opt !== undefined)")
         assertTrue(cek >= 0)
         assertTrue("dicek sebelum accessor dipasang", cek < c.indexOf("Object.defineProperty(window, '_cf_chl_opt'"))
@@ -79,7 +79,7 @@ class ChallengeModeTest {
         // pembungkus baru (fetch/XHR/beacon, kanvas) sengaja tidak dilepas: bukti HP 2026-12-20 verifikasi lolos dengan mereka menyala.
         // v0.36.447: pagar basi sejak mesin scriptlet (v0.36.442): pelepas ketiga ada di Scriptlets.JS sebagai `C.u.push(unwind)` (C = __dumulChal),
         // dua ejaan dihitung bersama, dan scriptlet WOD wajib ikut lepas di frame tantangan
-        val semua = listOf(AdScripts.NETFAIL_JS, AdScripts.PUSH_JS, AdCosmeticScripts.SWEEP_JS, AdScripts.COLLAPSE_JS, AdFbScripts.FB_BOX_JS, AdFbScripts.FB_APPBAR_JS, AdCosmeticScripts.COSMETIC_JS, AdDiagScripts.DIAGNET_JS, Scriptlets.JS)
+        val semua = listOf(AdNetScripts.NETFAIL_JS, AdNetScripts.PUSH_JS, AdCosmeticScripts.SWEEP_JS, AdScripts.COLLAPSE_JS, AdFbScripts.FB_BOX_JS, AdFbScripts.FB_APPBAR_JS, AdCosmeticScripts.COSMETIC_JS, AdDiagScripts.DIAGNET_JS, Scriptlets.JS)
         assertEquals(3, semua.sumOf { count(it, "__dumulChal.u.push(") + count(it, "C.u.push(") })
         assertEquals(1, count(Scriptlets.JS, "C.u.push(unwind)"))
     }
@@ -93,10 +93,10 @@ class ChallengeModeTest {
     }
 
     @Test fun penandaGantiTetapSekaliDanKurungSeimbang() {
-        val n = AdScripts.NETFAIL_JS
+        val n = AdNetScripts.NETFAIL_JS
         assertEquals(1, count(n, "__HOSTS__"))
         assertEquals(count(n, "{"), count(n, "}"))
         assertEquals(count(n, "("), count(n, ")"))
-        assertEquals(count(AdScripts.CHALLENGE_JS, "{"), count(AdScripts.CHALLENGE_JS, "}"))
+        assertEquals(count(AdNetScripts.CHALLENGE_JS, "{"), count(AdNetScripts.CHALLENGE_JS, "}"))
     }
 }

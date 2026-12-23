@@ -21,7 +21,7 @@ class AdblockPackageBoundaryTest {
     }
 
     @Test fun isiAdblockLengkap() {
-        assertEquals(listOf("AdBlock.kt", "AdCosmeticScripts.kt", "AdDiagScripts.kt", "AdFbScripts.kt", "AdFirstParty.kt", "AdFrames.kt", "AdMorph.kt", "AdPrefs.kt", "AdRules.kt", "AdScore.kt", "AdScripts.kt", "BlockPolicy.kt", "BlockedResponses.kt", "BundledHosts.kt", "CosmeticJs.kt", "ExtraLists.kt", "HostList.kt", "ListParser.kt", "NavHold.kt", "PathMatch.kt", "PickChoice.kt", "PickSidik.kt", "Privacy.kt", "PrivateNet.kt", "Scriptlets.kt"), files().map { it.name }.sorted())
+        assertEquals(listOf("AdBlock.kt", "AdCosmeticScripts.kt", "AdDiagScripts.kt", "AdFbScripts.kt", "AdFirstParty.kt", "AdFrames.kt", "AdMorph.kt", "AdNetScripts.kt", "AdPrefs.kt", "AdRules.kt", "AdScore.kt", "AdScripts.kt", "BlockPolicy.kt", "BlockedResponses.kt", "BundledHosts.kt", "CosmeticJs.kt", "ExtraLists.kt", "HostList.kt", "ListParser.kt", "NavHold.kt", "PathMatch.kt", "PickChoice.kt", "PickSidik.kt", "Privacy.kt", "PrivateNet.kt", "Scriptlets.kt"), files().map { it.name }.sorted())
     }
 
     @Test fun imporRootTidakBertambah() {

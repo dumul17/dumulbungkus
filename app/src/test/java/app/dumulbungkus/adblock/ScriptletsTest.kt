@@ -86,7 +86,7 @@ class ScriptletsTest {
         assertEquals("mesin dipasang tepat sekali", 1, count(js, "window.__dumulSlet = {"))
         assertTrue(js.contains("\"n\":\"window-open-defuser\""))
         assertEquals("teks pengguna menyerupai penanda tidak diganti", 1, count(js, "/__SLET__/x"))
-        assertFalse(AdScripts.NETFAIL_JS.contains("__dumulSlet"))
+        assertFalse(AdNetScripts.NETFAIL_JS.contains("__dumulSlet"))
         assertTrue("shim tantangan (NETFAIL_JS) tetap lebih awal dari mesin", js.indexOf("window.__dumulChal = {") < js.indexOf("window.__dumulSlet = {"))
     }
 

@@ -127,7 +127,7 @@ internal object AdPrefs {
         private set
 
     /**
-     * v0.36.86: fetch di dalam Web Worker (blob:) ikut digagalkan untuk host iklan, seperti [AdScripts.NETFAIL_JS] untuk halaman. Permintaan
+     * v0.36.86: fetch di dalam Web Worker (blob:) ikut digagalkan untuk host iklan, seperti [AdNetScripts.NETFAIL_JS] untuk halaman. Permintaan
      * dari worker SUDAH diblokir di jaringan, tapi balasan 200 kosongnya membuat fetch-nya "berhasil" di mata skrip (alat tes
      * menghitungnya bocor). Cara kerja: `new Worker(blob:...)` dibungkus blob kecil yang memuat penggagal fetch lalu `importScripts`
      * blob aslinya. Worker modul dan worker non-blob tidak disentuh. Bawaan MATI (eksperimental).
@@ -138,7 +138,7 @@ internal object AdPrefs {
 
     /**
      * v0.36.406: `new WebSocket(...)`/`new EventSource(...)` ke host vonis kuat (daftar host, label pelacak, host-path) melempar SecurityError
-     * sinkron ([AdScripts.NETFAIL_JS]). Dua transport ini tidak pernah lewat intercept jaringan, jadi tidak ada penahan lain. Beda semantik dari
+     * sinkron ([AdNetScripts.NETFAIL_JS]). Dua transport ini tidak pernah lewat intercept jaringan, jadi tidak ada penahan lain. Beda semantik dari
      * gagal koneksi asli (event error + close 1006), dan live chat/skor pihak ketiga bisa kena, jadi bawaan MATI.
      */
     @Volatile
