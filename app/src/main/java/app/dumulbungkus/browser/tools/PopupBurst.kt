@@ -92,7 +92,8 @@ internal class PopupTrail(private val windowMs: Long = PopupBurst.WINDOW_MS) {
  * diambil alih user lagi. Ia mati hanya oleh peristiwa yang benar-benar bisa dideteksi: navigasi bergestur bukan
  * lompatan server di tab pembuka yang tidak ditahan vonis lain ([userTookOver], dipanggil [NavGuard] dan jalur alamat
  * diketik/dipilih/Kembali di activity), tab pembuka ditutup ([forget] dari penutupan tab), atau navigasi lintas situs
- * tanpa gestur yang lolos pagar konteks (halaman pembuka sudah berganti situs, catatan basi dibuang di [held]). Sentuhan
+ * tanpa gestur yang lolos pagar konteks tujuan (sejak v0.36.529 hop itu lolos tapi catatan TIDAK dibuang, lihat
+ * di bawah). Sentuhan
  * tanpa navigasi (gulir) SENGAJA tidak membatalkan: user yang balik menggulir daftar lalu tabnya dibajak skrip adalah
  * persis kasus lapangannya, dan sentuhan sintetis pembuka suara juga lewat jalur sentuh yang sama. Navigasi satu situs
  * tanpa gestur juga tidak membatalkan: hop pertama bajakan lapangan justru satu situs, hop lintas situsnya yang ditahan.
@@ -142,7 +143,19 @@ internal class PopupTrail(private val windowMs: Long = PopupBurst.WINDOW_MS) {
  * lolos pengawasan hidup, pagar konteks 520-527 utuh. Hop latar yang lolos juga dicatat ok di Diagnosa pemanggil
  * (hanya selagi diawasi, sekali: yang sudah [sudahDinilai] tidak dicatat ulang di onPageStarted) supaya log senyap
  * sesudah POPUP-TAB tidak ambigu dan hop penghapus catatan kelihatan. Gestur tab AKTIF tetap ambil alih lewat
- * NavGuard (syarat tidak ditahan TAHAN/pola utuh); jalur tepercaya/izin/share yang membuang catatan tidak diubah.
+ * NavGuard (syarat tidak ditahan TAHAN/pola utuh).
+ *
+ * v0.36.529 (rantai lewat host tepercaya): hop lintas situs ke tujuan diizinkan/login tepercaya sempit/share dulu
+ * meloloskan hop itu DAN membuang catatan, jadi hop berikutnya tidak dinilai sama sekali — redirector terbuka di
+ * host tepercaya (kelas facebook.com/l.php?u=...) cukup buat rantai pembuka -> tepercaya -> iklan lolos senyap.
+ * Sekarang hop tujuan itu tetap lolos, tapi catatan TIDAK dibuang dan host pembuka ASAL dipertahankan (sengaja
+ * tidak digeser ke host baru: pembuka yang diizinkan/tepercaya membuang catatan di cek atas [held], jadi menggeser
+ * ke host tepercaya membunuh pengawasan di hop berikutnya juga, dan balik login ke situs pembuka jadi lintas
+ * situs). Dengan host asal: balik login satu situs ke pembuka tetap lolos, hop tepercaya berulang tetap lolos,
+ * hop lanjutan lintas situs ke iklan ditahan. Yang tetap membuang catatan hanya keputusan user eksplisit: saklar
+ * adblock/navGuard mati, atau situs PEMBUKA kini diizinkan/tepercaya. Ongkos jujurnya: aliran sah yang sesudah
+ * hop tepercaya mendarat lintas situs bukan situs pembuka tanpa gestur (OAuth balik ke domain aplikasi lain)
+ * ikut ditahan/ditutup 521; gestur tab aktif/alamat diketik/Kembali tetap ambil alih dan mematikan pengawasan.
  *
  * v0.36.521 (pindah jejak): ditahan saja menyisakan tab asal dobel dengan tab tujuan, dan batas tab cuma 6. Jadi snapshot
  * jejak pembuka ditempel ke catatan saat tab tujuan lahir ([attachDestination]), dan hanya kalau bajakan benar-benar
@@ -294,10 +307,12 @@ internal class TabHijack {
     /**
      * Navigasi halaman utama tab [key] ke [url] ditahan sebagai bajakan tab asal: [enabled] (adblock + navGuard), tanpa
      * [gesture], tab ini tercatat membuka popup TAB dan belum diambil alih user, dan tujuan lintas situs dari host
-     * pembuka dengan semua pagar konteks lolos. Tidak ada kedaluwarsa waktu (v0.36.523). Navigasi yang membuktikan
-     * catatan sudah basi membuangnya sekalian: saklar mati, situs pembuka kini diizinkan/tepercaya, atau tujuan lintas
-     * situs yang lolos pagar konteks (halaman pembuka berganti situs dengan sah, pengawasan popup lama selesai).
-     * Navigasi satu situs tidak membuang catatan: hop pertama bajakan lapangan justru satu situs.
+     * pembuka dengan semua pagar konteks lolos. Tidak ada kedaluwarsa waktu (v0.36.523). Yang membuang catatan
+     * hanya keputusan user eksplisit: saklar mati, atau situs pembuka kini diizinkan/tepercaya. Tujuan lintas situs
+     * yang lolos pagar konteks (diizinkan/login tepercaya sempit/share) meloloskan hop itu saja, catatan dan host
+     * pembuka asal tetap hidup (v0.36.529): rantai lewat redirector terbuka host tepercaya ke iklan tetap ditahan,
+     * balik login satu situs ke pembuka tetap lolos. Navigasi satu situs juga tidak membuang catatan: hop pertama
+     * bajakan lapangan justru satu situs.
      */
     fun held(
         key: Int,
@@ -318,10 +333,10 @@ internal class TabHijack {
         }
         val h = hostOf(url)
         if (h.isEmpty() || sameSite(h, c.openerHost)) return false
-        if (isAllowed(h) || trustedNav(h) || isShare(url)) {
-            catatan.remove(key)
-            return false
-        }
+        // v0.36.529: tujuan diizinkan/login tepercaya sempit/share meloloskan hop INI saja; catatan dan host
+        // pembuka asal dipertahankan supaya hop lanjutan lintas situs (rantai redirector terbuka host tepercaya
+        // ke iklan) tetap dinilai, sedangkan balik login satu situs ke pembuka tetap lolos di cek satu situs atas.
+        if (isAllowed(h) || trustedNav(h) || isShare(url)) return false
         c.heldUrl = url // v0.36.526: diingat buat penutupan 521 kalau tab tujuan baru lahir sesudahnya
         return true
     }
@@ -331,8 +346,8 @@ internal class TabHijack {
      * klien pengaman HeldWebs). Sengaja TANPA parameter gestur: tab latar lepas layar + onPause, user mustahil
      * mengetuknya, jadi hasGesture di sini pasti terbawa ketukan play/sintetis dan bukan bukti ambil alih —
      * [userTookOver] tidak boleh dipanggil untuk hop latar. Dinilai persis [startedHeld] (gestur diabaikan): hop
-     * lintas situs bergestur ikut ditahan, satu situs lolos dan pengawasan tetap hidup, pagar konteks yang
-     * meloloskan (saklar mati/diizinkan/login tepercaya sempit/share) membuang catatan seperti [held].
+     * lintas situs bergestur ikut ditahan, satu situs lolos dan pengawasan tetap hidup, tujuan diizinkan/login
+     * tepercaya sempit/share lolos tanpa membuang catatan (v0.36.529), saklar mati membuangnya seperti [held].
      */
     fun heldBackground(
         key: Int,
@@ -350,8 +365,8 @@ internal class TabHijack {
      * lain: ini jalur yang tidak pernah sampai ke NavGuard, terutama form POST popunder (shouldOverrideUrlLoading
      * tidak dipanggil untuk POST). Dinilai persis [held] tanpa gestur: gestur ketukan play yang memicu popup ikut
      * terbawa ke submit popunder, jadi ia bukan bukti user mengambil alih tab pembuka. Alamat yang sudah ditandai
-     * [markAssessed] lolos tanpa penilaian ulang. Pagar konteks yang meloloskan (diizinkan/login tepercaya/share)
-     * membuang catatan basi seperti [held].
+     * [markAssessed] lolos tanpa penilaian ulang. Tujuan yang lolos pagar konteks (diizinkan/login tepercaya/
+     * share) tidak membuang catatan (v0.36.529), persis [held]: POST lanjutan ke iklan sesudahnya tetap ditahan.
      */
     fun startedHeld(
         key: Int,

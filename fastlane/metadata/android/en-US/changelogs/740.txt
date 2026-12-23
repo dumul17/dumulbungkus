@@ -1,0 +1,1 @@
+A hijack chain through a trusted login host, an allowed site, or a share link no longer switches off opener-tab watching; the onward hop to ads is still held, and returning from login to the opener site still passes.

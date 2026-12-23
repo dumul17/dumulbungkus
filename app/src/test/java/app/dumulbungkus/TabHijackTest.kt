@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** v0.36.526: catatan sementara sejak create() menutup balapan POST popunder yang mulai sebelum take() async. v0.36.520: bajak tab asal sesudah popup TAB (popunder) ditahan sempit; ketukan user dan pagar konteks tetap lolos. v0.36.523: tanpa kedaluwarsa waktu, mati hanya kalau user mengambil alih tab pembuka lagi. v0.36.524: tujuan NEVER utuh (google.com) tidak lagi dikecualikan, hanya login tepercaya sempit. v0.36.528: gestur tab latar bukan ambil alih, hop latar lolos tercatat sekali. */
+/** v0.36.526: catatan sementara sejak create() menutup balapan POST popunder yang mulai sebelum take() async. v0.36.520: bajak tab asal sesudah popup TAB (popunder) ditahan sempit; ketukan user dan pagar konteks tetap lolos. v0.36.523: tanpa kedaluwarsa waktu, mati hanya kalau user mengambil alih tab pembuka lagi. v0.36.524: tujuan NEVER utuh (google.com) tidak lagi dikecualikan, hanya login tepercaya sempit. v0.36.528: gestur tab latar bukan ambil alih, hop latar lolos tercatat sekali. v0.36.529: hop tujuan diizinkan/tepercaya/share lolos tanpa membuang catatan. */
 class TabHijackTest {
     private fun hostOf(url: String): String =
         url.substringAfter("://").substringBefore('/').substringBefore('?').lowercase().removePrefix("www.")
@@ -86,10 +86,13 @@ class TabHijackTest {
         val login = setOf("accounts.google.com")
         assertTrue(held(sesudahPopup(), url = "https://www.google.com/search?q=demona.blog+-dewagacor&hl=id&gl=ID", trusted = login))
         assertTrue(held(sesudahPopup(), url = "https://www.youtube.com/watch?v=x", trusted = login))
-        // accounts.google.com tetap lolos, dan catatan basi dibuang seperti pagar konteks lain
+        // accounts.google.com tetap lolos; sejak 529 catatan TIDAK dibuang: balik satu situs ke pembuka lolos,
+        // hop lanjutan lintas situs ke redirector tetap ditahan
         val t = sesudahPopup()
         assertFalse(held(t, url = "https://accounts.google.com/o/oauth2/auth", trusted = login))
-        assertFalse(held(t, trusted = login))
+        assertTrue(t.diawasi(1))
+        assertFalse(held(t, url = "https://www.eporner.com/video-lain/", trusted = login))
+        assertTrue(held(t, trusted = login))
         // pembuka google.com ikut diawasi (bukan login), pembuka accounts.google.com tidak
         val g = TabHijack().also { it.notePopupTab(1, "google.com") }
         assertTrue(held(g, trusted = login))
@@ -117,8 +120,9 @@ class TabHijackTest {
         assertFalse(held(t2, key = 2))
     }
 
-    @Test fun lintasSitusLolosPagarMembuangCatatanBasi() {
-        // halaman pembuka berganti situs dengan sah (diizinkan/login tepercaya/share): catatan popup lama basi, dibuang
+    @Test fun lintasSitusLolosPagarCatatanTetapHidup() {
+        // v0.36.529: tujuan diizinkan/login tepercaya/share meloloskan hop itu saja, catatan TIDAK dibuang —
+        // hop berikutnya ke redirector lintas situs tetap ditahan (rantai lewat host tepercaya tidak lagi senyap)
         for (kasus in listOf<(TabHijack) -> Boolean>(
             { held(it, allowed = setOf("go.gasipedibexide.com")) },
             { held(it, trusted = setOf("go.gasipedibexide.com")) },
@@ -126,15 +130,23 @@ class TabHijackTest {
         )) {
             val t = sesudahPopup()
             assertFalse(kasus(t))
-            assertFalse(held(t)) // sesudahnya redirector pun tidak ditahan lagi
+            assertTrue(t.diawasi(1))
+            assertTrue(held(t, url = "https://711gp.net/index?up=exopopunder"))
         }
-        // saklar mati dan situs pembuka kini diizinkan/tepercaya juga membuang catatan, bukan menidurkannya
+        // yang tetap membuang catatan hanya keputusan user eksplisit: saklar mati, situs PEMBUKA kini
+        // diizinkan/tepercaya — bukan menidurkannya
         val mati = sesudahPopup()
         assertFalse(held(mati, enabled = false))
+        assertFalse(mati.diawasi(1))
         assertFalse(held(mati))
         val izin = sesudahPopup()
         assertFalse(held(izin, allowed = setOf("eporner.com")))
+        assertFalse(izin.diawasi(1))
         assertFalse(held(izin))
+        val tepercaya = sesudahPopup()
+        assertFalse(held(tepercaya, trusted = setOf("eporner.com")))
+        assertFalse(tepercaya.diawasi(1))
+        assertFalse(held(tepercaya))
     }
 
     @Test fun tabTujuanDitutupWarisanCabutPengawasanTetap() {
@@ -284,7 +296,8 @@ class TabHijackTest {
         val t = sesudahPopup()
         assertFalse(startedHeld(t, url = "https://www.eporner.com/getape/?mobile=1"))
         assertTrue(startedHeld(t))
-        // login tepercaya / diizinkan / share lolos dan catatan basi dibuang, sekelas jalur NavGuard
+        // login tepercaya / diizinkan / share lolos tapi catatan tetap hidup (529): POST lanjutan ke popunder
+        // lintas situs tetap ditahan di onPageStarted, sekelas jalur NavGuard
         for (kasus in listOf<(TabHijack) -> Boolean>(
             { startedHeld(it, url = "https://accounts.google.com/o/oauth2/auth", trusted = setOf("accounts.google.com")) },
             { startedHeld(it, allowed = setOf("gply711.com")) },
@@ -292,7 +305,8 @@ class TabHijackTest {
         )) {
             val s = sesudahPopup()
             assertFalse(kasus(s))
-            assertFalse(startedHeld(s))
+            assertTrue(s.diawasi(1))
+            assertTrue(startedHeld(s, url = "https://711gp.net/index?up=exopopunder"))
         }
         // saklar mati, tab lain, tanpa popup: lolos
         assertFalse(startedHeld(sesudahPopup(), enabled = false))
@@ -430,18 +444,79 @@ class TabHijackTest {
         val slash = sesudahPopup()
         slash.markAssessed(1, "https://www.eporner.com")
         assertTrue(slash.sudahDinilai(1, "https://www.eporner.com/"))
-        // hop penghapus catatan (login tepercaya) lolos selagi diawasi, sesudahnya tidak diawasi lagi:
-        // baris ok-nya tercatat di hop itu, onPageStarted berikutnya tidak menambah baris kedua
+        // hop login tepercaya lolos selagi diawasi dan sejak 529 catatan tetap hidup sesudahnya: baris ok-nya
+        // tercatat sekali di hop itu (tanda assessed menahan onPageStarted dobel), pengawasan lanjut
         val login = sesudahPopup()
         assertTrue(login.diawasi(1))
-        assertFalse(heldBackground(login, url = "https://accounts.google.com/o/oauth2/auth", trusted = setOf("accounts.google.com")))
-        assertFalse(login.diawasi(1))
+        val akun = "https://accounts.google.com/o/oauth2/auth"
+        assertFalse(heldBackground(login, url = akun, trusted = setOf("accounts.google.com")))
+        login.markAssessed(1, akun) // pemanggil latar menandai yang lolos, persis heldNav
+        assertTrue(login.sudahDinilai(1, akun))
+        assertTrue(login.diawasi(1))
         // ambil alih sungguhan di tab aktif tetap mematikan pengawasan dan tandanya
         val ambil = sesudahPopup()
         ambil.markAssessed(1, getape)
         ambil.userTookOver(1)
         assertFalse(ambil.diawasi(1))
         assertFalse(ambil.sudahDinilai(1, getape))
+    }
+
+    @Test fun rantaiTepercayaKeIklanDitahanWarisanUtuh() {
+        // v0.36.529 jalur lolos 2 audit 527: pembuka -> redirector terbuka host tepercaya (facebook.com/l.php)
+        // -> iklan lintas situs tanpa gestur. Dulu hop tepercaya membuang catatan dan hop iklannya senyap;
+        // sekarang hop tepercaya lolos, hop iklan ditahan, warisan 521 utuh buat tutup tab asal.
+        val t = TabHijack()
+        t.beginPopup(1, "eporner.com")
+        t.confirmPopup(1)
+        assertTrue(t.attachDestination(1, 2, listOf("https://www.eporner.com/video-x/")))
+        val login = setOf("facebook.com", "github.com", "accounts.google.com")
+        val lphp = "https://www.facebook.com/l.php?u=https%3A%2F%2F711gp.net%2F"
+        assertFalse(heldBackground(t, url = lphp, trusted = login))
+        t.markAssessed(1, lphp) // hop lolos ditandai pemanggil: onPageStarted-nya tidak dinilai/dicatat ulang
+        assertFalse(startedHeld(t, url = lphp, trusted = login))
+        assertTrue(t.diawasi(1))
+        // hop lanjutan ke iklan: GET/redirect latar maupun POST sama-sama ditahan, warisan tidak ikut hilang
+        assertTrue(heldBackground(t, url = "https://711gp.net/index?up=exopopunder", trusted = login))
+        assertEquals(2, t.peekWarisan(1)?.destKey)
+        assertEquals("https://711gp.net/index?up=exopopunder", t.peekHeldUrl(1))
+        assertTrue(startedHeld(t, url = "https://gply711.com/index?up=exopopunder", trusted = login))
+        // rantai yang sama lewat tujuan diizinkan dan share juga tertutup, bukan cuma tepercaya
+        val izin = sesudahPopup()
+        assertFalse(held(izin, url = "https://situs-diizinkan.example/lanjut", allowed = setOf("situs-diizinkan.example")))
+        assertTrue(startedHeld(izin, url = "https://711gp.net/index?up=exopopunder"))
+        val share = sesudahPopup()
+        assertFalse(held(share, url = "https://terabox.example/s/abc", share = true))
+        assertTrue(held(share, url = "https://711gp.net/index?up=exopopunder"))
+    }
+
+    @Test fun loginBalikKePembukaLolosPengawasanTetapSampaiAmbilAlih() {
+        // v0.36.529: host pembuka ASAL dipertahankan, jadi aliran login sah pembuka -> login -> balik pembuka
+        // (satu situs, termasuk subdomain) lolos tanpa ditahan; hop tepercaya berulang juga lolos. Pengawasan
+        // baru mati oleh ambil alih sungguhan user, bukan oleh hop loginnya.
+        val login = setOf("accounts.google.com", "facebook.com", "github.com")
+        for (pintu in listOf(
+            "https://accounts.google.com/o/oauth2/auth",
+            "https://www.facebook.com/dialog/oauth",
+            "https://github.com/login/oauth/authorize",
+        )) {
+            val t = sesudahPopup()
+            assertFalse(held(t, url = pintu, trusted = login))
+            assertFalse(held(t, url = "https://www.eporner.com/video-lain/", trusted = login))
+            assertFalse(startedHeld(t, url = "https://cdn.eporner.com/balik", trusted = login))
+            assertTrue(t.diawasi(1))
+        }
+        // rantai tepercaya -> tepercaya (login berlapis) lolos semua, catatan tetap hidup
+        val rantai = sesudahPopup()
+        assertFalse(held(rantai, url = "https://accounts.google.com/o/oauth2/auth", trusted = login))
+        assertFalse(held(rantai, url = "https://github.com/login/oauth/authorize", trusted = login))
+        assertFalse(held(rantai, url = "https://www.facebook.com/dialog/oauth", trusted = login))
+        assertTrue(rantai.diawasi(1))
+        // ongkos jujurnya: sesudah hop tepercaya, mendarat lintas situs BUKAN pembuka tanpa gestur ditahan
+        // (OAuth balik ke domain aplikasi lain ikut kena); ambil alih user mematikan pengawasan seperti biasa
+        assertTrue(held(rantai, url = "https://aplikasi-lain.example/callback", trusted = login))
+        rantai.userTookOver(1)
+        assertFalse(rantai.diawasi(1))
+        assertFalse(held(rantai, url = "https://aplikasi-lain.example/callback", trusted = login))
     }
 
     @Test fun hostPembukaKosongTidakDicatatDanLabelTetap() {

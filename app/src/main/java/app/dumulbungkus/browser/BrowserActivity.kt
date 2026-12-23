@@ -1163,8 +1163,9 @@ class BrowserActivity : AppCompatActivity() {
      * v0.36.528: gestur di sini BUKAN ambil alih (dulu meniru NavGuard): tab ditahan lepas layar + onPause, user
      * mustahil mengetuknya, gesturnya pasti terbawa ketukan play/sintetis. Dinilai [TabHijack.heldBackground] persis
      * [TabHijack.startedHeld] — gestur diabaikan, hop lintas situs bergestur ikut ditahan, pagar konteks utuh.
-     * Hop yang lolos selagi diawasi dicatat ok (gesture/redirect apa adanya) supaya hop penghapus catatan
-     * (tepercaya/izin/share/saklar mati) kelihatan di Diagnosa, bukan senyap; tanda assessed menahan catatan
+     * Hop yang lolos selagi diawasi dicatat ok (gesture/redirect apa adanya) supaya hop tepercaya/izin/share
+     * (sejak v0.36.529 tidak lagi menghapus catatan) dan hop penghapus catatan (saklar mati) kelihatan di
+     * Diagnosa, bukan senyap; tanda assessed menahan catatan
      * dobel di [heldStarted]. Tab ditahan yang tidak diawasi tidak dicatat, supaya log 14 baris tidak banjir.
      */
     private fun heldNav(view: WebView?, url: String, gesture: Boolean, redirect: Boolean): Boolean {
@@ -1177,7 +1178,7 @@ class BrowserActivity : AppCompatActivity() {
             AdBlock::isTrustedLoginNav, AdBlock::isShare,
         )
         if (!hijack) {
-            if (diawasi) AdBlock.noteNav(url, gesture, redirect, false, "ok") // v0.36.528: hop latar lolos tercatat, termasuk yang menghapus catatan
+            if (diawasi) AdBlock.noteNav(url, gesture, redirect, false, "ok") // v0.36.528: hop latar lolos tercatat sekali, termasuk tepercaya/izin/share (529: catatan tetap hidup)
             tabHijack.markAssessed(key, url)
             return false
         }
