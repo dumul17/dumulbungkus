@@ -9,13 +9,21 @@ import app.dumulbungkus.adblock.AdFirstParty
  */
 internal object DiagReport {
     /**
-     * Batas panjang laporan yang disalin ke papan klip. v0.36.425: 6000 -> 8000 (pecahan per jenis + kandidat host); v0.36.427: 8000 -> 12000,
+     * Batas panjang laporan. v0.36.425: 6000 -> 8000 (pecahan per jenis + kandidat host); v0.36.427: 8000 -> 12000,
      * karena di situs beriklan berat (Tribun, Kompas) bagian JS saja sudah menghabiskan 8000 dan memotong shadow score/kandidat/host di ekor.
+     * v0.36.537: 12000 -> 16000, laporan kini berkas .txt yang dibagikan, bukan tempelan papan klip.
      */
-    const val MAX_CHARS = 12000
+    const val MAX_CHARS = 16000
 
-    /** v0.36.427: jatah bagian laporan JS ([jsReport]); lebihnya dipotong dengan penanda, supaya bagian jaringan di ekor selalu muat utuh. */
-    const val JS_MAX_CHARS = 5000
+    /** v0.36.427: jatah bagian laporan JS ([jsReport]); lebihnya dipotong dengan penanda, supaya bagian jaringan di ekor selalu muat utuh. v0.36.537: 5000 -> 8000 (lapangan Kompas/Tempo lewat 564/587). */
+    const val JS_MAX_CHARS = 8000
+
+    /** v0.36.537: nama berkas laporan .txt dari host halaman + stempel waktu pemanggil; tanpa path/query, karakter asing jadi '-'. */
+    fun fileName(host: String, stamp: String): String {
+        val h = host.lowercase().replace(Regex("[^a-z0-9.-]"), "-").trim('-', '.').take(60).ifEmpty { "halaman" }
+        val t = stamp.replace(Regex("[^0-9-]"), "")
+        return "diagnosa-$h-$t.txt"
+    }
 
     fun build(
         url: String?,

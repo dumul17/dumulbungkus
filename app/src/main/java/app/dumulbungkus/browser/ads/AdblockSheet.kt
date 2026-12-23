@@ -2,10 +2,16 @@ package app.dumulbungkus.browser.ads
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.webkit.WebView
 import android.widget.Toast
-import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import app.dumulbungkus.browser.shell.BrowserToast
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdFirstParty
@@ -667,7 +673,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
 
     /**
      * v0.36.49: diagnosa iklan melayang. Ping dulu ke frame anak yang punya pemburu, tunggu sebentar, lalu ambil laporan struktur
-     * halaman ([AdBlock.diagJs]), susun teksnya lewat [DiagReport], lalu salin ke papan klip.
+     * halaman ([AdBlock.diagJs]), susun teksnya lewat [DiagReport]. v0.36.537: laporan ditulis jadi berkas .txt di cache/diag/
+     * lalu dibagikan lewat lembar bagikan (FileProvider yang sama dengan pembaruan); gagal tulis/bagikan = salin papan klip seperti dulu.
      */
     private fun adReport() {
         val w = web
@@ -689,12 +696,30 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         sidik = if (NetLog.off) "" else PickSidik.report(),
                         slots = BrowserTools.decodeJsString(slotRaw)?.split('\n') ?: emptyList(),
                     )
-                    activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.br_ad_diag_clip_label), report))
-                    BrowserToast.makeText(activity, activity.getString(R.string.br_ad_diag_copied), Toast.LENGTH_LONG).show()
+                    shareReport(report)
                 }
             }
         }, 900)
     }
 
-    /** Tambah halaman yang sedang dibuka ke pintasan halaman tab baru. */
+    /** v0.36.537: tulis [report] jadi .txt bernama host+stempel (tanpa query) dan bagikan; berkas diag lama dibuang. */
+    private fun shareReport(report: String) {
+        try {
+            val dir = File(activity.cacheDir, "diag").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val file = File(dir, DiagReport.fileName(pageHost, stamp))
+            file.writeText(report)
+            val uri = FileProvider.getUriForFile(activity, activity.packageName + ".updates", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.startActivity(Intent.createChooser(send, activity.getString(R.string.br_ad_diag_share)))
+        } catch (_: Exception) {
+            activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.br_ad_diag_clip_label), report))
+            BrowserToast.makeText(activity, activity.getString(R.string.br_ad_diag_copied), Toast.LENGTH_LONG).show()
+        }
+    }
 }

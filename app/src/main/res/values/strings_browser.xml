@@ -204,7 +204,7 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_ad_diag_net">Catat panggilan JS ke log jaringan</string>
     <string name="br_ad_diag_net_desc">Tulis Worker, beacon, XHR, fetch, WebSocket, dan src/href yang diset skrip ke log jaringan sebagai baris \"JS ...\". Hanya untuk mencari tahu permintaan yang lolos dari adblock. Muat ulang halamannya setelah menyalakan.</string>
     <string name="br_ad_diag">Diagnosa iklan melayang</string>
-    <string name="br_ad_diag_desc">Salin laporan struktur halaman dan host pihak ketiga ke clipboard, untuk ditempel ke chat.</string>
+    <string name="br_ad_diag_desc">Simpan laporan struktur halaman dan host pihak ketiga sebagai berkas .txt, lalu bagikan ke chat.</string>
     <string name="br_ad_my_rules_desc">Semua aturan sendiri (dari Tandai iklan, diketik, atau diimpor). Ketuk untuk mencari, menambah, atau menghapus satu per satu.</string>
     <string name="br_ad_import_rules">Impor aturan dari clipboard</string>
     <string name="br_ad_import_rules_desc">Tambahkan adrules.json dari clipboard ke Aturan iklan saya (tanpa menggandakan), atau ganti seluruhnya. Tidak lewat internet; berlaku di muatan berikutnya.</string>
@@ -224,6 +224,7 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_ad_section_rules">Aturan dan daftar</string>
     <string name="br_ad_diag_clip_label">diagnosa</string>
     <string name="br_ad_diag_copied">Laporan disalin, tempel ke chat</string>
+    <string name="br_ad_diag_share">Bagikan laporan diagnosa</string>
     <string name="br_rule_label_host">Blokir sumber: %1$s</string>
     <string name="br_rule_label_path">Blokir alamat berisi: %1$s</string>
     <string name="br_rule_label_empty">Jawab kosong di %1$s: %2$s</string>

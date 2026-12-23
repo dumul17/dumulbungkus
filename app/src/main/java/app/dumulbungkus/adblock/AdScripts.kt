@@ -2659,9 +2659,9 @@ internal object AdScripts {
   out.push('--- spanduk FB (__dumulFbApp) ---'); out.push.apply(out, fbApp());
   out.push('--- runtuh slot dan label iklan (COLLAPSE_JS) ---'); out.push.apply(out, collapseDiag());
   out.push('--- sapuan otomatis (SWEEP_JS) ---'); out.push.apply(out, sweepDiag());
-  out.push('--- gambar besar (>=200x100) ---'); imgs.length ? out.push.apply(out, imgs) : out.push('(tidak ada)');
-  out.push('--- tautan besar tanpa teks ke situs lain ---'); links.length ? out.push.apply(out, links) : out.push('(tidak ada)');
   out.push('--- catatan pemburu (frame lain ikut melapor) ---'); (window.__dumulAdLog || []).length ? out.push.apply(out, window.__dumulAdLog) : out.push('(kosong)');
+  out.push('--- tautan besar tanpa teks ke situs lain ---'); links.length ? out.push.apply(out, links) : out.push('(tidak ada)');
+  out.push('--- gambar besar (>=200x100) ---'); imgs.length ? out.push.apply(out, imgs) : out.push('(tidak ada)');
   return out.join('\n');
 })()
 """

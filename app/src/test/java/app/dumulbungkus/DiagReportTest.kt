@@ -285,4 +285,10 @@ class DiagReportTest {
         val js = "y".repeat(DiagReport.JS_MAX_CHARS)
         assertEquals(true, build(emptyList(), js = js).contains(js + "\n--- navigasi"))
     }
+
+    @Test fun namaBerkasDariHostDanStempel() {
+        assertEquals("diagnosa-www.kompas.com-20261222-224400.txt", DiagReport.fileName("www.kompas.com", "20261222-224400"))
+        assertEquals("diagnosa-halaman-20261222-224400.txt", DiagReport.fileName("", "20261222-224400"))
+        assertEquals("diagnosa-a-b.test-x-1-20261222.txt", DiagReport.fileName("A/B.test?x=1", "20261222"))
+    }
 }

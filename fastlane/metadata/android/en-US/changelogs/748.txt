@@ -1,0 +1,1 @@
+The diagnosis report is now a shareable .txt file, and it holds more so nothing gets cut off. Nothing new is blocked.

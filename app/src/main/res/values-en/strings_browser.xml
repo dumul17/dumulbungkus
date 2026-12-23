@@ -204,7 +204,7 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_ad_diag_net">Log JS calls to the network log</string>
     <string name="br_ad_diag_net_desc">Write Worker, beacon, XHR, fetch, WebSocket, and script-set src/href to the network log as “JS ...” lines. Only for finding out which requests slip past adblock. Reload the page after turning it on.</string>
     <string name="br_ad_diag">Floating-ad diagnosis</string>
-    <string name="br_ad_diag_desc">Copy a report of the page structure and third-party hosts to the clipboard, to paste into a chat.</string>
+    <string name="br_ad_diag_desc">Save a report of the page structure and third-party hosts as a .txt file, then share it to a chat.</string>
     <string name="br_ad_my_rules_desc">All your own rules (from Mark an ad, typed, or imported). Tap to search, add, or delete them one by one.</string>
     <string name="br_ad_import_rules">Import rules from the clipboard</string>
     <string name="br_ad_import_rules_desc">Add adrules.json from the clipboard to My ad rules (without duplicating), or replace them entirely. It doesn\'t go through the internet; it takes effect on the next load.</string>
@@ -224,6 +224,7 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_ad_section_rules">Rules and lists</string>
     <string name="br_ad_diag_clip_label">diagnosis</string>
     <string name="br_ad_diag_copied">Report copied, paste it into the chat</string>
+    <string name="br_ad_diag_share">Share diagnosis report</string>
     <string name="br_rule_label_host">Block source: %1$s</string>
     <string name="br_rule_label_path">Block addresses containing: %1$s</string>
     <string name="br_rule_label_empty">Answer empty on %1$s: %2$s</string>

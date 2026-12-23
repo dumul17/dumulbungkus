@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- FileProvider untuk Updater: APK pembaruan diunduh ke cache/updates/ lalu diserahkan ke installer sistem -->
+<!-- FileProvider: APK pembaruan di cache/updates/ untuk installer sistem; v0.36.537 laporan Diagnosa .txt di cache/diag/ untuk dibagikan -->
 <paths>
     <cache-path name="updates" path="updates/" />
+    <cache-path name="diag" path="diag/" />
 </paths>
