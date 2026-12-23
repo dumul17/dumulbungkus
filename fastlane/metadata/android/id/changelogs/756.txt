@@ -1,0 +1,1 @@
+Rantai pendaratan popunder di tab popup baru kini ikut ditahan; pengalihan login tetap lolos.

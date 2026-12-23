@@ -150,6 +150,21 @@ internal class PageEvents(
             }
             return
         }
+        // v0.36.545: rantai tab tujuan lewat POST (tak sampai NavGuard) dinilai di onPageStarted juga.
+        if (view != null && url != null && url.startsWith("http") && tabHijack.destChainStartedHeld(
+                System.identityHashCode(view), url, AdBlock.enabled && AdBlock.navGuard,
+                android.os.SystemClock.elapsedRealtime(),
+                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                AdBlock::isTrustedLoginNav, AdBlock::isShare,
+            )
+        ) {
+            view.stopLoading()
+            AdBlock.noteNav(url, false, false, false, TabHijack.CHAIN_LABEL)
+            AdBlock.blockedOnPage.incrementAndGet()
+            host.held(url)
+            if (view.canGoBack()) view.goBack()
+            return
+        }
         host.stopPickAd() // v0.36.62: halaman baru: pemilih iklan batal
         view?.let { AdBlock.installFrames(it) } // pengaturan bisa berubah dari tab lain: segarkan untuk halaman berikutnya
         view?.let { v ->

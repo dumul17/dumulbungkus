@@ -184,6 +184,12 @@ internal class TabHijack {
 
     private val catatan = LinkedHashMap<Int, Catatan>()
 
+    // v0.36.545: rantai pendaratan tab TUJUAN popup (kelas baru bokepking 2026-12-22: tab asal aman,
+    // tab tujuan berantai coosync -> u5s5 -> s8ey afu.php?zoneid= -> intent ditolak -> m1rs ->
+    // techpointspot -> AliExpress BLOK). Catatan terpisah berkunci identitas WebView tujuan.
+    private data class Rantai(val openerHost: String, var lastHost: String, var cross: Int = 0, val at: Long, var assessedUrl: String? = null)
+    private val rantai = LinkedHashMap<Int, Rantai>()
+
     /** Popup vonis TAB dari tab [key] (host [openerHost]) baru dibuka jadi tab: mulai pengawasan tab pembukanya. */
     fun notePopupTab(key: Int, openerHost: String) {
         if (openerHost.isEmpty()) return
@@ -382,6 +388,58 @@ internal class TabHijack {
         return held(key, url, false, enabled, hostOf, sameSite, isAllowed, trustedNav, isShare)
     }
 
+
+    /** v0.36.545: tab tujuan popup lahir: mulai pengawasan rantai pendaratannya dari alamat awal popup. */
+    fun attachDestChain(destWebKey: Int, openerHost: String, initialUrl: String, nowMs: Long, hostOf: (String) -> String) {
+        if (openerHost.isEmpty()) return
+        rantai.remove(destWebKey)
+        rantai[destWebKey] = Rantai(openerHost, hostOf(initialUrl), at = nowMs)
+        while (rantai.size > MAX_CATATAN) rantai.remove(rantai.keys.first())
+    }
+
+    /** v0.36.545: user mengambil alih tab tujuan (gestur/alamat/Kembali): pengawasan rantai mati. */
+    fun destChainSettled(destWebKey: Int) { rantai.remove(destWebKey) }
+
+    /**
+     * v0.36.545: hop halaman utama tab tujuan popup ditahan sebagai rantai redirector. Syarat sempit:
+     * tab tujuan baru lahir (<= [CHAIN_MAX_AGE_MS]), hop lintas situs tanpa gestur user, dan buktinya
+     * berantai: hop lintas kedua, atau hop lintas ber-query `zoneid=` (sidik zona iklan, ada di semua
+     * hop lapangan bokepking). Satu hop lintas biasa (shortlink) lolos. Tujuan diizinkan/login
+     * tepercaya sempit/share dan balik satu situs ke pembuka lolos tanpa dihitung (OAuth aman);
+     * gestur bukan lompatan server = user ambil alih, catatan dibuang. Saklar mati membuang catatan.
+     */
+    fun destChainHeld(
+        destWebKey: Int, url: String, gesture: Boolean, redirect: Boolean, enabled: Boolean, nowMs: Long,
+        hostOf: (String) -> String, sameSite: (String, String) -> Boolean,
+        isAllowed: (String) -> Boolean, trustedNav: (String) -> Boolean, isShare: (String) -> Boolean,
+    ): Boolean {
+        val r = rantai[destWebKey] ?: return false
+        if (gesture && !redirect) { rantai.remove(destWebKey); return false }
+        if (!enabled || nowMs - r.at !in 0..CHAIN_MAX_AGE_MS) { rantai.remove(destWebKey); return false }
+        val h = hostOf(url)
+        if (h.isEmpty()) return false
+        if (sameSite(h, r.lastHost) || sameSite(h, r.openerHost)) { r.lastHost = h; return false }
+        if (isAllowed(h) || trustedNav(h) || isShare(url)) { r.lastHost = h; return false }
+        r.cross++
+        val zone = url.substringAfter('?', "").split('&').any { it.substringBefore('=').equals("zoneid", true) }
+        if (r.cross >= 2 || zone) return true
+        r.lastHost = h
+        return false
+    }
+
+    /** v0.36.545: hop rantai sudah dinilai NavGuard dan lolos; onPageStarted tidak menghitungnya dua kali. */
+    fun markChainAssessed(destWebKey: Int, url: String) { rantai[destWebKey]?.assessedUrl = url }
+
+    /** v0.36.545: jalur onPageStarted (POST tak tercatat) untuk rantai tab tujuan; gestur diabaikan sekelas [startedHeld]. */
+    fun destChainStartedHeld(
+        destWebKey: Int, url: String, enabled: Boolean, nowMs: Long,
+        hostOf: (String) -> String, sameSite: (String, String) -> Boolean,
+        isAllowed: (String) -> Boolean, trustedNav: (String) -> Boolean, isShare: (String) -> Boolean,
+): Boolean {
+        if (rantai[destWebKey]?.assessedUrl?.trimEnd('/') == url.trimEnd('/')) return false
+        return destChainHeld(destWebKey, url, false, true, enabled, nowMs, hostOf, sameSite, isAllowed, trustedNav, isShare)
+    }
+
     companion object {
         /** v0.36.523: batas catatan pengawasan (tab maks 6; sisanya ruang kunci WebView lama yang belum sempat dibuang). */
         const val MAX_CATATAN = 12
@@ -391,6 +449,12 @@ internal class TabHijack {
 
         /** v0.36.521: baris Diagnosa sesudah jejak dipindah dan tab asal ditutup. */
         const val CLOSE_LABEL = "BAJAK-TUTUP"
+
+        /** v0.36.545: baris Diagnosa rantai tab tujuan ditahan. */
+        const val CHAIN_LABEL = "TAHAN-RANTAI"
+
+        /** v0.36.545: rantai pendaratan hanya dinilai selagi tab tujuan baru lahir. */
+        const val CHAIN_MAX_AGE_MS = 30_000L
 
         /**
          * v0.36.521: tab asal boleh ditutup sesudah bajakannya ditahan hanya kalau tab tujuan benar-benar tab lain yang masih

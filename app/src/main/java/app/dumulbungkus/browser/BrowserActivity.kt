@@ -1141,6 +1141,14 @@ class BrowserActivity : AppCompatActivity() {
         val before = BrowserStore.tabs.size
         tabOps.newTab(url, fromLink = true, popup = true) // v0.36.437: tab popup baru lahir bertanda ([PopupBorn])
         val dest = curTab()
+        // v0.36.545: pengawasan rantai tab tujuan hanya kalau catatan pembuka ada (gerbang 520 lolos:
+        // adblock+navGuard nyala, situs pembuka tidak diizinkan); WebView aktif sekarang tab tujuan.
+        if (BrowserStore.tabs.size > before && dest !== opener && tabHijack.diawasi(openerKey)) {
+            tabHijack.attachDestChain(
+                System.identityHashCode(web), AdBlock.hostOf(opener.url), url,
+                android.os.SystemClock.elapsedRealtime(), AdBlock::hostOf,
+            )
+        }
         if (trail.isNotEmpty() && BrowserStore.tabs.size > before && dest !== opener) {
             tabHijack.attachDestination(openerKey, System.identityHashCode(dest), trail)
             // v0.36.526: bajakan bisa sudah ditahan selagi catatan masih sementara (POST popunder mulai sebelum

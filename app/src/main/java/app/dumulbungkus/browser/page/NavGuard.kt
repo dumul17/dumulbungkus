@@ -118,11 +118,19 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                 AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
                 AdBlock::isTrustedLoginNav, AdBlock::isShare,
             )
+            // v0.36.545: rantai pendaratan tab tujuan popup (bokepking: tab asal aman, tab tujuan berantai
+            // redirector zoneid). Sesudah bajak tab asal, sebelum debounce; ditahan jadi spanduk Buka.
+            val chainHold = !hold && !shapeHold && !hijackHold && view != null && tabHijack.destChainHeld(
+                System.identityHashCode(view), u, request.hasGesture(), request.isRedirect,
+                AdBlock.enabled && AdBlock.navGuard, SystemClock.elapsedRealtime(),
+                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                AdBlock::isTrustedLoginNav, AdBlock::isShare,
+            )
             // v0.36.444 (debounce): perantara pelacak dilompati; sesudah BLOK dan TAHAN, sebelum buang-pelacak (yang me-loadUrl perantara)
-            if (!hold && !shapeHold && !hijackHold && debounce(view, request, u, onLink)) return true
+            if (!hold && !shapeHold && !hijackHold && !chainHold && debounce(view, request, u, onLink)) return true
             // v0.36.82: buang parameter pelacak (utm_*, fbclid, ...) dari tautan sebelum dimuat; bukan untuk situs yang diizinkan
             // v0.36.445: hanya yang tidak ditahan; dulu strip me-loadUrl alamat bersih dan melewati vonis tahan (utm_* di alamat pola lolos persis di sini)
-            if (!hold && !shapeHold && !hijackHold && request.method == "GET" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {
+            if (!hold && !shapeHold && !hijackHold && !chainHold && request.method == "GET" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {
                 val clean = Privacy.strip(u)
                 if (clean != null) {
                     if (view != null) tabHijack.markAssessed(System.identityHashCode(view), clean) // v0.36.525: alamat bersih muat internal
@@ -130,13 +138,16 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                     return true
                 }
             }
-            AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else if (shapeHold) AdShape.NAV_LABEL else if (hijackHold) TabHijack.LABEL else "ok")
+            AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else if (shapeHold) AdShape.NAV_LABEL else if (hijackHold) TabHijack.LABEL else if (chainHold) TabHijack.CHAIN_LABEL else "ok")
             // v0.36.525: yang diloloskan di sini ditandai, onPageStarted-nya tidak dinilai ulang; yang ditahan tidak
             // ditandai, jadi alamat yang sama lewat POST (tak tercatat) sesudahnya tetap ditahan di PageEvents
-            if (!hold && !shapeHold && !hijackHold && view != null) tabHijack.markAssessed(System.identityHashCode(view), u)
+            if (!hold && !shapeHold && !hijackHold && !chainHold && view != null) {
+                tabHijack.markAssessed(System.identityHashCode(view), u)
+                tabHijack.markChainAssessed(System.identityHashCode(view), u) // v0.36.545: hop rantai lolos tidak dihitung ulang di onPageStarted
+            }
             // v0.36.425: tujuan ketukan sungguhan (ada gestur, bukan lompatan server, tidak ditahan) dicatat sebagai bukti sah host; hanya diamati
-            if (!hold && !shapeHold && !hijackHold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap(AdBlock.hostOf(u))
-            if (hold || shapeHold || hijackHold) {
+            if (!hold && !shapeHold && !hijackHold && !chainHold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap(AdBlock.hostOf(u))
+            if (hold || shapeHold || hijackHold || chainHold) {
                 AdBlock.blockedOnPage.incrementAndGet()
                 // v0.36.521: bajakan tab asal yang tab tujuannya masih ada ditutup tab asalnya (jejaknya pindah dulu), tanpa
                 // spanduk Buka; pagar penutupan tidak lolos = spanduk seperti 520

@@ -526,4 +526,44 @@ class TabHijackTest {
         assertEquals("TAHAN-BAJAK", TabHijack.LABEL)
         assertEquals(12, TabHijack.MAX_CATATAN)
     }
+
+    // v0.36.545: rantai pendaratan tab tujuan bokepking; tab asal aman, tab tujuan berantai zoneid.
+    private fun chain(t: TabHijack, url: String, gesture: Boolean = false, redirect: Boolean = true,
+                      now: Long = 1_000L, trusted: Set<String> = emptySet(), allowed: Set<String> = emptySet()): Boolean =
+        t.destChainHeld(9, url, gesture, redirect, true, now, ::hostOf, ::sameSite, { it in allowed }, { it in trusted }, { false })
+
+    private fun sesudahDest(): TabHijack = TabHijack().also {
+        it.attachDestChain(9, "bokepking.cam", "https://crumpetprankerstench.com/css/a/nypd/2116749", 0L, ::hostOf)
+    }
+
+    @Test fun rantaiTabTujuanBokepkingDitahan() {
+        val t = sesudahDest()
+        // hop pertama lintas ber-zoneid langsung ditahan, tidak menunggu AliExpress di ujung rantai
+        assertTrue(chain(t, "https://coosync.com/sn/c?zoneid=2116749"))
+        assertEquals("TAHAN-RANTAI", TabHijack.CHAIN_LABEL)
+        // tanpa zoneid: hop lintas pertama lolos (shortlink), hop lintas kedua ditahan
+        val u = sesudahDest()
+        assertFalse(chain(u, "https://pendek.example/abc"))
+        assertTrue(chain(u, "https://u5s5.com/afu.php?var=1"))
+    }
+
+    @Test fun rantaiTabTujuanLawanSahLolos() {
+        val login = setOf("accounts.google.com", "github.com")
+        val t = sesudahDest()
+        assertFalse(chain(t, "https://accounts.google.com/o/oauth2/auth", trusted = login))
+        assertFalse(chain(t, "https://github.com/login/oauth/authorize", trusted = login))
+        assertFalse(chain(t, "https://www.bokepking.cam/balik", trusted = login)) // balik ke pembuka
+        assertFalse(chain(t, "https://diizinkan.example/x", allowed = setOf("diizinkan.example")))
+        // gestur user bukan lompatan server = ambil alih, rantai berikutnya tidak dinilai
+        val g = sesudahDest()
+        assertFalse(chain(g, "https://pendek.example/abc", gesture = true, redirect = false))
+        assertFalse(chain(g, "https://coosync.com/sn/c?zoneid=1"))
+        // kedaluwarsa umur tab baru lahir
+        assertFalse(chain(sesudahDest(), "https://coosync.com/sn/c?zoneid=1", now = TabHijack.CHAIN_MAX_AGE_MS + 1))
+        // hop lolos NavGuard tidak dihitung ulang di onPageStarted
+        val m = sesudahDest()
+        assertFalse(chain(m, "https://pendek.example/abc"))
+        m.markChainAssessed(9, "https://pendek.example/abc")
+        assertFalse(m.destChainStartedHeld(9, "https://pendek.example/abc", true, 1_000L, ::hostOf, ::sameSite, { false }, { false }, { false }))
+    }
 }
