@@ -8,6 +8,7 @@ import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.adblock.AdFirstParty
 import app.dumulbungkus.adblock.AdPrefs
 import app.dumulbungkus.adblock.AdRules
 import app.dumulbungkus.adblock.PickSidik
@@ -674,18 +675,23 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
         w.postDelayed({
             if (w !== web || activity.isFinishing) return@postDelayed
             w.evaluateJavascript(AdBlock.diagJs()) { raw ->
-                val report = DiagReport.build(
-                    url = w.url,
-                    fbReport = FbSkeleton.report(),
-                    jsReport = BrowserTools.decodeJsString(raw),
-                    navReport = AdBlock.navReport(),
-                    requests = NetLog.snapshot(),
-                    pageHost = pageHost,
-                    watch = if (NetLog.off) emptyList() else HostWatch.snapshot(), // v0.36.425: tab penyamaran tidak menampilkan memori tab biasa
-                    sidik = if (NetLog.off) "" else PickSidik.report(),
-                )
-                activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.br_ad_diag_clip_label), report))
-                BrowserToast.makeText(activity, activity.getString(R.string.br_ad_diag_copied), Toast.LENGTH_LONG).show()
+                val requests = NetLog.snapshot()
+                val hits = DiagReport.firstParty(requests, pageHost)
+                w.evaluateJavascript(AdFirstParty.slotJs(hits.map { it.first })) { slotRaw ->
+                    val report = DiagReport.build(
+                        url = w.url,
+                        fbReport = FbSkeleton.report(),
+                        jsReport = BrowserTools.decodeJsString(raw),
+                        navReport = AdBlock.navReport(),
+                        requests = requests,
+                        pageHost = pageHost,
+                        watch = if (NetLog.off) emptyList() else HostWatch.snapshot(), // v0.36.425: tab penyamaran tidak menampilkan memori tab biasa
+                        sidik = if (NetLog.off) "" else PickSidik.report(),
+                        slots = BrowserTools.decodeJsString(slotRaw)?.split('\n') ?: emptyList(),
+                    )
+                    activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.br_ad_diag_clip_label), report))
+                    BrowserToast.makeText(activity, activity.getString(R.string.br_ad_diag_copied), Toast.LENGTH_LONG).show()
+                }
             }
         }, 900)
     }

@@ -1,0 +1,1 @@
+Diagnostics now lists same-site requests with ad-like path or subdomain names and their page slot. Nothing new is blocked.

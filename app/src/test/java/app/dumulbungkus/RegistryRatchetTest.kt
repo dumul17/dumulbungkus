@@ -36,7 +36,7 @@ class RegistryRatchetTest {
     fun evaluateJavascriptTidakBertambah() = assertNotAbove(
         "evaluateJavascript",
         mapOf(
-            "PageEvents.kt" to 4, "PageActions.kt" to 1, "PageModes.kt" to 1, "SniffCollector.kt" to 2, "PageSaver.kt" to 1, "AdPicker.kt" to 2, "PageGuards.kt" to 3, "AdblockSheet.kt" to 5, /* v0.36.432: evalTop (daftar Disembunyikan di halaman ini), keputusan sadar */ "InlineSaver.kt" to 4, "PageTranslate.kt" to 3, "WebGet.kt" to 2, "WebFetchActivity.kt" to 1,
+            "PageEvents.kt" to 4, "PageActions.kt" to 1, "PageModes.kt" to 1, "SniffCollector.kt" to 2, "PageSaver.kt" to 1, "AdPicker.kt" to 2, "PageGuards.kt" to 3, "AdblockSheet.kt" to 6, /* v0.36.535: baca konteks slot first-party untuk Diagnosa, keputusan sadar */ /* v0.36.432: evalTop (daftar Disembunyikan di halaman ini), keputusan sadar */ "InlineSaver.kt" to 4, "PageTranslate.kt" to 3, "WebGet.kt" to 2, "WebFetchActivity.kt" to 1,
             "LoginActivity.kt" to 1, "HeadlessFetch.kt" to 1, "ScriptRegistry.kt" to 1, "AutofillPrompt.kt" to 2, // v0.36.405 batch 6: probe+isi, keputusan sadar
         ),
     )

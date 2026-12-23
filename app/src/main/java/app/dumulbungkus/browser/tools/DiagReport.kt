@@ -1,6 +1,7 @@
 package app.dumulbungkus.browser.tools
 
 import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.adblock.AdFirstParty
 
 /**
  * v0.36.246: penyusun teks laporan "Diagnosa iklan melayang", dipindah dari [BrowserActivity]. Hanya merangkai teks dari data
@@ -32,6 +33,7 @@ internal object DiagReport {
         isNever: (String) -> Boolean = { AdBlock.isNever(it) },
         morphOf: (String) -> String = { AdBlock.shadowMorph(it) },
         sidik: String = "", // v0.36.517: bagian jadi dari PickSidik.report()
+        slots: List<String> = emptyList(), // v0.36.535: hasil [AdFirstParty.slotJs], urutan sama dengan [firstParty]
     ): String {
         val sb = StringBuilder()
         sb.append("Halaman: ").append(url).append('\n')
@@ -46,6 +48,7 @@ internal object DiagReport {
         appendWatch(sb, watch, isNever)
         sb.append(sidik)
         appendMorph(sb, watch, isNever, morphOf)
+        appendFirstParty(sb, firstParty(requests, pageHost, hostOf, sameSite), slots)
         appendServiceWorker(sb, requests, hostOf)
         sb.append("--- host pihak ketiga ---\n")
         val third = requests.filter { !it.main }.groupBy { hostOf(it.url) }
@@ -54,6 +57,29 @@ internal object DiagReport {
             sb.append(h).append(" x").append(l.size).append(kinds(l)).append(if (l.any { it.blocked }) " [X]" else "").append('\n')
         }
         return sb.toString().take(MAX_CHARS)
+    }
+
+    /** v0.36.535: permintaan lolos, satu situs, bersinyal [AdFirstParty]: (alamat tanpa query, sinyal). Maks [FP_ROWS], unik. */
+    fun firstParty(
+        requests: List<NetLog.Entry>,
+        pageHost: String,
+        hostOf: (String) -> String = { AdBlock.hostOf(it) },
+        sameSite: (String, String) -> Boolean = { a, b -> AdBlock.sameSite(a, b) },
+    ): List<Pair<String, String>> = requests.asSequence()
+        .filter { !it.main && !it.blocked && pageHost.isNotEmpty() && sameSite(hostOf(it.url), pageHost) }
+        .map { it.url.substringBefore('#').substringBefore('?') to AdFirstParty.signal(it.url) }
+        .filter { it.second.isNotEmpty() }
+        .distinctBy { it.first }
+        .take(FP_ROWS)
+        .toList()
+
+    private fun appendFirstParty(sb: StringBuilder, rows: List<Pair<String, String>>, slots: List<String>) {
+        if (rows.isEmpty()) return
+        sb.append("--- first-party bayangan (tidak memblokir; path tanpa query) ---\n")
+        rows.forEachIndexed { i, (url, signal) ->
+            sb.append('[').append(signal).append("] ").append(url.substringAfter("://").take(100))
+                .append(" | ").append(slots.getOrNull(i) ?: "?").append('\n')
+        }
     }
 
     private fun capJs(js: String): String =
@@ -202,6 +228,7 @@ internal object DiagReport {
     }
 
     private const val SW_ROWS = 15
+    private const val FP_ROWS = 12
     private const val SHADOW_HOSTS = 15
     private const val WATCH_MULTI = 8
     private const val WATCH_SINGLE = 8
