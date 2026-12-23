@@ -44,8 +44,10 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
      */
     fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = host.curTab().incognito, popup: Boolean = false) {
         if (BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
-            // penuh: link tetap terbuka, di tab yang sama
-            if (url != null) host.go(url) else BrowserToast.makeText(a, a.getString(R.string.br_tabs_max, BrowserStore.MAX_TABS), Toast.LENGTH_SHORT).show()
+            // penuh: link tetap terbuka, di tab yang sama — kecuali modenya beda (v0.36.566):
+            // popup penyamaran tidak boleh mendarat (dan masuk riwayat) di tab biasa, begitu juga sebaliknya
+            if (url != null && incognito == host.curTab().incognito) host.go(url)
+            else BrowserToast.makeText(a, a.getString(R.string.br_tabs_max, BrowserStore.MAX_TABS), Toast.LENGTH_SHORT).show()
             return
         }
         host.freezeCurrent(keep = true, hold = fromLink) // v0.36.98: tab pembuka ditahan hidup supaya Kembali ke sana instan

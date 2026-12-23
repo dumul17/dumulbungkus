@@ -441,6 +441,16 @@ internal object PopupBorn {
     fun settledBy(isRedirect: Boolean, hasGesture: Boolean): Boolean = hasGesture || !isRedirect
 }
 
+/**
+ * v0.36.566: callback async (popup, Tandai iklan) hanya sah untuk konteks yang ditangkap saat mulai.
+ * Tab/halaman bergeser atau pemilih dibatalkan (generasi naik) = jawaban basi, dibuang diam-diam
+ * daripada ditempel ke situs/tab yang salah.
+ */
+internal object KonteksBasi {
+    fun pickerSegar(generasiKetuk: Int, generasiKini: Int, webSama: Boolean, hostKetuk: String, hostKini: String, activityMati: Boolean): Boolean =
+        !activityMati && generasiKetuk == generasiKini && webSama && hostKetuk.isNotEmpty() && hostKetuk == hostKini
+}
+
 /** Nasib popup yang sudah punya alamat; [label] = baris di Diagnosa. */
 internal enum class PopupVerdict(val label: String) {
     AD("POPUP-IKLAN"),

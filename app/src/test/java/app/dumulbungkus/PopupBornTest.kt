@@ -82,12 +82,12 @@ class PopupBornTest {
         val act = teks("browser", "BrowserActivity.kt")
         assertEquals(1, Regex("""popup = true""").findAll(act).count())
         // v0.36.521: jalur popup lewat openPopupTab (snapshot jejak pembuka), penandanya tetap hanya di situ
-        assertTrue(act.contains("override fun openTab(url: String, openerKey: Int) = openPopupTab(url, openerKey)"))
-        assertTrue(act.contains("tabOps.newTab(url, fromLink = true, popup = true)"))
+        assertTrue(act.contains("override fun openTab(url: String, openerKey: Int, incognito: Boolean) = openPopupTab(url, openerKey, incognito)"))
+        assertTrue(act.contains("tabOps.newTab(url, fromLink = true, incognito = incognito, popup = true)"))
         // menu tahan-lama dan tombol Buka popup yang ditahan (keputusan eksplisit user) tidak bertanda
         assertTrue(act.contains("openTab = { tabOps.newTab(it, fromLink = true) }"))
-        assertTrue(act.contains("override fun openBlocked(url: String) = tabOps.newTab(url, fromLink = true)"))
-        assertTrue(act.contains("tabOps.newTab(u, fromLink = true)"))
+        assertTrue(act.contains("override fun openBlocked(url: String) = tabOps.newTab(url, fromLink = true, incognito = lastBlockedPopupIncognito)"))
+        assertTrue(act.contains("tabOps.newTab(u, fromLink = true, incognito = lastBlockedPopupIncognito)"))
     }
 
     @Test fun hanyaBlokYangMenutupDanTahanTidak() {

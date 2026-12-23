@@ -1,7 +1,10 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.browser.tools.KonteksBasi
 import app.dumulbungkus.browser.tools.PopupVerdict
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** v0.36.274: nasib popup dikunci, supaya pemindahan dari BrowserActivity tidak mengubah hasilnya. */
@@ -26,5 +29,26 @@ class PopupVerdictTest {
 
     @Test fun labelDiagnosaTetap() {
         assertEquals(listOf("POPUP-IKLAN", "POPUP-SKRIP", "POPUP-TAB"), PopupVerdict.values().map { it.label })
+    }
+
+    // v0.36.566 (M6+M8): konteks async ditangkap saat mulai, bukan tab aktif saat jawaban tiba
+    @Test fun pickerSegarHanyaKonteksYangSama() {
+        assertTrue(KonteksBasi.pickerSegar(3, 3, true, "situs.id", "situs.id", false))
+        assertFalse("dibatalkan", KonteksBasi.pickerSegar(3, 4, true, "situs.id", "situs.id", false))
+        assertFalse("pindah tab", KonteksBasi.pickerSegar(3, 3, false, "situs.id", "situs.id", false))
+        assertFalse("pindah situs", KonteksBasi.pickerSegar(3, 3, true, "situs.id", "lain.id", false))
+        assertFalse("host kosong", KonteksBasi.pickerSegar(3, 3, true, "", "", false))
+        assertFalse("activity mati", KonteksBasi.pickerSegar(3, 3, true, "situs.id", "situs.id", true))
+    }
+
+    @Test fun popupDinilaiDanDibukaMenurutPembuka() {
+        val s = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
+        assertTrue(s.contains("val ad = AdBlock.shouldBlock(u, openerHost)"))
+        assertTrue(s.contains("page.openTab(u, openerKey, openerIncognito)"))
+        assertTrue(s.contains("page.rememberBlocked(u, openerIncognito)"))
+        assertFalse("vonis tidak lagi membaca tab aktif", s.contains("shouldBlock(u, page.pageHost)"))
+        val picker = AkarSumber.berkas("browser/ads/AdPicker.kt").readText()
+        assertTrue(picker.contains("KonteksBasi.pickerSegar(gen, generasi, web() === w, hostKetuk"))
+        assertTrue(picker.contains("onPicked(payload, w, hostKetuk)"))
     }
 }

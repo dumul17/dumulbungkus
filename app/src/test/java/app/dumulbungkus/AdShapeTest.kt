@@ -159,7 +159,7 @@ class AdShapeTest {
 
     @Test fun popupPolaSesudahVonisIklanSebelumBurstDanTidakMemanggilAdmit() {
         val s = popup()
-        val ad = s.indexOf("val ad = AdBlock.shouldBlock(u, page.pageHost)")
+        val ad = s.indexOf("val ad = AdBlock.shouldBlock(u, openerHost)")
         val verdict = s.indexOf("val verdict = PopupVerdict.of(")
         val shape = s.indexOf("val shapeHeld = !ad && ")
         val burst = s.indexOf("val burstHeld = ")
@@ -177,7 +177,7 @@ class AdShapeTest {
         assertTrue(s.contains("val scripted = verdict == PopupVerdict.SCRIPT || burstHeld || shapeHeld"))
         assertTrue(s.contains("if (shapeHeld) AdShape.POPUP_LABEL else if (burstHeld) PopupBurst.LABEL else verdict.label"))
         // tujuan terbungkus ikut dinilai, saklar popup = adblock nyala
-        assertTrue(s.contains("wrapped.any { NavGuard.shapeHeld(it, page.pageHost, AdBlock.enabled) }"))
-        assertTrue(s.contains("NavGuard.shapeHeld(u, page.pageHost, AdBlock.enabled)"))
+        assertTrue(s.contains("wrapped.any { NavGuard.shapeHeld(it, openerHost, AdBlock.enabled) }"))
+        assertTrue(s.contains("NavGuard.shapeHeld(u, openerHost, AdBlock.enabled)"))
     }
 }

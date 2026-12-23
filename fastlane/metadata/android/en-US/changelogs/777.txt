@@ -1,0 +1,1 @@
+Popups are now judged and opened by their opener tab, not the active tab when their address arrives: a popup from an incognito tab no longer opens as a normal tab. Mark-ad results arriving after switching page or tab are also discarded, so rules are not attached to the wrong site.

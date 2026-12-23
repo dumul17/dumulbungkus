@@ -1,0 +1,1 @@
+Popup kini dinilai dan dibuka menurut tab pembukanya, bukan tab aktif saat alamatnya tiba: popup dari tab penyamaran tidak lagi lahir sebagai tab biasa. Hasil Tandai iklan yang tiba sesudah pindah halaman atau tab juga dibuang, jadi aturan tidak ditempel ke situs yang salah.

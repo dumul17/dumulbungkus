@@ -32,10 +32,12 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
     interface Page {
         val incognito: Boolean
         val pageHost: String
-        fun rememberBlocked(url: String)
+        /** v0.36.566: [incognito] pembuka ikut disimpan, spanduk Buka tidak boleh membuka popup penyamaran di tab biasa. */
+        fun rememberBlocked(url: String, incognito: Boolean)
         fun showBlocked(url: String)
-        /** v0.36.521: [openerKey] = identitas WebView pembuka, supaya jejak pembuka hanya ditempel kalau tab aktif masih pembukanya. */
-        fun openTab(url: String, openerKey: Int)
+        /** v0.36.521: [openerKey] = identitas WebView pembuka, supaya jejak pembuka hanya ditempel kalau tab aktif masih pembukanya.
+         * v0.36.566: [incognito] pembuka, bukan tab aktif saat alamat popup akhirnya tiba. */
+        fun openTab(url: String, openerKey: Int, incognito: Boolean)
     }
 
     /** v0.36.440: satu ketukan satu tab; jendela popup beruntun dari halaman pembuka yang sama. */
@@ -44,7 +46,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
     /** v0.36.447: pasangan popup dari situs pembuka yang sama = bukti kelebihan; situs bertanda mendapat window-open-defuser dari dokumen berikutnya. */
     private val trail = PopupTrail()
 
-    private fun popupOk(u: String): Boolean = PopupAuth.allows(AdBlock.hostOf(u), page.pageHost) { a, b -> AdBlock.sameSite(a, b) }
+    private fun popupOk(u: String, openerHost: String): Boolean = PopupAuth.allows(AdBlock.hostOf(u), openerHost) { a, b -> AdBlock.sameSite(a, b) }
 
     fun create(view: WebView?, isUserGesture: Boolean, resultMsg: Message?): Boolean {
         // popup tanpa ketukan user ditolak; yang lain: WebView sementara hanya untuk menangkap alamatnya, lalu jadi tab baru
@@ -66,7 +68,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         tmp.settings.saveFormData = false // v0.36.397
         // popup dari tab penyamaran: WebView sementara ini memuat alamat popup (dan menerima cookie-nya), jadi harus di profil
         // penyamaran juga; kalau profilnya tidak bisa dipasang, popup ditolak daripada dimuat di profil biasa
-        if (page.incognito && !Incognito.attach(tmp)) {
+        if (openerIncognito && !Incognito.attach(tmp)) {
             tmp.destroy()
             return false
         }
@@ -90,17 +92,17 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             if (done || u.isNullOrEmpty() || !u.startsWith("http", ignoreCase = true)) return
             done = true
             // v0.36.435: perantara satu situs (`situs/pop?url=<tujuan>`): tujuan di query dinilai dengan mesin yang sama; tautan sungguhan tidak dibongkar
-            val wrapped = PopupWrap.targets(u, onLink, page.pageHost.isNotEmpty() && AdBlock.sameSite(AdBlock.hostOf(u), page.pageHost))
-            val ad = AdBlock.shouldBlock(u, page.pageHost) || wrapped.any { AdBlock.shouldBlock(it, page.pageHost) } // popup ke host iklan: dibuang, tidak jadi tab
+            val wrapped = PopupWrap.targets(u, onLink, openerHost.isNotEmpty() && AdBlock.sameSite(AdBlock.hostOf(u), openerHost))
+            val ad = AdBlock.shouldBlock(u, openerHost) || wrapped.any { AdBlock.shouldBlock(it, openerHost) } // popup ke host iklan: dibuang, tidak jadi tab
             // popup dari skrip (ketukan bukan pada tautan) ke situs lain: hampir selalu iklan; masuk pintu masuk login dan situs sendiri tetap boleh
-            val verdict = PopupVerdict.of(ad, AdBlock.enabled, onLink, { AdBlock.isAllowed(page.pageHost) }, { popupOk(u) && wrapped.all { popupOk(it) } })
+            val verdict = PopupVerdict.of(ad, AdBlock.enabled, onLink, { AdBlock.isAllowed(openerHost) }, { popupOk(u, openerHost) && wrapped.all { popupOk(it, openerHost) } })
             // v0.36.445: bentuk redirector `/4/<hex32>` beda situs (araplhn.org/4/<hex>?refer=...) ditahan jadi spanduk Buka walau ketukannya di tautan
             // (vonis TAB); dinilai sesudah vonis iklan, SEBELUM burst, dan menang atas SCRIPT supaya Diagnosa mengukur polanya
-            val shapeHeld = !ad && (NavGuard.shapeHeld(u, page.pageHost, AdBlock.enabled) || wrapped.any { NavGuard.shapeHeld(it, page.pageHost, AdBlock.enabled) })
+            val shapeHeld = !ad && (NavGuard.shapeHeld(u, openerHost, AdBlock.enabled) || wrapped.any { NavGuard.shapeHeld(it, openerHost, AdBlock.enabled) })
             // v0.36.440: popup susulan dari satu ketukan (tombol download sfile dst.) ditahan jadi spanduk Buka; hanya vonis TAB, hanya saat adblock
             // nyala dan situs tidak diizinkan, jadi saklar dan izin per situs tetap mematikannya
             // v0.36.445: popup yang sudah ditahan pola tidak boleh memanggil burst.admit, supaya slot satu-ketukan tidak termakan popup iklan
-            val burstHeld = !shapeHeld && verdict == PopupVerdict.TAB && AdBlock.enabled && !AdBlock.isAllowed(page.pageHost) &&
+            val burstHeld = !shapeHeld && verdict == PopupVerdict.TAB && AdBlock.enabled && !AdBlock.isAllowed(openerHost) &&
                 !burst.admit(openerKey, SystemClock.elapsedRealtime())
             val scripted = verdict == PopupVerdict.SCRIPT || burstHeld || shapeHeld
             // v0.36.447: bukti kelebihan popup -> situs pembuka ditandai (window-open-defuser dari dokumen berikutnya). Gerbang: adblock nyala, situs
@@ -113,7 +115,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             if (wodFresh && view != null) activity.runOnUiThread { AdBlock.installFrames(view) }
             if (ad || scripted) {
                 AdBlock.blockedOnPage.incrementAndGet()
-                if (scripted) page.rememberBlocked(u)
+                if (scripted) page.rememberBlocked(u, openerIncognito)
                 activity.runOnUiThread {
                     if (scripted) {
                         page.showBlocked(u) // v0.36.80: spanduk dengan tombol Buka, bukan toast
@@ -135,7 +137,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             // jadi runnable-nya menunggu "attach" yang tidak datang dan tab link tidak pernah dibuka
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 killTmp()
-                if (!ad && !scripted && !activity.isFinishing && !activity.isDestroyed) page.openTab(u, openerKey)
+                if (!ad && !scripted && !activity.isFinishing && !activity.isDestroyed) page.openTab(u, openerKey, openerIncognito)
             }
         }
         tmp.webViewClient = object : WebViewClient() {
@@ -154,8 +156,8 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                         killTmp()
                         if (!opened && !activity.isFinishing && !activity.isDestroyed) {
                             val back = app.fallback
-                            if (back != null && !AdBlock.shouldBlock(back, page.pageHost)) {
-                                page.openTab(back, openerKey)
+                            if (back != null && !AdBlock.shouldBlock(back, openerHost)) {
+                                page.openTab(back, openerKey, openerIncognito)
                             } else {
                                 BrowserToast.makeText(activity, activity.getString(R.string.br_browser_telegram_missing), Toast.LENGTH_SHORT).show()
                             }

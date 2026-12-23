@@ -13,6 +13,7 @@ import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdRules
 import app.dumulbungkus.adblock.PickChoice
 import app.dumulbungkus.adblock.PickSidik
+import app.dumulbungkus.browser.tools.KonteksBasi
 import app.dumulbungkus.browser.tools.NetLog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONObject
@@ -30,13 +31,18 @@ internal class AdPicker(
 ) {
     private var pickDialog: android.app.Dialog? = null
 
+    /** v0.36.566: naik tiap pemilih dibatalkan/dimulai ulang; callback ketukan lama jadi basi dan dibuang. */
+    private var generasi = 0
+
     fun stop() {
+        generasi++
         pickDialog?.dismiss()
         pickDialog = null
     }
 
     /** Pesan hasil Tandai iklan lewat dialog (bukan toast: toast bisa tidak tampil di sebagian HP, mis. kalau notifikasi app dimatikan). */
     fun info(msg: String) {
+        if (activity.isFinishing || activity.isDestroyed) return // v0.36.566: dialog ke activity mati = BadToken
         MaterialAlertDialogBuilder(activity).setTitle(activity.getString(R.string.br_pick_ad)).setMessage(msg).setPositiveButton(activity.getString(R.string.br_ok), null).show()
     }
 
@@ -115,7 +121,12 @@ internal class AdPicker(
     /** Tanya halaman elemen apa di titik ketukan ([AdRules.pickAtJs]); jawabannya diteruskan ke [onPicked]. */
     private fun pickAt(w: WebView, fx: Float, fy: Float) {
         stop()
+        // v0.36.566: konteks ditangkap saat ketuk; jawaban yang tiba sesudah pindah tab/halaman
+        // atau sesudah pemilih dibatalkan dibuang, aturannya tidak ditempel ke situs yang salah
+        val gen = generasi
+        val hostKetuk = AdBlock.hostOf(pageUrl())
         w.evaluateJavascript(AdRules.pickAtJs(fx.toDouble(), fy.toDouble())) { raw ->
+            if (!KonteksBasi.pickerSegar(gen, generasi, web() === w, hostKetuk, AdBlock.hostOf(pageUrl()), activity.isFinishing || activity.isDestroyed)) return@evaluateJavascript
             val payload = try {
                 JSONTokener(raw ?: "null").nextValue() as? String
             } catch (_: Exception) {
@@ -124,13 +135,13 @@ internal class AdPicker(
             if (payload == null) {
                 info(activity.getString(R.string.br_pick_fail_no_answer))
             } else {
-                onPicked(payload)
+                onPicked(payload, w, hostKetuk)
             }
         }
     }
 
     /** Ringkas hasil ketukan jadi pilihan: blokir sumbernya (host pihak ketiga) dan/atau sembunyikan kotaknya di situs ini. */
-    private fun onPicked(payload: String) {
+    private fun onPicked(payload: String, w: WebView, pageHost: String) {
         if (payload == "x") return // batal
         val o = try {
             JSONObject(payload)
@@ -146,7 +157,6 @@ internal class AdPicker(
             info(activity.getString(R.string.br_pick_fail, it))
             return
         }
-        val pageHost = AdBlock.hostOf(pageUrl())
         val hosts = LinkedHashSet<String>()
         val twins = LinkedHashSet<String>()
         val paths = LinkedHashSet<String>()
@@ -221,7 +231,7 @@ internal class AdPicker(
                         reload = true
                     } else {
                         n += AdRules.addUser(activity, emptyList(), pageHost to sel)
-                        web().evaluateJavascript(
+                        if (web() === w && AdBlock.hostOf(pageUrl()) == pageHost) web().evaluateJavascript(
                             "(function(){try{var q=document.querySelectorAll(" + JSONObject.quote(sel) +
                                 ");for(var i=0;i<q.length;i++)q[i].style.setProperty('display','none','important');}catch(e){}})()",
                             null,
@@ -229,7 +239,7 @@ internal class AdPicker(
                     }
                 }
                 BrowserToast.makeText(activity, if (n > 0) activity.getString(R.string.br_pick_saved, n) else activity.getString(R.string.br_pick_already), Toast.LENGTH_SHORT).show()
-                if (reload && n > 0 && !onStart() && web().url != null) web().reload()
+                if (reload && n > 0 && !onStart() && web() === w && AdBlock.hostOf(pageUrl()) == pageHost && web().url != null) web().reload()
             }
             .setNegativeButton(activity.getString(R.string.br_cancel), null)
             .show()
