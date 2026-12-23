@@ -93,6 +93,27 @@ class AdScriptsTest {
         assertTrue("collapse belum disentuh", "dindingDiag" !in AdCollapseScripts.COLLAPSE_JS && "DINDING" !in AdCollapseScripts.COLLAPSE_JS)
     }
 
+    // v0.36.557: morfem kelas/id mode bayangan (bedah general_hide ABPindo). Diagnosa mencatat would-hit
+    // iklan/ads/advert + posisi/slot, banner polos + carousel/hero sebagai lawan, risiko generichide;
+    // nol mutasi dan collapse belum disentuh, promosi menunggu data mode tes.
+    @Test fun diagMencatatMorfemKelasIdTanpaMenyembunyikan() {
+        val d = AdDiagScripts.DIAG_JS
+        assertTrue("judul bagian", "--- morfem kelas/id (bayangan 557, belum disembunyikan) ---" in d)
+        assertTrue("sesudah ruang kosong", d.indexOf("--- ruang kosong atas") < d.indexOf("--- morfem kelas/id"))
+        assertTrue("di depan typing", d.indexOf("--- morfem kelas/id") < d.indexOf("--- teks typing/join me ---"))
+        val fn = d.substringAfter("function morfemDiag()").substringBefore("walk(document.documentElement);")
+        assertTrue("inti morfem", "iklan: 1, ads: 1, advert: 1" in fn)
+        assertTrue("posisi morfem", "atas: 1, bawah: 1" in fn && "parallax: 1" in fn)
+        assertTrue("lawan carousel/hero", "hero: 1, carousel: 1" in fn && "banner-polos" in fn)
+        assertTrue("risiko generichide", "teks-panjang" in fn && "media-banyak" in fn && "artikel" in fn)
+        assertTrue("calon sempit", "kuat && !risiko.length && (pos.length || slot.length || ukuran || bentuk)" in fn)
+        assertTrue("batas pindai", "q < 20000" in fn && "kuat ? nKuat >= 12 : nLemah >= 4" in fn)
+        assertTrue("hanya calon berukuran menelan anak", "if (calon === 'ya' && !kempes) done.push(el);" in fn && fn.split("done.push(").size == 2)
+        assertTrue("potongan dilaporkan", "TERPOTONG" in fn)
+        for (k in listOf(".style", "setProperty", "setAttribute", ".remove(", ".click(")) assertTrue("mengubah halaman: $k", k !in fn)
+        assertTrue("collapse belum disentuh", "morfemDiag" !in AdCollapseScripts.COLLAPSE_JS)
+    }
+
     // v0.36.514: promosi promo rumah ke collapse. Perilaku JS dibuktikan harness DOM scratch + HP; di sini dikunci syarat sempitnya:
     // sticky/fixed, pendek, ada aksi, luar artikel, tanpa media/formulir, kept menang, revive + undo ikut.
     @Test fun collapsePromoRumahSyaratSempit() {

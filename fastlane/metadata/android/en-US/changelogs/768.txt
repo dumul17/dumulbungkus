@@ -1,0 +1,1 @@
+Diagnostics now records ad class/id morphemes in shadow mode (would-hit), hiding nothing.

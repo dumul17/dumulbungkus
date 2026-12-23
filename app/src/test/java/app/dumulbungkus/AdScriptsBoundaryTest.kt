@@ -36,7 +36,7 @@ class AdScriptsBoundaryTest {
         // v0.36.554 diet: kosmetik pindah verbatim ke AdCosmeticScripts.kt.
         val kosmetik = lines("AdCosmeticScripts.kt")
         for (k in listOf("COSMETIC_JS", "SWEEP_JS", "KEEP_KEY_JS", "KEEP_FN_JS", "HIDDEN_LIST_JS", "HIDDEN_UNDO_ALL_JS")) {
-            assertTrue("AdCosmeticScripts tanpa $k", kosmetik.any { "internal const val $k = " in it })
+            assertTrue("AdCosmeticScripts tanpa $k", kosmetik.any { "internal const val $k =" in it })
             assertTrue("AdCollapseScripts memuat $k", src.none { "internal const val $k = " in it })
         }
         // v0.36.555 diet: jaringan pindah verbatim ke AdNetScripts.kt.
