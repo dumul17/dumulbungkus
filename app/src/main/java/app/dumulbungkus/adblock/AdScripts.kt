@@ -1124,7 +1124,10 @@ internal object AdScripts {
      * label/selektor (collapse disembunyikan=0): iframe ukuran baku iklan yang path-nya `/smartpop/` lintas situs (sudah divonis
      * jaringan sejak 538, elemennya tertinggal) atau `about:blank` yang dokumennya benar-benar kosong/berisi iframe iklan saja,
      * dan banner fixed sudut bawah tanpa teks dengan tepat satu tautan lintas situs; ketiganya harus menetap >= 3,9 dtk di dua
-     * pindai, kept menang, revive/Undo ikut. Widget hidup lintas situs (KEEP `widget`) dan iframe lintas generik ukuran baku
+     * pindai, kept menang, revive/Undo ikut. (10) v0.36.546: frasa perabot Indonesia "Scroll kebawah untuk membaca
+     * artikel" (parallax Okezone tanpa label, slot dalamnya sudah runtuh) jadi pemicu pengganti label; kotak leluhur
+     * atau saudara sebelum bilah frasa hanya runtuh bila isinya slot + perabot saja, di luar artikel, dua pindai.
+     * Widget hidup lintas situs (KEEP `widget`) dan iframe lintas generik ukuran baku
      * (wilayah sapuan opt-in) sengaja tidak disentuh. Elemen tersembunyi LAIN (menu, dialog) membuat
      * pembungkus dianggap berisi, jadi tidak disentuh. Tidak menyentuh slot yang memuat media/formulir, tag struktur (main, article,
      * nav, form, tabel, dst.), atau role penting. Satu `querySelectorAll` per pindai, jeda minimal 1,5 dtk, paling banyak 30 pindai.
@@ -1140,7 +1143,7 @@ internal object AdScripts {
   var LABEL = /^(ad|ads|advertisement|advertisements|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices)${'$'}/i;
   // v0.36.539: teks perabot slot kosong (Detik parallax/interstitial: label ADVERTISEMENT + "SCROLL TO CONTINUE WITH CONTENT" +
   // "CLOSE AD") bukan konten. Frasa persis saja; teks lain tetap menolak, formulir/media hidup/artikel tetap menolak di jalurnya.
-  var FURNITURE = /^(scroll to continue( with content)?|close ads?|close|tutup iklan|tutup|(gulir|scroll) untuk melanjutkan( konten)?)${'$'}/i; // v0.36.542: "close" polos (Sindo warp-ads-paralax)
+  var FURNITURE = /^(scroll to continue( with content)?|close ads?|close|tutup iklan|tutup|(gulir|scroll) untuk melanjutkan( konten)?|(scroll|gulir) ke ?bawah untuk (membaca|melanjutkan)( artikel| konten)?)${'$'}/i; // v0.36.542: "close" polos (Sindo); v0.36.546: frasa Indonesia Okezone
   function furniture(t) { return FURNITURE.test(String(t || '').replace(/[\s\u00a0]+/g, ' ').trim()); }
   var STRUCT = /^(BODY|HTML|HEAD|MAIN|ARTICLE|NAV|HEADER|FOOTER|FORM|DIALOG|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|COLGROUP|COL|CAPTION|SELECT|OPTION|VIDEO|AUDIO|OBJECT|EMBED|CANVAS)${'$'}/;
   var ROLE = /^(main|navigation|banner|contentinfo|form|search|dialog|alertdialog|application|complementary|article)${'$'}/i;
@@ -1692,6 +1695,58 @@ internal object AdScripts {
       if (hide(el, 'ads-slot')) { S.pbox.push(el); collapseUp(el); shellUp(el); }
     }
   }
+  // v0.36.546: parallax Okezone (Diagnosa WA0002 collapse disembunyikan=12, ads-mega sudah cangkang runtuh,
+  // label teks=0): layar putih kosong + bilah "Scroll kebawah untuk membaca artikel" tetap makan layar karena
+  // frasa Indonesia itu bukan perabot yang dikenal dan tidak ada label pemicu. Frasa scroll/gulir persis jadi
+  // pemicu pengganti label, syaratnya tetap sempit: kotak leluhur (atau saudara tepat sebelum bilah frasa)
+  // isinya HANYA slot runtuh/iklan + perabot (pseudoWalk, teks non-perabot <= 60), lebar >= separuh layar,
+  // tinggi 80..1,5 layar, di luar artikel, dua pindai berurutan, kept menang, revive/Undo ikut pbox.
+  // Artikel/konten/formulir/media/tautan http di dalam kotak = pseudoWalk menolak, tidak disentuh.
+  function scanScroll(vw, vh) {
+    var tw;
+    try { tw = document.createTreeWalker(document.body, 4, null); } catch (e) { return; }
+    var n = 0, tn, cand = 0;
+    while ((tn = tw.nextNode()) && n < 40000 && cand < 20) {
+      n++;
+      var v = tn.nodeValue;
+      if (!v || v.length > 60) continue;
+      var tr = v.replace(/[\s\u00a0]+/g, ' ').trim();
+      if (!furniture(tr) || !/scroll|gulir/i.test(tr)) continue;
+      var he = tn.parentElement;
+      if (!he || he.__dumulCol || INERT.test(he.tagName) || STRUCT.test(he.tagName)) continue;
+      if (hiddenAnc(he)) continue;
+      if (he.closest && he.closest('article')) continue;
+      cand++;
+      var cur = he, box = null, bar = he, up = 0;
+      while (cur && up < 4 && cur !== document.body && cur !== document.documentElement && !STRUCT.test(cur.tagName)) {
+        if ((cur.textContent || '').replace(/[\s\u00a0]+/g, ' ').trim() === tr) bar = cur;
+        var r = pseudoWalk(cur);
+        if (r.ok && r.slot && r.txt <= 60) box = cur;
+        cur = cur.parentElement; up++;
+      }
+      var target = box, alsoBar = null;
+      if (!target && bar.previousElementSibling) {
+        var sib = bar.previousElementSibling;
+        if (!sib.__dumulCol && !STRUCT.test(sib.tagName) && !(sib.closest && sib.closest('article'))) {
+          var rs = pseudoWalk(sib);
+          if (rs.ok && rs.slot && rs.txt <= 60) { target = sib; alsoBar = bar; }
+        }
+      }
+      if (!target) continue;
+      try {
+        var rc = target.getBoundingClientRect();
+        if (rc.width < vw * 0.5 || rc.width > vw * 1.5 || rc.height < 80 || rc.height > vh * 1.5) continue;
+      } catch (e) { continue; }
+      if (promoKept(target) || (alsoBar && promoKept(alsoBar))) continue;
+      if (!target.__dumulPend3) { target.__dumulPend3 = S.runs || 1; continue; }
+      if (target.__dumulPend3 >= S.runs) continue;
+      if (hide(target, 'parallax-scroll')) {
+        S.pbox.push(target);
+        if (alsoBar && hide(alsoBar, 'parallax-scroll')) S.pbox.push(alsoBar);
+        collapseUp(target); shellUp(target);
+      }
+    }
+  }
   // v0.36.543: sisa Missav tanpa label/selektor (Diagnosa WA0045: collapse runs=14 disembunyikan=0). Tiga pemicu sempit
   // pengganti label, semuanya bentuk terbukti + menetap >= 3,9 dtk di dua pindai (pelajaran 438: kerangka loading):
   // (a) iframe ukuran baku iklan, path /smartpop/ lintas situs: jaringan sudah memvonisnya (PATH_HINTS 538), elemennya saja
@@ -1926,6 +1981,7 @@ internal object AdScripts {
     try { scanFloat(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {}
     try { scanPromo(); } catch (e) {} // v0.36.514
     try { scanAdsSlot(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.539
+    try { scanScroll(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.546
     try { scanFrames(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.543
     try { scanBanner(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.543
   }

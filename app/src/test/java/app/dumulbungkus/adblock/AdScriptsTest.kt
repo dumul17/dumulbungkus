@@ -164,6 +164,22 @@ class AdScriptsTest {
         assertTrue("penghitung di Diagnosa", "lab[n=' + c.lab.n" in AdScripts.DIAG_JS)
     }
 
+    // v0.36.546: parallax Okezone tanpa label (WA0002 collapse=12, label teks=0): frasa Indonesia
+    // "Scroll kebawah untuk membaca artikel" jadi perabot + pemicu, kotak wajib slot+perabot saja.
+    @Test fun collapseParallaxScrollIndonesiaOkezone() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue("frasa Indonesia persis", "(scroll|gulir) ke ?bawah untuk (membaca|melanjutkan)" in s)
+        val fn = s.substringAfter("function scanScroll(vw, vh)").substringBefore("function scanFrames(vw, vh)")
+        assertTrue("pemicu frasa scroll saja", "furniture(tr)" in fn && "/scroll|gulir/i.test(tr)" in fn)
+        assertTrue("di luar artikel", "he.closest('article')" in fn)
+        assertTrue("isi slot+perabot saja", "pseudoWalk(cur)" in fn && "r.slot && r.txt <= 60" in fn)
+        assertTrue("saudara sebelum bilah", "bar.previousElementSibling" in fn)
+        assertTrue("ukuran parallax", "rc.width < vw * 0.5" in fn && "rc.height < 80" in fn && "rc.height > vh * 1.5" in fn)
+        assertTrue("dua pindai + kept", "__dumulPend3" in fn && "promoKept(target)" in fn)
+        assertTrue("masuk scan + pbox", "scanScroll(window.innerWidth" in s && "S.pbox.push(target)" in fn)
+        assertTrue("log parallax-scroll", "hide(target, 'parallax-scroll')" in fn)
+    }
+
     // v0.36.543: sisa Missav tanpa label/selektor (collapse disembunyikan=0): iframe ukuran baku /smartpop/ lintas situs,
     // iframe ukuran baku about:blank kosong/berisi iframe iklan saja, banner fixed sudut bawah tanpa teks satu tautan
     // lintas situs. Menetap >= 3,9 dtk dua pindai, kept menang, revive/Undo ikut; widget hidup tidak disentuh.

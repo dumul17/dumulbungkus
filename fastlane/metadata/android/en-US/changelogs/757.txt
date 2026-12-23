@@ -1,0 +1,1 @@
+The empty Okezone parallax screen with scroll-down text now collapses too; articles stay intact.
