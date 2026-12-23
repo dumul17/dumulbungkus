@@ -88,7 +88,7 @@ for (const baris of korpus) {
   const [relasi, kotlin, method, page, flags, url, alasan] = baris.split('\t');
   kasus.push({ relasi, kotlin: kotlin === '1', method, page, flags, url, alasan });
 }
-if (kasus.length < 60 || kasus.length > 100) throw new Error('jumlah kasus di luar 60-100: ' + kasus.length);
+if (kasus.length < 60 || kasus.length > 120) throw new Error('jumlah kasus di luar 60-120: ' + kasus.length);
 
 let gagal = 0;
 for (const k of kasus) {

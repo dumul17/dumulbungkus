@@ -96,7 +96,7 @@ internal object CosmeticJs {
             val css = sel.joinToString("") { "$it{display:none!important}" }
             // v0.36.414 (adaptif 4): sweep-lite + runtuhkan slot memakai daftar selektor yang sama; bawaan nyala, ikut saklar CSS
             // v0.36.434: selektor yang sama buat pencatat CSS; v0.36.487: rangkaian ini sempat ketelan komentar sejak v434, collapse tidak pernah terpasang
-            COSMETIC_JS.replace("__SEL__", sel.joinToString(",", "[", "]") { JSONObject.quote(it) }).replace("__CSS__", JSONObject.quote(css)) + collapseJs(sel) + pathJs + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
+            cosmeticJs(sel, css) + collapseJs(sel) + pathJs + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
         }
         cosmCache = CosmCache(host, env.sweep, rid, g, s, out)
         return out
@@ -106,6 +106,16 @@ internal object CosmeticJs {
      * v0.36.414: [COLLAPSE_JS] dengan daftar selektor [sel] (JSON array). [quote] memberi tanda kutip JS (bawaan org.json, yang di unit test JVM
      * hanya stub, jadi test memberi pengutip sendiri). Penanda `__SEL__` hanya diganti sekali, di skrip, dan isinya tidak dipindai ulang.
      */
+    /**
+     * v0.36.564 (M3): [COSMETIC_JS] dengan selektor + CSS diganti SATU lintasan. Selektor sah bisa memuat teks
+     * penanda itu sendiri; penggantian berurutan memindai ulang isi selektor dan merusak seluruh bundle.
+     * [quote] sama seperti di [collapseJs].
+     */
+    internal fun cosmeticJs(sel: List<String>, css: String, quote: (String) -> String = { JSONObject.quote(it) }): String =
+        Regex("__SEL__|__CSS__").replace(COSMETIC_JS) { m ->
+            if (m.value == "__SEL__") sel.joinToString(",", "[", "]") { quote(it) } else quote(css)
+        }
+
     internal fun collapseJs(sel: List<String>, quote: (String) -> String = { JSONObject.quote(it) }): String =
         COLLAPSE_JS.replace("__SEL__", sel.joinToString(",", "[", "]") { quote(it) })
 

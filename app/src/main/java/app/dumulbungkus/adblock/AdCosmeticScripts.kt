@@ -140,7 +140,8 @@ internal object AdCosmeticScripts {
     }
     return false;
   }
-  function base(h) { var p = h.split('.'); return p.length > 2 ? p.slice(-2).join('.') : h; }
+  var SLD = ['ac','biz','co','com','desa','edu','go','gov','mil','my','ne','net','or','org','ponpes','sch','web'];
+  function base(h) { var p = h.split('.'), n = p.length; return n > 2 ? p.slice(p[n - 1].length === 2 && SLD.indexOf(p[n - 2]) >= 0 ? -3 : -2).join('.') : h; }
   function describe(el) {
     var s = el.tagName.toLowerCase();
     if (el.id) s += '#' + String(el.id).slice(0, 30);

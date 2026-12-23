@@ -1,0 +1,1 @@
+Two adblock holes closed: a user CSS selector that happens to contain internal marker text no longer breaks the whole cosmetic script on that page, and Indonesian public suffixes (web.id, my.id, desa.id, biz.id, and friends) are now recognised as public suffixes in every JS path, so different tenants under the same suffix are no longer treated as one site.

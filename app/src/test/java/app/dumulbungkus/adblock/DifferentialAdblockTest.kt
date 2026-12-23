@@ -79,7 +79,7 @@ class DifferentialAdblockTest {
 
     @Test fun korpusDifferentialKotlinCocok() {
         val k = bacaKorpus()
-        assertTrue("jumlah kasus di luar 60-100: ${k.kasus.size}", k.kasus.size in 60..100)
+        assertTrue("jumlah kasus di luar 60-120: ${k.kasus.size}", k.kasus.size in 60..120)
         val meleset = ArrayList<String>()
         for (c in k.kasus) {
             check(c.size == 7) { "baris korpus bukan 7 kolom: ${c.joinToString("|")}" }

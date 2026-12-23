@@ -68,7 +68,7 @@ internal object AdFrames {
     }
 
     /** v0.36.402: akhiran dua tingkat umum (`co.id`, `com.au`, ...) untuk aproksimasi satu-situs di JS; dipakai bersama TLD dua huruf. */
-    internal val NF_SLD = listOf("ac", "co", "com", "edu", "go", "gov", "ne", "net", "or", "org", "sch")
+    internal val NF_SLD = listOf("ac", "biz", "co", "com", "desa", "edu", "go", "gov", "mil", "my", "ne", "net", "or", "org", "ponpes", "sch", "web")
 
     internal fun jsonList(l: Collection<String>): String =
         l.joinToString(",", "[", "]") { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }

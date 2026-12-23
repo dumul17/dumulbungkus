@@ -1,0 +1,1 @@
+Dua celah adblock ditutup: selektor CSS pengguna yang kebetulan memuat teks penanda internal tidak lagi merusak seluruh skrip kosmetik di halaman itu, dan akhiran publik Indonesia (web.id, my.id, desa.id, biz.id, dan kawan-kawannya) kini dikenali sebagai akhiran publik di semua jalur JS, jadi tenant berbeda di bawah akhiran yang sama tidak lagi dianggap satu situs.

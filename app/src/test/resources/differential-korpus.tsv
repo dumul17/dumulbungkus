@@ -108,3 +108,8 @@ sama	1	GET	a.github.io	-	https://b.github.io/x.js	platform tenant beda situs bed
 sama	0	GET	a.github.io	-	https://cdn.a.github.io/x.js	platform tenant sama satu situs
 sama	0	GET	news.example.co.id	-	https://cdn.example.co.id/a.js	co.id satu situs
 sama	1	GET	news.other.co.id	-	https://cdn.example.co.id/a.js	co.id situs beda bundled blokir
+sama	1	GET	toko.web.id	-	https://ads.iklan.web.id/x.gif	web.id tenant beda: trackLabel ads pihak ketiga
+sama	0	GET	toko.web.id	-	https://ads.toko.web.id/x.gif	web.id tenant sama satu situs lolos
+sama	1	GET	toko.my.id	-	https://ads.iklan.my.id/x.gif	my.id tenant beda: trackLabel ads pihak ketiga
+sama	1	GET	sukamaju.desa.id	-	https://ads.lain.desa.id/x.gif	desa.id tenant beda: trackLabel ads pihak ketiga
+sama	1	GET	toko.biz.id	-	https://ads.iklan.biz.id/x.gif	biz.id tenant beda: trackLabel ads pihak ketiga

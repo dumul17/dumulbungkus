@@ -84,9 +84,27 @@ class CosmeticJsTest {
         assertTrue(js.contains("var SEL = [\"__SEL__\",\".a\"];"))
     }
 
+    // v0.36.564 (M3): selektor memuat teks penanda tidak boleh ikut terganti; satu lintasan, isi tidak dipindai ulang
+    @Test fun cosmeticJsSelektorBerpenandaTidakDiganti() {
+        val sel = listOf("[data-x=\"__CSS__\"]", "__SEL__", ".ad")
+        val css = sel.joinToString("") { "$it{display:none!important}" }
+        val js = CosmeticJs.cosmeticJs(sel, css, q)
+        assertTrue(js.contains("var SEL = [\"[data-x=\"__CSS__\"]\",\"__SEL__\",\".ad\"];"))
+        assertEquals(2, js.split("__CSS__").size - 1) // satu di SEL, satu di CSS, dua-duanya isi selektor
+        assertEquals(2, js.split("__SEL__").size - 1)
+    }
+
+    // v0.36.564 (M4): daftar SLD sebaris di COLLAPSE/SWEEP harus sama persis NF_SLD pemiliknya
+    @Test fun sldSebarisSamaDenganNfSld() {
+        val literal = "var SLD = [" + AdFrames.NF_SLD.joinToString(",") { "'$it'" } + "];"
+        assertTrue(AdCollapseScripts.COLLAPSE_JS.contains(literal))
+        assertTrue(SWEEP_JS.contains(literal))
+        for (sld in listOf("web", "my", "desa", "biz", "mil", "ponpes")) assertTrue(sld in AdFrames.NF_SLD)
+    }
+
     @Test fun collapseJsHanyaDiJalurBerSelektorSesudahCssDanSebelumPenyapu() {
         val src = checkNotNull(AkarSumber.folderOrNull("adblock")) { "sumber tidak ketemu" }.let { java.io.File(it, "CosmeticJs.kt").readText() }
-        val iCss = src.indexOf("COSMETIC_JS.replace(\"__SEL__\"")
+        val iCss = src.indexOf("cosmeticJs(sel, css)")
         val iCol = src.indexOf("collapseJs(sel)")
         val iSweep = src.indexOf("+ sweepJs", iCol)
         assertTrue("urutan CSS, collapse, penyapu", iCss in 0 until iCol && iCol < iSweep)
