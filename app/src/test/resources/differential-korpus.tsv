@@ -1,0 +1,109 @@
+# Korpus differential test adblock Kotlin (BlockPolicy.decide, sub=true) vs JS (mkBad NETFAIL).
+# Satu berkas dibaca test JVM (DifferentialAdblockTest) dan scripts/differential-adblock.js (node).
+# Kolom TSV: relasi, kotlin(0/1), method, pageHost(- = kosong), flags(- atau rum,strict,media,extraBesar), url, alasan.
+# relasi: sama = kedua vonis sama; js-lolos-saja = Kotlin blokir JS lolos; js-blokir-saja = sebaliknya.
+# Daftar terkendali kecil yang sama untuk kedua sisi (bukan daftar bawaan asli):
+#bundled=ads.example.net,tracker.net,cdn.example.com,example.co.id,a.github.io,b.github.io,cloudfront.net,net
+#rules=ruleads.example.net
+#extra=bigads.net,extraads.example.net
+#rulepaths=/custom-ad/
+#allow=allowed.example.com
+sama	1	GET	news.example.com	-	https://news.example.com/pagead.js	ownAd tail situs sendiri
+sama	1	GET	news.example.com	-	https://cdn.example.org/widget/ads.js?v=2	ownAd tail pihak ketiga
+sama	1	GET	news.example.com	-	https://news.example.com/x_ads_banner.png	ownAd part
+sama	0	GET	allowed.example.com	-	https://allowed.example.com/pagead.js	izin mengalahkan ownAd
+js-lolos-saja	1	GET	-	-	https://cdn.example.org/pagead.js	pageHost kosong: JS ph kosong selalu lolos
+sama	1	GET	news.example.com	-	https://other.example.org/bn/alternative/x.js	PATH_HINTS pihak ketiga
+sama	0	GET	other.example.org	-	https://other.example.org/bn/alternative/x.js	PATH_HINTS satu situs lolos
+sama	0	GET	allowed.example.com	-	https://other.example.org/bn/alternative/x.js	PATH_HINTS situs diizinkan lolos
+js-lolos-saja	1	GET	-	-	https://other.example.org/bn/alternative/x.js	pageHost kosong: hint Kotlin tetap blokir, JS lolos
+sama	1	GET	news.example.com	-	https://t.example.org/matomo.php?x=1	TRACK_TAILS matomo
+sama	1	GET	news.example.com	-	https://t.example.org/analytics/tr	TRACK_TAILS analytics/tr
+sama	0	GET	news.example.com	-	https://t.example.org/analytics/trends	bukan tail: trends bukan tr
+sama	1	GET	news.example.com	-	https://t.example.org/pagead/gpt.js	TRACK_TAILS gpt terkunci path penuh
+sama	1	GET	news.example.com	-	https://t.example.org/custom-ad/a.js	rulepath pengguna pihak ketiga
+sama	0	GET	t.example.org	-	https://t.example.org/custom-ad/a.js	rulepath satu situs lolos
+sama	1	GET	news.example.com	-	https://connect.facebook.net/en_US/fbevents.js	hostPath fbevents
+sama	0	GET	news.example.com	-	https://connect.facebook.net/en_US/sdk.js	hostPath sdk bukan pixel
+sama	1	GET	news.example.com	-	https://www.facebook.com/tr/?id=1	hostPath facebook tr prefix
+sama	0	GET	news.example.com	-	https://www.facebook.com/trending	hostPath trending bukan tr
+sama	0	GET	facebook.com	-	https://www.facebook.com/tr/?id=1	hostPath satu situs lolos
+sama	1	GET	news.example.com	-	https://s.pinimg.com/ct/core.js	hostPath pinimg ct
+sama	1	GET	news.example.com	-	https://www.google.com/g/collect?v=2	hostPath GA collect
+sama	0	GET	news.example.com	-	https://www.google.com/search?q=a	google search bukan collect
+sama	1	GET	news.example.com	-	https://x.connect.facebook.net/fbevents.js	hostPath subdomain host campuran
+js-blokir-saja	0	GET	news.example.com	-	https://www.facebook.com/x/../tr/?id=1	dot-segment: new URL JS menormalisasi ke /tr/, Kotlin baca mentah
+sama	0	GET	news.example.com	-	https://connect.facebook.net/%66bevents.js	persen-encoding tidak dinormalisasi kedua sisi
+sama	1	GET	news.example.com	-	https://ads.trackerexample.com/p.gif	trackLabel ads
+sama	1	GET	news.example.com	-	https://telemetry.example.org/x	trackLabel telemetry
+sama	0	GET	news.example.com	-	https://ads.com/x	ads.com bukan subdomain
+sama	0	GET	news.example.com	-	https://ad.example.org/x	label ad terlalu pendek untuk trackLabel, skor 50
+sama	0	GET	news.example.com	-	https://adserverx.example.org/x	label bukan baku
+sama	0	GET	trackerexample.com	-	https://ads.trackerexample.com/p.gif	trackLabel satu situs lolos
+sama	0	GET	news.example.com	-	https://ads.google.com/x	trackLabel NEVER google
+sama	0	GET	news.example.com	-	https://ads.co.id/x	ads.co.id domain utuh, bukan subdomain
+sama	1	GET	news.example.com	-	https://ads.example.co.id/x	trackLabel di kiri example.co.id
+js-blokir-saja	0	GET	news.example.com	media	https://ads.trackerexample.com/p.gif	media pengintai: JS tidak tahu flag media
+sama	1	GET	news.example.com	-	https://ads.cloudfront.net/x	NEVER_EXACT hanya induk persis, subdomain tetap kena
+sama	1	GET	news.example.com	-	https://x.example.net/d?zoneid=3&bannerid=9	query pair zoneid+bannerid
+sama	1	GET	news.example.com	-	https://x.example.net/d?bannerid=9&zoneid=3	query pair urutan terbalik
+sama	1	GET	news.example.com	-	https://x.example.net/d?ZONEID=3&BANNERID=9	query pair huruf besar
+sama	0	GET	news.example.com	-	https://x.example.net/d?zoneid=3	query pair satu saja lolos
+sama	0	GET	news.example.com	-	https://x.example.net/d?zoneid&bannerid=9	query pair tanpa = lolos
+sama	0	GET	news.example.com	-	https://x.example.net/d?zoneid=3#bannerid=9	query pair di fragment lolos
+sama	0	GET	x.example.net	-	https://x.example.net/d?zoneid=3&bannerid=9	query pair satu situs lolos
+sama	0	GET	news.example.com	-	https://www.google.com/d?zoneid=3&bannerid=9	query pair NEVER lolos
+sama	1	GET	news.example.com	-	https://x.example.net/d?bannerid=9&campaignid=2	query pair bannerid+campaignid
+sama	0	GET	news.example.com	-	https://x.example.net/d?zoneid%3D3&bannerid=9	persen-encoding = tidak dihitung query pair
+sama	1	GET	news.example.com	-	https://ads.example.net/x.js	daftar bundled
+sama	1	GET	news.example.com	-	https://a.b.tracker.net/p	jalan induk subdomain ke bundled
+sama	1	GET	news.example.com	-	https://ruleads.example.net/x.js	daftar aturan pengguna
+sama	1	GET	news.example.com	-	https://extraads.example.net/x.js	daftar unduhan kecil ikut JS
+sama	0	GET	news.example.com	-	https://ads.net/x	jalan induk berhenti sebelum TLD net
+sama	0	GET	news.example.com	-	https://cdn.example.com/a.js	bundled satu situs lolos
+sama	0	GET	allowed.example.com	-	https://ads.example.net/x.js	bundled situs diizinkan lolos
+sama	0	GET	sub.allowed.example.com	-	https://ads.example.net/x.js	izin induk berlaku ke subdomain halaman
+js-lolos-saja	1	GET	-	-	https://ads.example.net/x.js	pageHost kosong: daftar Kotlin tetap blokir, JS lolos
+js-lolos-saja	1	GET	news.example.com	extraBesar	https://bigads.net/x.js	daftar unduhan >6000 dibuang dari JS
+sama	1	GET	news.example.com	-	https://user:pass@ads.example.net:8443/x.js	userinfo dan port dibuang kedua sisi
+js-lolos-saja	1	GET	news.example.com	-	https://ruleads.example.net./x.js	trailing dot: hostOf Kotlin membuang titik, hostname JS mempertahankannya
+js-lolos-saja	1	GET	news.example.com	media	https://ads.example.net/v.mp4	media ekstensi: JS lolos duluan, bundled Kotlin tetap blokir
+js-blokir-saja	0	GET	news.example.com	media	https://bigads.net/v?mime=video/mp4	media tanpa ekstensi host unduhan: Kotlin lewati extra, JS blokir
+sama	0	GET	news.example.com	media	https://bigads.net/v.mp4	media ekstensi host unduhan sama lolos
+js-lolos-saja	1	GET	news.example.com	media	https://ads.example.net/v.mov	mov hanya di daftar media JS
+js-lolos-saja	1	GET	news.example.com	strict	https://imasdk.googleapis.com/js/sdkloader/ima3.js	strictVideo IMA hanya Kotlin
+sama	0	GET	news.example.com	-	https://imasdk.googleapis.com/js/sdkloader/ima3.js	IMA tanpa strict lolos
+sama	1	GET	news.example.com	rum	https://o1.ingest.sentry.io/api/1/envelope/	RUM nyala sentry subdomain
+sama	0	GET	news.example.com	-	https://o1.ingest.sentry.io/api/1/envelope/	RUM mati lolos
+sama	1	GET	news.example.com	rum	https://static.hotjar.com/c/hotjar-1.js	RUM nyala hotjar
+sama	0	GET	sentry.io	rum	https://o1.ingest.sentry.io/api/1/envelope/	RUM satu situs lolos
+sama	0	GET	allowed.example.com	rum	https://o1.ingest.sentry.io/api/1/envelope/	RUM situs diizinkan lolos
+sama	0	GET	-	rum	https://o1.ingest.sentry.io/api/1/envelope/	RUM pageHost kosong sama lolos
+js-blokir-saja	0	GET	news.example.com	rum,media	https://o1.ingest.sentry.io/api/1/envelope/	RUM media: JS tidak tahu flag media
+sama	1	GET	news.example.com	-	https://metrics.example.org/collect	skor label pertama 50 + path kuat 35
+sama	1	GET	news.example.com	-	https://px.example.org/event	skor tepat ambang 50+20
+sama	0	GET	news.example.com	-	https://px.example.org/x?track=1	skor 60 di bawah ambang
+sama	1	POST	news.example.com	-	https://px.example.org/x?track=1	POST menguatkan 60 ke 70
+sama	0	POST	news.example.com	-	https://cdn.example.org/x.js	POST tanpa skor tidak berdiri sendiri
+sama	0	GET	news.example.com	-	https://metrics.example.org/x.js	skor label saja 50
+sama	0	GET	news.example.com	-	https://cdn.example.org/badminton/address/collective	token utuh: badminton/address/collective tidak kena
+sama	0	GET	news.example.com	-	https://cdn.metrics.example.org/collect	skor label tengah 30+35=65
+sama	1	GET	news.example.com	-	https://cdn.metrics.example.org/collect?track=1	skor label tengah + query 75
+sama	0	GET	news.example.com	-	https://metrics.org/collect	skor label domain 15+35=50
+sama	0	GET	news.example.com	-	https://cdn.example.org/collect/beacon/prebid/vast	cap path 60 sendirian lolos
+sama	1	GET	news.example.com	-	https://px.example.org/x?track=1&pixel=1	skor query 50+20=70
+sama	0	GET	news.example.com	-	https://metrics.org/event?track=1&pixel=1&beacon=1	cap query 20: 15+20+20=55
+sama	0	GET	news.example.com	-	https://metrics.example.org/collect/beacon/seg.ts	segmen media ts dilewati skor
+sama	1	GET	news.example.com	-	https://metrics.example.org/collect/beacon/seg.js	segmen js skor tinggi blokir
+sama	0	GET	example.org	-	https://metrics.example.org/collect	skor satu situs lolos
+sama	0	GET	news.example.com	-	https://metrics.google.com/collect	skor NEVER lolos
+sama	0	GET	-	-	https://metrics.example.org/collect	skor pageHost kosong sama lolos
+sama	1	GET	news.example.com	-	https://metrics.example.org:8443/collect	skor port dibuang
+sama	1	GET	news.example.com	-	https://px.example.org/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/collect	token collect di dalam cap pindai path 1024
+sama	0	GET	news.example.com	-	https://px.example.org/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/collect	token collect di luar cap pindai path 1024
+sama	1	POST	news.example.com	-	https://px.example.org/x?track=1&bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	token query di dalam cap pindai query 512: 50+10+POST10
+sama	0	POST	news.example.com	-	https://px.example.org/x?bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&track=1	token query di luar cap pindai query 512: 50+POST10
+sama	1	GET	a.github.io	-	https://b.github.io/x.js	platform tenant beda situs beda
+sama	0	GET	a.github.io	-	https://cdn.a.github.io/x.js	platform tenant sama satu situs
+sama	0	GET	news.example.co.id	-	https://cdn.example.co.id/a.js	co.id satu situs
+sama	1	GET	news.other.co.id	-	https://cdn.example.co.id/a.js	co.id situs beda bundled blokir

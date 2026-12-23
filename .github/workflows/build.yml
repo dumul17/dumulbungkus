@@ -46,6 +46,11 @@ jobs:
       - name: Unit test
         run: ./gradlew testDebugUnitTest --no-daemon
 
+      # v0.36.530: differential test sisi JS (mkBad asli NETFAIL) lawan korpus bersama yang sama
+      # dengan DifferentialAdblockTest sisi Kotlin. Node bawaan runner, tanpa dependensi.
+      - name: Differential test adblock JS
+        run: node scripts/differential-adblock.js
+
       - name: Siapkan kunci tanda tangan
         env:
           KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
