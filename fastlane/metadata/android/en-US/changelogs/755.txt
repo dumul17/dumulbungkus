@@ -1,0 +1,1 @@
+Detik leftover ad label now collapses; hidden labels no longer use up the scan budget.

@@ -1135,7 +1135,7 @@ internal object AdScripts {
   var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
   var SKIP = /(^|\.)(terabox\.com|1024tera\.com|1024terabox\.com|teraboxapp\.com|drive\.google\.com|docs\.google\.com|youtube\.com|whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|reddit\.com|twitch\.tv|github\.com)${'$'}/;
   if (!host || SKIP.test(host)) return;
-  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], rbox: [], runs: 0 }; // v0.36.514: rbox = promo rumah
+  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], rbox: [], runs: 0, lab: null }; // v0.36.544: lab = penghitung pindai label terakhir // v0.36.514: rbox = promo rumah
   var SEL = __SEL__;
   var LABEL = /^(ad|ads|advertisement|advertisements|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices)${'$'}/i;
   // v0.36.539: teks perabot slot kosong (Detik parallax/interstitial: label ADVERTISEMENT + "SCROLL TO CONTINUE WITH CONTENT" +
@@ -1298,10 +1298,19 @@ internal object AdScripts {
       return;
     }
   }
+  function hiddenAnc(el) {
+    var a = el;
+    while (a && a !== document.documentElement) {
+      if (a.__dumulCol) return true;
+      try { var cs = getComputedStyle(a); if (cs.display === 'none' || cs.visibility === 'hidden') return true; } catch (e) {}
+      a = a.parentElement;
+    }
+    return false;
+  }
   function scanLabels(vw, vh) {
     var tw;
     try { tw = document.createTreeWalker(document.body, 4, null); } catch (e) { return; }
-    var n = 0, tn, cand = 0;
+    var n = 0, tn, cand = 0, seen = 0, skip = 0;
     // v0.36.542: cap 8000 simpul teks kehabisan sebelum label parallax Detik yang dalam di list-content
     // (Diagnosa: label tampil ok=true slot=true tapi tidak pernah dinilai). Jalan lebih jauh, tapi
     // labelBox dibatasi 80 kandidat supaya pindai tetap murah.
@@ -1311,8 +1320,13 @@ internal object AdScripts {
       if (!v || v.length > 24) continue;
       var tr = v.trim();
       if (!tr.length || !LABEL.test(tr)) continue;
+      seen++;
       var he = tn.parentElement;
-      if (!he || he.__dumulCol || INERT.test(he.tagName) || STRUCT.test(he.tagName)) continue;
+      if (!he || he.__dumulCol || INERT.test(he.tagName) || STRUCT.test(he.tagName)) { skip++; continue; }
+      // v0.36.544: label di kotak yang sudah tersembunyi (collapse/CSS/menu tertutup) tidak boleh
+      // menghabiskan cap 80 kandidat sebelum label tampil yang dalam (Detik parallaxindetail:
+      // ok=true slot=true lbox=0). Dilewati sebelum cand++, penghitungnya tampil di Diagnosa.
+      if (hiddenAnc(he)) { skip++; continue; }
       // v0.36.540: tanda selesai hanya berlaku selama kotaknya memang tersembunyi; label yang tampil lagi
       // (revive/DOM berubah, Detik parallax) dinilai ulang, bukan dilewati selamanya.
       if (he.__dumulLab) {
@@ -1323,6 +1337,7 @@ internal object AdScripts {
       }
       cand++; labelBox(he, vw, vh);
     }
+    S.lab = { n: n, seen: seen, cand: cand, skip: skip, cap: (cand >= 80 || n >= 40000) ? 1 : 0 };
   }
   function collapseUp(el) {
     var p = el.parentElement, n = 0;
@@ -2706,7 +2721,7 @@ internal object AdScripts {
     try {
       var c = window.__dumulCollapse;
       if (!c) a.push('__dumulCollapse=(tidak terpasang: situs diizinkan/dikecualikan, saklar CSS mati, atau skrip belum jalan)');
-      else a.push('__dumulCollapse runs=' + c.runs + ' off=' + c.off + ' disembunyikan=' + c.n + ' wraps=' + (c.wraps || []).length + ' lbox=' + (c.lbox || []).length + ' pbox=' + (c.pbox || []).length + ' fbox=' + (c.fbox || []).length + ' log=' + JSON.stringify((c.log || []).slice(0, 12)));
+      else a.push('__dumulCollapse runs=' + c.runs + ' off=' + c.off + ' disembunyikan=' + c.n + ' wraps=' + (c.wraps || []).length + ' lbox=' + (c.lbox || []).length + ' pbox=' + (c.pbox || []).length + ' fbox=' + (c.fbox || []).length + (c.lab ? ' lab[n=' + c.lab.n + ' seen=' + c.lab.seen + ' cand=' + c.lab.cand + ' skip=' + c.lab.skip + ' cap=' + c.lab.cap + ']' : '') + ' log=' + JSON.stringify((c.log || []).slice(0, 12)));
       var tw = document.createTreeWalker(document.body, 4, null), tn, k = 0, seen = 0;
       while ((tn = tw.nextNode()) && k < 8000 && seen < 8) {
         k++;

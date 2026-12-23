@@ -153,6 +153,17 @@ class AdScriptsTest {
         assertTrue("tombol close polos", "/^(close|tutup|close ad|tutup iklan)" in s)
     }
 
+    // v0.36.544: label parallax Detik tampil ok=true slot=true lbox=0 sesudah 542; label di kotak
+    // tersembunyi dilewati sebelum cap kandidat, penghitung pindai tampil di Diagnosa.
+    @Test fun collapseLabelTersembunyiTidakMakanCap() {
+        val s = AdScripts.COLLAPSE_JS
+        val fn = s.substringAfter("function scanLabels(vw, vh)").substringBefore("function collapseUp(el)")
+        assertTrue("leluhur tersembunyi dilewati", "hiddenAnc(he)" in fn && "skip++; continue;" in fn)
+        assertTrue("dilewati sebelum kandidat", fn.indexOf("hiddenAnc(he)") < fn.indexOf("cand++; labelBox"))
+        assertTrue("penghitung pindai", "S.lab = { n: n, seen: seen, cand: cand, skip: skip" in fn)
+        assertTrue("penghitung di Diagnosa", "lab[n=' + c.lab.n" in AdScripts.DIAG_JS)
+    }
+
     // v0.36.543: sisa Missav tanpa label/selektor (collapse disembunyikan=0): iframe ukuran baku /smartpop/ lintas situs,
     // iframe ukuran baku about:blank kosong/berisi iframe iklan saja, banner fixed sudut bawah tanpa teks satu tautan
     // lintas situs. Menetap >= 3,9 dtk dua pindai, kept menang, revive/Undo ikut; widget hidup tidak disentuh.
