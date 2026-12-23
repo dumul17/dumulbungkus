@@ -225,7 +225,7 @@ class AdScriptsTest {
         assertTrue("koordinat dokumen", "var sy = window.scrollY" in fn && "r.top + sy" in fn)
         assertTrue("perabot bukan konten", "LABEL.test(t) || furniture(t)" in fn && "perabotDiCelah" in fn)
         assertTrue("fixed dilewati", "gapFixed(he)" in fn && "position === 'fixed'" in s)
-        assertTrue("penyebab leluhur+saudara", "cs.paddingTop" in fn && "cs.marginTop" in fn && "previousElementSibling" in fn && "'saudara '" in fn)
+        assertTrue("penyebab leluhur+saudara", "cs.paddingTop" in fn && "cs.marginTop" in fn && "previousElementSibling" in fn && "saudara=[" in fn)
         assertTrue("kelas dikenal label saja", "content-wrap|wrap-all|t480|hasBillboard" in fn && "(label saja)" in fn)
         assertTrue("calon tidak memakai kelas dikenal", "var calon = gap >= 180" in fn && "known" !in fn.substringAfter("var calon").substringBefore(";"))
         assertTrue("nol mutasi", "hide(" !in fn && "setProperty" !in fn && "classList" !in fn)
@@ -242,7 +242,7 @@ class AdScriptsTest {
         assertTrue("semua saudara tinggi", "sr.height < 80" in fn && "previousElementSibling" in fn && "saudaraDicek >= 500" in fn && "batas-periksa" in fn)
         assertTrue("8 tertinggi urut topDok", "b.h - a.h" in fn && "slice(0, 8)" in fn && "saudaraLebih" in fn && " lagi" in fn && "saudaraLihat" !in fn)
         assertTrue("token perabot gabungan", "close-ad" in fn && "scroll-continue" in fn && "campuran" in fn && "perabot" in fn)
-        assertTrue("teks lewati script rapikan dulu", "SCRIPT|STYLE|NOSCRIPT|TEMPLATE" in fn && "pieces.join" in fn && "slice(0, 2000)" in fn && "st +" !in fn)
+        assertTrue("teks lewati script rapikan dulu", "SCRIPT|STYLE|NOSCRIPT|TEMPLATE" in fn && "pieces.join" in fn && "slice(0, 2000)" in fn && "textContent" !in fn.substringBefore("function gapMeasure(tag)"))
         assertTrue("format saudara", "saudara=[" in fn && "topDok=" in fn && "describe(sib)" in fn)
         assertTrue("nol mutasi", "hide(" !in fn && "setProperty" !in fn && "classList" !in fn)
     }
