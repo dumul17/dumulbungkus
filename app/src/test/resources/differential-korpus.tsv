@@ -16,6 +16,7 @@ js-lolos-saja	1	GET	-	-	https://cdn.example.org/pagead.js	pageHost kosong: JS ph
 sama	1	GET	news.example.com	-	https://other.example.org/bn/alternative/x.js	PATH_HINTS pihak ketiga
 sama	0	GET	other.example.org	-	https://other.example.org/bn/alternative/x.js	PATH_HINTS satu situs lolos
 sama	0	GET	allowed.example.com	-	https://other.example.org/bn/alternative/x.js	PATH_HINTS situs diizinkan lolos
+sama	1	GET	news.example.com	-	https://go.example.org/smartpop/a307ab37	PATH_HINTS smartpop pihak ketiga
 js-lolos-saja	1	GET	-	-	https://other.example.org/bn/alternative/x.js	pageHost kosong: hint Kotlin tetap blokir, JS lolos
 sama	1	GET	news.example.com	-	https://t.example.org/matomo.php?x=1	TRACK_TAILS matomo
 sama	1	GET	news.example.com	-	https://t.example.org/analytics/tr	TRACK_TAILS analytics/tr

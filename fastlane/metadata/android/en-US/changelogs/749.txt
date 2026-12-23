@@ -1,0 +1,1 @@
+Blocks third-party smartpop ad frames.

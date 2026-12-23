@@ -42,6 +42,7 @@ internal object BlockPolicy {
         "/bn/alternative/", "/static/video/bn/", "/profile.min.js", "/adx/get/",
         "/solid.gif", "/chicken.gif", "/whob.gif", "/whoa.gif",
         "/ads/system/context.js", "/ads/system/adsbyyandex.js", // v0.36.81: Yandex Direct (host-nya juga melayani situs biasa)
+        "/smartpop/", // v0.36.538: iframe smartpop (go.mayzaent.com di missav.live)
     )
 
     /**
