@@ -55,6 +55,19 @@ class AutofillBoundaryTest {
         assertTrue("AutofillFill.matching(entries, origin)" in k)
     }
 
+    @Test fun pickerTidakMelewatiAutoLockDanBusyBersama() {
+        // v0.36.560 H3: cek vault masih terbuka (tanpa touch) sebelum probe dan sebelum isi lewat checkedWeb
+        val k = kode(prompt)
+        val checked = k.substringAfter("private fun checkedWeb").substringBefore("private fun finish")
+        assertTrue("VaultHolder.get(activity).isOpen()" in checked)
+        assertTrue("br_autofill_locked_again" in k)
+        // M7: autofill mengklaim busy bersama yang sama dengan capture dan melepasnya di finish
+        assertTrue("unlock.tryClaimFlow()" in k)
+        assertTrue("unlock.flowBusy" in k)
+        assertTrue("unlock.releaseFlow()" in k.substringAfter("private fun finish"))
+        assertTrue("if (!busy) return" in k.substringAfter("private fun finish"))
+    }
+
     @Test fun labelPemilihTanpaPassword() {
         val k = kode(prompt)
         val label = k.substringAfter("val labels").substringBefore("var decided")

@@ -1,0 +1,1 @@
+Vault dialogs fixed: saving a login while the vault is locked now opens the master password dialog (before it failed silently and stopped asking for a day), cancelling an unlock is honored, the fill picker can no longer be used after the vault auto-locks, and the save/fill flows no longer collide.

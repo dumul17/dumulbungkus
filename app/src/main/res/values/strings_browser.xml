@@ -378,6 +378,7 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_autofill_no_form">Tidak ada form login yang bisa diisi di halaman ini.</string>
     <string name="br_autofill_filled_for">Terisi untuk %1$s.</string>
     <string name="br_autofill_fill_fail">Gagal mengisi form login.</string>
+    <string name="br_autofill_locked_again">Brankas terkunci lagi, login tidak diisi.</string>
     <string name="br_customize_bar_note">Yang tampil di bar: %1$d item pertama, dari kiri. Tahan tombol di bar untuk melihat namanya; tahan tombol Menu untuk membuka layar ini.</string>
     <string name="br_browser_url_hint">Cari atau ketik alamat</string>
     <string name="br_browser_close_find">Tutup pencarian</string>

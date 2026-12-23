@@ -111,6 +111,21 @@ class Vault(
         return key == null
     }
 
+    /**
+     * v0.36.560: terbuka dan belum lewat batas diam, TANPA menghitungnya aktivitas (beda [entries] yang touch).
+     * Buat cek picker autofill sebelum isi: snapshot entri tidak boleh hidup melewati auto-lock, dan ceknya
+     * sendiri tidak boleh memperpanjang sesi. Lewat batas = kunci sekarang juga.
+     */
+    @Synchronized
+    fun isOpen(): Boolean {
+        if (key == null) return false
+        if (autoLock.expired()) {
+            lock()
+            return false
+        }
+        return true
+    }
+
     /** Salinan daftar entri, atau null kalau terkunci (termasuk baru saja kena kunci otomatis). */
     @Synchronized
     fun entries(): List<VaultEntry>? = if (ensureOpen()) list.toList() else null

@@ -31,6 +31,24 @@ internal class VaultUnlockDialog(private val activity: Activity) {
 
     val isShowing: Boolean get() = current?.isShowing == true
 
+    /**
+     * v0.36.560 (M7): satu busy bersama capture+autofill, bukan cuma slot dialog tampil. Fase tanpa dialog
+     * (klasifikasi/loadEntries IO, probe/isi) ikut terkunci, jadi alur yang kalah tidak hilang senyap di tengah
+     * jalan dan dialog satu alur tidak muncul di tengah alur lain. Thread utama saja.
+     */
+    var flowBusy = false
+        private set
+
+    fun tryClaimFlow(): Boolean {
+        if (flowBusy || isShowing) return false
+        flowBusy = true
+        return true
+    }
+
+    fun releaseFlow() {
+        flowBusy = false
+    }
+
     /** Tampilkan [dialog] di slot bersama dengan FLAG_SECURE; false kalau slot sedang terisi (dialog dibuang, bukan diantre). */
     fun showSecure(dialog: AlertDialog, onDismiss: () -> Unit = {}): Boolean {
         if (current?.isShowing == true) return false
@@ -81,6 +99,7 @@ internal class VaultUnlockDialog(private val activity: Activity) {
         }
         box.addView(progress)
         var decided = false
+        var cancelled = false // v0.36.560 (H2): dismiss selagi PBKDF2 jalan membatalkan hasil IO-nya
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(activity.getString(R.string.br_vault_locked_title))
             .setMessage(message)
@@ -88,7 +107,13 @@ internal class VaultUnlockDialog(private val activity: Activity) {
             .setPositiveButton(positiveLabel, null) // klik dipasang sesudah show supaya salah sandi tidak menutup dialog
             .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)
             .create()
-        if (!showSecure(dialog) { if (!decided) onCancel() }) {
+        if (!showSecure(dialog) {
+                if (!decided) {
+                    cancelled = true
+                    onCancel()
+                }
+            }
+        ) {
             onCancel()
             return
         }
@@ -111,6 +136,14 @@ internal class VaultUnlockDialog(private val activity: Activity) {
                     chars.fill('\u0000')
                 }
                 main.post {
+                    // listener dismiss dikirim lewat antrean: hasil IO bisa mendahuluinya sesudah dialog tertutup
+                    if (!dialog.isShowing) cancelled = true
+                    if (cancelled) {
+                        // batal dihormati: callback tidak jalan lagi (tidak ada simpan/picker basi, tidak ada
+                        // onCancel kedua), dan sesi yang keburu terbuka dikunci lagi
+                        if (result == Vault.UnlockResult.Unlocked) VaultHolder.get(activity).lock()
+                        return@post
+                    }
                     if (activity.isFinishing || activity.isDestroyed) return@post
                     progress.visibility = View.GONE
                     when (result) {

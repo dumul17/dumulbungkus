@@ -262,6 +262,19 @@ class VaultTest {
         assertTrue(tambah(v) is Vault.EditResult.Locked)
     }
 
+    @Test fun isOpenTanpaTouchDanMengunciSesudahBatas() {
+        // v0.36.560 H3: cek picker tidak boleh memperpanjang sesi; lewat batas langsung terkunci
+        val v = bikin(menit = 1)
+        assertFalse(v.isOpen())
+        v.create(master)
+        assertTrue(v.isOpen())
+        jam += 59_999L
+        assertTrue(v.isOpen()) // cek ini tidak touch...
+        jam += 1L
+        assertFalse(v.isOpen()) // ...jadi batas dari create tetap jatuh di sini
+        assertFalse(v.isUnlocked())
+    }
+
     @Test fun lockIfExpiredMenguncikanTanpaOperasi() {
         val v = bikin(menit = 1)
         v.create(master)

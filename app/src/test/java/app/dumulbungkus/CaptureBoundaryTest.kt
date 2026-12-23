@@ -63,7 +63,30 @@ class CaptureBoundaryTest {
         assertTrue("VaultHolder.unlockChars(" in h)
         assertTrue("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS" in h)
         // satu slot: prompt kedua selagi sibuk/tampil dibuang, bukan diantre
-        assertTrue("busy || unlock.isShowing" in k)
+        assertTrue("busy || unlock.flowBusy || unlock.isShowing" in k) // v0.36.560 M7 busy bersama
+    }
+
+    @Test fun unlockSesudahDismissDanBatalDihormatiDanBusyBersama() {
+        // v0.36.560 B1: showUnlock dari listener positif wajib ditunda main.post sesudah dialog konfirmasi
+        // dismiss; panggilan sinkron ditolak slot sendiri lalu onCancel memute 24 jam
+        val k = kode(prompt)
+        val confirm = k.substringAfter("private fun showConfirm").substringBefore("private fun showUnlock")
+        assertFalse("if (cls == null) showUnlock" in confirm)
+        assertTrue(confirm.indexOf("main.post {") in 0 until confirm.indexOf("showUnlock(origin"))
+        // H2: dismiss selagi PBKDF2 jalan membatalkan hasil IO, sesi yang keburu terbuka dikunci lagi
+        val h = kode("browser/shell/VaultUnlockDialog.kt")
+        assertTrue("var cancelled = false" in h)
+        assertTrue("cancelled = true" in h)
+        assertTrue("if (cancelled)" in h)
+        assertTrue("if (!dialog.isShowing) cancelled = true" in h)
+        assertTrue("if (!busy) return" in k.substringAfter("private fun endFlow").substringBefore("private fun showConfirm"))
+        assertTrue("VaultHolder.get(activity).lock()" in h)
+        // M7: satu busy bersama di helper, capture mengklaim dan melepasnya
+        assertTrue("fun tryClaimFlow()" in h)
+        assertTrue("fun releaseFlow()" in h)
+        assertTrue("unlock.tryClaimFlow()" in k)
+        assertTrue("unlock.releaseFlow()" in k)
+        assertTrue("unlock.flowBusy" in k)
     }
 
     @Test fun holderTanpaLogDanSecretCharsUtuh() {

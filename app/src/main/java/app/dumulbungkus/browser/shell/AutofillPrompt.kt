@@ -69,7 +69,7 @@ internal class AutofillPrompt(
 
     /** Ketukan bar "Isi password" (v0.36.413: menu tidak lagi punya item ini). Penolakan penyamaran/http terjadi sebelum master password diminta. */
     fun start() {
-        if (activity.isFinishing || activity.isDestroyed || busy || unlock.isShowing) return
+        if (activity.isFinishing || activity.isDestroyed || busy || unlock.flowBusy || unlock.isShowing) return
         if (!host.tapOk()) return // v0.36.407: Beranda menutupi/activity pause = diam, bukan pemilih sia-sia
         if (host.incognito) {
             toast(activity.getString(R.string.br_autofill_off_incognito))
@@ -84,6 +84,7 @@ internal class AutofillPrompt(
             toast(activity.getString(R.string.br_autofill_no_vault))
             return
         }
+        if (!unlock.tryClaimFlow()) return // M7: alur capture sedang jalan (termasuk fase tanpa dialog)
         busy = true
         pendingOrigin = origin
         pendingTab = host.tabKey
@@ -165,7 +166,7 @@ internal class AutofillPrompt(
      * tampil: sesi vault tidak dibaca/disentuh sama sekali sebelum user mengetuk bar (exists() cuma cek berkas).
      */
     fun onLoginFocus(origin: String) {
-        if (activity.isFinishing || activity.isDestroyed || busy || unlock.isShowing) return
+        if (activity.isFinishing || activity.isDestroyed || busy || unlock.flowBusy || unlock.isShowing) return
         if (host.incognito || !host.tapOk()) return
         if (host.web.url?.let { VaultOrigin.of(it) } != origin) return
         if (!VaultHolder.get(activity).exists()) return
@@ -217,9 +218,8 @@ internal class AutofillPrompt(
         }
         val origin = pendingOrigin ?: return
         if (busy && url?.let { VaultOrigin.of(it) } != origin) {
-            unlock.dismiss()
-            busy = false
-            pendingOrigin = null
+            unlock.dismiss() // onCancel unlock (kalau tampil) ikut finish; finish kedua aman
+            finish()
         }
     }
 
@@ -227,8 +227,7 @@ internal class AutofillPrompt(
         hideLater?.let { main.removeCallbacks(it) }
         hideBar()
         unlock.dismiss()
-        busy = false
-        pendingOrigin = null
+        finish()
         io.shutdown()
     }
 
@@ -275,6 +274,11 @@ internal class AutofillPrompt(
     }
 
     private fun probeThenFill(origin: String, entry: VaultEntry) {
+        if (!VaultHolder.get(activity).isOpen()) { // H3: picker ditinggal melewati auto-lock
+            finish()
+            toast(activity.getString(R.string.br_autofill_locked_again))
+            return
+        }
         val web = checkedWeb(origin) ?: run {
             finish()
             toast(activity.getString(R.string.br_autofill_page_changed))
@@ -316,8 +320,13 @@ internal class AutofillPrompt(
         }
     }
 
-    /** WebView aktif kalau semua syarat masih persis; null = batal isi. */
+    /**
+     * WebView aktif kalau semua syarat masih persis; null = batal isi. v0.36.560 (H3): vault wajib masih
+     * terbuka (cek tanpa touch) — snapshot picker tidak boleh diisi sesudah auto-lock. Dicek sebelum probe
+     * dan lagi sebelum isi karena dua-duanya lewat sini.
+     */
     private fun checkedWeb(origin: String): WebView? {
+        if (!VaultHolder.get(activity).isOpen()) return null
         if (host.incognito || !host.tapOk() || host.tabKey != pendingTab) return null
         val web = host.web
         if (web.url?.let { VaultOrigin.of(it) } != origin) return null
@@ -325,8 +334,10 @@ internal class AutofillPrompt(
     }
 
     private fun finish() {
+        if (!busy) return // callback basi tidak boleh melepas klaim milik alur capture
         busy = false
         pendingOrigin = null
+        unlock.releaseFlow() // M7: lepaskan busy bersama
     }
 
     private fun toast(text: String) {

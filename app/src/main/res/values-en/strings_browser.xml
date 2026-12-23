@@ -378,6 +378,7 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_autofill_no_form">There is no login form to fill on this page.</string>
     <string name="br_autofill_filled_for">Filled for %1$s.</string>
     <string name="br_autofill_fill_fail">Could not fill the login form.</string>
+    <string name="br_autofill_locked_again">The vault locked again, the login was not filled.</string>
     <string name="br_customize_bar_note">Shown in the bar: the first %1$d items, from the left. Long-press a bar button to see its name; long-press the Menu button to open this screen.</string>
     <string name="br_browser_url_hint">Search or type an address</string>
     <string name="br_browser_close_find">Close find</string>

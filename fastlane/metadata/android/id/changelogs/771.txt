@@ -1,0 +1,1 @@
+Dialog brankas diperbaiki: simpan login saat brankas terkunci sekarang membuka dialog kata sandi utama (sebelumnya gagal diam-diam dan tidak ditanya lagi sehari), membatalkan buka brankas dihormati, pemilih isi password tidak lagi bisa dipakai sesudah brankas terkunci otomatis, dan alur simpan/isi tidak lagi saling menimpa.
