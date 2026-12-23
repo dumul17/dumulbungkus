@@ -269,7 +269,7 @@ class AdScriptsTest {
         assertTrue("pasang lagi maks 3 lalu menyerah", "el.__dumulOwlN > 3" in s && "function owlRetry(el, what)" in s && "owl-gaze-menyerah" in s && "pasang-lagi=3" in s && "__dumulOwlMo.disconnect()" in s && "S.owlGive" in s)
         assertTrue("header jauh tetap terbaca cap aman", "document.elementFromPoint" in s && "header,nav,[role=\"banner\"]" in s && "i < 3000" in s && "j < 200" in s)
         assertTrue("diagnosa semua rekaman sampai 8", "c.gap.slice(0, 8)" in AdScripts.DIAG_JS && "c.gap.slice(0, 3)" !in AdScripts.DIAG_JS && "c.owlGive" in AdScripts.DIAG_JS)
-        assertTrue("risiko hero bawah slot sadar undo", "hero sah tepat di bawah slot" in s && "Undo jalannya" in s)
+        assertTrue("risiko hero bawah slot sadar undo", "hero sah tepat di bawah slot" in s && "jalannya Undo" in s) // susulan2 551: urutan kata di JS, bukan KDoc
         assertTrue("undo pulihkan properti", "Undo memulihkan properti owl gaze" in s && "S.owl = []" in s && "S.gbox = []" in s && "S.owlObs[d].disconnect()" in s)
         assertTrue("revive saudara jadi konten", "saudara owl gaze jadi konten nyata" in s)
         assertTrue("kelas dikenal tetap label saja", "known" !in fn)
@@ -383,7 +383,7 @@ class AdScriptsTest {
         assertTrue("pembungkus ikut runtuh", s.contains("S.pbox.push(el); collapseUp(el)"))
         assertTrue("dikembalikan kalau terisi", s.contains("S.pbox = kp;") && s.contains("naturalWidth > 40"))
         assertTrue("iframe pihak ketiga tidak menghidupkan lagi (anti kedip)", s.contains("if (!adFrame(fr[f])) plive = true;") && !s.contains("iframe[src]:not"))
-        assertTrue("diurungkan lewat Undo", s.contains("S.pbox = []; S.rbox = []; S.log = []")) // v0.36.514: rbox promo ikut diurungkan
+        assertTrue("diurungkan lewat Undo", s.contains("S.pbox = []; S.rbox = []; S.gbox = []") && s.contains("S.log = []")) // v0.36.514 rbox + v0.36.551 gbox/owl di baris Undo yang sama, S.log baris berikutnya
         assertTrue("Diagnosa memuat pbox", AdScripts.DIAG_JS.contains("' pbox=' + (c.pbox || []).length"))
     }
 
