@@ -109,11 +109,11 @@ class HostWatchTest {
         assertTrue("hanya main=false, WebView tab aktif, dan entri log (NetLog.off = penyamaran)", tap.contains("if (logged != null && !main && view != null && view === host.web)"))
     }
 
-    // v0.36.445: navigasi yang ditahan karena bentuk pola (shapeHold) juga bukan bukti sah host, jadi tidak dicatat; v0.36.520: bajak tab asal (hijackHold) sama
+    // v0.36.445: navigasi yang ditahan karena bentuk pola (shapeHold) juga bukan bukti sah host, jadi tidak dicatat; v0.36.520: bajak tab asal (hijackHold) sama; v0.36.545: rantai tab tujuan (chainHold) sama
     @Test fun ketukanDiNavGuardTidakDicatatDiPenyamaran() {
         val nav = teks("browser", "page", "NavGuard.kt")
         assertEquals(1, Regex("HostWatch\\.noteTap\\(").findAll(nav).count())
-        assertTrue(nav.contains("if (!hold && !shapeHold && !hijackHold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap("))
+        assertTrue(nav.contains("if (!hold && !shapeHold && !hijackHold && !chainHold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap("))
     }
 
     // v0.36.531: SW tidak lagi dicatat ke HostWatch (kliennya global, tidak tahu tab pemiliknya, jadi atribusi ke
