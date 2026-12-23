@@ -1,5 +1,7 @@
 package app.dumulbungkus.adblock
 
+import app.dumulbungkus.core.Site
+
 /**
  * v0.36.535 (first-party batch 1), MODE BAYANGAN: sinyal path/label iklan pada permintaan satu situs, plus konteks slot DOM-nya.
  * Hanya dicetak di Diagnosa; tidak dipanggil [BlockPolicy]. Pencocok hanya ada di Kotlin (tanpa cermin JS); JS cuma membaca DOM.
@@ -8,17 +10,22 @@ internal object AdFirstParty {
     private val SEGMENTS = setOf("ads", "adserver", "banner", "banners", "sponsored", "promo")
     private val LABELS = setOf("ads", "adserver", "track", "pixel")
 
-    /** `path:ads`, `label:track`, atau keduanya; kosong kalau tidak ada. Segmen harus utuh (berkas terakhir dinilai tanpa ekstensi). */
+    /**
+     * `path:ads`, `label:track`, atau keduanya; kosong kalau tidak ada. v0.36.536: tanda `~` = cocok longgar, dipisah supaya bisa dinilai
+     * sendiri saat promosi: `ads` sebagai potongan segmen (`path:~assets_ads`) atau label berawalan `ads` (`label:~adsimg`).
+     * Label diperiksa di semua tingkat subdomain, tidak termasuk domain situsnya ([Site.of]).
+     */
     fun signal(url: String): String {
         if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) return ""
         val rest = url.substringAfter("://").substringBefore('#').substringBefore('?')
-        val labels = rest.substringBefore('/').substringBefore(':').lowercase().split('.')
+        val host = rest.substringBefore('/').substringBefore(':').lowercase()
+        val labels = host.removeSuffix(Site.of(host)).split('.').filter { it.isNotEmpty() }
         val parts = rest.substringAfter('/', "").lowercase().split('/')
-        val seg = parts.indices.firstNotNullOfOrNull { i ->
-            val p = if (i == parts.lastIndex) parts[i].substringBefore('.') else parts[i]
-            p.takeIf { it in SEGMENTS }
-        }
-        val label = labels.first().takeIf { labels.size >= 3 && it in LABELS }
+        val names = parts.mapIndexed { i, p -> if (i == parts.lastIndex) p.substringBefore('.') else p }
+        val seg = names.firstOrNull { it in SEGMENTS }
+            ?: names.firstOrNull { "ads" in it.split('_', '-') }?.let { "~$it" }
+        val label = labels.firstOrNull { it in LABELS }
+            ?: labels.firstOrNull { it.startsWith("ads") }?.let { "~$it" }
         return listOfNotNull(seg?.let { "path:$it" }, label?.let { "label:$it" }).joinToString(" ")
     }
 

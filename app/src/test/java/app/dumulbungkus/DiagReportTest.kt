@@ -39,6 +39,7 @@ class DiagReportTest {
                 "isi-js\n" +
                 "--- navigasi halaman utama (terbaru; g=ketukan r=lompatan server L=pada tautan) ---\nisi-nav\n" +
                 "--- iframe/dokumen non-utama (jaringan) ---\n[X] https://iklan.test/f\n" +
+                "--- first-party bayangan (tidak memblokir; path tanpa query) ---\n(tidak ada)\n" +
                 "--- host pihak ketiga ---\ncdn.test x3 js3\niklan.test x1 dok1 [X]\n",
             out,
         )

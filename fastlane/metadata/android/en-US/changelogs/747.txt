@@ -1,0 +1,1 @@
+Diagnostics now also catches ad-like subdomain prefixes and folder names, and says when nothing matched. Nothing new is blocked.

@@ -58,7 +58,7 @@ import org.junit.Test
 class PackageGraphBoundaryTest {
     /** Impor lintas-package per pasangan `dari>ke`. */
     private val impor = mapOf(
-        "adblock>core" to 8, // v0.36.517: PickSidik core.Site; v0.36.509: PickChoice memakai core.Site
+        "adblock>core" to 9, // v0.36.536: AdFirstParty core.Site; v0.36.517: PickSidik core.Site; v0.36.509: PickChoice memakai core.Site
         "adblock>script" to 5,
         "adblock>storage" to 3,
         "backup>extract" to 2,

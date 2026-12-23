@@ -44,11 +44,11 @@ internal object DiagReport {
         val docs = requests.filter { !it.main && it.type == "dok" }
         if (docs.isEmpty()) sb.append("(tidak ada)\n")
         docs.takeLast(15).forEach { sb.append(if (it.blocked) "[X] " else "").append(it.url.take(140)).append('\n') }
+        appendFirstParty(sb, firstParty(requests, pageHost, hostOf, sameSite), slots)
         appendShadow(sb, requests, hostOf, shadowScoreOf, shadowWouldBlock, shadowReasons)
         appendWatch(sb, watch, isNever)
         sb.append(sidik)
         appendMorph(sb, watch, isNever, morphOf)
-        appendFirstParty(sb, firstParty(requests, pageHost, hostOf, sameSite), slots)
         appendServiceWorker(sb, requests, hostOf)
         sb.append("--- host pihak ketiga ---\n")
         val third = requests.filter { !it.main }.groupBy { hostOf(it.url) }
@@ -74,8 +74,8 @@ internal object DiagReport {
         .toList()
 
     private fun appendFirstParty(sb: StringBuilder, rows: List<Pair<String, String>>, slots: List<String>) {
-        if (rows.isEmpty()) return
         sb.append("--- first-party bayangan (tidak memblokir; path tanpa query) ---\n")
+        if (rows.isEmpty()) sb.append("(tidak ada)\n")
         rows.forEachIndexed { i, (url, signal) ->
             sb.append('[').append(signal).append("] ").append(url.substringAfter("://").take(100))
                 .append(" | ").append(slots.getOrNull(i) ?: "?").append('\n')
