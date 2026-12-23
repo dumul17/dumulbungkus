@@ -1,0 +1,1 @@
+Penjaga Worker diperluas: shim di dalam worker blob classic dan module kini menggagalkan fetch, XHR, dan sendBeacon, WebSocket/EventSource vonis kuat ikut tertahan bila saklarnya nyala, dan worker bersarang ikut terbungkus.

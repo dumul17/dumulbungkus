@@ -459,14 +459,120 @@ internal object AdScripts {
         wrapCtor('EventSource');
       }
     } catch (e) {}
-    // v0.36.86: worker blob: dibungkus supaya fetch-nya juga digagalkan ([workerGuard])
+    // v0.36.533: penjaga di dalam worker, satu fungsi tanpa variabel bebas supaya bisa diserialisasi ke shim (dan shim memasang
+    // dirinya lagi untuk nested worker). fetch/XHR/sendBeacon vonis penuh, WebSocket/EventSource vonis kuat hanya kalau saklar
+    // wsGuard ikut nyala (wsg), sama seperti halaman. Konstruktor Worker rekursif: anak blob classic/module ikut terbungkus.
+    var mkGuard = function mkGuard(ph, cfg, wsg, mkBad) {
+      try {
+        var bad = mkBad(ph, cfg);
+        var of = self.fetch;
+        if (typeof of === 'function') {
+          self.fetch = function (i, n) {
+            try {
+              var u = typeof i === 'string' ? i : ((i && i.url) || String(i));
+              var m = (n && n.method) || (i && i.method) || 'GET';
+              if (bad(u, m)) return Promise.reject(new TypeError('Failed to fetch'));
+            } catch (e) {}
+            return of.apply(this, arguments);
+          };
+        }
+        try {
+          var XP = self.XMLHttpRequest && self.XMLHttpRequest.prototype;
+          if (XP && typeof XP.open === 'function') {
+            var oOpen = XP.open;
+            XP.open = function (method, url) {
+              try {
+                if (bad(String(url), method || 'GET')) {
+                  var a = Array.prototype.slice.call(arguments);
+                  a[1] = 'about:blank';
+                  return oOpen.apply(this, a);
+                }
+              } catch (e) {}
+              return oOpen.apply(this, arguments);
+            };
+          }
+        } catch (e) {}
+        try {
+          var nav = self.navigator;
+          if (nav && typeof nav.sendBeacon === 'function') {
+            var oBeacon = nav.sendBeacon;
+            nav.sendBeacon = function (url) {
+              try { if (bad(String(url), 'POST')) return false; } catch (e) {}
+              return oBeacon.apply(this, arguments);
+            };
+          }
+        } catch (e) {}
+        try {
+          if (wsg && self.Reflect && typeof Reflect.construct === 'function') {
+            var wrapCtor = function (name) {
+              var O = self[name];
+              if (typeof O !== 'function') return;
+              var W = function (url) {
+                if (!new.target) return O.apply(this, arguments);
+                var hit = false;
+                try { hit = bad(String(url), 'GET', true); } catch (e) {}
+                if (hit) throw new DOMException("Failed to construct '" + name + "': the connection was blocked.", 'SecurityError');
+                return Reflect.construct(O, arguments, new.target);
+              };
+              W.prototype = O.prototype;
+              var cs = ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'];
+              for (var q = 0; q < cs.length; q++) if (cs[q] in O) W[cs[q]] = O[cs[q]];
+              try { Object.defineProperty(W, 'name', { value: O.name }); } catch (e) {}
+              self[name] = W;
+            };
+            wrapCtor('WebSocket');
+            wrapCtor('EventSource');
+          }
+        } catch (e) {}
+        try {
+          if (typeof self.Worker === 'function' && self.Blob && self.URL && URL.createObjectURL) {
+            var shimUrl = null, kept = {};
+            var mkShim = function () {
+              if (shimUrl) return shimUrl;
+              var src = '(' + mkGuard.toString() + ')(' + JSON.stringify(ph) + ',' + JSON.stringify(cfg) + ',' + (wsg ? 'true' : 'false') + ',' + mkBad.toString() + ');';
+              shimUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+              return shimUrl;
+            };
+            var OW = self.Worker;
+            var WW = function (u, o) {
+              try {
+                var s = String(u);
+                if (s.indexOf('blob:') === 0) {
+                  var mod = !!(o && o.type === 'module');
+                  var wrapSrc = mod
+                    ? 'import ' + JSON.stringify(mkShim()) + ';import ' + JSON.stringify(s) + ';'
+                    : 'importScripts(' + JSON.stringify(mkShim()) + ',' + JSON.stringify(s) + ');';
+                  var wrap = URL.createObjectURL(new Blob([wrapSrc], { type: 'text/javascript' }));
+                  kept[s] = 1;
+                  return o === undefined ? new OW(wrap) : new OW(wrap, o);
+                }
+              } catch (e) {}
+              return o === undefined ? new OW(u) : new OW(u, o);
+            };
+            WW.prototype = OW.prototype;
+            self.Worker = WW;
+            var oRev = URL.revokeObjectURL;
+            URL.revokeObjectURL = function (u) {
+              if (kept[u]) {
+                var a = arguments, t = this;
+                setTimeout(function () { try { oRev.apply(t, a); } catch (e) {} }, 20000);
+                return;
+              }
+              return oRev.apply(this, arguments);
+            };
+          }
+        } catch (e) {}
+      } catch (e) {}
+    };
+    // v0.36.86: worker blob: dibungkus supaya transport-nya juga digagalkan ([workerGuard]).
+    // v0.36.533: blob module ikut lewat wrapper module (import shim lalu import asli; ekspor entri worker tidak dipakai,
+    // impor relatif di dalam asli tetap relatif ke blob aslinya). Worker URL/data: diteruskan apa adanya: membungkusnya
+    // jadi blob mengubah base URL, impor relatif, dan identitas, jadi transport-nya hanya kena intercept Kotlin.
     if (window.__dumulWG && !(window.__dumulChal && window.__dumulChal.on) && typeof Worker === 'function' && window.Blob && URL.createObjectURL) {
       var shimUrl = null, kept = {};
       var mkShim = function () {
         if (shimUrl) return shimUrl;
-        var src = '(function(){try{var of=self.fetch;if(typeof of!=="function")return;var mk=' + mkBad.toString() + ';var bad=mk(' + JSON.stringify(ph) + ',' + JSON.stringify(cfg) + ');' +
-          'self.fetch=function(i,n){try{var u=typeof i===\"string\"?i:((i&&i.url)||String(i));var m=(n&&n.method)||(i&&i.method)||\"GET\";' +
-          'if(bad(u,m))return Promise.reject(new TypeError(\"Failed to fetch\"));}catch(e){}return of.apply(this,arguments);};}catch(e){}})();';
+        var src = '(' + mkGuard.toString() + ')(' + JSON.stringify(ph) + ',' + JSON.stringify(cfg) + ',' + (window.__dumulWSG ? 'true' : 'false') + ',' + mkBad.toString() + ');';
         shimUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
         return shimUrl;
       };
@@ -474,8 +580,12 @@ internal object AdScripts {
       var W = function (u, o) {
         try {
           var s = String(u);
-          if (s.indexOf('blob:') === 0 && !(o && o.type === 'module')) {
-            var wrap = URL.createObjectURL(new Blob(['importScripts(' + JSON.stringify(mkShim()) + ',' + JSON.stringify(s) + ');'], { type: 'text/javascript' }));
+          if (s.indexOf('blob:') === 0) {
+            var mod = !!(o && o.type === 'module');
+            var wrapSrc = mod
+              ? 'import ' + JSON.stringify(mkShim()) + ';import ' + JSON.stringify(s) + ';'
+              : 'importScripts(' + JSON.stringify(mkShim()) + ',' + JSON.stringify(s) + ');';
+            var wrap = URL.createObjectURL(new Blob([wrapSrc], { type: 'text/javascript' }));
             kept[s] = 1;
             return o === undefined ? new OW(wrap) : new OW(wrap, o);
           }

@@ -1,0 +1,1 @@
+Worker guard expanded: the shim inside blob classic and module workers now fails fetch, XHR, and sendBeacon, strong-verdict WebSocket/EventSource is held when its switch is on, and nested workers are wrapped too.
