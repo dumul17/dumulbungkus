@@ -53,7 +53,7 @@ class DownloadLauncherTest {
     /** v0.36.563 (M9): antrean tertinggal dimulai lagi saat app ke depan, dari layar utama dan browser. */
     @Test fun resumeQueuedDipanggilSaatAppKeDepan() {
         assertEquals(
-            mapOf("BrowserLifecycle.kt" to 1, "ComposeHostActivity.kt" to 1, "DownloadLauncher.kt" to 1),
+            mapOf("BrowserLifecycle.kt" to 1, "ComposeHostActivity.kt" to 1),
             counts("DownloadLauncher.resumeQueued"),
         )
     }

@@ -146,14 +146,14 @@ class QueueDedupTest {
     /** Himpunan file hanya dihitung bila link dan struktur sudah cocok (hemat untuk share besar). */
     @Test fun daftarFileDihitungMalas() {
         var n = 0
-        val beda = QueueDedup.Flight(false, "Z", null, "X", true) { n++; setOf("/a") }
-        val struktur = QueueDedup.Flight(false, "Z", null, "L", false) { n++; setOf("/a") }
+        val beda = QueueDedup.Flight(false, "Z", null, "X", true, { n++; setOf("/a") })
+        val struktur = QueueDedup.Flight(false, "Z", null, "L", false, { n++; setOf("/a") })
         assertNull(dup(listOf(beda, struktur), setOf("/a"), keep = true))
         assertEquals(0, n)
-        val cocok = QueueDedup.Flight(false, "Z", null, "L", true) { n++; setOf("/a") }
+        val cocok = QueueDedup.Flight(false, "Z", null, "L", true, { n++; setOf("/a") })
         assertSame(cocok, dup(listOf(cocok), setOf("/a"), keep = true))
         assertEquals(1, n)
-        assertTrue(inQ(listOf(QueueDedup.Flight(true, "F", null, "L", true) { n++; setOf("/a") }), "F", folder = true, paths = null))
+        assertTrue(inQ(listOf(QueueDedup.Flight(true, "F", null, "L", true, { n++; setOf("/a") })), "F", folder = true, paths = null))
         assertEquals(1, n)
     }
 
