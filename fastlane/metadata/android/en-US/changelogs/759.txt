@@ -1,0 +1,1 @@
+Blank ad boxes are re-checked even on idle pages; Diagnostics now describes the box on screen.

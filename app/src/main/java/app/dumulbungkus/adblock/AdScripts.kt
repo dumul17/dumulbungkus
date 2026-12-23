@@ -1519,7 +1519,7 @@ internal object AdScripts {
       if (!r.ok || !r.slot || r.txt > 60) { el.__dumulPend = 0; continue; }
       try { var rc = el.getBoundingClientRect(); if (rc.height > vh * 0.9 || rc.width > vw * 1.5) continue;
         if (r.hidup && (rc.width > 760 || rc.height > 620 || rc.width < 50 || rc.height < 30)) continue; } catch (e) {} // v0.36.522: ukuran slot saja
-      if (!el.__dumulPend) { el.__dumulPend = S.runs; continue; }
+      if (!el.__dumulPend) { el.__dumulPend = S.runs; again(); continue; }
       if (el.__dumulPend >= S.runs) continue;
       if (promoKept(el)) continue; // v0.36.519: pengecualian pengguna di kotak/anaknya menang
       if (hide(el, 'label-css')) { if (r.hidup) el.__dumulHidup = 1; S.pbox.push(el); collapseUp(el); shellUp(el); }
@@ -1605,7 +1605,7 @@ internal object AdScripts {
         try { why = floatWhy(el, vw, vh); } catch (e) { why = 'gagal'; }
         el.__dumulFw = why;
         if (!why) {
-          if (!el.__dumulFp) { el.__dumulFp = S.runs || 1; continue; }
+          if (!el.__dumulFp) { el.__dumulFp = S.runs || 1; again(); continue; } // v0.36.548: melayang juga dua pindai, jangan menggantung di halaman diam
           if (el.__dumulFp >= S.runs) continue;
           if (hide(el, 'melayang')) S.fbox.push(el);
           continue;
@@ -1696,7 +1696,7 @@ internal object AdScripts {
       var r = pseudoWalk(el);
       if (!r.ok || r.txt > 60 || (!r.slot && r.txt > 0)) { el.__dumulPend2 = 0; continue; }
       try { var rc = el.getBoundingClientRect(); if (rc.width < 50 || rc.height < 30 || rc.height > vh * 1.5 || rc.width > vw * 1.5) continue; } catch (e) { continue; }
-      if (!el.__dumulPend2) { el.__dumulPend2 = S.runs || 1; continue; }
+      if (!el.__dumulPend2) { el.__dumulPend2 = S.runs || 1; again(); continue; }
       if (el.__dumulPend2 >= S.runs) continue;
       if (promoKept(el)) continue;
       if (hide(el, 'ads-slot')) { S.pbox.push(el); collapseUp(el); shellUp(el); }
@@ -1748,7 +1748,7 @@ internal object AdScripts {
         if (rc.width < vw * 0.5 || rc.width > vw * 1.5 || rc.height < 80 || rc.height > vh * 1.5) { why = 'ukuran ' + Math.round(rc.width) + 'x' + Math.round(rc.height); continue; }
       } catch (e) { why = 'ukuran gagal'; continue; }
       if (promoKept(target) || (alsoBar && promoKept(alsoBar))) { why = 'kept'; continue; }
-      if (!target.__dumulPend3) { target.__dumulPend3 = S.runs || 1; why = 'menunggu pindai kedua'; continue; }
+      if (!target.__dumulPend3) { target.__dumulPend3 = S.runs || 1; why = 'menunggu pindai kedua'; again(); continue; }
       if (target.__dumulPend3 >= S.runs) { why = 'menunggu pindai kedua'; continue; }
       if (hide(target, 'parallax-scroll')) {
         S.pbox.push(target);
@@ -2043,6 +2043,25 @@ internal object AdScripts {
     try { scanFrames(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.543
     try { scanBanner(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.543
   }
+  // v0.36.548: syarat "dua pindai" dulu hanya maju kalau halaman kebetulan berubah lagi; di halaman yang diam
+  // kandidatnya menggantung. Sekarang pindai keduanya dijadwalkan sendiri (tetap dibatasi 30 pindai di sched).
+  var againTimer = 0;
+  function again() { if (againTimer) return; againTimer = setTimeout(function () { againTimer = 0; sched(); }, 1600); }
+  // v0.36.548: untuk Diagnosa, apa yang menempati kotak kosong di tengah atas layar + vonis pseudoWalk tiap leluhur.
+  // Hanya tag/id/kelas dan ukuran, tidak mengubah apa pun.
+  window.__dumulBlankWhy = function () {
+    var out = [];
+    try {
+      var el = document.elementFromPoint((window.innerWidth || 2) / 2, (window.innerHeight || 3) / 3);
+      for (var i = 0; el && i < 7 && el !== document.body && el !== document.documentElement; el = el.parentElement, i++) {
+        var rc = el.getBoundingClientRect(), cs = getComputedStyle(el), r = pseudoWalk(el);
+        out.push(describe(el) + ' ' + Math.round(rc.width) + 'x' + Math.round(rc.height) + ' pos=' + cs.position
+          + ' minH=' + cs.minHeight + ' padT=' + cs.paddingTop + ' anak=' + el.children.length
+          + ' ok=' + r.ok + ' slot=' + r.slot + ' teks=' + r.txt + (r.why ? ' sebab=' + r.why : ''));
+      }
+    } catch (e) { out.push('gagal: ' + e.message); }
+    return out;
+  };
   var timer = 0, last = 0;
   function sched() {
     if (S.off || S.runs >= 30 || timer) return;
@@ -2840,6 +2859,8 @@ internal object AdScripts {
         // v0.36.547: sebab tolak banner fixed + isi iframe about:blank ukuran baku (host+path saja)
         if (c.ban && c.ban.length) a.push('banner tolak: ' + c.ban.join(' | '));
         if (c.frm && c.frm.length) a.push('iframe blank tolak: ' + c.frm.join(' | '));
+        // v0.36.548
+        if (window.__dumulBlankWhy) { a.push('kotak di 1/3 atas layar (dalam -> luar):'); window.__dumulBlankWhy().forEach(function (l) { a.push('  ' + l); }); }
       }
       var tw = document.createTreeWalker(document.body, 4, null), tn, k = 0, seen = 0;
       while ((tn = tw.nextNode()) && k < 8000 && seen < 8) {

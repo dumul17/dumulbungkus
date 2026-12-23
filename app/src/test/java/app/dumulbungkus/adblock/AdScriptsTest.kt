@@ -199,6 +199,21 @@ class AdScriptsTest {
         assertTrue("why iframe di Diagnosa", "'iframe blank tolak: '" in AdScripts.DIAG_JS && "S.frm = frm;" in s)
     }
 
+    // v0.36.548: syarat dua pindai (label-CSS/ads-slot/parallax-scroll/melayang) menjadwalkan pindai
+    // keduanya sendiri, kandidat yang muncul telat di halaman diam tidak menggantung; Diagnosa
+    // mencatat kotak di 1/3 atas layar (tag/id/kelas + ukuran + vonis pseudoWalk, tanpa teks/tautan).
+    @Test fun collapsePindaiKeduaDijadwalkanDanDiagnosaKotakKosong() {
+        val s = AdScripts.COLLAPSE_JS
+        assertTrue("again satu timer saja", "var againTimer = 0;" in s && "if (againTimer) return;" in s)
+        assertTrue("pend label-CSS dijadwalkan", "el.__dumulPend = S.runs; again();" in s)
+        assertTrue("pend ads-slot dijadwalkan", "el.__dumulPend2 = S.runs || 1; again();" in s)
+        assertTrue("pend parallax-scroll dijadwalkan", "target.__dumulPend3 = S.runs || 1; why = 'menunggu pindai kedua'; again();" in s)
+        assertTrue("pend melayang dijadwalkan", "el.__dumulFp = S.runs || 1; again();" in s)
+        assertTrue("tetap dibatasi 30 pindai", "S.runs >= 30" in s)
+        assertTrue("kotak kosong di Diagnosa", "window.__dumulBlankWhy = function" in s && "kotak di 1/3 atas layar" in AdScripts.DIAG_JS)
+        assertTrue("blankWhy tanpa teks/tautan", "elementFromPoint" in s && !Regex("""r\.tx\b""").containsMatchIn(s.substringAfter("window.__dumulBlankWhy").substringBefore("var timer = 0, last = 0;")))
+    }
+
     // v0.36.543: sisa Missav tanpa label/selektor (collapse disembunyikan=0): iframe ukuran baku /smartpop/ lintas situs,
     // iframe ukuran baku about:blank kosong/berisi iframe iklan saja, banner fixed sudut bawah tanpa teks satu tautan
     // lintas situs. Menetap >= 3,9 dtk dua pindai, kept menang, revive/Undo ikut; widget hidup tidak disentuh.
