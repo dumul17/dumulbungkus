@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** v0.36.526: catatan sementara sejak create() menutup balapan POST popunder yang mulai sebelum take() async. v0.36.520: bajak tab asal sesudah popup TAB (popunder) ditahan sempit; ketukan user dan pagar konteks tetap lolos. v0.36.523: tanpa kedaluwarsa waktu, mati hanya kalau user mengambil alih tab pembuka lagi. v0.36.524: tujuan NEVER utuh (google.com) tidak lagi dikecualikan, hanya login tepercaya sempit. */
+/** v0.36.526: catatan sementara sejak create() menutup balapan POST popunder yang mulai sebelum take() async. v0.36.520: bajak tab asal sesudah popup TAB (popunder) ditahan sempit; ketukan user dan pagar konteks tetap lolos. v0.36.523: tanpa kedaluwarsa waktu, mati hanya kalau user mengambil alih tab pembuka lagi. v0.36.524: tujuan NEVER utuh (google.com) tidak lagi dikecualikan, hanya login tepercaya sempit. v0.36.528: gestur tab latar bukan ambil alih, hop latar lolos tercatat sekali. */
 class TabHijackTest {
     private fun hostOf(url: String): String =
         url.substringAfter("://").substringBefore('/').substringBefore('?').lowercase().removePrefix("www.")
@@ -29,6 +29,19 @@ class TabHijackTest {
     )
 
     private fun sesudahPopup(): TabHijack = TabHijack().also { it.notePopupTab(1, "eporner.com") }
+
+    private fun heldBackground(
+        t: TabHijack,
+        url: String = "https://711gp.net/index?up=exopopunder",
+        key: Int = 1,
+        enabled: Boolean = true,
+        allowed: Set<String> = emptySet(),
+        trusted: Set<String> = emptySet(),
+        share: Boolean = false,
+    ): Boolean = t.heldBackground(
+        key, url, enabled, ::hostOf, ::sameSite,
+        { it in allowed }, { it in trusted }, { share },
+    )
 
     private fun startedHeld(
         t: TabHijack,
@@ -370,6 +383,65 @@ class TabHijackTest {
         assertFalse(held(login, url = getape))
         login.markAssessed(1, getape)
         assertFalse(startedHeld(login, url = "https://accounts.google.com/o/oauth2/auth", trusted = setOf("accounts.google.com")))
+    }
+
+    @Test fun hopLatarBergesturDitahanBukanAmbilAlih() {
+        // v0.36.528: tab pembuka ditahan hidup di latar (lepas layar + onPause) — user mustahil mengetuknya, jadi
+        // gestur yang terbawa ketukan play/sintetis bukan ambil alih. heldBackground sengaja tanpa parameter
+        // gestur: hop lintas situs di latar ditahan persis startedHeld, warisan 521 utuh.
+        val t = TabHijack()
+        t.beginPopup(1, "eporner.com")
+        t.confirmPopup(1)
+        assertTrue(t.attachDestination(1, 2, listOf("https://www.eporner.com/video-x/")))
+        assertTrue(heldBackground(t))
+        assertEquals(2, t.peekWarisan(1)?.destKey)
+        assertTrue(t.diawasi(1)) // ditahan tidak mengonsumsi pengawasan
+        // hop satu situs bergestur di latar lolos dan pengawasan tetap hidup, hop lintas situs berikutnya ditahan
+        val satu = sesudahPopup()
+        val getape = "https://www.eporner.com/getape/?mobile=1"
+        assertFalse(heldBackground(satu, url = getape))
+        assertTrue(satu.diawasi(1))
+        satu.markAssessed(1, getape)
+        assertTrue(heldBackground(satu))
+        // pagar konteks latar utuh: login tepercaya sempit, tujuan diizinkan, share, saklar mati tetap lolos
+        assertFalse(heldBackground(sesudahPopup(), url = "https://accounts.google.com/o/oauth2/auth", trusted = setOf("accounts.google.com")))
+        assertFalse(heldBackground(sesudahPopup(), allowed = setOf("711gp.net")))
+        assertFalse(heldBackground(sesudahPopup(), share = true))
+        assertFalse(heldBackground(sesudahPopup(), enabled = false))
+        // google.com/search di latar tetap ditahan (524 tidak mundur), tab lain/tanpa popup lolos
+        assertTrue(heldBackground(sesudahPopup(), url = "https://www.google.com/search?q=x", trusted = setOf("accounts.google.com")))
+        assertFalse(heldBackground(sesudahPopup(), key = 2))
+        assertFalse(heldBackground(TabHijack()))
+    }
+
+    @Test fun diawasiDanSudahDinilaiBuatCatatanOkSekali() {
+        // v0.36.528: hop latar yang lolos dicatat ok hanya selagi diawasi dan hanya sekali — alamat yang sudah
+        // dinilai jalur navigasi (markAssessed) tidak dicatat ulang saat onPageStarted-nya jalan.
+        val t = sesudahPopup()
+        assertTrue(t.diawasi(1))
+        assertFalse(t.diawasi(2))
+        assertFalse(TabHijack().diawasi(1))
+        val getape = "https://www.eporner.com/getape/?mobile=1"
+        assertFalse(t.sudahDinilai(1, getape))
+        t.markAssessed(1, getape)
+        assertTrue(t.sudahDinilai(1, getape))
+        assertFalse(t.sudahDinilai(1, "https://711gp.net/index?up=exopopunder")) // alamat lain tetap dinilai/dicatat
+        // normalisasi garis miring ujung WebView tidak membatalkan tanda
+        val slash = sesudahPopup()
+        slash.markAssessed(1, "https://www.eporner.com")
+        assertTrue(slash.sudahDinilai(1, "https://www.eporner.com/"))
+        // hop penghapus catatan (login tepercaya) lolos selagi diawasi, sesudahnya tidak diawasi lagi:
+        // baris ok-nya tercatat di hop itu, onPageStarted berikutnya tidak menambah baris kedua
+        val login = sesudahPopup()
+        assertTrue(login.diawasi(1))
+        assertFalse(heldBackground(login, url = "https://accounts.google.com/o/oauth2/auth", trusted = setOf("accounts.google.com")))
+        assertFalse(login.diawasi(1))
+        // ambil alih sungguhan di tab aktif tetap mematikan pengawasan dan tandanya
+        val ambil = sesudahPopup()
+        ambil.markAssessed(1, getape)
+        ambil.userTookOver(1)
+        assertFalse(ambil.diawasi(1))
+        assertFalse(ambil.sudahDinilai(1, getape))
     }
 
     @Test fun hostPembukaKosongTidakDicatatDanLabelTetap() {

@@ -1159,17 +1159,26 @@ class BrowserActivity : AppCompatActivity() {
      * [TabHijack.held] jalur NavGuard; vonis lain (BLOK/TAHAN/pola/debounce/strip) tetap urusan tab aktif, dan keadaan
      * tab aktif tidak disentuh. Yang diloloskan ditandai [TabHijack.markAssessed] supaya onPageStarted-nya tidak dinilai
      * ulang; hop satu situs (getape) lolos dan pengawasan tetap hidup buat hop lintas situs berikutnya. true = ditahan.
+     *
+     * v0.36.528: gestur di sini BUKAN ambil alih (dulu meniru NavGuard): tab ditahan lepas layar + onPause, user
+     * mustahil mengetuknya, gesturnya pasti terbawa ketukan play/sintetis. Dinilai [TabHijack.heldBackground] persis
+     * [TabHijack.startedHeld] — gestur diabaikan, hop lintas situs bergestur ikut ditahan, pagar konteks utuh.
+     * Hop yang lolos selagi diawasi dicatat ok (gesture/redirect apa adanya) supaya hop penghapus catatan
+     * (tepercaya/izin/share/saklar mati) kelihatan di Diagnosa, bukan senyap; tanda assessed menahan catatan
+     * dobel di [heldStarted]. Tab ditahan yang tidak diawasi tidak dicatat, supaya log 14 baris tidak banjir.
      */
     private fun heldNav(view: WebView?, url: String, gesture: Boolean, redirect: Boolean): Boolean {
         val v = view ?: return false
-        if (gesture && !redirect) tabHijack.userTookOver(System.identityHashCode(v)) // sekelas NavGuard: gestur bukan lompatan server = ambil alih
-        val hijack = tabHijack.held(
-            System.identityHashCode(v), url, gesture, AdBlock.enabled && AdBlock.navGuard,
+        val key = System.identityHashCode(v)
+        val diawasi = tabHijack.diawasi(key)
+        val hijack = tabHijack.heldBackground(
+            key, url, AdBlock.enabled && AdBlock.navGuard,
             AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
             AdBlock::isTrustedLoginNav, AdBlock::isShare,
         )
         if (!hijack) {
-            tabHijack.markAssessed(System.identityHashCode(v), url)
+            if (diawasi) AdBlock.noteNav(url, gesture, redirect, false, "ok") // v0.36.528: hop latar lolos tercatat, termasuk yang menghapus catatan
+            tabHijack.markAssessed(key, url)
             return false
         }
         AdBlock.noteNav(url, gesture, redirect, false, TabHijack.LABEL)
@@ -1184,16 +1193,24 @@ class BrowserActivity : AppCompatActivity() {
     /**
      * v0.36.527: halaman utama tab ditahan mulai dimuat ke [url] — jalur POST popunder di latar, yang tidak pernah
      * sampai ke shouldOverrideUrlLoading. Dinilai persis [PageEvents.started] jalur 525, hanya vonis bajakannya.
+     * v0.36.528: hop yang lolos selagi diawasi dicatat ok sekali — alamat yang sudah dinilai [heldNav]/NavGuard
+     * ([TabHijack.sudahDinilai]) tidak dicatat ulang, jadi satu hop satu baris.
      */
     private fun heldStarted(view: WebView?, url: String?) {
         val v = view ?: return
         if (url == null || !url.startsWith("http")) return
+        val key = System.identityHashCode(v)
+        val diawasi = tabHijack.diawasi(key)
+        val sudahDinilai = tabHijack.sudahDinilai(key, url)
         if (!tabHijack.startedHeld(
-                System.identityHashCode(v), url, AdBlock.enabled && AdBlock.navGuard,
+                key, url, AdBlock.enabled && AdBlock.navGuard,
                 AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
                 AdBlock::isTrustedLoginNav, AdBlock::isShare,
             )
-        ) return
+        ) {
+            if (diawasi && !sudahDinilai) AdBlock.noteNav(url, false, false, false, "ok") // v0.36.528: hop POST latar lolos tercatat sekali
+            return
+        }
         v.stopLoading()
         AdBlock.noteNav(url, false, false, false, TabHijack.LABEL)
         AdBlock.blockedOnPage.incrementAndGet()

@@ -134,6 +134,16 @@ internal class PopupTrail(private val windowMs: Long = PopupBurst.WINDOW_MS) {
  * yang diloloskan ditandai [markAssessed]); panggilan balik lain tab latar tetap polos supaya tidak menyentuh
  * keadaan tab aktif, dan titipan parkir activity hancur tetap polos seluruhnya.
  *
+ * v0.36.528 (gestur latar bukan ambil alih): penilaian tab ditahan 527 masih meniru NavGuard untuk gestur — hop
+ * bergestur bukan lompatan server dianggap user mengambil alih ([userTookOver]) dan hopnya lolos. Premisnya runtuh
+ * di latar: tab ditahan lepas dari layar + onPause, user tidak mungkin mengetuknya, jadi gestur di sana pasti
+ * terbawa ketukan play atau sintetis (sekelas alasan 525 mengabaikan gestur POST). Hop latar sekarang dinilai
+ * [heldBackground] persis [startedHeld]: gestur diabaikan, hop lintas situs bergestur ikut ditahan, satu situs
+ * lolos pengawasan hidup, pagar konteks 520-527 utuh. Hop latar yang lolos juga dicatat ok di Diagnosa pemanggil
+ * (hanya selagi diawasi, sekali: yang sudah [sudahDinilai] tidak dicatat ulang di onPageStarted) supaya log senyap
+ * sesudah POPUP-TAB tidak ambigu dan hop penghapus catatan kelihatan. Gestur tab AKTIF tetap ambil alih lewat
+ * NavGuard (syarat tidak ditahan TAHAN/pola utuh); jalur tepercaya/izin/share yang membuang catatan tidak diubah.
+ *
  * v0.36.521 (pindah jejak): ditahan saja menyisakan tab asal dobel dengan tab tujuan, dan batas tab cuma 6. Jadi snapshot
  * jejak pembuka ditempel ke catatan saat tab tujuan lahir ([attachDestination]), dan hanya kalau bajakan benar-benar
  * ditahan jejak itu dipindah ke daftar Kembali tab tujuan lalu tab asal ditutup tanpa Urungkan (tab yang sengaja dibuang
@@ -257,6 +267,17 @@ internal class TabHijack {
         catatan[key]?.assessedUrl = url
     }
 
+    /** v0.36.528: tab [key] sedang diawasi (ada catatan popup TAB yang belum mati). Pemanggil latar memakainya supaya catatan ok Diagnosa hanya untuk hop tab pembuka yang diawasi, bukan semua tab ditahan. */
+    fun diawasi(key: Int): Boolean = catatan.containsKey(key)
+
+    /**
+     * v0.36.528: alamat [url] di tab [key] sudah ditandai [markAssessed] (dinilai jalur navigasi/muat internal):
+     * onPageStarted-nya tidak dinilai ulang dan tidak dicatat ok kedua kali di Diagnosa. Garis miring ujung
+     * dinormalisasi WebView, jadi dibandingkan tanpa itu.
+     */
+    fun sudahDinilai(key: Int, url: String): Boolean =
+        catatan[key]?.assessedUrl?.trimEnd('/') == url.trimEnd('/')
+
     /**
      * v0.36.523: tab tujuan popup [destKey] ditutup user: warisannya dicabut (jejak tidak bisa dipindah ke tab yang sudah
      * tidak ada), tapi pengawasan tab pembuka tetap hidup; bajakan berikutnya jatuh ke spanduk Buka seperti 520.
@@ -306,6 +327,25 @@ internal class TabHijack {
     }
 
     /**
+     * v0.36.528: navigasi halaman utama tab pembuka yang sedang ditahan hidup di latar (shouldOverrideUrlLoading
+     * klien pengaman HeldWebs). Sengaja TANPA parameter gestur: tab latar lepas layar + onPause, user mustahil
+     * mengetuknya, jadi hasGesture di sini pasti terbawa ketukan play/sintetis dan bukan bukti ambil alih —
+     * [userTookOver] tidak boleh dipanggil untuk hop latar. Dinilai persis [startedHeld] (gestur diabaikan): hop
+     * lintas situs bergestur ikut ditahan, satu situs lolos dan pengawasan tetap hidup, pagar konteks yang
+     * meloloskan (saklar mati/diizinkan/login tepercaya sempit/share) membuang catatan seperti [held].
+     */
+    fun heldBackground(
+        key: Int,
+        url: String,
+        enabled: Boolean,
+        hostOf: (String) -> String,
+        sameSite: (String, String) -> Boolean,
+        isAllowed: (String) -> Boolean,
+        trustedNav: (String) -> Boolean,
+        isShare: (String) -> Boolean,
+    ): Boolean = held(key, url, false, enabled, hostOf, sameSite, isAllowed, trustedNav, isShare)
+
+    /**
      * v0.36.525: halaman utama tab [key] mulai dimuat ke [url] (onPageStarted) dan alamatnya belum dinilai jalur
      * lain: ini jalur yang tidak pernah sampai ke NavGuard, terutama form POST popunder (shouldOverrideUrlLoading
      * tidak dipanggil untuk POST). Dinilai persis [held] tanpa gestur: gestur ketukan play yang memicu popup ikut
@@ -323,7 +363,7 @@ internal class TabHijack {
         trustedNav: (String) -> Boolean,
         isShare: (String) -> Boolean,
     ): Boolean {
-        if (catatan[key]?.assessedUrl?.trimEnd('/') == url.trimEnd('/')) return false // muat internal bisa dinormalisasi WebView (garis miring ujung)
+        if (sudahDinilai(key, url)) return false // v0.36.528: satu definisi tanda sudah dinilai, dipakai juga penahan catatan ok dobel
         return held(key, url, false, enabled, hostOf, sameSite, isAllowed, trustedNav, isShare)
     }
 

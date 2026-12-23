@@ -146,8 +146,8 @@ class NavGuardTest {
         val a = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
         assertTrue(a.contains("heldWebs.hold(t, web, onNav = ::heldNav, onStarted = ::heldStarted)"))
         val nav = a.indexOf("private fun heldNav(")
-        val nilai = a.indexOf("tabHijack.held(", nav)
-        val tandai = a.indexOf("tabHijack.markAssessed(System.identityHashCode(v), url)", nav)
+        val nilai = a.indexOf("tabHijack.heldBackground(", nav)
+        val tandai = a.indexOf("tabHijack.markAssessed(key, url)", nav)
         val catat = a.indexOf("AdBlock.noteNav(url, gesture, redirect, false, TabHijack.LABEL)", nav)
         assertTrue("heldNav menilai lalu menandai yang lolos, mencatat yang ditahan", nav >= 0 && nilai > nav && tandai > nilai && catat > tandai)
         val mulai = a.indexOf("private fun heldStarted(")
@@ -155,6 +155,35 @@ class NavGuardTest {
         val stop = a.indexOf("v.stopLoading()", mulai)
         assertTrue("heldStarted menilai POST latar lalu menghentikan muatan", mulai >= 0 && nilaiMulai > mulai && stop > nilaiMulai)
         assertTrue(a.contains("AdBlock::isTrustedLoginNav"))
+    }
+
+    @Test fun gesturTabLatarBukanAmbilAlihHopLolosTercatatSekali() {
+        // v0.36.528: heldNav dulu meniru NavGuard (gestur bukan lompatan server = userTookOver + hop lolos), padahal
+        // tab ditahan lepas layar + onPause: gesturnya pasti terbawa ketukan play/sintetis. Sekarang dinilai
+        // heldBackground (gestur diabaikan persis startedHeld) dan hop lolos selagi diawasi dicatat ok sekali.
+        val a = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        val nav = a.indexOf("private fun heldNav(")
+        val mulai = a.indexOf("private fun heldStarted(", nav)
+        val tutup = a.indexOf("private fun hijackHeld(", mulai)
+        assertTrue("heldNav/heldStarted tidak ketemu", nav >= 0 && mulai > nav && tutup > mulai)
+        val badanNav = a.substring(nav, mulai)
+        val badanMulai = a.substring(mulai, tutup)
+        assertFalse("hop latar tidak boleh menghapus pengawasan", badanNav.contains("userTookOver"))
+        assertFalse("hop POST latar tidak boleh menghapus pengawasan", badanMulai.contains("userTookOver"))
+        assertTrue(badanNav.contains("tabHijack.heldBackground("))
+        assertFalse("gestur tidak boleh diteruskan ke penilai latar", badanNav.contains("tabHijack.held("))
+        // hop lolos tercatat ok dengan gesture/redirect apa adanya, hanya selagi diawasi
+        assertTrue(badanNav.contains("if (diawasi) AdBlock.noteNav(url, gesture, redirect, false, \"ok\")"))
+        // heldStarted: yang sudah dinilai heldNav/NavGuard tidak dicatat ulang, sisanya ok sekali
+        assertTrue(badanMulai.contains("val sudahDinilai = tabHijack.sudahDinilai(key, url)"))
+        assertTrue(badanMulai.contains("if (diawasi && !sudahDinilai) AdBlock.noteNav(url, false, false, false, \"ok\")"))
+        // pagar konteks latar tetap login sempit, bukan NEVER utuh
+        assertTrue(badanNav.contains("AdBlock::isTrustedLoginNav"))
+        assertFalse(badanNav.contains("AdBlock::isNever"))
+        // tab AKTIF tidak berubah: gestur NavGuard tetap ambil alih, hanya kalau tidak ditahan TAHAN/pola
+        val g = badan()
+        assertTrue(g.contains("if (view != null && request.hasGesture() && !request.isRedirect && !hold && !shapeHold) {"))
+        assertEquals("userTookOver dipanggil sekali saja di NavGuard", 1, Regex("tabHijack\\.userTookOver\\(").findAll(g).count())
     }
 
     @Test fun buangPelacakHanyaJalanKalauTidakDitahan() {

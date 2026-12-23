@@ -1,0 +1,1 @@
+A carried-over gesture in the background opener tab no longer disables hijack watching; background hops that pass are now recorded in Diagnostics.
