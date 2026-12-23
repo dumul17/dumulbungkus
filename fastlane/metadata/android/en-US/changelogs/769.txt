@@ -1,0 +1,1 @@
+Owl gaze: a collapsed ad slot inside a parallax wrapper now counts as evidence, so leftover top space collapses too; diagnostics record why owl did not act.

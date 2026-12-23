@@ -296,6 +296,22 @@ class AdScriptsTest {
         assertTrue("kelas dikenal tetap label saja", "known" !in fn)
     }
 
+    // v0.36.558: bukti top owl gaze (Sindo mode tes gap 493 top=480 perabot=0 owl-gaze=tidak):
+    // slot runtuh ber-morfem kuat di dalam leluhur ber-top atau saudara tepat sebelumnya jadi bukti,
+    // margin/padding tidak ikut jalur ini; Diagnosa mencatat why owl tidak bertindak.
+    @Test fun owlGazeBuktiTopDanWhy() {
+        val s = AdCollapseScripts.COLLAPSE_JS
+        val fn = s.substringAfter("function owlConsider(").substringBefore("function gapMeasure(tag)")
+        assertTrue("bukti top masuk evidence", "owlTopEvidence(p, best)" in s && "function owlTopEvidence(p, best)" in s)
+        assertTrue("hanya properti top bukan body", "p.prop !== 'top' || p.el === document.body" in s)
+        assertTrue("saudara tepat sebelumnya", "roots.push(p.el.previousElementSibling)" in s && "d < 2000" in s)
+        assertTrue("slot harus sudah runtuh", "n.__dumulCol" in s && "getComputedStyle(e).display === 'none'" in s && "slot hidup belum bukti" in s)
+        assertTrue("wajib nama parallax, footer/bawah ditolak", "/paral+ax/.test(nama)" in s && "!/footer|bottom|bawah/.test(nama)" in s && "if (!owlParalaxSlot(e)) continue;" in s)
+        assertTrue("morfem kuat token habis lawan ditolak", "function owlMorfemKuat(el)" in s && "hero|carousel|slider" in s && "idmuvi|gmr|ktz" in s && "closest('article')" in s)
+        assertTrue("why diagnosa", "why=tanpa-bukti" !in fn && "'tanpa-bukti'" in fn && "'properti-kurang-separuh'" in fn && "'celah-kecil'" in fn && "'tanpa-sebab'" in fn && "owl-gaze=tidak why=" in fn)
+        assertTrue("separuh dan ruang header tetap", "sum >= sisa * 0.5" in fn && "var allowed = sisa - reserve" in fn)
+    }
+
     // v0.36.543: sisa Missav tanpa label/selektor (collapse disembunyikan=0): iframe ukuran baku /smartpop/ lintas situs,
     // iframe ukuran baku about:blank kosong/berisi iframe iklan saja, banner fixed sudut bawah tanpa teks satu tautan
     // lintas situs. Menetap >= 3,9 dtk dua pindai, kept menang, revive/Undo ikut; widget hidup tidak disentuh.

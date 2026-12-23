@@ -1039,7 +1039,64 @@ internal object AdCollapseScripts {
   function owlAttached(e, el) { // bukti menempel: di dalam elemen penyebab atau tepat di sebelahnya
     return !!e && (owlContains(el, e) || e.previousElementSibling === el || e.nextElementSibling === el);
   }
+  // v0.36.558: bukti khusus sebab top leluhur (Sindo mode tes: gap 493, content-paralax top=480,
+  // perabot=0, owl-gaze=tidak walau slot parallax-nya sudah runtuh). Slot runtuh ber-morfem kuat
+  // (kamus yang sama dengan Diagnosa morfem 557, token terpecah habis, lawan carousel/hero/template
+  // ditolak) di DALAM leluhur ber-top -- urutan DOM tidak dituntut, slot parallax absolut bisa
+  // duduk sesudah konten pertama di DOM -- atau di saudara tepat sebelumnya membuktikan offset
+  // top itu ruang parallax, bukan margin hero sah (properti margin/padding tidak ikut jalur ini,
+  // syarat separuh celah + ruang header + kept/Undo tetap di owlConsider/owlNeutralize).
+  function owlMorfemKuat(el) {
+    var nama = (typeof el.className === 'string' ? el.className : '') + ' ' + (el.id || '');
+    var toks = nama.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+      .toLowerCase().split(/[^a-z]+/);
+    var inti = false, ad = false, banner = false, pos = false, slot = false;
+    for (var i = 0; i < toks.length; i++) {
+      var t = toks[i];
+      if (/^(hero|carousel|slider|slideshow|galeri|gallery|idmuvi|gmr|ktz)$/.test(t)) return false; // lawan/template bukan bukti
+      if (/^(iklan|ads|advert|advertisement|adsense|adchoices)$/.test(t)) inti = true;
+      else if (t === 'ad') ad = true;
+      else if (t === 'banner') banner = true;
+      else if (/^(atas|bawah|tengah|kanan|kiri|samping|header|footer|sidebar|sticky|float|floating|paralax|parallax|skin|top|bottom|left|right|center|middle|side|anchor)$/.test(t)) pos = true;
+      else if (/^(slot|box|unit|zone|container|wrap|wrapper|frame|space|area|block|billboard|megabillboard|leaderboard|skyscraper|gpt)$/.test(t)) slot = true;
+    }
+    return inti || (ad && (pos || slot || banner)) || (banner && (pos || slot));
+  }
+  // Jalur ini tidak melihat urutan DOM, jadi nama slot wajib parallax: iklan footer/bawah atau header di
+  // sebelah wrapper bukan bukti bahwa offset top yang sah itu ruang iklan.
+  function owlParalaxSlot(el) {
+    var nama = ((typeof el.className === 'string' ? el.className : '') + ' ' + (el.id || '')).toLowerCase();
+    return /paral+ax/.test(nama) && !/footer|bottom|bawah/.test(nama) && owlMorfemKuat(el);
+  }
+  function owlHidden(e) { // runtuh sendiri/leluhur (wrap collapseUp) atau display:none dari CSS kosmetik (pola 542)
+    for (var n = e; n && n !== document.body; n = n.parentElement) if (n.__dumulCol) return true;
+    try { return getComputedStyle(e).display === 'none'; } catch (x) { return false; }
+  }
+  function owlTopEvidence(p, best) {
+    if (p.prop !== 'top' || p.el === document.body) return false;
+    var roots = [p.el];
+    if (p.el.previousElementSibling) roots.push(p.el.previousElementSibling); // saudara tepat sebelumnya
+    for (var r = 0; r < roots.length; r++) {
+      var cands = [];
+      if (roots[r] !== p.el) cands.push(roots[r]);
+      try {
+        var desc = roots[r].querySelectorAll('*');
+        for (var d = 0; d < desc.length && d < 2000; d++) cands.push(desc[d]); // cap aman HP kecil
+      } catch (x) { continue; }
+      for (var i = 0; i < cands.length; i++) {
+        var e = cands[i];
+        if (!e || e === best || owlContains(e, best)) continue; // pembungkus konten bukan bukti
+        if (e.closest && e.closest('article')) continue;
+        if (!owlParalaxSlot(e)) continue;
+        if (!owlHidden(e)) continue; // slot hidup belum bukti ruang kosong
+        try { if (e.querySelector('form,input,textarea,select')) continue; } catch (x) { continue; }
+        return true;
+      }
+    }
+    return false;
+  }
   function owlEvidence(p, best, perabotEls, sibs, props) {
+    if (owlTopEvidence(p, best)) return true; // v0.36.558: slot runtuh morfem kuat di leluhur ber-top/saudara sebelumnya
     for (var i = 0; i < perabotEls.length; i++) if (owlAttached(perabotEls[i], p.el)) return true;
     for (var j = 0; j < sibs.length; j++) {
       if (/^(perabot|campuran):/.test(sibs[j].teks) && owlAttached(sibs[j].el, p.el)) return true;
@@ -1198,7 +1255,14 @@ internal object AdCollapseScripts {
       if (owlEvidence(props[j], best, perabotEls, sibs, props)) { eligible.push(props[j]); sum += props[j].val; }
     }
     var layak = gap >= 180 && gap >= vh * 0.2 && (cand.length > 0 || (eligible.length > 0 && sum >= gap * 0.5));
-    if (!layak) { S.owlSeen = ''; S.owlSeenN = 0; return ' owl-gaze=tidak'; }
+    if (!layak) { // v0.36.558: Diagnosa why owl tidak bertindak, biar celah syarat kebaca dari log saja
+      S.owlSeen = ''; S.owlSeenN = 0;
+      var why = (gap < 180 || gap < vh * 0.2) ? 'celah-kecil'
+        : (!props.length && !cand.length) ? 'tanpa-sebab'
+        : (!eligible.length && !cand.length) ? 'tanpa-bukti'
+        : 'properti-kurang-separuh';
+      return ' owl-gaze=tidak why=' + why;
+    }
     var sig = eligible.map(function (p) { return describe(p.el) + ':' + p.prop + ':' + Math.round(p.val / 20); }).join('|')
       + '#' + cand.map(function (x) { return describe(x.el) + ':' + Math.round(x.h / 20); }).join('|');
     if (S.owlSeen === sig) S.owlSeenN++; else { S.owlSeen = sig; S.owlSeenN = 1; }
