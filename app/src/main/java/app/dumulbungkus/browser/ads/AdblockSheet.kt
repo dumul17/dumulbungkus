@@ -42,7 +42,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
         val incognito: Boolean
         var lastBlockedPopup: String?
         fun startPickAd()
-        fun openBlocked(url: String)
+        fun openBlocked(url: String): Boolean
         fun info(msg: String)
     }
 
@@ -575,10 +575,10 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                             desc = activity.getString(R.string.br_ad_blocked_popup_desc),
                             value = AdBlock.hostOf(u).ifEmpty { "?" },
                         ) { c ->
-                            lastBlockedPopup = null
+                            // v0.36.567: tab penuh beda mode = tidak terbuka; alamat ditahan jangan dibuang, menu ini jalan pulangnya
+                            if (page.openBlocked(u)) lastBlockedPopup = null
                             needReload = false
                             c.close()
-                            page.openBlocked(u)
                         },
                     )
                 }

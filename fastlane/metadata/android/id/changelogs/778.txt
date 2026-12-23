@@ -1,0 +1,1 @@
+Sisa penyamaran dibereskan: alamat tab penyamaran tidak lagi muncul di catatan Diagnosa, popup yang ditahan dari tab penyamaran dilupakan saat sesi penyamaran berakhir, dan popup yang ditahan tidak hilang lagi kalau tab penuh beda mode menolak membukanya.

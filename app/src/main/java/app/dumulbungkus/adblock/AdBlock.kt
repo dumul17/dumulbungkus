@@ -280,8 +280,8 @@ object AdBlock {
     private val navLog = NavLog()
 
     /** Catat satu navigasi halaman utama untuk laporan Diagnosa ([navReport]); tidak dikosongkan saat halaman berganti. */
-    fun noteNav(url: String, gesture: Boolean, redirect: Boolean, onLink: Boolean, verdict: String) =
-        navLog.note(url, gesture, redirect, onLink, verdict)
+    fun noteNav(url: String, gesture: Boolean, redirect: Boolean, onLink: Boolean, verdict: String, incognito: Boolean = false) =
+        navLog.note(url, gesture, redirect, onLink, verdict, incognito = incognito)
 
     /** g = ada ketukan, r = lompatan server, L = ketukan pada tautan; "TAHAN" = ditahan, "BLOK" = host iklan. */
     fun navReport(): String = navLog.report()

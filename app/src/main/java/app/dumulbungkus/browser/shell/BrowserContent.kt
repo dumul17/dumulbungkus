@@ -30,6 +30,7 @@ internal class BrowserContent(
         val web: WebView
         val pageUrl: String
         val blockedPopup: String?
+        val blockedPopupIncognito: Boolean
 
         /** WebView aktif beserta pembungkus tarik-untuk-muat-ulang; dipanggil sekali saat menumpuk lapisan. */
         fun wrappedWeb(): View
@@ -61,7 +62,7 @@ internal class BrowserContent(
         // spanduk "Ambil file" di atas halaman: link share yang dikenal ekstraktor dioper ke Cek di Beranda (seperti menu Bagikan)
         val grabBanner = GrabBanner(act, ink, closeButton, pageUrl = { host.pageUrl })
 
-        val popupBar = PopupBar(act, ink, banner = { downloadBanner.view }, blocked = { host.blockedPopup }, onOpen = { host.openBlockedPopup() })
+        val popupBar = PopupBar(act, ink, banner = { downloadBanner.view }, blocked = { host.blockedPopup }, blockedIncognito = { host.blockedPopupIncognito }, onOpen = { host.openBlockedPopup() })
 
         val findBar = FindBar(act, ink, web = { host.web }) { onClose -> iconButton(R.drawable.ic_close, act.getString(R.string.br_browser_close_find), 12, onClose) }
 

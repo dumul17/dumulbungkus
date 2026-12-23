@@ -125,6 +125,16 @@ class NavHoldTest {
         assertTrue(line.endsWith("..."))
     }
 
+    @Test fun alamatPenyamaranDisensorVonisTetap() {
+        // v0.36.567: Diagnosa bisa dibagikan; alamat tab penyamaran tidak boleh ikut, vonisnya saja
+        val log = NavLog()
+        log.note("https://rahasia.example/jalur?token=1", true, false, false, "TAHAN", at = 0, incognito = true)
+        log.note("https://biasa.example/", false, false, false, "ok", at = 0)
+        val r = log.report(now = 0)
+        assertEquals("-0s g-- TAHAN (penyamaran)\n-0s --- ok https://biasa.example/", r)
+        assertFalse(r.contains("rahasia"))
+    }
+
     @Test fun catatanMenyimpan14Terakhir() {
         val log = NavLog()
         for (i in 1..20) log.note("https://h$i.example/", false, false, false, "ok", at = 0)

@@ -35,6 +35,9 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
 
         /** v0.36.523: tab [gone] benar-benar ditutup; [goneWeb] WebView-nya saat ditutup (aktif atau ditahan), null kalau tidak ada. */
         fun tabClosed(gone: BrowserStore.Tab, goneWeb: android.webkit.WebView?)
+
+        /** v0.36.567: tab penyamaran terakhir tertutup dan profilnya dihapus; sisa popup penyamaran ikut dilupakan. */
+        fun incognitoWiped()
     }
 
     /**
@@ -42,13 +45,14 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
      * v0.36.437: [popup] = lahir dari window.open / target=_blank ([PopupWindows]); penandanya dipasang di sini, sesudah cek penuh,
      * jadi tab penuh (alamat dimuat di tab yang sama) tidak pernah menempelkan penanda ke tab user.
      */
-    fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = host.curTab().incognito, popup: Boolean = false) {
+    fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = host.curTab().incognito, popup: Boolean = false): Boolean {
         if (BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
             // penuh: link tetap terbuka, di tab yang sama — kecuali modenya beda (v0.36.566):
             // popup penyamaran tidak boleh mendarat (dan masuk riwayat) di tab biasa, begitu juga sebaliknya
-            if (url != null && incognito == host.curTab().incognito) host.go(url)
-            else BrowserToast.makeText(a, a.getString(R.string.br_tabs_max, BrowserStore.MAX_TABS), Toast.LENGTH_SHORT).show()
-            return
+            // v0.36.567: false = tidak ada yang dibuka (penuh beda mode); pemanggil popup ditahan tidak boleh membuang alamatnya
+            if (url != null && incognito == host.curTab().incognito) { host.go(url); return true }
+            BrowserToast.makeText(a, a.getString(R.string.br_tabs_max, BrowserStore.MAX_TABS), Toast.LENGTH_SHORT).show()
+            return false
         }
         host.freezeCurrent(keep = true, hold = fromLink) // v0.36.98: tab pembuka ditahan hidup supaya Kembali ke sana instan
         BrowserStore.tabs.add(BrowserStore.Tab().also {
@@ -59,6 +63,7 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
         BrowserStore.cur = BrowserStore.tabs.lastIndex
         host.openCurrent(url)
         host.persistTabs()
+        return true
     }
 
     /**
@@ -147,7 +152,7 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
             BrowserStore.cur = TabPlan.curAfterCloseOther(i, BrowserStore.cur)
             host.updateTabCount()
         }
-        if (tabs.none { it.incognito }) Incognito.wipe() // tab penyamaran terakhir tertutup: cookie dan data situsnya ikut hilang
+        if (tabs.none { it.incognito }) { Incognito.wipe(); host.incognitoWiped() } // tab penyamaran terakhir tertutup: cookie dan data situsnya ikut hilang
         host.tabClosed(gone, goneWeb) // v0.36.523: pengawasan bajak tab asal untuk tab ini selesai
         host.persistTabs()
     }

@@ -34,7 +34,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         val pageHost: String
         /** v0.36.566: [incognito] pembuka ikut disimpan, spanduk Buka tidak boleh membuka popup penyamaran di tab biasa. */
         fun rememberBlocked(url: String, incognito: Boolean)
-        fun showBlocked(url: String)
+        fun showBlocked(url: String, incognito: Boolean)
         /** v0.36.521: [openerKey] = identitas WebView pembuka, supaya jejak pembuka hanya ditempel kalau tab aktif masih pembukanya.
          * v0.36.566: [incognito] pembuka, bukan tab aktif saat alamat popup akhirnya tiba. */
         fun openTab(url: String, openerKey: Int, incognito: Boolean)
@@ -54,7 +54,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         val transport = msg.obj as? WebView.WebViewTransport ?: return false
         if (!isUserGesture) {
             // v0.36.88: dicatat ke Diagnosa (dulu ditolak diam-diam)
-            AdBlock.noteNav("(window.open tanpa ketukan)", false, false, false, "POPUP-TOLAK")
+            AdBlock.noteNav("(window.open tanpa ketukan)", false, false, false, "POPUP-TOLAK", incognito = page.incognito)
             return false
         }
         // v0.36.44: yang diketuk user tepat sebelum popup muncul: tautan sungguhan (href http) atau bukan
@@ -110,7 +110,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             val wodSite = if (AdBlock.enabled && !openerIncognito && !AdBlock.isAllowed(openerHost)) AdBlock.wodSite(openerHost) else ""
             val wodMark = trail.note(wodSite, ad || verdict == PopupVerdict.SCRIPT || shapeHeld, burstHeld, wodSite.isNotEmpty() && AdBlock.wodMarked(wodSite), SystemClock.elapsedRealtime())
             val wodFresh = wodMark && AdBlock.markWod(activity, wodSite)
-            AdBlock.noteNav(u, true, false, onLink, (if (shapeHeld) AdShape.POPUP_LABEL else if (burstHeld) PopupBurst.LABEL else verdict.label) + (if (wodFresh) "+WOD-TANDA" else "")) // v0.36.88
+            AdBlock.noteNav(u, true, false, onLink, (if (shapeHeld) AdShape.POPUP_LABEL else if (burstHeld) PopupBurst.LABEL else verdict.label) + (if (wodFresh) "+WOD-TANDA" else ""), incognito = openerIncognito) // v0.36.88
             // v0.36.447: skrip awal-dokumen hanya berlaku dokumen berikutnya; pasang ulang di tab pembuka SEKARANG supaya muat ulang pertama sudah bersenjata
             if (wodFresh && view != null) activity.runOnUiThread { AdBlock.installFrames(view) }
             if (ad || scripted) {
@@ -118,7 +118,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                 if (scripted) page.rememberBlocked(u, openerIncognito)
                 activity.runOnUiThread {
                     if (scripted) {
-                        page.showBlocked(u) // v0.36.80: spanduk dengan tombol Buka, bukan toast
+                        page.showBlocked(u, openerIncognito) // v0.36.80: spanduk dengan tombol Buka, bukan toast
                     } else {
                         BrowserToast.makeText(activity, activity.getString(R.string.br_browser_popup_blocked_ad), Toast.LENGTH_SHORT).show()
                     }
@@ -151,7 +151,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                     done = true
                     tabHijack.cancelPopup(openerKey) // v0.36.526: popup app link bukan tab, catatan sementara batal
                     val opened = AppLink.open(activity, app)
-                    AdBlock.noteNav(app.url, true, false, onLink, if (opened) "APP" else "APP-GAGAL")
+                    AdBlock.noteNav(app.url, true, false, onLink, if (opened) "APP" else "APP-GAGAL", incognito = openerIncognito)
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         killTmp()
                         if (!opened && !activity.isFinishing && !activity.isDestroyed) {
@@ -183,7 +183,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             if (!done) {
                 done = true
                 tabHijack.cancelPopup(openerKey) // v0.36.526: popup tanpa alamat bukan tab, catatan sementara batal
-                AdBlock.noteNav("(popup tanpa alamat)", true, false, onLink, "POPUP-KOSONG")
+                AdBlock.noteNav("(popup tanpa alamat)", true, false, onLink, "POPUP-KOSONG", incognito = openerIncognito)
                 killTmp()
             }
         }, 5_000)

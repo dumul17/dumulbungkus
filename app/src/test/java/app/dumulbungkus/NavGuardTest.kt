@@ -102,7 +102,7 @@ class NavGuardTest {
         val asal = e.indexOf("tabHijack.startedHeld(")
         val tujuan = e.indexOf("tabHijack.destChainStartedHeld(")
         assertTrue("destChainStartedHeld sesudah startedHeld", asal >= 0 && tujuan > asal)
-        assertTrue(e.contains("AdBlock.noteNav(url, false, false, false, TabHijack.CHAIN_LABEL)"))
+        assertTrue(e.contains("AdBlock.noteNav(url, false, false, false, TabHijack.CHAIN_LABEL, incognito = host.curTab().incognito)"))
         // pengawasan rantai dipasang saat tab tujuan lahir, hanya kalau catatan pembuka ada
         val a = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
         assertTrue(a.contains("tabHijack.diawasi(openerKey)"))
@@ -139,7 +139,7 @@ class NavGuardTest {
         val s = AkarSumber.berkas("browser/page/PageEvents.kt").readText()
         val nilai = s.indexOf("tabHijack.startedHeld(")
         val stop = s.indexOf("view.stopLoading()", nilai)
-        val catat = s.indexOf("AdBlock.noteNav(url, false, false, false, TabHijack.LABEL)", nilai)
+        val catat = s.indexOf("AdBlock.noteNav(url, false, false, false, TabHijack.LABEL, incognito = host.curTab().incognito)", nilai)
         val tutup = s.indexOf("host.hijackHeld(view, url)", nilai)
         val timpa = s.indexOf("host.pageUrl = url.orEmpty()", nilai)
         assertTrue("startedHeld tidak ketemu", nilai >= 0 && stop > nilai && catat > stop && tutup > catat)
@@ -177,7 +177,7 @@ class NavGuardTest {
         val nav = a.indexOf("private fun heldNav(")
         val nilai = a.indexOf("tabHijack.heldBackground(", nav)
         val tandai = a.indexOf("tabHijack.markAssessed(key, url)", nav)
-        val catat = a.indexOf("AdBlock.noteNav(url, gesture, redirect, false, TabHijack.LABEL)", nav)
+        val catat = a.indexOf("AdBlock.noteNav(url, gesture, redirect, false, TabHijack.LABEL, incognito = openerIncognito)", nav)
         assertTrue("heldNav menilai lalu menandai yang lolos, mencatat yang ditahan", nav >= 0 && nilai > nav && tandai > nilai && catat > tandai)
         val mulai = a.indexOf("private fun heldStarted(")
         val nilaiMulai = a.indexOf("tabHijack.startedHeld(", mulai)
@@ -202,10 +202,10 @@ class NavGuardTest {
         assertTrue(badanNav.contains("tabHijack.heldBackground("))
         assertFalse("gestur tidak boleh diteruskan ke penilai latar", badanNav.contains("tabHijack.held("))
         // hop lolos tercatat ok dengan gesture/redirect apa adanya, hanya selagi diawasi
-        assertTrue(badanNav.contains("if (diawasi) AdBlock.noteNav(url, gesture, redirect, false, \"ok\")"))
+        assertTrue(badanNav.contains("if (diawasi) AdBlock.noteNav(url, gesture, redirect, false, \"ok\", incognito = openerIncognito)"))
         // heldStarted: yang sudah dinilai heldNav/NavGuard tidak dicatat ulang, sisanya ok sekali
         assertTrue(badanMulai.contains("val sudahDinilai = tabHijack.sudahDinilai(key, url)"))
-        assertTrue(badanMulai.contains("if (diawasi && !sudahDinilai) AdBlock.noteNav(url, false, false, false, \"ok\")"))
+        assertTrue(badanMulai.contains("if (diawasi && !sudahDinilai) AdBlock.noteNav(url, false, false, false, \"ok\", incognito = openerIncognito)"))
         // pagar konteks latar tetap login sempit, bukan NEVER utuh
         assertTrue(badanNav.contains("AdBlock::isTrustedLoginNav"))
         assertFalse(badanNav.contains("AdBlock::isNever"))

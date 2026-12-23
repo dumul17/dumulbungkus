@@ -24,6 +24,9 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
     interface Host {
         val pageHost: String
 
+        /** v0.36.567: tab aktif penyamaran; alamatnya disensor di catatan Diagnosa ([AdBlock.noteNav]). */
+        val incognito: Boolean
+
         /** Navigasi ke [url] ditahan ([AdBlock.shouldHoldNav]): simpan sebagai popup terakhir dan tampilkan spanduk Buka. */
         fun held(url: String)
 
@@ -74,13 +77,13 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                 if (web != null && !(web == lastRescue && now - lastRescueAt < RESCUE_GAP_MS) && !AdBlock.shouldBlock(web, host.pageHost)) {
                     lastRescue = web
                     lastRescueAt = now
-                    AdBlock.noteNav(raw, gesture, request.isRedirect, false, "SKEMA-WEB")
+                    AdBlock.noteNav(raw, gesture, request.isRedirect, false, "SKEMA-WEB", incognito = host.incognito)
                     tabHijack.markAssessed(System.identityHashCode(view), web) // v0.36.525: muat internal penyelamatan FB
                     view.loadUrl(web)
                     return true
                 }
             }
-            AdBlock.noteNav(raw, gesture, request?.isRedirect == true, false, label)
+            AdBlock.noteNav(raw, gesture, request?.isRedirect == true, false, label, incognito = host.incognito)
             return true
         }
         // v0.36.17: halaman melempar ke host iklan (redirect, popunder): ditahan. Alamat dari kolom alamat (loadUrl) tidak lewat sini
@@ -89,7 +92,7 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
             // v0.36.437: dinilai SEBELUM BLOK: ketukan user atau navigasi non-lompatan-server mencabut penanda popup (tab sudah milik user)
             if (PopupBorn.settledBy(request.isRedirect, request.hasGesture())) host.popupSettled(view)
             if (AdBlock.shouldBlock(u, host.pageHost)) {
-                AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, false, "BLOK")
+                AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, false, "BLOK", incognito = host.incognito)
                 AdBlock.blockedOnPage.incrementAndGet()
                 host.adHopBlocked(view, u, request.isRedirect, request.hasGesture()) // v0.36.437 (popup B)
                 return true
@@ -138,7 +141,7 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                     return true
                 }
             }
-            AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else if (shapeHold) AdShape.NAV_LABEL else if (hijackHold) TabHijack.LABEL else if (chainHold) TabHijack.CHAIN_LABEL else "ok")
+            AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else if (shapeHold) AdShape.NAV_LABEL else if (hijackHold) TabHijack.LABEL else if (chainHold) TabHijack.CHAIN_LABEL else "ok", incognito = host.incognito)
             // v0.36.525: yang diloloskan di sini ditandai, onPageStarted-nya tidak dinilai ulang; yang ditahan tidak
             // ditandai, jadi alamat yang sama lewat POST (tak tercatat) sesudahnya tetap ditahan di PageEvents
             if (!hold && !shapeHold && !hijackHold && !chainHold && view != null) {
@@ -178,18 +181,18 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
         val destHost = AdBlock.hostOf(dest)
         if (destHost.isEmpty() || AdBlock.sameSite(destHost, mid)) return false
         if (AdBlock.shouldBlock(dest, host.pageHost)) {
-            AdBlock.noteNav(dest, true, false, onLink, "BLOK")
+            AdBlock.noteNav(dest, true, false, onLink, "BLOK", incognito = host.incognito)
             AdBlock.blockedOnPage.incrementAndGet()
             return true
         }
         // v0.36.445: tujuan berbentuk redirector ditahan (spanduk Buka), bukan dimuat: perantara FB/DDG yang membungkus smartlink bukan jalan tikus
         if (shapeHeld(dest, host.pageHost, AdBlock.enabled && AdBlock.navGuard)) {
-            AdBlock.noteNav(dest, true, false, onLink, AdShape.NAV_LABEL)
+            AdBlock.noteNav(dest, true, false, onLink, AdShape.NAV_LABEL, incognito = host.incognito)
             AdBlock.blockedOnPage.incrementAndGet()
             host.held(dest)
             return true
         }
-        AdBlock.noteNav(dest, true, false, onLink, "DEBOUNCE")
+        AdBlock.noteNav(dest, true, false, onLink, "DEBOUNCE", incognito = host.incognito)
         val tujuan = Privacy.strip(dest) ?: dest
         tabHijack.markAssessed(System.identityHashCode(view), tujuan) // v0.36.525: tujuan debounce muat internal
         view.loadUrl(tujuan)

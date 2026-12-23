@@ -29,9 +29,10 @@ internal class PopupBar(
     ink: Int,
     private val banner: () -> View,
     private val blocked: () -> String?,
+    private val blockedIncognito: () -> Boolean = { false },
     onOpen: () -> Unit,
 ) {
-    private val muted = HashMap<String, Long>() // v0.36.90: host -> waktu (elapsedRealtime) diamnya habis
+    private val muted = HashMap<String, Pair<Long, Boolean>>() // v0.36.90: host -> (waktu diamnya habis, asal penyamaran v0.36.567)
     private val autoHide = Runnable { view.visibility = View.GONE }
 
     private val text = TextView(activity).apply {
@@ -54,7 +55,7 @@ internal class PopupBar(
             background = null
             setPadding(pad, pad, pad, pad)
             setOnClickListener {
-                blocked()?.let { muted[AdBlock.hostOf(it)] = SystemClock.elapsedRealtime() + MUTE_MS }
+                blocked()?.let { muted[AdBlock.hostOf(it)] = (SystemClock.elapsedRealtime() + MUTE_MS) to blockedIncognito() }
                 hide()
             }
         }
@@ -73,13 +74,13 @@ internal class PopupBar(
     }
 
     /** Tampilkan spanduk Buka untuk popup [u] yang baru ditahan (kecuali hostnya sedang didiamkan). */
-    fun show(u: String) {
+    fun show(u: String, incognito: Boolean = false) {
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
             val host = AdBlock.hostOf(u)
-            val muteUntil = muted[host]
+            val muteUntil = muted[host]?.first
             if (muteUntil != null && SystemClock.elapsedRealtime() < muteUntil) {
-                AdBlock.noteNav(u, false, false, false, "SPANDUK-DIAM") // v0.36.88
+                AdBlock.noteNav(u, false, false, false, "SPANDUK-DIAM", incognito = incognito) // v0.36.88
                 return@runOnUiThread
             }
             text.text = activity.getString(R.string.br_popup_blocked_host, host.ifEmpty { "?" })
@@ -100,6 +101,11 @@ internal class PopupBar(
     fun hide() {
         release()
         view.visibility = View.GONE
+    }
+
+    /** v0.36.567: sesi penyamaran berakhir: host yang didiamkan dari tab penyamaran ikut dilupakan. */
+    fun forgetIncognito() {
+        muted.entries.removeAll { it.value.second }
     }
 
     /** Halaman baru: daftar diam dikosongkan dan spanduk lama disembunyikan. */

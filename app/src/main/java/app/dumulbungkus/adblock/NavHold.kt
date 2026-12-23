@@ -71,9 +71,10 @@ internal class NavLog {
 
     /** Catat satu navigasi halaman utama untuk laporan Diagnosa ([report]); tidak dikosongkan saat halaman berganti. */
     @Synchronized
-    fun note(url: String, gesture: Boolean, redirect: Boolean, onLink: Boolean, verdict: String, at: Long = System.currentTimeMillis()) {
+    fun note(url: String, gesture: Boolean, redirect: Boolean, onLink: Boolean, verdict: String, at: Long = System.currentTimeMillis(), incognito: Boolean = false) {
         if (navs.size >= 14) navs.removeAt(0)
-        val u = url.substringBefore('#').let { if (it.length > 120) it.take(120) + "..." else it }
+        // v0.36.567: alamat tab penyamaran tidak pernah masuk catatan Diagnosa (yang bisa dibagikan); vonisnya saja yang berguna
+        val u = if (incognito) "(penyamaran)" else url.substringBefore('#').let { if (it.length > 120) it.take(120) + "..." else it }
         val flags = (if (gesture) "g" else "-") + (if (redirect) "r" else "-") + (if (onLink) "L" else "-")
         navs.add(Pair(at, "$flags $verdict $u"))
     }

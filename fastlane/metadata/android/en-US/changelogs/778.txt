@@ -1,0 +1,1 @@
+Incognito leftovers cleaned up: incognito tab addresses no longer appear in the Diagnosa log, a held popup from an incognito tab is forgotten when the incognito session ends, and a held popup is no longer lost when full tabs in the other mode refuse to open it.

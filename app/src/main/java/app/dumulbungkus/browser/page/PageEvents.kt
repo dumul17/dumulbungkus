@@ -142,7 +142,7 @@ internal class PageEvents(
             )
         ) {
             view.stopLoading()
-            AdBlock.noteNav(url, false, false, false, TabHijack.LABEL)
+            AdBlock.noteNav(url, false, false, false, TabHijack.LABEL, incognito = host.curTab().incognito)
             AdBlock.blockedOnPage.incrementAndGet()
             if (!host.hijackHeld(view, url)) {
                 host.held(url) // spanduk Buka seperti 520
@@ -159,7 +159,7 @@ internal class PageEvents(
             )
         ) {
             view.stopLoading()
-            AdBlock.noteNav(url, false, false, false, TabHijack.CHAIN_LABEL)
+            AdBlock.noteNav(url, false, false, false, TabHijack.CHAIN_LABEL, incognito = host.curTab().incognito)
             AdBlock.blockedOnPage.incrementAndGet()
             host.held(url)
             if (view.canGoBack()) view.goBack()

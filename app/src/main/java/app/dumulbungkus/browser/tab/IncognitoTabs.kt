@@ -24,6 +24,9 @@ internal class IncognitoTabs(
         fun openCurrent(url: String?)
         fun updateTabCount()
         fun persistTabs()
+
+        /** v0.36.567: semua tab penyamaran ditutup dan profilnya dihapus; sisa popup penyamaran ikut dilupakan. */
+        fun incognitoWiped()
     }
 
     // ---------- mode penyamaran (v0.36.41) ----------
@@ -70,6 +73,7 @@ internal class IncognitoTabs(
         // WebView penyamaran yang masih dititipkan menahan profilnya: tanpa dibuang dulu, deleteProfile gagal dan cookie hidup lagi
         for (h in heldWebs.incognito()) heldWebs.drop(h)
         Incognito.wipe()
+        host.incognitoWiped()
         host.persistTabs()
     }
 }
