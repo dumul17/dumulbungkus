@@ -419,8 +419,7 @@ internal object AdCosmeticScripts {
 """
 
     /** v0.36.432: urungkan semua skrip penyembunyi sekaligus (sama dengan "Urungkan semua" Sapuan, plus runtuh slot dan kotak FB); skrip berhenti sampai dimuat ulang. */
-    internal const val HIDDEN_UNDO_ALL_JS =
-        "(function(){var n=0;try{if(window.__dumulSweepUndo)n+=window.__dumulSweepUndo()}catch(e){}" +
+    internal const val HIDDEN_UNDO_ALL_JS = "(function(){var n=0;try{if(window.__dumulSweepUndo)n+=window.__dumulSweepUndo()}catch(e){}" +
             "try{if(window.__dumulCollapseUndo)n+=window.__dumulCollapseUndo()}catch(e){}" +
             "try{if(window.__dumulFbBoxUndo)n+=window.__dumulFbBoxUndo()}catch(e){}" +
             "try{if(window.__dumulCssUndo)n+=window.__dumulCssUndo()}catch(e){}return n})()"
