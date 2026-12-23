@@ -2,7 +2,7 @@ package app.dumulbungkus.adblock
 
 /**
  * v0.36.555: skrip JS jaringan (mode tantangan [CHALLENGE_JS], penggagal fetch/XHR/WS/worker [NETFAIL_JS],
- * pemburu awal dokumen [PUSH_JS]) dipindah verbatim dari [AdScripts] (diet AdScripts batch 4).
+ * pemburu awal dokumen [PUSH_JS]) dipindah verbatim dari `AdScripts` (diet AdScripts batch 4).
  * Isi string identik byte-per-byte; nol perubahan perilaku/urutan suntik. Penanda __HOSTS__/__HP__/__TAILS__/__RULES__/__RPATHS__
  * tetap diganti pemakai, bukan di sini.
  */

@@ -1,63 +1,14 @@
 package app.dumulbungkus.adblock
 
 /**
- * v0.36.296: skrip JS adblock (pencatat jaringan, penggagal fetch, penyembunyi CSS, penyapu, pemburu kotak/ajakan aplikasi
- * Facebook, pemburu spanduk melayang, laporan Diagnosa) dipindah apa adanya dari [AdBlock] (pecah AdBlock, gaya `PageScripts`).
- * Isinya tidak berubah satu karakter pun; yang memakainya tetap [AdBlock] ([AdBlock.cosmeticJs], [AdBlock.buildFrameEntries],
- * [AdBlock.diagJs]). Penanda `__HOSTS__`/`__HP__`/`__TAILS__`/`__CSS__` diganti di sana, bukan di sini.
+ * v0.36.556: skrip JS collapse/owl gaze dipindah dari `AdScripts` (diet AdScripts batch 5, AdScripts pensiun)
+ * dan dijahit ulang empat potongan bertema di bawah batas konstanta UTF8 JVM 65535 byte. Gabungan runtime
+ * [COLLAPSE_JS] identik byte-per-byte dengan isi lama; jangan jadikan const (dilipat compiler, CI merah
+ * run 51298363697). Nol perubahan perilaku/urutan suntik; penanda __SEL__ tetap diganti [CosmeticJs].
  */
-internal object AdScripts {
-    /**
-     * v0.36.414 (adblock adaptif 4): "sweep-lite" + runtuhkan slot. Bawaan NYALA, ikut saklar CSS (bukan saklar [SWEEP_JS]), dipasang hanya
-     * lewat [CosmeticJs.build] (halaman utama). `__SEL__` = daftar selektor CSS yang sama dengan yang dipasang [COSMETIC_JS] (bawaan + situs
-     * + aturan pengguna). Semuanya `display:none` yang bisa diurungkan (`window.__dumulCollapseUndo()`), tanpa heuristik bentuk:
-     * (1) elemen yang cocok selektor itu disembunyikan juga lewat style inline kalau CSS-nya tidak berlaku (CSP, WebView lama);
-     * (2) pembungkus yang isinya tinggal slot tersembunyi, label "Advertisement"/"Iklan" berdiri sendiri, atau kotak kosong ikut
-     * disembunyikan, naik paling banyak 3 tingkat, supaya tidak tersisa lubang kosong; (3) label yang bersebelahan langsung dengan slot
-     * ikut disembunyikan; (4) pembungkus yang kemudian diisi konten lain dikembalikan; (5) v0.36.415: label "Advertisement"/"Iklan" juga
-     * jadi pemicu (slotnya tidak perlu cocok selektor): kotak terdekat yang isinya HANYA label + iframe pihak ketiga/`ins`/kotak kosong
-     * setinggi slot (tanpa teks, tautan, gambar besar, media, formulir) diruntuhkan; label yang terpisah dari slotnya dihapus bersama saudara
-     * slotnya. (6) v0.36.514: promo rumah sempit ("baca dengan sedikit/tanpa iklan", "ad-free") ikut diruntuhkan HANYA bila kotak
-     * sticky/fixed, teks <= 240 huruf, ada tautan/tombol, di luar artikel, dan tanpa media/formulir; data bayangan 512-513
-     * (Tempo 4 calon sticky/fixed bukan artikel, Kompas nol) jadi gerbang promosinya. (7) v0.36.519: kotak `.adsinfo` berlabel CSS
-     * "Ad" yang isinya iframe `srcdoc` KOSONG ikut diruntuhkan lewat jalur label-CSS yang sama (dua pindai, teks pendek, tautan http
-     * menolak). (8) v0.36.522: kotak yang sama berisi SATU iframe `srcdoc` HIDUP (kreatif iklan: tautan http/gambar/media di dalam,
-     * tanpa formulir/input/tombol, teks dalam <= 300 huruf, kotak <= 760x620) ikut diruntuhkan; kandidat label-CSS lain tetap menolak
-     * srcdoc terisi, dan kotak hidup dihidupkan lagi bila isinya berubah jadi bukan slot. (9) v0.36.543: sisa Missav tanpa
-     * label/selektor (collapse disembunyikan=0): iframe ukuran baku iklan yang path-nya `/smartpop/` lintas situs (sudah divonis
-     * jaringan sejak 538, elemennya tertinggal) atau `about:blank` yang dokumennya benar-benar kosong/berisi iframe iklan saja,
-     * dan banner fixed sudut bawah tanpa teks dengan tepat satu tautan lintas situs; ketiganya harus menetap >= 3,9 dtk di dua
-     * pindai, kept menang, revive/Undo ikut. (10) v0.36.546: frasa perabot Indonesia "Scroll kebawah untuk membaca
-     * artikel" (parallax Okezone tanpa label, slot dalamnya sudah runtuh) jadi pemicu pengganti label; kotak leluhur
-     * atau saudara sebelum bilah frasa hanya runtuh bila isinya slot + perabot saja, di luar artikel, dua pindai.
-     * (11) v0.36.547: pemicu teks label/frasa scroll menilai teks SESUDAH trim/normalisasi (cap panjang mentah
-     * sebelum trim membuat label berpadding Detik dan bilah Okezone tidak pernah masuk pindai), dan Diagnosa
-     * mencatat penghitung scanScroll + sebab tolak banner fixed + ringkasan isi iframe about:blank ukuran baku
-     * (host+path saja, tanpa query) supaya sisa 548/549 diputuskan dari data, bukan dugaan. (12) v0.36.551:
-     * promosi owl gaze dari bayangan 549/550 (gerbang daftar nyala: Okezone margin-top 500, Sindo top 480 +
-     * padding-top 173, Detik saudara billboard 525 berteks perabot; Kompas pushdown sesaat + Tempo bersih jadi
-     * lawan): celah menetap dua rekaman berurutan dengan sebab yang sama + bukti iklan yang menempel pada
-     * elemen penyebab (slot runtuh/perabot di dalam atau tepat di sebelahnya; slot di atas hero tidak
-     * membuktikan margin hero) -> saudara slot perabot tinggi diruntuhkan dulu lalu celah diukur ulang,
-     * properti penyebab persis dinetralisasi inline hanya bila menjelaskan >= separuh celah sisa, dengan
-     * pengurangan dibatasi celah dikurangi tinggi header fixed/sticky di atas (konten tidak naik ke bawah
-     * header; BUKAN cabut kelas, tanpa nama domain/kelas di keputusan). Sebab berubah antar rekaman dan
-     * sisa sesudah bertindak dinilai rekaman ulang terjadwal sendiri (dibatasi), elemen yang disentuh
-     * diawasi MutationObserver atribut style. kept menang, Undo memulihkan properti, revive mengembalikan
-     * saudara yang jadi konten, owlWatch memasang lagi bila situs mengembalikan properti/tampilan,
-     * dibatasi 3 kali per elemen lalu menyerah tercatat Diagnosa (anti loop observer situs), dan header
-     * fixed/sticky sesudah 3000 elemen tetap terbaca lewat titik tepi atas + calon semantik. Risiko sadar:
-     * hero sah tepat di bawah slot berparabot bisa kena, Undo jalannya, bukti tidak diperketat sampai
-     * Okezone/Sindo ikut lolos.
-     * Widget hidup lintas situs (KEEP `widget`) dan iframe lintas generik ukuran baku
-     * (wilayah sapuan opt-in) sengaja tidak disentuh. Elemen tersembunyi LAIN (menu, dialog) membuat
-     * pembungkus dianggap berisi, jadi tidak disentuh. Tidak menyentuh slot yang memuat media/formulir, tag struktur (main, article,
-     * nav, form, tabel, dst.), atau role penting. Satu `querySelectorAll` per pindai, jeda minimal 1,5 dtk, paling banyak 30 pindai.
-     */
-    // Susulan 551: COLLAPSE_JS melewati batas 65535 byte konstanta UTF8 JVM (CI run 51298363697),
-    // jadi dipecah dua konstanta dan digabung sekali saat object init. Isi JS-nya identik persis;
-    // jangan jadikan const lagi, gabungan const akan dilipat compiler jadi satu konstanta raksasa.
-    private const val COLLAPSE_JS_1 = """
+internal object AdCollapseScripts {
+    // Potongan inti + label/slot (furniture/describe/hide/label/scanLabels/pseudo/shellUp).
+    private const val COLLAPSE_INTI_JS = """
 (function () {
   if (window.top !== window || window.__dumulCollapse) return;
   var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
@@ -446,7 +397,10 @@ internal object AdScripts {
       if (hide(el, 'label-css')) { if (r.hidup) el.__dumulHidup = 1; S.pbox.push(el); collapseUp(el); shellUp(el); }
     }
   }
-  // v0.36.422: widget MELAYANG di sudut layar yang isinya media pihak ketiga (cam live, kartu "tonton sekarang"), tanpa label "Advertisement"
+"""
+
+    // Potongan melayang + promo + frame (scanFloat/scanPromo/scanAdsSlot/scanScroll/scanFrames).
+    private const val COLLAPSE_MELAYANG_JS = """  // v0.36.422: widget MELAYANG di sudut layar yang isinya media pihak ketiga (cam live, kartu "tonton sekarang"), tanpa label "Advertisement"
   // dan tanpa kelas yang bisa ditebak (kelas modul CSS berhash). Dikenali dari BENTUK + ISI: fixed/sticky, z-index tinggi, kecil, menempel
   // ke sudut, isinya hanya gambar/iframe iklan/video pihak ketiga + teks pendek, tanpa formulir dan tanpa media/tautan satu situs.
   // Dua pindai berurutan sebelum disembunyikan, bisa diurungkan (Undo), dikembalikan kalau kemudian berisi teks panjang/formulir.
@@ -788,10 +742,11 @@ internal object AdScripts {
     }
     S.frm = frm;
   }
+  // v0.36.547: bannerContentOk/bannerOk jadi versi why ('' = lolos) supaya Diagnosa mencatat penolak
 """
 
-    private const val COLLAPSE_JS_2 = """  // v0.36.547: bannerContentOk/bannerOk jadi versi why ('' = lolos) supaya Diagnosa mencatat penolak
-  // persis banner fixed Missav (fbox=0 tanpa sebab); syaratnya sendiri tidak berubah satu pun.
+    // Potongan banner + revive + scan (bannerWhy/scanBanner/revive/scan/again).
+    private const val COLLAPSE_BANNER_JS = """  // persis banner fixed Missav (fbox=0 tanpa sebab); syaratnya sendiri tidak berubah satu pun.
   function bannerContentWhy(el) {
     var role = el.getAttribute && el.getAttribute('role');
     if (role && ROLE.test(role)) return 'role';
@@ -999,7 +954,10 @@ internal object AdScripts {
     return out;
   };
 
-  // v0.36.549: bayangan ruang kosong atas (bedah ABPindo rc/:style). Diagnosa saja, nol mutasi: celah direkam
+"""
+
+    // Potongan owl gaze + gap + watch/Undo (gapMeasure/owl*/sched/Undo).
+    private const val COLLAPSE_OWL_JS = """  // v0.36.549: bayangan ruang kosong atas (bedah ABPindo rc/:style). Diagnosa saja, nol mutasi: celah direkam
   // otomatis 2/6/12 dtk sesudah skrip jalan (bukan saat Diagnosa diklik, posisi scroll saat itu menipu),
   // koordinat dokumen rect.top+scrollY. Konten bermakna = teks bukan LABEL/furniture() dan bukan fixed,
   // atau img/video besar; perabot di dalam celah dihitung, bukan dihitung konten. Penyebab ditelusuri dari
@@ -1436,5 +1394,52 @@ internal object AdScripts {
 })();
 """
 
-    internal val COLLAPSE_JS = COLLAPSE_JS_1 + COLLAPSE_JS_2
+    /**
+     * v0.36.414 (adblock adaptif 4): "sweep-lite" + runtuhkan slot. Bawaan NYALA, ikut saklar CSS (bukan saklar [AdCosmeticScripts.SWEEP_JS]), dipasang hanya
+     * lewat [CosmeticJs.build] (halaman utama). `__SEL__` = daftar selektor CSS yang sama dengan yang dipasang [AdCosmeticScripts.COSMETIC_JS] (bawaan + situs
+     * + aturan pengguna). Semuanya `display:none` yang bisa diurungkan (`window.__dumulCollapseUndo()`), tanpa heuristik bentuk:
+     * (1) elemen yang cocok selektor itu disembunyikan juga lewat style inline kalau CSS-nya tidak berlaku (CSP, WebView lama);
+     * (2) pembungkus yang isinya tinggal slot tersembunyi, label "Advertisement"/"Iklan" berdiri sendiri, atau kotak kosong ikut
+     * disembunyikan, naik paling banyak 3 tingkat, supaya tidak tersisa lubang kosong; (3) label yang bersebelahan langsung dengan slot
+     * ikut disembunyikan; (4) pembungkus yang kemudian diisi konten lain dikembalikan; (5) v0.36.415: label "Advertisement"/"Iklan" juga
+     * jadi pemicu (slotnya tidak perlu cocok selektor): kotak terdekat yang isinya HANYA label + iframe pihak ketiga/`ins`/kotak kosong
+     * setinggi slot (tanpa teks, tautan, gambar besar, media, formulir) diruntuhkan; label yang terpisah dari slotnya dihapus bersama saudara
+     * slotnya. (6) v0.36.514: promo rumah sempit ("baca dengan sedikit/tanpa iklan", "ad-free") ikut diruntuhkan HANYA bila kotak
+     * sticky/fixed, teks <= 240 huruf, ada tautan/tombol, di luar artikel, dan tanpa media/formulir; data bayangan 512-513
+     * (Tempo 4 calon sticky/fixed bukan artikel, Kompas nol) jadi gerbang promosinya. (7) v0.36.519: kotak `.adsinfo` berlabel CSS
+     * "Ad" yang isinya iframe `srcdoc` KOSONG ikut diruntuhkan lewat jalur label-CSS yang sama (dua pindai, teks pendek, tautan http
+     * menolak). (8) v0.36.522: kotak yang sama berisi SATU iframe `srcdoc` HIDUP (kreatif iklan: tautan http/gambar/media di dalam,
+     * tanpa formulir/input/tombol, teks dalam <= 300 huruf, kotak <= 760x620) ikut diruntuhkan; kandidat label-CSS lain tetap menolak
+     * srcdoc terisi, dan kotak hidup dihidupkan lagi bila isinya berubah jadi bukan slot. (9) v0.36.543: sisa Missav tanpa
+     * label/selektor (collapse disembunyikan=0): iframe ukuran baku iklan yang path-nya `/smartpop/` lintas situs (sudah divonis
+     * jaringan sejak 538, elemennya tertinggal) atau `about:blank` yang dokumennya benar-benar kosong/berisi iframe iklan saja,
+     * dan banner fixed sudut bawah tanpa teks dengan tepat satu tautan lintas situs; ketiganya harus menetap >= 3,9 dtk di dua
+     * pindai, kept menang, revive/Undo ikut. (10) v0.36.546: frasa perabot Indonesia "Scroll kebawah untuk membaca
+     * artikel" (parallax Okezone tanpa label, slot dalamnya sudah runtuh) jadi pemicu pengganti label; kotak leluhur
+     * atau saudara sebelum bilah frasa hanya runtuh bila isinya slot + perabot saja, di luar artikel, dua pindai.
+     * (11) v0.36.547: pemicu teks label/frasa scroll menilai teks SESUDAH trim/normalisasi (cap panjang mentah
+     * sebelum trim membuat label berpadding Detik dan bilah Okezone tidak pernah masuk pindai), dan Diagnosa
+     * mencatat penghitung scanScroll + sebab tolak banner fixed + ringkasan isi iframe about:blank ukuran baku
+     * (host+path saja, tanpa query) supaya sisa 548/549 diputuskan dari data, bukan dugaan. (12) v0.36.551:
+     * promosi owl gaze dari bayangan 549/550 (gerbang daftar nyala: Okezone margin-top 500, Sindo top 480 +
+     * padding-top 173, Detik saudara billboard 525 berteks perabot; Kompas pushdown sesaat + Tempo bersih jadi
+     * lawan): celah menetap dua rekaman berurutan dengan sebab yang sama + bukti iklan yang menempel pada
+     * elemen penyebab (slot runtuh/perabot di dalam atau tepat di sebelahnya; slot di atas hero tidak
+     * membuktikan margin hero) -> saudara slot perabot tinggi diruntuhkan dulu lalu celah diukur ulang,
+     * properti penyebab persis dinetralisasi inline hanya bila menjelaskan >= separuh celah sisa, dengan
+     * pengurangan dibatasi celah dikurangi tinggi header fixed/sticky di atas (konten tidak naik ke bawah
+     * header; BUKAN cabut kelas, tanpa nama domain/kelas di keputusan). Sebab berubah antar rekaman dan
+     * sisa sesudah bertindak dinilai rekaman ulang terjadwal sendiri (dibatasi), elemen yang disentuh
+     * diawasi MutationObserver atribut style. kept menang, Undo memulihkan properti, revive mengembalikan
+     * saudara yang jadi konten, owlWatch memasang lagi bila situs mengembalikan properti/tampilan,
+     * dibatasi 3 kali per elemen lalu menyerah tercatat Diagnosa (anti loop observer situs), dan header
+     * fixed/sticky sesudah 3000 elemen tetap terbaca lewat titik tepi atas + calon semantik. Risiko sadar:
+     * hero sah tepat di bawah slot berparabot bisa kena, Undo jalannya, bukti tidak diperketat sampai
+     * Okezone/Sindo ikut lolos.
+     * Widget hidup lintas situs (KEEP `widget`) dan iframe lintas generik ukuran baku
+     * (wilayah sapuan opt-in) sengaja tidak disentuh. Elemen tersembunyi LAIN (menu, dialog) membuat
+     * pembungkus dianggap berisi, jadi tidak disentuh. Tidak menyentuh slot yang memuat media/formulir, tag struktur (main, article,
+     * nav, form, tabel, dst.), atau role penting. Satu `querySelectorAll` per pindai, jeda minimal 1,5 dtk, paling banyak 30 pindai.
+     */
+    internal val COLLAPSE_JS = COLLAPSE_INTI_JS + COLLAPSE_MELAYANG_JS + COLLAPSE_BANNER_JS + COLLAPSE_OWL_JS
 }

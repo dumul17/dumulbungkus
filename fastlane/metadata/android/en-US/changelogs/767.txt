@@ -1,0 +1,1 @@
+Code diet: collapse and owl gaze scripts restitched by theme, old file retired, no behavior change.

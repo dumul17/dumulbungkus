@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v0.36.296: kunci isi skrip JS adblock sesudah dipindah dari AdBlock ke [AdScripts]. Yang dijaga: penanda yang diganti AdBlock
+ * v0.36.296: kunci isi skrip JS adblock sesudah dipindah dari AdBlock ke `AdScripts`. Yang dijaga: penanda yang diganti AdBlock
  * (`__HOSTS__`/`__HP__`/`__TAILS__`/`__CSS__`) tetap ada tepat sekali, penjaga ulang-pasang tiap skrip tetap ada, dan tiap
  * skrip berupa satu fungsi yang langsung dipanggil dengan kurung/kurawal seimbang.
  */
@@ -17,7 +17,7 @@ class AdScriptsTest {
         "FB_APPBAR_JS" to AdFbScripts.FB_APPBAR_JS,
         "COSMETIC_JS" to AdCosmeticScripts.COSMETIC_JS,
         "SWEEP_JS" to AdCosmeticScripts.SWEEP_JS,
-        "COLLAPSE_JS" to AdScripts.COLLAPSE_JS, // v0.36.414
+        "COLLAPSE_JS" to AdCollapseScripts.COLLAPSE_JS, // v0.36.414
         "FB_BOX_JS" to AdFbScripts.FB_BOX_JS,
         "PUSH_JS" to AdNetScripts.PUSH_JS,
         "DIAG_JS" to AdDiagScripts.DIAG_JS,
@@ -34,7 +34,7 @@ class AdScriptsTest {
         assertEquals(1, count(AdNetScripts.NETFAIL_JS, "__RULES__")) // v0.36.402
         assertEquals(1, count(AdNetScripts.NETFAIL_JS, "__RPATHS__")) // v0.36.408
         assertEquals(1, count(AdCosmeticScripts.COSMETIC_JS, "__CSS__"))
-        assertEquals(1, count(AdScripts.COLLAPSE_JS, "__SEL__")) // v0.36.414
+        assertEquals(1, count(AdCollapseScripts.COLLAPSE_JS, "__SEL__")) // v0.36.414
         assertEquals(1, count(AdCosmeticScripts.COSMETIC_JS, "__SEL__")) // v0.36.434: pencatat CSS memakai daftar selektor yang sama
     }
 
@@ -90,13 +90,13 @@ class AdScriptsTest {
         assertTrue("besar layar", "r.width >= innerWidth * 0.5 && r.height >= innerHeight * 0.3" in fn)
         assertTrue("batas per calon", "done.length < 4" in fn)
         for (k in listOf(".style", "setProperty", "setAttribute", ".remove(", ".click(")) assertTrue("mengubah halaman: $k", k !in fn)
-        assertTrue("collapse belum disentuh", "dindingDiag" !in AdScripts.COLLAPSE_JS && "DINDING" !in AdScripts.COLLAPSE_JS)
+        assertTrue("collapse belum disentuh", "dindingDiag" !in AdCollapseScripts.COLLAPSE_JS && "DINDING" !in AdCollapseScripts.COLLAPSE_JS)
     }
 
     // v0.36.514: promosi promo rumah ke collapse. Perilaku JS dibuktikan harness DOM scratch + HP; di sini dikunci syarat sempitnya:
     // sticky/fixed, pendek, ada aksi, luar artikel, tanpa media/formulir, kept menang, revive + undo ikut.
     @Test fun collapsePromoRumahSyaratSempit() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         val fn = s.substringAfter("function promoOk(box)").substringBefore("function sideLabels(el)")
         assertTrue("sticky/fixed saja", "pos !== 'sticky' && pos !== 'fixed'" in fn)
         assertTrue("di luar artikel", "box.closest('article')" in fn)
@@ -113,7 +113,7 @@ class AdScriptsTest {
     // v0.36.539: slot Detik kosong berlabel + teks perabot scroll/close saja boleh runtuh; frasa persis, kept menang,
     // revive tidak menghidupkan lagi hanya karena teks perabot, kotak ads-slot kosong dua pindai.
     @Test fun collapseSlotPerabotDetikSyaratSempit() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue("frasa perabot persis", "scroll to continue( with content)?|close ads?" in s)
         assertTrue("adOnly menerima perabot", "!furniture(t)" in s)
         assertTrue("liveText mengabaikan perabot", "!furniture(v)" in s)
@@ -131,7 +131,7 @@ class AdScriptsTest {
     // Revive lbox memakai kriteria hide yang sama (adOnly), label tampil dinilai ulang, shellUp dipanggil dari
     // jalur slot biasa dan label, pagar artikel + kept di cangkang. Perilaku dibuktikan harness DOM 14/14.
     @Test fun collapseCangkangSindoDanReviveDetik() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue("revive lbox kriteria adOnly", "var live = !adOnly(b).ok;" in s && "liveText(b) > 0" !in s)
         assertTrue("label tampil dinilai ulang", "he.__dumulLab = 0;" in s)
         assertTrue("shellUp dari slot biasa", "if (col) shellUp(el);" in s)
@@ -146,7 +146,7 @@ class AdScriptsTest {
     // 8000 simpul teks, dan cangkang Sindo tidak dinilai karena slot dalamnya runtuh lewat wrap/CSS
     // (el sendiri bukan __dumulCol). Perabot "close" polos + tombol close ikut diterima.
     @Test fun collapseSisaDetikSindoSesudah540() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue("cap label lebih jauh, kandidat dibatasi", "n < 40000 && cand < 80" in s)
         assertTrue("shellUp juga untuk slot CSS/wrap tersembunyi", "getComputedStyle(el).display === 'none'" in s && "if (col) shellUp(el);" in s)
         assertTrue("perabot close polos", "close ads?|close|tutup iklan|tutup" in s)
@@ -156,7 +156,7 @@ class AdScriptsTest {
     // v0.36.544: label parallax Detik tampil ok=true slot=true lbox=0 sesudah 542; label di kotak
     // tersembunyi dilewati sebelum cap kandidat, penghitung pindai tampil di Diagnosa.
     @Test fun collapseLabelTersembunyiTidakMakanCap() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         val fn = s.substringAfter("function scanLabels(vw, vh)").substringBefore("function collapseUp(el)")
         assertTrue("leluhur tersembunyi dilewati", "hiddenAnc(he)" in fn && "skip++; continue;" in fn)
         assertTrue("dilewati sebelum kandidat", fn.indexOf("hiddenAnc(he)") < fn.indexOf("cand++; labelBox"))
@@ -167,7 +167,7 @@ class AdScriptsTest {
     // v0.36.546: parallax Okezone tanpa label (WA0002 collapse=12, label teks=0): frasa Indonesia
     // "Scroll kebawah untuk membaca artikel" jadi perabot + pemicu, kotak wajib slot+perabot saja.
     @Test fun collapseParallaxScrollIndonesiaOkezone() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue("frasa Indonesia persis", "(scroll|gulir) ke ?bawah untuk (membaca|melanjutkan)" in s)
         val fn = s.substringAfter("function scanScroll(vw, vh)").substringBefore("function scanFrames(vw, vh)")
         assertTrue("pemicu frasa scroll saja", "furniture(tr)" in fn && "/scroll|gulir/i.test(tr)" in fn)
@@ -184,7 +184,7 @@ class AdScriptsTest {
     // tidak jadi kandidat karena cap panjang mentah sebelum trim; banner Missav + iframe bokepking
     // ditolak tanpa sebab tercatat. Trim dulu baru cap, Diagnosa mencatat why, nol vonis baru lain.
     @Test fun collapsePemicuTeksTrimDuluDanDiagnosaWhy() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         val lab = s.substringAfter("function scanLabels(vw, vh)").substringBefore("function collapseUp(el)")
         assertTrue("label trim sebelum cap", "v.length > 512" in lab && "tr.length > 24" in lab && "v.length > 24" !in lab)
         val scr = s.substringAfter("function scanScroll(vw, vh)").substringBefore("function scanFrames(vw, vh)")
@@ -203,7 +203,7 @@ class AdScriptsTest {
     // keduanya sendiri, kandidat yang muncul telat di halaman diam tidak menggantung; Diagnosa
     // mencatat kotak di 1/3 atas layar (tag/id/kelas + ukuran + vonis pseudoWalk, tanpa teks/tautan).
     @Test fun collapsePindaiKeduaDijadwalkanDanDiagnosaKotakKosong() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue("again satu timer saja", "var againTimer = 0;" in s && "if (againTimer) return;" in s)
         assertTrue("pend label-CSS dijadwalkan", "el.__dumulPend = S.runs; again();" in s)
         assertTrue("pend ads-slot dijadwalkan", "el.__dumulPend2 = S.runs || 1; again();" in s)
@@ -219,7 +219,7 @@ class AdScriptsTest {
     // dokumen, konten bermakna bukan LABEL/furniture dan bukan fixed, penyebab leluhur+saudara, kelas dikenal
     // label pembanding saja; gapMeasure sendiri nol mutasi, tindakan owl gaze 551 di owlConsider.
     @Test fun bayanganRuangKosongAtas() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         val fn = s.substringAfter("function gapMeasure(tag)").substringBefore("var timer = 0, last = 0;")
         assertTrue("rekam 2/6/12 dtk", "[2000, 6000, 12000].forEach" in s && "gapMeasure((ms / 1000) + 's')" in s)
         assertTrue("koordinat dokumen", "var sy = window.scrollY" in fn && "r.top + sy" in fn)
@@ -237,7 +237,7 @@ class AdScriptsTest {
     // v0.36.550: probe saudara ruang kosong mencatat semua saudara tinggi >= 80px sebelum konten pertama,
     // termasuk slot CLOSE AD + SCROLL sekaligus; teks isi tidak dicetak, cuma token perabot + kelas teks.
     @Test fun probeSaudaraRuangKosong() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         // v0.36.551: fungsi owl gaze duduk di antara probe dan gapMeasure; pagar probe dibatasi ke wilayahnya
         val fn = s.substringAfter("function gapMeasure(tag)").substringBefore("var timer = 0, last = 0;")
         val probe = s.substringAfter("function gapSiblingText(sib)").substringBefore("function owlContains(")
@@ -253,7 +253,7 @@ class AdScriptsTest {
     // menempel pada elemen penyebab -> saudara diruntuhkan dulu, ukur ulang, properti dinetralisasi
     // hanya bila menjelaskan >= separuh celah sisa dan menyisakan ruang header; tanpa cabut kelas/domain.
     @Test fun owlGazePromosiRuangKosong() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         val fn = s.substringAfter("function owlConsider(").substringBefore("function gapMeasure(tag)")
         assertTrue("dua rekaman menetap", "S.owlSeenN < 2" in fn && "menunggu-rekaman-kedua" in fn && "S.owlSeen = ''" in fn)
         assertTrue("rekaman ulang terjadwal", "function owlAgain()" in s && "owlAgain(); return ' owl-gaze=menunggu-rekaman-kedua'" in fn && "S.owlAgainN >= 6" in s && "S.gap.length >= 8" in s)
@@ -279,7 +279,7 @@ class AdScriptsTest {
     // iframe ukuran baku about:blank kosong/berisi iframe iklan saja, banner fixed sudut bawah tanpa teks satu tautan
     // lintas situs. Menetap >= 3,9 dtk dua pindai, kept menang, revive/Undo ikut; widget hidup tidak disentuh.
     @Test fun collapseSisaMissavTanpaLabel() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         val fn = s.substringAfter("function scanFrames(vw, vh)").substringBefore("function sideLabels(el)")
         assertTrue("ukuran baku iklan", "adSize(Math.round(rc.width), Math.round(rc.height))" in fn && "[300,250]" in s && "[300,100]" in s)
         assertTrue("smartpop lintas situs saja", "path.indexOf('/smartpop/') >= 0 && adFrame(f)" in s)
@@ -323,11 +323,11 @@ class AdScriptsTest {
             assertTrue("tanpa var SKIP", a >= 0)
             return js.substring(a, js.indexOf(";", a))
         }
-        assertEquals(skip(AdCosmeticScripts.SWEEP_JS), skip(AdScripts.COLLAPSE_JS))
+        assertEquals(skip(AdCosmeticScripts.SWEEP_JS), skip(AdCollapseScripts.COLLAPSE_JS))
     }
 
     @Test fun runtuhSlotHanyaMenyembunyikanTidakMenghapus() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue(s.contains("setProperty('display', 'none', 'important')"))
         for (bad in listOf(".remove()", "removeChild", "innerHTML", "outerHTML", "replaceWith", "insertBefore", "appendChild")) {
             assertTrue("memuat $bad", !s.contains(bad))
@@ -339,7 +339,7 @@ class AdScriptsTest {
     }
 
     @Test fun runtuhSlotMelewatiTagStrukturDanMedia() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         for (tag in listOf("MAIN", "ARTICLE", "NAV", "FORM", "TABLE", "VIDEO", "CANVAS")) assertTrue("STRUCT tanpa $tag", s.contains(tag))
         assertTrue(s.contains("video,audio,object,embed,input,select,textarea,form,canvas"))
     }
@@ -352,11 +352,11 @@ class AdScriptsTest {
             assertTrue("tanpa var KEEP", a >= 0)
             return js.substring(a, js.indexOf(";", a))
         }
-        assertEquals(keep(AdCosmeticScripts.SWEEP_JS), keep(AdScripts.COLLAPSE_JS))
+        assertEquals(keep(AdCosmeticScripts.SWEEP_JS), keep(AdCollapseScripts.COLLAPSE_JS))
     }
 
     @Test fun labelJadiPemicuDenganPembatasDanPenjaga() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue(s.contains("createTreeWalker(document.body, 4, null)"))
         assertTrue(s.contains("function adOnly(root)"))
         assertTrue(s.contains("function labelBox("))
@@ -371,7 +371,7 @@ class AdScriptsTest {
     // v0.36.417: label buatan CSS (::before/::after) jadi pemicu. Perilaku JS dibuktikan harness jsdom scratch + HP; di sini yang dikunci:
     // kandidat sempit, wajib ada slot, teks pendek saja, tautan/gambar/prosa menolak, dua pindai, dan revive bila terisi.
     @Test fun labelCssJadiPemicuDenganKandidatSempitDanDuaPindai() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue(s.contains("function scanPseudo("))
         assertTrue("kandidat sempit, bukan semua div", s.contains("[class*=\"nativeads\"]") && s.contains("[class*=\"ol_big\"]") && s.contains("[class*=\"pushdown\"]"))
         assertTrue("batas kandidat", s.contains("Math.min(list.length, 120)"))
@@ -390,7 +390,7 @@ class AdScriptsTest {
     // v0.36.519: kotak .adsinfo berlabel CSS "Ad" berisi iframe srcdoc kosong runtuh lewat jalur label-CSS;
     // srcdoc terisi menolak + menghidupkan lagi, pengecualian pengguna menang, dua pindai tetap.
     @Test fun slotSrcdocKosongBerlabelAdRuntuhSempit() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue("kandidat kelas persis adsinfo", s.contains("[class~=\"adsinfo\"]") && !s.contains("[class*=\"adsinfo\"]"))
         assertTrue("srcdoc kosong dinilai dari dokumennya", s.contains("function srcdocKosong(f)") && s.contains("f.hasAttribute('srcdoc')") && s.contains("d.body.querySelector('a[href],img"))
         assertTrue("srcdoc terisi menolak", s.contains("st.why = 'srcdoc terisi'"))
@@ -402,7 +402,7 @@ class AdScriptsTest {
     // v0.36.522: slot iklan HIDUP berlabel "Ad" (kotak adsinfo, satu iframe srcdoc berisi kreatif) ikut runtuh sempit;
     // kandidat lain tetap menolak srcdoc terisi, formulir/tombol di dalam menolak, ukuran slot saja, revive bila berubah.
     @Test fun slotHidupBerlabelAdRuntuhSempit() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue("hidup hanya kotak adsinfo persis", s.contains("function adsInfo(el)") && s.contains("pseudoWalk(el, adsInfo(el))") && s.contains("hidup && !st.hidup && srcdocHidup(c)"))
         assertTrue("kreatif di dalam, formulir/tombol menolak", s.contains("function srcdocHidup(f)") && s.contains("d.body.querySelector('form,input,select,textarea,button')") && s.contains("a[href^=\"http\"],img,picture,video"))
         assertTrue("teks dalam pendek", s.contains("return txt <= 300;"))
@@ -418,12 +418,12 @@ class AdScriptsTest {
         assertTrue("keadaan sesi", "__dumulCollapse runs=" in d)
         assertTrue("alasan per kotak", "__dumulCollapseWhy" in d)
         assertTrue("label buatan CSS", "'::before'" in d && "'::after'" in d)
-        assertTrue("kait alasan ada di skrip runtuh slot", "window.__dumulCollapseWhy = function" in AdScripts.COLLAPSE_JS)
+        assertTrue("kait alasan ada di skrip runtuh slot", "window.__dumulCollapseWhy = function" in AdCollapseScripts.COLLAPSE_JS)
     }
 
     // v0.36.419: Diagnosa menjelaskan kenapa kotak berlabel CSS tidak diruntuhkan (alasan tolak, hitungan pindai, sketsa isi)
     @Test fun diagnosaMemuatSebabKotakLabelCss() {
-        val c = AdScripts.COLLAPSE_JS
+        val c = AdCollapseScripts.COLLAPSE_JS
         assertTrue("kait sebab ada di skrip runtuh slot", c.contains("window.__dumulPseudoWhy = function"))
         assertTrue("alasan tolak dicatat", c.contains("st.why = 'tautan http'") && c.contains("st.why = 'gambar besar'"))
         assertTrue("teks tampil tanpa isi script (revive lbox/pbox)", c.contains("function liveText(") && c.contains("INERT.test(pe.tagName)") && c.contains("liveText(pb) > 60") && c.contains("var live = !adOnly(b).ok;"))
@@ -434,7 +434,7 @@ class AdScriptsTest {
 
     // v0.36.420: iframe kreatif dari subdomain iklan satu situs dihitung slot; subdomain biasa, pemutar, dan login tetap aman
     @Test fun adFrameMengenaliSubdomainIklanSatuSitus() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue("label subdomain iklan", s.contains("var ADSUB = /^(ad|ads[a-z0-9-]*|adx[a-z0-9-]*|adv[a-z0-9-]*|iklan[a-z0-9-]*)"))
         assertTrue("harus subdomain satu situs, bukan KEEP", s.contains("sh && ADSUB.test(sh) && sh !== base(sh) && base(sh) === base(host) && !KEEP.test(src)"))
         assertTrue("aturan lama tetap", s.contains("if (!sh || base(sh) === base(host) || KEEP.test(src)) return false;"))
@@ -442,7 +442,7 @@ class AdScriptsTest {
 
     // v0.36.421: cangkang luar pushdown (overlay, header iklan, tombol tutup) ikut runtuh lewat pseudoWalk dan masuk pbox, bukan wraps
     @Test fun cangkangLuarSlotRuntuhDanTidakKedip() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue("fungsi cangkang", s.contains("function shellUp(el)"))
         assertTrue("dipanggil sesudah collapseUp", s.contains("collapseUp(el); shellUp(el);"))
         assertTrue("dinilai pseudoWalk, wajib ada slot, teks pendek", s.contains("var r = pseudoWalk(p);") && s.contains("r.txt > 60) break;"))
@@ -454,7 +454,7 @@ class AdScriptsTest {
     // Chromium scratch (widget fixed 300x100 z2000000 lolos; header situs, banner cookie, kofi 1 gambar, mini-player satu situs, chat iframe,
     // widget berformulir tetap aman); di sini yang dikunci: syarat bentuk, bukti isi, penolak, dua pindai, revive, Undo, Diagnosa.
     @Test fun widgetMelayangDiruntuhkanDariBentukDanIsi() {
-        val s = AdScripts.COLLAPSE_JS
+        val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue("fungsi pindai + alasan", s.contains("function scanFloat(vw, vh)") && s.contains("function floatWhy(el, vw, vh)"))
         assertTrue("dipanggil tiap pindai", s.contains("scanFloat(window.innerWidth || 1, window.innerHeight || 1)"))
         assertTrue("wajib fixed/sticky + z tinggi + sudut", s.contains("pos === 'fixed' || pos === 'sticky'") && s.contains("!(z >= 1000)") && s.contains("'bukan sudut'"))

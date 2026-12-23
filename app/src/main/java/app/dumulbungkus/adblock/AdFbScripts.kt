@@ -2,7 +2,7 @@ package app.dumulbungkus.adblock
 
 /**
  * v0.36.553: skrip JS pemburu Facebook (ajakan aplikasi [FB_APPBAR_JS] + kotak kosong [FB_BOX_JS]) dipindah verbatim dari
- * [AdScripts] (diet AdScripts batch 2). Isi string identik byte-per-byte; nol perubahan perilaku/urutan suntik.
+ * `AdScripts` (diet AdScripts batch 2). Isi string identik byte-per-byte; nol perubahan perilaku/urutan suntik.
  */
 internal object AdFbScripts {
     /**

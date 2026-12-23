@@ -2,7 +2,7 @@ package app.dumulbungkus.adblock
 
 import android.content.Context
 import app.dumulbungkus.R
-import app.dumulbungkus.adblock.AdScripts.COLLAPSE_JS
+import app.dumulbungkus.adblock.AdCollapseScripts.COLLAPSE_JS
 import app.dumulbungkus.adblock.AdCosmeticScripts.COSMETIC_JS
 import app.dumulbungkus.adblock.AdFbScripts.FB_APPBAR_JS
 import app.dumulbungkus.adblock.AdFbScripts.FB_BOX_JS

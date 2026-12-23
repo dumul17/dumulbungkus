@@ -2,7 +2,7 @@ package app.dumulbungkus.adblock
 
 /**
  * v0.36.552: skrip JS Diagnosa (pencatat jaringan [DIAGNET_JS] + laporan [DIAG_JS]) dipindah verbatim dari
- * [AdScripts] (diet AdScripts batch 1). Isi string identik byte-per-byte; nol perubahan perilaku/urutan suntik.
+ * `AdScripts` (diet AdScripts batch 1). Isi string identik byte-per-byte; nol perubahan perilaku/urutan suntik.
  */
 internal object AdDiagScripts {
     internal const val DIAGNET_JS = """

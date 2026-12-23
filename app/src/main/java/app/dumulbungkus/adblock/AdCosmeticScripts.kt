@@ -3,7 +3,7 @@ package app.dumulbungkus.adblock
 /**
  * v0.36.554: skrip JS kosmetik ([COSMETIC_JS]), sapuan melayang ([SWEEP_JS]), kunci/fungsi kept
  * ([KEEP_KEY_JS]/[KEEP_FN_JS], satu berkas supaya kuncinya tidak berpisah), dan daftar tersembunyi/Undo
- * ([HIDDEN_LIST_JS]/[HIDDEN_UNDO_ALL_JS]) dipindah verbatim dari [AdScripts] (diet AdScripts batch 3).
+ * ([HIDDEN_LIST_JS]/[HIDDEN_UNDO_ALL_JS]) dipindah verbatim dari `AdScripts` (diet AdScripts batch 3).
  * Isi string identik byte-per-byte; nol perubahan perilaku/urutan suntik.
  */
 internal object AdCosmeticScripts {
