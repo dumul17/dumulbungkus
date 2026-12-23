@@ -135,8 +135,12 @@ internal class HlsTransport(
                 var tries = 0
                 while (true) {
                     try {
-                        total = hlsUnit(c, e, units[i], src.headers, host, keys, cum)
+                        total = hlsUnit(c, e, units[i], src.headers, host, keys, cum, sizes[i]) { sizes[i] = it }
                         break
+                    } catch (fatal: HlsFatal) {
+                        // v0.36.562 (H5): potongan berubah ukuran dari yang sudah tertulis; mengulang tidak menolong
+                        note(e, "hls", "potongan ${i + 1} dari ${units.size}: ${fatal.message.orEmpty()}".trim())
+                        return Pump.FATAL
                     } catch (ex: IOException) {
                         if (isPaused()) {
                             total = HLS_PAUSED
@@ -276,6 +280,8 @@ internal class HlsTransport(
         host: String?,
         keys: HashMap<String, ByteArray>,
         cum: Long,
+        knownSize: Long = -1L,
+        onSize: (Long) -> Unit = {},
     ): Long {
         val httpUrl = u.url.toHttpUrlOrNull() ?: throw IOException("alamat potongan tidak valid")
         val hdr = HlsIo.headersFor(headers, host, u.url)
@@ -309,7 +315,14 @@ internal class HlsTransport(
                 }
                 val input: InputStream = if (cipher != null) CipherInputStream(raw, cipher) else raw
 
-                var toSkip = (e.done - cum).coerceAtLeast(0L) // byte potongan ini yang sudah tertulis
+                // ukuran dicatat SEBELUM ditulis (kalau server memberitahu dan tanpa enkripsi), supaya potongan yang terhenti
+                // di tengah punya pembanding saat dilanjutkan
+                if (knownSize < 0L && cipher == null) {
+                    val declared = if (u.rangeLen >= 0L) u.rangeLen else body.contentLength()
+                    if (declared > 0L) onSize(declared)
+                }
+                val already = (e.done - cum).coerceAtLeast(0L) // byte potongan ini yang sudah tertulis
+                var toSkip = already
                 var total = 0L
                 while (true) {
                     c.check()
@@ -323,6 +336,12 @@ internal class HlsTransport(
                     }
                     if (n == -1) break
                     total += n
+                    // v0.36.562 (H5): sebagian potongan ini sudah tertulis dan ukurannya tercatat ([knownSize] dari
+                    // HlsIndex): potongan yang sekarang lebih panjang adalah versi lain, byte lamanya tidak boleh
+                    // disambung. Berhenti sebelum menulis kelebihannya; mengulang tidak menolong (FATAL).
+                    if (already > 0L && knownSize >= 0L && total > knownSize) {
+                        throw HlsFatal("potongan berubah ukuran: dulu $knownSize byte, sekarang lebih panjang")
+                    }
                     var off = 0
                     var len = n
                     if (toSkip > 0L) {
@@ -346,6 +365,16 @@ internal class HlsTransport(
                     }
                 }
                 if (lim != null && lim.remaining > 0L) throw IOException("potongan terpotong: kurang ${lim.remaining} dari ${u.rangeLen} byte")
+                // v0.36.562 (H5): potongan yang diambil ulang lebih pendek dari byte yang sudah tertulis (playlist/trek
+                // berubah antar-sesi, server mengirim versi pendek, dekripsi AES menghasilkan data sebelum padding
+                // gagal): dulu ukuran barunya diterima dan potongan berikut tersambung di batas yang salah, hasilnya
+                // dinyatakan lengkap tapi korup. Sekarang gagal tetap; sisa dibiarkan, tidak disambung.
+                if (knownSize >= 0L && total < already) { // tanpa catatan ukuran, [already] bisa mencakup potongan berikutnya
+                    throw HlsFatal("potongan menyusut: sudah tertulis $already byte, sekarang hanya $total byte")
+                }
+                if (already > 0L && knownSize >= 0L && total != knownSize) {
+                    throw HlsFatal("potongan berubah ukuran: dulu $knownSize byte, sekarang $total byte")
+                }
                 total
             }
         } finally {
@@ -473,7 +502,21 @@ internal class HlsTransport(
                 }
                 val chunk = data ?: break // potongan k gagal atau kebesaran: yang sebelumnya sudah tertulis tetap dipakai
                 waitUntilAllowed(c, e, wire, isPaused, labels)
-                var off = (e.done - cum).coerceIn(0L, chunk.size.toLong()).toInt() // byte potongan ini yang sudah tertulis (Lanjutkan)
+                // v0.36.562 (H5): sama seperti jalur satu koneksi — potongan yang sebagian sudah tertulis tidak boleh
+                // menyusut atau berubah ukuran dari catatan HlsIndex. Dulu offset-nya di-clamp dan ukuran baru diterima,
+                // potongan berikut tersambung di batas yang salah. Gagal tetap, sisa tidak disambung.
+                val already = (e.done - cum).coerceAtLeast(0L)
+                val knownSize = sizes[first + k]
+                if (already > 0L && knownSize >= 0L && chunk.size.toLong() != knownSize) {
+                    note(
+                        e, "hls",
+                        "potongan ${first + k + 1} dari ${units.size} berubah ukuran: sudah tertulis $already byte" +
+                            (if (knownSize >= 0L) " dari $knownSize" else "") + ", sekarang ${chunk.size} byte",
+                    )
+                    return Pump.FATAL
+                }
+                var off = already.coerceAtMost(chunk.size.toLong()).toInt() // byte potongan ini yang sudah tertulis (Lanjutkan)
+                sizes[first + k] = chunk.size.toLong() // dicatat sebelum ditulis: terhenti di tengah tetap punya pembanding
                 if (off < chunk.size && !e.open) {
                     c.sink.begin(e.name, e.done)
                     e.open = true

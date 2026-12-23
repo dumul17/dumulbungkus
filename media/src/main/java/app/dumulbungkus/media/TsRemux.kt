@@ -246,7 +246,21 @@ object TsRemux {
      * v0.36.111: alasan [dst] bukan MP4 utuh, atau null kalau utuh atau tidak bisa diperiksa. Dipakai juga oleh [FolderSink] sebagai
      * gerbang terakhir sebelum `.ts`/`.dash` sumber dihapus (dulu cukup "> 0 byte"). Tidak pernah melempar.
      */
-    fun structureProblem(ctx: Context, dst: Uri): String? {
+    fun structureProblem(ctx: Context, dst: Uri): String? = structureState(ctx, dst).first
+
+    /**
+     * v0.36.562 (M12): seperti [structureProblem], tapi "tidak bisa diperiksa" juga alasan penolakan. Dipakai gerbang
+     * penghapusan sumber di jalur folder: dulu null dari penyedia yang tidak bisa diperiksa
+     * diperlakukan terbukti utuh, jadi sumber bisa terhapus atas MP4 yang belum terbukti apa-apa.
+     */
+    fun structureGateProblem(ctx: Context, dst: Uri): String? {
+        val (problem, verified) = structureState(ctx, dst)
+        return problem ?: if (verified) null else "MP4 hasil tidak bisa diperiksa, sumber dibiarkan"
+    }
+
+    /** Alasan kerangka ditolak (null = tidak ada) + apakah pemeriksaannya benar-benar jalan. Tidak pernah melempar. */
+    private fun structureState(ctx: Context, dst: Uri): Pair<String?, Boolean> {
+        var verified = false
         val problem = try {
             var viaFd: String? = null
             var decided = false
@@ -254,19 +268,19 @@ object TsRemux {
                 val ch = java.io.FileInputStream(pfd.fileDescriptor).channel
                 // v0.36.457: statSize saja bisa basi (0); panjang diambil dari yang terbesar di antara tiga bacaan
                 val len = maxOf(pfd.statSize, try { ch.size() } catch (_: Exception) { -1L }, readSizes(ctx, dst).last().second)
-                if (len != 0L) {
-                    decided = true // len < 0 = penyedia tidak melaporkan ukuran: dilewati seperti dulu
-                    if (len > 0L) {
-                        viaFd = RemuxCheck.mp4Problem(len) { pos, n ->
-                            val b = ByteBuffer.allocate(n)
-                            var at = pos
-                            while (b.hasRemaining()) {
-                                val r = ch.read(b, at)
-                                if (r <= 0) return@mp4Problem null
-                                at += r
-                            }
-                            b.array()
+                // ukuran tidak dilaporkan (< 0) sama seperti 0: jatuh ke hitung isi di bawah, bukan langsung ditolak gerbang
+                if (len > 0L) {
+                    decided = true
+                    verified = true
+                    viaFd = RemuxCheck.mp4Problem(len) { pos, n ->
+                        val b = ByteBuffer.allocate(n)
+                        var at = pos
+                        while (b.hasRemaining()) {
+                            val r = ch.read(b, at)
+                            if (r <= 0) return@mp4Problem null
+                            at += r
                         }
+                        b.array()
                     }
                 }
             }
@@ -275,13 +289,17 @@ object TsRemux {
             } else {
                 // semua metadata bilang 0 (atau fd tidak ada): hitung isinya langsung, dan baca kotaknya lewat aliran biasa
                 val n = countBytes(ctx, dst)
-                if (n < 0L) null else RemuxCheck.mp4Problem(n, streamReader(ctx, dst))
+                if (n < 0L) null else {
+                    verified = true
+                    RemuxCheck.mp4Problem(n, streamReader(ctx, dst))
+                }
             }
         } catch (_: Exception) {
+            verified = false
             null
         }
         if (problem != null) RemuxLog.add(ctx, "kerangka MP4 ditolak: $problem")
-        return problem
+        return problem to verified
     }
 
     /** Pembaca acak lewat aliran biasa (buka, lompati ke [pos], baca [n] byte): cadangan kalau fd tidak jujur soal ukuran. */
@@ -418,6 +436,10 @@ object TsRemux {
                 val info = MediaCodec.BufferInfo()
                 var consumed = 0L
                 var written = 0L
+                var videoWritten = 0L // v0.36.562 (M12): sampel video yang benar-benar tertulis, bukan cuma treknya ada
+                val videoPicks = picks.filterIndexed { n, _ ->
+                    formats[n].getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+                }.toHashSet()
                 var lastPct = -1
                 var lastAt = 0L
                 val denom = if (srcSize > 0L) srcSize * PAYLOAD_RATIO else 0.0
@@ -443,6 +465,7 @@ object TsRemux {
                         info.set(0, n, (t - base).coerceAtLeast(0L), if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                         muxer.writeSampleData(dstTrack, buf, info)
                         written++
+                        if (tr in videoPicks) videoWritten++
                     }
                     consumed += n
                     ex.advance()
@@ -456,7 +479,8 @@ object TsRemux {
                         }
                     }
                 }
-                if (written == 0L) throw Fail("tidak ada data video yang terbaca")
+                // v0.36.562 (M12): sampel video wajib, bukan cuma sampel apa pun (lihat RemuxCheck.videoProblem)
+                RemuxCheck.videoProblem(videoWritten, written)?.let { throw Fail(it) }
                 muxer.stop()
                 muxer.release()
                 sink = null // sudah ditutup baik-baik
@@ -560,6 +584,13 @@ object TsRemux {
                 val info = MediaCodec.BufferInfo()
                 var consumed = 0L
                 var written = 0L
+                var videoWritten = 0L // v0.36.562 (M12): sampel video yang benar-benar tertulis, bukan cuma treknya ada
+                val videoTracks = HashSet<Pair<Int, Int>>()
+                for (n in srcOf.indices) {
+                    if (formats[n].getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true) {
+                        videoTracks += srcOf[n] to trackOf[n]
+                    }
+                }
                 var lastPct = -1
                 var lastAt = 0L
                 while (true) {
@@ -591,6 +622,7 @@ object TsRemux {
                         info.set(0, n, pickT.coerceAtLeast(0L), if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                         muxer.writeSampleData(dstTrack, buf, info)
                         written++
+                        if ((pick to tr) in videoTracks) videoWritten++
                     }
                     consumed += n
                     ex.advance()
@@ -604,7 +636,8 @@ object TsRemux {
                         }
                     }
                 }
-                if (written == 0L) throw Fail("tidak ada data video yang terbaca")
+                // v0.36.562 (M12): sampel video wajib, bukan cuma sampel apa pun (lihat RemuxCheck.videoProblem)
+                RemuxCheck.videoProblem(videoWritten, written)?.let { throw Fail(it) }
                 muxer.stop()
                 muxer.release()
                 sink = null // sudah ditutup baik-baik

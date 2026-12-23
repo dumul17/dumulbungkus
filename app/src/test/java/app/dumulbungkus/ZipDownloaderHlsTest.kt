@@ -318,4 +318,120 @@ class ZipDownloaderHlsTest {
             HlsIndex.clear(key)
         }
     }
+
+    /**
+     * v0.36.562 (H5): lanjut dari .part yang sudah memuat sebagian segmen kedua, tapi segmen itu sekarang lebih pendek
+     * dari byte yang sudah tertulis (playlist berubah antar-sesi). Dulu ukuran barunya diterima dan segmen ketiga
+     * tersambung di batas yang salah, hasilnya dinyatakan lengkap tapi korup. Sekarang gagal tetap, .part tidak
+     * disambung dan tidak diresmikan.
+     */
+    @Test fun resumeWithShrunkSegmentFailsInsteadOfSplicing() {
+        val shrunk = FakeServer.pattern(50_000, 44) // seg1 dulu 150.000, sekarang 50.000
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, shrunk, honorRange = false) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val info = share(hlsFile())
+        val plan = dl.plan(info, keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+
+        val units = HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units
+        val key = HlsIndex.keyOf(name, units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), seg1.size.toLong(), -1L))
+        val folder = MemoryFolder()
+        val partial = seg0 + seg1.copyOf(100_000) // seg0 utuh + 100.000 byte pertama seg1 versi lama
+        folder.partials[name] = partial
+
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("menyusut"))
+            assertTrue(folder.finals.isEmpty()) // tidak diresmikan
+            assertTrue(partial.contentEquals(folder.partials.getValue(name))) // sisa utuh, tidak disambung segmen berikut
+            assertTrue(server.hitsOn("/hls/seg2.ts").isEmpty()) // berhenti di segmen yang menyusut
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.562 (H5): sama seperti di atas, tapi jalur paralel (offset dulu di-clamp, ukuran baru diterima). */
+    @Test fun parallelResumeWithShrunkSegmentFailsInsteadOfSplicing() {
+        val shrunk = FakeServer.pattern(50_000, 44)
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, shrunk, honorRange = false) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 3 })
+        val info = share(hlsFile())
+        val plan = dl.plan(info, keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+
+        val units = HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units
+        val key = HlsIndex.keyOf(name, units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), seg1.size.toLong(), -1L))
+        val folder = MemoryFolder()
+        val partial = seg0 + seg1.copyOf(100_000)
+        folder.partials[name] = partial
+
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah ukuran"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(partial.contentEquals(folder.partials.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** Catatan ukuran hilang (proses dimatikan, alamat ganti path): .part yang melewati lebih dari satu segmen tetap bisa dilanjutkan. */
+    @Test fun resumeWithoutSizeIndexStillCompletes() {
+        mount()
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val info = share(hlsFile())
+        val plan = dl.plan(info, keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1.copyOf(100_000)
+
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+
+            assertTrue(failed.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** Catatan ukuran hilang (proses dimatikan, alamat ganti path): .part yang melewati lebih dari satu segmen tetap bisa dilanjutkan. */
+    @Test fun parallelResumeWithoutSizeIndexStillCompletes() {
+        mount()
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 3 })
+        val info = share(hlsFile())
+        val plan = dl.plan(info, keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1.copyOf(100_000)
+
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+
+            assertTrue(failed.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
 }

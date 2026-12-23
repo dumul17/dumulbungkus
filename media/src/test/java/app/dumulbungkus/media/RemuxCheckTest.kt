@@ -15,6 +15,14 @@ class RemuxCheckTest {
         assertNotNull(RemuxCheck.tmpProblem(1001, 1000))
     }
 
+    /** v0.36.562 (M12): suara saja tidak cukup; wajib ada sampel video tertulis. */
+    @Test fun videoSamplesAreRequired() {
+        assertNull(RemuxCheck.videoProblem(1, 100))
+        assertNull(RemuxCheck.videoProblem(500, 500))
+        assertNotNull(RemuxCheck.videoProblem(0, 100)) // MP4 suara saja: sumber tidak boleh dihapus
+        assertNotNull(RemuxCheck.videoProblem(0, 0))
+    }
+
     @Test fun copyMustBeComplete() {
         assertNull(RemuxCheck.copyProblem(10, 10))
         assertNotNull(RemuxCheck.copyProblem(9, 10))

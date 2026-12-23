@@ -74,13 +74,14 @@ internal class FolderRemux(
 
     /**
      * v0.36.111: gerbang terakhir sebelum sumber (`.ts`/`.dash`) dihapus: MP4 tidak kosong DAN kerangka kotaknya utuh
-     * ([TsRemux.structureProblem]). Dulu cukup "> 0 byte", jadi MP4 terpotong yang lolos dari pemeriksa di [TsRemux] tetap
-     * menghapus sumbernya.
+     * ([TsRemux.structureGateProblem]). Dulu cukup "> 0 byte", jadi MP4 terpotong yang lolos dari pemeriksa di [TsRemux]
+     * tetap menghapus sumbernya. v0.36.562 (M12): MP4 yang tidak bisa diperiksa juga menolak — belum terbukti utuh
+     * bukan alasan menghapus satu-satunya salinan sumber.
      */
     private fun mp4Problem(d: DocumentFile): String? {
         // v0.36.457: `d.length()` (kolom SIZE penyedia) bisa basi 0 sesudah ditulis; yang dipakai ukuran terbesar dari beberapa sumber
         if (sizeOf(d) <= 0L && TsRemux.readableBytes(ctx, d.uri) <= 0L) return "MP4 hasil kosong (metadata 0 dan isinya tidak terbaca)"
-        val problem = TsRemux.structureProblem(ctx, d.uri) ?: return null
+        val problem = TsRemux.structureGateProblem(ctx, d.uri) ?: return null
         Log.w(TAG, "MP4 hasil ditolak, sumber dibiarkan: $problem")
         return problem
     }

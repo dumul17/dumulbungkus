@@ -336,6 +336,7 @@ class DownloadService : Service() {
             }
         }
         try {
+            var brokenExtra = 0 // v0.36.562 (H4): entry korup luar rencana dari merge, ikut hitungan gagal di bawah
             val failed = withContext(Dispatchers.IO) {
                 val onProg: (ZipProgress) -> Unit = { prog ->
                     seenBytes.set(prog.overallBytes)
@@ -397,20 +398,36 @@ class DownloadService : Service() {
                             ins.close()
                             throw IOException(getString(R.string.err_cannot_write))
                         }
-                        ins.use { downloader.mergeToZip(m.failed, it, os, gate::allowed, onProg) }
+                        // v0.36.562 (H4): merge membuka zip lama dua kali (periksa CRC dulu, baru salin). Pembukaan
+                        // pertama memakai aliran yang sudah diperiksa di atas; yang kedua membuka ulang sumbernya.
+                        var first = true
+                        val merged = downloader.mergeToZip(m.failed, {
+                            if (first) {
+                                first = false
+                                ins
+                            } else {
+                                contentResolver.openInputStream(m.source)
+                                    ?: throw IOException(getString(R.string.err_source_gone))
+                            }
+                        }, os, gate::allowed, onProg)
+                        brokenExtra = merged.brokenExtra.size
+                        merged.still
                     }
                 }
             }
             if (lane.userCancelled) throw CancellationException("dibatalkan user") // pembatalan sempat tertelan di dalam unduhan
+            // v0.36.562 (H4): entry luar rencana yang korup ikut hitungan gagal (gabungan tidak lengkap, zip lama tidak
+            // terhapus otomatis), tapi bukan bahan coba ulang: tidak ada sumber unduhnya
+            val failedCount = failed.size + brokenExtra
             val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed, folder = p.toFolder, link = p.link, title = p.label) // v0.36.344: asal coba ulang
-            finish(lane, item, DownloadUi.Finished(total, failed.size, retry, merged = p.merge != null, toFolder = p.toFolder))
-            val text = if (failed.isEmpty()) {
+            finish(lane, item, DownloadUi.Finished(total, failedCount, retry, merged = p.merge != null, toFolder = p.toFolder))
+            val text = if (failedCount == 0) {
                 getString(if (p.toFolder) R.string.notif_done_text_folder else R.string.notif_done_text, total)
             } else {
                 getString(
                     if (p.toFolder) R.string.notif_done_text_failed_folder else R.string.notif_done_text_failed,
-                    total - failed.size,
-                    failed.size,
+                    (total - failedCount).coerceAtLeast(0),
+                    failedCount,
                 )
             }
             Notifications.done(this, getString(R.string.notif_done_title), withLabel(p, text), doneId(item))

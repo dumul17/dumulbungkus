@@ -91,19 +91,40 @@ object ZipDirectory {
         var p = 0
         for (n in 0 until count) {
             if (p + 46 > cen.limit() || cen.getInt(p) != CEN_SIG) return ZipRead.Unreadable
-            val raw = cen.getInt(p + 24).toLong() and U32_MAX
+            var raw = cen.getInt(p + 24).toLong() and U32_MAX
+            var comp = cen.getInt(p + 20).toLong() and U32_MAX
+            var off = cen.getInt(p + 42).toLong() and U32_MAX
             val nameLen = cen.getShort(p + 28).toInt() and 0xFFFF
             val extraLen = cen.getShort(p + 30).toInt() and 0xFFFF
             val commentLen = cen.getShort(p + 32).toInt() and 0xFFFF
-            if (p + 46 + nameLen > cen.limit()) return ZipRead.Unreadable
+            if (p + 46 + nameLen + extraLen > cen.limit()) return ZipRead.Unreadable
             val nameBytes = ByteArray(nameLen)
             for (k in 0 until nameLen) nameBytes[k] = cen.get(p + 46 + k)
             val name = String(nameBytes, Charsets.UTF_8)
+            // v0.36.562 (low7): kolom jenuh 0xFFFFFFFF = nilai aslinya di extra zip64 (0x0001), urutannya ukuran asli,
+            // ukuran tersimpan, offset, disk — hanya untuk kolom yang jenuh. Tanpa ini entry > 4 GB terbaca -1 dan
+            // dulu dianggap cocok ukuran apa pun oleh matched().
+            if (raw == U32_MAX || comp == U32_MAX || off == U32_MAX) {
+                var q = p + 46 + nameLen
+                val qEnd = q + extraLen
+                while (q + 4 <= qEnd) {
+                    val id = cen.getShort(q).toInt() and 0xFFFF
+                    val len = cen.getShort(q + 2).toInt() and 0xFFFF
+                    if (q + 4 + len > qEnd) break
+                    if (id == 0x0001) {
+                        var r = q + 4
+                        val rEnd = r + len
+                        fun take(): Long? = if (r + 8 <= rEnd) cen.getLong(r).also { r += 8 } else null
+                        if (raw == U32_MAX) raw = take() ?: raw
+                        if (comp == U32_MAX) comp = take() ?: comp
+                        if (off == U32_MAX) off = take() ?: off
+                    }
+                    q += 4 + len
+                }
+            }
             entries[name] = if (raw == U32_MAX) -1L else raw
-            if (name == REPORT_NAME) {
-                val comp = cen.getInt(p + 20).toLong() and U32_MAX
-                val off = cen.getInt(p + 42).toLong() and U32_MAX
-                if (comp != U32_MAX && off != U32_MAX) report = ZipReport(off, comp, cen.getShort(p + 10).toInt() and 0xFFFF)
+            if (name == REPORT_NAME && comp != U32_MAX && off != U32_MAX) {
+                report = ZipReport(off, comp, cen.getShort(p + 10).toInt() and 0xFFFF)
             }
             p += 46 + nameLen + extraLen + commentLen
         }
@@ -173,13 +194,14 @@ object ZipDirectory {
 
     /**
      * Berapa dari [expected] (nama, ukuran; ukuran <= 0 = tidak diketahui) yang ada di [listing] dengan nama sama dan,
-     * kalau kedua ukurannya diketahui, ukuran sama.
+     * kalau ukuran harapannya diketahui, ukuran di zip sama persis. v0.36.562 (low7): ukuran zip yang tidak diketahui
+     * (-1, zip64 tanpa extra terbaca) tidak lagi dianggap cocok — dulu entry korup/zip64 ukuran apa pun lolos "lengkap".
      */
     fun matched(listing: ZipRead.Listing, expected: List<Pair<String, Long>>): Int {
         var n = 0
         for ((name, size) in expected) {
             val have = listing.entries[name] ?: continue
-            if (size <= 0L || have < 0L || have == size) n++
+            if (size <= 0L || have == size) n++
         }
         return n
     }

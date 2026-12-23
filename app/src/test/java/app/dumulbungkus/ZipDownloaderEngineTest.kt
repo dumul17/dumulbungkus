@@ -283,4 +283,26 @@ class ZipDownloaderEngineTest {
         assertTrue(h.any { it.range != null }) // paralel dicoba dulu
         assertEquals(1, h.count { it.range == null }) // lalu tepat satu permintaan penuh tanpa Range
     }
+
+    /**
+     * v0.36.562 (M11): server mengirim lebih banyak dari ukuran rencana (versi lain / badan galat HTTP 200). Dulu
+     * kelebihannya ikut tertulis dan EOF dinyatakan lengkap. Sekarang gagal tetap pada percobaan pertama, alasannya jelas,
+     * dan entry di zip tidak pernah melewati ukuran rencana.
+     */
+    @Test fun oversizedBodyFailsInsteadOfCompleting() {
+        val planned = 50_000
+        val bigger = FakeServer.pattern(60_000, 71)
+        server.route("/over.bin") { ex, _ -> FakeServer.serveData(ex, bigger) }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rf("/Album/over.bin", planned, "${server.base}/over.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertEquals(1, r.failed.size)
+        assertTrue(r.failed[0].reason.contains("lebih dari ukuran rencana"))
+        assertTrue((r.entries[name]?.size ?: 0) <= planned)
+        assertTrue(String(r.entries.getValue(ZipDirectory.REPORT_NAME)).contains("over.bin"))
+        assertEquals(1, server.hitsOn("/over.bin").size) // FATAL: tidak diulang, alasannya tidak tertimpa
+    }
 }

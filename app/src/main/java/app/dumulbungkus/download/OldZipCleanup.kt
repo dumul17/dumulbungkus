@@ -27,8 +27,9 @@ internal class OldZipCleanup(
 
     /**
      * Dipanggil layar untuk tiap hasil unduhan ([ResultItem]). Kalau zip gabungan baru jadi, zip lama tinggal makan
-     * ruang: dihapus otomatis kalau user memilih begitu dan zip baru ukurannya masuk akal (tidak lebih kecil dari zip
-     * lama), selain itu ditanya dulu. Sekali per hasil: [ResultItem.oldZip] dikosongkan dulu supaya tidak ada dialog dobel.
+     * ruang: dihapus otomatis kalau user memilih begitu, gabungannya lengkap, dan zip baru ukurannya masuk akal (tidak
+     * lebih kecil dari zip lama), selain itu ditanya dulu. Sekali per hasil: [ResultItem.oldZip] dikosongkan dulu supaya
+     * tidak ada dialog dobel.
      */
     fun onFinished(r: ResultItem) {
         val old = r.oldZip ?: return
@@ -47,7 +48,7 @@ internal class OldZipCleanup(
                 replaceOldZip(old, fresh, finalName)
                 return@launch
             }
-            if (Prefs.autoDeleteOldZip(ctx) && safe) {
+            if (autoDeleteAllowed(Prefs.autoDeleteOldZip(ctx), safe, allOk)) {
                 deleteOldZip(old)
             } else {
                 // nama dan ukuran supaya jelas apa yang dihapus
@@ -127,5 +128,12 @@ internal class OldZipCleanup(
     companion object {
         /** Zip baru dianggap masuk akal: ada isinya dan tidak lebih kecil dari zip lama (kelonggaran 64 KB). */
         fun safeSize(freshSize: Long, oldSize: Long): Boolean = freshSize > 0 && freshSize + 64L * 1024 >= oldSize
+
+        /**
+         * v0.36.562 (H4): hapus otomatis hanya kalau gabungannya benar-benar lengkap ([allOk]). Dulu cukup ukuran masuk
+         * akal, jadi gabungan yang masih punya file gagal (atau entry korup) bisa menghapus zip lama yang mungkin
+         * satu-satunya salinan utuh. Belum lengkap = ditanya dulu seperti biasa, user tetap bisa memilih hapus.
+         */
+        fun autoDeleteAllowed(pref: Boolean, safe: Boolean, allOk: Boolean): Boolean = pref && safe && allOk
     }
 }

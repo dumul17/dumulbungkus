@@ -186,6 +186,16 @@ internal class SequentialTransport(
                     return@use
                 }
                 if (n == -1) break
+                // v0.36.562 (M11): ukuran rencana diketahui tapi server mengirim lebih banyak = ini bukan file yang
+                // direncanakan (versi lain, badan galat HTTP 200). Dulu kelebihannya ikut tertulis dan EOF dinyatakan
+                // COMPLETE. Potongan yang melewati batas tidak ditulis sama sekali (menulis sampai pas batas akan
+                // membuat sisa .part tampak utuh pada percobaan berikut), percobaan ini gagal.
+                if (e.expected > 0L && e.done + n > e.expected) {
+                    ukur(c, e, "bad", "oversize done=${e.done} n=$n exp=${e.expected}")
+                    note(e, tag, "server mengirim lebih dari ukuran rencana (${e.expected} byte)")
+                    result = Pump.FATAL // mengulang akan ketemu file yang sama; alasannya jangan tertimpa penolakan resume
+                    return@use
+                }
                 c.sink.write(c.buf, 0, n)
                 e.done += n
                 val now = System.currentTimeMillis()
@@ -200,7 +210,9 @@ internal class SequentialTransport(
                 }
             }
             ukur(c, e, "end", "b=${e.done - b0} ms=${System.currentTimeMillis() - t0} exp=${e.expected}")
-            result = if (e.expected == 0L || e.done >= e.expected) {
+            // v0.36.562 (M11): lengkap hanya kalau persis ukuran rencana (kelebihan sudah ditolak di atas; done yang
+            // sejak awal lebih besar dari rencana juga bukan lengkap). Ukuran tidak diketahui: EOF bersih = lengkap.
+            result = if (e.expected == 0L || e.done == e.expected) {
                 Pump.COMPLETE
             } else {
                 note(e, tag, "data berhenti di ${e.done} dari ${e.expected} byte")

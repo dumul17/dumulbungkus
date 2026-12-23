@@ -97,12 +97,28 @@ class ZipDownloaderMergeTest {
         return entries
     }
 
-    private class Merged(val still: List<FailedFile>, val entries: Map<String, ByteArray>)
+    private class Merged(val still: List<FailedFile>, val entries: Map<String, ByteArray>, val brokenExtra: List<String> = emptyList())
 
     private fun merge(dl: ZipDownloader, failed: List<FailedFile>, old: ByteArray): Merged {
         val out = ByteArrayOutputStream()
-        val still = runBlocking { dl.mergeToZip(failed, ByteArrayInputStream(old), out) { } }
-        return Merged(still, readZip(out.toByteArray()))
+        // v0.36.562 (H4): zip lama dibuka dua kali (periksa CRC, lalu salin)
+        val r = runBlocking { dl.mergeToZip(failed, { ByteArrayInputStream(old) }, out) { } }
+        return Merged(r.still, readZip(out.toByteArray()), r.brokenExtra)
+    }
+
+    /** Balik satu byte di tengah isi [data] di dalam [zip] (entry tanpa kompresi: isinya tertulis apa adanya), CRC jadi tidak cocok. */
+    private fun corrupt(zip: ByteArray, data: ByteArray): ByteArray {
+        val out = zip.copyOf()
+        val needle = data.copyOf(64)
+        var at = -1
+        outer@ for (i in 0..out.size - needle.size) {
+            for (j in needle.indices) if (out[i + j] != needle[j]) continue@outer
+            at = i
+            break
+        }
+        check(at >= 0) { "isi entry tidak ketemu di zip" }
+        out[at + 100] = (out[at + 100].toInt() xor 0xFF).toByte()
+        return out
     }
 
     @Test fun completeEntriesAreCopiedAsIsAndOldReportIsDropped() {
@@ -208,26 +224,78 @@ class ZipDownloaderMergeTest {
     }
 
     /**
-     * v0.36.195: karakterisasi `entry.done >= ff.file.size` di [ZipDownloader.mergeToZip]. Entry lama yang LEBIH PANJANG dari
-     * ukuran rencana dianggap sudah penuh: disalin apa adanya (tidak dipotong, tidak diunduh ulang, nol request) dan tidak
-     * dilaporkan gagal. Mengunci perilaku sekarang; kalau bedah engine mengubahnya, berhenti dan periksa.
+     * v0.36.562 (H4, menggantikan karakterisasi v0.36.195): entry lama yang LEBIH PANJANG dari ukuran rencana tidak
+     * lagi dianggap utuh dan disalin apa adanya — itu versi file lain. Byte lamanya dibuang, file diunduh ulang penuh
+     * (satu permintaan tanpa Range), hasilnya persis ukuran rencana, tanpa `_gagal.txt`.
      */
-    @Test fun oldEntryLongerThanPlannedSizeCountsAsCompleteAndIsKeptWhole() {
+    @Test fun oldEntryLongerThanPlannedSizeIsRedownloadedNotKept() {
         val fake = FakeExtractor()
         val dl = ZipDownloader(extractorFor = { fake })
-        server.route("/b.bin") { ex, _ -> FakeServer.serveData(ex, bData) }
         val planned = 100_000
+        val plannedData = bData.copyOf(planned)
+        server.route("/b.bin") { ex, _ -> FakeServer.serveData(ex, plannedData) }
         val info = share(rf("/Album/b.bin", planned, "${server.base}/b.bin"))
         val plan = dl.plan(info, true, true)
         val bName = plan.single().name
-        val longer = planned + 5_000
-        val old = zipOf { put(bName, bData, upTo = longer) }
+        val old = zipOf { put(bName, bData, upTo = planned + 5_000) }
         val m = merge(dl, plan, old)
 
         assertTrue(m.still.isEmpty())
         assertEquals(listOf(bName), m.entries.keys.toList()) // tanpa _gagal.txt
-        assertEquals(longer, m.entries.getValue(bName).size) // utuh seperti di zip lama, tidak dipotong ke ukuran rencana
-        assertTrue(bData.copyOf(longer).contentEquals(m.entries.getValue(bName)))
-        assertTrue(server.hits.isEmpty())
+        assertTrue(plannedData.contentEquals(m.entries.getValue(bName))) // hasil unduh ulang, bukan entry lama kepanjangan
+        val h = server.hitsOn("/b.bin")
+        assertEquals(1, h.size)
+        assertNull(h[0].range) // penuh dari awal, bukan diteruskan dari byte lama
+    }
+
+    /**
+     * v0.36.562 (H4): entry rencana yang korup (CRC tidak cocok) tidak disalin ke zip baru (dulu byte korupnya tertulis
+     * dan zip baru memberi CRC baru, gabungan dinyatakan sukses). Sekarang diunduh ulang penuh dan hasilnya utuh.
+     */
+    @Test fun corruptPlannedEntryIsRedownloadedNotLaundered() {
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        server.route("/a.bin") { ex, _ -> FakeServer.serveData(ex, aData) }
+        val info = share(rf("/Album/a.bin", aData.size, "${server.base}/a.bin"))
+        val plan = dl.plan(info, true, true)
+        val aName = plan.single().name
+        val old = corrupt(zipOf { put(aName, aData) }, aData)
+        val m = merge(dl, plan, old)
+
+        assertTrue(m.still.isEmpty())
+        assertEquals(listOf(aName), m.entries.keys.toList())
+        assertTrue(aData.contentEquals(m.entries.getValue(aName))) // isi benar dari unduh ulang, bukan byte korup
+        assertEquals(1, server.hitsOn("/a.bin").size)
+    }
+
+    /**
+     * v0.36.562 (H4): entry di luar rencana yang korup tidak disalin dan tidak hilang diam-diam: masuk brokenExtra dan
+     * `_gagal.txt`, jadi gabungan tidak dinyatakan lengkap (zip lama tidak terhapus otomatis).
+     */
+    @Test fun corruptExtraEntryIsReportedNotSilentlyDropped() {
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        server.route("/a.bin") { ex, _ -> FakeServer.serveData(ex, aData) }
+        val info = share(rf("/Album/a.bin", aData.size, "${server.base}/a.bin"))
+        val plan = dl.plan(info, true, true)
+        val aName = plan.single().name
+        val extra = "Album/extra.bin"
+        val old = corrupt(
+            zipOf {
+                put(extra, cData)
+                put(aName, aData)
+            },
+            cData,
+        )
+        val m = merge(dl, plan, old)
+
+        assertTrue(m.still.isEmpty()) // file rencana beres (diunduh ulang); yang korup bukan bahan coba ulang
+        assertEquals(1, m.brokenExtra.size)
+        assertTrue(m.brokenExtra[0].contains(extra))
+        // extra korup tidak disalin; entry rencana sesudahnya tidak terbaca dari zip lama, jadi diunduh ulang
+        assertEquals(listOf(aName, ZipDirectory.REPORT_NAME), m.entries.keys.toList())
+        assertTrue(aData.contentEquals(m.entries.getValue(aName)))
+        assertEquals(1, server.hitsOn("/a.bin").size)
+        assertTrue(String(m.entries.getValue(ZipDirectory.REPORT_NAME)).contains(extra))
     }
 }

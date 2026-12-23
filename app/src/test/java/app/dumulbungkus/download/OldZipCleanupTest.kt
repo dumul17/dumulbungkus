@@ -14,4 +14,12 @@ class OldZipCleanupTest {
         assertTrue(OldZipCleanup.safeSize(1_000_000 - 65_536, 1_000_000))
         assertFalse(OldZipCleanup.safeSize(1_000_000 - 65_537, 1_000_000))
     }
+
+    /** v0.36.562 (H4): hapus otomatis mensyaratkan gabungan lengkap; belum lengkap tidak pernah otomatis. */
+    @Test fun hapusOtomatisHanyaKalauLengkap() {
+        assertTrue(OldZipCleanup.autoDeleteAllowed(pref = true, safe = true, allOk = true))
+        assertFalse(OldZipCleanup.autoDeleteAllowed(pref = true, safe = true, allOk = false))
+        assertFalse(OldZipCleanup.autoDeleteAllowed(pref = true, safe = false, allOk = true))
+        assertFalse(OldZipCleanup.autoDeleteAllowed(pref = false, safe = true, allOk = true))
+    }
 }

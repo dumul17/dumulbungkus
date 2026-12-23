@@ -32,14 +32,19 @@ internal class TargetProbe(private val ctx: Context) {
     }
 
     /**
-     * Zip [uri] sudah memuat semua file [plan] (nama dan, kalau diketahui, ukuran) dan tidak ada laporan `_gagal.txt`.
-     * Hanya membaca ujung zip. Blokir: thread IO.
+     * Zip [uri] sudah memuat semua file [plan] (nama dan, kalau diketahui, ukuran), tidak ada laporan `_gagal.txt`, dan
+     * isinya terbukti utuh. v0.36.562 (low7): dulu cukup nama+ukuran central directory, jadi entry korup berukuran cocok
+     * dinyatakan "sudah lengkap" dan tidak pernah diunduh ulang. Sekarang sesudah daftar cocok, seluruh isi dibaca dan
+     * CRC tiap entry diperiksa ([Integrity.zipOk]) — ongkos baca lokal sekali, jauh lebih murah daripada unduh ulang.
+     * Blokir: thread IO.
      */
     internal fun isCompleteZip(uri: Uri, plan: List<FailedFile>): Boolean = try {
         resolver.openFileDescriptor(uri, "r")?.use { pfd ->
-            val r = ZipDirectory.read(FileInputStream(pfd.fileDescriptor).channel)
+            val ch = FileInputStream(pfd.fileDescriptor).channel
+            val r = ZipDirectory.read(ch)
             r is ZipRead.Listing && !r.entries.containsKey(ZipDirectory.REPORT_NAME) &&
-                ZipDirectory.matched(r, plan.map { it.name to (if (it.file.sizeUnknown || it.file.size <= 0L) -1L else it.file.size) }) == plan.size
+                ZipDirectory.matched(r, plan.map { it.name to (if (it.file.sizeUnknown || it.file.size <= 0L) -1L else it.file.size) }) == plan.size &&
+                Integrity.zipOk(ch)
         } ?: false
     } catch (_: Exception) {
         false

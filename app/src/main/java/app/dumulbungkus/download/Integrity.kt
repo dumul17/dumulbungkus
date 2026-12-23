@@ -66,33 +66,46 @@ object Integrity {
      * [onBytes] boleh melempar (mis. CancellationException) untuk menghentikan pembacaan.
      */
     fun check(ch: SeekableByteChannel, isZip: Boolean, onBytes: (Long) -> Unit = {}): FileCheck {
-        var listed = -1
-        var pre: ZipCheck.Bad? = null
-        if (isZip) {
-            when (val r = ZipDirectory.read(ch)) {
-                is ZipRead.Listing -> listed = r.records // bukan entries.size: nama kembar menyusut di peta (v0.36.164)
-                is ZipRead.Unfinished -> pre = ZipCheck.Bad(0, null, ZipWhy.NO_END)
-                is ZipRead.NotZip -> pre = ZipCheck.Bad(0, null, ZipWhy.NOT_ZIP)
-                is ZipRead.Unreadable -> {} // Zip64 atau daftar terlalu besar: tetap dialirkan, hanya tanpa pembanding jumlah
-            }
-        }
+        val (listed, pre) = if (isZip) listingOf(ch) else -1 to null
         ch.position(0L)
 
         val md = MessageDigest.getInstance("SHA-256")
         val tee = Tee(Channels.newInputStream(ch), md, onBytes)
-        var zip: ZipCheck? = pre
-        if (isZip && pre?.why != ZipWhy.NOT_ZIP) {
-            val (count, failure) = scanZip(tee)
-            zip = when {
-                failure is ZipCheck.Bad -> failure // CRC atau potongan: paling spesifik, menang
-                pre != null -> ZipCheck.Bad(count, null, ZipWhy.NO_END)
-                failure != null -> failure // Skipped
-                listed >= 0 && listed != count -> ZipCheck.Bad(count, null, ZipWhy.COUNT, "$listed/$count")
-                else -> ZipCheck.Ok(count)
-            }
-        }
+        val zip = if (isZip) verdict(tee, listed, pre) else null
         drain(tee) // sisa berkas (penutup zip dan seterusnya) tetap masuk hash
         return FileCheck(tee.count, hex(md.digest()), zip)
+    }
+
+    /**
+     * v0.36.562 (low7): isi zip benar-benar utuh — semua entry terbaca habis, CRC32 tiap entry cocok, penutup ada, dan
+     * jumlah entry sama dengan central directory. Tanpa SHA-256 (gerbang "sudah lengkap" tidak butuh hash). Skipped
+     * (tidak bisa dinilai) = false: yang tidak terbukti utuh tidak dinyatakan lengkap. Membaca seluruh berkas; thread IO.
+     */
+    fun zipOk(ch: SeekableByteChannel): Boolean {
+        val (listed, pre) = listingOf(ch)
+        ch.position(0L)
+        return verdict(Channels.newInputStream(ch), listed, pre) is ZipCheck.Ok
+    }
+
+    /** Jumlah entry menurut central directory (-1 = tidak ada pembanding) + masalah struktur yang sudah ketahuan dari ujung berkas. */
+    private fun listingOf(ch: SeekableByteChannel): Pair<Int, ZipCheck.Bad?> =
+        when (val r = ZipDirectory.read(ch)) {
+            is ZipRead.Listing -> r.records to null // bukan entries.size: nama kembar menyusut di peta (v0.36.164)
+            is ZipRead.Unfinished -> -1 to ZipCheck.Bad(0, null, ZipWhy.NO_END)
+            is ZipRead.NotZip -> -1 to ZipCheck.Bad(0, null, ZipWhy.NOT_ZIP)
+            is ZipRead.Unreadable -> -1 to null // Zip64 atau daftar terlalu besar: tetap dialirkan, hanya tanpa pembanding jumlah
+        }
+
+    private fun verdict(input: InputStream, listed: Int, pre: ZipCheck.Bad?): ZipCheck {
+        if (pre?.why == ZipWhy.NOT_ZIP) return pre
+        val (count, failure) = scanZip(input)
+        return when {
+            failure is ZipCheck.Bad -> failure // CRC atau potongan: paling spesifik, menang
+            pre != null -> ZipCheck.Bad(count, null, ZipWhy.NO_END)
+            failure != null -> failure // Skipped
+            listed >= 0 && listed != count -> ZipCheck.Bad(count, null, ZipWhy.COUNT, "$listed/$count")
+            else -> ZipCheck.Ok(count)
+        }
     }
 
     /** Membaca habis semua entry. Hasil: jumlah entry yang beres, dan masalah pertama (null = tidak ada). */

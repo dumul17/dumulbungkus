@@ -57,6 +57,14 @@ class FailedFile(val name: String, val file: RemoteFile, val reason: String = ""
 }
 
 /**
+ * Hasil [ZipDownloader.mergeToZip] (v0.36.562, H4): [still] file rencana yang masih gagal (bahan coba ulang), dan
+ * [brokenExtra] baris entry luar rencana yang korup / sisa zip lama yang tidak terbaca. [brokenExtra] bukan bahan coba
+ * ulang (tidak ada sumber unduhnya), tapi ikut hitungan gagal dan `_gagal.txt`: gabungan yang memuatnya tidak lengkap,
+ * jadi zip lama tidak boleh terhapus otomatis atau digantikan.
+ */
+class MergeResult(val still: List<FailedFile>, val brokenExtra: List<String>)
+
+/**
  * Mengunduh semua file hasil [Extractor] satu per satu dan langsung
  * menuliskannya ke satu file .zip (streaming, tanpa file sementara).
  * Tanpa kompresi, karena musik/video/foto sudah terkompresi, jadi cepat dan hemat baterai.
@@ -311,11 +319,11 @@ class ZipDownloader(
     }
 
     /** Tulis `_gagal.txt` untuk zip yang dibatalkan: [unfinished] = file yang belum utuh. Galat menulis tidak boleh menutupi pembatalan. */
-    private fun writeCancelReport(zip: ZipOutputStream, unfinished: List<FailedFile>) {
-        if (unfinished.isEmpty()) return
+    private fun writeCancelReport(zip: ZipOutputStream, unfinished: List<FailedFile>, extraLines: List<String> = emptyList()) {
+        if (unfinished.isEmpty() && extraLines.isEmpty()) return
         try {
             val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
-                unfinished.joinToString("\n") { FailedFile(it.name, it.file, labels.cancelled).label() } + "\n"
+                (unfinished.map { FailedFile(it.name, it.file, labels.cancelled).label() } + extraLines).joinToString("\n") + "\n"
             zip.putNextEntry(ZipEntry(FAIL_REPORT))
             zip.write(report.toByteArray(Charsets.UTF_8))
             zip.closeEntry()
@@ -396,23 +404,31 @@ class ZipDownloader(
     }
 
     /**
-     * Menggabungkan: isi zip lama ([source]) disalin ke zip baru ([out]), kecuali `_gagal.txt`.
+     * Menggabungkan: isi zip lama disalin ke zip baru ([out]), kecuali `_gagal.txt`. [source] dibuka dua kali
+     * (v0.36.562, H4): lintasan pertama memeriksa tiap entry sampai habis (CRC dicek [ZipInputStream] di akhir entry),
+     * lintasan kedua menyalin yang terbukti utuh. Dulu satu lintasan: entry korup (CRC tidak cocok) tetap tertulis
+     * sebagian lalu zip baru memberi CRC baru atas byte korup itu, entry rencana yang lebih panjang dari rencana
+     * diterima apa adanya, dan entry di luar rencana yang rusak hilang diam-diam — gabungan dilaporkan sukses dan zip
+     * lama bisa terhapus otomatis. Sekarang entry rencana yang korup atau kepanjangan tidak disalin sama sekali dan
+     * diunduh ulang penuh; entry luar rencana yang korup tidak disalin dan dilaporkan di [MergeResult.brokenExtra]
+     * (ikut `_gagal.txt` dan hitungan gagal, jadi zip lama tidak terhapus otomatis).
      * [failed] bisa hanya file yang gagal, atau seluruh rencana unduhan (melanjutkan dari zip lama): entry yang sudah
      * utuh cukup disalin tanpa mengunduh. File yang tadinya terpotong tidak dibuang, tapi diteruskan dari byte
      * terakhir (header Range); file yang tidak ada sama sekali diunduh penuh di akhir.
      * Zip yang terpotong (mis. app ditutup paksa) dibaca sampai bagian yang rusak; sisanya diunduh.
-     * Zip lama tidak diubah. @return file yang masih gagal (kosong kalau semua utuh sekarang).
+     * Zip lama tidak diubah.
      */
     suspend fun mergeToZip(
         failed: List<FailedFile>,
-        source: InputStream,
+        source: () -> InputStream,
         out: OutputStream,
         allowed: () -> Boolean = { true },
         onProgress: (ZipProgress) -> Unit,
-    ): List<FailedFile> = withContext(Dispatchers.IO) {
+    ): MergeResult = withContext(Dispatchers.IO) {
         val byName = failed.associateBy { it.name }
         val handled = HashSet<String>()
         val still = mutableListOf<FailedFile>()
+        val brokenExtra = mutableListOf<String>() // entry luar rencana yang korup / sisa zip lama yang tidak terbaca
         val buf = ByteArray(64 * 1024)
         val okNames = HashSet<String>() // lihat downloadToZip
         val seenNames = HashSet<String>() // v0.36.111: nama entry zip lama yang sudah dibaca
@@ -431,12 +447,21 @@ class ZipDownloader(
             onProgress(ZipProgress(0, total, "${labels.copyZip} $label", done, size, completed + done, overallTotal - lost))
         }
 
+        // lintasan pertama: periksa saja, tidak menulis apa pun. Entry sesudah yang korup tidak bisa dienumerasi lagi
+        // lewat aliran, jadi kerusakan di tengah dicatat sebagai sisa yang tidak terbaca (kecuali entry korupnya sendiri
+        // di luar rencana: itu sudah terhitung lewat brokenExtra).
+        val scan = scanOldZip(source, buf) { ensureActive() }
+        if (scan.damaged) {
+            val badName = scan.entries.entries.firstOrNull { it.value.broken }?.key
+            if (badName == null || badName in byName) brokenExtra += "(sisa isi zip lama tidak terbaca)"
+        }
+
         ZipOutputStream(BufferedOutputStream(out, 64 * 1024)).use { zip ->
             zip.setLevel(Deflater.NO_COMPRESSION)
             val sink = ZipSink(zip)
 
             try {
-            ZipInputStream(BufferedInputStream(source, 64 * 1024)).use { zin ->
+            ZipInputStream(BufferedInputStream(source(), 64 * 1024)).use { zin ->
                 while (true) {
                     ensureActive()
                     // zip yang terpotong tidak punya akhir yang rapi: berhenti di bagian yang rusak, sisanya diunduh di bawah
@@ -453,8 +478,14 @@ class ZipDownloader(
                         Log.w("ZipDownloader", "entry kembar di zip lama dilewati: $name")
                         continue
                     }
+                    val state = scan.entries[name]
                     val ff = byName[name]
                     if (ff == null) {
+                        if (state == null || state.broken || state.truncated) {
+                            // korup (atau muncul sesudah bagian rusak): jangan salin byte-nya ke zip baru, laporkan
+                            brokenExtra += "$name — isi zip lama rusak, tidak disalin"
+                            break
+                        }
                         // file yang tidak ada di rencana (atau sudah utuh): salin apa adanya
                         onProgress(ZipProgress(0, total, "${labels.copyZip} $name", 0, 0, completed, overallTotal))
                         zip.putNextEntry(ZipEntry(name))
@@ -471,7 +502,19 @@ class ZipDownloader(
                             zip.write(buf, 0, n)
                         }
                         zip.closeEntry()
-                        if (broken) break
+                        if (broken) {
+                            brokenExtra += "$name — isi zip lama rusak, tidak disalin"
+                            break
+                        }
+                        continue
+                    }
+
+                    if (state == null || state.broken || (ff.file.size > 0 && state.done > ff.file.size)) {
+                        // korup atau lebih panjang dari rencana: byte lamanya tidak dipercaya, file diunduh ulang penuh
+                        // di bawah (tidak ditandai handled). Alirannya dikuras supaya entry berikutnya tetap terbaca;
+                        // kalau pengurasan ikut gagal, sisanya memang tidak terbaca dan file rencana diunduh di bawah.
+                        Log.w("ZipDownloader", "entry zip lama tidak dipakai, unduh ulang: $name")
+                        if (drainEntry(zin, buf) { ensureActive() } != DRAIN_OK) break
                         continue
                     }
 
@@ -480,6 +523,7 @@ class ZipDownloader(
                     index++
                     val entry = Entry(name, ff.file.size)
                     var broken = false
+                    var streamDead = false // zip lama habis di tengah entry ini: sesudah file ini tidak ada entry lagi
                     if (ff.file.size > 0) {
                         zip.putNextEntry(ZipEntry(name))
                         entry.open = true
@@ -487,8 +531,8 @@ class ZipDownloader(
                             ensureActive()
                             val n = try {
                                 zin.read(buf)
-                            } catch (_: Exception) {
-                                broken = true
+                            } catch (ex: Exception) {
+                                if (isTruncation(ex)) streamDead = true else broken = true
                                 -1
                             }
                             if (n == -1) break
@@ -498,9 +542,14 @@ class ZipDownloader(
                         }
                     } // ukuran tidak diketahui: bagian lama dibuang, unduh ulang dari awal
                     val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, onProgress, allowed) { ensureActive() }
-                    val ok = if (entry.open && entry.done >= ff.file.size) {
+                    val ok = if (!broken && entry.open && entry.done == ff.file.size) {
                         zip.closeEntry()
                         true
+                    } else if (broken) {
+                        // berubah sejak lintasan pemeriksaan: jangan dinyatakan utuh, jangan disambung dari byte korup
+                        entry.lastError = "isi zip lama rusak"
+                        if (entry.open) zip.closeEntry()
+                        false
                     } else {
                         copyOne(ctx, ff.file, entry)
                     }
@@ -512,11 +561,12 @@ class ZipDownloader(
                         completed += entry.done
                         lost += (ff.file.size - entry.done).coerceAtLeast(0L)
                     }
-                    if (broken) break
+                    if (broken || streamDead) break
                 }
             }
 
-            // file yang belum punya entry sama sekali di zip lama (atau tidak terbaca karena zip terpotong)
+            // file yang belum punya entry sama sekali di zip lama (atau tidak terbaca karena zip terpotong/rusak,
+            // atau entry lamanya korup/kepanjangan sehingga sengaja tidak disalin)
             for (ff in failed) {
                 if (ff.name in handled) continue
                 ensureActive()
@@ -534,17 +584,99 @@ class ZipDownloader(
             }
 
             } catch (ce: CancellationException) {
-                writeCancelReport(zip, failed.filter { it.name !in okNames })
+                writeCancelReport(zip, failed.filter { it.name !in okNames }, brokenExtra)
                 throw ce
             }
 
-            if (still.isNotEmpty()) {
+            if (still.isNotEmpty() || brokenExtra.isNotEmpty()) {
                 val report = "File berikut gagal diunduh atau tidak lengkap:\n" +
-                    still.joinToString("\n") { it.label() } + "\n"
+                    (still.map { it.label() } + brokenExtra).joinToString("\n") + "\n"
                 writeReport(zip, report)
             }
         }
-        still
+        MergeResult(still, brokenExtra)
+    }
+
+    /**
+     * Keadaan satu entry zip lama sesudah dibaca di lintasan pemeriksaan: [done] byte terbaca, [broken] = korup di
+     * tengah (CRC tidak cocok dsb), [truncated] = berkas berhenti di tengah entry (app ditutup paksa; byte yang
+     * terbaca adalah awalan yang sah, jadi entry rencana diteruskan dari byte terakhir seperti dulu).
+     */
+    private class OldEntry(val done: Long, val broken: Boolean, val truncated: Boolean = false)
+
+    /** Hasil lintasan pemeriksaan zip lama: entry pertama per nama + [damaged] = ada bagian yang tidak terbaca. */
+    private class OldScan(val entries: Map<String, OldEntry>, val damaged: Boolean)
+
+    /**
+     * Lintasan pertama [mergeToZip]: baca semua entry zip lama sampai habis tanpa menulis, supaya entry korup ketahuan
+     * SEBELUM byte-nya masuk zip baru (sesudah tertulis, CRC barunya mencuci byte korup jadi tampak utuh). Berhenti di
+     * entry pertama yang rusak: sesudah itu aliran tidak bisa dipercaya lagi. Zip terpotong yang bersih (app ditutup
+     * paksa, entry terakhir pendek tanpa galat) bukan [OldScan.damaged]: sisanya memang diteruskan/diunduh seperti dulu.
+     */
+    private fun scanOldZip(source: () -> InputStream, buf: ByteArray, check: () -> Unit): OldScan {
+        val entries = LinkedHashMap<String, OldEntry>()
+        var damaged = false
+        ZipInputStream(BufferedInputStream(source(), 64 * 1024)).use { zin ->
+            while (true) {
+                check()
+                val src = try {
+                    zin.nextEntry
+                } catch (_: Exception) {
+                    damaged = true
+                    null
+                } ?: break
+                val name = src.name
+                if (name == FAIL_REPORT || name in entries) {
+                    when (drainEntry(zin, buf, check)) {
+                        DRAIN_OK -> continue
+                        DRAIN_TRUNCATED -> break // berkas habis di entry ini: tidak ada entry sesudahnya, bukan kerusakan
+                        else -> {
+                            damaged = true
+                            break
+                        }
+                    }
+                }
+                var done = 0L
+                var broken = false
+                var truncated = false
+                while (true) {
+                    check()
+                    val n = try {
+                        zin.read(buf)
+                    } catch (ex: Exception) {
+                        if (isTruncation(ex)) truncated = true else broken = true
+                        -1
+                    }
+                    if (n == -1) break
+                    done += n
+                }
+                entries[name] = OldEntry(done, broken, truncated)
+                if (broken) {
+                    damaged = true
+                    break
+                }
+                if (truncated) break // berkas habis di tengah entry ini: tidak ada entry sesudahnya
+            }
+        }
+        return OldScan(entries, damaged)
+    }
+
+    /** Berkas berhenti di tengah entry (bukan korup): byte yang sudah terbaca adalah awalan yang sah. */
+    private fun isTruncation(ex: Exception): Boolean =
+        ex is java.io.EOFException ||
+            (ex is java.util.zip.ZipException && ex.message.orEmpty().contains("unexpected EOF", ignoreCase = true))
+
+    /** Kuras sisa entry yang sedang terbuka: [DRAIN_OK] habis bersih, [DRAIN_TRUNCATED] berkas habis di tengah, [DRAIN_BROKEN] korup. */
+    private fun drainEntry(zin: ZipInputStream, buf: ByteArray, check: () -> Unit): Int {
+        while (true) {
+            check()
+            val n = try {
+                zin.read(buf)
+            } catch (ex: Exception) {
+                return if (isTruncation(ex)) DRAIN_TRUNCATED else DRAIN_BROKEN
+            }
+            if (n == -1) return DRAIN_OK
+        }
     }
 
     /**
@@ -574,8 +706,15 @@ class ZipDownloader(
         c.sink.tag(e.name, f.path, f.size, FolderLedger.estimated(f), FolderLedger.variant(f), FolderLedger.trackable(f))
         if (!e.open && e.done == 0L) e.done = c.sink.partialSize(e.name, f.size)
 
+        // v0.36.562 (M11/H4): sisa yang lebih panjang dari ukuran rencana bukan file ini; jangan diresmikan, jangan
+        // diteruskan. Sisa dibiarkan apa adanya (user bisa menghapusnya), file ini gagal dengan alasan jelas.
+        if (!e.open && f.size > 0L && e.done > f.size && !f.kind.sizeIsEstimate) {
+            note(e, "sisa", "sisa unduhan ${e.done} byte lebih besar dari ukuran rencana ${f.size} byte")
+            return false
+        }
+
         // HLS: f.size hanya perkiraan, jadi "sisa sudah penuh" tidak bisa disimpulkan dari ukuran (pumpHls menilainya dari isi playlist)
-        if (!e.open && f.size > 0L && e.done >= f.size && !f.kind.sizeIsEstimate) {
+        if (!e.open && f.size > 0L && e.done == f.size && !f.kind.sizeIsEstimate) {
             // sisa dari sesi lalu ternyata sudah penuh: tinggal diresmikan
             try {
                 c.sink.begin(e.name, e.done)
@@ -689,6 +828,7 @@ class ZipDownloader(
                 resumed = true
                 continue
             }
+            if (result == Pump.FATAL) break // v0.36.562 (M11): oversize; mengulang tidak menolong
             // v0.36.125: semua alamat dijawab 403/410 = kemungkinan kedaluwarsa. Baca ulang share, lanjut dari byte terakhir dengan
             // alamat baru; ini tidak menghabiskan jatah percobaan dan tidak menunggu jeda. Tanpa alamat yang lebih baru: seperti biasa.
             if (result == Pump.BAD && e.sawExpiry && LinkRefresh.mayRefresh(refreshes)) {
@@ -850,6 +990,9 @@ class ZipDownloader(
         const val CHUNK_MIN_BYTES = 32L * 1024 * 1024 // sisa file di bawah ini tidak dibelah
         const val OFFLINE_GRACE_MS = 10_000L
         const val FAIL_REPORT = ZipDirectory.REPORT_NAME
+        const val DRAIN_OK = 0
+        const val DRAIN_TRUNCATED = 1
+        const val DRAIN_BROKEN = 2
 
         /** Path di dalam zip: dimulai dari nama folder share, tanpa "/" depan dan tanpa "..". */
         fun entryName(f: RemoteFile, prefix: String, root: String): String {

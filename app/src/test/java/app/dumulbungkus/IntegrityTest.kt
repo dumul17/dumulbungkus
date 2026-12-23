@@ -56,6 +56,26 @@ class IntegrityTest {
         assertEquals(3, ok.entries)
     }
 
+    /** v0.36.562 (low7): gerbang "sudah lengkap" tanpa hash — utuh true, korup/terpotong/bukan zip false. */
+    @Test fun zipOkHanyaUntukIsiTerbuktiUtuh() {
+        fun ok(data: ByteArray): Boolean {
+            val f = File.createTempFile("integrity", ".zip")
+            try {
+                f.writeBytes(data)
+                return FileChannel.open(f.toPath(), StandardOpenOption.READ).use { Integrity.zipOk(it) }
+            } finally {
+                f.delete()
+            }
+        }
+        val z = zipOf(50_000, 51_000)
+        assertTrue(ok(z))
+        val rusak = z.copyOf()
+        rusak[30_000] = (rusak[30_000].toInt() xor 0x55).toByte()
+        assertFalse(ok(rusak)) // nama+ukuran central directory tetap cocok, CRC yang membedakan
+        assertFalse(ok(z.copyOf(z.size / 2)))
+        assertFalse(ok("bukan zip".toByteArray()))
+    }
+
     @Test fun byteRusakDiDalamEntryMenjadiCrcBeda() {
         val z = zipOf(50_000, 51_000, 52_000)
         z[30_000] = (z[30_000].toInt() xor 0x55).toByte() // di dalam data entry pertama

@@ -40,6 +40,14 @@ object RemuxCheck {
         }
     }
 
+    /**
+     * v0.36.562 (M12): remux hanya jadi kalau ada sampel VIDEO yang benar-benar tertulis. Dulu cukup sampel apa pun,
+     * jadi sumber terpotong yang trek videonya terbaca tapi sampelnya tidak keluar menghasilkan MP4 suara saja lalu
+     * sumbernya dihapus. Null = ada sampel video; selain itu alasan penolakan.
+     */
+    fun videoProblem(videoWritten: Long, written: Long): String? =
+        if (videoWritten > 0L) null else "tidak ada sampel video yang terbaca (tertulis $written sampel suara)"
+
     /** Berkas sementara isi sampel ([actual] byte) harus sepanjang [expected] byte yang dihitung penulis. */
     fun tmpProblem(actual: Long, expected: Long): String? =
         if (actual == expected) null else "berkas sementara $actual byte, seharusnya $expected"

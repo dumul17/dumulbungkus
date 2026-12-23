@@ -384,11 +384,11 @@ class ZipParserTest {
         assertEquals(mapOf("a.txt" to 1L, "b.txt" to 2L), d.entries)
     }
 
-    @Test fun extraAtauKomentarTerpotongDiEntryTerakhirDiterima() {
-        // TEMUAN: panjang extra/komentar entry tidak diperiksa terhadap batas central directory (hanya nama yang
-        // diperiksa). Di entry terakhir klaim berlebih lolos jadi Listing; di entry bukan terakhir record
-        // berikutnya bergeser dan hasilnya Unreadable. Inkonsisten, walau zip buatan app tidak pernah begini.
-        assertEquals(mapOf("a.txt" to 1L), daftar(rakit(listOf(Entri("a.txt", b("1"), extraDiklaim = 50)))).entries)
+    @Test fun extraAtauKomentarTerpotongDitolak() {
+        // v0.36.562: TEMUAN lama ditutup — panjang extra diperiksa terhadap batas central directory (extra zip64
+        // dibaca dari sana), jadi klaim extra berlebih konsisten Unreadable, termasuk di entry terakhir. Komentar
+        // berlebih di entry terakhir tetap diterima (tidak ada yang dibaca dari sana).
+        assertSame(ZipRead.Unreadable, baca(rakit(listOf(Entri("a.txt", b("1"), extraDiklaim = 50)))))
         assertEquals(mapOf("a.txt" to 1L), daftar(rakit(listOf(Entri("a.txt", b("1"), komentarDiklaim = 50)))).entries)
         val bukanTerakhir = rakit(listOf(Entri("a.txt", b("1"), extraDiklaim = 50), Entri("b.txt", b("22"))))
         assertSame(ZipRead.Unreadable, baca(bukanTerakhir))
@@ -525,13 +525,17 @@ class ZipParserTest {
         assertSame(ZipRead.Unreadable, baca(bytes))
     }
 
-    @Test fun zip64UkuranEntryJenuhJadiTidakDiketahui() {
-        // ukuran asli di extra 0x0001 tidak dibaca: -1 = tidak diketahui, dan matched menganggapnya cocok ukuran apa pun
+    @Test fun zip64UkuranEntryJenuhDibacaDariExtra() {
+        // v0.36.562 (low7): ukuran asli di extra 0x0001 dibaca; dulu -1 dan matched menganggapnya cocok ukuran apa pun
         val d = daftar(
             rakit(listOf(Entri("besar.bin", b("12345"), rawCen = 0xFFFFFFFF, extraCen = extraZip64(5_000_000_000L))))
         )
-        assertEquals(mapOf("besar.bin" to -1L), d.entries)
-        assertEquals(2, ZipDirectory.matched(d, listOf("besar.bin" to 123L, "besar.bin" to 5_000_000_000L)))
+        assertEquals(mapOf("besar.bin" to 5_000_000_000L), d.entries)
+        assertEquals(1, ZipDirectory.matched(d, listOf("besar.bin" to 123L, "besar.bin" to 5_000_000_000L)))
+        // jenuh tanpa extra: ukuran tidak diketahui, tidak cocok dengan harapan berapa pun
+        val tanpaExtra = daftar(rakit(listOf(Entri("besar.bin", b("12345"), rawCen = 0xFFFFFFFF))))
+        assertEquals(mapOf("besar.bin" to -1L), tanpaExtra.entries)
+        assertEquals(0, ZipDirectory.matched(tanpaExtra, listOf("besar.bin" to 5L)))
     }
 
     @Test fun zip64OffsetDanCompNonLaporanDiabaikan() {
@@ -546,16 +550,16 @@ class ZipParserTest {
         assertNull(d.report)
     }
 
-    @Test fun zip64LaporanTidakDibaca() {
+    @Test fun zip64LaporanTerbacaDariExtra() {
         val teks = b("judul\na.txt\n")
-        // ukuran tersimpan / offset laporan jenuh: entry-nya ada di daftar, tapi letaknya tidak diketahui
+        // v0.36.562 (low7): ukuran tersimpan / offset laporan yang jenuh dibaca dari extra zip64, laporannya terbaca
         val compJenuh = rakit(listOf(Entri("_gagal.txt", teks, compCen = 0xFFFFFFFF, extraCen = extraZip64(teks.size.toLong()))))
         assertEquals(mapOf("_gagal.txt" to teks.size.toLong()), daftar(compJenuh).entries)
-        assertNull(daftar(compJenuh).report)
-        assertEquals(-1, gagal(compJenuh))
+        assertNotNull(daftar(compJenuh).report)
+        assertEquals(1, gagal(compJenuh))
         val offJenuh = rakit(listOf(Entri("_gagal.txt", teks, offCen = 0xFFFFFFFF, extraCen = extraZip64(0))))
-        assertNull(daftar(offJenuh).report)
-        assertEquals(-1, gagal(offJenuh))
+        assertNotNull(daftar(offJenuh).report)
+        assertEquals(1, gagal(offJenuh))
     }
 
     // ---------- laporan _gagal.txt / failedCount ----------
@@ -682,13 +686,13 @@ class ZipParserTest {
         val harapan = listOf(
             "a.mp4" to 5L, // pas
             "a.mp4" to 6L, // ukuran beda
-            "b.mp4" to 999L, // ukuran di zip tidak diketahui: dianggap cocok
+            "b.mp4" to 999L, // v0.36.562: ukuran di zip tidak diketahui: TIDAK cocok (dulu dianggap cocok)
             "c.mp4" to 0L, // ukuran harapan tidak diketahui: cukup ada
             "c.mp4" to 5L, // ada tapi kosong, harapan 5: tidak cocok
             "d.mp4" to 1L, // tidak ada
             "a.mp4" to 5L, // harapan kembar dihitung dua kali
         )
-        assertEquals(4, ZipDirectory.matched(d, harapan))
+        assertEquals(3, ZipDirectory.matched(d, harapan))
         assertEquals(0, ZipDirectory.matched(d, emptyList()))
     }
 
