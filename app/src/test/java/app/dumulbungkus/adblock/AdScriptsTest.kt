@@ -14,11 +14,11 @@ class AdScriptsTest {
     private val all = mapOf(
         "DIAGNET_JS" to AdDiagScripts.DIAGNET_JS,
         "NETFAIL_JS" to AdScripts.NETFAIL_JS,
-        "FB_APPBAR_JS" to AdScripts.FB_APPBAR_JS,
+        "FB_APPBAR_JS" to AdFbScripts.FB_APPBAR_JS,
         "COSMETIC_JS" to AdScripts.COSMETIC_JS,
         "SWEEP_JS" to AdScripts.SWEEP_JS,
         "COLLAPSE_JS" to AdScripts.COLLAPSE_JS, // v0.36.414
-        "FB_BOX_JS" to AdScripts.FB_BOX_JS,
+        "FB_BOX_JS" to AdFbScripts.FB_BOX_JS,
         "PUSH_JS" to AdScripts.PUSH_JS,
         "DIAG_JS" to AdDiagScripts.DIAG_JS,
         "HIDDEN_LIST_JS" to AdScripts.HIDDEN_LIST_JS, // v0.36.432
@@ -298,7 +298,7 @@ class AdScriptsTest {
     // v0.36.345: bar "Bergabung grup" disembunyikan hanya kalau teks/aria-label-nya persis ajakan gabung;
     // kandidat geometri lain tetap digeser. Pagar sumber: pola JOIN + penanda dbg + cetakan Diagnosa bar tersembunyi.
     @Test fun fbAppBarMenyembunyikanBarGabung() {
-        val s = AdScripts.FB_APPBAR_JS
+        val s = AdFbScripts.FB_APPBAR_JS
         assertTrue("pola ajakan gabung", "(bergabung|gabung)( ke)? grup" in s)
         assertTrue("varian Inggris", "join( this)? group" in s)
         assertTrue("bar disembunyikan", "sembunyi-gabung" in s)

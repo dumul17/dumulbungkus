@@ -1,8 +1,8 @@
 package app.dumulbungkus.adblock
 
 import app.dumulbungkus.AkarSumber
-import app.dumulbungkus.adblock.AdScripts.FB_APPBAR_JS
-import app.dumulbungkus.adblock.AdScripts.FB_BOX_JS
+import app.dumulbungkus.adblock.AdFbScripts.FB_APPBAR_JS
+import app.dumulbungkus.adblock.AdFbScripts.FB_BOX_JS
 import app.dumulbungkus.adblock.AdScripts.PUSH_JS
 import app.dumulbungkus.adblock.AdScripts.SWEEP_JS
 import org.junit.Assert.assertEquals

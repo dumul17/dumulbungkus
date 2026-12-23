@@ -4,8 +4,8 @@ import android.content.Context
 import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdScripts.COLLAPSE_JS
 import app.dumulbungkus.adblock.AdScripts.COSMETIC_JS
-import app.dumulbungkus.adblock.AdScripts.FB_APPBAR_JS
-import app.dumulbungkus.adblock.AdScripts.FB_BOX_JS
+import app.dumulbungkus.adblock.AdFbScripts.FB_APPBAR_JS
+import app.dumulbungkus.adblock.AdFbScripts.FB_BOX_JS
 import app.dumulbungkus.adblock.AdScripts.PUSH_JS
 import app.dumulbungkus.adblock.AdScripts.SWEEP_JS
 import org.json.JSONObject
