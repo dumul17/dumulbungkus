@@ -22,7 +22,8 @@ class QueueDedupTest {
         merge: String? = null,
         keep: Boolean = true,
         paths: Set<String> = setOf("/a", "/b"),
-    ) = QueueDedup.Flight(toFolder, uri, merge, link, keep) { paths }
+        targets: Set<String> = emptySet(),
+    ) = QueueDedup.Flight(toFolder, uri, merge, link, keep, { paths }) { targets }
 
     private fun inQ(
         q: List<QueueDedup.Flight>,
@@ -154,5 +155,34 @@ class QueueDedupTest {
         assertEquals(1, n)
         assertTrue(inQ(listOf(QueueDedup.Flight(true, "F", null, "L", true) { n++; setOf("/a") }), "F", folder = true, paths = null))
         assertEquals(1, n)
+    }
+
+    // ---- targetClash, kunci folder+nama (v0.36.563, H6) ----
+
+    @Test fun targetSamaFolderSamaLinkBedaBentrok() {
+        val q = listOf(f("F", link = "X", toFolder = true, targets = setOf("video.mp4")))
+        assertTrue(QueueDedup.targetClash(q, { it }, "F", setOf("video.mp4")))
+    }
+
+    @Test fun targetBedaHurufBesarKecilTetapBentrok() {
+        val q = listOf(f("F", toFolder = true, targets = setOf("Video.MP4")))
+        assertTrue(QueueDedup.targetClash(q, { it }, "F", setOf("video.mp4")))
+    }
+
+    @Test fun targetSamaSubfolderBedaTidakBentrok() {
+        val q = listOf(f("F", toFolder = true, targets = setOf("a/video.mp4")))
+        assertFalse(QueueDedup.targetClash(q, { it }, "F", setOf("b/video.mp4")))
+        assertFalse(QueueDedup.targetClash(q, { it }, "F", setOf("video.mp4")))
+    }
+
+    @Test fun targetFolderBedaAtauItemZipTidakBentrok() {
+        val q = listOf(f("F1", toFolder = true, targets = setOf("video.mp4")), f("F", toFolder = false, targets = setOf("video.mp4")))
+        assertFalse(QueueDedup.targetClash(q, { it }, "F", setOf("video.mp4")))
+        assertFalse(QueueDedup.targetClash(q, { it }, "F2", setOf("video.mp4")))
+    }
+
+    @Test fun targetKosongTidakPernahBentrok() {
+        val q = listOf(f("F", toFolder = true, targets = setOf("video.mp4")))
+        assertFalse(QueueDedup.targetClash(q, { it }, "F", emptySet()))
     }
 }

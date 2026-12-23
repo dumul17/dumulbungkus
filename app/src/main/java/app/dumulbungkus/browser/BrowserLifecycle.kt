@@ -10,6 +10,7 @@ import app.dumulbungkus.browser.page.HeldWebs
 import app.dumulbungkus.browser.page.MediaHold
 import app.dumulbungkus.browser.sniff.SniffCollector
 import app.dumulbungkus.browser.tab.Incognito
+import app.dumulbungkus.download.DownloadLauncher
 import app.dumulbungkus.vaultsession.VaultHolder
 
 /**
@@ -64,6 +65,8 @@ internal class BrowserLifecycle(
     }
 
     fun resumed() {
+        // v0.36.563 (M9): antrean unduhan yang ditolak foreground service saat app di latar dimulai lagi
+        try { DownloadLauncher.resumeQueued(host.web.context) } catch (_: Exception) {}
         // v0.36.407: balik ke depan lewat batas latar/waktu = vault dikunci sebelum halaman dipakai lagi
         try {
             val vault = VaultHolder.get(host.web.context)

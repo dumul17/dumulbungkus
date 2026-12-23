@@ -22,7 +22,7 @@ object DownloadLauncher {
         /** Jalur sumbernya bebas: unduhan langsung diambil service. */
         object Started : Outcome
 
-        /** Unduhan yang sama (folder + link) sudah aktif atau menunggu: tidak diantrekan lagi. Hanya dari [submitFolder]. */
+        /** Unduhan yang sama (folder + link), atau nama tujuan yang sama di folder yang sama (v0.36.563, H6), sudah aktif atau menunggu: tidak diantrekan lagi. */
         object Duplicate : Outcome
 
         /** Jalur sumbernya sedang dipakai: menunggu giliran, [waiting] = jumlah yang menunggu di jalur itu termasuk ini. */
@@ -87,6 +87,16 @@ object DownloadLauncher {
      * sebelum hasil lama dikosongkan).
      */
     fun submit(ctx: Context, pending: PendingDownload, session: DlSession? = null, retryDone: RetryPlan? = null): Result {
+        // v0.36.563 (H6): kunci target folder+nama di satu-satunya pintu antrean. Dua unduhan beda link ber-nama
+        // akhir sama di folder sama tidak boleh jalan bersamaan: keduanya menulis `.part` yang sama. Ditolak
+        // sebelum catatan sesi ditulis, jadi penolakan tidak meninggalkan catatan yatim.
+        // Hanya lawan jalur LAIN: satu jalur jalan berurutan, jadi nama sama di jalur sendiri cukup menunggu giliran.
+        val concurrent = DownloadHub.inFlight().filter { it.sourceId != pending.sourceId }
+        if (pending.toFolder && QueueDedup.targetClash(concurrent, { p ->
+                QueueDedup.Flight(p.toFolder, p.uri, p.merge?.source, p.link, p.keepFolders, { p.info.files.mapTo(HashSet()) { it.path } }) { p.targetNames() }
+            }, pending.uri, pending.targetNames())) {
+            return Result(Outcome.Duplicate, false, pending.label)
+        }
         if (session != null) runCatching { Sessions.add(ctx, session) }
         DownloadHub.touchSessions()
         // v0.35.74 (5c-5b): "antre" hanya kalau jalur sumbernya sendiri sedang dipakai; sumber lain yang bebas langsung jalan
@@ -101,13 +111,27 @@ object DownloadLauncher {
             DownloadHub.clearIdle() // tidak ada unduhan lain di jalur ini: kosongkan state hasil lama
             outcomeOf(false, 0)
         }
-        val denied = try {
-            ContextCompat.startForegroundService(ctx, Intent(ctx, DownloadService::class.java))
-            false
-        } catch (e: Exception) {
-            // Android 12+ menolak service foreground dari app yang sedang di latar: antrean tetap tersimpan sampai app dibuka
-            true
-        }
-        return Result(outcome, denied, pending.label)
+        return Result(outcome, !startService(ctx), pending.label)
+    }
+
+    /** Nyalakan [DownloadService]; false = Android menolak service foreground dari app di latar (antrean tetap tersimpan). */
+    private fun startService(ctx: Context): Boolean = try {
+        ContextCompat.startForegroundService(ctx, Intent(ctx, DownloadService::class.java))
+        true
+    } catch (e: Exception) {
+        // Android 12+ menolak service foreground dari app yang sedang di latar: antrean tetap tersimpan sampai app dibuka
+        false
+    }
+
+    /**
+     * v0.36.563 (M9): app kembali ke depan, antrean yang kemarin ditolak foreground service-nya dimulai lagi.
+     * Dulu penolakan hanya dicatat di toast "buka app", tapi tidak ada jalur buka-app yang memeriksa antrean
+     * tertinggal: item menggantung sampai submit lain berhasil. Antrean kosong = tidak melakukan apa-apa;
+     * service yang sudah jalan menerima start lagi dengan aman (loop lane yang hidup tidak digandakan).
+     * Mengembalikan true kalau service diminta jalan.
+     */
+    fun resumeQueued(ctx: Context): Boolean {
+        if (DownloadHub.queue.value.isEmpty()) return false
+        return startService(ctx)
     }
 }

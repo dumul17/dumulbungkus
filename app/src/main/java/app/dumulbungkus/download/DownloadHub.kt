@@ -78,6 +78,22 @@ class PendingDownload(
 ) {
     /** Sumber unduhan ini ([LinkSource.id]); satu share selalu satu sumber. */
     val sourceId: String get() = info.files.firstOrNull()?.source ?: Sources.DEFAULT_ID
+
+    /**
+     * v0.36.563 (H6): nama tujuan di folder (path relatif) yang akan ditulis pesanan ini, termasuk hasil
+     * ubah `.ts`/`.dash` jadi `.mp4` kalau [convertMp4]. Kunci bentrok folder+nama di [DownloadLauncher.submit];
+     * mode zip kosong (zip-nya sendiri yang jadi tujuan, sudah dijaga dedup alamat).
+     */
+    fun targetNames(): Set<String> {
+        if (!toFolder) return emptySet()
+        val names = items?.map { it.name } ?: ZipNames.planNames(info, keepFolders, reserveReport = false)
+        val out = HashSet(names)
+        if (convertMp4) for (n in names) {
+            if (n.endsWith(".ts", ignoreCase = true)) out.add(n.dropLast(3) + ".mp4")
+            if (n.endsWith(".dash", ignoreCase = true)) out.add(n.dropLast(5) + ".mp4")
+        }
+        return out
+    }
 }
 
 /** Satu unduhan di antrean (belum berjalan, atau yang sedang berjalan). [id] unik selama proses hidup. */

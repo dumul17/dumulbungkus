@@ -127,7 +127,9 @@ object Sessions {
             if (old != null) item = item.copy(paths = (old.paths + item.paths).distinct())
         }
         val rest = all.filter { !same(it, item) }
-        save(ctx, (listOf(item) + rest).take(MAX))
+        // v0.36.563 (M10): commit, bukan apply. Penanda aktif ditulis commit() sesudah ini; kalau proses mati
+        // sebelum apply() sesi ter-flush, penandanya selamat tapi catatannya hilang dan Lanjutkan tidak ditawarkan.
+        save(ctx, (listOf(item) + rest).take(MAX), commit = true)
     }
 
     private fun same(a: DlSession, b: DlSession): Boolean =
@@ -187,6 +189,17 @@ object Sessions {
 
     /** Penanda satu unduhan yang berjalan: tujuannya ([uri], [folder], [link]) dan proses yang menjalankannya ([proc]). */
     private data class ActiveMark(val uri: String, val folder: Boolean, val link: String, val proc: String)
+
+    /**
+     * v0.36.563 (M10): penanda ini milik unduhan ([uri], [folder], [link])? Mode folder wajib link sama:
+     * dua unduhan folder paralel ke tree yang sama dengan link berbeda adalah dua unduhan berbeda dan
+     * penandanya tidak boleh saling menghapus. Mode zip kuncinya alamat zip saja (satu catatan per zip).
+     */
+    fun ownsMark(markUri: String, markFolder: Boolean, markLink: String, uri: String, folder: Boolean, link: String): Boolean =
+        markUri == uri && markFolder == folder && (!folder || sameLink(markLink, link))
+
+    private fun markOwns(m: ActiveMark, uri: String, folder: Boolean, link: String): Boolean =
+        ownsMark(m.uri, m.folder, m.link, uri, folder, link)
 
     /**
      * v0.36.109: penanda punya berkas prefs kecil sendiri. commit() menulis seluruh berkas prefs, dan berkas catatan ([AppPrefs.FILE])
@@ -251,8 +264,8 @@ object Sessions {
     fun markActive(ctx: Context, uri: String, folder: Boolean, link: String) {
         val sessions = load(ctx)
         val keep = readActives(ctx).filter { m ->
-            !(m.uri == uri && m.folder == folder) &&
-                (m.proc == PROC || sessions.any { it.zipUri == m.uri && it.folder == m.folder })
+            !markOwns(m, uri, folder, link) &&
+                (m.proc == PROC || sessions.any { it.zipUri == m.uri && it.folder == m.folder && (!m.folder || sameLink(it.link, m.link)) })
         }
         writeActives(ctx, keep + ActiveMark(uri, folder, link, PROC))
     }
@@ -262,11 +275,13 @@ object Sessions {
      * lama (v0.35.74), tidak disentuh. Tanpa [uri] (bawaan, perilaku lama): lepas semua penanda.
      */
     @Synchronized
-    fun clearActive(ctx: Context, uri: String? = null, folder: Boolean = false) {
+    fun clearActive(ctx: Context, uri: String? = null, folder: Boolean = false, link: String = "") {
         if (uri == null) {
             writeActives(ctx, emptyList())
         } else {
-            writeActives(ctx, readActives(ctx).filter { !(it.uri == uri && it.folder == folder) })
+            // v0.36.563 (M10): hanya penanda milik unduhan ini yang dilepas; unduhan folder lain ke tree yang
+            // sama (link beda) penandanya tetap, jadi kalau proses mati ia tetap ditawarkan Lanjutkan.
+            writeActives(ctx, readActives(ctx).filter { !markOwns(it, uri, folder, link) })
         }
     }
 
@@ -296,7 +311,7 @@ object Sessions {
 
     private fun keyOf(link: String): String = Sources.keyOf(link)
 
-    private fun save(ctx: Context, items: List<DlSession>) {
+    private fun save(ctx: Context, items: List<DlSession>, commit: Boolean = false) {
         val arr = JSONArray()
         for (s in items) {
             arr.put(
@@ -315,6 +330,7 @@ object Sessions {
                     .apply { if (s.failedCount > 0) put("failedCount", s.failedCount) },
             )
         }
-        prefs(ctx).edit().putString(KEY, arr.toString()).apply()
+        val e = prefs(ctx).edit().putString(KEY, arr.toString())
+        if (commit) e.commit() else e.apply()
     }
 }

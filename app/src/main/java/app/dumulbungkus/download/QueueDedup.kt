@@ -21,6 +21,8 @@ internal object QueueDedup {
         val link: String,
         val keepFolders: Boolean,
         val paths: () -> Set<String>,
+        /** v0.36.563 (H6): nama tujuan di folder (path relatif); lambda karena baru dihitung kalau foldernya sama. */
+        val targets: () -> Set<String> = { emptySet() },
     )
 
     /**
@@ -55,6 +57,23 @@ internal object QueueDedup {
                 !p.toFolder && (p.uri == uri || p.mergeSource == uri)
             }
         }
+
+    /**
+     * v0.36.563 (H6): pesanan folder lain di folder yang sama sudah menulis nama tujuan yang sama ([targets]),
+     * apa pun link-nya. Dua unduhan beda link ber-nama akhir sama di folder sama dulu jalan di lane berbeda dan
+     * menulis `.part` yang sama; yang kedua bahkan menyisihkan `.part` pertama. Nama dibandingkan sebagai path
+     * relatif tanpa membedakan huruf besar-kecil, jadi file sama nama di subfolder berbeda tidak ikut tertolak.
+     * [targets] kosong tidak pernah bentrok (tidak ada yang bisa dibandingkan).
+     */
+    fun <T> targetClash(inFlight: List<T>, view: (T) -> Flight, uri: Any, targets: Set<String>): Boolean {
+        if (targets.isEmpty()) return false
+        // penyimpanan bersama Android tidak membedakan huruf besar-kecil: "Video.mp4" dan "video.mp4" berkas yang sama
+        val want = targets.mapTo(HashSet()) { it.lowercase() }
+        return inFlight.any { item ->
+            val p = view(item)
+            p.toFolder && p.uri == uri && p.targets().any { it.lowercase() in want }
+        }
+    }
 
     /**
      * Item zip yang aktif atau menunggu dan sudah mencakup unduhan ini (v0.35.35): link sama, struktur folder sama

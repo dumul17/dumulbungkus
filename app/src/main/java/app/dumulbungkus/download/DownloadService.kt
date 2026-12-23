@@ -474,7 +474,7 @@ class DownloadService : Service() {
             // sistem di tengah jalan, penanda tinggal supaya Antrean menawarkan Lanjutkan
             val endState = slot.state.value
             if (endState is DownloadUi.Finished || endState is DownloadUi.Failed || (endState is DownloadUi.Cancelled && lane.userCancelled)) {
-                Sessions.clearActive(this, p.uri.toString(), p.toFolder)
+                Sessions.clearActive(this, p.uri.toString(), p.toFolder, p.link) // v0.36.563 (M10): lepas penanda milik unduhan ini saja
             }
             Log.i(TAG, "run selesai, state akhir=${slot.state.value::class.simpleName}")
             DownloadHub.endActive(item.sourceId)

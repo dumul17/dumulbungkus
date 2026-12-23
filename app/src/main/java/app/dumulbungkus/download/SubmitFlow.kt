@@ -106,6 +106,10 @@ internal class SubmitFlow(
         if (out is DownloadLauncher.Outcome.Queued) {
             say(this.ctx.getString(R.string.queue_added, out.waiting))
         }
+        if (out is DownloadLauncher.Outcome.Duplicate) {
+            // v0.36.563 (H6): nama tujuan yang sama di folder yang sama sedang ditulis unduhan lain
+            say(R.string.queue_duplicate)
+        }
         if (res.serviceDenied) {
             say("Buka DumulBungkus untuk memulai unduhan di antrean", long = true)
         }

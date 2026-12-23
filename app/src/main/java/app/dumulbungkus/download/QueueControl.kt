@@ -102,7 +102,7 @@ internal class QueueControl(
 
     /** Tampilan ringkas [p] untuk keputusan dedup murni ([QueueDedup]); himpunan file baru dihitung kalau diminta (v0.36.213, P3). */
     private fun flightOf(p: PendingDownload) =
-        QueueDedup.Flight(p.toFolder, p.uri, p.merge?.source, p.link, p.keepFolders) { p.info.files.mapTo(HashSet()) { it.path } }
+        QueueDedup.Flight(p.toFolder, p.uri, p.merge?.source, p.link, p.keepFolders, { p.info.files.mapTo(HashSet()) { it.path } }) { p.targetNames() }
 
     /**
      * Download zip yang sama sudah berjalan atau menunggu (v0.35.16)? Dipanggil sebelum pemilih lokasi supaya tidak ada

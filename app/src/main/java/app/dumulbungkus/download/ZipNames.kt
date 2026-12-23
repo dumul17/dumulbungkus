@@ -1,5 +1,6 @@
 package app.dumulbungkus.download
 
+import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.Sources
 
@@ -49,6 +50,38 @@ object ZipNames {
             .toSet()
         val allInFolders = info.files.all { it.path.replace('\\', '/').trim('/').contains('/') }
         return if (tops.size == 1 && allInFolders) tops.first() else ""
+    }
+
+    /**
+     * v0.36.563 (H6): nama tujuan tiap file terpilih (path relatif, nama kembar dibedakan), murni tanpa Android.
+     * Dulu badan [ZipDownloader.plan]; dipindah ke sini supaya kunci target folder+nama di pintu antrean bisa
+     * menghitungnya tanpa membuat klien HTTP. Nama dihitung atas seluruh share ([ShareInfo.all]), bukan hanya
+     * file terpilih, jadi nama sebuah file tidak bergantung pada centangan (v0.35.18).
+     */
+    fun planNames(info: ShareInfo, keepFolders: Boolean, reserveReport: Boolean): List<String> {
+        val used = newUsed(reserveReport)
+        val prefix = info.title.trimEnd('/')
+        val root = info.title.trim('/').substringAfterLast('/')
+        fun nameOf(f: RemoteFile) = if (keepFolders) entryName(f, prefix, root) else flatName(f)
+        val stable = HashMap<String, String>()
+        info.all?.forEach { f -> if (f.path !in stable) stable[f.path] = unique(nameOf(f), used) }
+        return info.files.distinctBy { it.path }.map { f -> stable[f.path] ?: unique(nameOf(f), used) }
+    }
+
+    /** Path di dalam zip/folder: dimulai dari nama folder share, tanpa "/" depan dan tanpa "..". */
+    private fun entryName(f: RemoteFile, prefix: String, root: String): String {
+        val raw = f.path.replace('\\', '/')
+        val inRoot = prefix.isNotEmpty() && raw.startsWith("$prefix/")
+        val rel = if (inRoot) raw.removePrefix("$prefix/") else raw
+        val parts = rel.split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
+        val joined = parts.joinToString("/").ifEmpty { f.name.ifEmpty { "file" } }
+        return if (inRoot && root.isNotEmpty()) "$root/$joined" else joined
+    }
+
+    /** Tanpa struktur folder: hanya nama file-nya (nama kembar dibedakan oleh [unique]). */
+    private fun flatName(f: RemoteFile): String {
+        val last = f.path.replace('\\', '/').substringAfterLast('/')
+        return if (last.isEmpty() || last == "." || last == "..") f.name.ifEmpty { "file" } else last
     }
 
     /** Nama usulan file zip di pemilih lokasi; [info] hasil Cek penuh (bukan hanya yang dicentang). */

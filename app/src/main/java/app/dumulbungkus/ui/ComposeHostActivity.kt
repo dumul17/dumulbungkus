@@ -76,6 +76,7 @@ import app.dumulbungkus.extract.CookieStore
 import app.dumulbungkus.extract.DriveAuth
 import app.dumulbungkus.download.DownloadFlow
 import app.dumulbungkus.download.DownloadHub
+import app.dumulbungkus.download.DownloadLauncher
 import app.dumulbungkus.core.ActivityTargets
 import app.dumulbungkus.core.LinkFinder
 import app.dumulbungkus.extract.LoginActivity
@@ -431,6 +432,12 @@ class ComposeHostActivity : ComponentActivity() {
         if (link == vm.lastOfferedLink || link == vm.linkText.trim()) return
         vm.lastOfferedLink = link
         vm.clipOffer = link
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // v0.36.563 (M9): antrean yang ditolak foreground service saat app di latar dimulai lagi begitu app dibuka
+        DownloadLauncher.resumeQueued(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -338,17 +338,8 @@ class ZipDownloader(
      * false untuk tujuan folder. Dulu bawaannya true, jadi ringkasan folder bisa menamai file asli `_gagal.txt` jadi `_gagal (2).txt`.
      */
     fun plan(info: ShareInfo, keepFolders: Boolean, reserveReport: Boolean): List<FailedFile> {
-        val used = ZipNames.newUsed(reserveReport) // v0.36.109: false untuk tujuan folder. v0.36.106: `_gagal.txt` dicadangkan, file asli bernama sama tidak bentrok dengan laporan
-        val prefix = info.title.trimEnd('/')
-        val root = info.title.trim('/').substringAfterLast('/')
-        fun nameOf(f: RemoteFile) = if (keepFolders) entryName(f, prefix, root) else flatName(f)
-        // v0.35.18: nama dihitung atas seluruh share (info.all), bukan hanya file terpilih, jadi nama sebuah file tidak
-        // bergantung pada centangan. Tanpa itu, unduhan bertahap ke tujuan yang sama (zip digabung atau folder yang
-        // sama) bisa memberi nama sama pada dua file berbeda: yang lama tertimpa atau dianggap sudah ada.
-        val stable = HashMap<String, String>()
-        info.all?.forEach { f -> if (f.path !in stable) stable[f.path] = uniqueName(nameOf(f), used) }
-        // v0.36.122: path yang sama dua kali di pilihan = file yang sama; satu saja, supaya zip tidak menerima entry kembar
-        return info.files.distinctBy { it.path }.map { f -> FailedFile(stable[f.path] ?: uniqueName(nameOf(f), used), f) }
+        val names = ZipNames.planNames(info, keepFolders, reserveReport) // v0.36.563 (H6): badan murninya di ZipNames
+        return info.files.distinctBy { it.path }.mapIndexed { i, f -> FailedFile(names[i], f) }
     }
 
     /**
@@ -994,23 +985,6 @@ class ZipDownloader(
         const val DRAIN_TRUNCATED = 1
         const val DRAIN_BROKEN = 2
 
-        /** Path di dalam zip: dimulai dari nama folder share, tanpa "/" depan dan tanpa "..". */
-        fun entryName(f: RemoteFile, prefix: String, root: String): String {
-            val raw = f.path.replace('\\', '/')
-            val inRoot = prefix.isNotEmpty() && raw.startsWith("$prefix/")
-            val rel = if (inRoot) raw.removePrefix("$prefix/") else raw
-            val parts = rel.split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
-            val joined = parts.joinToString("/").ifEmpty { f.name.ifEmpty { "file" } }
-            return if (inRoot && root.isNotEmpty()) "$root/$joined" else joined
-        }
-
-        /** Tanpa struktur folder: hanya nama file-nya (nama kembar dibedakan oleh [uniqueName]). */
-        fun flatName(f: RemoteFile): String {
-            val last = f.path.replace('\\', '/').substringAfterLast('/')
-            return if (last.isEmpty() || last == "." || last == "..") f.name.ifEmpty { "file" } else last
-        }
-
-        fun uniqueName(name: String, used: MutableSet<String>): String = ZipNames.unique(name, used)
     }
 }
 
