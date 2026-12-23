@@ -1,0 +1,1 @@
+Diagnosa kini mencatat ruang kosong di atas konten (bayangan, belum disembunyikan) buat menilai slot parallax.

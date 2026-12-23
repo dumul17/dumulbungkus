@@ -1,0 +1,1 @@
+Diagnostics now records empty space above content (shadow only, nothing hidden) to assess parallax slots.

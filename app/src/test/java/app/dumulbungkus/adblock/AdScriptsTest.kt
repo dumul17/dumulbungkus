@@ -214,6 +214,26 @@ class AdScriptsTest {
         assertTrue("blankWhy tanpa teks/tautan", "elementFromPoint" in s && !Regex("""r\.tx\b""").containsMatchIn(s.substringAfter("window.__dumulBlankWhy").substringBefore("var timer = 0, last = 0;")))
     }
 
+
+    // v0.36.549: bayangan ruang kosong atas (bedah ABPindo rc/:style). Rekam otomatis 2/6/12 dtk koordinat
+    // dokumen, konten bermakna bukan LABEL/furniture dan bukan fixed, penyebab leluhur+saudara, kelas dikenal
+    // label pembanding saja, nol mutasi (gapMeasure tidak menyembunyikan apa pun).
+    @Test fun bayanganRuangKosongAtas() {
+        val s = AdScripts.COLLAPSE_JS
+        val fn = s.substringAfter("function gapMeasure(tag)").substringBefore("var timer = 0, last = 0;")
+        assertTrue("rekam 2/6/12 dtk", "[2000, 6000, 12000].forEach" in s && "gapMeasure((ms / 1000) + 's')" in s)
+        assertTrue("koordinat dokumen", "var sy = window.scrollY" in fn && "r.top + sy" in fn)
+        assertTrue("perabot bukan konten", "LABEL.test(t) || furniture(t)" in fn && "perabotDiCelah" in fn)
+        assertTrue("fixed dilewati", "gapFixed(he)" in fn && "position === 'fixed'" in s)
+        assertTrue("penyebab leluhur+saudara", "cs.paddingTop" in fn && "cs.marginTop" in fn && "previousElementSibling" in fn && "'saudara '" in fn)
+        assertTrue("kelas dikenal label saja", "content-wrap|wrap-all|t480|hasBillboard" in fn && "(label saja)" in fn)
+        assertTrue("calon tidak memakai kelas dikenal", "var calon = gap >= 180" in fn && "known" !in fn.substringAfter("var calon").substringBefore(";"))
+        assertTrue("nol mutasi", "hide(" !in fn && "setProperty" !in fn && "classList" !in fn)
+        assertTrue("luar layar dan transparan bukan konten", "r.right > 0 && r.left <" in s && "cs.opacity === '0'" in s)
+        assertTrue("telusur sampai body", "depth < 30" in fn && "n === document.body" in fn)
+        assertTrue("di Diagnosa", "ruang kosong atas (bayangan 549" in AdScripts.DIAG_JS && "function gapDiag()" in AdScripts.DIAG_JS)
+    }
+
     // v0.36.543: sisa Missav tanpa label/selektor (collapse disembunyikan=0): iframe ukuran baku /smartpop/ lintas situs,
     // iframe ukuran baku about:blank kosong/berisi iframe iklan saja, banner fixed sudut bawah tanpa teks satu tautan
     // lintas situs. Menetap >= 3,9 dtk dua pindai, kept menang, revive/Undo ikut; widget hidup tidak disentuh.

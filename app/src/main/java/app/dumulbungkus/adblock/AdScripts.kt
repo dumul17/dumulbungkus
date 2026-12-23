@@ -1142,7 +1142,7 @@ internal object AdScripts {
   var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
   var SKIP = /(^|\.)(terabox\.com|1024tera\.com|1024terabox\.com|teraboxapp\.com|drive\.google\.com|docs\.google\.com|youtube\.com|whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|reddit\.com|twitch\.tv|github\.com)${'$'}/;
   if (!host || SKIP.test(host)) return;
-  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], rbox: [], runs: 0, lab: null, scr: null, ban: [], frm: [] }; // v0.36.544: lab = penghitung pindai label terakhir; v0.36.547: scr/ban/frm = why Diagnosa // v0.36.514: rbox = promo rumah
+  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], rbox: [], runs: 0, lab: null, scr: null, ban: [], frm: [], gap: [] }; // v0.36.544: lab = penghitung pindai label terakhir; v0.36.547: scr/ban/frm = why Diagnosa // v0.36.514: rbox = promo rumah
   var SEL = __SEL__;
   var LABEL = /^(ad|ads|advertisement|advertisements|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices)${'$'}/i;
   // v0.36.539: teks perabot slot kosong (Detik parallax/interstitial: label ADVERTISEMENT + "SCROLL TO CONTINUE WITH CONTENT" +
@@ -2062,6 +2062,89 @@ internal object AdScripts {
     } catch (e) { out.push('gagal: ' + e.message); }
     return out;
   };
+
+  // v0.36.549: bayangan ruang kosong atas (bedah ABPindo rc/:style). Diagnosa saja, nol mutasi: celah direkam
+  // otomatis 2/6/12 dtk sesudah skrip jalan (bukan saat Diagnosa diklik, posisi scroll saat itu menipu),
+  // koordinat dokumen rect.top+scrollY. Konten bermakna = teks bukan LABEL/furniture() dan bukan fixed,
+  // atau img/video besar; perabot di dalam celah dihitung, bukan dihitung konten. Penyebab ditelusuri dari
+  // konten pertama ke leluhur (padding/margin/top/min-height) + saudara sebelumnya (spacer/slot kosong).
+  // Kelas dikenal (content-wrap/wrap-all/t480/hasBillboard) cuma label pembanding, tidak ikut keputusan calon.
+  function gapPx(v) { var n = parseFloat(v); return isFinite(n) ? Math.round(n) : 0; }
+  function gapFixed(e) {
+    for (var n = e; n && n.nodeType === 1; n = n.parentElement) {
+      try { var cs = getComputedStyle(n); if (cs.position === 'fixed' || cs.opacity === '0') return true; } catch (x) { return true; }
+    }
+    return false;
+  }
+  function gapShown(e) {
+    try {
+      var cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+      var r = e.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.right > 0 && r.left < (window.innerWidth || 1); // di luar layar (skip link, laci) bukan konten
+    } catch (x) { return false; }
+  }
+  function gapMeasure(tag) {
+    try {
+      if (S.off || S.gap.length >= 3) return;
+      var sy = window.scrollY || window.pageYOffset || 0, vh = window.innerHeight || 1;
+      var best = null, bestTop = 1e9, perabot = [];
+      function consider(e, top) { if (top >= -20 && top < bestTop) { bestTop = top; best = e; } }
+      var tw = document.createTreeWalker(document.body, 4, null), tn, k = 0;
+      while ((tn = tw.nextNode()) && k++ < 20000) {
+        var t = String(tn.nodeValue || '').replace(/[\s\u00a0]+/g, ' ').trim();
+        if (t.length < 3) continue;
+        var he = tn.parentElement;
+        if (!he || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA)$/.test(he.tagName)) continue;
+        var r = he.getBoundingClientRect(), topDok = r.top + sy;
+        if (topDok < -20 || topDok >= bestTop) continue; // saring murah dulu, baru getComputedStyle (HP kecil)
+        if (gapFixed(he) || !gapShown(he)) continue;
+        if (LABEL.test(t) || furniture(t)) { if (topDok >= -20) perabot.push(topDok); continue; }
+        if (r.width < 20) continue;
+        consider(he, topDok);
+      }
+      var med = document.body ? document.body.querySelectorAll('img,video') : [];
+      for (var i = 0; i < med.length && i < 200; i++) {
+        var m = med[i];
+        var mr = m.getBoundingClientRect();
+        if (mr.top + sy >= bestTop || gapFixed(m) || !gapShown(m)) continue;
+        if (mr.width >= 120 && mr.height >= 60) consider(m, mr.top + sy);
+      }
+      if (!best) { S.gap.push('t=' + tag + ' gap=? konten-bermakna tidak ketemu'); return; }
+      var gap = Math.max(0, Math.round(bestTop)), perabotDiCelah = 0;
+      for (var pi = 0; pi < perabot.length; pi++) if (perabot[pi] < bestTop) perabotDiCelah++;
+      var sebab = [], known = [], kuat = false;
+      for (var n = best, depth = 0; n && n.nodeType === 1 && depth < 30; n = n.parentElement, depth++) {
+        var cs = null;
+        try { cs = getComputedStyle(n); } catch (x) {}
+        if (cs) {
+          var pad = gapPx(cs.paddingTop), mar = gapPx(cs.marginTop);
+          var off = (cs.position === 'relative' || cs.position === 'absolute') ? gapPx(cs.top) : 0;
+          var minH = gapPx(cs.minHeight);
+          if (pad >= 80 || mar >= 80 || off >= 80) kuat = true;
+          if (pad >= 20 || mar >= 20 || off >= 20) sebab.push(describe(n) + ' padT=' + pad + ' marT=' + mar + (off ? ' top=' + off : '') + (minH ? ' minH=' + minH : ''));
+        }
+        var cls = typeof n.className === 'string' ? n.className.split(/\s+/) : [];
+        for (var c = 0; c < cls.length; c++) {
+          if (/^(content-wrap|wrap-all|t480|hasBillboard)$/.test(cls[c]) && known.indexOf(cls[c]) < 0) known.push(cls[c]);
+        }
+        for (var sib = n.previousElementSibling, sc = 0; sib && sc < 4; sib = sib.previousElementSibling, sc++) {
+          if (gapFixed(sib) || !gapShown(sib)) continue;
+          var sr = sib.getBoundingClientRect();
+          var st = String(sib.textContent || '').replace(/\s+/g, ' ').trim();
+          if (sr.height >= 40 && sr.top + sy < bestTop && (st.length < 3 || LABEL.test(st) || furniture(st))) {
+            sebab.push('saudara ' + describe(sib) + ' h=' + Math.round(sr.height) + ' topDok=' + Math.round(sr.top + sy));
+          }
+        }
+        if (n === document.body) break;
+      }
+      var calon = gap >= 180 && gap >= vh * 0.2 && (perabotDiCelah > 0 || kuat);
+      S.gap.push('t=' + tag + ' gap=' + gap + ' calon=' + (calon ? 'ya' : 'tidak') + ' pertama=' + describe(best)
+        + ' topDok=' + gap + ' vh=' + vh + ' perabot=' + perabotDiCelah
+        + (known.length ? ' kelas-dikenal=' + known.join('|') + '(label saja)' : '')
+        + (sebab.length ? ' sebab: ' + (sebab.length > 8 ? sebab.slice(0, 5).concat('...', sebab.slice(-3)) : sebab).join(' ; ') : ' sebab: (tidak ada properti/saudara)'));
+    } catch (e) { S.gap.push('t=' + tag + ' gap=gagal ' + e.message); }
+  }
   var timer = 0, last = 0;
   function sched() {
     if (S.off || S.runs >= 30 || timer) return;
@@ -2124,6 +2207,7 @@ internal object AdScripts {
     return n;
   };
   [800, 2500, 6000, 12000].forEach(function (ms) { setTimeout(sched, ms); });
+  [2000, 6000, 12000].forEach(function (ms) { setTimeout(function () { gapMeasure((ms / 1000) + 's'); }, ms); }); // v0.36.549
   function watch() {
     try { new MutationObserver(sched).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
   }
@@ -2992,6 +3076,15 @@ internal object AdScripts {
     } catch (e) { a.push('(gagal dibaca: ' + e + ')'); }
     return a.length ? a : ['(tidak ada)'];
   }
+
+  // v0.36.549: rekaman bayangan ruang kosong atas dari COLLAPSE_JS (2/6/12 dtk, koordinat dokumen).
+  function gapDiag() {
+    try {
+      var c = window.__dumulCollapse;
+      if (c && c.gap && c.gap.length) return c.gap.slice(0, 3);
+      return ['(belum terekam: tunggu >2 dtk sesudah halaman dimuat, atau collapse tidak terpasang)'];
+    } catch (e) { return ['(gagal dibaca: ' + e + ')']; }
+  }
   walk(document.documentElement);
   var patched = false;
   try { patched = !/native code/.test(Function.prototype.toString.call(Element.prototype.attachShadow)); } catch (x) {}
@@ -3002,6 +3095,7 @@ internal object AdScripts {
   out.push('shadowOpen=' + shadows + ' elemen~' + (20000 - budget));
   out.push('--- promo rumah (collapse syarat sempit) ---'); out.push.apply(out, promoDiag());
   out.push('--- dinding anti-adblock (bayangan, belum disembunyikan) ---'); out.push.apply(out, dindingDiag());
+  out.push('--- ruang kosong atas (bayangan 549, belum disembunyikan) ---'); out.push.apply(out, gapDiag());
   out.push('--- teks typing/join me ---'); typing.length ? out.push.apply(out, typing) : out.push('(tidak ada di dokumen utama/shadow terbuka)');
   out.push('--- iframe ---'); frames.length ? out.push.apply(out, frames) : out.push('(tidak ada)');
   out.push('--- elemen fixed/sticky (>60x30) ---'); floats.length ? out.push.apply(out, floats) : out.push('(tidak ada)');
