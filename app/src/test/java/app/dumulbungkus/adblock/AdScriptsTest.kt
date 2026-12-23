@@ -114,6 +114,30 @@ class AdScriptsTest {
         assertTrue("collapse belum disentuh", "morfemDiag" !in AdCollapseScripts.COLLAPSE_JS)
     }
 
+    // v0.36.559: kunci gulir mode bayangan (bedah :style overflow ABPindo). Diagnosa mencatat kunci
+    // html/body + overlay bukti dinding/age-gate/paywall menutup tengah; modal/menu/login/cookie/
+    // header/popup kecil lawan; overlay sembunyi empat bentuk bukan bukti. Nol mutasi, collapse utuh.
+    @Test fun diagMencatatKunciGulirTanpaMenetralisasi() {
+        val d = AdDiagScripts.DIAG_JS
+        assertTrue("judul bagian", "--- kunci gulir (bayangan 559, belum dinetralisasi) ---" in d)
+        assertTrue("sesudah morfem", d.indexOf("--- morfem kelas/id") < d.indexOf("--- kunci gulir"))
+        assertTrue("di depan typing", d.indexOf("--- kunci gulir") < d.indexOf("--- teks typing/join me ---"))
+        val fn = d.substringAfter("function gulirDiag()").substringBefore("walk(document.documentElement);")
+        assertTrue("kunci overflow", "k.ov === 'hidden' || k.ov === 'clip'" in fn && "bodyFixed" in fn && "tinggiKunci" in fn)
+        assertTrue("bukti dinding", "verifikasi (usia|umur)" in fn && "paywall" in fn && "bukti-dinding" in fn)
+        assertTrue("calon sempit", "terkunci && tampil && besar && tengah && jenis === 'bukti-dinding' && !risiko.length" in fn)
+        assertTrue("lawan sah", "'modal-sah'" in fn && "'menu'" in fn && "'login'" in fn && "'cookie'" in fn && "'header'" in fn)
+        assertTrue("sembunyi empat bentuk", "'sudah-runtuh'" in fn && "'css-none'" in fn && "'ukuran-nol'" in fn && "__dumulCol" in fn)
+        assertTrue("why", "'kunci+overlay-bukti'" in fn && "'tidak-terkunci'" in fn && "'kunci-tanpa-overlay'" in fn)
+        assertTrue("batas pindai", "q < 20000" in fn && "TERPOTONG" in fn)
+        assertTrue("jatah bukti terpisah", "utama ? nBukti >= 8 : nLain >= 8" in fn)
+        assertTrue("hanya calon menelan anak", "if (calon === 'ya') catat.push(el);" in fn && fn.split("catat.push(").size == 2)
+        assertTrue("fixed stylesheet terbaca", "st.position === 'fixed' && besar" in fn)
+        assertTrue("salah tangkap ditahan", "st.opacity === '0'" in fn && "t.length > 800" in fn)
+        for (k in listOf(".style", "setProperty", "setAttribute", ".remove(", ".click(")) assertTrue("mengubah halaman: $k", k !in fn)
+        assertTrue("collapse belum disentuh", "gulirDiag" !in AdCollapseScripts.COLLAPSE_JS)
+    }
+
     // v0.36.514: promosi promo rumah ke collapse. Perilaku JS dibuktikan harness DOM scratch + HP; di sini dikunci syarat sempitnya:
     // sticky/fixed, pendek, ada aksi, luar artikel, tanpa media/formulir, kept menang, revive + undo ikut.
     @Test fun collapsePromoRumahSyaratSempit() {

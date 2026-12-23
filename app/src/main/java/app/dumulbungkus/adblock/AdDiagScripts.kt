@@ -469,6 +469,111 @@ internal object AdDiagScripts {
     } catch (e) { a.push('(gagal dibaca: ' + e + ')'); }
     return a.length > 1 ? a : a.concat(['(tidak ada)']);
   }
+
+  // v0.36.559: kunci gulir mode bayangan (bedah :style ABPindo: body/html overflow:auto + position:unset
+  // berulang +-10 situs = sidik dinding/age-gate yang mengunci halaman). Diagnosa mencatat kunci
+  // html/body (overflow hidden/clip, body fixed; tinggi se-layar hanya dicatat) + overlay tampil yang jadi
+  // bukti (dinding adblock/age-gate/paywall/popup iklan menutup tengah layar); modal sah, menu,
+  // login, cookie, header fixed/sticky/absolute, dan popup kecil bawah dicatat sebagai lawan.
+  // Overlay sembunyi (runtuh/wrap runtuh/CSS display:none/ukuran-nol) dicatat statusnya, bukan bukti.
+  // Hanya membaca, nol mutasi; promosi netralisasi menunggu data mode tes + lawan bersih.
+  function gulirDiag() {
+    var a = [], catat = [], pindai = 0, penuh = false, nBukti = 0, nLain = 0;
+    var BUKTI = /(matikan|nonaktifkan|disable|turn off|izinkan|allow|whitelist|white list)[^.!?]{0,40}(ad ?block|pemblokir iklan)|(ad ?block\w*|adblocking)[^.!?]{0,40}(menyala|nyala|terdeteksi|detected|aktif)|verifikasi (usia|umur)|konfirmasi (usia|umur)|berusia (di atas )?(18|21)|18\s*\+|age (gate|verification|confirm)|paywall|berlangganan|subscribe to (read|continue)|langganan untuk (membaca|melanjutkan)/i;
+    var NAMA = { modal: 1, overlay: 1, popup: 1, pop: 1, gate: 1, wall: 1, paywall: 1, consent: 1, cookie: 1, age: 1, login: 1, menu: 1, drawer: 1, dialog: 1, lightbox: 1, backdrop: 1, dinding: 1 };
+    function token(x) {
+      return String(x || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+        .toLowerCase().split(/[^a-z]+/).filter(function (t) { return t; });
+    }
+    function sebaris(el, prop) {
+      var s = '';
+      try { s = el.getAttribute('style') || ''; } catch (x) {}
+      var m = new RegExp('(?:^|;)\\s*' + prop + '\\s*:\\s*([^;!]+)', 'i').exec(s);
+      return m ? m[1].trim().toLowerCase() : '';
+    }
+    function kunciEl(el) {
+      var st = cs(el);
+      if (!st) return null;
+      return { ov: st.overflowY || st.overflow || '', pos: st.position || '', h: st.height || '',
+        inlOv: sebaris(el, 'overflow') || sebaris(el, 'overflow-y'), inlPos: sebaris(el, 'position'),
+        inlH: sebaris(el, 'height') || sebaris(el, 'max-height') };
+    }
+    try {
+      var de = document.documentElement, bd = document.body;
+      var kh = kunciEl(de), kb = bd ? kunciEl(bd) : null;
+      var vh = innerHeight || 0, vw = innerWidth || 0;
+      var scrollH = Math.max(de ? de.scrollHeight : 0, bd ? bd.scrollHeight : 0);
+      var ovKunci = function (k) { return k && (k.ov === 'hidden' || k.ov === 'clip'); };
+      var bodyFixed = !!(kb && kb.pos === 'fixed');
+      var tinggiKunci = !!(kb && (/^(100%|100vh|100dvh)$/.test(kb.inlH) || (vh > 0 && parseFloat(kb.h) > 0 && parseFloat(kb.h) <= vh + 2)) && scrollH > vh * 1.2);
+      var terkunci = !!(ovKunci(kh) || ovKunci(kb) || bodyFixed);
+      var bukti = 0, lawan = 0, sembunyiN = 0;
+      var all = document.getElementsByTagName('*');
+      for (var q = 0; q < all.length && q < 20000; q++) {
+        var el = all[q];
+        pindai++;
+        if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA|HTML|BODY|HEAD)$/.test(el.tagName)) continue;
+        var nama = (typeof el.className === 'string' ? el.className : '') + ' ' + (el.id || '');
+        var bernama = token(nama).some(function (t) { return NAMA[t]; });
+        var role = '';
+        try { role = (el.getAttribute('role') || '').toLowerCase(); } catch (x) {}
+        var inlFixed = sebaris(el, 'position') === 'fixed';
+        var dikenal = bernama || role === 'dialog' || role === 'alertdialog' || role === 'banner' || role === 'navigation' || /^(HEADER|NAV)$/.test(el.tagName) || inlFixed;
+        var st = cs(el);
+        if (!st) continue;
+        var r = el.getBoundingClientRect();
+        var besar = r.width >= vw * 0.5 && r.height >= vh * 0.3;
+        // dinding berkelas acak dengan fixed dari stylesheet tetap terbaca
+        if (!dikenal && !(st.position === 'fixed' && besar)) continue;
+        var dup = false;
+        for (var up = el.parentElement; up; up = up.parentElement) if (catat.indexOf(up) >= 0) { dup = true; break; }
+        if (dup) continue;
+        var hid = !!el.__dumulCol;
+        for (var hp = el.parentElement; hp; hp = hp.parentElement) if (hp.__dumulCol) { hid = true; break; }
+        var cssNone = st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0';
+        // opacity tidak diwariskan ke computed style anak: cek leluhur (modal tersimpan)
+        for (var op = el.parentElement; op && !cssNone; op = op.parentElement) { var ps = cs(op); if (ps && ps.opacity === '0') cssNone = true; }
+        var nol = !hid && !cssNone && (r.width === 0 || r.height === 0);
+        var tampil = !hid && !cssNone && !nol;
+        var tengah = r.left <= vw / 2 && r.right >= vw / 2 && r.top <= vh / 2 && r.bottom >= vh / 2;
+        var t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        var frm = el.querySelectorAll ? el.querySelectorAll('form,input[type=password]').length : 0;
+        var risiko = [];
+        if (/^(HEADER|NAV)$/.test(el.tagName) || role === 'navigation' || role === 'banner') risiko.push('header');
+        if (token(nama).indexOf('menu') >= 0 || token(nama).indexOf('drawer') >= 0) risiko.push('menu');
+        if (frm > 0 || token(nama).indexOf('login') >= 0) risiko.push('login');
+        if (token(nama).indexOf('cookie') >= 0 || token(nama).indexOf('consent') >= 0) risiko.push('cookie');
+        if ((role === 'dialog' || role === 'alertdialog') && !BUKTI.test(t)) risiko.push('modal-sah');
+        if (tampil && !besar) risiko.push('kecil');
+        if (tampil && besar && !tengah) risiko.push('tidak-menutup-tengah');
+        if (t.length > 800) risiko.push('teks-panjang'); // kerangka aplikasi fixed bukan dinding
+        var jenis = BUKTI.test(t) ? 'bukti-dinding' : (bernama || role ? 'overlay' : inlFixed ? 'fixed-sebaris' : 'fixed');
+        var calon = terkunci && tampil && besar && tengah && jenis === 'bukti-dinding' && !risiko.length ? 'ya' : 'tidak';
+        // jatah dipisah: menu/header tidak boleh menghabiskan tempat dinding yang biasanya di akhir body
+        var utama = tampil && jenis === 'bukti-dinding';
+        if (utama ? nBukti >= 8 : nLain >= 8) { penuh = true; continue; }
+        if (utama) nBukti++; else nLain++;
+        if (calon === 'ya') bukti++; else if (tampil) lawan++; else sembunyiN++;
+        // hanya calon=ya yang menelan anaknya: pembungkus tinggi 0 tidak boleh menutupi dinding di dalam
+        if (calon === 'ya') catat.push(el);
+        a.push('calon=' + calon + ' status=' + (hid ? 'sudah-runtuh' : cssNone ? 'css-none' : nol ? 'ukuran-nol' : 'tampil') +
+          ' jenis=' + jenis + ' posisi=' + st.position + ' besar=' + (besar ? 'ya' : 'tidak') +
+          ' tengah=' + (tengah ? 'ya' : 'tidak') + ' teks=' + t.length +
+          (risiko.length ? ' lawan=' + risiko.join(',') : '') + ' ' + rect(el) + ' ' + desc(el) +
+          (t ? ' "' + t.slice(0, 60) + '"' : ''));
+      }
+      var why = bukti > 0 ? 'kunci+overlay-bukti' : !terkunci ? 'tidak-terkunci' : lawan > 0 ? 'kunci-tanpa-bukti-overlay' : 'kunci-tanpa-overlay';
+      a.unshift('kunci=' + (terkunci ? 'ya' : 'tidak') + ' calon=' + (bukti > 0 ? 'ya' : 'tidak') + ' why=' + why +
+        ' html[overflowY=' + (kh ? kh.ov : '?') + ' pos=' + (kh ? kh.pos : '?') + ']' +
+        ' body[overflowY=' + (kb ? kb.ov : '?') + ' pos=' + (kb ? kb.pos : '?') + ' tinggi=' + (kb ? kb.h : '?') +
+        (kb && kb.inlOv ? ' sebaris-overflow=' + kb.inlOv : '') + (kb && kb.inlPos ? ' sebaris-pos=' + kb.inlPos : '') +
+        (kb && kb.inlH ? ' sebaris-tinggi=' + kb.inlH : '') + ']' +
+        ' tinggi-terkunci=' + (tinggiKunci ? 'ya' : 'tidak') + ' scrollH=' + scrollH + ' vh=' + vh +
+        ' pindai=' + pindai + ' overlay-bukti=' + bukti + ' lawan-tampil=' + lawan + ' sembunyi=' + sembunyiN +
+        (penuh || all.length > 20000 ? ' TERPOTONG' : '') + ' (would-hit :style overflow ABPindo; lawan=modal/menu/login/cookie/header sah)');
+    } catch (e) { a.push('(gagal dibaca: ' + e + ')'); }
+    return a.length > 1 ? a : a.concat(['(tidak ada overlay)']);
+  }
   walk(document.documentElement);
   var patched = false;
   try { patched = !/native code/.test(Function.prototype.toString.call(Element.prototype.attachShadow)); } catch (x) {}
@@ -481,6 +586,7 @@ internal object AdDiagScripts {
   out.push('--- dinding anti-adblock (bayangan, belum disembunyikan) ---'); out.push.apply(out, dindingDiag());
   out.push('--- ruang kosong atas (owl gaze 551, bayangan 549/550 dipromosikan) ---'); out.push.apply(out, gapDiag());
   out.push('--- morfem kelas/id (bayangan 557, belum disembunyikan) ---'); out.push.apply(out, morfemDiag());
+  out.push('--- kunci gulir (bayangan 559, belum dinetralisasi) ---'); out.push.apply(out, gulirDiag());
   out.push('--- teks typing/join me ---'); typing.length ? out.push.apply(out, typing) : out.push('(tidak ada di dokumen utama/shadow terbuka)');
   out.push('--- iframe ---'); frames.length ? out.push.apply(out, frames) : out.push('(tidak ada)');
   out.push('--- elemen fixed/sticky (>60x30) ---'); floats.length ? out.push.apply(out, floats) : out.push('(tidak ada)');
