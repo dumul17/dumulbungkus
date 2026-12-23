@@ -180,6 +180,25 @@ class AdScriptsTest {
         assertTrue("log parallax-scroll", "hide(target, 'parallax-scroll')" in fn)
     }
 
+    // v0.36.547: gerbang HP 543-546: label Detik berpadding tidak terhitung seen dan bilah Okezone
+    // tidak jadi kandidat karena cap panjang mentah sebelum trim; banner Missav + iframe bokepking
+    // ditolak tanpa sebab tercatat. Trim dulu baru cap, Diagnosa mencatat why, nol vonis baru lain.
+    @Test fun collapsePemicuTeksTrimDuluDanDiagnosaWhy() {
+        val s = AdScripts.COLLAPSE_JS
+        val lab = s.substringAfter("function scanLabels(vw, vh)").substringBefore("function collapseUp(el)")
+        assertTrue("label trim sebelum cap", "v.length > 512" in lab && "tr.length > 24" in lab && "v.length > 24" !in lab)
+        val scr = s.substringAfter("function scanScroll(vw, vh)").substringBefore("function scanFrames(vw, vh)")
+        assertTrue("scroll normalisasi sebelum cap", "v.length > 512" in scr && "tr.length > 60" in scr && "v.length > 60" !in scr)
+        assertTrue("penghitung scroll", "S.scr = { n: n, seen: seen, cand: cand, skip: skip, why: why }" in scr)
+        assertTrue("penghitung scroll di Diagnosa", "scr[n=' + c.scr.n" in AdScripts.DIAG_JS)
+        assertTrue("why banner isi", "function bannerContentWhy(el)" in s && "'media/formulir '" in s && "'tautan lintas '" in s)
+        assertTrue("why banner geometri/leluhur", "function bannerWhy(el, vw, vh)" in s && "'leluhur artikel/nav/header/footer'" in s)
+        assertTrue("syarat banner tidak berubah", "function bannerContentOk(el) { return !bannerContentWhy(el); }" in s && "function bannerOk(el, vw, vh) { return !bannerWhy(el, vw, vh); }" in s)
+        assertTrue("why banner di Diagnosa", "'banner tolak: '" in AdScripts.DIAG_JS && "S.ban = ban;" in s)
+        assertTrue("ringkasan iframe blank host+path saja", "function blankWhy(f)" in s && "a.hostname" in s && "a.pathname.slice(0, 60)" in s && "a.search" !in s)
+        assertTrue("why iframe di Diagnosa", "'iframe blank tolak: '" in AdScripts.DIAG_JS && "S.frm = frm;" in s)
+    }
+
     // v0.36.543: sisa Missav tanpa label/selektor (collapse disembunyikan=0): iframe ukuran baku /smartpop/ lintas situs,
     // iframe ukuran baku about:blank kosong/berisi iframe iklan saja, banner fixed sudut bawah tanpa teks satu tautan
     // lintas situs. Menetap >= 3,9 dtk dua pindai, kept menang, revive/Undo ikut; widget hidup tidak disentuh.

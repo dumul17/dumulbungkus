@@ -1,0 +1,1 @@
+Label iklan dan teks scroll berpadding kini dikenali sesudah dirapikan; Diagnosa mencatat sebab slot/banner yang belum runtuh.

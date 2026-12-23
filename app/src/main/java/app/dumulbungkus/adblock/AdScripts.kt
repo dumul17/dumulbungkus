@@ -1127,6 +1127,10 @@ internal object AdScripts {
      * pindai, kept menang, revive/Undo ikut. (10) v0.36.546: frasa perabot Indonesia "Scroll kebawah untuk membaca
      * artikel" (parallax Okezone tanpa label, slot dalamnya sudah runtuh) jadi pemicu pengganti label; kotak leluhur
      * atau saudara sebelum bilah frasa hanya runtuh bila isinya slot + perabot saja, di luar artikel, dua pindai.
+     * (11) v0.36.547: pemicu teks label/frasa scroll menilai teks SESUDAH trim/normalisasi (cap panjang mentah
+     * sebelum trim membuat label berpadding Detik dan bilah Okezone tidak pernah masuk pindai), dan Diagnosa
+     * mencatat penghitung scanScroll + sebab tolak banner fixed + ringkasan isi iframe about:blank ukuran baku
+     * (host+path saja, tanpa query) supaya sisa 548/549 diputuskan dari data, bukan dugaan.
      * Widget hidup lintas situs (KEEP `widget`) dan iframe lintas generik ukuran baku
      * (wilayah sapuan opt-in) sengaja tidak disentuh. Elemen tersembunyi LAIN (menu, dialog) membuat
      * pembungkus dianggap berisi, jadi tidak disentuh. Tidak menyentuh slot yang memuat media/formulir, tag struktur (main, article,
@@ -1138,7 +1142,7 @@ internal object AdScripts {
   var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
   var SKIP = /(^|\.)(terabox\.com|1024tera\.com|1024terabox\.com|teraboxapp\.com|drive\.google\.com|docs\.google\.com|youtube\.com|whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|reddit\.com|twitch\.tv|github\.com)${'$'}/;
   if (!host || SKIP.test(host)) return;
-  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], rbox: [], runs: 0, lab: null }; // v0.36.544: lab = penghitung pindai label terakhir // v0.36.514: rbox = promo rumah
+  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], rbox: [], runs: 0, lab: null, scr: null, ban: [], frm: [] }; // v0.36.544: lab = penghitung pindai label terakhir; v0.36.547: scr/ban/frm = why Diagnosa // v0.36.514: rbox = promo rumah
   var SEL = __SEL__;
   var LABEL = /^(ad|ads|advertisement|advertisements|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices)${'$'}/i;
   // v0.36.539: teks perabot slot kosong (Detik parallax/interstitial: label ADVERTISEMENT + "SCROLL TO CONTINUE WITH CONTENT" +
@@ -1320,9 +1324,12 @@ internal object AdScripts {
     while ((tn = tw.nextNode()) && n < 40000 && cand < 80) {
       n++;
       var v = tn.nodeValue;
-      if (!v || v.length > 24) continue;
+      // v0.36.547: cap panjang dinilai SESUDAH trim. Label Detik berpadding spasi/newline (mentah > 24)
+      // tidak pernah terhitung seen (lab seen=3 skip=3, label parallax tampil ok=true slot=true).
+      // Batas mentah 512 hanya pagar biaya trim, bukan syarat label.
+      if (!v || v.length > 512) continue;
       var tr = v.trim();
-      if (!tr.length || !LABEL.test(tr)) continue;
+      if (!tr.length || tr.length > 24 || !LABEL.test(tr)) continue;
       seen++;
       var he = tn.parentElement;
       if (!he || he.__dumulCol || INERT.test(he.tagName) || STRUCT.test(he.tagName)) { skip++; continue; }
@@ -1705,17 +1712,20 @@ internal object AdScripts {
   function scanScroll(vw, vh) {
     var tw;
     try { tw = document.createTreeWalker(document.body, 4, null); } catch (e) { return; }
-    var n = 0, tn, cand = 0;
+    var n = 0, tn, cand = 0, seen = 0, skip = 0, why = '';
     while ((tn = tw.nextNode()) && n < 40000 && cand < 20) {
       n++;
       var v = tn.nodeValue;
-      if (!v || v.length > 60) continue;
+      // v0.36.547: sama seperti scanLabels, cap sesudah normalisasi; bilah Okezone berpadding
+      // (mentah > 60) tidak pernah jadi kandidat dan Diagnosa tidak mencatat apa-apa.
+      if (!v || v.length > 512) continue;
       var tr = v.replace(/[\s\u00a0]+/g, ' ').trim();
-      if (!furniture(tr) || !/scroll|gulir/i.test(tr)) continue;
+      if (tr.length > 60 || !furniture(tr) || !/scroll|gulir/i.test(tr)) continue;
+      seen++;
       var he = tn.parentElement;
-      if (!he || he.__dumulCol || INERT.test(he.tagName) || STRUCT.test(he.tagName)) continue;
-      if (hiddenAnc(he)) continue;
-      if (he.closest && he.closest('article')) continue;
+      if (!he || he.__dumulCol || INERT.test(he.tagName) || STRUCT.test(he.tagName)) { skip++; why = 'induk tidak layak'; continue; }
+      if (hiddenAnc(he)) { skip++; why = 'tersembunyi'; continue; }
+      if (he.closest && he.closest('article')) { skip++; why = 'di artikel'; continue; }
       cand++;
       var cur = he, box = null, bar = he, up = 0;
       while (cur && up < 4 && cur !== document.body && cur !== document.documentElement && !STRUCT.test(cur.tagName)) {
@@ -1732,20 +1742,22 @@ internal object AdScripts {
           if (rs.ok && rs.slot && rs.txt <= 60) { target = sib; alsoBar = bar; }
         }
       }
-      if (!target) continue;
+      if (!target) { why = 'tanpa target slot+perabot'; continue; }
       try {
         var rc = target.getBoundingClientRect();
-        if (rc.width < vw * 0.5 || rc.width > vw * 1.5 || rc.height < 80 || rc.height > vh * 1.5) continue;
-      } catch (e) { continue; }
-      if (promoKept(target) || (alsoBar && promoKept(alsoBar))) continue;
-      if (!target.__dumulPend3) { target.__dumulPend3 = S.runs || 1; continue; }
-      if (target.__dumulPend3 >= S.runs) continue;
+        if (rc.width < vw * 0.5 || rc.width > vw * 1.5 || rc.height < 80 || rc.height > vh * 1.5) { why = 'ukuran ' + Math.round(rc.width) + 'x' + Math.round(rc.height); continue; }
+      } catch (e) { why = 'ukuran gagal'; continue; }
+      if (promoKept(target) || (alsoBar && promoKept(alsoBar))) { why = 'kept'; continue; }
+      if (!target.__dumulPend3) { target.__dumulPend3 = S.runs || 1; why = 'menunggu pindai kedua'; continue; }
+      if (target.__dumulPend3 >= S.runs) { why = 'menunggu pindai kedua'; continue; }
       if (hide(target, 'parallax-scroll')) {
         S.pbox.push(target);
         if (alsoBar && hide(alsoBar, 'parallax-scroll')) S.pbox.push(alsoBar);
         collapseUp(target); shellUp(target);
+        why = 'runtuh';
       }
     }
+    S.scr = { n: n, seen: seen, cand: cand, skip: skip, why: why };
   }
   // v0.36.543: sisa Missav tanpa label/selektor (Diagnosa WA0045: collapse runs=14 disembunyikan=0). Tiga pemicu sempit
   // pengganti label, semuanya bentuk terbukti + menetap >= 3,9 dtk di dua pindai (pelajaran 438: kerangka loading):
@@ -1786,6 +1798,30 @@ internal object AdScripts {
       return true;
     } catch (e) { return false; }
   }
+  // v0.36.547: ringkasan isi iframe about:blank ukuran baku yang DITOLAK blankSlot (bokepking 300x250
+  // a=1 img=1), buat syarat sempit 548. Host+path saja, query/fragment/userinfo tidak pernah dicatat;
+  // skema bukan http hanya disebut namanya. Nol vonis baru, hanya Diagnosa.
+  function urlRingkas(u) {
+    try {
+      var a = new URL(u, location.href);
+      if (!/^https?:$/i.test(a.protocol)) return a.protocol.replace(':', '');
+      return a.hostname.toLowerCase().replace(/^www\./, '') + a.pathname.slice(0, 60);
+    } catch (e) { return '?'; }
+  }
+  function blankWhy(f) {
+    try {
+      var d = f.contentDocument;
+      if (!d || !d.body) return 'dokumen tidak terbaca';
+      var a = d.body.querySelectorAll('a[href]'), im = d.body.querySelectorAll('img[src]'), fr = d.body.querySelectorAll('iframe');
+      var out = 'a=' + a.length + ' img=' + im.length + ' iframe=' + fr.length;
+      if (a.length) out += ' href=' + urlRingkas(a[0].getAttribute('href') || '');
+      if (im.length) out += ' imgSrc=' + urlRingkas(im[0].getAttribute('src') || '');
+      var tx = (d.body.innerText || '').replace(/\s+/g, ' ').trim();
+      if (tx) out += ' teks=' + tx.length;
+      if (d.body.querySelector('form,input,select,textarea,button,video,audio,canvas,svg,picture')) out += ' media/formulir';
+      return out;
+    } catch (e) { return 'dokumen tidak terbaca'; }
+  }
   function frameSlotWhy(f) {
     if (f.hasAttribute && f.hasAttribute('srcdoc')) return '';
     var nm = frameName(f);
@@ -1804,7 +1840,7 @@ internal object AdScripts {
   function scanFrames(vw, vh) {
     var list;
     try { list = document.body.querySelectorAll('iframe'); } catch (e) { return; }
-    var lim = Math.min(list.length, 120);
+    var lim = Math.min(list.length, 120), frm = [];
     for (var i = 0; i < lim; i++) {
       var el = list[i];
       if (el.__dumulCol) continue;
@@ -1812,50 +1848,67 @@ internal object AdScripts {
       try {
         if (getComputedStyle(el).display !== 'none') { rc = el.getBoundingClientRect(); if (adSize(Math.round(rc.width), Math.round(rc.height))) why = frameSlotWhy(el); }
       } catch (e) {}
-      if (!why) { el.__dumulFrameAt = 0; continue; }
+      if (!why) {
+        el.__dumulFrameAt = 0;
+        // v0.36.547: iframe about:blank ukuran baku yang ditolak dicatat isinya (maks 4) buat 548
+        try {
+          var src0 = el.getAttribute('src') || '';
+          if (rc && frm.length < 4 && !el.hasAttribute('srcdoc') && (!src0 || /^about:/i.test(src0))) {
+            frm.push(Math.round(rc.width) + 'x' + Math.round(rc.height) + ' ' + blankWhy(el));
+          }
+        } catch (e) {}
+        continue;
+      }
       if (promoKept(el)) continue;
       var par = el.parentElement;
       if (par && par !== document.body && par.children.length <= 8 && promoKept(par)) continue;
       if (!settled(el, '__dumulFrameAt', '__dumulFramePend')) continue;
       if (hide(el, why)) { el.__dumulFrame = 1; S.pbox.push(el); collapseUp(el); shellUp(el); }
     }
+    S.frm = frm;
   }
-  function bannerContentOk(el) {
+  // v0.36.547: bannerContentOk/bannerOk jadi versi why ('' = lolos) supaya Diagnosa mencatat penolak
+  // persis banner fixed Missav (fbox=0 tanpa sebab); syaratnya sendiri tidak berubah satu pun.
+  function bannerContentWhy(el) {
     var role = el.getAttribute && el.getAttribute('role');
-    if (role && ROLE.test(role)) return false;
+    if (role && ROLE.test(role)) return 'role';
     var nm = String(el.id || '') + ' ' + (typeof el.className === 'string' ? el.className : '');
-    if (FSAFE.test(nm)) return false;
+    if (FSAFE.test(nm)) return 'nama aman';
     try {
-      if (el.querySelectorAll('*').length > 40) return false;
-      if (el.querySelector('form,input,textarea,select,video,audio,iframe,object,embed,canvas,svg,picture')) return false;
+      var semua = el.querySelectorAll('*').length;
+      if (semua > 40) return 'simpul ' + semua;
+      var med = el.querySelector('form,input,textarea,select,video,audio,iframe,object,embed,canvas,svg,picture');
+      if (med) return 'media/formulir ' + med.tagName.toLowerCase();
       var btns = el.querySelectorAll('button');
-      for (var b = 0; b < btns.length; b++) if (!closeLike(btns[b])) return false;
+      for (var b = 0; b < btns.length; b++) if (!closeLike(btns[b])) return 'tombol bukan tutup';
       var links = el.querySelectorAll('a[href]'), cross = 0;
       for (var i = 0; i < links.length; i++) {
         var href = links[i].getAttribute('href') || '', hb = hostBase(href);
-        if (hb && hb !== base(host)) { if (KEEP.test(href)) return false; cross++; }
-        else if (hb) return false;
-        else if (!closeLike(links[i])) return false;
+        if (hb && hb !== base(host)) { if (KEEP.test(href)) return 'tautan aman'; cross++; }
+        else if (hb) return 'tautan situs ini';
+        else if (!closeLike(links[i])) return 'tautan bukan tutup';
       }
-      if (cross !== 1) return false;
+      if (cross !== 1) return 'tautan lintas ' + cross;
       var txt = liveText(el);
       for (var c = 0; c < btns.length; c++) txt -= (btns[c].textContent || '').trim().length; // teks tombol tutup bukan isi
-      return txt <= 0;
-    } catch (e) { return false; }
+      return txt <= 0 ? '' : 'teks ' + txt;
+    } catch (e) { return 'gagal'; }
   }
-  function bannerOk(el, vw, vh) {
-    if (!el || el === document.body || el.__dumulCol || STRUCT.test(el.tagName)) return false;
-    if (el.closest && el.closest('article,nav,header,footer')) return false;
+  function bannerContentOk(el) { return !bannerContentWhy(el); }
+  function bannerWhy(el, vw, vh) {
+    if (!el || el === document.body || el.__dumulCol || STRUCT.test(el.tagName)) return 'bukan kandidat';
+    if (el.closest && el.closest('article,nav,header,footer')) return 'leluhur artikel/nav/header/footer';
     var pos = '';
-    try { pos = getComputedStyle(el).position; } catch (e) { return false; }
-    if (pos !== 'fixed') return false;
+    try { pos = getComputedStyle(el).position; } catch (e) { return 'gagal'; }
+    if (pos !== 'fixed') return 'posisi ' + pos;
     var r = el.getBoundingClientRect();
-    if (r.width < 180 || r.width > vw * 0.98 || r.height < 50 || r.height > 170) return false;
-    if (vh - r.bottom > 60 || r.top < vh * 0.35 || Math.min(r.left, vw - r.right) > 60) return false;
-    return bannerContentOk(el);
+    if (r.width < 180 || r.width > vw * 0.98 || r.height < 50 || r.height > 170) return 'ukuran ' + Math.round(r.width) + 'x' + Math.round(r.height);
+    if (vh - r.bottom > 60 || r.top < vh * 0.35 || Math.min(r.left, vw - r.right) > 60) return 'bukan sudut bawah';
+    return bannerContentWhy(el);
   }
+  function bannerOk(el, vw, vh) { return !bannerWhy(el, vw, vh); }
   function scanBanner(vw, vh) {
-    var pts = [[0.97,0.97],[0.03,0.97],[0.5,0.97],[0.97,0.85],[0.03,0.85]], done = [];
+    var pts = [[0.97,0.97],[0.03,0.97],[0.5,0.97],[0.97,0.85],[0.03,0.85]], done = [], ban = [], banEl = [];
     for (var pi = 0; pi < pts.length; pi++) {
       var stack = [];
       try { stack = document.elementsFromPoint(pts[pi][0] * vw, pts[pi][1] * vh); } catch (e) { return; }
@@ -1864,17 +1917,22 @@ internal object AdScripts {
         while (cur && hops < 5 && cur !== document.body && cur !== document.documentElement) {
           hops++;
           if (done.indexOf(cur) >= 0) break;
-          if (bannerOk(cur, vw, vh)) {
+          var bw = bannerWhy(cur, vw, vh);
+          if (!bw) {
             done.push(cur);
-            if (!promoKept(cur) && settled(cur, '__dumulBannerAt', '__dumulBannerPend')) {
-              if (hide(cur, 'banner-melayang')) { cur.__dumulBanner = 1; S.fbox.push(cur); }
-            }
+            if (promoKept(cur)) { if (ban.length < 4) ban.push(describe(cur) + ' kept'); }
+            else if (!settled(cur, '__dumulBannerAt', '__dumulBannerPend')) { if (ban.length < 4) ban.push(describe(cur) + ' menunggu menetap'); }
+            else if (hide(cur, 'banner-melayang')) { cur.__dumulBanner = 1; S.fbox.push(cur); }
             break;
           }
+          // v0.36.547: hanya kandidat fixed yang dicatat sebab tolaknya (maks 4, sekali per elemen);
+          // leluhur static/absolute di atasnya bukan kandidat dan hanya mengotori Diagnosa.
+          if (bw.indexOf('posisi ') !== 0 && ban.length < 4 && banEl.indexOf(cur) < 0) { banEl.push(cur); ban.push(describe(cur) + ' tolak=' + bw); }
           cur = cur.parentElement;
         }
       }
     }
+    S.ban = ban;
   }
   function sideLabels(el) {
     var a = [el.previousElementSibling, el.nextElementSibling];
@@ -2777,7 +2835,12 @@ internal object AdScripts {
     try {
       var c = window.__dumulCollapse;
       if (!c) a.push('__dumulCollapse=(tidak terpasang: situs diizinkan/dikecualikan, saklar CSS mati, atau skrip belum jalan)');
-      else a.push('__dumulCollapse runs=' + c.runs + ' off=' + c.off + ' disembunyikan=' + c.n + ' wraps=' + (c.wraps || []).length + ' lbox=' + (c.lbox || []).length + ' pbox=' + (c.pbox || []).length + ' fbox=' + (c.fbox || []).length + (c.lab ? ' lab[n=' + c.lab.n + ' seen=' + c.lab.seen + ' cand=' + c.lab.cand + ' skip=' + c.lab.skip + ' cap=' + c.lab.cap + ']' : '') + ' log=' + JSON.stringify((c.log || []).slice(0, 12)));
+      else {
+        a.push('__dumulCollapse runs=' + c.runs + ' off=' + c.off + ' disembunyikan=' + c.n + ' wraps=' + (c.wraps || []).length + ' lbox=' + (c.lbox || []).length + ' pbox=' + (c.pbox || []).length + ' fbox=' + (c.fbox || []).length + (c.lab ? ' lab[n=' + c.lab.n + ' seen=' + c.lab.seen + ' cand=' + c.lab.cand + ' skip=' + c.lab.skip + ' cap=' + c.lab.cap + ']' : '') + (c.scr ? ' scr[n=' + c.scr.n + ' seen=' + c.scr.seen + ' cand=' + c.scr.cand + ' skip=' + c.scr.skip + (c.scr.why ? ' why=' + c.scr.why : '') + ']' : '') + ' log=' + JSON.stringify((c.log || []).slice(0, 12)));
+        // v0.36.547: sebab tolak banner fixed + isi iframe about:blank ukuran baku (host+path saja)
+        if (c.ban && c.ban.length) a.push('banner tolak: ' + c.ban.join(' | '));
+        if (c.frm && c.frm.length) a.push('iframe blank tolak: ' + c.frm.join(' | '));
+      }
       var tw = document.createTreeWalker(document.body, 4, null), tn, k = 0, seen = 0;
       while ((tn = tw.nextNode()) && k < 8000 && seen < 8) {
         k++;

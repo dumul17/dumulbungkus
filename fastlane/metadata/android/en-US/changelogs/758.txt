@@ -1,0 +1,1 @@
+Padded ad labels and scroll text are now recognized after trimming; Diagnostics records why slots/banners did not collapse.
