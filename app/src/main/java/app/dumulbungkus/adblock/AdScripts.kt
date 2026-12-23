@@ -1130,7 +1130,22 @@ internal object AdScripts {
      * (11) v0.36.547: pemicu teks label/frasa scroll menilai teks SESUDAH trim/normalisasi (cap panjang mentah
      * sebelum trim membuat label berpadding Detik dan bilah Okezone tidak pernah masuk pindai), dan Diagnosa
      * mencatat penghitung scanScroll + sebab tolak banner fixed + ringkasan isi iframe about:blank ukuran baku
-     * (host+path saja, tanpa query) supaya sisa 548/549 diputuskan dari data, bukan dugaan.
+     * (host+path saja, tanpa query) supaya sisa 548/549 diputuskan dari data, bukan dugaan. (12) v0.36.551:
+     * promosi owl gaze dari bayangan 549/550 (gerbang daftar nyala: Okezone margin-top 500, Sindo top 480 +
+     * padding-top 173, Detik saudara billboard 525 berteks perabot; Kompas pushdown sesaat + Tempo bersih jadi
+     * lawan): celah menetap dua rekaman berurutan dengan sebab yang sama + bukti iklan yang menempel pada
+     * elemen penyebab (slot runtuh/perabot di dalam atau tepat di sebelahnya; slot di atas hero tidak
+     * membuktikan margin hero) -> saudara slot perabot tinggi diruntuhkan dulu lalu celah diukur ulang,
+     * properti penyebab persis dinetralisasi inline hanya bila menjelaskan >= separuh celah sisa, dengan
+     * pengurangan dibatasi celah dikurangi tinggi header fixed/sticky di atas (konten tidak naik ke bawah
+     * header; BUKAN cabut kelas, tanpa nama domain/kelas di keputusan). Sebab berubah antar rekaman dan
+     * sisa sesudah bertindak dinilai rekaman ulang terjadwal sendiri (dibatasi), elemen yang disentuh
+     * diawasi MutationObserver atribut style. kept menang, Undo memulihkan properti, revive mengembalikan
+     * saudara yang jadi konten, owlWatch memasang lagi bila situs mengembalikan properti/tampilan,
+     * dibatasi 3 kali per elemen lalu menyerah tercatat Diagnosa (anti loop observer situs), dan header
+     * fixed/sticky sesudah 3000 elemen tetap terbaca lewat titik tepi atas + calon semantik. Risiko sadar:
+     * hero sah tepat di bawah slot berparabot bisa kena, Undo jalannya, bukti tidak diperketat sampai
+     * Okezone/Sindo ikut lolos.
      * Widget hidup lintas situs (KEEP `widget`) dan iframe lintas generik ukuran baku
      * (wilayah sapuan opt-in) sengaja tidak disentuh. Elemen tersembunyi LAIN (menu, dialog) membuat
      * pembungkus dianggap berisi, jadi tidak disentuh. Tidak menyentuh slot yang memuat media/formulir, tag struktur (main, article,
@@ -1142,7 +1157,7 @@ internal object AdScripts {
   var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
   var SKIP = /(^|\.)(terabox\.com|1024tera\.com|1024terabox\.com|teraboxapp\.com|drive\.google\.com|docs\.google\.com|youtube\.com|whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|reddit\.com|twitch\.tv|github\.com)${'$'}/;
   if (!host || SKIP.test(host)) return;
-  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], rbox: [], runs: 0, lab: null, scr: null, ban: [], frm: [], gap: [] }; // v0.36.544: lab = penghitung pindai label terakhir; v0.36.547: scr/ban/frm = why Diagnosa // v0.36.514: rbox = promo rumah
+  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], rbox: [], runs: 0, lab: null, scr: null, ban: [], frm: [], gap: [], gbox: [], owl: [], owlObs: [], owlGive: [], owlAgainN: 0, owlSeen: '', owlSeenN: 0 }; // v0.36.551: gbox/owl = owl gaze; v0.36.544: lab = penghitung pindai label terakhir; v0.36.547: scr/ban/frm = why Diagnosa // v0.36.514: rbox = promo rumah
   var SEL = __SEL__;
   var LABEL = /^(ad|ads|advertisement|advertisements|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices)${'$'}/i;
   // v0.36.539: teks perabot slot kosong (Detik parallax/interstitial: label ADVERTISEMENT + "SCROLL TO CONTINUE WITH CONTENT" +
@@ -2006,6 +2021,18 @@ internal object AdScripts {
       if (promoOk(S.rbox[w])) kr.push(S.rbox[w]); else unhide(S.rbox[w]); // v0.36.514: isi berubah jadi konten nyata = kembali
     }
     S.rbox = kr;
+    var kg = [];
+    for (var y = 0; y < S.gbox.length; y++) {
+      var gb = S.gbox[y], glive = false; // v0.36.551: saudara owl gaze jadi konten nyata = kembali
+      try { if (liveText(gb) > 60) glive = true; } catch (e) {}
+      try { if (!glive && gb.querySelector('form,input,textarea,select,video,audio,canvas')) glive = true; } catch (e) {}
+      try {
+        var gim = gb.querySelectorAll('img[src]');
+        for (var gi = 0; gi < gim.length && !glive; gi++) if (gim[gi].naturalWidth > 40) glive = true;
+      } catch (e) {}
+      if (glive) unhide(gb); else kg.push(gb);
+    }
+    S.gbox = kg;
   }
   function scan() {
     if (S.off || !document.body) return;
@@ -2042,6 +2069,7 @@ internal object AdScripts {
     try { scanScroll(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.546
     try { scanFrames(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.543
     try { scanBanner(window.innerWidth || 1, window.innerHeight || 1); } catch (e) {} // v0.36.543
+    try { owlWatch(); } catch (e) {} // v0.36.551: situs memasang lagi properti/tampilan owl gaze = pasang lagi
   }
   // v0.36.548: syarat "dua pindai" dulu hanya maju kalau halaman kebetulan berubah lagi; di halaman yang diam
   // kandidatnya menggantung. Sekarang pindai keduanya dijadwalkan sendiri (tetap dibatasi 30 pindai di sched).
@@ -2119,9 +2147,230 @@ internal object AdScripts {
     if (!toks.length) return 'isi';
     return (rest.replace(/[^A-Za-z0-9]+/g, '').length < 3 ? 'perabot' : 'campuran') + ':' + toks.join('+');
   }
+  // v0.36.551: promosi owl gaze, revisi pengaman. Keputusan hanya dari bentuk celah + sebab properti/saudara
+  // + bukti iklan yang MENEMPEL pada elemen penyebab (slot runtuh/perabot di dalam atau tepat di sebelah
+  // elemen berproperti itu (slot sebelah saja tanpa perabot belum bukti), bukan di mana saja sebelum
+  // konten: slot runtuh di atas hero tidak membuktikan
+  // margin hero-nya ruang iklan); kelas dikenal tetap label saja, tidak ada nama domain, tidak ada cabut
+  // kelas. Syarat sempit: celah >= 180 dan >= 20% layar menetap dua rekaman berurutan dengan tanda sebab
+  // yang sama. Saudara perabot diruntuhkan DULU lalu celah diukur ulang; properti hanya disentuh bila
+  // jumlahnya menjelaskan >= separuh celah SESUDAH saudara runtuh (adanya saudara tidak lagi melewati
+  // syarat separuh). Offset yang memberi ruang header fixed/sticky di atas tidak dinolkan membabi buta:
+  // pengurangan total dibatasi celah dikurangi tinggi header, jadi konten tidak naik ke bawah header.
+  // Sebab yang berubah antar rekaman (Sindo: top 480 dulu, padding-top 173 menyusul) tidak menggantung:
+  // status menunggu dan selesai bertindak sama-sama menjadwalkan rekaman ulang sendiri (dibatasi), jadi
+  // rekaman keempat dst. ada walau preset 2/6/12 dtk habis. Elemen yang dinetralisasi/diruntuhkan diawasi
+  // MutationObserver atribut style, margin yang dipasang lagi situs (mis. detik ke-13, tanpa mutasi anak)
+  // dinetralisasi lagi. Hero/spacer sah tanpa bukti menempel, pushdown sesaat, sticky/paywall/video/
+  // login/carousel berkelas banner tidak disentuh. Revisi2: pasang-ulang owlWatch dibatasi 3 kali per
+  // elemen lalu menyerah dan dicatat Diagnosa (observer situs yang menjaga margin-nya tidak boleh diajak
+  // loop tanpa akhir); header fixed/sticky dicari juga lewat titik tepi atas + header/nav/[role=banner]
+  // supaya header sesudah 3000 elemen tetap terbaca tanpa memindai semua elemen. Risiko sadar yang
+  // diterima: hero sah tepat di bawah slot iklan berparabot masih bisa kena netralisasi margin-nya,
+  // karena dari DOM bentuknya sama dengan ruang iklan Okezone/Sindo; memperketat bukti sampai hero itu
+  // lolos akan meloloskan dua situs itu juga, jadi jalannya Undo, bukan pagar baru.
+  function owlContains(a, e) { for (var n = e; n; n = n.parentElement) if (n === a) return true; return false; }
+  function owlAttached(e, el) { // bukti menempel: di dalam elemen penyebab atau tepat di sebelahnya
+    return !!e && (owlContains(el, e) || e.previousElementSibling === el || e.nextElementSibling === el);
+  }
+  function owlEvidence(p, best, perabotEls, sibs, props) {
+    for (var i = 0; i < perabotEls.length; i++) if (owlAttached(perabotEls[i], p.el)) return true;
+    for (var j = 0; j < sibs.length; j++) {
+      if (/^(perabot|campuran):/.test(sibs[j].teks) && owlAttached(sibs[j].el, p.el)) return true;
+    }
+    var all = null;
+    for (var k = 0; k < S.saved.length; k++) {
+      var e = S.saved[k][0];
+      if (!e || e === best || owlContains(e, best)) continue;
+      // slot runtuh di dalam elemen penyebab = bukti; tepat di sebelahnya saja belum (slot di atas hero
+      // tidak membuktikan margin hero), kecuali slot itu sendiri membawa perabot iklan
+      var nempel = owlContains(p.el, e);
+      if (!nempel) { // sebab bersarang: slot di dalam sebab luar (bukan body) yang memuat sebab ini
+        for (var o = 0; o < props.length && !nempel; o++) {
+          if (props[o].el !== document.body && props[o].el !== p.el && owlContains(props[o].el, e) && owlContains(props[o].el, p.el)) nempel = true;
+        }
+        for (var v = 0; v < S.owl.length && !nempel; v++) { // sebab luar sudah dinetralisasi rekaman lalu
+          if (S.owl[v][0] !== document.body && S.owl[v][0] !== p.el && owlContains(S.owl[v][0], e) && owlContains(S.owl[v][0], p.el)) nempel = true;
+        }
+      }
+      if (!nempel && (e.previousElementSibling === p.el || e.nextElementSibling === p.el)) {
+        for (var q = 0; q < perabotEls.length && !nempel; q++) if (owlContains(e, perabotEls[q])) nempel = true;
+        for (var w = 0; w < sibs.length && !nempel; w++) {
+          if (/^(perabot|campuran):/.test(sibs[w].teks) && owlContains(e, sibs[w].el)) nempel = true;
+        }
+      }
+      if (!nempel) continue;
+      if (!all) { try { all = document.body.querySelectorAll('*'); } catch (x) { return false; } }
+      var ei = -1, bi = -1;
+      for (var m = 0; m < all.length && m < 20000; m++) { if (all[m] === e) ei = m; if (all[m] === best) bi = m; }
+      if (ei >= 0 && bi >= 0 && ei < bi) return true; // slot runtuh menempel penyebab, sebelum konten
+    }
+    return false;
+  }
+  function owlReserve(vh) { // tinggi header fixed/sticky di tepi atas yang harus tetap diberi ruang
+    var reserve = 0, vw = window.innerWidth || 1, seen = [];
+    function nilai(e) {
+      if (!e || seen.indexOf(e) >= 0) return;
+      seen.push(e);
+      try {
+        var r = e.getBoundingClientRect();
+        if (r.top > 8 || r.bottom <= 0 || r.height < 30 || r.height > vh * 0.6) return;
+        if (r.width < vw * 0.5 || r.left >= vw * 0.5 || r.right <= 0) return; // laci samping bukan header
+        var cs = getComputedStyle(e);
+        if (cs.position !== 'fixed' && cs.position !== 'sticky') return;
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return;
+        if (r.bottom > reserve) reserve = Math.round(r.bottom);
+      } catch (x) {}
+    }
+    try {
+      var all = document.body.querySelectorAll('*');
+      for (var i = 0; i < all.length && i < 3000; i++) nilai(all[i]);
+      // header bisa duduk sesudah 3000 elemen: jangan naikkan cap pindai semua, tanya titik tepi atas
+      // (header fixed/sticky di atas pasti kena titik itu) + calon semantik header/nav/banner saja.
+      if (document.elementFromPoint) {
+        var xs = [0.1, 0.5, 0.9];
+        for (var xi = 0; xi < xs.length; xi++) {
+          var hit = document.elementFromPoint(Math.round(vw * xs[xi]), 2);
+          for (var n = hit, d = 0; n && n.nodeType === 1 && d < 12; n = n.parentElement, d++) nilai(n);
+        }
+      }
+      var sem = document.body.querySelectorAll('header,nav,[role="banner"]');
+      for (var j = 0; j < sem.length && j < 200; j++) nilai(sem[j]);
+    } catch (x) {}
+    return reserve;
+  }
+  function owlSibOk(x, vh) {
+    var el = x.el;
+    if (!el || el.__dumulCol || x.h < 180 || x.h > vh * 1.5) return false;
+    if (!/^(perabot|campuran):/.test(x.teks)) return false;
+    if (STRUCT.test(el.tagName)) return false;
+    var role = el.getAttribute && el.getAttribute('role');
+    if (role && ROLE.test(role)) return false;
+    if (el.closest && el.closest('article')) return false;
+    if (promoKept(el)) return false;
+    try { if (liveText(el) > 60) return false; } catch (e) { return false; }
+    try { if (el.querySelector('form,input,textarea,select,video,audio,canvas')) return false; } catch (e) { return false; }
+    try {
+      var im = el.querySelectorAll('img[src]');
+      for (var i = 0; i < im.length; i++) if (im[i].naturalWidth > 40) return false;
+    } catch (e) { return false; }
+    return true;
+  }
+  function owlObserve(el) { // awasi atribut style: situs memasang lagi tanpa mutasi anak tetap ketahuan
+    if (!el || el.__dumulOwlObs) return;
+    el.__dumulOwlObs = 1;
+    try {
+      var mo = new MutationObserver(function () { try { owlWatch(); } catch (e) {} });
+      mo.observe(el, { attributes: true, attributeFilter: ['style'] });
+      el.__dumulOwlMo = mo;
+      S.owlObs.push(mo);
+    } catch (e) {}
+  }
+  function owlNeutralize(p, target) {
+    if (promoKept(p.el)) return false;
+    for (var i = 0; i < S.owl.length; i++) {
+      if (S.owl[i][0] === p.el && S.owl[i][1] === p.prop) {
+        S.owl[i][4] = target;
+        p.el.style.setProperty(p.prop, target + 'px', 'important');
+        owlObserve(p.el);
+        return true;
+      }
+    }
+    S.owl.push([p.el, p.prop, p.el.style.getPropertyValue(p.prop), p.el.style.getPropertyPriority(p.prop), target]);
+    p.el.style.setProperty(p.prop, target + 'px', 'important');
+    owlObserve(p.el);
+    if (S.log.length < 60) S.log.push('owl-gaze: ' + describe(p.el) + ' ' + p.prop + '=' + p.val + '->' + target);
+    return true;
+  }
+  function owlGiveUp(el, what) { // menyerah sesudah 3x pasang-ulang: catat Diagnosa, putus observer elemen ini
+    if (el.__dumulOwlGive) return;
+    el.__dumulOwlGive = 1;
+    try { if (el.__dumulOwlMo) el.__dumulOwlMo.disconnect(); } catch (e) {}
+    var line = 'owl-gaze-menyerah: ' + describe(el) + ' ' + what + ' pasang-lagi=3';
+    if (S.owlGive.length < 8) S.owlGive.push(line);
+    if (S.log.length < 60) S.log.push(line);
+  }
+  function owlRetry(el, what) { // true = masih boleh pasang lagi; maks 3 kali per elemen, lalu menyerah
+    if (el.__dumulOwlGive) return false;
+    el.__dumulOwlN = (el.__dumulOwlN || 0) + 1;
+    if (el.__dumulOwlN > 3) { owlGiveUp(el, what); return false; }
+    return true;
+  }
+  function owlWatch() {
+    if (S.off) return;
+    for (var i = 0; i < S.owl.length; i++) {
+      var a = S.owl[i];
+      try {
+        if (a[0].style.getPropertyValue(a[1]) !== a[4] + 'px' || a[0].style.getPropertyPriority(a[1]) !== 'important') {
+          if (!owlRetry(a[0], a[1])) continue; // observer situs menjaga margin-nya: jangan loop tanpa akhir
+          a[0].style.setProperty(a[1], a[4] + 'px', 'important'); // situs memasang lagi = netralisasi lagi
+          if (S.log.length < 60) S.log.push('owl-gaze-pasang-lagi: ' + describe(a[0]) + ' ' + a[1]);
+        }
+      } catch (e) {}
+    }
+    for (var j = 0; j < S.gbox.length; j++) {
+      var gb = S.gbox[j];
+      try {
+        if (gb.__dumulCol && gb.style.getPropertyValue('display') !== 'none') {
+          if (!owlRetry(gb, 'display')) continue;
+          gb.style.setProperty('display', 'none', 'important');
+          if (S.log.length < 60) S.log.push('owl-gaze-pasang-lagi: ' + describe(gb) + ' display');
+        }
+      } catch (e) {}
+    }
+  }
+  function owlAgain() { // rekaman ulang terjadwal sendiri: sebab berubah / sisa sesudah bertindak dinilai lagi
+    if (S.off || S.owlAgainN >= 6) return;
+    S.owlAgainN++;
+    setTimeout(function () { gapMeasure('ulang'); }, 4000);
+  }
+  function owlConsider(best, gap, vh, perabotEls, props, sibs) {
+    var cand = [];
+    for (var i = 0; i < sibs.length; i++) if (owlSibOk(sibs[i], vh)) cand.push(sibs[i]);
+    var eligible = [], sum = 0;
+    for (var j = 0; j < props.length; j++) {
+      if (owlEvidence(props[j], best, perabotEls, sibs, props)) { eligible.push(props[j]); sum += props[j].val; }
+    }
+    var layak = gap >= 180 && gap >= vh * 0.2 && (cand.length > 0 || (eligible.length > 0 && sum >= gap * 0.5));
+    if (!layak) { S.owlSeen = ''; S.owlSeenN = 0; return ' owl-gaze=tidak'; }
+    var sig = eligible.map(function (p) { return describe(p.el) + ':' + p.prop + ':' + Math.round(p.val / 20); }).join('|')
+      + '#' + cand.map(function (x) { return describe(x.el) + ':' + Math.round(x.h / 20); }).join('|');
+    if (S.owlSeen === sig) S.owlSeenN++; else { S.owlSeen = sig; S.owlSeenN = 1; }
+    if (S.owlSeenN < 2) { owlAgain(); return ' owl-gaze=menunggu-rekaman-kedua'; }
+    var reserve = owlReserve(vh), done = [], sisa = gap;
+    if (cand.length > 0) { // saudara dulu, ukur ulang, baru properti dinilai dari celah sisanya
+      var hid = [];
+      for (var b = 0; b < cand.length; b++) {
+        if (hide(cand[b].el, 'owl-gaze')) { S.gbox.push(cand[b].el); owlObserve(cand[b].el); hid.push(cand[b].el); }
+        else if (cand[b].el.__dumulCol) hid.push(cand[b].el);
+      }
+      if (hid.length > 0) {
+        sisa = Math.max(0, Math.round(best.getBoundingClientRect().top + (window.scrollY || window.pageYOffset || 0)));
+        if (reserve > 0 && sisa < reserve) { // konten naik ke bawah header = batalkan, aman di atas bersih
+          for (var u = 0; u < hid.length; u++) {
+            unhide(hid[u]);
+            var gi = S.gbox.indexOf(hid[u]); if (gi >= 0) S.gbox.splice(gi, 1);
+          }
+          return ' owl-gaze=ruang-header';
+        }
+        done.push('saudara');
+      }
+    }
+    if (eligible.length > 0 && sisa >= 180 && sisa >= vh * 0.2 && sum >= sisa * 0.5) {
+      var allowed = sisa - reserve; // sisakan ruang setinggi header, jangan nolkan membabi buta
+      if (allowed <= 0) return ' owl-gaze=' + (done.length ? done.join('+') + '+ruang-header' : 'ruang-header');
+      for (var a = 0; a < eligible.length && allowed > 0; a++) {
+        var red = Math.min(eligible[a].val, allowed);
+        if (red <= 0) continue;
+        if (owlNeutralize(eligible[a], eligible[a].val - red)) { done.push(eligible[a].prop); allowed -= red; }
+      }
+    }
+    if (done.length > 0) owlAgain(); // sebab menyusul (padding sesudah top) ketangkap rekaman ulang
+    return ' owl-gaze=' + (done.length ? done.join('+') : 'kept');
+  }
   function gapMeasure(tag) {
     try {
-      if (S.off || S.gap.length >= 3) return;
+      if (S.off || S.gap.length >= 8) return; // preset 2/6/12 + rekaman ulang owl gaze
       var sy = window.scrollY || window.pageYOffset || 0, vh = window.innerHeight || 1;
       var best = null, bestTop = 1e9, perabot = [];
       function consider(e, top) { if (top >= -20 && top < bestTop) { bestTop = top; best = e; } }
@@ -2134,7 +2383,7 @@ internal object AdScripts {
         var r = he.getBoundingClientRect(), topDok = r.top + sy;
         if (topDok < -20 || topDok >= bestTop) continue; // saring murah dulu, baru getComputedStyle (HP kecil)
         if (gapFixed(he) || !gapShown(he)) continue;
-        if (LABEL.test(t) || furniture(t)) { if (topDok >= -20) perabot.push(topDok); continue; }
+        if (LABEL.test(t) || furniture(t)) { if (topDok >= -20) perabot.push({ top: topDok, el: he }); continue; }
         if (r.width < 20) continue;
         consider(he, topDok);
       }
@@ -2147,8 +2396,9 @@ internal object AdScripts {
       }
       if (!best) { S.gap.push('t=' + tag + ' gap=? konten-bermakna tidak ketemu'); return; }
       var gap = Math.max(0, Math.round(bestTop)), perabotDiCelah = 0;
-      for (var pi = 0; pi < perabot.length; pi++) if (perabot[pi] < bestTop) perabotDiCelah++;
-      var sebab = [], known = [], kuat = false, saudara = [], saudaraDicek = 0, saudaraBatas = false;
+      var perabotEls = [];
+      for (var pi = 0; pi < perabot.length; pi++) if (perabot[pi].top < bestTop) { perabotDiCelah++; perabotEls.push(perabot[pi].el); }
+      var sebab = [], known = [], kuat = false, saudara = [], saudaraDicek = 0, saudaraBatas = false, props = [];
       for (var n = best, depth = 0; n && n.nodeType === 1 && depth < 30; n = n.parentElement, depth++) {
         var cs = null;
         try { cs = getComputedStyle(n); } catch (x) {}
@@ -2157,6 +2407,13 @@ internal object AdScripts {
           var off = (cs.position === 'relative' || cs.position === 'absolute') ? gapPx(cs.top) : 0;
           var minH = gapPx(cs.minHeight);
           if (pad >= 80 || mar >= 80 || off >= 80) kuat = true;
+          // v0.36.551: properti penyebab persis buat owl gaze; tag struktur (selain body) tidak disentuh
+          var roleN = n.getAttribute && n.getAttribute('role');
+          if ((!STRUCT.test(n.tagName) || n === document.body) && !(roleN && ROLE.test(roleN))) {
+            if (pad >= 80) props.push({ el: n, prop: 'padding-top', val: pad });
+            if (mar >= 80) props.push({ el: n, prop: 'margin-top', val: mar });
+            if (off >= 80) props.push({ el: n, prop: 'top', val: off });
+          }
           if (pad >= 20 || mar >= 20 || off >= 20) sebab.push(describe(n) + ' padT=' + pad + ' marT=' + mar + (off ? ' top=' + off : '') + (minH ? ' minH=' + minH : ''));
         }
         var cls = typeof n.className === 'string' ? n.className.split(/\s+/) : [];
@@ -2169,22 +2426,25 @@ internal object AdScripts {
           var sr = sib.getBoundingClientRect(), sTop = sr.top + sy;
           if (sr.height < 80 || sTop >= bestTop || sTop + sr.height <= 0) continue; // kecil/di luar celah tidak makan jatah catat
           if (gapFixed(sib) || !gapShown(sib)) continue;
-          saudara.push({ seq: saudara.length, h: Math.round(sr.height), top: Math.round(sTop),
-            txt: describe(sib) + ' h=' + Math.round(sr.height) + ' topDok=' + Math.round(sTop) + ' teks=' + gapSiblingText(sib) });
+          var teksSib = gapSiblingText(sib);
+          saudara.push({ seq: saudara.length, el: sib, h: Math.round(sr.height), top: Math.round(sTop), teks: teksSib,
+            txt: describe(sib) + ' h=' + Math.round(sr.height) + ' topDok=' + Math.round(sTop) + ' teks=' + teksSib });
         }
         if (n === document.body) break;
       }
+      var saudaraAll = saudara.slice(); // v0.36.551: kandidat owl gaze dari semua saudara, bukan 8 catatan saja
       saudara.sort(function (a, b) { return b.h - a.h || a.top - b.top; }); // 8 tertinggi, bukan 8 terdekat
       var saudaraLebih = Math.max(0, saudara.length - 8);
       saudara = saudara.slice(0, 8).sort(function (a, b) { return a.top - b.top || b.seq - a.seq; })
         .map(function (x) { return x.txt; });
       var calon = gap >= 180 && gap >= vh * 0.2 && (perabotDiCelah > 0 || kuat);
+      var owl = owlConsider(best, gap, vh, perabotEls, props, saudaraAll); // v0.36.551 promosi owl gaze
       S.gap.push('t=' + tag + ' gap=' + gap + ' calon=' + (calon ? 'ya' : 'tidak') + ' pertama=' + describe(best)
         + ' topDok=' + gap + ' vh=' + vh + ' perabot=' + perabotDiCelah
         + (known.length ? ' kelas-dikenal=' + known.join('|') + '(label saja)' : '')
         + (sebab.length ? ' sebab: ' + (sebab.length > 8 ? sebab.slice(0, 5).concat('...', sebab.slice(-3)) : sebab).join(' ; ') : ' sebab: (tidak ada properti)')
         + (saudara.length || saudaraBatas ? ' saudara=[' + saudara.concat(saudaraLebih ? ['+' + saudaraLebih + ' lagi'] : [])
-            .concat(saudaraBatas ? ['batas-periksa'] : []).join(' ; ') + ']' : ' saudara=[]'));
+            .concat(saudaraBatas ? ['batas-periksa'] : []).join(' ; ') + ']' : ' saudara=[]') + owl);
     } catch (e) { S.gap.push('t=' + tag + ' gap=gagal ' + e.message); }
   }
   var timer = 0, last = 0;
@@ -2245,7 +2505,17 @@ internal object AdScripts {
         n++;
       } catch (e) {}
     }
-    S.saved = []; S.wraps = []; S.lbox = []; S.fbox = []; S.pbox = []; S.rbox = []; S.log = []; S.n = 0;
+    for (var k = S.owl.length - 1; k >= 0; k--) { // v0.36.551: Undo memulihkan properti owl gaze juga
+      var o = S.owl[k];
+      try {
+        o[0].style.removeProperty(o[1]);
+        if (o[2]) o[0].style.setProperty(o[1], o[2], o[3]);
+        n++;
+      } catch (e) {}
+    }
+    for (var d = 0; d < S.owlObs.length; d++) { try { S.owlObs[d].disconnect(); } catch (e) {} }
+    S.saved = []; S.wraps = []; S.lbox = []; S.fbox = []; S.pbox = []; S.rbox = []; S.gbox = []; S.owl = []; S.owlObs = []; S.owlGive = []; S.owlAgainN = 0;
+    S.owlSeen = ''; S.owlSeenN = 0; S.log = []; S.n = 0;
     return n;
   };
   [800, 2500, 6000, 12000].forEach(function (ms) { setTimeout(sched, ms); });
@@ -3119,11 +3389,12 @@ internal object AdScripts {
     return a.length ? a : ['(tidak ada)'];
   }
 
-  // v0.36.549: rekaman bayangan ruang kosong atas dari COLLAPSE_JS (2/6/12 dtk, koordinat dokumen).
+  // v0.36.549: rekaman ruang kosong atas dari COLLAPSE_JS (2/6/12 dtk, koordinat dokumen); v0.36.551 owl gaze
+  // bertindak di rekaman kedua dst., Diagnosa menampilkan semua rekaman sampai 8 + baris owl-gaze-menyerah.
   function gapDiag() {
     try {
       var c = window.__dumulCollapse;
-      if (c && c.gap && c.gap.length) return c.gap.slice(0, 3);
+      if (c && c.gap && c.gap.length) return c.gap.slice(0, 8).concat(c.owlGive || []); // semua rekaman (Sindo bertindak di rekaman ke-4) + menyerah owlWatch
       return ['(belum terekam: tunggu >2 dtk sesudah halaman dimuat, atau collapse tidak terpasang)'];
     } catch (e) { return ['(gagal dibaca: ' + e + ')']; }
   }
@@ -3137,7 +3408,7 @@ internal object AdScripts {
   out.push('shadowOpen=' + shadows + ' elemen~' + (20000 - budget));
   out.push('--- promo rumah (collapse syarat sempit) ---'); out.push.apply(out, promoDiag());
   out.push('--- dinding anti-adblock (bayangan, belum disembunyikan) ---'); out.push.apply(out, dindingDiag());
-  out.push('--- ruang kosong atas (bayangan 549/550, belum disembunyikan) ---'); out.push.apply(out, gapDiag());
+  out.push('--- ruang kosong atas (owl gaze 551, bayangan 549/550 dipromosikan) ---'); out.push.apply(out, gapDiag());
   out.push('--- teks typing/join me ---'); typing.length ? out.push.apply(out, typing) : out.push('(tidak ada di dokumen utama/shadow terbuka)');
   out.push('--- iframe ---'); frames.length ? out.push.apply(out, frames) : out.push('(tidak ada)');
   out.push('--- elemen fixed/sticky (>60x30) ---'); floats.length ? out.push.apply(out, floats) : out.push('(tidak ada)');

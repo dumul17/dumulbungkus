@@ -1,0 +1,1 @@
+Owl gaze: persistent empty space above content is now collapsed by neutralizing the exact property causing it, with no per-site rules and header space left intact.

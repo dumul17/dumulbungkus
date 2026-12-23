@@ -217,7 +217,7 @@ class AdScriptsTest {
 
     // v0.36.549: bayangan ruang kosong atas (bedah ABPindo rc/:style). Rekam otomatis 2/6/12 dtk koordinat
     // dokumen, konten bermakna bukan LABEL/furniture dan bukan fixed, penyebab leluhur+saudara, kelas dikenal
-    // label pembanding saja, nol mutasi (gapMeasure tidak menyembunyikan apa pun).
+    // label pembanding saja; gapMeasure sendiri nol mutasi, tindakan owl gaze 551 di owlConsider.
     @Test fun bayanganRuangKosongAtas() {
         val s = AdScripts.COLLAPSE_JS
         val fn = s.substringAfter("function gapMeasure(tag)").substringBefore("var timer = 0, last = 0;")
@@ -231,20 +231,48 @@ class AdScriptsTest {
         assertTrue("nol mutasi", "hide(" !in fn && "setProperty" !in fn && "classList" !in fn)
         assertTrue("luar layar dan transparan bukan konten", "r.right > 0 && r.left <" in s && "cs.opacity === '0'" in s)
         assertTrue("telusur sampai body", "depth < 30" in fn && "n === document.body" in fn)
-        assertTrue("di Diagnosa", "ruang kosong atas (bayangan 549/550" in AdScripts.DIAG_JS && "function gapDiag()" in AdScripts.DIAG_JS)
+        assertTrue("di Diagnosa", "ruang kosong atas (owl gaze 551" in AdScripts.DIAG_JS && "function gapDiag()" in AdScripts.DIAG_JS)
     }
 
     // v0.36.550: probe saudara ruang kosong mencatat semua saudara tinggi >= 80px sebelum konten pertama,
     // termasuk slot CLOSE AD + SCROLL sekaligus; teks isi tidak dicetak, cuma token perabot + kelas teks.
     @Test fun probeSaudaraRuangKosong() {
         val s = AdScripts.COLLAPSE_JS
-        val fn = s.substringAfter("function gapSiblingText(sib)").substringBefore("var timer = 0, last = 0;")
+        // v0.36.551: fungsi owl gaze duduk di antara probe dan gapMeasure; pagar probe dibatasi ke wilayahnya
+        val fn = s.substringAfter("function gapMeasure(tag)").substringBefore("var timer = 0, last = 0;")
+        val probe = s.substringAfter("function gapSiblingText(sib)").substringBefore("function owlContains(")
         assertTrue("semua saudara tinggi", "sr.height < 80" in fn && "previousElementSibling" in fn && "saudaraDicek >= 500" in fn && "batas-periksa" in fn)
         assertTrue("8 tertinggi urut topDok", "b.h - a.h" in fn && "slice(0, 8)" in fn && "saudaraLebih" in fn && " lagi" in fn && "saudaraLihat" !in fn)
-        assertTrue("token perabot gabungan", "close-ad" in fn && "scroll-continue" in fn && "campuran" in fn && "perabot" in fn)
-        assertTrue("teks lewati script rapikan dulu", "SCRIPT|STYLE|NOSCRIPT|TEMPLATE" in fn && "pieces.join" in fn && "slice(0, 2000)" in fn && "textContent" !in fn.substringBefore("function gapMeasure(tag)"))
+        assertTrue("token perabot gabungan", "close-ad" in probe && "scroll-continue" in probe && "campuran" in probe && "perabot" in probe)
+        assertTrue("teks lewati script rapikan dulu", "SCRIPT|STYLE|NOSCRIPT|TEMPLATE" in probe && "pieces.join" in probe && "slice(0, 2000)" in probe && "textContent" !in probe)
         assertTrue("format saudara", "saudara=[" in fn && "topDok=" in fn && "describe(sib)" in fn)
-        assertTrue("nol mutasi", "hide(" !in fn && "setProperty" !in fn && "classList" !in fn)
+        assertTrue("probe nol mutasi", "hide(" !in probe && "setProperty" !in probe && "classList" !in probe)
+    }
+
+    // v0.36.551: promosi owl gaze + revisi pengaman. Celah menetap dua rekaman + bukti iklan yang
+    // menempel pada elemen penyebab -> saudara diruntuhkan dulu, ukur ulang, properti dinetralisasi
+    // hanya bila menjelaskan >= separuh celah sisa dan menyisakan ruang header; tanpa cabut kelas/domain.
+    @Test fun owlGazePromosiRuangKosong() {
+        val s = AdScripts.COLLAPSE_JS
+        val fn = s.substringAfter("function owlConsider(").substringBefore("function gapMeasure(tag)")
+        assertTrue("dua rekaman menetap", "S.owlSeenN < 2" in fn && "menunggu-rekaman-kedua" in fn && "S.owlSeen = ''" in fn)
+        assertTrue("rekaman ulang terjadwal", "function owlAgain()" in s && "owlAgain(); return ' owl-gaze=menunggu-rekaman-kedua'" in fn && "S.owlAgainN >= 6" in s && "S.gap.length >= 8" in s)
+        assertTrue("bukti menempel penyebab", "owlEvidence(props[j], best, perabotEls, sibs, props)" in fn && "di dalam elemen penyebab atau tepat di sebelahnya" in s && "owlContains(p.el, e)" in s && "slot di atas hero" in s)
+        assertTrue("saudara dulu ukur ulang", fn.indexOf("hide(cand[b].el") < fn.indexOf("sum >= sisa * 0.5") && "best.getBoundingClientRect().top" in fn)
+        assertTrue("separuh celah sisa tidak dilewati saudara", "sum >= sisa * 0.5" in fn && "cand.length > 0 || sum" !in fn && "gap >= 180" in fn && "vh * 0.2" in fn)
+        assertTrue("ruang header disisakan", "function owlReserve(vh)" in s && "cs.position !== 'fixed' && cs.position !== 'sticky'" in s && "var allowed = sisa - reserve" in fn && "ruang-header" in fn)
+        assertTrue("netralisasi target bukan nol membabi buta", "setProperty(p.prop, target + 'px', 'important')" in s && "eligible[a].val - red" in fn && "classList" !in fn && "removeAttribute('class')" !in s)
+        assertTrue("saudara perabot syarat sempit", "x.h < 180" in s && "liveText(el) > 60" in s && "closest('article')" in s && "promoKept(el)" in s)
+        assertTrue("kept menang properti", "if (promoKept(p.el)) return false" in s)
+        assertTrue("observer atribut style", "attributeFilter: ['style']" in s && "function owlObserve(el)" in s && "owlObserve(p.el)" in s && "owlObserve(cand[b].el)" in fn)
+        assertTrue("awasi pasang lagi", "function owlWatch()" in s && "owlWatch(); } catch" in s && "owl-gaze-pasang-lagi" in s && "a[4] + 'px'" in s)
+        assertTrue("pasang lagi maks 3 lalu menyerah", "el.__dumulOwlN > 3" in s && "function owlRetry(el, what)" in s && "owl-gaze-menyerah" in s && "pasang-lagi=3" in s && "__dumulOwlMo.disconnect()" in s && "S.owlGive" in s)
+        assertTrue("header jauh tetap terbaca cap aman", "document.elementFromPoint" in s && "header,nav,[role=\"banner\"]" in s && "i < 3000" in s && "j < 200" in s)
+        assertTrue("diagnosa semua rekaman sampai 8", "c.gap.slice(0, 8)" in AdScripts.DIAG_JS && "c.gap.slice(0, 3)" !in AdScripts.DIAG_JS && "c.owlGive" in AdScripts.DIAG_JS)
+        assertTrue("risiko hero bawah slot sadar undo", "hero sah tepat di bawah slot" in s && "Undo jalannya" in s)
+        assertTrue("undo pulihkan properti", "Undo memulihkan properti owl gaze" in s && "S.owl = []" in s && "S.gbox = []" in s && "S.owlObs[d].disconnect()" in s)
+        assertTrue("revive saudara jadi konten", "saudara owl gaze jadi konten nyata" in s)
+        assertTrue("kelas dikenal tetap label saja", "known" !in fn)
     }
 
     // v0.36.543: sisa Missav tanpa label/selektor (collapse disembunyikan=0): iframe ukuran baku /smartpop/ lintas situs,

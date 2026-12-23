@@ -1,0 +1,1 @@
+Owl gaze: ruang kosong menetap di atas konten kini diruntuhkan dengan menetralisasi properti penyebabnya, tanpa aturan per situs dan dengan ruang header tetap disisakan.
