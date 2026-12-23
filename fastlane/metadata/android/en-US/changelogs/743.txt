@@ -1,0 +1,1 @@
+Worker dispatch harness: the real NETFAIL Worker constructor is tested in CI, blob classic is shim-wrapped and other kinds pass through unchanged.

@@ -1,0 +1,1 @@
+Harness dispatch Worker: konstruktor Worker dari NETFAIL asli diuji di CI, blob classic ter-wrap shim dan jenis lain diteruskan apa adanya.

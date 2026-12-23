@@ -51,6 +51,12 @@ jobs:
       - name: Differential test adblock JS
         run: node scripts/differential-adblock.js
 
+      # v0.36.532: harness dispatch konstruktor Worker (NETFAIL asli di node): blob classic
+      # ter-wrap shim, blob module/data/URL/SharedWorker diteruskan, saklar mati/tantangan
+      # tidak membungkus. Node bawaan runner, tanpa dependensi.
+      - name: Harness dispatch Worker JS
+        run: node scripts/worker-dispatch.js
+
       - name: Siapkan kunci tanda tangan
         env:
           KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
