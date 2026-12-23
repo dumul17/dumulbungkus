@@ -6,6 +6,7 @@ import android.webkit.WebView
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import app.dumulbungkus.browser.ads.AdServiceWorker
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.storage.SniffHeaders
 
@@ -30,7 +31,10 @@ object Incognito {
     fun attach(w: WebView): Boolean {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return false
         return try {
-            ProfileStore.getInstance().getOrCreateProfile(PROFILE)
+            val profile = ProfileStore.getInstance().getOrCreateProfile(PROFILE)
+            // v0.36.531: profil penyamaran punya controller Service Worker sendiri; klien pencegat yang sama dipasang
+            // di sana (tanpa pencatatan) supaya fetch SW tab penyamaran tidak lolos seluruh vonis adblock
+            AdServiceWorker.installIncognito(profile)
             WebViewCompat.setProfile(w, PROFILE)
             true
         } catch (_: Exception) {

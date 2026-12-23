@@ -1,0 +1,1 @@
+Permintaan Service Worker sekarang dinilai tanpa menganggap asal SW sebagai halaman yang dibuka: iklan yang fetch lewat SW ke host-nya sendiri yang terdaftar tidak lagi lolos, tab penyamaran ikut tersaring tanpa dicatat, dan host asal SW tercatat di Diagnosa.

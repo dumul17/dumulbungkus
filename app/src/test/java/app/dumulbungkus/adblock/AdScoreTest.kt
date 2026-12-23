@@ -262,6 +262,7 @@ class AdScoreTest {
         assertEquals("skor bayangan tidak dipakai di tempat lain di RequestTap", 1, Regex("shadowScore\\(").findAll(tap).count())
         assertTrue("metode masuk vonis", tap.contains("host = hostName, method = method)"))
         val sw = File(checkNotNull(AkarSumber.folderOrNull("browser")), "ads/AdServiceWorker.kt").readText()
-        assertTrue("Service Worker juga mengirim metode", sw.contains("sub = true, method = method)"))
+        // v0.36.531: sub SW mengikuti isForMainFrame, metode tetap masuk vonis
+        assertTrue("Service Worker juga mengirim metode", sw.contains("sub = sub, method = m)"))
     }
 }

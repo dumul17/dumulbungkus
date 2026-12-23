@@ -1,0 +1,1 @@
+Service Worker requests are now judged without treating the SW origin as the page you opened: ads fetching through a SW to their own listed host no longer slip through, incognito tabs are filtered too without being logged, and the SW origin host is recorded in Diagnostics.
