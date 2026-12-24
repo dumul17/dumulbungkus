@@ -1,0 +1,1 @@
+Dialog Hapus sisa di Berkas sekarang menyesuaikan teksnya dengan isi daftar: kalau sisanya hanya .part tidak lagi menyebut zip, kalau hanya zip tidak menyebut .part, dan kalau campuran menyebut dua-duanya.

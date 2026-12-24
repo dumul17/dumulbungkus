@@ -1,0 +1,1 @@
+The Delete leftovers dialog in Files now matches its text to the list: .part-only leftovers no longer mention zips, zip-only leftovers do not mention .part files, and a mixed list mentions both.

@@ -144,6 +144,16 @@ internal fun PartDeleteDialog(
 }
 
 /**
+ * v0.36.590: teks dialog Hapus sisa mengikuti isi daftarnya: cuma `.part` tidak menyebut zip, cuma zip tidak
+ * menyebut `.part`, campuran menyebut dua-duanya. Daftar kosong tidak pernah membuka dialog; jatuh ke teks campuran.
+ */
+internal fun sisaMsgRes(hasZip: Boolean, hasPart: Boolean): Int = when {
+    hasZip && !hasPart -> R.string.berkas_sisa_msg_zip
+    hasPart && !hasZip -> R.string.berkas_sisa_msg_part
+    else -> R.string.berkas_sisa_msg
+}
+
+/**
  * Konfirmasi Hapus sisa (zip sisa + `.part` sisa). [entries] dibaca saat dikonfirmasi (bukan saat dialog dibuat), sama seperti
  * dulu; [onDone] (layar: `sisaOnly = false; rev++`) dipanggil sesudah semua penghapusan, sebelum toast ringkasan.
  */
@@ -160,12 +170,16 @@ internal fun SisaDeleteDialog(
     onDone: () -> Unit,
 ) {
     val nama = sisa.map { it.e.name } + sisaPart.map { it.e.name }
+    // v0.36.590 r2: yang boleh dihapus hanya yang ditampilkan dialog ini; hitung ulang saat konfirmasi hanya
+    // membuktikan yang ditampilkan masih sisa sekarang, bukan menambah sisa jenis lain yang tidak disebut teksnya
+    val sisaIds = sisa.mapTo(HashSet()) { it.e.docId }
+    val sisaPartIds = sisaPart.mapTo(HashSet()) { it.e.docId }
     val totalSisa = sisa.sumOf { it.e.size.coerceAtLeast(0L) } + sisaPart.sumOf { it.e.size.coerceAtLeast(0L) }
     val daftar = nama.take(8).joinToString("\n") { "\u2022 $it" } + if (nama.size > 8) "\n\u2026" else ""
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.berkas_sisa_title, nama.size)) },
-        text = { Text(stringResource(R.string.berkas_sisa_msg, formatSize(totalSisa), daftar)) },
+        text = { Text(stringResource(sisaMsgRes(sisa.isNotEmpty(), sisaPart.isNotEmpty()), formatSize(totalSisa), daftar)) },
         confirmButton = {
             TextButton(
                 onClick = {
@@ -178,7 +192,7 @@ internal fun SisaDeleteDialog(
                             entries().orEmpty(),
                             withContext(Dispatchers.IO) { Sessions.load(ctx) },
                             DownloadHub.busyZips(),
-                        )
+                        ).filter { it.e.docId in sisaIds }
                         // `.part` dibandingkan ulang byte demi byte dari daftar folder yang baru dibaca
                         val freshPart = findSisaPart(
                             ctx,
@@ -186,7 +200,7 @@ internal fun SisaDeleteDialog(
                             withContext(Dispatchers.IO) { curId?.let { listDir(ctx, t, it) } }.orEmpty(),
                             DownloadHub.inFlight().any { it.toFolder },
                             false,
-                        )
+                        ).filter { it.e.docId in sisaPartIds }
                         var ok = 0
                         var failed = 0
                         var denied = false

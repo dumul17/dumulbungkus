@@ -1,6 +1,7 @@
 package app.dumulbungkus.ui
 
 import app.dumulbungkus.AkarSumber
+import app.dumulbungkus.R
 import android.provider.DocumentsContract
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -74,6 +75,14 @@ class BerkasConfirmTest {
         assertEquals(listOf(film, anak), out)
     }
 
+    /** v0.36.590: teks dialog Hapus sisa mengikuti isi daftar; kosong tidak pernah membuka dialog, jatuh ke campuran. */
+    @Test fun teksDialogSisaMengikutiIsiDaftar() {
+        assertEquals(R.string.berkas_sisa_msg_part, sisaMsgRes(hasZip = false, hasPart = true))
+        assertEquals(R.string.berkas_sisa_msg_zip, sisaMsgRes(hasZip = true, hasPart = false))
+        assertEquals(R.string.berkas_sisa_msg, sisaMsgRes(hasZip = true, hasPart = true))
+        assertEquals(R.string.berkas_sisa_msg, sisaMsgRes(hasZip = false, hasPart = false))
+    }
+
     // ---- pagar sumber ----
 
     private fun dir(): File = AkarSumber.folder("ui")
@@ -123,7 +132,7 @@ class BerkasConfirmTest {
         for (n in listOf(
             "internal fun ConfirmDeleteDialog(", "internal fun PartDeleteDialog(", "internal fun SisaDeleteDialog(",
             "internal fun ConfirmManyDialog(", "internal fun launchRename(", "internal fun launchCreate(",
-            "internal fun hitsAfterDelete(", "internal fun hitsAfterRename(", "internal fun hitsAfterDeleteMany(",
+            "internal fun hitsAfterDelete(", "internal fun hitsAfterRename(", "internal fun hitsAfterDeleteMany(", "internal fun sisaMsgRes(",
         )) {
             assertEquals(n, 1, Regex(Regex.escape(n)).findAll(c).count())
         }
@@ -166,6 +175,9 @@ class BerkasConfirmTest {
         // zip sisa dihapus dulu, baru `.part` sisa
         assertTrue(c.indexOf("for (h in fresh)") < c.indexOf("for (h in freshPart)"))
         assertTrue("nama.take(8)" in c && "nama.size > 8" in c)
+        // r2: hitung ulang tidak boleh menambah sisa yang tidak ditampilkan dialog (teksnya mengikuti isi daftar)
+        assertTrue(").filter { it.e.docId in sisaIds }" in c)
+        assertTrue(").filter { it.e.docId in sisaPartIds }" in c)
     }
 
     @Test fun gantiNamaDanBuatMenolakPartDanNamaKembar() {
