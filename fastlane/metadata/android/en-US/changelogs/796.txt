@@ -1,0 +1,1 @@
+Copying and moving files in the Files tab now writes to a temporary file, then renames and announces the final result, so other apps see the correct size right away.

@@ -1,0 +1,1 @@
+Salin dan pindah berkas di tab Berkas sekarang menulis ke berkas sementara lalu mengganti nama dan mengumumkan hasil finalnya, supaya ukurannya langsung terbaca benar di app lain.

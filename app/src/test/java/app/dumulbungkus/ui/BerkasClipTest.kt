@@ -30,4 +30,17 @@ class BerkasClipTest {
     @Test fun jenisOperasiTetap() {
         assertEquals(listOf("COPY", "CUT"), ClipOp.values().map { it.name })
     }
+
+    @Test fun namaTempelBebasDanBentrok() {
+        assertEquals("video.mp4", freePasteName("video.mp4", emptySet()))
+        assertEquals("video (1).mp4", freePasteName("video.mp4", setOf("video.mp4")))
+        assertEquals(
+            "video (2).mp4",
+            freePasteName("video.mp4", setOf("video.mp4", "video (1).mp4")),
+        )
+        assertEquals("VIDEO (1).MP4", freePasteName("VIDEO.MP4", setOf("video.mp4")))
+        assertEquals("arsip (1)", freePasteName("arsip", setOf("arsip")))
+        assertEquals(".hidden (1)", freePasteName(".hidden", setOf(".hidden")))
+        assertEquals("a.b (1).mp4", freePasteName("a.b.mp4", setOf("a.b.mp4")))
+    }
 }

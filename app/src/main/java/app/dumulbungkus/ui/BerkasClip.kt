@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.dumulbungkus.R
+import app.dumulbungkus.download.SafFinal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,22 +65,87 @@ internal object BerkasClip {
 /** [movedIds] = docId (di papan klip) item Potong yang benar-benar sudah pindah; item gagal dan dilewati tidak ada di sini. */
 internal class PasteResult(val ok: Int, val failed: Int, val skipped: Int, val noPermission: Boolean, val movedIds: Set<String> = emptySet())
 
+/** v0.36.585: nama bebas di folder tujuan; bentrok jadi "nama (1).ext", "nama (2).ext", dst (tanpa ekstensi: di ekor). */
+internal fun freePasteName(name: String, usedLower: Set<String>): String {
+    if (name.lowercase() !in usedLower) return name
+    val dot = name.lastIndexOf('.')
+    val base = if (dot > 0) name.substring(0, dot) else name
+    val ext = if (dot > 0) name.substring(dot) else ""
+    var i = 1
+    while ("$base ($i)$ext".lowercase() in usedLower && i < 1000) i++
+    return "$base ($i)$ext"
+}
+
+/** v0.36.585: pengumuman ditunda sampai seluruh salin/pindah terbukti sukses, supaya kegagalan tidak meninggalkan entri hantu. */
+private class PendingAnnounce(val uri: Uri, val parent: Uri?, val name: String?, val oldName: String? = null, val removed: Boolean = false) {
+    fun fire(ctx: Context) = SafFinal.announce(ctx, uri, parent, name, oldDisplayName = oldName, removed = removed)
+}
+
+private fun actualPasteName(ctx: Context, uri: Uri, fallback: String): String = runCatching {
+    ctx.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotEmpty() } else null
+    }
+}.getOrNull() ?: fallback
+
+private fun usedNames(ctx: Context, destParent: Uri): Set<String> {
+    val used = HashSet<String>()
+    runCatching {
+        val kids = DocumentsContract.buildChildDocumentsUriUsingTree(destParent, DocumentsContract.getDocumentId(destParent))
+        ctx.contentResolver.query(kids, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+            while (c.moveToNext()) c.getString(0)?.let { used.add(it.lowercase()) }
+        }
+    }
+    return used
+}
+
+/** Umumkan hasil bawaan penyedia; folder ikut isinya satu-satu supaya file media di dalamnya terindeks. */
+private fun announceTree(ctx: Context, tree: Uri, uri: Uri, parent: Uri, name: String, mime: String) {
+    SafFinal.announce(ctx, uri, parent, actualPasteName(ctx, uri, name))
+    if (mime != DocumentsContract.Document.MIME_TYPE_DIR) return
+    val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return
+    for (k in listDir(ctx, tree, id).orEmpty()) {
+        announceTree(ctx, tree, DocumentsContract.buildDocumentUriUsingTree(tree, k.docId), uri, k.name, k.mime)
+    }
+}
+
+/** v0.36.585: kumpulkan pohon asal sebelum pindah/hapus, supaya entri lama anak folder ikut dibersihkan dari indeks. */
+private fun collectRemoved(ctx: Context, tree: Uri, uri: Uri, parent: Uri?, name: String, mime: String, out: MutableList<PendingAnnounce>) {
+    out.add(PendingAnnounce(uri, parent, name, removed = true))
+    if (mime != DocumentsContract.Document.MIME_TYPE_DIR) return
+    val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return
+    for (k in listDir(ctx, tree, id).orEmpty()) {
+        collectRemoved(ctx, tree, DocumentsContract.buildDocumentUriUsingTree(tree, k.docId), uri, k.name, k.mime, out)
+    }
+}
+
 /**
- * Salin isi satu dokumen ke [destParent] lewat baca-tulis biasa (folder ikut isinya). Nama bentrok dibuat unik oleh penyedia,
- * jadi dokumen yang dibuat di sini selalu milik salinan ini. Hasil: Uri salinan, atau null kalau gagal. Gagal = tidak ada
- * sisa: file separuh dihapus, dan folder yang salah satu isinya gagal ditarik seluruhnya (semua atau tidak sama sekali). Jalankan di IO.
+ * Salin isi satu dokumen ke [destParent] lewat baca-tulis biasa (folder ikut isinya). v0.36.585: file ditulis sebagai
+ * ".part" octet-stream lalu di-rename ke nama final bebas sesudah stream ditutup (pelajaran 584: dokumen final tidak
+ * lahir 0 byte yang diindeks MediaStore), pengumumannya ditunda ke [pending]. Hasil: Uri salinan, atau null kalau
+ * gagal. Gagal = tidak ada sisa: file separuh dihapus, dan folder yang salah satu isinya gagal ditarik seluruhnya
+ * (semua atau tidak sama sekali). Jalankan di IO.
  */
-private fun copyManual(ctx: Context, tree: Uri, srcId: String, name: String, mime: String, destParent: Uri): Uri? {
+private fun copyManual(
+    ctx: Context,
+    tree: Uri,
+    srcId: String,
+    name: String,
+    mime: String,
+    destParent: Uri,
+    pending: MutableList<PendingAnnounce>,
+): Uri? {
     val r = ctx.contentResolver
     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-        val dir = DocumentsContract.createDocument(r, destParent, mime, name) ?: return null
+        val dirName = freePasteName(name, usedNames(ctx, destParent))
+        val dir = DocumentsContract.createDocument(r, destParent, mime, dirName) ?: return null
         var ok = false
+        val mine = ArrayList<PendingAnnounce>()
         try {
             val kids = listDir(ctx, tree, srcId)
             if (kids != null) {
                 ok = true
                 for (k in kids) {
-                    if (copyManual(ctx, tree, k.docId, k.name, k.mime, dir) == null) {
+                    if (copyManual(ctx, tree, k.docId, k.name, k.mime, dir, mine) == null) {
                         ok = false // satu anak gagal: sisanya sia-sia, seluruh folder tujuan dibuang di bawah
                         break
                     }
@@ -88,11 +154,15 @@ private fun copyManual(ctx: Context, tree: Uri, srcId: String, name: String, mim
         } finally {
             if (!ok) runCatching { DocumentsContract.deleteDocument(r, dir) } // juga kalau izin ditolak di tengah jalan
         }
-        return if (ok) dir else null
+        if (!ok) return null
+        pending.add(PendingAnnounce(dir, destParent, actualPasteName(ctx, dir, dirName)))
+        pending.addAll(mine)
+        return dir
     }
     val src = DocumentsContract.buildDocumentUriUsingTree(tree, srcId)
-    val dst = DocumentsContract.createDocument(r, destParent, mime.ifEmpty { "application/octet-stream" }, name) ?: return null
-    var done = false
+    val finalName = freePasteName(name, usedNames(ctx, destParent))
+    val dst = DocumentsContract.createDocument(r, destParent, "application/octet-stream", SafFinal.partName(finalName)) ?: return null
+    var done: Uri? = null
     try {
         val input = r.openInputStream(src)
         val output = r.openOutputStream(dst, "w")
@@ -101,16 +171,20 @@ private fun copyManual(ctx: Context, tree: Uri, srcId: String, name: String, mim
             output?.close()
         } else {
             input.use { i -> output.use { o -> i.copyTo(o, 256 * 1024) } }
-            done = true
+            val partActual = actualPasteName(ctx, dst, SafFinal.partName(finalName))
+            done = DocumentsContract.renameDocument(r, dst, finalName)
+            if (done != null) {
+                pending.add(PendingAnnounce(done, destParent, actualPasteName(ctx, done, finalName), oldName = partActual))
+            }
         }
     } catch (e: SecurityException) {
         throw e
     } catch (e: Exception) {
-        // done tetap false
+        // done tetap null
     } finally {
-        if (!done) runCatching { DocumentsContract.deleteDocument(r, dst) } // jangan tinggalkan file separuh
+        if (done == null) runCatching { DocumentsContract.deleteDocument(r, dst) } // jangan tinggalkan file separuh/.part
     }
-    return if (done) dst else null
+    return done
 }
 
 /**
@@ -119,12 +193,23 @@ private fun copyManual(ctx: Context, tree: Uri, srcId: String, name: String, mim
  * satu-satunya yang utuh. Jalankan di IO.
  */
 private fun moveByCopy(ctx: Context, tree: Uri, item: ClipItem, src: Uri, dest: Uri): Boolean {
-    val copy = copyManual(ctx, tree, item.docId, item.name, item.mime, dest) ?: return false
+    val pending = ArrayList<PendingAnnounce>()
+    val copy = copyManual(ctx, tree, item.docId, item.name, item.mime, dest, pending) ?: return false
+    val gone = ArrayList<PendingAnnounce>()
+    val srcParent = item.parentId.takeIf { it.isNotEmpty() }
+        ?.let { DocumentsContract.buildDocumentUriUsingTree(tree, it) }
+    collectRemoved(ctx, tree, src, srcParent, item.name, item.mime, gone)
     var removed = false
     try {
         removed = DocumentsContract.deleteDocument(ctx.contentResolver, src)
     } finally {
         if (!removed && !item.isDir) runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, copy) }
+    }
+    if (removed || item.isDir) {
+        // v0.36.585: umumkan hanya sesudah tujuan final dan asal benar-benar hilang; folder yang asalnya gagal
+        // dihapus salinannya tetap satu-satunya yang utuh, jadi tetap diumumkan.
+        pending.forEach { it.fire(ctx) }
+        if (removed) gone.forEach { it.fire(ctx) }
     }
     return removed
 }
@@ -150,6 +235,14 @@ internal fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, ite
                     skipped++
                     continue
                 }
+                val gone = ArrayList<PendingAnnounce>()
+                if (it.parentId.isNotEmpty()) {
+                    collectRemoved(
+                        ctx, tree, src,
+                        DocumentsContract.buildDocumentUriUsingTree(tree, it.parentId),
+                        it.name, it.mime, gone,
+                    )
+                }
                 val moved = if (it.parentId.isEmpty()) {
                     null
                 } else {
@@ -161,7 +254,13 @@ internal fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, ite
                         null
                     }
                 }
-                if (moved != null || moveByCopy(ctx, tree, it, src, dest)) {
+                if (moved != null) {
+                    // v0.36.585: pindah bawaan penyedia diumumkan di tujuan, pohon nama lama di asal dibersihkan.
+                    announceTree(ctx, tree, moved, dest, it.name, it.mime)
+                    gone.forEach { g -> g.fire(ctx) }
+                    ok++
+                    movedIds.add(it.docId)
+                } else if (moveByCopy(ctx, tree, it, src, dest)) {
                     ok++
                     movedIds.add(it.docId)
                 } else {
@@ -175,7 +274,18 @@ internal fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, ite
                 } catch (e: Exception) {
                     null
                 }
-                if (copied != null || copyManual(ctx, tree, it.docId, it.name, it.mime, dest) != null) ok++ else failed++
+                if (copied != null) {
+                    announceTree(ctx, tree, copied, dest, it.name, it.mime) // v0.36.585
+                    ok++
+                } else {
+                    val pending = ArrayList<PendingAnnounce>()
+                    if (copyManual(ctx, tree, it.docId, it.name, it.mime, dest, pending) != null) {
+                        pending.forEach { p -> p.fire(ctx) }
+                        ok++
+                    } else {
+                        failed++
+                    }
+                }
             }
         } catch (e: SecurityException) {
             return PasteResult(ok, failed + (items.size - idx), skipped, true, movedIds)
