@@ -1,0 +1,1 @@
+Vault epoch: stale autofill/capture callbacks no longer kill a newer flow, cancelling an unlock no longer locks a session created after it, auto-lock is thread-safe, and repeated identical login candidates no longer copy the entry list without a rate limit.

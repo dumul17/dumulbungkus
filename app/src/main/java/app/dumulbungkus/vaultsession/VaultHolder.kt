@@ -66,6 +66,9 @@ internal object VaultHolder {
      */
     fun unlockChars(ctx: Context, master: CharArray): Vault.UnlockResult = get(ctx).unlock(master)
 
+    /** v0.36.569 (NB-M4): unlock dialog + epoch sesinya atomik, buat kunci-balik yang tidak menyentuh sesi baru. */
+    fun unlockCharsEpoch(ctx: Context, master: CharArray): Pair<Vault.UnlockResult, Long> = get(ctx).unlockEpoch(master)
+
     fun changeMaster(ctx: Context, old: String, new: String): Vault.ChangeMasterResult =
         SecretChars.use(old) { o -> SecretChars.use(new) { n -> get(ctx).changeMaster(o, n) } }
 }

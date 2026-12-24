@@ -203,9 +203,11 @@ class CapturePromptGate(
     private val muteMs: Long = 24 * 60 * 60_000L,
     private val maxPrompts: Int = 3,
     private val windowMs: Long = 5 * 60_000L,
+    private val maxClassify: Int = 12,
 ) {
     private val muted = HashMap<Pair<String, String>, Long>()
     private val promptTimes = ArrayDeque<Long>()
+    private val classifyTimes = ArrayDeque<Long>()
 
     fun isMuted(origin: String, username: String, now: Long): Boolean {
         val until = muted[origin to username] ?: return false
@@ -233,6 +235,18 @@ class CapturePromptGate(
     fun canPrompt(now: Long): Boolean {
         prunePrompts(now)
         return promptTimes.size < maxPrompts
+    }
+
+    /**
+     * v0.36.569 (sisa M1): rem klasifikasi. Kandidat Same tidak pernah mengonsumsi jatah prompt, jadi
+     * tanpa rem ini halaman bisa memaksa salin daftar entri di IO berulang tanpa batas. Dihitung sebelum
+     * entri dibaca; habis = kandidat dibuang diam sampai jendela lewat.
+     */
+    fun allowClassify(now: Long): Boolean {
+        while (classifyTimes.isNotEmpty() && (now - classifyTimes.first()) !in 0L until windowMs) classifyTimes.removeFirst()
+        if (classifyTimes.size >= maxClassify) return false
+        classifyTimes.addLast(now)
+        return true
     }
 
     /** true = prompt boleh tampil sekarang (dan dihitung); false = jatah prompt per jendela habis. */

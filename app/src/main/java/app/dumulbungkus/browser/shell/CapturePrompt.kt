@@ -44,6 +44,9 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var busy = false // slot terisi: dialog tampil atau klasifikasi/unlock/simpan sedang jalan
+    // v0.36.569: generasi alur seperti AutofillPrompt (NB-M1) — callback IO/dialog basi tidak melepas
+    // klaim alur baru dan tidak memute/menyimpan dari alur yang sudah diakhiri dari luar
+    private var generation = 0L
     private var lockWatch: Runnable? = null
 
     /** Kandidat password dari [tabKey] untuk [origin] kanonik. Dipanggil di thread utama sesudah cek view aktif/penyamaran. */
@@ -70,25 +73,34 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
             return
         }
         if (!gate.canPrompt(now)) return // v0.36.561 M1: jatah prompt habis = jangan baca entri sama sekali
+        if (!gate.allowClassify(now)) return // v0.36.569 sisa M1: kandidat Same berulang tidak menyalin entri tanpa rem
         if (!unlock.tryClaimFlow()) return // M7: alur autofill sedang jalan (termasuk fase tanpa dialog)
         busy = true
+        val gen = ++generation
         io.execute {
             // v0.36.561 M1: klasifikasi snapshot tanpa touch, kiriman halaman tidak memperpanjang sesi;
             // vault terkunci = null, prompt generik dulu baru unlock
-            val cls = vault.entriesSnapshot()?.let { CaptureClassify.classify(it, origin, username, candidate.password) }
+            // v0.36.569 (NB-L6): exception IO tetap memposting pelepasan klaim, flowBusy tidak bocor
+            val cls = try {
+                vault.entriesSnapshot()?.let { CaptureClassify.classify(it, origin, username, candidate.password) }
+            } catch (_: Exception) {
+                main.post { endFlow(gen) }
+                return@execute
+            }
             main.post {
+                if (gen != generation) return@post
                 if (activity.isFinishing || activity.isDestroyed) {
-                    endFlow()
+                    endFlow(gen)
                     return@post
                 }
                 when (cls) {
-                    is CaptureClass.Same -> endFlow() // login berulang kredensial sama: diam
+                    is CaptureClass.Same -> endFlow(gen) // login berulang kredensial sama: diam
                     else -> {
                         if (!gate.allowPrompt(SystemClock.elapsedRealtime())) {
-                            endFlow()
+                            endFlow(gen)
                             return@post
                         }
-                        showConfirm(origin, username, candidate, cls)
+                        showConfirm(origin, username, candidate, cls, gen)
                     }
                 }
             }
@@ -102,7 +114,7 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
 
     fun dismiss() {
         unlock.dismiss()
-        endFlow()
+        endFlowCurrent()
     }
 
     /** v0.36.401: activity hancur — dialog + pewaktu dilepas dan executor IO dimatikan (tugas antre selesai dulu, lalu thread mati; tidak menahan activity lama). */
@@ -133,14 +145,23 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
         lockWatch = null
     }
 
-    /** Akhiri alur capture dan lepaskan busy bersama (M7); aman dipanggil dua kali. */
-    private fun endFlow() {
-        if (!busy) return // bukan pemegang klaim: jangan lepas milik alur autofill
+    /** Akhiri alur capture [gen] dan lepaskan busy bersama (M7); true hanya pemegang klaim sekarang. */
+    private fun endFlow(gen: Long): Boolean {
+        if (!busy || gen != generation) return false // bukan pemegang klaim: jangan lepas milik alur lain
+        busy = false
+        unlock.releaseFlow()
+        return true
+    }
+
+    /** Akhiri alur yang sedang jalan dari luar (dismiss/shutdown) dan basi-kan callbacknya. */
+    private fun endFlowCurrent() {
+        generation++
+        if (!busy) return
         busy = false
         unlock.releaseFlow()
     }
 
-    private fun showConfirm(origin: String, username: String, candidate: CaptureCandidate, cls: CaptureClass?) {
+    private fun showConfirm(origin: String, username: String, candidate: CaptureCandidate, cls: CaptureClass?, gen: Long) {
         val update = cls is CaptureClass.Update
         val title = when {
             update -> activity.getString(R.string.br_capture_update_title, origin)
@@ -164,75 +185,89 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
                     // konfirmasi sendiri — showUnlock sinkron ditolak slot dan onCancel-nya memute 24 jam.
                     // Tunda satu putaran main sesudah dismiss; busy bersama tetap dipegang selama menunggu.
                     main.post {
+                        if (gen != generation) return@post
                         if (activity.isFinishing || activity.isDestroyed) {
-                            endFlow()
+                            endFlow(gen)
                             return@post
                         }
-                        showUnlock(origin, username, candidate)
+                        showUnlock(origin, username, candidate, gen)
                     }
                 } else {
-                    save(origin, username, candidate, cls)
+                    if (gen == generation) save(origin, username, candidate, cls, gen)
                 }
             }
             .setNegativeButton(activity.getString(R.string.br_capture_dont_save), null)
             .create()
         if (!unlock.showSecure(dialog) {
-                if (!decided) {
+                if (!decided && gen == generation) {
                     // ditolak/ditutup: jangan tanya lagi origin+username ini (memori saja); slot bebas
                     gate.mute(origin, username, SystemClock.elapsedRealtime())
-                    endFlow()
+                    endFlow(gen)
                 }
             }
         ) {
-            endFlow()
+            endFlow(gen)
         }
     }
 
-    private fun showUnlock(origin: String, username: String, candidate: CaptureCandidate) {
+    private fun showUnlock(origin: String, username: String, candidate: CaptureCandidate, gen: Long) {
         // v0.36.405: dialog unlock bersama autofill (VaultUnlockDialog); sesudah terbuka klasifikasi jalan di IO
         unlock.showUnlock(
             io,
             activity.getString(R.string.br_capture_unlock_msg, origin),
             activity.getString(R.string.br_capture_unlock_btn),
             onUnlocked = {
-                io.execute {
-                    val cls = VaultHolder.get(activity).entriesSnapshot() // M1: sesudah unlock pun tanpa touch ekstra
-                        ?.let { CaptureClassify.classify(it, origin, username, candidate.password) }
+                if (gen == generation) io.execute {
+                    val cls = try {
+                        VaultHolder.get(activity).entriesSnapshot() // M1: sesudah unlock pun tanpa touch ekstra
+                            ?.let { CaptureClassify.classify(it, origin, username, candidate.password) }
+                    } catch (_: Exception) {
+                        main.post { endFlow(gen) }
+                        return@execute
+                    }
                     main.post {
+                        if (gen != generation) return@post
                         if (activity.isFinishing || activity.isDestroyed) {
-                            endFlow()
+                            endFlow(gen)
                             return@post
                         }
                         when (cls) {
                             is CaptureClass.Same -> {
-                                endFlow()
+                                endFlow(gen)
                                 BrowserToast.makeText(activity, activity.getString(R.string.br_capture_already_saved), Toast.LENGTH_SHORT).show()
                             }
                             // user sudah setuju simpan; kalau ternyata bentrok password, tanya perbarui secara eksplisit
-                            is CaptureClass.Update -> showConfirm(origin, username, candidate, cls)
-                            else -> save(origin, username, candidate, CaptureClass.New)
+                            is CaptureClass.Update -> showConfirm(origin, username, candidate, cls, gen)
+                            else -> save(origin, username, candidate, CaptureClass.New, gen)
                         }
                     }
                 }
             },
             onCancel = {
-                gate.mute(origin, username, SystemClock.elapsedRealtime())
-                endFlow()
+                if (gen == generation) {
+                    gate.mute(origin, username, SystemClock.elapsedRealtime())
+                    endFlow(gen)
+                }
             },
         )
     }
 
-    private fun save(origin: String, username: String, candidate: CaptureCandidate, cls: CaptureClass) {
+    private fun save(origin: String, username: String, candidate: CaptureCandidate, cls: CaptureClass, gen: Long) {
         io.execute {
             val vault = VaultHolder.get(activity)
-            val result = when (cls) {
-                is CaptureClass.Update -> vault.update(
-                    cls.entry.id, cls.entry.title, origin, username, candidate.password, cls.entry.notes,
-                )
-                else -> vault.add(CaptureClassify.titleFor(origin), origin, username, candidate.password, "")
+            // NB-L6: exception simpan tetap memposting pelepasan klaim + toast gagal, bukan bocor busy
+            val result = try {
+                when (cls) {
+                    is CaptureClass.Update -> vault.update(
+                        cls.entry.id, cls.entry.title, origin, username, candidate.password, cls.entry.notes,
+                    )
+                    else -> vault.add(CaptureClassify.titleFor(origin), origin, username, candidate.password, "")
+                }
+            } catch (_: Exception) {
+                null
             }
             main.post {
-                endFlow()
+                if (!endFlow(gen)) return@post
                 if (activity.isFinishing || activity.isDestroyed) return@post
                 val text = when (result) {
                     is Vault.EditResult.Saved -> activity.getString(R.string.br_capture_saved)

@@ -148,4 +148,14 @@ class CaptureClassifyTest {
         assertFalse(h.canPrompt(2_000))
         assertTrue(h.canPrompt(60_001))
     }
+
+    @Test fun batasKlasifikasiKandidatSame() {
+        // v0.36.569 sisa M1: kandidat Same tidak mengonsumsi jatah prompt, rem klasifikasi yang menahan
+        val g = CapturePromptGate(maxPrompts = 3, windowMs = 60_000, maxClassify = 2)
+        assertTrue(g.allowClassify(0))
+        assertTrue(g.allowClassify(1_000))
+        assertFalse(g.allowClassify(2_000)) // salin entri berulang tertahan
+        assertTrue(g.canPrompt(2_000)) // jatah prompt tidak ikut habis oleh klasifikasi
+        assertTrue(g.allowClassify(60_001)) // jendela lewat
+    }
 }

@@ -34,6 +34,10 @@ class Vault(
         object WriteFailed : EditResult()
     }
 
+    // v0.36.569 (NB-M4): epoch sesi, naik tiap sesi lahir dan tiap lock. Callback unlock yang dibatalkan
+    // hanya boleh mengunci sesi yang dibuat unlock-nya sendiri, bukan sesi baru yang lahir sesudahnya.
+    private var epoch = 0L
+
     private var key: ByteArray? = null
     private var header: VaultFile.Header? = null
     private var list: List<VaultEntry> = emptyList()
@@ -96,8 +100,30 @@ class Vault(
         }
     }
 
+    /** Epoch sesi sekarang; bandingkan dengan epoch hasil [unlockEpoch] sebelum mengunci dari callback basi. */
+    @Synchronized fun sessionEpoch(): Long = epoch
+
+    /**
+     * v0.36.569 (NB-M4): unlock + epoch sesi hasilnya dalam satu pegangan monitor, jadi tidak ada unlock
+     * lain yang menyela antara hasil dan pembacaan epoch-nya. Epoch hanya bermakna bila hasilnya Unlocked.
+     */
+    @Synchronized
+    fun unlockEpoch(master: CharArray): Pair<UnlockResult, Long> {
+        val r = unlock(master)
+        return r to epoch
+    }
+
+    /** Kunci hanya bila sesi yang terbuka masih sesi [epoch] itu; true kalau benar-benar mengunci. */
+    @Synchronized
+    fun lockIfEpoch(epoch: Long): Boolean {
+        if (key == null || epoch != this.epoch) return false
+        lock()
+        return true
+    }
+
     @Synchronized
     fun lock() {
+        epoch++
         key?.fill(0)
         key = null
         header = null
@@ -196,6 +222,7 @@ class Vault(
     }
 
     private fun startSession(k: ByteArray, h: VaultFile.Header, entries: List<VaultEntry>) {
+        epoch++
         key = k
         header = h
         list = entries

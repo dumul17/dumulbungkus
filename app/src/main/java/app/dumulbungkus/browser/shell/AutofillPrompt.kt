@@ -56,6 +56,10 @@ internal class AutofillPrompt(
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var busy = false
+    // v0.36.569 (NB-M1): generasi alur, naik tiap klaim baru dan tiap alur diakhiri dari luar
+    // (pageMoved/shutdown). Callback probe/isi/loadEntries basi membawa generasi lama dan dibuang,
+    // tidak bisa melepas klaim alur baru atau mengisi entri lama.
+    private var generation = 0L
     private var pendingOrigin: String? = null
     private var pendingTab: Long = 0L
     private var bar: LinearLayout? = null
@@ -86,9 +90,10 @@ internal class AutofillPrompt(
         }
         if (!unlock.tryClaimFlow()) return // M7: alur capture sedang jalan (termasuk fase tanpa dialog)
         busy = true
+        val gen = ++generation
         pendingOrigin = origin
         pendingTab = host.tabKey
-        loadEntries(origin)
+        loadEntries(origin, gen)
     }
 
     /**
@@ -218,8 +223,8 @@ internal class AutofillPrompt(
         }
         val origin = pendingOrigin ?: return
         if (busy && url?.let { VaultOrigin.of(it) } != origin) {
-            unlock.dismiss() // onCancel unlock (kalau tampil) ikut finish; finish kedua aman
-            finish()
+            unlock.dismiss() // onCancel unlock (kalau tampil) ikut finish generasi itu; finish kedua aman
+            finishCurrent()
         }
     }
 
@@ -227,33 +232,39 @@ internal class AutofillPrompt(
         hideLater?.let { main.removeCallbacks(it) }
         hideBar()
         unlock.dismiss()
-        finish()
+        finishCurrent()
         io.shutdown()
     }
 
-    private fun loadEntries(origin: String) {
+    private fun loadEntries(origin: String, gen: Long) {
         io.execute {
-            val entries = VaultHolder.get(activity).entries()
+            // v0.36.569 (NB-L6): exception IO tetap memposting pelepasan klaim, flowBusy tidak bocor
+            val entries = try {
+                VaultHolder.get(activity).entries()
+            } catch (_: Exception) {
+                main.post { finish(gen) }
+                return@execute
+            }
             main.post {
-                if (activity.isFinishing || activity.isDestroyed || !busy) return@post
+                if (activity.isFinishing || activity.isDestroyed || !busy || gen != generation) return@post
                 if (entries == null) {
                     unlock.showUnlock(
                         io,
                         activity.getString(R.string.br_autofill_unlock_msg, shown(origin)),
                         activity.getString(R.string.br_autofill_unlock_btn),
-                        onUnlocked = { loadEntries(origin) },
-                        onCancel = { finish() },
+                        onUnlocked = { if (gen == generation) loadEntries(origin, gen) },
+                        onCancel = { finish(gen) },
                     )
                 } else {
-                    showPicker(origin, AutofillFill.matching(entries, origin))
+                    showPicker(origin, AutofillFill.matching(entries, origin), gen)
                 }
             }
         }
     }
 
-    private fun showPicker(origin: String, matches: List<VaultEntry>) {
+    private fun showPicker(origin: String, matches: List<VaultEntry>, gen: Long) {
         if (matches.isEmpty()) {
-            finish()
+            finish(gen)
             toast(activity.getString(R.string.br_autofill_none_for, shown(origin)))
             return
         }
@@ -266,30 +277,30 @@ internal class AutofillPrompt(
             .setTitle(activity.getString(R.string.br_autofill_picker_title, shown(origin)))
             .setItems(labels) { _, which ->
                 decided = true
-                probeThenFill(origin, matches[which])
+                if (gen == generation) probeThenFill(origin, matches[which], gen)
             }
             .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)
             .create()
-        if (!unlock.showSecure(dialog) { if (!decided) finish() }) finish()
+        if (!unlock.showSecure(dialog) { if (!decided) finish(gen) }) finish(gen)
     }
 
-    private fun probeThenFill(origin: String, entry: VaultEntry) {
+    private fun probeThenFill(origin: String, entry: VaultEntry, gen: Long) {
         if (!VaultHolder.get(activity).isOpen()) { // H3: picker ditinggal melewati auto-lock
-            finish()
+            finish(gen)
             toast(activity.getString(R.string.br_autofill_locked_again))
             return
         }
         val web = checkedWeb(origin) ?: run {
-            finish()
+            finish(gen)
             toast(activity.getString(R.string.br_autofill_page_changed))
             return
         }
         web.evaluateJavascript(AutofillFill.probeScript(origin)) { raw ->
-            if (activity.isFinishing || activity.isDestroyed || !busy) return@evaluateJavascript
+            if (activity.isFinishing || activity.isDestroyed || !busy || gen != generation) return@evaluateJavascript
             val mode = AutofillFill.parseResult(raw)
             val script = mode?.let { AutofillFill.fillScript(origin, it, entry.username, entry.password) }
             if (script == null) {
-                finish()
+                finish(gen)
                 toast(
                     when (mode) {
                         AutofillMode.AMBIGUOUS -> activity.getString(R.string.br_autofill_ambiguous)
@@ -301,12 +312,13 @@ internal class AutofillPrompt(
             }
             val web2 = checkedWeb(origin)
             if (web2 == null) {
-                finish()
+                finish(gen)
                 toast(activity.getString(R.string.br_autofill_page_changed))
                 return@evaluateJavascript
             }
             web2.evaluateJavascript(script) { rawFill ->
-                finish()
+                // NB-M1: callback isi basi tidak melepas klaim alur baru dan tidak menembak toast basi
+                if (!finish(gen)) return@evaluateJavascript
                 if (activity.isFinishing || activity.isDestroyed) return@evaluateJavascript
                 toast(
                     when (AutofillFill.parseResult(rawFill)) {
@@ -333,11 +345,22 @@ internal class AutofillPrompt(
         return web
     }
 
-    private fun finish() {
-        if (!busy) return // callback basi tidak boleh melepas klaim milik alur capture
+    /** Akhiri alur [gen]; true hanya kalau alur itu memang pemegang klaim sekarang (NB-M1). */
+    private fun finish(gen: Long): Boolean {
+        if (!busy || gen != generation) return false // callback basi tidak melepas klaim alur baru/capture
         busy = false
         pendingOrigin = null
         unlock.releaseFlow() // M7: lepaskan busy bersama
+        return true
+    }
+
+    /** Akhiri alur yang sedang jalan dari luar (pageMoved/shutdown) dan basi-kan callbacknya. */
+    private fun finishCurrent() {
+        generation++
+        if (!busy) return
+        busy = false
+        pendingOrigin = null
+        unlock.releaseFlow()
     }
 
     private fun toast(text: String) {

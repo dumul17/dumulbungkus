@@ -300,4 +300,22 @@ class VaultTest {
         assertEquals(Vault.UnlockResult.Unlocked, v2.unlock(master))
         assertEquals(1, v2.entries()!!.size)
     }
+
+    @Test fun epochSesiKunciBatalTidakMenyentuhSesiBaru() {
+        // v0.36.569 NB-M4: unlock batal yang hasilnya tiba belakangan hanya mengunci sesinya sendiri
+        val v = bikin()
+        v.create(master)
+        v.lock()
+        val (r1, epoch1) = v.unlockEpoch(master)
+        assertEquals(Vault.UnlockResult.Unlocked, r1)
+        v.lock()
+        val (r2, epoch2) = v.unlockEpoch(master)
+        assertEquals(Vault.UnlockResult.Unlocked, r2)
+        assertTrue(epoch2 > epoch1)
+        assertFalse(v.lockIfEpoch(epoch1)) // sesi baru tidak ikut terkunci callback batal lama
+        assertTrue(v.isUnlocked())
+        assertTrue(v.lockIfEpoch(epoch2))
+        assertFalse(v.isUnlocked())
+        assertFalse(v.lockIfEpoch(epoch2)) // sudah terkunci: tidak mengunci apa-apa lagi
+    }
 }

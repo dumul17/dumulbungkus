@@ -1,0 +1,1 @@
+Vault epoch: callback autofill/capture basi tidak lagi membunuh alur baru, batal unlock tidak mengunci sesi yang lahir sesudahnya, kunci otomatis aman antar-thread, dan kandidat login sama berulang tidak lagi menyalin daftar entri tanpa rem.

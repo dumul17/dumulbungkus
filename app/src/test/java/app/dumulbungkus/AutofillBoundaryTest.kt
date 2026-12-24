@@ -36,7 +36,7 @@ class AutofillBoundaryTest {
         assertTrue("FLAG_SECURE" in h)
         assertTrue("text.clear()" in h)
         assertTrue("chars.fill('\\u0000')" in h)
-        assertTrue("VaultHolder.unlockChars(" in h)
+        assertTrue("VaultHolder.unlockCharsEpoch(" in h)
         assertTrue("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS" in h)
         // capture dan autofill memakai helper/slot yang sama, bukan dialog unlock kedua
         assertTrue("VaultUnlockDialog" in kode("browser/shell/CapturePrompt.kt"))
@@ -65,7 +65,7 @@ class AutofillBoundaryTest {
         assertTrue("unlock.tryClaimFlow()" in k)
         assertTrue("unlock.flowBusy" in k)
         assertTrue("unlock.releaseFlow()" in k.substringAfter("private fun finish"))
-        assertTrue("if (!busy) return" in k.substringAfter("private fun finish"))
+        assertTrue("if (!busy || gen != generation) return false" in k.substringAfter("private fun finish"))
     }
 
     @Test fun labelPemilihTanpaPassword() {

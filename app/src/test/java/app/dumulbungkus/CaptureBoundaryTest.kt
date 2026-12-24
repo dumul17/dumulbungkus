@@ -60,7 +60,7 @@ class CaptureBoundaryTest {
         assertTrue("FLAG_SECURE" in h)
         assertTrue("text.clear()" in h)
         assertTrue("chars.fill('\\u0000')" in h)
-        assertTrue("VaultHolder.unlockChars(" in h)
+        assertTrue("VaultHolder.unlockCharsEpoch(" in h)
         assertTrue("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS" in h)
         // satu slot: prompt kedua selagi sibuk/tampil dibuang, bukan diantre
         assertTrue("busy || unlock.flowBusy || unlock.isShowing" in k) // v0.36.560 M7 busy bersama
@@ -77,10 +77,10 @@ class CaptureBoundaryTest {
         val h = kode("browser/shell/VaultUnlockDialog.kt")
         assertTrue("var cancelled = false" in h)
         assertTrue("cancelled = true" in h)
-        assertTrue("if (cancelled)" in h)
+        assertTrue("if (cancelled || activity.isFinishing || activity.isDestroyed)" in h)
         assertTrue("if (!dialog.isShowing) cancelled = true" in h)
-        assertTrue("if (!busy) return" in k.substringAfter("private fun endFlow").substringBefore("private fun showConfirm"))
-        assertTrue("VaultHolder.get(activity).lock()" in h)
+        assertTrue("if (!busy || gen != generation) return false" in k.substringAfter("private fun endFlow").substringBefore("private fun showConfirm"))
+        assertTrue("VaultHolder.get(activity).lockIfEpoch(epoch)" in h) // NB-M4: kunci-balik hanya sesi unlock itu
         // M7: satu busy bersama di helper, capture mengklaim dan melepasnya
         assertTrue("fun tryClaimFlow()" in h)
         assertTrue("fun releaseFlow()" in h)

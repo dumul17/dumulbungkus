@@ -130,21 +130,25 @@ internal class VaultUnlockDialog(private val activity: Activity) {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
             progress.visibility = View.VISIBLE
             io.execute {
-                val result = try {
-                    VaultHolder.unlockChars(activity, chars)
+                // v0.36.569 (NB-L6): exception IO tidak boleh meninggalkan dialog+flowBusy menggantung;
+                // v0.36.569 (NB-M4): epoch sesi hasil unlock ini, buat kunci-balik yang tepat sasaran
+                val (result, epoch) = try {
+                    VaultHolder.unlockCharsEpoch(activity, chars)
+                } catch (_: Exception) {
+                    Vault.UnlockResult.Corrupt to -1L
                 } finally {
                     chars.fill('\u0000')
                 }
                 main.post {
                     // listener dismiss dikirim lewat antrean: hasil IO bisa mendahuluinya sesudah dialog tertutup
                     if (!dialog.isShowing) cancelled = true
-                    if (cancelled) {
-                        // batal dihormati: callback tidak jalan lagi (tidak ada simpan/picker basi, tidak ada
-                        // onCancel kedua), dan sesi yang keburu terbuka dikunci lagi
-                        if (result == Vault.UnlockResult.Unlocked) VaultHolder.get(activity).lock()
+                    if (cancelled || activity.isFinishing || activity.isDestroyed) {
+                        // batal/activity mati dihormati: callback tidak jalan lagi (tidak ada simpan/picker
+                        // basi, tidak ada onCancel kedua), dan sesi yang keburu terbuka dikunci lagi — hanya
+                        // sesi unlock ini sendiri (epoch), bukan sesi baru yang lahir sesudah batal (NB-M4)
+                        if (result == Vault.UnlockResult.Unlocked) VaultHolder.get(activity).lockIfEpoch(epoch)
                         return@post
                     }
-                    if (activity.isFinishing || activity.isDestroyed) return@post
                     progress.visibility = View.GONE
                     when (result) {
                         Vault.UnlockResult.Unlocked -> {

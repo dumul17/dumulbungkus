@@ -19,7 +19,9 @@ class AutoLock(
     /** True = opsi "Tidak": tidak ada batas waktu selama app di depan. */
     val never: Boolean get() = timeoutMs == Long.MAX_VALUE
 
-    // diubah dari thread UI (sentuhan) dan dibaca dari thread IO/pewaktu: @Volatile cukup (satu Long, tanpa baca-ubah-tulis)
+    // v0.36.569: semua metode @Synchronized — sessionStarted jalan di thread IO (PBKDF2) lawan lifecycle di main;
+    // baca inBackground lalu tulis backgroundSince tanpa kunci bisa menghapus catatan latar yang baru lahir
+    // (opsi "Tidak" terbuka tanpa batas di latar) atau memasang catatan basi selagi di depan.
     @Volatile private var last: Long = clock()
 
     // kapan app masuk latar (null = di depan); batas latar berlaku juga untuk opsi "Tidak"
@@ -29,13 +31,13 @@ class AutoLock(
     @Volatile private var inBackground = false
 
     /** Ganti batas; hanya nilai di [OPTIONS_MINUTES] diterima. */
-    fun setMinutes(minutes: Int): Boolean {
+    @Synchronized fun setMinutes(minutes: Int): Boolean {
         if (minutes !in OPTIONS_MINUTES) return false
         timeoutMs = timeoutFor(minutes)
         return true
     }
 
-    fun touch() {
+    @Synchronized fun touch() {
         last = clock()
     }
 
@@ -45,20 +47,20 @@ class AutoLock(
      * (onForeground sengaja tidak membersihkannya saat sudah lewat, supaya pemanggil mengunci), jadi user
      * terkunci dari vault-nya sendiri dalam loop. Batas latar berikutnya tetap berlaku dari onBackground baru.
      */
-    fun sessionStarted() {
+    @Synchronized fun sessionStarted() {
         backgroundSince = if (inBackground) clock() else null
         touch()
     }
 
-    fun expired(): Boolean {
+    @Synchronized fun expired(): Boolean {
         val bg = backgroundSince
         if (bg != null && clock() - bg >= BACKGROUND_LIMIT_MS) return true
         return !never && clock() - last >= timeoutMs
     }
 
-    fun remainingMs(): Long = if (never) Long.MAX_VALUE else maxOf(0L, timeoutMs - (clock() - last))
+    @Synchronized fun remainingMs(): Long = if (never) Long.MAX_VALUE else maxOf(0L, timeoutMs - (clock() - last))
 
-    fun onBackground() {
+    @Synchronized fun onBackground() {
         inBackground = true
         backgroundSince = clock()
         touch()
@@ -68,7 +70,7 @@ class AutoLock(
      * Balik ke depan. True = sudah lewat batas (waktu/latar), vault harus dikunci pemanggil. Belum lewat: catatan latar
      * dibersihkan supaya batas latar tidak menembak belakangan selagi app di depan.
      */
-    fun onForeground(): Boolean {
+    @Synchronized fun onForeground(): Boolean {
         inBackground = false
         if (expired()) return true
         backgroundSince = null
