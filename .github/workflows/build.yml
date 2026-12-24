@@ -17,19 +17,33 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
-# Membuat GitHub Release (langkah terakhir, hanya untuk tag v*) butuh izin tulis konten
+# Izin bawaan hanya baca. Izin tulis konten hanya di job release (tag v*), yang tidak
+# memegang secret keystore: job build yang memegang secret tidak bisa menulis repo.
 permissions:
-  contents: write
+  contents: read
 
 env:
-  WANT_DEBUG: ${{ contains(github.event.head_commit.message, '[debug]') || inputs.debug == true }}
+  # Tag rilis tidak pernah build debug: kegagalan release tidak boleh tertutup continue-on-error.
+  WANT_DEBUG: ${{ !startsWith(github.ref, 'refs/tags/v') && (contains(github.event.head_commit.message, '[debug]') || inputs.debug == true) }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
+
+      # Tag harus sama dengan versionName, dicek sebelum build mahal (dicek ulang di job release).
+      - name: Cek tag sama dengan versionName
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VN=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          if [ "${GITHUB_REF_NAME}" != "v${VN}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} tidak sama dengan versionName v${VN}; app akan terus menawarkan update yang sama."
+            exit 1
+          fi
 
       - uses: actions/setup-java@v6
         with:
@@ -57,15 +71,34 @@ jobs:
       - name: Harness dispatch Worker JS
         run: node scripts/worker-dispatch.js
 
+      # v0.36.568: rilis fail-closed. Tag v* tanpa KEYSTORE_BASE64/KEYSTORE_PASSWORD gagal di sini,
+      # sebelum APK apa pun dibangun: tag tidak pernah menerbitkan APK bertanda kunci debug acak.
+      # Push biasa tanpa secret tetap jalan dengan peringatan (fork/CI tanpa kunci).
       - name: Siapkan kunci tanda tangan
         env:
           KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
         run: |
+          if [ -n "$KS_B64" ] && [ -z "$KS_PASS" ]; then
+            echo "::error::KEYSTORE_BASE64 ada tapi KEYSTORE_PASSWORD kosong: konfigurasi secret rusak, build dihentikan."
+            exit 1
+          fi
           if [ -n "$KS_B64" ]; then
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/dumultera.jks"
+            if [ ! -s "$RUNNER_TEMP/dumultera.jks" ]; then
+              echo "::error::KEYSTORE_BASE64 ter-decode jadi berkas kosong: build dihentikan."
+              exit 1
+            fi
             echo "DUMULTERA_KEYSTORE=$RUNNER_TEMP/dumultera.jks" >> "$GITHUB_ENV"
+          elif [ "$IS_RELEASE_TAG" = "true" ]; then
+            echo "::error::Tag rilis tanpa KEYSTORE_BASE64: menolak menerbitkan APK bertanda kunci debug acak."
+            exit 1
           else
             echo "::warning::KEYSTORE_BASE64 tidak ada: APK ditandatangani kunci debug acak, tidak bisa dipakai untuk update"
+          fi
+          if [ "$IS_RELEASE_TAG" = "true" ]; then
+            echo "DUMULTERA_REQUIRE_FIXED=1" >> "$GITHUB_ENV"
           fi
 
       - name: Build debug APK
@@ -95,14 +128,24 @@ jobs:
         run: ls -l app/build/outputs/apk/*/*.apk || true
 
       # v0.36.461: sidik jari SHA-256 sertifikat APK release, dicetak ke log + ringkasan job (nilai publik) untuk AllowedAPKSigningKeys F-Droid.
-      # Kunci debug acak (tanpa Secrets) ikut terlapor dengan peringatan. Tidak pernah menggagalkan build.
+      # v0.36.568: di tag rilis sidik jari yang tidak terbaca menggagalkan job (APK tak terverifikasi tidak diterbitkan);
+      # push biasa tetap hanya melapor.
       - name: Sidik jari sertifikat tanda tangan
         if: steps.release.outcome == 'success'
+        env:
+          IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
         run: |
+          if ! SIDIK=$(bash scripts/sidik-jari.sh app/build/outputs/apk/release/app-release.apk); then
+            if [ "$IS_RELEASE_TAG" = "true" ]; then
+              echo "::error::Sidik jari sertifikat APK release tidak terbaca di tag rilis: menolak menerbitkan."
+              exit 1
+            fi
+            SIDIK='sidik jari tidak terbaca (lihat log)'
+          fi
           {
             echo '### Sidik jari sertifikat APK release'
             echo '```'
-            bash scripts/sidik-jari.sh app/build/outputs/apk/release/app-release.apk || echo 'sidik jari tidak terbaca (lihat log)'
+            echo "$SIDIK"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -123,10 +166,27 @@ jobs:
           name: dumulbungkus-mapping
           path: app/build/outputs/mapping/release/mapping.txt
 
-      # Rilis beta untuk pembaruan dari dalam app: push tag vX.Y.Z (harus sama dengan versionName di app/build.gradle.kts)
-      # dan APK release dilampirkan ke GitHub Release bertanda pre-release. Push biasa (tanpa tag) tidak membuat Release.
+  # Rilis beta untuk pembaruan dari dalam app: push tag vX.Y.Z (harus sama dengan versionName di app/build.gradle.kts)
+  # dan APK release dilampirkan ke GitHub Release bertanda pre-release. Push biasa (tanpa tag) tidak membuat Release.
+  # v0.36.568: job terpisah, satu-satunya yang berizin tulis, tanpa secret keystore. Job ini hanya jalan
+  # kalau job build sukses, dan job build tag sudah gagal lebih dulu kalau keystore tidak ada.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ambil APK release dari job build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "${GITHUB_RUN_ID}" -n dumulbungkus-release-apk -D apk
+
       - name: Buat GitHub Release (pre-release) untuk tag v*
-        if: startsWith(github.ref, 'refs/tags/v') && steps.release.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -135,6 +195,7 @@ jobs:
             echo "::error::Tag ${GITHUB_REF_NAME} tidak sama dengan versionName v${VN}; app akan terus menawarkan update yang sama."
             exit 1
           fi
-          cp app/build/outputs/apk/release/app-release.apk "Bungkus-${GITHUB_REF_NAME}.apk"
+          bash scripts/sidik-jari.sh apk/app-release.apk
+          cp apk/app-release.apk "Bungkus-${GITHUB_REF_NAME}.apk"
           gh release create "${GITHUB_REF_NAME}" "Bungkus-${GITHUB_REF_NAME}.apk" \
             --prerelease --generate-notes --title "${GITHUB_REF_NAME}" --verify-tag

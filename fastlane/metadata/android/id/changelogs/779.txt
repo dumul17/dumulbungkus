@@ -1,0 +1,1 @@
+Rilis fail-closed: tag rilis tanpa kunci tanda tangan tetap sekarang gagal sebelum APK dibangun, jadi APK bertanda kunci debug acak tidak pernah terbit sebagai rilis; izin CI dipersempit, hanya job rilis yang boleh menulis repo dan job itu tidak memegang kunci tanda tangan.

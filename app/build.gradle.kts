@@ -14,8 +14,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 778
-        versionName = "0.36.567"
+        versionCode = 779
+        versionName = "0.36.568"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -26,6 +26,13 @@ android {
     // Nama variabel (DUMULTERA_*) dan alias "dumultera" adalah label internal keystore, BUKAN nama app: sengaja tidak
     // ikut diganti saat rename ke DumulBungkus (alias harus sama dengan isi keystore; salah satu beda = tanda tangan beda).
     val keystorePath: String? = System.getenv("DUMULTERA_KEYSTORE")
+    // v0.36.568: rilis fail-closed. Workflow memasang DUMULTERA_REQUIRE_FIXED=1 hanya di tag v*;
+    // kalau terpasang, kunci tetap wajib ada dan lengkap, tidak ada fallback kunci debug.
+    if (System.getenv("DUMULTERA_REQUIRE_FIXED") == "1") {
+        check(!keystorePath.isNullOrEmpty()) { "DUMULTERA_REQUIRE_FIXED=1 tapi DUMULTERA_KEYSTORE kosong: menolak build rilis tanpa kunci tetap" }
+        check(file(keystorePath).isFile) { "DUMULTERA_REQUIRE_FIXED=1 tapi berkas keystore tidak ada: $keystorePath" }
+        check(!System.getenv("DUMULTERA_PASS").isNullOrEmpty()) { "DUMULTERA_REQUIRE_FIXED=1 tapi DUMULTERA_PASS kosong: menolak build rilis tanpa sandi keystore" }
+    }
     signingConfigs {
         if (!keystorePath.isNullOrEmpty()) {
             create("fixed") {

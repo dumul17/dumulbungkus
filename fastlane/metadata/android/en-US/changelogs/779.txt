@@ -1,0 +1,1 @@
+Fail-closed releases: a release tag without the fixed signing key now fails before any APK is built, so a debug-signed APK can never be published as a release; CI permissions are narrowed, only the release job may write to the repo and that job never holds the signing key.
