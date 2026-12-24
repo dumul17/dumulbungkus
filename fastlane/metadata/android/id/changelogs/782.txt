@@ -1,0 +1,1 @@
+Perbaikan pesan galat saat segmen HLS yang dilanjutkan jadi lebih pendek dari yang sudah tertulis.

@@ -325,6 +325,10 @@ internal class HlsTransport(
                 if (already > 0L && knownSize >= 0L && cipher == null) {
                     val declared = if (u.rangeLen >= 0L) u.rangeLen else body.contentLength()
                     if (declared > 0L && declared != knownSize) {
+                        // v0.36.562 (H5): di bawah byte yang sudah tertulis disebut "menyusut", pesannya dipakai user dan test
+                        if (declared < already) {
+                            throw HlsFatal("potongan menyusut: sudah tertulis $already byte, sekarang hanya $declared byte")
+                        }
                         throw HlsFatal("potongan berubah ukuran: dulu $knownSize byte, sekarang $declared byte")
                     }
                 }

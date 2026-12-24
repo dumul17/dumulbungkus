@@ -1,0 +1,1 @@
+Fixed the error message when a resumed HLS segment is now shorter than what was already written.
