@@ -14,7 +14,7 @@ internal object AdCollapseScripts {
   var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
   var SKIP = /(^|\.)(terabox\.com|1024tera\.com|1024terabox\.com|teraboxapp\.com|drive\.google\.com|docs\.google\.com|youtube\.com|whatsapp\.com|messenger\.com|facebook\.com|instagram\.com|telegram\.org|discord\.com|slack\.com|reddit\.com|twitch\.tv|github\.com)${'$'}/;
   if (!host || SKIP.test(host)) return;
-  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], rbox: [], runs: 0, lab: null, scr: null, ban: [], frm: [], gap: [], gbox: [], owl: [], owlObs: [], owlGive: [], owlAgainN: 0, owlSeen: '', owlSeenN: 0 }; // v0.36.551: gbox/owl = owl gaze; v0.36.544: lab = penghitung pindai label terakhir; v0.36.547: scr/ban/frm = why Diagnosa // v0.36.514: rbox = promo rumah
+  var S = window.__dumulCollapse = { n: 0, log: [], off: false, saved: [], wraps: [], lbox: [], pbox: [], fbox: [], rbox: [], runs: 0, cap: 30, lab: null, scr: null, ban: [], frm: [], gap: [], gbox: [], owl: [], owlObs: [], owlGive: [], owlAgainN: 0, owlSeen: '', owlSeenN: 0 }; // v0.36.551: gbox/owl = owl gaze; v0.36.544: lab = penghitung pindai label terakhir; v0.36.547: scr/ban/frm = why Diagnosa // v0.36.514: rbox = promo rumah
   var SEL = __SEL__;
   var LABEL = /^(ad|ads|advertisement|advertisements|sponsored|sponsor|promoted|iklan|promosi|adchoices|ad choices)${'$'}/i;
   // v0.36.539: teks perabot slot kosong (Detik parallax/interstitial: label ADVERTISEMENT + "SCROLL TO CONTINUE WITH CONTENT" +
@@ -1381,10 +1381,15 @@ internal object AdCollapseScripts {
   }
   var timer = 0, last = 0;
   function sched() {
-    if (S.off || S.runs >= 30 || timer) return;
+    if (S.off || S.runs >= S.cap || timer) return;
     var wait = Math.max(300, 1500 - (Date.now() - last));
     timer = setTimeout(function () { timer = 0; last = Date.now(); S.runs++; scan(); }, wait);
   }
+  (window.__dumulCapReset = window.__dumulCapReset || []).push(function () { // v0.36.578 (M5)
+    if (S.off) return;
+    S.cap = S.runs + 30;
+    sched();
+  });
   // v0.36.416: untuk Diagnosa ([DIAG_JS]): kenapa kotak di sekitar label ini (tidak) diruntuhkan, tanpa mengubah apa pun
   window.__dumulCollapseWhy = function (he) {
     var out = [], leaf = he.children.length === 0 && LABEL.test((he.textContent || '').trim());

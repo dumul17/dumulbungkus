@@ -5,6 +5,7 @@ import app.dumulbungkus.browser.sniff.PopupAuth
 import app.dumulbungkus.browser.sniff.SniffKind
 import app.dumulbungkus.browser.shell.UrlSuggest
 import app.dumulbungkus.browser.page.UserAgents
+import app.dumulbungkus.browser.tools.SpaCapReset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -147,5 +148,42 @@ class BrowserPureMovesTest {
         assertEquals("https://cari.test/?q=resep nasi", UrlSuggest.toUrl("resep nasi", search))
         assertEquals("https://cari.test/?q=kucing", UrlSuggest.toUrl("kucing", search))
         assertEquals("https://cari.test/?q=a b.c", UrlSuggest.toUrl("a b.c", search)) // ada spasi: dicari, bukan alamat
+    }
+
+    // v0.36.578 (M5): rem penambah jatah pindai SPA.
+    @Test fun spaCapResetRuteBaruBolehHashSajaTidak() {
+        val g = SpaCapReset()
+        val tab = Any()
+        g.seed(tab, "https://contoh.id/feed")
+        assertFalse("rute sama", g.allow(tab, "https://contoh.id/feed", null, 1_000L))
+        assertFalse("hash saja bukan rute baru", g.allow(tab, "https://contoh.id/feed#komentar", null, 2_000L))
+        assertTrue("rute baru", g.allow(tab, "https://contoh.id/artikel/1", null, 3_000L))
+        assertFalse("query berubah tapi jeda belum lewat", g.allow(tab, "https://contoh.id/artikel/1?hal=2", null, 5_000L))
+        assertFalse("rute tertahan jeda tidak menagih belakangan", g.allow(tab, "https://contoh.id/artikel/1?hal=2#x", null, 20_000L))
+        assertTrue("rute berikutnya sesudah jeda", g.allow(tab, "https://contoh.id/artikel/2", null, 21_000L))
+    }
+
+    @Test fun spaCapResetRouterHashDihitungRute() {
+        val g = SpaCapReset()
+        val tab = Any()
+        g.seed(tab, "https://contoh.id/#/beranda")
+        assertFalse("rute hash sama", g.allow(tab, "https://contoh.id/#/beranda", null, 0L))
+        assertTrue("rute #/ baru", g.allow(tab, "https://contoh.id/#/bab/1", null, 1_000L))
+        assertTrue("rute #! baru", g.allow(tab, "https://contoh.id/#!/bab/2", null, 12_000L))
+    }
+
+    @Test fun spaCapResetTabBaruDibandingkanAlamatAwalDanBukanHttpDitolak() {
+        val g = SpaCapReset()
+        val tabA = Any(); val tabB = Any()
+        g.seed(tabA, "https://a.id/")
+        assertTrue(g.allow(tabA, "https://a.id/rute", null, 0L))
+        // tab lain: dibandingkan ke alamat muat awalnya, bukan rute tab sebelumnya; jeda tab lama tidak ikut
+        assertFalse(g.allow(tabB, "https://b.id/feed", "https://b.id/feed", 1_000L))
+        assertTrue(g.allow(tabB, "https://b.id/artikel", "https://b.id/feed", 2_000L))
+        assertFalse("bukan http", g.allow(tabB, "about:blank", null, 30_000L))
+        assertFalse("null", g.allow(tabB, null, null, 31_000L))
+        // dokumen baru di tab yang sama: catatan mulai lagi, rute pertama sesudah muat boleh
+        g.seed(tabB, "https://b.id/baru")
+        assertTrue(g.allow(tabB, "https://b.id/baru/lanjut", null, 32_000L))
     }
 }

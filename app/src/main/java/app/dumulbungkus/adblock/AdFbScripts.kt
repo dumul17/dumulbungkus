@@ -247,7 +247,7 @@ internal object AdFbScripts {
   for (var a = 0; a < allow.length; a++) {
     if (host === allow[a] || host.slice(-allow[a].length - 1) === '.' + allow[a]) return;
   }
-  var S = window.__dumulFbBox = { n: 0, nl: 0, log: [], off: false, saved: [], runs: 0, seen: new WeakMap() };
+  var S = window.__dumulFbBox = { n: 0, nl: 0, log: [], off: false, saved: [], runs: 0, cap: 300, seen: new WeakMap() }; // v0.36.578 (M5)
   var DWELL = 6000, MAXN = 4, CLIMB = 2, DWELL_LO = 1500, MAXL = 40;
   var FEEDROOT = '[role="feed"],[data-pagelet*="eed"],[data-type="vscroller"]';
   var NOVIS = /^(script|style|template|noscript|link|meta|head|title)$/i;
@@ -437,13 +437,18 @@ internal object AdFbScripts {
   }
   var timer = 0, last = 0;
   function sched(ms) {
-    if (S.off || S.runs >= 300 || timer) return;
+    if (S.off || S.runs >= S.cap || timer) return;
     var wait = Math.max(ms || 0, 1000 - (Date.now() - last), 300);
     timer = setTimeout(function () {
       timer = 0; last = Date.now(); S.runs++; scan();
       if (again) sched(2600);
     }, wait);
   }
+  (window.__dumulCapReset = window.__dumulCapReset || []).push(function () { // v0.36.578 (M5)
+    if (S.off) return;
+    S.cap = S.runs + 300;
+    sched(0);
+  });
   window.__dumulFbBoxUndo = function () {
     S.off = true;
     var n = S.saved.length;

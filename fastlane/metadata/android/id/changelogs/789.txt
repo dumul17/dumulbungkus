@@ -1,0 +1,1 @@
+Di situs satu-layar (SPA) yang dibuka lama, penyembunyi iklan sekarang dapat jatah pindai baru tiap rute berganti, jadi slot iklan di rute berikutnya tetap diruntuhkan dan disapu, bukan mati diam-diam sesudah batas pindai habis.

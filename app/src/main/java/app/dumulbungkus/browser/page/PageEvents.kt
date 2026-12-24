@@ -19,6 +19,7 @@ import app.dumulbungkus.browser.tools.FreshLoadGuard
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RenderDeathBrake
+import app.dumulbungkus.browser.tools.SpaCapReset
 import app.dumulbungkus.browser.tools.TabHijack
 import app.dumulbungkus.storage.SniffHeaders
 
@@ -80,6 +81,9 @@ internal class PageEvents(
 
     /** v0.36.370: rem lingkaran proses render mati -> muat ulang -> mati lagi (lihat [RenderDeathBrake]). */
     private val renderBrake = RenderDeathBrake()
+
+    /** v0.36.578 (M5): rem penambah jatah pindai kosmetik per rute SPA (lihat [SpaCapReset]). */
+    private val spaCapReset = SpaCapReset()
 
     /**
      * v0.36.19: proses render WebView mati (biasanya dimatikan sistem karena memori sempit, apalagi saat halaman berat seperti
@@ -175,6 +179,7 @@ internal class PageEvents(
         }
         hideAds(view, url)
         applyNight(view)
+        if (view === host.web) spaCapReset.seed(host.curTab(), url) // v0.36.578 (M5): dokumen baru, catatan rute SPA mulai dari sini
         if (url?.startsWith("http") == true) view?.evaluateJavascript(InlineFile.HOOK_JS, null) // v0.36.132: catat Blob buatan halaman (tombol Export/Download)
         AdBlock.blockedOnPage.set(0)
         if (view === host.web) host.capturePageMoved(url) // v0.36.400: pending capture origin lain batal saat halaman baru mulai
@@ -219,6 +224,14 @@ internal class PageEvents(
                     host.freshLoad(host.web)
                 }
             }
+        }
+        // v0.36.578 (M5): rute SPA baru tanpa onPageStarted: cap pindai kosmetik yang sudah habis
+        // ditambah jatahnya, kalau tidak runtuh slot/sapuan mati untuk rute ini. Muat ulang tidak
+        // perlu (dokumen baru, cap segar) dan tab latar tidak disentuh.
+        if (view === host.web && !isReload &&
+            spaCapReset.allow(host.curTab(), url, host.pageUrl, android.os.SystemClock.elapsedRealtime())
+        ) {
+            AdBlock.spaCapReset(host.web)
         }
         if (view === host.web) host.capturePageMoved(url) // v0.36.400: navigasi SPA pindah origin membatalkan pending capture
         if (view === host.web) host.armFbHome(host.web) // v0.36.240: pintu SPA/Kembali ke beranda; rute lain membatalkan watchdog

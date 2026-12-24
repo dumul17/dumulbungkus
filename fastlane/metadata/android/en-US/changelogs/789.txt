@@ -1,0 +1,1 @@
+On long-lived single-page sites (SPAs), the ad hider now gets a fresh scan budget whenever the route changes, so ad slots on the next route keep being collapsed and swept instead of silently stopping once the scan cap runs out.

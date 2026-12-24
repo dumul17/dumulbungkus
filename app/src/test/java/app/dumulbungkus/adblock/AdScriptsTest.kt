@@ -254,7 +254,7 @@ class AdScriptsTest {
         assertTrue("pend ads-slot dijadwalkan", "el.__dumulPend2 = S.runs || 1; again();" in s)
         assertTrue("pend parallax-scroll dijadwalkan", "target.__dumulPend3 = S.runs || 1; why = 'menunggu pindai kedua'; again();" in s)
         assertTrue("pend melayang dijadwalkan", "el.__dumulFp = S.runs || 1; again();" in s)
-        assertTrue("tetap dibatasi 30 pindai", "S.runs >= 30" in s)
+        assertTrue("tetap dibatasi plafon pindai", "S.runs >= S.cap" in s && "cap: 30" in s)
         assertTrue("kotak kosong di Diagnosa", "window.__dumulBlankWhy = function" in s && "kotak di 1/3 atas layar" in AdDiagScripts.DIAG_JS)
         assertTrue("blankWhy tanpa teks/tautan", "elementFromPoint" in s && !Regex("""r\.tx\b""").containsMatchIn(s.substringAfter("window.__dumulBlankWhy").substringBefore("var timer = 0, last = 0;")))
     }
@@ -395,7 +395,7 @@ class AdScriptsTest {
         }
         assertTrue("bisa diurungkan", s.contains("window.__dumulCollapseUndo = function"))
         assertTrue("hanya frame teratas", s.contains("window.top !== window"))
-        assertTrue("batas pindai", s.contains("S.runs >= 30"))
+        assertTrue("batas pindai", s.contains("S.runs >= S.cap") && s.contains("cap: 30"))
         assertTrue("pembungkus berisi dikembalikan", s.contains("function revive()"))
     }
 
@@ -611,5 +611,28 @@ class AdScriptsTest {
         assertTrue("sumber CSS di daftar", "['CSS', '__dumulCssHidden', '__dumulCss']" in s)
         assertTrue("kembalikan CSS pakai revert", "it.srcs[s2].flag === '__dumulCss'" in s && "'revert', 'important'" in s)
         assertTrue("elemen dua sumber dikembalikan dari keduanya", "items[at].srcs.push" in s)
+    }
+
+    // v0.36.578 (M5): cap pindai habis di SPA berumur panjang; rute baru menambah plafon lewat
+    // __dumulCapReset tanpa menolkan runs (penanda dua-pindai collapse menyimpan nomor runs) dan
+    // tanpa menghidupkan skrip yang sudah di-Undo (S.off).
+    @Test fun capPindaiSpaDitambahTanpaMenolkanRuns() {
+        val scripts = listOf(
+            "kosmetik" to (AdCosmeticScripts.COSMETIC_JS to 30),
+            "sapuan" to (AdCosmeticScripts.SWEEP_JS to 40),
+            "collapse" to (AdCollapseScripts.COLLAPSE_JS to 30),
+            "fb" to (AdFbScripts.FB_BOX_JS to 300),
+        )
+        for ((nama, pair) in scripts) {
+            val (s, cap) = pair
+            assertTrue("$nama plafon awal", "cap: $cap" in s)
+            assertTrue("$nama sched memakai plafon", "S.runs >= S.cap" in s)
+            assertTrue("$nama penambah terdaftar", "__dumulCapReset" in s && "S.cap = S.runs + $cap" in s)
+            assertTrue("$nama undo tidak dihidupkan", "if (S.off) return;" in s.substringAfter("__dumulCapReset"))
+            assertTrue("$nama runs tidak dinolkan", "S.runs = 0" !in s)
+        }
+        val reset = AdCosmeticScripts.SPA_CAP_RESET_JS
+        assertTrue("reset memanggil semua penambah", "__dumulCapReset" in reset && "r[i]()" in reset)
+        assertTrue("satu penambah gagal tidak menghentikan sisanya", "try{r[i]()}catch(e){}" in reset)
     }
 }

@@ -224,6 +224,11 @@ object AdBlock {
     /** Skrip CSS penyembunyi iklan untuk halaman [pageUrl]; aturannya ada di [CosmeticJs.build] (dipindah v0.36.301). */
     fun cosmeticJs(pageUrl: String): String? = CosmeticJs.build(pageUrl, cosmeticEnv)
 
+    /** v0.36.578 (M5): tambah jatah pindai skrip kosmetik di [w] untuk rute SPA baru; no-op kalau belum terpasang/di-Undo. */
+    fun spaCapReset(w: WebView) {
+        if (enabled) w.evaluateJavascript(AdCosmeticScripts.SPA_CAP_RESET_JS, null)
+    }
+
     // ---------- pemburu di semua frame (v0.36.48) ----------
 
     /** v0.36.300: bacaan yang dipakai [AdFrames]; semuanya tetap milik AdBlock. */

@@ -206,6 +206,53 @@ internal class FreshLoadGuard(private val windowMs: Long) {
 }
 
 /**
+ * v0.36.578 (M5): rem penambah jatah pindai kosmetik saat rute SPA berganti. Cap pindai (30/40/300)
+ * habis di halaman SPA berumur panjang dan tidak ada onPageStarted untuk rute berikut, jadi runtuh
+ * slot/sapuan/pencatat mati diam-diam. Rute baru boleh menambah jatah hanya kalau: tab yang sama
+ * dengan catatan terakhir (atau tab baru, dibandingkan ke alamat muat awal [baseUrl]), rute
+ * (query ikut; fragmen hanya kalau berbentuk rute `#/` atau `#!`, jangkar biasa bukan rute baru) benar-benar berubah, dan jeda
+ * [minIntervalMs] sejak penambahan terakhir lewat — situs yang pushState bergantian sambil bermutasi
+ * tidak bisa membuat pindai jalan tanpa henti. Navigasi yang ditahan jeda tetap dicatat rutenya,
+ * jadi tidak menagih penambahan belakangan lewat perubahan hash. Utas utama saja.
+ */
+internal class SpaCapReset(private val minIntervalMs: Long = 10_000L) {
+    private var tab: Any? = null
+    private var route: String? = null
+    private var at: Long? = null
+
+    /** Dokumen baru dimuat di [tab] pada [url]: catatan rute/jeda mulai dari sini, cap JS juga segar. */
+    fun seed(tab: Any, url: String?) {
+        this.tab = tab
+        route = routeOf(url)
+        at = null
+    }
+
+    /** true = rute SPA baru, jatah pindai boleh ditambah (dan dicatat). */
+    fun allow(tab: Any, url: String?, baseUrl: String?, now: Long): Boolean {
+        val r = routeOf(url) ?: return false
+        if (this.tab !== tab) {
+            this.tab = tab
+            route = routeOf(baseUrl)
+            at = null
+        }
+        if (r == route) return false
+        route = r
+        val last = at
+        if (last != null && now - last < minIntervalMs) return false
+        at = now
+        return true
+    }
+
+    private fun routeOf(url: String?): String? {
+        val u = url.orEmpty()
+        if (!u.startsWith("http://", ignoreCase = true) && !u.startsWith("https://", ignoreCase = true)) return null
+        // r2: router berbasis hash (`#/…`, `#!…`) juga rute SPA; jangkar biasa (`#komentar`) dibuang
+        val frag = u.substringAfter('#', "")
+        return if (frag.startsWith("/") || frag.startsWith("!")) u else u.substringBefore('#')
+    }
+}
+
+/**
  * v0.36.370: rem lingkaran "proses render mati -> muat ulang -> mati lagi" per tab. Kunci per tab saja (bukan alamat: SPA
  * mengganti alamat antar-kematian). Kematian pertama dimuat ulang dengan toast, kedua sampai sebelum [max] dimuat ulang diam-diam,
  * ke-[max] dalam [windowMs] dihentikan (tidak dimuat ulang lagi). Sesudah berhenti hitungan mulai dari nol. Utas utama saja.

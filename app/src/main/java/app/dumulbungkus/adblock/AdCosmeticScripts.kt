@@ -22,7 +22,7 @@ internal object AdCosmeticScripts {
   if (window.__dumulAdCss) return;
   var css = __CSS__;
   var SEL = __SEL__;
-  var S = window.__dumulCssHidden = { n: 0, saved: [], off: false, runs: 0 };
+  var S = window.__dumulCssHidden = { n: 0, saved: [], off: false, runs: 0, cap: 30 }; // v0.36.578 (M5): cap = plafon pindai, dinaikkan per rute SPA
   var q = '';
   (function () {
     var ok = [], frag = null;
@@ -70,10 +70,18 @@ internal object AdCosmeticScripts {
   };
   var timer = 0, last = 0;
   function sched() {
-    if (S.off || S.runs >= 30 || timer) return;
+    if (S.off || S.runs >= S.cap || timer) return;
     var wait = Math.max(300, 1500 - (Date.now() - last));
     timer = setTimeout(function () { timer = 0; last = Date.now(); S.runs++; scan(); }, wait);
   }
+  // v0.36.578 (M5): rute SPA baru dapat jatah pindai baru. Plafon dinaikkan, runs tidak dinolkan:
+  // penanda dua-pindai di collapse menyimpan nomor runs, menolkannya membuat kandidat macet.
+  // Undo (S.off) tidak dihidupkan lagi.
+  (window.__dumulCapReset = window.__dumulCapReset || []).push(function () {
+    if (S.off) return;
+    S.cap = S.runs + 30;
+    sched();
+  });
   try {
     var sheet = new CSSStyleSheet();
     sheet.replaceSync(css);
@@ -129,7 +137,7 @@ internal object AdCosmeticScripts {
   for (var a = 0; a < allow.length; a++) {
     if (host === allow[a] || host.slice(-allow[a].length - 1) === '.' + allow[a]) return;
   }
-  var S = window.__dumulSweep = { n: 0, log: [], off: false, saved: [], runs: 0 };
+  var S = window.__dumulSweep = { n: 0, log: [], off: false, saved: [], runs: 0, cap: 40 }; // v0.36.578 (M5)
   var SIZES = [[300,250],[336,280],[728,90],[970,90],[970,250],[320,50],[320,100],[300,600],[160,600],[120,600],[468,60],[300,50],[250,250],[300,100],[980,120]];
   var KEEP = /(youtube|youtu\.be|vimeo|dailymotion|twitch|player|embed|stream|video|tiktok|facebook|instagram|disqus|recaptcha|hcaptcha|turnstile|challenges|maps|spotify|soundcloud|paypal|stripe|login|oauth|accounts\.|captcha|chat|widget)/i;
   var ADWORD = /(^|[^a-z])(ad|ads|adv|advert|banner|sponsor|promo)(?![a-z])/i;
@@ -178,10 +186,15 @@ internal object AdCosmeticScripts {
   // v0.36.438: lapisan layar penuh yang sekadar kosong sesaat (kerangka loading pemutar) tidak boleh langsung disapu
   var timer = 0, last = 0;
   function sched() {
-    if (S.off || S.runs >= 40 || timer) return;
+    if (S.off || S.runs >= S.cap || timer) return;
     var wait = Math.max(300, 1500 - (Date.now() - last));
     timer = setTimeout(function () { timer = 0; last = Date.now(); S.runs++; scan(); }, wait);
   }
+  (window.__dumulCapReset = window.__dumulCapReset || []).push(function () { // v0.36.578 (M5)
+    if (S.off) return;
+    S.cap = S.runs + 40;
+    sched();
+  });
   function layerSettled(el) {
     try {
       if (el.getAttribute('role') === 'dialog' || el.getAttribute('aria-modal') === 'true') return false;
@@ -425,4 +438,12 @@ internal object AdCosmeticScripts {
             "try{if(window.__dumulCollapseUndo)n+=window.__dumulCollapseUndo()}catch(e){}" +
             "try{if(window.__dumulFbBoxUndo)n+=window.__dumulFbBoxUndo()}catch(e){}" +
             "try{if(window.__dumulCssUndo)n+=window.__dumulCssUndo()}catch(e){}return n})()"
+
+    /**
+     * v0.36.578 (M5): panggil semua penambah jatah pindai yang terdaftar ([COSMETIC_JS], [SWEEP_JS],
+     * collapse, FB box) saat rute SPA berganti. Skrip yang belum terpasang tidak terdaftar, jadi ini
+     * no-op; yang sudah di-Undo (off) menolak sendiri. Satu penambah yang melempar tidak menghentikan sisanya.
+     */
+    internal const val SPA_CAP_RESET_JS =
+        "(function(){var r=window.__dumulCapReset||[];for(var i=0;i<r.length;i++){try{r[i]()}catch(e){}}return r.length})()"
 }

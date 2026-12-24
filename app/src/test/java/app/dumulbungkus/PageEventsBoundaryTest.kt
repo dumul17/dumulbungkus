@@ -44,6 +44,18 @@ class PageEventsBoundaryTest {
         for (k in listOf("evaluateJavascript", "curTab()", "if (", "BrowserStore.")) assertTrue("Client memuat $k", k !in body)
     }
 
+    // v0.36.578 (M5): historyUpdated menambah jatah pindai kosmetik untuk rute SPA baru,
+    // hanya tab aktif dan bukan muat ulang; started menyemai catatan rutenya.
+    @Test fun historyUpdatedMenambahJatahPindaiSpa() {
+        val src = code(File(browserDir(), "page/PageEvents.kt")).joinToString("\n")
+        val hist = src.substringAfter("fun historyUpdated").substringBefore("fun finished")
+        assertTrue("rem rute SPA", "spaCapReset.allow(host.curTab(), url, host.pageUrl" in hist)
+        assertTrue("hanya tab aktif bukan muat ulang", "view === host.web && !isReload" in hist)
+        assertTrue("penambah dipanggil", "AdBlock.spaCapReset(host.web)" in hist)
+        val started = src.substringAfter("fun started").substringBefore("fun historyUpdated")
+        assertTrue("started menyemai rute", "spaCapReset.seed(host.curTab(), url)" in started)
+    }
+
     @Test fun limaPanggilanBalikAdaDiPageEvents() {
         val src = code(File(browserDir(), "page/PageEvents.kt")).joinToString("\n")
         for (f in listOf("fun renderGone", "fun commitVisible", "fun started", "fun historyUpdated", "fun finished")) assertTrue("PageEvents tanpa $f", f in src)
