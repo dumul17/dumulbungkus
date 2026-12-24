@@ -1,0 +1,1 @@
+HLS resume records are now saved every 1 MB of newly written data across segments, not per segment, so a forced kill leaves a much smaller unverified window; parallel downloads now also say a segment shrank instead of changed size.

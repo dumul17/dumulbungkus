@@ -381,7 +381,7 @@ class ZipDownloaderHlsTest {
             val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
 
             assertEquals(1, failed.size)
-            assertTrue(failed[0].reason.contains("berubah ukuran"))
+            assertTrue(failed[0].reason.contains("menyusut")) // v0.36.576 (DM2): sama seperti jalur sekuensial
             assertTrue(folder.finals.isEmpty())
             assertTrue(partial.contentEquals(folder.partials.getValue(name)))
         } finally {
@@ -720,6 +720,114 @@ class ZipDownloaderHlsTest {
             val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
             assertTrue(failed.isEmpty())
             assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.576 (DM2): varian provisional jalur paralel juga menyebut "menyusut", bukan "berubah ukuran". */
+    @Test fun parallelProvisionalSegmentShrunkBelowWrittenSaysShrunk() {
+        val shrunk = FakeServer.pattern(50_000, 44)
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, shrunk, honorRange = false) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 3 })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L)) // provisional 150.000
+        val folder = MemoryFolder()
+        val partial = seg0 + seg1.copyOf(100_000)
+        folder.partials[name] = partial
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("menyusut"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(partial.contentEquals(folder.partials.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    private fun bigPlaylistText(count: Int): String = buildString {
+        append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n")
+        for (i in 0 until count) append("#EXTINF:4.0,\nbig$i.ts\n")
+        append("#EXT-X-ENDLIST\n")
+    }
+
+    /**
+     * v0.36.576 (DM1): potongan 600 KB tidak ada yang mencapai 1 MB sendirian. Dulu penghitung simpan
+     * direset per potongan dan simpan berkala hanya tiap 10 potongan, jadi 9 potongan (5,4 MB) tertulis
+     * tanpa catatan tersimpan di tengah. Sekarang byte sejak simpan terakhir dihitung lintas potongan:
+     * saat potongan ke-9 diminta (8 potongan = 4,8 MB sudah tertulis), catatan CRC tersimpan harus
+     * sudah maju sampai < 1 MB di belakang.
+     */
+    @Test fun prefixRecordSavedAcrossSmallSegmentsSequential() {
+        val count = 10
+        val size = 600_000
+        val segs = (0 until count).map { FakeServer.pattern(size, 60 + it) }
+        val text = bigPlaylistText(count)
+        val observed = java.util.concurrent.atomic.AtomicReference<HlsIndex.Prefix?>(null)
+        var key = ""
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, text.toByteArray(), honorRange = false) }
+        for (i in 0 until count) {
+            server.route("/hls/big$i.ts") { ex, _ ->
+                if (i == 8) observed.set(HlsIndex.loadPrefix(key))
+                FakeServer.serveData(ex, segs[i], honorRange = false)
+            }
+        }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        key = HlsIndex.keyOf(name, HlsParser.parseMedia(text, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        val folder = MemoryFolder()
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            val rec = observed.get()
+            assertTrue("catatan CRC belum tersimpan saat potongan ke-9 diminta", rec != null)
+            val recordedAt = rec!!.index.toLong() * size + rec.len
+            assertTrue("catatan tertinggal $recordedAt dari ${8L * size} tertulis", recordedAt > 8L * size - 1024L * 1024L)
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.576 (DM1): jalur paralel penghitung lintas potongannya sama; potongan terakhir hanya bisa diambil sesudah penulis maju. */
+    @Test fun prefixRecordSavedAcrossSmallSegmentsParallel() {
+        val count = 10
+        val size = 600_000
+        val segs = (0 until count).map { FakeServer.pattern(size, 60 + it) }
+        val text = bigPlaylistText(count)
+        val observed = java.util.concurrent.atomic.AtomicReference<HlsIndex.Prefix?>(null)
+        var key = ""
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, text.toByteArray(), honorRange = false) }
+        for (i in 0 until count) {
+            server.route("/hls/big$i.ts") { ex, _ ->
+                if (i == count - 1) observed.set(HlsIndex.loadPrefix(key))
+                FakeServer.serveData(ex, segs[i], honorRange = false)
+            }
+        }
+        val extractor = HlsFakeExtractor(maxConnections = 2)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 2 })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        key = HlsIndex.keyOf(name, HlsParser.parseMedia(text, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        val folder = MemoryFolder()
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            val rec = observed.get()
+            assertTrue("catatan CRC belum tersimpan saat potongan terakhir diambil", rec != null)
+            val recordedAt = rec!!.index.toLong() * size + rec.len
+            // jendela ambil-di-depan = koneksi + 1, jadi potongan terakhir baru diambil sesudah >= 7 potongan tertulis
+            assertTrue("catatan tertinggal $recordedAt", recordedAt > 3_000_000L)
         } finally {
             HlsIndex.clear(key)
         }

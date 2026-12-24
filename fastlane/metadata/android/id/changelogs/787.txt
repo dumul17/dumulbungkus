@@ -1,0 +1,1 @@
+Catatan lanjutkan HLS kini disimpan tiap 1 MB byte baru tertulis lintas potongan, bukan per potongan, jadi proses yang dimatikan paksa meninggalkan jendela belum terverifikasi jauh lebih kecil; unduhan paralel kini juga menyebut potongan menyusut, bukan berubah ukuran.
