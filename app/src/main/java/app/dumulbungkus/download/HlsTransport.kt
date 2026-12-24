@@ -123,6 +123,8 @@ internal class HlsTransport(
                 if (finished >= units.size) break
                 c.check()
                 val known = sizes[i]
+                // v0.36.570 (NB-M2): hanya ukuran terbukti (>= 0) yang boleh melewati potongan; deklarasi
+                // Content-Length yang belum terbukti disimpan negatif (lihat hlsUnit) dan tidak dipakai di sini.
                 if (known >= 0L && cum + known <= e.done) {
                     cum += known // sudah seluruhnya tertulis
                     finished++
@@ -315,13 +317,29 @@ internal class HlsTransport(
                 }
                 val input: InputStream = if (cipher != null) CipherInputStream(raw, cipher) else raw
 
-                // ukuran dicatat SEBELUM ditulis (kalau server memberitahu dan tanpa enkripsi), supaya potongan yang terhenti
-                // di tengah punya pembanding saat dilanjutkan
-                if (knownSize < 0L && cipher == null) {
-                    val declared = if (u.rangeLen >= 0L) u.rangeLen else body.contentLength()
-                    if (declared > 0L) onSize(declared)
-                }
                 val already = (e.done - cum).coerceAtLeast(0L) // byte potongan ini yang sudah tertulis
+                // v0.36.570 (NB-M2): deklarasi ukuran diperiksa lawan catatan terbukti SEBELUM byte apa pun
+                // ditulis. Dulu potongan menyusut yang masih lebih panjang dari [already] menulis ekor versi
+                // pendeknya dulu baru FATAL di EOF; resume berikutnya melewati ekor salah itu dan berkas
+                // campuran bisa dinyatakan lengkap.
+                if (already > 0L && knownSize >= 0L && cipher == null) {
+                    val declared = if (u.rangeLen >= 0L) u.rangeLen else body.contentLength()
+                    if (declared > 0L && declared != knownSize) {
+                        throw HlsFatal("potongan berubah ukuran: dulu $knownSize byte, sekarang $declared byte")
+                    }
+                }
+                // Ukuran dicatat SEBELUM ditulis supaya potongan yang terhenti di tengah punya pembanding saat
+                // dilanjutkan, tapi deklarasi Content-Length belum terbukti: server bisa berbohong/terpotong
+                // permanen, dan catatan positifnya membuat resume FATAL selamanya (NB-M2). Deklarasi disimpan
+                // negatif (-ukuran-1) sebagai provisional: tidak dipakai melewati potongan dan tidak jadi
+                // pembanding FATAL; ukuran positif hanya dari EOF terbukti (pemanggil) atau rentang playlist
+                // ([HlsUnit.rangeLen], definisi potongannya sendiri dan ditegakkan HlsLimit).
+                // deklarasi provisional dari sesi lalu (-1 = tidak ada); tidak ditimpa selama byte potongan ini sudah tertulis
+                val provisional = if (knownSize < -1L) -knownSize - 1L else -1L
+                if (cipher == null && (knownSize == -1L || (knownSize < 0L && already == 0L))) {
+                    if (u.rangeLen > 0L) onSize(u.rangeLen)
+                    else if (body.contentLength() > 0L) onSize(-body.contentLength() - 1L)
+                }
                 var toSkip = already
                 var total = 0L
                 while (true) {
@@ -341,6 +359,10 @@ internal class HlsTransport(
                     // disambung. Berhenti sebelum menulis kelebihannya; mengulang tidak menolong (FATAL).
                     if (already > 0L && knownSize >= 0L && total > knownSize) {
                         throw HlsFatal("potongan berubah ukuran: dulu $knownSize byte, sekarang lebih panjang")
+                    }
+                    // badan HTTP tidak bisa lebih panjang dari Content-Length-nya, jadi melewati deklarasi lama = versi lain
+                    if (already > 0L && provisional >= 0L && total > provisional) {
+                        throw HlsFatal("potongan berubah ukuran: dulu paling banyak $provisional byte, sekarang lebih panjang")
                     }
                     var off = 0
                     var len = n
@@ -369,7 +391,7 @@ internal class HlsTransport(
                 // berubah antar-sesi, server mengirim versi pendek, dekripsi AES menghasilkan data sebelum padding
                 // gagal): dulu ukuran barunya diterima dan potongan berikut tersambung di batas yang salah, hasilnya
                 // dinyatakan lengkap tapi korup. Sekarang gagal tetap; sisa dibiarkan, tidak disambung.
-                if (knownSize >= 0L && total < already) { // tanpa catatan ukuran, [already] bisa mencakup potongan berikutnya
+                if ((knownSize >= 0L || provisional >= 0L) && total < already) { // tanpa catatan ukuran, [already] bisa mencakup potongan berikutnya
                     throw HlsFatal("potongan menyusut: sudah tertulis $already byte, sekarang hanya $total byte")
                 }
                 if (already > 0L && knownSize >= 0L && total != knownSize) {
@@ -444,7 +466,8 @@ internal class HlsTransport(
                     // v0.36.111: pesan byte SEBELUM mengklaim (atomik). Potongan yang paling dekat ditulis (ahead == 0) selalu lolos,
                     // jadi tidak mungkin saling menunggu selamanya; yang lain menunggu sampai anggaran global longgar.
                     val known = sizes[first + next]
-                    val est = if (known > 0L) known else maxOf(seenMax.get(), HLS_UNIT_GUESS_BYTES)
+                    // provisional negatif (NB-M2) tetap berguna sebagai perkiraan anggaran, bukan pembanding
+                    val est = if (known > 0L) known else if (known < -1L) -known - 1L else maxOf(seenMax.get(), HLS_UNIT_GUESS_BYTES)
                     val l = HLS_BUDGET.open(minOf(est, HLS_UNIT_MAX_BYTES), force = ahead <= 0)
                     if (l == null) {
                         Thread.sleep(30)
@@ -506,7 +529,13 @@ internal class HlsTransport(
                 // menyusut atau berubah ukuran dari catatan HlsIndex. Dulu offset-nya di-clamp dan ukuran baru diterima,
                 // potongan berikut tersambung di batas yang salah. Gagal tetap, sisa tidak disambung.
                 val already = (e.done - cum).coerceAtLeast(0L)
-                val knownSize = sizes[first + k]
+                val knownSize = sizes[first + k].coerceAtLeast(-1L) // provisional negatif bukan pembanding (NB-M2)
+                val raw = sizes[first + k]
+                val provisional = if (raw < -1L) -raw - 1L else -1L
+                if (already > 0L && provisional >= 0L && (chunk.size < already || chunk.size > provisional)) {
+                    note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah ukuran: sudah tertulis $already byte, sekarang ${chunk.size} byte")
+                    return Pump.FATAL
+                }
                 if (already > 0L && knownSize >= 0L && chunk.size.toLong() != knownSize) {
                     note(
                         e, "hls",

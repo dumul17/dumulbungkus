@@ -302,4 +302,40 @@ class ZipDownloaderMergeTest {
         assertEquals(1, server.hitsOn("/a.bin").size)
         assertTrue(String(m.entries.getValue(ZipDirectory.REPORT_NAME)).contains(extra))
     }
+
+    /**
+     * v0.36.570 (NB-M3): entry rencana DEFLATED terpotong persis sesudah datanya, sebelum descriptor/CRC.
+     * Ukuran terbaca persis rencana tapi CRC tidak pernah terbukti; dulu dinyatakan utuh apa adanya.
+     * Sekarang byte lamanya tidak disalin dan file diunduh ulang penuh.
+     */
+    @Test fun truncatedExactlyAtPlannedSizeIsRedownloadedNotKept() {
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        server.route("/a.bin") { ex, _ -> FakeServer.serveData(ex, aData) }
+        val info = share(rf("/Album/a.bin", aData.size, "${server.base}/a.bin"))
+        val plan = dl.plan(info, true, true)
+        val aName = plan.single().name
+        // header lokal DEFLATED ber-descriptor (bit 3), data terkompresi utuh, lalu EOF sebelum descriptor
+        val def = Deflater(Deflater.DEFAULT_COMPRESSION, true)
+        def.setInput(aData)
+        def.finish()
+        val comp = ByteArray(aData.size + 1024)
+        val compLen = def.deflate(comp)
+        def.end()
+        val baos = ByteArrayOutputStream()
+        fun le16(v: Int) { baos.write(v and 0xFF); baos.write((v ushr 8) and 0xFF) }
+        fun le32(v: Long) { for (i in 0..3) baos.write(((v ushr (8 * i)) and 0xFF).toInt()) }
+        le32(0x04034b50); le16(20); le16(0x08); le16(8); le16(0); le16(0)
+        le32(0); le32(0); le32(0) // crc + ukuran di descriptor yang hilang
+        val nameBytes = aName.toByteArray()
+        le16(nameBytes.size); le16(0)
+        baos.write(nameBytes)
+        baos.write(comp, 0, compLen) // EOF di sini: descriptor tidak pernah sampai
+        val m = merge(dl, plan, baos.toByteArray())
+
+        assertTrue(m.still.isEmpty())
+        assertEquals(listOf(aName), m.entries.keys.toList())
+        assertTrue(aData.contentEquals(m.entries.getValue(aName)))
+        assertEquals(1, server.hitsOn("/a.bin").size) // diunduh ulang, bukan diterima apa adanya
+    }
 }

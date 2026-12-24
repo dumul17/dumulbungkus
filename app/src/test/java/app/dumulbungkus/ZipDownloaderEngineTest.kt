@@ -1,11 +1,14 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.core.DownloadSource
+import app.dumulbungkus.core.HeadProbe
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.FailedFile
 import app.dumulbungkus.download.ZipDirectory
 import app.dumulbungkus.download.ZipDownloader
 import app.dumulbungkus.download.ZipProgress
+import app.dumulbungkus.extract.Extractor
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -286,7 +289,7 @@ class ZipDownloaderEngineTest {
 
     /**
      * v0.36.562 (M11): server mengirim lebih banyak dari ukuran rencana (versi lain / badan galat HTTP 200). Dulu
-     * kelebihannya ikut tertulis dan EOF dinyatakan lengkap. Sekarang gagal tetap pada percobaan pertama, alasannya jelas,
+     * kelebihannya ikut tertulis dan EOF dinyatakan lengkap. v0.36.570 (NB-L1): sumber berikutnya tetap dicoba, semua sumber oversize baru gagal, alasannya jelas,
      * dan entry di zip tidak pernah melewati ukuran rencana.
      */
     @Test fun oversizedBodyFailsInsteadOfCompleting() {
@@ -303,6 +306,38 @@ class ZipDownloaderEngineTest {
         assertTrue(r.failed[0].reason.contains("lebih dari ukuran rencana"))
         assertTrue((r.entries[name]?.size ?: 0) <= planned)
         assertTrue(String(r.entries.getValue(ZipDirectory.REPORT_NAME)).contains("over.bin"))
-        assertEquals(1, server.hitsOn("/over.bin").size) // FATAL: tidak diulang, alasannya tidak tertimpa
+        assertEquals(1, server.hitsOn("/over.bin").size) // semua sumber oversize: tidak diulang, alasannya tidak tertimpa
+    }
+
+    /**
+     * v0.36.570 (NB-L1): sumber pertama mengirim lebih dari ukuran rencana (badan galat/versi lain), sumber
+     * kedua yang benar tetap dicoba dalam percobaan yang sama dan file selesai utuh.
+     */
+    @Test fun oversizedFirstSourceFallsBackToSecondSource() {
+        val planned = FakeServer.pattern(50_000, 72)
+        val bigger = FakeServer.pattern(60_000, 71)
+        server.route("/over1.bin") { ex, _ -> FakeServer.serveData(ex, bigger) }
+        server.route("/over2.bin") { ex, _ -> FakeServer.serveData(ex, planned) }
+        val twoSources = object : Extractor {
+            override val id: String = "fake2"
+            override val label: String = "Fake2"
+            override val needsLogin: Boolean = false
+            override fun canHandle(url: String): Boolean = true
+            override fun keyOf(url: String): String = url
+            override suspend fun fetch(url: String): ShareInfo = throw UnsupportedOperationException("tidak dipakai")
+            override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> = listOf(
+                DownloadSource("satu", "${server.base}/over1.bin"),
+                DownloadSource("dua", "${server.base}/over2.bin"),
+            )
+        }
+        val dl = ZipDownloader(extractorFor = { twoSources })
+        val info = share(rf("/Album/over.bin", planned.size, "${server.base}/over1.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(planned.contentEquals(r.entries.getValue(name)))
+        assertEquals(1, server.hitsOn("/over1.bin").size)
+        assertEquals(1, server.hitsOn("/over2.bin").size)
     }
 }

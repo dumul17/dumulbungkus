@@ -1,0 +1,1 @@
+HLS and zip-merge integrity: an unproven segment size declaration no longer locks resume forever, a resized segment is rejected before wrong bytes are written, an old-zip entry truncated exactly at the planned size is downloaded again, and a second download source is still tried when the first sends more than planned.

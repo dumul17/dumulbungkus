@@ -500,6 +500,13 @@ class ZipDownloader(
                         continue
                     }
 
+                    // v0.36.570 (NB-M3): entry terpotong persis di ukuran rencana belum terbukti utuh: CRC/
+                    // descriptor-nya adalah bagian yang hilang, jadi byte-nya tidak disalin apa adanya.
+                    // Aliran memang habis di entry ini, jadi berhenti membaca; file diunduh ulang penuh di bawah.
+                    if (state != null && state.truncated && ff.file.size > 0 && state.done == ff.file.size) {
+                        Log.w("ZipDownloader", "entry zip lama terpotong persis di ukuran rencana, unduh ulang: $name")
+                        break
+                    }
                     if (state == null || state.broken || (ff.file.size > 0 && state.done > ff.file.size)) {
                         // korup atau lebih panjang dari rencana: byte lamanya tidak dipercaya, file diunduh ulang penuh
                         // di bawah (tidak ditandai handled). Alirannya dikuras supaya entry berikutnya tetap terbaca;
@@ -533,10 +540,12 @@ class ZipDownloader(
                         }
                     } // ukuran tidak diketahui: bagian lama dibuang, unduh ulang dari awal
                     val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, onProgress, allowed) { ensureActive() }
-                    val ok = if (!broken && entry.open && entry.done == ff.file.size) {
+                    val ok = if (!broken && !streamDead && entry.open && entry.done == ff.file.size) {
                         zip.closeEntry()
                         true
-                    } else if (broken) {
+                    } else if (broken || (streamDead && entry.done == ff.file.size)) {
+                        // v0.36.570 (NB-M3): aliran habis persis di ukuran rencana (berubah sejak lintasan
+                        // pemeriksaan): CRC tidak terbukti, jangan dinyatakan utuh seperti di atas.
                         // berubah sejak lintasan pemeriksaan: jangan dinyatakan utuh, jangan disambung dari byte korup
                         entry.lastError = "isi zip lama rusak"
                         if (entry.open) zip.closeEntry()
@@ -803,13 +812,18 @@ class ZipDownloader(
                 chunkedOk = false
             }
 
-            val requests = sources.map { Triple(it.tag, buildRequest(it, e.done), it.explainHtml) }
-
             var result = Pump.BAD
-            for ((tag, req, explainHtml) in requests) {
+            for (src in sources) {
                 c.check()
-                result = sequential.pump(c, req, e, tag, explainHtml)
-                if (result != Pump.BAD) break
+                // v0.36.570 (NB-L1): request dibangun per sumber dari byte terakhir SAAT INI, dan oversize
+                // (FATAL) dari satu sumber tidak mematikan sumber berikutnya: badan galat/versi lain dari
+                // sumber pertama masih bisa digantikan sumber kedua yang benar. Semua sumber oversize =
+                // hasil akhir FATAL, percobaan tidak diulang seperti dulu. Pindah sumber hanya kalau tidak ada byte tertulis.
+                val before = e.done
+                result = sequential.pump(c, buildRequest(src, e.done), e, src.tag, src.explainHtml)
+                // byte dari sumber yang ternyata salah sudah tertulis: sumber lain tidak boleh menyambung di atasnya
+                if (result == Pump.FATAL && e.done != before) break
+                if (result != Pump.BAD && result != Pump.FATAL) break
             }
             if (result == Pump.COMPLETE) {
                 e.complete = true
@@ -819,7 +833,7 @@ class ZipDownloader(
                 resumed = true
                 continue
             }
-            if (result == Pump.FATAL) break // v0.36.562 (M11): oversize; mengulang tidak menolong
+            if (result == Pump.FATAL) break // semua sumber oversize (M11/NB-L1); mengulang tidak menolong
             // v0.36.125: semua alamat dijawab 403/410 = kemungkinan kedaluwarsa. Baca ulang share, lanjut dari byte terakhir dengan
             // alamat baru; ini tidak menghabiskan jatah percobaan dan tidak menunggu jeda. Tanpa alamat yang lebih baru: seperti biasa.
             if (result == Pump.BAD && e.sawExpiry && LinkRefresh.mayRefresh(refreshes)) {

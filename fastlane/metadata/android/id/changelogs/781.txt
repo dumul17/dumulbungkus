@@ -1,0 +1,1 @@
+Integritas HLS dan gabungan zip: deklarasi ukuran segmen yang belum terbukti tidak lagi mengunci resume selamanya, segmen berubah ukuran ditolak sebelum byte salah tertulis, entry zip lama terpotong persis di ukuran rencana diunduh ulang, dan sumber unduhan kedua tetap dicoba kalau sumber pertama mengirim lebih dari rencana.

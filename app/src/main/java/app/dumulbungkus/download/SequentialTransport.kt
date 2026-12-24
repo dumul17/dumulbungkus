@@ -110,6 +110,13 @@ internal class SequentialTransport(
                 e.expected = body.contentLength().coerceAtLeast(0L)
             }
 
+            // v0.36.570 (NB-L1): Content-Length sudah melewati rencana = tolak sebelum satu byte pun ditulis
+            if (!resuming && e.expected > 0L && body.contentLength() > e.expected) {
+                note(e, tag, "server mengirim lebih dari ukuran rencana (${e.expected} byte)")
+                result = Pump.FATAL
+                return@use
+            }
+
             val input = body.byteStream()
             ukur(c, e, "resp", "code=${r.code} len=${body.contentLength()} done=${e.done} ra=${r.header("Retry-After") ?: "-"} tag=$tag")
 

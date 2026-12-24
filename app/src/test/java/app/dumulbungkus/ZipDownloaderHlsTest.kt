@@ -434,4 +434,144 @@ class ZipDownloaderHlsTest {
             HlsIndex.clear(key)
         }
     }
+
+    /**
+     * v0.36.570 (NB-M2): segmen menyusut tapi masih lebih panjang dari byte yang sudah tertulis. Dulu ekor versi
+     * pendeknya tertulis dulu baru FATAL di EOF, dan resume berikutnya melewati ekor salah itu. Sekarang deklarasi
+     * Content-Length diperiksa lawan catatan terbukti sebelum menulis: sisa tidak berubah sama sekali.
+     */
+    @Test fun resumeWithShrunkSegmentLongerThanWrittenFailsBeforeWritingTail() {
+        val shrunk = FakeServer.pattern(120_000, 44) // seg1 dulu 150.000, sudah tertulis 100.000, sekarang 120.000
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, shrunk, honorRange = false) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val info = share(hlsFile())
+        val plan = dl.plan(info, keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), seg1.size.toLong(), -1L))
+        val folder = MemoryFolder()
+        val partial = seg0 + seg1.copyOf(100_000)
+        folder.partials[name] = partial
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah ukuran"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(partial.contentEquals(folder.partials.getValue(name))) // ekor versi pendek tidak tertulis
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /**
+     * v0.36.570 (NB-M2): deklarasi Content-Length sesi lalu yang berbohong (200.000, sebenarnya 150.000) tersimpan
+     * provisional negatif, bukan pembanding terbukti. Resume dengan segmen sebenarnya yang konsisten selesai utuh,
+     * bukan FATAL selamanya.
+     */
+    @Test fun resumeWithProvisionalDeclaredSizeStillCompletes() {
+        mount()
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val info = share(hlsFile())
+        val plan = dl.plan(info, keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -200_001L, -1L)) // provisional: deklarasi 200.000 belum terbukti
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1.copyOf(100_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.570 (NB-M2): Content-Length berbohong lalu putus di percobaan pertama, percobaan ulang yang konsisten selesai. */
+    @Test fun lyingContentLengthThenConsistentRetryCompletes() {
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, n ->
+            if (n == 1) {
+                val o = ex.begin(200, 200_000L, "Content-Type" to "application/octet-stream") // janji 200.000
+                o.write(seg1, 0, 100_000)
+                o.flush()
+                ex.drop()
+            } else {
+                FakeServer.serveData(ex, seg1, honorRange = false) // sebenarnya 150.000, konsisten
+            }
+        }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val info = share(hlsFile())
+        val plan = dl.plan(info, keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        val folder = MemoryFolder()
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+            assertEquals(2, server.hitsOn("/hls/seg1.ts").size)
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.570 (NB-M2): catatan provisional tetap menolak potongan yang jelas berubah. */
+    @Test fun provisionalSegmentShrunkBelowWrittenFails() {
+        val changed = FakeServer.pattern(80000, 45)
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, changed, honorRange = false) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1.copyOf(100_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah ukuran") || failed[0].reason.contains("menyusut"))
+            assertTrue(folder.finals.isEmpty())
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.570 (NB-M2): catatan provisional tetap menolak potongan yang jelas berubah. */
+    @Test fun provisionalSegmentLongerThanDeclaredFails() {
+        val changed = FakeServer.pattern(180000, 46)
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, changed, honorRange = false) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1.copyOf(100_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah ukuran") || failed[0].reason.contains("menyusut"))
+            assertTrue(folder.finals.isEmpty())
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
 }

@@ -6,7 +6,8 @@ import java.security.MessageDigest
 /**
  * Ukuran tiap potongan setelah diunduh dan dibuka (byte), per unduhan, supaya Lanjutkan tahu potongan mana yang berisi byte
  * ke-N di file `.part` tanpa mengunduh ulang semuanya. Di memori, dan di SharedPreferences kalau [init] sudah dipanggil
- * (service unduhan memanggilnya). Ukuran -1 = belum diketahui.
+ * (service unduhan memanggilnya). Ukuran -1 = belum diketahui; negatif lain = deklarasi Content-Length yang
+ * belum terbukti EOF (v0.36.570 NB-M2, disimpan -ukuran-1): hanya perkiraan, bukan pembanding/lewati potongan.
  */
 object HlsIndex {
     private var prefs: android.content.SharedPreferences? = null
