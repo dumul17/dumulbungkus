@@ -84,6 +84,8 @@ internal class OldZipCleanup(
             return
         }
         Sessions.remove(ctx, old.toString())
+        SafFinal.announce(ctx, old, removed = true) // v0.36.583: zip lama hilang diumumkan
+        val tempName = withContext(Dispatchers.IO) { probe.displayNameOf(fresh) }
         val renamed = withContext(Dispatchers.IO) {
             try {
                 DocumentsContract.renameDocument(resolver, fresh, finalName)
@@ -92,7 +94,7 @@ internal class OldZipCleanup(
             }
         }
         if (renamed != null) {
-            SafFinal.announce(ctx, renamed, displayName = finalName, mime = "application/zip") // v0.36.582: nama final diumumkan
+            SafFinal.announce(ctx, renamed, displayName = finalName, mime = "application/zip", oldDisplayName = tempName) // v0.36.582+583: nama final + sementara diumumkan
             // catatan zip gabungan pindah ke Uri dan nama barunya supaya Lanjutkan tetap mengenalinya
             val rec = Sessions.load(ctx).firstOrNull { !it.folder && it.zipUri == fresh.toString() }
             if (rec != null) {
@@ -127,6 +129,7 @@ internal class OldZipCleanup(
             false
         }
         if (ok) {
+            SafFinal.announce(ctx, old, removed = true) // v0.36.583
             Sessions.remove(ctx, old.toString())
             onSessionsChanged()
         }

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.dumulbungkus.R
+import app.dumulbungkus.download.SafFinal
 import app.dumulbungkus.media.AudioExtract
 import app.dumulbungkus.media.RemuxLog
 import app.dumulbungkus.media.TsRemux
@@ -138,6 +139,7 @@ internal fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
     }
     return try {
         TsRemux.remux(ctx, docUri(tree, e), dst, e.size, onPct) { job?.isActive == false }
+        SafFinal.announce(ctx, dst, parent, outName, "video/mp4") // v0.36.583: MP4 manual final diumumkan
         RemuxOutcome(true)
     } catch (c: TsRemux.Cancelled) {
         dropDst()
@@ -171,6 +173,7 @@ internal fun audioEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
     }
     return try {
         AudioExtract.extract(ctx, docUri(tree, e), dst, onPct) { job?.isActive == false }
+        SafFinal.announce(ctx, dst, parent, outName, "audio/mp4") // v0.36.583: M4A manual final diumumkan
         RemuxOutcome(true)
     } catch (c: AudioExtract.Cancelled) {
         dropDst()

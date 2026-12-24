@@ -1,0 +1,1 @@
+Final-file announcements now also cover manual MP4 remux and M4A extraction in Files and browser saves, the Documents folder scans to the correct path, and old names after a rename are cleaned from the index.

@@ -62,7 +62,7 @@ internal class FolderRemux(
             val bad = mp4Problem(d)
             good = bad == null
             if (bad != null) RemuxLog.fail(ctx, name, bad) // v0.36.457: pemeriksa menolak hasilnya; user diberi tahu, bukan hanya logcat
-            if (good && src.delete()) SafFinal.announce(ctx, src.uri, dir.uri, name) // v0.36.582: sumber hilang diumumkan juga
+            if (good && src.delete()) SafFinal.announce(ctx, src.uri, dir.uri, name, removed = true) // v0.36.582: sumber hilang diumumkan juga
             else if (good) Log.w(TAG, ".ts tidak bisa dihapus sesudah jadi MP4: $name")
             if (good) retargetLedger(key, actualOut, sizeOf(d)) // v0.36.159
             if (good) SafFinal.announce(ctx, d.uri, dir.uri, actualOut, "video/mp4") // v0.36.582
@@ -126,7 +126,7 @@ internal class FolderRemux(
                     onPct(100)
                     val actual = src.name?.takeIf { it.isNotEmpty() } ?: mp4
                     retargetLedger(key, actual, size) // v0.36.159; nama aktual (M13)
-                    SafFinal.announce(ctx, src.uri, dir.uri, actual, "video/mp4") // v0.36.582
+                    SafFinal.announce(ctx, src.uri, dir.uri, actual, "video/mp4", oldDisplayName = name) // v0.36.582+583: nama .dash lama dibersihkan
                 } else {
                     RemuxLog.fail(ctx, name, "ganti nama .dash ke MP4 gagal") // v0.36.457: dulu diam-diam
                 }
@@ -142,7 +142,7 @@ internal class FolderRemux(
             val bad = mp4Problem(d)
             good = bad == null
             if (bad != null) why = bad
-            if (good && src.delete()) SafFinal.announce(ctx, src.uri, dir.uri, name)
+            if (good && src.delete()) SafFinal.announce(ctx, src.uri, dir.uri, name, removed = true)
             else if (good) Log.w(TAG, ".dash tidak bisa dihapus sesudah jadi MP4: $name")
             if (good) retargetLedger(key, actualMp4, sizeOf(d)) // v0.36.159
             if (good) SafFinal.announce(ctx, d.uri, dir.uri, actualMp4, "video/mp4") // v0.36.582
@@ -185,7 +185,7 @@ internal class FolderRemux(
                 TsRemux.sizeProblem(ctx, d.uri, p[1])?.let { throw java.io.IOException(it) } // v0.36.457: beberapa bacaan, bukan satu d.length()
             }
             for (d in made) SafFinal.announce(ctx, d.uri, dir.uri, d.name) // v0.36.582: potongan final diumumkan
-            if (src.delete()) SafFinal.announce(ctx, src.uri, dir.uri, src.name) else Log.w(TAG, ".dash tidak bisa dihapus sesudah dipecah: $base")
+            if (src.delete()) SafFinal.announce(ctx, src.uri, dir.uri, src.name, removed = true) else Log.w(TAG, ".dash tidak bisa dihapus sesudah dipecah: $base")
             Log.i(TAG, "gabung gagal, dipecah jadi video dan suara: $base")
             return true
         } catch (e: Exception) {

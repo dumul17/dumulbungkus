@@ -1,0 +1,1 @@
+Pengumuman berkas final kini juga untuk remux MP4 dan ambil M4A manual di Berkas serta simpan dari browser, folder Documents dipindai ke path yang benar, dan nama lama sesudah ganti nama dibersihkan dari indeks.

@@ -65,7 +65,7 @@ class PackageGraphBoundaryTest {
         "backup>storage" to 3,
         "browser>adblock" to 37, // v0.36.535: AdblockSheet + DiagReport memakai AdFirstParty; v0.36.517: PickSidik (AdPicker, RequestTap, AdblockSheet, BrowserStore); v0.36.509: AdPicker +PickChoice; v0.36.464: AdblockSheet +AdPrefs (bawaan); v0.36.462: PrivacySheet (+AdBlock, +Privacy), BrowserMenu +Privacy, AdblockSheet -Privacy; v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
         "browser>core" to 27, // v0.36.478: tinta navbar dari palet aktif (BrowserActivity, BrowserBar, BottomBar +ActivePalette; BrowserGlass +ThemePalette); v0.36.425: HostWatch core.Site; v0.36.450: core.TeraBoxLinks
-        "browser>download" to 5, // v0.36.563 (M9): BrowserLifecycle memanggil DownloadLauncher.resumeQueued
+        "browser>download" to 7, // v0.36.583: SaveFolder + InlineSaver mengumumkan berkas final (SafFinal); v0.36.563 (M9): BrowserLifecycle memanggil DownloadLauncher.resumeQueued
         "browser>extract" to 6,
         "browser>media" to 6,
         "browser>script" to 16,
@@ -84,7 +84,7 @@ class PackageGraphBoundaryTest {
         "storage>core" to 12, // v0.36.477: TemaStore +TemaMode, +paletBawaan; v0.36.476: 10 TemaStore (ActivePalette, ThemeJson, ThemePalette)
         "ui>backup" to 1,
         "ui>core" to 40, // v0.36.477: TemaAktif +TemaMode, TemaCard +TemaMode; // v0.36.476: kartu Tema ekspor-impor (TemaCard 3, TemaAktif 2); v0.36.475: 36: palet tema (DumulBungkusTheme 1, GlassSurface 1, GlassToast 1, TemaAktif 3); v0.36.474: 35
-        "ui>download" to 65, // v0.36.563 (M9): ComposeHostActivity memanggil DownloadLauncher.resumeQueued
+        "ui>download" to 66, // v0.36.583: BerkasConvert mengumumkan MP4/M4A manual (SafFinal); v0.36.563 (M9): ComposeHostActivity memanggil DownloadLauncher.resumeQueued
         "ui>extract" to 17,
         "ui>media" to 13, // v0.36.457: BerkasConvert mengimpor RemuxLog (failAlert + log remux)
         "ui>storage" to 36, // v0.36.476: TemaAktif (TemaStore) + GlassToast (TemaStore); v0.36.475: 35

@@ -23,12 +23,14 @@ internal object SafFinal {
     /** Rencana pengumuman murni: path scan (null = tidak aman/tidak bisa diturunkan) dan mime final. */
     internal data class Plan(val scanPath: String?, val mime: String?)
 
-    internal fun plan(authority: String?, documentId: String?, displayName: String?, mime: String?, primaryRoot: String): Plan =
-        Plan(scanPath(authority, documentId, primaryRoot), mime?.takeIf { it.isNotBlank() } ?: mimeOf(displayName))
+    internal fun plan(authority: String?, documentId: String?, displayName: String?, mime: String?, primaryRoot: String, providerMime: String? = null): Plan =
+        // v0.36.583: mime eksplisit pemanggil menang, lalu ekstensi nama final yang dikenal, baru mime penyedia
+        // (penyedia sering menjawab application/octet-stream untuk .ts/.m4a yang dibuat sebagai octet-stream).
+        Plan(scanPath(authority, documentId, primaryRoot), mime?.takeIf { it.isNotBlank() } ?: mimeOf(displayName) ?: providerMime?.takeIf { it.isNotBlank() })
 
     /**
      * Path hanya diturunkan dari document id penyimpanan eksternal yang bentuknya dikenal:
-     * `primary:<relatif>` atau `<volume>:<relatif>`. Segmen `..`/kosong ditolak, volume
+     * `primary:<relatif>`, `home:<relatif>` (root Documents di penyimpanan utama), atau `<volume>:<relatif>`. Segmen `..`/kosong ditolak, volume
      * selain primary harus pola id volume (huruf/angka/`-`/`_`), jadi URI penyedia lain
      * tidak pernah ditebak jadi path.
      */
@@ -43,6 +45,7 @@ internal object SafFinal {
         if (parts.any { it.isEmpty() || it == "." || it == ".." }) return null
         val root = when {
             volume.equals("primary", ignoreCase = true) -> primaryRoot.trimEnd('/').ifEmpty { return null }
+            volume.equals("home", ignoreCase = true) -> (primaryRoot.trimEnd('/').ifEmpty { return null }) + "/Documents"
             volume.matches(Regex("[A-Za-z0-9_-]+")) -> "/storage/$volume"
             else -> return null
         }
@@ -58,6 +61,7 @@ internal object SafFinal {
             "mp3" -> "audio/mpeg"
             "mkv" -> "video/x-matroska"
             "webm" -> "video/webm"
+            "mhtml" -> "multipart/related"
             else -> null
         }
 
@@ -66,7 +70,25 @@ internal object SafFinal {
      * [parentUri] dikenal), lalu scan MediaStore bila path-nya bisa diturunkan aman.
      * Panggil hanya sesudah close + rename final, tidak untuk `.part`/gagal.
      */
-    fun announce(ctx: Context, uri: Uri, parentUri: Uri? = null, displayName: String? = null, mime: String? = null) {
+    /** Path nama lama di folder yang sama dengan [scanPath], untuk membersihkan entri hantu sesudah rename. */
+    internal fun oldPath(scanPath: String?, oldDisplayName: String?): String? {
+        val path = scanPath ?: return null
+        val old = oldDisplayName?.takeIf { it.isNotBlank() && '/' !in it && it != "." && it != ".." } ?: return null
+        val dir = path.substringBeforeLast('/', "")
+        if (dir.isEmpty()) return null
+        val oldPath = "$dir/$old"
+        return oldPath.takeIf { it != path }
+    }
+
+    fun announce(
+        ctx: Context,
+        uri: Uri,
+        parentUri: Uri? = null,
+        displayName: String? = null,
+        mime: String? = null,
+        oldDisplayName: String? = null,
+        removed: Boolean = false,
+    ) {
         try {
             val resolver = ctx.contentResolver
             resolver.notifyChange(uri, null)
@@ -86,12 +108,17 @@ internal object SafFinal {
                 uri.authority,
                 documentId,
                 displayName,
-                mime ?: resolver.getType(uri),
+                mime,
                 Environment.getExternalStorageDirectory().absolutePath,
+                providerMime = if (removed) null else runCatching { resolver.getType(uri) }.getOrNull(),
             )
             val path = plan.scanPath ?: return
-            MediaScannerConnection.scanFile(ctx, arrayOf(path), arrayOf(plan.mime)) { scanned, scannedUri ->
-                if (scannedUri == null) Log.w(TAG, "scan MediaStore tidak mengindeks: $scanned")
+            val old = oldPath(path, oldDisplayName)
+            val paths = if (old == null) arrayOf(path) else arrayOf(path, old)
+            val mimes = if (old == null) arrayOf(plan.mime) else arrayOf(plan.mime, mimeOf(oldDisplayName))
+            MediaScannerConnection.scanFile(ctx, paths, mimes) { scanned, scannedUri ->
+                // v0.36.583: berkas yang memang dihapus/diganti nama tidak terindeks lagi itu normal, bukan peringatan.
+                if (scannedUri == null && !removed && scanned != old) Log.w(TAG, "scan MediaStore tidak mengindeks: $scanned")
             }
         } catch (e: Exception) {
             Log.w(TAG, "gagal mengumumkan berkas final $displayName: ${e.message}")

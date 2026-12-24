@@ -3,6 +3,7 @@ package app.dumulbungkus.browser.sniff
 import android.content.Context
 import android.net.Uri
 import app.dumulbungkus.R
+import app.dumulbungkus.download.SafFinal
 import app.dumulbungkus.storage.Prefs
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
@@ -34,7 +35,9 @@ internal object SaveFolder {
         val doc = root.createFile("application/octet-stream", n) ?: throw IOException("berkas tidak bisa dibuat")
         val out = app.contentResolver.openOutputStream(doc.uri) ?: throw IOException("berkas tidak bisa ditulis")
         out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
-        doc.name ?: n
+        val actual = doc.name ?: n
+        SafFinal.announce(app, doc.uri, root.uri, actual) // v0.36.583: arsip browser final diumumkan
+        actual
     } catch (_: Exception) {
         null
     } finally {

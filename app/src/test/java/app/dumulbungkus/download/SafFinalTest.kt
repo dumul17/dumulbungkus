@@ -39,4 +39,40 @@ class SafFinalTest {
         assertNull(SafFinal.mimeOf("video.part"))
         assertEquals("video/mp4", SafFinal.plan(external, "primary:Download/x", "x", "video/mp4", "/storage/emulated/0").mime)
     }
+
+    @Test
+    fun homeDocumentIdIsDocumentsOnPrimary() {
+        assertEquals(
+            "/storage/emulated/0/Documents/Bungkus/video.mp4",
+            SafFinal.scanPath(external, "home:Bungkus/video.mp4", "/storage/emulated/0"),
+        )
+        assertNull(SafFinal.scanPath(external, "home:../rahasia.mp4", "/storage/emulated/0"))
+    }
+
+    @Test
+    fun extensionMimeBeatsProviderOctetStream() {
+        assertEquals(
+            "video/mp2t",
+            SafFinal.plan(external, "primary:Download/video.ts", "video.ts", null, "/storage/emulated/0", "application/octet-stream").mime,
+        )
+        assertEquals(
+            "audio/mp4",
+            SafFinal.plan(external, "primary:Download/suara.m4a", "suara.m4a", null, "/storage/emulated/0", "application/octet-stream").mime,
+        )
+        assertEquals(
+            "application/octet-stream",
+            SafFinal.plan(external, "primary:Download/data.bin", "data.bin", null, "/storage/emulated/0", "application/octet-stream").mime,
+        )
+    }
+
+    @Test
+    fun oldNamePathStaysInSameFolder() {
+        assertEquals(
+            "/storage/emulated/0/Download/video.dash",
+            SafFinal.oldPath("/storage/emulated/0/Download/video.mp4", "video.dash"),
+        )
+        assertNull(SafFinal.oldPath("/storage/emulated/0/Download/video.mp4", "video.mp4"))
+        assertNull(SafFinal.oldPath("/storage/emulated/0/Download/video.mp4", "../video.dash"))
+        assertNull(SafFinal.oldPath(null, "video.dash"))
+    }
 }

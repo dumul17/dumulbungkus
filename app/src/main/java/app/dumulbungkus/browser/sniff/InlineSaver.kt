@@ -5,6 +5,7 @@ import android.net.Uri
 import android.webkit.WebView
 import android.widget.Toast
 import app.dumulbungkus.R
+import app.dumulbungkus.download.SafFinal
 import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.browser.tools.BrowserTools
@@ -188,7 +189,9 @@ internal class InlineSaver(private val host: Host) {
                     val doc = root.createFile("application/octet-stream", n) ?: throw IOException("berkas tidak bisa dibuat")
                     val out = app.contentResolver.openOutputStream(doc.uri) ?: throw IOException("berkas tidak bisa ditulis")
                     out.use { it.write(bytes) }
-                    doc.name ?: n
+                    val actual = doc.name ?: n
+                    SafFinal.announce(app, doc.uri, root.uri, actual) // v0.36.583: simpan browser final diumumkan
+                    actual
                 } catch (_: Exception) {
                     null
                 }
