@@ -144,7 +144,7 @@ class ZipDownloaderEngineTest {
         assertEquals("bytes=$cutAt-", h[1].range) // tetap diminta lanjut; server yang menolak, pengunduh yang melompati
     }
 
-    @Test fun changedSameSizeFileOnResumeRestartsInsteadOfSplicing() {
+    @Test fun changedSameSizeFileOnResumeFailsClearlyInsteadOfSplicing() {
         val lama = FakeServer.pattern(250_000, 11)
         val baru = FakeServer.pattern(250_000, 12) // ukuran sama, isi beda
         val cutAt = 90_000
@@ -171,13 +171,19 @@ class ZipDownloaderEngineTest {
         val name = dl.plan(info, true, true).single().name
         val r = runZip(dl, info)
 
-        assertTrue(r.failed.isEmpty())
-        assertTrue(baru.contentEquals(r.entries.getValue(name))) // utuh versi baru, bukan sambungan lama+baru
+        // Entry zip sesi ini sudah terbuka dan byte versi lama sudah tertulis; zip yang dialirkan
+        // tidak bisa ditarik/dipotong, jadi hasil yang benar gagal terang, bukan sambungan lama+baru.
+        // Ulang dari awal hanya untuk sisa yang belum terbuka (mis. .part folder sesi lalu).
+        assertEquals(1, r.failed.size)
+        assertTrue(r.failed[0].reason.contains("lanjutan ditolak"))
+        // entry yang sudah dibuka tetap ada (terpotong, isi versi lama saja) dan tercatat di laporan
+        assertEquals(listOf(name, ZipDirectory.REPORT_NAME), r.entries.keys.toList())
+        assertTrue(lama.copyOf(cutAt).contentEquals(r.entries.getValue(name)))
+        assertTrue(String(r.entries.getValue(ZipDirectory.REPORT_NAME)).contains("ganti.bin"))
         val h = server.hitsOn("/ganti.bin")
-        assertEquals(3, h.size)
+        assertEquals(2, h.size)
         assertEquals("bytes=$cutAt-", h[1].range)
         assertEquals("\"v1\"", h[1].ifRange)
-        assertNull(h[2].range) // ulang dari awal sesudah validator ditolak
     }
 
     @Test fun persistentServerErrorFailsAfterThreeAttemptsAndIsReported() {
