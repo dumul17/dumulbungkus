@@ -1,0 +1,1 @@
+The Leftover chip in Files now also shows rescued "(lama).part" leftovers when a newer finished file is in the same folder, so they are easy to clean up. Nothing is deleted automatically; deletion still goes through the Delete leftovers confirmation.

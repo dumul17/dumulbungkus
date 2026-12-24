@@ -27,6 +27,55 @@ class BerkasSisaTest {
         assertEquals(listOf("a (lama)", "a"), finalNamesFor(part("a (lama).part")))
     }
 
+    /** v0.36.589: .part penyisihan (lama) dikenali beserta file jadi saudaranya, termasuk remux; varian bernomor tidak diakui. */
+    @Test fun namaSisaDariPartPenyisihan() {
+        assertEquals(
+            listOf("a (lama).mp4", "a.mp4"),
+            asideSisaNames(part("a (lama).mp4.part")),
+        )
+        assertTrue("a.mp4" in asideSisaNames(part("a (lama 2).mp4.part")))
+        val hls = asideSisaNames(part("film (lama).ts.part"))
+        assertTrue("film.ts" in hls && "film.mp4" in hls)
+        assertFalse("film (1).mp4" in hls || "film (2).mp4" in hls)
+        assertFalse("film.m4a" in hls)
+        assertTrue("a" in asideSisaNames(part("a (lama).part")))
+        assertTrue("a.b.mp4" in asideSisaNames(part("a.b (lama).ts.part")))
+    }
+
+    /** v0.36.589: yang bukan .part penyisihan tidak pernah ikut chip Sisa lewat jalur nama. */
+    @Test fun bukanPartPenyisihanTidakIkut() {
+        // file final (lama) tanpa .part: bisa salinan penyelamatan satu-satunya
+        assertTrue(asideSisaNames(part("foto (lama).jpg")).isEmpty())
+        assertTrue(asideSisaNames(part("foto (lama 2).jpg")).isEmpty())
+        // .part biasa: bahan Lanjutkan, hanya uji awalan isi yang boleh menilainya
+        assertTrue(asideSisaNames(part("a.mp4.part")).isEmpty())
+        // mirip tapi bukan pola FolderSink
+        assertTrue(asideSisaNames(part("a(lama).mp4.part")).isEmpty())
+        assertTrue(asideSisaNames(part("keluarga (lama besar).mp4.part")).isEmpty())
+        assertTrue(asideSisaNames(part("cerita (lama-lama).txt.part")).isEmpty())
+        assertTrue(asideSisaNames(part("a (LAMA).mp4.part")).isEmpty())
+        assertTrue(asideSisaNames(part("a (lama 1).mp4.part")).isEmpty())
+        assertTrue(asideSisaNames(part("a (lama 0).mp4.part")).isEmpty())
+        assertTrue(asideSisaNames(part("a (lama).mp4.part.bak")).isEmpty())
+    }
+
+    /** v0.36.589: nama saja tidak cukup; file jadi saudara harus berisi dan tidak lebih tua dari `.part`. */
+    @Test fun partPenyisihanButuhFileJadiSaudaraLebihBaru() {
+        val p = Entry("p", "a (lama).mp4.part", "", 10L, 100L, 0)
+        fun jadi(size: Long, modified: Long) = mapOf("a.mp4" to Entry("f", "a.mp4", "", size, modified, 0))
+        assertTrue(hasNewerSibling(p, jadi(5L, 200L)))
+        assertFalse(hasNewerSibling(p, jadi(5L, 50L)))
+        assertFalse(hasNewerSibling(p, jadi(0L, 200L)))
+        assertFalse(hasNewerSibling(p, emptyMap()))
+        // varian bernomor yang lebih baru bukan bukti: bisa file lain dari browser/salin manual
+        assertFalse(hasNewerSibling(p, mapOf("a (1).mp4" to Entry("f", "a (1).mp4", "", 5L, 200L, 0))))
+        assertFalse(hasNewerSibling(p, mapOf("a (2).mp4" to Entry("f", "a (2).mp4", "", 5L, 200L, 0))))
+        assertFalse(hasNewerSibling(Entry("p", "a (lama).mp4.part", "", 10L, 0L, 0), jadi(5L, 200L)))
+        val f = fn(src(), "internal suspend fun findSisaPart(")
+        assertTrue("hasNewerSibling(e, files)" in f)
+        assertTrue("if (folderBusy) return emptyList()" in f)
+    }
+
     private fun src(): String {
         val d = AkarSumber.folderOrNull("ui")
         return File(checkNotNull(d) { "sumber tidak ketemu dari ${File(".").absolutePath}" }, "BerkasSisa.kt").readText()

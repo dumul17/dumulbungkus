@@ -1,0 +1,1 @@
+Chip Sisa di Berkas sekarang juga menampilkan sisa penyelamatan "(lama).part" kalau ada file jadi yang lebih baru di folder yang sama, jadi gampang dibersihkan. Tidak ada yang dihapus otomatis; penghapusan tetap lewat konfirmasi Hapus sisa.

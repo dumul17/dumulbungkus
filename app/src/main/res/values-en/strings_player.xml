@@ -30,7 +30,7 @@
     <string name="berkas_sisa_chip">Leftover (%1$d)</string>
     <string name="berkas_sisa_delete">Delete leftovers</string>
     <string name="berkas_sisa_title">Delete %1$d leftover files?</string>
-    <string name="berkas_sisa_msg">Total %1$s:\n\n%2$s\n\nOnly zips that already have another complete zip, and .part files identical to the start of their finished file, will be deleted. The Resume record for leftover zips will also be deleted. This cannot be undone.</string>
+    <string name="berkas_sisa_msg">Total %1$s:\n\n%2$s\n\nOnly zips that already have another complete zip, and .part files identical to the start of their finished file, will be deleted. \"(lama).part\" leftovers are also deleted when a newer finished file exists, even if the content differs. The Resume record for leftover zips will also be deleted. This cannot be undone.</string>
     <string name="berkas_sisa_none">No leftover files remain</string>
     <string name="tab_berkas">Files</string>
     <string name="berkas_search">Search this folder and subfolders</string>

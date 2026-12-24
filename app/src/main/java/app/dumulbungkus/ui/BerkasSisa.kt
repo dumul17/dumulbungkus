@@ -170,9 +170,53 @@ private suspend fun isPrefixOf(ctx: Context, tree: Uri, part: Entry, full: Entry
 }
 
 /**
+ * v0.36.589: nama file jadi saudara untuk `.part` hasil penyisihan (`x (lama).ext.part`, `x (lama 2).ext.part`):
+ * nama aslinya, nama tanpa `(lama)`, dan hasil remux se-batang (`.ts`/`.dash` jadi `.mp4`). Varian bentrok
+ * bernomor tidak diakui: penomoran unduhan/remux mulai dari `(2)`, sedangkan `(1)` lazim dibuat browser atau
+ * salin manual, jadi file bernomor yang lebih baru bukan bukti `.part` ini sudah digantikan. Kosong kalau [e]
+ * bukan `.part` penyisihan: `.part` biasa adalah bahan Lanjutkan, dan file
+ * final bernama `(lama)` tanpa `.part` bisa jadi salinan penyelamatan satu-satunya, tidak pernah ikut chip Sisa.
+ * Nomor `(lama 1)`/`(lama 0)` tidak pernah ditulis FolderSink (mulai tanpa nomor, lalu 2), jadi tidak diakui.
+ */
+internal fun asideSisaNames(e: Entry): List<String> {
+    if (!e.isPart) return emptyList()
+    val base = e.name.dropLast(".part".length)
+    val m = ASIDE_NAME.find(base) ?: return emptyList()
+    val num = m.groupValues[1].trim().toIntOrNull()
+    if (num != null && num < 2) return emptyList()
+    val stem = base.substring(0, m.range.first)
+    val ext = m.groupValues[2]
+    val out = ArrayList<String>()
+    fun add(name: String) {
+        if (name !in out) out.add(name)
+    }
+    add(base)
+    add(stem + ext)
+    if (ext.lowercase() == ".ts" || ext.lowercase() == ".dash") {
+        add("$stem.mp4")
+    }
+    return out
+}
+
+/**
+ * v0.36.589: true kalau [files] memuat file jadi saudara `.part` penyisihan [e] yang tidak kosong dan tidak lebih tua
+ * darinya (ganti nama tidak mengubah tanggal). File lama yang sudah ada sebelum `.part` itu ditulis bukan bukti ada
+ * unduhan yang lebih baru. Tanggal tidak diketahui (0) = bukan bukti.
+ */
+internal fun hasNewerSibling(e: Entry, files: Map<String, Entry>): Boolean =
+    e.modified > 0L && asideSisaNames(e).any { name ->
+        val f = files[name]
+        f != null && f.size > 0L && f.modified >= e.modified
+    }
+
+/**
  * v0.35.51: `.part` di [list] yang sisa. Dasarnya isi file, bukan nama atau ukuran saja: `.part` tanpa file jadi, atau
  * yang isinya beda, adalah bahan Lanjutkan dan tidak pernah ikut. Selama ada unduhan mode folder yang jalan atau antre
  * ([folderBusy]) tidak ada `.part` yang dinilai, karena yang sedang ditulis bisa saja masih sama dengan file lama.
+ * v0.36.589: pengecualian `.part` penyisihan `(lama)` ([asideSisaNames]): ia sudah digantikan percobaan unduhan
+ * yang lebih baru, jadi kalau file jadi saudaranya yang lebih baru ([hasNewerSibling]) ada di folder yang sama ia tampil di chip Sisa walau isinya beda
+ * dari file jadi itu (mis. segmen HLS berubah lalu diunduh ulang utuh). Tanpa file jadi saudara ia tidak tampil:
+ * bisa jadi salinan penyelamatan satu-satunya. Penghapusan tetap lewat dialog Hapus sisa yang menghitung ulang.
  */
 internal suspend fun findSisaPart(
     ctx: Context,
@@ -186,6 +230,11 @@ internal suspend fun findSisaPart(
     val hits = ArrayList<PartSisa>()
     for (e in list) {
         if (!e.isPart) continue
+        // v0.36.589: .part penyisihan (lama) yang punya file jadi saudara lebih baru = sisa, tanpa banding isi
+        if (hasNewerSibling(e, files)) {
+            hits.add(PartSisa(e))
+            continue
+        }
         for (name in finalNamesFor(e)) {
             val full = files[name] ?: continue
             val key = "${docUri(tree, e)}|${e.size}|${e.modified}|${full.docId}|${full.size}|${full.modified}"
