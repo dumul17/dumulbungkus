@@ -9,6 +9,9 @@ package app.dumulbungkus.download
 /** Status satu file yang sedang ditulis ke zip. */
 internal class Entry(val name: String, size: Long) {
     var open = false
+
+    /** v0.36.580 r3: [done] byte pertama disalin dari zip lama sebelum sesi ini (bukan ditulis sesi ini), jadi belum terverifikasi sesi ini. */
+    var prefilled = false
     var done = 0L
     var expected = size
     var complete = false

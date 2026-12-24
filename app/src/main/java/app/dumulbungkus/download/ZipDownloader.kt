@@ -423,6 +423,7 @@ class ZipDownloader(
         val buf = ByteArray(64 * 1024)
         val okNames = HashSet<String>() // lihat downloadToZip
         val seenNames = HashSet<String>() // v0.36.111: nama entry zip lama yang sudah dibaca
+        val setAsideOld = LinkedHashSet<String>() // v0.36.580 r4: entry HLS/DASH lama yang tidak disalin di lintasan utama
         val total = failed.size
         val overallTotal = failed.sumOf { it.file.size }
         var completed = 0L
@@ -500,6 +501,17 @@ class ZipDownloader(
                         continue
                     }
 
+                    // v0.36.580 r3 (H5 sisa): file HLS/DASH tidak disalin dari zip lama. Byte salinan masuk zip baru
+                    // sebelum playlist dibaca, jadi batas terverifikasi catatan ukuran+CRC tidak bisa memotongnya
+                    // di pumpHls (entry sudah open) dan segmen yang berubah bisa tersambung jadi COMPLETE campuran.
+                    // Entry lama dikuras, file diunduh ulang penuh di bawah; harga kuota, bukan file campuran.
+                    // r4: kalau unduh ulangnya gagal (link kedaluwarsa), isinya diselamatkan sesudah semua unduhan.
+                    if (ff.file.kind.sizeIsEstimate) {
+                        Log.i("ZipDownloader", "entry HLS/DASH zip lama tidak disalin, unduh ulang: $name")
+                        if (state != null && !state.broken && state.done > 0L) setAsideOld += name
+                        if (drainEntry(zin, buf) { ensureActive() } != DRAIN_OK) break
+                        continue
+                    }
                     // v0.36.570 (NB-M3): entry terpotong persis di ukuran rencana belum terbukti utuh: CRC/
                     // descriptor-nya adalah bagian yang hilang, jadi byte-nya tidak disalin apa adanya.
                     // Aliran memang habis di entry ini, jadi berhenti membaca; file diunduh ulang penuh di bawah.
@@ -525,6 +537,7 @@ class ZipDownloader(
                     if (ff.file.size > 0) {
                         zip.putNextEntry(ZipEntry(name))
                         entry.open = true
+                        entry.prefilled = true // byte salinan zip lama; pumpHls wajib memverifikasinya dulu (580 r3)
                         while (true) {
                             ensureActive()
                             val n = try {
@@ -583,6 +596,36 @@ class ZipDownloader(
                 }
             }
 
+            // v0.36.580 r4: unduh ulang HLS/DASH gagal = zip baru tidak boleh kehilangan yang sudah ada di zip lama
+            // (bisa jadi video utuh). Disalin terpisah bernama "(lama)", tidak pernah disambung ke unduhan baru.
+            val rescue = setAsideOld.filterTo(HashSet()) { it !in okNames }
+            if (rescue.isNotEmpty()) {
+                val used = HashSet<String>(seenNames).apply { addAll(byName.keys) }
+                ZipInputStream(BufferedInputStream(source(), 64 * 1024)).use { zin ->
+                    while (rescue.isNotEmpty()) {
+                        ensureActive()
+                        val src = try {
+                            zin.nextEntry
+                        } catch (_: Exception) {
+                            null
+                        } ?: break
+                        if (!rescue.remove(src.name)) continue
+                        zip.putNextEntry(ZipEntry(oldCopyName(src.name, used)))
+                        while (true) {
+                            ensureActive()
+                            val n = try {
+                                zin.read(buf)
+                            } catch (_: Exception) {
+                                -1
+                            }
+                            if (n == -1) break
+                            zip.write(buf, 0, n)
+                        }
+                        zip.closeEntry()
+                    }
+                }
+            }
+
             } catch (ce: CancellationException) {
                 writeCancelReport(zip, failed.filter { it.name !in okNames }, brokenExtra)
                 throw ce
@@ -595,6 +638,18 @@ class ZipDownloader(
             }
         }
         MergeResult(still, brokenExtra)
+    }
+
+    /** v0.36.580 r4: `a/v.ts` jadi `a/v (lama).ts`, lalu `(lama 2)`, dst; nama yang sudah dipakai dilewati. */
+    private fun oldCopyName(name: String, used: MutableSet<String>): String {
+        val dot = name.lastIndexOf('.').takeIf { it > name.lastIndexOf('/') + 1 } ?: name.length
+        var n = 1
+        while (true) {
+            val tag = if (n == 1) " (lama)" else " (lama $n)"
+            val candidate = name.substring(0, dot) + tag + name.substring(dot)
+            if (used.add(candidate)) return candidate
+            n++
+        }
     }
 
     /**

@@ -1,0 +1,1 @@
+Resuming an HLS download into a folder now only keeps bytes covered by the size and CRC record and re-downloads the rest (with no record at all, the old .part file is set aside). Resuming from an old zip re-downloads HLS/DASH files from the start, so a changed segment cannot splice into a mixed file; if that re-download fails, the old content is kept as "(lama)".

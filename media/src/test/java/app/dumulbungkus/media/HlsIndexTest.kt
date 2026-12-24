@@ -54,6 +54,35 @@ class HlsIndexTest {
         assertArrayEquals(longArrayOf(-1L, -1L, -1L), HlsIndex.load("crc-test", 3))
     }
 
+    /**
+     * v0.36.580 (H5 sisa): batas byte `.part` yang boleh diteruskan. Ekor sesudah catatan ukuran+CRC
+     * dipotong dan diunduh ulang, bukan diteruskan jadi campuran.
+     */
+    @Test fun verifiedDoneCutsUnverifiedTail() {
+        val sizes = longArrayOf(30_000L, 150_000L, -1L)
+        // tanpa catatan sama sekali: mulai dari awal
+        assertEquals(0L, HlsIndex.verifiedDone(longArrayOf(-1L, -1L, -1L), null, 130_000L))
+        // catatan pra-572 (ukuran ada, CRC tidak): potongan batas diunduh ulang dari awalnya
+        assertEquals(30_000L, HlsIndex.verifiedDone(sizes, null, 130_000L))
+        // provisional negatif bukan ukuran terbukti: sama, batas di awal potongan itu
+        assertEquals(30_000L, HlsIndex.verifiedDone(longArrayOf(30_000L, -150_001L, -1L), null, 130_000L))
+        // catatan CRC tertinggal dari .part (kill di jendela simpan): hanya sampai prefix terbukti
+        assertEquals(80_000L, HlsIndex.verifiedDone(sizes, HlsIndex.Prefix(1, 50_000L, 7L), 181_000L))
+        // resume normal ber-CRC: catatan persis di titik lanjut, tidak ada yang dipotong
+        assertEquals(130_000L, HlsIndex.verifiedDone(sizes, HlsIndex.Prefix(1, 100_000L, 7L), 130_000L))
+        // .part lebih pendek dari catatan CRC: potong ke awal potongan batas, jangan lanjut ke lubang
+        assertEquals(30_000L, HlsIndex.verifiedDone(sizes, HlsIndex.Prefix(1, 100_000L, 7L), 90_000L))
+        // catatan CRC melebihi ukuran terbukti potongannya: tidak dipercaya
+        assertEquals(30_000L, HlsIndex.verifiedDone(sizes, HlsIndex.Prefix(1, 200_000L, 7L), 230_000L))
+        // semua potongan tercatat dan .part persis totalnya: utuh; ekor di luar total dipotong
+        val all = longArrayOf(30_000L, 150_000L, 5_000L)
+        assertEquals(185_000L, HlsIndex.verifiedDone(all, null, 185_000L))
+        assertEquals(185_000L, HlsIndex.verifiedDone(all, null, 190_000L))
+        // titik lanjut persis di batas potongan berikutnya: tidak ada ekor, tidak dipotong
+        assertEquals(30_000L, HlsIndex.verifiedDone(longArrayOf(30_000L, -1L, -1L), null, 30_000L))
+        assertEquals(0L, HlsIndex.verifiedDone(sizes, null, 0L))
+    }
+
     /** v0.36.572: bentuk catatan CRC rusak diperlakukan seperti catatan lama (tanpa verifikasi), bukan crash. */
     @Test fun malformedPrefixRecordIsIgnored() {
         assertNull(HlsIndex.parsePrefix(""))

@@ -100,6 +100,38 @@ object HlsIndex {
         prefs?.edit()?.putString(key + CRC_SUFFIX, "${prefix.index}:${prefix.len}:${prefix.crc}")?.apply()
     }
 
+    /**
+     * v0.36.580 (H5 sisa): byte `.part` terbanyak yang boleh diteruskan apa adanya saat Lanjutkan sesi baru.
+     *
+     * Catatan ukuran membuktikan batas potongan yang sudah selesai, catatan CRC membuktikan isi prefix potongan
+     * batas. Byte sesudah keduanya tidak terverifikasi: catatan bisa tertinggal dari isi `.part` (proses
+     * dimatikan paksa di jendela simpan berkala/`apply()` async), catatan bisa hilang, atau catatan pra-572
+     * belum punya CRC. Dulu ekor itu diteruskan dan segmen yang menyusut/berubah isi di jendela tersebut bisa
+     * tersambung bergeser lalu dinyatakan COMPLETE campuran. Sekarang pemanggil memotong `.part` balik ke
+     * batas ini dan mengunduh ulang ekornya: harga paling banyak ekor tak terverifikasi, bukan file campuran.
+     *
+     * Aturan: potongan berukuran terbukti yang seluruhnya di dalam [done] dilewati; potongan batas hanya
+     * diteruskan sampai [Prefix.len] bila catatan CRC-nya menunjuk potongan itu dan tidak melebihi ukuran
+     * terbuktinya; tanpa CRC, potongan batas diunduh ulang dari awalnya; tanpa catatan sama sekali hasilnya 0
+     * (mulai dari awal). `.part` yang lebih pendek dari catatan dipotong ke awal potongan batas, bukan
+     * diteruskan ke lubang di tengah potongan sebelumnya.
+     */
+    fun verifiedDone(sizes: LongArray, prefix: Prefix?, done: Long): Long {
+        if (done <= 0L) return 0L
+        var cum = 0L
+        for (i in sizes.indices) {
+            if (prefix != null && prefix.index == i) {
+                if (sizes[i] >= 0L && prefix.len > sizes[i]) return cum // catatan CRC melebihi ukuran terbukti: tidak dipercaya
+                return if (prefix.len <= done - cum) cum + prefix.len else cum
+            }
+            val known = sizes[i]
+            if (known < 0L) return cum // potongan batas tanpa ukuran terbukti (provisional/belum diketahui) dan tanpa CRC
+            if (known > done - cum) return cum // potongan batas berukuran terbukti tapi isinya belum terverifikasi CRC
+            cum += known
+        }
+        return cum // semua potongan tercatat; ekor di luar total playlist tidak terverifikasi
+    }
+
     /** Uraikan `indeks:panjang:crc`; bentuk rusak/negatif = null (diperlakukan seperti catatan lama, tanpa verifikasi). */
     internal fun parsePrefix(s: String): Prefix? {
         val parts = s.split(':')

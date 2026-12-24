@@ -389,7 +389,7 @@ class ZipDownloaderHlsTest {
         }
     }
 
-    /** Catatan ukuran hilang (proses dimatikan, alamat ganti path): .part yang melewati lebih dari satu segmen tetap bisa dilanjutkan. */
+    /** v0.36.580: catatan hilang = sisa tak terverifikasi dipotong ke nol dan diunduh ulang; hasil tetap COMPLETE isi sekarang. */
     @Test fun resumeWithoutSizeIndexStillCompletes() {
         mount()
         val extractor = HlsFakeExtractor()
@@ -412,7 +412,7 @@ class ZipDownloaderHlsTest {
         }
     }
 
-    /** Catatan ukuran hilang (proses dimatikan, alamat ganti path): .part yang melewati lebih dari satu segmen tetap bisa dilanjutkan. */
+    /** v0.36.580: catatan hilang = sisa tak terverifikasi dipotong ke nol dan diunduh ulang; hasil tetap COMPLETE isi sekarang. */
     @Test fun parallelResumeWithoutSizeIndexStillCompletes() {
         mount()
         val extractor = HlsFakeExtractor(maxConnections = 3)
@@ -725,6 +725,124 @@ class ZipDownloaderHlsTest {
         }
     }
 
+    /**
+     * v0.36.580 (H5 sisa): catatan hilang sama sekali dan segmen batas menyusut. Dulu jalur lama menyambung
+     * di batas salah lalu FATAL sisa lebih besar (atau campuran). Sekarang sisa tak terverifikasi dipotong
+     * ke nol dan hasil akhirnya isi playlist sekarang persis.
+     */
+    @Test fun resumeWithoutIndexAndShrunkSegmentRedownloadsCurrentPlaylist() {
+        val shrunk = FakeServer.pattern(50_000, 44)
+        mountSeg1(shrunk)
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1.copyOf(100_000) // versi lama, tanpa catatan apa pun
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue((seg0 + shrunk + seg2).contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.580: tanpa catatan, segmen batas sama ukuran beda isi: hasil harus versi sekarang utuh, bukan campuran. */
+    @Test fun resumeWithoutIndexAndSameSizeDifferentContentIsNotMixed() {
+        val changed = FakeServer.pattern(seg1.size, 44)
+        mountSeg1(changed)
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1.copyOf(100_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue((seg0 + changed + seg2).contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.580: sama seperti di atas, jalur paralel. */
+    @Test fun parallelResumeWithoutIndexAndSameSizeDifferentContentIsNotMixed() {
+        val changed = FakeServer.pattern(seg1.size, 44)
+        mountSeg1(changed)
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 3 })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1.copyOf(100_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue((seg0 + changed + seg2).contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /**
+     * v0.36.580: catatan CRC tertinggal (kill di jendela simpan), .part sudah masuk segmen 3, segmen 2
+     * sekarang menyusut ke antara recorded.len dan already. Ekor tak terverifikasi dipotong ke prefix CRC,
+     * hasil akhir isi playlist sekarang, bukan campuran dan bukan FATAL palsu.
+     */
+    @Test fun laggingPrefixRecordAndShrunkSegmentRedownloadsTail() {
+        val shrunk = FakeServer.pattern(80_000, 44)
+        // prefix 50.000 pertama harus sama supaya CRC lolos: versi sekarang = prefix lama + ekor baru pendek
+        val seg1Now = seg1.copyOf(50_000) + shrunk.copyOf(30_000)
+        mountSeg1(seg1Now)
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 50_000L, crcOf(seg1, 50_000)))
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1 + seg2.copyOf(1_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue((seg0 + seg1Now + seg2).contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.580: sama seperti di atas, jalur paralel. */
+    @Test fun parallelLaggingPrefixRecordAndShrunkSegmentRedownloadsTail() {
+        val shrunk = FakeServer.pattern(80_000, 44)
+        val seg1Now = seg1.copyOf(50_000) + shrunk.copyOf(30_000)
+        mountSeg1(seg1Now)
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 3 })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 50_000L, crcOf(seg1, 50_000)))
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1 + seg2.copyOf(1_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue((seg0 + seg1Now + seg2).contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
     /** v0.36.576 (DM2): varian provisional jalur paralel juga menyebut "menyusut", bukan "berubah ukuran". */
     @Test fun parallelProvisionalSegmentShrunkBelowWrittenSaysShrunk() {
         val shrunk = FakeServer.pattern(50_000, 44)
@@ -750,6 +868,108 @@ class ZipDownloaderHlsTest {
         } finally {
             HlsIndex.clear(key)
         }
+    }
+
+    /**
+     * v0.36.580 r3: lanjut dari zip lama. Entry HLS lama (segmen 2 versi lama, tanpa catatan) tidak disalin
+     * ke zip baru; file diunduh ulang penuh, jadi segmen yang berubah isi tidak tersambung jadi campuran.
+     * Dulu byte salinan masuk sebelum playlist dibaca dan pemotongan pumpHls dilewati (entry sudah open).
+     */
+    @Test fun mergeFromOldZipRedownloadsHlsInsteadOfSplicingChangedSegment() {
+        val changed = FakeServer.pattern(seg1.size, 44)
+        mountSeg1(changed)
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        val old = ByteArrayOutputStream().also { baos ->
+            java.util.zip.ZipOutputStream(baos).use { z ->
+                z.putNextEntry(java.util.zip.ZipEntry(name))
+                z.write(seg0 + seg1.copyOf(100_000)) // sisa sesi lalu: segmen 2 versi lama
+                z.closeEntry()
+            }
+        }.toByteArray()
+        val out = ByteArrayOutputStream()
+        try {
+            val r = runBlocking { dl.mergeToZip(plan, { ByteArrayInputStream(old) }, out) { } }
+            assertTrue(r.still.isEmpty())
+            val entries = LinkedHashMap<String, ByteArray>()
+            ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { z ->
+                while (true) {
+                    val e = z.nextEntry ?: break
+                    entries[e.name] = z.readBytes()
+                }
+            }
+            assertTrue((seg0 + changed + seg2).contentEquals(entries.getValue(name)))
+            // diunduh ulang penuh: semua segmen diminta, bukan diteruskan dari byte salinan
+            for (p in listOf("/hls/seg0.ts", "/hls/seg1.ts", "/hls/seg2.ts")) {
+                assertEquals(1, server.hitsOn(p).size)
+            }
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.580 r3: sama seperti di atas, tiga koneksi. */
+    @Test fun parallelMergeFromOldZipRedownloadsHlsInsteadOfSplicingChangedSegment() {
+        val changed = FakeServer.pattern(seg1.size, 44)
+        mountSeg1(changed)
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 3 })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        val old = ByteArrayOutputStream().also { baos ->
+            java.util.zip.ZipOutputStream(baos).use { z ->
+                z.putNextEntry(java.util.zip.ZipEntry(name))
+                z.write(seg0 + seg1.copyOf(100_000))
+                z.closeEntry()
+            }
+        }.toByteArray()
+        val out = ByteArrayOutputStream()
+        try {
+            val r = runBlocking { dl.mergeToZip(plan, { ByteArrayInputStream(old) }, out) { } }
+            assertTrue(r.still.isEmpty())
+            val entries = LinkedHashMap<String, ByteArray>()
+            ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { z ->
+                while (true) {
+                    val e = z.nextEntry ?: break
+                    entries[e.name] = z.readBytes()
+                }
+            }
+            assertTrue((seg0 + changed + seg2).contentEquals(entries.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.580 r4: link mati saat unduh ulang, isi HLS dari zip lama tidak boleh hilang. */
+    @Test fun mergeFromOldZipKeepsOldHlsWhenRedownloadFails() {
+        val extractor = HlsFakeExtractor() // tanpa mount(): playlist 404
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val old = ByteArrayOutputStream().also { baos ->
+            java.util.zip.ZipOutputStream(baos).use { z ->
+                z.putNextEntry(java.util.zip.ZipEntry(name))
+                z.write(joined)
+                z.closeEntry()
+            }
+        }.toByteArray()
+        val out = ByteArrayOutputStream()
+        val r = runBlocking { dl.mergeToZip(plan, { ByteArrayInputStream(old) }, out) { } }
+        assertEquals(1, r.still.size)
+        val entries = LinkedHashMap<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                entries[e.name] = z.readBytes()
+            }
+        }
+        assertTrue(joined.contentEquals(entries.getValue(name.removeSuffix(".ts") + " (lama).ts")))
     }
 
     private fun bigPlaylistText(count: Int): String = buildString {

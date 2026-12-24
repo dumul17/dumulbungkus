@@ -117,6 +117,44 @@ internal class HlsTransport(
         // yang menyusut/berubah isi di jendela lag itu diterima saat resume. Sekarang tiap >= 1 MB byte
         // baru tertulis (sekuensial maupun paralel, termasuk sesudah fallback) catatan diminta simpan;
         // yang masih di luar kendali hanya flush prefs/SAF sesudah permintaan itu.
+        // v0.36.580 (H5 sisa): sesi baru (sink belum dibuka) hanya boleh meneruskan byte yang terverifikasi
+        // catatan ukuran+CRC. Ekor `.part` sesudah batas itu dipotong balik (FolderSink.begin memotong ke
+        // resumeAt; kalau resumeAt 0, `.part` lama disisihkan, bukan dipotong) dan diunduh ulang, supaya segmen yang
+        // menyusut/berubah isi selagi catatan tertinggal tidak tersambung bergeser jadi COMPLETE campuran.
+        // Lanjut dari zip lama: entry HLS/DASH tidak disalin sama sekali oleh mergeToZip (diunduh ulang penuh),
+        // karena byte yang sudah masuk zip baru tidak bisa dipotong di sini. Kalau sumber HLS baru ketahuan saat
+        // resolve (jenis rencana bukan HLS/DASH) dan byte salinan zip lama sudah terlanjur masuk, ekor tak
+        // terverifikasi tidak diteruskan: FATAL, bukan COMPLETE campuran.
+        // Percobaan ulang dalam sesi yang sama (sink sudah dibuka) tidak dipotong: prefix di memori mengikuti
+        // tiap tulisan, dan memotong di tengah sink terbuka justru menggeser posisi tulis.
+        var resumeBoundary = -1 // potongan pertama yang diunduh ulang sesudah pemotongan
+        var resumeWritten = 0L // byte potongan batas yang tadinya sudah tertulis sebelum dipotong
+        if (e.prefilled && e.done > 0L) {
+            // byte salinan zip lama sudah di dalam zip baru dan tidak bisa dipotong: hanya boleh diteruskan
+            // kalau seluruhnya terverifikasi catatan; selain itu gagal terang, jangan COMPLETE campuran
+            if (HlsIndex.verifiedDone(sizes, prefix.get(), e.done) < e.done) {
+                note(e, "hls", "sisa dari zip lama tidak terverifikasi catatan ukuran/CRC, tidak diteruskan")
+                return Pump.FATAL
+            }
+            e.prefilled = false // terverifikasi; percobaan ulang sesi ini menulis sendiri
+        }
+        if (!e.open && e.done > 0L) {
+            val verified = HlsIndex.verifiedDone(sizes, prefix.get(), e.done)
+            if (verified < e.done) {
+                var cumBefore = 0L
+                for (i in units.indices) {
+                    if (sizes[i] >= 0L && sizes[i] <= verified - cumBefore) {
+                        cumBefore += sizes[i]
+                    } else {
+                        resumeBoundary = i
+                        resumeWritten = (e.done - cumBefore).coerceAtLeast(0L)
+                        break
+                    }
+                }
+                Log.i("BungkusHls", "sisa tak terverifikasi ${e.done - verified} byte dipotong, diunduh ulang dari byte $verified n=${e.name}")
+                e.done = verified
+            }
+        }
         val sinceSave = AtomicLong(0L)
         val saveIndex = {
             HlsIndex.save(idxKey, sizes)
@@ -132,7 +170,7 @@ internal class HlsTransport(
             // v0.36.8: beberapa koneksi sekaligus. FALLBACK (potongan terlalu besar untuk ditahan di memori) = lanjut satu per satu
             // dari yang sudah tertulis; hasil lain (PAUSED/INTERRUPTED) langsung dikembalikan seperti jalur satu per satu.
             if (conns > 1 && units.size > 1) {
-                val pr = hlsParallel(c, e, units, sizes, src, host, conns, prefix, noteWritten)
+                val pr = hlsParallel(c, e, units, sizes, src, host, conns, prefix, noteWritten, resumeBoundary, resumeWritten)
                 if (pr == Pump.COMPLETE) {
                     cum = sizes.sum()
                     finished = units.size
@@ -158,7 +196,7 @@ internal class HlsTransport(
                 var tries = 0
                 while (true) {
                     try {
-                        total = hlsUnit(c, e, units[i], src.headers, host, keys, cum, sizes[i], i, prefix, noteWritten) { sizes[i] = it }
+                        total = hlsUnit(c, e, units[i], src.headers, host, keys, cum, sizes[i], i, prefix, noteWritten, if (i == resumeBoundary) resumeWritten else 0L) { sizes[i] = it }
                         break
                     } catch (fatal: HlsFatal) {
                         // v0.36.562 (H5): potongan berubah ukuran dari yang sudah tertulis; mengulang tidak menolong
@@ -271,6 +309,11 @@ internal class HlsTransport(
             e.ahead = 0L
         }
         val merged = HlsVtt.merge(parts)
+        if (e.prefilled && e.done > 0L) {
+            // v0.36.580 r3: byte salinan zip lama tidak bisa dicocokkan ke hasil gabungan sekarang
+            note(e, "hls", "sisa subtitle dari zip lama tidak terverifikasi, tidak diteruskan")
+            return Pump.FATAL
+        }
         if (e.done > merged.size) {
             note(e, "hls", "sisa unduhan (${e.done} byte) lebih besar dari subtitle sekarang (${merged.size} byte)")
             return Pump.FATAL
@@ -306,6 +349,7 @@ internal class HlsTransport(
         unitIndex: Int = -1,
         prefix: AtomicReference<HlsIndex.Prefix?> = AtomicReference(null),
         noteWritten: (Long) -> Unit = {},
+        resumedWritten: Long = 0L,
         onSize: (Long) -> Unit = {},
     ): Long {
         val httpUrl = u.url.toHttpUrlOrNull() ?: throw IOException("alamat potongan tidak valid")
@@ -345,12 +389,17 @@ internal class HlsTransport(
                 // ditulis. Dulu potongan menyusut yang masih lebih panjang dari [already] menulis ekor versi
                 // pendeknya dulu baru FATAL di EOF; resume berikutnya melewati ekor salah itu dan berkas
                 // campuran bisa dinyatakan lengkap.
-                if (already > 0L && knownSize >= 0L && cipher == null) {
+                // v0.36.580: [resumedWritten] = byte potongan ini yang sudah tertulis sebelum ekor tak
+                // terverifikasi dipotong di pumpHls. Deklarasi tetap dinilai lawan byte itu, supaya segmen
+                // berukuran terbukti yang menyusut tetap FATAL "menyusut" sebelum ekor barunya tertulis,
+                // bukan diterima hanya karena titik lanjut sudah dimundurkan.
+                val writtenBefore = maxOf(already, resumedWritten)
+                if (writtenBefore > 0L && knownSize >= 0L && cipher == null) {
                     val declared = if (u.rangeLen >= 0L) u.rangeLen else body.contentLength()
                     if (declared > 0L && declared != knownSize) {
                         // v0.36.562 (H5): di bawah byte yang sudah tertulis disebut "menyusut", pesannya dipakai user dan test
-                        if (declared < already) {
-                            throw HlsFatal("potongan menyusut: sudah tertulis $already byte, sekarang hanya $declared byte")
+                        if (declared < writtenBefore) {
+                            throw HlsFatal("potongan menyusut: sudah tertulis $writtenBefore byte, sekarang hanya $declared byte")
                         }
                         throw HlsFatal("potongan berubah ukuran: dulu $knownSize byte, sekarang $declared byte")
                     }
@@ -455,7 +504,12 @@ internal class HlsTransport(
                 if ((knownSize >= 0L || (recorded == null && provisional >= 0L)) && total < already) { // tanpa catatan ukuran, [already] bisa mencakup potongan berikutnya
                     throw HlsFatal("potongan menyusut: sudah tertulis $already byte, sekarang hanya $total byte")
                 }
-                if (already > 0L && knownSize >= 0L && total != knownSize) {
+                if (writtenBefore > 0L && knownSize >= 0L && total != knownSize) {
+                    // chunked tanpa deklarasi: ekor versi lain sempat tertulis, tapi resume berikutnya
+                    // memotongnya lagi ke batas terverifikasi, jadi tidak pernah jadi COMPLETE campuran
+                    if (total < writtenBefore) {
+                        throw HlsFatal("potongan menyusut: sudah tertulis $writtenBefore byte, sekarang hanya $total byte")
+                    }
                     throw HlsFatal("potongan berubah ukuran: dulu $knownSize byte, sekarang $total byte")
                 }
                 total
@@ -485,6 +539,8 @@ internal class HlsTransport(
         conns: Int,
         prefix: AtomicReference<HlsIndex.Prefix?>,
         noteWritten: (Long) -> Unit = {},
+        resumeBoundary: Int = -1,
+        resumeWritten: Long = 0L,
     ): Pump? {
         // potongan di depan yang seluruhnya sudah tertulis (catatan ukuran ada) dilewati tanpa unduh
         var first = 0
@@ -605,11 +661,14 @@ internal class HlsTransport(
                     note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah ukuran: sudah tertulis $already byte, sekarang ${chunk.size} byte")
                     return Pump.FATAL
                 }
-                if (already > 0L && knownSize >= 0L && chunk.size.toLong() != knownSize) {
-                    if (chunk.size < already) {
-                        note(e, "hls", "potongan ${first + k + 1} dari ${units.size} menyusut: sudah tertulis $already byte, sekarang hanya ${chunk.size} byte")
+                // v0.36.580: sama seperti sekuensial, byte boundary sebelum pemotongan ekor tak
+                // terverifikasi tetap jadi pembanding "menyusut" walau titik lanjut sudah dimundurkan
+                val writtenBefore = if (first + k == resumeBoundary) maxOf(already, resumeWritten) else already
+                if (writtenBefore > 0L && knownSize >= 0L && chunk.size.toLong() != knownSize) {
+                    if (chunk.size < writtenBefore) {
+                        note(e, "hls", "potongan ${first + k + 1} dari ${units.size} menyusut: sudah tertulis $writtenBefore byte, sekarang hanya ${chunk.size} byte")
                     } else {
-                        note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah ukuran: sudah tertulis $already byte dari $knownSize, sekarang ${chunk.size} byte")
+                        note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah ukuran: sudah tertulis $writtenBefore byte dari $knownSize, sekarang ${chunk.size} byte")
                     }
                     return Pump.FATAL
                 }
