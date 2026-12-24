@@ -88,7 +88,7 @@ internal class SequentialTransport(
             // v0.36.587 (M11): validator versi byte lama wajib cocok sebelum satu byte pun disambung.
             // Ukuran sama tidak membuktikan versi sama. Belum terbuka = ulang dari awal; sudah terbuka
             // (entry zip salinan lama / byte sesi ini) = gagal terang, jangan sambung campuran.
-            val ifRange = req.header("If-Range")
+            val ifRange = call.request().header("If-Range")
             if (resuming && ifRange != null) {
                 val problem = ResumeCheck.validatorProblem(ifRange, r.code, r.header("ETag"), r.header("Last-Modified"))
                 if (problem != null) {

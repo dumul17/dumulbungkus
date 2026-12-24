@@ -1,0 +1,1 @@
+Follow-up fix: the app builds again after the If-Range validator change. Download resume behavior is unchanged.
