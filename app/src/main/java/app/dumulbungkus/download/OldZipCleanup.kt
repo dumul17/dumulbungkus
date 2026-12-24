@@ -92,6 +92,7 @@ internal class OldZipCleanup(
             }
         }
         if (renamed != null) {
+            SafFinal.announce(ctx, renamed, displayName = finalName, mime = "application/zip") // v0.36.582: nama final diumumkan
             // catatan zip gabungan pindah ke Uri dan nama barunya supaya Lanjutkan tetap mengenalinya
             val rec = Sessions.load(ctx).firstOrNull { !it.folder && it.zipUri == fresh.toString() }
             if (rec != null) {

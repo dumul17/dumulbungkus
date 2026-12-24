@@ -1,0 +1,1 @@
+Finished downloads, zips, and converted MP4 files are now announced to storage when done, so other apps see their real size right away instead of showing 0 B for several minutes.

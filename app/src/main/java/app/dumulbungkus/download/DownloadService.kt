@@ -424,6 +424,8 @@ class DownloadService : Service() {
                 if (!TargetProbe(this@DownloadService).verifyFreshZip(p.uri, okPlan)) {
                     throw IOException("zip hasil tidak terbukti utuh atau kosong")
                 }
+                // v0.36.582: zip terbukti utuh; umumkan supaya app lain tidak membaca ukuran basi 0 B
+                SafFinal.announce(this@DownloadService, p.uri, mime = "application/zip")
             }
             // v0.36.562 (H4): entry luar rencana yang korup ikut hitungan gagal (gabungan tidak lengkap, zip lama tidak
             // terhapus otomatis), tapi bukan bahan coba ulang: tidak ada sumber unduhnya

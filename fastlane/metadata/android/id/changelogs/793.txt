@@ -1,0 +1,1 @@
+Berkas hasil unduhan, zip, dan MP4 hasil ubahan sekarang diumumkan ke penyimpanan sesudah selesai, supaya app lain langsung melihat ukuran aslinya dan tidak lagi menampilkan 0 B beberapa menit.

@@ -354,6 +354,8 @@ class FolderSink(
             Log.w(TAG, "file lama tidak bisa dihapus setelah ditimpa, dibiarkan sebagai ${aside.name}")
         }
         PartIdentity.remove(ctx, idKey(curName)) // utuh: identitas tidak diperlukan lagi
+        // v0.36.582: rename final selesai; umumkan supaya app lain tidak membaca ukuran basi 0 B
+        SafFinal.announce(ctx, f.uri, dir.uri, actual)
         return CompletedFile(dir, actual, recordLedger(curName, dir, actual))
     }
 
