@@ -4,4 +4,4 @@
 # lalu salin nilai sesudah "AllowedAPKSigningKeys:" ke baris di bawah, menggantikan penanda ini.
 # Selama penanda ini belum diganti, tag rilis SENGAJA gagal (fail-closed):
 # kunci lain yang valid tapi bukan kunci rilis tidak boleh ikut terbit.
-GANTI-DENGAN-SIDIK-JARI-RILIS
+08d71d3cfcedb271c7b088e3a593c1acfd86bfdb5647c56fa272a0fcd92c9c4b
