@@ -46,6 +46,13 @@ class FolderSink(
 
     private fun failure() = IOException(ctx.getString(R.string.err_cannot_write))
 
+    /** v0.36.591: berkas bernama sama menghalangi subfolder; sebut segmennya saja, bukan path penuh. */
+    private fun blockedFailure(name: String) =
+        IOException(ctx.getString(R.string.err_folder_blocked_by_file, name))
+
+    private fun blockingFile(parent: DocumentFile, seg: String): String? =
+        ZipNames.blockingFile(parent.listFiles().associateBy { it.name.orEmpty() }, seg) { it.isFile }
+
     /** Folder tujuan untuk [parts] (dibuat kalau belum ada). */
     private fun dirFor(parts: List<String>): DocumentFile {
         var dir = root
@@ -58,7 +65,10 @@ class FolderSink(
                 if (found != null) {
                     found
                 } else {
-                    val created = parent.createDirectory(seg) ?: throw failure()
+                    // v0.36.591: penghalang baru disebut sesudah penyedia gagal. Penyedia yang
+                    // membedakan huruf (mis. Termux) sah membuat `pict/` di samping berkas `Pict`.
+                    val created = parent.createDirectory(seg)
+                        ?: throw (blockingFile(parent, seg)?.let { blockedFailure(it) } ?: failure())
                     val actual = created.name
                     if (!actual.isNullOrEmpty() && !actual.equals(seg, ignoreCase = true)) {
                         // Penyedia membuat alias (mis. "folder (1)" karena nama dipakai
@@ -66,7 +76,7 @@ class FolderSink(
                         // ledger yang mencari nama rencana. Buang folder kosong alias.
                         Log.w(TAG, "folder dibuat dengan nama alias: $seg -> $actual")
                         runCatching { created.delete() }
-                        throw failure()
+                        throw (blockingFile(parent, seg)?.let { blockedFailure(it) } ?: failure())
                     }
                     created
                 }

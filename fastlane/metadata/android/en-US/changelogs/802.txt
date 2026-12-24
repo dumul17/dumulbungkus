@@ -1,0 +1,1 @@
+When a destination subfolder cannot be created because a file already uses its name, the failure message now names the blocking folder so the file is easy to find and rename.

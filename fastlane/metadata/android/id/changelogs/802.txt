@@ -1,0 +1,1 @@
+Kalau subfolder tujuan tidak bisa dibuat karena namanya sudah dipakai berkas, pesan gagal sekarang menyebut nama folder penghalangnya supaya berkas itu mudah ditemukan dan diganti namanya.

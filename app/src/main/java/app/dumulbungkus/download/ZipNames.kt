@@ -110,6 +110,21 @@ object ZipNames {
         return matches.singleOrNull()?.value
     }
 
+    /**
+     * v0.36.591: nama berkas yang menghalangi pembuatan subfolder [seg], atau null. Hanya dipanggil
+     * sesudah [findDir] gagal, jadi folder beda huruf yang sah tetap dipakai dan tidak dilaporkan
+     * terhalang oleh berkas bernama sama. Satu berkas: nama aktualnya yang disebut. Beberapa berkas
+     * beda huruf: nama rencana [seg], jangan menebak berkas mana yang dilihat penyedia.
+     */
+    fun <V> blockingFile(kids: Map<String, V>, seg: String, isFile: (V) -> Boolean): String? {
+        val files = kids.entries.filter { it.key.equals(seg, ignoreCase = true) && isFile(it.value) }
+        return when (files.size) {
+            0 -> null
+            1 -> files[0].key
+            else -> seg
+        }
+    }
+
     /** [safSegment] per segmen path relatif; struktur foldernya tetap. */
     fun safPath(path: String): String = path.split('/').filter { it.isNotEmpty() }.joinToString("/") { safSegment(it) }
 

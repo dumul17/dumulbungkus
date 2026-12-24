@@ -92,6 +92,23 @@ class ZipNamesTest {
         assertEquals("folder.", ZipNames.safSegment("folder."))
     }
 
+    @Test fun blockingFileMenyebutBerkasPenghalangFolder() {
+        // v0.36.591: nilai berakhiran -file = berkas; folder tidak pernah dilaporkan penghalang
+        val kids = mapOf(
+            "pict" to "pict-file", "Film" to "Film-dir", "Musik" to "Musik-file", "musik" to "musik-file",
+        )
+        assertEquals("pict", ZipNames.blockingFile(kids, "pict") { it.endsWith("-file") })
+        assertEquals("pict", ZipNames.blockingFile(kids, "Pict") { it.endsWith("-file") })
+        assertEquals(null, ZipNames.blockingFile(kids, "film") { it.endsWith("-file") })
+        assertEquals(null, ZipNames.blockingFile(kids, "album") { it.endsWith("-file") })
+        // beberapa berkas beda huruf: sebut nama rencana, jangan menebak dari urutan map
+        assertEquals("MUSIK", ZipNames.blockingFile(kids, "MUSIK") { it.endsWith("-file") })
+        // berkas persis + folder beda huruf tunggal: folder sah itu yang dipakai (findDir
+        // jalan duluan di FolderSink), berkasnya tidak dilaporkan sebagai penghalang
+        val campur = mapOf("pict" to "pict-file", "Pict" to "Pict-dir")
+        assertEquals("Pict-dir", ZipNames.findDir(campur, "pict") { it.endsWith("-dir") })
+    }
+
     @Test fun folderTargetsDashSelaluMengunciMp4DanPecahan() {
         // .dash jadi MP4 tanpa saklar convert/autoMp4 (FolderRemux.afterDash tidak ikut gerbang ts)
         val t = ZipNames.folderTargets(listOf("Film.dash"), convertMp4 = false, autoMp4 = false)
