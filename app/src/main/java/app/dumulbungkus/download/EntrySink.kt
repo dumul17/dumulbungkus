@@ -21,6 +21,16 @@ interface EntrySink {
     /** Masih bisakah file [name] dilanjutkan dari byte [at]? Mode folder: .part harus ada dan tidak lebih pendek dari [at]. Mode zip: selalu ya. */
     fun validResume(name: String, at: Long): Boolean = true
 
+    /** v0.36.587 (M11): validator versi `.part` sesi lalu beserta tag sumbernya; hanya mode folder yang menyimpannya. */
+    fun partialValidator(name: String): Pair<String, String?>? = null
+
+    /**
+     * v0.36.587 (M11): catat validator versi yang sedang ditulis di memori saja. Catatan di disk
+     * baru ditulis [begin] saat `.part` benar-benar dibuka, supaya request yang gagal sebelum
+     * begin tidak menimpa identitas `.part` lama milik link lain.
+     */
+    fun saveValidator(name: String, validator: String?, source: String?) {}
+
     /** v0.35.43: identitas file [name] di share ([path], [size] asli); dipanggil sebelum [partialSize] dan [begin]. Mode zip: tidak dipakai. */
     fun tag(name: String, path: String, size: Long, estimated: Boolean = false, variant: String = "", tracked: Boolean = true) {}
 

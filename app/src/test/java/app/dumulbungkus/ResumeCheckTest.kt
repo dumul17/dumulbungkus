@@ -3,6 +3,7 @@ package app.dumulbungkus
 import app.dumulbungkus.download.ResumeCheck
 import app.dumulbungkus.media.HlsParser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -47,6 +48,45 @@ class ResumeCheckTest {
         assertNull(ResumeCheck.resumeProblem(200, null, 1000, 100, 1000))
         assertNull(ResumeCheck.resumeProblem(200, null, -1, 100, 1000))
         assertNotNull(ResumeCheck.resumeProblem(200, null, 1200, 100, 1000)) // file berubah: jangan tempel
+    }
+
+    @Test fun validatorStrongEtagOrDateOnly() {
+        assertEquals("\"abc\"", ResumeCheck.validator("\"abc\"", null))
+        assertNull(ResumeCheck.validator("W/\"abc\"", null)) // lemah: bukan bukti byte sama
+        assertEquals(
+            "Wed, 21 Oct 2015 07:28:00 GMT",
+            ResumeCheck.validator("W/\"abc\"", "Wed, 21 Oct 2015 07:28:00 GMT"),
+        )
+        assertNull(ResumeCheck.validator(null, "kemarin"))
+        assertNull(ResumeCheck.validator("abc", null))
+    }
+
+    @Test fun validatorProblemMatrix() {
+        assertNull(ResumeCheck.validatorProblem(null, 200, "\"baru\"", null))
+        assertNull(ResumeCheck.validatorProblem("\"lama\"", 206, "\"lama\"", null))
+        assertNull(ResumeCheck.validatorProblem("\"lama\"", 206, null, null)) // 206 = If-Range diterima
+        assertNotNull(ResumeCheck.validatorProblem("\"lama\"", 206, "\"baru\"", null))
+        // server tanpa Range membalas 200: validator sejenis sama persis = versi sama, jalur lewati tetap jalan
+        assertNull(ResumeCheck.validatorProblem("\"lama\"", 200, "\"lama\"", null))
+        assertNotNull(ResumeCheck.validatorProblem("\"lama\"", 200, "\"baru\"", null))
+        assertNotNull(ResumeCheck.validatorProblem("\"lama\"", 200, null, null)) // tanpa header: tak terbukti
+        // beda jenis header bukan bukti berubah; yang dibandingkan hanya sejenis
+        val tgl = "Wed, 21 Oct 2015 07:28:00 GMT"
+        val tglBaru = "Thu, 22 Oct 2015 07:28:00 GMT"
+        assertNull(ResumeCheck.validatorProblem("\"lama\"", 206, null, tglBaru))
+        assertNull(ResumeCheck.validatorProblem(tgl, 206, "\"baru\"", null))
+        assertNull(ResumeCheck.validatorProblem(tgl, 200, "\"baru\"", tgl))
+        assertNotNull(ResumeCheck.validatorProblem(tgl, 206, "\"lama\"", tglBaru))
+        assertNotNull(ResumeCheck.validatorProblem(tgl, 200, null, tglBaru))
+    }
+
+    @Test fun validatorSourceFamilyCdnDlink() {
+        assertTrue(ResumeCheck.sameValidatorSource("CDN", "dlink")) // CDN hasil redirect dlink
+        assertTrue(ResumeCheck.sameValidatorSource("dlink", "CDN"))
+        assertTrue(ResumeCheck.sameValidatorSource("drive", "drive"))
+        assertTrue(ResumeCheck.sameValidatorSource(null, "dlink")) // catatan lama tanpa pemilik
+        assertFalse(ResumeCheck.sameValidatorSource("drive", "drive-uc"))
+        assertFalse(ResumeCheck.sameValidatorSource("CDN", "drive"))
     }
 
     @Test fun chunkAndSegmentRanges() {

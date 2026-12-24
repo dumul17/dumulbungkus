@@ -760,6 +760,9 @@ class ZipDownloader(
     private fun copyOne(c: Ctx, f: RemoteFile, e: Entry): Boolean {
         c.sink.tag(e.name, f.path, f.size, FolderLedger.estimated(f), FolderLedger.variant(f), FolderLedger.trackable(f))
         if (!e.open && e.done == 0L) e.done = c.sink.partialSize(e.name, f.size)
+        if (e.done > 0L && e.validator == null) {
+            c.sink.partialValidator(e.name)?.let { (v, src) -> e.validator = v; e.validatorSource = src }
+        }
 
         // v0.36.562 (M11/H4): sisa yang lebih panjang dari ukuran rencana bukan file ini; jangan diresmikan, jangan
         // diteruskan. Sisa dibiarkan apa adanya (user bisa menghapusnya), file ini gagal dengan alasan jelas.
@@ -846,7 +849,24 @@ class ZipDownloader(
 
             // v0.35.92 (Paralel Drive, P3): beberapa koneksi untuk satu file kalau user memintanya dan sumbernya mengizinkan.
             // Apa pun yang salah = turun ke satu koneksi untuk sisa file ini, mulai dari byte terakhir yang tertulis berurutan.
-            val conns = if (chunkedOk) connectionsFor(extractor, cur, e) else 1
+            // validator byte lama milik sumber lain: paralel hanya memakai sources[0], jangan kirim
+            // validator itu ke sumber yang salah; jalur sekuensial di bawah memilih sumber yang cocok
+            // Pemilik validator tidak muncul lagi di daftar sumber (mis. probe CDN gagal dan yang
+            // tersisa bukan keluarga validatornya): jangan lewati semua sumber selamanya. Belum
+            // terbuka = ulang dari nol, .part lama disisihkan begin() jadi (lama). Sudah terbuka
+            // (entry zip/byte sesi ini) tidak bisa dipotong, tetap gagal terang lewat jalur lewati.
+            if (!e.open && e.done > 0L && e.validator != null && e.validatorSource != null &&
+                sources.isNotEmpty() && sources.none { ResumeCheck.sameValidatorSource(e.validatorSource, it.tag) }
+            ) {
+                note(e, "validator", "sumber pemilik validator ${e.validatorSource} tidak ada, ulang dari awal")
+                e.done = 0L
+                e.validator = null
+                e.validatorSource = null
+                c.sink.saveValidator(e.name, null, null)
+            }
+            val chunkSourceOk = e.done == 0L || e.validator == null ||
+                sources.firstOrNull()?.let { ResumeCheck.sameValidatorSource(e.validatorSource, it.tag) } == true
+            val conns = if (chunkedOk && chunkSourceOk) connectionsFor(extractor, cur, e) else 1
             if (conns > 1 && sources.isNotEmpty()) {
                 val r = chunked.pumpChunked(c, cur, e, sources[0], conns) { why ->
                     // sumber opt-in (TeraBox): cooldown hanya kalau sumbernya yang menolak (balasan salah: 403, 429, 200 tanpa Range,
@@ -870,12 +890,19 @@ class ZipDownloader(
             var result = Pump.BAD
             for (src in sources) {
                 c.check()
+                // v0.36.587 (M11): masih ada byte lama bervalidator sumber lain; sumber ini tidak
+                // boleh menyambung di atasnya tanpa If-Range (mis. sesudah sumber pertama FATAL
+                // karena validator beda, e.done tidak berubah). Lewati selama byte lama masih ada.
+                if (e.done > 0L && e.validator != null && !ResumeCheck.sameValidatorSource(e.validatorSource, src.tag)) {
+                    note(e, src.tag, "dilewati: byte lama dari sumber ${e.validatorSource}")
+                    continue
+                }
                 // v0.36.570 (NB-L1): request dibangun per sumber dari byte terakhir SAAT INI, dan oversize
                 // (FATAL) dari satu sumber tidak mematikan sumber berikutnya: badan galat/versi lain dari
                 // sumber pertama masih bisa digantikan sumber kedua yang benar. Semua sumber oversize =
                 // hasil akhir FATAL, percobaan tidak diulang seperti dulu. Pindah sumber hanya kalau tidak ada byte tertulis.
                 val before = e.done
-                result = sequential.pump(c, buildRequest(src, e.done), e, src.tag, src.explainHtml)
+                result = sequential.pump(c, buildRequest(src, e), e, src.tag, src.explainHtml)
                 // byte dari sumber yang ternyata salah sudah tertulis: sumber lain tidak boleh menyambung di atasnya
                 if (result == Pump.FATAL && e.done != before) break
                 if (result != Pump.BAD && result != Pump.FATAL) break
@@ -1010,12 +1037,18 @@ class ZipDownloader(
         return n
     }
 
-    private fun buildRequest(src: DownloadSource, from: Long): Request =
+    private fun buildRequest(src: DownloadSource, e: Entry): Request =
         Request.Builder().url(src.url)
             .header("User-Agent", UA)
             .apply {
                 for ((name, value) in src.headers) header(name, value)
-                if (from > 0) header("Range", "bytes=$from-")
+                if (e.done > 0) {
+                    header("Range", "bytes=${e.done}-")
+                    // v0.36.587 (M11): hanya validator dari sumber yang sama; alamat segar sesudah
+                    // kedaluwarsa tetap tag sumber yang sama, sumber lain tidak ditebak validatornya.
+                    val v = e.validator
+                    if (v != null && ResumeCheck.sameValidatorSource(e.validatorSource, src.tag)) header("If-Range", v)
+                }
             }
             .build()
 

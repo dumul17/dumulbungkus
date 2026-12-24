@@ -144,6 +144,42 @@ class ZipDownloaderEngineTest {
         assertEquals("bytes=$cutAt-", h[1].range) // tetap diminta lanjut; server yang menolak, pengunduh yang melompati
     }
 
+    @Test fun changedSameSizeFileOnResumeRestartsInsteadOfSplicing() {
+        val lama = FakeServer.pattern(250_000, 11)
+        val baru = FakeServer.pattern(250_000, 12) // ukuran sama, isi beda
+        val cutAt = 90_000
+        server.route("/ganti.bin") { ex, n ->
+            when (n) {
+                1 -> {
+                    val o = ex.begin(200, lama.size.toLong(), "Content-Type" to "application/octet-stream", "ETag" to "\"v1\"")
+                    o.write(lama, 0, cutAt); o.flush(); ex.drop()
+                }
+                2 -> {
+                    // If-Range v1 tidak cocok lagi: server benar membalas 200 penuh versi baru
+                    val o = ex.begin(200, baru.size.toLong(), "Content-Type" to "application/octet-stream", "ETag" to "\"v2\"")
+                    o.write(baru); o.flush()
+                }
+                else -> {
+                    val o = ex.begin(200, baru.size.toLong(), "Content-Type" to "application/octet-stream", "ETag" to "\"v2\"")
+                    o.write(baru); o.flush()
+                }
+            }
+        }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rf("/Album/ganti.bin", baru.size, "${server.base}/ganti.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(baru.contentEquals(r.entries.getValue(name))) // utuh versi baru, bukan sambungan lama+baru
+        val h = server.hitsOn("/ganti.bin")
+        assertEquals(3, h.size)
+        assertEquals("bytes=$cutAt-", h[1].range)
+        assertEquals("\"v1\"", h[1].ifRange)
+        assertNull(h[2].range) // ulang dari awal sesudah validator ditolak
+    }
+
     @Test fun persistentServerErrorFailsAfterThreeAttemptsAndIsReported() {
         server.route("/boom.bin") { ex, _ -> FakeServer.serveStatus(ex, 500) }
         val fake = FakeExtractor()
@@ -285,6 +321,90 @@ class ZipDownloaderEngineTest {
         val h = server.hitsOn("/big2.bin")
         assertTrue(h.any { it.range != null }) // paralel dicoba dulu
         assertEquals(1, h.count { it.range == null }) // lalu tepat satu permintaan penuh tanpa Range
+    }
+
+    /**
+     * v0.36.587 (M11): byte lama terbuka bervalidator sumber pertama, sumber pertama menolak
+     * lanjutan karena validator beda (FATAL, e.done tidak berubah). Sumber kedua bertag beda
+     * tidak boleh menyambung di atas byte lama tanpa If-Range.
+     */
+    @Test fun secondSourceNeverSplicesOntoFirstSourceBytes() {
+        val lama = FakeServer.pattern(250_000, 31)
+        val baru = FakeServer.pattern(250_000, 32)
+        val cutAt = 90_000
+        server.route("/satu.bin") { ex, n ->
+            if (n == 1) {
+                val o = ex.begin(200, lama.size.toLong(), "Content-Type" to "application/octet-stream", "ETag" to "\"v1\"")
+                o.write(lama, 0, cutAt); o.flush(); ex.drop()
+            } else {
+                val o = ex.begin(206, (baru.size - cutAt).toLong(), "Content-Type" to "application/octet-stream",
+                    "Content-Range" to "bytes $cutAt-${baru.size - 1}/${baru.size}", "ETag" to "\"v2\"")
+                o.write(baru, cutAt, baru.size - cutAt); o.flush()
+            }
+        }
+        server.route("/dua.bin") { ex, _ -> FakeServer.serveData(ex, baru) }
+        val twoSources = object : Extractor {
+            override val id: String = "fake2"
+            override val label: String = "Fake2"
+            override val needsLogin: Boolean = false
+            override fun canHandle(url: String): Boolean = true
+            override fun keyOf(url: String): String = url
+            override suspend fun fetch(url: String): ShareInfo = throw UnsupportedOperationException("tidak dipakai")
+            override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> = listOf(
+                DownloadSource("satu", "${server.base}/satu.bin"),
+                DownloadSource("dua", "${server.base}/dua.bin"),
+            )
+        }
+        val dl = ZipDownloader(extractorFor = { twoSources })
+        val info = share(rf("/Album/campur.bin", lama.size, "${server.base}/satu.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertEquals(1, r.failed.size) // gagal terang, bukan campuran lama+baru
+        assertTrue(server.hitsOn("/dua.bin").isEmpty()) // sumber kedua tidak pernah diminta menyambung
+        assertEquals(cutAt, r.entries.getValue(name).size)
+        assertTrue(lama.copyOf(cutAt).contentEquals(r.entries.getValue(name)))
+    }
+
+    /**
+     * v0.36.587 (M11): potongan paralel yang validatornya beda di tengah tidak boleh tercampur.
+     * Potongan pertama versi lama, sisanya versi baru ukuran sama; hasil akhir harus utuh satu
+     * versi (lama, lewat turun ke satu koneksi), bukan sambungan keduanya.
+     */
+    @Test fun parallelValidatorChangeNeverMixesVersions() {
+        val lama = FakeServer.pattern(big.size, 41)
+        val baru = FakeServer.pattern(big.size, 42)
+        server.route("/bigv.bin") { ex, _ ->
+            val h = ex.header("Range").orEmpty()
+            val m = Regex("bytes=(\\d+)-(\\d+)").matchEntire(h.trim())
+            if (m == null) {
+                // jalur sekuensial sesudah paralel gagal: layani versi lama utuh/lanjutannya
+                val a = Regex("bytes=(\\d+)-").matchEntire(h.trim())?.groupValues?.get(1)?.toInt() ?: 0
+                if (a == 0) {
+                    val o = ex.begin(200, lama.size.toLong(), "Content-Type" to "application/octet-stream", "ETag" to "\"v1\"")
+                    o.write(lama); o.flush()
+                } else {
+                    val o = ex.begin(206, (lama.size - a).toLong(), "Content-Type" to "application/octet-stream",
+                        "Content-Range" to "bytes $a-${lama.size - 1}/${lama.size}", "ETag" to "\"v1\"")
+                    o.write(lama, a, lama.size - a); o.flush()
+                }
+            } else {
+                val a = m.groupValues[1].toInt()
+                val b = m.groupValues[2].toInt()
+                val data = if (a == 0) lama else baru
+                val o = ex.begin(206, (b - a + 1).toLong(), "Content-Type" to "application/octet-stream",
+                    "Content-Range" to "bytes $a-$b/${data.size}", "ETag" to if (a == 0) "\"v1\"" else "\"v2\"")
+                o.write(data, a, b - a + 1); o.flush()
+            }
+        }
+        val fake = FakeExtractor(maxConnections = 4)
+        val dl = ZipDownloader(extractorFor = { fake }, parallelConnections = { 3 }, chunkMb = { 4 })
+        val info = share(rf("/Album/bigv.bin", lama.size, "${server.base}/bigv.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(lama.contentEquals(r.entries.getValue(name))) // utuh versi lama, bukan campuran
     }
 
     /**

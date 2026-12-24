@@ -1,5 +1,7 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.core.DownloadSource
+import app.dumulbungkus.core.HeadProbe
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.FailedFile
@@ -7,6 +9,7 @@ import app.dumulbungkus.download.FolderTarget
 import app.dumulbungkus.download.ResumeLostException
 import app.dumulbungkus.download.ZipDownloader
 import app.dumulbungkus.download.ZipProgress
+import app.dumulbungkus.extract.Extractor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -33,6 +36,8 @@ import kotlin.coroutines.coroutineContext
 class MemoryFolder : FolderTarget {
     val finals = LinkedHashMap<String, ByteArray>()
     val partials = LinkedHashMap<String, ByteArray>()
+    val asides = LinkedHashMap<String, ByteArray>() // .part lama yang disisihkan begin(resumeAt=0), seperti (lama) FolderSink
+    val validators = LinkedHashMap<String, Pair<String, String?>>()
 
     /** Jejak panggilan `begin:<nama>:<resumeAt>` dan `end:<nama>`, urut. */
     val calls = CopyOnWriteArrayList<String>()
@@ -49,12 +54,20 @@ class MemoryFolder : FolderTarget {
 
     override fun validResume(name: String, at: Long): Boolean = (partials[name]?.size ?: -1) >= at
 
+    override fun partialValidator(name: String): Pair<String, String?>? = validators[name]
+
+    override fun saveValidator(name: String, validator: String?, source: String?) {
+        if (validator == null) validators.remove(name) else validators[name] = validator to source
+    }
+
     override fun begin(name: String, resumeAt: Long) {
         val b = ByteArrayOutputStream()
         if (resumeAt > 0L) {
             val have = partials[name]
             if (have == null || have.size < resumeAt) throw ResumeLostException("sisa $name hilang atau terpotong")
             b.write(have, 0, resumeAt.toInt())
+        } else {
+            partials.remove(name)?.let { if (it.isNotEmpty()) asides["$name (lama)"] = it }
         }
         buf = b
         cur = name
@@ -195,6 +208,79 @@ class ZipDownloaderFolderTest {
         assertEquals(1, h.size)
         assertEquals("bytes=$k-", h[0].range)
         assertTrue(folder.calls.contains("begin:$bName:$k")) // dibuka untuk diteruskan, bukan ditimpa
+    }
+
+    private fun taggedExtractor(tag: String) = object : Extractor {
+        override val id: String = "tagged"
+        override val label: String = "Tagged"
+        override val needsLogin: Boolean = false
+        override fun canHandle(url: String): Boolean = true
+        override fun keyOf(url: String): String = url
+        override suspend fun fetch(url: String): ShareInfo = throw UnsupportedOperationException("tidak dipakai")
+        override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> =
+            listOf(DownloadSource(tag, file.dlink))
+    }
+
+    /**
+     * v0.36.587 r3 (M11): sesi kedua, sumber pemilik validator tidak muncul lagi (probe gagal,
+     * daftar hanya sumber lain). .part tidak boleh nyangkut permanen: ulang dari nol, sisa lama
+     * disisihkan (lama), hasil utuh versi yang diunduh sekarang.
+     */
+    @Test fun secondSessionValidatorOwnerMissingRestartsAndSetsAside() {
+        server.route("/b.bin") { ex, _ -> FakeServer.serveData(ex, bData) }
+        val dl = ZipDownloader(extractorFor = { taggedExtractor("dlink") })
+        val info = share(rf("/Album/b.bin", bData.size, "${server.base}/b.bin"))
+        val plan = items(dl, info)
+        val bName = plan.single().name
+        val k = 90_000
+        val folder = MemoryFolder()
+        folder.partials[bName] = FakeServer.pattern(k, 99) // byte versi/sumber lain
+        folder.validators[bName] = "\"v1\"" to "sumber-lama"
+        val (failed, _) = runFolder(dl, plan, folder)
+
+        assertTrue(failed.isEmpty())
+        assertTrue(bData.contentEquals(folder.finals.getValue(bName)))
+        assertEquals(k, folder.asides.getValue("$bName (lama)").size) // sisa lama disisihkan, tidak dihapus/ditambal
+        val h = server.hitsOn("/b.bin")
+        assertEquals(1, h.size)
+        assertNull(h[0].range) // ulang dari nol, bukan dilewati tanpa request
+        assertNull(h[0].ifRange)
+        assertTrue(folder.calls.contains("begin:$bName:0"))
+    }
+
+    /**
+     * v0.36.587 r3 (M11): validator dari CDN boleh dilanjutkan lewat dlink (CDN hasil redirect
+     * dlink, satu keluarga). Sesi probe CDN gagal tidak memaksa ulang dari nol.
+     */
+    @Test fun cdnValidatorResumesThroughDlink() {
+        val k = 90_000
+        server.route("/b.bin") { ex, _ ->
+            val a = Regex("bytes=(\\d+)-").matchEntire(ex.header("Range").orEmpty().trim())?.groupValues?.get(1)?.toInt() ?: 0
+            if (a == 0) {
+                val o = ex.begin(200, bData.size.toLong(), "Content-Type" to "application/octet-stream", "ETag" to "\"v1\"")
+                o.write(bData); o.flush()
+            } else {
+                val o = ex.begin(206, (bData.size - a).toLong(), "Content-Type" to "application/octet-stream",
+                    "Content-Range" to "bytes $a-${bData.size - 1}/${bData.size}", "ETag" to "\"v1\"")
+                o.write(bData, a, bData.size - a); o.flush()
+            }
+        }
+        val dl = ZipDownloader(extractorFor = { taggedExtractor("dlink") })
+        val info = share(rf("/Album/b.bin", bData.size, "${server.base}/b.bin"))
+        val plan = items(dl, info)
+        val bName = plan.single().name
+        val folder = MemoryFolder()
+        folder.partials[bName] = bData.copyOf(k)
+        folder.validators[bName] = "\"v1\"" to "CDN"
+        val (failed, _) = runFolder(dl, plan, folder)
+
+        assertTrue(failed.isEmpty())
+        assertTrue(bData.contentEquals(folder.finals.getValue(bName)))
+        assertTrue(folder.asides.isEmpty()) // dilanjutkan, bukan diulang/disishkan
+        val h = server.hitsOn("/b.bin")
+        assertEquals(1, h.size)
+        assertEquals("bytes=$k-", h[0].range)
+        assertEquals("\"v1\"", h[0].ifRange)
     }
 
     @Test fun cancelKeepsThePartForNextTime() {

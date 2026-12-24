@@ -51,6 +51,50 @@ object ResumeCheck {
         return null
     }
 
+    private val HTTP_DATE = Regex("""[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT""")
+
+    /**
+     * v0.36.587 (M11): validator yang sah untuk `If-Range`: ETag kuat (bukan `W/`) atau tanggal
+     * `Last-Modified` bentuk IMF-fixdate. ETag lemah hanya menjamin kesetaraan semantik, bukan byte
+     * yang sama, jadi tidak dipakai menyambung `.part`.
+     */
+    fun validator(etag: String?, lastModified: String?): String? {
+        val e = etag?.trim().orEmpty()
+        if (e.length >= 2 && e.first() == '"' && e.last() == '"' && !e.startsWith("W/")) return e
+        val d = lastModified?.trim().orEmpty()
+        return d.takeIf { HTTP_DATE.matches(it) }
+    }
+
+    /**
+     * Pemilik validator [owner] boleh dipakai sumber [tag]? Tag sama, catatan lama tanpa pemilik,
+     * atau keluarga TeraBox: CDN adalah hasil redirect dlink, jadi validatornya satu keluarga.
+     * Tanpa ini sesi yang probe CDN-nya gagal hanya menyisakan dlink, dlink dilewati, dan `.part`
+     * nyangkut permanen walau byte-nya bisa dilanjutkan lewat dlink dengan If-Range yang sama.
+     */
+    fun sameValidatorSource(owner: String?, tag: String): Boolean =
+        owner == null || owner == tag || (owner in setOf("CDN", "dlink") && tag in setOf("CDN", "dlink"))
+
+    /** Header validator sejenis dengan [saved]: ETag dibandingkan dengan ETag, tanggal dengan tanggal. */
+    fun validatorSameKind(saved: String, etag: String?, lastModified: String?): String? =
+        if (saved.startsWith("\"")) validator(etag, null) else validator(null, lastModified)
+
+    /**
+     * Lanjutan dengan validator tersimpan [saved]. Perbandingan hanya sejenis header: tersimpan ETag
+     * tapi balasan hanya membawa Last-Modified (atau sebaliknya) bukan bukti berubah.
+     * Balasan 200 (Range diabaikan/server tanpa Range) diterima hanya kalau validator sejenisnya
+     * sama persis, jadi jalur lewati-bagian-lama tetap jalan; tanpa header sejenis atau beda,
+     * ditolak sebelum ditulis. Balasan 206 tanpa header sejenis diterima: server yang
+     * menghormati `If-Range` sudah membuktikan kecocokannya dengan memilih 206.
+     */
+    fun validatorProblem(saved: String?, code: Int, etag: String?, lastModified: String?): String? {
+        if (saved == null) return null
+        val now = validatorSameKind(saved, etag, lastModified)
+        if (code == 200) {
+            return if (now == saved) null else "validator berubah atau Range diabaikan"
+        }
+        return if (now == null || now == saved) null else "validator file berubah"
+    }
+
     /**
      * Potongan tepat [wantLen] byte mulai [start] (potongan paralel, BYTERANGE HLS) yang dijawab 206. Server boleh menjawab lebih
      * pendek (ujung file), tidak boleh lebih panjang, dan harus mulai di tempat yang diminta. Null = sah.

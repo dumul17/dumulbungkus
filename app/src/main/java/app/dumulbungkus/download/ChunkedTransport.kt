@@ -87,6 +87,18 @@ internal class ChunkedTransport(
         val stop = AtomicBoolean(false)
         val failure = AtomicReference<String?>(null)
         val failureEx = AtomicReference<Throwable?>(null) // penyebab pertama, untuk membedakan sumber menolak dan jaringan putus
+        // v0.36.587 (M11): semua potongan wajib satu versi; ETag dan tanggal dilacak terpisah
+        // supaya balasan yang hanya membawa salah satunya tetap bisa dibandingkan sejenis.
+        // Mulai dari nol jangan isi dari e.validator: itu bisa sisa percobaan gagal (halaman HTML
+        // yang tertangkap sebelum ditolak) dan memicu 200 palsu + cooldown sumber. Validator sesi
+        // ini ditangkap dari balasan potongan sendiri; hanya lanjutan (start > 0) yang mewarisi.
+        if (start == 0L && e.validator != null) {
+            e.validator = null
+            e.validatorSource = null
+            c.sink.saveValidator(e.name, null, null) // memori saja; catatan disk .part lama utuh sampai begin
+        }
+        val chunkEtag = AtomicReference<String?>(if (start > 0L) e.validator?.takeIf { it.startsWith("\"") } else null)
+        val chunkDate = AtomicReference<String?>(if (start > 0L) e.validator?.takeIf { !it.startsWith("\"") } else null)
         // v0.36.24: byte yang sudah sampai dari jaringan (potongan yang belum tertulis ikut), supaya bilah bergerak mulus
         // dan tidak melompat per potongan; hanya untuk tampilan
         val fetched = AtomicLong(0)
@@ -107,7 +119,7 @@ internal class ChunkedTransport(
                     if (!nextClaim.compareAndSet(k, k + 1)) continue
                     val a = start + k.toLong() * chunkBytes
                     val b = minOf(a + chunkBytes, size) - 1
-                    ready[k] = fetchChunk(src, a, b, stop, limiter) { n -> fetched.addAndGet(n.toLong()) }
+                    ready[k] = fetchChunk(c, e, src, start, a, b, stop, limiter, chunkEtag, chunkDate) { n -> fetched.addAndGet(n.toLong()) }
                 }
             } catch (t: Throwable) {
                 if (!stop.get() && failure.compareAndSet(null, "${t.javaClass.simpleName} ${t.message.orEmpty()}".trim())) failureEx.set(t)
@@ -140,6 +152,16 @@ internal class ChunkedTransport(
                 val chunk = data ?: break // potongan k gagal: yang sudah tertulis tetap dipakai, sisanya satu koneksi
                 waitUntilAllowed(c, e, wire, isPaused, labels)
                 if (!e.open) {
+                    // validator potongan pertama sudah tertangkap sebelum ready; catat ke memori
+                    // sink sebelum begin menulis identitas ke disk, jangan sampai catatan tanpa validator
+                    if (start == 0L && e.validator == null) {
+                        val v = chunkEtag.get() ?: chunkDate.get()
+                        if (v != null) {
+                            e.validator = v
+                            e.validatorSource = src.tag
+                            c.sink.saveValidator(e.name, v, src.tag)
+                        }
+                    }
                     c.sink.begin(e.name, e.done)
                     e.open = true
                 }
@@ -177,7 +199,7 @@ internal class ChunkedTransport(
     }
 
     /** Tarik byte [a]..[b] (termasuk) lewat header Range. Diulang [CHUNK_TRIES] kali untuk putus di tengah; balasan yang salah langsung menyerah. */
-    private fun fetchChunk(src: DownloadSource, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?, onBytes: (Int) -> Unit = {}): ByteArray {
+    private fun fetchChunk(c: Ctx, e: Entry, src: DownloadSource, start: Long, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?, chunkEtag: AtomicReference<String?>, chunkDate: AtomicReference<String?>, onBytes: (Int) -> Unit = {}): ByteArray {
         val len = (b - a + 1).toInt()
         var last: IOException? = null
         for (attempt in 0 until CHUNK_TRIES) {
@@ -187,6 +209,12 @@ internal class ChunkedTransport(
                 .header("User-Agent", UA)
                 .apply { for ((name, value) in src.headers) header(name, value) }
                 .header("Range", "bytes=$a-$b")
+                .apply {
+                    // validator hanya dikirim ke sumber pemiliknya
+                    if (ResumeCheck.sameValidatorSource(e.validatorSource, src.tag)) {
+                        (chunkEtag.get() ?: chunkDate.get())?.let { header("If-Range", it) }
+                    }
+                }
                 .build()
             val call = wire.client.newCall(req)
             wire.activeCalls.add(call)
@@ -204,6 +232,39 @@ internal class ChunkedTransport(
                         throw ChunkFatal(why)
                     }
                     if (html && explain != null) throw ChunkFatal(explain(body.textCapped()))
+                    // CAS kalah bukan berarti cocok: putar lagi dan bandingkan dengan pemenang,
+                    // kalau tidak validator beda lolos diam-diam dan potongan tercampur.
+                    fun checkValidator(ref: AtomicReference<String?>, now: String?): Boolean {
+                        if (now == null) return false
+                        while (true) {
+                            val known = ref.get()
+                            if (known == null) {
+                                if (ref.compareAndSet(null, now)) return true
+                                continue // kalah CAS: bandingkan ulang di putaran berikut
+                            }
+                            if (known != now) throw ChunkFatal("validator file berubah di tengah unduhan paralel")
+                            return false
+                        }
+                    }
+                    val etagNow = ResumeCheck.validator(r.header("ETag"), null)
+                    val dateNow = ResumeCheck.validator(null, r.header("Last-Modified"))
+                    val capturedEtag = checkValidator(chunkEtag, etagNow)
+                    val capturedDate = checkValidator(chunkDate, dateNow)
+                    // mulai dari nol: semua byte sesi ini satu versi, walau penulis sudah menulis
+                    // potongan pertama sebelum validator tertangkap. Mulai dari sisa lama tanpa
+                    // validator: jangan klaim byte lama satu versi dengan balasan baru.
+                    if ((capturedEtag || capturedDate) && start == 0L) {
+                        synchronized(e) {
+                            if (e.validator == null) {
+                                val v = chunkEtag.get() ?: chunkDate.get()
+                                if (v != null) {
+                                    e.validator = v
+                                    e.validatorSource = src.tag
+                                    c.sink.saveValidator(e.name, v, src.tag)
+                                }
+                            }
+                        }
+                    }
                     val cr = r.header("Content-Range") ?: ""
                     ResumeCheck.rangeProblem(cr, body.contentLength(), a, len.toLong())?.let { throw ChunkFatal("Content-Range tidak cocok: $cr ($it)") }
                     val buf = ByteArray(len)

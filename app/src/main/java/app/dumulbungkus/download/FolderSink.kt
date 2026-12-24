@@ -191,7 +191,15 @@ class FolderSink(
     private fun idKey(name: String) = "$treeUri|$name"
 
     override fun tag(name: String, path: String, size: Long, estimated: Boolean, variant: String, tracked: Boolean) {
-        if (linkKey.isNotEmpty()) tags[name] = PartIdentity.Id(linkKey, path, size)
+        if (linkKey.isNotEmpty()) {
+            val id = PartIdentity.Id(linkKey, path, size)
+            val saved = PartIdentity.get(ctx, idKey(name))
+            if (saved != null && PartIdentity.verdict(saved, id) == PartIdentity.Verdict.SAME) {
+                id.validator = saved.validator
+                id.validatorSource = saved.validatorSource
+            }
+            tags[name] = id
+        }
         if (estimated) estimates.add(name) else estimates.remove(name)
         variants[name] = variant
         if (tracked) untracked.remove(name) else untracked.add(name)
@@ -257,6 +265,21 @@ class FolderSink(
         val newFull = if (prefix.isEmpty()) actual else "$prefix/$actual"
         PartIdentity.move(ctx, idKey(fullName), idKey(newFull))
         Log.i(TAG, ".part lama disisihkan: $fullName -> $actual$PART")
+    }
+
+    // Hanya dari tags (sudah disaring verdict SAME di tag); jangan fallback ke prefs, catatan
+    // .part link lain bernama sama tidak boleh ikut terbaca sebagai validator file ini.
+    override fun partialValidator(name: String): Pair<String, String?>? =
+        tags[name]?.validator?.let { it to tags[name]?.validatorSource }
+
+    // Memori saja: begin() yang menulis catatan ke disk saat .part dibuka (setAside sudah
+    // memindahkan catatan lama ke nama (lama) sebelum itu). Menulis di sini menimpa identitas
+    // .part lama sebelum byte pertama mendarat, dan request gagal sebelum begin membuat sesi
+    // berikutnya menyambung byte link lain.
+    override fun saveValidator(name: String, validator: String?, source: String?) {
+        val id = tags[name] ?: return
+        id.validator = validator
+        id.validatorSource = source
     }
 
     override fun validResume(name: String, at: Long): Boolean {

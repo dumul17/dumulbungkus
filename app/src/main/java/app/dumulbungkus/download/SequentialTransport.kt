@@ -85,6 +85,32 @@ internal class SequentialTransport(
             // v0.36.104: lanjutan harus terbukti sambungan dari byte yang sudah ada: awal, akhir, dan total Content-Range, panjang
             // badan, dan (kalau server mengirim ulang dari awal) ukuran file harus cocok. Belum ada yang tertulis di sesi ini
             // (.part dari sesi lalu): bagian lama dianggap basi dan file diulang dari awal; kalau sudah menulis, hanya gagal.
+            // v0.36.587 (M11): validator versi byte lama wajib cocok sebelum satu byte pun disambung.
+            // Ukuran sama tidak membuktikan versi sama. Belum terbuka = ulang dari awal; sudah terbuka
+            // (entry zip salinan lama / byte sesi ini) = gagal terang, jangan sambung campuran.
+            val ifRange = req.header("If-Range")
+            if (resuming && ifRange != null) {
+                val problem = ResumeCheck.validatorProblem(ifRange, r.code, r.header("ETag"), r.header("Last-Modified"))
+                if (problem != null) {
+                    ukur(c, e, "bad", "code=${r.code} want=${e.done} why=$problem")
+                    note(e, tag, "lanjutan ditolak: $problem")
+                    if (!e.open) {
+                        e.done = 0L
+                        e.validator = null
+                        e.validatorSource = null
+                        c.sink.saveValidator(e.name, null, null)
+                    } else {
+                        result = Pump.FATAL
+                    }
+                    return@use
+                }
+            }
+            if (e.done == 0L) {
+                e.validator = ResumeCheck.validator(r.header("ETag"), r.header("Last-Modified"))
+                e.validatorSource = tag
+                c.sink.saveValidator(e.name, e.validator, tag)
+            }
+
             if (resuming) {
                 val problem = ResumeCheck.resumeProblem(r.code, r.header("Content-Range"), body.contentLength(), e.done, e.expected)
                 if (problem != null) {

@@ -16,6 +16,9 @@ internal class Entry(val name: String, size: Long) {
     var expected = size
     var complete = false
     var lastError = "" // alasan gagal percobaan terakhir, untuk diagnosa
+    /** v0.36.587 (M11): validator kuat/tanggal versi byte yang sudah tertulis, dan tag sumbernya. */
+    var validator: String? = null
+    var validatorSource: String? = null
     var sawExpiry = false // v0.36.125: percobaan terakhir dijawab 403/410 (alamat unduh mungkin kedaluwarsa)
     var refetchBlocked = false // v0.36.150: pembacaan ulang share tidak terjadi hanya karena jeda belum lewat atau bacanya gagal (bukan "tidak ada alamat baru")
     var emitAt = 0L // v0.36.7: kapan progres terakhir dikirim (HLS membatasi 5x per detik)

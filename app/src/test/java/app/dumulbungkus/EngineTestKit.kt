@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 
 /** Satu permintaan yang diterima server palsu: [nth] = urutan ke-berapa untuk [path] (kunci route) itu (mulai 1). */
-class Hit(val path: String, val range: String?, val nth: Int)
+class Hit(val path: String, val range: String?, val nth: Int, val ifRange: String? = null)
 
 /** Satu permintaan masuk beserta jalan untuk menjawabnya. */
 class Exchange(private val socket: Socket, val path: String, private val headers: Map<String, String>) {
@@ -133,7 +133,7 @@ class FakeServer : AutoCloseable {
                 return
             }
             val n = counters.computeIfAbsent(key) { AtomicInteger() }.incrementAndGet()
-            hits += Hit(key, headers["range"], n)
+            hits += Hit(key, headers["range"], n, headers["if-range"])
             routes.getValue(key)(ex, n)
             ex.flush()
         } catch (_: Throwable) {

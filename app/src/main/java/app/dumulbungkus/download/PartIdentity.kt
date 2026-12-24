@@ -13,7 +13,7 @@ import org.json.JSONObject
 object PartIdentity {
     private const val FILE = "part_identity"
 
-    class Id(val link: String, val path: String, val size: Long)
+    class Id(val link: String, val path: String, val size: Long, var validator: String? = null, var validatorSource: String? = null)
 
     enum class Verdict { SAME, DIFFERENT, UNKNOWN }
 
@@ -23,7 +23,7 @@ object PartIdentity {
         val raw = prefs(ctx).getString(key, null) ?: return null
         return try {
             val o = JSONObject(raw)
-            Id(o.getString("link"), o.getString("path"), o.optLong("size", 0L))
+            Id(o.getString("link"), o.getString("path"), o.optLong("size", 0L), o.optString("validator").takeIf { it.isNotEmpty() }, o.optString("validatorSource").takeIf { it.isNotEmpty() })
         } catch (_: Exception) {
             null
         }
@@ -31,6 +31,8 @@ object PartIdentity {
 
     fun put(ctx: Context, key: String, id: Id) {
         val o = JSONObject().put("link", id.link).put("path", id.path).put("size", id.size)
+        id.validator?.let { o.put("validator", it) }
+        id.validatorSource?.let { o.put("validatorSource", it) }
         prefs(ctx).edit().putString(key, o.toString()).apply()
     }
 
