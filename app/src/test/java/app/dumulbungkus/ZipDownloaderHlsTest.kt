@@ -538,12 +538,13 @@ class ZipDownloaderHlsTest {
         val name = plan.single().name
         val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
         HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 100_000L, crcOf(seg1, 100_000)))
         val folder = MemoryFolder()
         folder.partials[name] = seg0 + seg1.copyOf(100_000)
         try {
             val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
             assertEquals(1, failed.size)
-            assertTrue(failed[0].reason.contains("berubah ukuran") || failed[0].reason.contains("menyusut"))
+            assertTrue(failed[0].reason.contains("menyusut"))
             assertTrue(folder.finals.isEmpty())
         } finally {
             HlsIndex.clear(key)
@@ -552,7 +553,7 @@ class ZipDownloaderHlsTest {
 
     /** v0.36.570 (NB-M2): catatan provisional tetap menolak potongan yang jelas berubah. */
     @Test fun provisionalSegmentLongerThanDeclaredFails() {
-        val changed = FakeServer.pattern(180000, 46)
+        val changed = seg1 + FakeServer.pattern(30_000, 46) // prefix sama (CRC lolos), lebih panjang dari deklarasi
         server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
         server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
         server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, changed, honorRange = false) }
@@ -563,12 +564,13 @@ class ZipDownloaderHlsTest {
         val name = plan.single().name
         val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
         HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 100_000L, crcOf(seg1, 100_000)))
         val folder = MemoryFolder()
         folder.partials[name] = seg0 + seg1.copyOf(100_000)
         try {
             val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
             assertEquals(1, failed.size)
-            assertTrue(failed[0].reason.contains("berubah ukuran") || failed[0].reason.contains("menyusut"))
+            assertTrue(failed[0].reason.contains("berubah ukuran"))
             assertTrue(folder.finals.isEmpty())
         } finally {
             HlsIndex.clear(key)
@@ -856,6 +858,7 @@ class ZipDownloaderHlsTest {
         val name = plan.single().name
         val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
         HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L)) // provisional 150.000
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 100_000L, crcOf(seg1, 100_000)))
         val folder = MemoryFolder()
         val partial = seg0 + seg1.copyOf(100_000)
         folder.partials[name] = partial
