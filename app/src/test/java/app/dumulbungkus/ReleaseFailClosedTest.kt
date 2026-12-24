@@ -40,6 +40,23 @@ class ReleaseFailClosedTest {
         assertTrue("job release memegang secret keystore", "secrets.KEYSTORE" !in release)
     }
 
+    @Test fun sidikJariRilisDiPinDiTagDanJobRelease() {
+        // v0.36.577 (AB1): kunci valid tapi bukan kunci rilis tidak boleh terbit.
+        val wf = workflow()
+        assertTrue(
+            "--pin harus dipakai langkah sidik jari build dan job release",
+            Regex("--pin scripts/sidik-jari-rilis\\.txt").findAll(wf).count() >= 2,
+        )
+        val release = wf.substringAfter("\n  release:")
+        assertTrue("job release tidak mengecek pin", "--pin scripts/sidik-jari-rilis.txt" in release)
+        assertTrue("beda pin di push biasa tidak diperingatkan", "::warning::Sidik jari APK release" in wf)
+        assertTrue("berkas pin hilang", File(repo(), "scripts/sidik-jari-rilis.txt").isFile)
+        val skrip = File(repo(), "scripts/sidik-jari.sh").readText()
+        assertTrue("pin belum diisi tidak lagi gagal", "belum diisi sidik jari rilis yang valid" in skrip)
+        assertTrue("kunci debug tidak lagi ditolak pin", "APK bertanda kunci debug, pin rilis menolaknya" in skrip)
+        assertTrue("sidik jari beda pin tidak lagi gagal", "tidak sama dengan pin rilis" in skrip)
+    }
+
     @Test fun gradleMenolakRilisTanpaKunciTetap() {
         val gradle = File(repo(), "app/build.gradle.kts").readText()
         assertTrue("cek REQUIRE_FIXED hilang dari gradle", "DUMULTERA_REQUIRE_FIXED" in gradle)

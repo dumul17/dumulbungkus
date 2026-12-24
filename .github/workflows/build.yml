@@ -130,17 +130,29 @@ jobs:
       # v0.36.461: sidik jari SHA-256 sertifikat APK release, dicetak ke log + ringkasan job (nilai publik) untuk AllowedAPKSigningKeys F-Droid.
       # v0.36.568: di tag rilis sidik jari yang tidak terbaca menggagalkan job (APK tak terverifikasi tidak diterbitkan);
       # push biasa tetap hanya melapor.
+      # v0.36.577 (AB1): sidik jari di-pin di scripts/sidik-jari-rilis.txt. Tag wajib cocok pin
+      # (pin belum diisi / kunci debug / kunci lain yang valid = job gagal, tidak terbit).
+      # Push biasa ber-keystore ikut dicek lawan pin kalau pin sudah terisi, tapi hanya peringatan;
+      # push tanpa keystore (fork) tidak dicek, APK-nya memang kunci debug acak.
       - name: Sidik jari sertifikat tanda tangan
         if: steps.release.outcome == 'success'
         env:
           IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
         run: |
-          if ! SIDIK=$(bash scripts/sidik-jari.sh app/build/outputs/apk/release/app-release.apk); then
+          PIN_ARG=""
+          if [ "$IS_RELEASE_TAG" = "true" ]; then
+            PIN_ARG="--pin scripts/sidik-jari-rilis.txt"
+          elif [ -n "${DUMULTERA_KEYSTORE:-}" ] && grep -Eq '^[0-9a-fA-F: ]{64,}$' scripts/sidik-jari-rilis.txt; then
+            PIN_ARG="--pin scripts/sidik-jari-rilis.txt"
+          fi
+          if ! SIDIK=$(bash scripts/sidik-jari.sh app/build/outputs/apk/release/app-release.apk $PIN_ARG); then
             if [ "$IS_RELEASE_TAG" = "true" ]; then
-              echo "::error::Sidik jari sertifikat APK release tidak terbaca di tag rilis: menolak menerbitkan."
+              echo "::error::Sidik jari APK release tidak terbaca atau tidak cocok pin di tag rilis (alasan di baris atas): menolak menerbitkan."
               exit 1
             fi
-            SIDIK='sidik jari tidak terbaca (lihat log)'
+            # r2: push biasa tetap hijau, tapi beda pin harus kelihatan dan sidik jarinya jangan ditimpa
+            echo "::warning::Sidik jari APK release tidak terbaca atau tidak cocok pin; tag rilis akan gagal. Lihat log langkah ini."
+            SIDIK="${SIDIK}"$'\n'"PEMERIKSAAN GAGAL (lihat log)"
           fi
           {
             echo '### Sidik jari sertifikat APK release'
@@ -195,7 +207,8 @@ jobs:
             echo "::error::Tag ${GITHUB_REF_NAME} tidak sama dengan versionName v${VN}; app akan terus menawarkan update yang sama."
             exit 1
           fi
-          bash scripts/sidik-jari.sh apk/app-release.apk
+          # v0.36.577 (AB1): cek pin lagi di job yang menerbitkan, lawan APK artefak apa adanya.
+          bash scripts/sidik-jari.sh apk/app-release.apk --pin scripts/sidik-jari-rilis.txt
           cp apk/app-release.apk "Bungkus-${GITHUB_REF_NAME}.apk"
           gh release create "${GITHUB_REF_NAME}" "Bungkus-${GITHUB_REF_NAME}.apk" \
             --prerelease --generate-notes --title "${GITHUB_REF_NAME}" --verify-tag

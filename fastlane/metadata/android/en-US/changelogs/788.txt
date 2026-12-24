@@ -1,0 +1,1 @@
+The release signing certificate fingerprint is now pinned in the repo: a release tag fails if the APK is signed with a different key or a debug key, or the pin is not filled in yet, so the wrong key cannot be published.

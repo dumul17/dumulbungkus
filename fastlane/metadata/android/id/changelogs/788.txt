@@ -1,0 +1,1 @@
+Sidik jari sertifikat tanda tangan rilis kini di-pin di repo: tag rilis gagal kalau APK ditandatangani kunci lain atau kunci debug, atau pin belum diisi, jadi kunci yang salah tidak bisa ikut terbit.

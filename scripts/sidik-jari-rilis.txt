@@ -1,0 +1,7 @@
+# Pin sidik jari SHA-256 sertifikat tanda tangan rilis (nilai PUBLIK, bukan keystore/sandi).
+# Isi satu baris 64 hex dari APK rilis yang sudah terbit dan terpercaya, mis.:
+#   bash scripts/sidik-jari.sh Bungkus-v0.36.502.apk
+# lalu salin nilai sesudah "AllowedAPKSigningKeys:" ke baris di bawah, menggantikan penanda ini.
+# Selama penanda ini belum diganti, tag rilis SENGAJA gagal (fail-closed):
+# kunci lain yang valid tapi bukan kunci rilis tidak boleh ikut terbit.
+GANTI-DENGAN-SIDIK-JARI-RILIS
