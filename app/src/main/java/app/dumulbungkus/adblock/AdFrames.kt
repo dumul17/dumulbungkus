@@ -68,7 +68,10 @@ internal object AdFrames {
     }
 
     /** v0.36.402: akhiran dua tingkat umum (`co.id`, `com.au`, ...) untuk aproksimasi satu-situs di JS; dipakai bersama TLD dua huruf. */
-    internal val NF_SLD = listOf("ac", "biz", "co", "com", "desa", "edu", "go", "gov", "mil", "my", "ne", "net", "or", "org", "ponpes", "sch", "web")
+    internal val NF_SLD = listOf("ac", "co", "com", "edu", "go", "gov", "ne", "net", "or", "org", "sch")
+
+    /** Akhiran dua tingkat khusus `.id` saja: di ccTLD lain label ini bukan suffix publik (`web.uk` satu situs), jadi tidak boleh ikut NF_SLD umum. */
+    internal val NF_SLD_ID = listOf("biz", "desa", "mil", "my", "ponpes", "web")
 
     internal fun jsonList(l: Collection<String>): String =
         l.joinToString(",", "[", "]") { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }
@@ -90,7 +93,7 @@ internal object AdFrames {
             ",\"rum\":" + jsonList(BlockPolicy.RUM_HOSTS.sorted()) +
             ",\"own\":[" + jsonList(BlockPolicy.OWN_AD_TAIL.sorted()) + "," + jsonList(BlockPolicy.OWN_AD_PART.sorted()) + "]" +
             ",\"qp\":" + BlockPolicy.QUERY_PAIRS.joinToString(",", "[", "]") { jsonList(listOf(it.first, it.second)) } +
-            ",\"plat\":" + jsonList(BlockPolicy.platforms().sorted()) + ",\"sld\":" + jsonList(NF_SLD) + "}"
+            ",\"plat\":" + jsonList(BlockPolicy.platforms().sorted()) + ",\"sld\":" + jsonList(NF_SLD) + ",\"sldId\":" + jsonList(NF_SLD_ID) + "}"
     }
 
     private val nfRulesJson: String by lazy { rulesJson() }

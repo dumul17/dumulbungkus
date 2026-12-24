@@ -83,6 +83,28 @@ class TeraBoxCookieGuardTest {
         )
     }
 
+    @org.junit.Test fun duplikatSatuRawTerbaruMenangKosongTidakMemblokir() {
+        // duplikat dalam satu raw: terakhir yang berlaku; kosong dilewati, sumber berikutnya mengisi
+        org.junit.Assert.assertEquals(
+            "ndus=baru; csrfToken=isi",
+            TeraBoxCookies.merge(listOf("ndus=lama; ndus=baru; csrfToken=", "ndus=halaman; csrfToken=isi")),
+        )
+        org.junit.Assert.assertEquals("baru", TeraBoxCookies.ndusOf("ndus=lama; ndus=; ndus=baru"))
+        org.junit.Assert.assertEquals("lama", TeraBoxCookies.ndusOf("ndus=lama; ndus="))
+    }
+
+    @org.junit.Test fun requireTeraBoxHanyaHttpsKeluarga() {
+        app.dumulbungkus.extract.TeraBoxExtractor.requireTeraBox("https://dm.1024tera.com/share/list")
+        for (u in listOf("http://dm.1024tera.com/share/list", "https://penyerang.example/x", "https://terabox.com@penyerang.example/x")) {
+            try {
+                app.dumulbungkus.extract.TeraBoxExtractor.requireTeraBox(u)
+                org.junit.Assert.fail("harus ditolak: $u")
+            } catch (e: java.io.IOException) {
+                // ditolak sebelum cookie dikirim
+            }
+        }
+    }
+
     @org.junit.Test fun dlinkAsingTanpaCookieKeluargaDenganCookie() {
         val ex = app.dumulbungkus.extract.TeraBoxExtractor(cookieProvider = { "ndus=rahasia" })
         fun file(dlink: String) = app.dumulbungkus.core.RemoteFile("/a.zip", "a.zip", 1L, dlink)

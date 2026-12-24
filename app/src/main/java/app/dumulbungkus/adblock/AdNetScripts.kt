@@ -121,7 +121,7 @@ internal object AdNetScripts {
         }
         var s = h.split('.'), n = s.length;
         if (n <= 2) return h;
-        if (s[n - 1].length === 2 && R.sld.indexOf(s[n - 2]) >= 0) return s.slice(n - 3).join('.');
+        if (s[n - 1].length === 2 && (R.sld.indexOf(s[n - 2]) >= 0 || (s[n - 1] === 'id' && R.sldId.indexOf(s[n - 2]) >= 0))) return s.slice(n - 3).join('.');
         return s.slice(n - 2).join('.');
       };
       var never = function (h) {

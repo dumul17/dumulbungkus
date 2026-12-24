@@ -123,7 +123,8 @@ internal object CosmeticJs {
 
     /** v0.36.507: [PATH_HIDE_JS] dengan aturan path [paths]; [quote] sama seperti di [collapseJs]. */
     internal fun pathHideJs(paths: List<String>, quote: (String) -> String = { JSONObject.quote(it) }): String =
-        PATH_HIDE_JS.replace("__SLD__", AdFrames.jsonList(AdFrames.NF_SLD))
+        PATH_HIDE_JS.replace("__SLD_ID__", AdFrames.jsonList(AdFrames.NF_SLD_ID))
+            .replace("__SLD__", AdFrames.jsonList(AdFrames.NF_SLD))
             .replace("__PATHS__", paths.sorted().joinToString(",", "[", "]") { quote(it) })
 
     /**
@@ -134,11 +135,11 @@ internal object CosmeticJs {
 (function () {
   if (window.top !== window || window.__dumulPathHide) return;
   window.__dumulPathHide = true;
-  var PATHS = __PATHS__, SLD = __SLD__, A = 'data-dumul-ad';
+  var PATHS = __PATHS__, SLD = __SLD__, SLD_ID = __SLD_ID__, A = 'data-dumul-ad';
   function base(h) {
     var p = h.toLowerCase().split('.'), n = p.length;
     if (n < 3) return p.join('.');
-    return p.slice(p[n - 1].length === 2 && SLD.indexOf(p[n - 2]) >= 0 ? -3 : -2).join('.');
+    return p.slice(p[n - 1].length === 2 && (SLD.indexOf(p[n - 2]) >= 0 || (p[n - 1] === 'id' && SLD_ID.indexOf(p[n - 2]) >= 0)) ? -3 : -2).join('.');
   }
   function hit(u) {
     if (!u) return false;

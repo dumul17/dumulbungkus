@@ -28,7 +28,7 @@ function stringMentah(nama) {
   return src.slice(buka + 3, tutup).replace(/\$\{'\$'\}/g, '$');
 }
 const rules = {
-  lab: [], nev: [[], []], rum: [], own: [[], []], qp: [], plat: [], sld: [],
+  lab: [], nev: [[], []], rum: [], own: [[], []], qp: [], plat: [], sld: [], sldId: [],
   sc: { host: [], ps: [], p: [], q: [], m: [], w: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], block: 70 },
 };
 const netfail = (stringMentah('CHALLENGE_JS') + stringMentah('NETFAIL_JS'))

@@ -113,3 +113,5 @@ sama	0	GET	toko.web.id	-	https://ads.toko.web.id/x.gif	web.id tenant sama satu s
 sama	1	GET	toko.my.id	-	https://ads.iklan.my.id/x.gif	my.id tenant beda: trackLabel ads pihak ketiga
 sama	1	GET	sukamaju.desa.id	-	https://ads.lain.desa.id/x.gif	desa.id tenant beda: trackLabel ads pihak ketiga
 sama	1	GET	toko.biz.id	-	https://ads.iklan.biz.id/x.gif	biz.id tenant beda: trackLabel ads pihak ketiga
+sama	0	GET	toko.web.uk	-	https://ads.toko.web.uk/x.gif	web.uk bukan suffix publik satu situs lolos
+sama	0	GET	toko.web.uk	-	https://ads.lain.web.uk/x.gif	web.uk tenant lain tetap satu situs lolos

@@ -1,0 +1,1 @@
+Duplicate TeraBox cookies now take the newest value and empty ones no longer block the session, API paths only accept https TeraBox family hosts, and Indonesia-only suffixes no longer make non-Indonesian sites look third-party.

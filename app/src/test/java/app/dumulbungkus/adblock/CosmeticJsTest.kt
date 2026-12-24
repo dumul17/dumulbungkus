@@ -94,12 +94,22 @@ class CosmeticJsTest {
         assertEquals(2, js.split("__SEL__").size - 1)
     }
 
-    // v0.36.564 (M4): daftar SLD sebaris di COLLAPSE/SWEEP harus sama persis NF_SLD pemiliknya
+    // v0.36.564 (M4): daftar SLD sebaris di COLLAPSE/SWEEP harus sama persis NF_SLD pemiliknya.
+    // v0.36.573 (NB-L8/L9): label khusus .id dipisah ke SLD_ID supaya web.uk tetap satu situs,
+    // dan site() Diagnosa ikut daftar yang sama.
     @Test fun sldSebarisSamaDenganNfSld() {
         val literal = "var SLD = [" + AdFrames.NF_SLD.joinToString(",") { "'$it'" } + "];"
+        val literalId = "var SLD_ID = [" + AdFrames.NF_SLD_ID.joinToString(",") { "'$it'" } + "];"
         assertTrue(AdCollapseScripts.COLLAPSE_JS.contains(literal))
         assertTrue(SWEEP_JS.contains(literal))
-        for (sld in listOf("web", "my", "desa", "biz", "mil", "ponpes")) assertTrue(sld in AdFrames.NF_SLD)
+        assertTrue(AdCollapseScripts.COLLAPSE_JS.contains(literalId))
+        assertTrue(SWEEP_JS.contains(literalId))
+        assertTrue(AdDiagScripts.DIAG_JS.contains(literal))
+        assertTrue(AdDiagScripts.DIAG_JS.contains(literalId))
+        for (sld in listOf("web", "my", "desa", "biz", "mil", "ponpes")) {
+            assertTrue(sld in AdFrames.NF_SLD_ID)
+            assertTrue(sld !in AdFrames.NF_SLD)
+        }
     }
 
     @Test fun collapseJsHanyaDiJalurBerSelektorSesudahCssDanSebelumPenyapu() {

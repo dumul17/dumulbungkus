@@ -1,0 +1,1 @@
+Cookie TeraBox duplikat kini mengambil nilai terbaru dan yang kosong tidak memblokir sesi, jalur API hanya menerima https keluarga TeraBox, dan akhiran khusus .id tidak lagi membuat situs luar Indonesia terbaca pihak ketiga.

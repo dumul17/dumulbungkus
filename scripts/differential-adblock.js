@@ -61,6 +61,7 @@ const rules = {
   qp: [...srcBlock.matchAll(/"([^"]+)" to "([^"]+)"/g)].map((m) => [m[1], m[2]]),
   plat: daftar(srcSite, 'PLATFORMS'),
   sld: daftar(srcFrames, 'NF_SLD'),
+  sldId: daftar(srcFrames, 'NF_SLD_ID'),
 };
 const hp = [...srcBlock.matchAll(/HostPath\("([^"]+)",\s*"([^"]+)",\s*(true|false)\)/g)]
   .map((m) => [m[1], m[2], m[3] === 'true']);

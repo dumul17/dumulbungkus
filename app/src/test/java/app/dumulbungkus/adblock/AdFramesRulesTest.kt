@@ -51,7 +51,7 @@ class AdFramesRulesTest {
         assertTrue(json.contains("\"own\":[" + AdFrames.jsonList(BlockPolicy.OWN_AD_TAIL.sorted()) + "," + AdFrames.jsonList(BlockPolicy.OWN_AD_PART.sorted()) + "]"))
         assertTrue(json.contains("\"plat\":" + AdFrames.jsonList(BlockPolicy.platforms().sorted())))
         assertTrue(json.contains("\"github.io\""))
-        assertTrue(json.endsWith("\"sld\":" + AdFrames.jsonList(AdFrames.NF_SLD) + "}"))
+        assertTrue(json.endsWith("\"sld\":" + AdFrames.jsonList(AdFrames.NF_SLD) + ",\"sldId\":" + AdFrames.jsonList(AdFrames.NF_SLD_ID) + "}"))
     }
 
     @Test fun jsonSeimbangDanTanpaPenandaGanti() {

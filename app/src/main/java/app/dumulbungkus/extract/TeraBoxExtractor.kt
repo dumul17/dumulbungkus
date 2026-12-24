@@ -426,8 +426,8 @@ class TeraBoxExtractor(
     private fun followRedirects(url: String, depth: Int, scope: ExtractScope): String {
         if (depth >= 5) return url
         return try {
-            // cookie hanya untuk host TeraBox: lompatan redirect ke host lain tidak boleh membawanya
-            val cookie = if (isTeraBoxHost(url.toHttpUrlOrNull()?.host.orEmpty())) cookieProvider() else ""
+            // cookie hanya untuk https host keluarga TeraBox: lompatan redirect ke host lain / turun ke http tidak boleh membawanya
+            val cookie = if (TeraBoxCookies.isFamilyUrl(url)) cookieProvider() else ""
             val req = Request.Builder().url(url)
                 .header("User-Agent", UA_PAGE)
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
@@ -476,9 +476,9 @@ class TeraBoxExtractor(
         // sama persis dengan UA halaman dan WebView login: verifikasi TeraBox bisa terikat ke UA
         private const val UA_API = UA_PAGE
 
-        /** Cookie hanya boleh menyentuh host TeraBox: alamat (hasil redirect) di luar itu ditolak. */
+        /** Cookie hanya boleh menyentuh https host keluarga TeraBox: alamat (hasil redirect) di luar itu, termasuk http, ditolak. */
         fun requireTeraBox(url: String) {
-            if (!isTeraBoxHost(url.toHttpUrlOrNull()?.host.orEmpty())) throw IOException("Link dialihkan ke luar TeraBox, dibatalkan")
+            if (!TeraBoxCookies.isFamilyUrl(url)) throw IOException("Link dialihkan ke luar TeraBox, dibatalkan")
         }
 
         fun isTeraBoxHost(host: String): Boolean = TeraBoxLinks.isHost(host)

@@ -115,7 +115,9 @@ internal object AdDiagScripts {
     internal const val DIAG_JS = """
 (function () {
   var out = [], budget = 20000, shadows = 0, frames = [], floats = [], typing = [], imgs = [], links = [];
-  function site(h) { return (h || '').split('.').slice(-2).join('.'); }
+  var SLD = ['ac','co','com','edu','go','gov','ne','net','or','org','sch'];
+  var SLD_ID = ['biz','desa','mil','my','ponpes','web'];
+  function site(h) { var p = (h || '').toLowerCase().split('.'), n = p.length; return n > 2 ? p.slice(p[n - 1].length === 2 && (SLD.indexOf(p[n - 2]) >= 0 || (p[n - 1] === 'id' && SLD_ID.indexOf(p[n - 2]) >= 0)) ? -3 : -2).join('.') : (h || ''); }
   function shown(e) { var p = cs(e); return p && p.display !== 'none' && p.visibility !== 'hidden' && e.getClientRects().length > 0; }
   function cs(e) { try { return getComputedStyle(e); } catch (x) { return null; } }
   function rect(e) {
@@ -519,10 +521,13 @@ internal object AdDiagScripts {
         try { role = (el.getAttribute('role') || '').toLowerCase(); } catch (x) {}
         var inlFixed = sebaris(el, 'position') === 'fixed';
         var dikenal = bernama || role === 'dialog' || role === 'alertdialog' || role === 'banner' || role === 'navigation' || /^(HEADER|NAV)$/.test(el.tagName) || inlFixed;
-        var st = cs(el);
-        if (!st) continue;
         var r = el.getBoundingClientRect();
         var besar = r.width >= vw * 0.5 && r.height >= vh * 0.3;
+        // saring sebelum computed style: yang tidak dikenal dan tidak besar tidak akan dicatat,
+        // jadi halaman besar tidak membayar getComputedStyle untuk semua elemen
+        if (!dikenal && !besar) continue;
+        var st = cs(el);
+        if (!st) continue;
         // dinding berkelas acak dengan fixed dari stylesheet tetap terbaca
         if (!dikenal && !(st.position === 'fixed' && besar)) continue;
         var dup = false;

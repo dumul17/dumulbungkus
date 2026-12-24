@@ -41,15 +41,21 @@ internal object TeraBoxCookies {
      * Gabung cookie dari beberapa sumber menurut urutan prioritas: nama yang sudah ada tidak ditimpa sumber
      * berikutnya. Cookie resmi TeraBox ditaruh di depan, halaman terakhir di belakang, jadi halaman asing/terakhir
      * tidak bisa menimpa tanda login resmi (ndus) dengan nama sama.
+     *
+     * Di dalam satu raw, duplikat terakhir yang menang dan nilai kosong dilewati: CookieManager bisa
+     * mengembalikan nama sama dua kali (host-only vs Domain/path beda) urut waktu-buat menaik, jadi yang
+     * pertama justru tertua; `ndus=` kosong juga tidak boleh memblokir nilai asli dari sumber berikutnya.
      */
     fun merge(priorityRaws: List<String?>): String {
         val merged = linkedMapOf<String, String>()
         for (raw in priorityRaws) {
+            val satuRaw = linkedMapOf<String, String>()
             for (pair in raw.orEmpty().split(";")) {
                 val p = pair.trim()
                 val i = p.indexOf('=')
-                if (i > 0) merged.putIfAbsent(p.substring(0, i), p.substring(i + 1))
+                if (i > 0 && i < p.length - 1) satuRaw[p.substring(0, i)] = p.substring(i + 1)
             }
+            for ((k, v) in satuRaw) merged.putIfAbsent(k, v)
         }
         return merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
@@ -62,10 +68,11 @@ internal object TeraBoxCookies {
      * (mis. 1024terabox.com) tidak pernah menerimanya dari WebView, jadi ndus-nya dioper ke sana ([bridgeCookie]).
      */
     fun ndusOf(raw: String?): String? =
+        // duplikat dalam satu raw: yang terakhir yang berlaku, kosong/tidak aman tidak memblokir nilai asli
         raw.orEmpty().split(";").map { it.trim() }
-            .firstOrNull { it.startsWith("ndus=") }
-            ?.substringAfter('=')
-            ?.takeIf { SAFE_VALUE.matches(it) }
+            .filter { it.startsWith("ndus=") }
+            .map { it.substringAfter('=') }
+            .lastOrNull { SAFE_VALUE.matches(it) }
 
     /** Set-Cookie untuk memasang [ndus] di [root] dan subdomainnya (sama bentuknya dengan pemulihan cookie lain). */
     fun bridgeCookie(ndus: String, root: String): String = "ndus=$ndus; Domain=.$root; Path=/; Secure"
