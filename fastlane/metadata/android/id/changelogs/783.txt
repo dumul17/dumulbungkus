@@ -1,0 +1,1 @@
+Segmen HLS yang dilanjutkan kini dicocokkan isi byte yang sudah tertulis (CRC), jadi segmen yang berubah isi tidak lagi tersambung jadi berkas campuran.

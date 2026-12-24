@@ -574,4 +574,154 @@ class ZipDownloaderHlsTest {
             HlsIndex.clear(key)
         }
     }
+
+    private fun crcOf(bytes: ByteArray, len: Int): Long =
+        java.util.zip.CRC32().apply { update(bytes, 0, len) }.value
+
+    private fun mountSeg1(seg1Now: ByteArray) {
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, seg1Now, honorRange = false) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+    }
+
+    /**
+     * v0.36.572: celah yang ditinggalkan 570 r2. Deklarasi lama 150.000 (provisional), sudah tertulis 100.000,
+     * versi sekarang 120.000 beda isi: lolos semua cek ukuran (di antara tertulis dan deklarasi lama), tapi
+     * CRC prefix-nya tidak cocok, jadi gagal sebelum ekor versi baru tersambung ke prefix versi lama.
+     */
+    @Test fun provisionalSegmentChangedWithinDeclaredBoundsFailsOnPrefixCrc() {
+        mountSeg1(FakeServer.pattern(120_000, 44))
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 100_000L, crcOf(seg1, 100_000)))
+        val folder = MemoryFolder()
+        val partial = seg0 + seg1.copyOf(100_000)
+        folder.partials[name] = partial
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah isi"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(partial.contentEquals(folder.partials.getValue(name))) // ekor versi baru tidak tertulis
+            assertTrue(server.hitsOn("/hls/seg2.ts").isEmpty())
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.572: sama ukuran beda isi juga lolos cek ukuran; CRC prefix yang menangkapnya. */
+    @Test fun sameSizeDifferentContentFailsOnPrefixCrc() {
+        mountSeg1(FakeServer.pattern(seg1.size, 44))
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), seg1.size.toLong(), -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 100_000L, crcOf(seg1, 100_000)))
+        val folder = MemoryFolder()
+        val partial = seg0 + seg1.copyOf(100_000)
+        folder.partials[name] = partial
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah isi"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(partial.contentEquals(folder.partials.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.572: jalur paralel mencocokkan CRC prefix yang sama sebelum menulis ekor chunk. */
+    @Test fun parallelSegmentChangedWithinDeclaredBoundsFailsOnPrefixCrc() {
+        mountSeg1(FakeServer.pattern(120_000, 44))
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 3 })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 100_000L, crcOf(seg1, 100_000)))
+        val folder = MemoryFolder()
+        val partial = seg0 + seg1.copyOf(100_000)
+        folder.partials[name] = partial
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah isi"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(partial.contentEquals(folder.partials.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.572: prefix yang sama persis (resume normal) tidak ditolak CRC; hasil gabungan utuh. */
+    @Test fun matchingPrefixCrcStillCompletes() {
+        mount()
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 100_000L, crcOf(seg1, 100_000)))
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1.copyOf(100_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.572: proses dimatikan paksa: catatan tertinggal di segmen 2, .part sudah masuk segmen 3. Bukan "menyusut". */
+    @Test fun laggingPrefixRecordAfterKillStillCompletes() {
+        mount()
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 50_000L, crcOf(seg1, 50_000)))
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1 + seg2.copyOf(1_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.572: proses dimatikan paksa: catatan tertinggal di segmen 2, .part sudah masuk segmen 3. Bukan "menyusut". */
+    @Test fun parallelLaggingPrefixRecordAfterKillStillCompletes() {
+        mount()
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 3 })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 50_000L, crcOf(seg1, 50_000)))
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1 + seg2.copyOf(1_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
 }

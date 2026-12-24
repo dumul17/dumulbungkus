@@ -1,0 +1,1 @@
+Resumed HLS segments now verify the already-written bytes (CRC), so a segment whose content changed no longer splices into a mixed file.

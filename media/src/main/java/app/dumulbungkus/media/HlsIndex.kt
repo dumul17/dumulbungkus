@@ -8,6 +8,14 @@ import java.security.MessageDigest
  * ke-N di file `.part` tanpa mengunduh ulang semuanya. Di memori, dan di SharedPreferences kalau [init] sudah dipanggil
  * (service unduhan memanggilnya). Ukuran -1 = belum diketahui; negatif lain = deklarasi Content-Length yang
  * belum terbukti EOF (v0.36.570 NB-M2, disimpan -ukuran-1): hanya perkiraan, bukan pembanding/lewati potongan.
+ *
+ * v0.36.572: selain ukuran, CRC32 byte potongan batas yang sudah tertulis disimpan terpisah di kunci `<key>:crc`
+ * ([Prefix]: indeks potongan, panjang prefix, CRC-nya). Ukuran saja tidak bisa membedakan potongan yang berubah
+ * jadi lebih kecil dari deklarasi lama tapi masih lebih panjang dari byte tertulis, atau sama ukuran beda isi:
+ * ekor versi baru tersambung ke prefix versi lama dan berkas campuran dinyatakan lengkap. Saat Lanjutkan,
+ * potongan batas diunduh ulang dari awal, jadi CRC prefix yang dilewati bisa dicocokkan sebelum ekor apa pun
+ * ditulis. Format ukuran lama tidak berubah: catatan lama tanpa kunci `:crc` tetap terbaca (tanpa verifikasi
+ * isi, seperti sebelumnya), dan versi lama yang membaca catatan baru mengabaikan kunci tambahannya.
  */
 object HlsIndex {
     private var prefs: android.content.SharedPreferences? = null
@@ -54,13 +62,52 @@ object HlsIndex {
         mem[key] = sizes.copyOf()
         val p = prefs ?: return
         val ed = p.edit()
-        // catatan unduhan yang ditinggalkan tidak menumpuk; yang dipakai sesi ini (lane lain yang masih jalan) tidak ikut dibuang
-        if (p.all.size > 30) for (k in p.all.keys) if (k != key && !mem.containsKey(k)) ed.remove(k)
+        // catatan unduhan yang ditinggalkan tidak menumpuk; yang dipakai sesi ini (lane lain yang masih jalan) tidak ikut dibuang.
+        // Kunci CRC `<key>:crc` milik catatan yang masih dipakai juga dipertahankan (dasarnya yang dicek ke mem).
+        if (p.all.size > 30) for (k in p.all.keys) if (k != key && !mem.containsKey(k.removeSuffix(CRC_SUFFIX))) ed.remove(k)
         ed.putString(key, sizes.joinToString(",")).apply()
     }
 
     fun clear(key: String) {
         mem.remove(key)
-        prefs?.edit()?.remove(key)?.apply()
+        memPrefix.remove(key)
+        prefs?.edit()?.remove(key)?.remove(key + CRC_SUFFIX)?.apply()
+    }
+
+    /** CRC32 prefix potongan batas yang sudah tertulis: potongan ke-[index], [len] byte pertamanya, nilai CRC32-nya. */
+    class Prefix(val index: Int, val len: Long, val crc: Long)
+
+    private const val CRC_SUFFIX = ":crc"
+
+    private val memPrefix: MutableMap<String, Prefix> = java.util.Collections.synchronizedMap(
+        object : java.util.LinkedHashMap<String, Prefix>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Prefix>?): Boolean = size > MEM_MAX
+        },
+    )
+
+    /** Catatan prefix tersimpan, atau null (catatan lama sebelum v0.36.572, atau belum ada byte tertulis). */
+    fun loadPrefix(key: String): Prefix? =
+        memPrefix[key] ?: prefs?.getString(key + CRC_SUFFIX, null)?.let { parsePrefix(it) }?.also { memPrefix[key] = it }
+
+    /** Simpan catatan prefix; null = hapus (tidak ada prefix yang perlu diverifikasi). */
+    fun savePrefix(key: String, prefix: Prefix?) {
+        if (prefix == null || prefix.len <= 0L) {
+            memPrefix.remove(key)
+            prefs?.edit()?.remove(key + CRC_SUFFIX)?.apply()
+            return
+        }
+        memPrefix[key] = prefix
+        prefs?.edit()?.putString(key + CRC_SUFFIX, "${prefix.index}:${prefix.len}:${prefix.crc}")?.apply()
+    }
+
+    /** Uraikan `indeks:panjang:crc`; bentuk rusak/negatif = null (diperlakukan seperti catatan lama, tanpa verifikasi). */
+    internal fun parsePrefix(s: String): Prefix? {
+        val parts = s.split(':')
+        if (parts.size != 3) return null
+        val index = parts[0].toIntOrNull() ?: return null
+        val len = parts[1].toLongOrNull() ?: return null
+        val crc = parts[2].toLongOrNull() ?: return null
+        if (index < 0 || len <= 0L || crc < 0L || crc > 0xFFFF_FFFFL) return null
+        return Prefix(index, len, crc)
     }
 }

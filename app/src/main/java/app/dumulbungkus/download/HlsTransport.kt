@@ -103,6 +103,17 @@ internal class HlsTransport(
         val host = loaded.mediaUrl.toHttpUrlOrNull()?.host
         val idxKey = HlsIndex.keyOf(e.name, units)
         val sizes = HlsIndex.load(idxKey, units.size)
+        // v0.36.572: CRC prefix potongan batas yang sudah tertulis; diperbarui selagi menulis, disimpan di finally
+        // dan berkala (proses dimatikan paksa), dicocokkan saat potongan itu diunduh ulang untuk dilanjutkan.
+        val prefix = AtomicReference(HlsIndex.loadPrefix(idxKey))
+        if (e.done == 0L && prefix.get() != null) { // mulai dari nol: catatan isi sesi lalu tidak berlaku lagi
+            prefix.set(null)
+            HlsIndex.savePrefix(idxKey, null)
+        }
+        val saveIndex = {
+            HlsIndex.save(idxKey, sizes)
+            HlsIndex.savePrefix(idxKey, prefix.get())
+        }
         val keys = HashMap<String, ByteArray>()
         var cum = 0L // posisi awal potongan ini di file hasil
         var finished = 0
@@ -111,7 +122,7 @@ internal class HlsTransport(
             // v0.36.8: beberapa koneksi sekaligus. FALLBACK (potongan terlalu besar untuk ditahan di memori) = lanjut satu per satu
             // dari yang sudah tertulis; hasil lain (PAUSED/INTERRUPTED) langsung dikembalikan seperti jalur satu per satu.
             if (conns > 1 && units.size > 1) {
-                val pr = hlsParallel(c, e, units, sizes, src, host, conns, idxKey)
+                val pr = hlsParallel(c, e, units, sizes, src, host, conns, prefix, saveIndex)
                 if (pr == Pump.COMPLETE) {
                     cum = sizes.sum()
                     finished = units.size
@@ -137,7 +148,7 @@ internal class HlsTransport(
                 var tries = 0
                 while (true) {
                     try {
-                        total = hlsUnit(c, e, units[i], src.headers, host, keys, cum, sizes[i]) { sizes[i] = it }
+                        total = hlsUnit(c, e, units[i], src.headers, host, keys, cum, sizes[i], i, prefix, saveIndex) { sizes[i] = it }
                         break
                     } catch (fatal: HlsFatal) {
                         // v0.36.562 (H5): potongan berubah ukuran dari yang sudah tertulis; mengulang tidak menolong
@@ -161,7 +172,7 @@ internal class HlsTransport(
                 sizes[i] = total
                 cum += total
                 finished++
-                if (finished % 10 == 0) HlsIndex.save(idxKey, sizes) // jaga-jaga proses dimatikan paksa (selain itu disimpan di finally)
+                if (finished % 10 == 0) saveIndex() // jaga-jaga proses dimatikan paksa (selain itu disimpan di finally)
                 if (finished >= 3 && finished < units.size) {
                     // perkiraan total dari rata-rata potongan yang sudah ada; tidak pernah di bawah yang sudah tertulis
                     e.expected = maxOf(e.done, cum * units.size / finished)
@@ -182,7 +193,7 @@ internal class HlsTransport(
             ok = true
             return Pump.COMPLETE
         } finally {
-            if (ok) HlsIndex.clear(idxKey) else HlsIndex.save(idxKey, sizes)
+            if (ok) HlsIndex.clear(idxKey) else saveIndex()
         }
     }
 
@@ -283,6 +294,9 @@ internal class HlsTransport(
         keys: HashMap<String, ByteArray>,
         cum: Long,
         knownSize: Long = -1L,
+        unitIndex: Int = -1,
+        prefix: AtomicReference<HlsIndex.Prefix?> = AtomicReference(null),
+        saveIndex: () -> Unit = {},
         onSize: (Long) -> Unit = {},
     ): Long {
         val httpUrl = u.url.toHttpUrlOrNull() ?: throw IOException("alamat potongan tidak valid")
@@ -335,8 +349,9 @@ internal class HlsTransport(
                 // Ukuran dicatat SEBELUM ditulis supaya potongan yang terhenti di tengah punya pembanding saat
                 // dilanjutkan, tapi deklarasi Content-Length belum terbukti: server bisa berbohong/terpotong
                 // permanen, dan catatan positifnya membuat resume FATAL selamanya (NB-M2). Deklarasi disimpan
-                // negatif (-ukuran-1) sebagai provisional: tidak dipakai melewati potongan dan tidak jadi
-                // pembanding FATAL; ukuran positif hanya dari EOF terbukti (pemanggil) atau rentang playlist
+                // negatif (-ukuran-1) sebagai provisional: tidak dipakai melewati potongan, tapi jadi batas dua
+                // arah (di bawah byte tertulis atau di atas deklarasi lama = versi lain, v0.36.570 r2); ukuran
+                // positif hanya dari EOF terbukti (pemanggil) atau rentang playlist
                 // ([HlsUnit.rangeLen], definisi potongannya sendiri dan ditegakkan HlsLimit).
                 // deklarasi provisional dari sesi lalu (-1 = tidak ada); tidak ditimpa selama byte potongan ini sudah tertulis
                 val provisional = if (knownSize < -1L) -knownSize - 1L else -1L
@@ -344,6 +359,16 @@ internal class HlsTransport(
                     if (u.rangeLen > 0L) onSize(u.rangeLen)
                     else if (body.contentLength() > 0L) onSize(-body.contentLength() - 1L)
                 }
+                // v0.36.572: CRC32 atas byte potongan ini yang sudah ada di tujuan. Byte yang dilewati ([already]
+                // pertama) diunduh ulang persis untuk dilanjutkan, jadi CRC-nya bisa dicocokkan dengan catatan
+                // sesi lalu sebelum ekor apa pun ditulis; sesudah itu CRC diteruskan atas byte yang baru ditulis
+                // (hasil dekripsi kalau terenkripsi, sama seperti yang tertulis) dan dicatat untuk resume
+                // berikutnya. Catatan yang panjangnya melebihi [already] tidak dipakai: byte di tujuan lebih
+                // pendek dari catatan (sisa dipotong/direset), mencocokkannya berarti menilai byte yang tidak ada.
+                val recorded = prefix.get()?.takeIf { it.index == unitIndex && it.len in 1..already }
+                val crc = java.util.zip.CRC32()
+                var crcChecked = recorded == null
+                var lastSavedAt = already
                 var toSkip = already
                 var total = 0L
                 while (true) {
@@ -368,6 +393,20 @@ internal class HlsTransport(
                     if (already > 0L && provisional >= 0L && total > provisional) {
                         throw HlsFatal("potongan berubah ukuran: dulu paling banyak $provisional byte, sekarang lebih panjang")
                     }
+                    // CRC prefix: cocokkan tepat saat byte ke-[recorded.len] terbaca, sebelum ekor ditulis.
+                    // Potongan sama ukuran beda isi dan yang menyusut di antara [already] dan deklarasi lama
+                    // lolos dari semua cek ukuran di atas; di sini keduanya ketahuan.
+                    if (!crcChecked && recorded != null && total >= recorded.len) {
+                        val cut = (n - (total - recorded.len)).toInt() // byte chunk ini sampai batas catatan
+                        crc.update(c.buf, 0, cut)
+                        if (crc.value != recorded.crc) {
+                            throw HlsFatal("potongan berubah isi: byte yang sudah tertulis tidak sama dengan versi sekarang")
+                        }
+                        crcChecked = true
+                        crc.update(c.buf, cut, n - cut)
+                    } else {
+                        crc.update(c.buf, 0, n)
+                    }
                     var off = 0
                     var len = n
                     if (toSkip > 0L) {
@@ -383,6 +422,12 @@ internal class HlsTransport(
                         }
                         c.sink.write(c.buf, off, len)
                         e.done += len
+                        // prefix di tujuan sekarang [total] byte dengan CRC ini; dicatat untuk resume berikutnya
+                        prefix.set(HlsIndex.Prefix(unitIndex, total, crc.value))
+                        if (total - lastSavedAt >= 1024L * 1024L) {
+                            lastSavedAt = total
+                            saveIndex() // proses dimatikan paksa: catatan tertinggal paling jauh 1 MB di belakang
+                        }
                         val now = System.currentTimeMillis()
                         if (now - e.emitAt > 200) {
                             e.emitAt = now
@@ -391,11 +436,18 @@ internal class HlsTransport(
                     }
                 }
                 if (lim != null && lim.remaining > 0L) throw IOException("potongan terpotong: kurang ${lim.remaining} dari ${u.rangeLen} byte")
+                // v0.36.572: aliran habis sebelum batas CRC catatan = potongan menyusut di bawah prefix tertulis;
+                // tanpa catatan ukuran pun ini tidak boleh diterima (batas potongannya diketahui dari catatan CRC).
+                // Catatan CRC bisa tertinggal (proses dimatikan paksa): [already] lalu mencakup potongan berikutnya, jadi
+                // yang dianggap menyusut hanya kalau catatannya sendiri lebih panjang dari isi sekarang.
+                if (recorded != null && total < recorded.len) {
+                    throw HlsFatal("potongan menyusut: sudah tertulis $already byte, sekarang hanya $total byte")
+                }
                 // v0.36.562 (H5): potongan yang diambil ulang lebih pendek dari byte yang sudah tertulis (playlist/trek
                 // berubah antar-sesi, server mengirim versi pendek, dekripsi AES menghasilkan data sebelum padding
                 // gagal): dulu ukuran barunya diterima dan potongan berikut tersambung di batas yang salah, hasilnya
                 // dinyatakan lengkap tapi korup. Sekarang gagal tetap; sisa dibiarkan, tidak disambung.
-                if ((knownSize >= 0L || provisional >= 0L) && total < already) { // tanpa catatan ukuran, [already] bisa mencakup potongan berikutnya
+                if ((knownSize >= 0L || (recorded == null && provisional >= 0L)) && total < already) { // tanpa catatan ukuran, [already] bisa mencakup potongan berikutnya
                     throw HlsFatal("potongan menyusut: sudah tertulis $already byte, sekarang hanya $total byte")
                 }
                 if (already > 0L && knownSize >= 0L && total != knownSize) {
@@ -426,7 +478,8 @@ internal class HlsTransport(
         src: DownloadSource,
         host: String?,
         conns: Int,
-        idxKey: String,
+        prefix: AtomicReference<HlsIndex.Prefix?>,
+        saveIndex: () -> Unit,
     ): Pump? {
         // potongan di depan yang seluruhnya sudah tertulis (catatan ukuran ada) dilewati tanpa unduh
         var first = 0
@@ -536,7 +589,8 @@ internal class HlsTransport(
                 val knownSize = sizes[first + k].coerceAtLeast(-1L) // provisional negatif bukan pembanding (NB-M2)
                 val raw = sizes[first + k]
                 val provisional = if (raw < -1L) -raw - 1L else -1L
-                if (already > 0L && provisional >= 0L && (chunk.size < already || chunk.size > provisional)) {
+                val recorded = prefix.get()?.takeIf { it.index == first + k && it.len in 1..already }
+                if (already > 0L && provisional >= 0L && ((recorded == null && chunk.size < already) || chunk.size > provisional)) {
                     note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah ukuran: sudah tertulis $already byte, sekarang ${chunk.size} byte")
                     return Pump.FATAL
                 }
@@ -548,7 +602,25 @@ internal class HlsTransport(
                     )
                     return Pump.FATAL
                 }
+                // v0.36.572: CRC prefix yang sudah tertulis dicocokkan lawan chunk versi sekarang sebelum ekor
+                // ditulis (sama seperti jalur satu koneksi; chunk hasil dekripsi, sama seperti yang tertulis).
+                val crc = java.util.zip.CRC32()
+                if (recorded != null && recorded.len > chunk.size) {
+                    note(e, "hls", "potongan ${first + k + 1} dari ${units.size} menyusut: sudah tertulis $already byte, sekarang hanya ${chunk.size} byte")
+                    return Pump.FATAL
+                }
+                if (recorded != null) {
+                    crc.update(chunk, 0, recorded.len.toInt())
+                    if (crc.value != recorded.crc) {
+                        note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah isi: byte yang sudah tertulis tidak sama dengan versi sekarang")
+                        return Pump.FATAL
+                    }
+                    crc.update(chunk, recorded.len.toInt(), (minOf(already, chunk.size.toLong()) - recorded.len).toInt())
+                } else if (already > 0L) {
+                    crc.update(chunk, 0, already.coerceAtMost(chunk.size.toLong()).toInt())
+                }
                 var off = already.coerceAtMost(chunk.size.toLong()).toInt() // byte potongan ini yang sudah tertulis (Lanjutkan)
+                var lastSavedAt = off.toLong()
                 sizes[first + k] = chunk.size.toLong() // dicatat sebelum ditulis: terhenti di tengah tetap punya pembanding
                 if (off < chunk.size && !e.open) {
                     c.sink.begin(e.name, e.done)
@@ -559,8 +631,14 @@ internal class HlsTransport(
                     c.check()
                     val n = minOf(WRITE_STEP, chunk.size - off)
                     c.sink.write(chunk, off, n)
+                    crc.update(chunk, off, n)
                     e.done += n
                     off += n
+                    prefix.set(HlsIndex.Prefix(first + k, off.toLong(), crc.value))
+                    if (off - lastSavedAt >= 1024L * 1024L) {
+                        lastSavedAt = off.toLong()
+                        saveIndex()
+                    }
                     val now = System.currentTimeMillis()
                     if (now - lastEmit > 200) {
                         lastEmit = now
@@ -573,7 +651,7 @@ internal class HlsTransport(
                 finished++
                 written.incrementAndGet()
                 k++
-                if (finished % 10 == 0) HlsIndex.save(idxKey, sizes)
+                if (finished % 10 == 0) saveIndex()
                 if (finished >= 3 && finished < units.size) {
                     e.expected = maxOf(e.done, cum * units.size / finished)
                 }
