@@ -1,0 +1,1 @@
+A finished zip must now prove it can be opened and contains its files before it counts as done; an empty or damaged zip no longer replaces the old zip. An HLS segment that replies empty now fails clearly instead of completing with 0 bytes.

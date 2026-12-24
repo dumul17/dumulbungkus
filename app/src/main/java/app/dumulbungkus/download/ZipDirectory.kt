@@ -201,7 +201,9 @@ object ZipDirectory {
         var n = 0
         for ((name, size) in expected) {
             val have = listing.entries[name] ?: continue
-            if (size <= 0L || have == size) n++
+            // v0.36.581: -2 = ukuran tidak diketahui tapi wajib ada isinya (HLS/DASH); entry 0 byte atau
+            // ukuran zip yang tidak diketahui (-1) tidak pernah cocok untuk harapan itu
+            if (have >= 0L && (size == -1L || (size == -2L && have > 0L) || have == size)) n++
         }
         return n
     }

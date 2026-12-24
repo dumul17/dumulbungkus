@@ -43,11 +43,37 @@ internal class TargetProbe(private val ctx: Context) {
             val ch = FileInputStream(pfd.fileDescriptor).channel
             val r = ZipDirectory.read(ch)
             r is ZipRead.Listing && !r.entries.containsKey(ZipDirectory.REPORT_NAME) &&
-                ZipDirectory.matched(r, plan.map { it.name to (if (it.file.sizeUnknown || it.file.size <= 0L) -1L else it.file.size) }) == plan.size &&
+                ZipDirectory.matched(r, plan.map { it.name to when { it.file.kind.sizeIsEstimate -> -2L; it.file.sizeUnknown || it.file.size <= 0L -> -1L; else -> it.file.size } }) == plan.size &&
                 Integrity.zipOk(ch)
         } ?: false
     } catch (_: Exception) {
         false
+    }
+
+    /**
+     * v0.36.581: zip hasil unduhan/gabungan terbukti bisa dibuka dan berisi sebelum dinyatakan sukses dan
+     * sebelum zip lama diganti/dihapus. Ukuran 0, bukan zip, entry rencana hilang, atau entry HLS/DASH
+     * 0 byte = tidak terbukti. [plan] boleh sebagian (coba ulang): entry lain di zip lama tidak dituntut.
+     */
+    internal fun verifyFreshZip(uri: Uri, plan: List<FailedFile>): Boolean = try {
+        if ((exactSizeOf(uri) ?: 0L) <= 0L) false else resolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            val ch = FileInputStream(pfd.fileDescriptor).channel
+            val r = ZipDirectory.read(ch)
+            r is ZipRead.Listing && r.entries.isNotEmpty() &&
+                ZipDirectory.matched(r, plan.map { it.name to when { it.file.kind.sizeIsEstimate -> -2L; it.file.sizeUnknown || it.file.size <= 0L -> -1L; else -> it.file.size } }) == plan.size &&
+                Integrity.zipOk(ch)
+        } ?: false
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Dua Uri menunjuk dokumen yang sama walau representasinya beda (tree vs document Uri dari pemilih). */
+    internal fun sameDocument(a: Uri, b: Uri): Boolean {
+        if (a == b) return true
+        if (a.authority != b.authority) return false
+        val da = runCatching { DocumentsContract.getDocumentId(a) }.getOrNull() ?: return false
+        val db = runCatching { DocumentsContract.getDocumentId(b) }.getOrNull() ?: return false
+        return da == db
     }
 
     /** "x.zip" jadi "x (1).zip", "x (2).zip", ... sampai belum dipakai di [dir]. */

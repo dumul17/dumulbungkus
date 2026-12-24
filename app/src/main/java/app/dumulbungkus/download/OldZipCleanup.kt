@@ -42,13 +42,20 @@ internal class OldZipCleanup(
         workScope.launch {
             val oldSize = withContext(Dispatchers.IO) { probe.sizeOf(old) }
             val freshSize = withContext(Dispatchers.IO) { fresh?.let { probe.sizeOf(it) } ?: 0L }
-            val safe = fresh != null && safeSize(freshSize, oldSize)
+            // v0.36.581: ukuran masuk akal saja tidak cukup; zip baru wajib terbukti bisa dibuka dan berisi,
+            // dan tidak boleh dokumen yang sama dengan zip lama, sebelum yang lama diganti/dihapus/ditawarkan hapus
+            val proven = fresh != null && !probe.sameDocument(old, fresh) &&
+                withContext(Dispatchers.IO) { probe.verifyFreshZip(fresh, emptyList()) }
+            val safe = fresh != null && safeSize(freshSize, oldSize) && proven
             if (finalName != null && fresh != null && safe && allOk) {
                 // zip lama di folder zip tersimpan: diganti zip lengkap yang namanya dikembalikan ke nama asli
                 replaceOldZip(old, fresh, finalName)
                 return@launch
             }
-            if (autoDeleteAllowed(Prefs.autoDeleteOldZip(ctx), safe, allOk)) {
+            if (!proven) {
+                // zip baru tidak terbukti: zip lama adalah satu-satunya salinan, jangan ditawarkan untuk dihapus
+                say(R.string.old_zip_fail, long = true)
+            } else if (autoDeleteAllowed(Prefs.autoDeleteOldZip(ctx), safe, allOk)) {
                 deleteOldZip(old)
             } else {
                 // nama dan ukuran supaya jelas apa yang dihapus

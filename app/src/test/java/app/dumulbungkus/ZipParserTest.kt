@@ -693,6 +693,8 @@ class ZipParserTest {
             "a.mp4" to 5L, // harapan kembar dihitung dua kali
         )
         assertEquals(3, ZipDirectory.matched(d, harapan))
+        // v0.36.581: -2 = wajib ada isinya (HLS/DASH); entry kosong dan ukuran tak diketahui tidak cocok
+        assertEquals(1, ZipDirectory.matched(d, listOf("a.mp4" to -2L, "b.mp4" to -2L, "c.mp4" to -2L)))
         assertEquals(0, ZipDirectory.matched(d, emptyList()))
     }
 

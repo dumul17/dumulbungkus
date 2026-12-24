@@ -387,7 +387,7 @@ class DownloadService : Service() {
                         downloader.downloadToZip(p.info, os, allowed = gate::allowed, keepFolders = p.keepFolders, smallFirst = p.smallFirst, onProgress = onProg)
                     } else {
                         // v0.35.29: zip sumber diperiksa SEBELUM zip tujuan dibuka, dan hilangnya dibedakan dari galat lain
-                        if (m.source == p.uri) throw IOException(getString(R.string.err_cannot_write)) // buka tujuan dengan "wt" akan menghapus sumbernya
+                        if (TargetProbe(this@DownloadService).sameDocument(m.source, p.uri)) throw IOException(getString(R.string.err_cannot_write)) // buka tujuan dengan "wt" akan menghapus sumbernya (termasuk representasi Uri lain untuk dokumen yang sama)
                         val ins = try {
                             contentResolver.openInputStream(m.source)
                         } catch (_: Exception) {
@@ -416,6 +416,15 @@ class DownloadService : Service() {
                 }
             }
             if (lane.userCancelled) throw CancellationException("dibatalkan user") // pembatalan sempat tertelan di dalam unduhan
+            // v0.36.581: zip hasil wajib terbukti bisa dibuka dan berisi sebelum dinyatakan selesai;
+            // zip 0 byte/rusak menggagalkan unduhan ini (discard membuang zip barunya), zip lama tidak disentuh
+            if (!p.toFolder) {
+                val plan = p.merge?.failed ?: downloader.plan(p.info, p.keepFolders, reserveReport = true)
+                val okPlan = if (failed.isEmpty()) plan else plan.filter { ff -> failed.none { it.name == ff.name } }
+                if (!TargetProbe(this@DownloadService).verifyFreshZip(p.uri, okPlan)) {
+                    throw IOException("zip hasil tidak terbukti utuh atau kosong")
+                }
+            }
             // v0.36.562 (H4): entry luar rencana yang korup ikut hitungan gagal (gabungan tidak lengkap, zip lama tidak
             // terhapus otomatis), tapi bukan bahan coba ulang: tidak ada sumber unduhnya
             val failedCount = failed.size + brokenExtra

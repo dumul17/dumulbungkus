@@ -1,0 +1,1 @@
+Zip hasil unduhan sekarang wajib terbukti bisa dibuka dan berisi sebelum dinyatakan selesai; zip kosong atau rusak tidak lagi menggantikan zip lama. Segmen HLS yang membalas kosong sekarang gagal terang, bukan selesai dengan 0 byte.

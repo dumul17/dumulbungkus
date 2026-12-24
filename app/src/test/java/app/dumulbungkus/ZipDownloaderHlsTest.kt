@@ -140,6 +140,20 @@ class ZipDownloaderHlsTest {
         assertTrue(progress.any { it.fileBytes == joined.size.toLong() && it.fileTotal == joined.size.toLong() })
     }
 
+    @Test fun emptySegment200FailsInsteadOfCompletingZeroBytes() {
+        // v0.36.581: segmen membalas 200 tanpa isi (token kedaluwarsa) tidak boleh jadi COMPLETE 0 byte
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, ByteArray(0), honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, seg1, honorRange = false) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val out = ByteArrayOutputStream()
+        val failed = runBlocking { dl.downloadToZip(share(hlsFile()), out) {} }
+        assertEquals(1, failed.size)
+        assertTrue(failed[0].reason.contains("kosong"))
+    }
+
     @Test fun resumeSkipsSegmentsAlreadyWrittenAndFetchesOnlyTheRest() {
         mount()
         val extractor = HlsFakeExtractor()

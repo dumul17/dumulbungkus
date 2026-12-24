@@ -225,6 +225,11 @@ internal class HlsTransport(
                     e.expected = maxOf(e.done, cum * units.size / finished)
                 }
             }
+            if (cum == 0L || e.done == 0L) {
+                // v0.36.581: playlist/segmen membalas 200 kosong tidak boleh jadi COMPLETE 0 byte
+                note(e, "hls", "playlist tidak menghasilkan byte apa pun")
+                return Pump.FATAL
+            }
             if (e.done > cum) {
                 // .part dari sesi lalu lebih besar dari isi playlist sekarang: ini bukan file yang sama, jangan dibilang utuh
                 note(e, "hls", "sisa unduhan (${e.done} byte) lebih besar dari isi playlist ($cum byte)")
@@ -309,6 +314,10 @@ internal class HlsTransport(
             e.ahead = 0L
         }
         val merged = HlsVtt.merge(parts)
+        if (merged.isEmpty()) {
+            note(e, "hls", "subtitle tidak menghasilkan byte apa pun")
+            return Pump.FATAL
+        }
         if (e.prefilled && e.done > 0L) {
             // v0.36.580 r3: byte salinan zip lama tidak bisa dicocokkan ke hasil gabungan sekarang
             note(e, "hls", "sisa subtitle dari zip lama tidak terverifikasi, tidak diteruskan")
@@ -489,6 +498,7 @@ internal class HlsTransport(
                         }
                     }
                 }
+                if (total == 0L) throw HlsFatal("potongan kosong: server membalas 200 tanpa isi")
                 if (lim != null && lim.remaining > 0L) throw IOException("potongan terpotong: kurang ${lim.remaining} dari ${u.rangeLen} byte")
                 // v0.36.572: aliran habis sebelum batas CRC catatan = potongan menyusut di bawah prefix tertulis;
                 // tanpa catatan ukuran pun ini tidak boleh diterima (batas potongannya diketahui dari catatan CRC).
@@ -642,6 +652,10 @@ internal class HlsTransport(
                     data = ready.remove(k)
                 }
                 val chunk = data ?: break // potongan k gagal atau kebesaran: yang sebelumnya sudah tertulis tetap dipakai
+                if (chunk.isEmpty()) {
+                    note(e, "hls", "potongan ${first + k + 1} dari ${units.size} kosong: server membalas 200 tanpa isi")
+                    return Pump.FATAL
+                }
                 waitUntilAllowed(c, e, wire, isPaused, labels)
                 // v0.36.562 (H5): sama seperti jalur satu koneksi — potongan yang sebagian sudah tertulis tidak boleh
                 // menyusut atau berubah ukuran dari catatan HlsIndex. Dulu offset-nya di-clamp dan ukuran baru diterima,
