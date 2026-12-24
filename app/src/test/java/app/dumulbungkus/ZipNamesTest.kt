@@ -69,4 +69,55 @@ class ZipNamesTest {
         val info = ShareInfo("a:b*c?d", listOf(f("x.jpg"), f("y.jpg")))
         assertEquals("a_b_c_d.zip", ZipNames.fileName(info))
     }
+
+    // ---- v0.36.575 (M13 + NB-L7): nama aktual SAF dan kunci target ----
+
+    @Test fun safSegmentMenggantiKarakterTerlarang() {
+        assertEquals("a_b.mp4", ZipNames.safSegment("a:b.mp4"))
+        assertEquals("a_b.mp4", ZipNames.safSegment("a?b.mp4")) // dua rencana, satu nama aktual
+        assertEquals("video (2).mp4", ZipNames.safSegment("video (2).mp4")) // nama sah tidak disentuh
+        assertEquals("Album_1/a_b.mp4", ZipNames.safPath("Album:1/a?b.mp4"))
+    }
+
+    @Test fun folderTargetsDashSelaluMengunciMp4DanPecahan() {
+        // .dash jadi MP4 tanpa saklar convert/autoMp4 (FolderRemux.afterDash tidak ikut gerbang ts)
+        val t = ZipNames.folderTargets(listOf("Film.dash"), convertMp4 = false, autoMp4 = false)
+        assertEquals(setOf("Film.dash", "Film.mp4", "Film video.mp4", "Film suara.m4a"), t)
+    }
+
+    @Test fun folderTargetsTsHanyaKalauConvertDanAutoMp4() {
+        assertEquals(
+            setOf("Seri/ep.ts"),
+            ZipNames.folderTargets(listOf("Seri/ep.ts"), convertMp4 = true, autoMp4 = false),
+        )
+        assertEquals(
+            setOf("Seri/ep.ts"),
+            ZipNames.folderTargets(listOf("Seri/ep.ts"), convertMp4 = false, autoMp4 = true),
+        )
+        assertEquals(
+            setOf("Seri/ep.ts", "Seri/ep.mp4"),
+            ZipNames.folderTargets(listOf("Seri/ep.ts"), convertMp4 = true, autoMp4 = true),
+        )
+    }
+
+    @Test fun rencanaFolderMembedakanNamaYangSamaSesudahSanitasi() {
+        val info = ShareInfo("s", listOf(f("a:b.mp4"), f("a?b.mp4")))
+        assertEquals(listOf("a:b.mp4", "a?b (2).mp4"), ZipNames.planNames(info, keepFolders = false, reserveReport = false))
+        // tujuan zip tidak berubah
+        assertEquals(listOf("a:b.mp4", "a?b.mp4"), ZipNames.planNames(info, keepFolders = false, reserveReport = true))
+    }
+
+    @Test fun finalLeafMemindahAngkaKembarKeDepanEkstensi() {
+        assertEquals("a.mp4", ZipNames.finalLeaf("a.mp4", "a.mp4.part"))
+        assertEquals("a (1).mp4", ZipNames.finalLeaf("a.mp4", "a.mp4 (1).part"))
+        assertEquals("a.mp4", ZipNames.finalLeaf("a.mp4", "a.mp4.pa"))
+        assertEquals("a.mp4", ZipNames.finalLeaf("a.mp4", null))
+    }
+
+    @Test fun folderTargetsNamaAktualBentrokTertangkap() {
+        val a = ZipNames.folderTargets(listOf("a:b.mp4"), convertMp4 = true, autoMp4 = true)
+        val b = ZipNames.folderTargets(listOf("a?b.mp4"), convertMp4 = true, autoMp4 = true)
+        assertEquals(setOf("a_b.mp4"), a)
+        assertEquals(a, b)
+    }
 }

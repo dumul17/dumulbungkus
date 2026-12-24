@@ -1,0 +1,1 @@
+Nama file di folder tujuan kini mengikuti nama aktual dari penyedia penyimpanan, jadi unduhan bernama khusus tetap bisa dilanjutkan, dicatat, dan diubah ke MP4; kunci nama tujuan juga selaras hasil ubah .dash/.ts.

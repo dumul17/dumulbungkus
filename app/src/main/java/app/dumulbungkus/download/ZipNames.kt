@@ -20,8 +20,8 @@ object ZipNames {
         if (reserveReport) hashSetOf(ZipDirectory.REPORT_NAME) else hashSetOf<String>()
 
     /** [name] kalau belum terpakai, kalau sudah: `base (2).ext`, `base (3).ext`, dst. Nama yang dikembalikan ikut dicatat di [used]. */
-    fun unique(name: String, used: MutableSet<String>): String {
-        if (used.add(name)) return name
+    fun unique(name: String, used: MutableSet<String>, key: (String) -> String = { it }): String {
+        if (used.add(key(name))) return name
         val dot = name.lastIndexOf('.')
         val slash = name.lastIndexOf('/')
         val base = if (dot > slash) name.substring(0, dot) else name
@@ -29,7 +29,7 @@ object ZipNames {
         var i = 2
         while (true) {
             val candidate = "$base ($i)$ext"
-            if (used.add(candidate)) return candidate
+            if (used.add(key(candidate))) return candidate
             i++
         }
     }
@@ -64,8 +64,12 @@ object ZipNames {
         val root = info.title.trim('/').substringAfterLast('/')
         fun nameOf(f: RemoteFile) = if (keepFolders) entryName(f, prefix, root) else flatName(f)
         val stable = HashMap<String, String>()
-        info.all?.forEach { f -> if (f.path !in stable) stable[f.path] = unique(nameOf(f), used) }
-        return info.files.distinctBy { it.path }.map { f -> stable[f.path] ?: unique(nameOf(f), used) }
+        // v0.36.575 r2 (M13): tujuan folder (tanpa cadangan laporan) membedakan nama menurut bentuk yang mendarat di
+        // penyedia: `a:b.mp4` dan `a?b.mp4` sama-sama `a_b.mp4`, jadi yang kedua harus dapat `(2)`, kalau tidak ia
+        // dilewati atau menimpa yang pertama. Nama entri zip tidak berubah (zip lama tetap bisa dilanjutkan).
+        val key: (String) -> String = if (reserveReport) { n -> n } else { n -> safPath(n) }
+        info.all?.forEach { f -> if (f.path !in stable) stable[f.path] = unique(nameOf(f), used, key) }
+        return info.files.distinctBy { it.path }.map { f -> stable[f.path] ?: unique(nameOf(f), used, key) }
     }
 
     /** Path di dalam zip/folder: dimulai dari nama folder share, tanpa "/" depan dan tanpa "..". */
@@ -82,6 +86,60 @@ object ZipNames {
     private fun flatName(f: RemoteFile): String {
         val last = f.path.replace('\\', '/').substringAfterLast('/')
         return if (last.isEmpty() || last == "." || last == "..") f.name.ifEmpty { "file" } else last
+    }
+
+    /**
+     * v0.36.575 (M13): satu segmen nama seperti yang benar-benar dibuat penyedia SAF. Penyedia
+     * (ExternalStorageProvider dan kawan-kawan) mengganti karakter terlarang `\\ / : * ? " < > |`
+     * dan kontrol jadi `_` diam-diam di `createFile`/`createDirectory`/`renameTo`, jadi nama rencana
+     * `a:b.mp4` mendarat sebagai `a_b.mp4`. Nama yang diminta ke penyedia dan kunci bentrok target
+     * memakai bentuk ini, supaya yang dicari, dicatat, dan dikunci sama dengan yang ada di folder.
+     */
+    fun safSegment(seg: String): String =
+        seg.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F\\u007F]"), "_").ifEmpty { "_" }
+
+    /** [safSegment] per segmen path relatif; struktur foldernya tetap. */
+    fun safPath(path: String): String = path.split('/').filter { it.isNotEmpty() }.joinToString("/") { safSegment(it) }
+
+    /**
+     * v0.36.575 r2 (M13): nama akhir dari nama `.part` yang benar-benar dibuat penyedia. Nama kembar versi penyedia
+     * menaruh angka sebelum `.part` (`a.mp4 (1).part`), jadi angkanya dipindah ke depan ekstensi (`a (1).mp4`).
+     * Nama aktual yang tidak berakhiran `.part` (mis. terpotong) tidak dipercaya: pakai [planned].
+     */
+    fun finalLeaf(planned: String, actualPart: String?): String {
+        val stem = actualPart?.takeIf { it.endsWith(".part") }?.removeSuffix(".part")
+        if (stem.isNullOrEmpty()) return planned
+        val n = stem.removePrefix("$planned (").takeIf { it != stem && it.endsWith(")") }?.dropLast(1)?.toIntOrNull()
+        return if (n == null) stem else NameClash.numbered(planned, n)
+    }
+
+    /**
+     * v0.36.575 (NB-L7): nama tujuan folder yang benar-benar akan ditulis, selaras gerbang remux
+     * [FolderRemux]: `.dash` selalu jadi `.mp4` (atau pecahan `nama video.mp4`/`nama suara.m4a`
+     * kalau gabung gagal), `.ts` jadi `.mp4` hanya kalau [convertMp4] dan saklar [autoMp4] dua-duanya
+     * nyala (gerbang yang sama di DownloadService). Semua nama lewat [safPath], jadi `a:b.mp4` dan
+     * `a?b.mp4` yang sama-sama mendarat `a_b.mp4` tertangkap bentrok.
+     */
+    fun folderTargets(names: List<String>, convertMp4: Boolean, autoMp4: Boolean): Set<String> {
+        val out = HashSet<String>()
+        for (raw in names) {
+            val n = safPath(raw)
+            out.add(n)
+            val slash = n.lastIndexOf('/')
+            val dir = if (slash >= 0) n.substring(0, slash + 1) else ""
+            val leaf = if (slash >= 0) n.substring(slash + 1) else n
+            when {
+                leaf.endsWith(".dash", ignoreCase = true) -> {
+                    val base = dir + leaf.dropLast(5)
+                    out.add("$base.mp4")
+                    out.add("$base video.mp4")
+                    out.add("$base suara.m4a")
+                }
+                convertMp4 && autoMp4 && leaf.endsWith(".ts", ignoreCase = true) ->
+                    out.add(dir + leaf.dropLast(3) + ".mp4")
+            }
+        }
+        return out
     }
 
     /** Nama usulan file zip di pemilih lokasi; [info] hasil Cek penuh (bukan hanya yang dicentang). */

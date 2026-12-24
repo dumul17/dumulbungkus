@@ -191,7 +191,7 @@ object ShareScan {
         private val cache = HashMap<String, Map<String, Entry>?>()
 
         fun stateOf(name: String, size: Long): FileState {
-            val parts = name.split('/').filter { it.isNotEmpty() }
+            val parts = ZipNames.safPath(name).split('/').filter { it.isNotEmpty() } // M13: nama di folder = bentuk SAF
             if (parts.isEmpty()) return FileState.NONE
             var dirId = treeId
             for (seg in parts.dropLast(1)) {

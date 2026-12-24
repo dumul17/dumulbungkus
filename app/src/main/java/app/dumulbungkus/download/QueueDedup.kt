@@ -76,6 +76,18 @@ internal object QueueDedup {
     }
 
     /**
+     * v0.36.575 (M13): kunci folder fisik dari alamat tree SAF. Folder yang sama bisa tiba lewat
+     * representasi URI berbeda (`.../tree/primary%3ADownload` lawan `.../tree/primary%3ADownload/document/...`),
+     * dan membandingkan Uri persis membuat kunci target lolos padahal foldernya satu. Yang dibandingkan
+     * otoritas penyedia + id dokumen tree-nya; bukan alamat tree = [fallback] apa adanya.
+     */
+    fun treeKey(authority: String?, segments: List<String>, fallback: String): String {
+        val i = segments.indexOf("tree")
+        val doc = if (i >= 0) segments.getOrNull(i + 1) else null
+        return if (doc.isNullOrEmpty()) fallback else "${authority.orEmpty()}/$doc"
+    }
+
+    /**
      * Item zip yang aktif atau menunggu dan sudah mencakup unduhan ini (v0.35.35): link sama, struktur folder sama
      * (kalau [keep] diberikan) dan semua [paths] ada di item itu. Kuncinya link + himpunan file, BUKAN alamat zip:
      * dua catatan untuk unduhan yang sama punya zip beda alamat tapi tetap satu unduhan. File beda dengan link sama

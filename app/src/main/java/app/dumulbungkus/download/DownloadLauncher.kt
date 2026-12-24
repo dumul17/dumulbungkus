@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.storage.DlSession
+import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.Sessions
 
 /**
@@ -52,9 +53,10 @@ object DownloadLauncher {
      * Unduhan satu link ke folder (browser). Jalan di utas utama. Dulu dirakit di `BrowserActivity.queueOne`; urutannya tetap:
      * cek duplikat, pilih jalur, susun catatan sesi, masuk antrean lewat [submit].
      */
+    @Synchronized
     fun submitFolder(ctx: Context, r: FolderRequest): Result {
         val label = r.info.files.firstOrNull()?.name ?: r.info.title
-        val dup = DownloadHub.inFlight().any { it.toFolder && it.uri == r.folder && it.link == r.link }
+        val dup = DownloadHub.inFlight().any { it.toFolder && folderKey(it.uri) == folderKey(r.folder) && it.link == r.link }
         if (dup) return Result(Outcome.Duplicate, false, label)
         // v0.36.5: tiap file ke jalur link langsung yang paling lengang, supaya beberapa file jalan bersamaan (bukan antre satu-satu)
         val lane = DirectLanePick.pick(ctx)
@@ -86,15 +88,19 @@ object DownloadLauncher {
      * [retryDone]: coba ulang yang baru diantrekan, kartu hasil asalnya dibuang (urutannya tetap: sesudah masuk antrean,
      * sebelum hasil lama dikosongkan).
      */
+    // v0.36.575 (NB-L7): cek bentrok lalu antre atomik. Dulu aman hanya karena pemanggil jalan di utas
+    // utama; sekarang ditegakkan kunci, jadi pemanggil latar tidak bisa menyelip di antara cek dan antre.
+    @Synchronized
     fun submit(ctx: Context, pending: PendingDownload, session: DlSession? = null, retryDone: RetryPlan? = null): Result {
         // v0.36.563 (H6): kunci target folder+nama di satu-satunya pintu antrean. Dua unduhan beda link ber-nama
         // akhir sama di folder sama tidak boleh jalan bersamaan: keduanya menulis `.part` yang sama. Ditolak
         // sebelum catatan sesi ditulis, jadi penolakan tidak meninggalkan catatan yatim.
         // Hanya lawan jalur LAIN: satu jalur jalan berurutan, jadi nama sama di jalur sendiri cukup menunggu giliran.
         val concurrent = DownloadHub.inFlight().filter { it.sourceId != pending.sourceId }
+        val autoMp4 = Prefs.autoMp4(ctx) // gerbang remux yang sama dengan DownloadService (NB-L7)
         if (pending.toFolder && QueueDedup.targetClash(concurrent, { p ->
-                QueueDedup.Flight(p.toFolder, p.uri, p.merge?.source, p.link, p.keepFolders, { p.info.files.mapTo(HashSet()) { it.path } }) { p.targetNames() }
-            }, pending.uri, pending.targetNames())) {
+                QueueDedup.Flight(p.toFolder, folderKey(p.uri), p.merge?.source, p.link, p.keepFolders, { p.info.files.mapTo(HashSet()) { it.path } }) { p.targetNames(autoMp4) }
+            }, folderKey(pending.uri), pending.targetNames(autoMp4))) {
             return Result(Outcome.Duplicate, false, pending.label)
         }
         if (session != null) runCatching { Sessions.add(ctx, session) }
@@ -113,6 +119,10 @@ object DownloadLauncher {
         }
         return Result(outcome, !startService(ctx), pending.label)
     }
+
+    /** v0.36.575 (M13): kunci folder fisik; representasi tree URI berbeda untuk folder sama jadi satu kunci. */
+    private fun folderKey(uri: Uri): String =
+        QueueDedup.treeKey(uri.authority, uri.pathSegments, uri.toString())
 
     /** Nyalakan [DownloadService]; false = Android menolak service foreground dari app di latar (antrean tetap tersimpan). */
     private fun startService(ctx: Context): Boolean = try {

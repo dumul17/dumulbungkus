@@ -71,7 +71,14 @@ class FolderSink(
         return dir
     }
 
-    private fun split(name: String): List<String> = name.split('/').filter { it.isNotEmpty() }
+    /**
+     * v0.36.575 (M13): segmen nama rencana dilewatkan [ZipNames.safSegment] sebelum dicari/dibuat.
+     * Penyedia SAF mengganti karakter terlarang jadi `_` diam-diam, jadi mencari nama rencana mentah
+     * (`a:b.mp4`) tidak pernah ketemu berkas aktualnya (`a_b.mp4`): resume, bukti ledger, dan cek
+     * bentrok semuanya buta. Yang diminta dan dicari sekarang bentuk yang benar-benar mendarat.
+     */
+    private fun split(name: String): List<String> =
+        name.split('/').filter { it.isNotEmpty() }.map { ZipNames.safSegment(it) }
 
     /** True kalau file [name] sudah ada di folder dengan ukuran persis [size] (tanpa membuat folder baru). */
     fun has(name: String, size: Long): Boolean {
@@ -226,10 +233,12 @@ class FolderSink(
         }
         val newFile = asideName(dir, fileName)
         if (!existing.renameTo(newFile + PART)) throw failure() // gagal ganti nama: berhenti, jangan hapus
+        // v0.36.575 (M13): nama aktual sesudah rename yang dicatat, bukan yang diminta
+        val actual = existing.name?.removeSuffix(PART)?.takeIf { it.isNotEmpty() } ?: newFile
         val prefix = fullName.substringBeforeLast('/', "")
-        val newFull = if (prefix.isEmpty()) newFile else "$prefix/$newFile"
+        val newFull = if (prefix.isEmpty()) actual else "$prefix/$actual"
         PartIdentity.move(ctx, idKey(fullName), idKey(newFull))
-        Log.i(TAG, ".part lama disisihkan: $fullName -> $newFile$PART")
+        Log.i(TAG, ".part lama disisihkan: $fullName -> $actual$PART")
     }
 
     override fun validResume(name: String, at: Long): Boolean {
@@ -276,7 +285,14 @@ class FolderSink(
         }
         part = file
         partDir = dir
-        finalName = parts.last()
+        // v0.36.575 (M13): penyedia bisa mengubah nama saat createFile (sanitasi/ekstensi tambahan).
+        // Nama final diturunkan dari nama .part aktual, supaya rename penutup dan catatan ledger
+        // menunjuk berkas yang benar-benar ada, bukan nama rencana.
+        val actualPart = file.name?.takeIf { it.isNotEmpty() }
+        finalName = ZipNames.finalLeaf(parts.last(), actualPart)
+        if (actualPart != null && actualPart != partName) {
+            Log.i(TAG, "nama aktual .part beda dari rencana: $partName -> $actualPart")
+        }
         curName = name
         out = BufferedOutputStream(stream, 64 * 1024)
     }
@@ -330,11 +346,15 @@ class FolderSink(
             aside?.renameTo(finalName) // kembalikan nama file lama
             throw failure()
         }
+        // v0.36.575 (M13): nama aktual sesudah rename yang dilaporkan dan dicatat. Penyedia yang
+        // mengubah nama diam-diam dulu membuat ledger/remux mencari nama rencana yang tidak ada.
+        val actual = f.name?.takeIf { it.isNotEmpty() } ?: target
+        if (actual != target) Log.i(TAG, "nama aktual beda dari rencana: $curName -> $actual")
         if (clash == NameClash.OVERWRITE && aside != null && !aside.delete()) {
             Log.w(TAG, "file lama tidak bisa dihapus setelah ditimpa, dibiarkan sebagai ${aside.name}")
         }
         PartIdentity.remove(ctx, idKey(curName)) // utuh: identitas tidak diperlukan lagi
-        return CompletedFile(dir, target, recordLedger(curName, dir, target))
+        return CompletedFile(dir, actual, recordLedger(curName, dir, actual))
     }
 
     /** v0.36.159: catat file yang baru utuh (nama akhir dan ukurannya) kalau identitas sumbernya diketahui. Gagal mencatat tidak menggagalkan unduhan. */

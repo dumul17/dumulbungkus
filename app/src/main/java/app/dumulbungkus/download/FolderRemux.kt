@@ -55,13 +55,15 @@ internal class FolderRemux(
             }
             made = d
             onPct(0)
-            RemuxLog.add(ctx, "otomatis: $name -> $outName")
+            // v0.36.575 (M13): nama aktual dari penyedia, bukan yang diminta
+            val actualOut = d.name?.takeIf { it.isNotEmpty() } ?: outName
+            RemuxLog.add(ctx, "otomatis: $name -> $actualOut")
             TsRemux.remux(ctx, src.uri, d.uri, src.length(), onPct, cancelled)
             val bad = mp4Problem(d)
             good = bad == null
             if (bad != null) RemuxLog.fail(ctx, name, bad) // v0.36.457: pemeriksa menolak hasilnya; user diberi tahu, bukan hanya logcat
             if (good && !src.delete()) Log.w(TAG, ".ts tidak bisa dihapus sesudah jadi MP4: $name")
-            if (good) retargetLedger(key, outName, sizeOf(d)) // v0.36.159
+            if (good) retargetLedger(key, actualOut, sizeOf(d)) // v0.36.159
         } catch (e: TsRemux.Cancelled) {
             RemuxLog.add(ctx, "otomatis: $name dibatalkan, .ts dibiarkan")
         } catch (e: Exception) {
@@ -120,7 +122,7 @@ internal class FolderRemux(
                 val mp4 = freeName(dir, base, "mp4")
                 if (src.renameTo(mp4)) {
                     onPct(100)
-                    retargetLedger(key, mp4, size) // v0.36.159
+                    retargetLedger(key, src.name?.takeIf { it.isNotEmpty() } ?: mp4, size) // v0.36.159; nama aktual (M13)
                 } else {
                     RemuxLog.fail(ctx, name, "ganti nama .dash ke MP4 gagal") // v0.36.457: dulu diam-diam
                 }
@@ -130,13 +132,14 @@ internal class FolderRemux(
             val d = dir.createFile("video/mp4", mp4) ?: return
             made = d
             onPct(0)
-            RemuxLog.add(ctx, "otomatis .dash: $name -> $mp4 (${parts.size} bagian)")
+            val actualMp4 = d.name?.takeIf { it.isNotEmpty() } ?: mp4 // v0.36.575 (M13): nama aktual
+            RemuxLog.add(ctx, "otomatis .dash: $name -> $actualMp4 (${parts.size} bagian)")
             TsRemux.muxDash(ctx, src.uri, parts, d.uri, size, onPct, cancelled)
             val bad = mp4Problem(d)
             good = bad == null
             if (bad != null) why = bad
             if (good && !src.delete()) Log.w(TAG, ".dash tidak bisa dihapus sesudah jadi MP4: $name")
-            if (good) retargetLedger(key, mp4, sizeOf(d)) // v0.36.159
+            if (good) retargetLedger(key, actualMp4, sizeOf(d)) // v0.36.159
         } catch (e: TsRemux.Cancelled) {
             stop = true
         } catch (e: Exception) {

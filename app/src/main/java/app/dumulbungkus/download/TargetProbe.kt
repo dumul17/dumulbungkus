@@ -243,7 +243,7 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
 
     fun has(name: String, size: Long): Boolean? {
         if (size <= 0L) return false
-        val parts = name.split('/').filter { it.isNotEmpty() }
+        val parts = ZipNames.safPath(name).split('/').filter { it.isNotEmpty() } // M13: nama di folder = bentuk SAF
         if (parts.isEmpty()) return false
         var dirId = rootId
         for (seg in parts.dropLast(1)) {
@@ -258,7 +258,7 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
 
     /** Anak-anak folder induk file [name] (kosong kalau folder induknya tidak ada; null = tidak terbaca) dan nama terakhirnya. */
     private fun siblings(name: String): Pair<Map<String, Kid>, String>? {
-        val parts = name.split('/').filter { it.isNotEmpty() }
+        val parts = ZipNames.safPath(name).split('/').filter { it.isNotEmpty() } // M13: nama di folder = bentuk SAF
         if (parts.isEmpty()) return emptyMap<String, Kid>() to ""
         var dirId = rootId
         for (seg in parts.dropLast(1)) {

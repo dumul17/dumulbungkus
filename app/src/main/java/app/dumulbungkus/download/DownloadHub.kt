@@ -80,19 +80,16 @@ class PendingDownload(
     val sourceId: String get() = info.files.firstOrNull()?.source ?: Sources.DEFAULT_ID
 
     /**
-     * v0.36.563 (H6): nama tujuan di folder (path relatif) yang akan ditulis pesanan ini, termasuk hasil
-     * ubah `.ts`/`.dash` jadi `.mp4` kalau [convertMp4]. Kunci bentrok folder+nama di [DownloadLauncher.submit];
-     * mode zip kosong (zip-nya sendiri yang jadi tujuan, sudah dijaga dedup alamat).
+     * v0.36.563 (H6): nama tujuan di folder (path relatif) yang akan ditulis pesanan ini. Kunci bentrok
+     * folder+nama di [DownloadLauncher.submit]; mode zip kosong (zip-nya sendiri yang jadi tujuan, sudah
+     * dijaga dedup alamat). v0.36.575 (NB-L7): isinya [ZipNames.folderTargets] — nama bentuk SAF,
+     * `.dash` selalu mengunci hasil MP4/pecahannya, `.ts` hanya kalau [convertMp4] dan saklar
+     * [autoMp4] (dibaca pemanggil dari Prefs, gerbang yang sama dengan DownloadService) nyala.
      */
-    fun targetNames(): Set<String> {
+    fun targetNames(autoMp4: Boolean): Set<String> {
         if (!toFolder) return emptySet()
         val names = items?.map { it.name } ?: ZipNames.planNames(info, keepFolders, reserveReport = false)
-        val out = HashSet(names)
-        if (convertMp4) for (n in names) {
-            if (n.endsWith(".ts", ignoreCase = true)) out.add(n.dropLast(3) + ".mp4")
-            if (n.endsWith(".dash", ignoreCase = true)) out.add(n.dropLast(5) + ".mp4")
-        }
-        return out
+        return ZipNames.folderTargets(names, convertMp4, autoMp4)
     }
 }
 

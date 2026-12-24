@@ -1,0 +1,1 @@
+Folder download names now follow the storage provider's actual names, so specially-named downloads can still resume, be recorded, and convert to MP4; target-name locking also matches .dash/.ts conversion results.

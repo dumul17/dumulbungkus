@@ -185,4 +185,22 @@ class QueueDedupTest {
         val q = listOf(f("F", toFolder = true, targets = setOf("video.mp4")))
         assertFalse(QueueDedup.targetClash(q, { it }, "F", emptySet()))
     }
+
+    // ---- v0.36.575 (M13): kunci folder fisik dari representasi tree URI ----
+
+    @Test fun treeKeyFolderSamaRepresentasiBedaSatuKunci() {
+        val auth = "com.android.externalstorage.documents"
+        val a = QueueDedup.treeKey(auth, listOf("tree", "primary:Download"), "fallback-a")
+        val b = QueueDedup.treeKey(
+            auth, listOf("tree", "primary:Download", "document", "primary:Download"), "fallback-b",
+        )
+        assertEquals(a, b)
+        val lain = QueueDedup.treeKey(auth, listOf("tree", "primary:Movies"), "fallback-c")
+        assertFalse(a == lain)
+    }
+
+    @Test fun treeKeyBukanTreePakaiFallback() {
+        assertEquals("uri-asli", QueueDedup.treeKey("auth", listOf("document", "primary:x"), "uri-asli"))
+        assertEquals("uri-asli", QueueDedup.treeKey(null, emptyList(), "uri-asli"))
+    }
 }

@@ -75,7 +75,7 @@ class PackageGraphBoundaryTest {
         "download>core" to 51, // v0.36.563 (H6): ZipNames.planNames memakai core.RemoteFile
         "download>extract" to 7,
         "download>media" to 12,
-        "download>storage" to 36,
+        "download>storage" to 37, // v0.36.575 (NB-L7): DownloadLauncher membaca Prefs.autoMp4 untuk kunci target
         "extract>core" to 59,
         "extract>media" to 5,
         "extract>storage" to 5, // v0.36.476: LoginActivity memuat tema (TemaStore)
