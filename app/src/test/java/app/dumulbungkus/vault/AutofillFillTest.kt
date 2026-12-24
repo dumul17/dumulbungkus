@@ -83,6 +83,23 @@ class AutofillFillTest {
         assertTrue("Event('change'" in fill)
     }
 
+    @Test fun scopeUsernameSatuFormAtauKontainerTerdekat() {
+        // v0.36.579 (M15): username tidak lagi diambil sedokumen; cari/newsletter/kupon ditolak dan
+        // layar username-saja wajib bukti username/login.
+        val js = AutofillFill.probeScript("https://example.com")
+        assertTrue("function pickUser(all,pw)" in js)
+        assertTrue("function pickUserOnly(all)" in js)
+        assertTrue("function formOf(el)" in js)
+        assertTrue("function commonDepth(a,b)" in js)
+        assertTrue("function loginContext(el)" in js)
+        assertTrue("newsletter|subscribe|subscription|coupon|kupon|promo|voucher" in js)
+        assertTrue("aria-hidden" in js)
+        assertTrue("(^|[^a-z])masuk([^a-z]|$)" in js)
+        assertTrue("msisdn|hp|ponsel" in js)
+        assertTrue("if(pwForm&&!cands.length)cands=loose;" in js)
+        assertFalse("if(hasTok(el,'username')||hasTok(el,'email')){user=el;break;}" in js)
+    }
+
     @Test fun parserHasilRusakGagalBersih() {
         assertEquals(AutofillMode.OK, AutofillFill.parseResult("\"ok\""))
         assertEquals(AutofillMode.BOTH, AutofillFill.parseResult("\"both\""))

@@ -1,0 +1,1 @@
+Password filling and login capture now only use the username field from the same login form, or the nearest login container on formless sites. Search, newsletter, and coupon boxes are no longer filled or captured as the username.

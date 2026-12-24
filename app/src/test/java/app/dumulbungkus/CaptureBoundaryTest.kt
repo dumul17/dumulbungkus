@@ -123,4 +123,24 @@ class CaptureBoundaryTest {
         assertTrue(js.contains("send('focus', '', '')"))
         assertTrue(js.contains("send('blur', '', '')"))
     }
+
+    @Test fun scopeUsernameCaptureSamaDenganAutofill() {
+        // v0.36.579 (M15): capture tidak menempel username dari kotak cari/newsletter/kupon;
+        // password ber-form mengunci username ke form itu, SPA memakai kontainer bersama terdekat.
+        val js = CaptureScript.script()
+        assertTrue("function pickUser(pw)" in js)
+        assertTrue("function pickUserOnly(scope, trigger)" in js)
+        assertTrue("function formOf(el)" in js)
+        assertTrue("function commonDepth(a, b)" in js)
+        assertTrue("function loginContext(el)" in js)
+        assertTrue("newsletter|subscribe|subscription|coupon|kupon|promo|voucher" in js)
+        assertTrue("usernameFor(pw)" in js)
+        assertFalse("t === 'search') best" in js)
+        assertFalse("usernameFor(scope, pw)" in js)
+        // r2: kata utuh, nomor HP tetap dikenali, aria-hidden leluhur tidak mematikan form
+        assertTrue("(^|[^a-z])masuk([^a-z]|$)" in js)
+        assertTrue("msisdn|hp|ponsel" in js)
+        assertTrue("n === el && (st.visibility === 'hidden'" in js)
+        assertTrue("(user|account)([^a-z]|$)/.test(meta(el))) return 75" in js)
+    }
 }

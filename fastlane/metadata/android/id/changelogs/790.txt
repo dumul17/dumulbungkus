@@ -1,0 +1,1 @@
+Isi password dan tangkapan login sekarang hanya memakai kolom username dari form login yang sama, atau kontainer login terdekat di situs tanpa form. Kotak cari, newsletter, dan kupon tidak lagi ikut terisi atau tertangkap sebagai username.

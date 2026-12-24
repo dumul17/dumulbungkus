@@ -50,29 +50,134 @@ object CaptureScript {
     if (!el || el.disabled || el.type === 'hidden') return false;
     var r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return false;
-    var st = window.getComputedStyle(el);
-    return st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0';
+    for (var n = el; n && n.tagName !== 'BODY'; n = n.parentElement) {
+      var st = window.getComputedStyle(n);
+      // visibility sudah diwariskan computed (anak boleh visible lagi); aria-hidden leluhur sering basi sesudah modal
+      if (n === el && (st.visibility === 'hidden' || attr(n, 'aria-hidden') === 'true')) return false;
+      if (st.display === 'none' || st.opacity === '0') return false;
+    }
+    return true;
   }
   function ac(el) { return (el.getAttribute('autocomplete') || '').toLowerCase(); }
+  function hasTok(el, t) { return ac(el).split(/\s+/).indexOf(t) >= 0; }
   function inputs(scope, sel) {
     var list = scope.querySelectorAll(sel), out = [];
     for (var i = 0; i < list.length; i++) if (visible(list[i])) out.push(list[i]);
     return out;
   }
-  function usernameFor(scope, pw) {
-    var cands = inputs(scope, 'input');
-    var i, el;
-    for (i = 0; i < cands.length; i++) {
-      el = cands[i];
-      if (ac(el) === 'username' || ac(el) === 'email') return el.value || '';
+  function attr(el, n) { return (el.getAttribute && el.getAttribute(n)) || ''; }
+  function meta(el) {
+    return (attr(el, 'name') + ' ' + attr(el, 'id') + ' ' + attr(el, 'autocomplete') + ' ' +
+      attr(el, 'placeholder') + ' ' + attr(el, 'aria-label') + ' ' + attr(el, 'title') + ' ' +
+      attr(el, 'class')).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[_-]+/g, ' ');
+  }
+  function badUser(el) {
+    return (el.type || '').toLowerCase() === 'search' || attr(el, 'name') === 'q' ||
+      /(^|[^a-z])(search|cari|telusuri|newsletter|subscribe|subscription|coupon|kupon|promo|voucher|discount|diskon)([^a-z]|$)/.test(meta(el));
+  }
+  function userScore(el) {
+    var t = (el.type || 'text').toLowerCase();
+    if (badUser(el) || (t !== 'text' && t !== 'email' && t !== 'tel') ||
+        hasTok(el, 'one-time-code') || hasTok(el, 'new-password')) return -1;
+    if (hasTok(el, 'username')) return 100;
+    if (/(^|[^a-z])(username|user name|userid|user id|login|akun|pengguna)([^a-z]|$)/.test(meta(el))) return 90;
+    if (hasTok(el, 'email') || t === 'email') return 80;
+    // "user"/"account" polos di bawah email: user_phone/user[company] tidak boleh mengalahkan field email
+    if (/(^|[^a-z])(user|account)([^a-z]|$)/.test(meta(el))) return 75;
+    if (/(^|[^a-z])(e mail|email)([^a-z]|$)/.test(meta(el))) return 70;
+    if (!/(^|[^a-z])(otp|kode|code|verification|verifikasi|pin)([^a-z]|$)/.test(meta(el)) && (t === 'tel' ||
+        /(^|[^a-z])(phone|mobile|msisdn|hp|ponsel|telepon|whatsapp|identifier|nik|nim|nis|npm)([^a-z]|$)/.test(meta(el)))) return 70;
+    return 10;
+  }
+  function formOf(el) { return el.form || (el.closest ? el.closest('form') : null); }
+  function commonDepth(a, b) {
+    var seen = [], n = b;
+    while (n) { seen.push(n); n = n.parentElement; }
+    n = a;
+    var d = 0;
+    while (n) {
+      var i = seen.indexOf(n);
+      if (i >= 0) return d + i;
+      n = n.parentElement; d++;
     }
-    // tanpa autocomplete: input teks/email/tel terdekat SEBELUM password dalam lingkup yang sama
-    var best = '';
-    for (i = 0; i < cands.length; i++) {
-      el = cands[i];
-      if (el === pw) break;
-      var t = (el.type || 'text').toLowerCase();
-      if (t === 'text' || t === 'email' || t === 'tel' || t === 'search') best = el.value || '';
+    return 999;
+  }
+  function loginContext(el) {
+    var roots = [], f = formOf(el), n = el.parentElement;
+    if (f) roots = [f];
+    else while (n && n.tagName !== 'BODY' && roots.length < 4) { roots.push(n); n = n.parentElement; }
+    for (var i = 0; i < roots.length; i++) {
+      var r = roots[i];
+      var text = (attr(r, 'id') + ' ' + attr(r, 'class') + ' ' + attr(r, 'action') + ' ' +
+        attr(r, 'aria-label')).toLowerCase();
+      var els = r.querySelectorAll ? r.querySelectorAll('button,h1,h2,h3,legend,label') : [];
+      for (var j = 0; j < els.length; j++) text += ' ' + ((els[j].innerText || els[j].textContent || '') + '').toLowerCase();
+      var ins = r.querySelectorAll ? r.querySelectorAll('input') : [];
+      for (var k = 0; k < ins.length; k++) {
+        if ((ins[k].type || '').toLowerCase() === 'submit') text += ' ' + ((ins[k].value || '') + '').toLowerCase();
+      }
+      text = text.replace(/[_-]+/g, ' ');
+      // kata utuh: "masukkan email" bukan "masuk", "author" bukan "auth"
+      if (/login|log in|sign ?in|(^|[^a-z])masuk([^a-z]|$)/.test(text)) return true;
+      if (/newsletter|subscri|langganan|coupon|kupon|promo|voucher|search|(^|[^a-z])cari([^a-z]|$)/.test(text)) return false;
+      if (/(^|[^a-z])(account|akun|auth|continue|lanjut|lanjutkan|selanjutnya|next|berikutnya)([^a-z]|$)/.test(text)) return true;
+    }
+    return false;
+  }
+  function pickUser(pw) {
+    var all = inputs(document, 'input'), pwForm = formOf(pw), cands = [], loose = [];
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el === pw) continue;
+      var score = userScore(el);
+      if (score < 0) continue;
+      if (pwForm) {
+        if (formOf(el) !== pwForm) {
+          if (!formOf(el) && score >= 90) loose.push({ el: el, score: score, idx: i, depth: 0 });
+          continue;
+        }
+      } else if (formOf(el)) continue;
+      else if (score < 70 && el.closest) {
+        var bar = el.closest('header,nav,[role="search"],[role="banner"]');
+        if (bar && !bar.contains(pw)) continue; // kotak tak bernama di header bukan username
+      }
+      cands.push({ el: el, score: score, idx: i, depth: pwForm ? 0 : commonDepth(el, pw) });
+    }
+    if (pwForm && !cands.length) cands = loose;
+    if (!pwForm && cands.length) {
+      var min = 999;
+      for (var m = 0; m < cands.length; m++) if (cands[m].depth < min) min = cands[m].depth;
+      cands = cands.filter(function (c) { return c.depth <= min + 1; });
+    }
+    var best = null, bestScore = -1, pwIdx = all.indexOf(pw);
+    for (var j = 0; j < cands.length; j++) {
+      var c = cands[j], before = c.idx < pwIdx;
+      if (!before && c.score < 70) continue;
+      var s = c.score + (before ? 20 : 0) - Math.min(Math.abs(c.idx - pwIdx), 10);
+      if (s > bestScore) { bestScore = s; best = c.el; }
+    }
+    return best;
+  }
+  function usernameFor(pw) {
+    var user = pickUser(pw);
+    return user ? (user.value || '') : '';
+  }
+  function pickUserOnly(scope, trigger) {
+    var all = inputs(scope, 'input'), best = null, bestScore = -1;
+    var triggerForm = trigger && trigger.tagName !== 'FORM' ? formOf(trigger) : trigger;
+    var depths = [], minDepth = 999;
+    for (var d = 0; d < all.length; d++) {
+      depths[d] = trigger && !triggerForm ? commonDepth(all[d], trigger) : 0;
+      if (userScore(all[d]) >= 70 && depths[d] < minDepth) minDepth = depths[d];
+    }
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i], score = userScore(el);
+      if (score < 70) continue;
+      if (trigger && trigger.tagName === 'INPUT' && el !== trigger) continue;
+      if (triggerForm && formOf(el) !== triggerForm) continue;
+      if (!triggerForm && depths[i] > minDepth + 1) continue;
+      if (score < 90 && !loginContext(el)) continue;
+      if (score > bestScore) { bestScore = score; best = el; }
     }
     return best;
   }
@@ -88,7 +193,7 @@ object CaptureScript {
     lastKey = key; lastAt = now; sent++;
     try { P.postMessage(JSON.stringify({ k: kind, u: user, p: pass })); } catch (e) {}
   }
-  function collect(scope) {
+  function collect(scope, trigger) {
     var pws = inputs(scope, 'input[type="password"]');
     var filled = [];
     for (var i = 0; i < pws.length; i++) if (pws[i].value) filled.push(pws[i]);
@@ -98,19 +203,14 @@ object CaptureScript {
         if (ac(filled[j]).indexOf('new-password') >= 0) { pw = filled[j]; kind = 'new'; break; }
       }
       if (kind === 'login' && pws.length >= 2) kind = 'new'; // dua field password tanpa autocomplete: pola daftar/ganti
-      send(kind, usernameFor(scope, pw), pw.value);
+      send(kind, usernameFor(pw), pw.value);
       return;
     }
     // multi-langkah: belum ada password di dokumen, kirim username saja untuk pending native per tab+origin.
-    // Lebih ketat dari jalur password: hanya autocomplete username/email, input email, atau teks di dalam form yang sama
-    // (kotak cari di luar form tidak boleh jadi pending username).
+    // Wajib bukti username/login yang sama seperti autofill; kotak cari/newsletter/kupon tidak jadi pending.
     if (inputs(document, 'input[type="password"]').length) return;
-    var cands = inputs(scope, 'input'), user = '';
-    for (var k = 0; k < cands.length; k++) {
-      var el2 = cands[k], t2 = (el2.type || 'text').toLowerCase();
-      if (ac(el2) === 'username' || ac(el2) === 'email' || t2 === 'email') { user = el2.value || ''; break; }
-      if (scope !== document && (t2 === 'text' || t2 === 'tel')) user = el2.value || '';
-    }
+    var userEl = pickUserOnly(scope, trigger);
+    var user = userEl ? (userEl.value || '') : '';
     if (user) send('user', user, '');
   }
   function scopeOf(el) {
@@ -123,7 +223,7 @@ object CaptureScript {
   }
   document.addEventListener('submit', function (e) {
     if (!e.isTrusted) return;
-    collect(e.target && e.target.querySelectorAll ? e.target : document);
+    collect(e.target && e.target.querySelectorAll ? e.target : document, e.target);
   }, true);
   var LOGIN_TEXT = /(masuk|login|log in|sign in|daftar|register|sign up|buat akun|lanjut|continue|next|berikutnya)/i;
   document.addEventListener('click', function (e) {
@@ -139,7 +239,7 @@ object CaptureScript {
       var text = (btn.innerText || btn.value || btn.getAttribute('aria-label') || '').trim();
       if (text.length > 40 || !LOGIN_TEXT.test(text)) return;
     }
-    collect(scopeOf(btn));
+    collect(scopeOf(btn), btn);
   }, true);
   // v0.36.407: sinyal fokus field login buat bar native "Isi password". Hanya sinyal: tanpa nilai field, tanpa tahu
   // vault punya entri apa (bar-nya netral; ketuk user baru unlock/pemilih). Halaman bisa memalsukan pesan ini lewat
@@ -147,9 +247,10 @@ object CaptureScript {
   function loginField(el) {
     if (!el || el.tagName !== 'INPUT' || el.readOnly || !visible(el)) return false;
     if (el.getRootNode && el.getRootNode() !== document) return false; // shadow DOM tidak bisa diisi probe/isi
-    var t = (el.type || '').toLowerCase(), a = ac(el), toks = a.split(/\s+/);
-    if (t === 'password') return toks.indexOf('new-password') < 0 && toks.indexOf('one-time-code') < 0;
-    return t === 'email' || toks.indexOf('username') >= 0 || toks.indexOf('email') >= 0;
+    var t = (el.type || '').toLowerCase();
+    if (t === 'password') return !hasTok(el, 'new-password') && !hasTok(el, 'one-time-code');
+    var score = userScore(el);
+    return score >= 90 || (score >= 70 && loginContext(el));
   }
   document.addEventListener('focusin', function (e) {
     if (!e.isTrusted) return;
@@ -164,7 +265,7 @@ object CaptureScript {
     var el = targetOf(e);
     if (!el || el.tagName !== 'INPUT') return;
     var t = (el.type || '').toLowerCase();
-    if (t === 'password' || t === 'text' || t === 'email' || t === 'tel') collect(scopeOf(el));
+    if (t === 'password' || t === 'text' || t === 'email' || t === 'tel') collect(scopeOf(el), el);
   }, true);
 })();
 """.trimIndent()
