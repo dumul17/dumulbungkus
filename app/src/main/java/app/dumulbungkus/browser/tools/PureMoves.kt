@@ -449,6 +449,15 @@ internal object PopupBorn {
 internal object KonteksBasi {
     fun pickerSegar(generasiKetuk: Int, generasiKini: Int, webSama: Boolean, hostKetuk: String, hostKini: String, activityMati: Boolean): Boolean =
         !activityMati && generasiKetuk == generasiKini && webSama && hostKetuk.isNotEmpty() && hostKetuk == hostKini
+
+    /**
+     * v0.36.574 (BV1): callback async dari tab penyamaran hanya sah selama sesi penyamaran yang sama
+     * masih hidup. Generasi naik tiap wipe, jadi popup yang alamatnya tiba sesudah sesi berakhir
+     * (atau sesudah sesi baru lahir) dibuang, tidak menghidupkan lagi alamat sesi lama. Tab biasa
+     * tidak terpengaruh wipe penyamaran.
+     */
+    fun sesiSegar(incognito: Boolean, generasiTangkap: Int, generasiKini: Int): Boolean =
+        !incognito || generasiTangkap == generasiKini
 }
 
 /** Nasib popup yang sudah punya alamat; [label] = baris di Diagnosa. */

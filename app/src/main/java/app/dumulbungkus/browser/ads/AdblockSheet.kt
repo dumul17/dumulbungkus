@@ -41,8 +41,11 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
         val onStart: Boolean
         val incognito: Boolean
         var lastBlockedPopup: String?
+        /** v0.36.574 (BV2): mode pasangan [lastBlockedPopup], ditangkap bersama alamatnya saat sheet dibangun. */
+        val lastBlockedPopupIncognito: Boolean
         fun startPickAd()
-        fun openBlocked(url: String): Boolean
+        /** v0.36.574 (BV2): [incognito] pasangan alamat saat sheet dibangun, bukan global saat diklik. */
+        fun openBlocked(url: String, incognito: Boolean): Boolean
         fun info(msg: String)
     }
 
@@ -568,6 +571,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     }
                 }
                 lastBlockedPopup?.let { u ->
+                    val uIncognito = page.lastBlockedPopupIncognito // v0.36.574 (BV2): pasangan alamat+mode ditangkap bersama
                     here.add(
                         AdblockPanel.Row(
                             icon = R.drawable.ic_open_in_new,
@@ -576,7 +580,8 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                             value = AdBlock.hostOf(u).ifEmpty { "?" },
                         ) { c ->
                             // v0.36.567: tab penuh beda mode = tidak terbuka; alamat ditahan jangan dibuang, menu ini jalan pulangnya
-                            if (page.openBlocked(u)) lastBlockedPopup = null
+                            // v0.36.574 (BV2): dibuka dengan mode pasangannya; pasangan global hanya dibuang kalau masih pasangan ini
+                            if (page.openBlocked(u, uIncognito) && lastBlockedPopup == u && page.lastBlockedPopupIncognito == uIncognito) lastBlockedPopup = null
                             needReload = false
                             c.close()
                         },

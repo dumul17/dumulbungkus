@@ -16,6 +16,7 @@ import app.dumulbungkus.browser.page.NavGuard
 import app.dumulbungkus.browser.sniff.PopupAuth
 import app.dumulbungkus.browser.tab.Incognito
 import app.dumulbungkus.browser.tools.AdShape
+import app.dumulbungkus.browser.tools.KonteksBasi
 import app.dumulbungkus.browser.tools.PopupBurst
 import app.dumulbungkus.browser.tools.PopupTrail
 import app.dumulbungkus.browser.tools.PopupVerdict
@@ -32,12 +33,16 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
     interface Page {
         val incognito: Boolean
         val pageHost: String
-        /** v0.36.566: [incognito] pembuka ikut disimpan, spanduk Buka tidak boleh membuka popup penyamaran di tab biasa. */
-        fun rememberBlocked(url: String, incognito: Boolean)
-        fun showBlocked(url: String, incognito: Boolean)
+        /** v0.36.574 (BV1): generasi sesi penyamaran kini; naik tiap wipe, ditangkap saat popup lahir. */
+        val incognitoGen: Int
+        /** v0.36.566: [incognito] pembuka ikut disimpan, spanduk Buka tidak boleh membuka popup penyamaran di tab biasa.
+         * v0.36.574: [gen] generasi sesi saat popup lahir; sesi sudah berakhir = tidak diingat. */
+        fun rememberBlocked(url: String, incognito: Boolean, gen: Int)
+        fun showBlocked(url: String, incognito: Boolean, gen: Int)
         /** v0.36.521: [openerKey] = identitas WebView pembuka, supaya jejak pembuka hanya ditempel kalau tab aktif masih pembukanya.
-         * v0.36.566: [incognito] pembuka, bukan tab aktif saat alamat popup akhirnya tiba. */
-        fun openTab(url: String, openerKey: Int, incognito: Boolean)
+         * v0.36.566: [incognito] pembuka, bukan tab aktif saat alamat popup akhirnya tiba.
+         * v0.36.574: [gen] generasi sesi saat popup lahir; sesi sudah berakhir = tidak dibuka. */
+        fun openTab(url: String, openerKey: Int, incognito: Boolean, gen: Int)
     }
 
     /** v0.36.440: satu ketukan satu tab; jendela popup beruntun dari halaman pembuka yang sama. */
@@ -64,6 +69,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         // v0.36.447: host dan mode penyamaran pembuka ditangkap SEKARANG; di take() page.pageHost mengikuti tab aktif dan bisa sudah bergeser
         val openerHost = page.pageHost
         val openerIncognito = page.incognito
+        val openerGen = page.incognitoGen // v0.36.574 (BV1): sesi penyamaran pembuka; wipe sebelum alamat tiba = popup dibuang
         val tmp = WebView(activity.applicationContext)
         tmp.settings.saveFormData = false // v0.36.397
         // popup dari tab penyamaran: WebView sementara ini memuat alamat popup (dan menerima cookie-nya), jadi harus di profil
@@ -91,6 +97,13 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         fun take(u: String?) {
             if (done || u.isNullOrEmpty() || !u.startsWith("http", ignoreCase = true)) return
             done = true
+            // v0.36.574 (BV1): sesi penyamaran pembuka sudah berakhir selagi alamat ditunggu: buang diam-diam,
+            // jangan diingat, jangan dispandukkan, jangan dibuka sebagai tab penyamaran sesi baru
+            if (!KonteksBasi.sesiSegar(openerIncognito, openerGen, page.incognitoGen)) {
+                tabHijack.cancelPopup(openerKey)
+                android.os.Handler(android.os.Looper.getMainLooper()).post { killTmp() }
+                return
+            }
             // v0.36.435: perantara satu situs (`situs/pop?url=<tujuan>`): tujuan di query dinilai dengan mesin yang sama; tautan sungguhan tidak dibongkar
             val wrapped = PopupWrap.targets(u, onLink, openerHost.isNotEmpty() && AdBlock.sameSite(AdBlock.hostOf(u), openerHost))
             val ad = AdBlock.shouldBlock(u, openerHost) || wrapped.any { AdBlock.shouldBlock(it, openerHost) } // popup ke host iklan: dibuang, tidak jadi tab
@@ -115,10 +128,10 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             if (wodFresh && view != null) activity.runOnUiThread { AdBlock.installFrames(view) }
             if (ad || scripted) {
                 AdBlock.blockedOnPage.incrementAndGet()
-                if (scripted) page.rememberBlocked(u, openerIncognito)
+                if (scripted) page.rememberBlocked(u, openerIncognito, openerGen)
                 activity.runOnUiThread {
                     if (scripted) {
-                        page.showBlocked(u, openerIncognito) // v0.36.80: spanduk dengan tombol Buka, bukan toast
+                        page.showBlocked(u, openerIncognito, openerGen) // v0.36.80: spanduk dengan tombol Buka, bukan toast
                     } else {
                         BrowserToast.makeText(activity, activity.getString(R.string.br_browser_popup_blocked_ad), Toast.LENGTH_SHORT).show()
                     }
@@ -137,7 +150,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             // jadi runnable-nya menunggu "attach" yang tidak datang dan tab link tidak pernah dibuka
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 killTmp()
-                if (!ad && !scripted && !activity.isFinishing && !activity.isDestroyed) page.openTab(u, openerKey, openerIncognito)
+                if (!ad && !scripted && !activity.isFinishing && !activity.isDestroyed) page.openTab(u, openerKey, openerIncognito, openerGen)
             }
         }
         tmp.webViewClient = object : WebViewClient() {
@@ -150,6 +163,11 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                 } else if (!done) {
                     done = true
                     tabHijack.cancelPopup(openerKey) // v0.36.526: popup app link bukan tab, catatan sementara batal
+                    // v0.36.574 (BV1): sesi penyamaran sudah berakhir: app link sesi lama tidak dibuka
+                    if (!KonteksBasi.sesiSegar(openerIncognito, openerGen, page.incognitoGen)) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { killTmp() }
+                        return true
+                    }
                     val opened = AppLink.open(activity, app)
                     AdBlock.noteNav(app.url, true, false, onLink, if (opened) "APP" else "APP-GAGAL", incognito = openerIncognito)
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -157,7 +175,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                         if (!opened && !activity.isFinishing && !activity.isDestroyed) {
                             val back = app.fallback
                             if (back != null && !AdBlock.shouldBlock(back, openerHost)) {
-                                page.openTab(back, openerKey, openerIncognito)
+                                page.openTab(back, openerKey, openerIncognito, openerGen)
                             } else {
                                 BrowserToast.makeText(activity, activity.getString(R.string.br_browser_telegram_missing), Toast.LENGTH_SHORT).show()
                             }

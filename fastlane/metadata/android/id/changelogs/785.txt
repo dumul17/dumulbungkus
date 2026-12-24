@@ -1,0 +1,1 @@
+Popup yang alamatnya tiba sesudah sesi penyamaran berakhir kini dibuang dan tidak menghidupkan lagi alamat sesi lama, dan tombol Buka popup di menu Adblock memakai mode pasangan alamatnya sendiri.

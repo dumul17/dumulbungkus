@@ -93,6 +93,7 @@ import app.dumulbungkus.browser.tab.TabAgent
 import app.dumulbungkus.browser.tab.TabOps
 import app.dumulbungkus.browser.tools.BackJump
 import app.dumulbungkus.browser.tools.BackTrail
+import app.dumulbungkus.browser.tools.KonteksBasi
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RequestHeaders
@@ -398,8 +399,10 @@ class BrowserActivity : AppCompatActivity() {
         override var lastBlockedPopup: String?
             get() = this@BrowserActivity.lastBlockedPopup
             set(value) { this@BrowserActivity.lastBlockedPopup = value }
+        override val lastBlockedPopupIncognito: Boolean get() = this@BrowserActivity.lastBlockedPopupIncognito
         override fun startPickAd() = adPicker.start()
-        override fun openBlocked(url: String) = tabOps.newTab(url, fromLink = true, incognito = lastBlockedPopupIncognito)
+        // v0.36.574 (BV2): mode dari pasangan yang ditangkap sheet, bukan global yang bisa sudah bergeser
+        override fun openBlocked(url: String, incognito: Boolean) = tabOps.newTab(url, fromLink = true, incognito = incognito)
         override fun info(msg: String) = adPicker.info(msg)
     })
 
@@ -485,9 +488,12 @@ class BrowserActivity : AppCompatActivity() {
     private val popupWindows = PopupWindows(this, object : PopupWindows.Page {
         override val incognito: Boolean get() = curTab().incognito
         override val pageHost: String get() = this@BrowserActivity.pageHost
-        override fun rememberBlocked(url: String, incognito: Boolean) { rememberBlockedPopup(url, incognito) }
-        override fun showBlocked(url: String, incognito: Boolean) { popup?.show(url, incognito) }
-        override fun openTab(url: String, openerKey: Int, incognito: Boolean) = openPopupTab(url, openerKey, incognito)
+        override val incognitoGen: Int get() = this@BrowserActivity.incognitoGen
+        override fun rememberBlocked(url: String, incognito: Boolean, gen: Int) { rememberBlockedPopup(url, incognito, gen) }
+        override fun showBlocked(url: String, incognito: Boolean, gen: Int) {
+            if (KonteksBasi.sesiSegar(incognito, gen, incognitoGen)) popup?.show(url, incognito)
+        }
+        override fun openTab(url: String, openerKey: Int, incognito: Boolean, gen: Int) = openPopupTab(url, openerKey, incognito, gen)
     }, tabHijack)
 
     /** v0.36.272: pencatatan, pemindaian, dan pengukuran temuan (dipindah ke [SniffCollector]); dideklarasikan sesudah [probePool] dan [probeClient]. */
@@ -894,13 +900,22 @@ class BrowserActivity : AppCompatActivity() {
     /** v0.36.566: mode penyamaran tab asal [lastBlockedPopup]; tombol Buka mewarisi ini, bukan tab aktif saat diketuk. */
     private var lastBlockedPopupIncognito: Boolean = false
 
-    private fun rememberBlockedPopup(url: String, incognito: Boolean = curTab().incognito) {
+    /**
+     * v0.36.574 (BV1): generasi sesi penyamaran, naik tiap wipe. Callback async (popup yang alamatnya
+     * tiba belakangan, post bajakan) menangkap generasi saat mulai; beda generasi = sesi sudah
+     * berakhir, alamat sesi lama dibuang walau sesi penyamaran baru sudah lahir.
+     */
+    private var incognitoGen: Int = 0
+
+    private fun rememberBlockedPopup(url: String, incognito: Boolean = curTab().incognito, gen: Int = incognitoGen) {
+        if (!KonteksBasi.sesiSegar(incognito, gen, incognitoGen)) return // v0.36.574 (BV1): sesi asal sudah berakhir
         lastBlockedPopup = url
         lastBlockedPopupIncognito = incognito
     }
 
     /** v0.36.567: sesi penyamaran berakhir: popup ditahan dari tab penyamaran tidak boleh hidup lagi lewat menu/spanduk. */
     private fun forgetIncognitoPopup() {
+        incognitoGen++ // v0.36.574 (BV1): callback async sesi lama jadi basi sejak titik ini
         if (lastBlockedPopupIncognito) {
             lastBlockedPopup = null
             lastBlockedPopupIncognito = false
@@ -1153,7 +1168,8 @@ class BrowserActivity : AppCompatActivity() {
      * benar-benar tab baru yang beda dari pembuka (tab penuh = alamat dimuat di tab yang sama, tidak ada yang ditempel).
      * Tanpa catatan 520 (saklar mati/situs diizinkan) tempelan ini no-op. Jejak belum dipindah di sini.
      */
-    private fun openPopupTab(url: String, openerKey: Int, incognito: Boolean) {
+    private fun openPopupTab(url: String, openerKey: Int, incognito: Boolean, gen: Int) {
+        if (!KonteksBasi.sesiSegar(incognito, gen, incognitoGen)) return // v0.36.574 (BV1): sesi asal berakhir selagi alamat ditunggu
         val opener = curTab()
         val openerWeb = if (System.identityHashCode(web) == openerKey) web else null
         val trail = if (System.identityHashCode(web) == openerKey) {
@@ -1210,7 +1226,10 @@ class BrowserActivity : AppCompatActivity() {
             AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
             AdBlock::isTrustedLoginNav, AdBlock::isShare,
         )
-        val openerIncognito = BrowserStore.tabs.firstOrNull { heldWebs.of(it)?.web === v }?.incognito ?: curTab().incognito
+        // v0.36.574 (BV1): tab asal tidak ditemukan = mode tidak dikenal, fail-closed: catatan disensor
+        // dan alamat tidak diingat, bukan ditebak dari tab aktif yang bisa beda mode
+        val openerTab = BrowserStore.tabs.firstOrNull { heldWebs.of(it)?.web === v }
+        val openerIncognito = openerTab?.incognito ?: true
         if (!hijack) {
             if (diawasi) AdBlock.noteNav(url, gesture, redirect, false, "ok", incognito = openerIncognito) // v0.36.528: hop latar lolos tercatat sekali, termasuk tepercaya/izin/share (529: catatan tetap hidup)
             tabHijack.markAssessed(key, url)
@@ -1218,7 +1237,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         AdBlock.noteNav(url, gesture, redirect, false, TabHijack.LABEL, incognito = openerIncognito)
         AdBlock.blockedOnPage.incrementAndGet()
-        if (!hijackHeld(v, url)) {
+        if (!hijackHeld(v, url) && openerTab != null) {
             rememberBlockedPopup(url, openerIncognito)
             popup?.show(url, openerIncognito) // spanduk Buka seperti 520, pengawasan tetap hidup
         }
@@ -1237,7 +1256,9 @@ class BrowserActivity : AppCompatActivity() {
         val key = System.identityHashCode(v)
         val diawasi = tabHijack.diawasi(key)
         val sudahDinilai = tabHijack.sudahDinilai(key, url)
-        val openerIncognito = BrowserStore.tabs.firstOrNull { heldWebs.of(it)?.web === v }?.incognito ?: curTab().incognito
+        // v0.36.574 (BV1): tab asal tidak ditemukan = fail-closed seperti heldNav, jangan tebak mode tab aktif
+        val openerTab = BrowserStore.tabs.firstOrNull { heldWebs.of(it)?.web === v }
+        val openerIncognito = openerTab?.incognito ?: true
         if (!tabHijack.startedHeld(
                 key, url, AdBlock.enabled && AdBlock.navGuard,
                 AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
@@ -1250,7 +1271,7 @@ class BrowserActivity : AppCompatActivity() {
         v.stopLoading()
         AdBlock.noteNav(url, false, false, false, TabHijack.LABEL, incognito = openerIncognito)
         AdBlock.blockedOnPage.incrementAndGet()
-        if (!hijackHeld(v, url)) {
+        if (!hijackHeld(v, url) && openerTab != null) {
             rememberBlockedPopup(url, openerIncognito)
             popup?.show(url, openerIncognito) // spanduk Buka seperti 520
             if (v.canGoBack()) v.goBack() // pulihkan halaman pembuka yang baru saja ditinggalkan POST
@@ -1272,13 +1293,16 @@ class BrowserActivity : AppCompatActivity() {
         val opener = if (v === web) curTab() else BrowserStore.tabs.firstOrNull { heldWebs.of(it)?.web === v } ?: return false
         val dest = BrowserStore.tabs.firstOrNull { System.identityHashCode(it) == warisan.destKey } ?: return false
         if (!TabHijack.bolehTutup(BrowserStore.tabs.size, true, true, opener === dest, opener.incognito == dest.incognito)) return false
+        val gen = incognitoGen // v0.36.574 (BV1): post yang mendarat sesudah wipe tidak mengingat lagi popup sesi lama
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             if (isFinishing || isDestroyed) return@post
             val oi = BrowserStore.tabs.indexOf(opener)
             val di = BrowserStore.tabs.indexOf(dest)
             if (!TabHijack.bolehTutup(BrowserStore.tabs.size, oi >= 0, di >= 0, opener === dest, opener.incognito == dest.incognito)) {
-                rememberBlockedPopup(url, opener.incognito)
-                popup?.show(url, opener.incognito) // batal menutup: spanduk Buka seperti 520, pengawasan tetap hidup
+                rememberBlockedPopup(url, opener.incognito, gen)
+                if (KonteksBasi.sesiSegar(opener.incognito, gen, incognitoGen)) {
+                    popup?.show(url, opener.incognito) // batal menutup: spanduk Buka seperti 520, pengawasan tetap hidup
+                }
                 return@post
             }
             val baseBaru = TabHijack.gabungJejak(warisan.trail, dest.base, BrowserStore.MAX_BACK)

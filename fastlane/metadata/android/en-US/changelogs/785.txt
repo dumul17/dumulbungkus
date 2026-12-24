@@ -1,0 +1,1 @@
+A popup whose address arrives after the incognito session ends is now discarded instead of reviving the old session's address, and the Adblock menu's open-blocked-popup row uses its own address's mode.

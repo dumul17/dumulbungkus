@@ -38,7 +38,30 @@ class SisaPenyamaranTest {
         val coba = buka.indexOf("if (tabOps.newTab(u, fromLink = true, incognito = lastBlockedPopupIncognito))")
         assertTrue(coba >= 0 && buka.indexOf("lastBlockedPopup = null", coba) > coba)
         val sheet = AkarSumber.berkas("browser/ads/AdblockSheet.kt").readText()
-        assertTrue(sheet.contains("if (page.openBlocked(u)) lastBlockedPopup = null"))
+        assertTrue(sheet.contains("if (page.openBlocked(u, uIncognito) && lastBlockedPopup == u && page.lastBlockedPopupIncognito == uIncognito) lastBlockedPopup = null"))
+    }
+
+    // v0.36.574 (BV1): generasi sesi naik tiap wipe dan dicek di jalur async popup/bajakan;
+    // tab asal held tidak ditemukan = fail-closed, bukan tebak mode tab aktif
+    @Test fun popupAsyncSesiBerakhirDibuang() {
+        val act = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        val lupa = act.substring(act.indexOf("private fun forgetIncognitoPopup()"), act.indexOf("private fun openBlockedPopup()"))
+        assertTrue("wipe menaikkan generasi", lupa.contains("incognitoGen++"))
+        assertTrue(act.contains("if (!KonteksBasi.sesiSegar(incognito, gen, incognitoGen)) return"))
+        assertTrue("fallback held tidak menebak tab aktif", !act.contains("?: curTab().incognito"))
+        assertTrue(act.contains("val openerIncognito = openerTab?.incognito ?: true"))
+        val win = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
+        assertTrue(win.contains("val openerGen = page.incognitoGen"))
+        assertTrue(win.contains("KonteksBasi.sesiSegar(openerIncognito, openerGen, page.incognitoGen)"))
+    }
+
+    // v0.36.574 (BV2): sheet membawa pasangan alamat+mode yang ditangkap bersama, bukan global saat diklik
+    @Test fun sheetMembawaPasanganAlamatMode() {
+        val sheet = AkarSumber.berkas("browser/ads/AdblockSheet.kt").readText()
+        assertTrue(sheet.contains("val uIncognito = page.lastBlockedPopupIncognito"))
+        assertTrue(sheet.contains("fun openBlocked(url: String, incognito: Boolean): Boolean"))
+        val act = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        assertTrue(act.contains("override fun openBlocked(url: String, incognito: Boolean) = tabOps.newTab(url, fromLink = true, incognito = incognito)"))
     }
 
     @Test fun semuaCatatanNavigasiMembawaModeAsal() {

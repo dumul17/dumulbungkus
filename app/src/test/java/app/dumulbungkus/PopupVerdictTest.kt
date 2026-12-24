@@ -41,11 +41,20 @@ class PopupVerdictTest {
         assertFalse("activity mati", KonteksBasi.pickerSegar(3, 3, true, "situs.id", "situs.id", true))
     }
 
+    // v0.36.574 (BV1): sesi penyamaran berakhir sebelum alamat popup tiba = callback basi dibuang;
+    // sesi baru yang lahir sesudahnya tidak menghidupkan lagi alamat sesi lama; tab biasa tidak terpengaruh
+    @Test fun sesiPenyamaranSegarHanyaGenerasiYangSama() {
+        assertTrue(KonteksBasi.sesiSegar(incognito = true, generasiTangkap = 3, generasiKini = 3))
+        assertFalse("wipe sesudah popup lahir", KonteksBasi.sesiSegar(incognito = true, generasiTangkap = 3, generasiKini = 4))
+        assertFalse("sesi baru bukan sesi lama", KonteksBasi.sesiSegar(incognito = true, generasiTangkap = 3, generasiKini = 5))
+        assertTrue("tab biasa tidak terpengaruh wipe", KonteksBasi.sesiSegar(incognito = false, generasiTangkap = 3, generasiKini = 4))
+    }
+
     @Test fun popupDinilaiDanDibukaMenurutPembuka() {
         val s = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
         assertTrue(s.contains("val ad = AdBlock.shouldBlock(u, openerHost)"))
-        assertTrue(s.contains("page.openTab(u, openerKey, openerIncognito)"))
-        assertTrue(s.contains("page.rememberBlocked(u, openerIncognito)"))
+        assertTrue(s.contains("page.openTab(u, openerKey, openerIncognito, openerGen)"))
+        assertTrue(s.contains("page.rememberBlocked(u, openerIncognito, openerGen)"))
         assertFalse("vonis tidak lagi membaca tab aktif", s.contains("shouldBlock(u, page.pageHost)"))
         val picker = AkarSumber.berkas("browser/ads/AdPicker.kt").readText()
         assertTrue(picker.contains("KonteksBasi.pickerSegar(gen, generasi, web() === w, hostKetuk"))
