@@ -75,4 +75,10 @@ class SafFinalTest {
         assertNull(SafFinal.oldPath("/storage/emulated/0/Download/video.mp4", "../video.dash"))
         assertNull(SafFinal.oldPath(null, "video.dash"))
     }
+
+    @Test
+    fun namaSementaraBerakhiranPartDanTanpaMime() {
+        assertEquals("video (2).mp4.part", SafFinal.partName("video (2).mp4"))
+        assertNull(SafFinal.mimeOf(SafFinal.partName("video.mp4")))
+    }
 }

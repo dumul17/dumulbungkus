@@ -1,0 +1,1 @@
+Converted MP4 and M4A files are written to a temporary file and then renamed, so other apps see the correct size right away.

@@ -20,6 +20,9 @@ internal object SafFinal {
     private const val TAG = "SafFinal"
     private const val EXTERNAL = "com.android.externalstorage.documents"
 
+    /** v0.36.584: nama sementara selagi berkas ditulis; di-rename ke [finalName] sesudah ditutup. */
+    fun partName(finalName: String): String = "$finalName.part"
+
     /** Rencana pengumuman murni: path scan (null = tidak aman/tidak bisa diturunkan) dan mime final. */
     internal data class Plan(val scanPath: String?, val mime: String?)
 

@@ -106,6 +106,13 @@ private fun freeMp4Name(ctx: Context, parent: Uri, base: String, ext: String = "
     return n
 }
 
+/** v0.36.584 r2: nama .part aktual dari penyedia (bisa beda dari yang diminta kalau nama bentrok). */
+private fun actualName(ctx: Context, uri: Uri, fallback: String): String = runCatching {
+    ctx.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotEmpty() } else null
+    }
+}.getOrNull() ?: fallback
+
 /** Ubah [e] (`.ts`) jadi `.mp4` di folder yang sama; `.ts` asli tidak disentuh. Hasil setengah jadi dihapus. Jalankan di IO. */
 internal fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (Int) -> Unit): RemuxOutcome {
     if (e.parentId.isEmpty()) return RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_no_parent))
@@ -121,7 +128,7 @@ internal fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
     // v0.36.64: tidak mengandalkan penyedia dokumen untuk nama kembar (sebagian menimpa): pilih nama bebas sendiri
     val outName = freeMp4Name(ctx, parent, e.name.substringBeforeLast('.'))
     val dst = try {
-        DocumentsContract.createDocument(ctx.contentResolver, parent, "video/mp4", outName)
+        DocumentsContract.createDocument(ctx.contentResolver, parent, "application/octet-stream", SafFinal.partName(outName))
     } catch (ex: SecurityException) {
         return RemuxOutcome(false, error = ctx.getString(R.string.berkas_no_write))
     } catch (ex: Exception) {
@@ -139,7 +146,9 @@ internal fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
     }
     return try {
         TsRemux.remux(ctx, docUri(tree, e), dst, e.size, onPct) { job?.isActive == false }
-        SafFinal.announce(ctx, dst, parent, outName, "video/mp4") // v0.36.583: MP4 manual final diumumkan
+        val done = DocumentsContract.renameDocument(ctx.contentResolver, dst, outName) // v0.36.584
+            ?: throw java.io.IOException("ganti nama .part gagal")
+        SafFinal.announce(ctx, done, parent, outName, "video/mp4", oldDisplayName = actualName(ctx, dst, SafFinal.partName(outName))) // v0.36.583: MP4 manual final diumumkan
         RemuxOutcome(true)
     } catch (c: TsRemux.Cancelled) {
         dropDst()
@@ -159,7 +168,7 @@ internal fun audioEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
     val parent = DocumentsContract.buildDocumentUriUsingTree(tree, e.parentId)
     val outName = freeMp4Name(ctx, parent, e.name.substringBeforeLast('.'), "m4a")
     val dst = try {
-        DocumentsContract.createDocument(ctx.contentResolver, parent, "audio/mp4", outName)
+        DocumentsContract.createDocument(ctx.contentResolver, parent, "application/octet-stream", SafFinal.partName(outName))
     } catch (ex: SecurityException) {
         return RemuxOutcome(false, error = ctx.getString(R.string.berkas_no_write))
     } catch (ex: Exception) {
@@ -173,7 +182,9 @@ internal fun audioEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
     }
     return try {
         AudioExtract.extract(ctx, docUri(tree, e), dst, onPct) { job?.isActive == false }
-        SafFinal.announce(ctx, dst, parent, outName, "audio/mp4") // v0.36.583: M4A manual final diumumkan
+        val done = DocumentsContract.renameDocument(ctx.contentResolver, dst, outName) // v0.36.584
+            ?: throw java.io.IOException("ganti nama .part gagal")
+        SafFinal.announce(ctx, done, parent, outName, "audio/mp4", oldDisplayName = actualName(ctx, dst, SafFinal.partName(outName))) // v0.36.583: M4A manual final diumumkan
         RemuxOutcome(true)
     } catch (c: AudioExtract.Cancelled) {
         dropDst()
