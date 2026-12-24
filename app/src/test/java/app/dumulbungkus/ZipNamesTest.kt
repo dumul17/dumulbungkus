@@ -79,6 +79,19 @@ class ZipNamesTest {
         assertEquals("Album_1/a_b.mp4", ZipNames.safPath("Album:1/a?b.mp4"))
     }
 
+    @Test fun findDirPersisDuluLaluTanpaBedaHuruf() {
+        // v0.36.586 (M13): nilai berakhiran -dir = folder; nilai dibedakan supaya urutan terbukti
+        val kids = mapOf(
+            "film" to "film-dir", "Musik" to "Musik-dir", "musik" to "musik-dir", "Foto" to "Foto-file",
+        )
+        assertEquals("film-dir", ZipNames.findDir(kids, "Film") { it.endsWith("-dir") })
+        assertEquals("musik-dir", ZipNames.findDir(kids, "musik") { it.endsWith("-dir") })
+        // dua folder beda huruf dan tidak ada yang persis: ambigu, jangan menebak dari urutan map
+        assertEquals(null, ZipNames.findDir(kids, "MUSIK") { it.endsWith("-dir") })
+        assertEquals(null, ZipNames.findDir(kids, "foto") { it.endsWith("-dir") })
+        assertEquals("folder.", ZipNames.safSegment("folder."))
+    }
+
     @Test fun folderTargetsDashSelaluMengunciMp4DanPecahan() {
         // .dash jadi MP4 tanpa saklar convert/autoMp4 (FolderRemux.afterDash tidak ikut gerbang ts)
         val t = ZipNames.folderTargets(listOf("Film.dash"), convertMp4 = false, autoMp4 = false)

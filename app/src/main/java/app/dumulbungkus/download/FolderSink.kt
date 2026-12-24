@@ -54,19 +54,37 @@ class FolderSink(
             key = if (key.isEmpty()) seg else "$key/$seg"
             val parent = dir
             dir = dirs.getOrPut(key) {
-                parent.findFile(seg)?.takeIf { it.isDirectory }
-                    ?: parent.createDirectory(seg)
-                    ?: throw failure()
+                val found = childDir(parent, seg)
+                if (found != null) {
+                    found
+                } else {
+                    val created = parent.createDirectory(seg) ?: throw failure()
+                    val actual = created.name
+                    if (!actual.isNullOrEmpty() && !actual.equals(seg, ignoreCase = true)) {
+                        // Penyedia membuat alias (mis. "folder (1)" karena nama dipakai
+                        // berkas): jangan tulis ke sana, hasil akan yatim dari resume/
+                        // ledger yang mencari nama rencana. Buang folder kosong alias.
+                        Log.w(TAG, "folder dibuat dengan nama alias: $seg -> $actual")
+                        runCatching { created.delete() }
+                        throw failure()
+                    }
+                    created
+                }
             }
         }
         return dir
     }
 
+    /** Lihat [ZipNames.findDir]; daftar penuh hanya dibaca kalau nama persisnya tidak ketemu. */
+    private fun childDir(parent: DocumentFile, seg: String): DocumentFile? =
+        parent.findFile(seg)?.takeIf { it.isDirectory }
+            ?: ZipNames.findDir(parent.listFiles().associateBy { it.name.orEmpty() }, seg) { it.isDirectory }
+
     /** Folder yang sudah ada untuk [parts] (tidak membuat baru), atau null. */
     private fun existingDir(parts: List<String>): DocumentFile? {
         var dir = root
         for (seg in parts) {
-            dir = dir.findFile(seg)?.takeIf { it.isDirectory } ?: return null
+            dir = childDir(dir, seg) ?: return null
         }
         return dir
     }

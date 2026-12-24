@@ -195,8 +195,8 @@ object ShareScan {
             if (parts.isEmpty()) return FileState.NONE
             var dirId = treeId
             for (seg in parts.dropLast(1)) {
-                val e = children(dirId)?.get(seg)
-                if (e == null || !e.isDir) return FileState.NONE
+                val e = children(dirId)?.let { kids -> ZipNames.findDir(kids, seg) { it.isDir } }
+                if (e == null) return FileState.NONE
                 dirId = e.docId
             }
             val kids = children(dirId) ?: return FileState.NONE

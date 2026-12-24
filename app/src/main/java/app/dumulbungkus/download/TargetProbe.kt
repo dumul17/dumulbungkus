@@ -274,8 +274,8 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
         var dirId = rootId
         for (seg in parts.dropLast(1)) {
             val kids = children(dirId) ?: return null
-            val d = kids[seg]
-            if (d == null || !d.isDir) return false
+            val d = ZipNames.findDir(kids, seg) { it.isDir }
+            if (d == null) return false
             dirId = d.docId
         }
         val f = (children(dirId) ?: return null)[parts.last()] ?: return false
@@ -289,8 +289,8 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
         var dirId = rootId
         for (seg in parts.dropLast(1)) {
             val kids = children(dirId) ?: return null
-            val d = kids[seg]
-            if (d == null || !d.isDir) return emptyMap<String, Kid>() to parts.last()
+            val d = ZipNames.findDir(kids, seg) { it.isDir }
+            if (d == null) return emptyMap<String, Kid>() to parts.last()
             dirId = d.docId
         }
         val kids = children(dirId) ?: return null

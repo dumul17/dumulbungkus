@@ -1,0 +1,1 @@
+Folder downloads now reject provider alias folders and recognize the same folder through different addresses, so resume and records do not lose their files.

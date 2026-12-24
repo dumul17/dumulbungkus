@@ -1,0 +1,1 @@
+Unduhan ke folder sekarang menolak folder alias dari penyedia dan mengenali folder yang sama lewat alamat berbeda, supaya resume dan catatan tidak kehilangan berkasnya.

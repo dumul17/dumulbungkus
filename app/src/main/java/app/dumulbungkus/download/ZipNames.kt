@@ -98,6 +98,18 @@ object ZipNames {
     fun safSegment(seg: String): String =
         seg.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F\\u007F]"), "_").ifEmpty { "_" }
 
+    /**
+     * v0.36.586 (M13): subfolder [seg] di [kids]: nama persis dulu, lalu tanpa membedakan huruf besar-kecil.
+     * Penyimpanan internal menganggap `film` dan `Film` folder yang sama, jadi membuat yang baru menghasilkan `Film (1)`.
+     * Fallback hanya kalau calonnya tunggal: penyedia yang membedakan huruf bisa punya `Musik` dan `musik`
+     * sekaligus, dan memilih yang pertama membuat penulis dan probe bisa menunjuk folder berbeda.
+     */
+    fun <V> findDir(kids: Map<String, V>, seg: String, isDir: (V) -> Boolean): V? {
+        kids[seg]?.takeIf(isDir)?.let { return it }
+        val matches = kids.entries.filter { it.key.equals(seg, ignoreCase = true) && isDir(it.value) }
+        return matches.singleOrNull()?.value
+    }
+
     /** [safSegment] per segmen path relatif; struktur foldernya tetap. */
     fun safPath(path: String): String = path.split('/').filter { it.isNotEmpty() }.joinToString("/") { safSegment(it) }
 

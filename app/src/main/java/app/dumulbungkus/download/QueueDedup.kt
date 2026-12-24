@@ -84,7 +84,37 @@ internal object QueueDedup {
     fun treeKey(authority: String?, segments: List<String>, fallback: String): String {
         val i = segments.indexOf("tree")
         val doc = if (i >= 0) segments.getOrNull(i + 1) else null
-        return if (doc.isNullOrEmpty()) fallback else "${authority.orEmpty()}/$doc"
+        if (doc.isNullOrEmpty()) return fallback
+        // v0.36.586 (M13): alias folder fisik yang sama harus satu kunci. Penyimpanan
+        // eksternal tidak membedakan huruf besar-kecil, `home:` adalah Documents di
+        // penyimpanan utama, dan `raw:/storage/...` menunjuk folder yang sama dengan
+        // bentuk `<volume>:<relatif>`. Tanpa kanonik ini kunci target bisa lolos dan
+        // dua unduhan menulis .part yang sama lewat representasi berbeda.
+        if (authority == "com.android.externalstorage.documents") {
+            val colon = doc.indexOf(':')
+            if (colon > 0) {
+                val volume = doc.substring(0, colon)
+                val rel = doc.substring(colon + 1).trim('/')
+                val canonical = when {
+                    volume.equals("home", ignoreCase = true) ->
+                        "primary:documents" + if (rel.isEmpty()) "" else "/$rel"
+                    volume.equals("raw", ignoreCase = true) && rel.startsWith("storage/") -> {
+                        val rest = rel.removePrefix("storage/")
+                        val vol = rest.substringBefore('/')
+                        val tail = rest.substringAfter('/', "")
+                        val v = if (vol.equals("emulated", ignoreCase = true)) {
+                            // raw:/storage/emulated/0/<rel> == primary:<rel>
+                            val afterUser = tail.substringAfter('/', "")
+                            return treeKey(authority, listOf("tree", "primary:$afterUser"), fallback)
+                        } else vol
+                        "$v" + if (tail.isEmpty()) "" else ":$tail"
+                    }
+                    else -> "$volume:$rel"
+                }
+                return "$authority/${canonical.lowercase()}"
+            }
+        }
+        return "${authority.orEmpty()}/$doc"
     }
 
     /**

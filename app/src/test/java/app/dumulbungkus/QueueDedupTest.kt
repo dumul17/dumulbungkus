@@ -199,6 +199,19 @@ class QueueDedupTest {
         assertFalse(a == lain)
     }
 
+    @Test fun treeKeyAliasFolderFisikSatuKunci() {
+        // v0.36.586 (M13): case, home:, dan raw: menunjuk folder fisik yang sama
+        val auth = "com.android.externalstorage.documents"
+        val a = QueueDedup.treeKey(auth, listOf("tree", "primary:Download/Bungkus"), "x")
+        assertEquals(a, QueueDedup.treeKey(auth, listOf("tree", "primary:download/bungkus"), "y"))
+        assertEquals(a, QueueDedup.treeKey(auth, listOf("tree", "raw:/storage/emulated/0/Download/Bungkus"), "z"))
+        val docs = QueueDedup.treeKey(auth, listOf("tree", "primary:Documents/Film"), "x")
+        assertEquals(docs, QueueDedup.treeKey(auth, listOf("tree", "home:Film"), "y"))
+        val sd = QueueDedup.treeKey(auth, listOf("tree", "1234-5678:Download"), "x")
+        assertEquals(sd, QueueDedup.treeKey(auth, listOf("tree", "raw:/storage/1234-5678/Download"), "y"))
+        assertFalse(a == docs)
+    }
+
     @Test fun treeKeyBukanTreePakaiFallback() {
         assertEquals("uri-asli", QueueDedup.treeKey("auth", listOf("document", "primary:x"), "uri-asli"))
         assertEquals("uri-asli", QueueDedup.treeKey(null, emptyList(), "uri-asli"))
