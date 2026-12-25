@@ -1,0 +1,1 @@
+Resume yang dijawab 416 dengan total di bawah ukuran rencana tidak lagi dinyatakan selesai; file yang menyusut di server diulang dari awal atau gagal terang, bukan diresmikan terpotong.

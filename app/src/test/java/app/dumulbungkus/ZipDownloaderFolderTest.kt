@@ -335,6 +335,32 @@ class ZipDownloaderFolderTest {
         assertEquals(1, server.hitsOn("/b.bin").size)
     }
 
+    @Test fun resume416TotalBelowPlanIsNotFinalizedTruncated() {
+        // v0.36.613 (M-B): rencana 220 ribu, .part 110 ribu, server kini hanya 110 ribu dan
+        // menjawab 416 total persis byte yang ada. Dulu COMPLETE + file terpotong diresmikan;
+        // sekarang menyusut dinilai terang dan tidak ada file final.
+        val kecil = FakeServer.pattern(110_000, 78)
+        server.route("/b.bin") { ex, _ ->
+            if (ex.header("Range") == null) {
+                val o = ex.begin(200, kecil.size.toLong(), "Content-Type" to "application/octet-stream")
+                o.write(kecil); o.flush()
+            } else {
+                val o = ex.begin(416, 0, "Content-Range" to "bytes */${kecil.size}")
+                o.flush()
+            }
+        }
+        val dl = ZipDownloader(extractorFor = { taggedExtractor("fake") })
+        val info = share(rf("/Album/b.bin", bData.size, "${server.base}/b.bin"))
+        val plan = items(dl, info)
+        val bName = plan.single().name
+        val folder = MemoryFolder()
+        folder.partials[bName] = bData.copyOf(kecil.size)
+        val (failed, _) = runFolder(dl, plan, folder)
+
+        assertTrue(failed.isNotEmpty())
+        assertTrue(folder.finals.isEmpty())
+    }
+
     @Test fun cancelKeepsThePartForNextTime() {
         // server mengirim 50.000 byte pertama lalu diam: unduhan dibatalkan saat byte pertama sudah tertulis
         server.route("/slow.bin") { ex, _ ->

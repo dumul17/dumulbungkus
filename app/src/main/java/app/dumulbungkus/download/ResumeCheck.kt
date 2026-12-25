@@ -170,8 +170,11 @@ object ResumeCheck {
      * 200 = Range diabaikan: Content-Length persis/lebih panjang dari versi yang sama ikut dinilai,
      * selain itu (chunked, versi lain) dan penolakan 4xx = [EndProof.UNPROVEN], tidak membuktikan apa-apa.
      * 408/429/5xx = galat sementara ([EndProof.ERROR], boleh dicoba lagi).
+     * v0.36.613: [expected] ukuran rencana (0 = tidak diketahui) ikut dinilai. Total server yang
+     * persis byte yang sudah ada tapi di bawah rencana bukan COMPLETE: file menyusut/berubah versi
+     * sejak direncanakan, sama seperti EOF di bawah rencana yang ditolak jalur streaming.
      */
-    fun endProof(code: Int, contentRange: String?, contentLength: Long, done: Long, savedValidator: String?, etag: String?, lastModified: String?): EndProof {
+    fun endProof(code: Int, contentRange: String?, contentLength: Long, done: Long, savedValidator: String?, etag: String?, lastModified: String?, expected: Long = 0L): EndProof {
         var otherVersion = false
         if (savedValidator != null) {
             val now = validatorSameKind(savedValidator, etag, lastModified)
@@ -185,6 +188,8 @@ object ResumeCheck {
             416 -> {
                 val total = unsatisfiedTotal(contentRange) ?: return EndProof.UNPROVEN
                 when {
+                    expected > 0L && total < expected -> EndProof.SHRUNK
+                    expected > 0L && total > expected -> EndProof.CHANGED
                     total == done -> EndProof.COMPLETE
                     total > done -> EndProof.MORE
                     else -> EndProof.SHRUNK
@@ -196,6 +201,8 @@ object ResumeCheck {
             }
             200 -> when {
                 otherVersion -> EndProof.UNPROVEN
+                expected > 0L && contentLength in 0 until expected -> EndProof.SHRUNK
+                expected > 0L && contentLength > expected -> EndProof.CHANGED
                 contentLength == done -> EndProof.COMPLETE
                 contentLength > done -> EndProof.MORE
                 else -> EndProof.UNPROVEN

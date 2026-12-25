@@ -73,7 +73,7 @@ internal class SequentialTransport(
                 // (hanya sumber pemiliknya) supaya 416 ber-ETag lemah berubah tidak diresmikan.
                 val saved416 = e.validator?.takeIf { ResumeCheck.sameValidatorSource(e.validatorSource, tag) }
                     ?: call.request().header("If-Range")
-                val proof = ResumeCheck.endProof(416, r.header("Content-Range"), body?.contentLength() ?: -1L, e.done, saved416, r.header("ETag"), r.header("Last-Modified"))
+                val proof = ResumeCheck.endProof(416, r.header("Content-Range"), body?.contentLength() ?: -1L, e.done, saved416, r.header("ETag"), r.header("Last-Modified"), e.expected)
                 // v0.36.600 r2: sisa penuh seukuran rencana + 416 tanpa total tidak membuktikan apa-apa
                 // (validator beda sudah jadi CHANGED di atas). Diresmikan seperti probe akhir, jangan
                 // FATAL selamanya: server yang sama akan menjawab sama di setiap sesi.
@@ -100,7 +100,7 @@ internal class SequentialTransport(
                         result = Pump.INTERRUPTED
                     }
                     ResumeCheck.EndProof.SHRUNK -> {
-                        note(e, tag, "file di server menyusut di bawah byte yang sudah ada (${e.done} byte)")
+                        note(e, tag, "file di server menyusut di bawah " + if (e.expected > 0L) "ukuran rencana (${e.expected} byte)" else "byte yang sudah ada (${e.done} byte)")
                         // sisa belum terbuka bisa diulang dari awal; byte yang sudah masuk sink tidak bisa dipotong
                         if (!e.open) {
                             e.done = 0L
@@ -373,7 +373,7 @@ internal class SequentialTransport(
                 val saved = if (e.validator != null && ResumeCheck.sameValidatorSource(e.validatorSource, tag)) e.validator else null
                 // halaman web dari sumber yang memeriksa bukan isi file: panjangnya tidak dinilai
                 val page = explainHtml != null && r.isSuccessful && (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)
-                val proof = if (page) ResumeCheck.EndProof.UNPROVEN else ResumeCheck.endProof(r.code, cr, cl, e.done, saved, r.header("ETag"), r.header("Last-Modified"))
+                val proof = if (page) ResumeCheck.EndProof.UNPROVEN else ResumeCheck.endProof(r.code, cr, cl, e.done, saved, r.header("ETag"), r.header("Last-Modified"), e.expected)
                 ukur(c, e, "probe", "code=${r.code} cr=$cr cl=$cl done=${e.done} proof=$proof")
                 return when (proof) {
                     ResumeCheck.EndProof.COMPLETE, ResumeCheck.EndProof.UNPROVEN -> {
@@ -387,7 +387,7 @@ internal class SequentialTransport(
                         Pump.INTERRUPTED
                     }
                     ResumeCheck.EndProof.SHRUNK -> {
-                        note(e, tag, "file di server menyusut di bawah byte yang sudah ada (${e.done} byte)")
+                        note(e, tag, "file di server menyusut di bawah " + if (e.expected > 0L) "ukuran rencana (${e.expected} byte)" else "byte yang sudah ada (${e.done} byte)")
                         Pump.FATAL
                     }
                     ResumeCheck.EndProof.CHANGED -> {

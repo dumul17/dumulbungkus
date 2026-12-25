@@ -170,6 +170,15 @@ class ResumeCheckTest {
         assertEquals(ResumeCheck.EndProof.CHANGED, proof(416, "bytes */1000", 0, saved = "W/\"v1\"", etag = "W/\"v2\""))
         assertEquals(ResumeCheck.EndProof.UNPROVEN, proof(200, null, 1000, saved = "W/\"v1\"")) // hilang: probe memetakan UNPROVEN jadi COMPLETE
         assertEquals(ResumeCheck.EndProof.UNPROVEN, proof(403, null, 0, saved = "W/\"v1\"", etag = "W/\"v2\""))
+        // v0.36.613: total persis byte ada tapi di bawah rencana bukan COMPLETE (file menyusut
+        // sejak direncanakan); total di atas rencana juga bukan file yang direncanakan.
+        assertEquals(ResumeCheck.EndProof.SHRUNK, ResumeCheck.endProof(416, "bytes */1000", 0, 1000, null, null, null, expected = 2000))
+        assertEquals(ResumeCheck.EndProof.SHRUNK, ResumeCheck.endProof(416, "bytes */1500", 0, 1000, null, null, null, expected = 2000))
+        assertEquals(ResumeCheck.EndProof.CHANGED, ResumeCheck.endProof(416, "bytes */3000", 0, 1000, null, null, null, expected = 2000))
+        assertEquals(ResumeCheck.EndProof.COMPLETE, ResumeCheck.endProof(416, "bytes */2000", 0, 2000, null, null, null, expected = 2000))
+        assertEquals(ResumeCheck.EndProof.MORE, ResumeCheck.endProof(416, "bytes */2000", 0, 1000, null, null, null, expected = 2000))
+        assertEquals(ResumeCheck.EndProof.SHRUNK, ResumeCheck.endProof(200, null, 1000, 1000, null, null, null, expected = 2000))
+        assertEquals(ResumeCheck.EndProof.COMPLETE, ResumeCheck.endProof(416, "bytes */1000", 0, 1000, null, null, null, expected = 0))
         // total terbukti untuk adopsi sesudah MORE
         assertEquals(2000L, ResumeCheck.endProofTotal(416, "bytes */2000", 0))
         assertEquals(2000L, ResumeCheck.endProofTotal(206, "bytes 1000-1999/2000", 1000))
