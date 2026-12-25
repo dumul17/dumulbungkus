@@ -204,7 +204,7 @@ internal object AdCosmeticScripts {
     if (!el.__dumulLy) { el.__dumulLy = now; setTimeout(sched, 4100); return false; }
     return now - el.__dumulLy >= 3900;
   }
-  // v0.36.620: label yang induknya sudah disapu (atau dipulihkan user, flag 2) tidak dinilai
+  // v0.36.620: label yang induknya sudah disapu tidak dinilai
   // lagi; tanpa ini pindaian berikutnya memanjat ke section induk yang kini kecil dan
   // menyembunyikan konten sah di sekitar iklan (merembet).
   function sudahDisapu(el) {
@@ -289,6 +289,9 @@ internal object AdCosmeticScripts {
         while (up && k < 3 && up !== document.body && up !== document.documentElement) {
           var ur = up.getBoundingClientRect();
           if (ur.width * ur.height > vw * vh * 0.3 || keepInside(up, false) || (up.textContent || '').trim().length > 300) break;
+          // v0.36.620 susulan: kalau sudah ada kotak, jangan naik ke induk yang memuat hasil sapuan lain
+          // (dua iklan satu section) atau berjudul h1/h2 (section konten, mis. di layar lebar).
+          if (box !== el && (up.querySelector(':scope > h1,:scope > h2') || S.saved.some(function (x) { return up.contains(x[0]); }))) break;
           box = up; up = up.parentElement; k++;
         }
         if (box === el) continue;

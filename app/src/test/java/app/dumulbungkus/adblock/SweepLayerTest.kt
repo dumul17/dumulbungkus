@@ -65,6 +65,12 @@ class SweepLayerTest {
         assertTrue(js.contains("role.indexOf(' banner ') >= 0 && bannerSah(n)"))
     }
 
+    @Test fun panjatanLabelBerhentiSebelumSectionKonten() {
+        val stop = js.indexOf("up.querySelector(':scope > h1,:scope > h2')")
+        assertTrue(stop >= 0 && stop < js.indexOf("box = up;"))
+        assertTrue(js.contains("S.saved.some(function (x) { return up.contains(x[0]); })"))
+    }
+
     @Test fun diagnosaMencetakKeadaanSapuan() {
         val d = AdDiagScripts.DIAG_JS
         assertTrue(d.contains("--- sapuan otomatis (SWEEP_JS) ---"))
