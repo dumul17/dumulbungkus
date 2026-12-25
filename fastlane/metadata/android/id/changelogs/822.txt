@@ -1,0 +1,1 @@
+Toolchain build naik ke Gradle 9.8.1, versi tertinggi yang kompatibel penuh dengan Kotlin 2.5.0. AGP, Kotlin, dan JDK CI tetap. Tidak ada perubahan fitur aplikasi.
