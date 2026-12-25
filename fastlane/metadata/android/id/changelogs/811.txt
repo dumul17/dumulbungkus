@@ -1,0 +1,1 @@
+Perbaikan lanjutan unduhan: subtitle WebVTT tidak lagi menyambung sisa lama dengan playlist yang berubah, ETag lemah yang berubah ditolak juga pada jawaban 416, probe akhir, dan unduhan paralel, total ukuran potongan paralel wajib cocok dengan rencana, dan sisa unduhan yang sudah penuh tapi punya validator dicek dulu sebelum diresmikan.

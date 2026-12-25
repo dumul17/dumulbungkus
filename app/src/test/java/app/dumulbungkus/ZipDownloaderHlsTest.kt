@@ -1069,4 +1069,38 @@ class ZipDownloaderHlsTest {
             HlsIndex.clear(key)
         }
     }
+
+    @Test fun vttResumeDoesNotSpliceOldPrefixWithChangedPlaylist() {
+        // v0.36.600: prefix .vtt lama tidak dipercaya; hasil gabungan baru ditulis penuh,
+        // sisa lama disisihkan, bukan prefix lama + suffix baru.
+        val playlist = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:4
+            #EXTINF:4.0,
+            sub0.vtt
+            #EXTINF:4.0,
+            sub1.vtt
+            #EXT-X-ENDLIST
+        """.trimIndent()
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlist.toByteArray(), honorRange = false) }
+        server.route("/hls/sub0.vtt") { ex, _ -> FakeServer.serveData(ex, "WEBVTT\n\n00:00.000 --> 00:01.000\nBARU-SATU\n".toByteArray(), honorRange = false) }
+        server.route("/hls/sub1.vtt") { ex, _ -> FakeServer.serveData(ex, "WEBVTT\n\n00:01.000 --> 00:02.000\nBARU-DUA\n".toByteArray(), honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val file = RemoteFile(path = "/Album/sub.vtt", name = "sub.vtt", size = 500_000L, dlink = HlsMark.mark("${server.base}/hls/index.m3u8"))
+        val plan = dl.plan(share(file), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val folder = MemoryFolder()
+        folder.partials[name] = "WEBVTT\n\n00:00.000 --> 00:01.000\nLAMA-SATU\n".toByteArray()
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+
+        assertTrue(failed.isEmpty())
+        val out = String(folder.finals.getValue(name))
+        assertTrue(out.contains("BARU-SATU"))
+        assertTrue(out.contains("BARU-DUA"))
+        assertTrue(!out.contains("LAMA-SATU"))
+        assertTrue(folder.asides.containsKey("$name (lama)"))
+        assertTrue(folder.calls.contains("begin:$name:0"))
+    }
 }

@@ -69,8 +69,16 @@ internal class SequentialTransport(
             // (sisa sesi lalu ternyata sudah penuh tapi ukurannya tidak pernah diketahui); total lebih
             // besar = masih ada isi, lebih kecil = versi menyusut, tanpa total = tidak terbukti.
             if (resuming && r.code == 416) {
-                val proof = ResumeCheck.endProof(416, r.header("Content-Range"), body?.contentLength() ?: -1L, e.done, call.request().header("If-Range"), r.header("ETag"), r.header("Last-Modified"))
-                when (proof) {
+                // v0.36.600: validator lemah tidak ada di If-Range, jadi ambil dari catatan entry
+                // (hanya sumber pemiliknya) supaya 416 ber-ETag lemah berubah tidak diresmikan.
+                val saved416 = e.validator?.takeIf { ResumeCheck.sameValidatorSource(e.validatorSource, tag) }
+                    ?: call.request().header("If-Range")
+                val proof = ResumeCheck.endProof(416, r.header("Content-Range"), body?.contentLength() ?: -1L, e.done, saved416, r.header("ETag"), r.header("Last-Modified"))
+                // v0.36.600 r2: sisa penuh seukuran rencana + 416 tanpa total tidak membuktikan apa-apa
+                // (validator beda sudah jadi CHANGED di atas). Diresmikan seperti probe akhir, jangan
+                // FATAL selamanya: server yang sama akan menjawab sama di setiap sesi.
+                val fullPart = proof == ResumeCheck.EndProof.UNPROVEN && e.expected > 0L && e.done == e.expected
+                when (if (fullPart) ResumeCheck.EndProof.COMPLETE else proof) {
                     ResumeCheck.EndProof.COMPLETE -> {
                         if (!e.open) {
                             try {
@@ -93,11 +101,24 @@ internal class SequentialTransport(
                     }
                     ResumeCheck.EndProof.SHRUNK -> {
                         note(e, tag, "file di server menyusut di bawah byte yang sudah ada (${e.done} byte)")
-                        result = Pump.FATAL
+                        // sisa belum terbuka bisa diulang dari awal; byte yang sudah masuk sink tidak bisa dipotong
+                        if (!e.open) {
+                            e.done = 0L
+                            e.validator = null
+                            e.validatorSource = null
+                            c.sink.saveValidator(e.name, null, null)
+                            result = Pump.BAD
+                        } else result = Pump.FATAL
                     }
                     ResumeCheck.EndProof.CHANGED -> {
                         note(e, tag, "lanjutan ditolak: validator file berubah")
-                        result = Pump.FATAL
+                        if (!e.open) {
+                            e.done = 0L
+                            e.validator = null
+                            e.validatorSource = null
+                            c.sink.saveValidator(e.name, null, null)
+                            result = Pump.BAD
+                        } else result = Pump.FATAL
                     }
                     else -> {
                         note(e, tag, "akhir file tidak terbukti: server menjawab 416 tanpa ukuran file")

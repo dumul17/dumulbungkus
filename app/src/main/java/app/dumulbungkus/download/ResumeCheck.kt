@@ -121,7 +121,7 @@ object ResumeCheck {
      * Potongan tepat [wantLen] byte mulai [start] (potongan paralel, BYTERANGE HLS) yang dijawab 206. Server boleh menjawab lebih
      * pendek (ujung file), tidak boleh lebih panjang, dan harus mulai di tempat yang diminta. Null = sah.
      */
-    fun rangeProblem(contentRange: String?, contentLength: Long, start: Long, wantLen: Long): String? {
+    fun rangeProblem(contentRange: String?, contentLength: Long, start: Long, wantLen: Long, expectedTotal: Long = 0L): String? {
         val r = parse(contentRange)
         if (r == null) {
             return if (contentLength >= 0L && contentLength == wantLen) null else "Content-Range tidak ada atau tidak terbaca"
@@ -129,10 +129,31 @@ object ResumeCheck {
         if (r.start != start) return "Content-Range mulai di ${r.start}, diminta $start"
         if (r.end < r.start) return "Content-Range terbalik: ${r.start}-${r.end}"
         if (r.end > start + wantLen - 1L) return "Content-Range melebihi rentang yang diminta: ${r.start}-${r.end}"
+        // v0.36.600: total Content-Range potongan paralel wajib sama dengan ukuran rencana;
+        // file yang berubah ukuran tidak boleh diterima hanya karena rentang rencananya terpenuhi.
+        if (r.total >= 0L && r.end >= r.total) return "Content-Range melewati ukuran file: ${r.end}/${r.total}"
+        if (expectedTotal > 0L && r.total >= 0L && r.total != expectedTotal) {
+            return "ukuran file di server ${r.total} beda dari $expectedTotal"
+        }
         if (contentLength >= 0L && contentLength != r.end - r.start + 1L) return "panjang balasan $contentLength tidak cocok dengan Content-Range"
         return null
     }
 
+    /**
+     * v0.36.600: ETag lemah potongan paralel yang berubah hanya dimaafkan kalau balasan yang
+     * sama membawa ETag kuat/tanggal yang sudah dikenal sama persis (node berbeda, file sama).
+     * Tanggal yang baru muncul tidak membuktikan byte lama (validator warisan lemah) satu versi.
+     */
+    fun weakChunkProblem(
+        knownWeak: String?, weakNow: String?,
+        knownStrong: String?, strongNow: String?,
+        knownDate: String?, dateNow: String?,
+    ): String? {
+        if (knownWeak == null || weakNow == null || weakNow == knownWeak) return null
+        val provenSame = (strongNow != null && strongNow == knownStrong) ||
+            (dateNow != null && dateNow == knownDate)
+        return if (provenSame) null else "validator lemah file berubah di tengah unduhan paralel"
+    }
 
     /** v0.36.592: total dari `Content-Range 416 (bytes bintang/total)` (balasan 416), null kalau tidak disebut. */
     fun unsatisfiedTotal(header: String?): Long? =
@@ -154,6 +175,9 @@ object ResumeCheck {
         var otherVersion = false
         if (savedValidator != null) {
             val now = validatorSameKind(savedValidator, etag, lastModified)
+            // v0.36.600: ETag lemah yang berubah adalah bukti positif di kode apa pun, termasuk
+            // probe 200 yang mengabaikan Range; jangan dibuang jadi UNPROVEN/COMPLETE.
+            if (isWeak(savedValidator) && code in setOf(200, 206, 416) && now != null && now != savedValidator) return EndProof.CHANGED
             if (code == 200) otherVersion = now != savedValidator
             if ((code == 206 || code == 416) && now != null && now != savedValidator) return EndProof.CHANGED
         }

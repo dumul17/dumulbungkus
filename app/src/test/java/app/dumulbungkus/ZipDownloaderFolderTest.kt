@@ -283,6 +283,58 @@ class ZipDownloaderFolderTest {
         assertEquals("\"v1\"", h[0].ifRange)
     }
 
+    @Test fun fullPartWithChangedWeakValidatorIsNotPromotedBlindly() {
+        // v0.36.600: .part persis ukuran rencana tapi ETag lemah berubah di 416 = versi lain;
+        // jangan diresmikan, ulang dari awal dan sisa lama disisihkan.
+        val baru = FakeServer.pattern(bData.size, 77)
+        server.route("/b.bin") { ex, _ ->
+            if (ex.header("Range") == null) {
+                val o = ex.begin(200, baru.size.toLong(), "Content-Type" to "application/octet-stream", "ETag" to "W/\"v2\"")
+                o.write(baru); o.flush()
+            } else {
+                val o = ex.begin(416, 0, "Content-Range" to "bytes */${baru.size}", "ETag" to "W/\"v2\"")
+                o.flush()
+            }
+        }
+        val dl = ZipDownloader(extractorFor = { taggedExtractor("fake") })
+        val info = share(rf("/Album/b.bin", bData.size, "${server.base}/b.bin"))
+        val plan = items(dl, info)
+        val bName = plan.single().name
+        val folder = MemoryFolder()
+        folder.partials[bName] = bData
+        folder.validators[bName] = "W/\"v1\"" to "fake"
+        val (failed, _) = runFolder(dl, plan, folder)
+
+        assertTrue(failed.isEmpty())
+        assertTrue(baru.contentEquals(folder.finals.getValue(bName)))
+        assertTrue(bData.contentEquals(folder.asides.getValue("$bName (lama)")))
+        val h = server.hitsOn("/b.bin")
+        assertEquals(2, h.size)
+        assertEquals("bytes=${bData.size}-", h[0].range)
+        assertNull(h[1].range)
+    }
+
+    @Test fun fullPartIsPromotedWhen416HasNoTotal() {
+        // v0.36.600 r2: 416 tanpa Content-Range bukan bukti versi berubah; .part penuh tidak boleh nyangkut
+        server.route("/b.bin") { ex, _ ->
+            val o = ex.begin(416, 0)
+            o.flush()
+        }
+        val dl = ZipDownloader(extractorFor = { taggedExtractor("fake") })
+        val info = share(rf("/Album/b.bin", bData.size, "${server.base}/b.bin"))
+        val plan = items(dl, info)
+        val bName = plan.single().name
+        val folder = MemoryFolder()
+        folder.partials[bName] = bData
+        folder.validators[bName] = "\"v1\"" to "fake"
+        val (failed, _) = runFolder(dl, plan, folder)
+
+        assertTrue(failed.isEmpty())
+        assertTrue(bData.contentEquals(folder.finals.getValue(bName)))
+        assertTrue(folder.asides.isEmpty())
+        assertEquals(1, server.hitsOn("/b.bin").size)
+    }
+
     @Test fun cancelKeepsThePartForNextTime() {
         // server mengirim 50.000 byte pertama lalu diam: unduhan dibatalkan saat byte pertama sudah tertulis
         server.route("/slow.bin") { ex, _ ->

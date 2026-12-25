@@ -1,0 +1,1 @@
+Download resume fix: WebVTT subtitles no longer splice an old partial with a changed playlist, a changed weak ETag is refused on 416 replies, end probes, and parallel downloads too, parallel chunk totals must match the planned size, and a full-size partial with a validator is checked before being promoted.

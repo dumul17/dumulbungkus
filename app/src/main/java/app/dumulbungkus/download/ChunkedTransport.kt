@@ -125,7 +125,7 @@ internal class ChunkedTransport(
                     if (!nextClaim.compareAndSet(k, k + 1)) continue
                     val a = start + k.toLong() * chunkBytes
                     val b = minOf(a + chunkBytes, size) - 1
-                    ready[k] = fetchChunk(c, e, src, start, a, b, stop, limiter, chunkEtag, chunkDate, chunkWeak) { n -> fetched.addAndGet(n.toLong()) }
+                    ready[k] = fetchChunk(c, e, src, start, size, a, b, stop, limiter, chunkEtag, chunkDate, chunkWeak) { n -> fetched.addAndGet(n.toLong()) }
                 }
             } catch (t: Throwable) {
                 if (!stop.get() && failure.compareAndSet(null, "${t.javaClass.simpleName} ${t.message.orEmpty()}".trim())) failureEx.set(t)
@@ -205,7 +205,7 @@ internal class ChunkedTransport(
     }
 
     /** Tarik byte [a]..[b] (termasuk) lewat header Range. Diulang [CHUNK_TRIES] kali untuk putus di tengah; balasan yang salah langsung menyerah. */
-    private fun fetchChunk(c: Ctx, e: Entry, src: DownloadSource, start: Long, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?, chunkEtag: AtomicReference<String?>, chunkDate: AtomicReference<String?>, chunkWeak: AtomicReference<String?>, onBytes: (Int) -> Unit = {}): ByteArray {
+    private fun fetchChunk(c: Ctx, e: Entry, src: DownloadSource, start: Long, size: Long, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?, chunkEtag: AtomicReference<String?>, chunkDate: AtomicReference<String?>, chunkWeak: AtomicReference<String?>, onBytes: (Int) -> Unit = {}): ByteArray {
         val len = (b - a + 1).toInt()
         var last: IOException? = null
         for (attempt in 0 until CHUNK_TRIES) {
@@ -255,6 +255,12 @@ internal class ChunkedTransport(
                     val etagAny = ResumeCheck.validator(r.header("ETag"), null)
                     val etagNow = etagAny?.takeUnless { ResumeCheck.isWeak(it) }
                     val dateNow = ResumeCheck.validator(null, r.header("Last-Modified"))
+                    // v0.36.600: lemah berubah dinilai sebelum tanggal/kuat balasan ini dicatat;
+                    // tanggal yang baru muncul tidak membuktikan byte warisan lemah satu versi.
+                    ResumeCheck.weakChunkProblem(
+                        chunkWeak.get(), etagAny?.takeIf { ResumeCheck.isWeak(it) },
+                        chunkEtag.get(), etagNow, chunkDate.get(), dateNow,
+                    )?.let { throw ChunkFatal(it) }
                     val capturedEtag = checkValidator(chunkEtag, etagNow)
                     val capturedDate = checkValidator(chunkDate, dateNow)
                     val capturedWeak = checkValidator(chunkWeak, etagAny?.takeIf { etagNow == null && dateNow == null })
@@ -274,7 +280,7 @@ internal class ChunkedTransport(
                         }
                     }
                     val cr = r.header("Content-Range") ?: ""
-                    ResumeCheck.rangeProblem(cr, body.contentLength(), a, len.toLong())?.let { throw ChunkFatal("Content-Range tidak cocok: $cr ($it)") }
+                    ResumeCheck.rangeProblem(cr, body.contentLength(), a, len.toLong(), size)?.let { throw ChunkFatal("Content-Range tidak cocok: $cr ($it)") }
                     val buf = ByteArray(len)
                     var off = 0
                     val input = body.byteStream()

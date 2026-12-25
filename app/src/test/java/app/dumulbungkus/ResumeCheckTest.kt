@@ -113,6 +113,11 @@ class ResumeCheckTest {
         assertNotNull(ResumeCheck.rangeProblem("bytes 1000-2999/5000", 2000, 1000, 1000)) // lebih panjang dari diminta
         assertNotNull(ResumeCheck.rangeProblem(null, 999, 1000, 1000))
         assertNull(ResumeCheck.rangeProblem(null, 1000, 1000, 1000))
+        // v0.36.600: total potongan paralel wajib sama dengan rencana; total * tetap diterima
+        assertNull(ResumeCheck.rangeProblem("bytes 1000-1999/5000", 1000, 1000, 1000, 5000))
+        assertNotNull(ResumeCheck.rangeProblem("bytes 1000-1999/6000", 1000, 1000, 1000, 5000))
+        assertNull(ResumeCheck.rangeProblem("bytes 1000-1999/*", 1000, 1000, 1000, 5000))
+        assertNotNull(ResumeCheck.rangeProblem("bytes 4500-4999/4500", 500, 4500, 1000, 5000))
     }
 
     @Test fun invalidByteRangeIsAPlaylistProblem() {
@@ -160,10 +165,28 @@ class ResumeCheckTest {
         assertEquals(ResumeCheck.EndProof.COMPLETE, proof(416, "bytes */1000", 0, saved = "\"v1\""))
         assertEquals(ResumeCheck.EndProof.CHANGED, proof(416, "bytes */1000", 0, saved = "\"v1\"", etag = "\"v2\""))
         assertEquals(ResumeCheck.EndProof.MORE, proof(206, "bytes 1000-1999/2000", 1000, saved = "\"v1\"", etag = "\"v1\""))
+        // v0.36.600: lemah berubah bukti positif juga di probe 200 dan 416; hilang tetap tidak membuktikan
+        assertEquals(ResumeCheck.EndProof.CHANGED, proof(200, null, 1000, saved = "W/\"v1\"", etag = "W/\"v2\""))
+        assertEquals(ResumeCheck.EndProof.CHANGED, proof(416, "bytes */1000", 0, saved = "W/\"v1\"", etag = "W/\"v2\""))
+        assertEquals(ResumeCheck.EndProof.UNPROVEN, proof(200, null, 1000, saved = "W/\"v1\"")) // hilang: probe memetakan UNPROVEN jadi COMPLETE
+        assertEquals(ResumeCheck.EndProof.UNPROVEN, proof(403, null, 0, saved = "W/\"v1\"", etag = "W/\"v2\""))
         // total terbukti untuk adopsi sesudah MORE
         assertEquals(2000L, ResumeCheck.endProofTotal(416, "bytes */2000", 0))
         assertEquals(2000L, ResumeCheck.endProofTotal(206, "bytes 1000-1999/2000", 1000))
         assertEquals(0L, ResumeCheck.endProofTotal(206, "bytes 1000-1999/*", 1000))
         assertEquals(2000L, ResumeCheck.endProofTotal(200, null, 2000))
+    }
+
+    @Test fun weakChunkProblemMatrix() {
+        val tgl = "Wed, 21 Oct 2015 07:28:00 GMT"
+        // warisan lemah + tanggal baru muncul: tanggal tidak membuktikan byte lama
+        assertNotNull(ResumeCheck.weakChunkProblem("W/\"v1\"", "W/\"v2\"", null, null, null, tgl))
+        // node beda tapi tanggal yang sudah dikenal sama persis: file sama
+        assertNull(ResumeCheck.weakChunkProblem("W/\"node1\"", "W/\"node2\"", null, null, tgl, tgl))
+        assertNull(ResumeCheck.weakChunkProblem("W/\"node1\"", "W/\"node2\"", "\"kuat\"", "\"kuat\"", null, null))
+        assertNotNull(ResumeCheck.weakChunkProblem("W/\"v1\"", "W/\"v2\"", "\"kuat\"", "\"lain\"", tgl, tgl + "x"))
+        assertNull(ResumeCheck.weakChunkProblem("W/\"v1\"", "W/\"v1\"", null, null, null, tgl))
+        assertNull(ResumeCheck.weakChunkProblem(null, "W/\"v2\"", null, null, null, tgl))
+        assertNull(ResumeCheck.weakChunkProblem("W/\"v1\"", null, null, null, null, tgl))
     }
 }

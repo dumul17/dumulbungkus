@@ -772,7 +772,10 @@ class ZipDownloader(
         }
 
         // HLS: f.size hanya perkiraan, jadi "sisa sudah penuh" tidak bisa disimpulkan dari ukuran (pumpHls menilainya dari isi playlist)
-        if (!e.open && f.size > 0L && e.done == f.size && !f.kind.sizeIsEstimate) {
+        if (!e.open && f.size > 0L && e.done == f.size && !f.kind.sizeIsEstimate && e.validator == null) {
+            // v0.36.600: sisa penuh yang punya validator tidak diresmikan buta; ia lewat probe
+            // Range di loop bawah (416/200 dinilai validatornya) sebelum dinyatakan utuh.
+            // Tanpa validator tidak ada bukti yang bisa dicek, perilaku lama tetap jalan.
             // sisa dari sesi lalu ternyata sudah penuh: tinggal diresmikan
             try {
                 c.sink.begin(e.name, e.done)

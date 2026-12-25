@@ -323,13 +323,19 @@ internal class HlsTransport(
             note(e, "hls", "sisa subtitle dari zip lama tidak terverifikasi, tidak diteruskan")
             return Pump.FATAL
         }
-        if (e.done > merged.size) {
-            note(e, "hls", "sisa unduhan (${e.done} byte) lebih besar dari subtitle sekarang (${merged.size} byte)")
+        // v0.36.600: hasil gabungan sudah utuh di memori, jadi prefix lama tidak pernah perlu
+        // dipercaya. Playlist yang berubah ukuran sama/lebih besar dulu menyambung prefix lama
+        // dengan suffix baru jadi COMPLETE campuran. Sisa belum terbuka diulang penuh (begin 0
+        // menyisihkan .part lama, tidak menghapusnya); sisa yang sudah masuk sink terbuka tidak
+        // bisa dipotong, jadi gagal terang dan sesi berikut mengulang penuh.
+        if (e.done > 0L && e.open) {
+            note(e, "hls", "sisa subtitle sesi ini tidak terverifikasi hasil gabungan sekarang, tidak diteruskan")
             return Pump.FATAL
         }
         if (!e.open) {
-            c.sink.begin(e.name, e.done)
+            c.sink.begin(e.name, 0L)
             e.open = true
+            e.done = 0L
         }
         val from = e.done.toInt()
         if (from < merged.size) {
