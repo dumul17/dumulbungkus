@@ -1,0 +1,1 @@
+Adblock fix: after a script redirect is held (TAHAN), further no-tap attempts from the same tab are held too, including server redirects and POST forms. Tapping a real link, typing an address, Back, or the Open banner ends the watch; trusted login/payment and share links still pass. A delayed legitimate redirect after a hold may also land in the Open banner.

@@ -479,3 +479,119 @@ internal class TabHijack {
         }
     }
 }
+
+/**
+ * v0.36.598 (tahan susulan sesudah TAHAN): spam klik pola redirect membuktikan celah [app.dumulbungkus.adblock.NavHold]:
+ * percobaan pertama membawa gestur ketukan bukan-tautan jadi ditahan (TAHAN), percobaan berikutnya datang tanpa gestur
+ * (`--- ok` di Diagnosa, gesturnya sudah terpakai percobaan pertama) dan decide() meloloskan semua navigasi tanpa
+ * gestur. Obatnya sekelas [TabHijack] tapi pemicunya TAHAN, bukan popup TAB: sesudah TAHAN di satu tab, navigasi
+ * halaman utama LINTAS SITUS TANPA GESTUR dari tab itu ikut ditahan (spanduk Buka, label [LABEL]), termasuk lompatan
+ * server dan form POST tak tercatat (dinilai onPageStarted lewat [startedHeld], sekelas 525).
+ *
+ * Pengawasan mati hanya oleh keputusan user yang bisa dideteksi: ketukan tautan sungguhan yang tidak ditahan
+ * ([userTookOver] dari NavGuard), alamat diketik/dipilih/Kembali/Maju/Buka spanduk (activity), tab ditutup
+ * ([forget]), saklar adblock/navGuard mati, atau halaman sudah pindah ke situs lain dari host asal TAHAN.
+ * Hop satu situs (termasuk subdomain saudara) TIDAK membatalkan dan host asal dipertahankan, persis 529: rantai
+ * satu-situs -> redirector lintas situs adalah celah berikutnya yang jelas, dan reset persis saat pageHost berubah
+ * akan membunuh pengawasan di hop pertamanya. Tujuan diizinkan/tepercaya/share meloloskan hop itu saja, catatan
+ * hidup (rantai lewat redirector terbuka host tepercaya tetap ditahan; balik login satu situs tetap lolos).
+ * Pagar tepercaya di sini [app.dumulbungkus.adblock.AdBlock.isTrustedNav] (sama dengan decide(), ikut NEVER),
+ * bukan login sempit TabHijack: pemicunya TAHAN decide(), jadi pengecualiannya harus sama dengan decide().
+ * Ongkos jujurnya: redirect sah tertunda (meta refresh/timer) lintas situs sesudah TAHAN ikut kena spanduk Buka,
+ * dan aliran OAuth yang sesudah hop tepercaya mendarat lintas situs bukan situs asal tanpa gestur ikut ditahan;
+ * keduanya bisa dipulihkan user dari spanduk, arah aman. Tanpa kedaluwarsa waktu, konsisten 523.
+ *
+ * Murni (tanpa Android): kunci tab (identitas WebView) dan host asal dikirim pemanggil; bacaan host/situs/izin
+ * lewat lambda supaya pagarnya bisa dites. State hanya RAM, dibatasi [TabHijack.MAX_CATATAN] entri tertua dibuang.
+ */
+internal class TahanSusulan {
+    private data class Catatan(val asalHost: String, var assessedUrl: String? = null)
+
+    private val catatan = LinkedHashMap<Int, Catatan>()
+
+    /** TAHAN baru saja terjadi di tab [key] dari halaman [asalHost]: mulai (atau segarkan) pengawasan susulannya. */
+    fun noteTahan(key: Int, asalHost: String) {
+        if (asalHost.isEmpty()) return
+        catatan.remove(key) // mencatat ulang = catatan termuda
+        catatan[key] = Catatan(asalHost)
+        while (catatan.size > TabHijack.MAX_CATATAN) catatan.remove(catatan.keys.first())
+    }
+
+    /** User mengambil alih tab [key] lagi (tautan sungguhan/alamat/Kembali/Maju/Buka): pengawasan susulan mati. */
+    fun userTookOver(key: Int) {
+        catatan.remove(key)
+    }
+
+    /** Tab [key] ditutup: catatan dibuang. */
+    fun forget(key: Int) {
+        catatan.remove(key)
+    }
+
+    /** Alamat [url] di tab [key] sudah dinilai dan diloloskan jalur lain: onPageStarted tidak menilai ulang. */
+    fun markAssessed(key: Int, url: String) {
+        catatan[key]?.assessedUrl = url
+    }
+
+    /**
+     * Navigasi halaman utama tab [key] ke [url] ditahan sebagai susulan TAHAN: tab ini baru kena TAHAN dan belum
+     * diambil alih user, [gesture] tidak ada, [pageHost] masih satu situs dengan host asal (halaman belum pindah
+     * situs), dan tujuan lintas situs dari host asal maupun halaman sekarang dengan semua pagar konteks lolos.
+     * Lompatan server sengaja tidak dibedakan di sini: itu persis celahnya. Yang membuang catatan hanya saklar
+     * mati, halaman pindah situs, atau situs asal kini diizinkan/tepercaya.
+     */
+    fun held(
+        key: Int,
+        url: String,
+        gesture: Boolean,
+        pageHost: String,
+        enabled: Boolean,
+        hostOf: (String) -> String,
+        sameSite: (String, String) -> Boolean,
+        isAllowed: (String) -> Boolean,
+        trustedNav: (String) -> Boolean,
+        isShare: (String) -> Boolean,
+    ): Boolean {
+        if (gesture) return false // pembatalan gestur urusan pemanggil (hanya tautan sungguhan yang membatalkan)
+        val c = catatan[key] ?: return false
+        if (!enabled || isAllowed(c.asalHost) || trustedNav(c.asalHost)) {
+            catatan.remove(key)
+            return false
+        }
+        // halaman sudah pindah ke situs lain dari asal TAHAN (tautan sungguhan/alamat yang lolos tanpa reset
+        // terdeteksi, mis. muat internal): pengawasan halaman lama tidak berlaku lagi.
+        if (pageHost.isNotEmpty() && !sameSite(pageHost, c.asalHost)) {
+            catatan.remove(key)
+            return false
+        }
+        val h = hostOf(url)
+        if (h.isEmpty() || sameSite(h, c.asalHost) || (pageHost.isNotEmpty() && sameSite(h, pageHost))) return false
+        // tujuan diizinkan/tepercaya/share meloloskan hop INI saja; catatan dan host asal dipertahankan (529)
+        if (isAllowed(h) || trustedNav(h) || isShare(url)) return false
+        return true
+    }
+
+    /**
+     * v0.36.598: halaman utama tab [key] mulai dimuat ke [url] (onPageStarted) dan alamatnya belum dinilai jalur
+     * lain: form POST susulan tidak pernah sampai ke NavGuard, dinilai di sini persis [held] tanpa gestur.
+     * [pageHost] = host halaman sebelum muatan ini (asal TAHAN atau satu situs dengannya).
+     */
+    fun startedHeld(
+        key: Int,
+        url: String,
+        pageHost: String,
+        enabled: Boolean,
+        hostOf: (String) -> String,
+        sameSite: (String, String) -> Boolean,
+        isAllowed: (String) -> Boolean,
+        trustedNav: (String) -> Boolean,
+        isShare: (String) -> Boolean,
+    ): Boolean {
+        if (catatan[key]?.assessedUrl?.trimEnd('/') == url.trimEnd('/')) return false
+        return held(key, url, false, pageHost, enabled, hostOf, sameSite, isAllowed, trustedNav, isShare)
+    }
+
+    companion object {
+        /** Baris di Diagnosa. */
+        const val LABEL = "TAHAN-SUSULAN"
+    }
+}

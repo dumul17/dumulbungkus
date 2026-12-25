@@ -21,6 +21,7 @@ import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RenderDeathBrake
 import app.dumulbungkus.browser.tools.SpaCapReset
 import app.dumulbungkus.browser.tools.TabHijack
+import app.dumulbungkus.browser.tools.TahanSusulan
 import app.dumulbungkus.storage.SniffHeaders
 
 /**
@@ -35,6 +36,7 @@ internal class PageEvents(
     private val collector: SniffCollector,
     private val verticalGate: VerticalEntry.Gate,
     private val tabHijack: TabHijack,
+    private val susulan: TahanSusulan,
 ) {
     interface Host {
         val web: WebView
@@ -167,6 +169,21 @@ internal class PageEvents(
             AdBlock.blockedOnPage.incrementAndGet()
             host.held(url)
             if (view.canGoBack()) view.goBack()
+            return
+        }
+        // v0.36.598 (tahan susulan lewat POST): form POST susulan sesudah TAHAN tidak sampai ke NavGuard,
+        // dinilai di sini sekelas 525; pageHost asal dibaca dari pageUrl sebelum ditimpa muatan ini.
+        if (view != null && url != null && url.startsWith("http") && susulan.startedHeld(
+                System.identityHashCode(view), url, AdBlock.hostOf(host.pageUrl), AdBlock.enabled && AdBlock.navGuard,
+                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                AdBlock::isTrustedNav, AdBlock::isShare,
+            )
+        ) {
+            view.stopLoading()
+            AdBlock.noteNav(url, false, false, false, TahanSusulan.LABEL, incognito = host.curTab().incognito)
+            AdBlock.blockedOnPage.incrementAndGet()
+            host.held(url) // spanduk Buka seperti TAHAN
+            if (view.canGoBack()) view.goBack() // pulihkan halaman asal yang baru saja ditinggalkan POST
             return
         }
         host.stopPickAd() // v0.36.62: halaman baru: pemilih iklan batal

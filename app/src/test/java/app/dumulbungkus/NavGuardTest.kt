@@ -35,7 +35,7 @@ class NavGuardTest {
         val blok = s.indexOf("AdBlock.shouldBlock(u, host.pageHost)")
         val tahan = s.indexOf("val hold = AdBlock.shouldHoldNav(")
         val pola = s.indexOf("val shapeHold = ")
-        val panggil = s.indexOf("if (!hold && !shapeHold && !hijackHold && !chainHold && debounce(view, request, u, onLink)) return true")
+        val panggil = s.indexOf("if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && debounce(view, request, u, onLink)) return true")
         val strip = s.indexOf("val clean = Privacy.strip(u)")
         assertTrue("BLOK tidak ketemu", blok >= 0 && tahan >= 0 && pola >= 0 && panggil >= 0 && strip >= 0)
         // v0.36.445: BLOK < TAHAN < pola < debounce < strip
@@ -51,15 +51,15 @@ class NavGuardTest {
         val s = badan()
         assertTrue(s.contains("val shapeHold = !hold && !request.isRedirect && shapeHeld(u, host.pageHost, AdBlock.enabled && AdBlock.navGuard)"))
         // label + jalur spanduk sama dengan TAHAN lama
-        assertTrue(s.contains("if (hold) \"TAHAN\" else if (shapeHold) AdShape.NAV_LABEL else if (hijackHold) TabHijack.LABEL else if (chainHold) TabHijack.CHAIN_LABEL else \"ok\""))
-        assertTrue(s.contains("if (hold || shapeHold || hijackHold || chainHold) {"))
+        assertTrue(s.contains("if (hold) \"TAHAN\" else if (shapeHold) AdShape.NAV_LABEL else if (hijackHold) TabHijack.LABEL else if (chainHold) TabHijack.CHAIN_LABEL else if (susulanHold) TahanSusulan.LABEL else \"ok\""))
+        assertTrue(s.contains("if (hold || shapeHold || hijackHold || chainHold || susulanHold) {"))
     }
 
     @Test fun bajakTabAsalSesudahPolaSebelumDebounceTanpaSyaratLompatan() {
         val s = badan()
         val pola = s.indexOf("val shapeHold = ")
         val bajak = s.indexOf("val hijackHold = ")
-        val panggil = s.indexOf("if (!hold && !shapeHold && !hijackHold && !chainHold && debounce(view, request, u, onLink)) return true")
+        val panggil = s.indexOf("if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && debounce(view, request, u, onLink)) return true")
         assertTrue("sumber tidak ketemu", pola >= 0 && bajak >= 0 && panggil >= 0)
         assertTrue("pola < bajak < debounce", pola < bajak && bajak < panggil)
         // celahnya lompatan server: hijackHold tidak boleh mensyaratkan !isRedirect, dan saklarnya adblock+navGuard
@@ -73,7 +73,7 @@ class NavGuardTest {
     @Test fun bajakTabMemakaiPagarLoginSempitBukanNever() {
         val s = badan()
         val bajak = s.indexOf("val hijackHold = ")
-        val panggil = s.indexOf("if (!hold && !shapeHold && !hijackHold && !chainHold && debounce(view, request, u, onLink)) return true")
+        val panggil = s.indexOf("if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && debounce(view, request, u, onLink)) return true")
         assertTrue("sumber tidak ketemu", bajak >= 0 && panggil >= 0)
         // v0.36.524: google.com/search tujuan bajakan lolos lewat NEVER; pagarnya login sempit saja
         val baris = s.substring(bajak, s.indexOf("val chainHold = ")) // v0.36.545: blok rantai sesudahnya, bukan bagian hijackHold
@@ -88,7 +88,7 @@ class NavGuardTest {
         val s = badan()
         val bajak = s.indexOf("val hijackHold = ")
         val rantai = s.indexOf("val chainHold = ")
-        val panggil = s.indexOf("if (!hold && !shapeHold && !hijackHold && !chainHold && debounce(view, request, u, onLink)) return true")
+        val panggil = s.indexOf("if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && debounce(view, request, u, onLink)) return true")
         assertTrue("sumber tidak ketemu", bajak >= 0 && rantai >= 0 && panggil >= 0)
         assertTrue("bajak < rantai < debounce", bajak < rantai && rantai < panggil)
         val baris = s.substring(rantai, panggil)
@@ -147,7 +147,7 @@ class NavGuardTest {
         assertTrue(s.contains("AdBlock::isTrustedLoginNav"))
         // yang diloloskan NavGuard ditandai, yang ditahan tidak: POST ke alamat yang sama sesudahnya tetap ditahan
         val g = badan()
-        assertTrue(g.contains("if (!hold && !shapeHold && !hijackHold && !chainHold && view != null) {"))
+        assertTrue(g.contains("if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && view != null) {"))
         assertTrue(g.contains("tabHijack.markAssessed(System.identityHashCode(view), u)"))
         assertTrue(g.contains("tabHijack.markChainAssessed(System.identityHashCode(view), u)")) // v0.36.545: hop rantai lolos tidak dihitung ulang
         // v0.36.526: catatan pengawasan dipasang sementara di create() sinkron, bukan menunggu take() async yang
@@ -217,7 +217,7 @@ class NavGuardTest {
 
     @Test fun buangPelacakHanyaJalanKalauTidakDitahan() {
         val s = badan()
-        assertTrue(s.contains("if (!hold && !shapeHold && !hijackHold && !chainHold && request.method == \"GET\" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {"))
+        assertTrue(s.contains("if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && request.method == \"GET\" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {"))
         // pembawa strip lama (tanpa gerbang tahan) tidak boleh kembali
         assertFalse(s.contains("            if (request.method == \"GET\" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {"))
     }
@@ -244,5 +244,41 @@ class NavGuardTest {
         )) assertTrue("pagar hilang: $k", k in fn)
         // BLOK atas tujuan: perantara juga tidak dimuat
         assertTrue(fn.indexOf("AdBlock.shouldBlock(dest, host.pageHost)") < fn.indexOf("view.loadUrl("))
+    }
+
+    // v0.36.598: TAHAN memasang pengawasan susulan; susulan tanpa gestur dinilai sesudah rantai sebelum
+    // debounce, pagar tepercaya sama decide() (isTrustedNav), reset hanya ketukan tautan sungguhan.
+    @Test fun susulanSesudahTahanDinilaiSesudahRantaiSebelumDebounce() {
+        val s = badan()
+        val pasang = s.indexOf("susulan.noteTahan(System.identityHashCode(view), host.pageHost)")
+        val rantai = s.indexOf("val chainHold = ")
+        val susulan = s.indexOf("val susulanHold = ")
+        val panggil = s.indexOf("if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && debounce(view, request, u, onLink)) return true")
+        assertTrue("sumber tidak ketemu", pasang >= 0 && rantai >= 0 && susulan >= 0 && panggil >= 0)
+        assertTrue("pasang < rantai < susulan < debounce", pasang < rantai && rantai < susulan && susulan < panggil)
+        val baris = s.substring(susulan, panggil)
+        assertTrue(baris.contains("susulan.held("))
+        assertTrue(baris.contains("AdBlock.enabled && AdBlock.navGuard"))
+        assertTrue(baris.contains("AdBlock::isTrustedNav"))
+        assertFalse(baris.contains("AdBlock::isTrustedLoginNav"))
+        assertEquals("susulanHold dihitung sekali saja", 1, Regex("val susulanHold = ").findAll(s).count())
+        // reset hanya tautan sungguhan tidak ditahan; spam klik bukan tautan tidak membatalkan
+        assertTrue(s.contains("if (view != null && request.hasGesture() && onLink && !request.isRedirect && !hold && !shapeHold && !hijackHold && !chainHold && !susulanHold) {"))
+        // jalur POST tak tercatat dinilai di PageEvents sesudah rantai tab tujuan
+        val e = AkarSumber.berkas("browser/page/PageEvents.kt").readText()
+        val tujuan = e.indexOf("tabHijack.destChainStartedHeld(")
+        val post = e.indexOf("susulan.startedHeld(")
+        assertTrue("startedHeld susulan sesudah rantai", tujuan >= 0 && post > tujuan)
+        assertTrue(e.contains("AdBlock.noteNav(url, false, false, false, TahanSusulan.LABEL, incognito = host.curTab().incognito)"))
+    }
+
+    // r2: sesudah newTab, `web` sudah milik tab baru; Buka harus mematikan pengawasan tab ASAL.
+    @Test fun bukaSpandukMematikanPengawasanTabAsal() {
+        val f = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+            .substringAfter("private fun openBlockedPopup()").substringBefore("private fun updateNav()")
+        val kunci = f.indexOf("val asal = System.identityHashCode(web)")
+        val buka = f.indexOf("tabOps.newTab(u")
+        assertTrue("kunci asal dibaca sebelum newTab", kunci >= 0 && kunci < buka)
+        assertTrue(f.indexOf("tahanSusulan.userTookOver(asal)") > buka)
     }
 }

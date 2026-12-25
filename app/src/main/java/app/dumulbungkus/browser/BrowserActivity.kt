@@ -98,6 +98,7 @@ import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RequestHeaders
 import app.dumulbungkus.browser.tools.TabHijack
+import app.dumulbungkus.browser.tools.TahanSusulan
 import app.dumulbungkus.core.ActivePalette
 import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.storage.Prefs
@@ -178,7 +179,7 @@ class BrowserActivity : AppCompatActivity() {
 
         // v0.36.523: tab ditutup = pengawasan bajak tab asalnya selesai; tab tujuan popup ditutup = warisannya dicabut
         override fun tabClosed(gone: BrowserStore.Tab, goneWeb: WebView?) {
-            if (goneWeb != null) tabHijack.forget(System.identityHashCode(goneWeb))
+            if (goneWeb != null) { tabHijack.forget(System.identityHashCode(goneWeb)); tahanSusulan.forget(System.identityHashCode(goneWeb)) }
             tabHijack.destinationClosed(System.identityHashCode(gone))
         }
 
@@ -484,6 +485,9 @@ class BrowserActivity : AppCompatActivity() {
     /** v0.36.520 (bajak tab asal): satu penjaga dipakai bersama [PopupWindows] (mencatat popup TAB) dan [NavGuard] (menahan bajakan tab pembuka). */
     private val tabHijack = TabHijack()
 
+    /** v0.36.598 (tahan susulan sesudah TAHAN): satu penjaga dipakai bersama [NavGuard] dan [PageEvents]. */
+    private val tahanSusulan = TahanSusulan()
+
     /** v0.36.274: window.open / target=_blank dari halaman (dipindah ke [PopupWindows]). */
     private val popupWindows = PopupWindows(this, object : PopupWindows.Page {
         override val incognito: Boolean get() = curTab().incognito
@@ -544,7 +548,7 @@ class BrowserActivity : AppCompatActivity() {
 
         // v0.36.521: bajakan ditahan: jejak pembuka pindah ke tab tujuan, tab asal ditutup (lihat [hijackHeld])
         override fun hijackHeld(view: WebView?, url: String): Boolean = this@BrowserActivity.hijackHeld(view, url)
-    }, tabHijack)
+    }, tabHijack, tahanSusulan)
 
     /** v0.36.286: sisa panggilan balik halaman (render mati, mulai, alamat SPA berganti, selesai), dipindah dari [Client]; dideklarasikan sesudah [collector]. */
     private val pageEvents = PageEvents(this, object : PageEvents.Host {
@@ -590,7 +594,7 @@ class BrowserActivity : AppCompatActivity() {
             rememberBlockedPopup(url)
             popup?.show(url, curTab().incognito)
         }
-    }, collector, verticalGate, tabHijack)
+    }, collector, verticalGate, tabHijack, tahanSusulan)
 
     /** v0.36.287: onPause/onResume/onTrimMemory/onDestroy (dipindah ke [BrowserLifecycle]); isi layar, simpanan, dan titipan [ParkedWeb] tetap di sini lewat Host. */
     private val life = BrowserLifecycle(object : BrowserLifecycle.Host {
@@ -666,7 +670,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun goBackOrLeave() = this@BrowserActivity.goBackOrLeave()
         override fun goForward() {
             if (!web.canGoForward()) return
-            tabHijack.userTookOver(System.identityHashCode(web)) // v0.36.525: Maju = user mengambil alih tab, sekelas Kembali
+            tabHijack.userTookOver(System.identityHashCode(web)); tahanSusulan.userTookOver(System.identityHashCode(web)) // v0.36.525/598: Maju = user mengambil alih tab, sekelas Kembali
             PageAutoplay.forHistory(web, 1) // v0.36.169 (audit #10)
             web.goForward()
         }
@@ -932,7 +936,9 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         // v0.36.567: tab penuh beda mode = tidak terbuka; alamat ditahan dan spanduknya tetap, jangan dibuang
+        val asal = System.identityHashCode(web) // r2: newTab mengganti [web], kunci tab asal dibaca sebelumnya
         if (tabOps.newTab(u, fromLink = true, incognito = lastBlockedPopupIncognito)) {
+            tahanSusulan.userTookOver(asal) // v0.36.598: Buka = user memutuskan sendiri, pengawasan susulan tab ini mati
             lastBlockedPopup = null
             popup?.hide()
         }
@@ -1140,7 +1146,7 @@ class BrowserActivity : AppCompatActivity() {
                 fbHome.arm(web) // v0.36.368: probe mati selagi Beranda menutupi; halaman semula bisa masih skeleton
             }
             web.canGoBack() -> {
-                tabHijack.userTookOver(System.identityHashCode(web)) // v0.36.523: Kembali = user mengambil alih tab pembuka
+                tabHijack.userTookOver(System.identityHashCode(web)); tahanSusulan.userTookOver(System.identityHashCode(web)) // v0.36.523/598: Kembali = user mengambil alih tab pembuka
                 // v0.36.371: dari rangkaian reel langsung ke halaman sebelumnya (beranda), seperti tombol "<" Reels di halaman
                 val l = web.copyBackForwardList()
                 val n = BackJump.stepsOutOfVertical((0..l.currentIndex).map { l.getItemAtIndex(it)?.url }, l.currentIndex)
@@ -1153,7 +1159,7 @@ class BrowserActivity : AppCompatActivity() {
                 val t = curTab()
                 val u = t.base.removeAt(t.base.lastIndex)
                 wipeHistory = true
-                tabHijack.userTookOver(System.identityHashCode(web)) // v0.36.523: Kembali cadangan juga ambil alih tab
+                tabHijack.userTookOver(System.identityHashCode(web)); tahanSusulan.userTookOver(System.identityHashCode(web)) // v0.36.523/598: Kembali cadangan juga ambil alih tab
                 go(u)
             }
             curTab().fromLink && BrowserStore.tabs.size > 1 -> tabOps.closeTab(BrowserStore.cur, undoable = false)
@@ -1231,8 +1237,25 @@ class BrowserActivity : AppCompatActivity() {
         val openerTab = BrowserStore.tabs.firstOrNull { heldWebs.of(it)?.web === v }
         val openerIncognito = openerTab?.incognito ?: true
         if (!hijack) {
+            // v0.36.598: tab latar yang baru kena TAHAN sebelum dibekukan: susulan lintas situsnya dinilai juga
+            // di sini (gestur latar diabaikan sekelas 528, jangkarnya host asal catatan, bukan pageHost aktif).
+            if (tahanSusulan.held(
+                    key, url, false, "", AdBlock.enabled && AdBlock.navGuard,
+                    AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                    AdBlock::isTrustedNav, AdBlock::isShare,
+                )
+            ) {
+                AdBlock.noteNav(url, gesture, redirect, false, TahanSusulan.LABEL, incognito = openerIncognito)
+                AdBlock.blockedOnPage.incrementAndGet()
+                if (openerTab != null) {
+                    rememberBlockedPopup(url, openerIncognito)
+                    popup?.show(url, openerIncognito) // spanduk Buka seperti TAHAN, pengawasan tetap hidup
+                }
+                return true
+            }
             if (diawasi) AdBlock.noteNav(url, gesture, redirect, false, "ok", incognito = openerIncognito) // v0.36.528: hop latar lolos tercatat sekali, termasuk tepercaya/izin/share (529: catatan tetap hidup)
             tabHijack.markAssessed(key, url)
+            tahanSusulan.markAssessed(key, url)
             return false
         }
         AdBlock.noteNav(url, gesture, redirect, false, TabHijack.LABEL, incognito = openerIncognito)
@@ -1265,6 +1288,23 @@ class BrowserActivity : AppCompatActivity() {
                 AdBlock::isTrustedLoginNav, AdBlock::isShare,
             )
         ) {
+            // v0.36.598: POST susulan sesudah TAHAN di tab latar, sekelas heldNav di atas
+            if (tahanSusulan.startedHeld(
+                    key, url, "", AdBlock.enabled && AdBlock.navGuard,
+                    AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                    AdBlock::isTrustedNav, AdBlock::isShare,
+                )
+            ) {
+                v.stopLoading()
+                AdBlock.noteNav(url, false, false, false, TahanSusulan.LABEL, incognito = openerIncognito)
+                AdBlock.blockedOnPage.incrementAndGet()
+                if (openerTab != null) {
+                    rememberBlockedPopup(url, openerIncognito)
+                    popup?.show(url, openerIncognito) // spanduk Buka seperti TAHAN
+                    if (v.canGoBack()) v.goBack()
+                }
+                return
+            }
             if (diawasi && !sudahDinilai) AdBlock.noteNav(url, false, false, false, "ok", incognito = openerIncognito) // v0.36.528: hop POST latar lolos tercatat sekali
             return
         }
@@ -1426,6 +1466,7 @@ class BrowserActivity : AppCompatActivity() {
      */
     private fun goUser(input: String) {
         tabHijack.userTookOver(System.identityHashCode(web))
+        tahanSusulan.userTookOver(System.identityHashCode(web)) // v0.36.598: alamat pilihan user sendiri mematikan pengawasan susulan
         go(input)
     }
 
@@ -1438,7 +1479,7 @@ class BrowserActivity : AppCompatActivity() {
         recovery.cancel() // v0.36.98: user memuat alamat lain: pengawas pemulihan tidak berlaku
         fbHome.cancel()
         curTab().url = url // langsung, supaya tab yang diminimalkan sebelum onPageStarted tidak dikira tab baru
-        tabHijack.markAssessed(System.identityHashCode(web), url) // v0.36.525: go() muat internal/user, bukan bajakan tak tercatat
+        tabHijack.markAssessed(System.identityHashCode(web), url); tahanSusulan.markAssessed(System.identityHashCode(web), url) // v0.36.525/598: go() muat internal/user, bukan bajakan tak tercatat
         PageAutoplay.apply(web, url) // v0.36.158: alamat diketik langsung: host sudah diketahui sebelum dimuat
         verticalGate.pageStarted(UrlSuggest.isVerticalFeed(url), !MediaPolicy.requiresGesture(AdBlock.hostOf(url), url)) // v0.36.241
         web.loadUrl(url)
