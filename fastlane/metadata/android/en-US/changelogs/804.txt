@@ -1,0 +1,1 @@
+HLS resume records are now kept for the 200 most recently used downloads instead of being discarded once about 30 other downloads exist. A long-paused HLS download can still resume from its last segment instead of starting over. Records of finished downloads are still removed.

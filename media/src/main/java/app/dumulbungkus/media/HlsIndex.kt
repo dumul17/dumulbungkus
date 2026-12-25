@@ -16,10 +16,22 @@ import java.security.MessageDigest
  * potongan batas diunduh ulang dari awal, jadi CRC prefix yang dilewati bisa dicocokkan sebelum ekor apa pun
  * ditulis. Format ukuran lama tidak berubah: catatan lama tanpa kunci `:crc` tetap terbaca (tanpa verifikasi
  * isi, seperti sebelumnya), dan versi lama yang membaca catatan baru mengabaikan kunci tambahannya.
+ *
+ * v0.36.593: pembersihan catatan persisten jadi LRU sungguhan. Dulu [save] membuang SEMUA catatan yang tidak
+ * dipakai sesi ini begitu jumlah kunci melewati 30, jadi unduhan HLS yang dijeda lama kehilangan catatannya
+ * hanya karena ada 30-an unduhan lain sesudahnya, lalu Lanjutkan mulai dari nol dan `.part` lama disisihkan.
+ * Sekarang cap waktu pakai terakhir disimpan di kunci `<key>:used` (diperbarui saat catatan dibaca/ditulis),
+ * dan yang dibuang hanya yang paling lama tidak dipakai sampai tersisa [PERSIST_MAX] catatan. Catatan lama
+ * tanpa kunci `:used` diperlakukan paling tua (migrasi: tetap terbaca, baru tersingkir sesudah 200 catatan
+ * yang lebih baru); versi lama mengabaikan kunci `:used` seperti kunci `:crc`. Catatan yang dipakai sesi ini
+ * (lane lain yang masih jalan) tidak pernah dibuang, jadi cap bisa terlampaui sementara selama sesi itu.
+ * Unduhan selesai tetap menghapus catatannya ([clear] dari HlsTransport saat COMPLETE), termasuk cap waktunya.
  */
 object HlsIndex {
     private var prefs: android.content.SharedPreferences? = null
-    private const val MEM_MAX = 40
+    private const val MEM_MAX = 200
+    internal const val PERSIST_MAX = 200
+    private const val USED_SUFFIX = ":used"
 
     /** v0.36.109: LRU berbatas. Isinya juga penanda "dipakai sesi ini" yang melindungi catatan dari pembersihan di [save]. */
     private val mem: MutableMap<String, LongArray> = java.util.Collections.synchronizedMap(
@@ -54,24 +66,89 @@ object HlsIndex {
         val saved = mem[key] ?: prefs?.getString(key, null)?.let { s ->
             s.split(',').map { it.toLongOrNull() ?: -1L }.toLongArray()
         }?.also { mem[key] = it } // v0.36.108: dibaca = dipakai sesi ini, dilindungi dari pembersihan di save()
-        if (saved != null) for (i in 0 until minOf(size, saved.size)) out[i] = saved[i]
+        if (saved != null) {
+            for (i in 0 until minOf(size, saved.size)) out[i] = saved[i]
+            touch(key) // v0.36.593: dibaca = baru dipakai, jadi yang paling akhir tersingkir LRU
+        }
         return out
     }
 
     fun save(key: String, sizes: LongArray) {
         mem[key] = sizes.copyOf()
         val p = prefs ?: return
+        // catatan baru ikut dihitung sebelum dibuang, supaya sesudah simpan jumlahnya tidak cap+1
+        val all: Map<String, *> = if (p.contains(key)) p.all else p.all + (key to "")
         val ed = p.edit()
-        // catatan unduhan yang ditinggalkan tidak menumpuk; yang dipakai sesi ini (lane lain yang masih jalan) tidak ikut dibuang.
-        // Kunci CRC `<key>:crc` milik catatan yang masih dipakai juga dipertahankan (dasarnya yang dicek ke mem).
-        if (p.all.size > 30) for (k in p.all.keys) if (k != key && !mem.containsKey(k.removeSuffix(CRC_SUFFIX))) ed.remove(k)
-        ed.putString(key, sizes.joinToString(",")).apply()
+        // v0.36.593: buang hanya yang paling lama tidak dipakai sampai tersisa PERSIST_MAX catatan;
+        // yang dipakai sesi ini (lane lain yang masih jalan) dan catatan ini sendiri tidak ikut dibuang.
+        val sessionKeys = synchronized(mem) { mem.keys.toSet() }
+        for (victim in evictKeys(all, protected = sessionKeys + key)) {
+            ed.remove(victim).remove(victim + CRC_SUFFIX).remove(victim + USED_SUFFIX)
+        }
+        ed.putString(key, sizes.joinToString(","))
+        ed.putLong(key + USED_SUFFIX, nextUsed(all))
+        ed.apply()
     }
 
     fun clear(key: String) {
         mem.remove(key)
         memPrefix.remove(key)
-        prefs?.edit()?.remove(key)?.remove(key + CRC_SUFFIX)?.apply()
+        prefs?.edit()?.remove(key)?.remove(key + CRC_SUFFIX)?.remove(key + USED_SUFFIX)?.apply()
+    }
+
+    /** Cap waktu pakai terakhir [key] diperbarui; hanya untuk catatan yang memang ada, jangan bikin kunci yatim. */
+    private fun touch(key: String) {
+        val p = prefs ?: return
+        if (!p.contains(key)) return
+        p.edit().putLong(key + USED_SUFFIX, nextUsed(p.all)).apply()
+    }
+
+    /**
+     * Cap berikutnya: jam dinding, tapi tidak pernah mundur/menyamai cap yang sudah ada, supaya urutan
+     * pakai tetap terbaca walau banyak catatan disentuh di milidetik yang sama atau jam HP digeser mundur.
+     */
+    private fun nextUsed(all: Map<String, *>): Long {
+        var max = 0L
+        for ((k, v) in all) if (k.endsWith(USED_SUFFIX)) {
+            val t = usedOf(v)
+            if (t > max) max = t
+        }
+        return maxOf(System.currentTimeMillis(), max + 1L)
+    }
+
+    private fun usedOf(v: Any?): Long = when (v) {
+        is Long -> v
+        is Int -> v.toLong()
+        is String -> v.toLongOrNull() ?: 0L
+        else -> 0L
+    }
+
+    /**
+     * v0.36.593: kunci dasar catatan yang harus dibuang supaya tersisa [cap] catatan, yang paling lama
+     * tidak dipakai duluan. Catatan lama tanpa cap `:used` bernilai 0 = paling tua. [protected] (dipakai
+     * sesi ini) tidak pernah dibuang walau cap terlampaui. Kunci `:crc`/`:used` bukan catatan tersendiri;
+     * yang yatim (dasarnya sudah tidak ada) ikut dibersihkan supaya tidak menumpuk, kecuali dasarnya
+     * sedang dipakai sesi ini (catatannya bisa baru akan ditulis lane itu).
+     */
+    internal fun evictKeys(all: Map<String, *>, protected: Set<String>, cap: Int = PERSIST_MAX): List<String> {
+        val bases = all.keys.filter { !it.endsWith(CRC_SUFFIX) && !it.endsWith(USED_SUFFIX) }
+        val out = ArrayList<String>()
+        for (k in all.keys) {
+            val base = when {
+                k.endsWith(CRC_SUFFIX) -> k.removeSuffix(CRC_SUFFIX)
+                k.endsWith(USED_SUFFIX) -> k.removeSuffix(USED_SUFFIX)
+                else -> continue
+            }
+            if (base !in bases && base !in protected) out.add(k)
+        }
+        val excess = bases.size - cap
+        if (excess <= 0) return out
+        val victims = bases
+            .filter { it !in protected }
+            .sortedWith(compareBy({ usedOf(all[it + USED_SUFFIX]) }, { it }))
+            .take(excess)
+        out.addAll(victims)
+        return out
     }
 
     /** CRC32 prefix potongan batas yang sudah tertulis: potongan ke-[index], [len] byte pertamanya, nilai CRC32-nya. */
@@ -87,7 +164,8 @@ object HlsIndex {
 
     /** Catatan prefix tersimpan, atau null (catatan lama sebelum v0.36.572, atau belum ada byte tertulis). */
     fun loadPrefix(key: String): Prefix? =
-        memPrefix[key] ?: prefs?.getString(key + CRC_SUFFIX, null)?.let { parsePrefix(it) }?.also { memPrefix[key] = it }
+        (memPrefix[key] ?: prefs?.getString(key + CRC_SUFFIX, null)?.let { parsePrefix(it) }?.also { memPrefix[key] = it })
+            ?.also { touch(key) }
 
     /** Simpan catatan prefix; null = hapus (tidak ada prefix yang perlu diverifikasi). */
     fun savePrefix(key: String, prefix: Prefix?) {
@@ -98,6 +176,7 @@ object HlsIndex {
         }
         memPrefix[key] = prefix
         prefs?.edit()?.putString(key + CRC_SUFFIX, "${prefix.index}:${prefix.len}:${prefix.crc}")?.apply()
+        touch(key)
     }
 
     /**

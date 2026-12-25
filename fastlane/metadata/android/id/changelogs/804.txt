@@ -1,0 +1,1 @@
+Catatan lanjutkan unduhan HLS sekarang disimpan untuk 200 unduhan yang terakhir dipakai, bukan dibuang begitu ada 30-an unduhan lain. Unduhan HLS yang dijeda lama jadi tetap bisa dilanjutkan dari potongan terakhir, tidak mulai dari nol. Catatan unduhan yang sudah selesai tetap dihapus.

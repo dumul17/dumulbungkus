@@ -4,15 +4,52 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** v0.36.109: catatan ukuran potongan di memori berbatas (LRU), tanpa SharedPreferences ([HlsIndex.init] tidak dipanggil). */
 class HlsIndexTest {
     @Test fun oldestKeysAreDroppedFromMemory() {
-        for (i in 0 until 60) HlsIndex.save("lru-test-$i", longArrayOf(i.toLong(), 7L))
-        assertArrayEquals(longArrayOf(59L, 7L), HlsIndex.load("lru-test-59", 2))
-        assertArrayEquals(longArrayOf(-1L, -1L), HlsIndex.load("lru-test-0", 2)) // sudah tersingkir
-        for (i in 0 until 60) HlsIndex.clear("lru-test-$i")
+        for (i in 0 until 260) HlsIndex.save("lru-test-$i", longArrayOf(i.toLong(), 7L))
+        assertArrayEquals(longArrayOf(259L, 7L), HlsIndex.load("lru-test-259", 2))
+        assertArrayEquals(longArrayOf(60L, 7L), HlsIndex.load("lru-test-60", 2)) // 200 terakhir masih ada
+        assertArrayEquals(longArrayOf(-1L, -1L), HlsIndex.load("lru-test-59", 2)) // sudah tersingkir
+        assertArrayEquals(longArrayOf(-1L, -1L), HlsIndex.load("lru-test-0", 2))
+        for (i in 0 until 260) HlsIndex.clear("lru-test-$i")
+    }
+
+    /**
+     * v0.36.593: pembersihan persisten LRU 200, bukan buang semua yang tidak dipakai sesi ini di atas 30.
+     * Catatan lama tanpa cap `:used` paling tua; yang dipakai sesi ini tidak pernah dibuang.
+     */
+    @Test fun evictKeysKeepsNewest200AndProtectsSession() {
+        val all = HashMap<String, Any>()
+        for (i in 0 until 250) {
+            all["k$i"] = "1,2"
+            all["k$i:crc"] = "0:1:7"
+            all["k$i:used"] = 1_000L + i
+        }
+        val victims = HlsIndex.evictKeys(all, protected = setOf("k0", "k249"))
+        assertEquals(50, victims.size)
+        assertEquals((1..50).map { "k$it" }.toSet(), victims.toSet()) // k0 dilindungi sesi ini, berikutnya yang tertua
+        // di bawah cap tidak ada yang dibuang, termasuk catatan lama tanpa cap
+        val few = HashMap<String, Any>()
+        for (i in 0 until 40) few["lama$i"] = "1,2"
+        assertEquals(emptyList<String>(), HlsIndex.evictKeys(few, protected = setOf("baru")))
+        // migrasi: catatan lama tanpa cap tersingkir duluan sesudah cap terlampaui, yang bercap dipertahankan
+        val mixed = HashMap<String, Any>(few)
+        for (i in 0 until 170) {
+            mixed["baru$i"] = "1,2"
+            mixed["baru$i:used"] = 5_000L + i
+        }
+        val mixedVictims = HlsIndex.evictKeys(mixed, protected = emptySet())
+        assertEquals(10, mixedVictims.size)
+        assertTrue(mixedVictims.all { it.startsWith("lama") })
+        // kunci yatim dibersihkan, tapi dasar yang sedang dipakai sesi ini tidak disentuh
+        val orphans = mapOf<String, Any>("hidup" to "1", "hidup:used" to 9L, "mati:crc" to "0:1:7", "jalan:crc" to "0:1:7")
+        assertEquals(listOf("mati:crc"), HlsIndex.evictKeys(orphans, protected = setOf("jalan")))
+        // semua dilindungi: cap terlampaui sementara, tidak ada yang dibuang paksa
+        assertEquals(emptyList<String>(), HlsIndex.evictKeys(all, protected = (0 until 250).map { "k$it" }.toSet()))
     }
 
     private fun unit(url: String, start: Long = -1L, len: Long = -1L) = HlsUnit(url, start, len, null, null)
