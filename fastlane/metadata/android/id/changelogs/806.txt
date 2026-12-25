@@ -1,0 +1,1 @@
+Pengerasan CI: GitHub Action di-pin ke commit SHA resmi supaya tag yang bergeser tidak mengubah build diam-diam. Tidak ada perubahan perilaku aplikasi.

@@ -1,0 +1,1 @@
+CI hardening: GitHub Actions are pinned to official commit SHAs so a moved tag cannot silently change the build. No app behavior changes.
