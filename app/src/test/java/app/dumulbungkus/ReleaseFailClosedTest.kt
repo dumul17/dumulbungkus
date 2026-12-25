@@ -159,6 +159,26 @@ class ReleaseFailClosedTest {
         // AGP 9.1: repackage ke package kosong default; -dontoptimize tidak mematikannya.
         assertTrue("-dontrepackage hilang, R8 me-repackage diam-diam", "\n-dontrepackage" in aturan)
         assertTrue("-repackageclasses balik, lawan -dontrepackage", "-repackageclasses" !in aturan)
+        // v0.36.607: force Dependabot classpath tidak boleh turun diam-diam.
+        // bcprov 1.86 di atas patched 1.85, commons-lang3 3.22.0 dari PR #21,
+        // httpclient 4.5.14 (patched minimum alert 4.5.13; jangan turunkan bawaan AGP).
+        for (paksa in listOf(
+            "org.bouncycastle:bcprov-jdk18on:1.86",
+            "org.bouncycastle:bcpkix-jdk18on:1.86",
+            "org.bouncycastle:bcutil-jdk18on:1.86",
+            "org.apache.commons:commons-lang3:3.22.0",
+            "org.apache.httpcomponents:httpclient:4.5.14",
+        )) {
+            assertTrue("force $paksa hilang/turun", "force(\"$paksa\")" in root)
+        }
+        // buildscript tidak menjangkau androidLintTool: blok terpisah harus tetap ada.
+        val lintTool = root.substringAfter("it.name == \"androidLintTool\"", "")
+        for (paksa in listOf(
+            "org.bouncycastle:bcprov-jdk18on:1.86",
+            "org.apache.httpcomponents:httpclient:4.5.14",
+        )) {
+            assertTrue("force $paksa di androidLintTool hilang", "force(\"$paksa\")" in lintTool)
+        }
     }
 
     @Test fun gradleMenolakRilisTanpaKunciTetap() {

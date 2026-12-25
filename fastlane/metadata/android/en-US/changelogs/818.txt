@@ -1,0 +1,1 @@
+Build and Android Lint dependencies flagged by Dependabot are forced to safe versions (httpclient, BouncyCastle, commons-lang3 and others). No app feature changes.

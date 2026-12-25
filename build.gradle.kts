@@ -35,6 +35,8 @@ buildscript {
             force("org.bitbucket.b_c:jose4j:0.9.6")
             force("org.jdom:jdom2:2.0.6.1")
             force("org.apache.commons:commons-lang3:3.22.0")
+            // v0.36.607: AGP sendiri bisa sudah membawa 4.5.14; jangan turunkan ke 4.5.13.
+            force("org.apache.httpcomponents:httpclient:4.5.14")
         }
     }
 }
@@ -47,4 +49,21 @@ plugins {
     // AGP 9 built-in Kotlin: org.jetbrains.kotlin.android tidak dipakai lagi.
     // Versi Kotlin Gradle Plugin diselaraskan dari plugin Compose 2.5.0 ini.
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
+}
+
+// v0.36.607: force di buildscript TIDAK menjangkau androidLintTool (classpath Android Lint, konfigurasi
+// milik tiap modul Android). Dependency submission ikut melaporkannya, jadi alert httpclient 4.5.6
+// (sdklib -> httpmime) dan BouncyCastle lama harus dipaksa di sana juga. Build-only, nol runtime APK.
+subprojects {
+    configurations.matching { it.name == "androidLintTool" }.configureEach {
+        resolutionStrategy {
+            force("org.bouncycastle:bcprov-jdk18on:1.86")
+            force("org.bouncycastle:bcpkix-jdk18on:1.86")
+            force("org.bouncycastle:bcutil-jdk18on:1.86")
+            force("org.apache.httpcomponents:httpclient:4.5.14")
+            force("org.apache.commons:commons-lang3:3.22.0")
+            force("org.bitbucket.b_c:jose4j:0.9.6")
+            force("org.jdom:jdom2:2.0.6.1")
+        }
+    }
 }

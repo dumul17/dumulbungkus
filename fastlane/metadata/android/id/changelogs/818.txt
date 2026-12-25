@@ -1,0 +1,1 @@
+Dependensi build dan Android Lint yang kena alert Dependabot dipaksa ke versi aman (httpclient, BouncyCastle, commons-lang3, dan lainnya). Tidak ada perubahan fitur aplikasi.
