@@ -64,6 +64,7 @@ internal class PageModes(
             val cm = Incognito.cookies(inc)
             cm.removeAllCookies(null)
             cm.flush()
+            BrowserStore.clearTitipan(activity, inc) // v0.36.612: salinan cookie di header titipan tidak boleh selamat
         }
         BrowserToast.makeText(activity, activity.getString(R.string.br_clear_data_done), Toast.LENGTH_SHORT).show()
     }

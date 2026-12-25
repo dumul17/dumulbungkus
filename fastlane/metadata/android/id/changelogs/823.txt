@@ -1,0 +1,1 @@
+Hapus cookie sekarang ikut membuang header titipan unduhan (termasuk salinan cookie), jadi unduhan yang dijeda mungkin perlu membuka lagi halamannya sebelum bisa dilanjutkan. Hapus riwayat membuang halaman terakhir tapi mempertahankan header itu. Tab tersimpan tidak ikut terhapus.

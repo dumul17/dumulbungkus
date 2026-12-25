@@ -75,11 +75,20 @@ object SniffHeaders {
         prefs(ctx).edit().putString(KEY_LAST, url).apply()
     }
 
-    /** Buang semua header titipan (cookie situs lain ikut hilang). */
+    /**
+     * v0.36.612: buang header titipan persisten saja (salinan cookie/Referer). Dipanggil jalur hapus cookie,
+     * BUKAN hapus riwayat: unduhan antre/jeda yang masih butuh header itu tidak boleh kena 403 gara-gara
+     * user hanya menghapus riwayat. Header tab penyamaran di memori tidak ikut ([clearMemory] sendiri).
+     */
     @Synchronized
-    fun clear(ctx: Context) {
-        mem.clear()
+    fun clearHeaders(ctx: Context) {
         prefs(ctx).edit().remove(KEY).apply()
+    }
+
+    /** v0.36.612: buang halaman terakhir saja ([KEY_LAST]); ini data riwayat, header titipan tidak ikut. */
+    @Synchronized
+    fun clearLastPage(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_LAST).apply()
     }
 
     private fun readAll(ctx: Context): JSONObject =

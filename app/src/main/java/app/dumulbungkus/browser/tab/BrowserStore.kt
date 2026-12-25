@@ -10,6 +10,7 @@ import app.dumulbungkus.browser.tools.HostWatch
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.download.Entry
 import app.dumulbungkus.storage.BrowserPrefs
+import app.dumulbungkus.storage.SniffHeaders
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -428,6 +429,16 @@ object BrowserStore {
         HostWatch.clear() // v0.36.425: memori host pihak ketiga (Diagnosa) ikut riwayat
         PickSidik.clearSeen() // v0.36.517
         AdBlock.clearWod(ctx) // v0.36.447: tanda situs spam popup (WOD adaptif) ikut riwayat
+        SniffHeaders.clearLastPage(ctx) // v0.36.612: halaman terakhir ikut riwayat; header titipan TIDAK, itu jalur hapus cookie
+    }
+
+    /**
+     * v0.36.612: hapus cookie dari dialog Hapus data ikut membuang salinan cookie di header titipan.
+     * Mengikuti profil tab aktif: penyamaran hanya header memorinya, tab biasa yang persisten. Halaman terakhir
+     * urusan riwayat ([clear]), tidak ikut di sini.
+     */
+    fun clearTitipan(ctx: Context, penyamaran: Boolean) {
+        if (penyamaran) SniffHeaders.clearMemory() else SniffHeaders.clearHeaders(ctx)
     }
 
     // ---------- bookmark (v0.36.13): satu daftar di SharedPreferences privat yang sama dengan riwayat, terbaru di depan ----------

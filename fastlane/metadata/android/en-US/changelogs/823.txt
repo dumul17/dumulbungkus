@@ -1,0 +1,1 @@
+Clearing cookies now also removes saved download headers (including copied cookies), so a paused download may need its page reopened before it can continue. Clearing history removes the last visited page but keeps those headers. Saved tabs are not removed.
