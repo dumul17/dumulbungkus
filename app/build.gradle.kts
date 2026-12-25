@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -14,8 +13,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 813
-        versionName = "0.36.602"
+        versionCode = 814
+        versionName = "0.36.603"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -52,12 +51,14 @@ android {
         getByName("debug") {
             signingConfigs.findByName("fixed")?.let { signingConfig = it }
         }
-        // release: R8 (kecilkan + obfuscate, tanpa pass optimasi kode supaya build lebih cepat) dan buang resource yang tidak terpakai. Kunci sama dengan debug,
+        // release: R8 (kecilkan + obfuscate) dan buang resource yang tidak terpakai. AGP 9 mewajibkan
+        // proguard-android-optimize.txt; pass optimasi kode tetap dimatikan -dontoptimize di
+        // proguard-rules.pro supaya perilaku/build tidak berubah diam-diam. Kunci sama dengan debug,
         // jadi release dan debug bisa saling menimpa tanpa uninstall (kalau tidak ada Secrets: kunci debug bawaan)
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("fixed") ?: signingConfigs.getByName("debug")
         }
     }

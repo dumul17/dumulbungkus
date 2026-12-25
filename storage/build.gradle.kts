@@ -4,7 +4,6 @@
 // authority FileProvider (`<paket>.updates`) dan update_paths.xml tetap milik :app, Updater hanya memanggil FileProvider.getUriForFile.
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {

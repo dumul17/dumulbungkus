@@ -4,7 +4,6 @@
 // MediaCodec, Context, Uri, dan org.json dari android.jar. Tanpa AndroidManifest.xml dan resource.
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {

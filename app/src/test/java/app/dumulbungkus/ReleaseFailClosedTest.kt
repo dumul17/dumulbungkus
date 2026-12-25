@@ -112,6 +112,52 @@ class ReleaseFailClosedTest {
         assertEquals(0, pelanggaranPin("      - uses: ./.github/actions/lokal").size)
     }
 
+    @Test fun toolchainGradleAgpKotlinTetapSepasang() {
+        // v0.36.603: langkah bertahap pertama ke major 9: Gradle 9.1.0 + AGP 9.0.1,
+        // kompatibel penuh dengan Kotlin 2.5.0. Menaikkan salah satunya sendirian
+        // harus memerahkan pagar ini supaya pasangan barunya dicek dulu, bukan diam-diam.
+        val akar = repo()
+        val wrapper = File(akar, "gradle/wrapper/gradle-wrapper.properties").readText()
+        assertTrue("Gradle wrapper berubah dari 9.1.0", "gradle-9.1.0-bin.zip" in wrapper)
+        assertTrue(
+            "checksum distribusi Gradle 9.1.0 hilang/berubah",
+            "distributionSha256Sum=a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806" in wrapper,
+        )
+        val root = File(akar, "build.gradle.kts").readText()
+        assertEquals(
+            "AGP application+library harus sama-sama 9.0.1",
+            2,
+            Regex("""version "9\.0\.1"""").findAll(root).count(),
+        )
+        assertTrue(
+            "plugin Compose 2.5.0 penyejajar versi KGP hilang",
+            """id("org.jetbrains.kotlin.plugin.compose") version "2.5.0""" in root,
+        )
+        // AGP 9 built-in Kotlin: plugin Kotlin Android lama tidak boleh balik,
+        // di root maupun modul mana pun.
+        for (modul in listOf(".", "app", "core", "script", "storage", "media")) {
+            val berkas = File(akar, "$modul/build.gradle.kts").readText()
+            assertTrue(
+                "org.jetbrains.kotlin.android balik di $modul",
+                """id("org.jetbrains.kotlin.android")""" !in berkas,
+            )
+        }
+        // JDK CI tetap 17 di kedua workflow (syarat AGP 9.0/Gradle 9.1.0).
+        for (nama in listOf("build.yml", "dependency-submission.yml")) {
+            val wf = File(akar, ".github/workflows/$nama").readText()
+            assertTrue("JDK CI bukan 17 di $nama", "java-version: 17" in wf)
+        }
+        // AGP 9 menghapus proguard-android.txt; optimasi tetap mati sadar.
+        val app = File(akar, "app/build.gradle.kts").readText()
+        assertTrue("file R8 bukan -optimize", "proguard-android-optimize.txt" in app)
+        assertTrue(
+            "file R8 lama balik",
+            """getDefaultProguardFile("proguard-android.txt")""" !in app,
+        )
+        val aturan = File(akar, "app/proguard-rules.pro").readText()
+        assertTrue("-dontoptimize hilang, optimasi R8 nyala diam-diam", "\n-dontoptimize" in aturan)
+    }
+
     @Test fun gradleMenolakRilisTanpaKunciTetap() {
         val gradle = File(repo(), "app/build.gradle.kts").readText()
         assertTrue("cek REQUIRE_FIXED hilang dari gradle", "DUMULTERA_REQUIRE_FIXED" in gradle)

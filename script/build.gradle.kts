@@ -3,7 +3,6 @@
 // adalah androidx.webkit. Android library (bukan JVM murni) karena memakai android.webkit.WebView. Tanpa AndroidManifest.xml dan resource.
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {

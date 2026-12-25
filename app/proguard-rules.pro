@@ -1,6 +1,10 @@
 # Aturan R8 untuk build release. Sengaja sedikit: OkHttp, Coil, Compose, dan AndroidX membawa aturan sendiri.
 # Tambah aturan hanya kalau tes release menemukan masalah (lihat mapping.txt untuk membaca stack trace).
 
+# v0.36.603: AGP 9 mewajibkan proguard-android-optimize.txt. Optimasi kode sengaja tetap
+# dimatikan seperti sebelumnya; menghidupkannya keputusan terpisah sesudah tes release.
+-dontoptimize
+
 # Jembatan JS (WebFetchActivity$Bridge, WebGet$Bridge, objek anonim di HeadlessFetch, dan yang akan datang) dipanggil dari halaman
 # web lewat nama metodenya (window.Android.xxx, window.dumulGet.xxx), jadi R8 tidak boleh menghapus atau mengganti nama metode
 # yang diberi @JavascriptInterface.

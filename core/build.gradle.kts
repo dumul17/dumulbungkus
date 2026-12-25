@@ -4,7 +4,6 @@
 // (task `test` modul JVM tidak akan terpanggil CI). Tanpa AndroidManifest.xml dan tanpa resource.
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {

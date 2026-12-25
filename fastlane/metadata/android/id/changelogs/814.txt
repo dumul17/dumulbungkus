@@ -1,0 +1,1 @@
+Gradle dan Android Gradle Plugin naik bertahap ke versi major berikutnya yang kompatibel dengan Kotlin saat ini. Tidak ada perubahan fitur aplikasi; build dan APK hasil CI yang membuktikan hasil akhirnya.
