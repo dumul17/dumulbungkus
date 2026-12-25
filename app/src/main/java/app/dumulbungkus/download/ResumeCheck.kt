@@ -53,17 +53,31 @@ object ResumeCheck {
     }
 
     private val HTTP_DATE = Regex("""[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT""")
+    // Bentuk tanggal HTTP lama yang wajib bisa dibaca penerima (RFC 9110): RFC 850 dan asctime.
+    private val HTTP_DATE_RFC850 = Regex("""[A-Z][a-z]+, \d{2}-[A-Z][a-z]{2}-\d{2} \d{2}:\d{2}:\d{2} GMT""")
+    private val HTTP_DATE_ASCTIME = Regex("""[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}""")
+
+    /** v0.36.594: ETag lemah (`W/"..."`), hanya bukti positif versi berubah, bukan bukti byte sama. */
+    fun isWeak(v: String?): Boolean = v?.startsWith("W/\"") == true && v.endsWith("\"")
+
+    /** Validator yang boleh dikirim sebagai `If-Range`: kuat/tanggal saja, lemah tidak pernah cocok kuat. */
+    fun ifRangeValidator(v: String?): String? = v?.takeUnless { isWeak(it) }
 
     /**
-     * v0.36.587 (M11): validator yang sah untuk `If-Range`: ETag kuat (bukan `W/`) atau tanggal
-     * `Last-Modified` bentuk IMF-fixdate. ETag lemah hanya menjamin kesetaraan semantik, bukan byte
-     * yang sama, jadi tidak dipakai menyambung `.part`.
+     * v0.36.587 (M11): validator `If-Range`: ETag kuat atau tanggal Last-Modified.
+     * v0.36.594: tanpa keduanya, ETag lemah tetap dicatat sebagai validator lunak. Ia tidak
+     * membuktikan byte sama dan tidak dikirim sebagai `If-Range` (perbandingan kuatnya tidak
+     * pernah cocok, server patuh akan membalas 200 dan membuang bandwidth), tapi kalau nilainya
+     * BERUBAH di balasan lanjutan itu bukti positif versi/semantik file berubah, jadi sambungan
+     * ditolak. Sama atau tidak ada header = tidak membuktikan apa-apa, perilaku lama jalan terus:
+     * bukti positif saja yang membatalkan, jangan bikin unduhan yang sekarang berhasil jadi gagal.
      */
     fun validator(etag: String?, lastModified: String?): String? {
         val e = etag?.trim().orEmpty()
-        if (e.length >= 2 && e.first() == '"' && e.last() == '"' && !e.startsWith("W/")) return e
+        if (e.length >= 2 && e.first() == '"' && e.last() == '"') return e
         val d = lastModified?.trim().orEmpty()
-        return d.takeIf { HTTP_DATE.matches(it) }
+        if (HTTP_DATE.matches(d) || HTTP_DATE_RFC850.matches(d) || HTTP_DATE_ASCTIME.matches(d)) return d
+        return e.takeIf { isWeak(it) }
     }
 
     /**
@@ -76,8 +90,11 @@ object ResumeCheck {
         owner == null || owner == tag || (owner in setOf("CDN", "dlink") && tag in setOf("CDN", "dlink"))
 
     /** Header validator sejenis dengan [saved]: ETag dibandingkan dengan ETag, tanggal dengan tanggal. */
-    fun validatorSameKind(saved: String, etag: String?, lastModified: String?): String? =
-        if (saved.startsWith("\"")) validator(etag, null) else validator(null, lastModified)
+    fun validatorSameKind(saved: String, etag: String?, lastModified: String?): String? = when {
+        isWeak(saved) -> etag?.trim()?.takeIf { isWeak(it) }
+        saved.startsWith("\"") -> validator(etag, null)?.takeUnless { isWeak(it) }
+        else -> validator(null, lastModified)
+    }
 
     /**
      * Lanjutan dengan validator tersimpan [saved]. Perbandingan hanya sejenis header: tersimpan ETag
@@ -90,6 +107,10 @@ object ResumeCheck {
     fun validatorProblem(saved: String?, code: Int, etag: String?, lastModified: String?): String? {
         if (saved == null) return null
         val now = validatorSameKind(saved, etag, lastModified)
+        if (isWeak(saved)) {
+            // lunak: hanya perubahan yang terbukti membatalkan; header hilang/sama bukan kegagalan
+            return if (now == null || now == saved) null else "validator lemah file berubah"
+        }
         if (code == 200) {
             return if (now == saved) null else "validator berubah atau Range diabaikan"
         }

@@ -1,0 +1,1 @@
+Lanjutkan unduhan dari server yang hanya memberi ETag lemah sekarang menolak menyambung kalau ETag lemahnya berubah, tanda versi file berubah walau ukurannya sama. ETag lemah yang sama atau tidak ada tetap dilanjutkan seperti sebelumnya, dan tanggal Last-Modified bentuk lama ikut dikenali.

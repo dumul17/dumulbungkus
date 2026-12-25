@@ -97,8 +97,14 @@ internal class ChunkedTransport(
             e.validatorSource = null
             c.sink.saveValidator(e.name, null, null) // memori saja; catatan disk .part lama utuh sampai begin
         }
-        val chunkEtag = AtomicReference<String?>(if (start > 0L) e.validator?.takeIf { it.startsWith("\"") } else null)
-        val chunkDate = AtomicReference<String?>(if (start > 0L) e.validator?.takeIf { !it.startsWith("\"") } else null)
+        // v0.36.594: validator lemah hanya diwarisi dari sumber pemiliknya; dari sumber lain
+        // nilainya tidak sebanding dan tidak boleh memblokir/memalsukan vonis paralel.
+        val inherit = start > 0L && ResumeCheck.sameValidatorSource(e.validatorSource, src.tag)
+        val chunkEtag = AtomicReference<String?>(if (inherit) e.validator?.takeIf { it.startsWith("\"") } else null)
+        val chunkDate = AtomicReference<String?>(if (inherit) e.validator?.takeIf { !it.startsWith("\"") && !ResumeCheck.isWeak(it) } else null)
+        // ETag lemah dilacak sendiri dan hanya dipakai kalau balasan tidak punya ETag kuat maupun tanggal (urutan yang
+        // sama dengan [ResumeCheck.validator]): node berbeda bisa memberi ETag lemah berbeda untuk file yang sama.
+        val chunkWeak = AtomicReference<String?>(if (inherit) e.validator?.takeIf { ResumeCheck.isWeak(it) } else null)
         // v0.36.24: byte yang sudah sampai dari jaringan (potongan yang belum tertulis ikut), supaya bilah bergerak mulus
         // dan tidak melompat per potongan; hanya untuk tampilan
         val fetched = AtomicLong(0)
@@ -119,7 +125,7 @@ internal class ChunkedTransport(
                     if (!nextClaim.compareAndSet(k, k + 1)) continue
                     val a = start + k.toLong() * chunkBytes
                     val b = minOf(a + chunkBytes, size) - 1
-                    ready[k] = fetchChunk(c, e, src, start, a, b, stop, limiter, chunkEtag, chunkDate) { n -> fetched.addAndGet(n.toLong()) }
+                    ready[k] = fetchChunk(c, e, src, start, a, b, stop, limiter, chunkEtag, chunkDate, chunkWeak) { n -> fetched.addAndGet(n.toLong()) }
                 }
             } catch (t: Throwable) {
                 if (!stop.get() && failure.compareAndSet(null, "${t.javaClass.simpleName} ${t.message.orEmpty()}".trim())) failureEx.set(t)
@@ -155,7 +161,7 @@ internal class ChunkedTransport(
                     // validator potongan pertama sudah tertangkap sebelum ready; catat ke memori
                     // sink sebelum begin menulis identitas ke disk, jangan sampai catatan tanpa validator
                     if (start == 0L && e.validator == null) {
-                        val v = chunkEtag.get() ?: chunkDate.get()
+                        val v = chunkEtag.get() ?: chunkDate.get() ?: chunkWeak.get()
                         if (v != null) {
                             e.validator = v
                             e.validatorSource = src.tag
@@ -199,7 +205,7 @@ internal class ChunkedTransport(
     }
 
     /** Tarik byte [a]..[b] (termasuk) lewat header Range. Diulang [CHUNK_TRIES] kali untuk putus di tengah; balasan yang salah langsung menyerah. */
-    private fun fetchChunk(c: Ctx, e: Entry, src: DownloadSource, start: Long, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?, chunkEtag: AtomicReference<String?>, chunkDate: AtomicReference<String?>, onBytes: (Int) -> Unit = {}): ByteArray {
+    private fun fetchChunk(c: Ctx, e: Entry, src: DownloadSource, start: Long, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?, chunkEtag: AtomicReference<String?>, chunkDate: AtomicReference<String?>, chunkWeak: AtomicReference<String?>, onBytes: (Int) -> Unit = {}): ByteArray {
         val len = (b - a + 1).toInt()
         var last: IOException? = null
         for (attempt in 0 until CHUNK_TRIES) {
@@ -246,17 +252,19 @@ internal class ChunkedTransport(
                             return false
                         }
                     }
-                    val etagNow = ResumeCheck.validator(r.header("ETag"), null)
+                    val etagAny = ResumeCheck.validator(r.header("ETag"), null)
+                    val etagNow = etagAny?.takeUnless { ResumeCheck.isWeak(it) }
                     val dateNow = ResumeCheck.validator(null, r.header("Last-Modified"))
                     val capturedEtag = checkValidator(chunkEtag, etagNow)
                     val capturedDate = checkValidator(chunkDate, dateNow)
+                    val capturedWeak = checkValidator(chunkWeak, etagAny?.takeIf { etagNow == null && dateNow == null })
                     // mulai dari nol: semua byte sesi ini satu versi, walau penulis sudah menulis
                     // potongan pertama sebelum validator tertangkap. Mulai dari sisa lama tanpa
                     // validator: jangan klaim byte lama satu versi dengan balasan baru.
-                    if ((capturedEtag || capturedDate) && start == 0L) {
+                    if ((capturedEtag || capturedDate || capturedWeak) && start == 0L) {
                         synchronized(e) {
                             if (e.validator == null) {
-                                val v = chunkEtag.get() ?: chunkDate.get()
+                                val v = chunkEtag.get() ?: chunkDate.get() ?: chunkWeak.get()
                                 if (v != null) {
                                     e.validator = v
                                     e.validatorSource = src.tag

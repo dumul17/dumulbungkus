@@ -52,13 +52,30 @@ class ResumeCheckTest {
 
     @Test fun validatorStrongEtagOrDateOnly() {
         assertEquals("\"abc\"", ResumeCheck.validator("\"abc\"", null))
-        assertNull(ResumeCheck.validator("W/\"abc\"", null)) // lemah: bukan bukti byte sama
+        // v0.36.594: lemah dicatat sebagai validator lunak, tanggal tetap menang untuk If-Range
+        assertEquals("W/\"abc\"", ResumeCheck.validator("W/\"abc\"", null))
+        assertTrue(ResumeCheck.isWeak("W/\"abc\""))
+        assertNull(ResumeCheck.ifRangeValidator("W/\"abc\"")) // tidak pernah dikirim If-Range
+        assertEquals("\"abc\"", ResumeCheck.ifRangeValidator("\"abc\""))
         assertEquals(
             "Wed, 21 Oct 2015 07:28:00 GMT",
             ResumeCheck.validator("W/\"abc\"", "Wed, 21 Oct 2015 07:28:00 GMT"),
         )
+        // bentuk tanggal HTTP lama tetap validator tanggal
+        assertEquals("Wednesday, 21-Oct-15 07:28:00 GMT", ResumeCheck.validator(null, "Wednesday, 21-Oct-15 07:28:00 GMT"))
+        assertEquals("Wed Oct 21 07:28:00 2015", ResumeCheck.validator(null, "Wed Oct 21 07:28:00 2015"))
         assertNull(ResumeCheck.validator(null, "kemarin"))
         assertNull(ResumeCheck.validator("abc", null))
+    }
+
+    @Test fun weakValidatorOnlyPositiveEvidence() {
+        // berubah = bukti positif ditolak; sama/hilang/beda jenis = perilaku lama, bukan kegagalan
+        assertNotNull(ResumeCheck.validatorProblem("W/\"v1\"", 206, "W/\"v2\"", null))
+        assertNotNull(ResumeCheck.validatorProblem("W/\"v1\"", 200, "W/\"v2\"", null))
+        assertNull(ResumeCheck.validatorProblem("W/\"v1\"", 206, "W/\"v1\"", null))
+        assertNull(ResumeCheck.validatorProblem("W/\"v1\"", 206, null, null))
+        assertNull(ResumeCheck.validatorProblem("W/\"v1\"", 200, null, null))
+        assertNull(ResumeCheck.validatorProblem("W/\"v1\"", 206, "\"v2\"", null)) // kuat bukan sejenis lemah
     }
 
     @Test fun validatorProblemMatrix() {

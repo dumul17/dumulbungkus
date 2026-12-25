@@ -186,6 +186,94 @@ class ZipDownloaderEngineTest {
         assertEquals("\"v1\"", h[1].ifRange)
     }
 
+    @Test fun weakValidatorChangedOnResumeFailsInsteadOfSplicing() {
+        // v0.36.594: server hanya memberi ETag lemah. Nilainya berubah = bukti positif versi
+        // berubah, sambungan ukuran sama ditolak; lemah tidak dikirim sebagai If-Range.
+        val lama = FakeServer.pattern(250_000, 21)
+        val baru = FakeServer.pattern(250_000, 22)
+        val cutAt = 90_000
+        server.route("/lemah.bin") { ex, n ->
+            when (n) {
+                1 -> {
+                    val o = ex.begin(200, lama.size.toLong(), "Content-Type" to "application/octet-stream", "ETag" to "W/\"v1\"")
+                    o.write(lama, 0, cutAt); o.flush(); ex.drop()
+                }
+                else -> {
+                    val o = ex.begin(206, (baru.size - cutAt).toLong(), "Content-Type" to "application/octet-stream",
+                        "Content-Range" to "bytes $cutAt-${baru.size - 1}/${baru.size}", "ETag" to "W/\"v2\"")
+                    o.write(baru, cutAt, baru.size - cutAt); o.flush()
+                }
+            }
+        }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rf("/Album/lemah.bin", baru.size, "${server.base}/lemah.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+        assertEquals(1, r.failed.size)
+        assertTrue(r.failed[0].reason.contains("lanjutan ditolak"))
+        assertTrue(lama.copyOf(cutAt).contentEquals(r.entries.getValue(name)))
+        val h = server.hitsOn("/lemah.bin")
+        assertEquals(2, h.size)
+        assertEquals("bytes=$cutAt-", h[1].range)
+        assertNull(h[1].ifRange) // lemah tidak dikirim If-Range
+    }
+
+    @Test fun parallelDifferingWeakEtagsWithSameDateStillCompletes() {
+        // node berbeda memberi ETag lemah berbeda untuk file yang sama; tanggalnya sama
+        val big = FakeServer.pattern(33 * 1024 * 1024, 31)
+        server.route("/node.bin") { ex, n ->
+            if (ex.header("Range")?.startsWith("bytes=0-") != true) Thread.sleep(700) // potongan pertama mendarat dulu
+            val node = if (ex.header("Range")?.startsWith("bytes=0-") == true) 1 else 2
+            val extra = arrayOf("ETag" to "W/\"node$node\"", "Last-Modified" to "Wed, 21 Oct 2015 07:28:00 GMT")
+            val m = Regex("""bytes=(\d+)-(\d*)""").matchEntire(ex.header("Range")?.trim().orEmpty())
+            if (m == null) {
+                val o = ex.begin(200, big.size.toLong(), "Content-Type" to "application/octet-stream", *extra); o.write(big); o.flush()
+            } else {
+                val a = m.groupValues[1].toInt()
+                val b = m.groupValues[2].toIntOrNull() ?: (big.size - 1)
+                val o = ex.begin(206, (b - a + 1).toLong(), "Content-Type" to "application/octet-stream", "Content-Range" to "bytes $a-$b/${big.size}", *extra)
+                o.write(big, a, b - a + 1); o.flush()
+            }
+        }
+        val fake = FakeExtractor(maxConnections = 4)
+        val dl = ZipDownloader(extractorFor = { fake }, parallelConnections = { 3 }, chunkMb = { 4 })
+        val info = share(rf("/Album/node.bin", big.size, "${server.base}/node.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertEquals("", r.failed.joinToString { it.reason })
+        assertTrue(server.hitsOn("/node.bin").size > 2) // jalur paralel benar-benar dipakai
+        assertTrue(big.contentEquals(r.entries.getValue(name)))
+    }
+
+    @Test fun parallelWeakOnlyEtagChangeIsRefused() {
+        // hanya ETag lemah (tanpa tanggal) dan nilainya berubah di tengah: sambungan tetap ditolak
+        val big = FakeServer.pattern(33 * 1024 * 1024, 31)
+        server.route("/lemahparalel.bin") { ex, n ->
+            if (ex.header("Range")?.startsWith("bytes=0-") != true) Thread.sleep(700) // potongan pertama mendarat dulu
+            val node = if (ex.header("Range")?.startsWith("bytes=0-") == true) 1 else 2
+            val extra = arrayOf("ETag" to "W/\"node$node\"")
+            val m = Regex("""bytes=(\d+)-(\d*)""").matchEntire(ex.header("Range")?.trim().orEmpty())
+            if (m == null) {
+                val o = ex.begin(200, big.size.toLong(), "Content-Type" to "application/octet-stream", *extra); o.write(big); o.flush()
+            } else {
+                val a = m.groupValues[1].toInt()
+                val b = m.groupValues[2].toIntOrNull() ?: (big.size - 1)
+                val o = ex.begin(206, (b - a + 1).toLong(), "Content-Type" to "application/octet-stream", "Content-Range" to "bytes $a-$b/${big.size}", *extra)
+                o.write(big, a, b - a + 1); o.flush()
+            }
+        }
+        val fake = FakeExtractor(maxConnections = 4)
+        val dl = ZipDownloader(extractorFor = { fake }, parallelConnections = { 3 }, chunkMb = { 4 })
+        val info = share(rf("/Album/lemahparalel.bin", big.size, "${server.base}/lemahparalel.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertEquals(1, r.failed.size)
+        assertTrue(r.failed[0].reason.contains("lanjutan ditolak"))
+    }
+
     @Test fun persistentServerErrorFailsAfterThreeAttemptsAndIsReported() {
         server.route("/boom.bin") { ex, _ -> FakeServer.serveStatus(ex, 500) }
         val fake = FakeExtractor()

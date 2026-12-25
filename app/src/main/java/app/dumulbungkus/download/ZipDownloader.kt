@@ -855,7 +855,7 @@ class ZipDownloader(
             // tersisa bukan keluarga validatornya): jangan lewati semua sumber selamanya. Belum
             // terbuka = ulang dari nol, .part lama disisihkan begin() jadi (lama). Sudah terbuka
             // (entry zip/byte sesi ini) tidak bisa dipotong, tetap gagal terang lewat jalur lewati.
-            if (!e.open && e.done > 0L && e.validator != null && e.validatorSource != null &&
+            if (!e.open && e.done > 0L && e.validator != null && !ResumeCheck.isWeak(e.validator) && e.validatorSource != null &&
                 sources.isNotEmpty() && sources.none { ResumeCheck.sameValidatorSource(e.validatorSource, it.tag) }
             ) {
                 note(e, "validator", "sumber pemilik validator ${e.validatorSource} tidak ada, ulang dari awal")
@@ -864,7 +864,7 @@ class ZipDownloader(
                 e.validatorSource = null
                 c.sink.saveValidator(e.name, null, null)
             }
-            val chunkSourceOk = e.done == 0L || e.validator == null ||
+            val chunkSourceOk = e.done == 0L || e.validator == null || ResumeCheck.isWeak(e.validator) ||
                 sources.firstOrNull()?.let { ResumeCheck.sameValidatorSource(e.validatorSource, it.tag) } == true
             val conns = if (chunkedOk && chunkSourceOk) connectionsFor(extractor, cur, e) else 1
             if (conns > 1 && sources.isNotEmpty()) {
@@ -893,7 +893,7 @@ class ZipDownloader(
                 // v0.36.587 (M11): masih ada byte lama bervalidator sumber lain; sumber ini tidak
                 // boleh menyambung di atasnya tanpa If-Range (mis. sesudah sumber pertama FATAL
                 // karena validator beda, e.done tidak berubah). Lewati selama byte lama masih ada.
-                if (e.done > 0L && e.validator != null && !ResumeCheck.sameValidatorSource(e.validatorSource, src.tag)) {
+                if (e.done > 0L && e.validator != null && !ResumeCheck.isWeak(e.validator) && !ResumeCheck.sameValidatorSource(e.validatorSource, src.tag)) {
                     note(e, src.tag, "dilewati: byte lama dari sumber ${e.validatorSource}")
                     continue
                 }
@@ -1047,7 +1047,7 @@ class ZipDownloader(
                     // v0.36.587 (M11): hanya validator dari sumber yang sama; alamat segar sesudah
                     // kedaluwarsa tetap tag sumber yang sama, sumber lain tidak ditebak validatornya.
                     val v = e.validator
-                    if (v != null && ResumeCheck.sameValidatorSource(e.validatorSource, src.tag)) header("If-Range", v)
+                    ResumeCheck.ifRangeValidator(v)?.takeIf { ResumeCheck.sameValidatorSource(e.validatorSource, src.tag) }?.let { header("If-Range", it) }
                 }
             }
             .build()

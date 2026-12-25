@@ -1,0 +1,1 @@
+Resuming a download from a server that only sends a weak ETag now refuses to splice when that weak ETag has changed, a sign the file version changed even at the same size. The same or a missing weak ETag still resumes as before, and old-style Last-Modified dates are recognized too.

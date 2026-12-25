@@ -131,8 +131,13 @@ internal class SequentialTransport(
             // Ukuran sama tidak membuktikan versi sama. Belum terbuka = ulang dari awal; sudah terbuka
             // (entry zip salinan lama / byte sesi ini) = gagal terang, jangan sambung campuran.
             val ifRange = call.request().header("If-Range")
-            if (resuming && ifRange != null) {
-                val problem = ResumeCheck.validatorProblem(ifRange, r.code, r.header("ETag"), r.header("Last-Modified"))
+            // v0.36.594: validator lemah tidak dikirim If-Range, tapi tetap dibandingkan di sini;
+            // hanya sumber pemiliknya yang boleh dinilai, sumber lain tidak ditebak.
+            val savedValidator = ifRange ?: e.validator?.takeIf {
+                ResumeCheck.isWeak(it) && ResumeCheck.sameValidatorSource(e.validatorSource, tag)
+            }
+            if (resuming && savedValidator != null) {
+                val problem = ResumeCheck.validatorProblem(savedValidator, r.code, r.header("ETag"), r.header("Last-Modified"))
                 if (problem != null) {
                     ukur(c, e, "bad", "code=${r.code} want=${e.done} why=$problem")
                     note(e, tag, "lanjutan ditolak: $problem")
@@ -326,7 +331,7 @@ internal class SequentialTransport(
         val req = call.request().newBuilder()
             .header("Range", "bytes=${e.done}-${e.done}")
             .apply {
-                val v = e.validator
+                val v = ResumeCheck.ifRangeValidator(e.validator)
                 if (v != null && ResumeCheck.sameValidatorSource(e.validatorSource, tag)) header("If-Range", v)
                 else removeHeader("If-Range")
             }
