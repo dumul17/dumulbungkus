@@ -1,0 +1,1 @@
+Keamanan build dan pembaruan diperketat: token CI tidak menetap sesudah checkout, APK debug tidak lagi bertanda kunci rilis, dan tag atau ukuran unduhan pembaruan yang tidak wajar ditolak.

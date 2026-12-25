@@ -1,0 +1,1 @@
+Build and update security tightened: CI tokens no longer persist after checkout, debug APKs are no longer signed with the release key, and implausible update tags or download sizes are rejected.

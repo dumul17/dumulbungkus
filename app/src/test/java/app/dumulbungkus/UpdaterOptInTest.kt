@@ -3,6 +3,7 @@ package app.dumulbungkus
 import app.dumulbungkus.storage.Updater
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,5 +64,30 @@ class UpdaterOptInTest {
         assertEquals(1, Regex("""Updater\.shouldAutoCheck\(""").findAll(host).count())
         // lonceng dimuat otomatis hanya kalau cek otomatis menyala; ketukan lonceng sendiri adalah tindakan pengguna
         assertTrue(host.contains("LaunchedEffect(Unit) { if (Prefs.updateAuto(ctx)) loadNotes() }"))
+    }
+
+    @Test fun tagTraversalDitolak() {
+        // v0.36.616: parseVersion awalan saja meloloskan v1.0/../../x jadi nama berkas.
+        assertEquals("0.36.616", Updater.versionFromTag("v0.36.616"))
+        assertEquals("0.36.616-beta.1", Updater.versionFromTag("v0.36.616-beta.1"))
+        for (jahat in listOf("v1.0/../../x", "v1.0/..", "1.0.0", "v1", "v1.0 ", " v1.0.0", "v1.0.0/x", "v1..0", "v1.0.0-")) {
+            assertNull("tag $jahat harus ditolak", Updater.versionFromTag(jahat))
+        }
+    }
+
+    @Test fun urlAssetTraversalDitolak() {
+        val awalan = "https://github.com/dumul17/dumulbungkus/releases/download/"
+        assertTrue(Updater.apkUrlSah(awalan + "v0.36.616/Bungkus-v0.36.616.apk"))
+        for (jahat in listOf(
+            awalan + "../v0.36.616/Bungkus.apk",
+            awalan + "v0.36.616/../../Bungkus.apk",
+            awalan + "v0.36.616/%2e%2e/Bungkus.apk",
+            awalan + "v0.36.616/%2E%2E%2fBungkus.apk",
+            awalan + "v0.36.616\\Bungkus.apk",
+            "https://github.com/dumul17/lain/releases/download/v1/Bungkus.apk",
+            awalan,
+        )) {
+            assertFalse("URL $jahat harus ditolak", Updater.apkUrlSah(jahat))
+        }
     }
 }

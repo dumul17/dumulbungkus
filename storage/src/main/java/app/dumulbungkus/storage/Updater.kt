@@ -65,6 +65,30 @@ object Updater {
     private const val DOWNLOAD_PREFIX = "https://github.com/$OWNER_REPO/releases/download/"
     private const val APK_MIME = "application/vnd.android.package-archive"
 
+    /** Plafon unduhan APK pembaruan; APK sekarang ~5 MB, 128 MiB ruang tumbuh yang longgar. */
+    const val MAX_APK_BYTES = 128L * 1024 * 1024
+
+    // Tag rilis sah persis vX.Y.Z (boleh suffix beta angka/huruf/titik/strip).
+    // parseVersion lama hanya membaca awalan angka, jadi tag v1.0/../../x lolos
+    // lalu version-nya jadi nama berkas cache: traversal. Bentuk lain ditolak.
+    private val TAG_SAH = Regex("^v\\d+(?:\\.\\d+){1,3}(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$")
+
+    /** Versi bersih dari tag sah, atau null. Satu-satunya jalan tag -> nama berkas. */
+    fun versionFromTag(tag: String): String? =
+        if (TAG_SAH.matches(tag)) tag.removePrefix("v") else null
+
+    /** URL asset wajib persis di bawah prefix rilis repo ini, tanpa segmen .. / terenkode. */
+    fun apkUrlSah(url: String): Boolean {
+        if (!url.startsWith(DOWNLOAD_PREFIX)) return false
+        val sisa = url.removePrefix(DOWNLOAD_PREFIX)
+        if (sisa.isEmpty() || sisa.contains('?') || sisa.contains('#') || sisa.contains('\\')) return false
+        return sisa.split('/').all { seg ->
+            seg.isNotEmpty() && seg != "." && seg != ".." &&
+                !seg.contains("%2e", ignoreCase = true) && !seg.contains("%2f", ignoreCase = true) &&
+                !seg.contains("%5c", ignoreCase = true)
+        }
+    }
+
     /** Jeda minimal antara dua cek otomatis. */
     const val AUTO_EVERY_MS = 6L * 60 * 60 * 1000
 
@@ -127,6 +151,8 @@ object Updater {
                     UpdateCheck.UpToDate
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: IOException) {
             UpdateCheck.Failed(e.message?.takeIf { it.isNotBlank() } ?: "koneksi gagal")
         } catch (e: Exception) {
@@ -154,10 +180,9 @@ object Updater {
                     if (o.optBoolean("draft")) continue
                     val beta = o.optBoolean("prerelease")
                     if (beta && !includeBeta) continue
-                    val tag = o.optString("tag_name")
-                    if (parseVersion(tag) == null) continue
+                    val version = versionFromTag(o.optString("tag_name")) ?: continue
                     out += ReleaseNote(
-                        version = tag.removePrefix("v"),
+                        version = version,
                         date = o.optString("published_at").take(10),
                         notes = if (o.isNull("body")) "" else o.optString("body").trim(),
                         beta = beta,
@@ -177,17 +202,18 @@ object Updater {
         val beta = o.optBoolean("prerelease")
         if (beta && !includeBeta) return null
         val tag = o.optString("tag_name")
-        if (parseVersion(tag) == null) return null
+        val version = versionFromTag(tag) ?: return null
         val assets = o.optJSONArray("assets") ?: return null
         for (i in 0 until assets.length()) {
             val a = assets.getJSONObject(i)
             val url = a.optString("browser_download_url")
             if (!a.optString("name").endsWith(".apk", ignoreCase = true)) continue
             // hanya APK yang diunggah ke Release repo ini; tolak URL lain walau JSON-nya berkata begitu
-            if (!url.startsWith(DOWNLOAD_PREFIX)) continue
+            if (!apkUrlSah(url)) continue
+            if (a.optLong("size") !in 1..MAX_APK_BYTES) continue
             val digest = if (a.isNull("digest")) "" else a.optString("digest")
             return UpdateInfo(
-                version = tag.removePrefix("v"),
+                version = version,
                 tag = tag,
                 apkUrl = url,
                 size = a.optLong("size"),
@@ -205,6 +231,10 @@ object Updater {
      */
     suspend fun download(ctx: Context, info: UpdateInfo, onProgress: (Long, Long) -> Unit): File =
         withContext(Dispatchers.IO) {
+            // info bisa datang dari jalur mana pun: nama berkas dan URL divalidasi ulang di sini.
+            require(versionFromTag("v" + info.version) == info.version) { "versi pembaruan tidak sah" }
+            require(apkUrlSah(info.apkUrl)) { "URL pembaruan tidak sah" }
+            if (info.size !in 1..MAX_APK_BYTES) throw IOException("ukuran pembaruan tidak wajar")
             val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() } // sisa unduhan lama
             val part = File(dir, "Bungkus-${info.version}.apk.part")
@@ -228,6 +258,7 @@ object Updater {
                                 output.write(buf, 0, n)
                                 md.update(buf, 0, n)
                                 done += n
+                                if (done > MAX_APK_BYTES) throw IOException("unduhan pembaruan melewati batas ukuran")
                                 val now = SystemClock.elapsedRealtime()
                                 if (now - lastTick >= 150) {
                                     lastTick = now

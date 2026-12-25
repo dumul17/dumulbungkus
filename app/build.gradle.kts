@@ -13,8 +13,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 826
-        versionName = "0.36.615"
+        versionCode = 827
+        versionName = "0.36.616"
         // AppAuth: skema balasan login Google (harus sama dengan redirect URI klien OAuth: app.dumulbungkus:/oauth2redirect)
         manifestPlaceholders["appAuthRedirectScheme"] = "app.dumulbungkus"
     }
@@ -49,12 +49,14 @@ android {
 
     buildTypes {
         getByName("debug") {
-            signingConfigs.findByName("fixed")?.let { signingConfig = it }
+            // v0.36.616: debug debuggable tidak pernah bertanda kunci rilis, walau
+            // keystore tersedia di CI. Artifact debug publik tidak boleh bisa
+            // menimpa instalasi rilis lalu membuka data lewat run-as.
         }
         // release: R8 (kecilkan + obfuscate) dan buang resource yang tidak terpakai. AGP 9 mewajibkan
         // proguard-android-optimize.txt; pass optimasi kode tetap dimatikan -dontoptimize di
-        // proguard-rules.pro supaya perilaku/build tidak berubah diam-diam. Kunci sama dengan debug,
-        // jadi release dan debug bisa saling menimpa tanpa uninstall (kalau tidak ada Secrets: kunci debug bawaan)
+        // proguard-rules.pro supaya perilaku/build tidak berubah diam-diam.
+        // Debug sengaja tidak memakai kunci ini (v0.36.616), jadi debug tidak bisa menimpa rilis.
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true

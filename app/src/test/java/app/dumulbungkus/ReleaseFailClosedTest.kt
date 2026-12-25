@@ -77,10 +77,13 @@ class ReleaseFailClosedTest {
     }
 
     @Test fun semuaActionWorkflowDiPinShaDanVersi() {
+        // v0.36.616: composite action lokal ikut dipindai, bukan cuma workflow.
         val folder = File(repo(), ".github/workflows")
-        val berkas = folder.listFiles().orEmpty()
+        val composite = File(repo(), ".github/actions")
+        val berkas = (folder.listFiles().orEmpty().toList() +
+            if (composite.isDirectory) composite.walkTopDown().filter { it.isFile }.toList() else emptyList())
             .filter { it.isFile && (it.extension == "yml" || it.extension == "yaml") }
-            .sortedBy { it.name }
+            .sortedBy { it.path }
         assertTrue("workflow tidak ketemu", berkas.isNotEmpty())
         var totalUses = 0
         for (f in berkas) {
@@ -194,5 +197,46 @@ class ReleaseFailClosedTest {
         assertTrue("cek REQUIRE_FIXED hilang dari gradle", "DUMULTERA_REQUIRE_FIXED" in gradle)
         assertTrue("penolakan kunci kosong hilang", "menolak build rilis tanpa kunci tetap" in gradle)
         assertTrue("penolakan sandi kosong hilang", "menolak build rilis tanpa sandi keystore" in gradle)
+    }
+
+    @Test fun checkoutTanpaKredensialMenetapDanDebugTanpaKunciRilis() {
+        // v0.36.616 batch CI: token checkout tidak menetap di .git/config saat
+        // Gradle repo jalan; debug debuggable tidak bertanda kunci rilis dan
+        // artifact-nya berumur pendek; wrapper jar/skrip dipin hash-nya.
+        val akar = repo()
+        var checkout = 0
+        for (nama in listOf("build.yml", "dependency-submission.yml")) {
+            val wf = File(akar, ".github/workflows/$nama").readText()
+            val n = Regex("actions/checkout@").findAll(wf).count()
+            checkout += n
+            assertEquals(
+                "persist-credentials: false kurang di $nama",
+                n,
+                Regex("persist-credentials: false").findAll(wf).count(),
+            )
+        }
+        assertEquals("jumlah checkout berubah, cek persist-credentials jalur barunya", 3, checkout)
+        val build = workflow()
+        assertTrue("artifact debug tanpa retensi pendek", "retention-days: 7" in build)
+        val gradle = File(akar, "app/build.gradle.kts").readText()
+        val debug = gradle.substringAfter("getByName(\"debug\")").substringBefore("getByName(\"release\")")
+        assertTrue("debug kembali bertanda kunci rilis", "signingConfig" !in debug)
+        fun sha256(f: File): String = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+        assertEquals(
+            "gradle-wrapper.jar berubah tanpa keputusan sadar",
+            "498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17",
+            sha256(File(akar, "gradle/wrapper/gradle-wrapper.jar")),
+        )
+        assertEquals(
+            "gradlew berubah tanpa keputusan sadar",
+            "9cbbb4d68ff7fb5211c4d58f598ac9d8664c05fdcd1e5f59b7f2c3ac1ee00af0",
+            sha256(File(akar, "gradlew")),
+        )
+        assertEquals(
+            "gradlew.bat berubah tanpa keputusan sadar",
+            "0185617ab5c6acf9cefc39d786a8193cae26f351ef09de5986aafa70f3a475d2",
+            sha256(File(akar, "gradlew.bat")),
+        )
     }
 }

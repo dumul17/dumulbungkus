@@ -34,6 +34,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Tag harus sama dengan versionName, dicek sebelum build mahal (dicek ulang di job release).
       - name: Cek tag sama dengan versionName
@@ -113,6 +115,7 @@ jobs:
           name: dumulbungkus-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           compression-level: 0
+          retention-days: 7
 
       # Kalau debug diminta, release dibuild terpisah dan tidak boleh menggagalkan debug (investigasi R8 butuh debug tetap
       # jadi). Kalau tidak, release adalah satu-satunya hasil: gagal = run merah, supaya ship tahu build gagal.
@@ -192,6 +195,8 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Ambil APK release dari job build
         env:
