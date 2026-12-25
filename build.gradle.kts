@@ -42,7 +42,7 @@ buildscript {
 }
 
 plugins {
-    // v0.36.609: tangga kelima: AGP 9.4.1 + Gradle 9.6.0 (minimum resmi AGP 9.4),
+    // v0.36.610: AGP 9.4.1 tetap, Gradle naik bertahap ke 9.7.1,
     // JDK CI 25. Kotlin 2.5.0 kompatibel penuh (Gradle 8.14-9.8.1, AGP 8.8.2-9.4.1).
     id("com.android.application") version "9.4.1" apply false
     id("com.android.library") version "9.4.1" apply false

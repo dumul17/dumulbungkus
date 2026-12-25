@@ -1,0 +1,1 @@
+Build toolchain stepped up to Gradle 9.7.1. AGP, Kotlin, and CI JDK unchanged. No app feature changes.

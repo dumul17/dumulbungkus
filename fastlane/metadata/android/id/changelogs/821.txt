@@ -1,0 +1,1 @@
+Toolchain build naik bertahap ke Gradle 9.7.1. AGP, Kotlin, dan JDK CI tetap. Tidak ada perubahan fitur aplikasi.

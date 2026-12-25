@@ -113,15 +113,15 @@ class ReleaseFailClosedTest {
     }
 
     @Test fun toolchainGradleAgpKotlinTetapSepasang() {
-        // v0.36.609: tangga kelima: Gradle 9.6.0 + AGP 9.4.1 + JDK CI 25,
+        // v0.36.610: tangga Gradle saja: Gradle 9.7.1 + AGP 9.4.1 + JDK CI 25,
         // kompatibel penuh dengan Kotlin 2.5.0. Menaikkan salah satunya sendirian
         // harus memerahkan pagar ini supaya pasangan barunya dicek dulu, bukan diam-diam.
         val akar = repo()
         val wrapper = File(akar, "gradle/wrapper/gradle-wrapper.properties").readText()
-        assertTrue("Gradle wrapper berubah dari 9.6.0", "gradle-9.6.0-bin.zip" in wrapper)
+        assertTrue("Gradle wrapper berubah dari 9.7.1", "gradle-9.7.1-bin.zip" in wrapper)
         assertTrue(
-            "checksum distribusi Gradle 9.6.0 hilang/berubah",
-            "distributionSha256Sum=bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01" in wrapper,
+            "checksum distribusi Gradle 9.7.1 hilang/berubah",
+            "distributionSha256Sum=acd53f1edaf02f1a8ff99879f8a34b302661a057d9b063ae9e35b552f804d20a" in wrapper,
         )
         val root = File(akar, "build.gradle.kts").readText()
         assertEquals(
