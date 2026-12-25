@@ -113,21 +113,21 @@ class ReleaseFailClosedTest {
     }
 
     @Test fun toolchainGradleAgpKotlinTetapSepasang() {
-        // v0.36.608: tangga keempat: Gradle 9.5.0 + AGP 9.3.3 + JDK CI 25,
+        // v0.36.609: tangga kelima: Gradle 9.6.0 + AGP 9.4.1 + JDK CI 25,
         // kompatibel penuh dengan Kotlin 2.5.0. Menaikkan salah satunya sendirian
         // harus memerahkan pagar ini supaya pasangan barunya dicek dulu, bukan diam-diam.
         val akar = repo()
         val wrapper = File(akar, "gradle/wrapper/gradle-wrapper.properties").readText()
-        assertTrue("Gradle wrapper berubah dari 9.5.0", "gradle-9.5.0-bin.zip" in wrapper)
+        assertTrue("Gradle wrapper berubah dari 9.6.0", "gradle-9.6.0-bin.zip" in wrapper)
         assertTrue(
-            "checksum distribusi Gradle 9.5.0 hilang/berubah",
-            "distributionSha256Sum=553c78f50dafcd54d65b9a444649057857469edf836431389695608536d6b746" in wrapper,
+            "checksum distribusi Gradle 9.6.0 hilang/berubah",
+            "distributionSha256Sum=bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01" in wrapper,
         )
         val root = File(akar, "build.gradle.kts").readText()
         assertEquals(
-            "AGP application+library harus sama-sama 9.3.3",
+            "AGP application+library harus sama-sama 9.4.1",
             2,
-            Regex("""version "9\.3\.3"""").findAll(root).count(),
+            Regex("""version "9\.4\.1"""").findAll(root).count(),
         )
         assertTrue(
             "plugin Compose 2.5.0 penyejajar versi KGP hilang",
