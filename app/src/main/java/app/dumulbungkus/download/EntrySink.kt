@@ -47,7 +47,9 @@ interface EntrySink {
 
 /** Menulis ke satu zip yang sedang dialirkan. */
 class ZipSink(private val zip: ZipOutputStream) : EntrySink {
-    override fun begin(name: String, resumeAt: Long) = zip.putNextEntry(ZipEntry(name))
+    // v0.36.601: pertahanan terakhir zip-slip di pintu tulis; nama rencana sudah aman dari
+    // ZipNames.planNames, jadi ini hanya menangkap pemanggil yang melewati rencana.
+    override fun begin(name: String, resumeAt: Long) = zip.putNextEntry(ZipEntry(ZipNames.safeEntryPath(name)))
     override fun write(b: ByteArray, off: Int, len: Int) = zip.write(b, off, len)
     override fun end() = zip.closeEntry()
 }

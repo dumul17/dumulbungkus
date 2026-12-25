@@ -423,6 +423,9 @@ class ZipDownloader(
         val buf = ByteArray(64 * 1024)
         val okNames = HashSet<String>() // lihat downloadToZip
         val seenNames = HashSet<String>() // v0.36.111: nama entry zip lama yang sudah dibaca
+        // v0.36.601: nama yang sudah/akan tertulis di zip baru; entry luar rencana yang namanya
+        // dibersihkan ("../a.txt" -> "a.txt") tidak boleh bentrok dengan rencana/laporan.
+        val usedOut = HashSet<String>(byName.keys).apply { add(FAIL_REPORT) }
         val setAsideOld = LinkedHashSet<String>() // v0.36.580 r4: entry HLS/DASH lama yang tidak disalin di lintasan utama
         val total = failed.size
         val overallTotal = failed.sumOf { it.file.size }
@@ -478,9 +481,14 @@ class ZipDownloader(
                             brokenExtra += "$name — isi zip lama rusak, tidak disalin"
                             break
                         }
-                        // file yang tidak ada di rencana (atau sudah utuh): salin apa adanya
-                        onProgress(ZipProgress(0, total, "${labels.copyZip} $name", 0, 0, completed, overallTotal))
-                        zip.putNextEntry(ZipEntry(name))
+                        // file yang tidak ada di rencana (atau sudah utuh): salin isinya, namanya
+                        // dibersihkan dulu (v0.36.601): zip lama buatan alat lain bisa memuat
+                        // "../nama", "/nama", "..\nama", "C:/nama" dan itu tidak diteruskan
+                        // jadi zip-slip di zip baru. Bentrok sesudah dibersihkan diberi nomor.
+                        val outName = ZipNames.unique(ZipNames.safeEntryPath(name), usedOut) +
+                            if (name.endsWith('/') || name.endsWith('\\')) "/" else ""
+                        onProgress(ZipProgress(0, total, "${labels.copyZip} $outName", 0, 0, completed, overallTotal))
+                        zip.putNextEntry(ZipEntry(outName))
                         var broken = false
                         while (true) {
                             ensureActive()
@@ -535,7 +543,7 @@ class ZipDownloader(
                     var broken = false
                     var streamDead = false // zip lama habis di tengah entry ini: sesudah file ini tidak ada entry lagi
                     if (ff.file.size > 0) {
-                        zip.putNextEntry(ZipEntry(name))
+                        zip.putNextEntry(ZipEntry(ZipNames.safeEntryPath(name))) // v0.36.601: pertahanan terakhir, nama rencana sudah aman
                         entry.open = true
                         entry.prefilled = true // byte salinan zip lama; pumpHls wajib memverifikasinya dulu (580 r3)
                         while (true) {
@@ -600,7 +608,7 @@ class ZipDownloader(
             // (bisa jadi video utuh). Disalin terpisah bernama "(lama)", tidak pernah disambung ke unduhan baru.
             val rescue = setAsideOld.filterTo(HashSet()) { it !in okNames }
             if (rescue.isNotEmpty()) {
-                val used = HashSet<String>(seenNames).apply { addAll(byName.keys) }
+                val used = usedOut // v0.36.601: bentrok dinilai terhadap nama yang benar-benar tertulis
                 ZipInputStream(BufferedInputStream(source(), 64 * 1024)).use { zin ->
                     while (rescue.isNotEmpty()) {
                         ensureActive()
@@ -641,7 +649,8 @@ class ZipDownloader(
     }
 
     /** v0.36.580 r4: `a/v.ts` jadi `a/v (lama).ts`, lalu `(lama 2)`, dst; nama yang sudah dipakai dilewati. */
-    private fun oldCopyName(name: String, used: MutableSet<String>): String {
+    private fun oldCopyName(rawName: String, used: MutableSet<String>): String {
+        val name = ZipNames.safeEntryPath(rawName) // v0.36.601: salinan lama tidak meneruskan zip-slip
         val dot = name.lastIndexOf('.').takeIf { it > name.lastIndexOf('/') + 1 } ?: name.length
         var n = 1
         while (true) {

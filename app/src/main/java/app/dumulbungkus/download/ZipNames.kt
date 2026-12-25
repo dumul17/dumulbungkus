@@ -40,13 +40,17 @@ object ZipNames {
      * share berisi 184 file); kalau begitu pakai nama folder teratas, bukan nama file itu.
      */
     fun shareName(info: ShareInfo): String {
-        val t = info.title.trim('/').substringAfterLast('/')
+        // v0.36.601: judul share dari server bisa ".." / "..\..": itu bukan nama, jangan dipakai
+        // sebagai root entry atau nama zip (zip-slip). Segmen titik/spasi saja dibuang.
+        val t = info.title.replace('\\', '/').trim('/').substringAfterLast('/')
+            .takeUnless { dotOnly(it) }.orEmpty()
         val titleIsAFile = t.isNotEmpty() && info.files.size > 1 && info.files.any { it.name == t }
         if (t.isNotEmpty() && !titleIsAFile) return t
         val tops = info.files
             .map { it.path.replace('\\', '/').trim('/') }
             .filter { it.contains('/') }
             .map { it.substringBefore('/') }
+            .filter { !dotOnly(it) }
             .toSet()
         val allInFolders = info.files.all { it.path.replace('\\', '/').trim('/').contains('/') }
         return if (tops.size == 1 && allInFolders) tops.first() else ""
@@ -60,8 +64,11 @@ object ZipNames {
      */
     fun planNames(info: ShareInfo, keepFolders: Boolean, reserveReport: Boolean): List<String> {
         val used = newUsed(reserveReport)
-        val prefix = info.title.trimEnd('/')
-        val root = info.title.trim('/').substringAfterLast('/')
+        // v0.36.601: prefix/root dinormalkan ke "/" dulu; root ".." (atau segmen titik/spasi saja)
+        // tidak pernah jadi awalan entry, root drive "C:" jadi "C_".
+        val prefix = info.title.replace('\\', '/').trimEnd('/')
+        val root = prefix.substringAfterLast('/').takeUnless { dotOnly(it) }
+            ?.let { if (it.matches(DRIVE)) it.replace(':', '_') else it }.orEmpty()
         fun nameOf(f: RemoteFile) = if (keepFolders) entryName(f, prefix, root) else flatName(f)
         val stable = HashMap<String, String>()
         // v0.36.575 r2 (M13): tujuan folder (tanpa cadangan laporan) membedakan nama menurut bentuk yang mendarat di
@@ -72,20 +79,42 @@ object ZipNames {
         return info.files.distinctBy { it.path }.map { f -> stable[f.path] ?: unique(nameOf(f), used, key) }
     }
 
+    /** Segmen yang isinya titik/spasi saja (".", "..", ".. ", ". ."): di pengekstrak Windows bisa jadi "..". */
+    private fun dotOnly(seg: String): Boolean = seg.isNotEmpty() && seg.all { it == '.' || it == ' ' }
+
+    private val DRIVE = Regex("[A-Za-z]:")
+
+    /**
+     * v0.36.601: path entry yang aman ditulis ke zip/folder tujuan. Backslash jadi "/", segmen
+     * kosong dan segmen titik/spasi saja dibuang (termasuk ".." dan ".. "), segmen drive pertama
+     * "C:" jadi "C_". Nama sah tidak disentuh ("a:b.mp4", ".hidden", "folder." tetap). Hasil
+     * kosong jadi "file", jadi tidak pernah ada entry "../nama", "/nama", atau "C:/nama".
+     */
+    fun safeEntryPath(name: String): String {
+        val parts = name.replace('\\', '/').split('/')
+            .filter { it.isNotEmpty() && !dotOnly(it) }
+            .mapIndexed { i, seg -> if (i == 0 && seg.matches(DRIVE)) seg.replace(':', '_') else seg }
+        return parts.joinToString("/").ifEmpty { "file" }
+    }
+
     /** Path di dalam zip/folder: dimulai dari nama folder share, tanpa "/" depan dan tanpa "..". */
     private fun entryName(f: RemoteFile, prefix: String, root: String): String {
         val raw = f.path.replace('\\', '/')
         val inRoot = prefix.isNotEmpty() && raw.startsWith("$prefix/")
         val rel = if (inRoot) raw.removePrefix("$prefix/") else raw
-        val parts = rel.split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
-        val joined = parts.joinToString("/").ifEmpty { f.name.ifEmpty { "file" } }
+        // v0.36.601: rel dan fallback nama file sama-sama lewat safeEntryPath; dulu fallback
+        // f.name mentah ("../evil.txt") dan root ".." lolos jadi entry zip-slip.
+        val joined = safeEntryPath(rel).takeIf { rel.split('/').any { s -> s.isNotEmpty() && !dotOnly(s) } }
+            ?: safeEntryPath(f.name)
         return if (inRoot && root.isNotEmpty()) "$root/$joined" else joined
     }
 
     /** Tanpa struktur folder: hanya nama file-nya (nama kembar dibedakan oleh [unique]). */
     private fun flatName(f: RemoteFile): String {
         val last = f.path.replace('\\', '/').substringAfterLast('/')
-        return if (last.isEmpty() || last == "." || last == "..") f.name.ifEmpty { "file" } else last
+        // v0.36.601: fallback f.name juga hanya daun amannya, bukan path mentah.
+        return if (last.isEmpty() || dotOnly(last)) safeEntryPath(f.name).substringAfterLast('/')
+        else if (last.matches(DRIVE)) last.replace(':', '_') else last
     }
 
     /**
@@ -96,7 +125,10 @@ object ZipNames {
      * memakai bentuk ini, supaya yang dicari, dicatat, dan dikunci sama dengan yang ada di folder.
      */
     fun safSegment(seg: String): String =
-        seg.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F\\u007F]"), "_").ifEmpty { "_" }
+        // v0.36.601: segmen "."/".." (dan bentuk titik/spasi lain) tidak pernah diminta ke
+        // penyedia SAF sebagai nama folder/file; bentuk mendaratnya "_".
+        if (dotOnly(seg)) "_"
+        else seg.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F\\u007F]"), "_").ifEmpty { "_" }
 
     /**
      * v0.36.586 (M13): subfolder [seg] di [kids]: nama persis dulu, lalu tanpa membedakan huruf besar-kecil.

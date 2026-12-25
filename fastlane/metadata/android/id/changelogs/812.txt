@@ -1,0 +1,1 @@
+Keamanan nama berkas: folder share bernama ".." dan entry zip lama seperti "../nama" tidak lagi diteruskan apa adanya ke zip atau folder tujuan, jadi hasil unduhan tidak bisa menulis keluar folder saat diekstrak. Nama yang bentrok sesudah dibersihkan diberi nomor.

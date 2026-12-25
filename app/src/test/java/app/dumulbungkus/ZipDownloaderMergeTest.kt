@@ -144,6 +144,27 @@ class ZipDownloaderMergeTest {
         assertTrue(server.hits.isEmpty()) // yang sudah utuh tidak diunduh lagi
     }
 
+    @Test fun extraEntriesZipSlipDibersihkanDanBentrokDiberiNomor() {
+        // v0.36.601: entry luar rencana dari zip lama tidak diteruskan apa adanya; "../Album/a.bin"
+        // dibersihkan jadi "Album/a.bin" lalu bentrok rencana jadi "Album/a (2).bin", bukan
+        // ZipException dan bukan zip-slip di zip baru.
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rf("/Album/a.bin", aData.size, "${server.base}/a.bin"))
+        val plan = dl.plan(info, true, true)
+        val aName = plan.single().name
+        val old = zipOf {
+            put("../Album/a.bin", "selundupan".toByteArray())
+            put("/abs.txt", "abs".toByteArray())
+            put("..\\win.txt", "win".toByteArray())
+            put(aName, aData)
+        }
+        val m = merge(dl, plan, old)
+        assertTrue(m.still.isEmpty())
+        assertEquals(listOf("Album/a (2).bin", "abs.txt", "win.txt", aName), m.entries.keys.toList())
+        assertTrue(server.hits.isEmpty())
+    }
+
     @Test fun cleanlyClosedPartialEntryResumesFromItsLastByte() {
         val fake = FakeExtractor()
         val dl = ZipDownloader(extractorFor = { fake })

@@ -1,0 +1,1 @@
+File name safety: a share folder named ".." and old zip entries such as "../name" are no longer copied as-is into the destination zip or folder, so downloads cannot write outside the folder when extracted. Names that collide after cleaning get numbered.

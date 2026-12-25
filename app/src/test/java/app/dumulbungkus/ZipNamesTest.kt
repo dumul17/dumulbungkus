@@ -144,6 +144,49 @@ class ZipNamesTest {
         assertEquals("a.mp4", ZipNames.finalLeaf("a.mp4", null))
     }
 
+    // ---- v0.36.601: zip-slip root share dan bentuk nama lawan ----
+
+    @Test fun rootShareTitikTidakJadiAwalanEntry() {
+        // dulu: "../nama.txt" (zip dan folder), "./nama.txt", "C:/nama.txt"
+        assertEquals(listOf("nama.txt"), ZipNames.planNames(ShareInfo("..", listOf(f("../nama.txt"))), true, true))
+        assertEquals(listOf("nama.txt"), ZipNames.planNames(ShareInfo("..", listOf(f("../nama.txt"))), true, false))
+        assertEquals(listOf("nama.txt"), ZipNames.planNames(ShareInfo("a/../..", listOf(f("a/../../nama.txt"))), true, true))
+        assertEquals(listOf("nama.txt"), ZipNames.planNames(ShareInfo(".", listOf(f("./nama.txt"))), true, true))
+        assertEquals(listOf("nama.txt"), ZipNames.planNames(ShareInfo("..\\..", listOf(f("..\\..\\nama.txt"))), true, true))
+        assertEquals(listOf("C_/nama.txt"), ZipNames.planNames(ShareInfo("C:", listOf(f("C:/nama.txt"))), true, true))
+        // root sah tidak berubah
+        assertEquals(listOf("Album/nama.txt"), ZipNames.planNames(ShareInfo("Album", listOf(f("Album/nama.txt"))), true, true))
+    }
+
+    @Test fun fallbackDanFlatTidakMeneruskanPathMentah() {
+        // dulu semuanya "../evil.txt" / ".."
+        assertEquals(listOf("evil.txt"), ZipNames.planNames(ShareInfo("", listOf(f("..", "../evil.txt"))), true, true))
+        assertEquals(listOf("file"), ZipNames.planNames(ShareInfo("", listOf(f("", ".."))), true, true))
+        assertEquals(listOf("evil.txt"), ZipNames.planNames(ShareInfo("", listOf(f("..", "../evil.txt"))), false, true))
+        assertEquals(listOf("x.txt"), ZipNames.planNames(ShareInfo("", listOf(f("a/..", "x.txt"))), false, true))
+        assertEquals(listOf("nama.txt"), ZipNames.planNames(ShareInfo("", listOf(f("Album/nama.txt"))), false, true))
+    }
+
+    @Test fun safeEntryPathDanSafMenolakSegmenTitik() {
+        assertEquals("x.txt", ZipNames.safeEntryPath("../x.txt"))
+        assertEquals("x.txt", ZipNames.safeEntryPath("..\\x.txt"))
+        assertEquals("abs/x.txt", ZipNames.safeEntryPath("/abs/x.txt"))
+        assertEquals("C_/x.txt", ZipNames.safeEntryPath("C:/x.txt"))
+        assertEquals("x.txt", ZipNames.safeEntryPath(".. /x.txt")) // bentuk titik/spasi: Windows bisa melipatnya jadi ".."
+        assertEquals("a/x.txt", ZipNames.safeEntryPath("a/../../x.txt"))
+        assertEquals("file", ZipNames.safeEntryPath(".."))
+        // nama sah tidak disentuh
+        assertEquals("a:b.mp4", ZipNames.safeEntryPath("a:b.mp4"))
+        assertEquals(".hidden/folder.", ZipNames.safeEntryPath(".hidden/folder."))
+        assertEquals("_/x.txt", ZipNames.safPath("../x.txt"))
+        assertEquals("_", ZipNames.safSegment(".."))
+        assertEquals("_", ZipNames.safSegment("."))
+        assertEquals(setOf("_/x.ts", "_/x.mp4"), ZipNames.folderTargets(listOf("../x.ts"), true, true))
+        // nama zip dari judul ".." jatuh ke id sumber, bukan "...zip"
+        assertEquals("terabox.zip", ZipNames.fileName(ShareInfo("..", listOf(f("a.jpg"), f("b.jpg")))))
+        assertEquals("", ZipNames.shareName(ShareInfo("002.mp4", listOf(f("../001.mp4"), f("../002.mp4")))))
+    }
+
     @Test fun folderTargetsNamaAktualBentrokTertangkap() {
         val a = ZipNames.folderTargets(listOf("a:b.mp4"), convertMp4 = true, autoMp4 = true)
         val b = ZipNames.folderTargets(listOf("a?b.mp4"), convertMp4 = true, autoMp4 = true)
