@@ -389,11 +389,17 @@ internal class TabHijack {
     }
 
 
-    /** v0.36.545: tab tujuan popup lahir: mulai pengawasan rantai pendaratannya dari alamat awal popup. */
-    fun attachDestChain(destWebKey: Int, openerHost: String, initialUrl: String, nowMs: Long, hostOf: (String) -> String) {
+    /**
+     * v0.36.545: tab tujuan popup lahir: mulai pengawasan rantai pendaratannya dari alamat awal popup.
+     * v0.36.618 r2 (M6): popup yang langsung mendarat di pelempar link (l.facebook.com/facebook
+     * l.php) dihitung hop lintas pertama, jadi hop lanjutan ke iklan adalah hop kedua dan ditahan;
+     * mendarat di host login biasa tidak dihitung, callback perantara sesudahnya tetap lolos.
+     */
+    fun attachDestChain(destWebKey: Int, openerHost: String, initialUrl: String, nowMs: Long, hostOf: (String) -> String, sameSite: (String, String) -> Boolean, isLinkThrower: (String) -> Boolean) {
         if (openerHost.isEmpty()) return
         rantai.remove(destWebKey)
-        rantai[destWebKey] = Rantai(openerHost, hostOf(initialUrl), at = nowMs)
+        val awal = hostOf(initialUrl)
+        rantai[destWebKey] = Rantai(openerHost, awal, cross = if (awal.isNotEmpty() && !sameSite(awal, openerHost) && isLinkThrower(initialUrl)) 1 else 0, at = nowMs)
         while (rantai.size > MAX_CATATAN) rantai.remove(rantai.keys.first())
     }
 
@@ -412,6 +418,7 @@ internal class TabHijack {
         destWebKey: Int, url: String, gesture: Boolean, redirect: Boolean, enabled: Boolean, nowMs: Long,
         hostOf: (String) -> String, sameSite: (String, String) -> Boolean,
         isAllowed: (String) -> Boolean, trustedNav: (String) -> Boolean, isShare: (String) -> Boolean,
+        isLinkThrower: (String) -> Boolean,
     ): Boolean {
         val r = rantai[destWebKey] ?: return false
         if (gesture && !redirect) { rantai.remove(destWebKey); return false }
@@ -419,7 +426,12 @@ internal class TabHijack {
         val h = hostOf(url)
         if (h.isEmpty()) return false
         if (sameSite(h, r.lastHost) || sameSite(h, r.openerHost)) { r.lastHost = h; return false }
-        if (isAllowed(h) || trustedNav(h) || isShare(url)) { r.lastHost = h; return false }
+        // v0.36.618 r2 (M6): hanya hop pelempar link (l.facebook.com/facebook l.php) yang DIHITUNG
+        // sebagai hop lintas: rantai pembuka -> l.php -> iklan ditahan di hop iklan. Host login biasa
+        // tidak dihitung, jadi login facebook/google -> callback perantara (firebaseapp.com) tetap
+        // hop lintas pertama yang lolos. Tujuan diizinkan/share tidak dihitung: pilihan user sendiri.
+        if (isLinkThrower(url)) { r.cross++; r.lastHost = h; return false }
+        if (trustedNav(h) || isAllowed(h) || isShare(url)) { r.lastHost = h; return false }
         r.cross++
         val zone = url.substringAfter('?', "").split('&').any { it.substringBefore('=').equals("zoneid", true) }
         if (r.cross >= 2 || zone) return true
@@ -435,9 +447,10 @@ internal class TabHijack {
         destWebKey: Int, url: String, enabled: Boolean, nowMs: Long,
         hostOf: (String) -> String, sameSite: (String, String) -> Boolean,
         isAllowed: (String) -> Boolean, trustedNav: (String) -> Boolean, isShare: (String) -> Boolean,
-): Boolean {
+        isLinkThrower: (String) -> Boolean,
+    ): Boolean {
         if (rantai[destWebKey]?.assessedUrl?.trimEnd('/') == url.trimEnd('/')) return false
-        return destChainHeld(destWebKey, url, false, true, enabled, nowMs, hostOf, sameSite, isAllowed, trustedNav, isShare)
+        return destChainHeld(destWebKey, url, false, true, enabled, nowMs, hostOf, sameSite, isAllowed, trustedNav, isShare, isLinkThrower)
     }
 
     companion object {
@@ -509,6 +522,11 @@ internal class TahanSusulan {
 
     private val catatan = LinkedHashMap<Int, Catatan>()
 
+    // v0.36.618: tanda sudah dinilai terpisah dari catatan pengawasan, supaya muat internal/user
+    // (Buka spanduk, alamat diketik, pulihkan tab) bisa ditandai sebelum ada catatan susulan;
+    // penilaian pola POST di onPageStarted hanya untuk alamat yang belum dinilai jalur lain.
+    private val dinilai = LinkedHashMap<Int, String>()
+
     /** TAHAN baru saja terjadi di tab [key] dari halaman [asalHost]: mulai (atau segarkan) pengawasan susulannya. */
     fun noteTahan(key: Int, asalHost: String) {
         if (asalHost.isEmpty()) return
@@ -525,12 +543,20 @@ internal class TahanSusulan {
     /** Tab [key] ditutup: catatan dibuang. */
     fun forget(key: Int) {
         catatan.remove(key)
+        dinilai.remove(key)
     }
 
     /** Alamat [url] di tab [key] sudah dinilai dan diloloskan jalur lain: onPageStarted tidak menilai ulang. */
     fun markAssessed(key: Int, url: String) {
         catatan[key]?.assessedUrl = url
+        dinilai.remove(key)
+        dinilai[key] = url
+        while (dinilai.size > TabHijack.MAX_CATATAN) dinilai.remove(dinilai.keys.first())
     }
+
+    /** v0.36.618: alamat [url] di tab [key] sudah dinilai jalur lain (NavGuard/muat internal/user). */
+    fun sudahDinilai(key: Int, url: String): Boolean =
+        (dinilai[key] ?: catatan[key]?.assessedUrl)?.trimEnd('/') == url.trimEnd('/')
 
     /**
      * Navigasi halaman utama tab [key] ke [url] ditahan sebagai susulan TAHAN: tab ini baru kena TAHAN dan belum
@@ -586,7 +612,7 @@ internal class TahanSusulan {
         trustedNav: (String) -> Boolean,
         isShare: (String) -> Boolean,
     ): Boolean {
-        if (catatan[key]?.assessedUrl?.trimEnd('/') == url.trimEnd('/')) return false
+        if (sudahDinilai(key, url)) return false
         return held(key, url, false, pageHost, enabled, hostOf, sameSite, isAllowed, trustedNav, isShare)
     }
 

@@ -193,7 +193,11 @@ class BrowserActivity : AppCompatActivity() {
         override fun current(w: WebView): Boolean = w === web && !isFinishing && !isDestroyed
         override fun later(w: WebView, delayMs: Long, block: () -> Unit) { w.postDelayed({ block() }, delayMs) }
         override fun probeEmpty(w: WebView, act: (Boolean) -> Unit) { DocProbe.run(w) { act(it == "empty") } }
-        override fun reload(w: WebView) { w.reload() }
+        override fun reload(w: WebView) {
+            // v0.36.618 r2: muat ulang user/internal alamat sekarang sudah dinilai, pola POST tidak menilai ulang
+            w.url?.let { tabHijack.markAssessed(System.identityHashCode(w), it); tahanSusulan.markAssessed(System.identityHashCode(w), it) }
+            w.reload()
+        }
         override fun tabUrl(): String = curTab().url
         override fun loadFresh(w: WebView, url: String, back: List<String>) {
             val t = curTab()
@@ -202,6 +206,7 @@ class BrowserActivity : AppCompatActivity() {
             wipeHistory = true
             w.stopLoading()
             PageAutoplay.apply(w, url) // v0.36.158
+            tahanSusulan.markAssessed(System.identityHashCode(w), url) // v0.36.618: muat segar internal, bukan POST pola
             w.loadUrl(url)
         }
         override fun armFbHome(w: WebView) { fbHome.arm(w) }
@@ -499,7 +504,7 @@ class BrowserActivity : AppCompatActivity() {
             if (KonteksBasi.sesiSegar(incognito, gen, incognitoGen)) popup?.show(url, incognito)
         }
         override fun openTab(url: String, openerKey: Int, incognito: Boolean, gen: Int) = openPopupTab(url, openerKey, incognito, gen)
-    }, tabHijack)
+    }, tabHijack, tahanSusulan)
 
     /** v0.36.272: pencatatan, pemindaian, dan pengukuran temuan (dipindah ke [SniffCollector]); dideklarasikan sesudah [probePool] dan [probeClient]. */
     private val collector: SniffCollector = SniffCollector(this, probePool, probeClient, object : SniffCollector.Page {
@@ -672,6 +677,8 @@ class BrowserActivity : AppCompatActivity() {
         override fun goForward() {
             if (!web.canGoForward()) return
             tabHijack.userTookOver(System.identityHashCode(web)); tahanSusulan.userTookOver(System.identityHashCode(web)) // v0.36.525/598: Maju = user mengambil alih tab, sekelas Kembali
+            // v0.36.618 r2: tujuan Maju sudah dinilai user, pola POST tidak menahannya lagi di onPageStarted
+            web.copyBackForwardList().let { l -> l.getItemAtIndex(l.currentIndex + 1)?.url?.let { tabHijack.markAssessed(System.identityHashCode(web), it); tahanSusulan.markAssessed(System.identityHashCode(web), it) } }
             PageAutoplay.forHistory(web, 1) // v0.36.169 (audit #10)
             web.goForward()
         }
@@ -1117,6 +1124,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             t.url.startsWith("http") -> {
                 PageAutoplay.apply(w, t.url) // v0.36.158
+                tahanSusulan.markAssessed(System.identityHashCode(w), t.url) // v0.36.618: pulihkan tab, bukan POST pola
                 w.loadUrl(t.url)
             }
             else -> showStart(true) // tab baru: halaman awal buatan sendiri, tidak lagi langsung ke mesin pencari
@@ -1151,6 +1159,8 @@ class BrowserActivity : AppCompatActivity() {
                 // v0.36.371: dari rangkaian reel langsung ke halaman sebelumnya (beranda), seperti tombol "<" Reels di halaman
                 val l = web.copyBackForwardList()
                 val n = BackJump.stepsOutOfVertical((0..l.currentIndex).map { l.getItemAtIndex(it)?.url }, l.currentIndex)
+                // v0.36.618 r2: tujuan Kembali sudah dinilai user, pola POST tidak menahannya lagi lalu goBack sekali lagi
+                l.getItemAtIndex(l.currentIndex - n)?.url?.let { tabHijack.markAssessed(System.identityHashCode(web), it); tahanSusulan.markAssessed(System.identityHashCode(web), it) }
                 PageAutoplay.forHistory(web, -n) // v0.36.169 (audit #10)
                 if (n == 1) web.goBack() else web.goBackOrForward(-n)
             }
@@ -1195,6 +1205,7 @@ class BrowserActivity : AppCompatActivity() {
             tabHijack.attachDestChain(
                 System.identityHashCode(web), AdBlock.hostOf(opener.url), url,
                 android.os.SystemClock.elapsedRealtime(), AdBlock::hostOf,
+                AdBlock::sameSite, AdBlock::isLinkThrower,
             )
         }
         if (trail.isNotEmpty() && BrowserStore.tabs.size > before && dest !== opener) {

@@ -1,0 +1,1 @@
+Batch navigasi: popup dan navigasi skrip yang menyalahgunakan ketukan tautan ke situs lain kini ditahan, rantai lewat pelempar link Facebook tidak lagi mereset hitungan, dan pengawasan susulan dipasang juga oleh pola redirector, host iklan, popup skrip, serta form POST berpola.

@@ -304,7 +304,7 @@ class NavGuardTest {
         val susulan = fn.indexOf("val susulanHold = ")
         assertTrue("vonis tidak ketemu", tahan >= 0 && pola > tahan && bajak > pola && rantai > bajak && susulan > rantai)
         // TAHAN dari fallback memasang pengawasan susulan; ketukan tautan app dihitung tautan sungguhan
-        assertTrue(fn.contains("if (hold) susulan.noteTahan(System.identityHashCode(view), host.pageHost)"))
+        assertTrue(fn.contains("if (hold || shapeHold) susulan.noteTahan(System.identityHashCode(view), host.pageHost)"))
         assertTrue(fn.contains("TapTarget.onAppLink(hit.type, href)"))
         // yang ditahan jadi spanduk Buka (atau penutupan bajak), tidak ditandai sudah dinilai di helper
         assertTrue(fn.contains("if (!(hijackHold && host.hijackHeld(view, url))) host.held(url)"))

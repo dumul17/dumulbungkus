@@ -22,13 +22,14 @@ import app.dumulbungkus.browser.tools.PopupTrail
 import app.dumulbungkus.browser.tools.PopupVerdict
 import app.dumulbungkus.browser.tools.PopupWrap
 import app.dumulbungkus.browser.tools.TabHijack
+import app.dumulbungkus.browser.tools.TahanSusulan
 import app.dumulbungkus.browser.tools.TapTarget
 
 /**
  * v0.36.274: window.open / target=_blank dari halaman: WebView sementara menangkap alamatnya, lalu diputuskan jadi tab atau
  * diblokir ([PopupVerdict]). Dipindah apa adanya dari [BrowserActivity]; spanduk dan tab tetap milik Activity.
  */
-internal class PopupWindows(private val activity: AppCompatActivity, private val page: Page, private val tabHijack: TabHijack) {
+internal class PopupWindows(private val activity: AppCompatActivity, private val page: Page, private val tabHijack: TabHijack, private val susulan: TahanSusulan) {
 
     interface Page {
         val incognito: Boolean
@@ -111,7 +112,10 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             val wrapped = PopupWrap.targets(u, onLink, openerHost.isNotEmpty() && AdBlock.sameSite(AdBlock.hostOf(u), openerHost))
             val ad = AdBlock.shouldBlock(u, openerHost) || wrapped.any { AdBlock.shouldBlock(it, openerHost) } // popup ke host iklan: dibuang, tidak jadi tab
             // popup dari skrip (ketukan bukan pada tautan) ke situs lain: hampir selalu iklan; masuk pintu masuk login dan situs sendiri tetap boleh
-            val verdict = PopupVerdict.of(ad, AdBlock.enabled, onLink, { AdBlock.isAllowed(openerHost) }, { popupOk(u, openerHost) && wrapped.all { popupOk(it, openerHost) } })
+            // v0.36.618: onLink generik tidak cukup (sebokep -> kykay POPUP-TAB): anchor yang diketuk
+            // harus se-situs dengan tujuan popup; anchor satu situs + window.open lintas situs = skrip.
+            val genuine = hit != null && TapTarget.genuineLink(hit.type, hitExtra, u, AdBlock::hostOf, AdBlock::sameSite)
+            val verdict = PopupVerdict.of(ad, AdBlock.enabled, genuine, { AdBlock.isAllowed(openerHost) }, { popupOk(u, openerHost) && wrapped.all { popupOk(it, openerHost) } })
             // v0.36.445: bentuk redirector `/4/<hex32>` beda situs (araplhn.org/4/<hex>?refer=...) ditahan jadi spanduk Buka walau ketukannya di tautan
             // (vonis TAB); dinilai sesudah vonis iklan, SEBELUM burst, dan menang atas SCRIPT supaya Diagnosa mengukur polanya
             val shapeHeld = !ad && (NavGuard.shapeHeld(u, openerHost, AdBlock.enabled) || wrapped.any { NavGuard.shapeHeld(it, openerHost, AdBlock.enabled) })
@@ -130,6 +134,9 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             // v0.36.447: skrip awal-dokumen hanya berlaku dokumen berikutnya; pasang ulang di tab pembuka SEKARANG supaya muat ulang pertama sudah bersenjata
             if (wodFresh && view != null) activity.runOnUiThread { AdBlock.installFrames(view) }
             if (ad || scripted) {
+                // v0.36.618 (M7): popup iklan/skrip/pola/susulan pertama memasang pengawasan susulan
+                // di tab pembuka; navigasi lintas situs tanpa gestur berikutnya ikut ditahan.
+                if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) susulan.noteTahan(openerKey, openerHost)
                 AdBlock.blockedOnPage.incrementAndGet()
                 if (scripted) page.rememberBlocked(u, openerIncognito, openerGen)
                 activity.runOnUiThread {

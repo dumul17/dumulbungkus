@@ -282,6 +282,9 @@ object AdBlock {
      */
     fun isTrustedLoginNav(host: String): Boolean = NavHold.trustedLogin(host)
 
+    /** v0.36.618 r2 (M6): alamat pelempar link Facebook (l.facebook.com, facebook.com/l.php) saja. */
+    fun isLinkThrower(url: String): Boolean = NavHold.linkThrower(url)
+
     private val navLog = NavLog()
 
     /** Catat satu navigasi halaman utama untuk laporan Diagnosa ([navReport]); tidak dikosongkan saat halaman berganti. */

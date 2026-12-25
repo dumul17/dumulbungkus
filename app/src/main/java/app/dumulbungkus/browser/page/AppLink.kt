@@ -131,14 +131,15 @@ object AppLink {
     /**
      * v0.36.602 r2: alamat TAUTAN yang diketuk. Untuk gambar bertautan, `HitTestResult.extra` berisi alamat gambarnya,
      * bukan href (tombol magnet berupa `<img>` jadi ditolak); href-nya diambil lewat [WebView.requestFocusNodeHref],
-     * yang di WebView Chromium mengisi data pesan sebelum mengirimnya. Kosong = jatuh ke extra (ditolak, bukan lolos).
+     * yang di WebView Chromium mengisi data pesan sebelum mengirimnya. v0.36.618 r2: kosong = tanpa bukti
+     * (null), BUKAN extra gambar: alamat CDN thumbnail bukan href dan bisa se-situs tujuan secara kebetulan.
      */
     fun anchorHref(view: WebView, hit: WebView.HitTestResult?): String? {
         if (hit == null) return null
         if (hit.type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) return hit.extra
         val msg = Handler(Looper.getMainLooper()).obtainMessage()
         view.requestFocusNodeHref(msg)
-        return msg.peekData()?.getString("url")?.takeIf { it.isNotEmpty() } ?: hit.extra
+        return msg.peekData()?.getString("url")?.takeIf { it.isNotEmpty() }
     }
 
     /** true = ada aplikasi yang menerima. */

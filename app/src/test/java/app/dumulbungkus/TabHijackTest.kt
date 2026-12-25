@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.adblock.NavHold
 import app.dumulbungkus.browser.tools.TabHijack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -530,10 +531,10 @@ class TabHijackTest {
     // v0.36.545: rantai pendaratan tab tujuan bokepking; tab asal aman, tab tujuan berantai zoneid.
     private fun chain(t: TabHijack, url: String, gesture: Boolean = false, redirect: Boolean = true,
                       now: Long = 1_000L, trusted: Set<String> = emptySet(), allowed: Set<String> = emptySet()): Boolean =
-        t.destChainHeld(9, url, gesture, redirect, true, now, ::hostOf, ::sameSite, { it in allowed }, { it in trusted }, { false })
+        t.destChainHeld(9, url, gesture, redirect, true, now, ::hostOf, ::sameSite, { it in allowed }, { it in trusted }, { false }, NavHold::linkThrower)
 
     private fun sesudahDest(): TabHijack = TabHijack().also {
-        it.attachDestChain(9, "bokepking.cam", "https://crumpetprankerstench.com/css/a/nypd/2116749", 0L, ::hostOf)
+        it.attachDestChain(9, "bokepking.cam", "https://crumpetprankerstench.com/css/a/nypd/2116749", 0L, ::hostOf, ::sameSite, NavHold::linkThrower)
     }
 
     @Test fun rantaiTabTujuanBokepkingDitahan() {
@@ -564,6 +565,37 @@ class TabHijackTest {
         val m = sesudahDest()
         assertFalse(chain(m, "https://pendek.example/abc"))
         m.markChainAssessed(9, "https://pendek.example/abc")
-        assertFalse(m.destChainStartedHeld(9, "https://pendek.example/abc", true, 1_000L, ::hostOf, ::sameSite, { false }, { false }, { false }))
+        assertFalse(m.destChainStartedHeld(9, "https://pendek.example/abc", true, 1_000L, ::hostOf, ::sameSite, { false }, { false }, { false }, NavHold::linkThrower))
+    }
+
+    @Test fun rantaiLewatHostTepercayaTidakMeresetHitungan() {
+        // v0.36.618 M6: pembuka -> facebook l.php -> iklan dulu lolos (hop tepercaya mereset)
+        val login = setOf("facebook.com", "accounts.google.com")
+        val t = sesudahDest()
+        assertFalse(chain(t, "https://www.facebook.com/l.php?u=https%3A%2F%2Fiklan.example", trusted = login))
+        assertTrue(chain(t, "https://iklan.example/landing", trusted = login))
+        // popup langsung mendarat di host tepercaya: hop lanjutan ke iklan juga hop kedua
+        val u = TabHijack()
+        u.attachDestChain(9, "bokepking.cam", "https://www.facebook.com/l.php?u=x", 0L, ::hostOf, ::sameSite, NavHold::linkThrower)
+        assertTrue(chain(u, "https://iklan.example/landing", trusted = login))
+        // balik satu situs ke pembuka sesudah hop tepercaya tetap lolos
+        val v = sesudahDest()
+        assertFalse(chain(v, "https://accounts.google.com/o/oauth2/auth", trusted = login))
+        assertFalse(chain(v, "https://www.bokepking.cam/balik", trusted = login))
+        // tujuan diizinkan/share tidak dihitung: pilihan user sendiri
+        val w = sesudahDest()
+        assertFalse(chain(w, "https://diizinkan.example/x", allowed = setOf("diizinkan.example")))
+        assertFalse(chain(w, "https://pendek.example/abc", allowed = setOf("diizinkan.example")))
+        // v0.36.618 r2: login biasa tidak dihitung, callback perantara lolos (618 asli menahannya)
+        val fb = sesudahDest()
+        assertFalse(chain(fb, "https://www.facebook.com/login", trusted = login))
+        assertFalse(chain(fb, "https://xxx.firebaseapp.com/__/auth/handler", trusted = login))
+        val gg = TabHijack()
+        gg.attachDestChain(9, "bokepking.cam", "https://accounts.google.com/o/oauth2/auth", 0L, ::hostOf, ::sameSite, NavHold::linkThrower)
+        assertFalse(chain(gg, "https://xxx.firebaseapp.com/__/auth/handler", trusted = login))
+        // pelempar l.facebook.com tetap dihitung
+        val lf = sesudahDest()
+        assertFalse(chain(lf, "https://l.facebook.com/l.php?u=x", trusted = login))
+        assertTrue(chain(lf, "https://iklan.example/landing", trusted = login))
     }
 }

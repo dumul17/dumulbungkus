@@ -14,6 +14,7 @@ import app.dumulbungkus.browser.sniff.InlineFile
 import app.dumulbungkus.browser.sniff.SniffCollector
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tab.Incognito
+import app.dumulbungkus.browser.tools.AdShape
 import app.dumulbungkus.browser.tools.BackTrail
 import app.dumulbungkus.browser.tools.FreshLoadGuard
 import app.dumulbungkus.browser.tools.NetLog
@@ -161,7 +162,7 @@ internal class PageEvents(
                 System.identityHashCode(view), url, AdBlock.enabled && AdBlock.navGuard,
                 android.os.SystemClock.elapsedRealtime(),
                 AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-                AdBlock::isTrustedLoginNav, AdBlock::isShare,
+                AdBlock::isTrustedLoginNav, AdBlock::isShare, AdBlock::isLinkThrower,
             )
         ) {
             view.stopLoading()
@@ -184,6 +185,22 @@ internal class PageEvents(
             AdBlock.blockedOnPage.incrementAndGet()
             host.held(url) // spanduk Buka seperti TAHAN
             if (view.canGoBack()) view.goBack() // pulihkan halaman asal yang baru saja ditinggalkan POST
+            return
+        }
+        // v0.36.618 (M7): form POST ke pola redirector tidak pernah sampai NavGuard, jadi pola
+        // tidak dinilai sama sekali. Alamat yang belum dinilai jalur lain (bukan GET yang lolos,
+        // bukan Buka/alamat diketik/pulihkan tab yang ditandai assessed) dinilai pola di sini,
+        // dan pengawasan susulan dipasang untuk percobaan berikutnya.
+        if (view != null && url != null && url.startsWith("http") &&
+            !susulan.sudahDinilai(System.identityHashCode(view), url) &&
+            NavGuard.shapeHeld(url, AdBlock.hostOf(host.pageUrl), AdBlock.enabled && AdBlock.navGuard)
+        ) {
+            view.stopLoading()
+            AdBlock.noteNav(url, false, false, false, AdShape.NAV_LABEL, incognito = host.curTab().incognito)
+            AdBlock.blockedOnPage.incrementAndGet()
+            susulan.noteTahan(System.identityHashCode(view), AdBlock.hostOf(host.pageUrl))
+            host.held(url)
+            if (view.canGoBack()) view.goBack()
             return
         }
         host.stopPickAd() // v0.36.62: halaman baru: pemilih iklan batal

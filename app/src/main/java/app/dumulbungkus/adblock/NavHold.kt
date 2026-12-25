@@ -40,6 +40,21 @@ internal object NavHold {
     fun trustedLogin(h: String): Boolean = TRUSTED_NAV.any { h == it || h.endsWith(".$it") }
 
     /**
+     * v0.36.618 r2 (M6): alamat pelempar link Facebook saja (l.facebook.com, facebook.com/l.php) —
+     * bukan semua host login. Hanya hop ini yang dihitung rantai tab tujuan; login facebook/google
+     * lalu callback perantara (mis. firebaseapp.com) tetap hop lintas pertama yang lolos.
+     */
+    fun linkThrower(url: String): Boolean {
+        val rest = url.substringAfter("://", "")
+        if (rest.isEmpty()) return false
+        val host = rest.substringBefore('/').substringBefore('?').substringBefore('#').substringAfter('@').substringBefore(':').lowercase()
+        if (host == "l.facebook.com") return true
+        if (host != "facebook.com" && !host.endsWith(".facebook.com")) return false
+        val path = "/" + rest.substringAfter('/', "").substringBefore('?').substringBefore('#')
+        return path == "/l.php"
+    }
+
+    /**
      * v0.36.50: iklan "klik di mana saja": ketukan pada video/halaman membuat skrip situs mengganti halaman utama ke situs lain
      * (`location.href = ...`) tanpa popup, jadi daftar host dan pemblokir popup tidak kena. Ciri yang bisa dibedakan dari tautan sungguhan:
      * ada ketukan ([gesture]) tapi bukan pada tautan ([onLink] = hasil hitTest SRC_ANCHOR/SRC_IMAGE_ANCHOR), dan tujuannya situs lain.

@@ -48,6 +48,21 @@ class TapAndRefererTest {
         assertFalse(TapTarget.onHttpLink(WebView.HitTestResult.UNKNOWN_TYPE, "https://a.com"))
     }
 
+    @Test fun anchorSamaSitusDenganTujuanBaruBuktiSungguhan() {
+        // v0.36.618 lapangan sebokep: anchor satu situs, window.open lintas situs = skrip
+        fun hostOf(u: String) = u.substringAfter("://").substringBefore('/')
+        fun sameSite(a: String, b: String) = a.split('.').takeLast(2) == b.split('.').takeLast(2)
+        assertFalse(TapTarget.genuineLink(anchor, "https://www.sebokep.com/video-1/", "https://kykay.com/sopis.php", ::hostOf, ::sameSite))
+        assertFalse(TapTarget.genuineLink(imageAnchor, "https://www.sebokep.com/video-1/", "https://kykay.com/x", ::hostOf, ::sameSite))
+        // target=_blank sungguhan: anchor dan tujuan se-situs (termasuk subdomain saudara)
+        assertTrue(TapTarget.genuineLink(anchor, "https://tujuan.example/artikel", "https://www.tujuan.example/artikel", ::hostOf, ::sameSite))
+        assertTrue(TapTarget.genuineLink(anchor, "https://www.sebokep.com/video-1/", "https://cdn.sebokep.com/video-2/", ::hostOf, ::sameSite))
+        // anchor bukan http / bukan anchor tidak pernah bukti
+        assertFalse(TapTarget.genuineLink(anchor, "javascript:void(0)", "https://kykay.com/x", ::hostOf, ::sameSite))
+        assertFalse(TapTarget.genuineLink(WebView.HitTestResult.IMAGE_TYPE, "https://a.com/x.png", "https://a.com/x", ::hostOf, ::sameSite))
+        assertFalse(TapTarget.genuineLink(anchor, null, "https://a.com/x", ::hostOf, ::sameSite))
+    }
+
     // ---------- PageReferer ----------
     @Test fun headerRefererDipakaiKalauAda() {
         assertEquals("https://r/", PageReferer.of(mapOf("Referer" to "https://r/"), "https://page/"))

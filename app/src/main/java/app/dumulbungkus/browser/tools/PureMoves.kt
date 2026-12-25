@@ -190,6 +190,21 @@ internal object TapTarget {
     fun onAppLink(type: Int, extra: String?): Boolean = isAnchor(type) &&
         (extra?.startsWith("tg:", ignoreCase = true) == true || extra?.startsWith("intent:", ignoreCase = true) == true ||
             extra?.startsWith("magnet:", ignoreCase = true) == true)
+
+    /**
+     * v0.36.618: ketukan anchor http hanya bukti pilihan user untuk tujuan SE-SITUS dengan anchor itu.
+     * Lapangan 2026-12-25 (sebokep): ketukan tautan satu situs, skrip window.open ke kykay lintas situs,
+     * vonis lama POPUP-TAB karena onLink generik, lalu hop trip.com lolos sebelum rantai ditahan.
+     * Anchor A tidak memberi izin skrip membuka/menavigasi B lintas situs; target=_blank sungguhan
+     * anchor dan tujuannya se-situs, jadi tetap lolos. [anchorUrl] = href asli (gambar bertautan
+     * lewat requestFocusNodeHref), bukan extra gambar.
+     */
+    fun genuineLink(type: Int, anchorUrl: String?, targetUrl: String, hostOf: (String) -> String, sameSite: (String, String) -> Boolean): Boolean {
+        if (!onHttpLink(type, anchorUrl)) return false
+        val a = hostOf(anchorUrl.orEmpty())
+        val b = hostOf(targetUrl)
+        return a.isNotEmpty() && b.isNotEmpty() && sameSite(a, b)
+    }
 }
 
 /** Referer permintaan sub-sumber daya. */

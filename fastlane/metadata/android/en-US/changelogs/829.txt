@@ -1,0 +1,1 @@
+Navigation batch: popups and script navigations abusing a link tap to reach another site are now held, chains through Facebook link throwers no longer reset the count, and follow-up supervision is also armed by redirector patterns, ad hosts, script popups, and patterned POST forms.

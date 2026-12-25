@@ -125,6 +125,19 @@ class TahanSusulanTest {
         assertTrue(started("https://iklan.example/post2"))
     }
 
+    @Test fun tandaSudahDinilaiTanpaCatatanPengawasan() {
+        // v0.36.618: Buka/alamat diketik/pulihkan tab ditandai sebelum ada catatan susulan,
+        // supaya penilaian pola POST tidak menahan alamat pilihan user sendiri
+        val t = TahanSusulan()
+        assertFalse(t.sudahDinilai(1, "https://pola.example/4/abc"))
+        t.markAssessed(1, "https://pola.example/4/abc/")
+        assertTrue(t.sudahDinilai(1, "https://pola.example/4/abc"))
+        assertFalse(t.sudahDinilai(1, "https://pola.example/4/lain"))
+        assertFalse(t.sudahDinilai(2, "https://pola.example/4/abc"))
+        t.forget(1)
+        assertFalse(t.sudahDinilai(1, "https://pola.example/4/abc"))
+    }
+
     @Test fun forgetDanBatasCatatan() {
         val e = Env()
         val t = susulan(e)
