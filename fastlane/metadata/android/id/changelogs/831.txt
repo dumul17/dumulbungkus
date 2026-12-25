@@ -1,0 +1,1 @@
+Sapukan: label iklan yang kotaknya sudah disapu tidak lagi merembet menyembunyikan section induknya, dan header/nav/modal/banner/toolbar sah berlabel Ads/Sponsored tidak lagi ikut disapu; kotak iklan biasa tetap kena.

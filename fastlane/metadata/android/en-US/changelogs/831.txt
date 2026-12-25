@@ -1,0 +1,1 @@
+Sweep: an ad label whose box was already swept no longer spreads to hide its parent section, and legitimate headers/navs/modals/banners/toolbars carrying an Ads/Sponsored badge are no longer swept; ordinary ad boxes are still caught.

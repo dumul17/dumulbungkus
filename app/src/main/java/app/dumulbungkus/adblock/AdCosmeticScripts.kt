@@ -204,6 +204,54 @@ internal object AdCosmeticScripts {
     if (!el.__dumulLy) { el.__dumulLy = now; setTimeout(sched, 4100); return false; }
     return now - el.__dumulLy >= 3900;
   }
+  // v0.36.620: label yang induknya sudah disapu (atau dipulihkan user, flag 2) tidak dinilai
+  // lagi; tanpa ini pindaian berikutnya memanjat ke section induk yang kini kecil dan
+  // menyembunyikan konten sah di sekitar iklan (merembet).
+  function sudahDisapu(el) {
+    for (var n = el; n; n = n.parentElement) if (n.__dumulSw) return true;
+    return false;
+  }
+  // v0.36.620: pengecualian label disamakan dengan pemburu label (badgeWhy di PUSH_JS):
+  // header/nav/dialog/toolbar sah tidak disapu hanya karena ada badge Ads/Sponsored.
+  function tautanSeSitus(n) {
+    var same = 0, all = n.querySelectorAll('a[href]');
+    for (var i = 0; i < all.length; i++) {
+      var href = (all[i].getAttribute('href') || '').trim();
+      if (!href || href.charAt(0) === '#') continue;
+      try {
+        var x = new URL(href, location.href);
+        if ((x.protocol === 'http:' || x.protocol === 'https:') && base(x.hostname) === base(location.hostname)) same++;
+      } catch (err) {}
+    }
+    return same;
+  }
+  function modalSah(n) {
+    if (n.querySelector('iframe')) return false;
+    var text = (n.innerText || '').replace(/\s+/g, ' ').trim().length;
+    var fields = n.querySelectorAll('input:not([type="hidden" i]):not([disabled]),select:not([disabled]),textarea:not([disabled])').length;
+    var ctl = n.querySelectorAll('button:not([disabled]),[role="button"],input:not([type="hidden" i]):not([disabled])').length;
+    if (fields >= 1 && text >= 20) return true;
+    if (text >= 50 && (tautanSeSitus(n) >= 1 || ctl >= 2)) return true;
+    return text >= 40 && ctl >= 1 && !!n.querySelector('h1,h2,h3,h4,h5,h6,[role="heading"]');
+  }
+  function bannerSah(n) {
+    if (n.querySelector('iframe')) return false;
+    var same = tautanSeSitus(n);
+    if (same >= 2) return true;
+    if (same >= 1 && n.querySelector('h1,h2,h3,h4,h5,h6,[role="heading"],input[type="search" i]')) return true;
+    return false;
+  }
+  function labelSah(box, labelEl) {
+    for (var n = labelEl; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      if (n.tagName === 'HEADER' || n.tagName === 'NAV' || n.tagName === 'DIALOG') return true;
+      var role = ' ' + (n.getAttribute('role') || '').toLowerCase().replace(/\s+/g, ' ').trim() + ' ';
+      if (role.indexOf(' toolbar ') >= 0 || role.indexOf(' navigation ') >= 0) return true;
+      if ((role.indexOf(' dialog ') >= 0 || role.indexOf(' alertdialog ') >= 0 || (n.getAttribute('aria-modal') || '').toLowerCase() === 'true') && modalSah(n)) return true;
+      if (role.indexOf(' banner ') >= 0 && bannerSah(n)) return true;
+    }
+    var ctl = box.querySelectorAll('button:not([disabled]),[role="button"],input:not([type="hidden" i]):not([disabled])').length;
+    return ctl >= 3 && tautanSeSitus(box) >= 2;
+  }
   function scan() {
     if (S.off || !document.body) return;
     var vw = window.innerWidth || 1, vh = window.innerHeight || 1, i, el, r, q;
@@ -234,7 +282,7 @@ internal object AdCosmeticScripts {
       var lim = Math.min(q.length, 4000);
       for (i = 0; i < lim; i++) {
         el = q[i];
-        if (el.children.length !== 0 || el.__dumulSw) continue;
+        if (el.children.length !== 0 || sudahDisapu(el)) continue;
         var t = (el.textContent || '').trim();
         if (t.length === 0 || t.length > 16 || !LABEL.test(t)) continue;
         var box = el, up = el.parentElement, k = 0;
@@ -245,6 +293,11 @@ internal object AdCosmeticScripts {
         }
         if (box === el) continue;
         if (!box.querySelector('a[href],iframe,img')) continue;
+        if (labelSah(box, el)) {
+          var msg = 'lewati label sah: ' + describe(box);
+          if (S.log.length < 60 && S.log.indexOf(msg) < 0) S.log.push(msg);
+          continue;
+        }
         hide(box, 'label');
       }
     } catch (e) {}

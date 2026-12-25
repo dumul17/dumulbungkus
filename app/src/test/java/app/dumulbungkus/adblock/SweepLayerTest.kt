@@ -50,6 +50,21 @@ class SweepLayerTest {
         assertEquals("hanya jangkar regex SKIP dan LABEL", 2, count(js, "$"))
     }
 
+    // v0.36.620: label di dalam kotak yang sudah disapu tidak dinilai lagi (anti merembet
+    // ke section induk), dan pengecualian sah dinilai sebelum hide label.
+    @Test fun labelTidakMerembetDanPengecualianSahDinilaiDulu() {
+        assertTrue(js.contains("if (el.children.length !== 0 || sudahDisapu(el)) continue;"))
+        assertEquals(1, count(js, "hide(box, 'label')"))
+        assertTrue(js.indexOf("if (labelSah(box, el))") < js.indexOf("hide(box, 'label')"))
+        for (f in listOf("function sudahDisapu", "function tautanSeSitus", "function modalSah", "function bannerSah", "function labelSah")) {
+            assertEquals(f, 1, count(js, f))
+        }
+        assertTrue(js.contains("n.tagName === 'HEADER' || n.tagName === 'NAV' || n.tagName === 'DIALOG'"))
+        assertTrue(js.contains("role.indexOf(' toolbar ') >= 0"))
+        assertTrue(js.contains("&& modalSah(n)) return true;"))
+        assertTrue(js.contains("role.indexOf(' banner ') >= 0 && bannerSah(n)"))
+    }
+
     @Test fun diagnosaMencetakKeadaanSapuan() {
         val d = AdDiagScripts.DIAG_JS
         assertTrue(d.contains("--- sapuan otomatis (SWEEP_JS) ---"))
