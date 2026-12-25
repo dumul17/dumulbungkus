@@ -1,0 +1,1 @@
+Build toolchain stepped up to Gradle 9.5.0 and AGP 9.3.3, CI JDK stays 25. No app feature changes.

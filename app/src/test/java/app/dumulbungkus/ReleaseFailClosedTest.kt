@@ -113,21 +113,21 @@ class ReleaseFailClosedTest {
     }
 
     @Test fun toolchainGradleAgpKotlinTetapSepasang() {
-        // v0.36.606: tangga ketiga: Gradle 9.4.1 + AGP 9.2.1 + JDK CI 25,
+        // v0.36.608: tangga keempat: Gradle 9.5.0 + AGP 9.3.3 + JDK CI 25,
         // kompatibel penuh dengan Kotlin 2.5.0. Menaikkan salah satunya sendirian
         // harus memerahkan pagar ini supaya pasangan barunya dicek dulu, bukan diam-diam.
         val akar = repo()
         val wrapper = File(akar, "gradle/wrapper/gradle-wrapper.properties").readText()
-        assertTrue("Gradle wrapper berubah dari 9.4.1", "gradle-9.4.1-bin.zip" in wrapper)
+        assertTrue("Gradle wrapper berubah dari 9.5.0", "gradle-9.5.0-bin.zip" in wrapper)
         assertTrue(
-            "checksum distribusi Gradle 9.4.1 hilang/berubah",
-            "distributionSha256Sum=2ab2958f2a1e51120c326cad6f385153bb11ee93b3c216c5fccebfdfbb7ec6cb" in wrapper,
+            "checksum distribusi Gradle 9.5.0 hilang/berubah",
+            "distributionSha256Sum=553c78f50dafcd54d65b9a444649057857469edf836431389695608536d6b746" in wrapper,
         )
         val root = File(akar, "build.gradle.kts").readText()
         assertEquals(
-            "AGP application+library harus sama-sama 9.2.1",
+            "AGP application+library harus sama-sama 9.3.3",
             2,
-            Regex("""version "9\.2\.1"""").findAll(root).count(),
+            Regex("""version "9\.3\.3"""").findAll(root).count(),
         )
         assertTrue(
             "plugin Compose 2.5.0 penyejajar versi KGP hilang",
@@ -162,6 +162,9 @@ class ReleaseFailClosedTest {
         // v0.36.607: force Dependabot classpath tidak boleh turun diam-diam.
         // bcprov 1.86 di atas patched 1.85, commons-lang3 3.22.0 dari PR #21,
         // httpclient 4.5.14 (patched minimum alert 4.5.13; jangan turunkan bawaan AGP).
+        // Dua blok force terpisah: salinan di satu blok tidak boleh menutupi
+        // hilangnya force yang sama di blok lain (celah pagar 607).
+        val buildscript = root.substringBefore("\nplugins {")
         for (paksa in listOf(
             "org.bouncycastle:bcprov-jdk18on:1.86",
             "org.bouncycastle:bcpkix-jdk18on:1.86",
@@ -169,13 +172,18 @@ class ReleaseFailClosedTest {
             "org.apache.commons:commons-lang3:3.22.0",
             "org.apache.httpcomponents:httpclient:4.5.14",
         )) {
-            assertTrue("force $paksa hilang/turun", "force(\"$paksa\")" in root)
+            assertTrue("force $paksa di buildscript hilang/turun", "force(\"$paksa\")" in buildscript)
         }
-        // buildscript tidak menjangkau androidLintTool: blok terpisah harus tetap ada.
+        // buildscript tidak menjangkau androidLintTool: ketujuh force lint dijaga.
         val lintTool = root.substringAfter("it.name == \"androidLintTool\"", "")
         for (paksa in listOf(
             "org.bouncycastle:bcprov-jdk18on:1.86",
+            "org.bouncycastle:bcpkix-jdk18on:1.86",
+            "org.bouncycastle:bcutil-jdk18on:1.86",
             "org.apache.httpcomponents:httpclient:4.5.14",
+            "org.apache.commons:commons-lang3:3.22.0",
+            "org.bitbucket.b_c:jose4j:0.9.6",
+            "org.jdom:jdom2:2.0.6.1",
         )) {
             assertTrue("force $paksa di androidLintTool hilang", "force(\"$paksa\")" in lintTool)
         }
