@@ -6,6 +6,7 @@ import android.widget.Toast
 import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
+import app.dumulbungkus.browser.page.AppLink
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tab.SniffHit
 import app.dumulbungkus.browser.tools.PageHost
@@ -56,6 +57,9 @@ internal class HitDownloads(
     /** v0.36.101: dialog tanya unduhan file dari halaman yang sedang tampil (ditutup di [dismiss]). */
     private val downloadPrompt = DownloadPrompt(activity, pageUrl = { page.pageUrl }, download = { start(it) })
 
+    /** v0.36.602: dialog pilihan file `.torrent` yang sedang tampil (satu sekali waktu, seperti [downloadPrompt]). */
+    private var torrentDialog: androidx.appcompat.app.AlertDialog? = null
+
     private val inlineSaver = InlineSaver(object : InlineSaver.Host {
         override val context: android.content.Context get() = activity
         override val scope: CoroutineScope get() = this@HitDownloads.scope
@@ -80,6 +84,12 @@ internal class HitDownloads(
         }
         if (scheme != "http" && scheme != "https") {
             BrowserToast.makeText(activity, activity.getString(R.string.br_hit_unsupported_url), Toast.LENGTH_SHORT).show()
+            return
+        }
+        // v0.36.602: file .torrent selalu ditanya dulu, walau situs tepercaya/media: DownloadListener tidak membawa
+        // bukti ketukan, jadi skrip tidak boleh melempar user ke app torrent (atau mengunduh diam-diam) sendiri.
+        if (MediaSniffer.isTorrentDownload(url, mime, disposition)) {
+            showTorrentChoice(url, disposition)
             return
         }
         val incog = page.incognito
@@ -111,6 +121,31 @@ internal class HitDownloads(
             return
         }
         downloadPrompt.show(url, disposition, mime, length, site, incog, nameOverride = name, start = go)
+    }
+
+    /**
+     * v0.36.602: pilihan file `.torrent`: lempar alamatnya ke app torrent terpasang, atau unduh filenya seperti
+     * biasa. Tidak ada app torrent = toast lalu filenya diunduh, supaya klik user tidak hilang begitu saja.
+     * Bungkus sendiri tidak mengunduh isi torrent-nya (bukan mesin torrent).
+     */
+    private fun showTorrentChoice(url: String, disposition: String?) {
+        if (activity.isFinishing || activity.isDestroyed || torrentDialog?.isShowing == true) return
+        val name = MediaSniffer.dispositionName(disposition) ?: MediaSniffer.displayName(url)
+        val dialog = MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.br_torrent_title)
+            .setMessage(activity.getString(R.string.br_torrent_message, name))
+            .setPositiveButton(R.string.br_torrent_open) { _, _ ->
+                if (!AppLink.openTorrentFile(activity, url)) {
+                    BrowserToast.makeText(activity, activity.getString(R.string.br_browser_torrent_missing), Toast.LENGTH_SHORT).show()
+                    start(url)
+                }
+            }
+            .setNegativeButton(R.string.br_browser_download) { _, _ -> start(url) }
+            .setNeutralButton(R.string.br_browser_cancel, null)
+            .create()
+        dialog.setOnDismissListener { if (torrentDialog === dialog) torrentDialog = null }
+        torrentDialog = dialog
+        dialog.show()
     }
 
     fun start(url: String) {
@@ -249,6 +284,8 @@ internal class HitDownloads(
     fun dismiss() {
         qualityDialog?.dismiss()
         qualityDialog = null
+        torrentDialog?.dismiss()
+        torrentDialog = null
         downloadPrompt.dismiss()
     }
 

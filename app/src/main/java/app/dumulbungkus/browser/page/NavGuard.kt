@@ -50,26 +50,36 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
 
     fun shouldOverride(view: WebView?, request: WebResourceRequest?): Boolean {
         // skema selain http(s) (intent:, market:, dll.) tidak dibuka: situs tidak boleh melempar user keluar ke app lain
-        // v0.36.365: kecuali link Telegram yang diketuk user ([AppLink])
+        // v0.36.365: kecuali link Telegram yang diketuk user ([AppLink]); v0.36.602: magnet yang diketuk di anchor-nya
+        // sendiri dilempar ke app torrent. Gestur saja tidak cukup untuk torrent: spam klik video (pola TAHAN) lalu
+        // skrip location='magnet:...' bukan pilihan user, jadi tanpa bukti anchor magnet ditolak seperti skema lain.
         if (!isWebScheme(request?.url?.scheme)) {
             val raw = request?.url?.toString().orEmpty()
             val gesture = request?.hasGesture() == true
-            val app = if (gesture && view != null) AppLink.parse(raw) else null
+            val parsed = if (gesture && view != null) AppLink.parse(raw) else null
+            val hit = view?.hitTestResult
+            val anchorHref = if (parsed != null && view != null) AppLink.anchorHref(view, hit) else null
+            // anchor harus magnet yang sama persis: anchor magnet A tidak memberi izin skrip melempar magnet B
+            val app = parsed?.takeIf {
+                !it.torrent || (hit != null && TapTarget.onAppLink(hit.type, anchorHref) &&
+                    AppLink.parse(anchorHref)?.url == it.url)
+            }
             var label = "SKEMA-TOLAK" // v0.36.88: dicatat ke Diagnosa (dulu ditolak diam-diam)
             if (view != null && app != null) {
                 if (AppLink.open(view.context, app)) {
-                    label = "APP"
+                    label = if (app.torrent) "TORRENT" else "APP"
                 } else {
-                    label = "APP-GAGAL"
+                    label = if (app.torrent) "TORRENT-GAGAL" else "APP-GAGAL"
                     val back = app.fallback
                     // v0.36.599: fallback https dinilai persis navigasi https biasa (TAHAN/pola/bajak/rantai/susulan)
                     // sebelum dimuat; dulu cukup lolos daftar host, jadi jalan tikus sesudah TAHAN.
                     if (back != null && !AdBlock.shouldBlock(back, host.pageHost) &&
-                        !fallbackHeld(view, back, gesture, request?.isRedirect == true)) {
+                        !fallbackHeld(view, back, gesture, request?.isRedirect == true, raw)) {
                         tabHijack.markAssessed(System.identityHashCode(view), back); susulan.markAssessed(System.identityHashCode(view), back) // v0.36.525/598: muat internal, bukan bajakan tak tercatat
                         view.loadUrl(back)
                     } else if (back == null || AdBlock.shouldBlock(back, host.pageHost)) {
-                        BrowserToast.makeText(view.context, view.context.getString(R.string.br_browser_telegram_missing), Toast.LENGTH_SHORT).show()
+                        val missing = if (app.torrent) R.string.br_browser_torrent_missing else R.string.br_browser_telegram_missing
+                        BrowserToast.makeText(view.context, view.context.getString(missing), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -81,7 +91,7 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                 // v0.36.599: penyelamatan intent:// dinilai vonis yang sama; rotasi browser_fallback_url tidak lagi
                 // mengalahkan pengawasan susulan 598. Yang ditahan tidak dicatat sebagai rescue (spanduk Buka urusannya).
                 if (web != null && !(web == lastRescue && now - lastRescueAt < RESCUE_GAP_MS) && !AdBlock.shouldBlock(web, host.pageHost) &&
-                    !fallbackHeld(view, web, gesture, request.isRedirect)) {
+                    !fallbackHeld(view, web, gesture, request.isRedirect, raw)) {
                     lastRescue = web
                     lastRescueAt = now
                     AdBlock.noteNav(raw, gesture, request.isRedirect, false, "SKEMA-WEB", incognito = host.incognito)
@@ -199,9 +209,16 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
      * lolos lewat pagar masing-masing vonis. true = ditahan (spanduk Buka sudah ditampilkan, atau tab asal ditutup
      * jalur bajak); pemanggil tidak boleh memuatnya dan tidak boleh menandainya sudah dinilai.
      */
-    private fun fallbackHeld(view: WebView, url: String, gesture: Boolean, redirect: Boolean): Boolean {
+    private fun fallbackHeld(view: WebView, url: String, gesture: Boolean, redirect: Boolean, raw: String): Boolean {
         val hit = view.hitTestResult
-        val onLink = hit != null && (TapTarget.onHttpLink(hit.type, hit.extra) || TapTarget.onAppLink(hit.type, hit.extra))
+        // v0.36.602: bukti anchor aplikasi hanya berlaku untuk intent yang sama; anchor magnet/telegram A
+        // tidak memberi izin fallback intent B yang dilempar skrip sesudah ketukan yang sama.
+        val href = AppLink.anchorHref(view, hit)
+        val appAnchor = hit != null && TapTarget.onAppLink(hit.type, href)
+        val appLinkOk = appAnchor &&
+            (href == raw || AppLink.parse(href)?.url == AppLink.parse(raw)?.url || AppLink.webFor(href) == url)
+        // gambar bertautan aplikasi: extra-nya alamat gambar (http), jangan sampai itu dihitung tautan http
+        val onLink = if (appAnchor) appLinkOk else hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
         val hold = AdBlock.shouldHoldNav(url, host.pageHost, onLink, gesture, redirect)
         val shapeHold = !hold && !redirect && shapeHeld(url, host.pageHost, AdBlock.enabled && AdBlock.navGuard)
         if (hold) susulan.noteTahan(System.identityHashCode(view), host.pageHost)

@@ -35,6 +35,7 @@ import app.dumulbungkus.browser.ads.AdPicker
 import app.dumulbungkus.browser.ads.AdServiceWorker
 import app.dumulbungkus.browser.ads.AdblockSheet
 import app.dumulbungkus.browser.ads.PrivacySheet
+import app.dumulbungkus.browser.page.AppLink
 import app.dumulbungkus.browser.page.AutoUnmute
 import app.dumulbungkus.browser.shell.ExternalLink
 import app.dumulbungkus.browser.page.CaptureScript
@@ -1467,6 +1468,18 @@ class BrowserActivity : AppCompatActivity() {
     private fun goUser(input: String) {
         tabHijack.userTookOver(System.identityHashCode(web))
         tahanSusulan.userTookOver(System.identityHashCode(web)) // v0.36.598: alamat pilihan user sendiri mematikan pengawasan susulan
+        // v0.36.602: magnet yang diketik/ditempel user sendiri dilempar ke app torrent, bukan dicari/dimuat;
+        // tidak ada app = toast, fallback https intent (kalau ada) dimuat seperti alamat pilihan user biasa.
+        val app = AppLink.parse(input.trim())?.takeIf { it.torrent }
+        if (app != null) {
+            val opened = AppLink.open(this, app)
+            AdBlock.noteNav(app.url, true, false, true, if (opened) "TORRENT" else "TORRENT-GAGAL", incognito = curTab().incognito)
+            if (!opened) {
+                val back = app.fallback
+                if (back != null) go(back) else BrowserToast.makeText(this, getString(R.string.br_browser_torrent_missing), Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         go(input)
     }
 

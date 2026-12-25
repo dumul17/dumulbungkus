@@ -2,10 +2,12 @@ package app.dumulbungkus.browser.shell
 
 import android.graphics.Color
 import android.webkit.WebView
+import android.widget.Toast
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
+import app.dumulbungkus.browser.page.AppLink
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.TapTarget
 import app.dumulbungkus.core.LinkClean
@@ -32,6 +34,13 @@ internal class LinkPanel(
      */
     fun longPress(): Boolean {
         val r = web().hitTestResult
+        // v0.36.602: tahan lama tautan magnet: panel pelempar torrent (buka di app torrent/salin/bagikan),
+        // bukan panel http biasa yang akan menawarkan tab/unduh untuk alamat yang tidak bisa dimuat.
+        val magnet = AppLink.anchorHref(web(), r)?.takeIf { TapTarget.isAnchor(r.type) }?.let { AppLink.parse(it) }?.takeIf { it.torrent }
+        if (magnet != null) {
+            showMagnetPanel(magnet)
+            return true
+        }
         val url = r.extra?.takeIf { it.startsWith("http", ignoreCase = true) } ?: return false
         val isImage = r.type == WebView.HitTestResult.IMAGE_TYPE
         val isLink = TapTarget.isAnchor(r.type)
@@ -109,6 +118,29 @@ internal class LinkPanel(
         MaterialAlertDialogBuilder(activity)
             .setCustomTitle(head)
             .setItems(labels.toTypedArray()) { _, i -> acts[i]() }
+            .show()
+    }
+
+    /** v0.36.602: panel tahan lama magnet; membuka = lempar ke app torrent terpasang, tidak ada app = toast. */
+    private fun showMagnetPanel(target: AppLink.Target) {
+        if (activity.isFinishing) return
+        val labels = arrayOf(
+            activity.getString(R.string.br_torrent_open),
+            activity.getString(R.string.br_link_copy_url),
+            activity.getString(R.string.br_link_share_link),
+        )
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.br_torrent_title)
+            .setMessage(target.url)
+            .setItems(labels) { _, i ->
+                when (i) {
+                    0 -> if (!AppLink.open(activity, target)) {
+                        BrowserToast.makeText(activity, activity.getString(R.string.br_browser_torrent_missing), Toast.LENGTH_SHORT).show()
+                    }
+                    1 -> copyText(target.url)
+                    else -> shareText(target.url)
+                }
+            }
             .show()
     }
 

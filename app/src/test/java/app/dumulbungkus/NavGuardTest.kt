@@ -290,9 +290,9 @@ class NavGuardTest {
     @Test fun fallbackIntentDinilaiSebelumDimuat() {
         val s = badan()
         // dua pintu muat fallback sama-sama lewat fallbackHeld lebih dulu
-        val gerbangTg = s.indexOf("!fallbackHeld(view, back, gesture, request?.isRedirect == true)")
+        val gerbangTg = s.indexOf("!fallbackHeld(view, back, gesture, request?.isRedirect == true, raw)")
         val muatTg = s.indexOf("view.loadUrl(back)")
-        val gerbangFb = s.indexOf("!fallbackHeld(view, web, gesture, request.isRedirect)")
+        val gerbangFb = s.indexOf("!fallbackHeld(view, web, gesture, request.isRedirect, raw)")
         val muatFb = s.indexOf("view.loadUrl(web)")
         assertTrue("sumber tidak ketemu", gerbangTg >= 0 && muatTg > gerbangTg && gerbangFb >= 0 && muatFb > gerbangFb)
         // helper-nya menjalankan kelima vonis dengan urutan blok http(s): TAHAN, pola, bajak, rantai, susulan
@@ -305,7 +305,7 @@ class NavGuardTest {
         assertTrue("vonis tidak ketemu", tahan >= 0 && pola > tahan && bajak > pola && rantai > bajak && susulan > rantai)
         // TAHAN dari fallback memasang pengawasan susulan; ketukan tautan app dihitung tautan sungguhan
         assertTrue(fn.contains("if (hold) susulan.noteTahan(System.identityHashCode(view), host.pageHost)"))
-        assertTrue(fn.contains("TapTarget.onAppLink(hit.type, hit.extra)"))
+        assertTrue(fn.contains("TapTarget.onAppLink(hit.type, href)"))
         // yang ditahan jadi spanduk Buka (atau penutupan bajak), tidak ditandai sudah dinilai di helper
         assertTrue(fn.contains("if (!(hijackHold && host.hijackHeld(view, url))) host.held(url)"))
         assertFalse(fn.contains("markAssessed"))
@@ -316,5 +316,24 @@ class NavGuardTest {
         assertTrue("vonis popup sebelum tab", vonis >= 0 && tab > vonis)
         assertTrue(pop.contains("onLink || onAppLink"))
         assertTrue(pop.contains("page.showBlocked(back, openerIncognito, openerGen)"))
+    }
+
+    // v0.36.602: pelempar torrent. Magnet hanya dilempar kalau anchor yang diketuk magnet yang sama;
+    // popup skrip dan unduhan .torrent tidak boleh melempar user ke app torrent sendiri.
+    @Test fun pelemparTorrentWajibKetukanSungguhan() {
+        val s = badan()
+        assertTrue(s.contains("AppLink.parse(anchorHref)?.url == it.url"))
+        assertTrue(s.contains("else R.string.br_browser_telegram_missing"))
+        val pop = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
+        assertTrue(pop.contains("AppLink.parse(hitExtra)?.url == app.url"))
+        assertTrue(pop.contains("\"POPUP-SKRIP\""))
+        // r2: ketiga pintu memakai href tautan, bukan extra mentah (gambar bertautan)
+        assertTrue(pop.contains("AppLink.anchorHref(it, hit)"))
+        assertTrue(AkarSumber.berkas("browser/shell/LinkPanel.kt").readText().contains("AppLink.anchorHref(web(), r)"))
+        val dl = AkarSumber.berkas("browser/sniff/HitDownloads.kt").readText()
+        val cek = dl.indexOf("MediaSniffer.isTorrentDownload(url, mime, disposition)")
+        val langsung = dl.indexOf("if (direct && page.takeAutoStart())")
+        assertTrue("cek torrent sebelum unduh langsung", cek >= 0 && langsung > cek)
+        assertTrue(dl.contains("AppLink.openTorrentFile(activity, url)"))
     }
 }

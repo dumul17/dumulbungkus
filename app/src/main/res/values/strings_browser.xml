@@ -276,6 +276,10 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_browser_popup_blocked_ad">Popup iklan diblokir</string>
     <string name="br_browser_hijack_closed">Tab asal yang dibajak ditutup</string>
     <string name="br_browser_telegram_missing">Aplikasi Telegram tidak ditemukan</string>
+    <string name="br_browser_torrent_missing">Aplikasi torrent tidak ditemukan</string>
+    <string name="br_torrent_title">File torrent</string>
+    <string name="br_torrent_message">%1$s\n\nBuka di aplikasi torrent yang terpasang, atau unduh file .torrent-nya saja?</string>
+    <string name="br_torrent_open">Buka aplikasi torrent</string>
     <string name="br_browser_user_agent">Agen pengguna</string>
     <string name="br_browser_media_sniffer">Pengintai media</string>
     <string name="br_browser_save_folder">Folder simpan</string>

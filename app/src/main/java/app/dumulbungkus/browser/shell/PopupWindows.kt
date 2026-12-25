@@ -66,7 +66,8 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         val hit = view?.hitTestResult
         val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
         // v0.36.599: ketukan tautan aplikasi sendiri (tg:/intent:) bukti user memilih keluar; fallback-nya dinilai di bawah
-        val onAppLink = hit != null && TapTarget.onAppLink(hit.type, hit.extra)
+        val hitExtra = view?.let { AppLink.anchorHref(it, hit) } // r2: href asli, juga untuk gambar bertautan
+        val onAppLink = hit != null && TapTarget.onAppLink(hit.type, hitExtra)
         val openerKey = System.identityHashCode(view) // v0.36.440: pembuka yang sama = halaman yang sama, walau tab aktif sudah berpindah
         // v0.36.447: host dan mode penyamaran pembuka ditangkap SEKARANG; di take() page.pageHost mengikuti tab aktif dan bisa sudah bergeser
         val openerHost = page.pageHost
@@ -158,9 +159,19 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         tmp.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
                 val u = request?.url?.toString()
-                // v0.36.365: tautan target=_blank ke Telegram ([create] sudah memastikan ada ketukan)
+                // v0.36.365: tautan target=_blank ke Telegram ([create] sudah memastikan ada ketukan);
+                // v0.36.602: magnet target=_blank hanya kalau ketukannya memang di anchor magnet itu ([onAppLink]),
+                // window.open('magnet:...') dari ketukan bukan-tautan adalah popunder skrip, bukan pilihan user.
                 val app = AppLink.parse(u)
-                if (app == null) {
+                if (app != null && app.torrent && !(onAppLink && AppLink.parse(hitExtra)?.url == app.url)) {
+                    if (!done) {
+                        done = true
+                        tabHijack.cancelPopup(openerKey)
+                        AdBlock.noteNav(u.orEmpty(), true, false, onLink, "POPUP-SKRIP", incognito = openerIncognito)
+                        AdBlock.blockedOnPage.incrementAndGet()
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { killTmp() }
+                    }
+                } else if (app == null) {
                     take(u)
                 } else if (!done) {
                     done = true
@@ -171,7 +182,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                         return true
                     }
                     val opened = AppLink.open(activity, app)
-                    AdBlock.noteNav(app.url, true, false, onLink, if (opened) "APP" else "APP-GAGAL", incognito = openerIncognito)
+                    AdBlock.noteNav(app.url, true, false, onLink, if (app.torrent) (if (opened) "TORRENT" else "TORRENT-GAGAL") else if (opened) "APP" else "APP-GAGAL", incognito = openerIncognito)
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         killTmp()
                         if (!opened && !activity.isFinishing && !activity.isDestroyed) {
@@ -193,7 +204,8 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                                 page.rememberBlocked(back, openerIncognito, openerGen)
                                 page.showBlocked(back, openerIncognito, openerGen)
                             } else {
-                                BrowserToast.makeText(activity, activity.getString(R.string.br_browser_telegram_missing), Toast.LENGTH_SHORT).show()
+                                val missing = if (app.torrent) R.string.br_browser_torrent_missing else R.string.br_browser_telegram_missing
+                                BrowserToast.makeText(activity, activity.getString(missing), Toast.LENGTH_SHORT).show()
                             }
                         }
                     }

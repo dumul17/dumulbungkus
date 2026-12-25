@@ -37,6 +37,16 @@ class MediaDownloadTest {
         assertFalse(MediaSniffer.isMediaDownload("https://x.example.com/main.ts", "application/octet-stream", "attachment; filename=\"main.ts\""))
     }
 
+    @Test fun torrentDownloadDikenaliDariMimeNamaDanPath() {
+        assertTrue(MediaSniffer.isTorrentDownload("https://x.example.com/dl?id=1", "application/x-bittorrent", null))
+        assertTrue(MediaSniffer.isTorrentDownload("https://x.example.com/dl?id=1", "Application/X-BitTorrent; charset=binary", null))
+        assertTrue(MediaSniffer.isTorrentDownload("https://x.example.com/dl?id=1", null, "attachment; filename=\"film.torrent\""))
+        assertTrue(MediaSniffer.isTorrentDownload("https://x.example.com/film.TORRENT?dl=1", "application/octet-stream", null))
+        assertFalse(MediaSniffer.isTorrentDownload("https://x.example.com/unduh?file=film.torrent", "application/octet-stream", null))
+        assertFalse(MediaSniffer.isTorrentDownload("https://x.example.com/film.torrent.zip", "application/zip", null))
+        assertFalse(MediaSniffer.isTorrentDownload("https://x.example.com/film.mp4", "video/mp4", null))
+    }
+
     @Test fun dispositionName() {
         assertEquals("a b.zip", MediaSniffer.dispositionName("attachment; filename=\"a b.zip\""))
         assertEquals("a.zip", MediaSniffer.dispositionName("attachment; filename=a.zip; size=3"))

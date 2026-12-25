@@ -1,0 +1,1 @@
+Magnet links and .torrent files can now be handed to an installed torrent app. Bungkus is still not a torrent engine: a magnet only opens when you tap its link, a .torrent file always asks first, and script redirects cannot throw you out on their own.

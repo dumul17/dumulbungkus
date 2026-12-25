@@ -276,6 +276,10 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_browser_popup_blocked_ad">Ad popup blocked</string>
     <string name="br_browser_hijack_closed">Hijacked original tab closed</string>
     <string name="br_browser_telegram_missing">Telegram app not found</string>
+    <string name="br_browser_torrent_missing">Torrent app not found</string>
+    <string name="br_torrent_title">Torrent file</string>
+    <string name="br_torrent_message">%1$s\n\nOpen it in an installed torrent app, or just download the .torrent file?</string>
+    <string name="br_torrent_open">Open torrent app</string>
     <string name="br_browser_user_agent">User agent</string>
     <string name="br_browser_media_sniffer">Media sniffer</string>
     <string name="br_browser_save_folder">Save folder</string>

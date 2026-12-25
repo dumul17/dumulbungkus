@@ -1,0 +1,1 @@
+Tautan magnet dan file .torrent kini bisa dilempar ke aplikasi torrent yang terpasang. Bungkus tetap bukan mesin torrent: magnet hanya dibuka kalau kamu mengetuk tautannya, file .torrent selalu ditanya dulu, dan pengalihan skrip tidak bisa melemparmu sendiri.

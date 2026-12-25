@@ -3,6 +3,7 @@ package app.dumulbungkus
 import app.dumulbungkus.browser.page.AppLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** v0.36.365: hanya link Telegram yang lolos, dan isi intent: dari halaman tidak diteruskan. */
@@ -31,6 +32,48 @@ class AppLinkTest {
             "intent://x#Intent;scheme=market;end", "intent://x#Intent;scheme=tg", "intent:#Intent;scheme=tg;end",
             "tg://" + "a".repeat(3000),
         )) assertNull(s, AppLink.parse(s))
+    }
+
+    @Test fun magnetSahDilemparSebagaiTorrent() {
+        val m = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Contoh&tr=udp%3A%2F%2Ftracker.example%3A80"
+        val t = AppLink.parse(m)
+        assertEquals(m, t?.url)
+        assertTrue(t?.torrent == true)
+        assertEquals(null, t?.fallback)
+        // v2 dan huruf besar/kecil skema/xt
+        assertTrue(AppLink.parse("MAGNET:?XT=urn:btmh:1220abcdef")?.torrent == true)
+        assertTrue(AppLink.parse("magnet:?xt=urn%3Abtih%3Aabcdef")?.torrent == true)
+    }
+
+    @Test fun magnetBerspasiDiEncodeBukanDitolak() {
+        assertEquals(
+            "magnet:?xt=urn:btih:abcdef&dn=Judul%20Panjang",
+            AppLink.parse("magnet:?xt=urn:btih:abcdef&dn=Judul Panjang")?.url,
+        )
+    }
+
+    @Test fun magnetTanpaInfohashDitolak() {
+        for (s in listOf(
+            "magnet:", "magnet:?", "magnet:?dn=tanpa-xt", "magnet:?xt=urn:sha1:abcdef",
+            "magnet:?xt=urn:btih:", "magnet:?xt=urn:btih:abc def",
+            "magnet:?xt=urn:btih:" + "a".repeat(9000),
+        )) assertNull(s, AppLink.parse(s))
+    }
+
+    @Test fun intentMagnetHanyaAlamatDanFallbackHttps() {
+        val t = AppLink.parse(
+            "intent://?xt=urn:btih:abcdef#Intent;scheme=magnet;package=org.example.torrent;" +
+                "S.browser_fallback_url=https%3A%2F%2Fexample.com%2Ffile.torrent;end",
+        )
+        assertEquals("magnet:?xt=urn:btih:abcdef", t?.url)
+        assertEquals("https://example.com/file.torrent", t?.fallback)
+        assertTrue(t?.torrent == true)
+        // bentuk intent:?xt=... tanpa // juga dikenal; package tetap dibuang
+        assertEquals(
+            "magnet:?xt=urn:btih:abcdef",
+            AppLink.parse("intent:?xt=urn:btih:abcdef#Intent;scheme=magnet;package=org.example.torrent;end")?.url,
+        )
+        assertNull(AppLink.parse("intent://?dn=x#Intent;scheme=magnet;end"))
     }
 
     /** v0.36.369: Diagnosa HP Dumul 2026-12-18: halaman kosong, satu-satunya jejak SKEMA-TOLAK intent://native_post/... */

@@ -34,6 +34,9 @@ class TapAndRefererTest {
         // v0.36.599: link tg/intent yang diketuk user bukti ambil alih; skrip location intent bukan
         assertTrue(TapTarget.onAppLink(anchor, "tg://resolve?domain=abc"))
         assertTrue(TapTarget.onAppLink(imageAnchor, "INTENT://x#Intent;scheme=tg;end"))
+        assertTrue(TapTarget.onAppLink(anchor, "magnet:?xt=urn:btih:abcdef"))
+        assertTrue(TapTarget.onAppLink(imageAnchor, "intent://?xt=urn:btih:abcdef#Intent;scheme=magnet;end"))
+        assertFalse(TapTarget.onAppLink(WebView.HitTestResult.UNKNOWN_TYPE, "magnet:?xt=urn:btih:abcdef"))
         assertFalse(TapTarget.onAppLink(anchor, "https://t.me/abc"))
         assertFalse(TapTarget.onAppLink(anchor, "javascript:void(0)"))
         assertFalse(TapTarget.onAppLink(WebView.HitTestResult.UNKNOWN_TYPE, "tg://resolve?domain=abc"))

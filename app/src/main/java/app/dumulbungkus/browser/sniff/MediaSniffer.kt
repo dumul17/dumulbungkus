@@ -104,6 +104,20 @@ object MediaSniffer {
         return ext in VIDEO_EXT || ext in AUDIO_EXT || ext == "m3u8" || ext == "m3u" || ext == "mpd"
     }
 
+    /**
+     * v0.36.602: unduhan file `.torrent` (pelempar torrent): dari MIME `application/x-bittorrent`, nama
+     * Content-Disposition, atau ujung path alamat. Query/fragment tidak dihitung, jadi `x.torrent?dl=1` kena
+     * dan `unduh?file=x.torrent` tidak (nama aslinya belum terbukti; server yang jujur mengirim MIME/nama).
+     */
+    fun isTorrentDownload(url: String, mime: String?, contentDisposition: String?): Boolean {
+        val m = mime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (m == "application/x-bittorrent") return true
+        val ext = dispositionName(contentDisposition)?.substringAfterLast('.', "")?.lowercase(Locale.ROOT).orEmpty()
+        if (ext == "torrent") return true
+        val path = url.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT)
+        return path.endsWith(".torrent")
+    }
+
     /** Alamat untuk kunci daftar: tanpa #fragment. */
     fun keyOf(url: String): String = SniffHeaders.keyOf(url)
 
