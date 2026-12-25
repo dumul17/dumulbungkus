@@ -50,6 +50,29 @@ class Exchange(private val socket: Socket, val path: String, private val headers
         out.flush()
     }
 
+    /** v0.36.592: mulai balasan chunked (tanpa Content-Length); badan ditulis per [chunk], ditutup [endChunks]. */
+    fun beginChunked(code: Int, vararg extra: Pair<String, String>) {
+        val sb = StringBuilder("HTTP/1.1 $code ${reason(code)}\r\n")
+        sb.append("Transfer-Encoding: chunked\r\n")
+        sb.append("Connection: close\r\n")
+        for ((k, v) in extra) sb.append(k).append(": ").append(v).append("\r\n")
+        sb.append("\r\n")
+        out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
+    }
+
+    fun chunk(data: ByteArray, off: Int, len: Int) {
+        if (len <= 0) return
+        out.write((len.toString(16) + "\r\n").toByteArray(Charsets.ISO_8859_1))
+        out.write(data, off, len)
+        out.write("\r\n".toByteArray(Charsets.ISO_8859_1))
+    }
+
+    /** Terminator chunked: klien melihat EOF bersih di titik ini, berapa pun isi sebenarnya. */
+    fun endChunks() {
+        out.write("0\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+        out.flush()
+    }
+
     /** Putuskan koneksi sekarang (byte yang sudah di-[flush] tetap sampai ke klien, sisanya tidak). */
     fun drop() {
         try {
@@ -188,6 +211,18 @@ class FakeServer : AutoCloseable {
             o.write(data, 0, cutAt)
             o.flush()
             ex.drop()
+        }
+
+        /** v0.36.592: kirim [len] byte pertama [data] sebagai chunked lalu terminator (EOF bersih, tanpa Content-Length). */
+        fun serveChunked(ex: Exchange, data: ByteArray, len: Int = data.size, vararg extra: Pair<String, String>) {
+            ex.beginChunked(200, "Content-Type" to "application/octet-stream", *extra)
+            var off = 0
+            while (off < len) {
+                val n = minOf(64 * 1024, len - off)
+                ex.chunk(data, off, n)
+                off += n
+            }
+            ex.endChunks()
         }
 
         /** Balas hanya status [code] tanpa badan. */

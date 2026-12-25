@@ -110,4 +110,43 @@ class ResumeCheckTest {
         assertTrue(media("-5@0").problem!!.contains("BYTERANGE"))
         assertTrue(media("abc").problem!!.contains("BYTERANGE"))
     }
+
+    @Test fun endProofMatrix() {
+        fun proof(code: Int, cr: String?, cl: Long, done: Long = 1000, saved: String? = null, etag: String? = null, lm: String? = null) =
+            ResumeCheck.endProof(code, cr, cl, done, saved, etag, lm)
+        // 416: total persis = terbukti habis; lebih besar = masih ada; lebih kecil = menyusut; tanpa total = tidak terbukti
+        assertEquals(ResumeCheck.EndProof.COMPLETE, proof(416, "bytes */1000", 0))
+        assertEquals(ResumeCheck.EndProof.MORE, proof(416, "bytes */2000", 0))
+        assertEquals(ResumeCheck.EndProof.SHRUNK, proof(416, "bytes */500", 0))
+        assertEquals(ResumeCheck.EndProof.UNPROVEN, proof(416, null, 0))
+        assertEquals(1000L, ResumeCheck.unsatisfiedTotal("bytes */1000"))
+        assertNull(ResumeCheck.unsatisfiedTotal("bytes 0-9/1000"))
+        // 206 mulai tepat di byte terakhir = masih ada isi; mulai di tempat lain = galat probe
+        assertEquals(ResumeCheck.EndProof.MORE, proof(206, "bytes 1000-1999/2000", 1000))
+        assertEquals(ResumeCheck.EndProof.ERROR, proof(206, "bytes 0-999/2000", 1000))
+        assertEquals(ResumeCheck.EndProof.ERROR, proof(206, null, 1000))
+        // 200 (Range diabaikan): Content-Length persis = terbukti; lebih panjang = masih ada; selain itu tidak terbukti
+        assertEquals(ResumeCheck.EndProof.COMPLETE, proof(200, null, 1000))
+        assertEquals(ResumeCheck.EndProof.MORE, proof(200, null, 2000))
+        assertEquals(ResumeCheck.EndProof.UNPROVEN, proof(200, null, 500))
+        assertEquals(ResumeCheck.EndProof.UNPROVEN, proof(200, null, -1))
+        assertEquals(ResumeCheck.EndProof.COMPLETE, proof(200, null, 0, done = 0))
+        // galat sementara boleh dicoba lagi; penolakan 4xx tidak membuktikan apa-apa
+        assertEquals(ResumeCheck.EndProof.ERROR, proof(500, null, 0))
+        assertEquals(ResumeCheck.EndProof.ERROR, proof(408, null, 0))
+        assertEquals(ResumeCheck.EndProof.ERROR, proof(429, null, 0))
+        assertEquals(ResumeCheck.EndProof.UNPROVEN, proof(403, null, 0))
+        // validator: 200 versi lain tidak membuktikan apa-apa; 206/416 yang membawa validator beda = versi berubah
+        assertEquals(ResumeCheck.EndProof.COMPLETE, proof(200, null, 1000, saved = "\"v1\"", etag = "\"v1\""))
+        assertEquals(ResumeCheck.EndProof.UNPROVEN, proof(200, null, 1000, saved = "\"v1\"", etag = "\"v2\""))
+        assertEquals(ResumeCheck.EndProof.UNPROVEN, proof(200, null, 1000, saved = "\"v1\""))
+        assertEquals(ResumeCheck.EndProof.COMPLETE, proof(416, "bytes */1000", 0, saved = "\"v1\""))
+        assertEquals(ResumeCheck.EndProof.CHANGED, proof(416, "bytes */1000", 0, saved = "\"v1\"", etag = "\"v2\""))
+        assertEquals(ResumeCheck.EndProof.MORE, proof(206, "bytes 1000-1999/2000", 1000, saved = "\"v1\"", etag = "\"v1\""))
+        // total terbukti untuk adopsi sesudah MORE
+        assertEquals(2000L, ResumeCheck.endProofTotal(416, "bytes */2000", 0))
+        assertEquals(2000L, ResumeCheck.endProofTotal(206, "bytes 1000-1999/2000", 1000))
+        assertEquals(0L, ResumeCheck.endProofTotal(206, "bytes 1000-1999/*", 1000))
+        assertEquals(2000L, ResumeCheck.endProofTotal(200, null, 2000))
+    }
 }

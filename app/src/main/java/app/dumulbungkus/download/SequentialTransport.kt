@@ -64,6 +64,48 @@ internal class SequentialTransport(
             // lanjutan harus dijawab 206. Kalau server mengabaikan Range dan membalas 200 (file dari awal),
             // bagian yang sudah ada dilewati dulu supaya tidak tertempel dua kali.
             val skip = if (resuming && r.code == 200) e.done else 0L
+            // v0.36.592 (M11 sisa): lanjutan dijawab 416 = server menyatakan byte yang diminta sudah
+            // melewati akhir file. Itu bukti akhir hanya kalau totalnya persis byte yang sudah ada
+            // (sisa sesi lalu ternyata sudah penuh tapi ukurannya tidak pernah diketahui); total lebih
+            // besar = masih ada isi, lebih kecil = versi menyusut, tanpa total = tidak terbukti.
+            if (resuming && r.code == 416) {
+                val proof = ResumeCheck.endProof(416, r.header("Content-Range"), body?.contentLength() ?: -1L, e.done, call.request().header("If-Range"), r.header("ETag"), r.header("Last-Modified"))
+                when (proof) {
+                    ResumeCheck.EndProof.COMPLETE -> {
+                        if (!e.open) {
+                            try {
+                                c.sink.begin(e.name, e.done)
+                            } catch (x: ResumeLostException) {
+                                note(e, tag, "sisa unduhan hilang: ${x.message}")
+                                e.done = 0L
+                                return@use
+                            }
+                            e.open = true
+                        }
+                        e.expected = e.done
+                        result = Pump.COMPLETE
+                    }
+                    ResumeCheck.EndProof.MORE -> {
+                        val total = ResumeCheck.endProofTotal(416, r.header("Content-Range"), -1L)
+                        if (total > 0L && e.expected == 0L) e.expected = total
+                        note(e, tag, "server masih punya isi sesudah byte ${e.done} dari $total byte")
+                        result = Pump.INTERRUPTED
+                    }
+                    ResumeCheck.EndProof.SHRUNK -> {
+                        note(e, tag, "file di server menyusut di bawah byte yang sudah ada (${e.done} byte)")
+                        result = Pump.FATAL
+                    }
+                    ResumeCheck.EndProof.CHANGED -> {
+                        note(e, tag, "lanjutan ditolak: validator file berubah")
+                        result = Pump.FATAL
+                    }
+                    else -> {
+                        note(e, tag, "akhir file tidak terbukti: server menjawab 416 tanpa ukuran file")
+                        result = Pump.FATAL
+                    }
+                }
+                return@use
+            }
             val okCode = if (!resuming) r.isSuccessful else (r.code == 206 || r.code == 200)
             if (!okCode || body == null) {
                 var why = "HTTP ${r.code}" + if (resuming) " (minta lanjut dari byte ${e.done})" else ""
@@ -132,8 +174,16 @@ internal class SequentialTransport(
                 return@use
             }
 
-            if (e.done == 0L && e.expected == 0L) {
-                e.expected = body.contentLength().coerceAtLeast(0L)
+            // v0.36.592: total terbukti dari header diadopsi kapan pun ukuran rencana belum diketahui,
+            // bukan hanya dari nol. Lanjutan 206 yang rentangnya lebih pendek dari totalnya dulu
+            // dinyatakan COMPLETE di EOF karena expected tetap 0; sekarang EOF di bawah total =
+            // INTERRUPTED dan percobaan berikut melanjutkan sisanya.
+            if (e.expected == 0L) {
+                e.expected = if (r.code == 206) {
+                    ResumeCheck.parse(r.header("Content-Range"))?.total?.takeIf { it > 0L } ?: 0L
+                } else {
+                    body.contentLength().coerceAtLeast(0L)
+                }
             }
 
             // v0.36.570 (NB-L1): Content-Length sudah melewati rencana = tolak sebelum satu byte pun ditulis
@@ -244,15 +294,89 @@ internal class SequentialTransport(
             }
             ukur(c, e, "end", "b=${e.done - b0} ms=${System.currentTimeMillis() - t0} exp=${e.expected}")
             // v0.36.562 (M11): lengkap hanya kalau persis ukuran rencana (kelebihan sudah ditolak di atas; done yang
-            // sejak awal lebih besar dari rencana juga bukan lengkap). Ukuran tidak diketahui: EOF bersih = lengkap.
-            result = if (e.expected == 0L || e.done == e.expected) {
-                Pump.COMPLETE
-            } else {
-                note(e, tag, "data berhenti di ${e.done} dari ${e.expected} byte")
-                Pump.INTERRUPTED
+            // sejak awal lebih besar dari rencana juga bukan lengkap).
+            // v0.36.592 (M11 sisa): ukuran tidak diketahui bukan lagi EOF bersih = lengkap. Terminator
+            // chunked yang dikirim server lebih awal tidak terbedakan dari file yang memang segitu,
+            // jadi akhir file dibuktikan lewat probe Range dari byte terakhir (lihat [probeEnd]);
+            // tidak terbukti = gagal terang, byte yang sudah tertulis tetap di .part/entry.
+            result = when {
+                e.expected > 0L && e.done == e.expected -> Pump.COMPLETE
+                e.expected > 0L -> {
+                    note(e, tag, "data berhenti di ${e.done} dari ${e.expected} byte")
+                    Pump.INTERRUPTED
+                }
+                else -> probeEnd(c, call, e, tag, explainHtml)
             }
         }
         return result
+    }
+
+    /**
+     * v0.36.592 (M11 sisa): cari bukti bahwa EOF bersih tanpa ukuran yang diketahui ternyata terlalu dini.
+     * Satu permintaan `Range: bytes=<done>-<done>` (+ `If-Range` validator byte lama, hanya ke sumber
+     * pemiliknya) dinilai [ResumeCheck.endProof]: terbukti habis atau tidak terbukti apa-apa = COMPLETE
+     * (terminator chunked tetap penanda akhir yang sah; banyak server mengabaikan Range atau memberi
+     * link sekali pakai); masih ada isi = INTERRUPTED dengan total terbukti diadopsi supaya percobaan
+     * berikut melanjutkan sisanya; menyusut/berubah = FATAL, byte tertulis tidak dibuang. Galat
+     * jaringan/sementara = INTERRUPTED, percobaan berikut meminta Range dari byte yang sama.
+     */
+    private fun probeEnd(c: Ctx, call: Call, e: Entry, tag: String, explainHtml: ((String) -> String)? = null): Pump {
+        c.check()
+        if (isPaused()) return Pump.PAUSED
+        val req = call.request().newBuilder()
+            .header("Range", "bytes=${e.done}-${e.done}")
+            .apply {
+                val v = e.validator
+                if (v != null && ResumeCheck.sameValidatorSource(e.validatorSource, tag)) header("If-Range", v)
+                else removeHeader("If-Range")
+            }
+            .build()
+        val probe = wire.client.newCall(req)
+        wire.activeCalls.add(probe)
+        try {
+            val resp = try {
+                probe.execute()
+            } catch (ex: IOException) {
+                if (isPaused()) return Pump.PAUSED
+                note(e, tag, "akhir file belum terbukti: probe gagal (${ex.javaClass.simpleName} ${ex.message.orEmpty()})".trim())
+                return Pump.INTERRUPTED
+            }
+            resp.use { r ->
+                val cr = r.header("Content-Range")
+                val cl = r.body?.contentLength() ?: -1L
+                val saved = if (e.validator != null && ResumeCheck.sameValidatorSource(e.validatorSource, tag)) e.validator else null
+                // halaman web dari sumber yang memeriksa bukan isi file: panjangnya tidak dinilai
+                val page = explainHtml != null && r.isSuccessful && (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)
+                val proof = if (page) ResumeCheck.EndProof.UNPROVEN else ResumeCheck.endProof(r.code, cr, cl, e.done, saved, r.header("ETag"), r.header("Last-Modified"))
+                ukur(c, e, "probe", "code=${r.code} cr=$cr cl=$cl done=${e.done} proof=$proof")
+                return when (proof) {
+                    ResumeCheck.EndProof.COMPLETE, ResumeCheck.EndProof.UNPROVEN -> {
+                        e.expected = e.done
+                        Pump.COMPLETE
+                    }
+                    ResumeCheck.EndProof.MORE -> {
+                        val total = ResumeCheck.endProofTotal(r.code, cr, cl)
+                        if (total > 0L) e.expected = total
+                        note(e, tag, "server masih punya isi sesudah byte ${e.done}" + if (total > 0L) " dari $total byte" else "")
+                        Pump.INTERRUPTED
+                    }
+                    ResumeCheck.EndProof.SHRUNK -> {
+                        note(e, tag, "file di server menyusut di bawah byte yang sudah ada (${e.done} byte)")
+                        Pump.FATAL
+                    }
+                    ResumeCheck.EndProof.CHANGED -> {
+                        note(e, tag, "lanjutan ditolak: validator file berubah")
+                        Pump.FATAL
+                    }
+                    ResumeCheck.EndProof.ERROR -> {
+                        note(e, tag, "akhir file belum terbukti: probe dijawab HTTP ${r.code}")
+                        Pump.INTERRUPTED
+                    }
+                }
+            }
+        } finally {
+            wire.activeCalls.remove(probe)
+        }
     }
 }
 

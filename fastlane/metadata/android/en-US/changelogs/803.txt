@@ -1,0 +1,1 @@
+Downloads of unknown size now check their end with a follow-up range request. If the server still has more data, the download continues instead of being marked complete. Servers that do not support this check are treated as before.

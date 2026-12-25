@@ -13,6 +13,7 @@ object ResumeCheck {
     class Range(val start: Long, val end: Long, val total: Long)
 
     private val CR = Regex("""bytes\s+(\d+)-(\d+)/(\d+|\*)""", RegexOption.IGNORE_CASE)
+    private val CR_UNSATISFIED = Regex("""bytes\s+\*/(\d+)""", RegexOption.IGNORE_CASE)
 
     fun parse(header: String?): Range? {
         val m = CR.find(header?.trim().orEmpty()) ?: return null
@@ -111,4 +112,60 @@ object ResumeCheck {
         return null
     }
 
+
+    /** v0.36.592: total dari `Content-Range 416 (bytes bintang/total)` (balasan 416), null kalau tidak disebut. */
+    fun unsatisfiedTotal(header: String?): Long? =
+        CR_UNSATISFIED.find(header?.trim().orEmpty())?.groupValues?.get(1)?.toLongOrNull()
+
+    /** v0.36.592: vonis probe akhir file untuk ukuran yang tidak diketahui. */
+    enum class EndProof { COMPLETE, MORE, SHRUNK, CHANGED, UNPROVEN, ERROR }
+
+    /**
+     * v0.36.592 (M11 sisa): balasan probe `Range: bytes=[done]-[done]` (+ `If-Range` validator byte lama)
+     * sesudah EOF bersih tanpa ukuran rencana/Content-Length. Gagal hanya kalau ada BUKTI: 206 mulai
+     * di [done] atau 416 total lebih besar = masih ada isi ([EndProof.MORE], pemanggil mengadopsi totalnya
+     * lalu melanjutkan), 416 total lebih kecil = menyusut, 206/416 dengan validator beda = berubah.
+     * 200 = Range diabaikan: Content-Length persis/lebih panjang dari versi yang sama ikut dinilai,
+     * selain itu (chunked, versi lain) dan penolakan 4xx = [EndProof.UNPROVEN], tidak membuktikan apa-apa.
+     * 408/429/5xx = galat sementara ([EndProof.ERROR], boleh dicoba lagi).
+     */
+    fun endProof(code: Int, contentRange: String?, contentLength: Long, done: Long, savedValidator: String?, etag: String?, lastModified: String?): EndProof {
+        var otherVersion = false
+        if (savedValidator != null) {
+            val now = validatorSameKind(savedValidator, etag, lastModified)
+            if (code == 200) otherVersion = now != savedValidator
+            if ((code == 206 || code == 416) && now != null && now != savedValidator) return EndProof.CHANGED
+        }
+        return when (code) {
+            416 -> {
+                val total = unsatisfiedTotal(contentRange) ?: return EndProof.UNPROVEN
+                when {
+                    total == done -> EndProof.COMPLETE
+                    total > done -> EndProof.MORE
+                    else -> EndProof.SHRUNK
+                }
+            }
+            206 -> {
+                val r = parse(contentRange) ?: return EndProof.ERROR
+                if (r.start == done && r.end >= r.start) EndProof.MORE else EndProof.ERROR
+            }
+            200 -> when {
+                otherVersion -> EndProof.UNPROVEN
+                contentLength == done -> EndProof.COMPLETE
+                contentLength > done -> EndProof.MORE
+                else -> EndProof.UNPROVEN
+            }
+            408, 429 -> EndProof.ERROR
+            in 400..499 -> EndProof.UNPROVEN
+            else -> EndProof.ERROR
+        }
+    }
+
+    /** Total terbukti dari balasan probe [endProof] yang [EndProof.MORE], 0 kalau server tidak menyebutnya. */
+    fun endProofTotal(code: Int, contentRange: String?, contentLength: Long): Long = when (code) {
+        416 -> unsatisfiedTotal(contentRange) ?: 0L
+        206 -> parse(contentRange)?.total?.takeIf { it > 0L } ?: 0L
+        200 -> contentLength.coerceAtLeast(0L)
+        else -> 0L
+    }
 }

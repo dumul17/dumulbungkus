@@ -1,0 +1,1 @@
+Unduhan yang ukurannya tidak diketahui sekarang diperiksa ulang ujungnya lewat permintaan lanjutan. Kalau server ternyata masih punya isi, unduhan dilanjutkan, bukan dinyatakan selesai. Server yang tidak mendukung pemeriksaan ini diperlakukan seperti sebelumnya.

@@ -466,4 +466,140 @@ class ZipDownloaderEngineTest {
         assertEquals(1, server.hitsOn("/over1.bin").size)
         assertEquals(1, server.hitsOn("/over2.bin").size)
     }
+
+    // ---------- v0.36.592: ukuran tidak diketahui, EOF chunked bukan bukti lengkap ----------
+
+    private fun rfUnknown(path: String, url: String) =
+        RemoteFile(path = path, name = path.substringAfterLast('/'), size = 0L, dlink = url, sizeUnknown = true)
+
+    @Test fun chunkedUnknownSizeProvenBy416Completes() {
+        val data = FakeServer.pattern(120_000, 21)
+        server.route("/chunked.bin") { ex, _ ->
+            if (ex.header("Range") == null) {
+                FakeServer.serveChunked(ex, data, extra = arrayOf("ETag" to "\"v1\""))
+            } else {
+                val o = ex.begin(416, 0, "Content-Range" to "bytes */${data.size}", "ETag" to "\"v1\"")
+                o.flush()
+            }
+        }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rfUnknown("/Album/chunked.bin", "${server.base}/chunked.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(data.contentEquals(r.entries.getValue(name)))
+        val h = server.hitsOn("/chunked.bin")
+        assertEquals(2, h.size) // unduhan + probe akhir file
+        assertNull(h[0].range)
+        assertEquals("bytes=${data.size}-${data.size}", h[1].range)
+        assertEquals("\"v1\"", h[1].ifRange) // validator byte yang tertulis ikut probe
+    }
+
+    @Test fun chunkedTerminatorEarlyResumesTheRest() {
+        val data = FakeServer.pattern(200_000, 22)
+        val cutAt = 80_000
+        server.route("/dini.bin") { ex, n ->
+            when {
+                ex.header("Range") == null -> FakeServer.serveChunked(ex, data, cutAt) // terminator dini: EOF bersih di 80 ribu
+                n == 2 -> FakeServer.serveData(ex, data) // probe: 206 membuktikan masih ada isi sampai 200 ribu
+                else -> FakeServer.serveData(ex, data) // lanjutan sungguhan dari byte terakhir
+            }
+        }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rfUnknown("/Album/dini.bin", "${server.base}/dini.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(data.contentEquals(r.entries.getValue(name))) // bukan COMPLETE terpotong di 80 ribu
+        val h = server.hitsOn("/dini.bin")
+        assertEquals(3, h.size)
+        assertEquals("bytes=$cutAt-$cutAt", h[1].range) // probe satu byte
+        assertEquals("bytes=$cutAt-", h[2].range)
+    }
+
+    @Test fun chunkedServerIgnoringRangeStillCompletes() {
+        val data = FakeServer.pattern(90_000, 23)
+        // server sah yang mengabaikan Range dan tidak memberi ukuran (mis. arsip yang dibuat saat diminta):
+        // probe tidak membuktikan apa-apa, jadi EOF chunked yang bersih tetap diterima
+        server.route("/tanpabukti.bin") { ex, _ -> FakeServer.serveChunked(ex, data) }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rfUnknown("/Album/tanpabukti.bin", "${server.base}/tanpabukti.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(data.contentEquals(r.entries.getValue(name)))
+        assertEquals(2, server.hitsOn("/tanpabukti.bin").size) // unduhan + probe, tanpa unduh ulang
+    }
+
+    @Test fun chunkedProbeRefusedStillCompletes() {
+        val data = FakeServer.pattern(90_000, 26)
+        // link sekali pakai: permintaan kedua ditolak, padahal unduhan pertama berakhir bersih
+        server.route("/sekali.bin") { ex, n -> if (n == 1) FakeServer.serveChunked(ex, data) else FakeServer.serveStatus(ex, 403) }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rfUnknown("/Album/sekali.bin", "${server.base}/sekali.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(data.contentEquals(r.entries.getValue(name)))
+        assertEquals(2, server.hitsOn("/sekali.bin").size)
+    }
+
+    @Test fun short206RangeAdoptsTotalAndContinues() {
+        val data = FakeServer.pattern(200_000, 24)
+        val cutAt = 90_000
+        server.route("/pendek.bin") { ex, n ->
+            when (n) {
+                1 -> FakeServer.serveChunked(ex, data, cutAt)
+                2 -> FakeServer.serveData(ex, data) // probe 206: total 200 ribu diadopsi
+                3 -> {
+                    // lanjutan dijawab rentang lebih pendek dari totalnya (60 ribu dari sisa 110 ribu)
+                    val o = ex.begin(206, 60_000, "Content-Type" to "application/octet-stream", "Content-Range" to "bytes $cutAt-${cutAt + 59_999}/${data.size}")
+                    o.write(data, cutAt, 60_000); o.flush()
+                }
+                else -> FakeServer.serveData(ex, data)
+            }
+        }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rfUnknown("/Album/pendek.bin", "${server.base}/pendek.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(data.contentEquals(r.entries.getValue(name))) // EOF di 150 ribu bukan COMPLETE
+        val h = server.hitsOn("/pendek.bin")
+        assertEquals(4, h.size)
+        assertEquals("bytes=${cutAt + 60_000}-", h[3].range)
+    }
+
+    @Test fun resumeAnswered416WithExactTotalCompletes() {
+        val data = FakeServer.pattern(90_000, 25)
+        server.route("/sudahpenuh.bin") { ex, n ->
+            when (n) {
+                1 -> FakeServer.serveChunked(ex, data)
+                2 -> FakeServer.serveStatus(ex, 500) // probe galat: boleh dicoba lagi
+                else -> {
+                    val o = ex.begin(416, 0, "Content-Range" to "bytes */${data.size}")
+                    o.flush()
+                }
+            }
+        }
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val info = share(rfUnknown("/Album/sudahpenuh.bin", "${server.base}/sudahpenuh.bin"))
+        val name = dl.plan(info, true, true).single().name
+        val r = runZip(dl, info)
+
+        assertTrue(r.failed.isEmpty())
+        assertTrue(data.contentEquals(r.entries.getValue(name)))
+        assertEquals(3, server.hitsOn("/sudahpenuh.bin").size)
+    }
 }
