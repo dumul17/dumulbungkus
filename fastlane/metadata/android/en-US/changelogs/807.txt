@@ -1,0 +1,1 @@
+CI hardening: a fence test rejects GitHub Actions that are not pinned to a commit SHA with a version comment, so a moved tag cannot slip back in silently. No app behavior changes.

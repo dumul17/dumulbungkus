@@ -57,6 +57,61 @@ class ReleaseFailClosedTest {
         assertTrue("sidik jari beda pin tidak lagi gagal", "tidak sama dengan pin rilis" in skrip)
     }
 
+    /**
+     * v0.36.596: pagar regresi pin Action (susulan 595). Setiap `uses:` di workflow wajib
+     * menunjuk commit SHA 40 hex + komentar versi (`# v7.0.1`) supaya Dependabot tetap bisa
+     * mengusulkan update. Fail-closed: baris `uses:` yang bentuknya tidak dikenali ikut
+     * dianggap pelanggaran. Yang lolos hanya pin lengkap dan Action lokal `./...`; baris
+     * komentar penuh dilewati. Murni dari teks supaya matriksnya bisa dites tanpa berkas.
+     */
+    private fun pelanggaranPin(teks: String): List<String> {
+        val adaUses = Regex("""(?:^\s*(?:-\s*)?|[{,]\s*)["']?uses["']?\s*:""")
+        val pin = Regex("""^\s*(?:-\s*)?uses:\s*(["']?)[^\s"'#@]+@[0-9a-fA-F]{40}\1\s+#\s*v\d+(?:\.\d+){0,2}\s*$""")
+        val lokal = Regex("""^\s*(?:-\s*)?uses:\s*(["']?)\./[^\s"'#]*\1\s*(?:#.*)?$""")
+        return teks.lineSequence()
+            .filterNot { it.trimStart().startsWith("#") }
+            .filter { adaUses.containsMatchIn(it) }
+            .filterNot { pin.matches(it) || lokal.matches(it) }
+            .map { it.trim() }
+            .toList()
+    }
+
+    @Test fun semuaActionWorkflowDiPinShaDanVersi() {
+        val folder = File(repo(), ".github/workflows")
+        val berkas = folder.listFiles().orEmpty()
+            .filter { it.isFile && (it.extension == "yml" || it.extension == "yaml") }
+            .sortedBy { it.name }
+        assertTrue("workflow tidak ketemu", berkas.isNotEmpty())
+        var totalUses = 0
+        for (f in berkas) {
+            val teks = f.readText()
+            totalUses += Regex("""(?m)^\s*(?:-\s*)?uses:""").findAll(teks).count()
+            assertEquals(
+                "Action belum di-pin SHA+komentar versi di ${f.name}",
+                emptyList<String>(),
+                pelanggaranPin(teks),
+            )
+        }
+        assertTrue("tidak ada uses: yang terpindai, pagarnya kosong", totalUses > 0)
+    }
+
+    @Test fun pagarPinMenolakTagBranchDanShaTanpaVersi() {
+        val sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+        assertEquals(1, pelanggaranPin("      - uses: actions/checkout@v7").size)
+        assertEquals(1, pelanggaranPin("      - uses: actions/checkout@main").size)
+        assertEquals(1, pelanggaranPin("      - uses: actions/checkout@3d3c42e # v7.0.1").size)
+        assertEquals(1, pelanggaranPin("      - uses: actions/checkout@$sha").size)
+        assertEquals(1, pelanggaranPin("      - uses: \"actions/checkout@v7\"").size)
+        assertEquals(1, pelanggaranPin("      - uses: actions/checkout@v7 # stabil").size)
+        assertEquals(1, pelanggaranPin("      - uses: actions/checkout@main # v7.0.1 sementara").size)
+        assertEquals(1, pelanggaranPin("      - { uses: actions/checkout@v7 }").size)
+        assertEquals(1, pelanggaranPin("      - uses : actions/checkout@v7").size)
+        assertEquals(1, pelanggaranPin("      - uses: docker://alpine:3").size)
+        assertEquals(0, pelanggaranPin("      - uses: actions/checkout@$sha # v7.0.1").size)
+        assertEquals(0, pelanggaranPin("      # contoh: uses: actions/checkout@v7").size)
+        assertEquals(0, pelanggaranPin("      - uses: ./.github/actions/lokal").size)
+    }
+
     @Test fun gradleMenolakRilisTanpaKunciTetap() {
         val gradle = File(repo(), "app/build.gradle.kts").readText()
         assertTrue("cek REQUIRE_FIXED hilang dari gradle", "DUMULTERA_REQUIRE_FIXED" in gradle)

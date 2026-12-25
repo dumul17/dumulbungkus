@@ -1,0 +1,1 @@
+Pengerasan CI: test pagar menolak GitHub Action yang tidak di-pin ke commit SHA beserta komentar versinya, supaya tag yang bergeser tidak masuk lagi diam-diam. Tidak ada perubahan perilaku aplikasi.
