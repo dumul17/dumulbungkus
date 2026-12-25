@@ -70,6 +70,7 @@ import app.dumulbungkus.vault.Vault
 import app.dumulbungkus.vault.VaultEntry
 import app.dumulbungkus.vault.VaultForm
 import app.dumulbungkus.vault.VaultSearch
+import app.dumulbungkus.vaultsession.VaultClip
 import app.dumulbungkus.vaultsession.VaultHolder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

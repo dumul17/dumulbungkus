@@ -108,6 +108,7 @@ import app.dumulbungkus.storage.TemaStore
 import app.dumulbungkus.core.ActivityTargets
 import app.dumulbungkus.vault.CaptureCandidate
 import app.dumulbungkus.vault.CaptureKind
+import app.dumulbungkus.vaultsession.VaultClip
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1441,6 +1442,13 @@ class BrowserActivity : AppCompatActivity() {
     override fun onPause() {
         life.paused()
         super.onPause()
+    }
+
+    // v0.36.622: fokus browser dilaporkan ke VaultClip, supaya sandi vault yang disalin dibersihkan sesudah 30 detik
+    // walau user langsung pindah ke browser (dulu hanya VaultActivity/ComposeHostActivity yang melaporkan fokus).
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        VaultClip.onFocus(this, hasFocus)
     }
 
     override fun onResume() {

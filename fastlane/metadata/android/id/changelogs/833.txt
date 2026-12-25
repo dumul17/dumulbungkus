@@ -1,0 +1,1 @@
+Sandi vault yang disalin kini dibersihkan dari papan klip sesudah 30 detik walau kamu langsung pindah ke browser bawaan app. Laporan Diagnosa yang dibagikan tidak lagi membawa query, fragment, atau userinfo URL, jadi token sesi di alamat halaman tidak ikut terkirim.

@@ -163,7 +163,7 @@ internal object AdDiagScripts {
           var cd = n.contentDocument;
           if (cd && cd.body) isi = ' isi=[\"' + (cd.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40) + '\" a=' + cd.querySelectorAll('a').length + ' img=' + cd.querySelectorAll('img').length + ' video=' + cd.querySelectorAll('video').length + ' canvas=' + cd.querySelectorAll('canvas').length + ']';
         } catch (x) {}
-        frames.push((n.getAttribute('src') || (n.hasAttribute('srcdoc') ? 'srcdoc' : 'about:blank')).slice(0, 90) + ' ' + rect(n) + ' ' + ok +
+        frames.push((n.getAttribute('src') || (n.hasAttribute('srcdoc') ? 'srcdoc' : 'about:blank')).split('#')[0].split('?')[0].slice(0, 90) + ' ' + rect(n) + ' ' + ok +
           isi + (fa ? ' float=' + desc(fa) + ' ' + cs(fa).position : '') + (n.__dumulHid || (fa && fa.__dumulHid) ? ' DISEMBUNYIKAN' : ''));
       }
       if (n.tagName === 'IMG' && imgs.length < 8) {

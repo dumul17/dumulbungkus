@@ -17,7 +17,8 @@ class VaultUiBoundaryTest {
     private fun kode(n: String) = src(n).replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "").replace(Regex("//.*"), "")
 
     // v0.36.400 (batch 5): VaultHolder pindah ke package vaultsession; pagarnya dibaca dari sana di kataSandiUtamaHanyaLewatSecretChars
-    private val berkasVault = listOf("VaultActivity.kt", "VaultClip.kt", "VaultScreen.kt", "VaultTransfer.kt")
+    // v0.36.622: VaultClip pindah ke vaultsession (bersama ui+browser) supaya fokus BrowserActivity bisa melaporkannya
+    private val berkasVault = listOf("VaultActivity.kt", "VaultScreen.kt", "VaultTransfer.kt")
 
     private fun manifest(): String {
         val f = AkarSumber.akarSemua().map { File(it, "../../../AndroidManifest.xml") }.firstOrNull { it.isFile }
@@ -83,11 +84,13 @@ class VaultUiBoundaryTest {
     }
 
     @Test fun clipboardSensitifDanDibersihkan() {
-        val k = kode("VaultClip.kt")
+        val k = AkarSumber.berkas("vaultsession/VaultClip.kt").readText()
         assertTrue("android.content.extra.IS_SENSITIVE" in k)
         assertTrue("ClipGuard" in k && "evaluate(" in k)
         assertTrue("clearPrimaryClip" in k)
         assertTrue("onFocus" in kode("ComposeHostActivity.kt") && "VaultClip.onFocus" in kode("ComposeHostActivity.kt"))
+        val browser = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        assertTrue("onWindowFocusChanged" in browser && "VaultClip.onFocus" in browser)
     }
 
     /** v0.36.399 (batch 4b): aturan keamanan UI ekspor/impor yang tidak bisa diuji di JVM dikunci di teks sumbernya. */

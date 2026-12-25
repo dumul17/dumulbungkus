@@ -55,6 +55,37 @@ class DiagReportTest {
         assertEquals(true, tes.startsWith("Halaman: https://situs.test/a\nMODE TES DAFTAR HOST:"))
     }
 
+    @Test fun queryFragmentDanUserinfoTidakIkutKeluar() {
+        val out = DiagReport.build(
+            url = "https://user:pass@situs.test/a?token=rahasia#access_token=xyz",
+            fbReport = "probe https://fb.test/x?sid=1",
+            jsReport = "iframe https://iklan.test/f?clickid=abc dan teks biasa ?bukan-url",
+            navReport = "-1s g-L ok https://tujuan.test/l.php?u=https%3A%2F%2Fiklan.test&h=hash",
+            requests = listOf(req("https://frame.test/dok?token=rahasia", "dok", blocked = true)),
+            pageHost = "situs.test",
+            hostOf = { it.substringAfter("://").substringBefore('/') },
+            sameSite = { a, b -> a == b },
+        )
+        assertEquals(false, out.contains("rahasia"))
+        assertEquals(false, out.contains("access_token"))
+        assertEquals(false, out.contains("user:pass"))
+        assertEquals(false, out.contains("clickid"))
+        assertEquals(false, out.contains("sid=1"))
+        assertEquals(true, out.contains("Halaman: https://situs.test/a\n"))
+        assertEquals(true, out.contains("https://tujuan.test/l.php"))
+        assertEquals(true, out.contains("[X] https://frame.test/dok"))
+        assertEquals(true, out.contains("?bukan-url"))
+    }
+
+    @Test fun kurungDanPetikTidakMemotongRedaksi() {
+        for (u in listOf(
+            "https://a.test/p?a[0]=x&token=rahasia",
+            "https://a.test/o'neil?token=rahasia",
+            "http://[::1]:8080/p?token=rahasia",
+        )) assertEquals(u, false, DiagReport.redact(u).contains("rahasia"))
+        assertEquals("http://[::1]:8080/p", DiagReport.redact("http://[::1]:8080/p?token=rahasia"))
+    }
+
     // ---- v0.36.396: bagian shadow score ----
     private fun shadow(url: String, score: Int, blocked: Boolean = false) =
         NetLog.Entry("GET", url, false, blocked, "js", shadow = score)

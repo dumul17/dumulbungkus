@@ -70,7 +70,7 @@ class PackageGraphBoundaryTest {
         "browser>media" to 6,
         "browser>script" to 16,
         "browser>vault" to 18, // v0.36.405 batch 6: AutofillPrompt 4 + VaultUnlockDialog 1; v0.36.407 BrowserActivity +CaptureKind
-        "browser>vaultsession" to 4, // v0.36.405: CapturePrompt + AutofillPrompt + VaultUnlockDialog; v0.36.407 BrowserLifecycle latar vault
+        "browser>vaultsession" to 5, // v0.36.622: BrowserActivity +VaultClip (fokus browser membersihkan clipboard); v0.36.405: CapturePrompt + AutofillPrompt + VaultUnlockDialog; v0.36.407 BrowserLifecycle latar vault
         "browser>storage" to 18, // v0.36.612: BrowserStore membersihkan SniffHeaders ikut riwayat/cookie; v0.36.476: BrowserActivity + SearchWidgetActivity memuat tema (TemaStore)
         "download>core" to 51, // v0.36.563 (H6): ZipNames.planNames memakai core.RemoteFile
         "download>extract" to 7,
@@ -88,11 +88,11 @@ class PackageGraphBoundaryTest {
         "ui>extract" to 17,
         "ui>media" to 13, // v0.36.457: BerkasConvert mengimpor RemuxLog (failAlert + log remux)
         "ui>storage" to 36, // v0.36.476: TemaAktif (TemaStore) + GlassToast (TemaStore); v0.36.475: 35
-        "ui>vault" to 19,
-        "ui>vaultsession" to 2,
+        "ui>vault" to 18, // v0.36.622: VaultClip pindah ui -> vaultsession
+        "ui>vaultsession" to 5, // v0.36.622: VaultScreen/VaultActivity/ComposeHostActivity +VaultClip
         "vault>core" to 1,
         "vault>storage" to 3,
-        "vaultsession>vault" to 4
+        "vaultsession>vault" to 5 // v0.36.622: VaultClip +ClipGuard
     )
 
     /** Referensi fully-qualified di badan kode (bukan KDoc) yang lolos dari ratchet impor. */

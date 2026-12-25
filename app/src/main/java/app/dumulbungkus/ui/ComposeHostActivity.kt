@@ -1,5 +1,7 @@
 package app.dumulbungkus.ui
 
+import app.dumulbungkus.vaultsession.VaultClip
+
 import androidx.compose.foundation.layout.fillMaxWidth
 import android.Manifest
 import android.content.ClipDescription

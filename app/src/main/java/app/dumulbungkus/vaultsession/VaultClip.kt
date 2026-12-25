@@ -1,4 +1,4 @@
-package app.dumulbungkus.ui
+package app.dumulbungkus.vaultsession
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -17,7 +17,7 @@ import app.dumulbungkus.vault.ClipGuard
  *
  * Android 10+ melarang app membaca clipboard kalau jendelanya tidak sedang berfokus. Tenggat yang jatuh saat app di latar tidak
  * dipaksakan (kita tidak bisa memastikan isinya masih milik kita): pembersihan ditunda dan dijalankan begitu salah satu layar app
- * berfokus lagi ([onFocus], dipanggil dari `VaultActivity` dan `ComposeHostActivity`). Pewaktu hidup di proses; kalau proses mati
+ * berfokus lagi ([onFocus], dipanggil dari `VaultActivity`, `ComposeHostActivity`, dan `BrowserActivity` (v0.36.622: fokus browser ikut membersihkan, dulu sandi tinggal lewat 30 detik selama user di browser)). Pewaktu hidup di proses; kalau proses mati
  * sebelum 30 detik, pembersihan tidak jalan. Itu batas yang diakui, bukan jaminan.
  */
 internal object VaultClip {

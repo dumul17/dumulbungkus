@@ -1,0 +1,1 @@
+A copied vault password is now cleared from the clipboard after 30 seconds even if you move straight to the built-in browser. Shared Diagnosa reports no longer carry URL queries, fragments, or userinfo, so session tokens in page addresses are not sent along.

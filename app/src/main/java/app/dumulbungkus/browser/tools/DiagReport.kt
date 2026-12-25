@@ -18,6 +18,24 @@ internal object DiagReport {
     /** v0.36.427: jatah bagian laporan JS ([jsReport]); lebihnya dipotong dengan penanda, supaya bagian jaringan di ekor selalu muat utuh. v0.36.537: 5000 -> 8000 (lapangan Kompas/Tempo lewat 564/587). */
     const val JS_MAX_CHARS = 8000
 
+    private val URL_TOKEN = Regex("""[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"<>]+""")
+
+    /**
+     * v0.36.622: laporan diagnosa dibagikan keluar app, jadi query, fragment, dan userinfo URL tidak ikut: token sesi di
+     * `?token=`/`#access_token=` dan `user:pass@` dibuang, skema+host+path tetap (path yang dibutuhkan buat vonis iklan).
+     * Diterapkan ke semua bagian teks laporan (halaman, watchdog, JS, navigasi, iframe, sidik), bukan cuma baris Halaman.
+     * Sisa sadar: rahasia yang memang tertanam di path tetap terbawa; itu tidak bisa dibedakan dari path iklan.
+     */
+    fun redact(text: String): String = URL_TOKEN.replace(text) { m ->
+        val u = m.value
+        val schemeEnd = u.indexOf("://") + 3
+        val rest = u.substring(schemeEnd)
+        val authEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
+        val auth = rest.substring(0, authEnd).substringAfterLast('@')
+        val tail = rest.substring(authEnd).substringBefore('?').substringBefore('#')
+        u.substring(0, schemeEnd) + auth + tail
+    }
+
     /** v0.36.537: nama berkas laporan .txt dari host halaman + stempel waktu pemanggil; tanpa path/query, karakter asing jadi '-'. */
     fun fileName(host: String, stamp: String): String {
         val h = host.lowercase().replace(Regex("[^a-z0-9.-]"), "-").trim('-', '.').take(60).ifEmpty { "halaman" }
@@ -45,19 +63,19 @@ internal object DiagReport {
         listTest: Boolean = false, // v0.36.541: mode tes daftar host nyala = ditandai di kepala laporan
     ): String {
         val sb = StringBuilder()
-        sb.append("Halaman: ").append(url).append('\n')
+        sb.append("Halaman: ").append(url?.let { redact(it) }).append('\n')
         if (listTest) sb.append("MODE TES DAFTAR HOST: daftar bawaan + Peter Lowe/ABPindo tidak memblokir; aturan pengguna/adaptif/collapse tetap jalan\n")
-        sb.append("--- watchdog beranda FB ---\n").append(fbReport).append('\n')
-        sb.append(jsReport?.let { capJs(it) } ?: "(JS tidak membalas)").append('\n')
-        sb.append("--- navigasi halaman utama (terbaru; g=ketukan r=lompatan server L=pada tautan) ---\n").append(navReport).append('\n')
+        sb.append("--- watchdog beranda FB ---\n").append(redact(fbReport)).append('\n')
+        sb.append(jsReport?.let { capJs(redact(it)) } ?: "(JS tidak membalas)").append('\n')
+        sb.append("--- navigasi halaman utama (terbaru; g=ketukan r=lompatan server L=pada tautan) ---\n").append(redact(navReport)).append('\n')
         sb.append("--- iframe/dokumen non-utama (jaringan) ---\n")
         val docs = requests.filter { !it.main && it.type == "dok" }
         if (docs.isEmpty()) sb.append("(tidak ada)\n")
-        docs.takeLast(15).forEach { sb.append(if (it.blocked) "[X] " else "").append(it.url.take(140)).append('\n') }
+        docs.takeLast(15).forEach { sb.append(if (it.blocked) "[X] " else "").append(redact(it.url).take(140)).append('\n') }
         appendFirstParty(sb, firstParty(requests, pageHost, hostOf, sameSite), slots)
         appendShadow(sb, requests, hostOf, shadowScoreOf, shadowWouldBlock, shadowReasons)
         appendWatch(sb, watch, isNever)
-        sb.append(sidik)
+        sb.append(redact(sidik))
         appendMorph(sb, watch, isNever, morphOf)
         appendServiceWorker(sb, requests, hostOf)
         sb.append("--- host pihak ketiga ---\n")
@@ -87,7 +105,7 @@ internal object DiagReport {
         sb.append("--- first-party bayangan (tidak memblokir; path tanpa query) ---\n")
         if (rows.isEmpty()) sb.append("(tidak ada)\n")
         rows.forEachIndexed { i, (url, signal) ->
-            sb.append('[').append(signal).append("] ").append(url.substringAfter("://").take(100))
+            sb.append('[').append(signal).append("] ").append(redact(url).substringAfter("://").take(100))
                 .append(" | ").append(slots.getOrNull(i) ?: "?").append('\n')
         }
     }

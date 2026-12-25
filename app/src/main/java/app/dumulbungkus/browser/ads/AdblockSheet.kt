@@ -768,7 +768,10 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
             }
             activity.startActivity(Intent.createChooser(send, activity.getString(R.string.br_ad_diag_share)))
         } catch (_: Exception) {
-            activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.br_ad_diag_clip_label), report))
+            // v0.36.622: fallback papan klip ditandai sensitif seperti VaultClip (pratinjau disembunyikan Android 13+)
+            val clip = ClipData.newPlainText(activity.getString(R.string.br_ad_diag_clip_label), report)
+            clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+            activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
             BrowserToast.makeText(activity, activity.getString(R.string.br_ad_diag_copied), Toast.LENGTH_LONG).show()
         }
     }
