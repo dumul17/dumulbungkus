@@ -1,0 +1,1 @@
+Perbaikan adblock: label "Ads"/"Sponsored" saja tidak lagi menyembunyikan kotak melayang. Kotaknya harus berisi iframe, gambar, atau tautan ke situs lain; yang berada di dalam header, nav, atau dialog dibiarkan.

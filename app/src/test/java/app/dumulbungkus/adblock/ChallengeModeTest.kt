@@ -92,6 +92,43 @@ class ChallengeModeTest {
         assertTrue(d.indexOf("' tantangan='") < d.indexOf("' allow=' + JSON.stringify"))
     }
 
+    // v0.36.597 (D1): label saja tidak cukup menyembunyikan kotak melayang; gerbangnya hanya di jalur label, jalur typing utuh.
+    // Perilaku JS-nya dibuktikan harness DOM lama-vs-baru + gerbang HP; di sini bentuk gerbangnya yang dikunci.
+    @Test fun labelSajaTidakCukupDanTypingTidakDiganggu() {
+        val p = AdNetScripts.PUSH_JS
+        val gerbang = p.indexOf("if (!typ) { var why = badgeWhy(root, t.parentNode);")
+        assertTrue("gerbang label ada", gerbang >= 0)
+        assertTrue("gerbang sesudah cek pemutar", gerbang > p.indexOf("lewati pemutar"))
+        assertTrue("gerbang sebelum sembunyi", gerbang < p.indexOf("hide(root);", gerbang))
+        // jalur typing tetap: cukup teks typing + sesuatu yang bisa diketuk, tanpa gerbang isi
+        assertTrue(p.contains("if (typ && !clickable(root))"))
+        assertEquals(1, count(p, "badgeWhy(root, t.parentNode)"))
+    }
+
+    @Test fun headerNavDialogDikecualikanDanIsiIklanWajib() {
+        val p = AdNetScripts.PUSH_JS
+        assertTrue(p.contains("n.tagName === 'HEADER' || n.tagName === 'NAV' || n.tagName === 'DIALOG'"))
+        assertTrue(p.contains("if (isiIklan(root)) return '';"))
+        assertTrue(p.contains("tag === 'iframe' || tag === 'img'"))
+        assertTrue(p.contains("tag === 'a' && e.hasAttribute('href')"))
+        // r2: kotak itu sendiri dan shadow root terbuka ikut dinilai
+        assertTrue(p.contains("var all = [el]"))
+        assertTrue(p.contains("isiIklan(s.children[j])"))
+        // tautan hanya dihitung kalau http(s) dan situsnya lain (base eTLD+1 aproksimasi), bukan host sama/subdomain saudara
+        assertTrue(p.contains("base(x.hostname) !== base(location.hostname)"))
+        assertTrue(p.contains("return 'tanpa isi iklan';"))
+    }
+
+    @Test fun daftarAkhiranSitusCerminAdFrames() {
+        val p = AdNetScripts.PUSH_JS
+        fun daftar(nama: String): List<String> {
+            val m = Regex("""var $nama = \[([^\]]*)\]""").find(p) ?: error("$nama tidak ketemu di PUSH_JS")
+            return Regex("""'([^']*)'""").findAll(m.groupValues[1]).map { it.groupValues[1] }.toList()
+        }
+        assertEquals(AdFrames.NF_SLD, daftar("SLD"))
+        assertEquals(AdFrames.NF_SLD_ID, daftar("SLD_ID"))
+    }
+
     @Test fun penandaGantiTetapSekaliDanKurungSeimbang() {
         val n = AdNetScripts.NETFAIL_JS
         assertEquals(1, count(n, "__HOSTS__"))

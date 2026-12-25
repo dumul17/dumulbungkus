@@ -1,0 +1,1 @@
+Adblock fix: an "Ads"/"Sponsored" label alone no longer hides a floating box. The box must contain an iframe, an image, or a link to another site, and labels inside a header, nav, or dialog element are left alone.

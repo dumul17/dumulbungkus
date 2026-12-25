@@ -524,6 +524,10 @@ internal object AdNetScripts {
      * v0.36.516: diawali [CHALLENGE_JS] sendiri, karena skrip ini juga jalan lewat `evaluateJavascript` ([CosmeticJs]) yang bisa mendahului
      * skrip awal dokumen; tanpa penjaga, `attachShadow` terbungkus tanpa pelepas walau tantangan terdeteksi. Tiap frame mencatat temuan ke `window.__dumulAdLog` (anak frame meneruskan ke induk
      * lewat postMessage) untuk [diagJs].
+     *
+     * v0.36.597 (D1): jalur label diperketat, jalur typing utuh. Label "Ad"/"Ads"/"Advertisement"/"Sponsored" di kotak melayang
+     * tidak lagi cukup: kotaknya harus berisi iframe, gambar, atau tautan ke situs lain, dan header/nav/dialog dikecualikan.
+     * Sebelumnya header/nav/modal sah berlabel itu ikut disembunyikan (terbukti di HP, modal selagi tertutup).
      */
     internal const val PUSH_JS = CHALLENGE_JS + """
 (function () {
@@ -601,6 +605,43 @@ internal object AdNetScripts {
     el.style.setProperty('display', 'none', 'important');
     log('hid ' + desc(el) + (isTop ? '' : ' @frame'));
   }
+  // v0.36.597 (D1, terbukti di HP): label "Ads"/"Sponsored" saja tidak cukup — header, nav, dan modal sah berlabel itu ikut
+  // disembunyikan, modalnya bahkan selagi tertutup. Kotak berlabel baru disembunyikan kalau isinya juga iklan: iframe,
+  // gambar, atau tautan ke situs lain; header/nav/dialog dikecualikan apa pun isinya. Jalur "is typing" tidak diubah.
+  // Harga yang diterima: iklan yang cuma teks + label lolos dari pemburu ini (daftar host/collapse masih bisa kena).
+  var SLD = ['ac', 'co', 'com', 'edu', 'go', 'gov', 'ne', 'net', 'or', 'org', 'sch']; // cermin AdFrames.NF_SLD, dikunci test
+  var SLD_ID = ['biz', 'desa', 'mil', 'my', 'ponpes', 'web']; // cermin AdFrames.NF_SLD_ID, dikunci test
+  function base(h) {
+    var p = (h || '').toLowerCase().split('.'), n = p.length;
+    if (n < 3) return p.join('.');
+    return p.slice(p[n - 1].length === 2 && (SLD.indexOf(p[n - 2]) >= 0 || (p[n - 1] === 'id' && SLD_ID.indexOf(p[n - 2]) >= 0)) ? -3 : -2).join('.');
+  }
+  // r2: [el] sendiri ikut dinilai (banner yang kotaknya <a>), dan shadow root terbuka ikut ditelusuri
+  function isiIklan(el) {
+    var all = [el], under = el.querySelectorAll('*'), i;
+    for (i = 0; i < under.length; i++) all.push(under[i]);
+    for (i = 0; i < all.length; i++) {
+      var e = all[i], tag = e.localName;
+      if (tag === 'iframe' || tag === 'img') return true;
+      if (tag === 'a' && e.hasAttribute('href')) {
+        try {
+          var x = new URL(e.getAttribute('href'), location.href);
+          if (/^https?:$/i.test(x.protocol) && x.hostname && base(x.hostname) !== base(location.hostname)) return true;
+        } catch (err) {}
+      }
+      var s = e.shadowRoot;
+      if (s) for (var j = 0; j < s.children.length; j++) if (isiIklan(s.children[j])) return true;
+    }
+    return false;
+  }
+  // '' = kotak berlabel ini iklan; selain itu alasan dilewati (untuk Diagnosa)
+  function badgeWhy(root, labelNode) {
+    for (var n = labelNode; n && n !== document.body && n !== document.documentElement; n = n.parentNode || n.host) {
+      if (n.nodeType === 1 && (n.tagName === 'HEADER' || n.tagName === 'NAV' || n.tagName === 'DIALOG')) return 'header/nav/dialog sah';
+    }
+    if (isiIklan(root)) return '';
+    return 'tanpa isi iklan';
+  }
   function check(t) {
     var s = (t.nodeValue || '').replace(/[\s\u00a0\u200b]+/g, ' ');
     if (!s || s.length > 80) return;
@@ -630,6 +671,7 @@ internal object AdNetScripts {
     // v0.36.244: kotak berisi video = pemutar (label iklan ada di dalamnya); menyembunyikannya membuat layar hitam, audio tetap jalan
     if (root.tagName === 'VIDEO' || root.querySelector('video')) { log('lewati pemutar ' + desc(root)); return; }
     if (typ && !clickable(root)) { log('tidak ada tombol di ' + desc(root)); return; }
+    if (!typ) { var why = badgeWhy(root, t.parentNode); if (why) { log('lewati label ' + why + ' di ' + desc(root)); return; } }
     hide(root);
   }
   // v0.36.47: kotak melayang ber-z-index nyaris maksimum yang isinya cuma iframe kosong (about:blank/srcdoc, isi ditulis skrip).
