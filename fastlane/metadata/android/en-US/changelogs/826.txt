@@ -1,0 +1,1 @@
+The Facebook home feed no longer reloads itself while you open a photo or read comments; a fresh load now only happens for a home feed that is truly empty or stuck.

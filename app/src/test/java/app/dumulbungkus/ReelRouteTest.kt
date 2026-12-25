@@ -119,4 +119,10 @@ class VerticalEntryTest {
         assertTrue(app.dumulbungkus.browser.shell.FbSkeleton.stuck("thin:0", "thin:0"))
         assertFalse(app.dumulbungkus.browser.shell.FbSkeleton.stuck("thin:10", "ok"))
     }
+    @Test fun overlayDanAktifTidakNyangkut() {
+        assertFalse(app.dumulbungkus.browser.shell.FbSkeleton.stuck("thin:154", "overlay"))
+        assertFalse(app.dumulbungkus.browser.shell.FbSkeleton.stuck("overlay", "thin:154"))
+        assertFalse(app.dumulbungkus.browser.shell.FbSkeleton.stuck("skeleton:100", "active"))
+        assertFalse(app.dumulbungkus.browser.shell.FbSkeleton.stuck("active", "skeleton:100"))
+    }
 }

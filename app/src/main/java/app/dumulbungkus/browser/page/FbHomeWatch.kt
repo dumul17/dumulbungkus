@@ -9,6 +9,9 @@ import app.dumulbungkus.browser.shell.UrlSuggest
  * SPA-nya. Probe berkala (pertama +8 dtk, lalu tiap 6 dtk) sampai feed terlihat atau jatah [FbSkeleton.MAX_TICKS] habis.
  * Dua probe berturut nyangkut = muat segar. Anti-loop: maks [FbSkeleton.MAX_FIRES] muat segar per tab+alamat; jatah
  * kembali sesudah feed terlihat atau [FbSkeleton.RESET_MS] tanpa muat segar. Status tiap probe masuk laporan Diagnosa.
+ * v0.36.615: probe "overlay"/"active" (dialog foto/komentar terlihat, user berinteraksi) menunda tanpa
+ * menghabiskan jatah tick dan tanpa menghitung nyangkut, dibatasi [FbSkeleton.MAX_DEFERS] kali; sesudah
+ * overlay ditutup, beranda yang sungguhan thin/skeleton tetap harus dua probe berturut sebelum muat segar.
  *
  * v0.36.368: generik [W] + jam/penunda lewat [Host] supaya bisa diuji di JVM. Perbaikan: rantai probe yang mati karena
  * ditutup Beranda/WebView bukan yang tampil/alamat pindah dulu meninggalkan [armedUrl] basi, jadi arm() berikutnya untuk
@@ -51,6 +54,7 @@ internal class FbHomeWatch<W : Any>(private val host: Host<W>) {
         val mine = ++seq
         var prev: String? = null
         var ticks = 0
+        var defers = 0
         fun alive() = mine == seq && host.current(w) && !host.covered() && UrlSuggest.isFbHome(host.url(w))
         /** Rantai ini mati: lepas penanda alamat kalau masih milik kita, supaya arm() berikutnya tidak return sia-sia. */
         fun die() { if (mine == seq) armedUrl = null }
@@ -59,6 +63,14 @@ internal class FbHomeWatch<W : Any>(private val host: Host<W>) {
                 if (!alive()) { die(); return@later }
                 host.probe(w) { st ->
                     if (!alive()) { die(); return@probe }
+                    if (st == "overlay" || st == "active") {
+                        prev = null
+                        if (defers < FbSkeleton.MAX_DEFERS) {
+                            FbSkeleton.note("tunda ${++defers}: $st")
+                            tick(6_000)
+                        } else armedUrl = null
+                        return@probe
+                    }
                     FbSkeleton.note("probe ${++ticks}: $st")
                     if (st.startsWith("feed:")) {
                         firedTab = null; firedUrl = null; fires = 0; armedUrl = null

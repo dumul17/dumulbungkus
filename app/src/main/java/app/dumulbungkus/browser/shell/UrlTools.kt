@@ -137,11 +137,15 @@ object UrlSuggest {
 /**
  * v0.36.240: keputusan murni watchdog skeleton beranda FB. Status probe dari JS: "busy" (masih memuat),
  * "empty"/"ok" (dokumen kosong/sehat tanpa penanda loading), "feed:<len>" (artikel sudah ada),
- * "skeleton:<len>" (penanda loading ada, artikel nol, <len> = panjang teks). Nyangkut hanya kalau dua probe
- * berjarak beberapa detik sama-sama skeleton dan teksnya tidak bertambah: itu pembeda lambat vs macet.
+ * "skeleton:<len>" (penanda loading ada, artikel nol, <len> = panjang teks), "overlay"/"active"
+ * (v0.36.615: dialog terlihat atau user berinteraksi, watchdog menunda, bukan nyangkut). Nyangkut hanya
+ * kalau dua probe berjarak beberapa detik sama-sama skeleton/thin dan teksnya tidak bertambah: itu
+ * pembeda lambat vs macet.
  */
 object FbSkeleton {
     const val MAX_TICKS = 10
+    /** v0.36.615: batas probe tunda overlay/aktif (tiap 6 dtk, ~5 menit) supaya rantai tidak hidup selamanya. */
+    const val MAX_DEFERS = 50
     const val MAX_FIRES = 2
     const val RESET_MS = 120_000L
 

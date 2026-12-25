@@ -95,6 +95,58 @@ class FbHomeWatchChainTest {
         assertTrue(host.timers.isEmpty())
     }
 
+    /** v0.36.615: overlay foto/komentar di atas beranda thin tidak boleh dimuat segar; sesudah ditutup, thin sungguhan tetap dua probe. */
+    @Test fun overlayMenundaTanpaMenghitungNyangkut() {
+        host.answers.addAll(listOf("thin:154", "overlay", "thin:154", "thin:154"))
+        watch.arm("w")
+        host.fire() // thin pertama
+        host.fire() // overlay: tunda, pembanding dibuang
+        assertEquals(0, host.fresh)
+        host.fire() // thin lagi sesudah overlay tutup: baru pembanding
+        assertEquals(0, host.fresh)
+        host.fire() // thin kedua berturut: nyangkut sungguhan
+        assertEquals(1, host.fresh)
+    }
+
+    /** v0.36.615: user aktif (fokus/seleksi/gulir jauh) sama-sama menunda, bukan nyangkut. */
+    @Test fun aktifMenundaTanpaMenghitungNyangkut() {
+        host.answers.addAll(listOf("skeleton:100", "active", "skeleton:100"))
+        watch.arm("w")
+        host.fire(); host.fire(); host.fire()
+        assertEquals(0, host.fresh)
+        assertEquals(1, host.timers.size) // rantai masih hidup menunggu probe berikutnya
+    }
+
+    /** v0.36.615: overlay lama tidak menghabiskan jatah tick; sesudah ditutup ke beranda nyangkut, watchdog masih hidup. */
+    @Test fun overlayLamaTidakMenghabiskanJatahTick() {
+        repeat(15) { host.answers.add("overlay") }
+        host.answers.addAll(listOf("thin:154", "thin:154"))
+        watch.arm("w")
+        var guard = 0
+        while (host.fire() && guard++ < 100) Unit
+        assertEquals(1, host.fresh)
+    }
+
+    /** v0.36.615: tunda overlay dibatasi; rantai tidak hidup selamanya, dan tidak pernah muat segar karenanya. */
+    @Test fun tundaOverlayDibatasi() {
+        repeat(80) { host.answers.add("overlay") }
+        watch.arm("w")
+        var guard = 0
+        while (host.fire() && guard++ < 100) Unit
+        assertEquals(0, host.fresh)
+        assertTrue(host.timers.isEmpty())
+        assertTrue(guard <= 52)
+    }
+
+    /** v0.36.615 r2: bukti overlay/media di probe JS tidak boleh melonggar diam-diam (banner strip, gambar gagal, induk opacity:0). */
+    @Test fun probeMenolakBuktiOverlayDanMediaPalsu() {
+        val s = AkarSumber.berkas("browser/page/PageGuards.kt").readText()
+        assertTrue("strip dialog <160px jadi overlay lagi", "getBoundingClientRect().height>=160" in s)
+        assertTrue("gambar gagal muat jadi bukti sehat lagi", "e.complete&&e.naturalWidth>0&&e.naturalHeight>0" in s)
+        assertTrue("video belum termuat jadi bukti sehat lagi", "e.readyState>=2&&e.videoWidth>0&&e.videoHeight>0" in s)
+        assertTrue("opacity leluhur tidak dicek lagi", "for(var n=e;n;n=n.parentElement)" in s && "+cs.opacity>0.01" in s)
+    }
+
     @Test fun jatahMuatSegarDuaKaliLaluBerhenti() {
         repeat(30) { host.answers.add("skeleton:100") }
         watch.arm("w")
