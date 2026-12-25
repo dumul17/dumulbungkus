@@ -156,6 +156,9 @@ class ReleaseFailClosedTest {
         )
         val aturan = File(akar, "app/proguard-rules.pro").readText()
         assertTrue("-dontoptimize hilang, optimasi R8 nyala diam-diam", "\n-dontoptimize" in aturan)
+        // AGP 9.1: repackage ke package kosong default; -dontoptimize tidak mematikannya.
+        assertTrue("-dontrepackage hilang, R8 me-repackage diam-diam", "\n-dontrepackage" in aturan)
+        assertTrue("-repackageclasses balik, lawan -dontrepackage", "-repackageclasses" !in aturan)
     }
 
     @Test fun gradleMenolakRilisTanpaKunciTetap() {

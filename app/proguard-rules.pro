@@ -5,6 +5,11 @@
 # dimatikan seperti sebelumnya; menghidupkannya keputusan terpisah sesudah tes release.
 -dontoptimize
 
+# v0.36.605: AGP 9.1 me-repackage kelas ke package kosong secara default. -dontoptimize
+# tidak mematikannya. Perilaku package dipertahankan seperti 603; menghidupkan repackage
+# keputusan terpisah sesudah tes release (stack trace + reflection berbasis package).
+-dontrepackage
+
 # Jembatan JS (WebFetchActivity$Bridge, WebGet$Bridge, objek anonim di HeadlessFetch, dan yang akan datang) dipanggil dari halaman
 # web lewat nama metodenya (window.Android.xxx, window.dumulGet.xxx), jadi R8 tidak boleh menghapus atau mengganti nama metode
 # yang diberi @JavascriptInterface.

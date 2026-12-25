@@ -1,0 +1,1 @@
+R8 tidak lagi memindah kelas ke package kosong secara default di AGP 9.1; perilaku package dipertahankan seperti sebelumnya. Tidak ada perubahan fitur aplikasi.

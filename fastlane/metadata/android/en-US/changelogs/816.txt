@@ -1,0 +1,1 @@
+R8 no longer moves classes into the unnamed package by default under AGP 9.1; package behavior is kept as before. No app features changed.
