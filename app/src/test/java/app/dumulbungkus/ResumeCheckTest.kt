@@ -198,4 +198,22 @@ class ResumeCheckTest {
         assertNull(ResumeCheck.weakChunkProblem(null, "W/\"v2\"", null, null, null, tgl))
         assertNull(ResumeCheck.weakChunkProblem("W/\"v1\"", null, null, null, null, tgl))
     }
+
+    @Test fun tiedWeakProofHanyaSebalasanDenganLemahYangDikenal() {
+        val tgl = "Wed, 21 Oct 2015 07:28:00 GMT"
+        // v0.36.617 (M-A): urutan celahnya. Warisan W/"v1"; potongan-1 tanpa ETag + tanggal
+        // tertangkap (tidak terikat), potongan-2 W/"v2" + tanggal sama: tidak dimaafkan.
+        assertNull(ResumeCheck.tiedWeakProof("W/\"v1\"", null, null, tgl))
+        assertNull(ResumeCheck.tiedWeakProof("W/\"v1\"", "W/\"v2\"", null, tgl))
+        assertNotNull(ResumeCheck.weakChunkProblem("W/\"v1\"", "W/\"v2\"", null, null, null, tgl))
+        // tanggal yang pernah sebalasan dengan W/"v1" persis: terikat, memaafkan node beda
+        val proof = ResumeCheck.tiedWeakProof("W/\"v1\"", "W/\"v1\"", null, tgl)!!
+        assertNull(proof.strong)
+        assertEquals(tgl, proof.date)
+        assertNull(ResumeCheck.weakChunkProblem("W/\"v1\"", "W/\"v2\"", proof.strong, null, proof.date, tgl))
+        // ETag kuat sebalasan juga terikat; tanpa kuat/tanggal tidak ada bukti
+        assertEquals("\"kuat\"", ResumeCheck.tiedWeakProof("W/\"v1\"", "W/\"v1\"", "\"kuat\"", null)!!.strong)
+        assertNull(ResumeCheck.tiedWeakProof("W/\"v1\"", "W/\"v1\"", null, null))
+        assertNull(ResumeCheck.tiedWeakProof(null, "W/\"v1\"", null, tgl))
+    }
 }

@@ -105,6 +105,10 @@ internal class ChunkedTransport(
         // ETag lemah dilacak sendiri dan hanya dipakai kalau balasan tidak punya ETag kuat maupun tanggal (urutan yang
         // sama dengan [ResumeCheck.validator]): node berbeda bisa memberi ETag lemah berbeda untuk file yang sama.
         val chunkWeak = AtomicReference<String?>(if (inherit) e.validator?.takeIf { ResumeCheck.isWeak(it) } else null)
+        // v0.36.617 (M-A): bukti pemaaf ETag lemah berubah hanya yang terikat sebalasan
+        // dengan ETag lemah yang dikenal; tanggal/kuat tertangkap belakangan tidak cukup.
+        val tiedEtag = AtomicReference<String?>(null)
+        val tiedDate = AtomicReference<String?>(null)
         // v0.36.24: byte yang sudah sampai dari jaringan (potongan yang belum tertulis ikut), supaya bilah bergerak mulus
         // dan tidak melompat per potongan; hanya untuk tampilan
         val fetched = AtomicLong(0)
@@ -125,7 +129,7 @@ internal class ChunkedTransport(
                     if (!nextClaim.compareAndSet(k, k + 1)) continue
                     val a = start + k.toLong() * chunkBytes
                     val b = minOf(a + chunkBytes, size) - 1
-                    ready[k] = fetchChunk(c, e, src, start, size, a, b, stop, limiter, chunkEtag, chunkDate, chunkWeak) { n -> fetched.addAndGet(n.toLong()) }
+                    ready[k] = fetchChunk(c, e, src, start, size, a, b, stop, limiter, chunkEtag, chunkDate, chunkWeak, tiedEtag, tiedDate) { n -> fetched.addAndGet(n.toLong()) }
                 }
             } catch (t: Throwable) {
                 if (!stop.get() && failure.compareAndSet(null, "${t.javaClass.simpleName} ${t.message.orEmpty()}".trim())) failureEx.set(t)
@@ -205,7 +209,7 @@ internal class ChunkedTransport(
     }
 
     /** Tarik byte [a]..[b] (termasuk) lewat header Range. Diulang [CHUNK_TRIES] kali untuk putus di tengah; balasan yang salah langsung menyerah. */
-    private fun fetchChunk(c: Ctx, e: Entry, src: DownloadSource, start: Long, size: Long, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?, chunkEtag: AtomicReference<String?>, chunkDate: AtomicReference<String?>, chunkWeak: AtomicReference<String?>, onBytes: (Int) -> Unit = {}): ByteArray {
+    private fun fetchChunk(c: Ctx, e: Entry, src: DownloadSource, start: Long, size: Long, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?, chunkEtag: AtomicReference<String?>, chunkDate: AtomicReference<String?>, chunkWeak: AtomicReference<String?>, tiedEtag: AtomicReference<String?>, tiedDate: AtomicReference<String?>, onBytes: (Int) -> Unit = {}): ByteArray {
         val len = (b - a + 1).toInt()
         var last: IOException? = null
         for (attempt in 0 until CHUNK_TRIES) {
@@ -257,9 +261,16 @@ internal class ChunkedTransport(
                     val dateNow = ResumeCheck.validator(null, r.header("Last-Modified"))
                     // v0.36.600: lemah berubah dinilai sebelum tanggal/kuat balasan ini dicatat;
                     // tanggal yang baru muncul tidak membuktikan byte warisan lemah satu versi.
+                    // v0.36.617 (M-A): yang memaafkan hanya bukti terikat sebalasan dengan
+                    // ETag lemah yang dikenal, bukan tanggal/kuat tertangkap potongan lain.
+                    val weakNow = etagAny?.takeIf { ResumeCheck.isWeak(it) }
+                    ResumeCheck.tiedWeakProof(chunkWeak.get(), weakNow, etagNow, dateNow)?.let { proof ->
+                        proof.strong?.let { tiedEtag.compareAndSet(null, it) }
+                        proof.date?.let { tiedDate.compareAndSet(null, it) }
+                    }
                     ResumeCheck.weakChunkProblem(
-                        chunkWeak.get(), etagAny?.takeIf { ResumeCheck.isWeak(it) },
-                        chunkEtag.get(), etagNow, chunkDate.get(), dateNow,
+                        chunkWeak.get(), weakNow,
+                        tiedEtag.get(), etagNow, tiedDate.get(), dateNow,
                     )?.let { throw ChunkFatal(it) }
                     val capturedEtag = checkValidator(chunkEtag, etagNow)
                     val capturedDate = checkValidator(chunkDate, dateNow)

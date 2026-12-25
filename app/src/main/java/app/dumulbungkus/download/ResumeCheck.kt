@@ -139,19 +139,37 @@ object ResumeCheck {
         return null
     }
 
+    /** ETag kuat/tanggal yang terbukti seversi dengan ETag lemah yang dikenal. */
+    class WeakProof(val strong: String?, val date: String?)
+
+    /**
+     * v0.36.617 (M-A): ETag kuat/tanggal hanya jadi bukti pemaaf kalau ia pernah datang
+     * SEBALASAN dengan ETag lemah yang dikenal persis. Tanggal/kuat yang tertangkap dari
+     * potongan tanpa ETag (atau ETag lain) tidak terikat ke byte lama: potongan-1 tanpa
+     * ETag + tanggal D2 lalu potongan-2 `W/"v2"` + D2 dulu dimaafkan jadi COMPLETE
+     * campuran, padahal D2 tidak pernah membuktikan byte warisan `W/"v1"` satu versi.
+     */
+    fun tiedWeakProof(knownWeak: String?, weakNow: String?, strongNow: String?, dateNow: String?): WeakProof? =
+        if (knownWeak != null && weakNow == knownWeak && (strongNow != null || dateNow != null)) {
+            WeakProof(strongNow, dateNow)
+        } else {
+            null
+        }
+
     /**
      * v0.36.600: ETag lemah potongan paralel yang berubah hanya dimaafkan kalau balasan yang
      * sama membawa ETag kuat/tanggal yang sudah dikenal sama persis (node berbeda, file sama).
-     * Tanggal yang baru muncul tidak membuktikan byte lama (validator warisan lemah) satu versi.
+     * v0.36.617: "sudah dikenal" wajib terikat lewat [tiedWeakProof], bukan sekadar
+     * tertangkap lebih dulu di sesi yang sama.
      */
     fun weakChunkProblem(
         knownWeak: String?, weakNow: String?,
-        knownStrong: String?, strongNow: String?,
-        knownDate: String?, dateNow: String?,
+        tiedStrong: String?, strongNow: String?,
+        tiedDate: String?, dateNow: String?,
     ): String? {
         if (knownWeak == null || weakNow == null || weakNow == knownWeak) return null
-        val provenSame = (strongNow != null && strongNow == knownStrong) ||
-            (dateNow != null && dateNow == knownDate)
+        val provenSame = (strongNow != null && strongNow == tiedStrong) ||
+            (dateNow != null && dateNow == tiedDate)
         return if (provenSame) null else "validator lemah file berubah di tengah unduhan paralel"
     }
 

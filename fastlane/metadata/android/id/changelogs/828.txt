@@ -1,0 +1,1 @@
+Validator unduhan paralel diperketat: ETag lemah yang berubah tidak lagi dimaafkan oleh tanggal yang tertangkap dari potongan lain; yang memaafkan hanya tanggal yang pernah datang sebalasan dengan ETag lemah yang dikenal.

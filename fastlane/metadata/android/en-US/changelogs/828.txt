@@ -1,0 +1,1 @@
+Parallel download validators tightened: a changed weak ETag is no longer forgiven by a date captured from another chunk; only a date that arrived in the same response as the known weak ETag can forgive it.
