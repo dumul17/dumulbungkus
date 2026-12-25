@@ -1,0 +1,1 @@
+Telegram and magnet links are only handed to another app when your tap was on that link itself; a script popup after a different tap can no longer hand off or open its fallback as a tab.

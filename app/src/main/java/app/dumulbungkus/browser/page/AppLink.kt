@@ -7,12 +7,14 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebView
+import app.dumulbungkus.browser.tools.TapTarget
 import java.net.URLDecoder
 
 /**
  * v0.36.365: link aplikasi yang boleh dibuka dari browser mini: Telegram (`tg:`/`intent:` ber-`scheme=tg`) dan
  * v0.36.602 torrent (`magnet:`/`intent:` ber-`scheme=magnet`, hanya pelempar ke app torrent terpasang, bukan mesin).
- * Pemanggil wajib memastikan ketukan user sungguhan; torrent juga wajib bukti anchor ([app.dumulbungkus.browser.tools.TapTarget.onAppLink]).
+ * Pemanggil wajib memastikan ketukan user sungguhan dan bukti anchor yang sama ([sameAnchor]) untuk Telegram
+ * maupun torrent: gestur saja (spam klik video) lalu skrip melempar tg:// bukan pilihan user.
  * Dari `intent:` hanya alamat dan fallback https yang diambil: package, component, action, dan extra dari halaman dibuang.
  */
 object AppLink {
@@ -53,6 +55,15 @@ object AppLink {
             else -> null
         }
     }
+
+    /**
+     * v0.36.614: bukti ketukan memang di anchor aplikasi yang sama dengan [target] yang mau dilempar.
+     * Anchor magnet/telegram A tidak memberi izin skrip melempar B sesudah ketukan yang sama, dan ketukan
+     * bukan-tautan (video, tombol) tidak memberi izin apa pun. Bentuk intent: anchor dibandingkan sesudah
+     * di-parse, jadi anchor `intent://...scheme=tg` cocok dengan target `tg://...`-nya.
+     */
+    fun sameAnchor(type: Int, anchorHref: String?, target: Target): Boolean =
+        TapTarget.onAppLink(type, anchorHref) && parse(anchorHref)?.url == target.url
 
     /**
      * Magnet sah untuk dilempar: `magnet:?xt=urn:btih:...` (v1) atau `urn:btmh:` (v2), tanpa spasi/kontrol.

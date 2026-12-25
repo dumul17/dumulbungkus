@@ -51,19 +51,17 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
     fun shouldOverride(view: WebView?, request: WebResourceRequest?): Boolean {
         // skema selain http(s) (intent:, market:, dll.) tidak dibuka: situs tidak boleh melempar user keluar ke app lain
         // v0.36.365: kecuali link Telegram yang diketuk user ([AppLink]); v0.36.602: magnet yang diketuk di anchor-nya
-        // sendiri dilempar ke app torrent. Gestur saja tidak cukup untuk torrent: spam klik video (pola TAHAN) lalu
-        // skrip location='magnet:...' bukan pilihan user, jadi tanpa bukti anchor magnet ditolak seperti skema lain.
+        // sendiri dilempar ke app torrent. v0.36.614: Telegram sama ketatnya: gestur saja tidak cukup, spam klik
+        // video (pola TAHAN) lalu skrip location='tg://...' bukan pilihan user, jadi tanpa bukti anchor yang sama
+        // tg:// ditolak seperti skema lain.
         if (!isWebScheme(request?.url?.scheme)) {
             val raw = request?.url?.toString().orEmpty()
             val gesture = request?.hasGesture() == true
             val parsed = if (gesture && view != null) AppLink.parse(raw) else null
             val hit = view?.hitTestResult
             val anchorHref = if (parsed != null && view != null) AppLink.anchorHref(view, hit) else null
-            // anchor harus magnet yang sama persis: anchor magnet A tidak memberi izin skrip melempar magnet B
-            val app = parsed?.takeIf {
-                !it.torrent || (hit != null && TapTarget.onAppLink(hit.type, anchorHref) &&
-                    AppLink.parse(anchorHref)?.url == it.url)
-            }
+            // anchor harus aplikasi yang sama persis: anchor A tidak memberi izin skrip melempar B
+            val app = parsed?.takeIf { hit != null && AppLink.sameAnchor(hit.type, anchorHref, it) }
             var label = "SKEMA-TOLAK" // v0.36.88: dicatat ke Diagnosa (dulu ditolak diam-diam)
             if (view != null && app != null) {
                 if (AppLink.open(view.context, app)) {

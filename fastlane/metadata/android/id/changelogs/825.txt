@@ -1,0 +1,1 @@
+Link Telegram dan magnet hanya dilempar ke aplikasi lain kalau ketukanmu memang di tautan itu sendiri; popup skrip sesudah ketukan lain tidak lagi bisa melempar atau membuka fallback-nya jadi tab.

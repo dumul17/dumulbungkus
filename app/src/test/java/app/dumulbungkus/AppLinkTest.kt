@@ -3,6 +3,7 @@ package app.dumulbungkus
 import app.dumulbungkus.browser.page.AppLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -74,6 +75,25 @@ class AppLinkTest {
             AppLink.parse("intent:?xt=urn:btih:abcdef#Intent;scheme=magnet;package=org.example.torrent;end")?.url,
         )
         assertNull(AppLink.parse("intent://?dn=x#Intent;scheme=magnet;end"))
+    }
+
+    // v0.36.614: bukti anchor aplikasi yang sama untuk Telegram dan torrent; gestur saja tidak cukup.
+    @Test fun anchorAplikasiHarusYangSama() {
+        val anchor = android.webkit.WebView.HitTestResult.SRC_ANCHOR_TYPE
+        val imageAnchor = android.webkit.WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+        val tg = AppLink.parse("tg://resolve?domain=abc")!!
+        assertTrue(AppLink.sameAnchor(anchor, "tg://resolve?domain=abc", tg))
+        assertTrue(AppLink.sameAnchor(imageAnchor,
+            "intent://resolve?domain=abc#Intent;scheme=tg;S.browser_fallback_url=https%3A%2F%2Ft.me%2Fabc;end", tg))
+        // anchor lain / bukan anchor / anchor http: skrip tidak dapat izin dari ketukan itu
+        assertFalse(AppLink.sameAnchor(anchor, "tg://resolve?domain=spam", tg))
+        assertFalse(AppLink.sameAnchor(anchor, "https://example.com/", tg))
+        assertFalse(AppLink.sameAnchor(android.webkit.WebView.HitTestResult.UNKNOWN_TYPE, "tg://resolve?domain=abc", tg))
+        assertFalse(AppLink.sameAnchor(anchor, null, tg))
+        val magnet = AppLink.parse("magnet:?xt=urn:btih:abcdef")!!
+        assertTrue(AppLink.sameAnchor(imageAnchor, "magnet:?xt=urn:btih:abcdef", magnet))
+        assertFalse(AppLink.sameAnchor(anchor, "magnet:?xt=urn:btih:lain", magnet))
+        assertFalse(AppLink.sameAnchor(anchor, "tg://resolve?domain=abc", magnet))
     }
 
     /** v0.36.369: Diagnosa HP Dumul 2026-12-18: halaman kosong, satu-satunya jejak SKEMA-TOLAK intent://native_post/... */

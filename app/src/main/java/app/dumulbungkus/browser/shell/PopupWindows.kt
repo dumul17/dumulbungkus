@@ -160,24 +160,31 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
                 val u = request?.url?.toString()
                 // v0.36.365: tautan target=_blank ke Telegram ([create] sudah memastikan ada ketukan);
-                // v0.36.602: magnet target=_blank hanya kalau ketukannya memang di anchor magnet itu ([onAppLink]),
-                // window.open('magnet:...') dari ketukan bukan-tautan adalah popunder skrip, bukan pilihan user.
+                // v0.36.602: magnet target=_blank hanya kalau ketukannya memang di anchor magnet itu;
+                // v0.36.614: Telegram sama ketatnya ([AppLink.sameAnchor]): window.open('tg://...') dari
+                // ketukan bukan-tautan atau anchor lain adalah popunder skrip, bukan pilihan user, dan
+                // fallback-nya tidak jadi tab langsung (spanduk Buka, seperti popup skrip biasa).
                 val app = AppLink.parse(u)
-                if (app != null && app.torrent && !(onAppLink && AppLink.parse(hitExtra)?.url == app.url)) {
-                    if (!done) {
-                        done = true
-                        tabHijack.cancelPopup(openerKey)
-                        AdBlock.noteNav(u.orEmpty(), true, false, onLink, "POPUP-SKRIP", incognito = openerIncognito)
-                        AdBlock.blockedOnPage.incrementAndGet()
-                        android.os.Handler(android.os.Looper.getMainLooper()).post { killTmp() }
-                    }
-                } else if (app == null) {
+                if (app == null) {
                     take(u)
                 } else if (!done) {
                     done = true
-                    tabHijack.cancelPopup(openerKey) // v0.36.526: popup app link bukan tab, catatan sementara batal
                     // v0.36.574 (BV1): sesi penyamaran sudah berakhir: app link sesi lama tidak dibuka
                     if (!KonteksBasi.sesiSegar(openerIncognito, openerGen, page.incognitoGen)) {
+                        tabHijack.cancelPopup(openerKey)
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { killTmp() }
+                        return true
+                    }
+                    if (hit == null || !AppLink.sameAnchor(hit.type, hitExtra, app)) {
+                        tabHijack.cancelPopup(openerKey) // popup skrip bukan tab, catatan sementara batal
+                        val back = app.fallback
+                        val backAd = back != null && AdBlock.shouldBlock(back, openerHost)
+                        AdBlock.noteNav(back ?: app.url, true, false, onLink, "POPUP-SKRIP", incognito = openerIncognito)
+                        AdBlock.blockedOnPage.incrementAndGet()
+                        if (back != null && !backAd) {
+                            page.rememberBlocked(back, openerIncognito, openerGen)
+                            page.showBlocked(back, openerIncognito, openerGen)
+                        }
                         android.os.Handler(android.os.Looper.getMainLooper()).post { killTmp() }
                         return true
                     }
@@ -185,25 +192,40 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                     AdBlock.noteNav(app.url, true, false, onLink, if (app.torrent) (if (opened) "TORRENT" else "TORRENT-GAGAL") else if (opened) "APP" else "APP-GAGAL", incognito = openerIncognito)
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         killTmp()
-                        if (!opened && !activity.isFinishing && !activity.isDestroyed) {
+                        if (opened || activity.isFinishing || activity.isDestroyed) {
+                            tabHijack.cancelPopup(openerKey) // v0.36.526: popup app link bukan tab, catatan sementara batal
+                        } else {
                             val back = app.fallback
                             // v0.36.599: fallback https dinilai persis popup https biasa (iklan/pola/skrip), bukan
-                            // langsung jadi tab; window.open intent sesudah ketukan bukan-tautan tidak lagi jalan tikus.
+                            // langsung jadi tab; v0.36.614: ketukan sungguhan hanya anchor aplikasi yang sama ini
+                            // (sudah dibuktikan di atas), bukan onLink/onAppLink generik dari anchor lain, dan
+                            // vonis TAB-nya lewat burst + pengawasan tab pembuka sama seperti take().
                             val backAd = back != null && AdBlock.shouldBlock(back, openerHost)
                             val backShape = back != null && !backAd && NavGuard.shapeHeld(back, openerHost, AdBlock.enabled)
                             val backVerdict = if (back == null) null else PopupVerdict.of(
-                                backAd, AdBlock.enabled, onLink || onAppLink,
+                                backAd, AdBlock.enabled, true,
                                 { AdBlock.isAllowed(openerHost) }, { popupOk(back, openerHost) },
                             )
-                            if (back != null && !backAd && !backShape && backVerdict != PopupVerdict.SCRIPT) {
+                            val burstHeld = back != null && !backAd && !backShape && backVerdict == PopupVerdict.TAB &&
+                                AdBlock.enabled && !AdBlock.isAllowed(openerHost) &&
+                                !burst.admit(openerKey, SystemClock.elapsedRealtime())
+                            if (back != null && !backAd && !backShape && !burstHeld && backVerdict != PopupVerdict.SCRIPT) {
+                                // fallback benar jadi tab: pengawasan tab pembuka dikonfirmasi, bukan dibatalkan
+                                if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) {
+                                    tabHijack.confirmPopup(openerKey)
+                                } else {
+                                    tabHijack.cancelPopup(openerKey)
+                                }
                                 page.openTab(back, openerKey, openerIncognito, openerGen)
                             } else if (back != null && !backAd) {
-                                val label = if (backShape) AdShape.POPUP_LABEL else PopupVerdict.SCRIPT.label
+                                tabHijack.cancelPopup(openerKey)
+                                val label = if (backShape) AdShape.POPUP_LABEL else if (burstHeld) PopupBurst.LABEL else PopupVerdict.SCRIPT.label
                                 AdBlock.noteNav(back, true, false, onLink, label, incognito = openerIncognito)
                                 AdBlock.blockedOnPage.incrementAndGet()
                                 page.rememberBlocked(back, openerIncognito, openerGen)
                                 page.showBlocked(back, openerIncognito, openerGen)
                             } else {
+                                tabHijack.cancelPopup(openerKey)
                                 val missing = if (app.torrent) R.string.br_browser_torrent_missing else R.string.br_browser_telegram_missing
                                 BrowserToast.makeText(activity, activity.getString(missing), Toast.LENGTH_SHORT).show()
                             }
