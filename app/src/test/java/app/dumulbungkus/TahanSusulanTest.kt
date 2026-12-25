@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import app.dumulbungkus.adblock.NavHold
+import app.dumulbungkus.browser.page.AppLink
 import app.dumulbungkus.browser.tools.TahanSusulan
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -140,5 +141,25 @@ class TahanSusulanTest {
         assertFalse(held(susulan(e), "about:blank", env = e))
         val t = TahanSusulan(); t.noteTahan(1, "")
         assertFalse(held(t, env = e))
+    }
+
+    @Test fun fallbackIntentSesudahTahanIkutDitahan() {
+        // v0.36.599 karakterisasi: AppLink tetap mengekstrak fallback https apa pun (itu tugasnya),
+        // vonis susulan atas alamat hasil ekstrak itulah yang dulu tidak pernah dijalankan NavGuard.
+        val e = Env()
+        val t = susulan(e)
+        val ad = AppLink.webFor(
+            "intent://x#Intent;scheme=fb;S.browser_fallback_url=https%3A%2F%2Fiklan.example%2Flanding;end")!!
+        assertTrue(held(t, ad, env = e))
+        // rotasi alamat tidak mengalahkan pengawasan
+        val ad2 = AppLink.webFor(
+            "intent://y#Intent;scheme=fb;S.browser_fallback_url=https%3A%2F%2Fiklan2.example%2F;end")!!
+        assertTrue(held(t, ad2, env = e))
+        // penyelamatan FB sungguhan (host tepercaya) dan link share tetap lolos, catatan tetap hidup
+        assertFalse(held(t, "https://m.facebook.com/story.php?story_fbid=1&id=2", env = e))
+        val share = "https://drive.example/file/1"
+        assertFalse(held(t, share, env = Env(share = setOf(share))))
+        assertFalse(held(t, "https://tujuan.example/", env = Env(allowed = setOf("tujuan.example"))))
+        assertTrue(held(t, ad, env = e))
     }
 }

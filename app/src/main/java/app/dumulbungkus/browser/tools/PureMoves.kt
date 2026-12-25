@@ -181,6 +181,14 @@ internal object TapTarget {
 
     /** Tautan sungguhan: jenis [isAnchor] dan [extra] berupa alamat `http...` (huruf besar-kecil tidak dibedakan). */
     fun onHttpLink(type: Int, extra: String?): Boolean = isAnchor(type) && extra?.startsWith("http", ignoreCase = true) == true
+
+    /**
+     * v0.36.599: ketukan pada tautan aplikasi (`tg:`/`intent:`): bukti user sendiri yang memilih keluar ke app,
+     * jadi fallback https-nya bukan pengalihan skrip. Skrip yang memanggil `location='intent://...'` sesudah
+     * ketukan bukan-tautan tidak punya bukti ini (extra kosong/bukan anchor).
+     */
+    fun onAppLink(type: Int, extra: String?): Boolean = isAnchor(type) &&
+        (extra?.startsWith("tg:", ignoreCase = true) == true || extra?.startsWith("intent:", ignoreCase = true) == true)
 }
 
 /** Referer permintaan sub-sumber daya. */

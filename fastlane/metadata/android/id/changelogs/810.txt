@@ -1,0 +1,1 @@
+Perbaikan adblock: alamat web cadangan dari tautan intent:// (Telegram tanpa aplikasi dan penyelamatan Facebook) sekarang dinilai dengan aturan tahan pengalihan yang sama sebelum dimuat, termasuk pengawasan susulan sesudah TAHAN. Link Telegram yang diketuk sendiri, penyelamatan Facebook, login tepercaya, dan link share tetap lolos; yang ditahan muncul sebagai spanduk Buka.

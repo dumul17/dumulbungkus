@@ -62,10 +62,13 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                 } else {
                     label = "APP-GAGAL"
                     val back = app.fallback
-                    if (back != null && !AdBlock.shouldBlock(back, host.pageHost)) {
+                    // v0.36.599: fallback https dinilai persis navigasi https biasa (TAHAN/pola/bajak/rantai/susulan)
+                    // sebelum dimuat; dulu cukup lolos daftar host, jadi jalan tikus sesudah TAHAN.
+                    if (back != null && !AdBlock.shouldBlock(back, host.pageHost) &&
+                        !fallbackHeld(view, back, gesture, request?.isRedirect == true)) {
                         tabHijack.markAssessed(System.identityHashCode(view), back); susulan.markAssessed(System.identityHashCode(view), back) // v0.36.525/598: muat internal, bukan bajakan tak tercatat
                         view.loadUrl(back)
-                    } else {
+                    } else if (back == null || AdBlock.shouldBlock(back, host.pageHost)) {
                         BrowserToast.makeText(view.context, view.context.getString(R.string.br_browser_telegram_missing), Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -75,7 +78,10 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
             if (view != null && app == null && request?.isForMainFrame == true) {
                 val web = AppLink.webFor(raw)
                 val now = SystemClock.elapsedRealtime()
-                if (web != null && !(web == lastRescue && now - lastRescueAt < RESCUE_GAP_MS) && !AdBlock.shouldBlock(web, host.pageHost)) {
+                // v0.36.599: penyelamatan intent:// dinilai vonis yang sama; rotasi browser_fallback_url tidak lagi
+                // mengalahkan pengawasan susulan 598. Yang ditahan tidak dicatat sebagai rescue (spanduk Buka urusannya).
+                if (web != null && !(web == lastRescue && now - lastRescueAt < RESCUE_GAP_MS) && !AdBlock.shouldBlock(web, host.pageHost) &&
+                    !fallbackHeld(view, web, gesture, request.isRedirect)) {
                     lastRescue = web
                     lastRescueAt = now
                     AdBlock.noteNav(raw, gesture, request.isRedirect, false, "SKEMA-WEB", incognito = host.incognito)
@@ -182,6 +188,51 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
             }
         }
         return false
+    }
+
+    /**
+     * v0.36.599: alamat https hasil fallback `intent://` ([AppLink]) dinilai dengan vonis navigasi halaman utama
+     * yang sama persis seperti alamat itu datang langsung: TAHAN (gestur bukan-tautan), pola redirector, bajak tab
+     * asal, rantai tab tujuan, lalu susulan sesudah TAHAN. Urutan dan reset ambil-alih meniru blok http(s) di atas.
+     * Ketukan tautan aplikasi sendiri ([TapTarget.onAppLink]) dihitung tautan sungguhan, jadi link Telegram yang
+     * diketuk user dan app-nya tidak ada tetap memuat fallback-nya. Tujuan tepercaya/share/diizinkan/satu situs
+     * lolos lewat pagar masing-masing vonis. true = ditahan (spanduk Buka sudah ditampilkan, atau tab asal ditutup
+     * jalur bajak); pemanggil tidak boleh memuatnya dan tidak boleh menandainya sudah dinilai.
+     */
+    private fun fallbackHeld(view: WebView, url: String, gesture: Boolean, redirect: Boolean): Boolean {
+        val hit = view.hitTestResult
+        val onLink = hit != null && (TapTarget.onHttpLink(hit.type, hit.extra) || TapTarget.onAppLink(hit.type, hit.extra))
+        val hold = AdBlock.shouldHoldNav(url, host.pageHost, onLink, gesture, redirect)
+        val shapeHold = !hold && !redirect && shapeHeld(url, host.pageHost, AdBlock.enabled && AdBlock.navGuard)
+        if (hold) susulan.noteTahan(System.identityHashCode(view), host.pageHost)
+        if (gesture && !redirect && !hold && !shapeHold) tabHijack.userTookOver(System.identityHashCode(view))
+        val hijackHold = !hold && !shapeHold && tabHijack.held(
+            System.identityHashCode(view), url, gesture, AdBlock.enabled && AdBlock.navGuard,
+            AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+            AdBlock::isTrustedLoginNav, AdBlock::isShare,
+        )
+        val chainHold = !hold && !shapeHold && !hijackHold && tabHijack.destChainHeld(
+            System.identityHashCode(view), url, gesture, redirect,
+            AdBlock.enabled && AdBlock.navGuard, SystemClock.elapsedRealtime(),
+            AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+            AdBlock::isTrustedLoginNav, AdBlock::isShare,
+        )
+        val susulanHold = !hold && !shapeHold && !hijackHold && !chainHold && susulan.held(
+            System.identityHashCode(view), url, gesture, host.pageHost,
+            AdBlock.enabled && AdBlock.navGuard,
+            AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+            AdBlock::isTrustedNav, AdBlock::isShare,
+        )
+        if (gesture && onLink && !redirect && !hold && !shapeHold && !hijackHold && !chainHold && !susulanHold) {
+            susulan.userTookOver(System.identityHashCode(view))
+        }
+        if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold) return false
+        val vonis = if (hold) "TAHAN" else if (shapeHold) AdShape.NAV_LABEL else if (hijackHold) TabHijack.LABEL
+            else if (chainHold) TabHijack.CHAIN_LABEL else TahanSusulan.LABEL
+        AdBlock.noteNav(url, gesture, redirect, onLink, vonis, incognito = host.incognito)
+        AdBlock.blockedOnPage.incrementAndGet()
+        if (!(hijackHold && host.hijackHeld(view, url))) host.held(url)
+        return true
     }
 
     /**

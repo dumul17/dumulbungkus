@@ -30,6 +30,9 @@ class NavGuardTest {
 
     private fun badan(): String = AkarSumber.berkas("browser/page/NavGuard.kt").readText()
 
+    // v0.36.599 r2: blok http(s) saja; [fallbackHeld] sengaja mengulang urutan vonisnya.
+    private fun utama(s: String): String = s.substringBefore("private fun fallbackHeld(")
+
     @Test fun debounceSesudahBlokDanTahanSebelumBuangPelacak() {
         val s = badan()
         val blok = s.indexOf("AdBlock.shouldBlock(u, host.pageHost)")
@@ -43,8 +46,8 @@ class NavGuardTest {
         assertTrue("TAHAN harus dihitung sebelum pola", tahan < pola)
         assertTrue("pola harus dihitung sebelum debounce", pola < panggil)
         assertTrue("debounce harus sebelum buang-pelacak", panggil < strip)
-        assertEquals("hold dihitung sekali saja", 1, Regex("val hold = ").findAll(s).count())
-        assertEquals("shapeHold dihitung sekali saja", 1, Regex("val shapeHold = ").findAll(s).count())
+        assertEquals("hold dihitung sekali saja", 1, Regex("val hold = ").findAll(utama(s)).count())
+        assertEquals("shapeHold dihitung sekali saja", 1, Regex("val shapeHold = ").findAll(utama(s)).count())
     }
 
     @Test fun polaMenahanTanpaLompatanServerDenganSaklarAdblockDanNavGuard() {
@@ -67,7 +70,7 @@ class NavGuardTest {
         assertFalse(baris.contains("isRedirect"))
         assertTrue(baris.contains("AdBlock.enabled && AdBlock.navGuard"))
         assertTrue(baris.contains("request.hasGesture()"))
-        assertEquals("hijackHold dihitung sekali saja", 1, Regex("val hijackHold = ").findAll(s).count())
+        assertEquals("hijackHold dihitung sekali saja", 1, Regex("val hijackHold = ").findAll(utama(s)).count())
     }
 
     @Test fun bajakTabMemakaiPagarLoginSempitBukanNever() {
@@ -96,7 +99,7 @@ class NavGuardTest {
         assertTrue(baris.contains("AdBlock.enabled && AdBlock.navGuard"))
         assertTrue(baris.contains("AdBlock::isTrustedLoginNav"))
         assertFalse(baris.contains("AdBlock::isNever"))
-        assertEquals("chainHold dihitung sekali saja", 1, Regex("val chainHold = ").findAll(s).count())
+        assertEquals("chainHold dihitung sekali saja", 1, Regex("val chainHold = ").findAll(utama(s)).count())
         // jalur POST tak tercatat dinilai di PageEvents sesudah startedHeld tab pembuka
         val e = AkarSumber.berkas("browser/page/PageEvents.kt").readText()
         val asal = e.indexOf("tabHijack.startedHeld(")
@@ -117,7 +120,7 @@ class NavGuardTest {
         assertTrue("userTookOver tidak ketemu", batal >= 0 && bajak >= 0)
         assertTrue("pembatalan harus sebelum hijackHold", batal < bajak)
         assertTrue(s.contains("if (view != null && request.hasGesture() && !request.isRedirect && !hold && !shapeHold) {"))
-        assertEquals("userTookOver dipanggil sekali saja di NavGuard", 1, Regex("tabHijack\\.userTookOver\\(").findAll(s).count())
+        assertEquals("userTookOver dipanggil sekali saja di NavGuard", 1, Regex("tabHijack\\.userTookOver\\(").findAll(utama(s)).count())
         // tidak ada jam lagi di jalur bajak: pengawasan tidak kedaluwarsa oleh waktu
         val baris = s.substring(bajak, s.indexOf("val chainHold = ")) // v0.36.545: jam rantai tab tujuan bukan jam jalur bajak
         assertFalse(baris.contains("elapsedRealtime"))
@@ -130,7 +133,7 @@ class NavGuardTest {
         val spanduk = s.indexOf("host.held(u)", tutup)
         assertTrue("hijackHeld tidak ketemu", tutup >= 0)
         assertTrue("spanduk sesudah hijackHeld", tutup < spanduk)
-        assertEquals("hijackHeld dipanggil sekali saja", 1, Regex("host\\.hijackHeld\\(").findAll(s).count())
+        assertEquals("hijackHeld dipanggil sekali saja", 1, Regex("host\\.hijackHeld\\(").findAll(utama(s)).count())
     }
 
     @Test fun bajakTakTercatatDinilaiDiPageStarted() {
@@ -212,7 +215,7 @@ class NavGuardTest {
         // tab AKTIF tidak berubah: gestur NavGuard tetap ambil alih, hanya kalau tidak ditahan TAHAN/pola
         val g = badan()
         assertTrue(g.contains("if (view != null && request.hasGesture() && !request.isRedirect && !hold && !shapeHold) {"))
-        assertEquals("userTookOver dipanggil sekali saja di NavGuard", 1, Regex("tabHijack\\.userTookOver\\(").findAll(g).count())
+        assertEquals("userTookOver dipanggil sekali saja di NavGuard", 1, Regex("tabHijack\\.userTookOver\\(").findAll(utama(g)).count())
     }
 
     @Test fun buangPelacakHanyaJalanKalauTidakDitahan() {
@@ -261,7 +264,7 @@ class NavGuardTest {
         assertTrue(baris.contains("AdBlock.enabled && AdBlock.navGuard"))
         assertTrue(baris.contains("AdBlock::isTrustedNav"))
         assertFalse(baris.contains("AdBlock::isTrustedLoginNav"))
-        assertEquals("susulanHold dihitung sekali saja", 1, Regex("val susulanHold = ").findAll(s).count())
+        assertEquals("susulanHold dihitung sekali saja", 1, Regex("val susulanHold = ").findAll(utama(s)).count())
         // reset hanya tautan sungguhan tidak ditahan; spam klik bukan tautan tidak membatalkan
         assertTrue(s.contains("if (view != null && request.hasGesture() && onLink && !request.isRedirect && !hold && !shapeHold && !hijackHold && !chainHold && !susulanHold) {"))
         // jalur POST tak tercatat dinilai di PageEvents sesudah rantai tab tujuan
@@ -280,5 +283,38 @@ class NavGuardTest {
         val buka = f.indexOf("tabOps.newTab(u")
         assertTrue("kunci asal dibaca sebelum newTab", kunci >= 0 && kunci < buka)
         assertTrue(f.indexOf("tahanSusulan.userTookOver(asal)") > buka)
+    }
+
+    // v0.36.599: fallback intent:// (Telegram tanpa app + penyelamatan FB) dinilai vonis navigasi yang sama
+    // sebelum loadUrl; dulu cukup lolos daftar host lalu ditandai sudah dinilai, jalan tikus sesudah TAHAN.
+    @Test fun fallbackIntentDinilaiSebelumDimuat() {
+        val s = badan()
+        // dua pintu muat fallback sama-sama lewat fallbackHeld lebih dulu
+        val gerbangTg = s.indexOf("!fallbackHeld(view, back, gesture, request?.isRedirect == true)")
+        val muatTg = s.indexOf("view.loadUrl(back)")
+        val gerbangFb = s.indexOf("!fallbackHeld(view, web, gesture, request.isRedirect)")
+        val muatFb = s.indexOf("view.loadUrl(web)")
+        assertTrue("sumber tidak ketemu", gerbangTg >= 0 && muatTg > gerbangTg && gerbangFb >= 0 && muatFb > gerbangFb)
+        // helper-nya menjalankan kelima vonis dengan urutan blok http(s): TAHAN, pola, bajak, rantai, susulan
+        val fn = s.substringAfter("private fun fallbackHeld(").substringBefore("private fun debounce(")
+        val tahan = fn.indexOf("AdBlock.shouldHoldNav(url, host.pageHost, onLink, gesture, redirect)")
+        val pola = fn.indexOf("val shapeHold = ")
+        val bajak = fn.indexOf("val hijackHold = ")
+        val rantai = fn.indexOf("val chainHold = ")
+        val susulan = fn.indexOf("val susulanHold = ")
+        assertTrue("vonis tidak ketemu", tahan >= 0 && pola > tahan && bajak > pola && rantai > bajak && susulan > rantai)
+        // TAHAN dari fallback memasang pengawasan susulan; ketukan tautan app dihitung tautan sungguhan
+        assertTrue(fn.contains("if (hold) susulan.noteTahan(System.identityHashCode(view), host.pageHost)"))
+        assertTrue(fn.contains("TapTarget.onAppLink(hit.type, hit.extra)"))
+        // yang ditahan jadi spanduk Buka (atau penutupan bajak), tidak ditandai sudah dinilai di helper
+        assertTrue(fn.contains("if (!(hijackHold && host.hijackHeld(view, url))) host.held(url)"))
+        assertFalse(fn.contains("markAssessed"))
+        // jalur kembar popup target=_blank: fallback dinilai vonis popup, bukan langsung jadi tab
+        val pop = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
+        val vonis = pop.indexOf("val backVerdict = ")
+        val tab = pop.indexOf("page.openTab(back, openerKey, openerIncognito, openerGen)")
+        assertTrue("vonis popup sebelum tab", vonis >= 0 && tab > vonis)
+        assertTrue(pop.contains("onLink || onAppLink"))
+        assertTrue(pop.contains("page.showBlocked(back, openerIncognito, openerGen)"))
     }
 }

@@ -1,0 +1,1 @@
+Adblock fix: the web fallback address from intent:// links (Telegram without the app and the Facebook rescue) is now judged by the same redirect-hold rules before loading, including the follow-up watch after a hold. Tapped Telegram links, the Facebook rescue, trusted logins, and share links still pass; held ones appear in the Open banner.

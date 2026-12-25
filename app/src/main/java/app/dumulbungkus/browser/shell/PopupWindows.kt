@@ -65,6 +65,8 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         // v0.36.44: yang diketuk user tepat sebelum popup muncul: tautan sungguhan (href http) atau bukan
         val hit = view?.hitTestResult
         val onLink = hit != null && TapTarget.onHttpLink(hit.type, hit.extra)
+        // v0.36.599: ketukan tautan aplikasi sendiri (tg:/intent:) bukti user memilih keluar; fallback-nya dinilai di bawah
+        val onAppLink = hit != null && TapTarget.onAppLink(hit.type, hit.extra)
         val openerKey = System.identityHashCode(view) // v0.36.440: pembuka yang sama = halaman yang sama, walau tab aktif sudah berpindah
         // v0.36.447: host dan mode penyamaran pembuka ditangkap SEKARANG; di take() page.pageHost mengikuti tab aktif dan bisa sudah bergeser
         val openerHost = page.pageHost
@@ -174,8 +176,22 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                         killTmp()
                         if (!opened && !activity.isFinishing && !activity.isDestroyed) {
                             val back = app.fallback
-                            if (back != null && !AdBlock.shouldBlock(back, openerHost)) {
+                            // v0.36.599: fallback https dinilai persis popup https biasa (iklan/pola/skrip), bukan
+                            // langsung jadi tab; window.open intent sesudah ketukan bukan-tautan tidak lagi jalan tikus.
+                            val backAd = back != null && AdBlock.shouldBlock(back, openerHost)
+                            val backShape = back != null && !backAd && NavGuard.shapeHeld(back, openerHost, AdBlock.enabled)
+                            val backVerdict = if (back == null) null else PopupVerdict.of(
+                                backAd, AdBlock.enabled, onLink || onAppLink,
+                                { AdBlock.isAllowed(openerHost) }, { popupOk(back, openerHost) },
+                            )
+                            if (back != null && !backAd && !backShape && backVerdict != PopupVerdict.SCRIPT) {
                                 page.openTab(back, openerKey, openerIncognito, openerGen)
+                            } else if (back != null && !backAd) {
+                                val label = if (backShape) AdShape.POPUP_LABEL else PopupVerdict.SCRIPT.label
+                                AdBlock.noteNav(back, true, false, onLink, label, incognito = openerIncognito)
+                                AdBlock.blockedOnPage.incrementAndGet()
+                                page.rememberBlocked(back, openerIncognito, openerGen)
+                                page.showBlocked(back, openerIncognito, openerGen)
                             } else {
                                 BrowserToast.makeText(activity, activity.getString(R.string.br_browser_telegram_missing), Toast.LENGTH_SHORT).show()
                             }

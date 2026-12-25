@@ -30,6 +30,16 @@ class TapAndRefererTest {
         assertFalse(TapTarget.onHttpLink(anchor, ""))
     }
 
+    @Test fun ketukanTautanAplikasiDikenali() {
+        // v0.36.599: link tg/intent yang diketuk user bukti ambil alih; skrip location intent bukan
+        assertTrue(TapTarget.onAppLink(anchor, "tg://resolve?domain=abc"))
+        assertTrue(TapTarget.onAppLink(imageAnchor, "INTENT://x#Intent;scheme=tg;end"))
+        assertFalse(TapTarget.onAppLink(anchor, "https://t.me/abc"))
+        assertFalse(TapTarget.onAppLink(anchor, "javascript:void(0)"))
+        assertFalse(TapTarget.onAppLink(WebView.HitTestResult.UNKNOWN_TYPE, "tg://resolve?domain=abc"))
+        assertFalse(TapTarget.onAppLink(anchor, null))
+    }
+
     @Test fun bukanAnchorTidakPernahTautan() {
         assertFalse(TapTarget.onHttpLink(WebView.HitTestResult.IMAGE_TYPE, "https://a.com/x.png"))
         assertFalse(TapTarget.onHttpLink(WebView.HitTestResult.UNKNOWN_TYPE, "https://a.com"))
