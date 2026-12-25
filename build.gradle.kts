@@ -40,11 +40,10 @@ buildscript {
 }
 
 plugins {
-    // v0.36.603: langkah bertahap pertama ke major 9: AGP 9.0.1 + Gradle 9.1.0
-    // (minimum resmi AGP 9.0), bukan lompat ke yang paling baru sekaligus.
-    // Kotlin 2.5.0 kompatibel penuh dengan pasangan ini; naik berikutnya satu-satu.
-    id("com.android.application") version "9.0.1" apply false
-    id("com.android.library") version "9.0.1" apply false
+    // v0.36.604: tangga kedua: AGP 9.1.1 + Gradle 9.3.1 (minimum resmi AGP 9.1),
+    // JDK CI 21. Kotlin 2.5.0 kompatibel penuh (Gradle 8.14-9.8.1); naik berikutnya satu-satu.
+    id("com.android.application") version "9.1.1" apply false
+    id("com.android.library") version "9.1.1" apply false
     // AGP 9 built-in Kotlin: org.jetbrains.kotlin.android tidak dipakai lagi.
     // Versi Kotlin Gradle Plugin diselaraskan dari plugin Compose 2.5.0 ini.
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
