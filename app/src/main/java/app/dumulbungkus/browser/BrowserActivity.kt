@@ -587,6 +587,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun persistTabs() = this@BrowserActivity.persistTabs()
         override fun stopPickAd() = adPicker.stop()
         override fun resetPopup() { popup?.reset() }
+        override fun keepPopupOnReset() { popup?.keepOnNextReset() } // v0.36.619 (M8)
         override fun resetTranslator() = translator.reset()
         override fun armFbHome(w: WebView) = fbHome.arm(w)
         override fun updateGrabBanner(url: String?) = grabBanner.update(url)

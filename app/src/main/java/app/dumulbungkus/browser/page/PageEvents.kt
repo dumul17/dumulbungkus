@@ -62,6 +62,7 @@ internal class PageEvents(
         fun persistTabs()
         fun stopPickAd()
         fun resetPopup()
+        fun keepPopupOnReset() // v0.36.619 (M8): spanduk Buka bertahan melewati reset halaman pemulihan goBack
         fun resetTranslator()
         fun armFbHome(w: WebView)
         fun updateGrabBanner(url: String?)
@@ -153,7 +154,7 @@ internal class PageEvents(
             AdBlock.blockedOnPage.incrementAndGet()
             if (!host.hijackHeld(view, url)) {
                 host.held(url) // spanduk Buka seperti 520
-                if (view.canGoBack()) view.goBack() // pulihkan halaman pembuka yang baru saja ditinggalkan POST
+                if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() } // pulihkan halaman pembuka yang baru saja ditinggalkan POST
             }
             return
         }
@@ -169,7 +170,7 @@ internal class PageEvents(
             AdBlock.noteNav(url, false, false, false, TabHijack.CHAIN_LABEL, incognito = host.curTab().incognito)
             AdBlock.blockedOnPage.incrementAndGet()
             host.held(url)
-            if (view.canGoBack()) view.goBack()
+            if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() }
             return
         }
         // v0.36.598 (tahan susulan lewat POST): form POST susulan sesudah TAHAN tidak sampai ke NavGuard,
@@ -184,7 +185,7 @@ internal class PageEvents(
             AdBlock.noteNav(url, false, false, false, TahanSusulan.LABEL, incognito = host.curTab().incognito)
             AdBlock.blockedOnPage.incrementAndGet()
             host.held(url) // spanduk Buka seperti TAHAN
-            if (view.canGoBack()) view.goBack() // pulihkan halaman asal yang baru saja ditinggalkan POST
+            if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() } // pulihkan halaman asal yang baru saja ditinggalkan POST
             return
         }
         // v0.36.618 (M7): form POST ke pola redirector tidak pernah sampai NavGuard, jadi pola
@@ -200,7 +201,7 @@ internal class PageEvents(
             AdBlock.blockedOnPage.incrementAndGet()
             susulan.noteTahan(System.identityHashCode(view), AdBlock.hostOf(host.pageUrl))
             host.held(url)
-            if (view.canGoBack()) view.goBack()
+            if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() }
             return
         }
         host.stopPickAd() // v0.36.62: halaman baru: pemilih iklan batal

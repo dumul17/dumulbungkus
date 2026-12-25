@@ -108,7 +108,7 @@ class ChallengeModeTest {
     @Test fun headerNavDialogDikecualikanDanIsiIklanWajib() {
         val p = AdNetScripts.PUSH_JS
         assertTrue(p.contains("n.tagName === 'HEADER' || n.tagName === 'NAV' || n.tagName === 'DIALOG'"))
-        assertTrue(p.contains("if (isiIklan(root)) return '';"))
+        assertTrue(p.contains("if (!isiIklan(root)) return 'tanpa isi iklan';"))
         assertTrue(p.contains("tag === 'iframe' || tag === 'img'"))
         assertTrue(p.contains("tag === 'a' && e.hasAttribute('href')"))
         // r2: kotak itu sendiri dan shadow root terbuka ikut dinilai
@@ -117,6 +117,26 @@ class ChallengeModeTest {
         // tautan hanya dihitung kalau http(s) dan situsnya lain (base eTLD+1 aproksimasi), bukan host sama/subdomain saudara
         assertTrue(p.contains("base(x.hostname) !== base(location.hostname)"))
         assertTrue(p.contains("return 'tanpa isi iklan';"))
+    }
+
+    // v0.36.619 (M9): modal/toolbar sah modern menyatakan diri lewat role/aria-modal, bukan tag.
+    @Test fun modalDanToolbarBerperanDikecualikanDariLabel() {
+        val p = AdNetScripts.PUSH_JS
+        assertTrue(p.contains("role.indexOf(' toolbar ') >= 0 || role.indexOf(' navigation ') >= 0"))
+        // r2: dialog/banner/aria-modal tidak bebas hanya karena peran (interstitial iklan
+        // memakainya juga); wajib bukti isi modal/landmark sah dan tanpa iframe
+        assertTrue(p.contains("role.indexOf(' dialog ') >= 0 || role.indexOf(' alertdialog ') >= 0"))
+        assertTrue(p.contains("n.getAttribute('aria-modal')"))
+        assertTrue(p.contains("&& modalSah(n)) return 'header/nav/dialog sah';"))
+        assertTrue(p.contains("role.indexOf(' banner ') >= 0 && bannerSah(n)"))
+        assertTrue(p.contains("if (n.querySelector('iframe')) return false;"))
+        // wadah kendali tanpa peran: banyak tombol + tautan se-situs bukan kotak iklan;
+        // input hidden dan href="#" bukan bukti kendali
+        assertTrue(p.contains("input:not([type=\"hidden\" i])"))
+        assertTrue(p.contains("if (!href || href.charAt(0) === '#') continue;"))
+        assertTrue(p.contains("if (ctl >= 3 && tautanSeSitus(root) >= 2) return 'wadah kendali sah';"))
+        // kotak iklan biasa tetap kena: isi iklan tanpa kendali se-situs berujung '' (disembunyikan)
+        assertTrue(p.indexOf("if (!isiIklan(root)) return 'tanpa isi iklan';") < p.indexOf("wadah kendali sah"))
     }
 
     @Test fun daftarAkhiranSitusCerminAdFrames() {

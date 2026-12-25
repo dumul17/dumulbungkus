@@ -1,0 +1,1 @@
+Batch banner dan modal: spanduk Buka untuk form POST yang ditahan tidak lagi berkedip hilang saat halaman asal dipulihkan, dan modal/toolbar sah tidak lagi disembunyikan pemburu label iklan; overlay iklan yang menyamar role dialog/banner tetap kena.

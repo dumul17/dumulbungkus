@@ -34,6 +34,7 @@ internal class PopupBar(
 ) {
     private val muted = HashMap<String, Pair<Long, Boolean>>() // v0.36.90: host -> (waktu diamnya habis, asal penyamaran v0.36.567)
     private val autoHide = Runnable { view.visibility = View.GONE }
+    private var keepUntil = 0L // v0.36.619 (M8): reset pertama sesudah goBack pemulihan tidak menghapus spanduk Buka
 
     private val text = TextView(activity).apply {
         maxLines = 2
@@ -99,6 +100,7 @@ internal class PopupBar(
     }
 
     fun hide() {
+        keepUntil = 0L
         release()
         view.visibility = View.GONE
     }
@@ -108,9 +110,26 @@ internal class PopupBar(
         muted.entries.removeAll { it.value.second }
     }
 
+    /**
+     * v0.36.619 (M8): POST ditahan lalu goBack memulihkan halaman asal; onPageStarted halaman
+     * pemulihan itu memanggil [reset] dan dulu menghapus spanduk Buka yang baru tampil (berkedip).
+     * Tahan satu reset terdekat saja, berbatas waktu; host yang sedang didiamkan tidak ikut
+     * ditahan supaya spanduk lama yang lain tetap dibersihkan.
+     */
+    fun keepOnNextReset() {
+        val u = blocked() ?: return
+        val muteUntil = muted[AdBlock.hostOf(u)]?.first
+        if (muteUntil != null && SystemClock.elapsedRealtime() < muteUntil) return
+        keepUntil = SystemClock.elapsedRealtime() + KEEP_MS
+    }
+
     /** Halaman baru: daftar diam dikosongkan dan spanduk lama disembunyikan. */
     fun reset() {
         muted.clear()
+        if (SystemClock.elapsedRealtime() < keepUntil) {
+            keepUntil = 0L
+            return
+        }
         hide()
     }
 
@@ -121,5 +140,8 @@ internal class PopupBar(
     private companion object {
         /** v0.36.90: lama X di spanduk mendiamkan host itu. */
         const val MUTE_MS = 15_000L
+
+        /** v0.36.619 (M8): jendela goBack pemulihan sampai onPageStarted halaman asal. */
+        const val KEEP_MS = 3_000L
     }
 }

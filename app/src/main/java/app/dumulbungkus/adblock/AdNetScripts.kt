@@ -526,7 +526,7 @@ internal object AdNetScripts {
      * lewat postMessage) untuk [diagJs].
      *
      * v0.36.597 (D1): jalur label diperketat, jalur typing utuh. Label "Ad"/"Ads"/"Advertisement"/"Sponsored" di kotak melayang
-     * tidak lagi cukup: kotaknya harus berisi iframe, gambar, atau tautan ke situs lain, dan header/nav/dialog dikecualikan.
+     * tidak lagi cukup: kotaknya harus berisi iframe, gambar, atau tautan ke situs lain, dan header/nav/dialog dikecualikan; role dialog/banner/aria-modal (v0.36.619) hanya bila terbukti modal/landmark sah, bukan overlay iklan.
      * Sebelumnya header/nav/modal sah berlabel itu ikut disembunyikan (terbukti di HP, modal selagi tertutup).
      */
     internal const val PUSH_JS = CHALLENGE_JS + """
@@ -634,13 +634,62 @@ internal object AdNetScripts {
     }
     return false;
   }
+  // Tautan se-situs yang sungguhan: href kosong dan jangkar # bukan bukti apa-apa.
+  function tautanSeSitus(n) {
+    var same = 0, all = n.querySelectorAll('a[href]');
+    for (var i = 0; i < all.length; i++) {
+      var href = (all[i].getAttribute('href') || '').trim();
+      if (!href || href.charAt(0) === '#') continue;
+      try {
+        var x = new URL(href, location.href);
+        if (/^https?:$/i.test(x.protocol) && base(x.hostname) === base(location.hostname)) same++;
+      } catch (err) {}
+    }
+    return same;
+  }
+  // v0.36.619 r2 (M9): role=dialog/aria-modal juga dipakai interstitial iklan, jadi peran saja
+  // tidak bebas. Modal sah dibuktikan isinya: tanpa iframe, ada isian form, atau teks cukup
+  // dengan tautan se-situs/tombol pilihan. Overlay iklan (label + gambar/tautan lintas situs
+  // + tombol tutup, teks pendek) tetap kena.
+  function modalSah(n) {
+    if (n.querySelector('iframe')) return false;
+    var text = (n.innerText || '').replace(/\s+/g, ' ').trim().length;
+    var fields = n.querySelectorAll('input:not([type="hidden" i]):not([disabled]),select:not([disabled]),textarea:not([disabled])').length;
+    var ctl = n.querySelectorAll('button:not([disabled]),[role="button"],input:not([type="hidden" i]):not([disabled])').length;
+    if (fields >= 1 && text >= 20) return true;
+    if (text >= 50 && (tautanSeSitus(n) >= 1 || ctl >= 2)) return true;
+    return text >= 40 && ctl >= 1 && !!n.querySelector('h1,h2,h3,h4,h5,h6,[role="heading"]');
+  }
+  // role=banner landmark situs, tapi kotak iklan markup asal juga memakainya: wajib bukti
+  // landmark (tautan se-situs/judul/pencarian) dan tanpa iframe.
+  function bannerSah(n) {
+    if (n.querySelector('iframe')) return false;
+    var same = tautanSeSitus(n);
+    if (same >= 2) return true;
+    if (same >= 1 && n.querySelector('h1,h2,h3,h4,h5,h6,[role="heading"],input[type="search" i]')) return true;
+    return false;
+  }
   // '' = kotak berlabel ini iklan; selain itu alasan dilewati (untuk Diagnosa)
   function badgeWhy(root, labelNode) {
     for (var n = labelNode; n && n !== document.body && n !== document.documentElement; n = n.parentNode || n.host) {
-      if (n.nodeType === 1 && (n.tagName === 'HEADER' || n.tagName === 'NAV' || n.tagName === 'DIALOG')) return 'header/nav/dialog sah';
+      if (n.nodeType !== 1) continue;
+      if (n.tagName === 'HEADER' || n.tagName === 'NAV' || n.tagName === 'DIALOG') return 'header/nav/dialog sah';
+      // v0.36.619 (M9): modal/toolbar sah modern jarang pakai tag DIALOG/NAV; perannya yang
+      // menyatakan, tetapi dialog/banner harus lolos bukti isi di atas (r2).
+      var role = ' ' + (n.getAttribute('role') || '').toLowerCase().replace(/\s+/g, ' ').trim() + ' ';
+      if (role.indexOf(' toolbar ') >= 0 || role.indexOf(' navigation ') >= 0) return 'header/nav/dialog sah';
+      if ((role.indexOf(' dialog ') >= 0 || role.indexOf(' alertdialog ') >= 0 || (n.getAttribute('aria-modal') || '').toLowerCase() === 'true') && modalSah(n)) return 'header/nav/dialog sah';
+      if (role.indexOf(' banner ') >= 0 && bannerSah(n)) return 'header/nav/dialog sah';
     }
-    if (isiIklan(root)) return '';
-    return 'tanpa isi iklan';
+    if (!isiIklan(root)) return 'tanpa isi iklan';
+    // v0.36.619 (M9): wadah kendali tanpa peran (toolbar buatan sendiri): banyak tombol dan
+    // tautan se-situs = perkakas halaman, bukan kotak iklan; menyembunyikannya menghapus
+    // seluruh wadah hanya karena satu badge di dalamnya. Input hidden dan href="#" bukan
+    // bukti kendali (r2). Kotak iklan biasa tombolnya sedikit dan tautannya ke situs lain.
+    var ctl = 0, all = root.querySelectorAll('button:not([disabled]),[role="button"],input:not([type="hidden" i]):not([disabled])');
+    for (var i = 0; i < all.length; i++) ctl++;
+    if (ctl >= 3 && tautanSeSitus(root) >= 2) return 'wadah kendali sah';
+    return '';
   }
   function check(t) {
     var s = (t.nodeValue || '').replace(/[\s\u00a0\u200b]+/g, ' ');

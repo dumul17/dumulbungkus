@@ -218,6 +218,22 @@ class NavGuardTest {
         assertEquals("userTookOver dipanggil sekali saja di NavGuard", 1, Regex("tabHijack\\.userTookOver\\(").findAll(utama(g)).count())
     }
 
+    // v0.36.619 (M8): spanduk Buka POST ditahan tidak boleh terhapus reset halaman pemulihan goBack.
+    @Test fun spandukBukaPostBertahanMelewatiResetPemulihan() {
+        val bar = AkarSumber.berkas("browser/shell/PopupBar.kt").readText()
+        assertTrue(bar.contains("fun keepOnNextReset()"))
+        assertTrue(bar.contains("if (SystemClock.elapsedRealtime() < keepUntil)"))
+        // host yang didiamkan tidak ikut ditahan: spanduk lama tetap dibersihkan reset
+        assertTrue(bar.contains("if (muteUntil != null && SystemClock.elapsedRealtime() < muteUntil) return"))
+        // semua jalur goBack pemulihan POST memasang penahan sebelum kembali:
+        // 4 di PageEvents (bajak/rantai/susulan/pola); heldStarted tab latar tidak memasang penahan
+        // karena resetPopup hanya dipanggil halaman tab aktif — penahan di sana bisa dimakan navigasi tab aktif
+        val pe = AkarSumber.berkas("browser/page/PageEvents.kt").readText()
+        assertEquals(4, Regex("host\\.keepPopupOnReset\\(\\); view\\.goBack\\(\\)").findAll(pe).count())
+        val a = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        assertEquals(0, Regex("popup\\?\\.keepOnNextReset\\(\\); v\\.goBack\\(\\)").findAll(a).count())
+    }
+
     @Test fun buangPelacakHanyaJalanKalauTidakDitahan() {
         val s = badan()
         assertTrue(s.contains("if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && request.method == \"GET\" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {"))

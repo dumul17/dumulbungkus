@@ -1,0 +1,1 @@
+Banner and modal batch: the Open banner for a held POST form no longer flickers away when the original page is restored, and legitimate modals/toolbars are no longer hidden by the ad-label hunter; ad overlays posing as dialog/banner roles are still caught.
