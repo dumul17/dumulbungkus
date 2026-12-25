@@ -59,7 +59,7 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
             val gesture = request?.hasGesture() == true
             val parsed = if (gesture && view != null) AppLink.parse(raw) else null
             val hit = view?.hitTestResult
-            val anchorHref = if (parsed != null && view != null) AppLink.anchorHref(view, hit) else null
+            val anchorHref = if (gesture && view != null) AppLink.anchorHref(view, hit) else null // v0.36.621: juga untuk bukti ketukan skema sah (mailto/tel) di bawah
             // anchor harus aplikasi yang sama persis: anchor A tidak memberi izin skrip melempar B
             val app = parsed?.takeIf { hit != null && AppLink.sameAnchor(hit.type, anchorHref, it) }
             var label = "SKEMA-TOLAK" // v0.36.88: dicatat ke Diagnosa (dulu ditolak diam-diam)
@@ -76,6 +76,10 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                         tabHijack.markAssessed(System.identityHashCode(view), back); susulan.markAssessed(System.identityHashCode(view), back) // v0.36.525/598: muat internal, bukan bajakan tak tercatat
                         view.loadUrl(back)
                     } else if (back == null || AdBlock.shouldBlock(back, host.pageHost)) {
+                        // v0.36.621 (M7 sisa): fallback ke host iklan dikenal (BLOK) memasang pengawasan
+                        if (back != null && AdBlock.shouldBlock(back, host.pageHost) && AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(host.pageHost)) {
+                            susulan.noteTahan(System.identityHashCode(view), host.pageHost)
+                        }
                         val missing = if (app.torrent) R.string.br_browser_torrent_missing else R.string.br_browser_telegram_missing
                         BrowserToast.makeText(view.context, view.context.getString(missing), Toast.LENGTH_SHORT).show()
                     }
@@ -97,6 +101,16 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                     view.loadUrl(web)
                     return true
                 }
+            }
+            // v0.36.621 (M7 sisa): SKEMA-TOLAK memasang pengawasan susulan, sekelas TAHAN/BLOK/pola:
+            // percobaan skema skrip pertama jangan jadi pembuka lolosnya navigasi tanpa gestur
+            // berikutnya. Ketukan anchor skema yang sama persis tidak memasang apa pun; r2: teks
+            // mailto/tel datang sebagai EMAIL/PHONE_TYPE dengan extra tanpa skema
+            // ([TapTarget.schemeTap]). App yang benar-benar terbuka (APP/TORRENT) juga tidak.
+            if (view != null && label == "SKEMA-TOLAK" && AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(host.pageHost) &&
+                !(gesture && hit != null && ((TapTarget.isAnchor(hit.type) && anchorHref == raw) ||
+                    TapTarget.schemeTap(hit.type, hit.extra, raw)))) {
+                susulan.noteTahan(System.identityHashCode(view), host.pageHost)
             }
             AdBlock.noteNav(raw, gesture, request?.isRedirect == true, false, label, incognito = host.incognito)
             return true
@@ -162,7 +176,7 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                 System.identityHashCode(view), u, request.hasGesture(), host.pageHost,
                 AdBlock.enabled && AdBlock.navGuard,
                 AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-                AdBlock::isTrustedNav, AdBlock::isShare,
+                AdBlock::isTrustedNav, AdBlock::isShare, AdBlock::isLinkThrower,
             )
             // v0.36.598: ketukan tautan sungguhan yang tidak ditahan = user mengambil alih tab, pengawasan
             // susulan mati. Gestur bukan tautan (spam klik video) tidak membatalkan: itu pemicu TAHAN-nya.
@@ -244,7 +258,7 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
             System.identityHashCode(view), url, gesture, host.pageHost,
             AdBlock.enabled && AdBlock.navGuard,
             AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-            AdBlock::isTrustedNav, AdBlock::isShare,
+            AdBlock::isTrustedNav, AdBlock::isShare, AdBlock::isLinkThrower,
         )
         if (gesture && onLink && !redirect && !hold && !shapeHold && !hijackHold && !chainHold && !susulanHold) {
             susulan.userTookOver(System.identityHashCode(view))

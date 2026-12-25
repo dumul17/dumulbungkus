@@ -40,7 +40,7 @@ class TahanSusulanTest {
         enabled: Boolean = true,
         env: Env = Env(),
     ) = t.held(key, url, gesture, page, enabled, env::hostOf, env::sameSite, env::isAllowed,
-        { h -> NavHold.trusted(h, env) }, env::isShare)
+        { h -> NavHold.trusted(h, env) }, env::isShare, NavHold::linkThrower)
 
     @Test fun spamRedirectSesudahTahanDitahan() {
         val e = Env()
@@ -118,7 +118,7 @@ class TahanSusulanTest {
         val e = Env()
         val t = susulan(e)
         fun started(url: String) = t.startedHeld(1, url, "video.situs.test", true,
-            e::hostOf, e::sameSite, e::isAllowed, { h -> NavHold.trusted(h, e) }, e::isShare)
+            e::hostOf, e::sameSite, e::isAllowed, { h -> NavHold.trusted(h, e) }, e::isShare, NavHold::linkThrower)
         assertTrue(started("https://iklan.example/post"))
         t.markAssessed(1, "https://sah.example/") // sudah dinilai NavGuard dan diloloskan
         assertFalse(started("https://sah.example"))
@@ -174,5 +174,43 @@ class TahanSusulanTest {
         assertFalse(held(t, share, env = Env(share = setOf(share))))
         assertFalse(held(t, "https://tujuan.example/", env = Env(allowed = setOf("tujuan.example"))))
         assertTrue(held(t, ad, env = e))
+    }
+
+    @Test fun hopPelemparLinkTidakMembuangCatatan() {
+        // v0.36.621 (M6 sisa): TAHAN -> l.php mulai -> halaman facebook -> iklan. Dulu catatan
+        // dibuang karena pageHost beda situs dari asal, iklannya lolos.
+        val e = Env()
+        val t = susulan(e)
+        assertFalse(held(t, "https://l.facebook.com/l.php?u=https%3A%2F%2Fiklan.example", env = e))
+        assertTrue(held(t, page = "l.facebook.com", env = e))
+        // bentuk facebook.com/l.php, hop-nya membawa gestur ketukan video
+        val t2 = susulan(e)
+        assertFalse(held(t2, "https://www.facebook.com/l.php?u=x", gesture = true, env = e))
+        assertTrue(held(t2, page = "www.facebook.com", env = e))
+        // callback perantara sesudah pelempar ikut ditahan; balik satu situs asal tetap lolos
+        assertTrue(held(t2, "https://xyz.firebaseapp.com/callback", page = "www.facebook.com", env = e))
+        assertFalse(held(t2, "https://video.situs.test/balik", page = "www.facebook.com", env = e))
+        // login facebook biasa tanpa hop pelempar: halaman pindah situs tetap membuang catatan
+        val t3 = susulan(e)
+        assertFalse(held(t3, "https://www.facebook.com/login", env = e))
+        assertFalse(held(t3, page = "www.facebook.com", env = e))
+        assertFalse(held(t3, env = e))
+        // hop pelempar lewat POST yang sudah ditandai dinilai tetap dicatat
+        val t4 = susulan(e)
+        t4.markAssessed(1, "https://l.facebook.com/l.php?u=x")
+        assertFalse(t4.startedHeld(1, "https://l.facebook.com/l.php?u=x", "video.situs.test", true,
+            e::hostOf, e::sameSite, e::isAllowed, { h -> NavHold.trusted(h, e) }, e::isShare, NavHold::linkThrower))
+        assertTrue(held(t4, page = "l.facebook.com", env = e))
+        // r2: BLOK selagi di facebook sesudah pelempar memanggil noteTahan(l.facebook.com);
+        // catatan asal + lewatPelempar tidak boleh tertimpa, iklan kedua tetap ditahan
+        val t5 = susulan(e)
+        assertFalse(held(t5, "https://l.facebook.com/l.php?u=x", env = e))
+        t5.noteTahan(1, "l.facebook.com")
+        assertTrue(held(t5, page = "l.facebook.com", env = e))
+        t5.noteTahan(1, "www.facebook.com")
+        assertTrue(held(t5, "https://iklan2.example/x", page = "www.facebook.com", env = e))
+        // tanpa hop pelempar, noteTahan dari facebook tetap memasang catatan baru seperti biasa
+        val t6 = TahanSusulan(); t6.noteTahan(1, "www.facebook.com")
+        assertFalse(held(t6, page = "www.facebook.com", env = e)) // asal tepercaya membuangnya
     }
 }

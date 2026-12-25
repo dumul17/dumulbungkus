@@ -179,6 +179,24 @@ internal object TapTarget {
     fun isAnchor(type: Int): Boolean =
         type == android.webkit.WebView.HitTestResult.SRC_ANCHOR_TYPE || type == android.webkit.WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
 
+    /**
+     * v0.36.621 r2: ketukan teks `mailto:`/`tel:` dilaporkan WebView sebagai EMAIL/PHONE_TYPE,
+     * bukan SRC_ANCHOR, dan [extra] tanpa skema (alamat/nomor saja). Cocokkan [raw] tanpa skema
+     * (query/fragment/parameter dibuang) dengan [extra]; skrip yang melempar alamat lain tidak cocok.
+     */
+    fun schemeTap(type: Int, extra: String?, raw: String): Boolean {
+        val e = extra?.trim().orEmpty()
+        if (e.isEmpty()) return false
+        val skema = when (type) {
+            android.webkit.WebView.HitTestResult.EMAIL_TYPE -> "mailto:"
+            android.webkit.WebView.HitTestResult.PHONE_TYPE -> "tel:"
+            else -> return false
+        }
+        if (!raw.startsWith(skema, ignoreCase = true)) return false
+        val isi = raw.substring(skema.length).substringBefore('?').substringBefore('#').substringBefore(';').trim()
+        return isi.equals(e, ignoreCase = true)
+    }
+
     /** Tautan sungguhan: jenis [isAnchor] dan [extra] berupa alamat `http...` (huruf besar-kecil tidak dibedakan). */
     fun onHttpLink(type: Int, extra: String?): Boolean = isAnchor(type) && extra?.startsWith("http", ignoreCase = true) == true
 

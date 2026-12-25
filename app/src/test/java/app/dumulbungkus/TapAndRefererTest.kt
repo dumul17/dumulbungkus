@@ -63,6 +63,23 @@ class TapAndRefererTest {
         assertFalse(TapTarget.genuineLink(anchor, null, "https://a.com/x", ::hostOf, ::sameSite))
     }
 
+    @Test fun ketukanTeksMailtoTelDikenaliDariExtraTanpaSkema() {
+        // v0.36.621 r2: WebView melaporkan teks mailto/tel sebagai EMAIL/PHONE_TYPE, extra tanpa skema
+        val email = WebView.HitTestResult.EMAIL_TYPE
+        val phone = WebView.HitTestResult.PHONE_TYPE
+        assertTrue(TapTarget.schemeTap(email, "halo@situs.test", "mailto:halo@situs.test"))
+        assertTrue(TapTarget.schemeTap(email, "halo@situs.test", "MAILTO:halo@situs.test?subject=Hai"))
+        assertTrue(TapTarget.schemeTap(phone, "+628123456789", "tel:+628123456789"))
+        assertTrue(TapTarget.schemeTap(phone, "+628123456789", "tel:+628123456789;ext=9"))
+        // skrip melempar alamat/nomor lain sesudah ketukan: tidak cocok, tetap mencurigakan
+        assertFalse(TapTarget.schemeTap(email, "halo@situs.test", "mailto:iklan@situs.test"))
+        assertFalse(TapTarget.schemeTap(phone, "+628123456789", "tel:+629999999999"))
+        assertFalse(TapTarget.schemeTap(email, "halo@situs.test", "tel:halo@situs.test"))
+        assertFalse(TapTarget.schemeTap(anchor, "halo@situs.test", "mailto:halo@situs.test"))
+        assertFalse(TapTarget.schemeTap(email, null, "mailto:halo@situs.test"))
+        assertFalse(TapTarget.schemeTap(email, "", "mailto:"))
+    }
+
     // ---------- PageReferer ----------
     @Test fun headerRefererDipakaiKalauAda() {
         assertEquals("https://r/", PageReferer.of(mapOf("Referer" to "https://r/"), "https://page/"))

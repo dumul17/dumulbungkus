@@ -1,0 +1,1 @@
+Follow-up supervision no longer breaks through a Facebook link thrower, and ad attempts via app popups, rejected schemes, form POSTs to ad hosts, or background tabs now install the same supervision as ordinary attempts. Genuine mailto/tel taps and restored tabs are not treated as ad attempts.

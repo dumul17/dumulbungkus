@@ -1,0 +1,1 @@
+Pengawasan susulan tidak lagi putus lewat pelempar link Facebook, dan percobaan iklan lewat popup aplikasi, skema ditolak, form POST ke host iklan, atau tab latar kini memasang pengawasan yang sama seperti percobaan biasa. Ketukan mailto/tel asli dan tab yang dipulihkan tidak ikut dianggap percobaan iklan.

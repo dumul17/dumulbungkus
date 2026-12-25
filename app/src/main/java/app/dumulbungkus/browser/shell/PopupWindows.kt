@@ -184,6 +184,9 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                     }
                     if (hit == null || !AppLink.sameAnchor(hit.type, hitExtra, app)) {
                         tabHijack.cancelPopup(openerKey) // popup skrip bukan tab, catatan sementara batal
+                        // v0.36.621 (M7 sisa): popup app-link skrip memasang pengawasan susulan di tab
+                        // pembuka, sekelas popup iklan/skrip take(); percobaan berikutnya jangan lolos.
+                        if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) susulan.noteTahan(openerKey, openerHost)
                         val back = app.fallback
                         val backAd = back != null && AdBlock.shouldBlock(back, openerHost)
                         AdBlock.noteNav(back ?: app.url, true, false, onLink, "POPUP-SKRIP", incognito = openerIncognito)
@@ -226,6 +229,9 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                                 page.openTab(back, openerKey, openerIncognito, openerGen)
                             } else if (back != null && !backAd) {
                                 tabHijack.cancelPopup(openerKey)
+                                // v0.36.621 (M7 sisa): fallback popup yang ditahan pola/burst/skrip juga
+                                // memasang pengawasan susulan, sekelas take().
+                                if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) susulan.noteTahan(openerKey, openerHost)
                                 val label = if (backShape) AdShape.POPUP_LABEL else if (burstHeld) PopupBurst.LABEL else PopupVerdict.SCRIPT.label
                                 AdBlock.noteNav(back, true, false, onLink, label, incognito = openerIncognito)
                                 AdBlock.blockedOnPage.incrementAndGet()
@@ -233,6 +239,9 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                                 page.showBlocked(back, openerIncognito, openerGen)
                             } else {
                                 tabHijack.cancelPopup(openerKey)
+                                // v0.36.621 (M7 sisa): fallback ke host iklan dikenal (BLOK) memasang
+                                // pengawasan; tanpa fallback app tidak ada tidak memasang apa pun.
+                                if (backAd && AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) susulan.noteTahan(openerKey, openerHost)
                                 val missing = if (app.torrent) R.string.br_browser_torrent_missing else R.string.br_browser_telegram_missing
                                 BrowserToast.makeText(activity, activity.getString(missing), Toast.LENGTH_SHORT).show()
                             }

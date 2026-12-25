@@ -181,7 +181,7 @@ class NavGuardTest {
         val nilai = a.indexOf("tabHijack.heldBackground(", nav)
         val tandai = a.indexOf("tabHijack.markAssessed(key, url)", nav)
         val catat = a.indexOf("AdBlock.noteNav(url, gesture, redirect, false, TabHijack.LABEL, incognito = openerIncognito)", nav)
-        assertTrue("heldNav menilai lalu menandai yang lolos, mencatat yang ditahan", nav >= 0 && nilai > nav && tandai > nilai && catat > tandai)
+        assertTrue("heldNav menilai bajak, mencatat yang ditahan, menandai yang lolos", nav >= 0 && nilai > nav && catat > nilai && tandai > catat)
         val mulai = a.indexOf("private fun heldStarted(")
         val nilaiMulai = a.indexOf("tabHijack.startedHeld(", mulai)
         val stop = a.indexOf("v.stopLoading()", mulai)
@@ -226,10 +226,10 @@ class NavGuardTest {
         // host yang didiamkan tidak ikut ditahan: spanduk lama tetap dibersihkan reset
         assertTrue(bar.contains("if (muteUntil != null && SystemClock.elapsedRealtime() < muteUntil) return"))
         // semua jalur goBack pemulihan POST memasang penahan sebelum kembali:
-        // 4 di PageEvents (bajak/rantai/susulan/pola); heldStarted tab latar tidak memasang penahan
+        // 5 di PageEvents (bajak/rantai/susulan/BLOK/pola, BLOK sejak v0.36.621); heldStarted tab latar tidak memasang penahan
         // karena resetPopup hanya dipanggil halaman tab aktif — penahan di sana bisa dimakan navigasi tab aktif
         val pe = AkarSumber.berkas("browser/page/PageEvents.kt").readText()
-        assertEquals(4, Regex("host\\.keepPopupOnReset\\(\\); view\\.goBack\\(\\)").findAll(pe).count())
+        assertEquals(5, Regex("host\\.keepPopupOnReset\\(\\); view\\.goBack\\(\\)").findAll(pe).count())
         val a = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
         assertEquals(0, Regex("popup\\?\\.keepOnNextReset\\(\\); v\\.goBack\\(\\)").findAll(a).count())
     }
@@ -356,5 +356,41 @@ class NavGuardTest {
         val langsung = dl.indexOf("if (direct && page.takeAutoStart())")
         assertTrue("cek torrent sebelum unduh langsung", cek >= 0 && langsung > cek)
         assertTrue(dl.contains("AppLink.openTorrentFile(activity, url)"))
+    }
+
+    // v0.36.621 (M7 sisa): pintu samping memasang pengawasan susulan sekelas TAHAN/BLOK/pola:
+    // popup app-link skrip + fallback ditahan/BLOK, SKEMA-TOLAK bukan ketukan anchor sah,
+    // POST host iklan dikenal, dan BLOK/pola tab latar.
+    @Test fun pintuSampingMemasangPengawasanSusulan() {
+        val s = badan()
+        assertTrue(s.contains("label == \"SKEMA-TOLAK\""))
+        assertTrue(s.contains("TapTarget.isAnchor(hit.type) && anchorHref == raw"))
+        // r2: teks mailto/tel EMAIL/PHONE_TYPE extra tanpa skema juga ketukan sah
+        assertTrue(s.contains("TapTarget.schemeTap(hit.type, hit.extra, raw)"))
+        val pop = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
+        assertEquals("noteTahan popup: take + app-link skrip + fallback ditahan + fallback BLOK",
+            4, Regex("susulan\\.noteTahan\\(openerKey, openerHost\\)").findAll(pop).count())
+        val e = AkarSumber.berkas("browser/page/PageEvents.kt").readText()
+        val blokPost = e.indexOf("AdBlock.shouldBlock(url, AdBlock.hostOf(host.pageUrl))")
+        val polaPost = e.indexOf("NavGuard.shapeHeld(url, AdBlock.hostOf(host.pageUrl)")
+        assertTrue("POST BLOK sebelum pola", blokPost >= 0 && polaPost > blokPost)
+        val a = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        assertEquals("noteTahan tab latar: heldNav + heldStarted",
+            2, Regex("tahanSusulan\\.noteTahan\\(key, pageHostLatar\\)").findAll(a).count())
+        assertTrue(a.contains("NavGuard.shapeHeld(url, pageHostLatar"))
+        // r2: heldNav bajak sebelum BLOK/pola, sama POST heldStarted, supaya hijackHeld tetap
+        // menutup tab asal dan memindah jejak walau tujuan host iklan terdaftar
+        val nav = a.indexOf("private fun heldNav(")
+        val mulai = a.indexOf("private fun heldStarted(", nav)
+        val badanNav = a.substring(nav, mulai)
+        val bajak = badanNav.indexOf("tabHijack.heldBackground(")
+        val blok = badanNav.indexOf("AdBlock.shouldBlock(url, pageHostLatar)")
+        assertTrue("bajak < BLOK di heldNav", bajak >= 0 && blok > bajak)
+        assertTrue(badanNav.contains("hijackHeld(v, url)"))
+        // r2: restoreState (ganti tab + awal) ditandai sudah dinilai, tab host terdaftar
+        // pilihan user tidak kena BLOK/pola POST
+        assertEquals(2, Regex("markRestoredAssessed\\(").findAll(a).count() - 1) // definisi + 2 pemanggil dikurangi definisi
+        assertTrue(a.contains("markRestoredAssessed(w, t.url)"))
+        assertTrue(a.contains("markRestoredAssessed(this@BrowserActivity.web, curTab().url)"))
     }
 }

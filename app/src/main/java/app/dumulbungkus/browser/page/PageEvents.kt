@@ -178,7 +178,7 @@ internal class PageEvents(
         if (view != null && url != null && url.startsWith("http") && susulan.startedHeld(
                 System.identityHashCode(view), url, AdBlock.hostOf(host.pageUrl), AdBlock.enabled && AdBlock.navGuard,
                 AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-                AdBlock::isTrustedNav, AdBlock::isShare,
+                AdBlock::isTrustedNav, AdBlock::isShare, AdBlock::isLinkThrower,
             )
         ) {
             view.stopLoading()
@@ -186,6 +186,22 @@ internal class PageEvents(
             AdBlock.blockedOnPage.incrementAndGet()
             host.held(url) // spanduk Buka seperti TAHAN
             if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() } // pulihkan halaman asal yang baru saja ditinggalkan POST
+            return
+        }
+        // v0.36.621 (M7 sisa): form POST ke host iklan dikenal juga tidak sampai NavGuard, jadi BLOK
+        // tidak dinilai sama sekali dan percobaan berikutnya lolos tanpa pengawasan. Alamat yang
+        // belum dinilai jalur lain dinilai shouldBlock di sini, persis BLOK GET di NavGuard, dan
+        // pengawasan susulan dipasang. Yang sudah dinilai (GET lolos/Buka/ketik/pulihkan) tidak disentuh.
+        if (view != null && url != null && url.startsWith("http") &&
+            !susulan.sudahDinilai(System.identityHashCode(view), url) &&
+            AdBlock.shouldBlock(url, AdBlock.hostOf(host.pageUrl))
+        ) {
+            view.stopLoading()
+            AdBlock.noteNav(url, false, false, false, "BLOK", incognito = host.curTab().incognito)
+            AdBlock.blockedOnPage.incrementAndGet()
+            if (AdBlock.enabled && AdBlock.navGuard) susulan.noteTahan(System.identityHashCode(view), AdBlock.hostOf(host.pageUrl))
+            host.held(url)
+            if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() }
             return
         }
         // v0.36.618 (M7): form POST ke pola redirector tidak pernah sampai NavGuard, jadi pola

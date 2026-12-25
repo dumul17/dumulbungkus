@@ -518,7 +518,7 @@ internal class TabHijack {
  * lewat lambda supaya pagarnya bisa dites. State hanya RAM, dibatasi [TabHijack.MAX_CATATAN] entri tertua dibuang.
  */
 internal class TahanSusulan {
-    private data class Catatan(val asalHost: String, var assessedUrl: String? = null)
+    private data class Catatan(val asalHost: String, var assessedUrl: String? = null, var lewatPelempar: Boolean = false)
 
     private val catatan = LinkedHashMap<Int, Catatan>()
 
@@ -530,6 +530,11 @@ internal class TahanSusulan {
     /** TAHAN baru saja terjadi di tab [key] dari halaman [asalHost]: mulai (atau segarkan) pengawasan susulannya. */
     fun noteTahan(key: Int, asalHost: String) {
         if (asalHost.isEmpty()) return
+        // v0.36.621 r2: percobaan berikutnya (BLOK/pola/popup) selagi halaman di facebook sesudah
+        // hop pelempar tidak boleh menimpa catatan: asal asli + lewatPelempar hilang, lalu
+        // trustedNav(facebook.com) membuang catatan dan iklan kedua lolos.
+        if (catatan[key]?.lewatPelempar == true &&
+            (asalHost == "facebook.com" || asalHost.endsWith(".facebook.com"))) return
         catatan.remove(key) // mencatat ulang = catatan termuda
         catatan[key] = Catatan(asalHost)
         while (catatan.size > TabHijack.MAX_CATATAN) catatan.remove(catatan.keys.first())
@@ -576,16 +581,25 @@ internal class TahanSusulan {
         isAllowed: (String) -> Boolean,
         trustedNav: (String) -> Boolean,
         isShare: (String) -> Boolean,
+        isLinkThrower: (String) -> Boolean,
     ): Boolean {
-        if (gesture) return false // pembatalan gestur urusan pemanggil (hanya tautan sungguhan yang membatalkan)
         val c = catatan[key] ?: return false
         if (!enabled || isAllowed(c.asalHost) || trustedNav(c.asalHost)) {
             catatan.remove(key)
             return false
         }
+        // v0.36.621 (M6 sisa): hop pelempar link (l.facebook.com/facebook l.php) lolos sebagai hop
+        // tepercaya, tapi dicatat: halaman yang kini di facebook sesudah hop itu bukan "sudah pindah
+        // situs" yang membuang catatan, jadi hop lanjutan ke iklan tetap ditahan. Dicatat sebelum
+        // gestur dinilai: skrip location ke l.php sesudah ketukan video membawa gestur itu.
+        if (isLinkThrower(url)) { c.lewatPelempar = true; return false }
+        if (gesture) return false // pembatalan gestur urusan pemanggil (hanya tautan sungguhan yang membatalkan)
         // halaman sudah pindah ke situs lain dari asal TAHAN (tautan sungguhan/alamat yang lolos tanpa reset
-        // terdeteksi, mis. muat internal): pengawasan halaman lama tidak berlaku lagi.
-        if (pageHost.isNotEmpty() && !sameSite(pageHost, c.asalHost)) {
+        // terdeteksi, mis. muat internal): pengawasan halaman lama tidak berlaku lagi. Pengecualian
+        // v0.36.621: halaman di facebook sesudah hop pelempar tercatat di atas; login facebook biasa
+        // tanpa hop pelempar tetap membuang catatan seperti sebelumnya.
+        if (pageHost.isNotEmpty() && !sameSite(pageHost, c.asalHost) &&
+            !(c.lewatPelempar && sameSite(pageHost, "facebook.com"))) {
             catatan.remove(key)
             return false
         }
@@ -611,9 +625,13 @@ internal class TahanSusulan {
         isAllowed: (String) -> Boolean,
         trustedNav: (String) -> Boolean,
         isShare: (String) -> Boolean,
+        isLinkThrower: (String) -> Boolean,
     ): Boolean {
+        // v0.36.621 (M6 sisa): hop pelempar yang sudah ditandai dinilai jalur lain tetap dicatat,
+        // kalau tidak halaman facebook sesudahnya membuang catatan di penilaian berikutnya.
+        if (isLinkThrower(url)) catatan[key]?.lewatPelempar = true
         if (sudahDinilai(key, url)) return false
-        return held(key, url, false, pageHost, enabled, hostOf, sameSite, isAllowed, trustedNav, isShare)
+        return held(key, url, false, pageHost, enabled, hostOf, sameSite, isAllowed, trustedNav, isShare, isLinkThrower)
     }
 
     companion object {
