@@ -169,7 +169,17 @@ class AdShapeTest {
         assertTrue("shapeHeld sebelum burst", shape < burst)
         assertTrue("burst sebelum scripted", burst < scripted)
         assertTrue("shapeHeld menahan burst.admit (hubung-singkat)", s.substring(burst).startsWith("val burstHeld = !shapeHeld && "))
-        assertEquals("burst.admit tetap satu-satunya", 1, Regex("""burst\.admit\(""").findAll(s).count())
+        // v0.36.614: fallback app-link popup adalah jalur kembar kedua yang sah memanggil burst.admit,
+        // dengan penjaga pola yang sama (backShape) sebelum admit; bukan jalur ketiga diam-diam.
+        val backShape = s.indexOf("val backShape = ")
+        val backBurst = s.indexOf("val burstHeld = back != null")
+        val backTab = s.indexOf("page.openTab(back, openerKey, openerIncognito, openerGen)")
+        assertTrue("jalur fallback tidak ketemu", backShape >= 0 && backBurst > backShape && backTab > backBurst)
+        assertTrue(
+            "backShape menahan burst.admit fallback (hubung-singkat)",
+            s.substring(backBurst).startsWith("val burstHeld = back != null && !backAd && !backShape && backVerdict == PopupVerdict.TAB &&"),
+        )
+        assertEquals("burst.admit hanya popup biasa + fallback app-link", 2, Regex("""burst\.admit\(""").findAll(s).count())
     }
 
     @Test fun popupPolaJalurSpandukSamaDenganScriptDanLabelBaru() {
