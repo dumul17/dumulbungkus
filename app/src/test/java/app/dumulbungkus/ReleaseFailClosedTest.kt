@@ -113,21 +113,21 @@ class ReleaseFailClosedTest {
     }
 
     @Test fun toolchainGradleAgpKotlinTetapSepasang() {
-        // v0.36.604: tangga kedua: Gradle 9.3.1 + AGP 9.1.1 + JDK CI 21,
+        // v0.36.606: tangga ketiga: Gradle 9.4.1 + AGP 9.2.1 + JDK CI 25,
         // kompatibel penuh dengan Kotlin 2.5.0. Menaikkan salah satunya sendirian
         // harus memerahkan pagar ini supaya pasangan barunya dicek dulu, bukan diam-diam.
         val akar = repo()
         val wrapper = File(akar, "gradle/wrapper/gradle-wrapper.properties").readText()
-        assertTrue("Gradle wrapper berubah dari 9.3.1", "gradle-9.3.1-bin.zip" in wrapper)
+        assertTrue("Gradle wrapper berubah dari 9.4.1", "gradle-9.4.1-bin.zip" in wrapper)
         assertTrue(
-            "checksum distribusi Gradle 9.3.1 hilang/berubah",
-            "distributionSha256Sum=b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06" in wrapper,
+            "checksum distribusi Gradle 9.4.1 hilang/berubah",
+            "distributionSha256Sum=2ab2958f2a1e51120c326cad6f385153bb11ee93b3c216c5fccebfdfbb7ec6cb" in wrapper,
         )
         val root = File(akar, "build.gradle.kts").readText()
         assertEquals(
-            "AGP application+library harus sama-sama 9.1.1",
+            "AGP application+library harus sama-sama 9.2.1",
             2,
-            Regex("""version "9\.1\.1"""").findAll(root).count(),
+            Regex("""version "9\.2\.1"""").findAll(root).count(),
         )
         assertTrue(
             "plugin Compose 2.5.0 penyejajar versi KGP hilang",
@@ -142,10 +142,10 @@ class ReleaseFailClosedTest {
                 """id("org.jetbrains.kotlin.android")""" !in berkas,
             )
         }
-        // JDK CI 21 di kedua workflow (bertahap dari 17; bytecode tetap 17).
+        // JDK CI 25 di kedua workflow (bertahap 17 ke 21 ke 25; bytecode tetap 17).
         for (nama in listOf("build.yml", "dependency-submission.yml")) {
             val wf = File(akar, ".github/workflows/$nama").readText()
-            assertTrue("JDK CI bukan 21 di $nama", "java-version: 21" in wf)
+            assertTrue("JDK CI bukan 25 di $nama", "java-version: 25" in wf)
         }
         // AGP 9 menghapus proguard-android.txt; optimasi tetap mati sadar.
         val app = File(akar, "app/build.gradle.kts").readText()

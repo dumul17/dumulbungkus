@@ -1,0 +1,1 @@
+Toolchain build naik bertahap ke Gradle 9.4.1, AGP 9.2.1, dan JDK CI 25. Tidak ada perubahan fitur aplikasi.
