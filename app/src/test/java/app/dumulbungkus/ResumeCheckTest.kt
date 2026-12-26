@@ -163,6 +163,77 @@ class ResumeCheckTest {
         }
     }
 
+    @Test fun malformedDeclarationsArePlaylistProblems() {
+        val base = "https://cdn.example.com/p/index.m3u8"
+        fun playlist(body: String) = HlsParser.parseMedia("#EXTM3U\n$body\n#EXT-X-ENDLIST\n", base)
+        fun bad(body: String) = assertTrue(body, playlist(body).problem != null)
+        // KEY: tanpa METHOD, METHOD kosong/ber-spasi, tag huruf kecil, duplikat, tanpa URI
+        for (key in listOf(
+            "#EXT-X-KEY:URI=\"key.bin\"",
+            "#EXT-X-KEY:METHOD=,URI=\"key.bin\"",
+            "#EXT-X-KEY:METHOD =AES-128,URI=\"key.bin\"",
+            "#ext-x-key:METHOD=AES-128,URI=\"key.bin\"",
+            "#EXT-X-KEY:METHOD=AES-128,METHOD=NONE,URI=\"key.bin\"",
+            "#EXT-X-KEY:METHOD=AES-128",
+            "#EXT-X-KEY:METHOD=AES-128,URI=\"\"",
+        )) bad("$key\n#EXTINF:6,\nseg.ts")
+        assertNull(playlist("#EXT-X-KEY:METHOD=NONE\n#EXTINF:6,\nseg.ts").problem)
+        // MAP: tanpa URI, URI kosong, duplikat URI/BYTERANGE
+        for (map in listOf(
+            "#EXT-X-MAP:BYTERANGE=\"100@0\"",
+            "#EXT-X-MAP:URI=\"\"",
+            "#EXT-X-MAP:URI=\"init.mp4\",URI=\"lain.mp4\"",
+            "#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"100@xyz\",BYTERANGE=\"100@0\"",
+        )) bad("$map\n#EXTINF:6,\nseg.m4s")
+        // MEDIA-SEQUENCE rusak, negatif, overflow, duplikat, sesudah segmen
+        for (seq in listOf("abc", "", "-5", "99999999999999999999")) {
+            bad("#EXT-X-MEDIA-SEQUENCE:$seq\n#EXTINF:6,\nseg.ts")
+        }
+        bad("#EXT-X-MEDIA-SEQUENCE:1\n#EXT-X-MEDIA-SEQUENCE:2\n#EXTINF:6,\nseg.ts")
+        bad("#EXTINF:6,\nseg.ts\n#EXT-X-MEDIA-SEQUENCE:2")
+        assertNull(playlist("#EXT-X-MEDIA-SEQUENCE:42\n#EXTINF:6,\nseg.ts").problem)
+        // Mesin BYTERANGE: ganda, pending EOF/ENDLIST/MAP, lanjutan pertama/beda URL/basi
+        bad("#EXTINF:6,\n#EXT-X-BYTERANGE:100@0\n#EXT-X-BYTERANGE:100@100\nseg.ts")
+        bad("#EXTINF:6,\nseg.ts\n#EXT-X-BYTERANGE:100@0")
+        bad("#EXTINF:6,\n#EXT-X-BYTERANGE:100@0\n#EXT-X-MAP:URI=\"init.mp4\"\nseg.m4s")
+        bad("#EXTINF:6,\n#EXT-X-BYTERANGE:100@0\na.ts\n#EXTINF:6,\n#EXT-X-BYTERANGE:100\nb.ts")
+        bad("#EXTINF:6,\n#EXT-X-BYTERANGE:100@0\na.ts\n#EXTINF:6,\na.ts\n#EXTINF:6,\n#EXT-X-BYTERANGE:100\na.ts")
+        // Lanjutan sah tetap jalan, termasuk sesudah MAP satu berkas yang sama.
+        val cont = playlist(
+            "#EXT-X-MAP:URI=\"movie.mp4\",BYTERANGE=\"100@0\"\n" +
+                "#EXTINF:6,\n#EXT-X-BYTERANGE:50\nmovie.mp4\n" +
+                "#EXTINF:6,\n#EXT-X-BYTERANGE:25\nmovie.mp4",
+        )
+        assertNull(cont.problem)
+        assertEquals(listOf(0L, 100L, 150L), cont.units.map { it.rangeStart })
+        // v0.36.641 r2: MAP berulang di tengah tidak menimpa rantai segmen. Segmen 50@100
+        // berakhir 150; MAP movie 100@0 diulang; lanjutan 50 harus mulai 150, bukan 100.
+        val repeatedMap = playlist(
+            "#EXT-X-MAP:URI=\"movie.mp4\",BYTERANGE=\"100@0\"\n" +
+                "#EXTINF:6,\n#EXT-X-BYTERANGE:50@100\nmovie.mp4\n" +
+                "#EXT-X-MAP:URI=\"movie.mp4\",BYTERANGE=\"100@0\"\n" +
+                "#EXTINF:6,\n#EXT-X-BYTERANGE:50\nmovie.mp4",
+        )
+        assertNull(repeatedMap.problem)
+        assertEquals(150L, repeatedMap.units.last().rangeStart)
+        // MAP berkas lain di tengah juga tidak memutus rantai segmen movie.mp4.
+        val otherMap = playlist(
+            "#EXTINF:6,\n#EXT-X-BYTERANGE:50@100\nmovie.mp4\n" +
+                "#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"100@0\"\n" +
+                "#EXTINF:6,\n#EXT-X-BYTERANGE:50\nmovie.mp4",
+        )
+        assertNull(otherMap.problem)
+        assertEquals(150L, otherMap.units.last().rangeStart)
+        // Koma di ujung daftar atribut diterima seperti parser lama; koma ganda tetap ditolak.
+        assertNull(playlist("#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\",\n#EXTINF:6,\nseg.ts").problem)
+        assertNull(playlist("#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"100@0\",\n#EXTINF:6,\nseg.m4s").problem)
+        bad("#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\",,\n#EXTINF:6,\nseg.ts")
+        bad("#EXT-X-MAP:URI=\"init.mp4\",,\n#EXTINF:6,\nseg.m4s")
+        // ENDLIST harus persis dan segmen sesudahnya ditolak.
+        assertTrue(HlsParser.parseMedia("#EXTM3U\n#EXTINF:6,\nseg.ts\n#EXT-X-ENDLISTXYZ\n", base).live)
+        bad("#EXTINF:6,\nseg.ts\n#EXT-X-ENDLIST\n#EXTINF:6,\nlain.ts")
+    }
+
     @Test fun endProofMatrix() {
         fun proof(code: Int, cr: String?, cl: Long, done: Long = 1000, saved: String? = null, etag: String? = null, lm: String? = null) =
             ResumeCheck.endProof(code, cr, cl, done, saved, etag, lm)

@@ -105,6 +105,51 @@ object HlsParser {
         return out
     }
 
+    /**
+     * v0.36.641: daftar atribut EXT-X-KEY/EXT-X-MAP dibaca ketat. Atribut duplikat, token tanpa
+     * `=`, spasi di sekitar `=`, atau kutip tidak tertutup mengembalikan null; nilai rusak tidak
+     * boleh tertimpa nilai sah berikutnya (last-wins) lalu lolos validasi.
+     */
+    private fun attrsStrict(s: String): Map<String, String>? {
+        if (s.isBlank()) return null
+        val tokens = ArrayList<String>()
+        var start = 0
+        var quoted = false
+        for (i in s.indices) {
+            when (s[i]) {
+                '"' -> quoted = !quoted
+                ',' -> if (!quoted) {
+                    tokens.add(s.substring(start, i))
+                    start = i + 1
+                }
+            }
+        }
+        if (quoted) return null
+        tokens.add(s.substring(start))
+        // v0.36.641 r2: koma di ujung diterima parser lama; hanya token kosong terakhir yang diabaikan,
+        // koma ganda/awal tetap token kosong di tengah dan ditolak di bawah.
+        if (tokens.size > 1 && tokens.last().isBlank()) tokens.removeAt(tokens.lastIndex)
+        val out = HashMap<String, String>()
+        for (raw in tokens) {
+            val token = raw.trim()
+            val eq = token.indexOf('=')
+            if (eq <= 0) return null
+            val name = token.substring(0, eq)
+            if (!name.all { it.isLetterOrDigit() || it == '-' }) return null
+            var value = token.substring(eq + 1)
+            if (value.startsWith(" ") || value.endsWith(" ")) return null
+            value = value.trim()
+            if (value.startsWith("\"") || value.endsWith("\"")) {
+                if (value.length < 2 || !value.startsWith("\"") || !value.endsWith("\"")) return null
+                value = value.substring(1, value.length - 1)
+                if ('"' in value) return null
+            } else if ('"' in value) return null
+            val key = name.uppercase(Locale.ROOT)
+            if (out.put(key, value) != null) return null
+        }
+        return out
+    }
+
     private fun lines(text: String): List<String> = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
 
     /** Daftar kualitas kalau [text] playlist master (ada EXT-X-STREAM-INF), atau null kalau playlist media. */
@@ -193,6 +238,7 @@ object HlsParser {
     /** Baca playlist media. Playlist kosong atau tidak bisa diunduh tetap dikembalikan, dengan [HlsMedia.problem] terisi. */
     fun parseMedia(text: String, base: String): HlsMedia {
         var seqBase = 0L
+        var seqSeen = false
         var key: HlsKey? = null
         var ended = false
         var problem: String? = null
@@ -200,53 +246,130 @@ object HlsParser {
         var pendingRange: Pair<Long, Long>? = null // (panjang, awal atau -1 = lanjutan dari akhir sebelumnya)
         var lastEnd = 0L
         var lastEndUrl = ""
+        var rangeChainBroken = false // segmen/MAP utuh di tengah memutus rantai lanjutan
         var hasInit = false
         var firstSegExt = ""
         var index = 0L
         val units = ArrayList<HlsUnit>()
+        fun markProblem(message: String) {
+            if (problem == null) problem = message
+        }
 
         for (l in lines(text)) {
             when {
-                l.startsWith("#EXT-X-MEDIA-SEQUENCE:") -> seqBase = l.substringAfter(':').trim().toLongOrNull() ?: 0L
-                l.startsWith("#EXT-X-ENDLIST") -> ended = true
+                l.startsWith("#EXT-X-MEDIA-SEQUENCE:") -> {
+                    val raw = l.substringAfter(':').trim()
+                    val parsed = raw.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }?.toLongOrNull()
+                    if (seqSeen || index > 0L || parsed == null) {
+                        markProblem("EXT-X-MEDIA-SEQUENCE tidak valid: ${l.take(60)}")
+                    } else {
+                        seqBase = parsed
+                    }
+                    seqSeen = true
+                }
+                l == "#EXT-X-ENDLIST" -> {
+                    if (pendingRange != null) markProblem("EXT-X-BYTERANGE tanpa segmen")
+                    pendingRange = null
+                    ended = true
+                }
                 l.startsWith("#EXT-X-KEY:") -> {
-                    val a = attrs(l.substringAfter(':'))
-                    val method = a["METHOD"].orEmpty().uppercase(Locale.ROOT)
-                    key = when (method) {
-                        "", "NONE" -> null
-                        "AES-128" -> {
-                            val iv = ivOf(a["IV"])
-                            if (a["IV"] != null && iv == null && problem == null) problem = "IV AES-128 tidak valid: ${a["IV"]}"
-                            HlsKey(method, resolve(base, a["URI"].orEmpty()), iv)
-                        }
-                        else -> {
-                            problem = "terenkripsi $method (DRM), tidak bisa diunduh"
-                            null
+                    val a = attrsStrict(l.substringAfter(':'))
+                    if (a == null) {
+                        markProblem("EXT-X-KEY tidak valid: ${l.take(60)}")
+                        key = null
+                    } else {
+                        val method = a["METHOD"]?.uppercase(Locale.ROOT)
+                        val keyFormat = a["KEYFORMAT"]
+                        when {
+                            method.isNullOrEmpty() -> {
+                                markProblem("EXT-X-KEY tanpa METHOD")
+                                key = null
+                            }
+                            keyFormat != null && !keyFormat.equals("identity", ignoreCase = true) -> {
+                                markProblem("KEYFORMAT $keyFormat tidak didukung")
+                                key = null
+                            }
+                            method == "NONE" -> key = null
+                            method == "AES-128" -> {
+                                val uri = a["URI"].orEmpty()
+                                if (uri.isEmpty()) markProblem("EXT-X-KEY AES-128 tanpa URI")
+                                val iv = ivOf(a["IV"])
+                                if (a["IV"] != null && iv == null) markProblem("IV AES-128 tidak valid: ${a["IV"]}")
+                                key = HlsKey(method, resolve(base, uri), iv)
+                            }
+                            else -> {
+                                markProblem("terenkripsi $method (DRM), tidak bisa diunduh")
+                                key = null
+                            }
                         }
                     }
                 }
                 l.startsWith("#EXT-X-MAP:") -> {
-                    val a = attrs(l.substringAfter(':'))
-                    val uri = a["URI"].orEmpty()
-                    if (uri.isNotEmpty()) {
+                    if (pendingRange != null) markProblem("EXT-X-BYTERANGE menyeberangi EXT-X-MAP")
+                    pendingRange = null
+                    val a = attrsStrict(l.substringAfter(':'))
+                    val uri = a?.get("URI").orEmpty()
+                    if (a == null || uri.isEmpty()) {
+                        markProblem("EXT-X-MAP tidak valid: ${l.take(60)}")
+                    } else {
                         val r = a["BYTERANGE"]?.let { byteRange(it) }
-                        if (a["BYTERANGE"] != null && r == null && problem == null) problem = "BYTERANGE di EXT-X-MAP tidak valid: ${a["BYTERANGE"]}"
-                        val start = if (r != null && r.second >= 0) r.second else 0L
+                        if (a["BYTERANGE"] != null && r == null) markProblem("BYTERANGE di EXT-X-MAP tidak valid: ${a["BYTERANGE"]}")
+                        val url = resolve(base, uri)
+                        val start = when {
+                            r == null -> 0L
+                            r.second >= 0 -> r.second
+                            lastEndUrl == url -> lastEnd
+                            else -> 0L
+                        }
+                        if (r != null && r.second < 0 && (rangeChainBroken || (lastEndUrl.isNotEmpty() && lastEndUrl != url))) {
+                            markProblem("BYTERANGE di EXT-X-MAP lanjutan tanpa rentang sebelumnya")
+                        }
+                        if (r != null && r.first > Long.MAX_VALUE - start) {
+                            markProblem("BYTERANGE di EXT-X-MAP tidak valid: lanjutan melewati batas")
+                        }
                         // bagian inisialisasi hanya dibuka kalau playlist memberi IV-nya sendiri
                         val k = key?.takeIf { it.iv != null }
-                        units.add(HlsUnit(resolve(base, uri), if (r != null) start else 0L, r?.first ?: -1L, k, k?.iv))
+                        units.add(HlsUnit(url, if (r != null) start else 0L, r?.first ?: -1L, k, k?.iv))
                         hasInit = true
+                        // v0.36.641 r2: MAP hanya mengisi rantai lanjutan sebelum segmen pertama
+                        // (satu berkas MAP+segmen). MAP berulang di tengah tidak boleh menimpa
+                        // akhir segmen sebelumnya; lanjutan tanpa offset menyambung segmen itu.
+                        if (index == 0L) {
+                            if (r != null) {
+                                lastEnd = start + r.first
+                                lastEndUrl = url
+                                rangeChainBroken = false
+                            } else {
+                                lastEnd = 0L
+                                lastEndUrl = ""
+                                rangeChainBroken = true
+                            }
+                        }
                     }
                 }
                 l.startsWith("#EXTINF:") -> dur += l.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() ?: 0.0
                 l.startsWith("#EXT-X-BYTERANGE:") -> {
-                    pendingRange = byteRange(l.substringAfter(':'))
-                    if (pendingRange == null && problem == null) problem = "EXT-X-BYTERANGE tidak valid: ${l.take(60)}" // v0.36.104: dulu diam-diam dianggap seluruh file
+                    val parsed = byteRange(l.substringAfter(':'))
+                    if (pendingRange != null) markProblem("EXT-X-BYTERANGE ganda tanpa segmen")
+                    if (parsed == null) markProblem("EXT-X-BYTERANGE tidak valid: ${l.take(60)}")
+                    if (pendingRange == null) pendingRange = parsed
                 }
-                l.startsWith("#") -> {}
+                l.startsWith("#") -> {
+                    val upper = l.uppercase(Locale.ROOT)
+                    val known = listOf(
+                        "#EXT-X-MEDIA-SEQUENCE", "#EXT-X-ENDLIST", "#EXT-X-KEY", "#EXT-X-MAP",
+                        "#EXT-X-BYTERANGE", "#EXTINF",
+                    )
+                    if (known.any { upper.startsWith(it) }) markProblem("tag HLS tidak valid: ${l.take(60)}")
+                }
                 else -> {
+                    if (ended) {
+                        markProblem("segmen sesudah EXT-X-ENDLIST")
+                        continue
+                    }
                     val url = resolve(base, l)
                     val seq = seqBase + index
+                    if (seq < seqBase) markProblem("EXT-X-MEDIA-SEQUENCE melewati batas")
                     index++
                     val r = pendingRange
                     pendingRange = null
@@ -254,10 +377,25 @@ object HlsParser {
                     var len = -1L
                     if (r != null) {
                         len = r.first
-                        start = if (r.second >= 0) r.second else if (lastEndUrl == url) lastEnd else 0L
-                        if (len > Long.MAX_VALUE - start && problem == null) problem = "EXT-X-BYTERANGE tidak valid: lanjutan melewati batas"
+                        start = when {
+                            r.second >= 0 -> r.second
+                            lastEndUrl == url -> lastEnd
+                            !rangeChainBroken && lastEndUrl.isEmpty() -> 0L // rentang pertama: mulai dari awal berkas
+                            else -> {
+                                markProblem("EXT-X-BYTERANGE lanjutan tanpa rentang sebelumnya")
+                                0L
+                            }
+                        }
+                        if (len > Long.MAX_VALUE - start) markProblem("EXT-X-BYTERANGE tidak valid: lanjutan melewati batas")
                         lastEnd = start + len
                         lastEndUrl = url
+                        rangeChainBroken = false
+                    } else {
+                        // segmen utuh memutus rantai lanjutan: rentang berikutnya tidak boleh
+                        // menyambung akhir rentang lama yang sudah tidak berhubungan.
+                        lastEnd = 0L
+                        lastEndUrl = ""
+                        rangeChainBroken = true
                     }
                     val iv = key?.let { it.iv ?: ivFromSeq(seq) }
                     units.add(HlsUnit(url, start, len, key, iv))
@@ -268,6 +406,7 @@ object HlsParser {
                 }
             }
         }
+        if (pendingRange != null) markProblem("EXT-X-BYTERANGE tanpa segmen")
 
         if (problem == null && index == 0L) problem = "playlist kosong"
         val ext = when {

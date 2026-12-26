@@ -1,0 +1,1 @@
+Parser HLS lebih ketat: deklarasi kunci, init fMP4, nomor urut, dan rentang byte yang rusak atau duplikat gagal terang, bukan ditebak jadi plaintext, init hilang, IV salah, atau potongan byte salah. Playlist sah dan lanjutan rentang satu berkas tetap jalan.

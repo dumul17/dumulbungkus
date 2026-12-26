@@ -1,0 +1,1 @@
+Stricter HLS parser: malformed or duplicate key, fMP4 init, media sequence, and byte range declarations now fail clearly instead of being guessed as plaintext, missing init, wrong IV, or the wrong byte slice. Valid playlists and same-file range continuation still work.
