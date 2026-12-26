@@ -95,8 +95,20 @@ object CaptureScript {
   // yang menyebut origin halaman akan menyesatkan. Atribut dibaca mentah (bukan properti form.action
   // yang bisa dikelabui field bernama "action"), kosong = halaman ini sendiri. Relatif diselesaikan
   // lawan document.baseURI seperti browser: <base href> ke origin lain mengubah tujuan action relatif.
+  function isSubmit(el) {
+    var t = (el.getAttribute('type') || '').toLowerCase();
+    return t === 'submit' || t === 'image' || (el.tagName === 'BUTTON' && t !== 'button' && t !== 'reset');
+  }
   function actionOk(form, submitter) {
     var raw = submitter && submitter.getAttribute ? submitter.getAttribute('formaction') : null;
+    // v0.36.632: submit implisit (Enter) memakai tombol submit PERTAMA form (default button),
+    // termasuk <button> tanpa type; formaction-nya mengalahkan action form.
+    if (raw === null && !submitter && form) {
+      var subs = document.querySelectorAll('button,input');
+      for (var i = 0; i < subs.length; i++) {
+        if (subs[i].form === form && isSubmit(subs[i])) { raw = subs[i].getAttribute('formaction'); break; }
+      }
+    }
     if (raw === null && form) raw = form.getAttribute('action');
     if (raw === null || raw === '') return true;
     try { return new URL(raw, document.baseURI).origin === location.origin; } catch (e) { return false; }
@@ -244,14 +256,14 @@ object CaptureScript {
     var btn = el && el.closest ? el.closest('button,input[type="submit"],input[type="image"],[role="button"]') : null;
     if (!btn || !visible(btn)) return;
     var type = (btn.getAttribute('type') || '').toLowerCase();
-    var inForm = !!(btn.closest && btn.closest('form'));
+    var inForm = !!formOf(btn); // termasuk tombol luar form yang nempel lewat form="id"
     var submitLike = type === 'submit' || type === 'image' || (inForm && type === '' && btn.tagName === 'BUTTON');
     if (!submitLike) {
       // SPA tanpa form: hanya tombol yang teksnya jelas masuk/daftar/lanjut, supaya tombol "lihat password" dsb. tidak memicu
       var text = (btn.innerText || btn.value || btn.getAttribute('aria-label') || '').trim();
       if (text.length > 40 || !LOGIN_TEXT.test(text)) return;
     }
-    collect(scopeOf(btn), btn, submitLike ? btn : null);
+    collect(formOf(btn) || scopeOf(btn), btn, submitLike ? btn : null);
   }, true);
   // v0.36.407: sinyal fokus field login buat bar native "Isi password". Hanya sinyal: tanpa nilai field, tanpa tahu
   // vault punya entri apa (bar-nya netral; ketuk user baru unlock/pemilih). Halaman bisa memalsukan pesan ini lewat

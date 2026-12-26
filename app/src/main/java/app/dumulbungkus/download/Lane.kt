@@ -1,6 +1,7 @@
 package app.dumulbungkus.download
 
 import kotlinx.coroutines.Job
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * v0.35.70 (Fase 5c-3): satu jalur unduhan di [DownloadService]. Semua status yang dulu tersebar sebagai properti
@@ -18,6 +19,8 @@ class Lane(
     val slot: DownloadHub.Slot,
     /** Pengunduh milik jalur ini: [ZipDownloader.abortActive] hanya memutus koneksi jalur ini. */
     val downloader: ZipDownloader,
+    /** v0.36.633: item berjalan dari tab penyamaran; dibaca [downloader] di utas IO untuk memilih header titipan. */
+    val privateItem: AtomicBoolean = AtomicBoolean(),
 ) {
     /** Item yang sedang berjalan; Batal hanya membatalkan ini (null = tidak ada). */
     @Volatile

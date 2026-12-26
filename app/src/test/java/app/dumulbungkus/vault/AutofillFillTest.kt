@@ -110,6 +110,8 @@ class AutofillFillTest {
         assertTrue("new URL(raws[i],document.baseURI).origin!==location.origin" in js)
         assertTrue("subs=document.querySelectorAll('button,input')" in js)
         assertTrue("if(subs[i].form!==f)continue;" in js)
+        // v0.36.632: <button> tanpa type / type tak dikenal adalah submit bawaan, formaction-nya dicek
+        assertTrue("subs[i].tagName==='BUTTON'&&t!=='button'&&t!=='reset'" in js)
     }
 
     @Test fun parserHasilRusakGagalBersih() {

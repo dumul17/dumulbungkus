@@ -284,7 +284,7 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                 }
                             }
                             when (r) {
-                                is Vault.EditResult.Saved -> {
+                                is Vault.EditResult.Saved, is Vault.EditResult.SavedMirrorFailed -> {
                                     reload()
                                     page = VaultPage.Home
                                 }
@@ -311,6 +311,11 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                 is Vault.EditResult.Saved, Vault.EditResult.NotFound -> {
                                     reload()
                                     page = VaultPage.Home
+                                }
+                                is Vault.EditResult.SavedMirrorFailed -> {
+                                    reload()
+                                    page = VaultPage.Home
+                                    message = Msg(text(R.string.vault_mirror_failed))
                                 }
                                 Vault.EditResult.Locked -> dropSession()
                                 Vault.EditResult.WriteFailed -> message = Msg(text(R.string.vault_err_write))
@@ -359,6 +364,10 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                 Vault.ChangeMasterResult.Changed -> {
                                     changeRev++
                                     message = Msg(text(R.string.vault_master_changed), ok = true)
+                                }
+                                Vault.ChangeMasterResult.ChangedMirrorFailed -> {
+                                    changeRev++
+                                    message = Msg(text(R.string.vault_mirror_failed))
                                 }
                                 Vault.ChangeMasterResult.Locked -> dropSession()
                                 Vault.ChangeMasterResult.WrongPassword -> message = Msg(text(R.string.vault_err_wrong_old))

@@ -1,0 +1,1 @@
+Tombol submit bawaan tanpa type kini ikut dicek tujuan form-nya saat capture dan autofill, header titipan tab penyamaran dan biasa tidak lagi tertukar untuk alamat yang sama, dan kegagalan memperbarui salinan cadangan vault dilaporkan terang dengan penanda coba lagi supaya entri terhapus atau sandi utama lama tidak hidup lagi.

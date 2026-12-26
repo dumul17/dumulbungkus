@@ -270,7 +270,7 @@ internal class VaultTransfer(
                 val r = withContext(Dispatchers.IO) { vault.importEntries(s.entries, picked) }
                 when (r) {
                     is Vault.ImportResult.Done -> {
-                        toast(if (s.csvSkipped != null) summary(r) + "\n" + ctx.getString(R.string.vault_csv_warn) else summary(r))
+                        toast(summary(r) + (if (r.mirrorFailed) "\n" + ctx.getString(R.string.vault_mirror_failed) else "") + (if (s.csvSkipped != null) "\n" + ctx.getString(R.string.vault_csv_warn) else ""))
                         clearImport()
                         onImported()
                     }

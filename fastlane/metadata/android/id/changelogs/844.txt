@@ -1,0 +1,1 @@
+Unduhan dari tab penyamaran kembali membawa header dan cookie-nya, dan salinan cadangan vault lama tidak lagi dipercaya kalau app mati atau penyimpanan penuh di tengah hapus atau ganti sandi utama. Kalau app mati sesudah berkas vault baru selesai ditulis sementara, unlock memulihkannya jadi berkas utama sebelum memakai cadangan lama.

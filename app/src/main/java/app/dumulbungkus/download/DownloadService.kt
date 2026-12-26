@@ -122,6 +122,7 @@ class DownloadService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val extractors = Extractors(this) // tidak menyentuh context saat dibuat (belum terpasang di sini)
+    private val privateExtractors = Extractors(this, privateHeaders = true) // v0.36.633: item tab penyamaran
 
     // v0.35.73 (5c-5): satu jalur per sumber; semua dipakai dari thread utama (onStartCommand dan scope Main)
     private val lanes = HashMap<String, Lane>()
@@ -132,7 +133,8 @@ class DownloadService : Service() {
 
     private fun laneFor(sourceId: String): Lane = lanes.getOrPut(sourceId) {
         val s = DownloadHub.slotFor(sourceId)
-        Lane(sourceId, s, ZipDownloader({ f -> extractors.byId(f.source) }, { s.paused }, { !noNetwork(this) }, { Prefs.parallelConnections(this) }, { Prefs.parallelChunkMb(this) }, { Prefs.parallelRateMb(this) }, ProgressLabels(getString(R.string.err_progress_paused), getString(R.string.err_progress_wait_wifi), getString(R.string.err_progress_skip_existing), getString(R.string.err_progress_wait_net), getString(R.string.err_progress_copy_zip), getString(R.string.err_cancelled), getString(R.string.err_progress_check_validator), getString(R.string.err_validator_offline))))
+        val incogItem = AtomicBoolean()
+        Lane(sourceId, s, ZipDownloader({ f -> (if (incogItem.get()) privateExtractors else extractors).byId(f.source) }, { s.paused }, { !noNetwork(this) }, { Prefs.parallelConnections(this) }, { Prefs.parallelChunkMb(this) }, { Prefs.parallelRateMb(this) }, ProgressLabels(getString(R.string.err_progress_paused), getString(R.string.err_progress_wait_wifi), getString(R.string.err_progress_skip_existing), getString(R.string.err_progress_wait_net), getString(R.string.err_progress_copy_zip), getString(R.string.err_cancelled), getString(R.string.err_progress_check_validator), getString(R.string.err_validator_offline))), incogItem)
     }
 
     /** Jalur yang sedang menjalankan item [itemId]; -1 = jalur item aktif pertama. Null kalau tidak ada. */
@@ -292,6 +294,7 @@ class DownloadService : Service() {
         val total = p.info.files.size
         val slot = lane.slot
         val downloader = lane.downloader
+        lane.privateItem.set(!p.ledger) // v0.36.633: ledger=false hanya dipakai tab penyamaran
         downloader.shareLink = p.link // v0.36.125: untuk memperbarui alamat unduh yang kedaluwarsa di tengah unduhan
         // userCancelled dan keepOnCancel sudah dibersihkan Lane.beginItem sebelum run() dimulai
         slot.paused = false

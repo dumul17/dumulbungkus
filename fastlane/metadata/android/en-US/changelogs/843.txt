@@ -1,0 +1,1 @@
+Default submit buttons without a type are now checked for their form destination during capture and autofill, handed-over headers from incognito and normal tabs no longer get mixed up for the same address, and vault backup-copy update failures are reported clearly with a retry marker so deleted entries or the old master password cannot come back.

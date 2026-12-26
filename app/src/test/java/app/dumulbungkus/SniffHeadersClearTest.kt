@@ -67,6 +67,23 @@ class SniffHeadersClearTest {
         assertTrue("halaman terakhir ikut hilang padahal cuma hapus cookie", "last_url" in prefs.isi)
     }
 
+    @Test fun profilPenyamaranDanBiasaTidakTertukar() {
+        // v0.36.632: URL sama di dua profil; get hanya membaca profil peminta, urutan put apa pun
+        val prefs = PrefsPalsu()
+        val url = "https://cdn.example/f.mp4"
+        SniffHeaders.clearMemory()
+        SniffHeaders.put(ctx(prefs), url, mapOf("Cookie" to "biasa=1"))
+        SniffHeaders.put(ctx(prefs), url, mapOf("Cookie" to "samaran=1"), memoryOnly = true)
+        assertEquals("biasa=1", SniffHeaders.get(ctx(prefs), url)["Cookie"])
+        assertEquals("samaran=1", SniffHeaders.get(ctx(prefs), url, memoryOnly = true)["Cookie"])
+        SniffHeaders.put(ctx(prefs), url, mapOf("Cookie" to "biasa=2"))
+        assertEquals("biasa=2", SniffHeaders.get(ctx(prefs), url)["Cookie"])
+        assertEquals("samaran=1", SniffHeaders.get(ctx(prefs), url, memoryOnly = true)["Cookie"])
+        SniffHeaders.clearMemory() // wipe penyamaran tidak menyentuh persisten
+        assertEquals("biasa=2", SniffHeaders.get(ctx(prefs), url)["Cookie"])
+        assertTrue(SniffHeaders.get(ctx(prefs), url, memoryOnly = true).isEmpty())
+    }
+
     private fun src(jalur: String) = AkarSumber.berkas(jalur).readText()
 
     /** Badan fungsi dari penanda [awal] sampai kurung tutup sejajar pertama di awal baris. */

@@ -1,0 +1,1 @@
+Downloads from incognito tabs carry their headers and cookies again, and the old vault backup copy is no longer trusted if the app dies or storage fills up while deleting entries or changing the master password. If the app dies after the new vault file was fully written to its temporary file, unlocking restores it as the main file before using the old backup.

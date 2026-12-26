@@ -45,7 +45,6 @@ object SniffHeaders {
         }
         val all = readAll(ctx)
         val k = keyOf(url)
-        mem.remove(k) // titipan tab biasa terbaru menang: jangan sampai header penyamaran lama membayangi get() untuk URL yang sama
         all.remove(k) // masuk lagi di ujung = paling baru
         val o = JSONObject()
         // OkHttp menolak header berisi karakter di luar ASCII tercetak (IllegalArgumentException): nilai begitu dibuang
@@ -58,10 +57,14 @@ object SniffHeaders {
         prefs(ctx).edit().putString(KEY, all.toString()).apply()
     }
 
-    /** Header yang dititipkan untuk [url], atau kosong. */
+    /**
+     * Header yang dititipkan untuk [url] dari profil yang sama, atau kosong. v0.36.632: profil
+     * penyamaran ([memoryOnly]) hanya membaca memori, profil biasa hanya persisten — cookie satu
+     * profil tidak pernah dipakai unduhan profil lain untuk URL yang sama.
+     */
     @Synchronized
-    fun get(ctx: Context, url: String): Map<String, String> {
-        mem[keyOf(url)]?.let { return it }
+    fun get(ctx: Context, url: String, memoryOnly: Boolean = false): Map<String, String> {
+        if (memoryOnly) return mem[keyOf(url)] ?: emptyMap()
         val o = readAll(ctx).optJSONObject(keyOf(url)) ?: return emptyMap()
         val out = LinkedHashMap<String, String>()
         for (n in o.keys()) out[n] = o.optString(n)

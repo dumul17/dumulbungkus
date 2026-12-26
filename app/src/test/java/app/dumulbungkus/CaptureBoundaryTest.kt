@@ -118,6 +118,9 @@ class CaptureBoundaryTest {
         // payload tanpa origin/URL: native yang menentukan origin dari sourceOrigin; location hanya
         // dipakai membandingkan tujuan submit form (v0.36.628), tidak pernah masuk payload
         assertTrue("new URL(raw, document.baseURI).origin === location.origin" in js)
+        // v0.36.632: Enter memakai default button (submit pertama, <button> tanpa type termasuk)
+        assertTrue("subs[i].form === form && isSubmit(subs[i])" in js)
+        assertTrue("el.tagName === 'BUTTON' && t !== 'button' && t !== 'reset'" in js)
         assertTrue("function actionOk(form, submitter)" in js)
         assertTrue("if (!actionOk(formOf(pw), submitter)) return;" in js)
         assertTrue(js.contains("JSON.stringify({ k: kind, u: user, p: pass })"))

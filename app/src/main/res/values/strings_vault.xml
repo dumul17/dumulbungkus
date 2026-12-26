@@ -67,6 +67,7 @@
     <string name="vault_err_missing">Berkas brankas tidak ditemukan.</string>
     <string name="vault_err_exists">Brankas sudah ada. Buka dengan kata sandi utamamu.</string>
     <string name="vault_err_unsupported">HP ini tidak mendukung enkripsi yang dipakai brankas.</string>
+    <string name="vault_mirror_failed">Tersimpan, tapi salinan cadangan vault gagal diperbarui. Salinan lama tidak akan dipakai; coba lagi nanti untuk memperbaikinya.</string>
     <string name="vault_err_write">Gagal menyimpan ke penyimpanan HP. Cek ruang penyimpanan lalu coba lagi.</string>
 
     <!-- v0.36.399 (password manager, batch 4b): UI ekspor/impor terenkripsi -->

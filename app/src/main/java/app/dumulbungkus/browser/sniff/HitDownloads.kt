@@ -204,7 +204,7 @@ internal class HitDownloads(
         val keep = Prefs.keepFolders(app)
         val wifi = Prefs.wifiOnly(app)
         scope.launch {
-            val extractor = DirectExtractor { SniffHeaders.get(app, it) }
+            val extractor = DirectExtractor { SniffHeaders.get(app, it, memoryOnly = incog) }
             for (h in todo) {
                 try {
                     var link = fbLinks[h.key] ?: h.url
@@ -241,7 +241,7 @@ internal class HitDownloads(
         val choices = extractor.hlsChoices(h.url) ?: return HlsMark.mark(h.url)
         val picked = if (choices.size == 1) choices[0] else askQuality(h, choices) ?: return null
         // playlist kualitas dan segmennya butuh Referer dan cookie yang sama dengan playlist master
-        SniffHeaders.put(app, picked.variant.url, SniffHeaders.get(app, h.url), memoryOnly = incog)
+        SniffHeaders.put(app, picked.variant.url, SniffHeaders.get(app, h.url, memoryOnly = incog), memoryOnly = incog)
         return HlsMark.mark(picked.variant.url)
     }
 

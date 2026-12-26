@@ -206,6 +206,199 @@ class VaultTest {
         assertEquals(listOf("Dua"), v2.entries()!!.map { it.title })
     }
 
+    @Test fun gagalCerminTerangPenandaRetryDanCadanganLamaTidakDipercaya() {
+        // v0.36.632: cermin .bak gagal sesudah hapus -> hasil terang, penanda tertinggal,
+        // utama rusak tidak menghidupkan entri terhapus dari .bak lama; unlock berikut mencoba lagi
+        val store = object : VaultStore(dir) {
+            var gagalCermin = false
+            override fun writeBackup(bytes: ByteArray) {
+                if (gagalCermin) throw IOException("disk penuh")
+                super.writeBackup(bytes)
+            }
+        }
+        val v = bikin(store)
+        v.create(master)
+        val a = saved(tambah(v, judul = "Satu"))
+        saved(tambah(v, judul = "Dua"))
+        store.gagalCermin = true
+        assertTrue(v.delete(a.id) is Vault.EditResult.SavedMirrorFailed)
+        assertEquals(listOf("Dua"), v.entries()!!.map { it.title }) // utama + memori sudah benar
+        assertTrue(File(dir, "vault.dvlt.bak-pending").isFile)
+        val utamaSehat = File(dir, "vault.dvlt").readBytes()
+        File(dir, "vault.dvlt").writeBytes(ByteArray(40) { 7 })
+        assertEquals(Vault.UnlockResult.Corrupt, bikin(store).unlock(master)) // .bak lama tidak dipercaya
+        File(dir, "vault.dvlt").writeBytes(utamaSehat)
+        store.gagalCermin = false
+        val v2 = bikin(store)
+        assertEquals(Vault.UnlockResult.Unlocked, v2.unlock(master)) // retry cermin di unlock
+        assertFalse(File(dir, "vault.dvlt.bak-pending").exists())
+        File(dir, "vault.dvlt").writeBytes(ByteArray(40) { 7 })
+        val v3 = bikin(store)
+        assertEquals(Vault.UnlockResult.Unlocked, v3.unlock(master))
+        assertEquals(listOf("Dua"), v3.entries()!!.map { it.title })
+    }
+
+    @Test fun penandaGagalDitulisMembatalkanHapus() {
+        // v0.36.633: tanpa penanda tidak boleh ada keadaan "utama baru, .bak lama dipercaya"
+        val store = object : VaultStore(dir) {
+            var penuh = false
+            override fun markMirrorPending(bytes: ByteArray) {
+                if (penuh) throw IOException("disk penuh")
+                super.markMirrorPending(bytes)
+            }
+        }
+        val v = bikin(store)
+        v.create(master)
+        val a = saved(tambah(v, judul = "Satu"))
+        val utama = File(dir, "vault.dvlt").readBytes()
+        store.penuh = true
+        assertTrue(v.delete(a.id) === Vault.EditResult.WriteFailed)
+        assertEquals(listOf("Satu"), v.entries()!!.map { it.title })
+        assertTrue(utama.contentEquals(File(dir, "vault.dvlt").readBytes()))
+    }
+
+    @Test fun matiSebelumCerminTidakMenghidupkanEntriTerhapus() {
+        val store = object : VaultStore(dir) {
+            var mati = false
+            override fun writeBackup(bytes: ByteArray) {
+                if (mati) throw IllegalStateException("proses mati")
+                super.writeBackup(bytes)
+            }
+        }
+        val v = bikin(store)
+        v.create(master)
+        val a = saved(tambah(v, judul = "Satu"))
+        saved(tambah(v, judul = "Dua"))
+        store.mati = true
+        assertTrue(runCatching { v.delete(a.id) }.isFailure)
+        File(dir, "vault.dvlt").writeBytes(ByteArray(40) { 7 })
+        assertEquals(Vault.UnlockResult.Corrupt, bikin().unlock(master))
+    }
+
+    /** Keadaan crash hapus: (utama sebelum hapus, .bak sebelum hapus, berkas tersegel sesudah hapus). */
+    private fun keadaanHapusCrash(): Triple<ByteArray, ByteArray, ByteArray> {
+        val v = bikin()
+        v.create(master)
+        val a = saved(tambah(v, judul = "Satu"))
+        saved(tambah(v, judul = "Dua"))
+        val bakSebelum = File(dir, "vault.dvlt.bak").readBytes()
+        val utamaSebelum = File(dir, "vault.dvlt").readBytes()
+        saved(v.delete(a.id))
+        val sesudahHapus = File(dir, "vault.dvlt").readBytes()
+        v.lock()
+        return Triple(utamaSebelum, bakSebelum, sesudahHapus)
+    }
+
+    private fun pasangCrashTmp(utama: ByteArray?, bak: ByteArray, tmp: ByteArray, penandaUntuk: ByteArray) {
+        if (utama == null) File(dir, "vault.dvlt").delete() else File(dir, "vault.dvlt").writeBytes(utama)
+        File(dir, "vault.dvlt.bak").writeBytes(bak)
+        File(dir, "vault.dvlt.tmp").writeBytes(tmp)
+        VaultStore(dir).markMirrorPending(penandaUntuk)
+    }
+
+    @Test fun tmpCocokPenandaDipulihkanJadiUtamaSebelumCadangan() {
+        // v0.36.633 r2: mati sesudah .tmp hapus utuh, sebelum rename: utama masih berisi entri terhapus
+        val (utamaSebelum, bakSebelum, sesudahHapus) = keadaanHapusCrash()
+        pasangCrashTmp(utamaSebelum, bakSebelum, sesudahHapus, sesudahHapus)
+        val v = bikin()
+        assertEquals(Vault.UnlockResult.Unlocked, v.unlock(master))
+        assertEquals(listOf("Dua"), v.entries()!!.map { it.title })
+        assertTrue(sesudahHapus.contentEquals(File(dir, "vault.dvlt").readBytes()))
+        assertTrue(sesudahHapus.contentEquals(File(dir, "vault.dvlt.bak").readBytes()))
+        assertFalse(File(dir, "vault.dvlt.tmp").exists())
+        assertFalse(File(dir, "vault.dvlt.bak-pending").exists())
+    }
+
+    @Test fun tmpCocokPenandaSaatUtamaHilangTidakJatuhKeCadanganLama() {
+        // mati sesudah utama tergeser jadi .bak, sebelum .tmp jadi utama: dulu Corrupt
+        val (utamaSebelum, bakSebelum, sesudahHapus) = keadaanHapusCrash()
+        pasangCrashTmp(null, utamaSebelum, sesudahHapus, sesudahHapus)
+        val v = bikin()
+        assertEquals(Vault.UnlockResult.Unlocked, v.unlock(master))
+        assertEquals(listOf("Dua"), v.entries()!!.map { it.title })
+        assertTrue(sesudahHapus.contentEquals(File(dir, "vault.dvlt").readBytes()))
+        assertFalse(File(dir, "vault.dvlt.bak-pending").exists())
+        assertTrue(bakSebelum.isNotEmpty())
+    }
+
+    @Test fun tmpCocokPenandaSendirianDianggapVaultAda() {
+        val (_, _, sesudahHapus) = keadaanHapusCrash()
+        File(dir, "vault.dvlt").delete()
+        File(dir, "vault.dvlt.bak").delete()
+        File(dir, "vault.dvlt.tmp").writeBytes(sesudahHapus)
+        VaultStore(dir).markMirrorPending(sesudahHapus)
+        val v = bikin()
+        assertTrue(v.exists())
+        assertEquals(Vault.CreateResult.AlreadyExists, v.create(master))
+        assertEquals(Vault.UnlockResult.Unlocked, v.unlock(master))
+        assertEquals(listOf("Dua"), v.entries()!!.map { it.title })
+    }
+
+    @Test fun tmpGantiSandiCocokPenandaSandiLamaDitolak() {
+        val v = bikin()
+        v.create(master)
+        saved(tambah(v))
+        val bakLama = File(dir, "vault.dvlt.bak").readBytes()
+        val utamaLama = File(dir, "vault.dvlt").readBytes()
+        val baru = "kata-sandi-baru-123".toCharArray()
+        assertEquals(Vault.ChangeMasterResult.Changed, v.changeMaster(master, baru))
+        val sesudahGanti = File(dir, "vault.dvlt").readBytes()
+        v.lock()
+        pasangCrashTmp(utamaLama, bakLama, sesudahGanti, sesudahGanti)
+        assertEquals(Vault.UnlockResult.WrongPassword, bikin().unlock(master))
+        assertTrue(utamaLama.contentEquals(File(dir, "vault.dvlt").readBytes())) // belum dipromosikan
+        assertTrue(File(dir, "vault.dvlt.tmp").isFile)
+        val v2 = bikin()
+        assertEquals(Vault.UnlockResult.Unlocked, v2.unlock(baru))
+        assertEquals(listOf("Bank"), v2.entries()!!.map { it.title })
+        assertTrue(sesudahGanti.contentEquals(File(dir, "vault.dvlt").readBytes()))
+        assertFalse(File(dir, "vault.dvlt.bak-pending").exists())
+    }
+
+    @Test fun tmpTidakCocokPenandaTidakDipromosikan() {
+        val (utamaSebelum, bakSebelum, sesudahHapus) = keadaanHapusCrash()
+        pasangCrashTmp(utamaSebelum, bakSebelum, ByteArray(40) { 7 }, sesudahHapus)
+        val v = bikin()
+        assertEquals(Vault.UnlockResult.Unlocked, v.unlock(master)) // simpan belum commit: utama lama sah
+        assertEquals(listOf("Satu", "Dua"), v.entries()!!.map { it.title })
+        assertTrue(utamaSebelum.contentEquals(File(dir, "vault.dvlt").readBytes()))
+        assertTrue(bakSebelum.contentEquals(File(dir, "vault.dvlt.bak").readBytes()))
+        assertTrue(File(dir, "vault.dvlt.bak-pending").isFile)
+    }
+
+    @Test fun promosiTmpGagalPenandaDanTmpTertinggal() {
+        val (utamaSebelum, bakSebelum, sesudahHapus) = keadaanHapusCrash()
+        pasangCrashTmp(utamaSebelum, bakSebelum, sesudahHapus, sesudahHapus)
+        val gagalPromosi = object : VaultStore(dir) {
+            override fun promoteTmpToMain(): Boolean = false
+        }
+        val v = bikin(gagalPromosi)
+        assertEquals(Vault.UnlockResult.Unlocked, v.unlock(master))
+        assertEquals(listOf("Dua"), v.entries()!!.map { it.title })
+        assertTrue(utamaSebelum.contentEquals(File(dir, "vault.dvlt").readBytes()))
+        assertTrue(bakSebelum.contentEquals(File(dir, "vault.dvlt.bak").readBytes()))
+        assertTrue(File(dir, "vault.dvlt.tmp").isFile)
+        assertTrue(File(dir, "vault.dvlt.bak-pending").isFile)
+        val v2 = bikin()
+        assertEquals(Vault.UnlockResult.Unlocked, v2.unlock(master)) // unlock berikut mempromosikan
+        assertTrue(sesudahHapus.contentEquals(File(dir, "vault.dvlt").readBytes()))
+        assertFalse(File(dir, "vault.dvlt.bak-pending").exists())
+    }
+
+    @Test fun simpanDitolakSelamaPromosiTmpGagal() {
+        val (utamaSebelum, bakSebelum, sesudahHapus) = keadaanHapusCrash()
+        pasangCrashTmp(utamaSebelum, bakSebelum, sesudahHapus, sesudahHapus)
+        val store = object : VaultStore(dir) {
+            override fun promoteTmpToMain(): Boolean = false
+        }
+        val v = bikin(store)
+        assertEquals(Vault.UnlockResult.Unlocked, v.unlock(master))
+        assertTrue(tambah(v, judul = "Tiga") === Vault.EditResult.WriteFailed)
+        assertTrue(sesudahHapus.contentEquals(File(dir, "vault.dvlt.tmp").readBytes()))
+        assertTrue(utamaSebelum.contentEquals(File(dir, "vault.dvlt").readBytes()))
+        assertTrue(bakSebelum.contentEquals(File(dir, "vault.dvlt.bak").readBytes()))
+    }
+
     @Test fun gagalTulisTidakMengubahMemoriDanBerkas() {
         val gagal = object : VaultStore(dir) {
             var rusak = false

@@ -24,10 +24,12 @@ class Vault(
 ) {
     enum class CreateResult { Created, AlreadyExists, TooShort, Unsupported, WriteFailed }
     enum class UnlockResult { Unlocked, WrongPassword, Corrupt, Missing, Unsupported }
-    enum class ChangeMasterResult { Changed, Locked, WrongPassword, TooShort, Unsupported, WriteFailed }
+    enum class ChangeMasterResult { Changed, ChangedMirrorFailed, Locked, WrongPassword, TooShort, Unsupported, WriteFailed }
 
     sealed class EditResult {
         class Saved(val entry: VaultEntry) : EditResult()
+        /** Tersimpan di berkas utama, cermin `.bak` gagal: penanda retry terpasang, `.bak` lama tidak dipercaya. */
+        class SavedMirrorFailed(val entry: VaultEntry) : EditResult()
         class Invalid(val reason: String) : EditResult()
         object Locked : EditResult()
         object NotFound : EditResult()
@@ -71,15 +73,31 @@ class Vault(
     @Synchronized
     fun unlock(master: CharArray): UnlockResult {
         lock()
-        val main = store.readMain()
+        promotePending = false
+        val pendingHash = store.mirrorPendingHash()
+        var main = store.readMain()
         val bak = store.readBackup()
-        if (main == null && bak == null) return UnlockResult.Missing
+        // v0.36.633 r2: crash sesudah `.tmp` simpan bertanda selesai di-fsync tapi sebelum rename
+        // menyisakan keadaan baru utuh di `.tmp`, sementara utama masih lama (atau sudah tergeser
+        // jadi `.bak` lama). Hash `.tmp` cocok penanda = berkas tersegel persis yang dimaksud simpan
+        // itu, jadi ia kandidat otoritatif unlock dan dipulihkan jadi utama SEBELUM `.bak` dinilai:
+        // sandi lama tidak boleh membuka utama/`.bak` lama, dan utama hilang tidak jadi Corrupt.
+        // Utama yang hash-nya sudah cocok penanda tidak perlu promosi (fase cermin).
+        val tmp = if (pendingHash != null && (main == null || VaultStore.hashOf(main) != pendingHash)) store.readTmp() else null
+        val tmpTrusted = tmp != null && pendingHash != null && VaultStore.hashOf(tmp) == pendingHash
+        if (main == null && bak == null && !tmpTrusted) return UnlockResult.Missing
         if (master.isEmpty()) return UnlockResult.WrongPassword
-        var r: VaultFile.OpenResult? = main?.let { VaultFile.open(it, master) }
-        // berkas utama hilang/rusak (bukan kata sandi salah): coba salinan sebelumnya
-        if ((r == null || r is VaultFile.OpenResult.Malformed || r === VaultFile.OpenResult.Corrupt) && bak != null) {
+        var r: VaultFile.OpenResult? = if (tmpTrusted) VaultFile.open(tmp!!, master) else main?.let { VaultFile.open(it, master) }
+        // v0.36.632: penanda cermin belum tuntas = `.bak` hanya dipercaya kalau hash-nya cocok
+        // dengan berkas tersegel yang seharusnya dicerminkan; selain itu `.bak` keadaan lama
+        // (entri terhapus/sandi utama lama) dan tidak boleh hidup lagi.
+        val bakTrusted = bak != null && (pendingHash == null || VaultStore.hashOf(bak) == pendingHash)
+        var fromBak = false
+        // berkas utama hilang/rusak (bukan kata sandi salah): coba salinan sebelumnya yang terpercaya.
+        // `.tmp` cocok penanda tidak pernah jatuh ke `.bak`: gagal sandi/rusak di `.tmp` adalah vonisnya.
+        if (!tmpTrusted && (r == null || r is VaultFile.OpenResult.Malformed || r === VaultFile.OpenResult.Corrupt) && bak != null && bakTrusted) {
             val rb = VaultFile.open(bak, master)
-            if (rb is VaultFile.OpenResult.Ok) r = rb else if (r == null) r = rb
+            if (rb is VaultFile.OpenResult.Ok) { r = rb; fromBak = true } else if (r == null) r = rb
         }
         return when (r) {
             is VaultFile.OpenResult.Ok -> {
@@ -92,6 +110,30 @@ class Vault(
                     r.plain.fill(0)
                 }
                 startSession(r.vaultKey, r.header, entries)
+                // v0.36.632: coba lagi cermin yang tertunda. Utama sehat: cerminkan utama ke `.bak`.
+                // Dari `.bak` terpercaya: pulihkan utama dari `.bak` tanpa menyentuh `.bak`.
+                if (pendingHash != null) {
+                    try {
+                        if (tmpTrusted) {
+                            // Promosi dulu, baru cermin + hapus penanda. Rename gagal = penanda dan
+                            // `.tmp` tertinggal utuh untuk unlock berikut; sesi tetap terbuka dari
+                            // `.tmp`, tapi `.bak` lama tidak dicerminkan/dipercaya di atas utama lama.
+                            if (!store.promoteTmpToMain()) {
+                                promotePending = true
+                                throw IOException("gagal memulihkan vault sementara")
+                            }
+                            main = tmp
+                            store.writeBackup(tmp!!)
+                        }
+                        else if (fromBak && bak != null) store.writeMainOnly(bak)
+                        else if (main != null && VaultStore.hashOf(main) == pendingHash) store.writeBackup(main)
+                        else if (bak != null && VaultStore.hashOf(bak) == pendingHash) Unit
+                        else throw IOException("cermin tertunda tidak cocok")
+                        store.clearMirrorPending()
+                    } catch (_: IOException) {
+                        // penanda tetap: `.bak` lama tetap tidak dipercaya, dicoba lagi unlock berikut
+                    }
+                }
                 UnlockResult.Unlocked
             }
             VaultFile.OpenResult.WrongPassword -> UnlockResult.WrongPassword
@@ -171,7 +213,7 @@ class Vault(
         val t = now()
         val e = VaultEntry(newId(), title, origin, username, password, notes, t, t)
         e.problem()?.let { return EditResult.Invalid(it) }
-        return if (persist(list + e)) EditResult.Saved(e) else EditResult.WriteFailed
+        return if (persist(list + e) != PersistResult.Failed) EditResult.Saved(e) else EditResult.WriteFailed
     }
 
     @Synchronized
@@ -180,14 +222,18 @@ class Vault(
         val old = list.firstOrNull { it.id == id } ?: return EditResult.NotFound
         val e = old.copy(title = title, origin = origin, username = username, password = password, notes = notes, updatedAt = now())
         e.problem()?.let { return EditResult.Invalid(it) }
-        return if (persist(list.map { if (it.id == id) e else it })) EditResult.Saved(e) else EditResult.WriteFailed
+        return if (persist(list.map { if (it.id == id) e else it }) != PersistResult.Failed) EditResult.Saved(e) else EditResult.WriteFailed
     }
 
     @Synchronized
     fun delete(id: String): EditResult {
         if (!ensureOpen()) return EditResult.Locked
         val old = list.firstOrNull { it.id == id } ?: return EditResult.NotFound
-        return if (persist(list.filter { it.id != id }, mirror = true)) EditResult.Saved(old) else EditResult.WriteFailed
+        return when (persist(list.filter { it.id != id }, mirror = true)) {
+            PersistResult.Saved -> EditResult.Saved(old)
+            PersistResult.SavedMirrorFailed -> EditResult.SavedMirrorFailed(old)
+            PersistResult.Failed -> EditResult.WriteFailed
+        }
     }
 
     /**
@@ -208,14 +254,15 @@ class Vault(
         val plain = VaultCodec.encode(list)
         try {
             val sealed = VaultFile.wrap(k, new, kdf, iterations, plain, random)
-            store.write(sealed.file)
+            finishPromotion()
+            writeMainMarked(sealed.file)
             header = sealed.header
-            // v0.36.628: cerminkan ke `.bak` juga — tanpa ini salinan sebelumnya masih membuka dengan kata
-            // sandi utama LAMA kalau berkas utama rusak/hilang. Gagal cermin tidak membatalkan ganti yang
-            // sudah tersimpan di berkas utama.
-            try { store.write(sealed.file) } catch (_: IOException) { }
+            // v0.36.628/632: cerminkan ke `.bak` juga — tanpa ini salinan sebelumnya masih membuka
+            // dengan kata sandi utama LAMA kalau berkas utama rusak/hilang. Gagal cermin dilaporkan
+            // terang (ChangedMirrorFailed) + penanda retry; ganti di utama tetap berlaku.
+            val mirrored = mirrorToBackup(sealed.file)
             autoLock.touch()
-            return ChangeMasterResult.Changed
+            return if (mirrored) ChangeMasterResult.Changed else ChangeMasterResult.ChangedMirrorFailed
         } catch (e: GeneralSecurityException) {
             return ChangeMasterResult.Unsupported
         } catch (e: IOException) {
@@ -244,24 +291,72 @@ class Vault(
         return true
     }
 
-    private fun persist(newList: List<VaultEntry>, mirror: Boolean = false): Boolean {
-        val k = key ?: return false
-        val h = header ?: return false
+    /** v0.36.633 r3: sesi dibuka dari `.tmp` yang belum jadi utama. */
+    private var promotePending = false
+
+    /**
+     * Simpan apa pun menimpa `.tmp` dan menggeser utama ke `.bak`, jadi promosi yang tertunda harus tuntas
+     * dulu. Tanpa ini utama LAMA (entri terhapus / sandi lama) menjadi `.bak` yang dipercaya.
+     */
+    @Throws(IOException::class)
+    private fun finishPromotion() {
+        if (!promotePending) return
+        if (!store.promoteTmpToMain()) throw IOException("gagal memulihkan vault sementara")
+        promotePending = false
+    }
+
+    private enum class PersistResult { Saved, SavedMirrorFailed, Failed }
+
+    /**
+     * v0.36.633: penanda dipasang SEBELUM berkas utama diganti, supaya proses mati atau penyimpanan penuh di
+     * antaranya tidak meninggalkan `.bak` lama yang dipercaya. Penanda gagal ditulis = simpan dibatalkan.
+     */
+    @Throws(IOException::class)
+    private fun writeMainMarked(sealedFile: ByteArray) {
+        val previous = store.mirrorPendingHash()
+        store.markMirrorPending(sealedFile)
+        try {
+            store.write(sealedFile)
+        } catch (e: IOException) {
+            store.restoreMirrorPending(previous)
+            throw e
+        }
+    }
+
+    /** Cerminkan berkas tersegel ke `.bak`; penandanya sudah dipasang [writeMainMarked]. False = penanda tertinggal. */
+    private fun mirrorToBackup(sealedFile: ByteArray): Boolean = try {
+        store.writeBackup(sealedFile)
+        store.clearMirrorPending()
+        true
+    } catch (_: IOException) {
+        false
+    }
+
+    private fun persist(newList: List<VaultEntry>, mirror: Boolean = false): PersistResult {
+        val k = key ?: return PersistResult.Failed
+        val h = header ?: return PersistResult.Failed
         val plain = VaultCodec.encode(newList)
         return try {
             val sealed = VaultFile.reseal(h, k, plain, random)
-            store.write(sealed.file)
+            finishPromotion()
+            if (mirror) writeMainMarked(sealed.file) else store.write(sealed.file)
             header = sealed.header
-            // v0.36.628: [mirror] untuk hapus/ganti-isi-impor — `.bak` ikut keadaan baru supaya entri yang
-            // dihapus/diganti tidak hidup lagi dari salinan sebelumnya saat berkas utama rusak. Gagal cermin
-            // tidak membatalkan simpan utama yang sudah jadi.
-            if (mirror) try { store.write(sealed.file) } catch (_: IOException) { }
             list = newList
-            true
+            // v0.36.628/632: [mirror] untuk hapus/ganti-isi-impor — `.bak` ikut keadaan baru supaya
+            // entri yang dihapus/diganti tidak hidup lagi dari salinan sebelumnya saat berkas utama
+            // rusak. Gagal cermin dilaporkan terang + penanda retry, simpan utama tetap berlaku.
+            // Simpan biasa yang sukses juga menyembuhkan penanda lama: `.bak` kini keadaan sebelum
+            // simpan ini, yang sudah melewati hapus/ganti sandi yang cerminnya dulu gagal.
+            if (mirror) {
+                if (mirrorToBackup(sealed.file)) PersistResult.Saved else PersistResult.SavedMirrorFailed
+            } else {
+                store.clearMirrorPending()
+                PersistResult.Saved
+            }
         } catch (e: IOException) {
-            false
+            PersistResult.Failed
         } catch (e: GeneralSecurityException) {
-            false
+            PersistResult.Failed
         } finally {
             plain.fill(0)
         }
@@ -281,7 +376,7 @@ class Vault(
     }
 
     sealed class ImportResult {
-        class Done(val added: Int, val replaced: Int, val keptBoth: Int, val keptMine: Int, val identical: Int) : ImportResult()
+        class Done(val added: Int, val replaced: Int, val keptBoth: Int, val keptMine: Int, val identical: Int, val mirrorFailed: Boolean = false) : ImportResult()
         class Invalid(val reason: String) : ImportResult()
         object TooMany : ImportResult()
         object Locked : ImportResult()
@@ -354,9 +449,15 @@ class Vault(
         }
         val m = VaultMerge.merge(list, incoming, choices, default, ::newId)
         if (m.entries.size > VaultCodec.MAX_ENTRIES) return ImportResult.TooMany
-        val done = ImportResult.Done(m.added, m.replaced, m.keptBoth, m.keptMine, m.identical)
-        if (m.added + m.replaced + m.keptBoth == 0) return done
-        return if (persist(m.entries, mirror = m.replaced > 0)) done else ImportResult.WriteFailed
+        if (m.added + m.replaced + m.keptBoth == 0) {
+            return ImportResult.Done(m.added, m.replaced, m.keptBoth, m.keptMine, m.identical)
+        }
+        return when (persist(m.entries, mirror = m.replaced > 0)) {
+            PersistResult.Saved -> ImportResult.Done(m.added, m.replaced, m.keptBoth, m.keptMine, m.identical)
+            PersistResult.SavedMirrorFailed ->
+                ImportResult.Done(m.added, m.replaced, m.keptBoth, m.keptMine, m.identical, mirrorFailed = true)
+            PersistResult.Failed -> ImportResult.WriteFailed
+        }
     }
 
     companion object {
