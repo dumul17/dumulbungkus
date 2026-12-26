@@ -515,9 +515,18 @@ internal object AdCosmeticScripts {
           for (var fi = 0; fi < frs.length; fi++) if (frs[fi].contentWindow) frs[fi].contentWindow.postMessage({ __dumulAdRestore: 1 }, '*');
         } catch (e) {}
         if (a[3]) { if (o.nl > 0) o.nl--; } else if (o.n > 0) o.n--;
-        var ks = ['wraps', 'lbox', 'pbox', 'fbox'];
+        var ks = ['wraps', 'lbox', 'pbox', 'fbox', 'rbox', 'gbox']; // v0.36.638: owl gaze/promo ikut dibersihkan
         for (k = 0; k < ks.length; k++) {
           if (o[ks[k]]) o[ks[k]] = o[ks[k]].filter(function (x) { return x !== el; });
+        }
+        if (o.owl) { // v0.36.638: properti owl elemen ini kembali, jangan dipasang lagi owlWatch
+          for (k = o.owl.length - 1; k >= 0; k--) {
+            if (o.owl[k][0] !== el) continue;
+            el.style.removeProperty(o.owl[k][1]);
+            if (o.owl[k][2]) el.style.setProperty(o.owl[k][1], o.owl[k][2], o.owl[k][3]);
+            o.owl.splice(k, 1);
+          }
+          try { if (el.__dumulOwlMo) el.__dumulOwlMo.disconnect(); el.__dumulOwlObs = 0; } catch (e) {}
         }
         if (o.seen && o.seen.delete) o.seen.delete(el);
         done = 1;

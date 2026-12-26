@@ -53,8 +53,12 @@ internal object AdCollapseScripts {
     try { var all = el.querySelectorAll('*'), lim = Math.min(all.length, 60); for (var i = 0; i < lim; i++) if (pulih(all[i])) return true; } catch (e) {}
     return false;
   }
+  // v0.36.638: leluhur yang dipulihkan user juga menang atas keturunannya (restore per elemen
+  // menyetel flag di leluhur saja); owlWatch/revive tidak boleh mengalahkan pilihan itu.
+  function pulihAtas(el) { for (var n = el; n; n = n.parentElement) if (pulih(n)) return true; return false; }
+  function pulihSekitar(el) { return pulihAtas(el) || pulihDalam(el); }
   function hide(el, why) {
-    if (!el || el.__dumulCol || pulihDalam(el) || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return false;
+    if (!el || el.__dumulCol || pulihSekitar(el) || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return false;
     // v0.36.627: saved berbatas. Elemen lepas dibuang dulu; kalau yang terhubung saja sudah 512,
     // berhenti menyembunyikan baru daripada membuang catatan Undo elemen yang masih tampil.
     if (S.saved.length >= 512) {
@@ -854,12 +858,14 @@ internal object AdCollapseScripts {
   function revive() {
     var keep = [];
     for (var i = 0; i < S.wraps.length; i++) {
+      if (pulihSekitar(S.wraps[i])) continue; // v0.36.638: pilihan user, jangan unhide (menghapus flag) / catat lagi
       if (emptyShell(S.wraps[i])) keep.push(S.wraps[i]); else unhide(S.wraps[i]);
     }
     S.wraps = keep;
     var kl = [];
     for (var j = 0; j < S.lbox.length; j++) {
       var b = S.lbox[j];
+      if (pulihSekitar(b)) continue;
       // v0.36.540: revive dinilai dengan kriteria yang sama seperti hide (adOnly). Teks kecil di dalam slot
       // (mis. "Close" di parallax Detik) bukan konten; sebelumnya liveText>0 menghidupkan kotaknya lagi dan
       // label bertanda selesai tidak pernah meruntuhkannya kembali. Isi jadi konten/formulir/media aman =
@@ -871,6 +877,7 @@ internal object AdCollapseScripts {
     var kp = [];
     for (var m = 0; m < S.pbox.length; m++) {
       var pb = S.pbox[m], plive = false;
+      if (pulihSekitar(pb)) continue;
       try { if (liveText(pb) > 60) plive = true; } catch (e) {}
       try { if (!plive && pb.querySelector(MEDIAQ + ',a[href^="http"]')) plive = true; } catch (e) {}
       if (!plive && pb.__dumulHidup) { var rr = pseudoWalk(pb, true); if (!rr.ok || !rr.slot || rr.txt > 60) plive = true; } // v0.36.522: isi berubah jadi bukan slot = kembali
@@ -893,6 +900,7 @@ internal object AdCollapseScripts {
     var kf = [];
     for (var u = 0; u < S.fbox.length; u++) {
       var fb = S.fbox[u], flive = false;
+      if (pulihSekitar(fb)) continue;
       try { if (liveText(fb) > 160) flive = true; } catch (e) {}
       try { if (!flive && fb.querySelector('input,textarea,select,form,audio,canvas')) flive = true; } catch (e) {}
       if (!flive && fb.__dumulBanner && !bannerContentOk(fb)) flive = true; // v0.36.543: banner berteks/berformulir = kembali
@@ -901,12 +909,14 @@ internal object AdCollapseScripts {
     S.fbox = kf;
     var kr = [];
     for (var w = 0; w < S.rbox.length; w++) {
+      if (pulihSekitar(S.rbox[w])) continue;
       if (promoOk(S.rbox[w])) kr.push(S.rbox[w]); else unhide(S.rbox[w]); // v0.36.514: isi berubah jadi konten nyata = kembali
     }
     S.rbox = kr;
     var kg = [];
     for (var y = 0; y < S.gbox.length; y++) {
       var gb = S.gbox[y], glive = false; // v0.36.551: saudara owl gaze jadi konten nyata = kembali
+      if (pulihSekitar(gb)) continue; // v0.36.638: gbox pulih keluar daftar, owlWatch tidak menyembunyikan lagi
       try { if (liveText(gb) > 60) glive = true; } catch (e) {}
       try { if (!glive && gb.querySelector('form,input,textarea,select,video,audio,canvas')) glive = true; } catch (e) {}
       try {
@@ -1184,7 +1194,7 @@ internal object AdCollapseScripts {
   }
   function owlSibOk(x, vh) {
     var el = x.el;
-    if (!el || el.__dumulCol || x.h < 180 || x.h > vh * 1.5) return false;
+    if (!el || el.__dumulCol || pulihAtas(el) || x.h < 180 || x.h > vh * 1.5) return false;
     if (!/^(perabot|campuran):/.test(x.teks)) return false;
     if (STRUCT.test(el.tagName)) return false;
     var role = el.getAttribute && el.getAttribute('role');
@@ -1210,7 +1220,7 @@ internal object AdCollapseScripts {
     } catch (e) {}
   }
   function owlNeutralize(p, target) {
-    if (promoKept(p.el)) return false;
+    if (promoKept(p.el) || pulihAtas(p.el)) return false;
     for (var i = 0; i < S.owl.length; i++) {
       if (S.owl[i][0] === p.el && S.owl[i][1] === p.prop) {
         S.owl[i][4] = target;
@@ -1241,8 +1251,19 @@ internal object AdCollapseScripts {
   }
   function owlWatch() {
     if (S.off) return;
-    for (var i = 0; i < S.owl.length; i++) {
+    for (var i = S.owl.length - 1; i >= 0; i--) {
       var a = S.owl[i];
+      // v0.36.638: elemen/leluhur/anak dipulihkan user = properti asli kembali, berhenti mengawasi
+      if (pulihSekitar(a[0])) {
+        try {
+          a[0].style.removeProperty(a[1]);
+          if (a[2]) a[0].style.setProperty(a[1], a[2], a[3]);
+          if (a[0].__dumulOwlMo) a[0].__dumulOwlMo.disconnect();
+          a[0].__dumulOwlObs = 0;
+        } catch (e) {}
+        S.owl.splice(i, 1);
+        continue;
+      }
       try {
         if (a[0].style.getPropertyValue(a[1]) !== a[4] + 'px' || a[0].style.getPropertyPriority(a[1]) !== 'important') {
           if (!owlRetry(a[0], a[1])) continue; // observer situs menjaga margin-nya: jangan loop tanpa akhir
@@ -1251,8 +1272,14 @@ internal object AdCollapseScripts {
         }
       } catch (e) {}
     }
-    for (var j = 0; j < S.gbox.length; j++) {
+    for (var j = S.gbox.length - 1; j >= 0; j--) {
       var gb = S.gbox[j];
+      // v0.36.638: flag 2 truthy bukan bukti masih disembunyikan; gbox pulih tidak dipasang lagi
+      if (pulihSekitar(gb)) {
+        try { if (gb.__dumulOwlMo) gb.__dumulOwlMo.disconnect(); gb.__dumulOwlObs = 0; } catch (e) {}
+        S.gbox.splice(j, 1);
+        continue;
+      }
       try {
         if (gb.__dumulCol && gb.style.getPropertyValue('display') !== 'none') {
           if (!owlRetry(gb, 'display')) continue;

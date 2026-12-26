@@ -1,0 +1,1 @@
+Boxes you restore from the hidden list are no longer hidden again by owl gaze, restored or excluded Facebook elements are no longer hidden or shifted again by its banner handling, and login buttons with a non-standard type now have their submit destination checked before the save-password prompt appears.

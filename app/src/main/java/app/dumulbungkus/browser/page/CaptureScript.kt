@@ -257,9 +257,13 @@ object CaptureScript {
     var el = targetOf(e);
     var btn = el && el.closest ? el.closest('button,input[type="submit"],input[type="image"],[role="button"]') : null;
     if (!btn || !visible(btn)) return;
-    var type = (btn.getAttribute('type') || '').toLowerCase();
     var inForm = !!formOf(btn); // termasuk tombol luar form yang nempel lewat form="id"
-    var submitLike = type === 'submit' || type === 'image' || (inForm && type === '' && btn.tagName === 'BUTTON');
+    // v0.36.638: di dalam form klik dinilai isSubmit() yang sama dengan Enter/autofill:
+    // <button type="submt"> (type invalid) adalah submit sungguhan, formaction lintas-origin-nya
+    // wajib dinilai. Di luar form, submit/image eksplisit tetap submitLike seperti sebelum 638
+    // (login SPA tanpa form, tombol ikon tanpa teks login); button lain lewat gerbang teks di bawah.
+    var t = (btn.getAttribute('type') || '').toLowerCase();
+    var submitLike = inForm ? isSubmit(btn) : (t === 'submit' || t === 'image');
     if (!submitLike) {
       // SPA tanpa form: hanya tombol yang teksnya jelas masuk/daftar/lanjut, supaya tombol "lihat password" dsb. tidak memicu
       var text = (btn.innerText || btn.value || btn.getAttribute('aria-label') || '').trim();

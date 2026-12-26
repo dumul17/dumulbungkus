@@ -1,0 +1,1 @@
+Kotak yang kamu pulihkan dari daftar tersembunyi tidak disembunyikan lagi oleh owl gaze, elemen Facebook yang dipulihkan atau dikecualikan tidak disembunyikan atau digeser lagi oleh penanganan spanduknya, dan tombol login dengan type tidak baku kini dinilai tujuan kirimnya sebelum prompt simpan password muncul.

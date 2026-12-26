@@ -127,6 +127,10 @@ class CaptureBoundaryTest {
         assertTrue("if (raw === null && implicit && form)" in js)
         assertTrue("collect(scopeOf(el), el, null, true)" in js)
         assertFalse("!submitter && form" in js)
+        // v0.36.638: klik button type invalid di dalam form adalah submit (isSubmit yang sama);
+        // submit/image eksplisit di luar form tetap submitLike (login SPA tanpa teks login)
+        assertTrue("var submitLike = inForm ? isSubmit(btn) : (t === 'submit' || t === 'image');" in js)
+        assertFalse("type === '' && btn.tagName === 'BUTTON'" in js)
         assertTrue(js.contains("JSON.stringify({ k: kind, u: user, p: pass })"))
         // v0.36.407 sinyal fokus tanpa nilai field
         assertTrue(js.contains("send('focus', '', '')"))

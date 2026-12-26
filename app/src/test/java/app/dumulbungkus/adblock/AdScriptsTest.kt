@@ -308,7 +308,7 @@ class AdScriptsTest {
         assertTrue("ruang header disisakan", "function owlReserve(vh)" in s && "cs.position !== 'fixed' && cs.position !== 'sticky'" in s && "var allowed = sisa - reserve" in fn && "ruang-header" in fn)
         assertTrue("netralisasi target bukan nol membabi buta", "setProperty(p.prop, target + 'px', 'important')" in s && "eligible[a].val - red" in fn && "classList" !in fn && "removeAttribute('class')" !in s)
         assertTrue("saudara perabot syarat sempit", "x.h < 180" in s && "liveText(el) > 60" in s && "closest('article')" in s && "promoKept(el)" in s)
-        assertTrue("kept menang properti", "if (promoKept(p.el)) return false" in s)
+        assertTrue("kept/pulih menang properti", "if (promoKept(p.el) || pulihAtas(p.el)) return false" in s)
         assertTrue("observer atribut style", "attributeFilter: ['style']" in s && "function owlObserve(el)" in s && "owlObserve(p.el)" in s && "owlObserve(cand[b].el)" in fn)
         assertTrue("awasi pasang lagi", "function owlWatch()" in s && "owlWatch(); } catch" in s && "owl-gaze-pasang-lagi" in s && "a[4] + 'px'" in s)
         assertTrue("pasang lagi maks 3 lalu menyerah", "el.__dumulOwlN > 3" in s && "function owlRetry(el, what)" in s && "owl-gaze-menyerah" in s && "pasang-lagi=3" in s && "__dumulOwlMo.disconnect()" in s && "S.owlGive" in s)
@@ -556,7 +556,7 @@ class AdScriptsTest {
         assertFalse("spanduk FB sengaja tidak masuk", "__dumulFbApp" in s)
         assertEquals("flag 2 semua skrip: truthy (hide() menolak) tapi bukan === 1 (isSlot runtuh tidak menganggapnya slot)", 1, count(s, "el.__dumulCss = 2; el.__dumulSw = 2; el.__dumulCol = 2; el.__dumulFb = 2; el.__dumulHid = 2;"))
         assertTrue("leluhur ikut dikembalikan", "p = p.parentElement" in s && "n += undo1(items[j])" in s)
-        for (k in listOf("'wraps', 'lbox', 'pbox', 'fbox'", "o.nl--", "o.n--", "o.seen.delete(el)", "window.__dumulHiddenRestore = function (i)", "JSON.stringify(out)")) assertTrue("tanpa $k", k in s)
+        for (k in listOf("'wraps', 'lbox', 'pbox', 'fbox', 'rbox', 'gbox'", "o.nl--", "o.n--", "o.seen.delete(el)", "window.__dumulHiddenRestore = function (i)", "JSON.stringify(out)")) assertTrue("tanpa $k", k in s)
         assertFalse("`$` di raw string Kotlin = templat", s.contains("$"))
         for ((n, js) in all) if (n != "HIDDEN_LIST_JS") assertFalse("$n memuat __dumulHiddenRestore", "__dumulHiddenRestore" in js)
     }
@@ -570,10 +570,10 @@ class AdScriptsTest {
 
     // v0.36.433 (UI Aturan iklan saya, patch B): pengecualian situs permanen. Penjaga dipanggil di awal hide() TIGA skrip penyembunyi
     // (penyapu, runtuh slot, kotak FB) dan tidak di skrip lain; kunci elemen memakai fungsi yang sama persis di daftar dan di penjaga.
-    @Test fun penjagaPengecualianDiTigaSkripPenyembunyiSaja() {
+    @Test fun penjagaPengecualianDiSkripPenyembunyiSaja() {
         val gate = "window.__dumulKept && window.__dumulKept(el)"
-        for (n in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "COSMETIC_JS", "PUSH_JS")) assertEquals("$n: penjaga di hide()", 1, count(all.getValue(n), gate))
-        for ((n, js) in all) if (n !in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "COSMETIC_JS", "PUSH_JS")) assertEquals("$n memuat penjaga", 0, count(js, gate))
+        for (n in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "FB_APPBAR_JS", "COSMETIC_JS", "PUSH_JS")) assertEquals("$n: penjaga di hide()", 1, count(all.getValue(n), gate))
+        for ((n, js) in all) if (n !in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "FB_APPBAR_JS", "COSMETIC_JS", "PUSH_JS")) assertEquals("$n memuat penjaga", 0, count(js, gate))
         assertEquals("flag pemilik dan pulih lintas skrip tetap menolak lebih dulu", 1, count(AdCosmeticScripts.SWEEP_JS, "if (!el || el.__dumulSw || pulihDalam(el) || sudahDisapu(el) || el === document.body"))
     }
 
@@ -633,6 +633,14 @@ class AdScriptsTest {
         assertTrue("collapse pulihDalam", "function pulihDalam(el)" in AdCollapseScripts.COLLAPSE_JS)
         assertTrue("sweep pulihDalam", "function pulihDalam(el)" in AdCosmeticScripts.SWEEP_JS)
         assertTrue("fb pulihDalam", "function pulihDalam(el)" in AdFbScripts.FB_BOX_JS)
+        // v0.36.638: owlWatch/revive/undo1 + spanduk FB menghormati pulih (termasuk leluhur)
+        val col = AdCollapseScripts.COLLAPSE_JS
+        assertTrue("owlWatch gbox pulih keluar", "if (pulihSekitar(gb))" in col && "S.gbox.splice(j, 1)" in col)
+        assertTrue("owlWatch properti pulih kembali", "if (pulihSekitar(a[0]))" in col && "S.owl.splice(i, 1)" in col)
+        assertTrue("revive gbox pulih dilewati", "if (pulihSekitar(gb)) continue" in col)
+        assertTrue("undo1 bersihkan gbox/rbox/owl", "'rbox', 'gbox'" in h && "o.owl.splice(k, 1)" in h)
+        val fb = AdFbScripts.FB_APPBAR_JS
+        assertTrue("spanduk FB pulih/kept aman", "function aman(el)" in fb && "aman(el) || el === document.body" in fb && "el.__dumulFbApp || aman(el)" in fb)
     }
 
     // v0.36.578 (M5): cap pindai habis di SPA berumur panjang; rute baru menambah plafon lewat

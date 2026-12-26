@@ -42,8 +42,17 @@ internal object AdFbScripts {
     } catch (e) {}
     return false;
   }
+  // v0.36.638: elemen yang dipulihkan user (flag 2 skrip mana pun, termasuk leluhur/anak)
+  // atau pengecualian kept tidak disembunyikan/digeser lagi oleh spanduk FB.
+  function pulih(el) { return !!el && (el.__dumulCss === 2 || el.__dumulSw === 2 || el.__dumulCol === 2 || el.__dumulFb === 2 || el.__dumulHid === 2); }
+  function pulihSekitar(el) {
+    for (var n = el; n; n = n.parentElement) if (pulih(n)) return true;
+    try { var all = el.querySelectorAll('*'), lim = Math.min(all.length, 60); for (var i = 0; i < lim; i++) if (pulih(all[i])) return true; } catch (e) {}
+    return false;
+  }
+  function aman(el) { return pulihSekitar(el) || (window.__dumulKept && window.__dumulKept(el)); }
   function hide(el, bar) {
-    if (!el || el.__dumulFbApp || el === document.body || el === document.documentElement) return;
+    if (!el || el.__dumulFbApp || aman(el) || el === document.body || el === document.documentElement) return;
     el.__dumulFbApp = 1;
     // bar gabung jangan dicatat sebagai spanduk: ukurannya lolos noteBanner dan akan menimpa tinggi spanduk aslinya
     if (bar) S.barHidden.push(el); else noteBanner(el); // ukur sebelum disembunyikan
@@ -73,6 +82,17 @@ internal object AdFbScripts {
   function settle() {
     try {
       var vw = window.innerWidth, vh = window.innerHeight, b = S.banner, i, m, r;
+      if (b && aman(b.el)) { // spanduk dipulihkan user: tampil lagi, bar lain tidak digeser karenanya
+        for (i = S.saved.length - 1; i >= 0; i--) {
+          if (S.saved[i][0] !== b.el) continue;
+          b.el.style.removeProperty('display');
+          if (S.saved[i][1]) b.el.style.setProperty('display', S.saved[i][1], S.saved[i][2]);
+          S.saved.splice(i, 1);
+          if (S.n > 0) S.n--;
+          break;
+        }
+        b.el.__dumulFbApp = 0; S.banner = null; b = null;
+      }
       var h = b && b.el.isConnected ? b.h : 0;
       S.dbg = 'h=' + h;
       // wadah bar yang dipakai ulang Facebook buat isi lain (teksnya bukan ajakan gabung lagi) dikembalikan tampil;
@@ -80,7 +100,7 @@ internal object AdFbScripts {
       for (i = S.barHidden.length - 1; i >= 0; i--) {
         var bh = S.barHidden[i];
         if (!bh.isConnected) { S.barHidden.splice(i, 1); continue; }
-        if (isJoin(bh) || !txt(bh)) continue;
+        if (!aman(bh) && (isJoin(bh) || !txt(bh))) continue; // pulih/kept: jatuh ke pemulihan di bawah
         for (var j = S.saved.length - 1; j >= 0; j--) {
           if (S.saved[j][0] !== bh) continue;
           bh.style.removeProperty('display');
@@ -98,7 +118,7 @@ internal object AdFbScripts {
       for (i = S.moved.length - 1; i >= 0; i--) {
         m = S.moved[i];
         r = m.el.getBoundingClientRect();
-        if (h && m.el.isConnected && !isJoin(m.el) && Math.abs(r.bottom - m.dy - (vh - h)) <= 10) continue;
+        if (h && m.el.isConnected && !aman(m.el) && !isJoin(m.el) && Math.abs(r.bottom - m.dy - (vh - h)) <= 10) continue;
         unmove(m);
         S.moved.splice(i, 1);
       }
@@ -112,7 +132,7 @@ internal object AdFbScripts {
         var el = stack[i];
         while (el && el !== document.body && el !== document.documentElement && !isFixed(el)) el = el.parentElement;
         if (!el || el === document.body || el === document.documentElement) continue;
-        if (el.__dumulFbApp) continue; // sudah disembunyikan (spanduk/bar gabung); rect-nya nol, jangan diproses ulang
+        if (el.__dumulFbApp || aman(el)) continue; // sudah disembunyikan / pulih / kept: jangan disembunyikan atau digeser
         if (S.moved.some(function (x) { return x.el === el; })) continue;
         r = el.getBoundingClientRect();
         if (r.width < vw * 0.9 || r.height < 24 || r.height > vh * 0.25 || Math.abs(r.bottom - (vh - h)) > 10) continue;
@@ -158,6 +178,19 @@ internal object AdFbScripts {
   }
   function scan() {
     try {
+      // v0.36.638: yang sudah disembunyikan lalu dipulihkan user/kept tampil lagi, bukan hanya
+      // spanduk/bar gabung di settle() (tombol atas juga tercatat di saved).
+      for (var q = S.saved.length - 1; q >= 0; q--) {
+        var sv = S.saved[q][0];
+        if (!aman(sv)) continue;
+        sv.style.removeProperty('display');
+        if (S.saved[q][1]) sv.style.setProperty('display', S.saved[q][1], S.saved[q][2]);
+        sv.__dumulFbApp = 0;
+        S.saved.splice(q, 1);
+        if (S.n > 0) S.n--;
+        if (S.banner && S.banner.el === sv) S.banner = null;
+        S.barHidden = S.barHidden.filter(function (x) { return x !== sv; });
+      }
       var root = document.body || document.documentElement;
       var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
       var n, list = [], t;
