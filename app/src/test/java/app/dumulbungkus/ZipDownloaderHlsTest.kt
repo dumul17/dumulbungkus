@@ -703,8 +703,11 @@ class ZipDownloaderHlsTest {
      * v0.36.640 r2: jeda kedua pada potongan besar memajukan prefix kalau Content-Length sama dengan catatan.
      * r3: deterministik, bukan balapan timing. Server berhenti di gerbang byte tetap (1,25 MB lalu
      * 2,9 MB) sampai test melepasnya, dan jeda dipicu ambang prefix tercatat, bukan callback progres
-     * yang di-throttle 200 ms. Prefix tidak bisa lari melewati gerbang, jadi lambat/cepatnya CI
-     * tidak mengubah hasil; polling hanya menunggu keadaan yang memang stabil.
+     * yang di-throttle 200 ms. Ambang 1,0/2,0 MB sengaja di bawah titik simpan prefix persisten
+     * (tiap 1 MiB byte baru): ambang lama 1,2/2,8 MB bisa tidak pernah terlihat sebelum gerbang
+     * server menahan aliran, jadi isPaused tidak pernah true dan test menggantung. Flag yang
+     * disetel di dalam isPaused saat ia membalas true ditunggu sebelum tahap diganti, jadi jeda
+     * pertama/kedua tidak bisa terlewat; hit big.ts = 3 membuktikan dua sesi jeda benar terjadi.
      */
     @Test fun secondPauseAdvancesPrefixWhenContentLengthMatchesRecord() {
         val data = FakeServer.pattern(4_000_000, 77)
@@ -744,13 +747,20 @@ class ZipDownloaderHlsTest {
                 off += n
             }
         }
-        // jeda dipicu prefix tercatat mencapai ambang, persis yang diuji; tahap 4 = tidak dijeda lagi
+        // jeda dipicu prefix tercatat mencapai ambang, persis yang diuji; tahap 4 = tidak dijeda lagi.
+        // Flag disetel di dalam isPaused saat ia membalas true: test menunggu flag itu sebelum
+        // mengganti tahap, jadi pengunduh tidak bisa kehilangan jeda karena tahap keburu diganti.
         val stage = AtomicInteger(0)
+        val pauseSeen1 = AtomicBoolean(false)
+        val pauseSeen2 = AtomicBoolean(false)
         var recordKey: String? = null
         val extractor = HlsFakeExtractor()
         val dl = ZipDownloader(extractorFor = { extractor }, isPaused = {
             val len = recordKey?.let { HlsIndex.loadPrefix(it)?.len } ?: 0L
-            (stage.get() == 0 && len >= 1_200_000L) || (stage.get() == 2 && len >= 2_800_000L)
+            val paused = (stage.get() == 0 && len >= 1_000_000L) || (stage.get() == 2 && len >= 2_000_000L)
+            if (paused && stage.get() == 0) pauseSeen1.set(true)
+            if (paused && stage.get() == 2) pauseSeen2.set(true)
+            paused
         })
         val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
         val name = plan.single().name
@@ -774,14 +784,36 @@ class ZipDownloaderHlsTest {
                     }
                     throw AssertionError("prefix tidak mencapai $min; terakhir=${HlsIndex.loadPrefix(key)?.len}")
                 }
-                val first = awaitPrefix(1_200_000L)
-                assertTrue(first in 1_200_000L..gate1.toLong())
-                stage.set(2); release1.set(true)
-                val second = awaitPrefix(2_800_000L)
+                fun awaitPause(seen: AtomicBoolean, label: String) {
+                    val deadline = System.currentTimeMillis() + 60_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        if (seen.get()) return
+                        if (job.isCompleted) break
+                        Thread.sleep(10)
+                    }
+                    throw AssertionError(
+                        "jeda $label tidak teramati; prefix=${HlsIndex.loadPrefix(key)?.len} " +
+                            "hit big.ts=${server.hitsOn("/hls/big.ts").size}"
+                    )
+                }
+                awaitPrefix(1_000_000L)
+                // lepas gerbang selagi tahap 0: chunk berikutnya membuat loop pengunduh memanggil
+                // isPaused dan benar-benar jeda; flag-nya ditunggu sebelum tahap diganti
+                release1.set(true)
+                awaitPause(pauseSeen1, "pertama")
+                val first = HlsIndex.loadPrefix(key)?.len ?: 0L
+                assertTrue(first in 1_000_000L..(gate1 + 64 * 1024).toLong())
+                stage.set(2)
+                awaitPrefix(2_000_000L)
+                release2.set(true)
+                awaitPause(pauseSeen2, "kedua")
+                val second = HlsIndex.loadPrefix(key)?.len ?: 0L
                 assertTrue("jeda kedua mandek di $first", second > first)
-                assertTrue(second in 2_800_000L..gate2.toLong())
-                stage.set(4); release2.set(true)
+                assertTrue(second in 2_000_000L..(gate2 + 64 * 1024).toLong())
+                stage.set(4)
                 job.join()
+                // awal + lanjut sesudah jeda pertama + lanjut sesudah jeda kedua
+                assertEquals(3, server.hitsOn("/hls/big.ts").size)
             }
             assertTrue(failed.isEmpty())
             assertTrue(data.contentEquals(folder.finals.getValue(name)))
