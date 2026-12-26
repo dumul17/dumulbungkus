@@ -333,7 +333,7 @@ internal class HlsTransport(
             return Pump.FATAL
         }
         if (!e.open) {
-            c.sink.begin(e.name, 0L)
+            c.sink.beginFresh(e.name, merged) // v0.36.626: .part se-prefix dipakai ulang, (lama) tidak menumpuk
             e.open = true
             e.done = 0L
         }

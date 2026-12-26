@@ -1,13 +1,19 @@
 package app.dumulbungkus.browser.page
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.widget.Toast
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebView
+import app.dumulbungkus.R
 import app.dumulbungkus.browser.tools.TapTarget
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.net.URLDecoder
 
 /**
@@ -71,14 +77,29 @@ object AppLink {
      */
     private fun magnet(raw: String): String? {
         // r2: spasi mentah di dn=/tr= lazim dan bisa sampai apa adanya dari WebView atau tempelan; di-encode, bukan ditolak
+        // v0.36.626: tepi diperketat — kontrol ditolak, # di-encode (r2), dan salah satu xt (hybrid v1+v2 boleh
+        // xt ganda) harus infohash sungguhan: btih 40 hex / 32 base32, btmh multihash hex genap.
+        // Hash pendek asal-asalan dulu lolos lalu app torrent menolaknya diam-diam (klik terasa hilang).
         if (raw.length > MAX_MAGNET || raw.any { it < ' ' || it == '\u007f' }) return null
         if (!raw.startsWith("magnet:?", ignoreCase = true)) return null
         val query = raw.substring("magnet:?".length).takeIf { it.isNotEmpty() } ?: return null
-        val xt = query.split('&').firstOrNull { it.startsWith("xt=", ignoreCase = true) }
-            ?.substringAfter('=')?.lowercase()?.replace("%3a", ":") ?: return null
-        if (' ' in xt || "%20" in xt) return null
-        return raw.replace(" ", "%20").takeIf { xt.startsWith("urn:btih:") && xt.length > "urn:btih:".length ||
-            xt.startsWith("urn:btmh:") && xt.length > "urn:btmh:".length }
+        val sah = query.split('&').filter { it.startsWith("xt=", ignoreCase = true) }.any { param ->
+            val xt = param.substringAfter('=').lowercase().replace("%3a", ":")
+            when {
+                xt.startsWith("urn:btih:") -> {
+                    val h = xt.removePrefix("urn:btih:")
+                    (h.length == 40 && h.all { it in '0'..'9' || it in 'a'..'f' }) ||
+                        (h.length == 32 && h.all { it in 'a'..'z' || it in '2'..'7' })
+                }
+                xt.startsWith("urn:btmh:") -> {
+                    val h = xt.removePrefix("urn:btmh:")
+                    h.length >= 8 && h.length % 2 == 0 && h.all { it in '0'..'9' || it in 'a'..'f' }
+                }
+                else -> false
+            }
+        }
+        // r2: # mentah di dn= (mis. "Episode #5") di-encode seperti spasi, bukan ditolak
+        return if (sah) raw.replace(" ", "%20").replace("#", "%23") else null
     }
 
     private val NATIVE_POST = Regex("^native_post/([A-Za-z0-9+_=-]+)")
@@ -153,17 +174,62 @@ object AppLink {
 
     // torrent tanpa CATEGORY_BROWSABLE: tidak semua app torrent menyatakannya, dan kategori itu bisa membuat
     // app yang sebenarnya terpasang tidak ketemu (toast "tidak ditemukan" padahal ada).
-    private fun open(context: Context, url: String, mime: String?, browsable: Boolean): Boolean = try {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW).apply {
-                if (mime == null) data = Uri.parse(url) else setDataAndType(Uri.parse(url), mime)
-            }.apply { if (browsable) addCategory(Intent.CATEGORY_BROWSABLE) }
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    } catch (_: SecurityException) {
-        false
+    // v0.36.626: banyak app penerima = chooser sendiri, bukan chooser sistem yang batalnya tanpa
+    // callback (klik terasa hilang). Batal di sini diakui toast; satu app langsung dibuka.
+    private fun open(context: Context, url: String, mime: String?, browsable: Boolean): Boolean {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            if (mime == null) data = Uri.parse(url) else setDataAndType(Uri.parse(url), mime)
+            if (browsable) addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val handlers = runCatching {
+            context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                .filter { it.activityInfo.packageName != context.packageName }
+        }.getOrDefault(emptyList())
+        fun launch(target: Intent): Boolean = try {
+            context.startActivity(target); true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+        // r2: pilihan "Selalu" user dihormati: resolveActivity yang menunjuk salah satu handler
+        // (bukan dialog pemilih sistem "android") langsung dibuka, tanpa chooser sendiri.
+        val resolved = runCatching {
+            context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
+        }.getOrNull()
+        if (resolved != null && resolved.packageName != "android" &&
+            handlers.any { it.activityInfo.packageName == resolved.packageName && it.activityInfo.name == resolved.name }
+        ) {
+            intent.component = ComponentName(resolved.packageName, resolved.name)
+            return launch(intent)
+        }
+        if (handlers.size <= 1) {
+            handlers.firstOrNull()?.activityInfo?.let {
+                intent.component = ComponentName(it.packageName, it.name)
+            }
+            return launch(intent)
+        }
+        val activity = context as? Activity
+        if (activity == null || activity.isFinishing || activity.isDestroyed) {
+            return launch(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        var chosen = false
+        val labels: Array<CharSequence> = handlers.map { it.loadLabel(context.packageManager) }.toTypedArray()
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.br_app_chooser_title)
+            .setItems(labels) { _, i ->
+                chosen = true
+                val info = handlers[i].activityInfo
+                if (!launch(Intent(intent).setComponent(ComponentName(info.packageName, info.name)))) {
+                    Toast.makeText(activity, R.string.br_app_chooser_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(R.string.br_browser_cancel, null)
+            .setOnDismissListener {
+                if (!chosen) Toast.makeText(activity, R.string.br_app_chooser_cancelled, Toast.LENGTH_SHORT).show()
+            }
+            .show()
+        return true
     }
 }

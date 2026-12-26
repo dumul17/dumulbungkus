@@ -59,6 +59,7 @@ internal class HitDownloads(
 
     /** v0.36.602: dialog pilihan file `.torrent` yang sedang tampil (satu sekali waktu, seperti [downloadPrompt]). */
     private var torrentDialog: androidx.appcompat.app.AlertDialog? = null
+    private val torrentGate = TorrentDialogGate()
 
     private val inlineSaver = InlineSaver(object : InlineSaver.Host {
         override val context: android.content.Context get() = activity
@@ -130,20 +131,32 @@ internal class HitDownloads(
      */
     private fun showTorrentChoice(url: String, disposition: String?) {
         if (activity.isFinishing || activity.isDestroyed || torrentDialog?.isShowing == true) return
+        // v0.36.626: skrip bisa menembakkan unduhan .torrent berulang; dialog dibatasi per host
+        // (3 per menit, lalu diam 5 menit) supaya tidak jadi spam dialog sesudah user menutupnya.
+        val gateHost = hostOf(page.pageUrl).ifEmpty { hostOf(url) }
+        if (!torrentGate.allow(gateHost, System.currentTimeMillis())) {
+            BrowserToast.makeText(activity, activity.getString(R.string.br_torrent_muted), Toast.LENGTH_SHORT).show()
+            return
+        }
         val name = MediaSniffer.dispositionName(disposition) ?: MediaSniffer.displayName(url)
+        var chosen = false // r2: hanya batal/tutup yang dihitung gerbang; pilihan user mereset hitungan
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.br_torrent_title)
             .setMessage(activity.getString(R.string.br_torrent_message, name))
             .setPositiveButton(R.string.br_torrent_open) { _, _ ->
+                chosen = true; torrentGate.chosen(gateHost)
                 if (!AppLink.openTorrentFile(activity, url)) {
                     BrowserToast.makeText(activity, activity.getString(R.string.br_browser_torrent_missing), Toast.LENGTH_SHORT).show()
                     start(url)
                 }
             }
-            .setNegativeButton(R.string.br_browser_download) { _, _ -> start(url) }
+            .setNegativeButton(R.string.br_browser_download) { _, _ -> chosen = true; torrentGate.chosen(gateHost); start(url) }
             .setNeutralButton(R.string.br_browser_cancel, null)
             .create()
-        dialog.setOnDismissListener { if (torrentDialog === dialog) torrentDialog = null }
+        dialog.setOnDismissListener {
+            if (!chosen) torrentGate.dismissed(gateHost, System.currentTimeMillis())
+            if (torrentDialog === dialog) torrentDialog = null
+        }
         torrentDialog = dialog
         dialog.show()
     }
@@ -290,4 +303,39 @@ internal class HitDownloads(
     }
 
     private fun hostOf(url: String): String = PageHost.of(url)
+}
+
+/**
+ * v0.36.626: pagar spam dialog `.torrent` per host. r2: yang dihitung hanya dialog yang
+ * dibatalkan/ditutup user (3 dalam semenit -> host didiamkan 5 menit, percobaan selama diam
+ * tidak memperpanjang); user memilih buka/unduh mereset hitungan, jadi tap asli beruntun
+ * tidak pernah diblokir. Murni waktu+host supaya bisa diuji tanpa Android.
+ */
+internal class TorrentDialogGate {
+    private val dismissed = HashMap<String, ArrayDeque<Long>>()
+    private val mutedUntil = HashMap<String, Long>()
+
+    fun allow(host: String, now: Long): Boolean = now >= (mutedUntil[host] ?: 0L)
+
+    fun dismissed(host: String, now: Long) {
+        if (!allow(host, now)) return
+        val q = dismissed.getOrPut(host) { ArrayDeque() }
+        while (q.isNotEmpty() && now - q.first() >= WINDOW_MS) q.removeFirst()
+        q.addLast(now)
+        if (q.size >= MAX_PER_WINDOW) {
+            mutedUntil[host] = now + MUTE_MS
+            q.clear()
+        }
+    }
+
+    fun chosen(host: String) {
+        dismissed.remove(host)
+        mutedUntil.remove(host)
+    }
+
+    companion object {
+        const val MAX_PER_WINDOW = 3
+        const val WINDOW_MS = 60_000L
+        const val MUTE_MS = 300_000L
+    }
 }

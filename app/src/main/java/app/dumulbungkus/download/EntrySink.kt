@@ -36,6 +36,13 @@ interface EntrySink {
 
     /** Mulai file bernama [name] (boleh berisi "/" untuk subfolder); [resumeAt] > 0: teruskan sisa yang ada mulai byte itu. */
     fun begin(name: String, resumeAt: Long = 0L)
+
+    /**
+     * v0.36.626: mulai ulang file yang isi utuhnya sudah di memori ([whole], mis. VTT gabungan).
+     * Sisa lama yang terbukti prefix persis dari [whole] dipakai ulang (dipotong, ditulis ulang)
+     * tanpa disisihkan jadi `(lama)`; beda isi tetap disisihkan seperti [begin] dari 0.
+     */
+    fun beginFresh(name: String, whole: ByteArray) = begin(name, 0L)
     fun write(b: ByteArray, off: Int, len: Int)
 
     /** Tutup file yang sedang dibuka, utuh atau terpotong (sisa yang terpotong tetap disimpan). */

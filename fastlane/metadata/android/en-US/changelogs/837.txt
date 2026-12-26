@@ -1,0 +1,1 @@
+Torrent dialogs cannot be spammed by scripts, cancelling the app chooser is acknowledged, magnets with fake hashes are rejected, and old subtitle leftovers no longer pile up as (lama) copies on every resume.

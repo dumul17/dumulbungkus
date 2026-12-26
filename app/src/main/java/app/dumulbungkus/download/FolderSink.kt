@@ -301,7 +301,47 @@ class FolderSink(
         return f.length() >= at
     }
 
-    override fun begin(name: String, resumeAt: Long) {
+    override fun beginFresh(name: String, whole: ByteArray) {
+        // v0.36.626: .part lama yang isinya prefix persis hasil gabungan sekarang (VTT yang
+        // sesi matinya berulang) tidak disisihkan jadi (lama)/(lama 2)/... tiap Lanjutkan:
+        // dipakai ulang, dipotong, ditulis ulang dari 0. Beda isi = jalur lama, disisihkan utuh.
+        val parts = split(name)
+        val dir = if (parts.isEmpty()) null else existingDir(parts.dropLast(1))
+        val existing = dir?.findFile(parts.last() + PART)?.takeIf { it.isFile }
+        // r2: .part lebih panjang dari hasil gabungan tidak dipakai ulang (ekornya isi lama
+        // yang akan terpotong hilang); disisihkan jadi (lama) lewat jalur biasa.
+        val reuse = existing != null && reusePart(existing.length(), whole.size) &&
+            (existing.length() == 0L || prefixMatches(existing, whole))
+        beginInternal(name, 0L, reuse)
+    }
+
+    private fun prefixMatches(f: DocumentFile, whole: ByteArray): Boolean = try {
+        val input = ctx.contentResolver.openInputStream(f.uri) ?: return false
+        input.use {
+            val buf = ByteArray(64 * 1024)
+            var at = 0
+            var left = minOf(f.length(), whole.size.toLong())
+            var same = true
+            while (same && left > 0L) {
+                val n = minOf(left, buf.size.toLong()).toInt()
+                var got = 0
+                while (got < n) {
+                    val r = it.read(buf, got, n - got)
+                    if (r < 0) { same = false; break }
+                    got += r
+                }
+                if (same) for (k in 0 until n) if (buf[k] != whole[at + k]) { same = false; break }
+                at += n; left -= n
+            }
+            same
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    override fun begin(name: String, resumeAt: Long) = beginInternal(name, resumeAt, reuse = false)
+
+    private fun beginInternal(name: String, resumeAt: Long, reuse: Boolean) {
         val parts = split(name)
         if (parts.isEmpty()) throw failure()
         val dir = dirFor(parts.dropLast(1))
@@ -314,8 +354,8 @@ class FolderSink(
             Log.w(TAG, "resume ditolak: $partName ada=${existing != null} panjang=${existing?.length()} minta=$resumeAt")
             throw ResumeLostException("$partName ${if (existing == null) "hilang" else "hanya ${existing.length()} byte"}, diminta lanjut dari $resumeAt")
         }
-        val file: DocumentFile = if (existing != null && resumeAt > 0L) {
-            existing // teruskan sisa yang ada
+        val file: DocumentFile = if (existing != null && (resumeAt > 0L || reuse)) {
+            existing // teruskan sisa yang ada / pakai ulang .part se-prefix (beginFresh)
         } else {
             if (existing != null) setAside(dir, existing, parts.last(), name) // mulai dari awal: sisa lama disisihkan, bukan dihapus
             dir.createFile("application/octet-stream", partName) ?: throw failure()
@@ -328,7 +368,7 @@ class FolderSink(
             val ch = stream.channel
             // "rw" tidak memotong isi. .part yang lebih panjang dari titik lanjut (ada yang menambahinya) dipotong ke titik itu,
             // kalau tidak sisa byte lama tertinggal di ekor file hasil
-            if (resumeAt > 0L && ch.size() > resumeAt) ch.truncate(resumeAt)
+            if (ch.size() > resumeAt) ch.truncate(resumeAt)
             ch.position(maxOf(resumeAt, 0L))
         } catch (ex: IOException) {
             stream.close()
@@ -498,6 +538,9 @@ class FolderSink(
     companion object {
         private const val PART = ".part"
         private const val TAG = "PartId"
+
+        /** v0.36.626 r2: .part hanya dipakai ulang beginFresh bila tidak lebih panjang dari hasil gabungan. */
+        internal fun reusePart(existingLength: Long, wholeSize: Int): Boolean = existingLength <= wholeSize
 
         /** v0.36.159: kunci link untuk [linkKey] dan [FolderLedger]; kosong kalau tidak ada link (tidak ada identitas, tidak ada catatan). */
         fun keyFor(link: String): String = Sources.keyOf(link).takeIf { link.isNotBlank() }.orEmpty()

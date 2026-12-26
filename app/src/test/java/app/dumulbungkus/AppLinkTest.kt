@@ -42,14 +42,14 @@ class AppLinkTest {
         assertTrue(t?.torrent == true)
         assertEquals(null, t?.fallback)
         // v2 dan huruf besar/kecil skema/xt
-        assertTrue(AppLink.parse("MAGNET:?XT=urn:btmh:1220abcdef")?.torrent == true)
-        assertTrue(AppLink.parse("magnet:?xt=urn%3Abtih%3Aabcdef")?.torrent == true)
+        assertTrue(AppLink.parse("MAGNET:?XT=urn:btmh:1220abababababababababababababababababababababababababababababababab")?.torrent == true)
+        assertTrue(AppLink.parse("magnet:?xt=urn%3Abtih%3A0123456789abcdef0123456789abcdef01234567")?.torrent == true)
     }
 
     @Test fun magnetBerspasiDiEncodeBukanDitolak() {
         assertEquals(
-            "magnet:?xt=urn:btih:abcdef&dn=Judul%20Panjang",
-            AppLink.parse("magnet:?xt=urn:btih:abcdef&dn=Judul Panjang")?.url,
+            "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Judul%20Panjang",
+            AppLink.parse("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Judul Panjang")?.url,
         )
     }
 
@@ -63,16 +63,16 @@ class AppLinkTest {
 
     @Test fun intentMagnetHanyaAlamatDanFallbackHttps() {
         val t = AppLink.parse(
-            "intent://?xt=urn:btih:abcdef#Intent;scheme=magnet;package=org.example.torrent;" +
+            "intent://?xt=urn:btih:0123456789abcdef0123456789abcdef01234567#Intent;scheme=magnet;package=org.example.torrent;" +
                 "S.browser_fallback_url=https%3A%2F%2Fexample.com%2Ffile.torrent;end",
         )
-        assertEquals("magnet:?xt=urn:btih:abcdef", t?.url)
+        assertEquals("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567", t?.url)
         assertEquals("https://example.com/file.torrent", t?.fallback)
         assertTrue(t?.torrent == true)
         // bentuk intent:?xt=... tanpa // juga dikenal; package tetap dibuang
         assertEquals(
-            "magnet:?xt=urn:btih:abcdef",
-            AppLink.parse("intent:?xt=urn:btih:abcdef#Intent;scheme=magnet;package=org.example.torrent;end")?.url,
+            "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+            AppLink.parse("intent:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567#Intent;scheme=magnet;package=org.example.torrent;end")?.url,
         )
         assertNull(AppLink.parse("intent://?dn=x#Intent;scheme=magnet;end"))
     }
@@ -90,9 +90,9 @@ class AppLinkTest {
         assertFalse(AppLink.sameAnchor(anchor, "https://example.com/", tg))
         assertFalse(AppLink.sameAnchor(android.webkit.WebView.HitTestResult.UNKNOWN_TYPE, "tg://resolve?domain=abc", tg))
         assertFalse(AppLink.sameAnchor(anchor, null, tg))
-        val magnet = AppLink.parse("magnet:?xt=urn:btih:abcdef")!!
-        assertTrue(AppLink.sameAnchor(imageAnchor, "magnet:?xt=urn:btih:abcdef", magnet))
-        assertFalse(AppLink.sameAnchor(anchor, "magnet:?xt=urn:btih:lain", magnet))
+        val magnet = AppLink.parse("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567")!!
+        assertTrue(AppLink.sameAnchor(imageAnchor, "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567", magnet))
+        assertFalse(AppLink.sameAnchor(anchor, "magnet:?xt=urn:btih:ffffffffffffffffffffffffffffffffffffffff", magnet))
         assertFalse(AppLink.sameAnchor(anchor, "tg://resolve?domain=abc", magnet))
     }
 
@@ -122,5 +122,53 @@ class AppLinkTest {
             "intent://x#Intent;scheme=fb;S.browser_fallback_url=javascript%3A1;end",
             "intent://native_post/" + "A".repeat(3000),
         )) assertNull(s, AppLink.webFor(s))
+    }
+
+    // v0.36.626: tepi parse magnet — hash palsu/pendek, fragment, hybrid xt ganda, base32.
+    @Test fun magnetTepiDitolakDanHybridLolos() {
+        val h = "0123456789abcdef0123456789abcdef01234567"
+        for (s in listOf(
+            "magnet:?xt=urn:btih:abcdef",
+            "magnet:?xt=urn:btih:" + "g".repeat(40),
+            "magnet:?xt=urn:btih:$h#fragment",
+            "magnet:?xt=urn:btmh:1220abc",
+            "magnet:?xt=urn:btmh:zz20" + "ab".repeat(32),
+        )) assertNull(s, AppLink.parse(s))
+        assertTrue(AppLink.parse("magnet:?xt=urn:btih:" + "a".repeat(32))?.torrent == true) // base32
+        assertTrue(AppLink.parse("magnet:?dn=x&xt=urn:sha1:abc&xt=urn:btih:$h")?.torrent == true) // hybrid
+        assertTrue(AppLink.parse("magnet:?xt=urn:btih:$h&dn=Judul Panjang&tr=udp://t.example:80")?.torrent == true)
+    }
+
+    // v0.36.626 r2: hanya dialog yang dibatalkan/ditutup yang dihitung; pilihan user mereset.
+    @Test fun gerbangDialogTorrentAntiSpam() {
+        val gate = app.dumulbungkus.browser.sniff.TorrentDialogGate()
+        // 4 torrent yang semuanya diterima user: tidak pernah diblokir
+        for (i in 0..3) {
+            assertTrue(gate.allow("a.test", i * 1_000L))
+            gate.chosen("a.test")
+        }
+        // 3 batal dalam semenit -> didiamkan 5 menit, host lain tidak ikut, diam tidak diperpanjang
+        gate.dismissed("a.test", 10_000); gate.dismissed("a.test", 11_000)
+        assertTrue(gate.allow("a.test", 12_000))
+        gate.dismissed("a.test", 12_000)
+        assertFalse(gate.allow("a.test", 13_000))
+        assertTrue(gate.allow("b.test", 13_000))
+        assertFalse(gate.allow("a.test", 200_000))
+        assertTrue(gate.allow("a.test", 312_001))
+        // batal yang berjauhan tidak menumpuk
+        gate.dismissed("c.test", 0); gate.dismissed("c.test", 61_000); gate.dismissed("c.test", 122_000)
+        assertTrue(gate.allow("c.test", 123_000))
+    }
+
+    // v0.36.626 r2: # mentah di dn= di-encode, bukan ditolak; .part lebih panjang tidak dipakai ulang.
+    @Test fun magnetPagarDiEncodeDanPartLebihPanjang() {
+        val h = "0123456789abcdef0123456789abcdef01234567"
+        assertEquals(
+            "magnet:?xt=urn:btih:$h&dn=Episode%20%235",
+            AppLink.parse("magnet:?xt=urn:btih:$h&dn=Episode #5")?.url,
+        )
+        assertTrue(app.dumulbungkus.download.FolderSink.reusePart(100, 100))
+        assertTrue(app.dumulbungkus.download.FolderSink.reusePart(0, 100))
+        assertFalse(app.dumulbungkus.download.FolderSink.reusePart(101, 100))
     }
 }
