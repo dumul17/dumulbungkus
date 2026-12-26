@@ -286,7 +286,7 @@ object PlayProxy {
                     Log.w("BungkusHls", "playlist anak galat host=${hostOf(u)}: ${e.message}")
                     null
                 }
-                var finalUrl = u
+                var finalUrl: String = u // u sudah lolos cek null di atas; tanpa tipe eksplisit inferensinya String?
                 val text = r?.use {
                     if (!it.isSuccessful) Log.w("BungkusHls", "playlist anak HTTP ${it.code} host=${hostOf(u)}")
                     finalUrl = it.request.url.toString() // v0.36.643: relatif anak dari alamat final redirect
