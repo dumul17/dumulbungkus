@@ -24,7 +24,7 @@ class Vault(
 ) {
     enum class CreateResult { Created, AlreadyExists, TooShort, Unsupported, WriteFailed }
     enum class UnlockResult { Unlocked, WrongPassword, Corrupt, Missing, Unsupported }
-    enum class ChangeMasterResult { Changed, ChangedMirrorFailed, Locked, WrongPassword, TooShort, Unsupported, WriteFailed }
+    enum class ChangeMasterResult { Changed, ChangedMirrorFailed, ChangedCleanupFailed, ChangedMirrorAndCleanupFailed, Locked, WrongPassword, TooShort, Unsupported, WriteFailed }
 
     sealed class EditResult {
         class Saved(val entry: VaultEntry) : EditResult()
@@ -74,18 +74,30 @@ class Vault(
     fun unlock(master: CharArray): UnlockResult {
         lock()
         promotePending = false
+        restorePendingBak = null
+        restorePendingDamagedMain = null
+        mainUnreadable = false
+        tmpUnreadable = false
         val pendingHash = store.mirrorPendingHash()
-        var main = store.readMain()
-        val bak = store.readBackup()
+        val mainRead = store.readMainResult()
+        val bakRead = store.readBackupResult()
+        var main = (mainRead as? VaultStore.ReadResult.Ok)?.bytes
+        val bak = (bakRead as? VaultStore.ReadResult.Ok)?.bytes
         // v0.36.633 r2: crash sesudah `.tmp` simpan bertanda selesai di-fsync tapi sebelum rename
         // menyisakan keadaan baru utuh di `.tmp`, sementara utama masih lama (atau sudah tergeser
         // jadi `.bak` lama). Hash `.tmp` cocok penanda = berkas tersegel persis yang dimaksud simpan
         // itu, jadi ia kandidat otoritatif unlock dan dipulihkan jadi utama SEBELUM `.bak` dinilai:
         // sandi lama tidak boleh membuka utama/`.bak` lama, dan utama hilang tidak jadi Corrupt.
         // Utama yang hash-nya sudah cocok penanda tidak perlu promosi (fase cermin).
-        val tmp = if (pendingHash != null && (main == null || VaultStore.hashOf(main) != pendingHash)) store.readTmp() else null
+        val tmpRead = if (pendingHash != null && (main == null || VaultStore.hashOf(main) != pendingHash)) store.readTmpResult() else null
+        val tmp = (tmpRead as? VaultStore.ReadResult.Ok)?.bytes
         val tmpTrusted = tmp != null && pendingHash != null && VaultStore.hashOf(tmp) == pendingHash
-        if (main == null && bak == null && !tmpTrusted) return UnlockResult.Missing
+        // `.tmp` berpenanda ada tapi tak terbaca bisa jadi keadaan baru yang sah: sesi lama boleh
+        // dibuka untuk dibaca, tapi simpan apa pun ditolak sampai unlock ulang membacanya.
+        tmpUnreadable = tmpRead is VaultStore.ReadResult.Unreadable
+        // `.tmp` berpenanda tak terbaca sendirian tetap vault yang mungkin ada (exists() true),
+        // bukan Missing: jatuh ke Corrupt di bawah, jangan undang user membuat vault baru.
+        if (mainRead is VaultStore.ReadResult.Missing && bakRead is VaultStore.ReadResult.Missing && !tmpTrusted && !tmpUnreadable) return UnlockResult.Missing
         if (master.isEmpty()) return UnlockResult.WrongPassword
         var r: VaultFile.OpenResult? = if (tmpTrusted) VaultFile.open(tmp!!, master) else main?.let { VaultFile.open(it, master) }
         // v0.36.632: penanda cermin belum tuntas = `.bak` hanya dipercaya kalau hash-nya cocok
@@ -110,6 +122,22 @@ class Vault(
                     r.plain.fill(0)
                 }
                 startSession(r.vaultKey, r.header, entries)
+                // v0.36.636 r4: unlock dari utama sehat (atau `.tmp` terpercaya) membersihkan
+                // salinan rusak pembungkus lain dan scratch pulih/cermin. Ini menutup proses
+                // mati sesudah utama ganti sandi tertulis tapi sebelum pembersihan, dan gagal
+                // hapus sebelumnya dicoba lagi di sini. Dari `.bak` tidak: salinan rusak yang
+                // baru disisakan bisa jadi bahan pemulihan dan belum tentu pembungkus lama.
+                if (!fromBak) {
+                    store.deleteStaleDamagedCopies(VaultFile.wrapperBytes(r.header))
+                    store.deleteScratchCopies()
+                }
+                // v0.36.636: unlock dari `.bak` terpercaya memulihkan utama dari `.bak` juga
+                // TANPA penanda, tapi hanya bila utama HILANG atau terbaca dan terbukti rusak
+                // (salinannya disisakan dulu). Utama ada tapi tak terbaca bukan bukti rusak:
+                // bisa keadaan sehat terbaru yang gagal dibaca sesaat, jadi tidak ditimpa dan
+                // simpan apa pun ditolak sampai unlock ulang. Tanpa pulih ini simpan biasa
+                // berikutnya menggeser utama rusak jadi `.bak` dan cadangan sehat teracuni.
+                if (fromBak && bak != null && pendingHash == null) restoreMainFromBak(bak, mainRead)
                 // v0.36.632: coba lagi cermin yang tertunda. Utama sehat: cerminkan utama ke `.bak`.
                 // Dari `.bak` terpercaya: pulihkan utama dari `.bak` tanpa menyentuh `.bak`.
                 if (pendingHash != null) {
@@ -125,7 +153,11 @@ class Vault(
                             main = tmp
                             store.writeBackup(tmp!!)
                         }
-                        else if (fromBak && bak != null) store.writeMainOnly(bak)
+                        else if (fromBak && bak != null) {
+                            if (!restoreMainFromBak(bak, mainRead)) throw IOException("utama belum bisa dipulihkan dari cadangan")
+                            // `.tmp` berpenanda belum terbaca: penanda jangan dibersihkan dulu.
+                            if (tmpUnreadable) throw IOException("vault sementara belum terbaca")
+                        }
                         else if (main != null && VaultStore.hashOf(main) == pendingHash) store.writeBackup(main)
                         else if (bak != null && VaultStore.hashOf(bak) == pendingHash) Unit
                         else throw IOException("cermin tertunda tidak cocok")
@@ -170,6 +202,12 @@ class Vault(
         key = null
         header = null
         list = emptyList()
+        restorePendingBak?.fill(0)
+        restorePendingBak = null
+        restorePendingDamagedMain?.fill(0)
+        restorePendingDamagedMain = null
+        mainUnreadable = false
+        tmpUnreadable = false
     }
 
     /** Kunci kalau batas diam terlewati; true kalau vault terkunci sesudahnya. */
@@ -257,12 +295,27 @@ class Vault(
             finishPromotion()
             writeMainMarked(sealed.file)
             header = sealed.header
+            // v0.36.636 r3: utama sudah berganti pembungkus, jadi salinan `.rusak` (pembungkus
+            // LAMA atas kunci vault yang sama) dihapus sekarang juga, sebelum cermin: gagal
+            // cermin pun sandi lama tidak boleh hidup dari salinan itu. Jalur gagal sebelum
+            // titik ini (sandi salah/terlalu pendek/gagal tulis utama) tidak menghapus apa pun.
+            val damagedCleaned = store.deleteDamagedCopies()
+            // Scratch pulih/cermin sama-sama salinan tersegel yang tidak pernah dibaca lagi;
+            // yang tertinggal dari proses mati bisa membawa pembungkus lama juga.
+            val scratchCleaned = store.deleteScratchCopies()
+            val cleaned = damagedCleaned && scratchCleaned
             // v0.36.628/632: cerminkan ke `.bak` juga — tanpa ini salinan sebelumnya masih membuka
             // dengan kata sandi utama LAMA kalau berkas utama rusak/hilang. Gagal cermin dilaporkan
-            // terang (ChangedMirrorFailed) + penanda retry; ganti di utama tetap berlaku.
+            // terang + penanda retry; gagal bersih-bersih dilaporkan sebagai dirinya sendiri,
+            // bukan menyamar jadi gagal cermin. Ganti di utama tetap berlaku.
             val mirrored = mirrorToBackup(sealed.file)
             autoLock.touch()
-            return if (mirrored) ChangeMasterResult.Changed else ChangeMasterResult.ChangedMirrorFailed
+            return when {
+                mirrored && cleaned -> ChangeMasterResult.Changed
+                !mirrored && !cleaned -> ChangeMasterResult.ChangedMirrorAndCleanupFailed
+                !mirrored -> ChangeMasterResult.ChangedMirrorFailed
+                else -> ChangeMasterResult.ChangedCleanupFailed
+            }
         } catch (e: GeneralSecurityException) {
             return ChangeMasterResult.Unsupported
         } catch (e: IOException) {
@@ -294,15 +347,64 @@ class Vault(
     /** v0.36.633 r3: sesi dibuka dari `.tmp` yang belum jadi utama. */
     private var promotePending = false
 
+    /** v0.36.636: sesi dibuka dari `.bak`, utama rusak belum berhasil dipulihkan dari salinan ini. */
+    private var restorePendingBak: ByteArray? = null
+
+    /** Salinan utama terbukti rusak yang wajib disisakan sebelum pulih tertunda menimpanya. */
+    private var restorePendingDamagedMain: ByteArray? = null
+
+    /** Utama ada tapi tak terbaca saat unlock dari `.bak`: jangan ditimpa/digeser sesi ini. */
+    private var mainUnreadable = false
+
+    /** `.tmp` berpenanda ada tapi tak terbaca: jangan ditimpa simpan sesi ini. */
+    private var tmpUnreadable = false
+
+    /**
+     * Pulihkan utama dari `.bak` terpercaya. Utama tak terbaca = tidak menulis apa pun, sesi
+     * ditandai [mainUnreadable]. Utama terbaca rusak = salinannya disisakan dulu; gagal salin
+     * atau gagal pulih = keadaan tertunda disimpan untuk dicoba lagi sebelum simpan berikut.
+     * True hanya bila utama benar-benar sudah pulih.
+     */
+    private fun restoreMainFromBak(bak: ByteArray, mainRead: VaultStore.ReadResult): Boolean {
+        if (mainRead is VaultStore.ReadResult.Unreadable) {
+            mainUnreadable = true
+            return false
+        }
+        val damaged = (mainRead as? VaultStore.ReadResult.Ok)?.bytes
+        return try {
+            if (damaged != null) store.preserveDamagedMain(damaged)
+            store.writeMainOnly(bak)
+            true
+        } catch (_: IOException) {
+            restorePendingBak = bak.copyOf()
+            restorePendingDamagedMain = damaged?.copyOf()
+            false
+        }
+    }
+
     /**
      * Simpan apa pun menimpa `.tmp` dan menggeser utama ke `.bak`, jadi promosi yang tertunda harus tuntas
      * dulu. Tanpa ini utama LAMA (entri terhapus / sandi lama) menjadi `.bak` yang dipercaya.
      */
     @Throws(IOException::class)
     private fun finishPromotion() {
-        if (!promotePending) return
-        if (!store.promoteTmpToMain()) throw IOException("gagal memulihkan vault sementara")
-        promotePending = false
+        // Berkas yang ada tapi tak terbaca belum terbukti rusak/ lama: simpan sesi ini akan
+        // menimpa atau menggesernya, jadi tolak sampai unlock ulang membacanya dengan benar.
+        if (mainUnreadable || tmpUnreadable) throw IOException("berkas vault belum terbaca, unlock ulang")
+        if (promotePending) {
+            if (!store.promoteTmpToMain()) throw IOException("gagal memulihkan vault sementara")
+            promotePending = false
+        }
+        // Utama rusak tidak boleh digeser jadi `.bak` oleh simpan ini: sisakan salinannya,
+        // pulihkan dulu dari `.bak` sehat yang membuka sesi; gagal lagi = simpan ditolak.
+        restorePendingBak?.let { bakSehat ->
+            restorePendingDamagedMain?.let { store.preserveDamagedMain(it) }
+            store.writeMainOnly(bakSehat)
+            bakSehat.fill(0)
+            restorePendingBak = null
+            restorePendingDamagedMain?.fill(0)
+            restorePendingDamagedMain = null
+        }
     }
 
     private enum class PersistResult { Saved, SavedMirrorFailed, Failed }

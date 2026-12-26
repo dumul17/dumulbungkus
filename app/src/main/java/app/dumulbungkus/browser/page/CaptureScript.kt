@@ -99,11 +99,13 @@ object CaptureScript {
     var t = (el.getAttribute('type') || '').toLowerCase();
     return t === 'submit' || t === 'image' || (el.tagName === 'BUTTON' && t !== 'button' && t !== 'reset');
   }
-  function actionOk(form, submitter) {
+  function actionOk(form, submitter, implicit) {
     var raw = submitter && submitter.getAttribute ? submitter.getAttribute('formaction') : null;
-    // v0.36.632: submit implisit (Enter) memakai tombol submit PERTAMA form (default button),
-    // termasuk <button> tanpa type; formaction-nya mengalahkan action form.
-    if (raw === null && !submitter && form) {
+    // v0.36.632/636: submit implisit HANYA Enter memakai tombol submit PERTAMA form (default
+    // button), termasuk <button> tanpa type; formaction-nya mengalahkan action form. Submitter
+    // null dari klik non-submit SPA/requestSubmit() bukan Enter: tujuan aslinya action form,
+    // jadi default button se-origin tidak boleh menutupi action lintas-origin.
+    if (raw === null && implicit && form) {
       var subs = document.querySelectorAll('button,input');
       for (var i = 0; i < subs.length; i++) {
         if (subs[i].form === form && isSubmit(subs[i])) { raw = subs[i].getAttribute('formaction'); break; }
@@ -216,7 +218,7 @@ object CaptureScript {
     lastKey = key; lastAt = now; sent++;
     try { P.postMessage(JSON.stringify({ k: kind, u: user, p: pass })); } catch (e) {}
   }
-  function collect(scope, trigger, submitter) {
+  function collect(scope, trigger, submitter, implicit) {
     var pws = inputs(scope, 'input[type="password"]');
     var filled = [];
     for (var i = 0; i < pws.length; i++) if (pws[i].value) filled.push(pws[i]);
@@ -226,7 +228,7 @@ object CaptureScript {
         if (ac(filled[j]).indexOf('new-password') >= 0) { pw = filled[j]; kind = 'new'; break; }
       }
       if (kind === 'login' && pws.length >= 2) kind = 'new'; // dua field password tanpa autocomplete: pola daftar/ganti
-      if (!actionOk(formOf(pw), submitter)) return;
+      if (!actionOk(formOf(pw), submitter, implicit)) return;
       send(kind, usernameFor(pw), pw.value);
       return;
     }
@@ -235,7 +237,7 @@ object CaptureScript {
     if (inputs(document, 'input[type="password"]').length) return;
     var userEl = pickUserOnly(scope, trigger);
     var user = userEl ? (userEl.value || '') : '';
-    if (user && actionOk(formOf(userEl), submitter)) send('user', user, '');
+    if (user && actionOk(formOf(userEl), submitter, implicit)) send('user', user, '');
   }
   function scopeOf(el) {
     if (el && el.closest) { var f = el.closest('form'); if (f) return f; }
@@ -289,7 +291,7 @@ object CaptureScript {
     var el = targetOf(e);
     if (!el || el.tagName !== 'INPUT') return;
     var t = (el.type || '').toLowerCase();
-    if (t === 'password' || t === 'text' || t === 'email' || t === 'tel') collect(scopeOf(el), el);
+    if (t === 'password' || t === 'text' || t === 'email' || t === 'tel') collect(scopeOf(el), el, null, true); // hanya keydown Enter yang implisit
   }, true);
 })();
 """.trimIndent()

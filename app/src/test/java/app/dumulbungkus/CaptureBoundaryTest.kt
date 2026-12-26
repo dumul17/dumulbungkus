@@ -121,8 +121,12 @@ class CaptureBoundaryTest {
         // v0.36.632: Enter memakai default button (submit pertama, <button> tanpa type termasuk)
         assertTrue("subs[i].form === form && isSubmit(subs[i])" in js)
         assertTrue("el.tagName === 'BUTTON' && t !== 'button' && t !== 'reset'" in js)
-        assertTrue("function actionOk(form, submitter)" in js)
-        assertTrue("if (!actionOk(formOf(pw), submitter)) return;" in js)
+        assertTrue("function actionOk(form, submitter, implicit)" in js)
+        assertTrue("if (!actionOk(formOf(pw), submitter, implicit)) return;" in js)
+        // v0.36.636: submitter null bukan Enter; default button hanya untuk keydown Enter eksplisit
+        assertTrue("if (raw === null && implicit && form)" in js)
+        assertTrue("collect(scopeOf(el), el, null, true)" in js)
+        assertFalse("!submitter && form" in js)
         assertTrue(js.contains("JSON.stringify({ k: kind, u: user, p: pass })"))
         // v0.36.407 sinyal fokus tanpa nilai field
         assertTrue(js.contains("send('focus', '', '')"))

@@ -68,6 +68,8 @@
     <string name="vault_err_exists">A vault already exists. Unlock it with your master password.</string>
     <string name="vault_err_unsupported">This phone does not support the encryption used by the vault.</string>
     <string name="vault_mirror_failed">Saved, but the vault backup copy could not be updated. The old copy will not be used; try again later to repair it.</string>
+    <string name="vault_cleanup_failed">Master password changed, but old copies could not be cleaned up. Unlock the vault again later to retry the cleanup.</string>
+    <string name="vault_mirror_cleanup_failed">Master password changed, but the backup copy could not be updated and old copies could not be cleaned up. The old backup will not be used; unlock the vault again later to retry.</string>
     <string name="vault_err_write">Failed to save to phone storage. Check your storage space and try again.</string>
 
     <!-- v0.36.399 (password manager, batch 4b): encrypted export/import UI -->

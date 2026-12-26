@@ -369,6 +369,14 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                     changeRev++
                                     message = Msg(text(R.string.vault_mirror_failed))
                                 }
+                                Vault.ChangeMasterResult.ChangedCleanupFailed -> {
+                                    changeRev++
+                                    message = Msg(text(R.string.vault_cleanup_failed))
+                                }
+                                Vault.ChangeMasterResult.ChangedMirrorAndCleanupFailed -> {
+                                    changeRev++
+                                    message = Msg(text(R.string.vault_mirror_cleanup_failed))
+                                }
                                 Vault.ChangeMasterResult.Locked -> dropSession()
                                 Vault.ChangeMasterResult.WrongPassword -> message = Msg(text(R.string.vault_err_wrong_old))
                                 Vault.ChangeMasterResult.TooShort -> message = Msg(ctx.getString(R.string.vault_err_short, MasterPolicy.MIN_LENGTH))

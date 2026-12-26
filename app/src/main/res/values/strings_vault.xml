@@ -68,6 +68,8 @@
     <string name="vault_err_exists">Brankas sudah ada. Buka dengan kata sandi utamamu.</string>
     <string name="vault_err_unsupported">HP ini tidak mendukung enkripsi yang dipakai brankas.</string>
     <string name="vault_mirror_failed">Tersimpan, tapi salinan cadangan vault gagal diperbarui. Salinan lama tidak akan dipakai; coba lagi nanti untuk memperbaikinya.</string>
+    <string name="vault_cleanup_failed">Kata sandi utama diganti, tapi salinan lama gagal dibersihkan. Buka brankas lagi nanti untuk mencoba membersihkannya.</string>
+    <string name="vault_mirror_cleanup_failed">Kata sandi utama diganti, tapi salinan cadangan gagal diperbarui dan salinan lama gagal dibersihkan. Salinan cadangan lama tidak akan dipakai; buka brankas lagi nanti untuk mencoba lagi.</string>
     <string name="vault_err_write">Gagal menyimpan ke penyimpanan HP. Cek ruang penyimpanan lalu coba lagi.</string>
 
     <!-- v0.36.399 (password manager, batch 4b): UI ekspor/impor terenkripsi -->

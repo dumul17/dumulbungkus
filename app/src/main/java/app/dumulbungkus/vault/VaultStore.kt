@@ -1,6 +1,7 @@
 package app.dumulbungkus.vault
 
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -14,27 +15,148 @@ import java.security.MessageDigest
  * tidak pernah berkas setengah tertulis sebagai satu-satunya salinan. Murni java.io: tanpa Context (pemanggil memberi folder).
  * `open` supaya tes bisa mensimulasikan gagal tulis.
  */
-open class VaultStore(private val dir: File, name: String = "vault") {
+open class VaultStore(private val dir: File, private val name: String = "vault") {
     private val main = File(dir, "$name.dvlt")
     private val bak = File(dir, "$name.dvlt.bak")
     private val tmp = File(dir, "$name.dvlt.tmp")
     private val pending = File(dir, "$name.dvlt.bak-pending")
+    // Scratch pulih/cermin terpisah dari `.tmp`: `.tmp` bisa salinan keadaan baru yang belum
+    // terbaca/terpromosi, jadi operasi lain tidak boleh memakainya sebagai berkas sementara.
+    private val restoreTmp = File(dir, "$name.dvlt.pulih.tmp")
+    private val mirrorTmp = File(dir, "$name.dvlt.cermin.tmp")
 
     fun exists(): Boolean {
         if (main.isFile || bak.isFile) return true
-        // `.tmp` cocok penanda sendirian adalah vault yang bisa dipulihkan unlock, bukan lahan
-        // buat vault baru yang menimpanya. Hash hanya dicek saat utama+cadangan sama-sama hilang.
+        // `.tmp` berpenanda sendirian adalah vault yang mungkin bisa dipulihkan unlock, bukan lahan
+        // buat vault baru yang menimpanya. Hash hanya dicek saat utama+cadangan sama-sama hilang;
+        // `.tmp` yang ada tapi tak terbaca juga jangan ditimpa create.
         val pendingHash = mirrorPendingHash() ?: return false
-        val t = readTmp() ?: return false
+        if (!tmp.exists()) return false
+        val t = readTmp() ?: return true
         return hashOf(t) == pendingHash
     }
 
-    fun readMain(): ByteArray? = readCapped(main)
+    /**
+     * Hasil baca berkas vault: hilang, terbaca utuh, atau ADA tapi tidak terbaca (gagal IO,
+     * bukan berkas biasa, atau melebihi batas). Yang terakhir BUKAN bukti rusak: isinya bisa
+     * saja keadaan sehat terbaru yang gagal dibaca sesaat, jadi pemanggil tidak boleh menimpanya.
+     * `open` supaya tes bisa mensimulasikan gagal baca sesaat.
+     */
+    sealed class ReadResult {
+        class Ok(val bytes: ByteArray) : ReadResult()
+        object Missing : ReadResult()
+        object Unreadable : ReadResult()
+    }
 
-    fun readBackup(): ByteArray? = readCapped(bak)
+    open fun readMainResult(): ReadResult = readResult(main)
+
+    open fun readBackupResult(): ReadResult = readResult(bak)
 
     /** Sisa `.tmp` simpan yang terputus; hanya dipercaya pemanggil bila hash-nya cocok penanda cermin. */
-    fun readTmp(): ByteArray? = readCapped(tmp)
+    open fun readTmpResult(): ReadResult = readResult(tmp)
+
+    fun readMain(): ByteArray? = (readMainResult() as? ReadResult.Ok)?.bytes
+
+    fun readBackup(): ByteArray? = (readBackupResult() as? ReadResult.Ok)?.bytes
+
+    fun readTmp(): ByteArray? = (readTmpResult() as? ReadResult.Ok)?.bytes
+
+    /**
+     * v0.36.636 r2: sisakan salinan berkas utama yang TERBUKTI rusak sebelum ia ditimpa pulihan
+     * `.bak`, sebagai `vault.dvlt.rusak` (isi beda berikutnya `-rusak-2`, dan seterusnya; isi
+     * yang sama tidak beranak). Salinan lama tidak pernah ditimpa. Gagal = IOException, dan
+     * pemanggil wajib membatalkan penimpaan utama. `open` supaya tes bisa mensimulasikan gagal.
+     */
+    @Throws(IOException::class)
+    open fun preserveDamagedMain(bytes: ByteArray) {
+        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("folder vault tidak bisa dibuat")
+        var n = 1
+        while (true) {
+            val candidate = File(dir, if (n == 1) "$name.dvlt.rusak" else "$name.dvlt.rusak-$n")
+            if (candidate.exists()) {
+                val existing = (readResult(candidate) as? ReadResult.Ok)?.bytes
+                if (existing != null && existing.contentEquals(bytes)) return
+                n++
+                continue
+            }
+            val scratch = File(dir, candidate.name + ".tmp")
+            try {
+                FileOutputStream(scratch).use {
+                    it.write(bytes)
+                    it.flush()
+                    it.fd.sync()
+                }
+                if (!scratch.renameTo(candidate)) throw IOException("gagal menyimpan salinan vault rusak")
+                syncDir()
+                return
+            } catch (e: IOException) {
+                scratch.delete()
+                throw e
+            }
+        }
+    }
+
+    /**
+     * v0.36.636 r3: hapus semua salinan utama rusak (`vault.dvlt.rusak`, `-rusak-2`, …,
+     * termasuk scratch `.tmp`-nya). Salinan itu masih membawa pembungkus kunci LAMA, jadi
+     * sesudah ganti kata sandi utama ia tidak boleh tertinggal: sandi lama + salinan itu
+     * membuka kunci vault yang sama, termasuk isi yang ditambah sesudah ganti. True hanya
+     * bila tidak ada salinan yang tertinggal. `open` supaya tes bisa mensimulasikan gagal.
+     */
+    open fun deleteDamagedCopies(): Boolean {
+        var bersih = true
+        var terhapus = false
+        damagedCopies().forEach {
+            if (it.delete()) terhapus = true else bersih = false
+        }
+        if (terhapus) syncDir()
+        return bersih
+    }
+
+    private fun damagedCopies(): List<File> {
+        val pola = Regex(Regex.escape(name) + "\\.dvlt\\.rusak(-\\d+)?(\\.tmp)?")
+        return dir.listFiles()?.filter { pola.matches(it.name) }.orEmpty()
+    }
+
+    /**
+     * v0.36.636 r4: hapus salinan rusak yang pembungkus kuncinya BEDA dari pembungkus sesi
+     * sekarang (garamnya beda pada kasus nyata ganti kata sandi yang prosesnya mati sebelum
+     * pembersihan, atau pembersihan sebelumnya gagal). Salinan sepembungkus dipertahankan
+     * sebagai bahan pemulihan manual; yang tak terbaca atau pembungkusnya tak utuh tidak
+     * dihapus dan membuat hasil false supaya unlock sehat berikut mencoba lagi.
+     */
+    open fun deleteStaleDamagedCopies(currentWrapper: ByteArray): Boolean {
+        var bersih = true
+        var terhapus = false
+        damagedCopies().forEach { f ->
+            val bytes = (readResult(f) as? ReadResult.Ok)?.bytes
+            val wrapper = bytes?.let { VaultFile.wrapperBytes(it) }
+            when {
+                wrapper == null -> bersih = false
+                wrapper.contentEquals(currentWrapper) -> Unit
+                f.delete() -> terhapus = true
+                else -> bersih = false
+            }
+        }
+        if (terhapus) syncDir()
+        return bersih
+    }
+
+    /**
+     * v0.36.636 r4: scratch pulih/cermin tidak pernah dibaca lagi sesudah operasinya selesai
+     * atau proses mati di tengahnya, tapi isinya salinan tersegel utuh yang bisa membawa
+     * pembungkus lama. Hapus keduanya; gagal = false, dicoba lagi unlock sehat berikut.
+     */
+    open fun deleteScratchCopies(): Boolean {
+        var bersih = true
+        var terhapus = false
+        for (f in listOf(restoreTmp, mirrorTmp)) {
+            if (!f.exists()) continue
+            if (f.delete()) terhapus = true else bersih = false
+        }
+        if (terhapus) syncDir()
+        return bersih
+    }
 
     /**
      * v0.36.633 r2: jadikan `.tmp` yang hash-nya cocok penanda berkas utama lewat rename atomik,
@@ -51,6 +173,7 @@ open class VaultStore(private val dir: File, name: String = "vault") {
     @Throws(IOException::class)
     open fun write(bytes: ByteArray) {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("folder vault tidak bisa dibuat")
+        var shifted = false
         try {
             FileOutputStream(tmp).use {
                 it.write(bytes)
@@ -60,11 +183,25 @@ open class VaultStore(private val dir: File, name: String = "vault") {
             if (main.exists()) {
                 bak.delete()
                 if (!main.renameTo(bak)) throw IOException("gagal menyimpan salinan vault sebelumnya")
+                shifted = true
             }
-            if (!tmp.renameTo(main)) throw IOException("gagal menyimpan vault")
+            if (!renameTmpToMain()) {
+                // v0.36.636: `.tmp` kini satu-satunya salinan keadaan baru. Kembalikan utama
+                // lama dari `.bak` dulu; hanya kalau itu berhasil `.tmp` boleh dibuang.
+                // Rollback ikut gagal = `.tmp` dipertahankan sebagai salinan keadaan baru untuk
+                // pemulihan manual, BUKAN untuk dipromosikan unlock berikut: simpan ini
+                // dilaporkan gagal dan penanda cerminnya dikembalikan pemanggil, jadi unlock
+                // berikut tetap membuka keadaan lama dan simpan berikut menimpa `.tmp` ini.
+                if (shifted && renameBakToMain()) {
+                    syncDir()
+                    tmp.delete()
+                } else if (!shifted) tmp.delete()
+                throw IOException("gagal menyimpan vault")
+            }
             syncDir()
         } catch (e: IOException) {
-            tmp.delete()
+            // Sesudah utama tergeser `.tmp` bisa jadi salinan baru satu-satunya: jangan hapus.
+            if (!shifted) tmp.delete()
             throw e
         }
     }
@@ -78,33 +215,39 @@ open class VaultStore(private val dir: File, name: String = "vault") {
     open fun writeBackup(bytes: ByteArray) {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("folder vault tidak bisa dibuat")
         try {
-            FileOutputStream(tmp).use {
+            FileOutputStream(mirrorTmp).use {
                 it.write(bytes)
                 it.flush()
                 it.fd.sync()
             }
-            if (!tmp.renameTo(bak)) throw IOException("gagal mencerminkan vault ke cadangan")
+            if (!mirrorTmp.renameTo(bak)) throw IOException("gagal mencerminkan vault ke cadangan")
             syncDir()
         } catch (e: IOException) {
-            tmp.delete()
+            mirrorTmp.delete()
             throw e
         }
     }
 
+    /** Rename `.tmp` jadi utama; `open` supaya tes bisa mensimulasikan rename gagal sesudah geser. */
+    open fun renameTmpToMain(): Boolean = tmp.renameTo(main)
+
+    /** Rollback utama lama dari `.bak`; `open` supaya tes bisa mensimulasikan rollback ikut gagal. */
+    open fun renameBakToMain(): Boolean = bak.renameTo(main)
+
     /** Pulihkan berkas utama dari cadangan terpercaya tanpa menyentuh `.bak` itu sendiri. */
     @Throws(IOException::class)
-    fun writeMainOnly(bytes: ByteArray) {
+    open fun writeMainOnly(bytes: ByteArray) {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("folder vault tidak bisa dibuat")
         try {
-            FileOutputStream(tmp).use {
+            FileOutputStream(restoreTmp).use {
                 it.write(bytes)
                 it.flush()
                 it.fd.sync()
             }
-            if (!tmp.renameTo(main)) throw IOException("gagal memulihkan vault")
+            if (!restoreTmp.renameTo(main)) throw IOException("gagal memulihkan vault")
             syncDir()
         } catch (e: IOException) {
-            tmp.delete()
+            restoreTmp.delete()
             throw e
         }
     }
@@ -157,12 +300,15 @@ open class VaultStore(private val dir: File, name: String = "vault") {
         if (pending.delete()) syncDir()
     }
 
-    /** Hapus semua berkas vault (utama, cadangan, sisa sementara). Dipakai reset/tes. */
+    /** Hapus semua berkas vault (utama, cadangan, sisa sementara, salinan rusak). Dipakai reset/tes. */
     fun deleteAll() {
         main.delete()
         bak.delete()
         tmp.delete()
+        restoreTmp.delete()
+        mirrorTmp.delete()
         pending.delete()
+        dir.listFiles()?.filter { it.name.startsWith("$name.dvlt.rusak") }?.forEach { it.delete() }
         syncDir()
     }
 
@@ -183,12 +329,25 @@ open class VaultStore(private val dir: File, name: String = "vault") {
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
 
-    private fun readCapped(f: File): ByteArray? {
-        if (!f.isFile || f.length() > VaultFile.MAX_FILE_BYTES) return null
+    private fun readResult(f: File): ReadResult {
+        if (!f.exists()) return ReadResult.Missing
+        if (!f.isFile || f.length() > VaultFile.MAX_FILE_BYTES) return ReadResult.Unreadable
         return try {
-            f.readBytes()
+            FileInputStream(f).use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > VaultFile.MAX_FILE_BYTES) return ReadResult.Unreadable
+                    out.write(buf, 0, n)
+                }
+                ReadResult.Ok(out.toByteArray())
+            }
         } catch (e: IOException) {
-            null
+            ReadResult.Unreadable
         }
     }
 }

@@ -75,6 +75,18 @@ object VaultFile {
         else -> throw IllegalArgumentException("algoritma tidak dikenal")
     }
 
+    /**
+     * Byte identitas pembungkus kunci (kdf, iterasi, garam, wrapIv, kunci terbungkus) dari
+     * berkas mentah, atau null bila berkas terlalu pendek memuat pembungkus utuh. Buat
+     * membedakan salinan pembungkus lama dari pembungkus sesi sekarang tanpa membuka isinya:
+     * garam berbeda adalah kasus nyatanya, byte lain ikut supaya garam sama yang kebetulan
+     * atau disengaja tidak menyamarkan pembungkus lain.
+     */
+    fun wrapperBytes(raw: ByteArray): ByteArray? =
+        if (raw.size < OFF_DATA_IV) null else raw.copyOfRange(OFF_KDF, OFF_DATA_IV)
+
+    fun wrapperBytes(h: Header): ByteArray = headerBytes(h).copyOfRange(OFF_KDF, OFF_DATA_IV)
+
     fun headerBytes(h: Header): ByteArray {
         val b = ByteBuffer.allocate(OFF_DATA_LEN)
         b.put(MAGIC)
