@@ -22,6 +22,7 @@ import app.dumulbungkus.core.TeraBoxSource
 import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.core.HlsPlaylist
 import app.dumulbungkus.core.HeadProbe
+import app.dumulbungkus.media.HlsIo
 
 /** Catatan diagnosa untuk membantu cari tahu kenapa daftar file kosong. */
 private class Stats {
@@ -283,11 +284,12 @@ class TeraBoxExtractor(
                     .header("Accept", "*/*")
                     .apply { for ((k, v) in headers) header(k, v) }
                     .build()
-                val body = scope.withCall(client.newCall(req)) { r ->
+                val (body, finalUrl) = scope.withCall(client.newCall(req)) { r ->
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-                    r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
+                    r.body?.textCapped(BODY_PARSE_MAX).orEmpty() to r.request.url.toString()
                 }
-                if (body.trimStart().startsWith("#EXTM3U")) return HlsPlaylist(url, body, headers, qp, type, maxHeight(body))
+                // v0.36.643: relatif playlist dari alamat final redirect, bukan alamat streaming pra-redirect
+                if (body.trimStart().startsWith("#EXTM3U")) return HlsPlaylist(finalUrl, body, HlsIo.headersFor(headers, url, finalUrl), qp, type, maxHeight(body)) // r2: cookie disaring dari alamat streaming asal sebelum pemilik berpindah ke final
                 errors += "$type: ${body.take(200).replace('\n', ' ')}"
             } catch (e: IOException) {
                 scope.check() // dibatalkan: jangan lanjut mencoba jenis berikutnya

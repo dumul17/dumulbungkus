@@ -14,7 +14,7 @@ import org.junit.Test
  * v0.36.474 (tema ekspor-impor, patch 1): `ThemePalette` (token warna tema sebagai ARGB Long + palet aktif) dan `ThemeJson` (baca/tulis berkas tema, murni Kotlin) masuk core.
  */
 class CorePackageBoundaryTest {
-    private val isi = listOf("ActivityTargets.kt", "BodyCap.kt", "DashMark.kt", "DirectLinks.kt", "DownloadSource.kt", "DriveLinks.kt", "ExtractScope.kt", "HeadProbe.kt", "HlsMark.kt", "HlsPlaylist.kt", "LeastBusy.kt", "LinkClean.kt", "LinkFinder.kt", "LinkSource.kt", "MediaKind.kt", "PixeldrainLinks.kt", "RedirectGuard.kt", "RemoteFile.kt", "ShareInfo.kt", "Site.kt", "SizeText.kt", "SourceRouter.kt", "Sources.kt", "TeraBoxLinks.kt", "ThemeContrast.kt", "ThemeJson.kt", "ThemePalette.kt", "UrlFast.kt", "UrlHost.kt")
+    private val isi = listOf("ActivityTargets.kt", "BodyCap.kt", "DashMark.kt", "DirectLinks.kt", "DownloadSource.kt", "DriveLinks.kt", "ExtractScope.kt", "HeadProbe.kt", "HlsMark.kt", "HlsPlaylist.kt", "LeastBusy.kt", "LinkClean.kt", "LinkFinder.kt", "LinkSource.kt", "MediaKind.kt", "PixeldrainLinks.kt", "PrivateNet.kt", "RedirectGuard.kt", "RemoteFile.kt", "ShareInfo.kt", "Site.kt", "SizeText.kt", "SourceRouter.kt", "Sources.kt", "TeraBoxLinks.kt", "ThemeContrast.kt", "ThemeJson.kt", "ThemePalette.kt", "UrlFast.kt", "UrlHost.kt")
 
     private fun files() = AkarSumber.kt("core").toList()
 

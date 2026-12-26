@@ -17,6 +17,7 @@ import app.dumulbungkus.core.Site
 import app.dumulbungkus.download.DownloadLauncher
 import app.dumulbungkus.extract.DirectExtractor
 import app.dumulbungkus.media.HlsChoice
+import app.dumulbungkus.media.HlsIo
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.SniffHeaders
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -204,7 +205,12 @@ internal class HitDownloads(
         val keep = Prefs.keepFolders(app)
         val wifi = Prefs.wifiOnly(app)
         scope.launch {
-            val extractor = DirectExtractor { SniffHeaders.get(app, it, memoryOnly = incog) }
+            val extractor = DirectExtractor(rememberHeaders = { from, to, base ->
+                val src = SniffHeaders.get(app, from, memoryOnly = incog)
+                if (src.isNotEmpty() && SniffHeaders.get(app, to, memoryOnly = incog).isEmpty()) {
+                    SniffHeaders.put(app, to, HlsIo.headersFor(HlsIo.headersFor(src, from, base), base, to), memoryOnly = incog)
+                }
+            }) { SniffHeaders.get(app, it, memoryOnly = incog) }
             for (h in todo) {
                 try {
                     var link = fbLinks[h.key] ?: h.url
@@ -240,8 +246,10 @@ internal class HitDownloads(
     private suspend fun chooseHls(app: android.content.Context, h: SniffHit, extractor: DirectExtractor, incog: Boolean): String? {
         val choices = extractor.hlsChoices(h.url) ?: return HlsMark.mark(h.url)
         val picked = if (choices.size == 1) choices[0] else askQuality(h, choices) ?: return null
-        // playlist kualitas dan segmennya butuh Referer dan cookie yang sama dengan playlist master
-        SniffHeaders.put(app, picked.variant.url, SniffHeaders.get(app, h.url, memoryOnly = incog), memoryOnly = incog)
+        // playlist kualitas butuh Referer/cookie master, disaring per tujuan: varian lintas situs tidak menerima cookie master
+        if (SniffHeaders.get(app, picked.variant.url, memoryOnly = incog).isEmpty()) {
+            SniffHeaders.put(app, picked.variant.url, HlsIo.headersFor(SniffHeaders.get(app, h.url, memoryOnly = incog), h.url, picked.variant.url), memoryOnly = incog)
+        }
         return HlsMark.mark(picked.variant.url)
     }
 

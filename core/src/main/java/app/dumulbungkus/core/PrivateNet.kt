@@ -1,4 +1,4 @@
-package app.dumulbungkus.adblock
+package app.dumulbungkus.core
 
 import okhttp3.Dns
 import okhttp3.Interceptor
@@ -16,7 +16,7 @@ import java.net.UnknownHostException
  * jadi nama publik yang menunjuk ke IP lokal juga mati), interceptor aplikasi untuk alamat awal sebelum menyambung, dan
  * interceptor jaringan untuk tiap lompatan redirect (ditahan sebelum satu byte permintaan terkirim).
  *
- * Hanya dipasang di klien pengukur otomatis. Unduhan yang user tekan sendiri memakai klien lain dan tidak dibatasi.
+ * v0.36.643: pindah ke core supaya PlayProxy (media) memakai penjaga yang sama. Hanya dipasang di klien pengukur otomatis dan PlayProxy. Unduhan yang user tekan sendiri memakai klien lain dan tidak dibatasi.
  * Sengaja tidak diblokir: 100.64.0.0/10 dan 198.18.0.0/15 (dipakai Tailscale, CGNAT operator, dan DNS palsu sebagian VPN).
  */
 object PrivateNet {

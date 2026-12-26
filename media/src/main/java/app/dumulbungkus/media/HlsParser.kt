@@ -519,24 +519,33 @@ object HlsVtt {
 
 /** Memuat playlist [url] sampai ke playlist media: kalau yang didapat master, dipilih kualitas terbaik. */
 object HlsLoader {
-    /** [variantSign] = tanda varian master yang dipilih ([HlsVariant.identitySign]); kosong untuk playlist media langsung. */
-    class Loaded(val mediaUrl: String, val media: HlsMedia, val variantSign: String = "")
+    /**
+     * [mediaUrl] = alamat final playlist media sesudah redirect (dasar menyelesaikan segmen relatif);
+     * [headerBase] = alamat final pemilik header (master, atau media langsung) untuk kebijakan header rahasia;
+     * [variantSign] = tanda varian master yang dipilih ([HlsVariant.identitySign]); kosong untuk playlist media langsung.
+     */
+    class Loaded(val mediaUrl: String, val media: HlsMedia, val variantSign: String = "", val headerBase: String = mediaUrl)
+
+    /** Isi playlist + alamat finalnya sesudah redirect; alamat final itulah dasar alamat relatif di dalamnya. */
+    class Fetched(val text: String, val finalUrl: String)
 
     /** [getText] mengambil isi sebuah alamat (boleh melempar [IOException]). Bagian #fragment pada [url] dibuang. */
-    fun load(url: String, getText: (String) -> String): Loaded {
+    fun load(url: String, getText: (String) -> Fetched): Loaded {
         var cur = url.substringBefore('#')
-        var text = getText(cur)
-        if (!HlsParser.isPlaylist(text)) throw IOException("isinya bukan playlist HLS")
-        val variants = HlsParser.parseMaster(text, cur)
+        var got = getText(cur)
+        if (!HlsParser.isPlaylist(got.text)) throw IOException("isinya bukan playlist HLS")
+        // v0.36.643: relatif diselesaikan dari alamat final redirect, bukan alamat pra-redirect
+        val headerBase = got.finalUrl
+        val variants = HlsParser.parseMaster(got.text, got.finalUrl)
         var variantSign = ""
         if (variants != null) {
             if (variants.isEmpty()) throw IOException("playlist HLS tanpa pilihan kualitas")
             val best = HlsParser.best(variants)
             variantSign = best.identitySign()
             cur = best.url
-            text = getText(cur)
-            if (!HlsParser.isPlaylist(text)) throw IOException("playlist kualitas bukan playlist HLS")
+            got = getText(cur)
+            if (!HlsParser.isPlaylist(got.text)) throw IOException("playlist kualitas bukan playlist HLS")
         }
-        return Loaded(cur, HlsParser.parseMedia(text, cur), variantSign)
+        return Loaded(got.finalUrl, HlsParser.parseMedia(got.text, got.finalUrl), variantSign, headerBase)
     }
 }

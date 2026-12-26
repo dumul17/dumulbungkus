@@ -5,7 +5,7 @@ import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.util.Log
 import android.util.LruCache
-import app.dumulbungkus.adblock.PrivateNet
+import app.dumulbungkus.core.PrivateNet
 import app.dumulbungkus.extract.WebGet
 import app.dumulbungkus.media.HlsIo
 import app.dumulbungkus.media.HlsParser
@@ -167,9 +167,12 @@ object HitThumbs {
     private fun grabHls(client: OkHttpClient, url: String, headers: Map<String, String>, spend: Spend): Thumb {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HLS_MS)
         val start = url.substringBefore('#')
-        val baseHost = start.toHttpUrlOrNull()?.host
         var cur = start
-        var text = fetchText(client, cur, HlsIo.headersFor(headers, baseHost, cur), deadline, spend)
+        // v0.36.643 r2: dasar relatif = alamat final redirect master, tapi header disaring
+        // dulu dari alamat asal sebelum pemilik berpindah ke final.
+        var (text, baseHost) = fetchText(client, cur, HlsIo.headersFor(headers, start, cur), deadline, spend)
+        var owned = HlsIo.headersFor(headers, start, baseHost)
+        cur = baseHost
         if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L, 0L, "bukan playlist")
         val variants = HlsParser.parseMaster(text, cur)
         if (variants != null) {
@@ -178,7 +181,11 @@ object HitThumbs {
                 .minByOrNull { if (it.bandwidth > 0L) it.bandwidth else Long.MAX_VALUE }
                 ?: return Thumb(null, 0L, 0L, "tanpa pilihan video")
             cur = pick.url
-            text = fetchText(client, cur, HlsIo.headersFor(headers, baseHost, cur), deadline, spend)
+            val got = fetchText(client, cur, HlsIo.headersFor(owned, baseHost, cur), deadline, spend)
+            text = got.first
+            owned = HlsIo.headersFor(owned, baseHost, got.second)
+            baseHost = got.second
+            cur = got.second
             if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L, 0L, "playlist kualitas tidak valid")
         }
         val media = HlsParser.parseMedia(text, cur)
@@ -195,15 +202,15 @@ object HitThumbs {
         var keyBytes: ByteArray? = null
         if (segKey != null) {
             if (segUnit.rangeLen >= 0L && segUnit.rangeStart > 0L) return Thumb(null, durMs, 0L, "terenkripsi + byterange")
-            keyBytes = fetchBytes(client, segKey.url, HlsIo.headersFor(headers, baseHost, segKey.url), deadline, spend, 256L)
+            keyBytes = fetchBytes(client, segKey.url, HlsIo.headersFor(owned, baseHost, segKey.url), deadline, spend, 256L).first
             if (keyBytes.size != 16) return Thumb(null, durMs, 0L, "kunci bukan 16 byte")
         }
         val head = if (initUnit != null) {
-            slice(client, initUnit, HlsIo.headersFor(headers, baseHost, initUnit.url), deadline, spend, INIT_CAP)
+            slice(client, initUnit, HlsIo.headersFor(owned, baseHost, initUnit.url), deadline, spend, INIT_CAP)
         } else {
             ByteArray(0)
         }
-        var body = slice(client, segUnit, HlsIo.headersFor(headers, baseHost, segUnit.url), deadline, spend, HLS_CAP - head.size)
+        var body = slice(client, segUnit, HlsIo.headersFor(owned, baseHost, segUnit.url), deadline, spend, HLS_CAP - head.size)
         if (keyBytes != null) {
             val n = body.size / 16 * 16
             if (n == 0) return Thumb(null, durMs, 0L, "data terenkripsi kosong")
@@ -215,7 +222,7 @@ object HitThumbs {
     }
 
     /** Isi sebuah alamat (paling banyak [max] byte), memakai sisa waktu dari [deadline]. */
-    private fun fetchBytes(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend, max: Long): ByteArray {
+    private fun fetchBytes(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend, max: Long): Pair<ByteArray, String> {
         val left = TimeUnit.NANOSECONDS.toMillis(deadline + spend.extraNs - System.nanoTime())
         if (left <= 0L) throw IOException("waktu habis")
         val req = Request.Builder().url(url)
@@ -223,18 +230,18 @@ object HitThumbs {
             .header("Accept-Encoding", "identity")
             .build()
         client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req).execute().use { r ->
-            if (r.code == 403) return webBytes(url, deadline, spend, max) // v0.36.53: ditolak klien biasa: coba lewat WebView
+            if (r.code == 403) return webBytes(url, deadline, spend, max) to url // v0.36.53: ditolak klien biasa: coba lewat WebView
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             val body = r.body ?: throw IOException("balasan kosong")
             val bytes = HlsIo.readLimited(body.byteStream(), max)
             spend.bytes += bytes.size
-            return bytes
+            return bytes to r.request.url.toString()
         }
     }
 
     /** Isi sebuah playlist (paling banyak [PLAYLIST_MAX] byte). */
-    private fun fetchText(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend): String =
-        String(fetchBytes(client, url, headers, deadline, spend, PLAYLIST_MAX), Charsets.UTF_8)
+    private fun fetchText(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend): Pair<String, String> =
+        fetchBytes(client, url, headers, deadline, spend, PLAYLIST_MAX).let { String(it.first, Charsets.UTF_8) to it.second }
 
     /** Awal sebuah potongan HLS ([u]): paling banyak [cap] byte (permintaan Range; server tanpa Range hanya cocok untuk awal file). */
     private fun slice(client: OkHttpClient, u: HlsUnit, headers: Map<String, String>, deadline: Long, spend: Spend, cap: Int): ByteArray {

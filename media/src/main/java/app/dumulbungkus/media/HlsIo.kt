@@ -3,6 +3,7 @@ package app.dumulbungkus.media
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import app.dumulbungkus.core.RedirectGuard
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
@@ -29,12 +30,21 @@ object HlsIo {
     }
 
     /**
-     * Header untuk [url]. Cookie dan Authorization hanya ikut ke host yang sama dengan [baseHost] (host playlist): segmen di CDN
-     * lain tidak boleh menerima cookie situs asal. User-Agent dan Referer tetap ikut.
+     * v0.36.643: header untuk [url] dari pemilik header di [base] (alamat playlist final sesudah redirect, atau host-nya saja
+     * untuk pemanggil lama). Cookie/Authorization/Proxy-Authorization hanya ikut ke situs yang sama (eTLD+1, definisi
+     * [RedirectGuard.sameSite]: subdomain sah tidak lagi kehilangan cookie, tenant platform lain tetap beda situs) dan tidak
+     * pernah turun HTTPS ke HTTP. Base/target tidak dikenal = rahasia dibuang, bukan dikirim penuh. User-Agent dan Referer
+     * tetap ikut lintas host, supaya segmen CDN yang mewajibkan Referer tidak 403.
      */
-    fun headersFor(headers: Map<String, String>, baseHost: String?, url: String): Map<String, String> {
-        val host = url.toHttpUrlOrNull()?.host
-        if (host == null || host == baseHost) return headers
-        return headers.filterKeys { !it.equals("Cookie", ignoreCase = true) && !it.equals("Authorization", ignoreCase = true) }
+    fun headersFor(headers: Map<String, String>, base: String?, url: String): Map<String, String> {
+        val target = url.toHttpUrlOrNull()
+        val baseUrl = base?.toHttpUrlOrNull()
+        val baseHost = baseUrl?.host ?: base?.trim()?.takeIf { it.isNotEmpty() }
+        val downgrade = baseUrl?.isHttps == true && target?.isHttps == false
+        if (target != null && baseHost != null && !downgrade && RedirectGuard.sameSite(baseHost, target.host)) return headers
+        return headers.filterKeys {
+            !it.equals("Cookie", ignoreCase = true) && !it.equals("Authorization", ignoreCase = true) &&
+                !it.equals("Proxy-Authorization", ignoreCase = true)
+        }
     }
 }

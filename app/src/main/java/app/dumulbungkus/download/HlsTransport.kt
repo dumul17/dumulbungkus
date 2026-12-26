@@ -77,6 +77,9 @@ internal class HlsTransport(
         // pendek dari probe (termasuk chunked yang ditutup bersih di tengah) dulu diterima
         // utuh dan dilaporkan COMPLETE.
         val dashPlanned = if (src.dash) e.expected else 0L
+        // v0.36.643 r2: header yang masih sah sesudah redirect playlist; cookie pemilik alamat
+        // asal tidak menjadi milik alamat final hanya karena master/media dialihkan ke situs lain.
+        var ownedHeaders = src.headers
         val loaded = if (src.dash) {
             // v0.36.25: tanpa playlist: dua "potongan" tanpa Range (seluruh trek video, lalu seluruh trek suara kalau ada)
             val tracks = ArrayList<HlsUnit>()
@@ -84,7 +87,17 @@ internal class HlsTransport(
             src.dashAudio?.let { tracks.add(HlsUnit(it, 0L, -1L, null, null)) }
             HlsLoader.Loaded(src.url, HlsMedia(tracks, false, 0.0, null, DashMark.EXT))
         } else try {
-            HlsLoader.load(src.url) { u -> String(hlsGet(u, src.headers, HLS_PLAYLIST_MAX), Charsets.UTF_8) }
+            // v0.36.643: header disaring per tujuan (master -> varian lintas situs tidak membawa cookie master),
+            // dan alamat final redirect jadi dasar relatif. r2: sebelum pemilik berpindah ke alamat
+            // final, saring dulu dari alamat asal; sesudah itu hanya ownedHeaders yang dipakai
+            // untuk varian, segmen, kunci, dan VTT (bukan src.headers lagi).
+            var headerBase = src.url
+            HlsLoader.load(src.url) { u ->
+                val (bytes, finalUrl) = hlsGet(u, HlsIo.headersFor(ownedHeaders, headerBase, u), HLS_PLAYLIST_MAX)
+                ownedHeaders = HlsIo.headersFor(ownedHeaders, headerBase, finalUrl)
+                headerBase = finalUrl
+                HlsLoader.Fetched(String(bytes, Charsets.UTF_8), finalUrl)
+            }
         } catch (ex: IOException) {
             if (isPaused()) return Pump.PAUSED
             note(e, "hls", "playlist: ${ex.message.orEmpty()}".trim())
@@ -132,10 +145,10 @@ internal class HlsTransport(
 
         // v0.36.132: playlist subtitle WebVTT: potongan kecil, disambung di memori jadi satu file .vtt
         // v0.36.157: nama .vtt juga cukup (segmen subtitle tanpa ekstensi dikira .ts dan dulu disambung mentah, header WEBVTT dobel)
-        if (media.ext == "vtt" || e.name.endsWith(".vtt", ignoreCase = true)) return pumpVtt(c, e, src, media, loaded.mediaUrl)
+        if (media.ext == "vtt" || e.name.endsWith(".vtt", ignoreCase = true)) return pumpVtt(c, e, src, media, loaded.headerBase, ownedHeaders)
 
         val units = media.units
-        val host = loaded.mediaUrl.toHttpUrlOrNull()?.host
+        val host = loaded.headerBase // v0.36.643 r2: pemilik ownedHeaders = alamat final, isinya sudah disaring dari alamat asal
         // v0.36.640 r2: unduhan dijeda dari versi sebelum 640 catatannya masih di kunci lama
         // (tanpa tujuan/kunci/IV). Kalau kunci baru kosong dan sisa byte memang ada, baca kunci
         // lama sekali lalu migrasikan; tanpa sisa, catatan lama tidak dicuri unduhan baru.
@@ -211,7 +224,7 @@ internal class HlsTransport(
             // v0.36.8: beberapa koneksi sekaligus. FALLBACK (potongan terlalu besar untuk ditahan di memori) = lanjut satu per satu
             // dari yang sudah tertulis; hasil lain (PAUSED/INTERRUPTED) langsung dikembalikan seperti jalur satu per satu.
             if (conns > 1 && units.size > 1) {
-                val pr = hlsParallel(c, e, units, sizes, src, host, conns, prefix, noteWritten, resumeBoundary, resumeWritten)
+                val pr = hlsParallel(c, e, units, sizes, src, host, conns, prefix, noteWritten, resumeBoundary, resumeWritten, ownedHeaders)
                 if (pr == Pump.COMPLETE) {
                     cum = sizes.sum()
                     finished = units.size
@@ -237,7 +250,7 @@ internal class HlsTransport(
                 var tries = 0
                 while (true) {
                     try {
-                        total = hlsUnit(c, e, units[i], src.headers, host, keys, cum, sizes[i], i, prefix, noteWritten, if (i == resumeBoundary) resumeWritten else 0L) { sizes[i] = it }
+                        total = hlsUnit(c, e, units[i], ownedHeaders, host, keys, cum, sizes[i], i, prefix, noteWritten, if (i == resumeBoundary) resumeWritten else 0L) { sizes[i] = it }
                         break
                     } catch (fatal: HlsFatal) {
                         // v0.36.562 (H5): potongan berubah ukuran dari yang sudah tertulis; mengulang tidak menolong
@@ -305,7 +318,7 @@ internal class HlsTransport(
      * [HlsVtt.merge], lalu ditulis ke [Ctx.sink]. Hasil gabungan selalu sama untuk playlist yang sama, jadi Lanjutkan cukup
      * melewati [Entry.done] byte pertama. Belum didukung: potongan terenkripsi dan BYTERANGE.
      */
-    private fun pumpVtt(c: Ctx, e: Entry, src: DownloadSource, media: HlsMedia, mediaUrl: String): Pump {
+    private fun pumpVtt(c: Ctx, e: Entry, src: DownloadSource, media: HlsMedia, mediaUrl: String, ownedHeaders: Map<String, String>): Pump {
         val units = media.units
         if (units.any { it.key != null }) {
             note(e, "hls", "subtitle terenkripsi tidak bisa diunduh")
@@ -319,7 +332,7 @@ internal class HlsTransport(
             note(e, "hls", "subtitle terlalu banyak potongan (${units.size})")
             return Pump.FATAL
         }
-        val host = mediaUrl.toHttpUrlOrNull()?.host
+        val host = mediaUrl // v0.36.643 r2: alamat final playlist subtitle, ownedHeaders sudah disaring dari alamat asal
         val parts = ArrayList<ByteArray>(units.size)
         // v0.36.135: total yang ditahan di memori dibatasi ([HlsVtt.TOTAL_MAX_BYTES]) dan progres jalan selama mengambil potongan
         // (lewat Entry.ahead, byte yang sudah sampai tapi belum tertulis); playlist subtitle jahat tidak lagi bisa membuat OOM.
@@ -330,7 +343,7 @@ internal class HlsTransport(
                 var tries = 0
                 while (true) {
                     try {
-                        val got = hlsGet(u.url, HlsIo.headersFor(src.headers, host, u.url), HlsVtt.UNIT_MAX_BYTES)
+                        val got = hlsGet(u.url, HlsIo.headersFor(ownedHeaders, host, u.url), HlsVtt.UNIT_MAX_BYTES).first
                         if (got.isEmpty()) {
                             // v0.36.642: segmen subtitle 200 kosong dulu diterima; merge selalu
                             // menyisipkan header WEBVTT jadi pemeriksaan merged.isEmpty() tidak
@@ -431,7 +444,7 @@ internal class HlsTransport(
 
         val cipher: Cipher? = u.key?.let { k ->
             val iv = u.iv ?: throw IOException("IV enkripsi tidak ada")
-            val kb = keys.getOrPut(k.url) { hlsGet(k.url, HlsIo.headersFor(headers, host, k.url), HLS_KEY_MAX) }
+            val kb = keys.getOrPut(k.url) { hlsGet(k.url, HlsIo.headersFor(headers, host, k.url), HLS_KEY_MAX).first }
             if (kb.size != 16) throw IOException("kunci enkripsi bukan 16 byte (${kb.size})")
             val ci = Cipher.getInstance("AES/CBC/PKCS5Padding")
             ci.init(Cipher.DECRYPT_MODE, SecretKeySpec(kb, "AES"), IvParameterSpec(iv))
@@ -639,6 +652,7 @@ internal class HlsTransport(
         noteWritten: (Long) -> Unit = {},
         resumeBoundary: Int = -1,
         resumeWritten: Long = 0L,
+        ownedHeaders: Map<String, String> = src.headers,
     ): Pump? {
         // potongan di depan yang seluruhnya sudah tertulis (catatan ukuran ada) dilewati tanpa unduh
         var first = 0
@@ -701,7 +715,7 @@ internal class HlsTransport(
                     val claimed = k
                     // v0.36.642: prioritas pertumbuhan = potongan yang sedang ditunggu penulis;
                     // dinilai ulang selagi menunggu di growTo, bukan dibekukan saat klaim.
-                    val data = hlsFetchUnit(units[first + k], src.headers, host, keys, limiter, stop, l) { written.get() == claimed }
+                    val data = hlsFetchUnit(units[first + k], ownedHeaders, host, keys, limiter, stop, l) { written.get() == claimed }
                     l.settle(data.size.toLong())
                     var seen = seenMax.get()
                     while (data.size > seen && !seenMax.compareAndSet(seen, data.size.toLong())) seen = seenMax.get()
@@ -875,7 +889,7 @@ internal class HlsTransport(
                 val cipher: Cipher? = u.key?.let { k ->
                     val iv = u.iv ?: throw HlsFatal("IV enkripsi tidak ada")
                     val kb = synchronized(keys) {
-                        keys[k.url] ?: hlsGet(k.url, HlsIo.headersFor(headers, host, k.url), HLS_KEY_MAX).also { keys[k.url] = it }
+                        keys[k.url] ?: hlsGet(k.url, HlsIo.headersFor(headers, host, k.url), HLS_KEY_MAX).first.also { keys[k.url] = it }
                     }
                     if (kb.size != 16) throw HlsFatal("kunci enkripsi bukan 16 byte (${kb.size})")
                     val ci = Cipher.getInstance("AES/CBC/PKCS5Padding")
@@ -934,8 +948,8 @@ internal class HlsTransport(
         throw last ?: IOException("potongan gagal")
     }
 
-    /** Ambil isi [url] (playlist atau kunci) ke memori, paling banyak [max] byte. Ikut diputus oleh Jeda/Batal. */
-    private fun hlsGet(url: String, headers: Map<String, String>, max: Long): ByteArray {
+    /** Ambil isi [url] (playlist atau kunci) ke memori + alamat final redirect. Ikut diputus oleh Jeda/Batal. */
+    private fun hlsGet(url: String, headers: Map<String, String>, max: Long): Pair<ByteArray, String> {
         val httpUrl = url.toHttpUrlOrNull() ?: throw IOException("alamat tidak valid: ${url.take(80)}")
         val req = Request.Builder().url(httpUrl).header("User-Agent", UA)
             .apply { for ((n, v) in headers) header(n, v) }
@@ -949,7 +963,7 @@ internal class HlsTransport(
                 // v0.36.624: playlist/kunci tidak meminta Range; 206 slice bukan isi utuh.
                 ResumeCheck.freshProblem(r.code, r.header("Content-Range"), body.contentLength(), 0L, requireFull = true)
                     ?.let { throw IOException("balasan 206 tidak diminta: $it") }
-                HlsIo.readLimited(body.byteStream(), max)
+                HlsIo.readLimited(body.byteStream(), max) to r.request.url.toString()
             }
         } finally {
             wire.activeCalls.remove(call)

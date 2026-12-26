@@ -7,6 +7,7 @@ import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.core.HlsPlaylist
+import app.dumulbungkus.core.PrivateNet
 import app.dumulbungkus.core.textCapped
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -41,7 +42,8 @@ object PlayProxy {
     private const val BUF = 64 * 1024
 
     private val client: OkHttpClient by lazy {
-        RedirectGuard.install(OkHttpClient.Builder())
+        // v0.36.643: pemegang token tidak boleh menjangkau jaringan lokal lewat proxy, termasuk lewat redirect
+        PrivateNet.install(RedirectGuard.install(OkHttpClient.Builder()))
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)
@@ -113,6 +115,9 @@ object PlayProxy {
         @Volatile private var last = System.currentTimeMillis()
         @Volatile private var stopped = false
         private val hlsScope = ExtractScope() // v0.36.119: milik sesi ini, untuk refresh playlist saja
+        // v0.36.643: allowlist alamat persis yang dirujuk playlist yang ditulis ulang sesi ini.
+        // Token saja tidak lagi cukup untuk meminta URL pilihan pemutar.
+        private val allowed = LinkedHashSet<String>()
         private val active = AtomicInteger(0)
         private val reqCount = AtomicInteger(0)
         private val pool = Executors.newCachedThreadPool { r -> Thread(r, "PlayProxy").apply { isDaemon = true } }
@@ -267,29 +272,36 @@ object PlayProxy {
                 reply(out, "400 Bad Request")
                 return
             }
+            val host = hostOf(u)
+            val listed = synchronized(allowed) { u in allowed }
+            if (!listed || host == null || PrivateNet.isPrivateHost(host)) {
+                reply(out, "403 Forbidden")
+                return
+            }
             if (rest.startsWith("p?")) {
                 // playlist anak (kualitas, audio): ambil lalu tulis ulang seperti playlist utama
                 val r = try {
-                    call(DownloadSource("hls", u, h.headers), null, false)
+                    call(DownloadSource("hls", u, HlsIo.headersFor(h.headers, h.url, u)), null, false)
                 } catch (e: IOException) {
                     Log.w("BungkusHls", "playlist anak galat host=${hostOf(u)}: ${e.message}")
                     null
                 }
+                var finalUrl = u
                 val text = r?.use {
                     if (!it.isSuccessful) Log.w("BungkusHls", "playlist anak HTTP ${it.code} host=${hostOf(u)}")
+                    finalUrl = it.request.url.toString() // v0.36.643: relatif anak dari alamat final redirect
                     if (it.isSuccessful) it.body?.textCapped(BODY_PARSE_MAX).orEmpty() else ""
                 }.orEmpty()
                 if (!text.trimStart().startsWith("#EXTM3U")) {
                     reply(out, "502 Bad Gateway")
                     return
                 }
-                playlistReply(out, rewrite(text, u), head)
+                playlistReply(out, rewrite(text, finalUrl), head)
                 return
             }
             // segmen atau kunci: diteruskan apa adanya (Range ikut)
-            // v0.35.101: segmen di host yang sama dengan playlist (mis. dm.1024tera.com) ikut membawa Cookie dan Referer;
-            // host CDN lain tetap tanpa header (cookie tidak dikirim ke luar)
-            val segHeaders = if (hostOf(u) != null && hostOf(u) == hostOf(h.url)) h.headers else emptyMap()
+            // v0.36.643: kebijakan sama dengan pengunduh: rahasia hanya se-situs playlist, Referer/UA tetap lintas host
+            val segHeaders = HlsIo.headersFor(h.headers, h.url, u)
             val r = try {
                 call(DownloadSource("seg", u, segHeaders), range, head)
             } catch (e: IOException) {
@@ -312,8 +324,13 @@ object PlayProxy {
 
         private fun hostOf(url: String): String? = try { url.toHttpUrl().host } catch (_: Exception) { null }
 
-        private fun route(kind: String, abs: String): String =
-            "http://127.0.0.1:$port/$token/$kind?u=${URLEncoder.encode(abs, "UTF-8")}"
+        private fun route(kind: String, abs: String): String {
+            synchronized(allowed) {
+                allowed.add(abs)
+                while (allowed.size > 20_000) allowed.remove(allowed.first()) // sesi live panjang: yang tertua gugur
+            }
+            return "http://127.0.0.1:$port/$token/$kind?u=${URLEncoder.encode(abs, "UTF-8")}"
+        }
 
         /** Tulis ulang playlist: setiap alamat (relatif atau absolut) menjadi alamat proxy ini. */
         private fun rewrite(text: String, baseUrl: String): String {

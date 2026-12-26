@@ -61,7 +61,10 @@ class ZipDownloaderHlsTest {
     }
 
     /** Sumber palsu: alamat file (tanpa penanda `#hls`) diserahkan sebagai playlist HLS, seperti yang dilakukan DirectExtractor. */
-    private class HlsFakeExtractor(override val maxConnections: Int = 1) : Extractor {
+    private class HlsFakeExtractor(
+        override val maxConnections: Int = 1,
+        private val headers: Map<String, String> = emptyMap(),
+    ) : Extractor {
         override val id: String = "fakehls"
         override val label: String = "FakeHls"
         override val needsLogin: Boolean = false
@@ -73,7 +76,7 @@ class ZipDownloaderHlsTest {
         override suspend fun fetch(url: String): ShareInfo = throw UnsupportedOperationException("HlsFakeExtractor.fetch tidak dipakai")
 
         override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> =
-            listOf(DownloadSource("hls", HlsMark.plain(file.dlink), hls = true))
+            listOf(DownloadSource("hls", HlsMark.plain(file.dlink), headers, hls = true))
     }
 
     // segmen kedua lebih besar dari penyangga baca 64 KB, supaya satu segmen dibaca dalam beberapa putaran
@@ -143,6 +146,55 @@ class ZipDownloaderHlsTest {
         }
         // perkiraan 500.000 dikoreksi di ujung: progres berhenti di ukuran sebenarnya (100%), bukan di perkiraan awal
         assertTrue(progress.any { it.fileBytes == joined.size.toLong() && it.fileTotal == joined.size.toLong() })
+    }
+
+    @Test fun masterRedirectCrossSiteVariantAndSegmentsDoNotCarryCookie() {
+        // v0.36.643 r2: master localhost dialihkan ke 127.0.0.1 (beda situs). Cookie pemilik
+        // alamat asal tidak boleh menjadi milik alamat final: permintaan varian dan segmen
+        // di situs final wajib tanpa Cookie, sementara Referer tetap ikut.
+        val cookies = CopyOnWriteArrayList<Pair<String, String?>>()
+        val referers = CopyOnWriteArrayList<Pair<String, String?>>()
+        fun capture(path: String, ex: Exchange) {
+            cookies += path to ex.header("Cookie")
+            referers += path to ex.header("Referer")
+        }
+        server.route("/master.m3u8") { ex, _ ->
+            capture("/master.m3u8", ex)
+            ex.begin(302, 0, "Location" to "${server.base}/final/master.m3u8")
+        }
+        val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nvariant.m3u8\n"
+        server.route("/final/master.m3u8") { ex, _ ->
+            capture("/final/master.m3u8", ex)
+            FakeServer.serveData(ex, master.toByteArray(), honorRange = false)
+        }
+        val media = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nseg0.ts\n#EXTINF:4.0,\nseg1.ts\n#EXT-X-ENDLIST\n"
+        server.route("/final/variant.m3u8") { ex, _ ->
+            capture("/final/variant.m3u8", ex)
+            FakeServer.serveData(ex, media.toByteArray(), honorRange = false)
+        }
+        server.route("/final/seg0.ts") { ex, _ -> capture("/final/seg0.ts", ex); FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/final/seg1.ts") { ex, _ -> capture("/final/seg1.ts", ex); FakeServer.serveData(ex, seg1, honorRange = false) }
+        val port = server.base.substringAfterLast(':')
+        val file = RemoteFile(
+            path = "/Album/video.ts",
+            name = "video.ts",
+            size = 500_000L,
+            dlink = HlsMark.mark("http://localhost:$port/master.m3u8"),
+        )
+        val extractor = HlsFakeExtractor(headers = mapOf("Cookie" to "sesi=rahasia", "Referer" to "https://contoh.example/tonton"))
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val out = ByteArrayOutputStream()
+        val failed = runBlocking { dl.downloadToZip(share(file), out) {} }
+        assertTrue(failed.isEmpty())
+        val cookieByPath = cookies.toMap()
+        assertEquals("sesi=rahasia", cookieByPath["/master.m3u8"])
+        assertNull(cookieByPath["/final/master.m3u8"])
+        assertNull(cookieByPath["/final/variant.m3u8"])
+        assertNull(cookieByPath["/final/seg0.ts"])
+        assertNull(cookieByPath["/final/seg1.ts"])
+        val refererByPath = referers.toMap()
+        assertEquals("https://contoh.example/tonton", refererByPath["/final/variant.m3u8"])
+        assertEquals("https://contoh.example/tonton", refererByPath["/final/seg0.ts"])
     }
 
     @Test fun emptySegment200FailsInsteadOfCompletingZeroBytes() {

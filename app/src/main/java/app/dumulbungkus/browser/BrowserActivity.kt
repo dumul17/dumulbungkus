@@ -30,7 +30,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdRules
 import app.dumulbungkus.adblock.Privacy
-import app.dumulbungkus.adblock.PrivateNet
+import app.dumulbungkus.core.PrivateNet
 import app.dumulbungkus.browser.ads.AdPicker
 import app.dumulbungkus.browser.ads.AdServiceWorker
 import app.dumulbungkus.browser.ads.AdblockSheet

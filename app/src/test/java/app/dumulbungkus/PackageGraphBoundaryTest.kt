@@ -63,11 +63,11 @@ class PackageGraphBoundaryTest {
         "adblock>storage" to 3,
         "backup>extract" to 2,
         "backup>storage" to 3,
-        "browser>adblock" to 37, // v0.36.535: AdblockSheet + DiagReport memakai AdFirstParty; v0.36.517: PickSidik (AdPicker, RequestTap, AdblockSheet, BrowserStore); v0.36.509: AdPicker +PickChoice; v0.36.464: AdblockSheet +AdPrefs (bawaan); v0.36.462: PrivacySheet (+AdBlock, +Privacy), BrowserMenu +Privacy, AdblockSheet -Privacy; v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
-        "browser>core" to 27, // v0.36.478: tinta navbar dari palet aktif (BrowserActivity, BrowserBar, BottomBar +ActivePalette; BrowserGlass +ThemePalette); v0.36.425: HostWatch core.Site; v0.36.450: core.TeraBoxLinks
+        "browser>adblock" to 35, // v0.36.643: PrivateNet ke core (BrowserActivity+HitThumbs); // v0.36.535: AdblockSheet + DiagReport memakai AdFirstParty; v0.36.517: PickSidik (AdPicker, RequestTap, AdblockSheet, BrowserStore); v0.36.509: AdPicker +PickChoice; v0.36.464: AdblockSheet +AdPrefs (bawaan); v0.36.462: PrivacySheet (+AdBlock, +Privacy), BrowserMenu +Privacy, AdblockSheet -Privacy; v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
+        "browser>core" to 29, // v0.36.643: PrivateNet dari adblock; // v0.36.478: tinta navbar dari palet aktif (BrowserActivity, BrowserBar, BottomBar +ActivePalette; BrowserGlass +ThemePalette); v0.36.425: HostWatch core.Site; v0.36.450: core.TeraBoxLinks
         "browser>download" to 7, // v0.36.630: InlineSaver lewat SaveFolder.writeFinal, tepi SafFinal-nya hilang; v0.36.629: BrowserActivity +DownloadHub; v0.36.583: SaveFolder mengumumkan berkas final (SafFinal); v0.36.563 (M9): BrowserLifecycle memanggil DownloadLauncher.resumeQueued
         "browser>extract" to 6,
-        "browser>media" to 6,
+        "browser>media" to 7, // v0.36.643: HitDownloads media.HlsIo menyaring titipan varian
         "browser>script" to 16,
         "browser>vault" to 18, // v0.36.405 batch 6: AutofillPrompt 4 + VaultUnlockDialog 1; v0.36.407 BrowserActivity +CaptureKind
         "browser>vaultsession" to 5, // v0.36.622: BrowserActivity +VaultClip (fokus browser membersihkan clipboard); v0.36.405: CapturePrompt + AutofillPrompt + VaultUnlockDialog; v0.36.407 BrowserLifecycle latar vault
@@ -77,9 +77,9 @@ class PackageGraphBoundaryTest {
         "download>media" to 12,
         "download>storage" to 41, // v0.36.629: Submit/Resume/AutoZip +SafPerms; // v0.36.575 (NB-L7): DownloadLauncher membaca Prefs.autoMp4 untuk kunci target
         "extract>core" to 59,
-        "extract>media" to 5,
+        "extract>media" to 7, // v0.36.643 r2: TeraBoxExtractor media.HlsIo menyaring cookie redirect; Extractor menyaring titipan varian
         "extract>storage" to 5, // v0.36.476: LoginActivity memuat tema (TemaStore)
-        "media>core" to 10,
+        "media>core" to 12, // v0.36.643: HlsIo core.RedirectGuard + PlayProxy core.PrivateNet
         "root>browser" to 1,
         "storage>core" to 12, // v0.36.477: TemaStore +TemaMode, +paletBawaan; v0.36.476: 10 TemaStore (ActivePalette, ThemeJson, ThemePalette)
         "ui>backup" to 1,
