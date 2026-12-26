@@ -149,7 +149,8 @@ class HlsRenditionTest {
 
     // v0.36.157 (audit #4): ekstensi segmen apa adanya dipakai Cek untuk menolak subtitle yang segmennya bukan WebVTT
     @Test fun segExtReportsRawExtension() {
-        fun media(seg: String) = HlsParser.parseMedia("#EXTM3U\n#EXT-X-ENDLIST\n#EXTINF:6,\n$seg\n", "https://cdn.example/s/index.m3u8")
+        // ENDLIST sesudah segmen: sejak v0.36.641 segmen sesudah ENDLIST adalah problem, bukan unit
+        fun media(seg: String) = HlsParser.parseMedia("#EXTM3U\n#EXTINF:6,\n$seg\n#EXT-X-ENDLIST\n", "https://cdn.example/s/index.m3u8")
         assertEquals("ts", media("a.ts").segExt)
         assertEquals("vtt", media("a.vtt").segExt)
         assertEquals("vtt", media("a.vtt").ext)
