@@ -66,7 +66,8 @@ object HlsIndex {
      * token boleh berganti saat retry. Ini bukan kunci catatan: catatan tetap dipindah ke [keyOf]
      * playlist baru dan CRC prefix tetap yang memverifikasi byte batas sebelum ekor ditulis.
      * r3: [variantSign] tanda varian master ikut diikat. Direktori 720p dan 1080p sama-sama
-     * terbuang oleh nama file terakhir, dan CRC hanya mengecek potongan setengah tertulis,
+     * terbuang oleh nama file terakhir, dan verifikasi CRC batas (644) tidak bisa membedakan
+     * varian yang segmen batasnya identik,
      * jadi ganti varian di batas segmen dulu lolos sebagai campuran yang dinyatakan selesai.
      */
     fun tokenKeyOf(name: String, units: List<HlsUnit>, identity: String = "", variantSign: String = ""): String =

@@ -229,6 +229,16 @@ class ResumeCheckTest {
         assertNull(playlist("#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"100@0\",\n#EXTINF:6,\nseg.m4s").problem)
         bad("#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\",,\n#EXTINF:6,\nseg.ts")
         bad("#EXT-X-MAP:URI=\"init.mp4\",,\n#EXTINF:6,\nseg.m4s")
+        // v0.36.644: MAP yatim (tanpa segmen sesudahnya), MAP dobel tanpa segmen di
+        // antaranya, dan MAP sesudah ENDLIST jadi problem, bukan init ekor/dobel COMPLETE.
+        bad("#EXTINF:6,\nseg.m4s\n#EXT-X-MAP:URI=\"init.mp4\"")
+        bad("#EXT-X-MAP:URI=\"init.mp4\"\n#EXT-X-MAP:URI=\"lain.mp4\"\n#EXTINF:6,\nseg.m4s")
+        bad("#EXT-X-MAP:URI=\"init.mp4\"")
+        assertTrue(
+            HlsParser.parseMedia(
+                "#EXTM3U\n#EXTINF:6,\nseg.m4s\n#EXT-X-ENDLIST\n#EXT-X-MAP:URI=\"init.mp4\"\n", base,
+            ).problem!!.contains("EXT-X-MAP"),
+        )
         // ENDLIST harus persis dan segmen sesudahnya ditolak.
         assertTrue(HlsParser.parseMedia("#EXTM3U\n#EXTINF:6,\nseg.ts\n#EXT-X-ENDLISTXYZ\n", base).live)
         bad("#EXTINF:6,\nseg.ts\n#EXT-X-ENDLIST\n#EXTINF:6,\nlain.ts")

@@ -182,7 +182,8 @@ internal class HlsTransport(
         // tiap tulisan, dan memotong di tengah sink terbuka justru menggeser posisi tulis.
         var resumeBoundary = -1 // potongan pertama yang diunduh ulang sesudah pemotongan
         var resumeWritten = 0L // byte potongan batas yang tadinya sudah tertulis sebelum dipotong
-        if (e.prefilled && e.done > 0L) {
+        val prefilledBytes = e.prefilled && e.done > 0L // byte salinan zip lama sudah di dalam zip, tidak bisa dipotong/di-restart
+        if (prefilledBytes) {
             // byte salinan zip lama sudah di dalam zip baru dan tidak bisa dipotong: hanya boleh diteruskan
             // kalau seluruhnya terverifikasi catatan; selain itu gagal terang, jangan COMPLETE campuran
             if (HlsIndex.verifiedDone(sizes, prefix.get(), e.done) < e.done) {
@@ -219,8 +220,99 @@ internal class HlsTransport(
         var cum = 0L // posisi awal potongan ini di file hasil
         var finished = 0
         var ok = false
-        var discard = false // v0.36.642 r2: catatan ukuran trek DASH yang gagal cek tidak boleh dipakai resume
+        var discard = false // catatan yang bikin resume nyangkut permanen dibuang di finally (DASH 642 r2, batas tanpa CRC 644 r2)
         try {
+            // v0.36.644: resume/retry tepat di batas potongan tidak punya byte batas yang
+            // diverifikasi CRC: potongan selesai dilewati, potongan berikut already=0.
+            // Pindah host/direktori atau rotasi query segmen/kunci dengan nama dan tanda
+            // varian sama dulu menyambung ekor versi lain ke prefix lama lalu COMPLETE.
+            // Harga: potongan terakhir yang selesai diunduh ulang sekali untuk dicocokkan
+            // ukuran+CRC-nya (hlsUnit membuang semua byte-nya, nol yang ditulis) sebelum
+            // ekor apa pun ditulis, di jalur paralel maupun sekuensial. Tanpa catatan CRC
+            // penuh potongan itu (catatan lama/tertinggal) tidak ada bukti isi: sink
+            // belum dibuka mulai ulang dari nol, sink terbuka gagal terang, bukan
+            // sambung buta. Batas di potongan terakhir tidak diverifikasi:
+            // tidak ada ekor yang bisa tercampur.
+            if (e.done > 0L) {
+                var cumBefore = 0L
+                var boundary = -1
+                for (i in units.indices) {
+                    val known = sizes[i]
+                    // r2: hanya ukuran terbukti yang menandai batas. Prefix CRC yang berakhir
+                    // persis di e.done dengan sizes[i] provisional negatif adalah keadaan
+                    // normal jeda di tengah potongan, bukan potongan utuh: potongan itu
+                    // diunduh ulang dan dicek CRC oleh loop biasa di bawah.
+                    if (known < 0L || known > e.done - cumBefore) break
+                    if (cumBefore + known == e.done) {
+                        boundary = i
+                        break
+                    }
+                    cumBefore += known
+                }
+                if (boundary >= 0 && boundary < units.lastIndex) {
+                    val recorded = prefix.get()?.takeIf {
+                        it.index == boundary && it.len == e.done - cumBefore && sizes[boundary] == it.len
+                    }
+                    if (recorded == null) {
+                        if (!e.open && !prefilledBytes) {
+                            // r3: proses dimatikan paksa bisa meninggalkan .part persis di
+                            // batas sementara catatan CRC masih menunjuk potongan lain.
+                            // Sink belum dibuka, jadi sisa lama belum masuk tujuan sesi
+                            // ini: mulai ulang dari nol (begin(0) menyisihkan .part lama)
+                            // tanpa memunculkan FATAL sekali yang tidak bisa ditindak user.
+                            Log.i("BungkusHls", "batas tanpa CRC sink belum dibuka, mulai ulang dari nol n=${e.name}")
+                            e.done = 0L
+                            sizes.fill(-1L) // r4: ukuran sesi lama ikut dibuang; isi server yang berubah ukuran tidak dinilai lawan catatan lama sesudah putus di tengah
+                            prefix.set(null)
+                            resumeBoundary = -1
+                            resumeWritten = 0L
+                        } else {
+                            // r2: buang catatannya. Kalau disimpan apa adanya, tiap Lanjutkan
+                            // menabrak batas yang sama dan FATAL lagi tanpa pernah pulih;
+                            // percobaan berikutnya mulai bersih dari nol. Sink terbuka
+                            // tidak bisa dipotong di sini, jadi tetap gagal terang.
+                            discard = true
+                            note(e, "hls", "batas potongan ${boundary + 1} dari ${units.size} tanpa catatan CRC, sisa tidak disambung")
+                            return Pump.FATAL
+                        }
+                    }
+                    if (recorded != null) {
+                        // r3: di DASH potongan batas adalah seluruh trek video. Kalau trek
+                        // suara sedang 403, memverifikasi video dulu membakar kuota penuh
+                        // tiap Lanjutkan tanpa peluang selesai. Probe ekor 1 byte dulu;
+                        // gagal = INTERRUPTED sebelum video diminta. Probe lolos tidak
+                        // melemahkan verifikasi: CRC video tetap dicocokkan penuh.
+                        if (src.dash) {
+                            val tail = probeDashTail(c, e, units[boundary + 1], ownedHeaders, host)
+                            if (tail != null) return tail
+                        }
+                        var tries = 0
+                        while (true) {
+                            try {
+                                val verifiedSize = hlsUnit(
+                                    c, e, units[boundary], ownedHeaders, host, keys, cumBefore,
+                                    recorded.len, boundary, prefix, noteWritten,
+                                ) { }
+                                if (verifiedSize == HLS_PAUSED) return Pump.PAUSED
+                                sizes[boundary] = recorded.len // ukuran terbukti dari verifikasi; jangan diunduh ketiga kali
+                                break
+                            } catch (fatal: HlsFatal) {
+                                note(e, "hls", "potongan ${boundary + 1} dari ${units.size}: ${fatal.message.orEmpty()}".trim())
+                                return Pump.FATAL
+                            } catch (ex: IOException) {
+                                if (isPaused()) return Pump.PAUSED
+                                tries++
+                                if (tries >= HLS_UNIT_TRIES) {
+                                    note(e, "hls", "verifikasi batas potongan ${boundary + 1} dari ${units.size}: ${ex.message.orEmpty()}".trim())
+                                    return Pump.INTERRUPTED
+                                }
+                                Thread.sleep(800L * tries)
+                                c.check()
+                            }
+                        }
+                    }
+                }
+            }
             // v0.36.8: beberapa koneksi sekaligus. FALLBACK (potongan terlalu besar untuk ditahan di memori) = lanjut satu per satu
             // dari yang sudah tertulis; hasil lain (PAUSED/INTERRUPTED) langsung dikembalikan seperti jalur satu per satu.
             if (conns > 1 && units.size > 1) {
@@ -311,6 +403,54 @@ internal class HlsTransport(
         } finally {
             if (ok || discard) HlsIndex.clear(idxKey) else saveIndex()
         }
+    }
+
+    /**
+     * v0.36.644 r3: cek trek ekor DASH (suara) masih bisa diambil sebelum trek
+     * video yang sudah selesai diverifikasi ulang penuh. Satu permintaan
+     * Range 0-0, badan tidak dibaca; server yang menolak Range diulang GET
+     * biasa dan langsung ditutup sesudah header. Hasil null = ekor tersedia,
+     * lanjut verifikasi; selain itu Pump yang harus dikembalikan pemanggil.
+     */
+    private fun probeDashTail(
+        c: Ctx,
+        e: Entry,
+        tail: HlsUnit,
+        headers: Map<String, String>,
+        host: String?,
+    ): Pump? {
+        val httpUrl = tail.url.toHttpUrlOrNull() ?: run {
+            note(e, "hls", "alamat trek suara tidak valid, verifikasi video ditunda")
+            return Pump.INTERRUPTED
+        }
+        val hdr = HlsIo.headersFor(headers, host, tail.url)
+        for (withRange in listOf(true, false)) {
+            c.check()
+            if (isPaused()) return Pump.PAUSED
+            val rb = Request.Builder().url(httpUrl).header("User-Agent", UA)
+            for ((n, v) in hdr) rb.header(n, v)
+            if (withRange) rb.header("Range", "bytes=0-0")
+            val call = wire.segmentClient.newCall(rb.build())
+            wire.activeCalls.add(call)
+            try {
+                val code = call.execute().use { it.code }
+                if (code == 200 || code == 206) return null
+                if (withRange && (code == 400 || code == 405 || code == 416)) continue
+                if (code == 416) {
+                    note(e, "hls", "trek suara kosong: server membalas 416 tanpa isi")
+                    return Pump.FATAL
+                }
+                note(e, "hls", "trek suara HTTP $code, verifikasi video ditunda")
+                return Pump.INTERRUPTED
+            } catch (ex: IOException) {
+                if (isPaused()) return Pump.PAUSED
+                note(e, "hls", "trek suara: ${ex.message.orEmpty()}, verifikasi video ditunda".trim())
+                return Pump.INTERRUPTED
+            } finally {
+                wire.activeCalls.remove(call)
+            }
+        }
+        return Pump.INTERRUPTED
     }
 
     /**
@@ -590,11 +730,15 @@ internal class HlsTransport(
                         // prefix di tujuan sekarang [total] byte dengan CRC ini; dicatat untuk resume berikutnya
                         if (!deferPrefix) prefix.set(HlsIndex.Prefix(unitIndex, total, crc.value))
                         noteWritten(len.toLong()) // DM1: simpan berkala lintas potongan, bukan per potongan
-                        val now = System.currentTimeMillis()
-                        if (now - e.emitAt > 200) {
-                            e.emitAt = now
-                            emit(c, e)
-                        }
+                    }
+                    // r3: byte yang dilewati (verifikasi batas persis / resume tengah
+                    // potongan) tidak menaikkan e.done, tapi unduhan sedang berjalan.
+                    // Emit berkala juga di fase skip supaya progres/kecepatan tidak
+                    // kelihatan macet selama potongan besar diverifikasi.
+                    val now = System.currentTimeMillis()
+                    if (now - e.emitAt > 200) {
+                        e.emitAt = now
+                        emit(c, e)
                     }
                 }
                 if (total == 0L) throw HlsFatal("potongan kosong: server membalas 200 tanpa isi")

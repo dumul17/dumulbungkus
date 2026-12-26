@@ -32,7 +32,8 @@ class HlsVariant(
      * v0.36.640 r3: tanda identitas varian master (resolusi, bandwidth, codecs, audio terpisah)
      * untuk [HlsIndex.tokenKeyOf]. Nama segmen yang sama di direktori varian lain (720p vs 1080p)
      * bukan token CDN: tanpa tanda ini retry yang berganti varian menyambung ekor varian baru ke
-     * prefix varian lama di batas segmen, tempat CRC tidak mengecek apa pun. Urutan/kapitalisasi
+     * prefix varian lama di batas segmen (sejak 644 batas itu diverifikasi CRC, tanda ini tetap
+     * menolak ganti varian yang segmen batasnya kebetulan identik). Urutan/kapitalisasi
      * codecs dinormalkan supaya master yang sama tidak dianggap varian lain.
      */
     fun identitySign(): String =
@@ -248,6 +249,7 @@ object HlsParser {
         var lastEndUrl = ""
         var rangeChainBroken = false // segmen/MAP utuh di tengah memutus rantai lanjutan
         var hasInit = false
+        var mapAwaitingSegment = false // v0.36.644: MAP terakhir belum diikuti segmen (yatim/dobel)
         var firstSegExt = ""
         var index = 0L
         val units = ArrayList<HlsUnit>()
@@ -269,6 +271,7 @@ object HlsParser {
                 }
                 l == "#EXT-X-ENDLIST" -> {
                     if (pendingRange != null) markProblem("EXT-X-BYTERANGE tanpa segmen")
+                    if (mapAwaitingSegment) markProblem("EXT-X-MAP tanpa segmen")
                     pendingRange = null
                     ended = true
                 }
@@ -305,6 +308,10 @@ object HlsParser {
                     }
                 }
                 l.startsWith("#EXT-X-MAP:") -> {
+                    // v0.36.644: MAP yatim/dobel/sesudah ENDLIST dulu jadi unit init di ekor atau
+                    // init dobel lalu COMPLETE korup; kembar segmen sesudah ENDLIST (641).
+                    if (ended) markProblem("EXT-X-MAP sesudah EXT-X-ENDLIST")
+                    if (mapAwaitingSegment) markProblem("EXT-X-MAP ganda tanpa segmen")
                     if (pendingRange != null) markProblem("EXT-X-BYTERANGE menyeberangi EXT-X-MAP")
                     pendingRange = null
                     val a = attrsStrict(l.substringAfter(':'))
@@ -329,8 +336,11 @@ object HlsParser {
                         }
                         // bagian inisialisasi hanya dibuka kalau playlist memberi IV-nya sendiri
                         val k = key?.takeIf { it.iv != null }
-                        units.add(HlsUnit(url, if (r != null) start else 0L, r?.first ?: -1L, k, k?.iv))
-                        hasInit = true
+                        if (!ended) {
+                            units.add(HlsUnit(url, if (r != null) start else 0L, r?.first ?: -1L, k, k?.iv))
+                            hasInit = true
+                            mapAwaitingSegment = true
+                        }
                         // v0.36.641 r2: MAP hanya mengisi rantai lanjutan sebelum segmen pertama
                         // (satu berkas MAP+segmen). MAP berulang di tengah tidak boleh menimpa
                         // akhir segmen sebelumnya; lanjutan tanpa offset menyambung segmen itu.
@@ -371,6 +381,7 @@ object HlsParser {
                     val seq = seqBase + index
                     if (seq < seqBase) markProblem("EXT-X-MEDIA-SEQUENCE melewati batas")
                     index++
+                    mapAwaitingSegment = false
                     val r = pendingRange
                     pendingRange = null
                     var start = -1L
@@ -407,6 +418,7 @@ object HlsParser {
             }
         }
         if (pendingRange != null) markProblem("EXT-X-BYTERANGE tanpa segmen")
+        if (mapAwaitingSegment) markProblem("EXT-X-MAP tanpa segmen")
 
         if (problem == null && index == 0L) problem = "playlist kosong"
         val ext = when {

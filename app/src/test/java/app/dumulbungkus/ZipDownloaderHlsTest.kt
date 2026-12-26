@@ -12,6 +12,7 @@ import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.core.HeadProbe
 import app.dumulbungkus.media.HlsIndex
 import app.dumulbungkus.media.HlsParser
+import app.dumulbungkus.media.HlsUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -223,6 +224,7 @@ class ZipDownloaderHlsTest {
         val units = HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units
         val key = HlsIndex.keyOf(name, units)
         HlsIndex.save(key, longArrayOf(seg0.size.toLong(), seg1.size.toLong(), -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, seg1.size.toLong(), crcOf(seg1, seg1.size)))
         val folder = MemoryFolder()
         folder.partials[name] = seg0 + seg1
         val resumeAt = (seg0.size + seg1.size).toLong()
@@ -234,10 +236,11 @@ class ZipDownloaderHlsTest {
             assertTrue(joined.contentEquals(folder.finals.getValue(name))) // .part diteruskan jadi file utuh yang sama
             assertTrue(folder.partials.isEmpty())
             assertEquals(listOf("begin:$name:$resumeAt", "end:$name"), folder.calls.toList()) // dibuka di byte terakhir, bukan dari nol
-            // hanya segmen terakhir yang diunduh; dua yang sudah tertulis dilewati tanpa satu pun permintaan
+            // v0.36.644: segmen batas persis (seg1) diunduh ulang sekali untuk verifikasi
+            // CRC sebelum ekor ditulis; seg0 yang lebih awal tetap dilewati tanpa permintaan
             assertEquals(1, server.hitsOn("/hls/index.m3u8").size)
             assertTrue(server.hitsOn("/hls/seg0.ts").isEmpty())
-            assertTrue(server.hitsOn("/hls/seg1.ts").isEmpty())
+            assertEquals(1, server.hitsOn("/hls/seg1.ts").size)
             assertEquals(1, server.hitsOn("/hls/seg2.ts").size)
         } finally {
             HlsIndex.clear(key)
@@ -905,7 +908,9 @@ class ZipDownloaderHlsTest {
             val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
             assertTrue(failed.isEmpty())
             assertTrue(joined.contentEquals(folder.finals.getValue(name)))
-            assertTrue(server.hitsOn("/hls/token2/seg0.ts").isEmpty()) // catatan migrasi: seg0 tidak diunduh ulang
+            // v0.36.644: catatan migrasi, tapi seg0 di batas persis diverifikasi CRC sekali
+            // dari alamat token baru sebelum seg1 ditulis
+            assertEquals(1, server.hitsOn("/hls/token2/seg0.ts").size)
             assertEquals(1, server.hitsOn("/hls/token2/seg1.ts").size)
         } finally {
             HlsIndex.clear(key1); HlsIndex.clear(key2)
@@ -1597,6 +1602,277 @@ class ZipDownloaderHlsTest {
         assertTrue((video + audio).contentEquals(folder.finals.getValue(name)))
         assertEquals(2, server.hitsOn("/dash/video.mp4").size)
         assertEquals(2, server.hitsOn("/dash/audio.mp4").size)
+    }
+
+    /**
+     * v0.36.644: resume tepat di batas segmen + query segmen berotasi (id=2) dengan isi
+     * sama ukuran beda isi. Query dibuang dari kunci catatan, jadi tanpa verifikasi batas
+     * ekor versi baru menyambung prefix lama lalu COMPLETE; sekarang FATAL berubah isi
+     * dan segmen ekor tidak pernah diminta.
+     */
+    @Test fun exactBoundaryQueryRotationChangedContentFails() {
+        val changed = FakeServer.pattern(seg1.size, 44)
+        val queryPlaylist = playlistText.replace("seg1.ts", "seg1.ts?id=2").replace("seg2.ts", "seg2.ts?id=2")
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, queryPlaylist.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, changed, honorRange = false) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(queryPlaylist, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), seg1.size.toLong(), -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, seg1.size.toLong(), crcOf(seg1, seg1.size)))
+        val folder = MemoryFolder()
+        val partial = seg0 + seg1
+        folder.partials[name] = partial
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah isi"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(partial.contentEquals(folder.partials.getValue(name)))
+            assertEquals(1, server.hitsOn("/hls/seg1.ts").size) // verifikasi batas
+            assertTrue(server.hitsOn("/hls/seg2.ts").isEmpty()) // ekor tidak ditulis
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.644: kembar paralel verifikasi batas persis; isi batas berubah = FATAL sebelum ekor. */
+    @Test fun parallelExactBoundaryChangedContentFails() {
+        val changed = FakeServer.pattern(seg1.size, 44)
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, changed, honorRange = false) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 3 })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), seg1.size.toLong(), -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, seg1.size.toLong(), crcOf(seg1, seg1.size)))
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah isi"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(server.hitsOn("/hls/seg2.ts").isEmpty())
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /**
+     * v0.36.644 r2: jeda di tengah segmen non-terakhir bukan batas persis. Ukuran seg1 masih
+     * provisional negatif (deklarasi Content-Length) dan prefix CRC berakhir persis di byte
+     * tertulis; blok pfx 644 asli menganggapnya potongan utuh lalu FATAL berubah ukuran.
+     * Sekarang seg1 diunduh ulang, CRC prefix dicocokkan loop biasa, ekornya disambung.
+     */
+    @Test fun midSegmentPauseWithProvisionalSizeResumesAndCompletes() {
+        mount()
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        val half = seg1.size / 2
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size.toLong() - 1L, -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, half.toLong(), crcOf(seg1, half)))
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1.copyOf(half)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+            assertTrue(server.hitsOn("/hls/seg0.ts").isEmpty()) // segmen selesai dilewati
+            assertEquals(1, server.hitsOn("/hls/seg1.ts").size) // diunduh ulang untuk CRC + ekor
+            assertEquals(1, server.hitsOn("/hls/seg2.ts").size)
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /**
+     * v0.36.644 r3: batas persis tanpa catatan CRC penuh, sink belum dibuka
+     * (proses dimatikan paksa di jendela simpan): mulai ulang dari nol tanpa
+     * FATAL sekali, .part lama disisihkan, hasil versi sekarang utuh.
+     */
+    @Test fun exactBoundaryWithoutCrcRecordRestartsCleanly() {
+        mount()
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), seg1.size.toLong(), -1L))
+        val folder = MemoryFolder()
+        val partial = seg0 + seg1
+        folder.partials[name] = partial
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+            assertTrue(folder.asides.values.any { partial.contentEquals(it) })
+            assertEquals(1, server.hitsOn("/hls/seg0.ts").size)
+            assertEquals(1, server.hitsOn("/hls/seg1.ts").size)
+            assertEquals(1, server.hitsOn("/hls/seg2.ts").size)
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /**
+     * v0.36.644 r4: mulai ulang batas tanpa CRC membuang juga ukuran sesi lama.
+     * Isi server berubah ukuran, lalu putus di tengah potongan pertama:
+     * percobaan ulang tidak boleh membandingkan versi baru dengan ukuran lama
+     * (FATAL "berubah ukuran" yang nyangkut), harus COMPLETE isi baru.
+     */
+    @Test fun exactBoundaryRestartWithChangedSizeAndMidSegmentDropCompletes() {
+        val seg0Now = FakeServer.pattern(40_000, 91) // dulu 30.000 di catatan
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, n ->
+            if (n == 1) {
+                val o = ex.begin(200, seg0Now.size.toLong(), "Content-Type" to "application/octet-stream")
+                o.write(seg0Now, 0, 10_000)
+                o.flush()
+                ex.drop() // putus di tengah potongan pertama sesudah restart
+            } else {
+                FakeServer.serveData(ex, seg0Now, honorRange = false)
+            }
+        }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, seg1, honorRange = false) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), seg1.size.toLong(), -1L)) // ukuran lama, tanpa prefix CRC
+        val folder = MemoryFolder()
+        val partial = seg0 + seg1
+        folder.partials[name] = partial
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue((seg0Now + seg1 + seg2).contentEquals(folder.finals.getValue(name)))
+            assertTrue(folder.asides.values.any { partial.contentEquals(it) })
+            assertEquals(2, server.hitsOn("/hls/seg0.ts").size) // putus sekali, ulang sekali
+            assertEquals(1, server.hitsOn("/hls/seg1.ts").size)
+            assertEquals(1, server.hitsOn("/hls/seg2.ts").size)
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /**
+     * v0.36.644 r3: verifikasi batas persis melewati byte yang sudah tertulis;
+     * progres tetap di-emit selagi skip, bukan diam sampai ekor tertulis.
+     */
+    @Test fun exactBoundaryVerificationEmitsProgressWhileSkipping() {
+        val secondHalf = AtomicBoolean(false)
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ ->
+            val out = ex.begin(200, seg1.size.toLong(), "Content-Type" to "application/octet-stream")
+            out.write(seg1, 0, 65_536)
+            out.flush()
+            Thread.sleep(350)
+            secondHalf.set(true)
+            out.write(seg1, 65_536, seg1.size - 65_536)
+            out.flush()
+        }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), seg1.size.toLong(), -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, seg1.size.toLong(), crcOf(seg1, seg1.size)))
+        val folder = MemoryFolder()
+        val partial = seg0 + seg1
+        folder.partials[name] = partial
+        val emittedAfterSecondHalf = CopyOnWriteArrayList<Boolean>()
+        try {
+            val failed = runBlocking {
+                dl.downloadToFolder(plan, folder) { p ->
+                    if (p.fileBytes == partial.size.toLong()) emittedAfterSecondHalf += secondHalf.get()
+                }
+            }
+            assertTrue(failed.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+            assertTrue("emit progres selagi verifikasi skip", emittedAfterSecondHalf.contains(true))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /**
+     * v0.36.644 r3: DASH video selesai, suara 403. Probe ekor 1 byte gagal
+     * sebelum verifikasi, jadi trek video tidak diunduh ulang penuh tiap
+     * Lanjutkan; sesudah suara pulih verifikasi CRC tetap jalan dan selesai.
+     */
+    @Test fun dashBoundaryAudioForbiddenDoesNotReverifyVideo() {
+        val video = FakeServer.pattern(200_000, 83)
+        val audio = FakeServer.pattern(50_000, 84)
+        server.route("/dash/video.mp4") { ex, _ -> FakeServer.serveData(ex, video, honorRange = false) }
+        server.route("/dash/audio.mp4") { ex, _ -> FakeServer.serveStatus(ex, 403) }
+        val extractor = object : Extractor {
+            override val id: String = "fakedash"
+            override val label: String = "FakeDash"
+            override val needsLogin: Boolean = false
+            override fun canHandle(url: String): Boolean = true
+            override fun keyOf(url: String): String = url
+            override suspend fun fetch(url: String): ShareInfo = throw UnsupportedOperationException("tidak dipakai")
+            override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> =
+                listOf(DownloadSource("dash", "${server.base}/dash/video.mp4", dash = true, dashAudio = "${server.base}/dash/audio.mp4"))
+        }
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val file = RemoteFile(
+            path = "/Album/video.dash", name = "video.dash",
+            size = (video.size + audio.size).toLong(), dlink = "${server.base}/dash/video.mp4",
+        )
+        val plan = dl.plan(share(file), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val units = listOf(
+            HlsUnit("${server.base}/dash/video.mp4", 0L, -1L, null, null),
+            HlsUnit("${server.base}/dash/audio.mp4", 0L, -1L, null, null),
+        )
+        val key = HlsIndex.keyOf(name, units)
+        HlsIndex.clear(key)
+        HlsIndex.save(key, longArrayOf(video.size.toLong(), -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(0, video.size.toLong(), crcOf(video, video.size)))
+        val folder = MemoryFolder()
+        folder.partials[name] = video
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("trek suara HTTP 403"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(video.contentEquals(folder.partials.getValue(name)))
+            assertTrue(server.hitsOn("/dash/video.mp4").isEmpty()) // kuota video tidak dibakar
+            assertEquals(1, server.hitsOn("/dash/audio.mp4").size) // probe 1 byte saja
+            server.route("/dash/audio.mp4") { ex, _ -> FakeServer.serveData(ex, audio) }
+            val retryPlan = dl.plan(share(file), keepFolders = true, reserveReport = false)
+            val retryFailed = runBlocking { dl.downloadToFolder(retryPlan, folder) { } }
+            assertTrue(retryFailed.isEmpty())
+            assertTrue((video + audio).contentEquals(folder.finals.getValue(name)))
+            assertEquals(1, server.hitsOn("/dash/video.mp4").size) // verifikasi CRC sekali
+            assertEquals(3, server.hitsOn("/dash/audio.mp4").size) // probe gagal + probe lolos + unduh
+        } finally {
+            HlsIndex.clear(key)
+        }
     }
 
     /** v0.36.642 r2: badan segmen HTTP/1.1 saja; stream yang ditahan growTo tidak berbagi window HTTP/2. */
