@@ -205,9 +205,9 @@ internal class HitDownloads(
         val wifi = Prefs.wifiOnly(app)
         scope.launch {
             val extractor = DirectExtractor(rememberHeaders = { from, to ->
-                val src = SniffHeaders.get(app, from, memoryOnly = incog)
-                SniffHeaders.putAlias(app, to, if (src.isEmpty()) "" else SniffHeaders.ownerOf(app, from, memoryOnly = incog), memoryOnly = incog)
-            }, headersFor = { SniffHeaders.get(app, it, memoryOnly = incog) }, ownerFor = { SniffHeaders.ownerOf(app, it, memoryOnly = incog) })
+                // spekulatif (semua varian master): anti-destruktif, titipan antre/jeda tidak ditimpa
+                SniffHeaders.rememberAlias(app, from, to, memoryOnly = incog)
+            }, snapshotFor = { SniffHeaders.headersAndOwner(app, it, memoryOnly = incog) })
             for (h in todo) {
                 try {
                     var link = fbLinks[h.key] ?: h.url
@@ -243,10 +243,11 @@ internal class HitDownloads(
     private suspend fun chooseHls(app: android.content.Context, h: SniffHit, extractor: DirectExtractor, incog: Boolean): String? {
         val choices = extractor.hlsChoices(h.url) ?: return HlsMark.mark(h.url)
         val picked = if (choices.size == 1) choices[0] else askQuality(h, choices) ?: return null
-        // v0.36.646: hanya kualitas terpilih yang dialiaskan ke pemilik master (menimpa basi);
-        // header disaring per tujuan saat unduh, varian lintas situs tidak menerima cookie master
-        val src = SniffHeaders.get(app, h.url, memoryOnly = incog)
-        SniffHeaders.putAlias(app, picked.variant.url, if (src.isEmpty()) "" else SniffHeaders.ownerOf(app, h.url, memoryOnly = incog), memoryOnly = incog)
+        // Hanya kualitas terpilih yang dialiaskan ke pemilik master; ini pilihan eksplisit yang akan diantrekan,
+        // jadi force: alias lama ke pemilik lain dipindah (master tanpa header = alias lama diputus), tetapi entri
+        // langsung di alamat varian tetap dipertahankan. Header disaring per tujuan saat unduh, varian lintas
+        // situs tidak menerima cookie master.
+        SniffHeaders.rememberAlias(app, h.url, picked.variant.url, memoryOnly = incog, force = true)
         return HlsMark.mark(picked.variant.url)
     }
 

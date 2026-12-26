@@ -75,10 +75,12 @@ class DirectExtractor(
     private val laneId: String = DirectSource.id,
     /** v0.36.646: alamat turunan (varian/rendition) jadi alias header pemilik [from], tanpa salinan cookie. */
     private val rememberHeaders: (from: String, to: String) -> Unit = { _, _ -> },
-    /** v0.36.0: header titipan browser mini (`SniffHeaders`) untuk sebuah alamat; kosong = tidak ada (link biasa). */
-    private val headersFor: (String) -> Map<String, String> = { emptyMap() },
-    /** v0.36.646: alamat pemilik header titipan [headersFor] (target alias); null = alamat itu sendiri. */
-    private val ownerFor: (String) -> String? = { null },
+    /**
+     * Header titipan browser mini (`SniffHeaders`) + alamat pemiliknya sebagai SATU snapshot atomik; kosong = tidak
+     * ada (link biasa), pemilik null = alamat itu sendiri. Jangan dipecah jadi baca header lalu baca pemilik:
+     * Cek bersamaan bisa memindah alias di antaranya dan cookie pemilik lama lolos ke host pemilik baru.
+     */
+    private val snapshotFor: (String) -> Pair<Map<String, String>, String?> = { emptyMap<String, String>() to null },
 ) : Extractor {
 
     override val id: String get() = laneId
@@ -97,8 +99,10 @@ class DirectExtractor(
         .build()
 
     /** v0.36.646: header titipan [from] disaring per tujuan dari pemilik asalnya, tidak pernah ditimpa hasil saringan. */
-    private fun headersTo(from: String, target: String): Map<String, String> =
-        HlsIo.headersFor(headersFor(from), ownerFor(from) ?: from, target)
+    private fun headersTo(from: String, target: String): Map<String, String> {
+        val (headers, owner) = snapshotFor(from)
+        return HlsIo.headersFor(headers, owner ?: from, target)
+    }
 
     private class Probe(
         val size: Long, // 0 = tidak diketahui
@@ -162,14 +166,16 @@ class DirectExtractor(
         if (file.kind == MediaKind.DASH) {
             val parts = DashMark.parse(file.dlink)
             if (parts != null) {
-                val hdr = headersFor(file.dlink) + mapOf("Accept-Encoding" to "identity")
-                return listOf(DownloadSource("dash", parts.video, hdr, null, dash = true, dashAudio = parts.audio, headerOwner = ownerFor(file.dlink)))
+                val (titipan, owner) = snapshotFor(file.dlink)
+                val hdr = titipan + mapOf("Accept-Encoding" to "identity")
+                return listOf(DownloadSource("dash", parts.video, hdr, null, dash = true, dashAudio = parts.audio, headerOwner = owner))
             }
         }
         // v0.36.7: playlist HLS: alamat dasar tanpa penanda, header browser mini tetap ikut (Referer dan cookie sering wajib)
         if (file.kind == MediaKind.HLS) {
-            val hdr = headersFor(file.dlink) + mapOf("Accept-Encoding" to "identity")
-            return listOf(DownloadSource("hls", HlsMark.plain(file.dlink), hdr, null, hls = true, headerOwner = ownerFor(file.dlink)))
+            val (titipan, owner) = snapshotFor(file.dlink)
+            val hdr = titipan + mapOf("Accept-Encoding" to "identity")
+            return listOf(DownloadSource("hls", HlsMark.plain(file.dlink), hdr, null, hls = true, headerOwner = owner))
         }
         // identity: OkHttp tidak menambah gzip sendiri, jadi ukuran dan Range selalu menyangkut byte file yang asli
         // header browser mini (UA, Referer, Cookie) lebih dulu; identity tetap menang supaya ukuran dan Range menyangkut byte asli
@@ -188,8 +194,8 @@ class DirectExtractor(
      */
     private fun fetchDash(full: String, scope: ExtractScope): ShareInfo {
         val parts = DashMark.parse(full) ?: throw FriendlyException(R.string.err_fb_video_invalid)
-        val headers = headersFor(full)
-        val owner = ownerFor(full) ?: full
+        val (headers, ownerTitipan) = snapshotFor(full)
+        val owner = ownerTitipan ?: full
         val vUrl = DirectLinks.parse(parts.video) ?: throw FriendlyException(R.string.err_fb_video_invalid)
         if (vUrl.scheme != "https") throw FriendlyException(R.string.err_http_unsupported)
         val pv = probe(vUrl, HlsIo.headersFor(headers, owner, vUrl.toString()), scope)
@@ -305,8 +311,8 @@ class DirectExtractor(
      */
     private fun fetchHls(u: HttpUrl, preloaded: Pair<String, String>?, scope: ExtractScope): ShareInfo {
         val url = plainUrl(u)
-        val headers = headersFor(u.toString())
-        val owner = ownerFor(u.toString()) ?: url
+        val (headers, ownerTitipan) = snapshotFor(u.toString())
+        val owner = ownerTitipan ?: url
         val (text, finalUrl) = preloaded ?: getText(url, HlsIo.headersFor(headers, owner, url), scope)
         if (!HlsParser.isPlaylist(text)) throw FriendlyException(R.string.err_not_hls)
         val base = hlsBaseName(u)
@@ -469,8 +475,8 @@ class DirectExtractor(
             throw FriendlyException(R.string.err_http_unsupported_hint)
         }
         val plain = plainUrl(u)
-        val headers = headersFor(u.toString())
-        val owner = ownerFor(u.toString()) ?: plain
+        val (headers, ownerTitipan) = snapshotFor(u.toString())
+        val owner = ownerTitipan ?: plain
         val (text, finalUrl) = getText(plain, HlsIo.headersFor(headers, owner, plain), scope)
         if (!HlsParser.isPlaylist(text)) throw FriendlyException(R.string.err_not_hls)
         val variants = HlsParser.parseMaster(text, finalUrl) ?: return@withContext null

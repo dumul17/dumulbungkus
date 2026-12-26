@@ -5,6 +5,7 @@ import app.dumulbungkus.core.HlsMark
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.EngineWire
+import app.dumulbungkus.download.FailedFile
 import app.dumulbungkus.download.ZipDownloader
 import app.dumulbungkus.download.deferHlsPrefix
 import app.dumulbungkus.download.hlsLeaseEstimate
@@ -838,6 +839,155 @@ class ZipDownloaderHlsTest {
             assertTrue(failed2.isEmpty())
             assertEquals(10, server.hitsOn("/hls/seg1.ts").size)
             assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /**
+     * Klaster 1 sweep v646 (regresi 645): resume sisa lama 100.000 byte seg1 dengan catatan
+     * CRC 100.000, sesi ini menulis ekor chunked sampai 110.000 lalu putus (prefix persisten
+     * sengaja tidak maju), retry sink terbuka yang sama kini dilayani [changed]. Dulu retry
+     * hanya memverifikasi 100.000 pertama: versi menyusut/beda isi sesudahnya diterima dan
+     * seg2 tersambung bergeser/campuran jadi COMPLETE. Sekarang CRC ekor memori sesi ini
+     * (110.000) wajib cocok sebelum ekor baru ditulis. [parallelRetry] = gangguan menutup
+     * tiga percobaan potongan sekuensial, retry file berikutnya masuk jalur paralel.
+     * Hasil: daftar gagal, folder, dan kunci catatan (pemanggil membersihkan kuncinya).
+     */
+    private fun openSinkTailRetry(
+        parallelRetry: Boolean,
+        changed: ByteArray,
+        freshProvisional: Boolean = false,
+    ): Triple<List<FailedFile>, MemoryFolder, String> {
+        val conns = AtomicInteger(1)
+        val cutHits = if (parallelRetry) 3 else 1
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, n ->
+            if (n <= cutHits) {
+                if (parallelRetry && n == cutHits) conns.set(3) // retry file berikut masuk paralel, sink tetap terbuka
+                FakeServer.serveChunkedCut(ex, seg1, 110_000)
+            } else {
+                FakeServer.serveChunked(ex, changed)
+            }
+        }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { conns.get() })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        val folder = MemoryFolder()
+        if (freshProvisional) {
+            // seg1 segar (belum ada byte tertulis) tapi deklarasi lama 150.000 tercatat
+            // provisional: chunked membuat prefix ditunda walau already=0 di tulisan pertama.
+            HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+            HlsIndex.savePrefix(key, HlsIndex.Prefix(0, seg0.size.toLong(), crcOf(seg0, seg0.size)))
+            folder.partials[name] = seg0
+        } else {
+            HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -1L, -1L))
+            HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 100_000L, crcOf(seg1, 100_000)))
+            folder.partials[name] = seg0 + seg1.copyOf(100_000)
+        }
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+        return Triple(failed, folder, key)
+    }
+
+    /** Klaster 1 sweep v646, sekuensial menyusut: versi baru 105.000, awalan 100.000 sama, ekor tertulis 110.000. */
+    @Test fun openSinkRetryShrunkChunkedFailsInsteadOfShifting() {
+        val (failed, folder, key) = openSinkTailRetry(parallelRetry = false, changed = seg1.copyOf(105_000))
+        try {
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("menyusut"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(server.hitsOn("/hls/seg2.ts").isEmpty()) // berhenti sebelum segmen berikut tersambung bergeser
+            // CRC ekor hanya di memori: catatan persisten tetap 100.000, tidak teracuni
+            val prefix = HlsIndex.loadPrefix(key)!!
+            assertEquals(100_000L, prefix.len)
+            assertEquals(crcOf(seg1, 100_000), prefix.crc)
+            // antar-sesi pulih: ekor tak terverifikasi dipotong ke catatan, versi lama COMPLETE utuh
+            server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveData(ex, seg1, honorRange = false) }
+            val extractor = HlsFakeExtractor()
+            val dl = ZipDownloader(extractorFor = { extractor })
+            val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+            val failed2 = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed2.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.values.single()))
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** Klaster 1 sweep v646, sekuensial beda isi: versi baru lebih panjang, beda mulai sesudah catatan 100.000. */
+    @Test fun openSinkRetryChangedChunkedTailFailsInsteadOfSplicing() {
+        val changed = seg1.copyOf(100_000) + FakeServer.pattern(60_000, 44)
+        val (failed, folder, key) = openSinkTailRetry(parallelRetry = false, changed = changed)
+        try {
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah isi"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(server.hitsOn("/hls/seg2.ts").isEmpty())
+            // ekor versi baru tidak tertulis: sisa persis seg0 + 110.000 byte versi lama
+            assertTrue((seg0 + seg1.copyOf(110_000)).contentEquals(folder.partials.values.single()))
+            val prefix = HlsIndex.loadPrefix(key)!!
+            assertEquals(100_000L, prefix.len)
+            assertEquals(crcOf(seg1, 100_000), prefix.crc)
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** Klaster 1 sweep v646, kembar paralel menyusut: ekor ditulis sekuensial, retry paralel dilayani versi 105.000. */
+    @Test fun openSinkParallelRetryShrunkChunkedFailsInsteadOfShifting() {
+        val (failed, folder, key) = openSinkTailRetry(parallelRetry = true, changed = seg1.copyOf(105_000))
+        try {
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("menyusut"))
+            assertTrue(folder.finals.isEmpty())
+            val prefix = HlsIndex.loadPrefix(key)!!
+            assertEquals(100_000L, prefix.len)
+            assertEquals(crcOf(seg1, 100_000), prefix.crc)
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** Klaster 1 sweep v646, kembar paralel beda isi: chunk utuh beda mulai sesudah catatan 100.000. */
+    @Test fun openSinkParallelRetryChangedChunkedTailFailsInsteadOfSplicing() {
+        val changed = seg1.copyOf(100_000) + FakeServer.pattern(60_000, 44)
+        val (failed, folder, key) = openSinkTailRetry(parallelRetry = true, changed = changed)
+        try {
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah isi"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue((seg0 + seg1.copyOf(110_000)).contentEquals(folder.partials.values.single()))
+            val prefix = HlsIndex.loadPrefix(key)!!
+            assertEquals(100_000L, prefix.len)
+            assertEquals(crcOf(seg1, 100_000), prefix.crc)
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /**
+     * Klaster 1 sweep v646, segmen segar provisional: seg1 belum tertulis tapi deklarasi
+     * lama 150.000 tercatat, tulisan chunked pertama putus di 110.000 (prefix ditunda
+     * walau already=0), retry dilayani versi beda isi 140.000 yang masih di dalam
+     * provisional. Dulu tidak ada CRC yang mencakup 110.000 itu dan ekor versi baru
+     * tersambung jadi COMPLETE campuran; CRC ekor memori sekarang menangkapnya.
+     */
+    @Test fun openSinkFreshProvisionalChangedChunkedFailsInsteadOfSplicing() {
+        val changed = FakeServer.pattern(140_000, 44)
+        val (failed, folder, key) = openSinkTailRetry(parallelRetry = false, changed = changed, freshProvisional = true)
+        try {
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah isi"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(server.hitsOn("/hls/seg2.ts").isEmpty())
+            assertTrue((seg0 + seg1.copyOf(110_000)).contentEquals(folder.partials.values.single()))
+            val prefix = HlsIndex.loadPrefix(key)!!
+            assertEquals(0, prefix.index) // ekor hanya di memori, catatan persisten tetap seg0
+            assertEquals(seg0.size.toLong(), prefix.len)
         } finally {
             HlsIndex.clear(key)
         }

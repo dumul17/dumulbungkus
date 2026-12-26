@@ -88,11 +88,11 @@ interface Extractor : LinkSource {
  */
 /** v0.36.633: [privateHeaders] = unduhan tab penyamaran, header titipan diambil dari memori saja. */
 class Extractors(ctx: Context, onProgress: (String) -> Unit = {}, privateHeaders: Boolean = false) {
-    // v0.36.646: varian/rendition jadi alias ke pemilik header master, selalu menimpa titipan basi
-    // (cookie berotasi/akun lain tidak dipertahankan); master tanpa header membuang alias lama.
+    // Varian/rendition jadi alias ke pemilik header master dalam satu kunci (rememberAlias). Ini jalur spekulatif
+    // Cek Beranda (semua varian dialiaskan sebelum user memilih), jadi anti-destruktif: titipan varian yang sudah
+    // antre/jeda tidak ditimpa, dan master tanpa header tidak memutus alias yang sudah ada.
     private val remember: (String, String) -> Unit = { from, to ->
-        val src = SniffHeaders.get(ctx, from, memoryOnly = privateHeaders)
-        SniffHeaders.putAlias(ctx, to, if (src.isEmpty()) "" else SniffHeaders.ownerOf(ctx, from, memoryOnly = privateHeaders), memoryOnly = privateHeaders)
+        SniffHeaders.rememberAlias(ctx, from, to, memoryOnly = privateHeaders)
     }
     private val all: List<Extractor> = listOf(
         TeraBoxExtractor(parallelOptIn = { Prefs.teraParallel(ctx) }, cookieProvider = { CookieStore.load(ctx) }),
@@ -103,8 +103,8 @@ class Extractors(ctx: Context, onProgress: (String) -> Unit = {}, privateHeaders
             onProgress = onProgress,
         ), // v0.36.227: progres Cek diteruskan dari pemakai (ViewModel), bukan global
         PixeldrainExtractor(), // v0.36.130: API JSON publik, tanpa login; harus sebelum DirectExtractor (yang menerima alamat http(s) apa saja)
-        DirectExtractor(rememberHeaders = remember, headersFor = { SniffHeaders.get(ctx, it, memoryOnly = privateHeaders) }, ownerFor = { SniffHeaders.ownerOf(ctx, it, memoryOnly = privateHeaders) }), // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja). v0.36.0: header titipan browser mini
-    ) + DirectLanes.extra.map { lane -> DirectExtractor(lane.id, remember, headersFor = { SniffHeaders.get(ctx, it, memoryOnly = privateHeaders) }, ownerFor = { SniffHeaders.ownerOf(ctx, it, memoryOnly = privateHeaders) }) } // v0.36.5: jalur tambahan
+        DirectExtractor(rememberHeaders = remember, snapshotFor = { SniffHeaders.headersAndOwner(ctx, it, memoryOnly = privateHeaders) }), // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja). v0.36.0: header titipan browser mini
+    ) + DirectLanes.extra.map { lane -> DirectExtractor(lane.id, remember, snapshotFor = { SniffHeaders.headersAndOwner(ctx, it, memoryOnly = privateHeaders) }) } // v0.36.5: jalur tambahan
 
     fun forUrl(url: String): Extractor? = all.firstOrNull { it.canHandle(url) }
 

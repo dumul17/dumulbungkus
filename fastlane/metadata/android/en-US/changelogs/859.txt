@@ -1,0 +1,1 @@
+Two download-integrity fixes: same-session HLS retries now verify the already-written tail, so a server swapping content mid-download fails clearly instead of being declared complete shifted/mixed; sniffed headers are read as one snapshot and variant aliases no longer delete queued variants' cookies, so cookies do not leak to another host and queued downloads keep their sign-in.

@@ -16,6 +16,17 @@ internal class Entry(val name: String, size: Long) {
     var hlsIdentity: String? = null
     /** v0.36.640 r2: identitas longgar token-path dari playlist yang sama; retry CDN bertoken boleh memindahkan catatan. */
     var hlsTokenIdentity: String? = null
+
+    /**
+     * CRC ekor potongan HLS yang sudah tertulis di sink terbuka sesi ini (klaster 1 sweep v646).
+     * Prefix CRC persisten sengaja tidak maju sebelum EOF saat deklarasi tidak membuktikan versi
+     * yang sama (645), jadi retry/jeda dalam sesi yang sama dulu hanya memverifikasi sampai
+     * catatan lama dan ekor tertulis sesudahnya bisa tersambung ke versi lain yang menyusut/
+     * beda isi lalu COMPLETE bergeser. Catatan ini hanya di memori [Entry]: tidak pernah
+     * dipersistenkan, jadi sesi berikutnya tetap memotong ekor tak terverifikasi lewat
+     * verifiedDone dan bisa pulih ke versi lama, bukan teracuni CRC ekor versi lain.
+     */
+    var hlsTail: HlsTail? = null
     var done = 0L
     var expected = size
     var complete = false
@@ -31,6 +42,9 @@ internal class Entry(val name: String, size: Long) {
     @Volatile
     var ahead = 0L
 }
+
+/** CRC32 [len] byte pertama potongan HLS ke-[index] yang sudah tertulis di sink terbuka sesi ini; lihat [Entry.hlsTail]. */
+internal class HlsTail(val index: Int, val len: Long, val crc: Long)
 
 /** Konteks bersama selama satu file diunduh (supaya parameter fungsi tidak kepanjangan). */
 internal class Ctx(

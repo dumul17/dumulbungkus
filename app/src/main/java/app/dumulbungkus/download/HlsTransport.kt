@@ -161,6 +161,9 @@ internal class HlsTransport(
             prefix.set(null)
             HlsIndex.savePrefix(idxKey, null)
         }
+        // mulai dari nol (termasuk sisa hilang yang direset ZipDownloader): CRC ekor sesi
+        // terbuka tidak lagi menunjuk byte di tujuan, jangan dinilai lawan tulisan segar.
+        if (e.done == 0L) e.hlsTail = null
         // v0.36.576 (DM1): byte yang sudah tertulis sejak catatan terakhir disimpan, dihitung lintas potongan.
         // Dulu penghitungnya per potongan (lastSavedAt direset tiap potongan) dan simpan berkala hanya tiap
         // 10 potongan, jadi potongan 600 KB x 9 = 5,4 MB bisa tertulis tanpa satu pun simpan di tengah:
@@ -273,6 +276,7 @@ internal class HlsTransport(
                             e.done = 0L
                             sizes.fill(-1L) // r4: ukuran sesi lama ikut dibuang; isi server yang berubah ukuran tidak dinilai lawan catatan lama sesudah putus di tengah
                             prefix.set(null)
+                            e.hlsTail = null // mulai ulang dari nol: ekor sesi terbuka ikut dibuang
                             resumeBoundary = -1
                             resumeWritten = 0L
                         } else {
@@ -660,6 +664,15 @@ internal class HlsTransport(
                 // berikutnya. Catatan yang panjangnya melebihi [already] tidak dipakai: byte di tujuan lebih
                 // pendek dari catatan (sisa dipotong/direset), mencocokkannya berarti menilai byte yang tidak ada.
                 val recorded = prefix.get()?.takeIf { it.index == unitIndex && it.len in 1..already }
+                // Klaster 1 sweep v646: ekor yang tertulis sesi ini sesudah catatan persisten
+                // (prefix ditunda 645) hanya terbukti CRC memori [Entry.hlsTail]. Retry/jeda
+                // sink terbuka wajib mencocokkannya juga sebelum ekor baru ditulis: tanpa itu
+                // versi yang menyusut di bawah [already] atau beda isi di (recorded.len, already]
+                // lolos semua cek ukuran dan potongan berikut tersambung bergeser/campuran.
+                // Ekor yang tidak lebih panjang dari catatan persisten sudah tercakup cek itu.
+                val tail = e.hlsTail
+                    ?.takeIf { it.index == unitIndex && it.len in 1..already && it.len > (recorded?.len ?: 0L) }
+                    ?.let { HlsIndex.Prefix(it.index, it.len, it.crc) }
                 // v0.36.640: prefix CRC tidak dimajukan sebelum EOF membuktikan ukuran potongan
                 // ini masih versi yang tercatat. Dulu segmen berubah ukuran (AES/chunked tanpa
                 // deklarasi yang bisa dicek di depan) menulis ekor versi baru, prefix ikut
@@ -682,7 +695,9 @@ internal class HlsTransport(
                 }
                 val deferPrefix = deferHlsPrefix(already, knownSize, provisional, declared)
                 val crc = java.util.zip.CRC32()
-                var crcChecked = recorded == null
+                // titik cek CRC berurutan: catatan persisten dulu, lalu ekor memori sesi ini
+                val crcChecks = listOfNotNull(recorded, tail)
+                var crcCheckAt = 0
                 var toSkip = already
                 var total = 0L
                 while (true) {
@@ -707,20 +722,23 @@ internal class HlsTransport(
                     if (already > 0L && provisional >= 0L && total > provisional) {
                         throw HlsFatal("potongan berubah ukuran: dulu paling banyak $provisional byte, sekarang lebih panjang")
                     }
-                    // CRC prefix: cocokkan tepat saat byte ke-[recorded.len] terbaca, sebelum ekor ditulis.
-                    // Potongan sama ukuran beda isi dan yang menyusut di antara [already] dan deklarasi lama
-                    // lolos dari semua cek ukuran di atas; di sini keduanya ketahuan.
-                    if (!crcChecked && recorded != null && total >= recorded.len) {
-                        val cut = (n - (total - recorded.len)).toInt() // byte chunk ini sampai batas catatan
-                        crc.update(c.buf, 0, cut)
-                        if (crc.value != recorded.crc) {
+                    // CRC prefix+ekor: cocokkan tepat saat byte ke-batas tiap titik cek terbaca,
+                    // sebelum ekor ditulis. Potongan sama ukuran beda isi dan yang menyusut di
+                    // antara [already] dan deklarasi lama lolos dari semua cek ukuran di atas;
+                    // di sini keduanya ketahuan, termasuk beda isi sesudah catatan persisten
+                    // yang hanya tercakup CRC ekor memori. Satu chunk bisa melewati dua batas.
+                    var crcOff = 0
+                    while (crcCheckAt < crcChecks.size && total >= crcChecks[crcCheckAt].len) {
+                        val check = crcChecks[crcCheckAt]
+                        val cut = (n - (total - check.len)).toInt() // byte chunk ini sampai batas titik cek
+                        if (cut > crcOff) crc.update(c.buf, crcOff, cut - crcOff)
+                        if (crc.value != check.crc) {
                             throw HlsFatal("potongan berubah isi: byte yang sudah tertulis tidak sama dengan versi sekarang")
                         }
-                        crcChecked = true
-                        crc.update(c.buf, cut, n - cut)
-                    } else {
-                        crc.update(c.buf, 0, n)
+                        crcOff = cut
+                        crcCheckAt++
                     }
+                    if (crcOff < n) crc.update(c.buf, crcOff, n - crcOff)
                     var off = 0
                     var len = n
                     if (toSkip > 0L) {
@@ -738,6 +756,10 @@ internal class HlsTransport(
                         e.done += len
                         // prefix di tujuan sekarang [total] byte dengan CRC ini; dicatat untuk resume berikutnya
                         if (!deferPrefix) prefix.set(HlsIndex.Prefix(unitIndex, total, crc.value))
+                        // CRC ekor memori selalu maju mengikuti tulisan sesi ini, juga saat
+                        // prefix persisten ditunda: retry sink terbuka memverifikasi sampai
+                        // byte terakhir yang benar-benar tertulis, bukan catatan lama saja.
+                        e.hlsTail = HlsTail(unitIndex, total, crc.value)
                         noteWritten(len.toLong()) // DM1: simpan berkala lintas potongan, bukan per potongan
                     }
                     // r3: byte yang dilewati (verifikasi batas persis / resume tengah
@@ -757,6 +779,13 @@ internal class HlsTransport(
                 // Catatan CRC bisa tertinggal (proses dimatikan paksa): [already] lalu mencakup potongan berikutnya, jadi
                 // yang dianggap menyusut hanya kalau catatannya sendiri lebih panjang dari isi sekarang.
                 if (recorded != null && total < recorded.len) {
+                    throw HlsFatal("potongan menyusut: sudah tertulis $already byte, sekarang hanya $total byte")
+                }
+                // Klaster 1 sweep v646: aliran habis di antara catatan persisten dan ekor
+                // tertulis sesi ini = menyusut di bawah sink terbuka. Dulu cek di bawah
+                // dilewati karena recorded != null dan knownSize tidak diketahui, ukuran
+                // pendek diterima, lalu potongan berikut dihitung already bergeser.
+                if (tail != null && total < tail.len) {
                     throw HlsFatal("potongan menyusut: sudah tertulis $already byte, sekarang hanya $total byte")
                 }
                 // v0.36.562 (H5): potongan yang diambil ulang lebih pendek dari byte yang sudah tertulis (playlist/trek
@@ -927,6 +956,14 @@ internal class HlsTransport(
                 val raw = sizes[first + k]
                 val provisional = if (raw < -1L) -raw - 1L else -1L
                 val recorded = prefix.get()?.takeIf { it.index == first + k && it.len in 1..already }
+                // Klaster 1 sweep v646, kembar paralelnya: ekor tertulis sesi ini sesudah
+                // catatan persisten (mis. ditulis jalur sekuensial yang prefix-nya ditunda,
+                // lalu retry masuk paralel) wajib dicocokkan CRC memori sebelum chunk
+                // diterima. Tanpa itu chunk menyusut/beda isi di (recorded.len, already]
+                // diterima, offset di-clamp, dan potongan berikut tersambung bergeser.
+                val tail = e.hlsTail
+                    ?.takeIf { it.index == first + k && it.len in 1..already && it.len > (recorded?.len ?: 0L) }
+                    ?.let { HlsIndex.Prefix(it.index, it.len, it.crc) }
                 // v0.36.576 (DM2): pesan paralel disamakan jalur sekuensial (571): di bawah byte tertulis
                 // disebut "menyusut", bukan "berubah ukuran". Perilaku FATAL-nya sama, pesannya yang dulu beda.
                 if (already > 0L && provisional >= 0L && recorded == null && chunk.size < already) {
@@ -950,21 +987,24 @@ internal class HlsTransport(
                 }
                 // v0.36.572: CRC prefix yang sudah tertulis dicocokkan lawan chunk versi sekarang sebelum ekor
                 // ditulis (sama seperti jalur satu koneksi; chunk hasil dekripsi, sama seperti yang tertulis).
+                // Klaster 1 sweep v646: titik cek kedua adalah CRC ekor memori sesi ini, supaya
+                // byte sesudah catatan persisten ikut terbukti sebelum chunk diterima.
                 val crc = java.util.zip.CRC32()
-                if (recorded != null && recorded.len > chunk.size) {
-                    note(e, "hls", "potongan ${first + k + 1} dari ${units.size} menyusut: sudah tertulis $already byte, sekarang hanya ${chunk.size} byte")
-                    return Pump.FATAL
-                }
-                if (recorded != null) {
-                    crc.update(chunk, 0, recorded.len.toInt())
-                    if (crc.value != recorded.crc) {
+                var crcPos = 0
+                for (check in listOfNotNull(recorded, tail)) {
+                    if (check.len > chunk.size) {
+                        note(e, "hls", "potongan ${first + k + 1} dari ${units.size} menyusut: sudah tertulis $already byte, sekarang hanya ${chunk.size} byte")
+                        return Pump.FATAL
+                    }
+                    crc.update(chunk, crcPos, check.len.toInt() - crcPos)
+                    if (crc.value != check.crc) {
                         note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah isi: byte yang sudah tertulis tidak sama dengan versi sekarang")
                         return Pump.FATAL
                     }
-                    crc.update(chunk, recorded.len.toInt(), (minOf(already, chunk.size.toLong()) - recorded.len).toInt())
-                } else if (already > 0L) {
-                    crc.update(chunk, 0, already.coerceAtMost(chunk.size.toLong()).toInt())
+                    crcPos = check.len.toInt()
                 }
+                val crcTarget = already.coerceAtMost(chunk.size.toLong()).toInt()
+                if (crcTarget > crcPos) crc.update(chunk, crcPos, crcTarget - crcPos)
                 var off = already.coerceAtMost(chunk.size.toLong()).toInt() // byte potongan ini yang sudah tertulis (Lanjutkan)
                 sizes[first + k] = chunk.size.toLong() // dicatat sebelum ditulis: terhenti di tengah tetap punya pembanding
                 if (off < chunk.size && !e.open) {
@@ -980,6 +1020,7 @@ internal class HlsTransport(
                     e.done += n
                     off += n
                     prefix.set(HlsIndex.Prefix(first + k, off.toLong(), crc.value))
+                    e.hlsTail = HlsTail(first + k, off.toLong(), crc.value) // ekor memori sesi ini, sejajar prefix paralel
                     noteWritten(n.toLong()) // DM1: simpan berkala lintas potongan, bukan per potongan
                     val now = System.currentTimeMillis()
                     if (now - lastEmit > 200) {

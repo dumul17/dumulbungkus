@@ -18,6 +18,13 @@ import org.json.JSONObject
  * ke entri pemilik yang selalu paling baru, dan [ownerOf] memberi alamat pemilik untuk menyaring header per tujuan
  * (jalur A->B->A: cookie hanya dikirim ke situs pemilik). Alias dibatasi [MAX_ALIAS], jauh lebih longgar karena isinya
  * hanya pasangan alamat, tanpa cookie.
+ *
+ * Penutup Medium sweep v646 (siklus alias): header+pemilik dibaca sebagai satu snapshot atomik ([headersAndOwner], satu
+ * kunci) supaya cookie pemilik lama tidak pernah dipasangkan dengan pemilik baru hasil Cek bersamaan; alias tidak lagi
+ * destruktif — entri langsung di alamat varian dan alias hidup ke pemilik lain tidak ditimpa Cek master lain yang
+ * spekulatif (semua varian dialiaskan sebelum user memilih), hanya pilihan eksplisit ([rememberAlias] `force`) yang
+ * boleh memindahkan alias; [put] kosong memutus alias yang menunjuk ke pemilik itu supaya sniff ulang dengan akun lain
+ * tidak menghidupkan alias lama.
  */
 object SniffHeaders {
     private const val PREF = "dumulbungkus_sniff"
@@ -46,94 +53,192 @@ object SniffHeaders {
     private fun clean(headers: Map<String, String>): Map<String, String> =
         headers.filter { (_, v) -> v.isNotEmpty() && v.all { it == '\t' || it in ' '..'~' } }
 
+    /**
+     * Keadaan satu profil: entri langsung + alias. Profil penyamaran memakai peta memori apa adanya; profil persisten
+     * dibaca dari JSON lalu ditulis balik utuh ([save]) hanya bila berubah, supaya jalur baca dan jalur anti-destruktif
+     * yang menolak menimpa tidak mengacak urutan/isi titipan yang sudah ada.
+     */
+    private class State(
+        val headers: LinkedHashMap<String, Map<String, String>>,
+        val aliases: LinkedHashMap<String, String>,
+    )
+
+    private fun load(ctx: Context, memoryOnly: Boolean): State {
+        if (memoryOnly) return State(mem, memAlias)
+        val headers = LinkedHashMap<String, Map<String, String>>()
+        val all = readAll(ctx)
+        // keys() bisa null di mockable android.jar unit test; tanpa penjagaan ini baca persisten melempar NPE.
+        val allKeys: Iterator<String>? = all.keys()
+        while (allKeys?.hasNext() == true) {
+            val k = allKeys.next()
+            val o = all.optJSONObject(k) ?: continue
+            val entry = LinkedHashMap<String, String>()
+            val names: Iterator<String>? = o.keys()
+            while (names?.hasNext() == true) {
+                val n = names.next()
+                val v = o.optString(n).orEmpty()
+                if (v.isNotEmpty()) entry[n] = v
+            }
+            if (entry.isNotEmpty()) headers[k] = entry
+        }
+        val aliases = LinkedHashMap<String, String>()
+        val aliasJson = readAliases(ctx)
+        val aliasKeys: Iterator<String>? = aliasJson.keys()
+        while (aliasKeys?.hasNext() == true) {
+            val k = aliasKeys.next()
+            val v = aliasJson.optString(k).orEmpty()
+            if (v.isNotEmpty()) aliases[k] = v
+        }
+        return State(headers, aliases)
+    }
+
+    private fun save(ctx: Context, state: State, memoryOnly: Boolean) {
+        if (memoryOnly) return // peta memori sudah berubah di tempat
+        val all = JSONObject()
+        for ((k, entry) in state.headers) {
+            val o = JSONObject()
+            for ((n, v) in entry) o.put(n, v)
+            all.put(k, o)
+        }
+        val aliases = JSONObject()
+        for ((k, v) in state.aliases) aliases.put(k, v)
+        prefs(ctx).edit().putString(KEY, all.toString()).putString(KEY_ALIAS, aliases.toString()).apply()
+    }
+
+    /**
+     * Header + pemilik akhir untuk kunci [k] dari [state] yang sama. Entri langsung selalu menang atas alias di alamat
+     * yang sama (keadaan warisan/rusak tidak boleh membuang titipan sendiri); rantai alias diikuti sampai pemilik
+     * langsungnya, siklus atau ujung menggantung = header kosong dengan pemilik alamat awal (rahasia tidak bocor,
+     * saringan per tujuan memakai alamat itu sendiri).
+     */
+    private fun resolve(state: State, k: String): Pair<Map<String, String>, String> {
+        state.headers[k]?.let { return it to k }
+        val seen = HashSet<String>()
+        var cur = k
+        while (true) {
+            if (!seen.add(cur)) return emptyMap<String, String>() to k
+            val next = state.aliases[cur] ?: return emptyMap<String, String>() to cur
+            cur = next
+            state.headers[cur]?.let { return it to cur }
+        }
+    }
+
+    /** Putus semua alias yang rantainya mencapai [target] (termasuk alias di [target] sendiri). */
+    private fun severAliasesTo(state: State, target: String) {
+        val buang = state.aliases.keys.filter { start ->
+            if (start == target) return@filter true
+            val seen = HashSet<String>()
+            var cur = start
+            var kena = false
+            while (seen.add(cur)) {
+                val next = state.aliases[cur] ?: break
+                if (next == target) { kena = true; break }
+                cur = next
+            }
+            kena
+        }
+        for (k in buang) state.aliases.remove(k)
+    }
+
+    /**
+     * Inti [putAlias] atas [state]; true bila keadaan berubah. Anti-destruktif: entri langsung di [k] tidak pernah
+     * dihapus/ditimpa alias, alias hidup ke pemilik lain hanya dipindah bila [force] (pilihan eksplisit user), dan
+     * alias ke pemilik tanpa entri langsung ditolak (menggantung = bisa bangkit ke cookie akun lain nanti). Alias
+     * disimpan rata ke pemilik akhir, bukan ke perantara, jadi pemilik berubah jadi alias tidak menggantungkan turunan.
+     */
+    private fun putAliasState(state: State, k: String, ownerKey: String, force: Boolean): Boolean {
+        if (ownerKey == k) return false // alias ke diri sendiri akan menghapus entri header pemiliknya
+        if (k in state.headers) return false
+        val (ownerHeaders, ultimate) = resolve(state, ownerKey)
+        if (ownerHeaders.isEmpty() || ultimate == k) return false
+        val (existingHeaders, existingUltimate) = resolve(state, k)
+        if (existingHeaders.isNotEmpty() && existingUltimate != ultimate && !force) return false
+        state.aliases.remove(k) // masuk lagi di ujung = paling baru
+        state.aliases[k] = ultimate
+        while (state.aliases.size > MAX_ALIAS) state.aliases.remove(state.aliases.keys.first())
+        return true
+    }
+
     /** [memoryOnly]: tab penyamaran; header tidak ditulis ke disk, dan hilang bersama sesi penyamaran atau proses app. */
     @Synchronized
     fun put(ctx: Context, url: String, headers: Map<String, String>, memoryOnly: Boolean = false) {
         val k = keyOf(url)
         val cleaned = clean(headers)
-        if (memoryOnly) {
-            mem.remove(k)
-            memAlias.remove(k) // entri sendiri menggantikan alias lama; kosong = titipan basi dibuang, bukan disimpan
-            if (cleaned.isNotEmpty()) mem[k] = cleaned
-            while (mem.size > MAX) {
-                val oldest = mem.keys.first()
-                mem.remove(oldest)
-                memAlias.entries.removeAll { it.value == oldest }
+        val state = load(ctx, memoryOnly)
+        if (cleaned.isEmpty()) {
+            // Titipan basi dibuang, bukan disimpan; alias ke pemilik ini ikut diputus supaya sniff ulang alamat yang
+            // sama (mis. akun lain) tidak menghidupkan turunan lama ke cookie baru.
+            state.headers.remove(k)
+            severAliasesTo(state, k)
+        } else {
+            state.headers.remove(k) // masuk lagi di ujung = paling baru
+            state.headers[k] = cleaned
+            state.aliases.remove(k) // entri sendiri menggantikan alias lama di alamat ini
+            while (state.headers.size > MAX) {
+                val oldest = state.headers.keys.first()
+                state.headers.remove(oldest)
+                severAliasesTo(state, oldest)
             }
-            return
         }
-        val all = readAll(ctx)
-        all.remove(k) // masuk lagi di ujung = paling baru
-        if (cleaned.isNotEmpty()) {
-            val o = JSONObject()
-            for ((n, v) in cleaned) o.put(n, v)
-            all.put(k, o)
-        }
-        val aliases = readAliases(ctx)
-        aliases.remove(k)
-        while (all.length() > MAX) {
-            val oldest = all.keys().asSequence().firstOrNull() ?: break
-            all.remove(oldest)
-            for (a in aliases.keys().asSequence().filter { aliases.optString(it) == oldest }.toList()) aliases.remove(a)
-        }
-        prefs(ctx).edit().putString(KEY, all.toString()).putString(KEY_ALIAS, aliases.toString()).apply()
+        save(ctx, state, memoryOnly)
     }
 
     /**
      * v0.36.646: [url] turunan (varian/rendition) memakai header pemilik di [ownerUrl] tanpa menyalinnya.
-     * Menimpa alias lama selalu (titipan basi tidak dipertahankan); [ownerUrl] kosong membuang alias.
+     * [ownerUrl] kosong membuang alias di alamat ini saja (entri langsung tidak disentuh). Selain itu anti-destruktif
+     * seperti [putAliasState]: Cek master lain tidak menghapus titipan varian yang sudah antre/jeda; [force] hanya
+     * untuk pilihan yang benar-benar diantrekan user.
      */
     @Synchronized
-    fun putAlias(ctx: Context, url: String, ownerUrl: String, memoryOnly: Boolean = false) {
+    fun putAlias(ctx: Context, url: String, ownerUrl: String, memoryOnly: Boolean = false, force: Boolean = false) {
         val k = keyOf(url)
-        // v0.36.646: alias ke diri sendiri akan menghapus entri header pemiliknya; abaikan.
-        if (ownerUrl.isNotEmpty() && keyOf(ownerUrl) == k) return
-        if (memoryOnly) {
-            memAlias.remove(k)
-            if (ownerUrl.isNotEmpty()) {
-                mem.remove(k) // alias menggantikan salinan lama di alamat ini
-                memAlias[k] = keyOf(ownerUrl)
-                while (memAlias.size > MAX_ALIAS) memAlias.remove(memAlias.keys.first())
-            }
-            return
-        }
-        val aliases = readAliases(ctx)
-        aliases.remove(k)
-        val all = readAll(ctx)
-        if (ownerUrl.isNotEmpty()) {
-            all.remove(k)
-            aliases.put(k, keyOf(ownerUrl))
-            while (aliases.length() > MAX_ALIAS) {
-                val oldest = aliases.keys().asSequence().firstOrNull() ?: break
-                aliases.remove(oldest)
-            }
-        }
-        prefs(ctx).edit().putString(KEY, all.toString()).putString(KEY_ALIAS, aliases.toString()).apply()
-    }
-
-    /** v0.36.646: alamat pemilik header untuk [url]: target aliasnya, atau [url] sendiri kalau entri langsung. */
-    @Synchronized
-    fun ownerOf(ctx: Context, url: String, memoryOnly: Boolean = false): String {
-        val k = keyOf(url)
-        // orEmpty: optString bisa null (mockable android.jar di unit test mengembalikan nilai bawaan);
-        // tanpa itu isNotEmpty melempar NPE padahal alias memang tidak ada.
-        val alias = if (memoryOnly) memAlias[k] else readAliases(ctx).optString(k).orEmpty().takeIf { it.isNotEmpty() }
-        return alias ?: k
+        val state = load(ctx, memoryOnly)
+        val changed = if (ownerUrl.isEmpty()) state.aliases.remove(k) != null
+            else putAliasState(state, k, keyOf(ownerUrl), force)
+        if (changed) save(ctx, state, memoryOnly)
     }
 
     /**
-     * Header yang dititipkan untuk [url] dari profil yang sama, atau kosong. v0.36.632: profil
-     * penyamaran ([memoryOnly]) hanya membaca memori, profil biasa hanya persisten — cookie satu
-     * profil tidak pernah dipakai unduhan profil lain untuk URL yang sama.
+     * Titipkan [to] sebagai alias pemilik header [from] dalam satu kunci: snapshot sumber dan penulisan alias tidak
+     * bisa disela Cek bersamaan (dua Cek A<->B tidak lagi membentuk siklus yang menghapus kedua entri). Sumber tanpa
+     * header: spekulatif ([force] false, Cek Beranda mengalias semua varian) tidak memutus titipan yang sudah ada;
+     * pilihan eksplisit ([force] true) memutus alias lama di [to] supaya unduhan pilihan itu tidak memakai cookie
+     * pemilik sebelumnya. Entri langsung di [to] selalu dipertahankan.
      */
     @Synchronized
-    fun get(ctx: Context, url: String, memoryOnly: Boolean = false): Map<String, String> {
-        if (memoryOnly) return mem[ownerOf(ctx, url, memoryOnly = true)] ?: emptyMap()
-        val o = readAll(ctx).optJSONObject(ownerOf(ctx, url)) ?: return emptyMap()
-        val out = LinkedHashMap<String, String>()
-        for (n in o.keys()) out[n] = o.optString(n).orEmpty()
-        return out
+    fun rememberAlias(ctx: Context, from: String, to: String, memoryOnly: Boolean = false, force: Boolean = false) {
+        val fromKey = keyOf(from)
+        val toKey = keyOf(to)
+        if (fromKey == toKey) return
+        val state = load(ctx, memoryOnly)
+        val (headers, ultimate) = resolve(state, fromKey)
+        val changed = if (headers.isEmpty()) force && state.aliases.remove(toKey) != null
+            else putAliasState(state, toKey, ultimate, force)
+        if (changed) save(ctx, state, memoryOnly)
     }
+
+    /**
+     * Snapshot atomik header titipan [url] + alamat pemilik akhirnya, dibaca di bawah satu kunci dari keadaan yang
+     * sama. Semua jalur yang menyaring header per tujuan wajib memakai ini, bukan [get] lalu [ownerOf] terpisah:
+     * di antara dua panggilan itu Cek bersamaan bisa memindah alias, dan cookie pemilik lama lolos ke host pemilik
+     * baru yang se-situs dengan alamat tujuan. Profil penyamaran ([memoryOnly]) hanya membaca memori, profil biasa
+     * hanya persisten — cookie satu profil tidak pernah dipakai unduhan profil lain untuk URL yang sama.
+     */
+    @Synchronized
+    fun headersAndOwner(ctx: Context, url: String, memoryOnly: Boolean = false): Pair<Map<String, String>, String> {
+        val (headers, owner) = resolve(load(ctx, memoryOnly), keyOf(url))
+        return LinkedHashMap(headers) to owner
+    }
+
+    /** Alamat pemilik header untuk [url]: pemilik akhir aliasnya, atau [url] sendiri kalau entri langsung/tidak ada. */
+    @Synchronized
+    fun ownerOf(ctx: Context, url: String, memoryOnly: Boolean = false): String =
+        headersAndOwner(ctx, url, memoryOnly).second
+
+    /** Header yang dititipkan untuk [url] dari profil yang sama, atau kosong. */
+    @Synchronized
+    fun get(ctx: Context, url: String, memoryOnly: Boolean = false): Map<String, String> =
+        headersAndOwner(ctx, url, memoryOnly).first
 
     /** Halaman terakhir yang dibuka di browser mini, supaya kembali ke sana setelah menyerahkan link ke antrean. */
     fun lastPage(ctx: Context): String = prefs(ctx).getString(KEY_LAST, "") ?: ""

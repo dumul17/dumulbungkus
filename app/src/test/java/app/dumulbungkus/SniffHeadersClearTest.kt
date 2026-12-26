@@ -84,9 +84,11 @@ class SniffHeadersClearTest {
         assertEquals("samaran=1", SniffHeaders.get(ctx(prefs), url, memoryOnly = true)["Cookie"])
         SniffHeaders.clearMemory()
         assertTrue(SniffHeaders.get(ctx(prefs), url, memoryOnly = true).isEmpty())
+        // get/ownerOf hanya turunan snapshot atomik; profil dipilih di load(), bukan dibaca silang di sini
         val get = badan(src("storage/SniffHeaders.kt"), "fun get(ctx: Context")
-        assertTrue("get penyamaran harus hanya memori", "if (memoryOnly) return mem[ownerOf(ctx, url, memoryOnly = true)]" in get)
-        assertFalse("get biasa membaca memori penyamaran", "mem[keyOf(url)]?.let" in get)
+        assertTrue("get harus lewat snapshot atomik", "headersAndOwner(ctx, url, memoryOnly)" in get)
+        val load = badan(src("storage/SniffHeaders.kt"), "private fun load(ctx: Context")
+        assertTrue("penyamaran harus hanya memori", "if (memoryOnly) return State(mem, memAlias)" in load)
     }
 
     @Test fun aliasVarianMengikutiMasterTerbaruDanTidakMenggusur() {
@@ -124,6 +126,103 @@ class SniffHeadersClearTest {
         assertEquals("sesi=1", SniffHeaders.get(ctx, master, memoryOnly = true)["Cookie"])
         assertEquals(master, SniffHeaders.ownerOf(ctx, master, memoryOnly = true))
         SniffHeaders.clearMemory()
+    }
+
+
+    @Test fun aliasTidakDestruktifDanPilihanEksplisitBisaMemindah() {
+        // Penutup Medium sweep v646: Cek master lain (spekulatif, semua varian dialiaskan sebelum user memilih)
+        // tidak boleh menghapus entri langsung varian antre/jeda atau menimpa alias hidupnya ke pemilik lain.
+        val ctx = ctx(PrefsPalsu())
+        SniffHeaders.clearMemory()
+        val varian = "https://cdn.example/v.m3u8"
+        val a = "https://a.example/master.m3u8"
+        val b = "https://b.example/master.m3u8"
+        val kosong = "https://kosong.example/master.m3u8"
+        SniffHeaders.put(ctx, varian, mapOf("Cookie" to "varian=1"), memoryOnly = true)
+        SniffHeaders.put(ctx, b, mapOf("Cookie" to "b=1"), memoryOnly = true)
+        SniffHeaders.rememberAlias(ctx, b, varian, memoryOnly = true)
+        SniffHeaders.rememberAlias(ctx, b, varian, memoryOnly = true, force = true)
+        assertEquals("entri langsung varian terhapus alias", "varian=1", SniffHeaders.get(ctx, varian, memoryOnly = true)["Cookie"])
+        assertEquals(varian, SniffHeaders.ownerOf(ctx, varian, memoryOnly = true))
+        // alias hidup ke A tidak ditimpa Cek B spekulatif, dan master tanpa header tidak memutusnya
+        val antre = "https://cdn.example/antre.m3u8"
+        SniffHeaders.put(ctx, a, mapOf("Cookie" to "a=1"), memoryOnly = true)
+        SniffHeaders.putAlias(ctx, antre, a, memoryOnly = true)
+        SniffHeaders.rememberAlias(ctx, b, antre, memoryOnly = true)
+        SniffHeaders.rememberAlias(ctx, kosong, antre, memoryOnly = true)
+        assertEquals("alias antre ditimpa/diputus Cek spekulatif", "a=1", SniffHeaders.get(ctx, antre, memoryOnly = true)["Cookie"])
+        // pilihan eksplisit (dialog kualitas) boleh memindah alias, dan master kosong eksplisit memutusnya
+        SniffHeaders.rememberAlias(ctx, b, antre, memoryOnly = true, force = true)
+        assertEquals("b=1", SniffHeaders.get(ctx, antre, memoryOnly = true)["Cookie"])
+        assertEquals(b, SniffHeaders.ownerOf(ctx, antre, memoryOnly = true))
+        SniffHeaders.rememberAlias(ctx, kosong, antre, memoryOnly = true, force = true)
+        assertTrue("alias lama selamat dari pilihan eksplisit master kosong", SniffHeaders.get(ctx, antre, memoryOnly = true).isEmpty())
+        SniffHeaders.clearMemory()
+    }
+
+    @Test fun putKosongMemutusAliasDanTidakBangkitSniffUlang() {
+        val ctx = ctx(PrefsPalsu())
+        SniffHeaders.clearMemory()
+        val a = "https://a.example/master.m3u8"
+        val varian = "https://cdn.example/v.m3u8"
+        val turunan = "https://cdn.example/turunan.m3u8"
+        SniffHeaders.put(ctx, a, mapOf("Cookie" to "lama=1"), memoryOnly = true)
+        SniffHeaders.putAlias(ctx, varian, a, memoryOnly = true)
+        // alias ke alias diratakan ke pemilik akhir, bukan menggantung satu level
+        SniffHeaders.putAlias(ctx, turunan, varian, memoryOnly = true)
+        assertEquals(a, SniffHeaders.ownerOf(ctx, turunan, memoryOnly = true))
+        assertEquals("lama=1", SniffHeaders.get(ctx, turunan, memoryOnly = true)["Cookie"])
+        SniffHeaders.put(ctx, a, emptyMap(), memoryOnly = true)
+        assertTrue(SniffHeaders.get(ctx, varian, memoryOnly = true).isEmpty())
+        assertTrue(SniffHeaders.get(ctx, turunan, memoryOnly = true).isEmpty())
+        // sniff ulang master yang sama dengan akun lain tidak menghidupkan alias lama
+        SniffHeaders.put(ctx, a, mapOf("Cookie" to "akun-baru=1"), memoryOnly = true)
+        assertTrue("alias lama bangkit ke cookie akun baru", SniffHeaders.get(ctx, varian, memoryOnly = true).isEmpty())
+        assertTrue("alias turunan bangkit ke cookie akun baru", SniffHeaders.get(ctx, turunan, memoryOnly = true).isEmpty())
+        SniffHeaders.clearMemory()
+    }
+
+    @Test fun siklusDanAliasMenggantungTidakMenghapusAtauBangkit() {
+        val ctx = ctx(PrefsPalsu())
+        SniffHeaders.clearMemory()
+        val a = "https://a.example/master.m3u8"
+        val b = "https://b.example/master.m3u8"
+        SniffHeaders.put(ctx, a, mapOf("Cookie" to "a=1"), memoryOnly = true)
+        SniffHeaders.put(ctx, b, mapOf("Cookie" to "b=1"), memoryOnly = true)
+        // dua Cek bersamaan A<->B: entri langsung dua-duanya selamat, tidak terbentuk siklus penghapus
+        SniffHeaders.rememberAlias(ctx, a, b, memoryOnly = true)
+        SniffHeaders.rememberAlias(ctx, b, a, memoryOnly = true)
+        assertEquals("a=1", SniffHeaders.get(ctx, a, memoryOnly = true)["Cookie"])
+        assertEquals("b=1", SniffHeaders.get(ctx, b, memoryOnly = true)["Cookie"])
+        // alias ke pemilik tanpa entri langsung ditolak, jadi tidak menggantung dan tidak bangkit belakangan
+        val varian = "https://cdn.example/v.m3u8"
+        val belum = "https://belum.example/master.m3u8"
+        SniffHeaders.putAlias(ctx, varian, belum, memoryOnly = true)
+        SniffHeaders.put(ctx, belum, mapOf("Cookie" to "belum=1"), memoryOnly = true)
+        assertTrue("alias menggantung bangkit", SniffHeaders.get(ctx, varian, memoryOnly = true).isEmpty())
+        SniffHeaders.clearMemory()
+    }
+
+    @Test fun snapshotAtomikDanJalurKembarTidakBacaBerpasangan() {
+        val ctx = ctx(PrefsPalsu())
+        SniffHeaders.clearMemory()
+        val a = "https://a.example/master.m3u8"
+        val varian = "https://cdn.example/v.m3u8"
+        SniffHeaders.put(ctx, a, mapOf("Cookie" to "a=1"), memoryOnly = true)
+        SniffHeaders.putAlias(ctx, varian, a, memoryOnly = true)
+        val (headers, owner) = SniffHeaders.headersAndOwner(ctx, varian, memoryOnly = true)
+        assertEquals("a=1", headers["Cookie"])
+        assertEquals(a, owner)
+        SniffHeaders.clearMemory()
+        // pagar jalur kembar: tidak ada lagi baca get-lalu-ownerOf terpisah di pemanggil mana pun
+        val direct = src("extract/DirectExtractor.kt")
+        assertFalse("DirectExtractor kembali membaca pemilik terpisah", "ownerFor" in direct)
+        assertTrue("DirectExtractor harus memakai snapshot tunggal", "snapshotFor" in direct)
+        for (jalur in listOf("extract/Extractor.kt", "browser/sniff/HitDownloads.kt")) {
+            val teks = src(jalur)
+            assertFalse("$jalur membaca get/ownerOf berpasangan", "SniffHeaders.get(" in teks || "SniffHeaders.ownerOf(" in teks)
+            assertTrue("$jalur harus memakai headersAndOwner/rememberAlias", "headersAndOwner" in teks && "rememberAlias" in teks)
+        }
     }
 
     private fun src(jalur: String) = AkarSumber.berkas(jalur).readText()
