@@ -29,6 +29,8 @@ internal const val WRITE_STEP = 64 * 1024
 internal const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 private const val LIMIT_READ_STEP = 32 * 1024 // baca per sekian byte kalau ada batas laju, supaya jedanya halus
 private const val CHUNK_TRIES = 2
+// v0.36.624: tenggat menunggu bukti terikat potongan lain sebelum vonis lemah berubah.
+private const val WEAK_PROOF_WAIT_MS = 3_000L
 
 /**
  * Transport chunk paralel. [wire] = koneksi + penghitung bersama, [isPaused] = kebijakan jeda dari service, [chunkMb]/[rateMbPerSec] =
@@ -268,10 +270,26 @@ internal class ChunkedTransport(
                         proof.strong?.let { tiedEtag.compareAndSet(null, it) }
                         proof.date?.let { tiedDate.compareAndSet(null, it) }
                     }
-                    ResumeCheck.weakChunkProblem(
+                    // v0.36.624: race urutan 617 — potongan W/"v2" bisa tiba sebelum potongan
+                    // W/"v1"+tanggal mencatat bukti terikatnya. Vonis ditunda sebentar menunggu
+                    // bukti itu (badan belum dibaca); tetap tidak ada bukti = FATAL seperti dulu,
+                    // file berubah sungguhan tidak dimaafkan hanya karena menunggu.
+                    var weakProblem = ResumeCheck.weakChunkProblem(
                         chunkWeak.get(), weakNow,
                         tiedEtag.get(), etagNow, tiedDate.get(), dateNow,
-                    )?.let { throw ChunkFatal(it) }
+                    )
+                    if (weakProblem != null) {
+                        val until = System.currentTimeMillis() + WEAK_PROOF_WAIT_MS
+                        while (weakProblem != null && System.currentTimeMillis() < until) {
+                            if (stop.get() || isPaused()) throw IOException("dihentikan")
+                            Thread.sleep(50)
+                            weakProblem = ResumeCheck.weakChunkProblem(
+                                chunkWeak.get(), weakNow,
+                                tiedEtag.get(), etagNow, tiedDate.get(), dateNow,
+                            )
+                        }
+                    }
+                    weakProblem?.let { throw ChunkFatal(it) }
                     val capturedEtag = checkValidator(chunkEtag, etagNow)
                     val capturedDate = checkValidator(chunkDate, dateNow)
                     val capturedWeak = checkValidator(chunkWeak, etagAny?.takeIf { etagNow == null && dateNow == null })

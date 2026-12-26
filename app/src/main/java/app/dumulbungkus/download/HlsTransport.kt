@@ -390,8 +390,8 @@ internal class HlsTransport(
                 val body = r.body ?: throw IOException("balasan kosong")
                 var raw: InputStream = body.byteStream()
                 var lim: HlsLimit? = null
+                checkUnitRange(r, u)
                 if (u.rangeLen >= 0L) {
-                    checkUnitRange(r, u)
                     // server yang mengabaikan Range membalas 200 dengan seluruh isi: lewati sampai awal rentang
                     if (r.code == 200 && u.rangeStart > 0L) skipFully(raw, u.rangeStart)
                     lim = HlsLimit(raw, u.rangeLen)
@@ -804,8 +804,8 @@ internal class HlsTransport(
                     val body = r.body ?: throw IOException("balasan kosong")
                     var raw: InputStream = body.byteStream()
                     var lim: HlsLimit? = null
+                    checkUnitRange(r, u)
                     if (u.rangeLen >= 0L) {
-                        checkUnitRange(r, u)
                         if (r.code == 200 && u.rangeStart > 0L) skipFully(raw, u.rangeStart)
                         lim = HlsLimit(raw, u.rangeLen)
                         raw = lim
@@ -852,6 +852,9 @@ internal class HlsTransport(
             return call.execute().use { r ->
                 if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                 val body = r.body ?: throw IOException("balasan kosong")
+                // v0.36.624: playlist/kunci tidak meminta Range; 206 slice bukan isi utuh.
+                ResumeCheck.freshProblem(r.code, r.header("Content-Range"), body.contentLength(), 0L, requireFull = true)
+                    ?.let { throw IOException("balasan 206 tidak diminta: $it") }
                 HlsIo.readLimited(body.byteStream(), max)
             }
         } finally {
@@ -862,7 +865,13 @@ internal class HlsTransport(
     /** v0.36.104: potongan HLS BYTERANGE yang dijawab 206 harus mulai dan berakhir di rentang yang diminta. */
     private fun checkUnitRange(r: okhttp3.Response, u: HlsUnit) {
         if (r.code != 206) return
-        val problem = ResumeCheck.rangeProblem(r.header("Content-Range"), r.body?.contentLength() ?: -1L, u.rangeStart, u.rangeLen)
+        // v0.36.624: segmen non-BYTERANGE tidak meminta Range; 206 slice mulai bukan 0
+        // bukan segmen utuh (kembar jalur sekuensial). BYTERANGE tetap dinilai rentangnya.
+        val problem = if (u.rangeLen >= 0L) {
+            ResumeCheck.rangeProblem(r.header("Content-Range"), r.body?.contentLength() ?: -1L, u.rangeStart, u.rangeLen)
+        } else {
+            ResumeCheck.freshProblem(r.code, r.header("Content-Range"), r.body?.contentLength() ?: -1L, 0L, requireFull = true)
+        }
         if (problem != null) throw IOException("rentang potongan: $problem")
     }
 

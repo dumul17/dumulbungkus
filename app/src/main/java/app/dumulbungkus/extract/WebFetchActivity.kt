@@ -3,6 +3,7 @@ package app.dumulbungkus.extract
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -266,9 +267,22 @@ class WebFetchActivity : AppCompatActivity() {
         infoBtn.visibility = View.VISIBLE
         // salin otomatis supaya gampang ditempel ke chat (sensor surl/token dulu)
         try {
-            (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                .setPrimaryClip(android.content.ClipData.newPlainText("debug", full))
+            copyDebugSensitive(full)
         } catch (_: Exception) {}
+    }
+
+    /**
+     * v0.36.624: salinan debug ditandai sensitif (pratinjau clipboard disembunyikan
+     * Android 13+), sama seperti VaultClip/diagnosa; isinya bisa memuat sisa token/sesi.
+     * Kunci extra string supaya aman di Android lama.
+     */
+    private fun copyDebugSensitive(text: String) {
+        val clip = android.content.ClipData.newPlainText("debug", text)
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(clip)
     }
 
     /** Dialog berisi teks galat lengkap (bisa digulir dan dipilih), dengan tombol Salin. */
@@ -287,8 +301,7 @@ class WebFetchActivity : AppCompatActivity() {
             .setView(ScrollView(this).apply { addView(body) })
             .setPositiveButton("Salin") { _, _ ->
                 try {
-                    (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                        .setPrimaryClip(android.content.ClipData.newPlainText("debug", detail))
+                    copyDebugSensitive(detail)
                 } catch (_: Exception) {}
             }
             .setNegativeButton("Tutup", null)

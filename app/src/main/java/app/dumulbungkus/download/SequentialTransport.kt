@@ -173,6 +173,16 @@ internal class SequentialTransport(
                     return@use
                 }
             }
+            // v0.36.624: 206 segar tak diminta dinilai sebelum validator ditangkap/byte ditulis;
+            // slice mulai bukan 0 bukan file utuh. BAD: percobaan berikut meminta lagi.
+            if (!resuming) {
+                val fresh = ResumeCheck.freshProblem(r.code, r.header("Content-Range"), body.contentLength(), e.expected)
+                if (fresh != null) {
+                    ukur(c, e, "bad", "code=${r.code} cr=${r.header("Content-Range")} why=$fresh")
+                    note(e, tag, "balasan 206 tidak diminta ditolak: $fresh")
+                    return@use
+                }
+            }
             if (e.done == 0L) {
                 e.validator = ResumeCheck.validator(r.header("ETag"), r.header("Last-Modified"))
                 e.validatorSource = tag

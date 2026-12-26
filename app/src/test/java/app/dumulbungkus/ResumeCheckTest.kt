@@ -22,6 +22,20 @@ class ResumeCheckTest {
         assertNull(ResumeCheck.parse("items 0-9/10"))
     }
 
+    @Test fun fresh206TakDimintaDinilai() {
+        assertNotNull(ResumeCheck.freshProblem(206, "bytes 500-1499/1000", 1000, 1000))
+        assertNotNull(ResumeCheck.freshProblem(206, null, 1000, 1000))
+        assertNotNull(ResumeCheck.freshProblem(206, "bytes 0-999/2000", 1000, 1000))
+        assertNotNull(ResumeCheck.freshProblem(206, "bytes 0-1000/1000", -1, 1000))
+        assertNotNull(ResumeCheck.freshProblem(206, "bytes 0-999/1000", 500, 1000))
+        assertNull(ResumeCheck.freshProblem(206, "bytes 0-999/1000", 1000, 1000))
+        assertNull(ResumeCheck.freshProblem(206, "bytes 0-499/1000", 500, 1000))
+        assertNull(ResumeCheck.freshProblem(206, "bytes 0-999/*", -1, 0))
+        assertNull(ResumeCheck.freshProblem(200, null, 1000, 1000))
+        assertNotNull(ResumeCheck.freshProblem(206, "bytes 0-499/1000", 500, 0, requireFull = true))
+        assertNull(ResumeCheck.freshProblem(206, "bytes 0-999/1000", 1000, 0, requireFull = true))
+    }
+
     @Test fun goodResume206() {
         assertNull(ResumeCheck.resumeProblem(206, "bytes 100-999/1000", 900, 100, 1000))
         assertNull(ResumeCheck.resumeProblem(206, "bytes 100-999/*", -1, 100, 1000))

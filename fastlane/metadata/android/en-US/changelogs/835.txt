@@ -1,0 +1,1 @@
+Unsolicited 206 responses are now judged: a file slice that does not start at the first byte is rejected instead of being declared complete with its prefix missing. Parallel downloads no longer fail just because another chunk's validator proof arrives later. The TeraBox debug copy is marked sensitive so the clipboard preview is hidden.

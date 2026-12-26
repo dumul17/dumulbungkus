@@ -1,0 +1,1 @@
+Balasan 206 yang tidak diminta kini dinilai: potongan file yang mulai bukan dari byte pertama ditolak, bukan dinyatakan selesai dengan awalan hilang. Unduhan paralel tidak lagi gagal hanya karena bukti validator potongan lain tiba belakangan. Salinan debug TeraBox ditandai sensitif supaya pratinjau clipboard disembunyikan.
