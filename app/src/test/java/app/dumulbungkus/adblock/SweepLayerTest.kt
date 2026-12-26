@@ -46,8 +46,12 @@ class SweepLayerTest {
     @Test fun skripTetapSeimbangDanTanpaDolar() {
         assertEquals(count(js, "{"), count(js, "}"))
         assertEquals(count(js, "("), count(js, ")"))
-        // dua `$` yang sah: jangkar regex SKIP dan LABEL (ditulis `${'$'}` di sumber); tambahan di v0.36.438 tidak boleh menambah
-        assertEquals("hanya jangkar regex SKIP dan LABEL", 2, count(js, "$"))
+        // empat `$` yang sah, semuanya jangkar regex: SKIP, LABEL, titik akhir host di base()
+        // (v0.36.627), dan about:blank cangkang iframe (v0.36.627); di luar itu tidak boleh ada
+        for (jangkar in listOf("github\\.com)$/;", "ad choices)$/i", "replace(/\\.$/, '')", "/^about:blank(?:[?#].*)?$/i")) {
+            assertEquals(jangkar, 1, count(js, jangkar))
+        }
+        assertEquals("hanya empat jangkar regex", 4, count(js, "$"))
     }
 
     // v0.36.620: label di dalam kotak yang sudah disapu tidak dinilai lagi (anti merembet
