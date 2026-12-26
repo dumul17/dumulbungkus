@@ -150,7 +150,8 @@ internal object AdCosmeticScripts {
   }
   var SLD = ['ac','co','com','edu','go','gov','ne','net','or','org','sch'];
   var SLD_ID = ['biz','desa','mil','my','ponpes','web'];
-  function base(h) { var p = h.split('.'), n = p.length; return n > 2 ? p.slice(p[n - 1].length === 2 && (SLD.indexOf(p[n - 2]) >= 0 || (p[n - 1] === 'id' && SLD_ID.indexOf(p[n - 2]) >= 0)) ? -3 : -2).join('.') : h; }
+  var PLAT = ['github.io','gitlab.io','blogspot.com','wordpress.com','pages.dev','workers.dev','vercel.app','netlify.app','herokuapp.com','web.app','firebaseapp.com','appspot.com','azurewebsites.net','cloudfront.net','s3.amazonaws.com','fly.dev','onrender.com','glitch.me','repl.co','weebly.com','wixsite.com','tumblr.com']; // v0.36.627: cermin Site.PLATFORMS
+  function base(h) { h = (h || '').toLowerCase().replace(/\.$/, ''); for (var i = 0; i < PLAT.length; i++) { if (h === PLAT[i]) return h; if (h.length > PLAT[i].length + 1 && h.slice(-PLAT[i].length - 1) === '.' + PLAT[i]) { var l = h.slice(0, h.length - PLAT[i].length - 1); return l.slice(l.lastIndexOf('.') + 1) + '.' + PLAT[i]; } } var p = h.split('.'), n = p.length; return n > 2 ? p.slice(p[n - 1].length === 2 && (SLD.indexOf(p[n - 2]) >= 0 || (p[n - 1] === 'id' && SLD_ID.indexOf(p[n - 2]) >= 0)) ? -3 : -2).join('.') : h; }
   function describe(el) {
     var s = el.tagName.toLowerCase();
     if (el.id) s += '#' + String(el.id).slice(0, 30);
@@ -295,7 +296,16 @@ internal object AdCosmeticScripts {
           box = up; up = up.parentElement; k++;
         }
         if (box === el) continue;
-        if (!box.querySelector('a[href],iframe,img')) continue;
+        // v0.36.627: cangkang iframe kosong bukan bukti label iklan (kembaran isiIklan PUSH_JS).
+        var isiSapu = !!box.querySelector('a[href],img');
+        if (!isiSapu) {
+          var frs = box.querySelectorAll('iframe');
+          for (var fi = 0; fi < frs.length && fi < 20; fi++) {
+            var fsrc = (frs[fi].getAttribute('src') || '').trim();
+            if ((fsrc && !/^about:blank(?:[?#].*)?$/i.test(fsrc)) || (frs[fi].getAttribute('srcdoc') || '').trim().length > 20) { isiSapu = true; break; }
+          }
+        }
+        if (!isiSapu) continue;
         if (labelSah(box, el)) {
           var msg = 'lewati label sah: ' + describe(box);
           if (S.log.length < 60 && S.log.indexOf(msg) < 0) S.log.push(msg);

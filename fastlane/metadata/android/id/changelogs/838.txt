@@ -1,0 +1,1 @@
+Spanduk popup yang ditutup tidak muncul lagi walau host berganti, label iklan tidak menyembunyikan kotak berisi iframe kosong, tenant platform dibedakan, dan pemburu iklan tidak memindai tiap 3 detik selamanya.

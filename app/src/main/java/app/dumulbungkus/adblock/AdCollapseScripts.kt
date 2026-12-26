@@ -47,6 +47,14 @@ internal object AdCollapseScripts {
   }
   function hide(el, why) {
     if (!el || el.__dumulCol || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return false;
+    // v0.36.627: saved berbatas. Elemen lepas dibuang dulu; kalau yang terhubung saja sudah 512,
+    // berhenti menyembunyikan baru daripada membuang catatan Undo elemen yang masih tampil.
+    if (S.saved.length >= 512) {
+      var before = S.saved.length;
+      S.saved = S.saved.filter(function (a) { return a[0] && a[0].isConnected; });
+      S.n = Math.max(0, S.n - (before - S.saved.length));
+      if (S.saved.length >= 512) return false;
+    }
     el.__dumulCol = 1;
     S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
     el.style.setProperty('display', 'none', 'important');
@@ -99,7 +107,8 @@ internal object AdCollapseScripts {
   }
   var SLD = ['ac','co','com','edu','go','gov','ne','net','or','org','sch'];
   var SLD_ID = ['biz','desa','mil','my','ponpes','web'];
-  function base(h) { var p = h.split('.'), n = p.length; return n > 2 ? p.slice(p[n - 1].length === 2 && (SLD.indexOf(p[n - 2]) >= 0 || (p[n - 1] === 'id' && SLD_ID.indexOf(p[n - 2]) >= 0)) ? -3 : -2).join('.') : h; }
+  var PLAT = ['github.io','gitlab.io','blogspot.com','wordpress.com','pages.dev','workers.dev','vercel.app','netlify.app','herokuapp.com','web.app','firebaseapp.com','appspot.com','azurewebsites.net','cloudfront.net','s3.amazonaws.com','fly.dev','onrender.com','glitch.me','repl.co','weebly.com','wixsite.com','tumblr.com']; // v0.36.627: cermin Site.PLATFORMS
+  function base(h) { h = (h || '').toLowerCase().replace(/\.$/, ''); for (var i = 0; i < PLAT.length; i++) { if (h === PLAT[i]) return h; if (h.length > PLAT[i].length + 1 && h.slice(-PLAT[i].length - 1) === '.' + PLAT[i]) { var l = h.slice(0, h.length - PLAT[i].length - 1); return l.slice(l.lastIndexOf('.') + 1) + '.' + PLAT[i]; } } var p = h.split('.'), n = p.length; return n > 2 ? p.slice(p[n - 1].length === 2 && (SLD.indexOf(p[n - 2]) >= 0 || (p[n - 1] === 'id' && SLD_ID.indexOf(p[n - 2]) >= 0)) ? -3 : -2).join('.') : h; }
   function tinyEl(el) {
     try { var r = el.getBoundingClientRect(); return r.width <= 40 && r.height <= 40; } catch (e) { return false; }
   }

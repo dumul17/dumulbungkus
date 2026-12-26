@@ -225,6 +225,12 @@ class NavGuardTest {
         assertTrue(bar.contains("if (SystemClock.elapsedRealtime() < keepUntil)"))
         // host yang didiamkan tidak ikut ditahan: spanduk lama tetap dibersihkan reset
         assertTrue(bar.contains("if (muteUntil != null && SystemClock.elapsedRealtime() < muteUntil) return"))
+        // v0.36.627: diam per mode tab, bukan host, supaya rotasi host spam tidak memunculkan spanduk lagi;
+        // reset halaman tidak menghapus diam yang belum habis, penyamaran tetap terpisah.
+        assertTrue(bar.contains("private val muted = HashMap<Boolean, Long>()"))
+        assertTrue(bar.contains("val muteUntil = muted[incognito]"))
+        assertTrue(bar.contains("muted.remove(true)"))
+        assertFalse(bar.contains("muted.clear()"))
         // semua jalur goBack pemulihan POST memasang penahan sebelum kembali:
         // 5 di PageEvents (bajak/rantai/susulan/BLOK/pola, BLOK sejak v0.36.621); heldStarted tab latar tidak memasang penahan
         // karena resetPopup hanya dipanggil halaman tab aktif — penahan di sana bisa dimakan navigasi tab aktif

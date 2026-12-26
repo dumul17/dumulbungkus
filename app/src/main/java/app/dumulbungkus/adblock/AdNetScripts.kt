@@ -551,7 +551,7 @@ internal object AdNetScripts {
   } catch (e) {}
   var typing = /\bis\s+typing\b/i, badge = /^\s*(ad|ads|advertisement|sponsored)\s*$/i;
   var last = 0, timer = 0, budget = 0, obs = null, LOG = window.__dumulAdLog = [];
-  var off = false, iv = 0; // v0.36.182 (1d): [off] dinyalakan __dumulAdPushStop; sesudahnya tidak ada pindai baru
+  var off = false, iv = 0, ticks = 0; // v0.36.182 (1d): [off] dinyalakan __dumulAdPushStop; sesudahnya tidak ada pindai baru
   function desc(e) {
     try {
       var c = typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
@@ -611,27 +611,48 @@ internal object AdNetScripts {
   // Harga yang diterima: iklan yang cuma teks + label lolos dari pemburu ini (daftar host/collapse masih bisa kena).
   var SLD = ['ac', 'co', 'com', 'edu', 'go', 'gov', 'ne', 'net', 'or', 'org', 'sch']; // cermin AdFrames.NF_SLD, dikunci test
   var SLD_ID = ['biz', 'desa', 'mil', 'my', 'ponpes', 'web']; // cermin AdFrames.NF_SLD_ID, dikunci test
+  var PLAT = ['github.io','gitlab.io','blogspot.com','wordpress.com','pages.dev','workers.dev','vercel.app','netlify.app','herokuapp.com','web.app','firebaseapp.com','appspot.com','azurewebsites.net','cloudfront.net','s3.amazonaws.com','fly.dev','onrender.com','glitch.me','repl.co','weebly.com','wixsite.com','tumblr.com']; // v0.36.627: cermin Site.PLATFORMS, tenant beda = situs beda
   function base(h) {
-    var p = (h || '').toLowerCase().split('.'), n = p.length;
+    h = (h || '').toLowerCase().replace(/\.$/, '');
+    for (var i = 0; i < PLAT.length; i++) {
+      if (h === PLAT[i]) return h;
+      if (h.length > PLAT[i].length + 1 && h.slice(-PLAT[i].length - 1) === '.' + PLAT[i]) {
+        var left = h.slice(0, h.length - PLAT[i].length - 1);
+        return left.slice(left.lastIndexOf('.') + 1) + '.' + PLAT[i];
+      }
+    }
+    var p = h.split('.'), n = p.length;
     if (n < 3) return p.join('.');
     return p.slice(p[n - 1].length === 2 && (SLD.indexOf(p[n - 2]) >= 0 || (p[n - 1] === 'id' && SLD_ID.indexOf(p[n - 2]) >= 0)) ? -3 : -2).join('.');
   }
   // r2: [el] sendiri ikut dinilai (banner yang kotaknya <a>), dan shadow root terbuka ikut ditelusuri
-  function isiIklan(el) {
-    var all = [el], under = el.querySelectorAll('*'), i;
-    for (i = 0; i < under.length; i++) all.push(under[i]);
-    for (i = 0; i < all.length; i++) {
-      var e = all[i], tag = e.localName;
-      if (tag === 'iframe' || tag === 'img') return true;
-      if (tag === 'a' && e.hasAttribute('href')) {
+  function isiIklan(el, budget) {
+    // v0.36.627: anggaran simpul bersama untuk DOM + shadow; habis = belum terbukti, jangan sembunyikan.
+    // Iframe cangkang kosong (tanpa src/about:blank/srcdoc kosong) bukan bukti isi iklan.
+    budget = budget || { n: 500 };
+    if (!el || budget.n-- <= 0) return false;
+    var tag = el.localName;
+    if (tag === 'img') return true;
+    if (tag === 'iframe') {
+      var src = (el.getAttribute('src') || '').trim();
+      if (src && !/^about:blank(?:[?#].*)?$/i.test(src)) {
         try {
-          var x = new URL(e.getAttribute('href'), location.href);
-          if (/^https?:$/i.test(x.protocol) && x.hostname && base(x.hostname) !== base(location.hostname)) return true;
+          var fx = new URL(src, location.href);
+          if (/^https?:$/i.test(fx.protocol) && fx.hostname) return true;
         } catch (err) {}
       }
-      var s = e.shadowRoot;
-      if (s) for (var j = 0; j < s.children.length; j++) if (isiIklan(s.children[j])) return true;
+      if ((el.getAttribute('srcdoc') || '').trim().length > 20) return true;
     }
+    if (tag === 'a' && el.hasAttribute('href')) {
+      try {
+        var x = new URL(el.getAttribute('href'), location.href);
+        if (/^https?:$/i.test(x.protocol) && x.hostname && base(x.hostname) !== base(location.hostname)) return true;
+      } catch (err) {}
+    }
+    var kids = el.children || [];
+    for (var i = 0; i < kids.length; i++) if (isiIklan(kids[i], budget)) return true;
+    var sh = el.shadowRoot;
+    if (sh) for (var j = 0; j < sh.children.length; j++) if (isiIklan(sh.children[j], budget)) return true;
     return false;
   }
   // Tautan se-situs yang sungguhan: href kosong dan jangkar # bukan bukti apa-apa.
@@ -794,13 +815,28 @@ internal object AdNetScripts {
     obs = new MutationObserver(sched);
     obs.observe(document, { childList: true, subtree: true, characterData: true }); // dokumen, bukan <html>: di awal dokumen <html> bisa belum ada
   } catch (e) {}
-  iv = setInterval(function () { if (!document.hidden) sched(); }, 3000); // jaring pengaman: perubahan yang tidak terpantau pengamat
+  // v0.36.627: jaring pengaman tidak memindai tiap 3 detik selamanya. 20x3dtk lalu 20x15dtk, sesudah itu
+  // MutationObserver tetap jalan; rute SPA (__dumulCapReset) atau tab kembali terlihat menghidupkan jaring lagi.
+  function arm() {
+    if (off || iv || ticks >= 40) return;
+    iv = setTimeout(function () {
+      iv = 0;
+      if (off) return;
+      ticks++;
+      if (!document.hidden) sched();
+      arm();
+    }, ticks < 20 ? 3000 : 15000);
+  }
+  (window.__dumulCapReset = window.__dumulCapReset || []).push(function () { if (!off) { ticks = 0; arm(); } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && !off && ticks >= 40) { ticks = 0; arm(); } });
+  arm();
   // v0.36.182 (1d): hentikan pemburu di dokumen yang sudah berjalan (interval, pengamat, pindai tertunda). Elemen yang sudah disembunyikan tetap.
   window.__dumulAdPushStop = function () {
     off = true;
     try { if (obs) obs.disconnect(); } catch (e) {}
     obs = null;
-    try { clearInterval(iv); } catch (e) {}
+    try { clearTimeout(iv); } catch (e) {}
+    iv = 0;
     try { if (timer) clearTimeout(timer); } catch (e) {}
     timer = 0;
   };

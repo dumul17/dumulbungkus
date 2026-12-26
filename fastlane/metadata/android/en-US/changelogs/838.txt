@@ -1,0 +1,1 @@
+Dismissed popup banners stay quiet even when hosts rotate, ad labels no longer hide boxes with empty iframes, platform tenants are distinct sites, and the ad hunter no longer scans every 3 seconds forever.

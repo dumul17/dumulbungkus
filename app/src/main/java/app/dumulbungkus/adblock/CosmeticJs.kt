@@ -135,9 +135,17 @@ internal object CosmeticJs {
 (function () {
   if (window.top !== window || window.__dumulPathHide) return;
   window.__dumulPathHide = true;
-  var PATHS = __PATHS__, SLD = __SLD__, SLD_ID = __SLD_ID__, A = 'data-dumul-ad';
+  var PATHS = __PATHS__, SLD = __SLD__, SLD_ID = __SLD_ID__, PLAT = ['github.io','gitlab.io','blogspot.com','wordpress.com','pages.dev','workers.dev','vercel.app','netlify.app','herokuapp.com','web.app','firebaseapp.com','appspot.com','azurewebsites.net','cloudfront.net','s3.amazonaws.com','fly.dev','onrender.com','glitch.me','repl.co','weebly.com','wixsite.com','tumblr.com'], A = 'data-dumul-ad'; // v0.36.627: PLAT cermin Site.PLATFORMS
   function base(h) {
-    var p = h.toLowerCase().split('.'), n = p.length;
+    h = (h || '').toLowerCase().replace(/\.$/, '');
+    for (var i = 0; i < PLAT.length; i++) {
+      if (h === PLAT[i]) return h;
+      if (h.length > PLAT[i].length + 1 && h.slice(-PLAT[i].length - 1) === '.' + PLAT[i]) {
+        var left = h.slice(0, h.length - PLAT[i].length - 1);
+        return left.slice(left.lastIndexOf('.') + 1) + '.' + PLAT[i];
+      }
+    }
+    var p = h.split('.'), n = p.length;
     if (n < 3) return p.join('.');
     return p.slice(p[n - 1].length === 2 && (SLD.indexOf(p[n - 2]) >= 0 || (p[n - 1] === 'id' && SLD_ID.indexOf(p[n - 2]) >= 0)) ? -3 : -2).join('.');
   }

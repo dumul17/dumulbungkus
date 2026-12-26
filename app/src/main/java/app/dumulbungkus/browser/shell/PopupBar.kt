@@ -32,7 +32,8 @@ internal class PopupBar(
     private val blockedIncognito: () -> Boolean = { false },
     onOpen: () -> Unit,
 ) {
-    private val muted = HashMap<String, Pair<Long, Boolean>>() // v0.36.90: host -> (waktu diamnya habis, asal penyamaran v0.36.567)
+    // v0.36.627: diam per mode tab, bukan per host: popup spam merotasi host supaya kunci host selalu meleset.
+    private val muted = HashMap<Boolean, Long>() // asal penyamaran -> waktu diamnya habis
     private val autoHide = Runnable { view.visibility = View.GONE }
     private var keepUntil = 0L // v0.36.619 (M8): reset pertama sesudah goBack pemulihan tidak menghapus spanduk Buka
 
@@ -56,7 +57,7 @@ internal class PopupBar(
             background = null
             setPadding(pad, pad, pad, pad)
             setOnClickListener {
-                blocked()?.let { muted[AdBlock.hostOf(it)] = (SystemClock.elapsedRealtime() + MUTE_MS) to blockedIncognito() }
+                if (blocked() != null) muted[blockedIncognito()] = SystemClock.elapsedRealtime() + MUTE_MS
                 hide()
             }
         }
@@ -79,7 +80,7 @@ internal class PopupBar(
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
             val host = AdBlock.hostOf(u)
-            val muteUntil = muted[host]?.first
+            val muteUntil = muted[incognito]
             if (muteUntil != null && SystemClock.elapsedRealtime() < muteUntil) {
                 AdBlock.noteNav(u, false, false, false, "SPANDUK-DIAM", incognito = incognito) // v0.36.88
                 return@runOnUiThread
@@ -107,7 +108,7 @@ internal class PopupBar(
 
     /** v0.36.567: sesi penyamaran berakhir: host yang didiamkan dari tab penyamaran ikut dilupakan. */
     fun forgetIncognito() {
-        muted.entries.removeAll { it.value.second }
+        muted.remove(true)
     }
 
     /**
@@ -118,14 +119,15 @@ internal class PopupBar(
      */
     fun keepOnNextReset() {
         val u = blocked() ?: return
-        val muteUntil = muted[AdBlock.hostOf(u)]?.first
+        val muteUntil = muted[blockedIncognito()]
         if (muteUntil != null && SystemClock.elapsedRealtime() < muteUntil) return
         keepUntil = SystemClock.elapsedRealtime() + KEEP_MS
     }
 
-    /** Halaman baru: daftar diam dikosongkan dan spanduk lama disembunyikan. */
+    /** Halaman baru: spanduk lama disembunyikan; diam yang belum habis tidak ikut terhapus reset pemulihan/navigasi. */
     fun reset() {
-        muted.clear()
+        val now = SystemClock.elapsedRealtime()
+        muted.entries.removeAll { now >= it.value }
         if (SystemClock.elapsedRealtime() < keepUntil) {
             keepUntil = 0L
             return
@@ -138,7 +140,7 @@ internal class PopupBar(
     }
 
     private companion object {
-        /** v0.36.90: lama X di spanduk mendiamkan host itu. */
+        /** v0.36.90: lama X di spanduk mendiamkan spanduk popup mode tab itu, host apa pun. */
         const val MUTE_MS = 15_000L
 
         /** v0.36.619 (M8): jendela goBack pemulihan sampai onPageStarted halaman asal. */

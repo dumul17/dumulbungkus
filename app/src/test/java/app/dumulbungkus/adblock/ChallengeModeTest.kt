@@ -109,11 +109,13 @@ class ChallengeModeTest {
         val p = AdNetScripts.PUSH_JS
         assertTrue(p.contains("n.tagName === 'HEADER' || n.tagName === 'NAV' || n.tagName === 'DIALOG'"))
         assertTrue(p.contains("if (!isiIklan(root)) return 'tanpa isi iklan';"))
-        assertTrue(p.contains("tag === 'iframe' || tag === 'img'"))
+        assertTrue(p.contains("tag === 'img'"))
+        assertTrue("cangkang iframe kosong bukan bukti", p.contains("about:blank(?:[?#].*)?"))
         assertTrue(p.contains("tag === 'a' && e.hasAttribute('href')"))
         // r2: kotak itu sendiri dan shadow root terbuka ikut dinilai
         assertTrue(p.contains("var all = [el]"))
-        assertTrue(p.contains("isiIklan(s.children[j])"))
+        assertTrue(p.contains("isiIklan(sh.children[j], budget)"))
+        assertTrue("isiIklan berbatas simpul", p.contains("budget = budget || { n: 500 }"))
         // tautan hanya dihitung kalau http(s) dan situsnya lain (base eTLD+1 aproksimasi), bukan host sama/subdomain saudara
         assertTrue(p.contains("base(x.hostname) !== base(location.hostname)"))
         assertTrue(p.contains("return 'tanpa isi iklan';"))
@@ -147,6 +149,25 @@ class ChallengeModeTest {
         }
         assertEquals(AdFrames.NF_SLD, daftar("SLD"))
         assertEquals(AdFrames.NF_SLD_ID, daftar("SLD_ID"))
+        assertEquals(BlockPolicy.platforms().sorted(), daftar("PLAT").sorted())
+    }
+
+    // v0.36.627 batch Low adblock: jaring PUSH melambat lalu berhenti, tenant platform di semua base JS,
+    // Sapukan tidak memakai cangkang iframe kosong, saved collapse berbatas tanpa membuang Undo terhubung.
+    @Test fun batchLowAdblock627() {
+        val p = AdNetScripts.PUSH_JS
+        assertFalse("interval 3 detik selamanya", p.contains("setInterval(function () { if (!document.hidden) sched(); }, 3000)"))
+        assertTrue(p.contains("ticks < 20 ? 3000 : 15000"))
+        assertTrue(p.contains("ticks >= 40"))
+        assertTrue("rute SPA menghidupkan jaring", p.contains("__dumulCapReset"))
+        for (js in listOf(p, AdCollapseScripts.COLLAPSE_JS, AdCosmeticScripts.SWEEP_JS)) {
+            assertTrue("PLAT tenant", js.contains("'github.io'") && js.contains("'blogspot.com'"))
+        }
+        assertTrue(AdCosmeticScripts.SWEEP_JS.contains("cangkang iframe kosong bukan bukti label iklan"))
+        val c = AdCollapseScripts.COLLAPSE_JS
+        assertTrue(c.contains("S.saved.length >= 512"))
+        assertTrue(c.contains("a[0].isConnected"))
+        assertTrue("penuh terhubung berhenti, bukan buang Undo", c.contains("if (S.saved.length >= 512) return false;"))
     }
 
     @Test fun penandaGantiTetapSekaliDanKurungSeimbang() {
