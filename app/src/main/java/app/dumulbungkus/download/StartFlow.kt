@@ -6,6 +6,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.Sessions
+import app.dumulbungkus.storage.SafPerms
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +60,13 @@ internal class StartFlow(
         val info = if (retry != null) {
             ShareInfo(title = if (redo) (ctx?.title ?: checkState.check.value.info?.title.orEmpty()) else "", files = retry.failed.map { it.file })
         } else {
-            checkState.selectedInfo() ?: return
+            // v0.36.629: proses mati selagi pemilih terbuka = bahan Cek hilang; zip kosong buatan pemilih
+            // dibuang dan user diberi tahu, bukan diam meninggalkan zip 0 B yatim
+            checkState.selectedInfo() ?: run {
+                uiScope.launch(Dispatchers.IO) { SafPerms.discardIfEmpty(this@StartFlow.ctx, uri) }
+                say(R.string.picker_state_lost, long = true)
+                return
+            }
         }
         uiScope.launch {
             val pid = prepare.begin(info.title, R.string.prepare_stage_space, coroutineContext[Job])
@@ -180,7 +187,11 @@ internal class StartFlow(
         // v0.35.50: bahan Lanjutkan dari ResumeJob (file, link, dan judul catatan); dipakai sekali
         val ctx = resumeState.resumeCtx
         resumeState.resumeCtx = null
-        val info = ctx?.info ?: checkState.selectedInfo() ?: return
+        // v0.36.629: proses mati selagi pemilih folder terbuka = bahan hilang; beri tahu, jangan diam
+        val info = ctx?.info ?: checkState.selectedInfo() ?: run {
+            say(R.string.picker_state_lost, long = true)
+            return
+        }
         uiScope.launch {
             val pid = prepare.begin(info.title, R.string.prepare_stage_space, coroutineContext[Job])
             try {

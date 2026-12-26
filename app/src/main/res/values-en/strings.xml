@@ -267,6 +267,7 @@
     <string name="zip_rename_fail">The complete zip is ready, but its name couldn\'t be restored</string>
     <string name="folder_saved_use">Saving to saved folder: %1$s (change in Options)</string>
     <string name="folder_saved_gone">The saved folder can\'t be used. Choose again.</string>
+    <string name="picker_state_lost">The app closed while the picker was open. Try again.</string>
     <string name="folder_retry_gone">This download\'s destination folder was moved, deleted, or its permission is gone. Start Download again and choose a folder.</string>
     <string name="data_session_kind_zip">ZIP</string>
     <string name="data_session_kind_folder">FOLDER</string>

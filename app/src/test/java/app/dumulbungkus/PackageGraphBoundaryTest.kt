@@ -65,17 +65,17 @@ class PackageGraphBoundaryTest {
         "backup>storage" to 3,
         "browser>adblock" to 37, // v0.36.535: AdblockSheet + DiagReport memakai AdFirstParty; v0.36.517: PickSidik (AdPicker, RequestTap, AdblockSheet, BrowserStore); v0.36.509: AdPicker +PickChoice; v0.36.464: AdblockSheet +AdPrefs (bawaan); v0.36.462: PrivacySheet (+AdBlock, +Privacy), BrowserMenu +Privacy, AdblockSheet -Privacy; v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
         "browser>core" to 27, // v0.36.478: tinta navbar dari palet aktif (BrowserActivity, BrowserBar, BottomBar +ActivePalette; BrowserGlass +ThemePalette); v0.36.425: HostWatch core.Site; v0.36.450: core.TeraBoxLinks
-        "browser>download" to 7, // v0.36.583: SaveFolder + InlineSaver mengumumkan berkas final (SafFinal); v0.36.563 (M9): BrowserLifecycle memanggil DownloadLauncher.resumeQueued
+        "browser>download" to 8, // v0.36.629: BrowserActivity +DownloadHub; v0.36.583: SaveFolder + InlineSaver mengumumkan berkas final (SafFinal); v0.36.563 (M9): BrowserLifecycle memanggil DownloadLauncher.resumeQueued
         "browser>extract" to 6,
         "browser>media" to 6,
         "browser>script" to 16,
         "browser>vault" to 18, // v0.36.405 batch 6: AutofillPrompt 4 + VaultUnlockDialog 1; v0.36.407 BrowserActivity +CaptureKind
         "browser>vaultsession" to 5, // v0.36.622: BrowserActivity +VaultClip (fokus browser membersihkan clipboard); v0.36.405: CapturePrompt + AutofillPrompt + VaultUnlockDialog; v0.36.407 BrowserLifecycle latar vault
-        "browser>storage" to 18, // v0.36.612: BrowserStore membersihkan SniffHeaders ikut riwayat/cookie; v0.36.476: BrowserActivity + SearchWidgetActivity memuat tema (TemaStore)
+        "browser>storage" to 19, // v0.36.629: BrowserActivity +SafPerms; // v0.36.612: BrowserStore membersihkan SniffHeaders ikut riwayat/cookie; v0.36.476: BrowserActivity + SearchWidgetActivity memuat tema (TemaStore)
         "download>core" to 51, // v0.36.563 (H6): ZipNames.planNames memakai core.RemoteFile
         "download>extract" to 7,
         "download>media" to 12,
-        "download>storage" to 37, // v0.36.575 (NB-L7): DownloadLauncher membaca Prefs.autoMp4 untuk kunci target
+        "download>storage" to 41, // v0.36.629: Submit/Resume/AutoZip +SafPerms; // v0.36.575 (NB-L7): DownloadLauncher membaca Prefs.autoMp4 untuk kunci target
         "extract>core" to 59,
         "extract>media" to 5,
         "extract>storage" to 5, // v0.36.476: LoginActivity memuat tema (TemaStore)
@@ -87,7 +87,7 @@ class PackageGraphBoundaryTest {
         "ui>download" to 67, // v0.36.585: BerkasClip salin/pindah mengumumkan hasil final (SafFinal); v0.36.583: BerkasConvert mengumumkan MP4/M4A manual (SafFinal); v0.36.563 (M9): ComposeHostActivity memanggil DownloadLauncher.resumeQueued
         "ui>extract" to 17,
         "ui>media" to 13, // v0.36.457: BerkasConvert mengimpor RemuxLog (failAlert + log remux)
-        "ui>storage" to 36, // v0.36.476: TemaAktif (TemaStore) + GlassToast (TemaStore); v0.36.475: 35
+        "ui>storage" to 40, // v0.36.629: BerkasScreen, BackupCard, TemaCard, VaultTransfer +SafPerms; // v0.36.476: TemaAktif (TemaStore) + GlassToast (TemaStore); v0.36.475: 35
         "ui>vault" to 18, // v0.36.622: VaultClip pindah ui -> vaultsession
         "ui>vaultsession" to 5, // v0.36.622: VaultScreen/VaultActivity/ComposeHostActivity +VaultClip
         "vault>core" to 1,

@@ -43,6 +43,7 @@ import app.dumulbungkus.core.TemaMode
 import app.dumulbungkus.core.ThemeContrast
 import app.dumulbungkus.core.ThemeJson
 import app.dumulbungkus.core.ThemePalette
+import app.dumulbungkus.storage.SafPerms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,6 +63,7 @@ internal fun TemaCard() {
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<ThemeJson.Hasil.Ok?>(null) }
+    var pendingExport by remember { mutableStateOf<String?>(null) } // v0.36.629: snapshot sebelum pemilih dibuka
 
     fun say(@StringRes res: Int, vararg args: Any) {
         GlassToast.makeText(ctx, ctx.getString(res, *args), Toast.LENGTH_LONG).show()
@@ -90,8 +92,15 @@ internal fun TemaCard() {
     val namaEkspor = TemaAktif.nama.ifEmpty { namaPaletBawaan }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) {
-            val teks = ThemeJson.serialize(namaEkspor, TemaAktif.palet) // diambil sekarang: yang diekspor = yang tampil saat ini
+        val teks = pendingExport
+        pendingExport = null
+        if (uri != null && teks == null) {
+            // v0.36.629: proses mati selagi pemilih terbuka; berkas kosong dibuang, user diberi tahu
+            scope.launch(Dispatchers.IO) {
+                SafPerms.discardIfEmpty(ctx, uri)
+            }
+            say(R.string.picker_state_lost)
+        } else if (uri != null && teks != null) {
             scope.launch {
                 working = true
                 val err: String? = withContext(Dispatchers.IO) {
@@ -240,7 +249,7 @@ internal fun TemaCard() {
             R.drawable.ic_save,
             stringResource(R.string.tema_export),
             stringResource(R.string.tema_export_desc),
-            { create.launch(ThemeJson.namaBerkas(namaEkspor)) },
+            { pendingExport = ThemeJson.serialize(namaEkspor, TemaAktif.palet); create.launch(ThemeJson.namaBerkas(namaEkspor)) },
             tepi,
             enabled = !working,
         ) { PanahAksi() }

@@ -95,6 +95,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dumulbungkus.storage.DlSession
+import app.dumulbungkus.storage.SafPerms
 import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.R
 import app.dumulbungkus.storage.Sessions
@@ -323,17 +324,15 @@ internal fun BerkasScreen(
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            try {
-                // baca + tulis (hapus dan ganti nama); kalau penyedia menolak tulis, simpan baca saja
-                ctx.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                )
-            } catch (_: Exception) {
-                try {
-                    ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                } catch (_: Exception) {
-                }
+            // baca + tulis (hapus dan ganti nama); kalau penyedia menolak tulis, simpan baca saja.
+            // v0.36.629: SafPerms (kuota izin persisten); antrean berjalan tidak boleh ikut terlepas
+            val keep = HashSet<String>()
+            for (p in DownloadHub.inFlight()) {
+                keep.add(p.uri.toString())
+                p.merge?.let { keep.add(it.source.toString()) }
+            }
+            if (!SafPerms.take(ctx, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep)) {
+                SafPerms.take(ctx, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION, keep)
             }
             BerkasStore.save(ctx, uri)
             if (BerkasClip.treeKey != uri.toString()) BerkasClip.clear() // id dokumen papan klip hanya berlaku di folder utama yang sama

@@ -103,7 +103,9 @@ import app.dumulbungkus.browser.tools.TabHijack
 import app.dumulbungkus.browser.tools.TahanSusulan
 import app.dumulbungkus.core.ActivePalette
 import app.dumulbungkus.core.RedirectGuard
+import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.storage.Prefs
+import app.dumulbungkus.storage.SafPerms
 import app.dumulbungkus.storage.TemaStore
 import app.dumulbungkus.core.ActivityTargets
 import app.dumulbungkus.vault.CaptureCandidate
@@ -361,21 +363,35 @@ class BrowserActivity : AppCompatActivity() {
 
     /** Aksi yang menunggu folder simpan dipilih (unduhan pertama, atau izin folder lama sudah hilang). */
     private var afterFolder: (() -> Unit)? = null
+    // v0.36.629 r3: penanda eksplisit pemilih folder manual (menu) vs menunggu unduhan. next==null saja
+    // bukan bukti proses mati, karena menu memang memanggil choosePickFolder(null). Penanda ikut
+    // savedInstanceState supaya manual tetap manual walau activity dibuat ulang selagi pemilih terbuka;
+    // null = tidak ada penanda (proses mati tanpa state tersimpan) -> perlakukan sebagai aksi hilang.
+    private var folderPickManual: Boolean? = null
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val next = afterFolder
+        val manual = folderPickManual
         afterFolder = null
+        folderPickManual = null
         if (uri != null) {
-            try {
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                )
-            } catch (_: Exception) {
-                // izin sementara sudah cukup untuk sesi ini
+            // v0.36.629: SafPerms (kuota izin persisten); gagal pun izin sementara cukup untuk sesi ini
+            // tujuan unduhan yang berjalan/antre (mis. tab penyamaran, tanpa catatan sesi) tidak boleh ikut terlepas
+            val keep = HashSet<String>()
+            for (p in DownloadHub.inFlight()) {
+                keep.add(p.uri.toString())
+                p.merge?.let { keep.add(it.source.toString()) }
             }
+            SafPerms.take(this, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep)
             Prefs.setLastFolder(this, uri.toString())
             BrowserToast.makeText(this, this.getString(R.string.br_browser_folder_toast, SaveFolder.name(this, uri)), Toast.LENGTH_SHORT).show()
-            next?.invoke()
+            // v0.36.629: proses mati selagi pemilih terbuka = aksi lanjutan hilang; folder tersimpan,
+            // user mengulang unduhannya (dulu diam, klik terasa hilang). Pilihan manual dari menu
+            // memang tidak punya aksi lanjutan, jadi tidak boleh kena toast ini.
+            if (next == null && manual != true) {
+                BrowserToast.makeText(this, getString(R.string.picker_state_lost), Toast.LENGTH_LONG).show()
+            } else {
+                next?.invoke()
+            }
         }
     }
     /** v0.36.270: unduhan dari halaman dan temuan ke antrean (dipindah ke [HitDownloads]). */
@@ -758,6 +774,9 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        folderPickManual = savedInstanceState
+            ?.takeIf { it.containsKey(STATE_FOLDER_PICK_MANUAL) }
+            ?.getBoolean(STATE_FOLDER_PICK_MANUAL)
         TemaStore.muat(this) // v0.36.476: bisa jadi layar pertama proses; kaca bar/kapsul membaca palet aktif
         if (sendToDownloader(intent)) {
             forwarded = true
@@ -1435,6 +1454,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        folderPickManual?.let { outState.putBoolean(STATE_FOLDER_PICK_MANUAL, it) }
         web.saveState(outState)
     }
 
@@ -1652,10 +1672,12 @@ class BrowserActivity : AppCompatActivity() {
             BrowserToast.makeText(this, R.string.folder_saved_gone, Toast.LENGTH_LONG).show() // v0.36.91: kasih tahu kenapa ditanya lagi
         }
         afterFolder = then
+        folderPickManual = then == null
         try {
             pickFolder.launch(SaveFolder.current(this) ?: Prefs.lastFolder(this)?.let { Uri.parse(it) })
         } catch (_: Exception) {
             afterFolder = null
+            folderPickManual = null
             BrowserToast.makeText(this, this.getString(R.string.br_browser_folder_picker_fail), Toast.LENGTH_SHORT).show()
         }
     }
@@ -1664,5 +1686,6 @@ class BrowserActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "url"
+        private const val STATE_FOLDER_PICK_MANUAL = "folderPickManual"
     }
 }

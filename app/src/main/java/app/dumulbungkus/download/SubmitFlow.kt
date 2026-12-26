@@ -9,6 +9,7 @@ import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.extract.DirectLanes
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.Prefs
+import app.dumulbungkus.storage.SafPerms
 import app.dumulbungkus.storage.Sessions
 
 /**
@@ -25,8 +26,6 @@ internal class SubmitFlow(
     private val onNotice: (text: CharSequence, long: Boolean) -> Unit,
     private val onSessionsChanged: () -> Unit,
 ) {
-    private val resolver get() = ctx.contentResolver
-
     private fun say(res: Int, long: Boolean = false) = onNotice(ctx.getText(res), long)
 
     private fun say(text: String, long: Boolean = false) = onNotice(text, long)
@@ -63,14 +62,18 @@ internal class SubmitFlow(
             say(R.string.queue_duplicate)
             return
         }
-        try {
-            resolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-        } catch (_: Exception) {
-            // tidak semua penyedia dokumen mendukung izin permanen; izin sementara sudah cukup
+        // v0.36.629: lewat SafPerms supaya izin lama yang tidak dirujuk dilepas sebelum kuota Android penuh;
+        // sumber gabungan + antrean yang berjalan tidak boleh ikut terlepas
+        val keep = HashSet<String>()
+        retry?.let { keep.add(it.source.toString()) }
+        for (p in DownloadHub.inFlight()) {
+            keep.add(p.uri.toString())
+            p.merge?.let { keep.add(it.source.toString()) }
         }
+        SafPerms.take(
+            this.ctx, uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep,
+        )
         val session = if (!toFolder) {
             zipSessionOf(uri, info, retry, ctx)
         } else {

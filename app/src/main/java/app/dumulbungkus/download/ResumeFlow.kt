@@ -7,6 +7,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.ResumeRequest
+import app.dumulbungkus.storage.SafPerms
 import app.dumulbungkus.storage.Sessions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,8 +34,6 @@ internal class ResumeFlow(
     private val onNotice: (text: CharSequence, long: Boolean) -> Unit,
     private val ignoreWhileChecking: () -> Boolean,
 ) {
-    private val resolver get() = ctx.contentResolver
-
     private fun say(res: Int, long: Boolean = false) = onNotice(ctx.getText(res), long)
 
     private fun say(text: String, long: Boolean = false) = onNotice(text, long)
@@ -54,17 +53,14 @@ internal class ResumeFlow(
 
     /** Zip lama sudah dipilih: simpan izinnya, pastikan benar zip, lalu tentukan daftar file yang dilanjutkan. */
     fun onOldZipPicked(old: Uri) {
-        try {
-            resolver.takePersistableUriPermission(
-                old,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-        } catch (_: Exception) {
-            try {
-                resolver.takePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Exception) {
-                // izin sementara sudah cukup untuk membaca
-            }
+        // v0.36.629: SafPerms (kuota izin persisten); penyedia yang menolak tulis dicoba baca saja seperti dulu
+        val keep = HashSet<String>()
+        for (p in DownloadHub.inFlight()) {
+            keep.add(p.uri.toString())
+            p.merge?.let { keep.add(it.source.toString()) }
+        }
+        if (!SafPerms.take(ctx, old, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep)) {
+            SafPerms.take(ctx, old, Intent.FLAG_GRANT_READ_URI_PERMISSION, keep)
         }
         uiScope.launch {
             // jangan sampai file bukan-zip dianggap zip lama lalu ditawarkan untuk dihapus

@@ -1,0 +1,1 @@
+Izin folder dan zip lama yang tidak terpakai dilepas sebelum kuota Android penuh, hasil pemilih sesudah app tertutup tidak lagi hilang diam-diam atau meninggalkan berkas kosong, ekspor cadangan disegel sebelum pemilih dibuka supaya tidak turun jadi polos, dan layar login tidak memuat ulang saat rotasi atau ganti mode gelap.

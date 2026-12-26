@@ -7,6 +7,7 @@ import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.R
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.storage.Prefs
+import app.dumulbungkus.storage.SafPerms
 import app.dumulbungkus.storage.Sessions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,8 +34,6 @@ internal class AutoZipFlow(
     private val startZip: (Uri) -> Unit,
     private val retryZipName: (Uri) -> String,
 ) {
-    private val resolver get() = ctx.contentResolver
-
     private fun say(res: Int, long: Boolean = false) = onNotice(ctx.getText(res), long)
 
     private fun say(text: String, long: Boolean = false) = onNotice(text, long)
@@ -68,7 +67,11 @@ internal class AutoZipFlow(
      */
     fun startZipAuto(pick: () -> Unit) {
         if (ignoreWhileChecking()) return
-        val info = checkState.selectedInfo() ?: return
+        // v0.36.629: sesudah pemilih folder zip, proses yang sempat mati kehilangan bahan Cek; beri tahu
+        val info = checkState.selectedInfo() ?: run {
+            say(R.string.picker_state_lost, long = true)
+            return
+        }
         val tree = Prefs.zipFolder(ctx)?.let { Uri.parse(it) }
         if (tree == null) {
             pick()
@@ -163,14 +166,14 @@ internal class AutoZipFlow(
 
     /** Pemilih folder zip selesai: ingat folder itu (izin persisten), lalu lanjutkan unduhan yang menunggu. */
     fun onZipFolderPicked(tree: Uri) {
-        try {
-            resolver.takePersistableUriPermission(
-                tree,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-        } catch (_: Exception) {
-            // gagal = folder dianggap tidak bisa dipakai di bawah, lalu dilupakan
+        // v0.36.629: SafPerms (kuota izin persisten); gagal = folder dianggap tidak bisa dipakai di bawah, lalu dilupakan
+        val keep = HashSet<String>()
+        retryState.retryInfo?.let { keep.add(it.source.toString()) }
+        for (p in DownloadHub.inFlight()) {
+            keep.add(p.uri.toString())
+            p.merge?.let { keep.add(it.source.toString()) }
         }
+        SafPerms.take(ctx, tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep)
         Prefs.setZipFolder(ctx, tree.toString())
         startZipAuto { }
     }

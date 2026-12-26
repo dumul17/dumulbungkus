@@ -1,0 +1,1 @@
+Unused folder and zip permissions are released before Android quota fills up, picker results after the app closes no longer vanish silently or leave empty files, backup export is sealed before the picker opens so it cannot downgrade to plain text, and the login screen no longer reloads on rotation or dark-mode change.

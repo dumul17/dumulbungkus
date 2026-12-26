@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.backup.Backup
 import app.dumulbungkus.R
+import app.dumulbungkus.storage.SafPerms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,10 +55,10 @@ private fun backupFileName(withLogin: Boolean): String {
 internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var withLogin by remember { mutableStateOf(false) }
+    var withLogin by rememberSaveable { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     var askExportPass by remember { mutableStateOf(false) }
-    var exportPass by remember { mutableStateOf<String?>(null) }
+    var pendingExport by remember { mutableStateOf<String?>(null) } // v0.36.629: isi sudah disegel sebelum pemilih dibuka
     var encryptedText by remember { mutableStateOf<String?>(null) }
     var wrongPass by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Backup.Payload?>(null) }
@@ -67,29 +68,63 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
     }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val pass = exportPass
-        exportPass = null
+        val out = pendingExport
+        pendingExport = null
         if (uri != null) {
-            scope.launch {
-                working = true
-                val err: String? = withContext(Dispatchers.IO) {
-                    try {
-                        val plain = Backup.build(ctx, withLogin)
-                        val out = if (withLogin) {
-                            Backup.encrypt(plain, (pass ?: throw IllegalStateException(ctx.getString(R.string.br_backup_empty_password))).toCharArray())
-                        } else {
-                            plain
-                        }
-                        val stream = ctx.contentResolver.openOutputStream(uri, "wt")
-                            ?: throw IOException(ctx.getString(R.string.br_backup_write_fail))
-                        stream.use { it.write(out.toByteArray(Charsets.UTF_8)) }
-                        null
-                    } catch (e: Exception) {
-                        e.message ?: e.javaClass.simpleName
-                    }
+            if (out == null) {
+                // v0.36.629: proses mati selagi pemilih terbuka = isi segel hilang. Berkas kosong buatan
+                // pemilih dibuang dan user diberi tahu; tidak pernah menulis cadangan polos pengganti
+                scope.launch(Dispatchers.IO) {
+                    SafPerms.discardIfEmpty(ctx, uri)
                 }
-                working = false
-                if (err == null) say(R.string.backup_export_ok) else say(R.string.backup_export_fail, err)
+                say(R.string.picker_state_lost)
+            } else {
+                scope.launch {
+                    working = true
+                    val err: String? = withContext(Dispatchers.IO) {
+                        try {
+                            val stream = ctx.contentResolver.openOutputStream(uri, "wt")
+                                ?: throw IOException(ctx.getString(R.string.br_backup_write_fail))
+                            stream.use { it.write(out.toByteArray(Charsets.UTF_8)) }
+                            null
+                        } catch (e: Exception) {
+                            e.message ?: e.javaClass.simpleName
+                        }
+                    }
+                    working = false
+                    if (err == null) say(R.string.backup_export_ok) else say(R.string.backup_export_fail, err)
+                }
+            }
+        }
+    }
+
+    // v0.36.629: bangun + segel SEBELUM pemilih dibuka (pola ekspor vault). Dulu saklar login dan kata sandi
+    // hanya remember: proses mati di pemilih membuat berkas bernama "-login" berisi cadangan polos.
+    fun startExport(pass: String?) {
+        val login = withLogin
+        scope.launch {
+            working = true
+            val sealed: Pair<String?, String?> = withContext(Dispatchers.IO) {
+                try {
+                    val plain = Backup.build(ctx, login)
+                    val out = if (login) {
+                        Backup.encrypt(plain, (pass ?: throw IllegalStateException(ctx.getString(R.string.br_backup_empty_password))).toCharArray())
+                    } else {
+                        plain
+                    }
+                    out to null
+                } catch (e: Exception) {
+                    null to (e.message ?: e.javaClass.simpleName)
+                }
+            }
+            working = false
+            val out = sealed.first
+            val err = sealed.second
+            if (out == null) {
+                say(R.string.backup_export_fail, err ?: "")
+            } else {
+                pendingExport = out
+                create.launch(backupFileName(login))
             }
         }
     }
@@ -151,9 +186,8 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
                 TextButton(
                     enabled = p1.length >= Backup.MIN_PASSWORD && p1 == p2,
                     onClick = {
-                        exportPass = p1
                         askExportPass = false
-                        create.launch(backupFileName(true))
+                        startExport(p1)
                     },
                 ) { Text(stringResource(R.string.backup_export)) }
             },
@@ -292,7 +326,7 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
             )
         }
         OutlinedButton(
-            onClick = { if (withLogin) askExportPass = true else create.launch(backupFileName(false)) },
+            onClick = { if (withLogin) askExportPass = true else startExport(null) },
             enabled = enabled,
         ) { Text(stringResource(R.string.backup_export)) }
         OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }, enabled = importEnabled) {
