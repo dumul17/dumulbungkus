@@ -3,6 +3,7 @@ package app.dumulbungkus.download
 import app.dumulbungkus.core.RedirectGuard
 import okhttp3.Call
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -22,6 +23,17 @@ internal class EngineWire {
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
+        .build()
+
+    /**
+     * v0.36.642 r2: badan segmen/trek HLS-DASH selalu HTTP/1.1. Pekerja paralel bisa berhenti
+     * membaca selagi menunggu anggaran memori (HlsBudget.growTo); di HTTP/2 semua stream berbagi
+     * satu window koneksi, jadi segmen yang ditahan bisa membuat segmen prioritas penulis ikut
+     * kelaparan sampai timeout. Playlist/kunci/VTT tetap [client] (sekuensial, tidak ditahan).
+     * Turunan newBuilder: interceptor RedirectGuard, timeout, dan redirect sama persis.
+     */
+    val segmentClient: OkHttpClient = client.newBuilder()
+        .protocols(listOf(Protocol.HTTP_1_1))
         .build()
 
     val noRedirectClient: OkHttpClient = client.newBuilder()

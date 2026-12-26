@@ -71,6 +71,12 @@ internal class HlsTransport(
      * disetel ke situ supaya progres berhenti di 100%.
      */
     fun pumpHls(c: Ctx, e: Entry, src: DownloadSource, conns: Int = 1): Pump {
+        // v0.36.642: ukuran DASH di Entry.expected adalah total persis hasil probe kedua trek
+        // (fetchDash; tidak diketahui = 0), bukan perkiraan laju bit seperti HLS. Ditangkap
+        // sebelum apa pun menimpanya, lalu dicocokkan di ujung: trek yang membalas lebih
+        // pendek dari probe (termasuk chunked yang ditutup bersih di tengah) dulu diterima
+        // utuh dan dilaporkan COMPLETE.
+        val dashPlanned = if (src.dash) e.expected else 0L
         val loaded = if (src.dash) {
             // v0.36.25: tanpa playlist: dua "potongan" tanpa Range (seluruh trek video, lalu seluruh trek suara kalau ada)
             val tracks = ArrayList<HlsUnit>()
@@ -200,6 +206,7 @@ internal class HlsTransport(
         var cum = 0L // posisi awal potongan ini di file hasil
         var finished = 0
         var ok = false
+        var discard = false // v0.36.642 r2: catatan ukuran trek DASH yang gagal cek tidak boleh dipakai resume
         try {
             // v0.36.8: beberapa koneksi sekaligus. FALLBACK (potongan terlalu besar untuk ditahan di memori) = lanjut satu per satu
             // dari yang sudah tertulis; hasil lain (PAUSED/INTERRUPTED) langsung dikembalikan seperti jalur satu per satu.
@@ -269,6 +276,16 @@ internal class HlsTransport(
                 note(e, "hls", "sisa unduhan (${e.done} byte) lebih besar dari isi playlist ($cum byte)")
                 return Pump.FATAL
             }
+            if (dashPlanned > 0L && cum != dashPlanned) {
+                // v0.36.642: total trek DASH tidak sama dengan total probe = terpotong atau
+                // trek berganti versi; jangan COMPLETE dan jangan tercatat utuh di ledger.
+                // r2: buang catatan ukurannya juga. Kalau disimpan, Lanjutkan di folder
+                // melewati kedua trek sebagai sudah tertulis, total tetap kurang, lalu
+                // FATAL lagi tanpa pernah mengunduh ulang trek yang sekarang utuh.
+                discard = true
+                note(e, "hls", "trek DASH $cum byte, ukuran probe $dashPlanned byte: tidak utuh, tidak dinyatakan selesai")
+                return Pump.FATAL
+            }
             if (!e.open) {
                 // semua sudah tertulis dari sesi lalu: tetap buka supaya complete() meresmikan file-nya
                 c.sink.begin(e.name, e.done)
@@ -279,7 +296,7 @@ internal class HlsTransport(
             ok = true
             return Pump.COMPLETE
         } finally {
-            if (ok) HlsIndex.clear(idxKey) else saveIndex()
+            if (ok || discard) HlsIndex.clear(idxKey) else saveIndex()
         }
     }
 
@@ -314,6 +331,14 @@ internal class HlsTransport(
                 while (true) {
                     try {
                         val got = hlsGet(u.url, HlsIo.headersFor(src.headers, host, u.url), HlsVtt.UNIT_MAX_BYTES)
+                        if (got.isEmpty()) {
+                            // v0.36.642: segmen subtitle 200 kosong dulu diterima; merge selalu
+                            // menyisipkan header WEBVTT jadi pemeriksaan merged.isEmpty() tidak
+                            // pernah kena dan cue segmen itu hilang tapi tetap COMPLETE.
+                            // Samakan jalur HLS utama: potongan kosong = FATAL.
+                            note(e, "hls", "potongan ${i + 1} dari ${units.size} kosong: server membalas 200 tanpa isi")
+                            return Pump.FATAL
+                        }
                         total += got.size
                         if (HlsVtt.overBudget(total)) {
                             note(e, "hls", "subtitle terlalu besar (lebih dari ${HlsVtt.TOTAL_MAX_BYTES / 1024 / 1024} MB)")
@@ -416,7 +441,7 @@ internal class HlsTransport(
         val rb = Request.Builder().url(httpUrl).header("User-Agent", UA)
         for ((n, v) in hdr) rb.header(n, v)
         if (u.rangeLen >= 0L) rb.header("Range", "bytes=${u.rangeStart}-${u.rangeStart + u.rangeLen - 1}")
-        val call = wire.client.newCall(rb.build())
+        val call = wire.segmentClient.newCall(rb.build())
         wire.activeCalls.add(call) // supaya Jeda/Batal memutusnya
         try {
             return call.execute().use { r ->
@@ -659,7 +684,10 @@ internal class HlsTransport(
                     val known = sizes[first + next]
                     // provisional negatif (NB-M2) tetap berguna sebagai perkiraan anggaran, bukan pembanding
                     val est = if (known > 0L) known else if (known < -1L) -known - 1L else maxOf(seenMax.get(), HLS_UNIT_GUESS_BYTES)
-                    val l = HLS_BUDGET.open(minOf(est, HLS_UNIT_MAX_BYTES), force = ahead <= 0)
+                    // v0.36.642: yang ditahan bukan cuma isi potongan: ByteArrayOutputStream
+                    // menumbuhkan array dalamnya sampai ~2x isi dan toByteArray() menyalin
+                    // sekali lagi, jadi pesanan dihitung 2x perkiraan supaya cap jujur.
+                    val l = HLS_BUDGET.open(minOf(est, HLS_UNIT_MAX_BYTES) * 2L, force = ahead <= 0)
                     if (l == null) {
                         Thread.sleep(30)
                         continue
@@ -670,7 +698,10 @@ internal class HlsTransport(
                     }
                     lease = l
                     k = next
-                    val data = hlsFetchUnit(units[first + k], src.headers, host, keys, limiter, stop, l)
+                    val claimed = k
+                    // v0.36.642: prioritas pertumbuhan = potongan yang sedang ditunggu penulis;
+                    // dinilai ulang selagi menunggu di growTo, bukan dibekukan saat klaim.
+                    val data = hlsFetchUnit(units[first + k], src.headers, host, keys, limiter, stop, l) { written.get() == claimed }
                     l.settle(data.size.toLong())
                     var seen = seenMax.get()
                     while (data.size > seen && !seenMax.compareAndSet(seen, data.size.toLong())) seen = seenMax.get()
@@ -831,6 +862,7 @@ internal class HlsTransport(
         limiter: RateLimiter?,
         stop: AtomicBoolean,
         lease: HlsBudget.Lease,
+        priority: () -> Boolean = { true },
     ): ByteArray {
         val httpUrl = u.url.toHttpUrlOrNull() ?: throw IOException("alamat potongan tidak valid")
         val hdr = HlsIo.headersFor(headers, host, u.url)
@@ -853,7 +885,7 @@ internal class HlsTransport(
                 val rb = Request.Builder().url(httpUrl).header("User-Agent", UA)
                 for ((n, v) in hdr) rb.header(n, v)
                 if (u.rangeLen >= 0L) rb.header("Range", "bytes=${u.rangeStart}-${u.rangeStart + u.rangeLen - 1}")
-                val cl = wire.client.newCall(rb.build())
+                val cl = wire.segmentClient.newCall(rb.build())
                 call = cl
                 wire.activeCalls.add(cl)
                 return cl.execute().use { r ->
@@ -877,7 +909,12 @@ internal class HlsTransport(
                         if (n == -1) break
                         if (out.size() + n > HLS_UNIT_MAX_BYTES) throw HlsTooBig()
                         out.write(buf, 0, n)
-                        lease.atLeast(out.size().toLong()) // v0.36.111: isi yang melebihi perkiraan ikut terhitung selagi terbaca
+                        // v0.36.642: pertumbuhan di atas perkiraan menunggu anggaran (2x isi:
+                        // array dalam BAOS + salinan toByteArray), kecuali potongan prioritas
+                        // penulis. Dulu atLeast menaikkan tanpa batas dan cap bisa dilampaui jauh.
+                        if (!lease.growTo(out.size().toLong() * 2L, priority) { stop.get() || isPaused() }) {
+                            throw IOException("dihentikan")
+                        }
                         limiter?.acquire(n, stop)
                     }
                     if (lim != null && lim.remaining > 0L) throw IOException("potongan terpotong: kurang ${lim.remaining} dari ${u.rangeLen} byte")

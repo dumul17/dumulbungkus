@@ -1,0 +1,1 @@
+HLS/DASH completeness: a DASH track shorter than its probed size and an empty subtitle segment now fail clearly instead of completing. The parallel memory budget is enforced while segments are read, so many large segments no longer blow past the memory cap. Resuming after a DASH size failure re-downloads, and segments use HTTP/1.1 so they cannot stall each other.

@@ -1,0 +1,1 @@
+Completeness HLS/DASH: trek DASH lebih pendek dari ukuran probe dan segmen subtitle kosong gagal terang, bukan dinyatakan selesai. Anggaran memori paralel ditegakkan selagi segmen terbaca, jadi banyak segmen besar tidak lagi menembus batas memori. Lanjutkan sesudah DASH gagal ukuran mengunduh ulang, dan segmen memakai HTTP/1.1 supaya tidak saling menahan.

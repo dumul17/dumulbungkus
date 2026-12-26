@@ -4,6 +4,7 @@ import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.HlsMark
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
+import app.dumulbungkus.download.EngineWire
 import app.dumulbungkus.download.ZipDownloader
 import app.dumulbungkus.download.deferHlsPrefix
 import app.dumulbungkus.download.ZipProgress
@@ -21,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import okhttp3.Protocol
 import org.junit.rules.Timeout
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -1502,5 +1504,77 @@ class ZipDownloaderHlsTest {
         assertTrue(out.contains("BARU-SATU"))
         assertTrue(out.contains("BARU-DUA"))
         assertTrue(folder.asides.isEmpty())
+    }
+
+    /** v0.36.642: trek DASH chunked ditutup bersih lebih pendek dari total probe tidak boleh COMPLETE. */
+    @Test fun dashTrackShorterThanProbeFailsInsteadOfCompleting() {
+        val video = FakeServer.pattern(200_000, 81)
+        val audio = FakeServer.pattern(50_000, 82)
+        // video utuh, suara chunked berhenti bersih di separuh: tanpa Content-Length tidak ada galat transport
+        server.route("/dash/video.mp4") { ex, _ -> FakeServer.serveData(ex, video, honorRange = false) }
+        server.route("/dash/audio.mp4") { ex, _ -> FakeServer.serveChunked(ex, audio, 25_000) }
+        val extractor = object : Extractor {
+            override val id: String = "fakedash"
+            override val label: String = "FakeDash"
+            override val needsLogin: Boolean = false
+            override fun canHandle(url: String): Boolean = true
+            override fun keyOf(url: String): String = url
+            override suspend fun fetch(url: String): ShareInfo = throw UnsupportedOperationException("tidak dipakai")
+            override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> =
+                listOf(DownloadSource("dash", "${server.base}/dash/video.mp4", dash = true, dashAudio = "${server.base}/dash/audio.mp4"))
+        }
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val file = RemoteFile(
+            path = "/Album/video.dash", name = "video.dash",
+            size = (video.size + audio.size).toLong(), dlink = "${server.base}/dash/video.mp4",
+        )
+        val plan = dl.plan(share(file), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val folder = MemoryFolder()
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+        assertEquals(1, failed.size)
+        assertTrue(failed[0].reason.contains("tidak utuh"))
+        assertTrue(folder.finals.isEmpty())
+        // r2: catatan ukuran trek yang gagal cek dibuang. Run kedua ke folder yang sama
+        // dengan suara sekarang utuh harus mengunduh ulang dan COMPLETE; dulu kedua trek
+        // dilewati dari catatan, total tetap kurang, dan FATAL berulang tanpa unduh ulang.
+        server.route("/dash/audio.mp4") { ex, _ -> FakeServer.serveData(ex, audio, honorRange = false) }
+        val retryPlan = dl.plan(share(file), keepFolders = true, reserveReport = false)
+        val retryFailed = runBlocking { dl.downloadToFolder(retryPlan, folder) { } }
+        assertTrue(retryFailed.isEmpty())
+        assertTrue((video + audio).contentEquals(folder.finals.getValue(name)))
+        assertEquals(2, server.hitsOn("/dash/video.mp4").size)
+        assertEquals(2, server.hitsOn("/dash/audio.mp4").size)
+    }
+
+    /** v0.36.642 r2: badan segmen HTTP/1.1 saja; stream yang ditahan growTo tidak berbagi window HTTP/2. */
+    @Test fun segmentClientIsHttp11Only() {
+        assertEquals(listOf(Protocol.HTTP_1_1), EngineWire().segmentClient.protocols)
+    }
+
+    /** v0.36.642: segmen subtitle 200 kosong = FATAL, bukan subtitle kehilangan cue tapi COMPLETE. */
+    @Test fun vttEmptySegmentFailsInsteadOfCompleting() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:4
+            #EXTINF:4.0,
+            sub0.vtt
+            #EXTINF:4.0,
+            sub1.vtt
+            #EXT-X-ENDLIST
+        """.trimIndent()
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlist.toByteArray(), honorRange = false) }
+        server.route("/hls/sub0.vtt") { ex, _ -> FakeServer.serveData(ex, "WEBVTT\n\n00:00.000 --> 00:01.000\nSATU\n".toByteArray(), honorRange = false) }
+        server.route("/hls/sub1.vtt") { ex, _ -> FakeServer.serveData(ex, ByteArray(0), honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val file = RemoteFile(path = "/Album/sub.vtt", name = "sub.vtt", size = 500_000L, dlink = HlsMark.mark("${server.base}/hls/index.m3u8"))
+        val plan = dl.plan(share(file), keepFolders = true, reserveReport = false)
+        val folder = MemoryFolder()
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+        assertEquals(1, failed.size)
+        assertTrue(failed[0].reason.contains("kosong"))
+        assertTrue(folder.finals.isEmpty())
     }
 }
