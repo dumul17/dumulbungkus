@@ -74,8 +74,7 @@ class SniffHeadersClearTest {
         SniffHeaders.clearMemory()
         SniffHeaders.put(ctx(prefs), url, mapOf("Cookie" to "samaran=1"), memoryOnly = true)
         assertEquals("samaran=1", SniffHeaders.get(ctx(prefs), url, memoryOnly = true)["Cookie"])
-        // JSONObject android.jar di unit test JVM mengembalikan nilai bawaan, jadi isi persisten
-        // tidak bisa dibuktikan di sini; yang dikunci: get biasa tidak membaca memori penyamaran.
+        // yang dikunci: get biasa tidak membaca memori penyamaran.
         assertTrue(SniffHeaders.get(ctx(prefs), url).isEmpty())
         // v0.36.646: ownerOf persisten tanpa alias = alamat sendiri, bukan NPE dari optString stub
         assertEquals(url, SniffHeaders.ownerOf(ctx(prefs), url))
@@ -223,6 +222,96 @@ class SniffHeadersClearTest {
             assertFalse("$jalur membaca get/ownerOf berpasangan", "SniffHeaders.get(" in teks || "SniffHeaders.ownerOf(" in teks)
             assertTrue("$jalur harus memakai headersAndOwner/rememberAlias", "headersAndOwner" in teks && "rememberAlias" in teks)
         }
+    }
+
+    @Test fun aliasWarisanMenggantungTidakBangkitKeAkunBaru() {
+        // Penutup Medium sweep v648: state warisan (646/JSON rusak) tidak bisa dibuat lewat API publik 648,
+        // jadi disuntikkan langsung ke peta memori; jalur persisten melewati purge yang sama di load().
+        val ctx = ctx(PrefsPalsu())
+        val m = "https://a.example/master.m3u8"
+        val v = "https://cdn.example/v.m3u8"
+        val w = "https://cdn.example/w.m3u8"
+        // menggantung V->M (M hilang): sniff ulang M akun lain tidak menghidupkan V
+        suntikWarisan(emptyMap(), mapOf(v to m))
+        SniffHeaders.put(ctx, m, mapOf("Cookie" to "akun-baru=1"), memoryOnly = true)
+        assertTrue("alias menggantung bangkit ke akun baru", SniffHeaders.get(ctx, v, memoryOnly = true).isEmpty())
+        assertEquals("akun-baru=1", SniffHeaders.get(ctx, m, memoryOnly = true)["Cookie"])
+        // siklus warisan A<->B tanpa entri: put A tidak menghidupkan B
+        val a = "https://a.example/a.m3u8"
+        val b = "https://b.example/b.m3u8"
+        suntikWarisan(emptyMap(), mapOf(a to b, b to a))
+        SniffHeaders.put(ctx, a, mapOf("Cookie" to "a-baru=1"), memoryOnly = true)
+        assertTrue("siklus warisan bangkit", SniffHeaders.get(ctx, b, memoryOnly = true).isEmpty())
+        // rantai warisan W->V->M diratakan ke M: V dapat entri sendiri tidak merebut W,
+        // dan rotasi cookie pemilik langsung M tetap terbaca W (harga sadar 646 dipertahankan)
+        suntikWarisan(mapOf(m to mapOf("Cookie" to "m=lama")), mapOf(v to m, w to v))
+        assertEquals(m, SniffHeaders.ownerOf(ctx, w, memoryOnly = true))
+        SniffHeaders.put(ctx, v, mapOf("Cookie" to "v=sendiri"), memoryOnly = true)
+        assertEquals("perantara merebut turunan pemilik akhir", "m=lama", SniffHeaders.get(ctx, w, memoryOnly = true)["Cookie"])
+        SniffHeaders.put(ctx, m, mapOf("Cookie" to "m=rotasi"), memoryOnly = true)
+        assertEquals("m=rotasi", SniffHeaders.get(ctx, w, memoryOnly = true)["Cookie"])
+        // alias redundan di alamat berentri langsung dibuang saat load, bukan disimpan untuk bangkit
+        suntikWarisan(
+            mapOf(a to mapOf("Cookie" to "a=1"), b to mapOf("Cookie" to "b=1")),
+            mapOf(a to b),
+        )
+        assertEquals("a=1", SniffHeaders.get(ctx, a, memoryOnly = true)["Cookie"])
+        assertFalse("alias redundan selamat dari purge", a in aliasMemori())
+        // cap alias: dependan alias tertua yang tergusur tidak ditinggal menggantung
+        val aliases = LinkedHashMap<String, String>()
+        aliases[v] = m
+        aliases[w] = v
+        for (i in 0 until 298) aliases["https://cdn.example/x$i.m3u8"] = m
+        suntikWarisan(mapOf(m to mapOf("Cookie" to "m=1")), aliases)
+        SniffHeaders.putAlias(ctx, "https://cdn.example/baru.m3u8", m, memoryOnly = true)
+        assertTrue("alias tertua tidak tergusur cap", SniffHeaders.get(ctx, v, memoryOnly = true).isEmpty())
+        assertEquals("dependan alias tergusur ikut hilang/menggantung", "m=1", SniffHeaders.get(ctx, w, memoryOnly = true)["Cookie"])
+        assertEquals("m=1", SniffHeaders.get(ctx, "https://cdn.example/baru.m3u8", memoryOnly = true)["Cookie"])
+        SniffHeaders.clearMemory()
+        // pagar jalur persisten: purge dipanggil load() kedua profil (JSON rusak = header kosong, alias ikut dibuang)
+        val load = badan(src("storage/SniffHeaders.kt"), "private fun load(ctx: Context")
+        assertEquals("purge harus di kedua cabang load", 2, load.split("purgeAliases(it)").size - 1)
+    }
+
+    @Test fun aliasWarisanPersistenTidakBangkitKeAkunBaru() {
+        // Jalur persisten sungguhan (org.json asli di unit test): alias menggantung warisan di
+        // SharedPreferences dibuang purge saat load, sniff ulang pemiliknya akun lain tidak menghidupkan V.
+        val prefs = PrefsPalsu()
+        val m = "https://a.example/master.m3u8"
+        val v = "https://cdn.example/v.m3u8"
+        prefs.isi["headers"] = "{}"
+        prefs.isi["aliases"] = """{"$v":"$m"}"""
+        SniffHeaders.put(ctx(prefs), m, mapOf("Cookie" to "akun-baru=1"))
+        assertTrue("alias persisten menggantung bangkit", SniffHeaders.get(ctx(prefs), v).isEmpty())
+        assertEquals("akun-baru=1", SniffHeaders.get(ctx(prefs), m)["Cookie"])
+        assertFalse("alias menggantung masih tersimpan", v in (prefs.isi["aliases"] as String))
+        // JSON header rusak + alias utuh: alias ikut dibuang, bukan bangkit saat pemilik di-put
+        prefs.isi["headers"] = "{rusak"
+        prefs.isi["aliases"] = """{"$v":"$m"}"""
+        SniffHeaders.put(ctx(prefs), m, mapOf("Cookie" to "akun-lain=1"))
+        assertTrue("alias JSON rusak bangkit", SniffHeaders.get(ctx(prefs), v).isEmpty())
+        // alias hidup persisten tetap jalan: V->M sah terbaca dan mengikuti rotasi M
+        prefs.isi["headers"] = """{"$m":{"Cookie":"m=lama"}}"""
+        prefs.isi["aliases"] = """{"$v":"$m"}"""
+        assertEquals("m=lama", SniffHeaders.get(ctx(prefs), v)["Cookie"])
+        assertEquals(m, SniffHeaders.ownerOf(ctx(prefs), v))
+        SniffHeaders.put(ctx(prefs), m, mapOf("Cookie" to "m=rotasi"))
+        assertEquals("m=rotasi", SniffHeaders.get(ctx(prefs), v)["Cookie"])
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun petaMemori(nama: String): MutableMap<String, Any?> {
+        val f = SniffHeaders::class.java.getDeclaredField(nama)
+        f.isAccessible = true
+        return f.get(SniffHeaders) as MutableMap<String, Any?>
+    }
+
+    private fun aliasMemori(): Map<String, Any?> = petaMemori("memAlias")
+
+    private fun suntikWarisan(headers: Map<String, Map<String, String>>, aliases: Map<String, String>) {
+        SniffHeaders.clearMemory()
+        petaMemori("mem").putAll(headers)
+        petaMemori("memAlias").putAll(aliases)
     }
 
     private fun src(jalur: String) = AkarSumber.berkas(jalur).readText()

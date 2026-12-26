@@ -25,6 +25,12 @@ import org.json.JSONObject
  * spekulatif (semua varian dialiaskan sebelum user memilih), hanya pilihan eksplisit ([rememberAlias] `force`) yang
  * boleh memindahkan alias; [put] kosong memutus alias yang menunjuk ke pemilik itu supaya sniff ulang dengan akun lain
  * tidak menghidupkan alias lama.
+ *
+ * Penutup Medium sweep v648 (alias menggantung warisan): state dari versi lama/JSON header rusak bisa berisi alias
+ * yang pemiliknya sudah tidak ada, siklus, atau rantai lewat perantara. Setiap [load] membersihkannya sebelum jalur
+ * mana pun membaca/menulis: alias yang tidak ter-resolve ke entri langsung dibuang, alias di alamat berentri langsung
+ * dibuang, dan rantai diratakan ke pemilik akhir. Jadi sniff ulang pemilik yang hilang dengan akun lain tidak pernah
+ * menghidupkan turunan lama, dan perantara yang kelak dapat entri sendiri tidak merebut turunan pemilik akhir.
  */
 object SniffHeaders {
     private const val PREF = "dumulbungkus_sniff"
@@ -64,7 +70,7 @@ object SniffHeaders {
     )
 
     private fun load(ctx: Context, memoryOnly: Boolean): State {
-        if (memoryOnly) return State(mem, memAlias)
+        if (memoryOnly) return State(mem, memAlias).also { purgeAliases(it) }
         val headers = LinkedHashMap<String, Map<String, String>>()
         val all = readAll(ctx)
         // keys() bisa null di mockable android.jar unit test; tanpa penjagaan ini baca persisten melempar NPE.
@@ -89,7 +95,24 @@ object SniffHeaders {
             val v = aliasJson.optString(k).orEmpty()
             if (v.isNotEmpty()) aliases[k] = v
         }
-        return State(headers, aliases)
+        return State(headers, aliases).also { purgeAliases(it) }
+    }
+
+    /**
+     * Buang alias warisan/rusak yang tidak ter-resolve ke entri langsung (menggantung, siklus, ke diri sendiri),
+     * buang alias redundan di alamat yang sudah punya entri langsung, dan ratakan rantai ke pemilik akhir.
+     * Urutan alias yang selamat dipertahankan. Dipanggil di setiap [load] kedua profil: jalur baca persisten tidak
+     * menulis balik, tetapi keadaan bersih yang sama selalu terbaca; tulisan berikutnya menyimpan hasil bersihnya.
+     */
+    private fun purgeAliases(state: State) {
+        for (k in state.aliases.keys.toList()) {
+            if (k in state.headers) {
+                state.aliases.remove(k)
+                continue
+            }
+            val (headers, ultimate) = resolve(state, k)
+            if (headers.isEmpty() || ultimate == k) state.aliases.remove(k) else state.aliases[k] = ultimate
+        }
     }
 
     private fun save(ctx: Context, state: State, memoryOnly: Boolean) {
@@ -155,6 +178,8 @@ object SniffHeaders {
         if (existingHeaders.isNotEmpty() && existingUltimate != ultimate && !force) return false
         state.aliases.remove(k) // masuk lagi di ujung = paling baru
         state.aliases[k] = ultimate
+        // Sesudah purge alias selalu rata ke entri langsung, jadi alias tergusur cap tidak punya
+        // dependan yang bisa menggantung; membuangnya saja cukup.
         while (state.aliases.size > MAX_ALIAS) state.aliases.remove(state.aliases.keys.first())
         return true
     }
@@ -171,6 +196,8 @@ object SniffHeaders {
             state.headers.remove(k)
             severAliasesTo(state, k)
         } else {
+            // purge di load() sudah membuang alias menggantung/rantai, jadi tidak ada alias yang
+            // menunjuk ke alamat bukan pemilik langsung; entri baru di sini tidak menghidupkan turunan lama.
             state.headers.remove(k) // masuk lagi di ujung = paling baru
             state.headers[k] = cleaned
             state.aliases.remove(k) // entri sendiri menggantikan alias lama di alamat ini

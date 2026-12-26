@@ -13,8 +13,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 859
-        versionName = "0.36.648"
+        versionCode = 860
+        versionName = "0.36.649"
     }
 
     // Kunci tanda tangan tetap (supaya update tidak perlu uninstall, login tidak hilang).
@@ -118,4 +118,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // tes unit JVM murni (tanpa emulator): gradle testDebugUnitTest
     testImplementation("junit:junit:4.13.2")
+    // org.json asli khusus unit test: android.jar hanya stub (nilai bawaan), jadi jalur persisten
+    // SniffHeaders (headers/aliases JSON) tidak bisa dibuktikan tanpa ini. Tidak masuk APK.
+    testImplementation("org.json:json:20261213")
 }

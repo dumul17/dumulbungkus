@@ -1,0 +1,1 @@
+Legacy header aliases whose owner is gone are now purged when read, so sniffing again with another account cannot revive an old variant's cookie under the new account; alias chains are flattened to the final owner and evicted aliases sever their dependents.

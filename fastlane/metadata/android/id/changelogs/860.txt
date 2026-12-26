@@ -1,0 +1,1 @@
+Alias header warisan dari versi lama yang pemiliknya sudah hilang kini dibersihkan saat dibaca, jadi sniff ulang dengan akun lain tidak menghidupkan cookie turunan lama ke akun baru; rantai alias diratakan ke pemilik akhir dan alias tergusur batas ikut memutus dependannya.
