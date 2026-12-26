@@ -421,8 +421,9 @@ internal class HlsTransport(
     /**
      * v0.36.644 r3: cek trek ekor DASH (suara) masih bisa diambil sebelum trek
      * video yang sudah selesai diverifikasi ulang penuh. Satu permintaan
-     * Range 0-0, badan tidak dibaca; server yang menolak Range diulang GET
-     * biasa dan langsung ditutup sesudah header. Hasil null = ekor tersedia,
+     * Range 0-511, badan hanya diintip (peek) untuk membedakan halaman web dari trek
+     * samaran berlabel text/html; server yang menolak Range diulang GET
+     * biasa dan langsung ditutup sesudah diintip. Hasil null = ekor tersedia,
      * lanjut verifikasi; selain itu Pump yang harus dikembalikan pemanggil.
      */
     private fun probeDashTail(
@@ -442,11 +443,19 @@ internal class HlsTransport(
             if (isPaused()) return Pump.PAUSED
             val rb = Request.Builder().url(httpUrl).header("User-Agent", UA)
             for ((n, v) in hdr) rb.header(n, v)
-            if (withRange) rb.header("Range", "bytes=0-0")
+            if (withRange) rb.header("Range", "bytes=0-511") // r2: cukup untuk mengintip awal isi
             val call = wire.segmentClient.newCall(rb.build())
             wire.activeCalls.add(call)
             try {
-                val code = call.execute().use { it.code }
+                val (code, html) = call.execute().use {
+                    val page = (it.code == 200 || it.code == 206) && it.body != null &&
+                        HlsIo.isHtmlPage(it.header("Content-Type"), it.peekBody(512).bytes())
+                    it.code to page
+                }
+                if ((code == 200 || code == 206) && html) {
+                    note(e, "hls", "trek suara dibalas halaman web (text/html), bukan isi media; login/cookie mungkin kedaluwarsa")
+                    return Pump.FATAL
+                }
                 if (code == 200 || code == 206) return null
                 if (withRange && (code == 400 || code == 405 || code == 416)) continue
                 if (code == 416) {
@@ -496,7 +505,12 @@ internal class HlsTransport(
                 var tries = 0
                 while (true) {
                     try {
-                        val got = hlsGet(u.url, HlsIo.headersFor(ownedHeaders, host, u.url), HlsVtt.UNIT_MAX_BYTES).first
+                        val got = hlsGet(
+                            u.url,
+                            HlsIo.headersFor(ownedHeaders, host, u.url),
+                            HlsVtt.UNIT_MAX_BYTES,
+                            rejectHtml = true,
+                        ).first
                         if (got.isEmpty()) {
                             // v0.36.642: segmen subtitle 200 kosong dulu diterima; merge selalu
                             // menyisipkan header WEBVTT jadi pemeriksaan merged.isEmpty() tidak
@@ -518,6 +532,10 @@ internal class HlsTransport(
                             emit(c, e)
                         }
                         break
+                    } catch (fatal: HlsFatal) {
+                        if (isPaused()) return Pump.PAUSED
+                        note(e, "hls", "potongan ${i + 1} dari ${units.size}: ${fatal.message.orEmpty()}".trim())
+                        return Pump.FATAL
                     } catch (big: ResponseTooLargeException) {
                         // v0.36.145 (audit #16): potongan kebesaran tetap kebesaran di percobaan berikutnya; bukan gangguan jaringan
                         if (isPaused()) return Pump.PAUSED
@@ -612,6 +630,7 @@ internal class HlsTransport(
         try {
             return call.execute().use { r ->
                 if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                rejectHtmlUnit(r)
                 val body = r.body ?: throw IOException("balasan kosong")
                 var raw: InputStream = body.byteStream()
                 var lim: HlsLimit? = null
@@ -858,6 +877,7 @@ internal class HlsTransport(
         val stop = AtomicBoolean(false)
         val tooBig = AtomicBoolean(false)
         val failure = AtomicReference<String?>(null)
+        val fatalFailure = AtomicReference<String?>(null)
         val keys = HashMap<String, ByteArray>()
         val t0 = System.currentTimeMillis()
         val b0 = e.done
@@ -913,6 +933,14 @@ internal class HlsTransport(
                 }
             } catch (t: HlsTooBig) {
                 tooBig.set(true)
+                stop.set(true)
+            } catch (t: HlsFatal) {
+                // v0.36.650: galat potongan yang tidak ada gunanya diulang (halaman HTML,
+                // kunci/IV salah) tetap FATAL di jalur paralel, sama seperti sekuensial;
+                // dulu semuanya jatuh ke INTERRUPTED lewat failure umum.
+                if (!stop.get()) {
+                    fatalFailure.compareAndSet(null, "potongan ${first + k + 1} dari ${units.size}: ${t.message.orEmpty()}".trim())
+                }
                 stop.set(true)
             } catch (t: Throwable) {
                 if (!stop.get()) {
@@ -1040,6 +1068,10 @@ internal class HlsTransport(
                 emit(c, e)
             }
             if (k >= count) return Pump.COMPLETE
+            fatalFailure.get()?.let {
+                note(e, "hls", it)
+                return Pump.FATAL
+            }
             if (tooBig.get()) {
                 note(e, "hls", "ada potongan lebih besar dari ${HLS_UNIT_MAX_BYTES shr 20} MB, lanjut satu koneksi")
                 return null
@@ -1099,6 +1131,7 @@ internal class HlsTransport(
                 wire.activeCalls.add(cl)
                 return cl.execute().use { r ->
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                    rejectHtmlUnit(r)
                     val body = r.body ?: throw IOException("balasan kosong")
                     var raw: InputStream = body.byteStream()
                     var lim: HlsLimit? = null
@@ -1143,8 +1176,18 @@ internal class HlsTransport(
         throw last ?: IOException("potongan gagal")
     }
 
-    /** Ambil isi [url] (playlist atau kunci) ke memori + alamat final redirect. Ikut diputus oleh Jeda/Batal. */
-    private fun hlsGet(url: String, headers: Map<String, String>, max: Long): Pair<ByteArray, String> {
+    /**
+     * Ambil isi [url] (playlist, kunci, atau potongan VTT) ke memori + alamat final redirect.
+     * Ikut diputus oleh Jeda/Batal. [rejectHtml] hanya untuk potongan VTT: playlist HTML
+     * dinilai parser dan kunci HTML tertangkap ukuran 16 byte, sedangkan potongan subtitle
+     * HTML dulu ikut ter-merge jadi COMPLETE korup.
+     */
+    private fun hlsGet(
+        url: String,
+        headers: Map<String, String>,
+        max: Long,
+        rejectHtml: Boolean = false,
+    ): Pair<ByteArray, String> {
         val httpUrl = url.toHttpUrlOrNull() ?: throw IOException("alamat tidak valid: ${url.take(80)}")
         val req = Request.Builder().url(httpUrl).header("User-Agent", UA)
             .apply { for ((n, v) in headers) header(n, v) }
@@ -1154,6 +1197,7 @@ internal class HlsTransport(
         try {
             return call.execute().use { r ->
                 if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                if (rejectHtml) rejectHtmlUnit(r, subtitle = true)
                 val body = r.body ?: throw IOException("balasan kosong")
                 // v0.36.624: playlist/kunci tidak meminta Range; 206 slice bukan isi utuh.
                 ResumeCheck.freshProblem(r.code, r.header("Content-Range"), body.contentLength(), 0L, requireFull = true)
@@ -1162,6 +1206,25 @@ internal class HlsTransport(
             }
         } finally {
             wire.activeCalls.remove(call)
+        }
+    }
+
+    /**
+     * v0.36.650: cookie segmen kedaluwarsa/CDN mengalihkan ke login atau challenge yang
+     * membalas 200 `text/html`. Byte halaman itu bukan segmen/trek/subtitle: tolak sebelum
+     * dibaca, ditulis, dicatat ukuran/CRC-nya, atau diterima chunk paralel. r2: label saja
+     * tidak cukup — segmen samaran `.html` berisi byte media biner tetap jalan, yang ditolak
+     * hanya yang awal isinya memang halaman/teks galat ([HlsIo.isHtmlPage]). Label sah lain
+     * (termasuk `application/octet-stream` yang salah label dan `text/vtt`) tetap jalan;
+     * galat `application/json` berlabel jujur tidak tertangkap cek ini.
+     * [okhttp3.Response.peekBody] tidak menghabiskan badan, pembacaan sesudahnya utuh.
+     */
+    private fun rejectHtmlUnit(r: okhttp3.Response, subtitle: Boolean = false) {
+        val type = r.header("Content-Type")
+        if (r.body == null) return // badan kosong dinilai jalur kosong sesudah ini
+        if (!type.orEmpty().substringBefore(';').trim().equals("text/html", ignoreCase = true)) return
+        if (HlsIo.isHtmlPage(type, r.peekBody(512).bytes(), subtitle = subtitle)) {
+            throw HlsFatal("dibalas halaman web (text/html), bukan isi media; login/cookie mungkin kedaluwarsa")
         }
     }
 

@@ -97,4 +97,43 @@ class HlsIoTest {
         assertEquals("https://b.example/final/master.m3u8", loaded.headerBase)
         assertEquals("https://c.example/media/index.m3u8", loaded.mediaUrl)
     }
+
+    // v0.36.650 r2: label text/html saja tidak menolak segmen samaran berisi byte media
+    @Test fun halamanWebDikenaliDariAwalIsi() {
+        val html = "text/html; charset=utf-8"
+        assertTrue(HlsIo.isHtmlPage(html, "<html><body>login</body></html>".toByteArray()))
+        assertTrue(HlsIo.isHtmlPage(html, "\uFEFF  <!DOCTYPE html><html>".toByteArray()))
+        assertTrue(HlsIo.isHtmlPage(html, "<div class=\"x\">challenge</div>".toByteArray()))
+        assertTrue(HlsIo.isHtmlPage(html, "Access denied".toByteArray()))
+        assertTrue(HlsIo.isHtmlPage(html, "{\"error\":\"login dulu\"}".toByteArray()))
+        assertTrue(HlsIo.isHtmlPage(html, ByteArray(0)))
+        assertTrue(HlsIo.isHtmlPage(html, "   \n".toByteArray()))
+    }
+
+    @Test fun segmenSamaranBinerTetapJalan() {
+        val html = "text/html"
+        val ts = ByteArray(512) { i -> if (i % 188 == 0) 0x47 else (i * 37 % 256).toByte() }
+        assertFalse(HlsIo.isHtmlPage(html, ts))
+        val fmp4 = byteArrayOf(0, 0, 0, 24) + "ftypisom".toByteArray() + ByteArray(64) { (it * 91 % 256).toByte() }
+        assertFalse(HlsIo.isHtmlPage(html, fmp4))
+        // label bukan text/html tidak pernah dinilai, walau isinya halaman
+        assertFalse(HlsIo.isHtmlPage("application/octet-stream", "<html>".toByteArray()))
+        assertFalse(HlsIo.isHtmlPage("text/htmlx", "<html>".toByteArray()))
+        assertFalse(HlsIo.isHtmlPage(null, "<html>".toByteArray()))
+    }
+
+    @Test fun subtitleWebVttBukanHalaman() {
+        val html = "text/html; charset=utf-8"
+        assertFalse(HlsIo.isHtmlPage(html, "WEBVTT\n\n00:00.000 --> 00:01.000\nHalo\n".toByteArray(), subtitle = true))
+        assertFalse(HlsIo.isHtmlPage(html, "00:04.000 --> 00:05.000\nLanjutan cue\n".toByteArray(), subtitle = true))
+        assertTrue(HlsIo.isHtmlPage(html, "Access denied".toByteArray(), subtitle = true))
+    }
+
+    @Test fun pemutarOnlineHanyaTagYangDitolak() {
+        val html = "text/html"
+        assertTrue(HlsIo.isHtmlPage(html, "<html>login</html>".toByteArray(), strictText = false))
+        // kunci AES ASCII / teks polos diteruskan di jalur pemutar (Low sadar)
+        assertFalse(HlsIo.isHtmlPage(html, "0123456789abcdef".toByteArray(), strictText = false))
+        assertFalse(HlsIo.isHtmlPage(html, "Access denied".toByteArray(), strictText = false))
+    }
 }

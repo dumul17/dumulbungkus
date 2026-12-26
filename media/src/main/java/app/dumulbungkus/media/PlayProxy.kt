@@ -218,8 +218,8 @@ object PlayProxy {
         }
 
         /** Tulis status, header, dan isi balasan server ke pemutar. */
-        private fun writeResponse(out: OutputStream, r: Response, head: Boolean) {
-            val ct = r.header("Content-Type")
+        private fun writeResponse(out: OutputStream, r: Response, head: Boolean, ctOverride: String? = null) {
+            val ct = ctOverride ?: r.header("Content-Type")
                 ?.takeIf { it.isNotBlank() && !it.startsWith("application/octet-stream", ignoreCase = true) }
                 ?: mime
             val sb = StringBuilder("HTTP/1.1 ${r.code} ${if (r.code == 206) "Partial Content" else if (r.code == 416) "Range Not Satisfiable" else "OK"}\r\n")
@@ -313,8 +313,23 @@ object PlayProxy {
                 return
             }
             r.use {
-                if (it.code in 200..299 || it.code == 416) {
-                    writeResponse(out, it, head)
+                // v0.36.650 r2: segmen/kunci yang dibalas halaman web (login/challenge 200
+                // text/html) tidak diteruskan ke pemutar; 502 terang lebih jujur daripada
+                // pemutar menelan HTML sebagai segmen. Segmen samaran .html berisi byte
+                // media tetap diteruskan, labelnya diganti mime sesi supaya pemutar tidak
+                // menolak dari Content-Type. HEAD tidak diintip (badannya kosong).
+                val htmlLabel = it.header("Content-Type").orEmpty()
+                    .substringBefore(';').trim().equals("text/html", ignoreCase = true)
+                val page = !head && it.code in 200..299 && htmlLabel && it.body != null && try {
+                    HlsIo.isHtmlPage(it.header("Content-Type"), it.peekBody(512).bytes(), strictText = false)
+                } catch (_: IOException) {
+                    true // badan putus saat diintip: 502 terang, bukan diteruskan setengah
+                }
+                if (page) {
+                    Log.w("BungkusHls", "segmen dibalas halaman web host=${hostOf(u)}")
+                    reply(out, "502 Bad Gateway")
+                } else if (it.code in 200..299 || it.code == 416) {
+                    writeResponse(out, it, head, ctOverride = if (htmlLabel) mime else null)
                 } else {
                     Log.w("BungkusHls", "segmen HTTP ${it.code} host=${hostOf(u)} header=${segHeaders.isNotEmpty()} range=$range")
                     reply(out, "502 Bad Gateway")

@@ -109,6 +109,30 @@ class ZipDownloaderHlsTest {
         server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
     }
 
+    /** v0.36.650: halaman login/challenge 200 text/html, bukan isi segmen/trek/subtitle. */
+    private fun serveHtml(ex: Exchange, contentType: String = "text/html; charset=utf-8") {
+        val page = "<html><body>login dulu</body></html>".toByteArray()
+        val o = ex.begin(200, page.size.toLong(), "Content-Type" to contentType)
+        o.write(page)
+        o.flush()
+    }
+
+
+    /** v0.36.650 r2: isi biner segmen samaran, tapi labelnya text/html dari ekstensi .html. */
+    private fun serveBinaryHtmlLabel(ex: Exchange, data: ByteArray) {
+        val o = ex.begin(200, data.size.toLong(), "Content-Type" to "text/html; charset=utf-8")
+        o.write(data)
+        o.flush()
+    }
+
+    /** v0.36.650 r2: galat teks polos 200 berlabel text/html, tanpa tag HTML. */
+    private fun servePlainTextHtmlLabel(ex: Exchange) {
+        val page = "Access denied, login dulu".toByteArray()
+        val o = ex.begin(200, page.size.toLong(), "Content-Type" to "text/html; charset=utf-8")
+        o.write(page)
+        o.flush()
+    }
+
     // ukuran di RemoteFile hanya perkiraan untuk HLS (laju bit x durasi); sengaja jauh dari ukuran sebenarnya
     private fun hlsFile(playlistPath: String = "/hls/index.m3u8") = RemoteFile(
         path = "/Album/video.ts",
@@ -2142,5 +2166,187 @@ class ZipDownloaderHlsTest {
         assertEquals(1, failed.size)
         assertTrue(failed[0].reason.contains("kosong"))
         assertTrue(folder.finals.isEmpty())
+    }
+
+    /** v0.36.650: segmen sekuensial 200 text/html ditolak sebelum byte HTML tertulis/dicatat. */
+    @Test fun htmlSegment200FailsInsteadOfCompletingCorrupt() {
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) } // kontrol octet-stream tetap jalan
+        server.route("/hls/seg1.ts") { ex, _ -> serveHtml(ex, "Text/HTML; charset=utf-8") }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val folder = MemoryFolder()
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+        assertEquals(1, failed.size)
+        assertTrue(failed[0].reason.contains("halaman web"))
+        assertTrue(folder.finals.isEmpty())
+        assertTrue(seg0.contentEquals(folder.partials.getValue(name))) // hanya segmen sah sebelum HTML
+        assertEquals(1, server.hitsOn("/hls/seg1.ts").size)
+        assertTrue(server.hitsOn("/hls/seg2.ts").isEmpty())
+    }
+
+    /** v0.36.650: kembar paralelnya; chunk HTML tidak diterima dan vonisnya FATAL, bukan INTERRUPTED. */
+    @Test fun parallelHtmlSegment200FailsInsteadOfCompletingCorrupt() {
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> serveHtml(ex) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor(maxConnections = 3)
+        val dl = ZipDownloader(extractorFor = { extractor }, parallelConnections = { 3 })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val folder = MemoryFolder()
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+        assertEquals(1, failed.size)
+        assertTrue(failed[0].reason.contains("halaman web"))
+        assertTrue(folder.finals.isEmpty())
+        folder.partials[name]?.let { assertTrue(seg0.contentEquals(it)) } // seg2/HTML tidak pernah tertulis
+        assertEquals(1, server.hitsOn("/hls/seg1.ts").size)
+    }
+
+    /** v0.36.650: potongan VTT 200 text/html tidak ikut ter-merge; label text/vtt sah tetap jalan. */
+    @Test fun vttHtmlSegmentFailsInsteadOfCompleting() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:4
+            #EXTINF:4.0,
+            sub0.vtt
+            #EXTINF:4.0,
+            sub1.vtt
+            #EXT-X-ENDLIST
+        """.trimIndent()
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlist.toByteArray(), honorRange = false) }
+        server.route("/hls/sub0.vtt") { ex, _ ->
+            val cue = "WEBVTT\n\n00:00.000 --> 00:01.000\nSATU\n".toByteArray()
+            val o = ex.begin(200, cue.size.toLong(), "Content-Type" to "text/vtt; charset=utf-8")
+            o.write(cue)
+            o.flush()
+        }
+        server.route("/hls/sub1.vtt") { ex, _ -> serveHtml(ex) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val file = RemoteFile(path = "/Album/sub.vtt", name = "sub.vtt", size = 500_000L, dlink = HlsMark.mark("${server.base}/hls/index.m3u8"))
+        val plan = dl.plan(share(file), keepFolders = true, reserveReport = false)
+        val folder = MemoryFolder()
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+        assertEquals(1, failed.size)
+        assertTrue(failed[0].reason.contains("halaman web"))
+        assertTrue(folder.finals.isEmpty())
+        assertEquals(1, server.hitsOn("/hls/sub1.vtt").size)
+    }
+
+    /** v0.36.650: DASH total probe tak diketahui; trek suara HTML tidak jadi COMPLETE korup. */
+    @Test fun dashHtmlTrackWithUnknownTotalFailsInsteadOfCompleting() {
+        val video = FakeServer.pattern(200_000, 85)
+        server.route("/dash/video.mp4") { ex, _ -> FakeServer.serveData(ex, video, honorRange = false) }
+        server.route("/dash/audio.mp4") { ex, _ -> serveHtml(ex) }
+        val extractor = object : Extractor {
+            override val id: String = "fakedash"
+            override val label: String = "FakeDash"
+            override val needsLogin: Boolean = false
+            override fun canHandle(url: String): Boolean = true
+            override fun keyOf(url: String): String = url
+            override suspend fun fetch(url: String): ShareInfo = throw UnsupportedOperationException("tidak dipakai")
+            override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> =
+                listOf(DownloadSource("dash", "${server.base}/dash/video.mp4", dash = true, dashAudio = "${server.base}/dash/audio.mp4"))
+        }
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val file = RemoteFile(
+            path = "/Album/video.dash", name = "video.dash",
+            size = 0L, dlink = "${server.base}/dash/video.mp4", // total probe tidak diketahui
+        )
+        val plan = dl.plan(share(file), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val folder = MemoryFolder()
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+        assertEquals(1, failed.size)
+        assertTrue(failed[0].reason.contains("halaman web"))
+        assertTrue(folder.finals.isEmpty())
+        assertTrue(video.contentEquals(folder.partials.getValue(name)))
+        assertEquals(1, server.hitsOn("/dash/audio.mp4").size)
+    }
+
+    /** v0.36.650: probe trek suara DASH yang dibalas HTML tidak membakar verifikasi video penuh. */
+    @Test fun dashBoundaryAudioHtmlDoesNotReverifyVideo() {
+        val video = FakeServer.pattern(200_000, 86)
+        server.route("/dash/video.mp4") { ex, _ -> FakeServer.serveData(ex, video, honorRange = false) }
+        server.route("/dash/audio.mp4") { ex, _ -> serveHtml(ex) }
+        val extractor = object : Extractor {
+            override val id: String = "fakedash"
+            override val label: String = "FakeDash"
+            override val needsLogin: Boolean = false
+            override fun canHandle(url: String): Boolean = true
+            override fun keyOf(url: String): String = url
+            override suspend fun fetch(url: String): ShareInfo = throw UnsupportedOperationException("tidak dipakai")
+            override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> =
+                listOf(DownloadSource("dash", "${server.base}/dash/video.mp4", dash = true, dashAudio = "${server.base}/dash/audio.mp4"))
+        }
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val file = RemoteFile(
+            path = "/Album/video.dash", name = "video.dash",
+            size = video.size.toLong(), dlink = "${server.base}/dash/video.mp4",
+        )
+        val plan = dl.plan(share(file), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val units = listOf(
+            HlsUnit("${server.base}/dash/video.mp4", 0L, -1L, null, null),
+            HlsUnit("${server.base}/dash/audio.mp4", 0L, -1L, null, null),
+        )
+        val key = HlsIndex.keyOf(name, units)
+        HlsIndex.clear(key)
+        HlsIndex.save(key, longArrayOf(video.size.toLong(), -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(0, video.size.toLong(), crcOf(video, video.size)))
+        val folder = MemoryFolder()
+        folder.partials[name] = video
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("trek suara dibalas halaman web"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(video.contentEquals(folder.partials.getValue(name)))
+            assertTrue(server.hitsOn("/dash/video.mp4").isEmpty())
+            assertEquals(1, server.hitsOn("/dash/audio.mp4").size)
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.650 r2: segmen samaran .html berisi byte media berlabel text/html tetap COMPLETE utuh. */
+    @Test fun binarySegmentMislabeledHtmlStillCompletes() {
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> serveBinaryHtmlLabel(ex, seg0) }
+        server.route("/hls/seg1.ts") { ex, _ -> serveBinaryHtmlLabel(ex, seg1) }
+        server.route("/hls/seg2.ts") { ex, _ -> serveBinaryHtmlLabel(ex, seg2) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val folder = MemoryFolder()
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+        assertTrue(failed.isEmpty())
+        assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+    }
+
+    /** v0.36.650 r2: teks polos galat berlabel text/html tetap ditolak, bukan lolos lagi. */
+    @Test fun plainTextSegmentMislabeledHtmlFails() {
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> servePlainTextHtmlLabel(ex) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val folder = MemoryFolder()
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+        assertEquals(1, failed.size)
+        assertTrue(failed[0].reason.contains("halaman web"))
+        assertTrue(folder.finals.isEmpty())
+        assertTrue(seg0.contentEquals(folder.partials.getValue(name)))
+        assertTrue(server.hitsOn("/hls/seg2.ts").isEmpty())
     }
 }

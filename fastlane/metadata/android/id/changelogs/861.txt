@@ -1,0 +1,1 @@
+Segmen HLS, subtitle VTT, dan trek DASH yang dibalas halaman web text/html (misalnya login atau challenge saat cookie kedaluwarsa) kini ditolak sebelum byte-nya ditulis, jadi unduhan tidak lagi dinyatakan selesai dengan isi korup. Segmen samaran berlabel text/html yang isinya byte media tetap bisa diunduh dan diputar.

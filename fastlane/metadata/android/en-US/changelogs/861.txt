@@ -1,0 +1,1 @@
+HLS segments, VTT subtitle segments, and DASH tracks answered with a text/html web page (for example a login or challenge page after a cookie expires) are now rejected before their bytes are written, so downloads are no longer marked complete with corrupt content. Disguised segments labeled text/html that contain real media bytes still download and play.
