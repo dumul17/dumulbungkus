@@ -63,8 +63,10 @@ object ResumeCheck {
     fun freshProblem(code: Int, contentRange: String?, contentLength: Long, expected: Long, requireFull: Boolean = false): String? {
         if (code != 206) return null
         val r = parse(contentRange) ?: return "206 tanpa Content-Range yang terbaca"
-        // segmen/playlist tidak dilanjutkan dari tengah: parsial ber-total diketahui bukan utuh
-        if (requireFull && r.total >= 0L && r.end + 1L < r.total) return "206 parsial ${r.start}-${r.end}/${r.total}, bukan isi utuh"
+        // segmen/playlist tidak dilanjutkan dari tengah: parsial ber-total diketahui bukan utuh,
+        // dan total * tidak membuktikan rentang ini seluruh isi (v0.36.625: 0-499/* bukan segmen utuh)
+        if (requireFull && r.total < 0L) return "206 total tidak diketahui ${r.start}-${r.end}/*, bukan bukti isi utuh"
+        if (requireFull && r.end + 1L < r.total) return "206 parsial ${r.start}-${r.end}/${r.total}, bukan isi utuh"
         return resumeProblem(code, contentRange, contentLength, 0L, expected)
     }
 

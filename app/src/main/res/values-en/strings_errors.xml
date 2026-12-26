@@ -69,6 +69,8 @@
     <string name="err_progress_wait_net">Waiting for a connection…</string>
     <string name="err_progress_copy_zip">Copying the old zip contents:</string>
     <string name="err_cancelled">cancelled</string>
+    <string name="err_progress_check_validator">Checking validator %1$d/%2$d %3$s</string>
+    <string name="err_validator_offline">Validator for %1$s could not be checked while offline; the old zip was left unchanged, try again later</string>
     <string name="err_drive_api_disabled">The Drive API is not enabled in the Google Cloud project yet (APIs &amp; Services, Library, Google Drive API, Enable).</string>
     <string name="err_drive_rate">Google Drive is temporarily limiting requests. Try again in a few minutes.</string>
     <string name="err_drive_scope">Drive permission is incomplete. Tap the account icon at the top right, then sign in to Google again.</string>

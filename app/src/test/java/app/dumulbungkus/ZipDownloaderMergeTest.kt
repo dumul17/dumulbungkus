@@ -541,6 +541,48 @@ class ZipDownloaderMergeTest {
         assertEquals("\"v1\"" to "fake", readExtras(m.raw)[plan[0].name])
     }
 
+    /** v0.36.625 r2: server error untuk semua file tidak me-retry tiap file; sesudah 3 beruntun probe sekali saja. */
+    @Test fun massServerErrorDoesNotRetryEveryFile() {
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val datas = listOf(aData, bData, cData, aData, bData, cData)
+        val files = datas.mapIndexed { i, d ->
+            server.route("/f$i.bin") { ex, _ -> FakeServer.serveStatus(ex, 500) }
+            rf("/Album/f$i.bin", d.size, "${server.base}/f$i.bin")
+        }
+        val plan = dl.plan(share(*files.toTypedArray()), true, true)
+        val old = zipOf { plan.forEachIndexed { i, ff -> putV(ff.name, datas[i], "\"v1\"") } }
+        val m = merge(dl, plan, old)
+        assertEquals(plan.map { it.name }.toSet(), m.still.map { it.name }.toSet())
+        plan.forEachIndexed { i, ff -> assertTrue(datas[i].contentEquals(m.entries.getValue(ff.name))) }
+        val hits = (0 until 6).sumOf { server.hitsOn("/f$it.bin").size }
+        assertTrue("sesudah 3 beruntun probe sekali per file, hits=$hits", hits <= 12)
+    }
+
+    /** v0.36.625 r2: tiga file 410 di depan tidak mengunci file sehat keempat; file sehat tetap terverifikasi. */
+    @Test fun threeGoneFilesDoNotLockHealthyFourth() {
+        val fake = FakeExtractor()
+        val dl = ZipDownloader(extractorFor = { fake })
+        val datas = listOf(aData, bData, cData, aData)
+        val files = datas.mapIndexed { i, d ->
+            if (i < 3) {
+                server.route("/g$i.bin") { ex, _ -> FakeServer.serveStatus(ex, 410) }
+            } else {
+                server.route("/g$i.bin") { ex, _ ->
+                    val o = ex.begin(206, 1, "Content-Range" to "bytes ${d.size - 1}-${d.size - 1}/${d.size}", "ETag" to "\"v1\"")
+                    o.write(d, d.size - 1, 1); o.flush()
+                }
+            }
+            rf("/Album/g$i.bin", d.size, "${server.base}/g$i.bin")
+        }
+        val plan = dl.plan(share(*files.toTypedArray()), true, true)
+        val old = zipOf { plan.forEachIndexed { i, ff -> putV(ff.name, datas[i], "\"v1\"") } }
+        val m = merge(dl, plan, old)
+        assertEquals(plan.take(3).map { it.name }.toSet(), m.still.map { it.name }.toSet())
+        assertTrue(aData.contentEquals(m.entries.getValue(plan[3].name)))
+        assertEquals(1, server.hitsOn("/g3.bin").size)
+    }
+
     /** v0.36.623 r2: Jeda yang memutus probe ditunggu lalu probe diulangi, bukan dianggap tidak terbukti. */
     @Test fun pauseDuringProbeWaitsAndRetriesProbe() {
         val fake = FakeExtractor()

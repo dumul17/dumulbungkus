@@ -34,6 +34,8 @@ class ResumeCheckTest {
         assertNull(ResumeCheck.freshProblem(200, null, 1000, 1000))
         assertNotNull(ResumeCheck.freshProblem(206, "bytes 0-499/1000", 500, 0, requireFull = true))
         assertNull(ResumeCheck.freshProblem(206, "bytes 0-999/1000", 1000, 0, requireFull = true))
+        assertNotNull(ResumeCheck.freshProblem(206, "bytes 0-499/*", 500, 0, requireFull = true))
+        assertNotNull(ResumeCheck.freshProblem(206, "bytes 0-999/*", 1000, 0, requireFull = true))
     }
 
     @Test fun goodResume206() {

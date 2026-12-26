@@ -1,0 +1,1 @@
+Validator-check and offline texts now follow the app language. Resuming a zip while the server errors no longer retries every file repeatedly: after three unchecked files in a row, the rest are probed only once, and healthy files behind them still verify. HLS 206 segments without a total are no longer treated as whole, and copied stream URLs are marked sensitive.

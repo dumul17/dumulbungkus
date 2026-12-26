@@ -1,0 +1,1 @@
+Teks memeriksa validator dan pesan offline kini mengikuti bahasa app. Melanjutkan zip saat server error tidak lagi mencoba tiap file berulang kali: sesudah tiga file beruntun belum bisa dicek, sisanya diprobe sekali saja, dan file sehat di belakangnya tetap terverifikasi. Segmen HLS 206 tanpa total tidak lagi dianggap utuh, dan salinan URL stream ditandai sensitif.

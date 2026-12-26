@@ -81,6 +81,8 @@ data class ProgressLabels(
     val waitNet: String = "Menunggu koneksi…",
     val copyZip: String = "Menyalin isi zip lama:",
     val cancelled: String = "dibatalkan",
+    val checkValidator: String = "Memeriksa validator %1\$d/%2\$d %3\$s",
+    val validatorOffline: String = "Validator %1\$s belum bisa dicek karena offline; zip lama tidak diubah, coba lagi nanti",
 )
 
 class ZipDownloader(
@@ -465,6 +467,7 @@ class ZipDownloader(
         val probeVerdicts = HashMap<String, ResumeCheck.ZipProbe>()
         val uncheckedKeep = HashSet<String>() // r3: online tapi belum bisa dicek; isi lama dipertahankan apa adanya
         var probeIndex = 0
+        var uncheckedStreak = 0 // v0.36.625: server error untuk semua file tidak di-retry satu-satu ratusan kali
         for (ff in failed) {
             val state = scan.entries[ff.name] ?: continue
             if (ff.file.kind.sizeIsEstimate || state.broken || state.done <= 0L ||
@@ -472,13 +475,26 @@ class ZipDownloader(
                 (state.truncated && state.done == ff.file.size)
             ) continue
             probeIndex++
-            onProgress(ZipProgress(0, total, "memeriksa validator $probeIndex/$total ${ff.name}", 0, 0, completed, overallTotal))
-            val (verdict, offline) = if (state.validator == null) ResumeCheck.ZipProbe.CHANGED to false
-                else probeZipValidator(ff, state, allowed) { ensureActive() }
+            onProgress(ZipProgress(0, total, labels.checkValidator.format(probeIndex, total, ff.name), 0, 0, completed, overallTotal))
+            val (verdict, offline) = when {
+                state.validator == null -> ResumeCheck.ZipProbe.CHANGED to false
+                // Tiga file beruntun belum bisa dicek (online) belum tentu server mati: bisa tiga file
+                // yang memang dihapus/dikuota. Sisanya tetap diprobe, tapi sekali saja tanpa retry,
+                // jeda, atau refresh; yang berhasil mereset streak, yang gagal dipertahankan belum
+                // terverifikasi + dilaporkan gagal. Tanpa ini share ratusan file me-retry tiap file
+                // 3x + jeda, tapi melewati sisanya mengunci file sehat di belakang file rusak.
+                else -> probeZipValidator(
+                    ff, state, allowed, singleAttempt = uncheckedStreak >= MAX_UNCHECKED_STREAK,
+                ) { ensureActive() }
+            }
+            // file tanpa validator tidak menghubungi server: tidak mereset streak error massal
+            uncheckedStreak = when {
+                verdict == ResumeCheck.ZipProbe.UNCHECKED && !offline -> uncheckedStreak + 1
+                state.validator == null -> uncheckedStreak
+                else -> 0
+            }
             if (verdict == ResumeCheck.ZipProbe.UNCHECKED && offline) {
-                throw MergeOfflineException(
-                    "validator ${ff.name} belum bisa dicek karena offline; zip lama tidak diubah, coba lagi nanti",
-                )
+                throw MergeOfflineException(labels.validatorOffline.format(ff.name))
             }
             if (verdict == ResumeCheck.ZipProbe.UNCHECKED) uncheckedKeep += ff.name
             probeVerdicts[ff.name] = verdict
@@ -758,8 +774,10 @@ class ZipDownloader(
      * Tanpa extractor/sumber pemilik validator = berubah: unduh ulang yang menentukan, seperti dulu.
      */
     private fun probeZipValidator(
-        ff: FailedFile, state: OldEntry, allowed: () -> Boolean, check: () -> Unit,
+        ff: FailedFile, state: OldEntry, allowed: () -> Boolean, singleAttempt: Boolean = false, check: () -> Unit,
     ): Pair<ResumeCheck.ZipProbe, Boolean> {
+        // v0.36.625 r2: sesudah streak error massal, satu request saja per file (tanpa retry/jeda/refresh)
+        val maxAttempts = if (singleAttempt) 1 else MAX_ATTEMPTS
         val saved = state.validator ?: return ResumeCheck.ZipProbe.CHANGED to false
         val extractor = extractorFor(ff.file) ?: return ResumeCheck.ZipProbe.CHANGED to false
         val probeAt = if (state.done == ff.file.size) state.done - 1 else state.done
@@ -784,7 +802,7 @@ class ZipDownloader(
             } catch (_: Exception) {
                 check()
                 if (isPaused() || !allowed()) continue // Jeda memutus pembacaan: ulangi sesudah lanjut
-                if (++attempt >= MAX_ATTEMPTS) return ResumeCheck.ZipProbe.UNCHECKED to false
+                if (++attempt >= maxAttempts) return ResumeCheck.ZipProbe.UNCHECKED to false
                 Thread.sleep(1500L * attempt)
                 continue
             }
@@ -814,7 +832,7 @@ class ZipDownloader(
             } catch (_: Exception) {
                 check() // Batal yang memutus probe dilempar di sini, bukan dianggap belum bisa dicek
                 if (isPaused() || !allowed()) continue // Jeda memutus probe: tunggu, ulangi, percobaan utuh
-                if (++attempt >= MAX_ATTEMPTS) return ResumeCheck.ZipProbe.UNCHECKED to false
+                if (++attempt >= maxAttempts) return ResumeCheck.ZipProbe.UNCHECKED to false
                 Thread.sleep(1500L * attempt)
                 continue
             } finally {
@@ -822,7 +840,7 @@ class ZipDownloader(
             }
             if (verdict.first != ResumeCheck.ZipProbe.UNCHECKED) return verdict.first to false
             // alamat kedaluwarsa: baca ulang share dulu, probe lagi dengan alamat segar
-            if (LinkRefresh.isExpiry(verdict.second) && LinkRefresh.mayRefresh(refreshes)) {
+            if (!singleAttempt && LinkRefresh.isExpiry(verdict.second) && LinkRefresh.mayRefresh(refreshes)) {
                 val probeEntry = Entry(ff.name, ff.file.size)
                 val fresh = refreshedFile(extractor, ff.file, cur, probeEntry)
                 check()
@@ -839,7 +857,7 @@ class ZipDownloader(
                     continue
                 }
             }
-            if (++attempt >= MAX_ATTEMPTS) return ResumeCheck.ZipProbe.UNCHECKED to false
+            if (++attempt >= maxAttempts) return ResumeCheck.ZipProbe.UNCHECKED to false
             Thread.sleep(1500L * attempt)
         }
     }
@@ -1297,6 +1315,7 @@ class ZipDownloader(
 
     private companion object {
         const val MAX_ATTEMPTS = 3
+        const val MAX_UNCHECKED_STREAK = 3 // v0.36.625 r2: sesudah ini probe sisa file sekali saja, tanpa retry/jeda/refresh
         const val REFRESH = "BungkusRefresh" // logcat -s BungkusRefresh: alamat unduh diperbarui setelah 403/410 (v0.36.125)
 
         // koneksi paralel paling banyak supaya ([koneksi] + 1) potongan terkecil tetap muat di BUFFER_CAP_BYTES (64 MB = 15, 16 MB = 3)

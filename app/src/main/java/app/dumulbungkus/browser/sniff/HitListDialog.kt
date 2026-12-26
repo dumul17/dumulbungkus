@@ -2,6 +2,7 @@ package app.dumulbungkus.browser.sniff
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.os.PersistableBundle
 import android.webkit.WebView
 import android.widget.BaseAdapter
 import android.widget.ListView
@@ -88,8 +89,12 @@ internal class HitListDialog(
                 val streams = picked.filter { !it.kind.direct }
                 if (streams.isNotEmpty()) {
                     // HLS/DASH: alamatnya playlist, bukan file; belum bisa diunduh di sini
-                    activity.getSystemService(ClipboardManager::class.java)
-                        ?.setPrimaryClip(ClipData.newPlainText("stream", streams.first().url))
+                    // v0.36.625: URL stream sering membawa token; tandai sensitif supaya pratinjau clipboard disembunyikan
+                    val clip = ClipData.newPlainText("stream", streams.first().url)
+                    clip.description.extras = PersistableBundle().apply {
+                        putBoolean("android.content.extra.IS_SENSITIVE", true)
+                    }
+                    activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
                     BrowserToast.makeText(activity, activity.getString(R.string.br_hit_stream_copied, streams.first().kind.label), Toast.LENGTH_LONG).show()
                 }
                 if (direct.isNotEmpty()) enqueue(direct)

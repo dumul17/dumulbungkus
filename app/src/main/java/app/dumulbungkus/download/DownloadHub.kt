@@ -56,10 +56,10 @@ class RetryPlan(
     val title: String = "",
 )
 
-/** Zip sumber penggabungan tidak bisa dibuka lagi (dipindah atau dihapus). Dipisah dari galat lain supaya pesannya jelas. */
 /** v0.36.623 r3: merge berhenti karena offline sebelum zip baru ditulis; zip lama utuh, coba ulang dari sana. */
 class MergeOfflineException(message: String) : java.io.IOException(message)
 
+/** Zip sumber penggabungan tidak bisa dibuka lagi (dipindah atau dihapus). Dipisah dari galat lain supaya pesannya jelas. */
 class SourceGoneException(message: String) : java.io.IOException(message)
 
 /** Pesanan unduhan dari layar ke service: daftar file + lokasi zip yang dipilih user. */

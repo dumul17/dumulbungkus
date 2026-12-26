@@ -69,6 +69,8 @@
     <string name="err_progress_wait_net">Menunggu koneksi…</string>
     <string name="err_progress_copy_zip">Menyalin isi zip lama:</string>
     <string name="err_cancelled">dibatalkan</string>
+    <string name="err_progress_check_validator">Memeriksa validator %1$d/%2$d %3$s</string>
+    <string name="err_validator_offline">Validator %1$s belum bisa dicek karena offline; zip lama tidak diubah, coba lagi nanti</string>
     <string name="err_drive_api_disabled">Drive API belum diaktifkan di project Google Cloud (APIs &amp; Services, Library, Google Drive API, Enable).</string>
     <string name="err_drive_rate">Google Drive membatasi permintaan untuk sementara. Coba lagi beberapa menit lagi.</string>
     <string name="err_drive_scope">Izin Drive belum lengkap. Ketuk ikon akun di kanan atas lalu login Google lagi.</string>
