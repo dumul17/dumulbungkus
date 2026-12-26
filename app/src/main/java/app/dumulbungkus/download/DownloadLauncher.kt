@@ -103,7 +103,7 @@ object DownloadLauncher {
             }, folderKey(pending.uri), pending.targetNames(autoMp4))) {
             return Result(Outcome.Duplicate, false, pending.label)
         }
-        if (session != null) runCatching { Sessions.add(ctx, session) }
+        if (pending.ledger && pending.merge?.incognito != true && session != null) runCatching { Sessions.add(ctx, session) } // v0.36.634: penyamaran tidak dicatat
         DownloadHub.touchSessions()
         // v0.35.74 (5c-5b): "antre" hanya kalau jalur sumbernya sendiri sedang dipakai; sumber lain yang bebas langsung jalan
         val sid = pending.sourceId

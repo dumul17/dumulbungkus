@@ -83,7 +83,7 @@ internal class QueueControl(
         workScope.launch {
             withContext(Dispatchers.IO) {
                 probe.discardEmptyZip(p.uri)
-                Sessions.remove(ctx, p.uri.toString())
+                if (p.ledger && p.merge?.incognito != true) Sessions.remove(ctx, p.uri.toString()) // v0.36.634
             }
             onSessionsChanged()
         }

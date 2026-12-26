@@ -54,6 +54,8 @@ class RetryPlan(
     /** v0.36.344: link + judul unduhan asalnya; coba ulang folder memakainya, bukan link Cek terakhir di Beranda. */
     val link: String = "",
     val title: String = "",
+    /** v0.36.634: asal tab penyamaran; coba ulang tetap memakai header memori dan tidak dicatat permanen. */
+    val incognito: Boolean = false,
 )
 
 /** v0.36.623 r3: merge berhenti karena offline sebelum zip baru ditulis; zip lama utuh, coba ulang dari sana. */
@@ -77,7 +79,7 @@ class PendingDownload(
     val label: String = "", // nama untuk daftar Antrean dan notifikasi (judul share atau nama zip); boleh kosong
     val convertMp4: Boolean = true, // v0.36.24: false = unduhan ini tidak mengubah HLS .ts ke MP4 (pilihan di dialog); saklar Opsi tetap berlaku
     val nameClash: NameClash? = null, // v0.36.126: jawaban dialog Tanya untuk unduhan ini; null = ikut setelan Opsi saat jalan
-    val ledger: Boolean = true, // v0.36.159: false (tab penyamaran) = unduhan ini tidak membaca/menulis catatan permanen [FolderLedger]
+    val ledger: Boolean = true, // v0.36.159: false (tab penyamaran) = tanpa [FolderLedger], catatan sesi, dan penanda aktif persisten
 ) {
     /** Sumber unduhan ini ([LinkSource.id]); satu share selalu satu sumber. */
     val sourceId: String get() = info.files.firstOrNull()?.source ?: Sources.DEFAULT_ID
@@ -408,6 +410,14 @@ object DownloadHub {
     /** Murni, diuji: link asal coba ulang; catatan sesi hanya cadangan, link Cek terakhir tidak pernah dipakai. */
     internal fun originLink(planLink: String, sessionLink: String?): String =
         planLink.ifBlank { sessionLink.orEmpty() }
+
+    /** Murni, diuji v0.36.634: rencana coba ulang penyamaran kalau pesanan asal atau bahan gabungannya penyamaran. */
+    internal fun planIncognito(ledger: Boolean, mergeIncognito: Boolean?): Boolean =
+        !ledger || mergeIncognito == true
+
+    /** Murni, diuji v0.36.634: pesanan hasil coba ulang penyamaran kalau rencana gabungan atau kartu redo-nya penyamaran. */
+    internal fun submitIncognito(retryIncognito: Boolean?, retryDoneIncognito: Boolean?): Boolean =
+        retryIncognito == true || retryDoneIncognito == true
 
     /**
      * Coba ulang [plan] sudah diantrekan: kartu hasil asalnya tidak perlu tampil lagi. v0.36.344: kartu gagal

@@ -294,7 +294,7 @@ class DownloadService : Service() {
         val total = p.info.files.size
         val slot = lane.slot
         val downloader = lane.downloader
-        lane.privateItem.set(!p.ledger) // v0.36.633: ledger=false hanya dipakai tab penyamaran
+        lane.privateItem.set(DownloadHub.planIncognito(p.ledger, p.merge?.incognito)) // v0.36.633/634: header memori profil penyamaran
         downloader.shareLink = p.link // v0.36.125: untuk memperbarui alamat unduh yang kedaluwarsa di tengah unduhan
         // userCancelled dan keepOnCancel sudah dibersihkan Lane.beginItem sebelum run() dimulai
         slot.paused = false
@@ -302,7 +302,10 @@ class DownloadService : Service() {
         slot.scheduled = false
         slot.onPause = { downloader.abortActive() }
         // ditandai di sini (bukan saat masuk antrean): hanya item yang benar-benar mulai yang bisa "terputus"
-        Sessions.markActive(this, p.uri.toString(), p.toFolder, p.link)
+        // v0.36.634: link penyamaran tidak ditulis ke penanda aktif persisten (proses mati = tidak ditawarkan Lanjutkan)
+        if (!DownloadHub.planIncognito(p.ledger, p.merge?.incognito)) {
+            Sessions.markActive(this, p.uri.toString(), p.toFolder, p.link)
+        }
         slot.set(
             DownloadUi.Running(ZipProgress(0, total, "", 0, 0, 0, p.info.files.sumOf { it.size })),
         )
@@ -433,7 +436,7 @@ class DownloadService : Service() {
             // v0.36.562 (H4): entry luar rencana yang korup ikut hitungan gagal (gabungan tidak lengkap, zip lama tidak
             // terhapus otomatis), tapi bukan bahan coba ulang: tidak ada sumber unduhnya
             val failedCount = failed.size + brokenExtra
-            val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed, folder = p.toFolder, link = p.link, title = p.label) // v0.36.344: asal coba ulang
+            val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed, folder = p.toFolder, link = p.link, title = p.label, incognito = DownloadHub.planIncognito(p.ledger, p.merge?.incognito)) // v0.36.344/634: asal + profil coba ulang
             finish(lane, item, DownloadUi.Finished(total, failedCount, retry, merged = p.merge != null, toFolder = p.toFolder))
             val text = if (failedCount == 0) {
                 getString(if (p.toFolder) R.string.notif_done_text_folder else R.string.notif_done_text, total)
@@ -460,7 +463,7 @@ class DownloadService : Service() {
             discard(p)
             if (e is MergeOfflineException) {
                 val m = p.merge
-                val redo = if (m != null) RetryPlan(m.source, m.failed, full = m.full, link = p.link, title = p.label) else null
+                val redo = if (m != null) RetryPlan(m.source, m.failed, full = m.full, link = p.link, title = p.label, incognito = DownloadHub.planIncognito(p.ledger, m.incognito)) else null
                 finish(lane, item, DownloadUi.Failed(e.message ?: "offline", null, redo))
                 Notifications.done(this, getString(R.string.notif_failed_title), withLabel(p, e.message ?: "offline"), doneId(item))
                 return
@@ -469,10 +472,12 @@ class DownloadService : Service() {
                 // zip sumber hilang: gagal dengan pesan jelas, tanpa mengunduh apa pun. Unduh penuh ulang ditawarkan hanya
                 // kalau rencananya lengkap (full); rencana sebagian tidak punya daftar file seluruh share
                 val m = p.merge
-                val redo = if (m != null && m.full) RetryPlan(m.source, m.failed, full = true, gone = true) else null
+                val redo = if (m != null && m.full) RetryPlan(m.source, m.failed, full = true, gone = true, link = p.link, title = p.label, incognito = DownloadHub.planIncognito(p.ledger, m.incognito)) else null
                 val msg = getString(if (redo != null) R.string.err_source_gone_redo else R.string.err_source_gone)
-                Sessions.remove(this, p.uri.toString()) // zip tujuan sudah dihapus di atas: catatannya tidak menunjuk apa-apa
-                DownloadHub.touchSessions()
+                if (!DownloadHub.planIncognito(p.ledger, p.merge?.incognito)) {
+                    Sessions.remove(this, p.uri.toString()) // zip tujuan sudah dihapus di atas: catatannya tidak menunjuk apa-apa
+                    DownloadHub.touchSessions()
+                }
                 finish(lane, item, DownloadUi.Failed(msg, null, redo))
                 Notifications.done(this, getString(R.string.notif_failed_title), withLabel(p, msg), doneId(item))
                 return
@@ -494,7 +499,9 @@ class DownloadService : Service() {
             // berakhir normal (selesai, gagal, atau Batal dari user): penanda "terputus" dilepas; kalau service dimatikan
             // sistem di tengah jalan, penanda tinggal supaya Antrean menawarkan Lanjutkan
             val endState = slot.state.value
-            if (endState is DownloadUi.Finished || endState is DownloadUi.Failed || (endState is DownloadUi.Cancelled && lane.userCancelled)) {
+            if (!DownloadHub.planIncognito(p.ledger, p.merge?.incognito) &&
+                (endState is DownloadUi.Finished || endState is DownloadUi.Failed || (endState is DownloadUi.Cancelled && lane.userCancelled))
+            ) {
                 Sessions.clearActive(this, p.uri.toString(), p.toFolder, p.link) // v0.36.563 (M10): lepas penanda milik unduhan ini saja
             }
             Log.i(TAG, "run selesai, state akhir=${slot.state.value::class.simpleName}")
@@ -611,6 +618,7 @@ class DownloadService : Service() {
     private fun finish(lane: Lane, item: QueueItem, state: DownloadUi) {
         val p = item.pending
         val r = ResultItem(DownloadHub.nextId(), p.label, item.sourceId, state)
+        val incognito = DownloadHub.planIncognito(p.ledger, p.merge?.incognito)
         if (state is DownloadUi.Finished) {
             p.merge?.let {
                 r.oldZip = it.source // zip baru memuat isi zip lama atau lebih
@@ -618,12 +626,12 @@ class DownloadService : Service() {
                 r.finalZipName = p.finalName
                 // v0.35.45: gabungan lengkap (tanpa file gagal) menggantikan catatan zip lama; zip yang gagal sebagian
                 // tidak, karena zip lama masih bahan Lanjutkan sampai gabungannya lengkap
-                if (state.failed == 0 && Sessions.markReplaced(this, it.source.toString(), p.uri.toString())) {
+                if (!incognito && state.failed == 0 && Sessions.markReplaced(this, it.source.toString(), p.uri.toString())) {
                     DownloadHub.touchSessions()
                 }
             }
         }
-        if (state is DownloadUi.Cancelled && state.kept) {
+        if (!incognito && state is DownloadUi.Cancelled && state.kept) {
             r.resumeUri = p.uri.toString()
             r.resumeFolder = p.toFolder
             r.resumeLink = p.link
@@ -637,7 +645,7 @@ class DownloadService : Service() {
         }
         if (status != null) {
             val failedN = (state as? DownloadUi.Finished)?.failed ?: 0
-            if (Sessions.setStatus(this, p.uri.toString(), p.toFolder, p.link, status, failedN)) DownloadHub.touchSessions()
+            if (!incognito && Sessions.setStatus(this, p.uri.toString(), p.toFolder, p.link, status, failedN)) DownloadHub.touchSessions()
         }
         lane.slot.set(state)
         DownloadHub.addResult(r)
@@ -667,8 +675,10 @@ class DownloadService : Service() {
             }
         } else {
             discard(p)
-            Sessions.remove(this, p.uri.toString()) // zipnya sudah dihapus: catatannya tidak lagi menunjuk apa-apa
-            DownloadHub.touchSessions() // daftar di Lainnya dan Antrean dibaca ulang (v0.35.27)
+            if (!DownloadHub.planIncognito(p.ledger, p.merge?.incognito)) {
+                Sessions.remove(this, p.uri.toString()) // zipnya sudah dihapus: catatannya tidak lagi menunjuk apa-apa
+                DownloadHub.touchSessions() // daftar di Lainnya dan Antrean dibaca ulang (v0.35.27)
+            }
         }
     }
 

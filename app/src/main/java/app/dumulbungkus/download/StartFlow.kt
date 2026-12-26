@@ -136,11 +136,13 @@ internal class StartFlow(
             }
             // v0.36.344: link + judul dari unduhan asal (rencana, cadangan catatan sesi), bukan link Cek
             // terakhir di Beranda; tanpa keduanya link kosong, bukan link orang lain yang kebetulan dicek
-            val session = Sessions.find(ctx, plan.source.toString(), null)
+            // v0.36.634: penyamaran tidak membaca catatan sesi persisten (bisa milik profil biasa di folder sama)
+            val session = if (plan.incognito) null else Sessions.find(ctx, plan.source.toString(), null)
             val link = DownloadHub.originLink(plan.link, session?.link)
             val title = plan.title.ifBlank { session?.title.orEmpty() }
             val info = ShareInfo(title = title, files = plan.failed.map { it.file })
-            gate.begin(plan.source, info, toFolder = true, items = plan.failed, ctx = ResumeCtx(link, info, title))
+            // retry=plan supaya tanda penyamaran ikut lewat dialog MP4/bentrok/Wi-Fi sampai SubmitFlow
+            gate.begin(plan.source, info, retry = plan, toFolder = true, items = plan.failed, ctx = ResumeCtx(link, info, title))
         }
     }
 
@@ -153,7 +155,8 @@ internal class StartFlow(
      * sekarang), file di catatan dicentang, lalu diunduh penuh ke zip baru ([startZip] membedakannya lewat [MainViewModel.redoName]).
      */
     fun redoFull(plan: RetryPlan) {
-        val s = Sessions.find(ctx, plan.source.toString(), null)
+        // v0.36.634: penyamaran tidak punya catatan sesi dan tidak boleh memakai catatan profil biasa
+        val s = if (plan.incognito) null else Sessions.find(ctx, plan.source.toString(), null)
         if (s == null) {
             say(R.string.redo_no_session, long = true)
             return

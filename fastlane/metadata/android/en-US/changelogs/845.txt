@@ -1,0 +1,1 @@
+Retrying a download from an incognito tab now stays incognito: it uses that profile's in-memory headers and cookies, with no ledger, session, or resume marker. The .part file identity record is still kept so a leftover download is not joined to the wrong file.

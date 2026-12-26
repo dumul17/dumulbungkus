@@ -1,0 +1,1 @@
+Coba ulang unduhan dari tab penyamaran sekarang tetap penyamaran: header dan cookie dari memori profil itu yang dipakai, tanpa catatan ledger, sesi, atau penanda Lanjutkan. Catatan identitas file .part masih disimpan supaya sisa unduhan tidak salah disambung.

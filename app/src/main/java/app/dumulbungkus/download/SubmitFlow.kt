@@ -74,7 +74,11 @@ internal class SubmitFlow(
             this.ctx, uri,
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep,
         )
-        val session = if (!toFolder) {
+        // v0.36.634: coba ulang penyamaran tidak menulis catatan sesi/folder terakhir permanen
+        val incognito = DownloadHub.submitIncognito(retry?.incognito, retryDone?.incognito)
+        val session = if (incognito) {
+            null
+        } else if (!toFolder) {
             zipSessionOf(uri, info, retry, ctx)
         } else {
             Prefs.setLastFolder(this.ctx, uri.toString())
@@ -86,9 +90,11 @@ internal class SubmitFlow(
         retryState.autoMerge = null
         // v0.35.14 (Fase 5b): masuk antrean; service mengambilnya satu per satu. Lokasi simpan sudah dipilih di sini
         // coba ulang membawa bahan share lamanya sendiri: link dan judul diambil dari catatannya, bukan dari Cek terakhir
-        val prev = if (retry != null && !retry.full) Sessions.find(this.ctx, retry.source.toString(), null) else null
-        val link = prev?.link ?: curLink
-        val label = info.title.ifBlank { prev?.title.orEmpty().ifBlank { probe.displayNameOf(uri).orEmpty() } }
+        val prev = if (!incognito && retry != null && !retry.full) Sessions.find(this.ctx, retry.source.toString(), null) else null
+        val link = prev?.link ?: retry?.link?.ifBlank { null } ?: retryDone?.link?.ifBlank { null } ?: curLink
+        val label = info.title.ifBlank {
+            prev?.title.orEmpty().ifBlank { retry?.title.orEmpty().ifBlank { probe.displayNameOf(uri).orEmpty() } }
+        }
         // v0.36.120: file link langsung masuk ke jalur paling lengang saat ini (sama seperti dari browser mini), bukan ke jalur
         // utama yang diwarisi dari catatan sesi. Dua HLS yang disambung lewat Lanjutkan jadi jalan bersamaan. TeraBox dan Drive
         // tetap satu jalur per sumber.
@@ -99,9 +105,13 @@ internal class SubmitFlow(
             pendInfo = info.copy(files = info.files.map { it.copy(source = lane) })
             pendItems = items?.map { FailedFile(it.name, it.file.copy(source = lane), it.reason) }
         }
+        // v0.36.634: [PendingDownload.merge] khusus zip. Coba ulang folder membawa [retry] hanya untuk tanda penyamaran dan
+        // link; kalau ikut jadi merge, foldernya dianggap "zip lama" (label gabungan + toast gagal zip lama).
+        val merge = retry?.takeIf { !toFolder }
         val pending = PendingDownload(
-            pendInfo, uri, wifiOnly, Prefs.keepFolders(this.ctx), retry, toFolder, pendItems, finalName,
+            pendInfo, uri, wifiOnly, Prefs.keepFolders(this.ctx), merge, toFolder, pendItems, finalName,
             smallFirst = Prefs.smallFirst(this.ctx), link = link, label = label, convertMp4 = convertMp4, nameClash = clash,
+            ledger = !incognito, // v0.36.634: header memori + tanpa ledger/sesi/penanda persisten
         )
         // v0.36.185 (Fase 2b): catat sesi + masuk antrean + nyalakan service lewat satu pintu
         val res = DownloadLauncher.submit(this.ctx, pending, session, retryDone = retry ?: retryDone)
@@ -124,7 +134,7 @@ internal class SubmitFlow(
      */
     private fun zipSessionOf(uri: Uri, info: ShareInfo, retry: RetryPlan?, ctx: ResumeCtx?): DlSession? {
         // coba ulang biasa hanya membawa file yang gagal: daftar lengkapnya diwarisi dari catatan zip lama
-        val prev = retry?.let { Sessions.find(this.ctx, it.source.toString(), null) }
+        val prev = retry?.takeIf { !it.incognito }?.let { Sessions.find(this.ctx, it.source.toString(), null) }
         val full = retry == null || retry.full
         val paths = if (full || prev == null) info.files.map { it.path } else prev.paths
         val link = if (full) (ctx?.link ?: checkState.currentLink) else prev?.link ?: checkState.currentLink
