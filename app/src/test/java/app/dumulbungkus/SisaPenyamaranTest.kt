@@ -29,7 +29,7 @@ class SisaPenyamaranTest {
 
     @Test fun tabPenuhBedaModeTidakMembuangPopupDitahan() {
         val ops = AkarSumber.berkas("browser/tab/TabOps.kt").readText()
-        assertTrue(ops.contains("fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = host.curTab().incognito, popup: Boolean = false): Boolean"))
+        assertTrue(ops.contains("fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = host.curTab().incognito, popup: Boolean = false, forceNew: Boolean = false): Boolean"))
         assertTrue(ops.contains("if (url != null && incognito == host.curTab().incognito) { host.go(url); return true }"))
         assertTrue(ops.contains("return false"))
         val act = AkarSumber.berkas("browser/BrowserActivity.kt").readText()

@@ -7,7 +7,7 @@ _Terakhir diperbarui / Last updated: 18 Desember 2026_
 Dengan memasang atau memakai Bungkus (sebelumnya DumulBungkus), kamu menyetujui ketentuan di bawah ini. Kalau tidak setuju, jangan pakai app ini.
 
 ### 1. Tentang aplikasi
-Bungkus adalah app Android sumber terbuka berlisensi GPL-3.0: pengunduh sekaligus peramban mini dan pengelola berkas. App membantu mengunduh isi tautan berbagi (share link) ke berkas zip atau folder, dengan pohon berkas, filter, jeda, dan lanjut dari unduhan yang terputus. Sumber yang didukung antara lain TeraBox, Google Drive (publik, dan privat dengan login Google), Pixeldrain, tautan langsung, dan streaming HLS. Kode sumber: https://github.com/dumul17/dumulbungkus
+Bungkus adalah app Android sumber terbuka berlisensi GPL-3.0: pengunduh sekaligus peramban mini dan pengelola berkas. App membantu mengunduh isi tautan berbagi (share link) ke berkas zip atau folder, dengan pohon berkas, filter, jeda, dan lanjut dari unduhan yang terputus. Sumber yang didukung antara lain TeraBox, Google Drive (publik, dan privat sesudah login di browser mini), Pixeldrain, tautan langsung, dan streaming HLS. Kode sumber: https://github.com/dumul17/dumulbungkus
 
 ### 2. Tanggung jawab kamu
 - Kamu bertanggung jawab atas tautan dan berkas yang kamu buka, unduh, simpan, dan bagikan.
@@ -16,9 +16,9 @@ Bungkus adalah app Android sumber terbuka berlisensi GPL-3.0: pengunduh sekaligu
 - App tidak menyediakan, menghosting, atau mendistribusikan konten pihak ketiga. App hanya alat yang berjalan di perangkatmu; pengembang tidak mengawasi apa yang kamu unduh.
 
 ### 3. Akun dan login pihak ketiga
-- Sebagian fitur memakai login pihak ketiga: login Google (OAuth) untuk Google Drive privat, dan sesi login TeraBox. Login dilakukan di halaman resmi penyedia; app tidak meminta dan tidak menyimpan kata sandi Google atau TeraBox kamu.
-- Untuk Google Drive, app meminta izin `drive.readonly` (hanya melihat dan mengunduh). Penggunaan data Google dijelaskan di [Kebijakan Privasi](PRIVACY.md) dan mengikuti Google API Services User Data Policy, termasuk persyaratan Limited Use.
-- Kamu bertanggung jawab menjaga akunmu. Memilih "Keluar" di app menghapus token dari perangkat, tetapi tidak menghapus akunmu di penyedia. Untuk mencabut izin Google sepenuhnya, buka https://myaccount.google.com/permissions.
+- Sebagian fitur memakai login pihak ketiga: login Google di browser mini untuk Google Drive privat, dan sesi login TeraBox. Login dilakukan di halaman resmi penyedia; app tidak meminta dan tidak menyimpan kata sandi Google atau TeraBox kamu.
+- Untuk Google Drive, app tidak meminta izin OAuth dan tidak memakai Drive API. Cookie login browser mini hanya dikirim ke host Google Drive untuk membaca daftar dan mengunduh file yang kamu minta.
+- Kamu bertanggung jawab menjaga akunmu. Keluar dari Google di browser mini (atau hapus data browser) menghapus cookie login, dan "Keluar" pada TeraBox menghapus sesinya dari perangkat; keduanya tidak menghapus akunmu di penyedia. Untuk mencabut izin Google sepenuhnya, buka https://myaccount.google.com/permissions.
 - Bungkus tidak berafiliasi dengan, disponsori, atau didukung oleh TeraBox, Google, Pixeldrain, atau penyedia lain yang disebut di sini. Semua nama dan merek milik pemiliknya masing-masing.
 - Sebagian fitur memakai endpoint tidak resmi atau halaman yang tidak didokumentasikan, sehingga bisa berhenti bekerja kapan saja bila penyedia mengubah layanan, API, atau ketentuannya.
 
@@ -60,7 +60,7 @@ Pertanyaan dan laporan: GitHub Issues di https://github.com/dumul17/dumulbungkus
 By installing or using Bungkus (formerly DumulBungkus), you agree to these terms. If you do not agree, do not use the app.
 
 ### 1. About the app
-Bungkus is an open-source Android app under GPL-3.0: a downloader with a built-in mini browser and file manager. It downloads the contents of share links into a zip file or folder, with a file tree, filters, pause, and resume of interrupted downloads. Supported sources include TeraBox, Google Drive (public, and private with Google sign-in), Pixeldrain, direct links, and HLS streams. Source code: https://github.com/dumul17/dumulbungkus
+Bungkus is an open-source Android app under GPL-3.0: a downloader with a built-in mini browser and file manager. It downloads the contents of share links into a zip file or folder, with a file tree, filters, pause, and resume of interrupted downloads. Supported sources include TeraBox, Google Drive (public, and private after signing in in the mini browser), Pixeldrain, direct links, and HLS streams. Source code: https://github.com/dumul17/dumulbungkus
 
 ### 2. Your responsibility
 - You are responsible for the links and files you open, download, store, and share.
@@ -69,9 +69,9 @@ Bungkus is an open-source Android app under GPL-3.0: a downloader with a built-i
 - The app does not provide, host, or distribute third-party content. It is only a tool running on your device; the developer does not monitor what you download.
 
 ### 3. Third-party accounts and sign-in
-- Some features use third-party sign-in: Google sign-in (OAuth) for private Google Drive, and a TeraBox login session. Sign-in happens on the provider's official pages; the app does not ask for or store your Google or TeraBox password.
-- For Google Drive, the app requests the `drive.readonly` scope (view and download only). Use of Google data is described in the [Privacy Policy](PRIVACY.md) and adheres to the Google API Services User Data Policy, including the Limited Use requirements.
-- You are responsible for your accounts. Choosing "Sign out" in the app deletes the token from your device but does not delete your provider account. To fully revoke Google access, go to https://myaccount.google.com/permissions.
+- Some features use third-party sign-in: Google sign-in in the mini browser for private Google Drive, and a TeraBox login session. Sign-in happens on the provider's official pages; the app does not ask for or store your Google or TeraBox password.
+- For Google Drive, the app requests no OAuth scope and does not use the Drive API. Mini-browser sign-in cookies are sent only to Google Drive hosts to list and download files you request.
+- You are responsible for your accounts. Signing out of Google in the mini browser (or clearing browser data) removes the sign-in cookies, and "Sign out" for TeraBox removes its session from your device; neither deletes your provider account. To fully revoke Google access, go to https://myaccount.google.com/permissions.
 - Bungkus is not affiliated with, sponsored by, or endorsed by TeraBox, Google, Pixeldrain, or any other provider mentioned here. All names and trademarks belong to their respective owners.
 - Some features use unofficial endpoints or undocumented pages, so they may stop working at any time if providers change their services, APIs, or terms.
 

@@ -92,6 +92,7 @@ import app.dumulbungkus.browser.tab.IncognitoTabs
 import app.dumulbungkus.browser.tab.SniffHit
 import app.dumulbungkus.browser.tab.TabAgent
 import app.dumulbungkus.browser.tab.TabOps
+import app.dumulbungkus.browser.tab.TabPlan
 import app.dumulbungkus.browser.tools.AdShape
 import app.dumulbungkus.browser.tools.BackJump
 import app.dumulbungkus.browser.tools.BackTrail
@@ -761,7 +762,7 @@ class BrowserActivity : AppCompatActivity() {
             collector.resume()
             refresh()
         }
-        override fun openGiven(url: String) { this@BrowserActivity.openGiven(url) }
+        override fun openGiven(url: String, forceNormal: Boolean) { this@BrowserActivity.openGiven(url, forceNormal) }
         override fun watchParkedEmpty(w: WebView) { recovery.watchParked(w) }
         override fun applyRestoredAutoplay() {
             PageAutoplay.forCurrent(this@BrowserActivity.web)
@@ -837,7 +838,7 @@ class BrowserActivity : AppCompatActivity() {
         CaptureScript.host.set(captureHost) // v0.36.400: host capture activity ini (dilepas di onDestroy)
         capturePrompt.startAutoLockWatch()
         val startup = BrowserStartup(this, startupHost())
-        val attached = startup.attach()
+        val attached = startup.attach(savedInstanceState == null && intent.getBooleanExtra(ActivityTargets.EXTRA_FORCE_NORMAL_TAB, false))
 
         // v0.36.16: tombol bulat pengintai; ketuk = nyalakan pengintai (kalau mati) atau buka daftar temuan, tahan = nyala/mati
         // v0.36.11: tidak lagi mengambang di atas halaman, tapi di dalam kolom alamat (lihat [urlWrap])
@@ -918,7 +919,7 @@ class BrowserActivity : AppCompatActivity() {
         ).install()
 
         val given = ExternalLink.urlOf(intent.action, intent.dataString, intent.getStringExtra(EXTRA_URL)) // v0.36.449: link dari app lain (peran browser) ikut
-        startup.route(attached, given, savedInstanceState)
+        startup.route(attached, given, savedInstanceState, intent.getBooleanExtra(ActivityTargets.EXTRA_FORCE_NORMAL_TAB, false))
         updateTabCount()
     }
 
@@ -1542,12 +1543,30 @@ class BrowserActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         if (sendToDownloader(intent)) return // v0.36.450: link TeraBox ke layar utama; tab dan intent browser yang sekarang tidak diubah
         setIntent(intent)
-        ExternalLink.urlOf(intent.action, intent.dataString, intent.getStringExtra(EXTRA_URL))?.let { openGiven(it) }
+        ExternalLink.urlOf(intent.action, intent.dataString, intent.getStringExtra(EXTRA_URL))?.let { openGiven(it, intent.getBooleanExtra(ActivityTargets.EXTRA_FORCE_NORMAL_TAB, false)) }
     }
 
     /** v0.36.242: alamat dari widget cari tidak menimpa tab yang sedang berisi halaman. */
-    private fun openGiven(url: String) {
-        if (curTab().url.isEmpty()) go(url) else tabOps.newTab(url)
+    private fun openGiven(url: String, forceNormal: Boolean = false) {
+        if (curTab().url.isEmpty() && (!forceNormal || !curTab().incognito)) {
+            go(url)
+        } else if (forceNormal) {
+            // v0.36.647 r3: login Drive tidak menimpa halaman dan tidak masuk profil penyamaran,
+            // walau tab penuh: tab biasa kosong dipakai ulang, selain itu tab baru dipaksa
+            val reuse = TabPlan.normalTabForLogin(
+                BrowserStore.tabs.map { it.incognito }, BrowserStore.tabs.map { it.url }, BrowserStore.cur,
+            )
+            if (reuse >= 0 && reuse != BrowserStore.cur) {
+                tabOps.switchTab(reuse)
+                go(url)
+            } else if (reuse == BrowserStore.cur) {
+                go(url)
+            } else {
+                tabOps.newTab(url, incognito = false, forceNew = true)
+            }
+        } else {
+            tabOps.newTab(url, incognito = curTab().incognito)
+        }
     }
 
     override fun onTrimMemory(level: Int) {

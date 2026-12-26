@@ -30,6 +30,7 @@ import app.dumulbungkus.download.ScanRaw
 import app.dumulbungkus.download.ScanUi
 import app.dumulbungkus.download.ShareScan
 import app.dumulbungkus.download.ZipNames
+import app.dumulbungkus.core.DriveLinks
 import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.extract.Extractors
@@ -831,7 +832,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 toast(R.string.play_fail)
                 return@launch
             }
-            val proxied = if (mode == PlayMode.PROXY) {
+            // v0.36.647: rahasia Google tidak diserahkan ke pemutar luar, jadi mode Langsung pun lewat Proxy.
+            // Semua sumber dicek (bukan cuma yang pertama): cadangan legacy bisa ber-cookie walau utama tidak.
+            val googleSecret = list.any { s ->
+                DriveLinks.googleHost(s.url) && s.headers.keys.any {
+                    it.equals("Cookie", true) || it.equals("Authorization", true) || it.equals("Proxy-Authorization", true)
+                }
+            }
+            val proxied = if (mode == PlayMode.PROXY || googleSecret) {
                 withContext(Dispatchers.IO) { PlayProxy.start(list, resolve, file.name, ExternalPlay.mimeOf(file.name)) }
             } else {
                 null

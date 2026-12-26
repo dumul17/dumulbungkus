@@ -11,7 +11,7 @@ import org.junit.Test
  * dikunci di [bolehDariLuar]: boleh menyusut, jangan bertambah tanpa sengaja.
  */
 class BackupPackageBoundaryTest {
-    private val bolehDariLuar = setOf("extract.CookieStore", "extract.DriveAuth", "storage.Envelope", "storage.History", "storage.Prefs")
+    private val bolehDariLuar = setOf("extract.CookieStore", "storage.Envelope", "storage.History", "storage.Prefs")
 
     private fun files() = AkarSumber.kt("backup").toList()
 

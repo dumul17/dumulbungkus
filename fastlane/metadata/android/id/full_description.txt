@@ -9,7 +9,7 @@ Bungkus mengunduh semua file dari link share TeraBox, Google Drive, atau Pixeldr
 • Ringan: APK kecil dan dirancang tetap enak di HP ber-RAM kecil
 • Privat: semua berjalan di HP kamu, login disimpan hanya di HP dan tidak ada server milik pengembang. Satu pengecualian opsional: terjemahan halaman di browser mini mengirim teks halaman ke layanan terjemahan Google
 
-Link publik TeraBox dan Google Drive tidak perlu login. TeraBox privat memakai login email dan password di dalam app; file Drive privat memakai login Google.
+Link publik TeraBox dan Google Drive tidak perlu login. TeraBox privat memakai login email dan password di dalam app; file Drive privat memakai login Google di browser mini, tanpa izin OAuth/Drive API.
 
 Catatan: TeraBox, Google Drive, Pixeldrain, dan terjemahan Google adalah layanan pihak ketiga non-free yang tidak bisa diganti instance sendiri (NonFreeNet/TetheredNet). Memakainya opsional; sisa app tetap jalan tanpa mereka.
 

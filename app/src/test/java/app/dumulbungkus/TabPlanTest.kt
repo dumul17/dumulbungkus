@@ -77,6 +77,33 @@ class TabPlanTest {
         assertEquals("1/2 · Tab baru", TabPlan.swipeLabel(0, 2, "", "", "Tab baru"))
     }
 
+    // ---------- login Drive tab penuh (r3) ----------
+    @Test fun loginDrivePakaiTabBiasaKosong() {
+        // aktif penyamaran, tab biasa kosong di indeks 1 (tab penuh sekalipun): pakai itu, jangan timpa yang berisi
+        assertEquals(1, TabPlan.normalTabForLogin(
+            listOf(false, false, true), listOf("https://a.example/", "", "https://b.example/"), cur = 2))
+        // aktif biasa kosong: pakai di tempat
+        assertEquals(0, TabPlan.normalTabForLogin(listOf(false, true), listOf("", "https://b.example/"), cur = 0))
+    }
+
+    @Test fun loginDrivePakaiUlangTabDriveBiasa() {
+        // r5: tab Drive biasa yang sudah ada dipakai ulang walau semua tab berisi (tap berulang tidak menumpuk tab)
+        assertEquals(1, TabPlan.normalTabForLogin(
+            listOf(false, false, true),
+            listOf("https://a.example/", "https://drive.google.com/drive/my-drive", "https://b.example/"), cur = 2))
+        // tab Drive penyamaran tidak dipakai (profil salah), host mirip juga tidak
+        assertEquals(-1, TabPlan.normalTabForLogin(
+            listOf(false, true),
+            listOf("https://drive.google.com.evil.example/", "https://drive.google.com/"), cur = 0))
+    }
+
+    @Test fun loginDriveSemuaBerisiMintaTabBaru() {
+        // semua tab biasa berisi / semua penyamaran: -1 = tambah tab, halaman user tidak ditimpa
+        assertEquals(-1, TabPlan.normalTabForLogin(
+            listOf(false, true), listOf("https://a.example/", "https://b.example/"), cur = 1))
+        assertEquals(-1, TabPlan.normalTabForLogin(listOf(true, true), listOf("", ""), cur = 0))
+    }
+
     @Test fun labelUrungkanPakaiJudulLaluHostLaluTab() {
         assertEquals("Judul", TabPlan.undoLabel("Judul", "https://example.com/a", "Tab"))
         assertEquals("example.com", TabPlan.undoLabel("", "https://example.com/a", "Tab"))

@@ -1,0 +1,1 @@
+Google Drive tanpa Drive API dan tanpa izin OAuth: link publik tetap bisa dicek tanpa login, link privat memakai login Google di browser mini (tab Lainnya, Google Drive, Buka browser) dan cookie-nya hanya dikirim ke host Drive. Token Google lama dibuang, backup tidak lagi menyertakan login Google, dan app tidak lagi membawa AppAuth.

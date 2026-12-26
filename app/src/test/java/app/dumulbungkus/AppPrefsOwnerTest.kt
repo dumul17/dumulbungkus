@@ -7,11 +7,11 @@ import org.junit.Test
 
 /**
  * v0.36.229 (Fase 4, P4e): berkas prefs `dumulbungkus_prefs` hanya dibuka [AppPrefs]; empat pemilik kunci (Prefs, History,
- * Sessions, DriveAuth) memakainya lewat `AppPrefs.sp(ctx)` dan kuncinya tidak boleh bentrok. Pagar sumber (gaya
+ * Sessions) memakainya lewat `AppPrefs.sp(ctx)` dan kuncinya tidak boleh bentrok. Pagar sumber (gaya
  * [BrowserPrefsOwnerTest]). Berkas `dumulbungkus_active` milik Sessions sendiri (penanda unduhan aktif) memang terpisah.
  */
 class AppPrefsOwnerTest {
-    private val owners = listOf("storage/Prefs.kt", "storage/History.kt", "storage/Sessions.kt", "extract/DriveAuth.kt")
+    private val owners = listOf("storage/Prefs.kt", "storage/History.kt", "storage/Sessions.kt")
 
     private fun code(f: File): List<String> = f.readLines().filterNot {
         val t = it.trim()
@@ -24,7 +24,7 @@ class AppPrefsOwnerTest {
         assertEquals(listOf("AppPrefs.kt"), users)
     }
 
-    @Test fun empatPemilikTidakMembukaBerkasSendiri() {
+    @Test fun pemilikTidakMembukaBerkasSendiri() {
         for (n in owners) {
             // Sessions masih membuka berkas penanda aktifnya sendiri (ACTIVE_FILE); itu berkas lain
             val direct = code(AkarSumber.berkas(n)).filter { "getSharedPreferences" in it && "ACTIVE_FILE" !in it }

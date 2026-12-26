@@ -61,13 +61,37 @@ object DriveLinks {
 
     /** ID file dari alamat unduh yang dibuat [downloadUrl]. */
     fun idOf(downloadUrl: String): String? = Regex("[?&]id=([A-Za-z0-9_-]+)").find(downloadUrl)?.groupValues?.get(1)
+
+    /**
+     * v0.36.647 r3: host Google sesudah normalisasi (userinfo/port/titik akhir/backslash dibuang), untuk MENYARING
+     * header rahasia dari pemutar luar. Ini kebalikan [cookieAllowed]: allowlist kirim yang sempit tidak boleh
+     * dipakai terbalik, karena cookie `.google.com` ikut terbawa hasil endus di subdomain Google mana pun
+     * (termasuk bentuk titik akhir `drive.google.com.` yang ditolak [cookieAllowed]).
+     */
+    fun googleHost(url: String): Boolean {
+        val m = PARTS.find(url.trim().replace('\\', '/')) ?: return false
+        val host = m.groupValues[1].substringAfterLast('@').substringBefore(':').trimEnd('.').lowercase()
+        return host == "google.com" || host.endsWith(".google.com")
+    }
+
+    /**
+     * v0.36.647: cookie login browser mini hanya boleh dikirim ke HTTPS host Drive persis ini.
+     * Host mirip, subdomain lain, http, dan userinfo ditolak; redirect beda situs dibersihkan RedirectGuard.
+     */
+    fun cookieAllowed(url: String): Boolean {
+        val m = PARTS.find(url.trim()) ?: return false
+        if (!url.trim().startsWith("https://", ignoreCase = true)) return false
+        val authority = m.groupValues[1]
+        if ('@' in authority || ':' in authority || '\\' in url) return false
+        return authority.lowercase() in HOSTS
+    }
 }
 
 /** [LinkSource] untuk Google Drive publik: tanpa login. */
 object DriveSource : LinkSource {
     override val id: String = "drive"
     override val label: String = "Google Drive"
-    // true: ikon akun di top bar muncul untuk link Drive (login Google untuk file privat). Link publik tetap jalan tanpa login.
+    // true: file privat bisa memakai login Google di browser mini. Link publik tetap jalan tanpa login.
     override val needsLogin: Boolean = true
     override fun canHandle(url: String): Boolean = DriveLinks.parse(url) != null
     override fun keyOf(url: String): String = "drive:" + (DriveLinks.parse(url)?.id ?: url.trim().lowercase())
@@ -77,7 +101,7 @@ object DriveSource : LinkSource {
         page.contains("quota", ignoreCase = true) || page.contains("too many users", ignoreCase = true) ->
             "kuota unduhan Google Drive untuk file ini habis (biasanya pulih dalam sekitar 24 jam)"
         page.contains("accounts.google.com") || page.contains("ServiceLogin") || page.contains("Sign in", ignoreCase = true) ->
-            "file ini tidak publik (butuh login Google)"
+            "file ini tidak publik (login Google dulu di browser mini dengan akun yang punya akses, lalu Cek lagi)"
         else -> "Drive membalas halaman web, bukan file (link tidak publik atau file sudah dihapus)"
     }
 }

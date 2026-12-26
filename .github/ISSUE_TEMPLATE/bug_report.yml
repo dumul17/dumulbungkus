@@ -28,7 +28,7 @@ body:
       options:
         - TeraBox
         - Google Drive publik
-        - Google Drive privat (login Google)
+        - Google Drive privat (login browser mini)
         - Link langsung
         - Streaming HLS (.m3u8)
         - Browser mini / Temuan

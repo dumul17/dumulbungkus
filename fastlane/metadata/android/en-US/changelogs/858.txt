@@ -1,0 +1,1 @@
+Google Drive without the Drive API and without OAuth permission: public links still check without sign-in, private links use Google sign-in in the mini browser (More tab, Google Drive, Open browser) and its cookies are sent only to Drive hosts. Old Google tokens are deleted, backups no longer include Google sign-in, and the app no longer bundles AppAuth.

@@ -15,6 +15,6 @@ Hanya rilis terbaru yang mendapat perbaikan.
 
 ## Gambaran singkat
 
-- Cookie TeraBox dan token Google disimpan di penyimpanan privat app dan tidak ikut backup sistem Android (`allowBackup=false`)
+- Cookie TeraBox dan cookie login Google browser mini disimpan di penyimpanan privat app dan tidak ikut backup sistem Android (`allowBackup=false`)
 - Cadangan buatan pengguna mengenkripsi login dengan AES-256-GCM, kunci dari kata sandi lewat PBKDF2
 - Tidak ada server milik pengembang, analitik, atau pelacak. Lihat [PRIVACY.md](PRIVACY.md)

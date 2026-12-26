@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import android.util.Base64
 import app.dumulbungkus.extract.CookieStore
-import app.dumulbungkus.extract.DriveAuth
 import app.dumulbungkus.storage.Envelope
 import app.dumulbungkus.storage.History
 import app.dumulbungkus.storage.Prefs
@@ -16,8 +15,8 @@ import java.security.GeneralSecurityException
 import java.security.SecureRandom
 
 /**
- * Cadangan pengaturan: satu berkas JSON berisi pengaturan unduhan, riwayat link, dan (opsional) login TeraBox dan
- * Google. Kalau login ikut, seluruh isi dienkripsi: kunci AES-256 dari kata sandi lewat PBKDF2 (garam acak), mode
+ * Cadangan pengaturan: satu berkas JSON berisi pengaturan unduhan, riwayat link, dan (opsional) login TeraBox.
+ * Kalau login ikut, seluruh isi dienkripsi: kunci AES-256 dari kata sandi lewat PBKDF2 (garam acak), mode
  * AES-GCM (kata sandi salah atau berkas diubah = gagal dibuka). Tanpa login, berkas berupa JSON biasa.
  * Kata sandi tidak disimpan di mana pun.
  * v0.36.394: operasi kripto (PBKDF2, AES-GCM) pindah ke [Envelope] di storage; format berkas dan perilaku tidak berubah.
@@ -39,10 +38,8 @@ object Backup {
         val historyCount: Int,
         val teraCookie: String?,
         val teraSnap: String?,
-        val googleRefresh: String?,
     ) {
         val hasTera: Boolean get() = !teraCookie.isNullOrEmpty()
-        val hasGoogle: Boolean get() = !googleRefresh.isNullOrEmpty()
     }
 
     /** JSON polos (belum dienkripsi) dari keadaan app sekarang. */
@@ -64,8 +61,6 @@ object Backup {
             val login = JSONObject()
             val (cookie, snap) = CookieStore.exportRaw(ctx)
             if (cookie.isNotEmpty()) login.put("terabox", JSONObject().put("cookie", cookie).put("snap", snap))
-            val refresh = DriveAuth.exportRefresh(ctx)
-            if (refresh.isNotEmpty()) login.put("google", JSONObject().put("refresh", refresh))
             o.put("login", login)
         }
         return o.toString()
@@ -133,14 +128,13 @@ object Backup {
         val hist = o.optJSONArray("history") ?: JSONArray()
         val login = o.optJSONObject("login")
         val tera = login?.optJSONObject("terabox")
-        val google = login?.optJSONObject("google")
+        // v0.36.647: field google di cadangan lama sengaja diabaikan; token OAuth tidak dipasang lagi.
         return Payload(
             settings = o.optJSONObject("settings") ?: JSONObject(),
             historyJson = hist.toString(),
             historyCount = hist.length(),
             teraCookie = tera?.optString("cookie"),
             teraSnap = tera?.optString("snap"),
-            googleRefresh = google?.optString("refresh"),
         )
     }
 
@@ -156,7 +150,6 @@ object Backup {
         if (s.has("auto_delete_old_zip")) Prefs.setAutoDeleteOldZip(ctx, s.optBoolean("auto_delete_old_zip"))
         if (p.historyCount > 0) History.mergeRaw(ctx, p.historyJson)
         if (p.hasTera) CookieStore.importRaw(ctx, p.teraCookie.orEmpty(), p.teraSnap.orEmpty())
-        if (p.hasGoogle) DriveAuth.importRefresh(ctx, p.googleRefresh.orEmpty())
     }
 
     /** Baca teks dari berkas pilihan user, maksimal ±1 MB (berkas cadangan jauh lebih kecil); null kalau lebih besar. */

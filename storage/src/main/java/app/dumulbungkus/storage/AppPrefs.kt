@@ -8,7 +8,7 @@ import android.content.SharedPreferences
  * nama berkasnya sendiri-sendiri; sekarang nama dan pembukaannya di sini saja (pasangan [BrowserPrefs] untuk berkas browser).
  *
  * Pemilik KUNCI tetap modul masing-masing: [Prefs] (setelan app), [History] (riwayat link), [Sessions] (catatan unduhan; penanda
- * aktifnya berkas lain, `dumulbungkus_active`), [DriveAuth] (token segar Google). Kunci baru harus unik di antara keempatnya;
+ * aktifnya berkas lain, `dumulbungkus_active`). Kunci baru harus unik di antara ketiganya;
  * dijaga `AppPrefsOwnerTest`. Nama berkas dan nama kunci tidak boleh berubah: itu format simpanan yang sudah ada di HP user.
  * Token/cookie belum dipindah ke penyimpanan khusus (butir Fase 4 yang terpisah, butuh migrasi).
  */

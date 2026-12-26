@@ -9,7 +9,7 @@ Bungkus downloads every file from a TeraBox, Google Drive or Pixeldrain share li
 • Light: a small APK, designed to stay smooth on phones with little RAM
 • Private: everything runs on your phone, logins are stored only on the device and there is no developer server. One optional exception: page translation in the mini browser sends the page text to Google's translation service
 
-Public TeraBox and Google Drive links need no login. Private TeraBox links use an email and password login inside the app; private Drive files use Google login.
+Public TeraBox and Google Drive links need no login. Private TeraBox links use an email and password login inside the app; private Drive files use Google sign-in in the mini browser, with no OAuth permission or Drive API.
 
 Note: TeraBox, Google Drive, Pixeldrain and Google Translate are proprietary third-party services that cannot be replaced with a self-hosted instance (NonFreeNet/TetheredNet). Using them is optional; the rest of the app works without them.
 

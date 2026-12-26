@@ -10,12 +10,6 @@
     <string name="bell_empty">No announcements yet</string>
     <string name="bell_fail">Couldn\'t load, try again later</string>
     <string name="bell_beta_tag">beta</string>
-    <string name="google_login_ok">Signed in to Google. Check the Drive link again.</string>
-    <string name="google_login_fail">Google sign-in failed: %1$s</string>
-    <string name="google_login_cancelled">permission not granted</string>
-    <string name="google_logout_title">Sign out of Google?</string>
-    <string name="google_logout_msg">Account %1$s will no longer be used to download private Drive files.</string>
-    <string name="google_logout_yes">Sign out</string>
     <string name="back_again">Press back again to exit</string>
     <string name="link_hint">Paste a link (TeraBox, Google Drive, or Pixeldrain)</string>
     <string name="btn_paste">Paste</string>
@@ -193,7 +187,7 @@
 
     <!-- More tab: About and License (Phase 2) -->
     <string name="about_desc">Downloads the contents of share links to a zip or folder, with a file tree, filters, pause, and resume from interrupted downloads.</string>
-    <string name="about_sources">Supported sources: TeraBox, Google Drive (public, and private with Google sign-in), Pixeldrain.</string>
+    <string name="about_sources">Supported sources: TeraBox, Google Drive (public, and private after signing in in the mini browser), Pixeldrain.</string>
     <string name="support_title">Support</string>
     <string name="donate_title">Support</string>
     <string name="donate_desc">Support Bungkus development via Trakteer.</string>
@@ -216,17 +210,16 @@
     <string name="about_license_desc">Bungkus is free software licensed under GNU GPL version 3. You may use, study, modify, and share it; distributed derivatives must stay open under the same license. No warranty of any kind.</string>
     <string name="about_license_read">Read the license text</string>
     <string name="about_libs_title">Libraries and icons</string>
-    <string name="about_libs_desc">AndroidX, Jetpack Compose, OkHttp, Coil, and AppAuth (Apache-2.0). Icons from Material Design Icons (Apache-2.0).</string>
+    <string name="about_libs_desc">AndroidX, Jetpack Compose, OkHttp, and Coil (Apache-2.0). Icons from Material Design Icons (Apache-2.0).</string>
     <string name="account_terabox_title">TeraBox</string>
     <string name="account_terabox_ok">Sign-in saved on this phone.</string>
     <string name="account_terabox_no">Not signed in. Needed for TeraBox links that require sign-in.</string>
     <string name="account_terabox_login">Sign in to TeraBox</string>
     <string name="account_terabox_logout">Sign out of TeraBox</string>
     <string name="account_google_title">Google Drive</string>
-    <string name="account_google_ok">Google sign-in saved. Used for private Drive files and folders.</string>
-    <string name="account_google_no">Not signed in. Needed for private Drive files and folders.</string>
-    <string name="account_google_login">Sign in with Google</string>
-    <string name="account_google_logout">Sign out of Google</string>
+    <string name="account_google_status">Sign in in the mini browser</string>
+    <string name="account_google_desc">Sign in to Google in the mini browser for private Drive files and folders. Public links need no sign-in.</string>
+    <string name="account_google_open">Open browser</string>
     <string name="terabox_logout_title">Sign out of TeraBox?</string>
     <string name="terabox_logout_msg">The TeraBox sign-in session is removed from this app. Links that need sign-in will require signing in again.</string>
     <string name="account_busy">Can\'t be changed while a download is running.</string>
@@ -334,7 +327,7 @@
     <string name="tema_reset_done">Theme reset to default</string>
     <string name="backup_title">Backup</string>
     <string name="backup_desc">Export settings and link history to one file, then import it on another phone or after signing out. Sign-ins can be included, encrypted with a password.</string>
-    <string name="backup_with_login">Include TeraBox and Google sign-ins</string>
+    <string name="backup_with_login">Include TeraBox sign-in</string>
     <string name="backup_login_warn">The file is encrypted with a password (AES-256). The password isn\'t stored anywhere; if you forget it, the file\'s contents can\'t be recovered.</string>
     <string name="backup_export">Export</string>
     <string name="backup_import">Import</string>
@@ -350,7 +343,6 @@
     <string name="backup_has_settings">Download settings</string>
     <string name="backup_has_history">Link history (%1$d)</string>
     <string name="backup_has_tera">TeraBox sign-in</string>
-    <string name="backup_has_google">Google sign-in</string>
     <string name="backup_apply">Apply</string>
     <string name="backup_import_busy">Import isn\'t possible while a download is running or paused.</string>
     <string name="backup_export_ok">Backup saved</string>

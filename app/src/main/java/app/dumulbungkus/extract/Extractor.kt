@@ -1,6 +1,7 @@
 package app.dumulbungkus.extract
 
 import android.content.Context
+import android.webkit.CookieManager
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
@@ -95,8 +96,12 @@ class Extractors(ctx: Context, onProgress: (String) -> Unit = {}, privateHeaders
     }
     private val all: List<Extractor> = listOf(
         TeraBoxExtractor(parallelOptIn = { Prefs.teraParallel(ctx) }, cookieProvider = { CookieStore.load(ctx) }),
-        // login Google (Drive privat): status dan token dibaca lewat ctx hanya saat dipakai, bukan saat dibuat
-        DriveExtractor(signedIn = { DriveAuth.signedIn(ctx) }, token = { DriveAuth.accessToken(ctx) }, onProgress = onProgress), // v0.36.227: progres Cek diteruskan dari pemakai (ViewModel), bukan global
+        // v0.36.647: Drive privat memakai cookie login browser mini, bukan Drive API/OAuth. Tab penyamaran tidak
+        // meminjam cookie profil biasa.
+        DriveExtractor(
+            cookieFor = { url -> if (privateHeaders) "" else CookieManager.getInstance().getCookie(url).orEmpty() },
+            onProgress = onProgress,
+        ), // v0.36.227: progres Cek diteruskan dari pemakai (ViewModel), bukan global
         PixeldrainExtractor(), // v0.36.130: API JSON publik, tanpa login; harus sebelum DirectExtractor (yang menerima alamat http(s) apa saja)
         DirectExtractor(rememberHeaders = remember, headersFor = { SniffHeaders.get(ctx, it, memoryOnly = privateHeaders) }, ownerFor = { SniffHeaders.ownerOf(ctx, it, memoryOnly = privateHeaders) }), // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja). v0.36.0: header titipan browser mini
     ) + DirectLanes.extra.map { lane -> DirectExtractor(lane.id, remember, headersFor = { SniffHeaders.get(ctx, it, memoryOnly = privateHeaders) }, ownerFor = { SniffHeaders.ownerOf(ctx, it, memoryOnly = privateHeaders) }) } // v0.36.5: jalur tambahan

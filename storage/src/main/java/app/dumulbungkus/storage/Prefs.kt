@@ -43,9 +43,20 @@ object Prefs {
     private const val KEY_DL_TRUST = "dl_trust_sites"
     private const val KEY_LOW_BATT = "low_batt_pause"
     private const val KEY_LOW_BATT_PCT = "low_batt_pct"
+    // v0.36.647: kunci token Google lama, hanya untuk dibuang sesudah OAuth/Drive API dicabut.
+    private const val KEY_GOOGLE_REFRESH_OLD = "google_refresh"
+    private const val KEY_GOOGLE_ACCOUNT_OLD = "google_account"
     private const val KEY_SCHED_ON = "sched_on"
     private const val KEY_SCHED_START = "sched_start"
     private const val KEY_SCHED_END = "sched_end"
+
+    /** v0.36.647: buang refresh token Google lama; login Drive sekarang lewat cookie browser mini. */
+    fun clearLegacyGoogleToken(ctx: Context) {
+        val sp = AppPrefs.sp(ctx)
+        if (sp.contains(KEY_GOOGLE_REFRESH_OLD) || sp.contains(KEY_GOOGLE_ACCOUNT_OLD)) {
+            sp.edit().remove(KEY_GOOGLE_REFRESH_OLD).remove(KEY_GOOGLE_ACCOUNT_OLD).apply()
+        }
+    }
 
     /** v0.36.127: pilihan batas baterai (persen) untuk jeda otomatis. Bawaan 15. */
     val LOW_BATT_CHOICES: List<Int> = listOf(10, 15, 20, 30)

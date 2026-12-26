@@ -16,7 +16,7 @@ import org.junit.Test
  * v0.36.476 (tema): `LoginActivity` memuat tema tersimpan lewat `storage.TemaStore` (bisa jadi layar pertama proses).
  */
 class ExtractPackageBoundaryTest {
-    private val bolehDariLuar = setOf("R", "core.ActivePalette", "core.BODY_PARSE_MAX", "core.DashMark", "core.DirectLaneSet", "core.DirectLaneSource", "core.DirectLinks", "core.DirectSource", "core.DownloadSource", "core.DriveLinks", "core.DriveRef", "core.DriveSource", "core.ExtractScope", "core.HeadProbe", "core.HlsMark", "core.HlsPlaylist", "core.LinkSource", "core.MediaKind", "core.PixeldrainLinks", "core.PixeldrainSource", "core.RedirectGuard", "core.RemoteFile", "core.ShareInfo", "core.Sources", "core.TeraBoxLinks", "core.TeraBoxSource", "core.UrlFast", "core.UrlHost", "core.textCapped", "media.HlsChoice", "media.HlsIo", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "storage.AppPrefs", "storage.Prefs", "storage.SniffHeaders", "storage.TemaStore")
+    private val bolehDariLuar = setOf("R", "core.ActivePalette", "core.BODY_PARSE_MAX", "core.DashMark", "core.DirectLaneSet", "core.DirectLaneSource", "core.DirectLinks", "core.DirectSource", "core.DownloadSource", "core.DriveLinks", "core.DriveRef", "core.DriveSource", "core.ExtractScope", "core.HeadProbe", "core.HlsMark", "core.HlsPlaylist", "core.LinkSource", "core.MediaKind", "core.PixeldrainLinks", "core.PixeldrainSource", "core.RedirectGuard", "core.RemoteFile", "core.ShareInfo", "core.Sources", "core.TeraBoxLinks", "core.TeraBoxSource", "core.UrlFast", "core.UrlHost", "core.textCapped", "media.HlsChoice", "media.HlsIo", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "storage.Prefs", "storage.SniffHeaders", "storage.TemaStore")
 
     private fun files() = AkarSumber.kt("extract").toList()
 
@@ -25,7 +25,7 @@ class ExtractPackageBoundaryTest {
     }
 
     @Test fun isiExtractLengkap() {
-        assertEquals(listOf("DirectExtractor.kt", "DisguisedHls.kt", "DriveAuth.kt", "DriveExtractor.kt", "Extractor.kt", "HeadlessFetch.kt", "LoginActivity.kt", "PixeldrainExtractor.kt", "TeraBoxCookies.kt", "TeraBoxExtractor.kt", "WebBanner.kt", "WebFetchActivity.kt", "WebGet.kt"), files().map { it.name }.sorted())
+        assertEquals(listOf("DirectExtractor.kt", "DisguisedHls.kt", "DriveExtractor.kt", "Extractor.kt", "HeadlessFetch.kt", "LoginActivity.kt", "PixeldrainExtractor.kt", "TeraBoxCookies.kt", "TeraBoxExtractor.kt", "WebBanner.kt", "WebFetchActivity.kt", "WebGet.kt"), files().map { it.name }.sorted())
     }
 
     @Test fun imporRootTidakBertambah() {

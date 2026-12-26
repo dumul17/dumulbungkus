@@ -13,7 +13,7 @@
     <!-- pembaruan dari dalam app (Updater): menyerahkan APK dari Release GitHub ke installer sistem -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Android 11+: supaya AppAuth bisa menemukan browser untuk halaman login Google -->
+    <!-- Android 11+: supaya app bisa menemukan browser untuk link https -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />

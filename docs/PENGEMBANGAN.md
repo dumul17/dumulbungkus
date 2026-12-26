@@ -61,7 +61,7 @@ Hampir semua di `app/src/main/java/app/dumulbungkus/`; UI Compose di subpaket `u
 | `MainViewModel` | State layar: hasil Cek, pilihan file, kolom link dan cari, tampilan Beranda, pemindai zip/folder, dialog yang menunggu keputusan |
 | `Extractor` (`LinkSource`, `Sources`, `Extractors`) | Antarmuka sumber link: `canHandle`, `fetch` (daftar file), `resolveDownload` (alamat unduh, dipanggil tiap percobaan), `needsLogin`. `LinkSource`/`Sources` murni (tanpa jaringan) dan dipakai `LinkFinder`, `History`, `Sessions`; `Extractors` memegang yang berjaringan. Sumber baru didaftarkan di dua tempat itu |
 | `TeraBoxExtractor` | Sumber TeraBox: mengubah link share menjadi daftar file (endpoint tidak resmi) dan menyiapkan alamat unduh (CDN lalu dlink) |
-| `DriveExtractor`, `DriveAuth` | Sumber Google Drive: link publik (daftar dari halaman folder tertanam, ukuran diukur di latar) dan privat (Drive API dengan token dari login AppAuth) |
+| `DriveExtractor` | Sumber Google Drive: link publik dan privat sesudah login browser mini (daftar dari halaman folder tertanam, ukuran diukur di latar, cookie hanya ke host Drive) |
 | `WebFetchActivity`, `HeadlessFetch` | Cadangan lewat WebView saat TeraBox minta verifikasi: tanpa jendela (`HeadlessFetch`), atau layar web kalau itu gagal |
 | `LoginActivity` | Login TeraBox lewat WebView dan penyimpanan cookie |
 | `DownloadService`, `Lane`, `DownloadHub` | Unduhan di foreground service (satu `Lane` per sumber) dan jembatan keadaan ke layar (antrean, slot per sumber, hasil) |
@@ -81,4 +81,4 @@ Hampir semua di `app/src/main/java/app/dumulbungkus/`; UI Compose di subpaket `u
 
 - Kotlin, minSdk 24, target SDK 34
 - Jetpack Compose + Material 3 (UI utama; paket `ui`). `LoginActivity` dan `WebFetchActivity` masih berbasis View (AppCompat)
-- OkHttp, Kotlin Coroutines, Coil (thumbnail), AndroidX WebKit, AndroidX DocumentFile, AppAuth (login Google), ViewModel + StateFlow
+- OkHttp, Kotlin Coroutines, Coil (thumbnail), AndroidX WebKit, AndroidX DocumentFile, ViewModel + StateFlow

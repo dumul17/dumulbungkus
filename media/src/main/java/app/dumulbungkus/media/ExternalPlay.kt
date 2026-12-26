@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import app.dumulbungkus.core.DownloadSource
+import app.dumulbungkus.core.DriveLinks
 import app.dumulbungkus.core.HeadProbe
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -65,7 +66,18 @@ object ExternalPlay {
     fun mimeOf(name: String): String =
         MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "video/mp4"
 
-    /** Alamat langsung ke server. Kalau perlu header (mis. Cookie), dikirim lewat extra `headers` yang dikenal MX Player. */
+    /**
+     * v0.36.647: Cookie/Authorization untuk host Google tidak pernah ikut intent: cookie Google browser mini adalah sesi akun
+     * penuh, bukan tiket satu file (file privat diputar lewat Proxy). Sumber lain (TeraBox, link hasil endus) tetap utuh,
+     * pemutar butuh cookie-nya di mode Langsung.
+     */
+    fun externalHeaders(url: String, headers: Map<String, String>): Map<String, String> =
+        if (!DriveLinks.googleHost(url)) headers
+        else headers.filterKeys {
+            !it.equals("Cookie", true) && !it.equals("Authorization", true) && !it.equals("Proxy-Authorization", true)
+        }
+
+    /** Alamat langsung ke server; header (yang boleh) dikirim lewat extra `headers` yang dikenal MX Player. */
     fun launch(ctx: Context, src: DownloadSource, title: String) = launchUrl(ctx, src.url, title, src.headers)
 
     /**
@@ -77,8 +89,9 @@ object ExternalPlay {
         val view = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(Uri.parse(url), "video/*")
             putExtra("title", title)
-            if (headers.isNotEmpty()) {
-                putExtra("headers", headers.flatMap { listOf(it.key, it.value) }.toTypedArray())
+            val safeHeaders = externalHeaders(url, headers)
+            if (safeHeaders.isNotEmpty()) {
+                putExtra("headers", safeHeaders.flatMap { listOf(it.key, it.value) }.toTypedArray())
             }
         }
         ctx.startActivity(view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

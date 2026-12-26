@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import app.dumulbungkus.ui.BubbleService
 import app.dumulbungkus.extract.CookieStore
-import app.dumulbungkus.extract.DriveAuth
+import app.dumulbungkus.core.ActivityTargets
 import app.dumulbungkus.extract.Extractors
 import app.dumulbungkus.storage.History
 import app.dumulbungkus.extract.LoginActivity
@@ -89,7 +89,7 @@ private const val PRIVACY_URL = "$SITE_URL/privacy.html"
 private const val TERMS_URL = "$SITE_URL/terms.html"
 
 /**
- * Tab Lainnya (Fase 2): kartu Akun (TeraBox dan Google: status, Login, Keluar), Tentang (nama, versi, sumber yang
+ * Tab Lainnya (Fase 2): kartu Akun (TeraBox dan Google Drive lewat browser mini), Tentang (nama, versi, sumber yang
  * didukung, pembuat, kode sumber, Laporkan Bug & Saran), Dukungan, Lisensi (GPL-3.0), dan pustaka yang dipakai.
  * v0.36.479-483: enam kategori ([LainnyaKategori]) berisi baris ringkas ([LainnyaBaris]); rincian dibuka di tempat.
  * v0.36.45: Dukungan dan Tentang berbentuk daftar baris ([LinkRow]: ikon, judul, keterangan, penanda buka di luar app).
@@ -101,9 +101,7 @@ private const val TERMS_URL = "$SITE_URL/terms.html"
 fun LainnyaScreen(
     versionName: String,
     busy: Boolean,
-    googleRev: Int,
-    onGoogleLogin: () -> Unit,
-    /** Login TeraBox/Google berubah dari tab ini: layar induk diberi tahu. */
+    /** Login TeraBox berubah dari tab ini: layar induk diberi tahu. */
     onAccountsChanged: () -> Unit,
     /** Naik tiap riwayat unduhan berubah di luar layar ini (unduhan baru dicatat, catatan dihapus dari dialog). */
     sessionsRev: Int,
@@ -115,8 +113,7 @@ fun LainnyaScreen(
     val ctx = LocalContext.current
     // status login dibaca ulang saat layar kembali terlihat (mis. setelah menutup layar Login TeraBox)
     var teraIn by remember { mutableStateOf(CookieStore.load(ctx).isNotEmpty()) }
-    var googleIn by remember { mutableStateOf(DriveAuth.signedIn(ctx)) }
-    var askLogout by remember { mutableStateOf<String?>(null) } // "tera", "google", "history", atau "sessions"
+    var askLogout by remember { mutableStateOf<String?>(null) } // "tera", "history", atau "sessions"
     // penghitung Data (riwayat, catatan unduhan): dihitung ulang tiap berubah dan tiap layar kembali terlihat
     var dataRev by remember { mutableIntStateOf(0) }
     val histCount = remember(dataRev) { History.load(ctx).size }
@@ -124,10 +121,8 @@ fun LainnyaScreen(
     val sessCount = sessions.size
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         teraIn = CookieStore.load(ctx).isNotEmpty()
-        googleIn = DriveAuth.signedIn(ctx)
         dataRev++
     }
-    LaunchedEffect(googleRev) { googleIn = DriveAuth.signedIn(ctx) }
     fun open(url: String) {
         try {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -146,23 +141,7 @@ fun LainnyaScreen(
                     teraIn = false
                     askLogout = null
                     onAccountsChanged()
-                }) { Text(stringResource(R.string.google_logout_yes)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { askLogout = null }) { Text(stringResource(R.string.btn_cancel)) }
-            },
-        )
-        "google" -> AlertDialog(
-            onDismissRequest = { askLogout = null },
-            title = { Text(stringResource(R.string.google_logout_title)) },
-            text = { Text(stringResource(R.string.google_logout_msg, DriveAuth.email(ctx).ifEmpty { "Google" })) },
-            confirmButton = {
-                TextButton(onClick = {
-                    DriveAuth.signOut(ctx)
-                    googleIn = false
-                    askLogout = null
-                    onAccountsChanged()
-                }) { Text(stringResource(R.string.google_logout_yes)) }
+                }) { Text(stringResource(R.string.account_btn_logout)) }
             },
             dismissButton = {
                 TextButton(onClick = { askLogout = null }) { Text(stringResource(R.string.btn_cancel)) }
@@ -229,11 +208,17 @@ fun LainnyaScreen(
             LainnyaGaris()
             AccountCard(
                 title = R.string.account_google_title,
-                rincian = if (googleIn) R.string.account_google_ok else R.string.account_google_no,
-                loggedIn = googleIn,
-                buttonText = if (googleIn) R.string.account_btn_logout else R.string.account_btn_login,
+                rincian = R.string.account_google_desc,
+                loggedIn = false,
+                status = R.string.account_google_status,
+                buttonText = R.string.account_google_open,
                 enabled = !busy,
-                onClick = { if (googleIn) askLogout = "google" else onGoogleLogin() },
+                onClick = {
+                    // v0.36.647: login Google di browser mini; cookie-nya dipakai Cek link Drive privat.
+                    ctx.startActivity(
+                        Intent().setClassName(ctx, ActivityTargets.BROWSER).putExtra("url", "https://drive.google.com/").putExtra(ActivityTargets.EXTRA_FORCE_NORMAL_TAB, true),
+                    )
+                },
             )
         }
         LainnyaKategori(R.string.lainnya_kat_tampilan) {
@@ -266,7 +251,6 @@ fun LainnyaScreen(
                 busy = busy,
                 onApplied = {
                     teraIn = CookieStore.load(ctx).isNotEmpty()
-                    googleIn = DriveAuth.signedIn(ctx)
                     dataRev++
                     onAccountsChanged()
                 },
@@ -464,6 +448,7 @@ private fun AccountCard(
     title: Int,
     rincian: Int,
     loggedIn: Boolean,
+    status: Int? = null,
     buttonText: Int,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -472,7 +457,7 @@ private fun AccountCard(
     LainnyaBaris(
         icon = R.drawable.ic_account_circle,
         title = stringResource(title),
-        desc = stringResource(if (loggedIn) R.string.account_status_in else R.string.account_status_out),
+        desc = stringResource(status ?: if (loggedIn) R.string.account_status_in else R.string.account_status_out),
         onClick = { terbuka = !terbuka },
         modifier = Modifier.padding(horizontal = 16.dp),
     ) {

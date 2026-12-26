@@ -23,14 +23,10 @@
     <string name="err_html_direct">Link ini halaman web, bukan file langsung. Di browser, tahan tombol Unduh lalu pilih \"Salin alamat link\", dan tempel alamat itu di sini.</string>
     <string name="err_drive_unrecognized">Bukan link Google Drive yang dikenali</string>
     <string name="err_drive_native">Google Docs, Sheets, dan Slides belum didukung. Link file atau folder biasa bisa dipakai.</string>
-    <string name="err_drive_login_hint_append">%1$s Kalau file ini memang privat, login Google lewat ikon akun di kanan atas, lalu Cek lagi.</string>
-    <string name="err_drive_empty">Folder ini kosong, atau bukan publik (aksesnya harus \"Siapa saja yang memiliki link\").</string>
-    <string name="err_drive_empty_login">Folder ini kosong.</string>
+    <string name="err_drive_login_hint_append">%1$s Kalau file ini memang privat, login Google dulu di browser mini dengan akun yang punya akses (tab Lainnya, Google Drive), lalu Cek lagi.</string>
+    <string name="err_drive_empty">Folder ini kosong, atau akun Google di browser mini tidak punya akses. Link publik harus \"Siapa saja yang memiliki link\".</string>
     <string name="err_drive_only_native">Folder ini hanya berisi Google Docs, Sheets, atau Slides, yang belum didukung.</string>
-    <string name="err_drive_private">Folder atau file ini tidak bisa dibuka. Pastikan aksesnya \"Siapa saja yang memiliki link\".</string>
-    <string name="err_drive_login_expired">Login Google sudah kedaluwarsa atau belum diizinkan. Ketuk ikon akun di kanan atas, login lagi, lalu Cek lagi.</string>
-    <string name="err_drive_api_not_found">File atau folder tidak ditemukan, atau akun Google yang login tidak punya akses ke sana.</string>
-    <string name="err_drive_refused">Google Drive menolak permintaan (HTTP %1$d).</string>
+    <string name="err_drive_private">Folder atau file ini tidak bisa dibuka. Login Google di browser mini dengan akun yang punya akses, atau pastikan aksesnya \"Siapa saja yang memiliki link\".</string>
     <string name="err_drive_file_unusable">File tidak bisa diunduh: %1$s.</string>
     <string name="err_pixeldrain_unrecognized">Bukan link Pixeldrain yang dikenali</string>
     <string name="err_pixeldrain_file_blocked">File ini belum bisa diunduh: %1$s.</string>
@@ -71,8 +67,4 @@
     <string name="err_cancelled">dibatalkan</string>
     <string name="err_progress_check_validator">Memeriksa validator %1$d/%2$d %3$s</string>
     <string name="err_validator_offline">Validator %1$s belum bisa dicek karena offline; zip lama tidak diubah, coba lagi nanti</string>
-    <string name="err_drive_api_disabled">Drive API belum diaktifkan di project Google Cloud (APIs &amp; Services, Library, Google Drive API, Enable).</string>
-    <string name="err_drive_rate">Google Drive membatasi permintaan untuk sementara. Coba lagi beberapa menit lagi.</string>
-    <string name="err_drive_scope">Izin Drive belum lengkap. Ketuk ikon akun di kanan atas lalu login Google lagi.</string>
-    <string name="err_drive_no_access">Akun Google yang login tidak punya akses ke file atau folder ini.</string>
 </resources>

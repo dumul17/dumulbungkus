@@ -61,7 +61,7 @@ class PackageGraphBoundaryTest {
         "adblock>core" to 9, // v0.36.536: AdFirstParty core.Site; v0.36.517: PickSidik core.Site; v0.36.509: PickChoice memakai core.Site
         "adblock>script" to 5,
         "adblock>storage" to 3,
-        "backup>extract" to 2,
+        "backup>extract" to 1, // v0.36.647: DriveAuth dicabut
         "backup>storage" to 3,
         "browser>adblock" to 35, // v0.36.643: PrivateNet ke core (BrowserActivity+HitThumbs); // v0.36.535: AdblockSheet + DiagReport memakai AdFirstParty; v0.36.517: PickSidik (AdPicker, RequestTap, AdblockSheet, BrowserStore); v0.36.509: AdPicker +PickChoice; v0.36.464: AdblockSheet +AdPrefs (bawaan); v0.36.462: PrivacySheet (+AdBlock, +Privacy), BrowserMenu +Privacy, AdblockSheet -Privacy; v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
         "browser>core" to 29, // v0.36.643: PrivateNet dari adblock; // v0.36.478: tinta navbar dari palet aktif (BrowserActivity, BrowserBar, BottomBar +ActivePalette; BrowserGlass +ThemePalette); v0.36.425: HostWatch core.Site; v0.36.450: core.TeraBoxLinks
@@ -76,16 +76,16 @@ class PackageGraphBoundaryTest {
         "download>extract" to 7,
         "download>media" to 12,
         "download>storage" to 41, // v0.36.629: Submit/Resume/AutoZip +SafPerms; // v0.36.575 (NB-L7): DownloadLauncher membaca Prefs.autoMp4 untuk kunci target
-        "extract>core" to 59,
+        "extract>core" to 58, // v0.36.647: DriveAuth pergi, DriveExtractor +RedirectGuard
         "extract>media" to 5, // v0.36.646: TeraBoxExtractor/Extractor tidak lagi menyaring header (pemilik asal + alias)
-        "extract>storage" to 5, // v0.36.476: LoginActivity memuat tema (TemaStore)
-        "media>core" to 12, // v0.36.643: HlsIo core.RedirectGuard + PlayProxy core.PrivateNet
+        "extract>storage" to 4, // v0.36.647: DriveAuth/AppPrefs pergi; v0.36.476: LoginActivity memuat tema (TemaStore)
+        "media>core" to 13, // v0.36.647: ExternalPlay +DriveLinks; v0.36.643: HlsIo core.RedirectGuard + PlayProxy core.PrivateNet
         "root>browser" to 1,
         "storage>core" to 12, // v0.36.477: TemaStore +TemaMode, +paletBawaan; v0.36.476: 10 TemaStore (ActivePalette, ThemeJson, ThemePalette)
         "ui>backup" to 1,
-        "ui>core" to 40, // v0.36.477: TemaAktif +TemaMode, TemaCard +TemaMode; // v0.36.476: kartu Tema ekspor-impor (TemaCard 3, TemaAktif 2); v0.36.475: 36: palet tema (DumulBungkusTheme 1, GlassSurface 1, GlassToast 1, TemaAktif 3); v0.36.474: 35
+        "ui>core" to 43, // v0.36.647: MainViewModel +DriveLinks; v0.36.647: LainnyaScreen +ActivityTargets, SpeedTest +RedirectGuard; // v0.36.477: TemaAktif +TemaMode, TemaCard +TemaMode; // v0.36.476: kartu Tema ekspor-impor (TemaCard 3, TemaAktif 2); v0.36.475: 36: palet tema (DumulBungkusTheme 1, GlassSurface 1, GlassToast 1, TemaAktif 3); v0.36.474: 35
         "ui>download" to 67, // v0.36.585: BerkasClip salin/pindah mengumumkan hasil final (SafFinal); v0.36.583: BerkasConvert mengumumkan MP4/M4A manual (SafFinal); v0.36.563 (M9): ComposeHostActivity memanggil DownloadLauncher.resumeQueued
-        "ui>extract" to 17,
+        "ui>extract" to 15, // v0.36.647: DriveAuth dicabut dari ComposeHostActivity + LainnyaScreen
         "ui>media" to 13, // v0.36.457: BerkasConvert mengimpor RemuxLog (failAlert + log remux)
         "ui>storage" to 40, // v0.36.629: BerkasScreen, BackupCard, TemaCard, VaultTransfer +SafPerms; // v0.36.476: TemaAktif (TemaStore) + GlassToast (TemaStore); v0.36.475: 35
         "ui>vault" to 18, // v0.36.622: VaultClip pindah ui -> vaultsession

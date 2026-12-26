@@ -33,4 +33,7 @@ object ActivityTargets {
 
     /** Pelengkap [EXTRA_ASK_CANCEL] (v0.35.73): id item yang diwakili notifikasi; -1 = item aktif pertama. */
     const val EXTRA_CANCEL_ITEM = "cancel_item"
+
+    /** Penanda di intent ke [BROWSER]: alamat dibuka di tab biasa, jangan warisi penyamaran (login Drive v0.36.647). */
+    const val EXTRA_FORCE_NORMAL_TAB = "force_normal_tab"
 }

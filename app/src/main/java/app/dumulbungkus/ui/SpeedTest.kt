@@ -6,6 +6,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.core.HeadProbe
+import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.core.textCapped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -77,7 +78,8 @@ object SpeedTest {
     }
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        // v0.36.647: cookie Drive browser mini tidak boleh ikut redirect beda situs/HTTP.
+        RedirectGuard.install(OkHttpClient.Builder())
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .followRedirects(true)

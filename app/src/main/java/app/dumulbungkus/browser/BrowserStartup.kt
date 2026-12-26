@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tab.Incognito
+import app.dumulbungkus.browser.tab.TabPlan
 import app.dumulbungkus.storage.SniffHeaders
 
 /** v0.36.291: rute awal browser saat WebView baru dibuat (bukan WebView titipan). Murni supaya bisa dites. */
@@ -70,7 +71,7 @@ internal class BrowserStartup(private val context: Context, private val host: Ho
 
         fun resumeParked()
 
-        fun openGiven(url: String)
+        fun openGiven(url: String, forceNormal: Boolean = false)
 
         fun watchParkedEmpty(w: WebView)
 
@@ -83,7 +84,7 @@ internal class BrowserStartup(private val context: Context, private val host: Ho
 
     class Attached(val parked: WebView?, val tabsRestored: Boolean)
 
-    fun attach(): Attached {
+    fun attach(forceNormal: Boolean = false): Attached {
         // v0.36.6: WebView hidup lebih lama dari activity (dititipkan saat diminimalkan), jadi dibuat dengan konteks pembungkus
         // yang bisa ditukar: activity dipasang saat browser tampil, dilepas saat dititipkan (tidak membocorkan activity)
         val parked = host.takeParked()
@@ -93,13 +94,28 @@ internal class BrowserStartup(private val context: Context, private val host: Ho
         if (BrowserStore.tabs.isEmpty()) BrowserStore.tabs.add(BrowserStore.Tab())
         // v0.36.41: tidak ada tab penyamaran yang hidup = sisa profil penyamaran (proses dimatikan sistem) dibuang sebelum dipakai lagi
         if (BrowserStore.tabs.none { it.incognito }) Incognito.wipe()
+        // v0.36.647: profil WebView ditentukan saat dibuat. Permintaan "tab biasa" (login Drive) harus pindah tab dulu,
+        // kalau tidak halaman login termuat di WebView profil penyamaran dan cookie-nya tidak terbaca Cek.
+        if (parked == null && forceNormal && host.curTab().incognito) {
+            // r3: tab biasa kosong dipakai ulang; semua berisi = tambah tab (boleh lewat MAX_TABS),
+            // halaman tab biasa terakhir tidak ditimpa login
+            val reuse = TabPlan.normalTabForLogin(
+                BrowserStore.tabs.map { it.incognito }, BrowserStore.tabs.map { it.url }, BrowserStore.cur,
+            )
+            if (reuse >= 0) {
+                BrowserStore.cur = reuse
+            } else {
+                BrowserStore.tabs.add(BrowserStore.Tab())
+                BrowserStore.cur = BrowserStore.tabs.lastIndex
+            }
+        }
         host.web = parked ?: host.createWeb()
         if (parked == null && (host.curTab().desktop || host.curTab().ua != 0)) host.applyAgent() // sebelum memuat apa pun
         host.attach()
         return Attached(parked, restored)
     }
 
-    fun route(attached: Attached, given: String?, savedInstanceState: Bundle?) {
+    fun route(attached: Attached, given: String?, savedInstanceState: Bundle?, forceNormal: Boolean = false) {
         val parked = attached.parked
         if (parked != null) {
             // dibuka lagi setelah diminimalkan: halaman yang sama, masih hidup (tanpa muat ulang)
@@ -107,7 +123,7 @@ internal class BrowserStartup(private val context: Context, private val host: Ho
             host.setUrlText(host.pageUrl)
             host.showStart(host.pageUrl.isEmpty() && host.curTab().url.isEmpty()) // tab baru yang belum dipakai diminimalkan: halaman tab baru lagi
             host.resumeParked()
-            if (given != null) host.openGiven(given) else host.watchParkedEmpty(parked) // v0.36.238: dokumen titipan bisa mengosongkan diri selagi dijeda
+            if (given != null) host.openGiven(given, forceNormal) else host.watchParkedEmpty(parked) // v0.36.238: dokumen titipan bisa mengosongkan diri selagi dijeda
             return
         }
         val next = StartRoute.pick(
@@ -122,9 +138,18 @@ internal class BrowserStartup(private val context: Context, private val host: Ho
         when (next) {
             is StartRoute.Restored -> host.applyRestoredAutoplay() // Kembali/Maju dan gulir ikut pulih; v0.36.169: kebijakan autoplay ikut halaman yang dipulihkan
             is StartRoute.Given -> {
-                // v0.36.242: WebView masih kosong, jadi tab baru cukup ditambahkan tanpa membekukan yang lama
-                if (next.newTab) {
-                    val inc = host.curTab().incognito
+                // v0.36.242: WebView masih kosong, jadi tab baru cukup ditambahkan tanpa membekukan yang lama.
+                // r3: login Drive (forceNormal) tidak menimpa tab berisi walau penuh: pakai tab biasa kosong
+                // lain kalau ada, selain itu tambah tab. Profil WebView sudah biasa (attach memindah tab dulu).
+                val reuse = if (forceNormal && host.curTab().url.isNotEmpty()) {
+                    TabPlan.normalTabForLogin(
+                        BrowserStore.tabs.map { it.incognito }, BrowserStore.tabs.map { it.url }, BrowserStore.cur,
+                    )
+                } else -1
+                if (reuse >= 0) {
+                    BrowserStore.cur = reuse
+                } else if (next.newTab || (forceNormal && host.curTab().url.isNotEmpty())) {
+                    val inc = if (forceNormal) false else host.curTab().incognito
                     BrowserStore.tabs.add(BrowserStore.Tab().also { it.incognito = inc })
                     BrowserStore.cur = BrowserStore.tabs.lastIndex
                 }

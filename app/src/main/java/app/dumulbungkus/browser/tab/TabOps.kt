@@ -45,8 +45,10 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
      * v0.36.437: [popup] = lahir dari window.open / target=_blank ([PopupWindows]); penandanya dipasang di sini, sesudah cek penuh,
      * jadi tab penuh (alamat dimuat di tab yang sama) tidak pernah menempelkan penanda ke tab user.
      */
-    fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = host.curTab().incognito, popup: Boolean = false): Boolean {
-        if (BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
+    fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = host.curTab().incognito, popup: Boolean = false, forceNew: Boolean = false): Boolean {
+        // v0.36.647 r3: [forceNew] (login Drive) melewati batas tab: halaman user tidak ditimpa dan
+        // login tidak mendarat di profil penyamaran hanya karena tab penuh
+        if (!forceNew && BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
             // penuh: link tetap terbuka, di tab yang sama — kecuali modenya beda (v0.36.566):
             // popup penyamaran tidak boleh mendarat (dan masuk riwayat) di tab biasa, begitu juga sebaliknya
             // v0.36.567: false = tidak ada yang dibuka (penuh beda mode); pemanggil popup ditahan tidak boleh membuang alamatnya
@@ -221,6 +223,24 @@ internal object TabPlan {
     /** Toast sesudah geser: "posisi/jumlah · judul" (judul kosong: host alamat, lalu "Tab baru"). */
     fun swipeLabel(i: Int, size: Int, title: String, url: String, newTabLabel: String): String =
         "${i + 1}/$size · " + title.ifEmpty { PageHost.of(url).ifEmpty { newTabLabel } }
+
+    /**
+     * v0.36.647 r3: tab biasa yang boleh dipakai login Drive ([forceNormal]), atau -1 kalau harus
+     * ditambah tab baru. Tab aktif kosong biasa dipakai di tempat; lalu tab Drive biasa yang sudah ada
+     * dipakai ulang (r5: tap "Buka browser" berulang tidak menumpuk tab lewat batas); selain itu tab
+     * biasa kosong pertama. Tab berisi lain tidak pernah ditimpa dan tab penyamaran tidak pernah
+     * dipakai, walau tab sudah penuh.
+     */
+    fun normalTabForLogin(incognito: List<Boolean>, urls: List<String>, cur: Int): Int {
+        if (cur in incognito.indices && !incognito[cur] && urls.getOrElse(cur) { "" }.isEmpty()) return cur
+        incognito.indices.firstOrNull {
+            // URI.host null untuk host bertitik akhir, jadi cadangannya potong skema manual
+            val u = urls.getOrElse(it) { "" }
+            val host = PageHost.of(u).ifEmpty { u.substringAfter("://", "").substringBefore('/').substringBefore(':') }
+            !incognito[it] && host.trimEnd('.').equals("drive.google.com", ignoreCase = true)
+        }?.let { return it }
+        return incognito.indices.firstOrNull { !incognito[it] && urls.getOrElse(it) { "" }.isEmpty() } ?: -1
+    }
 
     /** Label tombol Urungkan: judul, lalu host alamat, lalu "Tab". */
     fun undoLabel(title: String, url: String, tabLabel: String): String = title.ifEmpty { PageHost.of(url) }.ifEmpty { tabLabel }

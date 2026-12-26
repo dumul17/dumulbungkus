@@ -73,9 +73,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import app.dumulbungkus.download.ResumeUi
 import kotlinx.coroutines.launch
-import net.openid.appauth.AuthorizationService
 import app.dumulbungkus.extract.CookieStore
-import app.dumulbungkus.extract.DriveAuth
 import app.dumulbungkus.download.DownloadFlow
 import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.download.DownloadLauncher
@@ -147,46 +145,6 @@ class ComposeHostActivity : ComponentActivity() {
         }
         CookieStore.signOut(this)
         reloginLauncher.launch(Intent(this, LoginActivity::class.java))
-    }
-
-    /** Naik tiap status login Google berubah: layar membaca ulang ikon akunnya. */
-    private var googleRev by mutableIntStateOf(0)
-
-    /** Login Google (izin baca Drive) lewat browser: AppAuth membuka halaman login, [DriveAuth.finish] menukar kodenya. */
-    private val googleAuth = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { r ->
-        lifecycleScope.launch {
-            val err = DriveAuth.finish(this@ComposeHostActivity, r.data)
-            googleRev++
-            GlassToast.makeText(
-                this@ComposeHostActivity,
-                if (err == null) getString(R.string.google_login_ok) else getString(R.string.google_login_fail, err),
-                Toast.LENGTH_LONG,
-            ).show()
-        }
-    }
-
-    private var authService: AuthorizationService? = null
-
-    /** Ikon akun di link Drive: buka halaman login Google di browser. */
-    private fun startGoogleLogin() {
-        try {
-            val svc = authService ?: AuthorizationService(this).also { authService = it }
-            googleAuth.launch(DriveAuth.authIntent(svc))
-        } catch (e: Exception) {
-            GlassToast.makeText(
-                this,
-                getString(R.string.google_login_fail, e.message ?: e.javaClass.simpleName),
-                Toast.LENGTH_LONG,
-            ).show()
-        }
-    }
-
-    override fun onDestroy() {
-        authService?.dispose()
-        authService = null
-        super.onDestroy()
     }
 
     private val flow by lazy {
@@ -444,6 +402,7 @@ class ComposeHostActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Prefs.clearLegacyGoogleToken(this) // v0.36.647: token OAuth lama tidak dipakai lagi
         flow.sweepEmptyZips() // v0.35.17: zip 0B sisa proses yang mati (sekali per proses)
         app.dumulbungkus.ui.BubbleService.restoreIfOn(this) // v0.35.111: pulihkan gelembung kalau saklarnya menyala
         // dibuka lewat menu Bagikan; hanya saat pertama dibuat supaya tidak diulang setelah recreate
@@ -461,8 +420,6 @@ class ComposeHostActivity : ComponentActivity() {
                     onDownload = { onDownload() },
                     onRetry = { onRetry(it) },
                     onExit = { finish() },
-                    onGoogleLogin = { startGoogleLogin() },
-                    googleRev = googleRev,
                     onLaunchWeb = { url ->
                         webFetch.launch(Intent(this, WebFetchActivity::class.java).putExtra("url", url))
                     },
@@ -505,8 +462,6 @@ private fun HostScreen(
     onDownload: () -> Unit,
     onRetry: (RetryPlan) -> Unit,
     onExit: () -> Unit,
-    onGoogleLogin: () -> Unit,
-    googleRev: Int,
     onLaunchWeb: (String) -> Unit,
     onRelogin: () -> Unit,
 ) {
@@ -810,8 +765,6 @@ private fun HostScreen(
                 HostTab.Lainnya -> LainnyaScreen(
                     versionName = appVersion(),
                     busy = running,
-                    googleRev = googleRev,
-                    onGoogleLogin = onGoogleLogin,
                     onAccountsChanged = {},
                     sessionsRev = vm.sessionsRev,
                     onCheckUpdate = checkUpdateNow,

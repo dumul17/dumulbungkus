@@ -10,12 +10,6 @@
     <string name="bell_empty">Belum ada pengumuman</string>
     <string name="bell_fail">Gagal memuat, coba lagi nanti</string>
     <string name="bell_beta_tag">beta</string>
-    <string name="google_login_ok">Login Google berhasil. Cek lagi link Drive-nya.</string>
-    <string name="google_login_fail">Login Google gagal: %1$s</string>
-    <string name="google_login_cancelled">izin tidak diberikan</string>
-    <string name="google_logout_title">Keluar dari Google?</string>
-    <string name="google_logout_msg">Akun %1$s tidak dipakai lagi untuk mengunduh file Drive privat.</string>
-    <string name="google_logout_yes">Keluar</string>
     <string name="back_again">Tekan kembali sekali lagi untuk keluar</string>
     <string name="link_hint">Tempel link (TeraBox, Google Drive, atau Pixeldrain)</string>
     <string name="btn_paste">Tempel</string>
@@ -193,7 +187,7 @@
 
     <!-- tab Lainnya: Tentang dan Lisensi (Fase 2) -->
     <string name="about_desc">Mengunduh isi link share ke zip atau folder, dengan pohon file, filter, jeda, dan lanjut dari unduhan yang terputus.</string>
-    <string name="about_sources">Sumber yang didukung: TeraBox, Google Drive (publik dan privat dengan login Google), Pixeldrain.</string>
+    <string name="about_sources">Sumber yang didukung: TeraBox, Google Drive (publik, dan privat sesudah login di browser mini), Pixeldrain.</string>
     <string name="support_title">Dukungan</string>
     <string name="donate_title">Dukungan</string>
     <string name="donate_desc">Dukung pengembangan Bungkus lewat Trakteer.</string>
@@ -216,17 +210,16 @@
     <string name="about_license_desc">Bungkus adalah perangkat lunak bebas berlisensi GNU GPL versi 3. Kamu boleh memakai, mempelajari, mengubah, dan menyebarkannya; turunan yang disebarkan harus tetap terbuka dengan lisensi yang sama. Tanpa jaminan apa pun.</string>
     <string name="about_license_read">Baca teks lisensi</string>
     <string name="about_libs_title">Pustaka dan ikon</string>
-    <string name="about_libs_desc">AndroidX, Jetpack Compose, OkHttp, Coil, dan AppAuth (Apache-2.0). Ikon dari Material Design Icons (Apache-2.0).</string>
+    <string name="about_libs_desc">AndroidX, Jetpack Compose, OkHttp, dan Coil (Apache-2.0). Ikon dari Material Design Icons (Apache-2.0).</string>
     <string name="account_terabox_title">TeraBox</string>
     <string name="account_terabox_ok">Login tersimpan di HP ini.</string>
     <string name="account_terabox_no">Belum login. Dibutuhkan untuk link TeraBox yang meminta login.</string>
     <string name="account_terabox_login">Login TeraBox</string>
     <string name="account_terabox_logout">Keluar dari TeraBox</string>
     <string name="account_google_title">Google Drive</string>
-    <string name="account_google_ok">Login Google tersimpan. Dipakai untuk file dan folder Drive privat.</string>
-    <string name="account_google_no">Belum login. Dibutuhkan untuk file dan folder Drive privat.</string>
-    <string name="account_google_login">Login Google</string>
-    <string name="account_google_logout">Keluar dari Google</string>
+    <string name="account_google_status">Login di browser mini</string>
+    <string name="account_google_desc">Login Google lewat browser mini untuk file dan folder Drive privat. Link publik tidak perlu login.</string>
+    <string name="account_google_open">Buka browser</string>
     <string name="terabox_logout_title">Keluar dari TeraBox?</string>
     <string name="terabox_logout_msg">Sesi login TeraBox dihapus dari app ini. Link yang butuh login perlu login lagi.</string>
     <string name="account_busy">Tidak bisa diubah selama ada unduhan berjalan.</string>
@@ -334,7 +327,7 @@
     <string name="tema_reset_done">Tema dikembalikan ke bawaan</string>
     <string name="backup_title">Cadangan</string>
     <string name="backup_desc">Ekspor pengaturan dan riwayat link ke satu berkas, lalu impor di HP lain atau setelah keluar akun. Login bisa ikut, dienkripsi dengan kata sandi.</string>
-    <string name="backup_with_login">Sertakan login TeraBox dan Google</string>
+    <string name="backup_with_login">Sertakan login TeraBox</string>
     <string name="backup_login_warn">Berkas dienkripsi dengan kata sandi (AES-256). Kata sandi tidak disimpan di mana pun; kalau lupa, isi berkas tidak bisa dipulihkan.</string>
     <string name="backup_export">Ekspor</string>
     <string name="backup_import">Impor</string>
@@ -350,7 +343,6 @@
     <string name="backup_has_settings">Pengaturan unduhan</string>
     <string name="backup_has_history">Riwayat link (%1$d)</string>
     <string name="backup_has_tera">Login TeraBox</string>
-    <string name="backup_has_google">Login Google</string>
     <string name="backup_apply">Terapkan</string>
     <string name="backup_import_busy">Impor tidak bisa selama ada unduhan berjalan atau dijeda.</string>
     <string name="backup_export_ok">Cadangan tersimpan</string>

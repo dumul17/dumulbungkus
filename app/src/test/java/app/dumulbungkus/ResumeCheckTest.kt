@@ -118,7 +118,8 @@ class ResumeCheckTest {
         assertTrue(ResumeCheck.sameValidatorSource("dlink", "CDN"))
         assertTrue(ResumeCheck.sameValidatorSource("drive", "drive"))
         assertTrue(ResumeCheck.sameValidatorSource(null, "dlink")) // catatan lama tanpa pemilik
-        assertFalse(ResumeCheck.sameValidatorSource("drive", "drive-uc"))
+        assertTrue(ResumeCheck.sameValidatorSource("drive", "drive-uc")) // v0.36.647: keluarga Drive
+        assertTrue(ResumeCheck.sameValidatorSource("drive-api", "drive"))
         assertFalse(ResumeCheck.sameValidatorSource("CDN", "drive"))
     }
 

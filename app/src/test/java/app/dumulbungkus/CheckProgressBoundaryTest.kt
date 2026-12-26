@@ -28,7 +28,7 @@ class CheckProgressBoundaryTest {
     }
 
     @Test fun driveExtractorHanyaMemakaiLambdaOnProgress() {
-        assertEquals(2, code(File(dir(), "extract/DriveExtractor.kt")).count { "onProgress(" in it })
+        assertEquals(1, code(File(dir(), "extract/DriveExtractor.kt")).count { "onProgress(" in it })
     }
 
     @Test fun progresDiteruskanFactoryDanDipegangViewModel() {

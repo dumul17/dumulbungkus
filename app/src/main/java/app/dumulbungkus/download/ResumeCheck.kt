@@ -108,12 +108,15 @@ object ResumeCheck {
 
     /**
      * Pemilik validator [owner] boleh dipakai sumber [tag]? Tag sama, catatan lama tanpa pemilik,
-     * atau keluarga TeraBox: CDN adalah hasil redirect dlink, jadi validatornya satu keluarga.
+     * keluarga TeraBox (CDN hasil redirect dlink), atau keluarga Drive (`drive-api` lama, `drive`,
+     * `drive-uc`: file yang sama, If-Range tetap membuktikan validator cocok sebelum byte disambung).
      * Tanpa ini sesi yang probe CDN-nya gagal hanya menyisakan dlink, dlink dilewati, dan `.part`
      * nyangkut permanen walau byte-nya bisa dilanjutkan lewat dlink dengan If-Range yang sama.
      */
     fun sameValidatorSource(owner: String?, tag: String): Boolean =
-        owner == null || owner == tag || (owner in setOf("CDN", "dlink") && tag in setOf("CDN", "dlink"))
+        owner == null || owner == tag ||
+            (owner in setOf("CDN", "dlink") && tag in setOf("CDN", "dlink")) ||
+            (owner in setOf("drive-api", "drive", "drive-uc") && tag in setOf("drive-api", "drive", "drive-uc"))
 
     /** Header validator sejenis dengan [saved]: ETag dibandingkan dengan ETag, tanggal dengan tanggal. */
     fun validatorSameKind(saved: String, etag: String?, lastModified: String?): String? = when {

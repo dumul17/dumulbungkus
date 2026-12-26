@@ -31,4 +31,33 @@ class ExternalPlayTest {
         assertEquals(hdr, out[1].headers)
         assertEquals(hdr, out[2].headers)
     }
+
+    @Test fun pemutarLuarTidakMenerimaCookieAtauAuthorization() {
+        val out = ExternalPlay.externalHeaders("https://drive.usercontent.google.com/download?id=abc", hdr + ("cookie" to "s=2") + ("AUTHORIZATION" to "Bearer <redacted>"))
+        assertEquals(mapOf("Referer" to "https://a.example/tonton", "User-Agent" to "UA"), out)
+    }
+
+    @Test fun hostGoogleBentukLainTetapDisaring() {
+        // r3: allowlist kirim cookieAllowed menolak bentuk ini, tapi cookie .google.com tetap terbawa
+        // hasil endus di sana; predikat saring harus mengenalnya sesudah normalisasi
+        val secret = hdr + ("Proxy-Authorization" to "Basic <redacted>")
+        val safe = mapOf("Referer" to "https://a.example/tonton", "User-Agent" to "UA")
+        for (url in listOf(
+            "https://drive.google.com./download?id=abc",
+            "https://accounts.google.com/ServiceLogin",
+            "https://drive.google.com:443/download?id=abc",
+            "https://user@drive.google.com/download?id=abc",
+            "http://docs.google.com/file/d/abc",
+            "https://GOOGLE.COM/",
+        )) {
+            assertEquals(url, safe, ExternalPlay.externalHeaders(url, secret))
+        }
+        // host mirip bukan Google: cookie sumber lain tetap utuh (TeraBox/hasil endus tidak rusak)
+        assertEquals(secret, ExternalPlay.externalHeaders("https://drive.google.com.evil.example/v.mp4", secret))
+        assertEquals(secret, ExternalPlay.externalHeaders("https://evilgoogle.com/v.mp4", secret))
+    }
+
+    @Test fun sumberSelainDriveTetapMembawaCookie() {
+        assertEquals(hdr, ExternalPlay.externalHeaders("https://cdn.a.example/v.mp4", hdr))
+    }
 }

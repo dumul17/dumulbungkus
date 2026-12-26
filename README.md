@@ -52,7 +52,7 @@ Pembaruan berikutnya bisa langsung dari dalam app: **Lainnya → Pembaruan** (ce
 
 ## Cara pakai
 
-1. Buka app. Untuk TeraBox: buka tab Lainnya, pilih **Login TeraBox**, login dengan email/password, lalu tekan **Saya sudah login, simpan**. Untuk Drive privat: **Login Google** di tempat yang sama. Link publik (TeraBox publik atau Drive publik) tidak perlu login
+1. Buka app. Untuk TeraBox: buka tab Lainnya, pilih **Login TeraBox**, login dengan email/password, lalu tekan **Saya sudah login, simpan**. Untuk Drive privat: buka **Google Drive → Buka browser** di tempat yang sama, login Google di browser mini, lalu kembali dan Cek link-nya. Link publik (TeraBox publik atau Drive publik) tidak perlu login
 2. Masukkan link: tempel lalu tekan **Cek**, atau bagikan link dari app lain, atau tekan **Pakai** saat app menawarkan link dari clipboard
 3. Centang file atau folder yang mau diunduh, lalu tekan tombol **Download** (isinya jumlah dan ukuran terpilih). Lewat **Opsi** kamu mengatur struktur folder, mode zip atau folder, Wi-Fi saja, dan lokasi simpan
 4. Pertama kali di mode zip atau folder, pilih folder tujuan (di Android 13+ app juga meminta izin notifikasi; kalau ditolak, unduhan tetap jalan tanpa notifikasi). Berikutnya folder itu diingat
@@ -61,7 +61,7 @@ Pembaruan berikutnya bisa langsung dari dalam app: **Lainnya → Pembaruan** (ce
 
 Catatan:
 
-- Login Google biasanya diblokir di WebView, jadi TeraBox memakai login email/password, dan Drive privat dibuka lewat browser
+- TeraBox memakai login email/password. Drive privat memakai login Google di browser mini; Bungkus tidak meminta izin OAuth/Drive API
 - Kalau unduhan sering berhenti saat app di background, set app ini ke "Tanpa pembatasan" di pengaturan baterai HP
 
 ## Masalah umum
@@ -94,7 +94,6 @@ Kebijakan privasi lengkap: [PRIVACY.md](PRIVACY.md). Ketentuan layanan: [TERMS.m
 ## Catatan
 
 - Memakai endpoint TeraBox tidak resmi dan halaman Google Drive yang tidak didokumentasikan, jadi bisa berhenti bekerja kalau mereka mengubahnya
-- Login Google (Drive privat): app ini belum lolos verifikasi Google, jadi untuk sementara dibatasi 100 akun dan menampilkan peringatan "Google belum memverifikasi aplikasi ini". TeraBox, Drive publik, dan link langsung tidak terpengaruh
 - Proyek ini tidak berafiliasi dengan TeraBox maupun Google
 - Gunakan hanya untuk file yang memang boleh kamu akses
 
@@ -108,7 +107,7 @@ Kebijakan privasi lengkap: [PRIVACY.md](PRIVACY.md). Ketentuan layanan: [TERMS.m
 
 ## Teknologi
 
-Kotlin, Jetpack Compose + Material 3, OkHttp, Coroutines, Coil, AppAuth. Daftar lengkap dan struktur kode ada di [docs/PENGEMBANGAN.md](docs/PENGEMBANGAN.md).
+Kotlin, Jetpack Compose + Material 3, OkHttp, Coroutines, Coil. Daftar lengkap dan struktur kode ada di [docs/PENGEMBANGAN.md](docs/PENGEMBANGAN.md).
 
 ## Lisensi
 
