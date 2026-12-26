@@ -85,6 +85,8 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         // popup dari tab penyamaran: WebView sementara ini memuat alamat popup (dan menerima cookie-nya), jadi harus di profil
         // penyamaran juga; kalau profilnya tidak bisa dipasang, popup ditolak daripada dimuat di profil biasa
         if (openerIncognito && !Incognito.attach(tmp)) {
+            // v0.36.635: popup ditolak sebelum lahir juga bukti percobaan popunder (kembar popup kosong)
+            if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) susulan.noteTahan(openerKey, openerHost)
             tmp.destroy()
             return false
         }
@@ -92,8 +94,14 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         // window.open. Dulu catatan baru dibuat di take() yang async menunggu WebView sementara menangkap alamat,
         // jadi form POST popunder di tab pembuka bisa mulai duluan dan lolos penilaian onPageStarted 525 tanpa
         // catatan apa pun (lapangan sesudah 525: mendarat lagi di gply711, daftar navigasi berhenti di POPUP-TAB).
-        if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) {
+        val diawasi = AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)
+        fun tetapkanSusulan() {
+            susulan.confirmPopup(openerKey)
+            if (diawasi) susulan.pastikan(openerKey, openerHost) // v0.36.635 r2: popup ganda tidak menghapus pengawasan
+        }
+        if (diawasi) {
             tabHijack.beginPopup(openerKey, openerHost)
+            susulan.beginPopup(openerKey, openerHost) // v0.36.635: susulan sejak awal, bukan sesudah popup kosong 5 detik
         }
         var done = false
         // v0.36.103: WebView sementara ini juga bisa kehilangan proses render; tanpa penanganan sistem mematikan proses app
@@ -111,6 +119,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             // jangan diingat, jangan dispandukkan, jangan dibuka sebagai tab penyamaran sesi baru
             if (!KonteksBasi.sesiSegar(openerIncognito, openerGen, page.incognitoGen)) {
                 tabHijack.cancelPopup(openerKey)
+                susulan.cancelPopup(openerKey)
                 android.os.Handler(android.os.Looper.getMainLooper()).post { killTmp() }
                 return
             }
@@ -142,7 +151,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             if (ad || scripted) {
                 // v0.36.618 (M7): popup iklan/skrip/pola/susulan pertama memasang pengawasan susulan
                 // di tab pembuka; navigasi lintas situs tanpa gestur berikutnya ikut ditahan.
-                if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) susulan.noteTahan(openerKey, openerHost)
+                tetapkanSusulan() // v0.36.635: sementara jadi tetap
                 AdBlock.blockedOnPage.incrementAndGet()
                 if (scripted) page.rememberBlocked(u, openerIncognito, openerGen)
                 activity.runOnUiThread {
@@ -159,8 +168,10 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             // dibatalkan (pengawasan popup sebelumnya kembali) kalau vonisnya bukan tab.
             if (!ad && !scripted && AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) {
                 tabHijack.confirmPopup(openerKey) // v0.36.523: tanpa jam, pengawasan tidak kedaluwarsa
+                susulan.cancelPopup(openerKey) // v0.36.635: popup sah jadi tab, susulan sementara batal (bajak tetap)
             } else {
                 tabHijack.cancelPopup(openerKey)
+                if (!ad && !scripted) susulan.cancelPopup(openerKey)
             }
             // v0.36.89: lewat Handler utama. tmp.post() tidak pernah jalan: WebView sementara tidak menempel di layar,
             // jadi runnable-nya menunggu "attach" yang tidak datang dan tab link tidak pernah dibuka
@@ -185,6 +196,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                     // v0.36.574 (BV1): sesi penyamaran sudah berakhir: app link sesi lama tidak dibuka
                     if (!KonteksBasi.sesiSegar(openerIncognito, openerGen, page.incognitoGen)) {
                         tabHijack.cancelPopup(openerKey)
+                        susulan.cancelPopup(openerKey)
                         android.os.Handler(android.os.Looper.getMainLooper()).post { killTmp() }
                         return true
                     }
@@ -192,7 +204,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                         tabHijack.cancelPopup(openerKey) // popup skrip bukan tab, catatan sementara batal
                         // v0.36.621 (M7 sisa): popup app-link skrip memasang pengawasan susulan di tab
                         // pembuka, sekelas popup iklan/skrip take(); percobaan berikutnya jangan lolos.
-                        if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) susulan.noteTahan(openerKey, openerHost)
+                        tetapkanSusulan()
                         val back = app.fallback
                         val backAd = back != null && AdBlock.shouldBlock(back, openerHost)
                         AdBlock.noteNav(back ?: app.url, true, false, onLink, "POPUP-SKRIP", incognito = openerIncognito)
@@ -210,6 +222,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                         killTmp()
                         if (opened || activity.isFinishing || activity.isDestroyed) {
                             tabHijack.cancelPopup(openerKey) // v0.36.526: popup app link bukan tab, catatan sementara batal
+                            susulan.cancelPopup(openerKey) // v0.36.635: app sah terbuka, susulan sementara batal
                         } else {
                             val back = app.fallback
                             // v0.36.599: fallback https dinilai persis popup https biasa (iklan/pola/skrip), bukan
@@ -232,12 +245,13 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                                 } else {
                                     tabHijack.cancelPopup(openerKey)
                                 }
+                                susulan.cancelPopup(openerKey) // v0.36.635: fallback sah jadi tab
                                 page.openTab(back, openerKey, openerIncognito, openerGen)
                             } else if (back != null && !backAd) {
                                 tabHijack.cancelPopup(openerKey)
                                 // v0.36.621 (M7 sisa): fallback popup yang ditahan pola/burst/skrip juga
                                 // memasang pengawasan susulan, sekelas take().
-                                if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) susulan.noteTahan(openerKey, openerHost)
+                                tetapkanSusulan()
                                 val label = if (backShape) AdShape.POPUP_LABEL else if (burstHeld) PopupBurst.LABEL else PopupVerdict.SCRIPT.label
                                 AdBlock.noteNav(back, true, false, onLink, label, incognito = openerIncognito)
                                 AdBlock.blockedOnPage.incrementAndGet()
@@ -247,7 +261,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                                 tabHijack.cancelPopup(openerKey)
                                 // v0.36.621 (M7 sisa): fallback ke host iklan dikenal (BLOK) memasang
                                 // pengawasan; tanpa fallback app tidak ada tidak memasang apa pun.
-                                if (backAd && AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) susulan.noteTahan(openerKey, openerHost)
+                                if (backAd) tetapkanSusulan() else susulan.cancelPopup(openerKey) // v0.36.635: tanpa fallback = anchor sah, app tidak ada
                                 val missing = if (app.torrent) R.string.br_browser_torrent_missing else R.string.br_browser_telegram_missing
                                 BrowserToast.makeText(activity, activity.getString(missing), Toast.LENGTH_SHORT).show()
                             }
@@ -262,6 +276,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             override fun onRenderProcessGone(v: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                 done = true
                 tabHijack.cancelPopup(openerKey) // v0.36.526: popup mati sebelum jadi tab, catatan sementara batal
+                tetapkanSusulan() // v0.36.635: kembar popup kosong, susulan tetap
                 killTmp()
                 return true
             }
@@ -273,8 +288,9 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             if (!done) {
                 done = true
                 tabHijack.cancelPopup(openerKey) // v0.36.526: popup tanpa alamat bukan tab, catatan sementara batal
-                // v0.36.631: popup kosong juga bukti percobaan popunder; pasang pengawasan susulan.
-                if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) susulan.noteTahan(openerKey, openerHost)
+                // v0.36.631: popup kosong juga bukti percobaan popunder; v0.36.635 susulannya sudah
+                // terpasang sementara sejak create(), di sini dikonfirmasi jadi tetap.
+                tetapkanSusulan()
                 AdBlock.noteNav("(popup tanpa alamat)", true, false, onLink, "POPUP-KOSONG", incognito = openerIncognito)
                 killTmp()
             }

@@ -604,26 +604,29 @@ internal object AdNetScripts {
   // supaya masuk daftar "Disembunyikan di halaman ini", bisa dikembalikan per elemen (flag 2 =
   // dipulihkan, tidak disembunyikan lagi), dan Undo semua. kept user di kotak/anaknya menang.
   var PH = window.__dumulPushHidden = { n: 0, saved: [], off: false };
+  // v0.36.635: flag pulih skrip mana pun menang, bukan hanya CSS
+  function pulih(el) { return !!el && (el.__dumulCss === 2 || el.__dumulSw === 2 || el.__dumulCol === 2 || el.__dumulFb === 2 || el.__dumulHid === 2); }
   function pushKept(el) {
-    if (el.__dumulCss === 2 || (window.__dumulKept && window.__dumulKept(el))) return true;
+    if (pulih(el) || (window.__dumulKept && window.__dumulKept(el))) return true;
     try {
       var all = el.querySelectorAll('*'), lim = Math.min(all.length, 60);
-      for (var i = 0; i < lim; i++) if (all[i].__dumulCss === 2 || (window.__dumulKept && window.__dumulKept(all[i]))) return true;
+      for (var i = 0; i < lim; i++) if (pulih(all[i]) || (window.__dumulKept && window.__dumulKept(all[i]))) return true;
     } catch (e) {}
     return false;
   }
   function hide(el) {
-    if (!el || el.__dumulHid || pushKept(el)) return;
+    if (!el || el.__dumulHid || pushKept(el)) return false;
     if (PH.saved.length >= 512) {
       PH.saved = PH.saved.filter(function (a) { return a[0] && a[0].isConnected; });
       PH.n = PH.saved.length;
-      if (PH.saved.length >= 512) return;
+      if (PH.saved.length >= 512) return false;
     }
     el.__dumulHid = 1;
     PH.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
     PH.n++;
     el.style.setProperty('display', 'none', 'important');
     log('hid ' + desc(el) + (isTop ? '' : ' @frame'));
+    return true;
   }
   window.__dumulPushUndo = function () {
     PH.off = true;
@@ -638,6 +641,11 @@ internal object AdNetScripts {
       } catch (e) {}
     }
     PH.saved = []; PH.n = 0;
+    // v0.36.635: kotak PUSH frame anak yang dilaporkan ke sini ikut dipulihkan di frame-nya
+    try {
+      var frs = document.getElementsByTagName('iframe');
+      for (var fi = 0; fi < frs.length; fi++) if (frs[fi].contentWindow) frs[fi].contentWindow.postMessage({ __dumulAdRestore: 1 }, '*');
+    } catch (e) {}
     try { if (window.__dumulAdPushStop) window.__dumulAdPushStop(); } catch (e) {}
     return n;
   };
@@ -727,6 +735,42 @@ internal object AdNetScripts {
     return false;
   }
   // '' = kotak berlabel ini iklan; selain itu alasan dilewati (untuk Diagnosa)
+  // Frame berisi pemutar/iframe lain di luar kotak, atau kotaknya kecil: konten sah, jangan korbankan frame-nya.
+  function cumaIklan(root) {
+    if (document.querySelector('video')) return false;
+    var f = document.getElementsByTagName('iframe');
+    for (var i = 0; i < f.length; i++) if (!root.contains(f[i])) return false;
+    var r = root.getBoundingClientRect();
+    if (!(innerWidth > 0 && innerHeight > 0 && r.width * r.height >= 0.6 * innerWidth * innerHeight)) return false;
+    return !adaIsiLain(root);
+  }
+  // v0.36.635 r4: teks berarti (> 40 huruf) atau gambar/kendali yang tampil di luar kotak = frame berisi konten.
+  // Anggaran habis = belum terbukti cuma iklan, jadi dianggap berisi.
+  function adaIsiLain(root) {
+    var sisa = 1500, huruf = 0;
+    function tampil(e) {
+      var s = getComputedStyle(e), b = e.getBoundingClientRect();
+      return s.visibility !== 'hidden' && s.opacity !== '0' && b.width >= 24 && b.height >= 16;
+    }
+    function jalan(n) {
+      for (var c = n.firstChild; c; c = c.nextSibling) {
+        if (c === root) continue;
+        if (--sisa < 0) return true;
+        if (c.nodeType === 3) {
+          var t = c.nodeValue.trim();
+          if (t && c.parentElement && tampil(c.parentElement)) huruf += t.length;
+          if (huruf > 40) return true;
+          continue;
+        }
+        if (c.nodeType !== 1 || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(c.tagName) || getComputedStyle(c).display === 'none') continue;
+        if (/^(IMG|CANVAS|SVG|INPUT|TEXTAREA|SELECT|BUTTON|OBJECT|EMBED|AUDIO)$/i.test(c.tagName)) { if (tampil(c)) return true; continue; }
+        if (c.shadowRoot && jalan(c.shadowRoot)) return true;
+        if (jalan(c)) return true;
+      }
+      return false;
+    }
+    return !document.body || jalan(document.body);
+  }
   function badgeWhy(root, labelNode) {
     for (var n = labelNode; n && n !== document.body && n !== document.documentElement; n = n.parentNode || n.host) {
       if (n.nodeType !== 1) continue;
@@ -778,7 +822,11 @@ internal object AdNetScripts {
     if (root.tagName === 'VIDEO' || root.querySelector('video')) { log('lewati pemutar ' + desc(root)); return; }
     if (typ && !clickable(root)) { log('tidak ada tombol di ' + desc(root)); return; }
     if (!typ) { var why = badgeWhy(root, t.parentNode); if (why) { log('lewati label ' + why + ' di ' + desc(root)); return; } }
-    hide(root);
+    // v0.36.635: badge di frame anak melapor ke induk sekelas typing, supaya iframe-nya masuk
+    // daftar tersembunyi/Undo dokumen utama (dulu hanya kotak di dalam frame yang hilang)
+    // r2: induk menyembunyikan SELURUH iframe, jadi lapor hanya kalau frame ini memang cuma iklan (diukur sebelum disembunyikan)
+    var utuh = !isTop && !typ && cumaIklan(root);
+    if (hide(root) && !isTop && !typ) if (utuh) { try { parent.postMessage({ __dumulAd: 1 }, '*'); } catch (e) {} }
   }
   // v0.36.47: kotak melayang ber-z-index nyaris maksimum yang isinya cuma iframe kosong (about:blank/srcdoc, isi ditulis skrip).
   // Tidak ada teks \"typing\" untuk dikenali, jadi dikenali dari bentuknya: kecil, melayang, tanpa teks sendiri, tanpa video di dalam.
@@ -832,6 +880,11 @@ internal object AdNetScripts {
     var d = e.data;
     if (!d || typeof d !== 'object') return;
     if (d.__dumulAdLog) { log(d.__dumulAdLog); return; }
+    // v0.36.635: induk memulihkan iframe ini: kotak PUSH di sini ikut pulih (flag 2), teruskan ke anak
+    if (d.__dumulAdRestore === 1 && !isTop && e.source === parent) {
+      try { if (window.__dumulPushUndo) window.__dumulPushUndo(); } catch (x) {}
+      return;
+    }
     var fr = document.getElementsByTagName('iframe'), i;
     if (d.__dumulAdPing) {
       log('pong ' + location.hostname + (isTop ? ' (utama)' : ' (frame)'));
@@ -839,11 +892,18 @@ internal object AdNetScripts {
       return;
     }
     if (d.__dumulAd !== 1) return;
-    // anak frame melapor: sembunyikan iframe yang memuatnya (beserta pembungkus melayangnya), lalu teruskan ke atas
+    // anak frame melapor: sembunyikan iframe yang memuatnya (beserta pembungkus melayangnya).
+    // v0.36.635 r3: frame TENGAH tidak meneruskan laporan begitu saja — induknya menyembunyikan
+    // SELURUH frame tengah ini, jadi teruskan hanya kalau frame ini memang cuma iklan
+    // (gerbang cumaIklan yang sama dengan badge bersarang, diukur sebelum disembunyikan) dan
+    // kotaknya benar-benar disembunyikan (kept/pulih tidak boleh dikalahkan laporan anak).
     for (i = 0; i < fr.length; i++) {
       if (fr[i].contentWindow !== e.source) continue;
-      hide(box(fr[i], true) || fr[i]);
-      if (!isTop) { try { parent.postMessage({ __dumulAd: 1 }, '*'); } catch (x) {} }
+      var kotak = box(fr[i], true) || fr[i];
+      var utuhTengah = !isTop && cumaIklan(kotak);
+      if ((hide(kotak) || kotak.__dumulHid === 1) && utuhTengah) {
+        try { parent.postMessage({ __dumulAd: 1 }, '*'); } catch (x) {}
+      }
       return;
     }
   });

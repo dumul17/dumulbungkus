@@ -26,7 +26,7 @@ internal class IncognitoTabs(
         fun persistTabs()
 
         /** v0.36.567: semua tab penyamaran ditutup dan profilnya dihapus; sisa popup penyamaran ikut dilupakan. */
-        fun incognitoWiped()
+        fun incognitoWiped(tokens: List<Int>)
     }
 
     // ---------- mode penyamaran (v0.36.41) ----------
@@ -66,6 +66,7 @@ internal class IncognitoTabs(
         val before = tabs.take(BrowserStore.cur + 1).count { !it.incognito }
         val wasIncognito = host.curTab().incognito
         if (wasIncognito) host.freezeCurrent(keep = false)
+        val tokens = tabs.filter { it.incognito }.map { System.identityHashCode(it) } // v0.36.635: pengawasan parkirnya ikut dibuang
         tabs.removeAll { it.incognito }
         if (tabs.isEmpty()) tabs.add(BrowserStore.Tab())
         BrowserStore.cur = (before - 1).coerceIn(0, tabs.lastIndex)
@@ -73,7 +74,7 @@ internal class IncognitoTabs(
         // WebView penyamaran yang masih dititipkan menahan profilnya: tanpa dibuang dulu, deleteProfile gagal dan cookie hidup lagi
         for (h in heldWebs.incognito()) heldWebs.drop(h)
         Incognito.wipe()
-        host.incognitoWiped()
+        host.incognitoWiped(tokens)
         host.persistTabs()
     }
 }

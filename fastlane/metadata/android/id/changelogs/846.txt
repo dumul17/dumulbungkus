@@ -1,0 +1,1 @@
+Pengawasan popup kosong dan tab yang berpindah tidak lagi hilang, elemen yang dikembalikan tidak disembunyikan lagi oleh skrip lain, dan kotak iklan berlabel di dalam iframe masuk daftar tersembunyi supaya bisa dikembalikan. Frame berisi konten tidak ikut disembunyikan, dan vonis popup sesudah pindah tab tetap sampai ke tabnya tanpa menghidupkan tab yang sudah ditutup.

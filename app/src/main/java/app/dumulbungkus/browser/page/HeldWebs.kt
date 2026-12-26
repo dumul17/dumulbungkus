@@ -25,6 +25,9 @@ internal class HeldWebs(private val appContext: () -> Context) {
 
     private val held = ArrayList<Held>()
 
+    /** v0.36.635: WebView ditahan benar-benar dibuang (eviksi/dead/penyamaran): pemanggil memarkir pengawasan tab-nya. */
+    var onDrop: ((Held) -> Unit)? = null
+
     /** Yang ditahan untuk tab [t], atau null. */
     fun of(t: BrowserStore.Tab): Held? = held.firstOrNull { it.tab === t }
 
@@ -66,6 +69,7 @@ internal class HeldWebs(private val appContext: () -> Context) {
 
     fun drop(h: Held) {
         held.remove(h)
+        onDrop?.invoke(h)
         destroyQuietly(h.web)
     }
 

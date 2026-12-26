@@ -619,6 +619,20 @@ class AdScriptsTest {
         val p = AdNetScripts.PUSH_JS
         for (k in listOf("window.__dumulPushHidden", "function pushKept(el)", "el.__dumulHid = 1", "PH.saved.push", "window.__dumulPushUndo", "a[0].__dumulHid = 2")) assertTrue("tanpa $k", k in p)
         assertTrue("kept dicek sebelum dicatat", p.indexOf("pushKept(el)") < p.indexOf("PH.saved.push"))
+        // v0.36.635: flag pulih semua skrip + badge frame anak melapor + restore propagasi
+        assertTrue("pulih lintas skrip PUSH", "function pulih(el)" in p && "el.__dumulSw === 2" in p && "el.__dumulCol === 2" in p)
+        assertTrue("badge frame anak melapor", "if (hide(root) && !isTop && !typ)" in p && "__dumulAd: 1" in p)
+        assertTrue("restore dari induk", "__dumulAdRestore" in p && "e.source === parent" in p)
+        assertTrue("frame berisi konten tidak dilaporkan", "function cumaIklan(root)" in p && "if (utuh)" in p)
+        assertTrue("frame tengah bersarang digerbang cumaIklan", "var utuhTengah = !isTop && cumaIklan(kotak)" in p && "(hide(kotak) || kotak.__dumulHid === 1) && utuhTengah" in p)
+        assertTrue("r4: isi di luar kotak dicek", "function adaIsiLain(root)" in p && "return !adaIsiLain(root)" in p)
+        assertTrue("r4: kotak pulih yang ditutup situs tidak dipaksa tampil", "el.style.getPropertyValue('display') !== 'none' && getComputedStyle(el).display === 'none'" in AdCosmeticScripts.COSMETIC_JS)
+        val h = AdCosmeticScripts.HIDDEN_LIST_JS
+        assertTrue("restore menyetel semua flag", "el.__dumulCss = 2; el.__dumulSw = 2; el.__dumulCol = 2; el.__dumulFb = 2; el.__dumulHid = 2;" in h)
+        assertTrue("restore iframe propagasi", "__dumulAdRestore: 1" in h)
+        assertTrue("collapse pulihDalam", "function pulihDalam(el)" in AdCollapseScripts.COLLAPSE_JS)
+        assertTrue("sweep pulihDalam", "function pulihDalam(el)" in AdCosmeticScripts.SWEEP_JS)
+        assertTrue("fb pulihDalam", "function pulihDalam(el)" in AdFbScripts.FB_BOX_JS)
     }
 
     // v0.36.578 (M5): cap pindai habis di SPA berumur panjang; rute baru menambah plafon lewat

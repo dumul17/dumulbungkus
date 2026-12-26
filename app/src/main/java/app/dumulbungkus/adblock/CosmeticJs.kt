@@ -176,7 +176,7 @@ internal object CosmeticJs {
   // pengecualian permanen (gambar atau pembungkusnya) dan "tampilkan lagi" selalu menang
   function kept(img) {
     for (var n = img, i = 0; n && n !== document.body && i < 6; n = n.parentElement, i++) {
-      if (n.__dumulCss === 2 || (window.__dumulKept && window.__dumulKept(n))) return true;
+      if (n.__dumulCss === 2 || n.__dumulSw === 2 || n.__dumulCol === 2 || n.__dumulFb === 2 || n.__dumulHid === 2 || (window.__dumulKept && window.__dumulKept(n))) return true;
     }
     return false;
   }

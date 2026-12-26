@@ -1,0 +1,1 @@
+Supervision of empty popups and switched tabs is no longer lost, restored elements are not hidden again by another script, and labelled ad boxes inside iframes join the hidden list so they can be restored. Frames containing content are not hidden with them, and a popup verdict arriving after a tab switch still reaches its tab without reviving a closed tab.

@@ -324,8 +324,16 @@ internal object AdFbScripts {
     if (c) s += '.' + c.slice(0, 30);
     return s;
   }
+  // v0.36.635: elemen yang dipulihkan user (flag 2 skrip mana pun) tidak disembunyikan lagi
+  // oleh skrip saudara, termasuk lewat leluhurnya.
+  function pulih(el) { return !!el && (el.__dumulCss === 2 || el.__dumulSw === 2 || el.__dumulCol === 2 || el.__dumulFb === 2 || el.__dumulHid === 2); }
+  function pulihDalam(el) {
+    if (pulih(el)) return true;
+    try { var all = el.querySelectorAll('*'), lim = Math.min(all.length, 60); for (var i = 0; i < lim; i++) if (pulih(all[i])) return true; } catch (e) {}
+    return false;
+  }
   function hide(el, why, lo) {
-    if (!el || el.__dumulFb || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return;
+    if (!el || el.__dumulFb || pulihDalam(el) || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return;
     el.__dumulFb = 1;
     S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display'), lo ? 1 : 0]);
     el.style.setProperty('display', 'none', 'important');

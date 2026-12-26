@@ -185,6 +185,7 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.523: tab ditutup = pengawasan bajak tab asalnya selesai; tab tujuan popup ditutup = warisannya dicabut
         override fun tabClosed(gone: BrowserStore.Tab, goneWeb: WebView?) {
             if (goneWeb != null) { tabHijack.forget(System.identityHashCode(goneWeb)); tahanSusulan.forget(System.identityHashCode(goneWeb)) }
+            tabHijack.forgetParked(System.identityHashCode(gone)); tahanSusulan.forgetParked(System.identityHashCode(gone)) // v0.36.635
             tabHijack.destinationClosed(System.identityHashCode(gone))
         }
 
@@ -491,7 +492,10 @@ class BrowserActivity : AppCompatActivity() {
             override fun persistTabs() {
                 this@BrowserActivity.persistTabs()
             }
-            override fun incognitoWiped() = forgetIncognitoPopup()
+            override fun incognitoWiped(tokens: List<Int>) {
+                for (token in tokens) { tabHijack.forgetParked(token); tahanSusulan.forgetParked(token) } // v0.36.635
+                forgetIncognitoPopup()
+            }
         },
         heldWebs,
     )
@@ -511,6 +515,15 @@ class BrowserActivity : AppCompatActivity() {
 
     /** v0.36.598 (tahan susulan sesudah TAHAN): satu penjaga dipakai bersama [NavGuard] dan [PageEvents]. */
     private val tahanSusulan = TahanSusulan()
+
+    init {
+        // v0.36.635: WebView ditahan yang dibuang (eviksi MAX_HELD, render mati, wipe penyamaran)
+        // memarkir pengawasan tab-nya; tab kembali dengan WebView baru memasangnya lagi.
+        heldWebs.onDrop = { h ->
+            tabHijack.park(System.identityHashCode(h.web), System.identityHashCode(h.tab))
+            tahanSusulan.park(System.identityHashCode(h.web), System.identityHashCode(h.tab))
+        }
+    }
 
     /** v0.36.274: window.open / target=_blank dari halaman (dipindah ke [PopupWindows]). */
     private val popupWindows = PopupWindows(this, object : PopupWindows.Page {
@@ -1101,6 +1114,10 @@ class BrowserActivity : AppCompatActivity() {
             heldWebs.hold(t, web, onNav = ::heldNav, onStarted = ::heldStarted)
             return
         }
+        // v0.36.635: pindah tab biasa membuang WebView ini; pengawasan berkunci identitasnya
+        // diparkir berkunci tab, dipasang lagi ke WebView baru saat tab ini dibuka kembali.
+        tabHijack.park(System.identityHashCode(web), System.identityHashCode(t))
+        tahanSusulan.park(System.identityHashCode(web), System.identityHashCode(t))
         web.webViewClient = WebViewClient() // panggilan balik terakhir tidak boleh menyentuh layar ini
         web.webChromeClient = null
         web.setDownloadListener(null)
@@ -1134,6 +1151,9 @@ class BrowserActivity : AppCompatActivity() {
             MediaHold.release(w) // v0.36.157: tab yang ditahan tampil lagi
         }
         web = w
+        // v0.36.635: pengawasan tab ini yang diparkir saat WebView lamanya dibuang hidup lagi di WebView baru
+        tabHijack.unpark(System.identityHashCode(t), System.identityHashCode(w))
+        tahanSusulan.unpark(System.identityHashCode(t), System.identityHashCode(w))
         content.addView(pull.wrap(w), 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         hits.clear()
         collector.resetDisguised() // temuan halaman tab sebelumnya tidak berlaku; halaman ini mencari sendiri saat dimuat
@@ -1243,7 +1263,7 @@ class BrowserActivity : AppCompatActivity() {
         // adblock+navGuard nyala, situs pembuka tidak diizinkan); WebView aktif sekarang tab tujuan.
         if (BrowserStore.tabs.size > before && dest !== opener && tabHijack.diawasi(openerKey)) {
             tabHijack.attachDestChain(
-                System.identityHashCode(web), AdBlock.hostOf(opener.url), url,
+                System.identityHashCode(web), tabHijack.hostPembuka(openerKey) ?: AdBlock.hostOf(opener.url), url,
                 android.os.SystemClock.elapsedRealtime(), AdBlock::hostOf,
                 AdBlock::sameSite, AdBlock::isLinkThrower,
             )

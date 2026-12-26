@@ -99,7 +99,7 @@ class ChallengeModeTest {
         val gerbang = p.indexOf("if (!typ) { var why = badgeWhy(root, t.parentNode);")
         assertTrue("gerbang label ada", gerbang >= 0)
         assertTrue("gerbang sesudah cek pemutar", gerbang > p.indexOf("lewati pemutar"))
-        assertTrue("gerbang sebelum sembunyi", gerbang < p.indexOf("hide(root);", gerbang))
+        assertTrue("gerbang sebelum sembunyi", gerbang < p.indexOf("hide(root)", gerbang))
         // jalur typing tetap: cukup teks typing + sesuatu yang bisa diketuk, tanpa gerbang isi
         assertTrue(p.contains("if (typ && !clickable(root))"))
         assertEquals(1, count(p, "badgeWhy(root, t.parentNode)"))

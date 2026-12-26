@@ -45,8 +45,16 @@ internal object AdCollapseScripts {
     if (c) s += '.' + c.slice(0, 30);
     return s;
   }
+  // v0.36.635: elemen yang dipulihkan user (flag 2 skrip mana pun) tidak disembunyikan lagi
+  // oleh skrip saudara, termasuk lewat leluhurnya.
+  function pulih(el) { return !!el && (el.__dumulCss === 2 || el.__dumulSw === 2 || el.__dumulCol === 2 || el.__dumulFb === 2 || el.__dumulHid === 2); }
+  function pulihDalam(el) {
+    if (pulih(el)) return true;
+    try { var all = el.querySelectorAll('*'), lim = Math.min(all.length, 60); for (var i = 0; i < lim; i++) if (pulih(all[i])) return true; } catch (e) {}
+    return false;
+  }
   function hide(el, why) {
-    if (!el || el.__dumulCol || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return false;
+    if (!el || el.__dumulCol || pulihDalam(el) || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return false;
     // v0.36.627: saved berbatas. Elemen lepas dibuang dulu; kalau yang terhubung saja sudah 512,
     // berhenti menyembunyikan baru daripada membuang catatan Undo elemen yang masih tampil.
     if (S.saved.length >= 512) {
@@ -512,11 +520,11 @@ internal object AdCollapseScripts {
   var PROMOMEDIA = 'img,picture,video,audio,iframe,object,embed,canvas,svg,form,input,select,textarea';
   function promoTxt(e) { return (e.textContent || '').replace(/[\s\u00a0]+/g, ' ').trim(); }
   function promoKept(box) {
-    if (box.__dumulCss === 2) return true;
+    if (pulih(box)) return true;
     if (window.__dumulKept && window.__dumulKept(box)) return true;
     try {
       var all = box.querySelectorAll('*'), lim = Math.min(all.length, 60);
-      for (var i = 0; i < lim; i++) if (all[i].__dumulCss === 2 || (window.__dumulKept && window.__dumulKept(all[i]))) return true;
+      for (var i = 0; i < lim; i++) if (pulih(all[i]) || (window.__dumulKept && window.__dumulKept(all[i]))) return true;
     } catch (e) {}
     return false;
   }

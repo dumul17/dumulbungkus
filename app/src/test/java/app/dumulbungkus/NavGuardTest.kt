@@ -374,8 +374,13 @@ class NavGuardTest {
         // r2: teks mailto/tel EMAIL/PHONE_TYPE extra tanpa skema juga ketukan sah
         assertTrue(s.contains("TapTarget.schemeTap(hit.type, hit.extra, raw)"))
         val pop = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
-        assertEquals("noteTahan popup: take + app-link skrip + fallback ditahan + fallback BLOK + popup kosong",
-            5, Regex("susulan\\.noteTahan\\(openerKey, openerHost\\)").findAll(pop).count())
+        // v0.36.635: susulan sementara sejak create(); vonis mengonfirmasi/membatalkan, noteTahan
+        // langsung hanya gagal attach profil penyamaran
+        assertEquals("noteTahan popup langsung: gagal attach penyamaran",
+            1, Regex("susulan\\.noteTahan\\(openerKey, openerHost\\)").findAll(pop).count())
+        assertTrue(pop.contains("susulan.beginPopup(openerKey, openerHost)"))
+        assertTrue(pop.contains("susulan.confirmPopup(openerKey)"))
+        assertTrue(pop.contains("susulan.cancelPopup(openerKey)"))
         // v0.36.631: popup tanpa ketukan + popup kosong memasang pengawasan susulan
         assertTrue(pop.contains("susulan.noteTahan(System.identityHashCode(view), openerHost0)"))
         assertTrue(pop.contains("\"POPUP-KOSONG\""))

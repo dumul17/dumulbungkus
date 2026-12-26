@@ -598,4 +598,58 @@ class TabHijackTest {
         assertFalse(chain(lf, "https://l.facebook.com/l.php?u=x", trusted = login))
         assertTrue(chain(lf, "https://iklan.example/landing", trusted = login))
     }
+
+    @Test fun vonisPopupSesudahParkirUnparkSampaiKeCatatanBaru() {
+        // v0.36.635 r3: popup lahir, tab pembuka diparkir lalu dibuka lagi (WebView baru),
+        // vonis bukan-tab datang berkunci lama: catatan sementara di kunci baru dibatalkan,
+        // pengawasan sebelumnya kembali (bukan tertinggal sementara selamanya)
+        val t = sesudahPopup()
+        t.beginPopup(1, "eporner.com")
+        t.park(1, 91)
+        t.unpark(91, 11)
+        t.cancelPopup(1)
+        assertTrue(held(t, key = 11))
+        // tanpa pengawasan sebelumnya, vonis bukan-tab sesudah parkir menghapus sementaranya
+        val t2 = TabHijack()
+        t2.beginPopup(1, "eporner.com")
+        t2.park(1, 91)
+        t2.cancelPopup(1)
+        t2.unpark(91, 11)
+        assertFalse(held(t2, key = 11))
+    }
+
+    @Test fun parkirPindahTabBajakDanRantaiHidupDiWebViewBaru() {
+        // v0.36.635: tab tujuan/pembuka pindah lewat daftar tab, WebView-nya dibuang; kembali
+        // dengan WebView baru pengawasan bajak + rantai tidak yatim
+        val t = sesudahPopup()
+        t.attachDestChain(5, "eporner.com", "https://coosync.example/", 0L, ::hostOf, ::sameSite) { false }
+        t.park(1, 91)
+        t.park(5, 95)
+        assertFalse(held(t))
+        t.unpark(91, 11)
+        t.unpark(95, 15)
+        assertTrue(held(t, key = 11))
+        // rantai: hop lintas kedua di WebView baru tetap ditahan
+        assertFalse(t.destChainHeld(15, "https://u5s5.example/", false, true, true, 1000L,
+            ::hostOf, ::sameSite, { false }, { false }, { false }) { false })
+        assertTrue(t.destChainHeld(15, "https://s8ey.example/afu.php?zoneid=1", false, true, true, 2000L,
+            ::hostOf, ::sameSite, { false }, { false }, { false }) { false })
+        // tab ditutup: parkir dibuang
+        t.park(11, 91)
+        t.forgetParked(91)
+        t.unpark(91, 12)
+        assertFalse(held(t, key = 12))
+    }
+
+    @Test fun diawasiDanHostPembukaSesudahParkir() {
+        // v0.36.635 r4: user pindah tab selagi popup dimuat; rantai tab tujuan tetap bisa dipasang
+        val t = TabHijack()
+        t.beginPopup(1, "eporner.com")
+        t.park(1, 91)
+        t.confirmPopup(1)
+        assertTrue(t.diawasi(1))
+        assertTrue(t.hostPembuka(1) == "eporner.com")
+        t.forgetParked(91)
+        assertFalse(t.diawasi(1))
+    }
 }

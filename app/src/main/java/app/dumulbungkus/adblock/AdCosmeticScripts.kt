@@ -32,6 +32,14 @@ internal object AdCosmeticScripts {
     }
     q = ok.join(',');
   })();
+  // v0.36.635: elemen yang dipulihkan user (flag 2 skrip mana pun) tidak disembunyikan lagi
+  // oleh skrip saudara, termasuk lewat leluhurnya.
+  function pulih(el) { return !!el && (el.__dumulCss === 2 || el.__dumulSw === 2 || el.__dumulCol === 2 || el.__dumulFb === 2 || el.__dumulHid === 2); }
+  function pulihDalam(el) {
+    if (pulih(el)) return true;
+    try { var all = el.querySelectorAll('*'), lim = Math.min(all.length, 60); for (var i = 0; i < lim; i++) if (pulih(all[i])) return true; } catch (e) {}
+    return false;
+  }
   function scan() {
     if (S.off || !q || !document.body) return;
     var list;
@@ -39,10 +47,12 @@ internal object AdCosmeticScripts {
     var lim = Math.min(list.length, 300);
     for (var i = 0; i < lim; i++) {
       var el = list[i];
-      if (!el || el.__dumulCss || el === document.body || el === document.documentElement) continue;
+      if (!el || el === document.body || el === document.documentElement) continue;
+      if (el.__dumulCss === 1) continue;
       try {
-        if (window.__dumulKept && window.__dumulKept(el)) {
-          el.style.setProperty('display', 'revert', 'important');
+        if (pulihDalam(el) || (window.__dumulKept && window.__dumulKept(el))) {
+          // v0.36.635 r4: revert hanya kalau masih disembunyikan lembar gaya; inline none = situs sendiri yang menutup
+          if (el.style.getPropertyValue('display') !== 'none' && getComputedStyle(el).display === 'none') el.style.setProperty('display', 'revert', 'important');
           el.__dumulCss = 2;
           continue;
         }
@@ -167,8 +177,16 @@ internal object AdCosmeticScripts {
     } catch (e) {}
     return false;
   }
+  // v0.36.635: elemen yang dipulihkan user (flag 2 skrip mana pun) tidak disembunyikan lagi
+  // oleh skrip saudara, termasuk lewat leluhurnya.
+  function pulih(el) { return !!el && (el.__dumulCss === 2 || el.__dumulSw === 2 || el.__dumulCol === 2 || el.__dumulFb === 2 || el.__dumulHid === 2); }
+  function pulihDalam(el) {
+    if (pulih(el)) return true;
+    try { var all = el.querySelectorAll('*'), lim = Math.min(all.length, 60); for (var i = 0; i < lim; i++) if (pulih(all[i])) return true; } catch (e) {}
+    return false;
+  }
   function hide(el, why) {
-    if (!el || el.__dumulSw || sudahDisapu(el) || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return;
+    if (!el || el.__dumulSw || pulihDalam(el) || sudahDisapu(el) || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return;
     el.__dumulSw = 1;
     S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
     el.style.setProperty('display', 'none', 'important');
@@ -214,7 +232,7 @@ internal object AdCosmeticScripts {
     return n.__dumulCol === 1 || n.__dumulCss === 1 || n.__dumulHid === 1 || n.__dumulFb === 1;
   }
   function sudahDisapu(el) {
-    for (var n = el; n; n = n.parentElement) if (n.__dumulSw === 1 || flagLain(n)) return true;
+    for (var n = el; n; n = n.parentElement) if (n.__dumulSw === 1 || flagLain(n) || pulih(n)) return true;
     return false;
   }
   function memuatSembunyiLain(up) {
@@ -489,7 +507,13 @@ internal object AdCosmeticScripts {
           el.style.removeProperty('display');
           if (a[1]) el.style.setProperty('display', a[1], a[2]);
         }
-        el[it.srcs[s2].flag] = 2;
+        // v0.36.635: flag pulih untuk SEMUA skrip, bukan hanya pemiliknya
+        el.__dumulCss = 2; el.__dumulSw = 2; el.__dumulCol = 2; el.__dumulFb = 2; el.__dumulHid = 2;
+        // v0.36.635: kotak PUSH di dalam iframe ikut dipulihkan, bukan hanya iframe-nya
+        try {
+          var frs = el.tagName === 'IFRAME' ? [el] : el.querySelectorAll('iframe');
+          for (var fi = 0; fi < frs.length; fi++) if (frs[fi].contentWindow) frs[fi].contentWindow.postMessage({ __dumulAdRestore: 1 }, '*');
+        } catch (e) {}
         if (a[3]) { if (o.nl > 0) o.nl--; } else if (o.n > 0) o.n--;
         var ks = ['wraps', 'lbox', 'pbox', 'fbox'];
         for (k = 0; k < ks.length; k++) {

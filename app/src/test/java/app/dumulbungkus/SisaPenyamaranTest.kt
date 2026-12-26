@@ -16,7 +16,7 @@ class SisaPenyamaranTest {
         assertTrue(ops.contains("if (tabs.none { it.incognito }) { Incognito.wipe(); host.incognitoWiped() }"))
         val tabs = AkarSumber.berkas("browser/tab/IncognitoTabs.kt").readText()
         val wipe = tabs.indexOf("Incognito.wipe()")
-        assertTrue("exit penyamaran memberi tahu activity", wipe >= 0 && tabs.indexOf("host.incognitoWiped()", wipe) > wipe)
+        assertTrue("exit penyamaran memberi tahu activity", wipe >= 0 && tabs.indexOf("host.incognitoWiped(tokens)", wipe) > wipe)
         val act = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
         assertTrue(act.contains("override fun incognitoWiped() = forgetIncognitoPopup()"))
         val lupa = act.substring(act.indexOf("private fun forgetIncognitoPopup()"), act.indexOf("private fun openBlockedPopup()"))
