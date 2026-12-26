@@ -1,0 +1,1 @@
+Destination-tab redirect chains are now judged in the background too, popups without a tap or address install follow-up supervision, Sweep no longer spreads into boxes hidden by other scripts, collapse no longer swallows kept elements, and label-hunter results can be seen and restored from the hidden list.

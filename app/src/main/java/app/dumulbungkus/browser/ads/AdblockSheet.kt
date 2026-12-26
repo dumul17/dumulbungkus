@@ -145,6 +145,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     "sweep" -> activity.getString(R.string.br_hidden_src_sweep)
                     "collapse" -> activity.getString(R.string.br_hidden_src_collapse)
                     "fbbox" -> activity.getString(R.string.br_hidden_src_fbbox)
+                    "push" -> activity.getString(R.string.br_hidden_src_push)
                     else -> activity.getString(R.string.br_hidden_src_css)
                 }
                 "[" + src + "] " + o?.optString("d").orEmpty() + if (t.isEmpty()) "" else "\n" + t

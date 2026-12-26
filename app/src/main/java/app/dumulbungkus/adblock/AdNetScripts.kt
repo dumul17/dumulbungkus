@@ -600,11 +600,47 @@ internal object AdNetScripts {
     }
     return root;
   }
+  // v0.36.631: hasil pemburu label dicatat seperti skrip kosmetik lain (saved + flag 1),
+  // supaya masuk daftar "Disembunyikan di halaman ini", bisa dikembalikan per elemen (flag 2 =
+  // dipulihkan, tidak disembunyikan lagi), dan Undo semua. kept user di kotak/anaknya menang.
+  var PH = window.__dumulPushHidden = { n: 0, saved: [], off: false };
+  function pushKept(el) {
+    if (el.__dumulCss === 2 || (window.__dumulKept && window.__dumulKept(el))) return true;
+    try {
+      var all = el.querySelectorAll('*'), lim = Math.min(all.length, 60);
+      for (var i = 0; i < lim; i++) if (all[i].__dumulCss === 2 || (window.__dumulKept && window.__dumulKept(all[i]))) return true;
+    } catch (e) {}
+    return false;
+  }
   function hide(el) {
-    el.__dumulHid = true;
+    if (!el || el.__dumulHid || pushKept(el)) return;
+    if (PH.saved.length >= 512) {
+      PH.saved = PH.saved.filter(function (a) { return a[0] && a[0].isConnected; });
+      PH.n = PH.saved.length;
+      if (PH.saved.length >= 512) return;
+    }
+    el.__dumulHid = 1;
+    PH.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
+    PH.n++;
     el.style.setProperty('display', 'none', 'important');
     log('hid ' + desc(el) + (isTop ? '' : ' @frame'));
   }
+  window.__dumulPushUndo = function () {
+    PH.off = true;
+    var n = 0;
+    for (var i = PH.saved.length - 1; i >= 0; i--) {
+      var a = PH.saved[i];
+      try {
+        a[0].style.removeProperty('display');
+        if (a[1]) a[0].style.setProperty('display', a[1], a[2]);
+        a[0].__dumulHid = 2;
+        n++;
+      } catch (e) {}
+    }
+    PH.saved = []; PH.n = 0;
+    try { if (window.__dumulAdPushStop) window.__dumulAdPushStop(); } catch (e) {}
+    return n;
+  };
   // v0.36.597 (D1, terbukti di HP): label "Ads"/"Sponsored" saja tidak cukup — header, nav, dan modal sah berlabel itu ikut
   // disembunyikan, modalnya bahkan selagi tertutup. Kotak berlabel baru disembunyikan kalau isinya juga iklan: iframe,
   // gambar, atau tautan ke situs lain; header/nav/dialog dikecualikan apa pun isinya. Jalur "is typing" tidak diubah.

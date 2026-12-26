@@ -73,6 +73,10 @@ class SweepLayerTest {
         val stop = js.indexOf("up.querySelector(':scope > h1,:scope > h2')")
         assertTrue(stop >= 0 && stop < js.indexOf("box = up;"))
         assertTrue(js.contains("S.saved.some(function (x) { return up.contains(x[0]); })"))
+        // v0.36.631: lintas skrip collapse/CSS/PUSH/FB juga menghentikan panjatan
+        assertTrue(js.contains("function flagLain(n)"))
+        assertTrue(js.contains("n.__dumulCol === 1 || n.__dumulCss === 1 || n.__dumulHid === 1 || n.__dumulFb === 1"))
+        assertTrue(js.contains("memuatSembunyiLain(up)"))
     }
 
     @Test fun diagnosaMencetakKeadaanSapuan() {

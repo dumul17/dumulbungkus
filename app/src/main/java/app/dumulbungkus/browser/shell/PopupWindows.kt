@@ -60,6 +60,12 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         val transport = msg.obj as? WebView.WebViewTransport ?: return false
         if (!isUserGesture) {
             // v0.36.88: dicatat ke Diagnosa (dulu ditolak diam-diam)
+            // v0.36.631: percobaan popup tanpa ketukan memasang pengawasan susulan di tab pembuka,
+            // sekelas popup iklan/skrip; location= tanpa gestur berikutnya tidak lolos begitu saja.
+            val openerHost0 = AdBlock.hostOf(view?.url.orEmpty()).ifEmpty { page.pageHost }
+            if (view != null && AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost0)) {
+                susulan.noteTahan(System.identityHashCode(view), openerHost0)
+            }
             AdBlock.noteNav("(window.open tanpa ketukan)", false, false, false, "POPUP-TOLAK", incognito = page.incognito)
             return false
         }
@@ -267,6 +273,8 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             if (!done) {
                 done = true
                 tabHijack.cancelPopup(openerKey) // v0.36.526: popup tanpa alamat bukan tab, catatan sementara batal
+                // v0.36.631: popup kosong juga bukti percobaan popunder; pasang pengawasan susulan.
+                if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) susulan.noteTahan(openerKey, openerHost)
                 AdBlock.noteNav("(popup tanpa alamat)", true, false, onLink, "POPUP-KOSONG", incognito = openerIncognito)
                 killTmp()
             }

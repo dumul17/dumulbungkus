@@ -1300,6 +1300,23 @@ class BrowserActivity : AppCompatActivity() {
             }
             return true
         }
+        // v0.36.631: rantai tab tujuan popup dinilai juga di latar (user balik ke pembuka selagi
+        // redirector jalan); gestur latar diabaikan sekelas bajak 528, urutan sesudah bajak sebelum susulan.
+        if (tabHijack.destChainHeld(
+                key, url, false, redirect, AdBlock.enabled && AdBlock.navGuard,
+                android.os.SystemClock.elapsedRealtime(),
+                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                AdBlock::isTrustedLoginNav, AdBlock::isShare, AdBlock::isLinkThrower,
+            )
+        ) {
+            AdBlock.noteNav(url, gesture, redirect, false, TabHijack.CHAIN_LABEL, incognito = openerIncognito)
+            AdBlock.blockedOnPage.incrementAndGet()
+            if (openerTab != null) {
+                rememberBlockedPopup(url, openerIncognito)
+                popup?.show(url, openerIncognito)
+            }
+            return true
+        }
         // v0.36.598: tab latar yang baru kena TAHAN sebelum dibekukan: susulan lintas situsnya dinilai
         // juga di sini (gestur latar diabaikan sekelas 528, jangkarnya host asal catatan).
         if (tahanSusulan.held(
@@ -1334,6 +1351,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         if (diawasi) AdBlock.noteNav(url, gesture, redirect, false, "ok", incognito = openerIncognito) // v0.36.528: hop latar lolos tercatat sekali, termasuk tepercaya/izin/share (529: catatan tetap hidup)
         tabHijack.markAssessed(key, url)
+        tabHijack.markChainAssessed(key, url) // v0.36.631: hop rantai latar lolos tidak dihitung ulang di heldStarted
         tahanSusulan.markAssessed(key, url)
         return false
     }
@@ -1359,6 +1377,24 @@ class BrowserActivity : AppCompatActivity() {
                 AdBlock::isTrustedLoginNav, AdBlock::isShare,
             )
         ) {
+            // v0.36.631: POST rantai tab tujuan di latar dinilai sekelas PageEvents tab aktif.
+            if (tabHijack.destChainStartedHeld(
+                    key, url, AdBlock.enabled && AdBlock.navGuard,
+                    android.os.SystemClock.elapsedRealtime(),
+                    AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                    AdBlock::isTrustedLoginNav, AdBlock::isShare, AdBlock::isLinkThrower,
+                )
+            ) {
+                v.stopLoading()
+                AdBlock.noteNav(url, false, false, false, TabHijack.CHAIN_LABEL, incognito = openerIncognito)
+                AdBlock.blockedOnPage.incrementAndGet()
+                if (openerTab != null) {
+                    rememberBlockedPopup(url, openerIncognito)
+                    popup?.show(url, openerIncognito)
+                    if (v.canGoBack()) v.goBack()
+                }
+                return
+            }
             // v0.36.598: POST susulan sesudah TAHAN di tab latar, sekelas heldNav di atas
             if (tahanSusulan.startedHeld(
                     key, url, "", AdBlock.enabled && AdBlock.navGuard,

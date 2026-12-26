@@ -118,6 +118,7 @@ Ganti semua: buang daftar sekarang, pakai isi clipboard saja.</string>
     <string name="br_hidden_src_sweep">Sapu</string>
     <string name="br_hidden_src_collapse">Runtuh</string>
     <string name="br_hidden_src_fbbox">Kotak FB</string>
+    <string name="br_hidden_src_push">Pemburu label</string>
     <string name="br_hidden_image">(gambar)</string>
     <string name="br_hidden_title_count">Disembunyikan di halaman ini (%1$d)</string>
     <string name="br_hidden_restore_title">Kembalikan elemen ini?</string>

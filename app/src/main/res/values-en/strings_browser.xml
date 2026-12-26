@@ -118,6 +118,7 @@ Replace all: discard the current list and use only the clipboard contents.</stri
     <string name="br_hidden_src_sweep">Sweep</string>
     <string name="br_hidden_src_collapse">Collapse</string>
     <string name="br_hidden_src_fbbox">FB box</string>
+    <string name="br_hidden_src_push">Label hunter</string>
     <string name="br_hidden_image">(image)</string>
     <string name="br_hidden_title_count">Hidden on this page (%1$d)</string>
     <string name="br_hidden_restore_title">Restore this element?</string>

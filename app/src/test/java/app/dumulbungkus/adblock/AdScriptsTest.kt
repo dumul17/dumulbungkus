@@ -552,7 +552,7 @@ class AdScriptsTest {
     // mengembalikan satu elemen beserta leluhur yang ikut disembunyikan. Skrip pemilik TIDAK diubah: pagar ini menjaga flag-nya.
     @Test fun daftarDisembunyikanMembacaTigaSumberDanMengembalikanDenganFlagDua() {
         val s = AdCosmeticScripts.HIDDEN_LIST_JS
-        for (k in listOf("'__dumulCssHidden', '__dumulCss'", "'__dumulSweep', '__dumulSw'", "'__dumulCollapse', '__dumulCol'", "'__dumulFbBox', '__dumulFb'")) assertTrue("tanpa $k", k in s)
+        for (k in listOf("'__dumulCssHidden', '__dumulCss'", "'__dumulSweep', '__dumulSw'", "'__dumulCollapse', '__dumulCol'", "'__dumulFbBox', '__dumulFb'", "'__dumulPushHidden', '__dumulHid'")) assertTrue("tanpa $k", k in s)
         assertFalse("spanduk FB sengaja tidak masuk", "__dumulFbApp" in s)
         assertTrue("flag 2: truthy (hide() menolak) tapi bukan === 1 (isSlot runtuh tidak menganggapnya slot)", "el[it.srcs[s2].flag] = 2" in s)
         assertTrue("leluhur ikut dikembalikan", "p = p.parentElement" in s && "n += undo1(items[j])" in s)
@@ -565,16 +565,16 @@ class AdScriptsTest {
         assertEquals(AdCosmeticScripts.HIDDEN_LIST_JS, AdBlock.hiddenListJs())
         assertEquals("window.__dumulHiddenRestore?window.__dumulHiddenRestore(7):0", AdBlock.hiddenRestoreJs(7))
         val u = AdBlock.hiddenUndoAllJs()
-        for (k in listOf("__dumulSweepUndo", "__dumulCollapseUndo", "__dumulFbBoxUndo", "__dumulCssUndo")) assertTrue("tanpa $k", k in u)
+        for (k in listOf("__dumulSweepUndo", "__dumulCollapseUndo", "__dumulFbBoxUndo", "__dumulCssUndo", "__dumulPushUndo")) assertTrue("tanpa $k", k in u)
     }
 
     // v0.36.433 (UI Aturan iklan saya, patch B): pengecualian situs permanen. Penjaga dipanggil di awal hide() TIGA skrip penyembunyi
     // (penyapu, runtuh slot, kotak FB) dan tidak di skrip lain; kunci elemen memakai fungsi yang sama persis di daftar dan di penjaga.
     @Test fun penjagaPengecualianDiTigaSkripPenyembunyiSaja() {
         val gate = "window.__dumulKept && window.__dumulKept(el)"
-        for (n in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "COSMETIC_JS")) assertEquals("$n: penjaga di hide()", 1, count(all.getValue(n), gate))
-        for ((n, js) in all) if (n !in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "COSMETIC_JS")) assertEquals("$n memuat penjaga", 0, count(js, gate))
-        assertEquals("flag pemilik tetap menolak lebih dulu", 1, count(AdCosmeticScripts.SWEEP_JS, "if (!el || el.__dumulSw || el === document.body"))
+        for (n in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "COSMETIC_JS", "PUSH_JS")) assertEquals("$n: penjaga di hide()", 1, count(all.getValue(n), gate))
+        for ((n, js) in all) if (n !in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "COSMETIC_JS", "PUSH_JS")) assertEquals("$n memuat penjaga", 0, count(js, gate))
+        assertEquals("flag pemilik tetap menolak lebih dulu", 1, count(AdCosmeticScripts.SWEEP_JS, "if (!el || el.__dumulSw || sudahDisapu(el) || el === document.body"))
     }
 
     @Test fun kunciElemenSamaDiDaftarDanDiPenjaga() {
@@ -611,6 +611,14 @@ class AdScriptsTest {
         assertTrue("sumber CSS di daftar", "['CSS', '__dumulCssHidden', '__dumulCss']" in s)
         assertTrue("kembalikan CSS pakai revert", "it.srcs[s2].flag === '__dumulCss'" in s && "'revert', 'important'" in s)
         assertTrue("elemen dua sumber dikembalikan dari keduanya", "items[at].srcs.push" in s)
+    }
+
+    // v0.36.631: collapseUp tidak menelan kept; PUSH mencatat saved, kept menang, Undo flag 2.
+    @Test fun collapseUpKeptDanPushBisaDiurungkan() {
+        assertTrue(AdCollapseScripts.COLLAPSE_JS.contains("while (p && n < 3 && emptyShell(p) && !promoKept(p))"))
+        val p = AdNetScripts.PUSH_JS
+        for (k in listOf("window.__dumulPushHidden", "function pushKept(el)", "el.__dumulHid = 1", "PH.saved.push", "window.__dumulPushUndo", "a[0].__dumulHid = 2")) assertTrue("tanpa $k", k in p)
+        assertTrue("kept dicek sebelum dicatat", p.indexOf("pushKept(el)") < p.indexOf("PH.saved.push"))
     }
 
     // v0.36.578 (M5): cap pindai habis di SPA berumur panjang; rute baru menambah plafon lewat

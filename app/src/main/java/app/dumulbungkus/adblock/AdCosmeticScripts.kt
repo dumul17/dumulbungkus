@@ -168,7 +168,7 @@ internal object AdCosmeticScripts {
     return false;
   }
   function hide(el, why) {
-    if (!el || el.__dumulSw || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return;
+    if (!el || el.__dumulSw || sudahDisapu(el) || el === document.body || el === document.documentElement || (window.__dumulKept && window.__dumulKept(el))) return;
     el.__dumulSw = 1;
     S.saved.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
     el.style.setProperty('display', 'none', 'important');
@@ -208,8 +208,22 @@ internal object AdCosmeticScripts {
   // v0.36.620: label yang induknya sudah disapu tidak dinilai
   // lagi; tanpa ini pindaian berikutnya memanjat ke section induk yang kini kecil dan
   // menyembunyikan konten sah di sekitar iklan (merembet).
+  // v0.36.631: kotak yang sudah disembunyikan skrip lain (collapse/CSS/PUSH/FB) bukan alasan
+  // memanjat ke induknya; label di dalamnya sudah selesai dinilai skrip pemiliknya.
+  function flagLain(n) {
+    return n.__dumulCol === 1 || n.__dumulCss === 1 || n.__dumulHid === 1 || n.__dumulFb === 1;
+  }
   function sudahDisapu(el) {
-    for (var n = el; n; n = n.parentElement) if (n.__dumulSw) return true;
+    for (var n = el; n; n = n.parentElement) if (n.__dumulSw === 1 || flagLain(n)) return true;
+    return false;
+  }
+  function memuatSembunyiLain(up) {
+    var srcs = [window.__dumulCssHidden, window.__dumulCollapse, window.__dumulPushHidden, window.__dumulFbBox];
+    for (var s = 0; s < srcs.length; s++) {
+      var o = srcs[s];
+      if (!o || !o.saved) continue;
+      for (var i = 0; i < o.saved.length; i++) if (o.saved[i][0] && up.contains(o.saved[i][0])) return true;
+    }
     return false;
   }
   // v0.36.620: pengecualian label disamakan dengan pemburu label (badgeWhy di PUSH_JS):
@@ -292,7 +306,7 @@ internal object AdCosmeticScripts {
           if (ur.width * ur.height > vw * vh * 0.3 || keepInside(up, false) || (up.textContent || '').trim().length > 300) break;
           // v0.36.620 susulan: kalau sudah ada kotak, jangan naik ke induk yang memuat hasil sapuan lain
           // (dua iklan satu section) atau berjudul h1/h2 (section konten, mis. di layar lebar).
-          if (box !== el && (up.querySelector(':scope > h1,:scope > h2') || S.saved.some(function (x) { return up.contains(x[0]); }))) break;
+          if (box !== el && (up.querySelector(':scope > h1,:scope > h2') || S.saved.some(function (x) { return up.contains(x[0]); }) || memuatSembunyiLain(up))) break;
           box = up; up = up.parentElement; k++;
         }
         if (box === el) continue;
@@ -423,7 +437,7 @@ internal object AdCosmeticScripts {
      */
     internal const val HIDDEN_LIST_JS = """
 (function () {
-  var SRC = [['CSS', '__dumulCssHidden', '__dumulCss'], ['sweep', '__dumulSweep', '__dumulSw'], ['collapse', '__dumulCollapse', '__dumulCol'], ['fbbox', '__dumulFbBox', '__dumulFb']]; // v0.36.485: kode sumber, labelnya diterjemahkan pemanggil
+  var SRC = [['CSS', '__dumulCssHidden', '__dumulCss'], ['sweep', '__dumulSweep', '__dumulSw'], ['collapse', '__dumulCollapse', '__dumulCol'], ['fbbox', '__dumulFbBox', '__dumulFb'], ['push', '__dumulPushHidden', '__dumulHid']]; // v0.36.631: pemburu label ikut daftar // v0.36.485: kode sumber, labelnya diterjemahkan pemanggil
   var items = window.__dumulHiddenItems = [], out = [], seen = [];
 """ + KEEP_KEY_JS + """  function describe(el) {
     var s = el.tagName.toLowerCase();
@@ -503,7 +517,8 @@ internal object AdCosmeticScripts {
     internal const val HIDDEN_UNDO_ALL_JS = "(function(){var n=0;try{if(window.__dumulSweepUndo)n+=window.__dumulSweepUndo()}catch(e){}" +
             "try{if(window.__dumulCollapseUndo)n+=window.__dumulCollapseUndo()}catch(e){}" +
             "try{if(window.__dumulFbBoxUndo)n+=window.__dumulFbBoxUndo()}catch(e){}" +
-            "try{if(window.__dumulCssUndo)n+=window.__dumulCssUndo()}catch(e){}return n})()"
+            "try{if(window.__dumulCssUndo)n+=window.__dumulCssUndo()}catch(e){}" +
+            "try{if(window.__dumulPushUndo)n+=window.__dumulPushUndo()}catch(e){}return n})()"
 
     /**
      * v0.36.578 (M5): panggil semua penambah jatah pindai yang terdaftar ([COSMETIC_JS], [SWEEP_JS],

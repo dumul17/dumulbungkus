@@ -1,0 +1,1 @@
+Rantai redirector tab tujuan kini dinilai juga saat tab di latar, popup tanpa ketukan atau tanpa alamat memasang pengawasan susulan, Sapukan tidak merembet ke kotak yang sudah disembunyikan skrip lain, collapse tidak menelan elemen yang dikecualikan, dan hasil pemburu label bisa dilihat serta dikembalikan dari daftar tersembunyi.

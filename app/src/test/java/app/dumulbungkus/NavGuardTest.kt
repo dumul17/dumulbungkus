@@ -374,8 +374,11 @@ class NavGuardTest {
         // r2: teks mailto/tel EMAIL/PHONE_TYPE extra tanpa skema juga ketukan sah
         assertTrue(s.contains("TapTarget.schemeTap(hit.type, hit.extra, raw)"))
         val pop = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
-        assertEquals("noteTahan popup: take + app-link skrip + fallback ditahan + fallback BLOK",
-            4, Regex("susulan\\.noteTahan\\(openerKey, openerHost\\)").findAll(pop).count())
+        assertEquals("noteTahan popup: take + app-link skrip + fallback ditahan + fallback BLOK + popup kosong",
+            5, Regex("susulan\\.noteTahan\\(openerKey, openerHost\\)").findAll(pop).count())
+        // v0.36.631: popup tanpa ketukan + popup kosong memasang pengawasan susulan
+        assertTrue(pop.contains("susulan.noteTahan(System.identityHashCode(view), openerHost0)"))
+        assertTrue(pop.contains("\"POPUP-KOSONG\""))
         val e = AkarSumber.berkas("browser/page/PageEvents.kt").readText()
         val blokPost = e.indexOf("AdBlock.shouldBlock(url, AdBlock.hostOf(host.pageUrl))")
         val polaPost = e.indexOf("NavGuard.shapeHeld(url, AdBlock.hostOf(host.pageUrl)")
@@ -393,6 +396,12 @@ class NavGuardTest {
         val blok = badanNav.indexOf("AdBlock.shouldBlock(url, pageHostLatar)")
         assertTrue("bajak < BLOK di heldNav", bajak >= 0 && blok > bajak)
         assertTrue(badanNav.contains("hijackHeld(v, url)"))
+        // v0.36.631: rantai tab tujuan dinilai di latar juga, GET dan POST, sesudah bajak
+        assertTrue(badanNav.contains("tabHijack.destChainHeld("))
+        assertTrue(badanNav.contains("tabHijack.markChainAssessed(key, url)"))
+        val badanMulai631 = a.substring(mulai, a.indexOf("private fun hijackHeld(", mulai))
+        assertTrue(badanMulai631.contains("tabHijack.destChainStartedHeld("))
+        assertTrue(badanMulai631.indexOf("tabHijack.destChainStartedHeld(") < badanMulai631.indexOf("tahanSusulan.startedHeld("))
         // r2: restoreState (ganti tab + awal) ditandai sudah dinilai, tab host terdaftar
         // pilihan user tidak kena BLOK/pola POST
         assertEquals(2, Regex("markRestoredAssessed\\(").findAll(a).count() - 1) // definisi + 2 pemanggil dikurangi definisi

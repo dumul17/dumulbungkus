@@ -234,7 +234,8 @@ internal object AdCollapseScripts {
   }
   function collapseUp(el) {
     var p = el.parentElement, n = 0;
-    while (p && n < 3 && emptyShell(p)) {
+    // v0.36.631: induk cangkang kosong tidak boleh menelan anak yang dikecualikan user (kept/restore).
+    while (p && n < 3 && emptyShell(p) && !promoKept(p)) {
       if (!hide(p, 'slot')) break;
       S.wraps.push(p);
       p = p.parentElement; n++;
