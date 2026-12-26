@@ -2,12 +2,15 @@ package app.dumulbungkus.browser.sniff
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import app.dumulbungkus.R
 import app.dumulbungkus.download.SafFinal
 import app.dumulbungkus.storage.Prefs
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 
 /**
  * v0.36.258 (pecah BrowserActivity, cicilan aman): urusan folder simpan yang hanya butuh [Context], dipindah apa adanya
@@ -26,20 +29,66 @@ internal object SaveFolder {
     fun name(context: Context, uri: Uri): String =
         runCatching { DocumentFile.fromTreeUri(context, uri)?.name }.getOrNull().orEmpty().ifEmpty { context.getString(R.string.br_savefolder_selected) }
 
+    /**
+     * v0.36.630: tulis berkas browser sebagai `<nama>.part`, tutup dan cocokkan ukuran, baru rename ke nama final
+     * dan umumkan. Gagal di tengah tidak meninggalkan berkas terpotong bernama final; sisa `.part` dibuang dan
+     * penghapusannya diumumkan (kalau gagal dibuang, ukurannya diumumkan apa adanya). Null = gagal.
+     * Jangan di utas utama.
+     */
+    fun writeFinal(app: Context, folder: Uri, name: String, expectedSize: Long, write: (OutputStream) -> Unit): String? {
+        val root = try {
+            DocumentFile.fromTreeUri(app, folder)
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        val taken = try {
+            root.listFiles().mapNotNull { it.name }.toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+        val finalName = SafFinal.freeFinalName(name, taken)
+        val doc = try {
+            root.createFile("application/octet-stream", SafFinal.partName(finalName))
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        val partActual = doc.name ?: SafFinal.partName(finalName)
+        var done: Uri? = null
+        try {
+            val out = app.contentResolver.openOutputStream(doc.uri) ?: throw IOException("berkas tidak bisa ditulis")
+            out.use(write)
+            val actualSize = try {
+                app.contentResolver.query(doc.uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                    ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+            } catch (_: Exception) {
+                null
+            }
+            if (!SafFinal.writtenSizeOk(expectedSize, actualSize)) throw IOException("ukuran berkas tidak cocok")
+            done = DocumentsContract.renameDocument(app.contentResolver, doc.uri, finalName)
+                ?: throw IOException("ganti nama .part gagal")
+            val actual = try {
+                DocumentFile.fromSingleUri(app, done)?.name
+            } catch (_: Exception) {
+                null
+            } ?: finalName
+            SafFinal.announce(app, done, root.uri, actual, oldDisplayName = partActual)
+            return actual
+        } catch (_: Exception) {
+            if (done == null) {
+                val deleted = try {
+                    DocumentsContract.deleteDocument(app.contentResolver, doc.uri)
+                } catch (_: Exception) {
+                    false
+                }
+                SafFinal.announce(app, doc.uri, root.uri, partActual, removed = deleted)
+            }
+            return null
+        }
+    }
+
     /** Salin arsip [tmp] ke [folder] sebagai `base.mhtml` (diberi nomor kalau sudah ada). [tmp] selalu dihapus; null = gagal. Jangan di utas utama. */
     fun writeArchive(app: Context, folder: Uri, tmp: File, base: String): String? = try {
-        val root = DocumentFile.fromTreeUri(app, folder) ?: throw IOException("folder tidak bisa dibuka")
-        var n = "$base.mhtml"
-        var i = 2
-        while (root.findFile(n) != null) n = "$base (${i++}).mhtml"
-        val doc = root.createFile("application/octet-stream", n) ?: throw IOException("berkas tidak bisa dibuat")
-        val out = app.contentResolver.openOutputStream(doc.uri) ?: throw IOException("berkas tidak bisa ditulis")
-        out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
-        val actual = doc.name ?: n
-        SafFinal.announce(app, doc.uri, root.uri, actual) // v0.36.583: arsip browser final diumumkan
-        actual
-    } catch (_: Exception) {
-        null
+        writeFinal(app, folder, "$base.mhtml", tmp.length()) { o -> tmp.inputStream().use { it.copyTo(o) } }
     } finally {
         tmp.delete()
     }

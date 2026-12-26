@@ -156,6 +156,7 @@ internal class QueueControl(
                         false
                     }
                     if (deleted) {
+                        SafFinal.announce(ctx, uri, mime = "application/zip", removed = true) // v0.36.630: zip 0B yatim hilang diumumkan
                         Sessions.remove(ctx, s.zipUri)
                         n++
                     }

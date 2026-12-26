@@ -65,7 +65,7 @@ class PackageGraphBoundaryTest {
         "backup>storage" to 3,
         "browser>adblock" to 37, // v0.36.535: AdblockSheet + DiagReport memakai AdFirstParty; v0.36.517: PickSidik (AdPicker, RequestTap, AdblockSheet, BrowserStore); v0.36.509: AdPicker +PickChoice; v0.36.464: AdblockSheet +AdPrefs (bawaan); v0.36.462: PrivacySheet (+AdBlock, +Privacy), BrowserMenu +Privacy, AdblockSheet -Privacy; v0.36.447: BrowserStore.clear menghapus tanda WOD adaptif (AdBlock.clearWod)
         "browser>core" to 27, // v0.36.478: tinta navbar dari palet aktif (BrowserActivity, BrowserBar, BottomBar +ActivePalette; BrowserGlass +ThemePalette); v0.36.425: HostWatch core.Site; v0.36.450: core.TeraBoxLinks
-        "browser>download" to 8, // v0.36.629: BrowserActivity +DownloadHub; v0.36.583: SaveFolder + InlineSaver mengumumkan berkas final (SafFinal); v0.36.563 (M9): BrowserLifecycle memanggil DownloadLauncher.resumeQueued
+        "browser>download" to 7, // v0.36.630: InlineSaver lewat SaveFolder.writeFinal, tepi SafFinal-nya hilang; v0.36.629: BrowserActivity +DownloadHub; v0.36.583: SaveFolder mengumumkan berkas final (SafFinal); v0.36.563 (M9): BrowserLifecycle memanggil DownloadLauncher.resumeQueued
         "browser>extract" to 6,
         "browser>media" to 6,
         "browser>script" to 16,

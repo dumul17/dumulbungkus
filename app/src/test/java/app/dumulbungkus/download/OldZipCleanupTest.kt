@@ -22,4 +22,11 @@ class OldZipCleanupTest {
         assertFalse(OldZipCleanup.autoDeleteAllowed(pref = true, safe = false, allOk = true))
         assertFalse(OldZipCleanup.autoDeleteAllowed(pref = false, safe = true, allOk = true))
     }
+    /** v0.36.630: dialog tidak boleh mengklaim tercakup bila ukuran tidak masuk akal atau ada file gagal. */
+    @Test fun dialogHanyaLengkapKalauAmanDanSemuaBerhasil() {
+        assertTrue(OldZipCleanup.dialogComplete(safe = true, allOk = true))
+        assertFalse(OldZipCleanup.dialogComplete(safe = true, allOk = false))
+        assertFalse(OldZipCleanup.dialogComplete(safe = false, allOk = true))
+        assertFalse(OldZipCleanup.dialogComplete(safe = false, allOk = false))
+    }
 }

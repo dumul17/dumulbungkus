@@ -1,0 +1,1 @@
+Dialog hapus zip lama kini jujur kalau gabungan belum lengkap, zip yang disimpan saat batal dan zip yang dibuang diumumkan ke aplikasi lain, simpan dari browser ditulis sebagai .part lalu diganti nama sesudah utuh, dan batal atau duplikat hanya menghapus zip yang terbukti 0 byte.

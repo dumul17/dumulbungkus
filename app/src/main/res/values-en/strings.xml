@@ -384,6 +384,7 @@ The app copies the zip\'s contents into a new zip. Files whose validator still p
     <string name="redo_no_session">This zip\'s download history no longer exists. Tap Check then Download from Home.</string>
     <string name="old_zip_title">Delete the old zip?</string>
     <string name="old_zip_msg">%1$s is already covered in the new zip, so it can be deleted to save space. The old zip is permanently deleted.</string>
+    <string name="old_zip_msg_incomplete">%1$s may not be fully covered by the new zip because the merge is incomplete. Deleting it permanently could lose files that were not merged successfully.</string>
     <string name="old_zip_unnamed">Old zip</string>
     <string name="old_zip_delete">Delete</string>
     <string name="old_zip_always">Delete, automatically next time</string>

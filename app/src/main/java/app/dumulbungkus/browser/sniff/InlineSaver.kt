@@ -5,13 +5,10 @@ import android.net.Uri
 import android.webkit.WebView
 import android.widget.Toast
 import app.dumulbungkus.R
-import app.dumulbungkus.download.SafFinal
 import app.dumulbungkus.browser.shell.BrowserToast
-import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.browser.tools.BrowserTools
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 /**
  * v0.36.248: jalur simpan berkas `blob:` dan `data:` dari halaman, dipindah dari [BrowserActivity] tanpa mengubah perilaku
@@ -179,22 +176,8 @@ internal class InlineSaver(private val host: Host) {
             }
             val app = host.context.applicationContext
             host.scope.launch {
-                val saved = try {
-                    val root = DocumentFile.fromTreeUri(app, folder) ?: throw IOException("folder tidak bisa dibuka")
-                    val base = name.substringBeforeLast('.', name)
-                    val ext = if (name.contains('.')) "." + name.substringAfterLast('.') else ""
-                    var n = name
-                    var i = 2
-                    while (root.findFile(n) != null) n = "$base (${i++})$ext"
-                    val doc = root.createFile("application/octet-stream", n) ?: throw IOException("berkas tidak bisa dibuat")
-                    val out = app.contentResolver.openOutputStream(doc.uri) ?: throw IOException("berkas tidak bisa ditulis")
-                    out.use { it.write(bytes) }
-                    val actual = doc.name ?: n
-                    SafFinal.announce(app, doc.uri, root.uri, actual) // v0.36.583: simpan browser final diumumkan
-                    actual
-                } catch (_: Exception) {
-                    null
-                }
+                // v0.36.630: .part -> tutup/cek ukuran -> rename final -> umumkan (SaveFolder.writeFinal)
+                val saved = SaveFolder.writeFinal(app, folder, name, bytes.size.toLong()) { it.write(bytes) }
                 val where = host.folderName(folder)
                 host.runOnUi {
                     BrowserToast.makeText(

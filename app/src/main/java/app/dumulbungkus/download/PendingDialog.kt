@@ -14,7 +14,7 @@ sealed interface PendingDialog {
      * Zip lama sudah tercakup di zip gabungan: tawarkan menghapusnya. [label]: nama dan ukuran zip lama untuk teks
      * dialog (dihitung sekali saat dialog dibuat); null = UI lama, yang menghitungnya sendiri.
      */
-    class OldZip(val old: Uri, val label: String? = null) : PendingDialog
+    class OldZip(val old: Uri, val label: String? = null, val complete: Boolean = true) : PendingDialog
 
     /** Ruang kosong di lokasi pilihan kurang dari perkiraan kebutuhan. */
     class Space(

@@ -214,13 +214,19 @@ internal class TargetProbe(private val ctx: Context) {
         }
     }
 
-    /** Pemilih lokasi sudah membuat file zip kosong; hapus kalau user batal. */
+    /**
+     * Pemilih lokasi sudah membuat file zip kosong; hapus kalau user batal/duplikat.
+     * v0.36.630: hanya yang terbukti 0 byte; berkas lama berisi atau ukurannya tidak terbaca tidak pernah ikut terhapus.
+     * Penghapusan diumumkan supaya app lain tidak menyimpan entri hantu/ukuran basi.
+     */
     internal fun discardEmptyZip(uri: Uri) {
-        try {
+        if (!SafFinal.discardableEmpty(exactSizeOf(uri))) return
+        val deleted = try {
             DocumentsContract.deleteDocument(resolver, uri)
         } catch (_: Exception) {
-            // gagal dihapus tidak masalah, file kosong saja
+            false
         }
+        SafFinal.announce(ctx, uri, mime = "application/zip", removed = deleted)
     }
 
     /** Ukuran file [uri] dalam byte; 0 kalau tidak terbaca. */

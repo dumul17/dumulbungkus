@@ -648,7 +648,11 @@ class DownloadService : Service() {
     private suspend fun settleCancelled(lane: Lane, item: QueueItem, p: PendingDownload) {
         val keep = lane.keepOnCancel
         finish(lane, item, DownloadUi.Cancelled(p.toFolder, kept = keep))
-        if (keep) return
+        if (keep) {
+            // v0.36.630: zip setengah jadi yang disimpan diumumkan ukuran sebenarnya ke app lain
+            if (!p.toFolder) SafFinal.announce(this, p.uri, mime = "application/zip")
+            return
+        }
         if (p.toFolder) {
             withContext(NonCancellable + Dispatchers.IO) {
                 try {
@@ -674,11 +678,14 @@ class DownloadService : Service() {
     private suspend fun discard(p: PendingDownload) {
         if (p.toFolder) return // folder pilihan user jangan pernah dihapus; sisa unduhan (.part) sengaja disimpan
         withContext(NonCancellable + Dispatchers.IO) {
-            try {
+            val deleted = try {
                 DocumentsContract.deleteDocument(contentResolver, p.uri)
             } catch (e: Exception) {
                 Log.w(TAG, "discard gagal", e)
+                false
             }
+            // v0.36.630: zip yang dibuang diumumkan hilang; kalau gagal dihapus, umumkan ukuran sebenarnya
+            SafFinal.announce(this@DownloadService, p.uri, mime = "application/zip", removed = deleted)
         }
     }
 

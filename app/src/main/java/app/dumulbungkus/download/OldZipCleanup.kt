@@ -61,7 +61,7 @@ internal class OldZipCleanup(
                 // nama dan ukuran supaya jelas apa yang dihapus
                 val name = withContext(Dispatchers.IO) { probe.displayNameOf(old) } ?: ctx.getString(R.string.old_zip_unnamed)
                 val label = if (oldSize > 0) "$name (${formatSize(oldSize)})" else name
-                dialogs.offer(PendingDialog.OldZip(old, label)) // v0.36.156: dialog lain yang terbuka selama pengecekan ukuran tidak ditimpa
+                dialogs.offer(PendingDialog.OldZip(old, label, complete = dialogComplete(safe, allOk))) // v0.36.630: teks dialog wajib jujur soal kelengkapan gabungan
             }
         }
     }
@@ -146,5 +146,8 @@ internal class OldZipCleanup(
          * satu-satunya salinan utuh. Belum lengkap = ditanya dulu seperti biasa, user tetap bisa memilih hapus.
          */
         fun autoDeleteAllowed(pref: Boolean, safe: Boolean, allOk: Boolean): Boolean = pref && safe && allOk
+
+        /** v0.36.630: dialog hanya boleh menyatakan zip lama sudah tercakup bila ukuran masuk akal dan tidak ada file gagal. */
+        fun dialogComplete(safe: Boolean, allOk: Boolean): Boolean = safe && allOk
     }
 }

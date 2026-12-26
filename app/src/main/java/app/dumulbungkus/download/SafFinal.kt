@@ -23,6 +23,25 @@ internal object SafFinal {
     /** v0.36.584: nama sementara selagi berkas ditulis; di-rename ke [finalName] sesudah ditutup. */
     fun partName(finalName: String): String = "$finalName.part"
 
+    /** v0.36.630: hanya berkas yang terbukti tepat 0 byte boleh dibuang sebagai sisa pemilih/batal/duplikat. */
+    internal fun discardableEmpty(size: Long?): Boolean = size == 0L
+
+    /** Ukuran sesudah stream ditutup: beda dari yang ditulis = belum utuh; tidak terbaca tidak dijadikan bukti gagal. */
+    internal fun writtenSizeOk(expected: Long, actual: Long?): Boolean = actual == null || actual == expected
+
+    /** Nama final bebas yang nama `.part`-nya juga bebas, supaya sisa lama tidak ditimpa penyedia. */
+    internal fun freeFinalName(name: String, taken: Set<String>): String {
+        if (name !in taken && partName(name) !in taken) return name
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var i = 2
+        while (true) {
+            val candidate = "$base (${i++})$ext"
+            if (candidate !in taken && partName(candidate) !in taken) return candidate
+        }
+    }
+
     /** Rencana pengumuman murni: path scan (null = tidak aman/tidak bisa diturunkan) dan mime final. */
     internal data class Plan(val scanPath: String?, val mime: String?)
 

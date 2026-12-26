@@ -384,6 +384,7 @@ App menyalin isi zip ke zip baru. File yang validatornya terbukti masih sama den
     <string name="redo_no_session">Riwayat unduhan zip ini tidak ada lagi. Tekan Cek lalu Download dari Beranda.</string>
     <string name="old_zip_title">Hapus zip lama?</string>
     <string name="old_zip_msg">%1$s sudah tercakup di zip baru, jadi bisa dihapus untuk menghemat ruang. Zip lama dihapus permanen.</string>
+    <string name="old_zip_msg_incomplete">%1$s belum tentu tercakup semua di zip baru karena gabungannya belum lengkap. Menghapusnya permanen bisa menghilangkan file yang belum berhasil digabung.</string>
     <string name="old_zip_unnamed">Zip lama</string>
     <string name="old_zip_delete">Hapus</string>
     <string name="old_zip_always">Hapus, lain kali otomatis</string>

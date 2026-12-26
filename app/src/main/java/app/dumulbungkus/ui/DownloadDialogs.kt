@@ -109,12 +109,12 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
             onDismissRequest = { flow.oldZipKeep() },
             title = { Text(stringResource(R.string.old_zip_title)) },
             // nama dan ukuran zip lama supaya jelas apa yang dihapus
-            text = { Text(stringResource(R.string.old_zip_msg, d.label ?: stringResource(R.string.old_zip_unnamed))) },
+            text = { Text(stringResource(if (d.complete) R.string.old_zip_msg else R.string.old_zip_msg_incomplete, d.label ?: stringResource(R.string.old_zip_unnamed))) },
             // dua pilihan hapus ditumpuk: label panjang tidak muat sebaris di layar sempit
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(onClick = { flow.oldZipDelete(d) }) { Text(stringResource(R.string.old_zip_delete)) }
-                    TextButton(onClick = { flow.oldZipAlways(d) }) { Text(stringResource(R.string.old_zip_always)) }
+                    if (d.complete) TextButton(onClick = { flow.oldZipAlways(d) }) { Text(stringResource(R.string.old_zip_always)) }
                 }
             },
             dismissButton = { TextButton(onClick = { flow.oldZipKeep() }) { Text(stringResource(R.string.old_zip_keep)) } },

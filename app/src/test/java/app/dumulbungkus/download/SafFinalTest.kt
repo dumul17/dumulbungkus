@@ -1,7 +1,9 @@
 package app.dumulbungkus.download
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** v0.36.582: rencana pengumuman berkas final SAF (path scan aman + mime final). */
@@ -80,5 +82,24 @@ class SafFinalTest {
     fun namaSementaraBerakhiranPartDanTanpaMime() {
         assertEquals("video (2).mp4.part", SafFinal.partName("video (2).mp4"))
         assertNull(SafFinal.mimeOf(SafFinal.partName("video.mp4")))
+    }
+
+    @Test
+    fun hanyaZipTerbuktiNolByteYangBolehDibuang() {
+        assertTrue(SafFinal.discardableEmpty(0L))
+        assertFalse(SafFinal.discardableEmpty(1L))
+        assertFalse(SafFinal.discardableEmpty(null))
+    }
+
+    @Test
+    fun namaFinalDanPartSamaSamaHarusBebas() {
+        assertEquals("video.mp4", SafFinal.freeFinalName("video.mp4", emptySet()))
+        assertEquals("video (2).mp4", SafFinal.freeFinalName("video.mp4", setOf("video.mp4")))
+        assertEquals("video (2).mp4", SafFinal.freeFinalName("video.mp4", setOf("video.mp4.part")))
+        assertEquals("video (3).mp4", SafFinal.freeFinalName("video.mp4", setOf("video.mp4", "video (2).mp4.part")))
+        assertEquals(".hidden (2)", SafFinal.freeFinalName(".hidden", setOf(".hidden")))
+        assertTrue(SafFinal.writtenSizeOk(10L, 10L))
+        assertTrue(SafFinal.writtenSizeOk(10L, null))
+        assertFalse(SafFinal.writtenSizeOk(10L, 9L))
     }
 }
