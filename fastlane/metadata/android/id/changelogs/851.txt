@@ -1,0 +1,1 @@
+Resume HLS terikat playlist, varian master, kunci/IV, dan tujuan; playlist atau varian berubah dan path DASH berubah gagal terang, token CDN di path tetap bisa retry dengan CRC terverifikasi, dan catatan lama sebelum update dimigrasikan. Jeda berulang tidak lagi mandek, sisa folder perkiraan bisa lanjut, subtitle berubah tidak tersambung campur.

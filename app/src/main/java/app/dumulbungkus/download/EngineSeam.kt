@@ -12,6 +12,10 @@ internal class Entry(val name: String, size: Long) {
 
     /** v0.36.580 r3: [done] byte pertama disalin dari zip lama sebelum sesi ini (bukan ditulis sesi ini), jadi belum terverifikasi sesi ini. */
     var prefilled = false
+    /** v0.36.640: identitas playlist HLS/DASH yang byte-nya sudah tertulis di sesi terbuka ini. */
+    var hlsIdentity: String? = null
+    /** v0.36.640 r2: identitas longgar token-path dari playlist yang sama; retry CDN bertoken boleh memindahkan catatan. */
+    var hlsTokenIdentity: String? = null
     var done = 0L
     var expected = size
     var complete = false

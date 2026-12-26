@@ -5,11 +5,14 @@ import app.dumulbungkus.core.HlsMark
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.ZipDownloader
+import app.dumulbungkus.download.deferHlsPrefix
 import app.dumulbungkus.download.ZipProgress
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.core.HeadProbe
 import app.dumulbungkus.media.HlsIndex
 import app.dumulbungkus.media.HlsParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -630,6 +633,341 @@ class ZipDownloaderHlsTest {
         }
     }
 
+    /** v0.36.640: ekor versi baru yang gagal di EOF tidak mengacuni prefix CRC catatan lama. */
+    @Test fun changedSegmentTailDoesNotPoisonPrefixCrc() {
+        val changed = seg1.copyOf(100_000) + FakeServer.pattern(20_000, 44)
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveChunked(ex, changed) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), seg1.size.toLong(), -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 100_000L, crcOf(seg1, 100_000)))
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1.copyOf(100_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah ukuran"))
+            val prefix = HlsIndex.loadPrefix(key)!!
+            assertEquals(100_000L, prefix.len)
+            assertEquals(crcOf(seg1, 100_000), prefix.crc)
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.640: playlist berubah sesudah byte tertulis di sesi terbuka tidak disambung. */
+    @Test fun playlistChangedInOpenSessionFailsInsteadOfSplicing() {
+        val changedPlaylist = playlistText.replace("seg1.ts", "segX.ts")
+        server.route("/hls/index.m3u8") { ex, n ->
+            FakeServer.serveData(ex, (if (n == 1) playlistText else changedPlaylist).toByteArray(), honorRange = false)
+        }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, _ -> FakeServer.serveStatus(ex, 500) }
+        server.route("/hls/segX.ts") { ex, _ -> FakeServer.serveData(ex, seg1, honorRange = false) }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key)
+        val folder = MemoryFolder()
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("playlist berubah"))
+            assertTrue(server.hitsOn("/hls/segX.ts").isEmpty())
+            assertTrue(folder.finals.isEmpty())
+        } finally {
+            HlsIndex.clear(key)
+        }
+    }
+
+    /** v0.36.640 r2: matriks deferPrefix — CL sama maju, tidak diketahui/beda ditunda, awal segar maju. */
+    @Test fun deferPrefixMatrix() {
+        assertTrue(!deferHlsPrefix(already = 0L, knownSize = -1L, provisional = -1L, declared = 300_000L))
+        assertTrue(!deferHlsPrefix(already = 90_000L, knownSize = -1L, provisional = 300_000L, declared = 300_000L))
+        assertTrue(!deferHlsPrefix(already = 90_000L, knownSize = 300_000L, provisional = -1L, declared = 300_000L))
+        assertTrue(deferHlsPrefix(already = 90_000L, knownSize = -1L, provisional = 300_000L, declared = -1L))
+        assertTrue(deferHlsPrefix(already = 90_000L, knownSize = 300_000L, provisional = -1L, declared = 280_000L))
+        assertTrue(deferHlsPrefix(already = 90_000L, knownSize = -1L, provisional = -1L, declared = 300_000L))
+    }
+
+    /**
+     * v0.36.640 r2: jeda kedua pada potongan besar memajukan prefix kalau Content-Length sama dengan catatan.
+     * r3: deterministik, bukan balapan timing. Server berhenti di gerbang byte tetap (1,25 MB lalu
+     * 2,9 MB) sampai test melepasnya, dan jeda dipicu ambang prefix tercatat, bukan callback progres
+     * yang di-throttle 200 ms. Prefix tidak bisa lari melewati gerbang, jadi lambat/cepatnya CI
+     * tidak mengubah hasil; polling hanya menunggu keadaan yang memang stabil.
+     */
+    @Test fun secondPauseAdvancesPrefixWhenContentLengthMatchesRecord() {
+        val data = FakeServer.pattern(4_000_000, 77)
+        val playlist = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:4
+            #EXTINF:4.0,
+            big.ts
+            #EXT-X-ENDLIST
+        """.trimIndent()
+        val gate1 = 1_250_000
+        val gate2 = 2_900_000
+        val release1 = AtomicBoolean(false)
+        val release2 = AtomicBoolean(false)
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlist.toByteArray(), honorRange = false) }
+        server.route("/hls/big.ts") { ex, _ ->
+            val out = ex.begin(200, data.size.toLong(), "Content-Type" to "application/octet-stream")
+            var off = 0
+            while (off < data.size) {
+                val gate = when {
+                    off < gate1 && !release1.get() -> gate1
+                    off < gate2 && !release2.get() -> gate2
+                    else -> data.size
+                }
+                val n = minOf(64 * 1024, gate - off, data.size - off)
+                if (n <= 0) {
+                    // di gerbang: tunggu test melepas (batas 60 dtk supaya handler tidak menggantung selamanya)
+                    val deadline = System.currentTimeMillis() + 60_000L
+                    while (System.currentTimeMillis() < deadline &&
+                        ((off <= gate1 && !release1.get()) || (off in (gate1 + 1)..gate2 && !release2.get()))
+                    ) Thread.sleep(10)
+                    continue
+                }
+                out.write(data, off, n)
+                out.flush()
+                off += n
+            }
+        }
+        // jeda dipicu prefix tercatat mencapai ambang, persis yang diuji; tahap 4 = tidak dijeda lagi
+        val stage = AtomicInteger(0)
+        var recordKey: String? = null
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor }, isPaused = {
+            val len = recordKey?.let { HlsIndex.loadPrefix(it)?.len } ?: 0L
+            (stage.get() == 0 && len >= 1_200_000L) || (stage.get() == 2 && len >= 2_800_000L)
+        })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlist, "${server.base}/hls/index.m3u8").units)
+        recordKey = key
+        HlsIndex.clear(key)
+        val folder = MemoryFolder()
+        var failed: List<app.dumulbungkus.download.FailedFile> = emptyList()
+        try {
+            runBlocking {
+                val job = launch(Dispatchers.Default) {
+                    failed = dl.downloadToFolder(plan, folder) { }
+                }
+                fun awaitPrefix(min: Long): Long {
+                    val deadline = System.currentTimeMillis() + 60_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        val len = HlsIndex.loadPrefix(key)?.len ?: 0L
+                        if (len >= min) return len
+                        if (job.isCompleted) break
+                        Thread.sleep(10)
+                    }
+                    throw AssertionError("prefix tidak mencapai $min; terakhir=${HlsIndex.loadPrefix(key)?.len}")
+                }
+                val first = awaitPrefix(1_200_000L)
+                assertTrue(first in 1_200_000L..gate1.toLong())
+                stage.set(2); release1.set(true)
+                val second = awaitPrefix(2_800_000L)
+                assertTrue("jeda kedua mandek di $first", second > first)
+                assertTrue(second in 2_800_000L..gate2.toLong())
+                stage.set(4); release2.set(true)
+                job.join()
+            }
+            assertTrue(failed.isEmpty())
+            assertTrue(data.contentEquals(folder.finals.getValue(name)))
+        } finally {
+            stage.set(4); release1.set(true); release2.set(true)
+            HlsIndex.clear(key)
+        }
+    }
+
+    private fun tokenPlaylist(token: String) = playlistText
+        .replace("seg0.ts", "$token/seg0.ts")
+        .replace("seg1.ts", "$token/seg1.ts")
+        .replace("seg2.ts", "$token/seg2.ts")
+
+    /** v0.36.640 r2: token path berganti saat retry bukan FATAL; catatan pindah dan segmen selesai dilewati. */
+    @Test fun tokenPathChangeOnRetryMigratesRecordAndCompletes() {
+        server.route("/hls/index.m3u8") { ex, n ->
+            FakeServer.serveData(ex, tokenPlaylist(if (n == 1) "token1" else "token2").toByteArray(), honorRange = false)
+        }
+        server.route("/hls/token1/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/token1/seg1.ts") { ex, _ -> FakeServer.serveStatus(ex, 500) }
+        server.route("/hls/token1/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        server.route("/hls/token2/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/token2/seg1.ts") { ex, _ -> FakeServer.serveData(ex, seg1, honorRange = false) }
+        server.route("/hls/token2/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key1 = HlsIndex.keyOf(name, HlsParser.parseMedia(tokenPlaylist("token1"), "${server.base}/hls/index.m3u8").units)
+        val key2 = HlsIndex.keyOf(name, HlsParser.parseMedia(tokenPlaylist("token2"), "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key1); HlsIndex.clear(key2)
+        val folder = MemoryFolder()
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+            assertTrue(server.hitsOn("/hls/token2/seg0.ts").isEmpty()) // catatan migrasi: seg0 tidak diunduh ulang
+            assertEquals(1, server.hitsOn("/hls/token2/seg1.ts").size)
+        } finally {
+            HlsIndex.clear(key1); HlsIndex.clear(key2)
+        }
+    }
+
+    /** v0.36.640 r2: token path sama nama tapi isi batas berubah tetap ditangkap CRC sesudah migrasi. */
+    @Test fun tokenPathChangeStillVerifiesPrefixCrc() {
+        val changed = FakeServer.pattern(seg1.size, 44)
+        server.route("/hls/index.m3u8") { ex, n ->
+            FakeServer.serveData(ex, tokenPlaylist(if (n == 1) "token1" else "token2").toByteArray(), honorRange = false)
+        }
+        server.route("/hls/token1/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/token1/seg1.ts") { ex, n ->
+            if (n == 1) FakeServer.serveCut(ex, seg1, 100_000) else FakeServer.serveStatus(ex, 500)
+        }
+        server.route("/hls/token2/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/token2/seg1.ts") { ex, _ -> FakeServer.serveData(ex, changed, honorRange = false) }
+        server.route("/hls/token2/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key1 = HlsIndex.keyOf(name, HlsParser.parseMedia(tokenPlaylist("token1"), "${server.base}/hls/index.m3u8").units)
+        val key2 = HlsIndex.keyOf(name, HlsParser.parseMedia(tokenPlaylist("token2"), "${server.base}/hls/index.m3u8").units)
+        HlsIndex.clear(key1); HlsIndex.clear(key2)
+        val folder = MemoryFolder()
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("berubah isi"))
+            assertTrue(folder.finals.isEmpty())
+            assertTrue((seg0 + seg1.copyOf(100_000)).contentEquals(folder.partials.getValue(name)))
+            assertTrue(server.hitsOn("/hls/token2/seg0.ts").isEmpty())
+        } finally {
+            HlsIndex.clear(key1); HlsIndex.clear(key2)
+        }
+    }
+
+    /**
+     * v0.36.640 r3: master dimuat ulang saat retry dan varian terbaik berganti 720p -> 1080p,
+     * nama segmen sama persis. Di batas segmen CRC tidak mengecek apa pun, jadi ini wajib FATAL,
+     * bukan segmen 1080p disambung ke prefix 720p lalu dinyatakan selesai.
+     */
+    @Test fun masterVariantChangeOnRetryFailsInsteadOfSplicing() {
+        val master720 = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2"
+            720/index.m3u8
+        """.trimIndent()
+        val master1080 = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2"
+            720/index.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2"
+            1080/index.m3u8
+        """.trimIndent()
+        server.route("/hls/master.m3u8") { ex, n ->
+            FakeServer.serveData(ex, (if (n == 1) master720 else master1080).toByteArray(), honorRange = false)
+        }
+        server.route("/hls/720/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/1080/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/720/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/720/seg1.ts") { ex, _ -> FakeServer.serveStatus(ex, 500) }
+        server.route("/hls/720/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        server.route("/hls/1080/seg0.ts") { ex, _ -> FakeServer.serveData(ex, FakeServer.pattern(seg0.size, 61), honorRange = false) }
+        server.route("/hls/1080/seg1.ts") { ex, _ -> FakeServer.serveData(ex, FakeServer.pattern(seg1.size, 62), honorRange = false) }
+        server.route("/hls/1080/seg2.ts") { ex, _ -> FakeServer.serveData(ex, FakeServer.pattern(seg2.size, 63), honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile("/hls/master.m3u8")), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key720 = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/720/index.m3u8").units)
+        val key1080 = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/1080/index.m3u8").units)
+        HlsIndex.clear(key720); HlsIndex.clear(key1080)
+        val folder = MemoryFolder()
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            assertTrue(failed[0].reason.contains("playlist berubah"))
+            assertTrue(server.hitsOn("/hls/1080/seg0.ts").isEmpty())
+            assertTrue(server.hitsOn("/hls/1080/seg1.ts").isEmpty())
+            assertTrue(folder.finals.isEmpty())
+            assertTrue(seg0.contentEquals(folder.partials.getValue(name)))
+        } finally {
+            HlsIndex.clear(key720); HlsIndex.clear(key1080)
+        }
+    }
+
+    /** v0.36.640 r3: DASH tidak ikut jalur longgar token path; path trek berubah sesudah byte tertulis = FATAL. */
+    @Test fun dashPathChangeOnRetryFailsInsteadOfSplicing() {
+        val data = FakeServer.pattern(300_000, 71)
+        server.route("/dash/token1/video.mp4") { ex, n ->
+            if (n == 1) FakeServer.serveCut(ex, data, 100_000) else FakeServer.serveStatus(ex, 500)
+        }
+        server.route("/dash/token2/video.mp4") { ex, _ -> FakeServer.serveData(ex, data, honorRange = false) }
+        val resolves = AtomicInteger(0)
+        val extractor = object : Extractor {
+            override val id: String = "fakedash"
+            override val label: String = "FakeDash"
+            override val needsLogin: Boolean = false
+            override fun canHandle(url: String): Boolean = true
+            override fun keyOf(url: String): String = url
+            override suspend fun fetch(url: String): ShareInfo = throw UnsupportedOperationException("tidak dipakai")
+            override fun resolveDownload(file: RemoteFile, probe: HeadProbe): List<DownloadSource> {
+                val token = if (resolves.incrementAndGet() == 1) "token1" else "token2"
+                return listOf(DownloadSource("dash", "${server.base}/dash/$token/video.mp4", dash = true))
+            }
+        }
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val file = RemoteFile(path = "/Album/video.dash", name = "video.dash", size = data.size.toLong(), dlink = "${server.base}/dash/token1/video.mp4")
+        val plan = dl.plan(share(file), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val folder = MemoryFolder()
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+        assertEquals(1, failed.size)
+        assertTrue(failed[0].reason.contains("playlist berubah"))
+        assertTrue(server.hitsOn("/dash/token2/video.mp4").isEmpty())
+        assertTrue(folder.finals.isEmpty())
+    }
+
+    /** v0.36.640 r2: catatan kunci lama unduhan dijeda dimigrasikan ke kunci tujuan baru sesudah update. */
+    @Test fun legacyRecordMigratesToDestinationKeyAfterUpdate() {
+        mount()
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val units = HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units
+        val legacyKey = HlsIndex.legacyKeyOf(name, units)
+        val newKey = HlsIndex.keyOf(name, units, "folder-a")
+        HlsIndex.clear(legacyKey); HlsIndex.clear(newKey)
+        HlsIndex.save(legacyKey, longArrayOf(seg0.size.toLong(), -seg1.size - 1L, -1L))
+        HlsIndex.savePrefix(legacyKey, HlsIndex.Prefix(1, 100_000L, crcOf(seg1, 100_000)))
+        val folder = MemoryFolder()
+        folder.resumeIdentityValue = "folder-a"
+        folder.partials[name] = seg0 + seg1.copyOf(100_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+            assertTrue(server.hitsOn("/hls/seg0.ts").isEmpty()) // catatan lama terbaca lewat migrasi
+            assertNull(HlsIndex.loadPrefix(legacyKey))
+        } finally {
+            HlsIndex.clear(legacyKey); HlsIndex.clear(newKey)
+        }
+    }
+
     /** v0.36.572: sama ukuran beda isi juga lolos cek ukuran; CRC prefix yang menangkapnya. */
     @Test fun sameSizeDifferentContentFailsOnPrefixCrc() {
         mountSeg1(FakeServer.pattern(seg1.size, 44))
@@ -1102,5 +1440,35 @@ class ZipDownloaderHlsTest {
         assertTrue(!out.contains("LAMA-SATU"))
         assertTrue(folder.asides.containsKey("$name (lama)"))
         assertTrue(folder.calls.contains("begin:$name:0"))
+    }
+
+    /** v0.36.640 r2: sisa VTT yang terbukti prefix hasil gabungan dipakai ulang tanpa (lama), hasil tetap utuh baru. */
+    @Test fun vttVerifiedPrefixIsReusedWithoutAside() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:4
+            #EXTINF:4.0,
+            sub0.vtt
+            #EXTINF:4.0,
+            sub1.vtt
+            #EXT-X-ENDLIST
+        """.trimIndent()
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlist.toByteArray(), honorRange = false) }
+        server.route("/hls/sub0.vtt") { ex, _ -> FakeServer.serveData(ex, "WEBVTT\n\n00:00.000 --> 00:01.000\nBARU-SATU\n".toByteArray(), honorRange = false) }
+        server.route("/hls/sub1.vtt") { ex, _ -> FakeServer.serveData(ex, "WEBVTT\n\n00:01.000 --> 00:02.000\nBARU-DUA\n".toByteArray(), honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val file = RemoteFile(path = "/Album/sub.vtt", name = "sub.vtt", size = 500_000L, dlink = HlsMark.mark("${server.base}/hls/index.m3u8"))
+        val plan = dl.plan(share(file), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val folder = MemoryFolder()
+        folder.partials[name] = "WEBVTT\n\n00:00.000 --> 00:01.000\nBARU-SATU\n".toByteArray()
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+        assertTrue(failed.isEmpty())
+        val out = String(folder.finals.getValue(name))
+        assertTrue(out.contains("BARU-SATU"))
+        assertTrue(out.contains("BARU-DUA"))
+        assertTrue(folder.asides.isEmpty())
     }
 }

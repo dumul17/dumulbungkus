@@ -66,6 +66,83 @@ class HlsIndexTest {
         )
     }
 
+    /** v0.36.640: kunci/IV rotasi dan tujuan lain adalah catatan lain, bukan resume yang sama. */
+    @Test fun keyDiffersWhenKeyIvOrDestinationDiffers() {
+        val iv1 = ByteArray(16) { 1 }
+        val iv2 = ByteArray(16) { 2 }
+        fun enc(keyUrl: String, iv: ByteArray) =
+            listOf(HlsUnit("https://x/1.ts", -1L, -1L, HlsKey("AES-128", keyUrl, iv), iv))
+        assertNotEquals(HlsIndex.keyOf("v.ts", enc("https://x/k1", iv1)), HlsIndex.keyOf("v.ts", enc("https://x/k2", iv1)))
+        assertNotEquals(HlsIndex.keyOf("v.ts", enc("https://x/k1", iv1)), HlsIndex.keyOf("v.ts", enc("https://x/k1", iv2)))
+        assertEquals(
+            HlsIndex.keyOf("v.ts", enc("https://x/k1?token=<redacted>", iv1)),
+            HlsIndex.keyOf("v.ts", enc("https://x/k1?token=<redacted>", iv1)),
+        )
+        val plain = listOf(unit("https://x/1.ts"))
+        assertNotEquals(HlsIndex.keyOf("v.ts", plain, "folder-a"), HlsIndex.keyOf("v.ts", plain, "folder-b"))
+    }
+
+    /** v0.36.640 r2: kunci lama hanya untuk migrasi; token path longgar hanya di direktori/host. */
+    @Test fun legacyAndTokenKeys() {
+        val iv = ByteArray(16) { 3 }
+        val plain = listOf(unit("https://x/token-a/1.ts"), unit("https://x/token-a/2.ts", 100, 50))
+        assertEquals(HlsIndex.keyOf("v.ts", plain), HlsIndex.legacyKeyOf("v.ts", plain))
+        assertNotEquals(HlsIndex.keyOf("v.ts", plain, "folder-a"), HlsIndex.legacyKeyOf("v.ts", plain))
+        val enc = listOf(HlsUnit("https://x/token-a/1.ts", -1L, -1L, HlsKey("AES-128", "https://x/token-a/k.key", iv), iv))
+        assertNotEquals(HlsIndex.keyOf("v.ts", enc), HlsIndex.legacyKeyOf("v.ts", enc))
+
+        val tokenB = listOf(unit("https://cdn-lain/token-b/1.ts?sig=baru"), unit("https://cdn-lain/token-b/2.ts", 100, 50))
+        assertEquals(HlsIndex.tokenKeyOf("v.ts", plain, "folder-a"), HlsIndex.tokenKeyOf("v.ts", tokenB, "folder-a"))
+        assertNotEquals(HlsIndex.tokenKeyOf("v.ts", plain, "folder-a"), HlsIndex.tokenKeyOf("v.ts", tokenB, "folder-b"))
+        assertNotEquals(
+            HlsIndex.tokenKeyOf("v.ts", plain),
+            HlsIndex.tokenKeyOf("v.ts", listOf(unit("https://x/token-b/1.ts"), unit("https://x/token-b/lain.ts", 100, 50))),
+        )
+        assertNotEquals(
+            HlsIndex.tokenKeyOf("v.ts", plain),
+            HlsIndex.tokenKeyOf("v.ts", listOf(unit("https://x/token-b/1.ts"), unit("https://x/token-b/2.ts", 150, 50))),
+        )
+        val encB = listOf(HlsUnit("https://y/token-b/1.ts", -1L, -1L, HlsKey("AES-128", "https://y/token-b/k.key", iv), iv))
+        assertEquals(HlsIndex.tokenKeyOf("v.ts", enc), HlsIndex.tokenKeyOf("v.ts", encB))
+        val ivB = ByteArray(16) { 4 }
+        val encIvB = listOf(HlsUnit("https://y/token-b/1.ts", -1L, -1L, HlsKey("AES-128", "https://y/token-b/k.key", ivB), ivB))
+        assertNotEquals(HlsIndex.tokenKeyOf("v.ts", enc), HlsIndex.tokenKeyOf("v.ts", encIvB))
+        // r3: tanda varian master membedakan direktori varian bernama segmen sama dari token CDN
+        val sign720 = "1280x720|2000000|avc1.64001f,mp4a.40.2|false"
+        val sign1080 = "1920x1080|5000000|avc1.640028,mp4a.40.2|false"
+        assertEquals(
+            HlsIndex.tokenKeyOf("v.ts", plain, "folder-a", sign720),
+            HlsIndex.tokenKeyOf("v.ts", tokenB, "folder-a", sign720),
+        )
+        assertNotEquals(
+            HlsIndex.tokenKeyOf("v.ts", plain, "folder-a", sign720),
+            HlsIndex.tokenKeyOf("v.ts", tokenB, "folder-a", sign1080),
+        )
+    }
+
+    /** v0.36.640 r2: migrasi memindah ukuran+CRC sekali dan tidak menimpa catatan tujuan. */
+    @Test fun migrateMovesRecordOnceWithoutOverwriting() {
+        val old = "migrate-old-640"
+        val new = "migrate-new-640"
+        HlsIndex.clear(old); HlsIndex.clear(new)
+        try {
+            assertTrue(!HlsIndex.migrate(old, new, 3))
+            HlsIndex.save(old, longArrayOf(100L, -150_001L, -1L))
+            HlsIndex.savePrefix(old, HlsIndex.Prefix(1, 50_000L, 123L))
+            assertTrue(HlsIndex.migrate(old, new, 3))
+            assertArrayEquals(longArrayOf(100L, -150_001L, -1L), HlsIndex.load(new, 3))
+            assertEquals(50_000L, HlsIndex.loadPrefix(new)!!.len)
+            assertArrayEquals(longArrayOf(-1L, -1L, -1L), HlsIndex.load(old, 3))
+            assertNull(HlsIndex.loadPrefix(old))
+            HlsIndex.save(old, longArrayOf(7L, 7L, 7L))
+            assertTrue(!HlsIndex.migrate(old, new, 3))
+            assertArrayEquals(longArrayOf(100L, -150_001L, -1L), HlsIndex.load(new, 3))
+            assertArrayEquals(longArrayOf(7L, 7L, 7L), HlsIndex.load(old, 3))
+        } finally {
+            HlsIndex.clear(old); HlsIndex.clear(new)
+        }
+    }
+
     /** Token di query berganti tiap sesi: kunci harus tetap sama supaya Lanjutkan menemukan catatannya. */
     @Test fun keyIgnoresQuery() {
         val a = listOf(unit("https://x/1.ts?token=aaa"), unit("https://x/2.ts?token=aaa"))

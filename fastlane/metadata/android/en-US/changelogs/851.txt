@@ -1,0 +1,1 @@
+HLS resume is bound to the playlist, master variant, key/IV, and destination; a changed playlist or variant and a changed DASH path fail clearly, CDN path tokens can still retry with CRC verification, and pre-update records are migrated. Repeated pauses no longer stall, estimated folder leftovers can resume, and changed subtitles are not spliced.

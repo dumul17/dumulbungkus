@@ -49,16 +49,96 @@ object HlsIndex {
      * berganti tiap sesi, ditambah rentang byte-nya), bukan hanya potongan pertama; dua video bernama sama dengan jumlah potongan
      * sama dan potongan pertama sama (mis. intro bersama) tidak lagi berbagi catatan ukuran.
      */
-    fun keyOf(name: String, units: List<HlsUnit>): String {
+    fun keyOf(name: String, units: List<HlsUnit>, identity: String = ""): String =
+        digestKey(name, units, identity, legacy = false, tokenPath = false)
+
+    /**
+     * v0.36.640 r2: kunci persis sebelum 640 (tanpa identitas tujuan dan tanpa kunci/IV), hanya untuk
+     * migrasi sekali catatan unduhan yang sedang dijeda saat update. Playlist polos mode zip memang
+     * sudah memakai kunci ini; folder dan playlist terenkripsi dulu berbagi catatan yang sama.
+     */
+    fun legacyKeyOf(name: String, units: List<HlsUnit>): String =
+        digestKey(name, units, "", legacy = true, tokenPath = false)
+
+    /**
+     * v0.36.640 r2: identitas longgar untuk token di path CDN (`/hls/<token>/seg1.ts`). Jumlah
+     * potongan, nama file terakhir, range, method/nama kunci, dan IV harus sama; host dan direktori
+     * token boleh berganti saat retry. Ini bukan kunci catatan: catatan tetap dipindah ke [keyOf]
+     * playlist baru dan CRC prefix tetap yang memverifikasi byte batas sebelum ekor ditulis.
+     * r3: [variantSign] tanda varian master ikut diikat. Direktori 720p dan 1080p sama-sama
+     * terbuang oleh nama file terakhir, dan CRC hanya mengecek potongan setengah tertulis,
+     * jadi ganti varian di batas segmen dulu lolos sebagai campuran yang dinyatakan selesai.
+     */
+    fun tokenKeyOf(name: String, units: List<HlsUnit>, identity: String = "", variantSign: String = ""): String =
+        digestKey(name, units, identity, legacy = false, tokenPath = true, variantSign = variantSign)
+
+    private fun digestKey(
+        name: String,
+        units: List<HlsUnit>,
+        identity: String,
+        legacy: Boolean,
+        tokenPath: Boolean,
+        variantSign: String = "",
+    ): String {
         val md = MessageDigest.getInstance("SHA-1")
         md.update(name.toByteArray())
+        if (variantSign.isNotEmpty()) {
+            md.update(0)
+            md.update("variant:$variantSign".toByteArray())
+        }
+        if (identity.isNotEmpty()) {
+            md.update(0)
+            // v0.36.640: catatan terikat tujuan pemanggil; unduhan sama ke folder lain
+            // tidak lagi berbagi ukuran/CRC dan penyelesaian satu tidak menghapus catatan salinan lain.
+            // Identitas kosong mempertahankan kunci lama playlist polos (mode zip).
+            md.update(identity.toByteArray())
+        }
         md.update(units.size.toString().toByteArray())
         for (u in units) {
             md.update(0)
-            md.update(u.url.substringBefore('?').toByteArray())
+            md.update(urlPart(u.url, tokenPath).toByteArray())
             md.update("|${u.rangeStart}|${u.rangeLen}".toByteArray())
+            if (!legacy) {
+                // v0.36.640: rotasi kunci/IV pada URL segmen yang sama adalah identitas lain.
+                // Tanpa ini segmen selesai dilewati dan ekor hasil dekripsi kunci baru disambung
+                // ke prefix kunci lama. Query kunci tetap diabaikan seperti query segmen (token sesi).
+                val k = u.key
+                if (k != null) {
+                    md.update("|key:${k.method}:${urlPart(k.url, tokenPath)}".toByteArray())
+                    k.iv?.let { md.update(it) }
+                }
+                u.iv?.let { md.update("|iv:".toByteArray()); md.update(it) }
+            }
         }
         return md.digest().joinToString("") { String.format("%02x", it) }
+    }
+
+    /** Path penuh tanpa query, atau nama file terakhir saja untuk [tokenKeyOf]; tanpa nama file, path penuh tetap dipakai. */
+    private fun urlPart(url: String, tokenPath: Boolean): String {
+        val path = url.substringBefore('?')
+        if (!tokenPath) return path
+        return path.substringAfterLast('/').ifEmpty { path }
+    }
+
+    /** Ada catatan ukuran atau CRC untuk [key] (di memori sesi ini atau persisten). */
+    fun hasRecord(key: String): Boolean =
+        mem.containsKey(key) || memPrefix.containsKey(key) ||
+            prefs?.contains(key) == true || prefs?.contains(key + CRC_SUFFIX) == true
+
+    /**
+     * v0.36.640 r2: pindahkan catatan [from] ke [to] sekali, tanpa menimpa catatan tujuan yang
+     * sudah ada. Dipakai migrasi kunci lama sesudah update dan token path berganti saat retry.
+     * Catatan sumber dihapus sesudah salinannya tersimpan; gagal/ tujuan sudah punya catatan =
+     * tidak ada yang diubah.
+     */
+    fun migrate(from: String, to: String, size: Int): Boolean = synchronized(this) {
+        if (from == to || hasRecord(to) || !hasRecord(from)) return@synchronized false
+        val sizes = load(from, size)
+        val prefix = loadPrefix(from)
+        save(to, sizes)
+        if (prefix != null) savePrefix(to, prefix)
+        clear(from)
+        true
     }
 
     fun load(key: String, size: Int): LongArray {

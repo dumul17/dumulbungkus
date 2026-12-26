@@ -52,6 +52,10 @@ class MemoryFolder : FolderTarget {
 
     override fun partialSize(name: String, size: Long): Long = partials[name]?.size?.toLong() ?: 0L
 
+    /** v0.36.640: identitas tujuan resume yang ditiru dari FolderSink; kosong = perilaku lama test lain. */
+    var resumeIdentityValue: String = ""
+    override fun resumeIdentity(name: String): String = resumeIdentityValue
+
     override fun validResume(name: String, at: Long): Boolean = (partials[name]?.size ?: -1) >= at
 
     override fun partialValidator(name: String): Pair<String, String?>? = validators[name]
@@ -72,6 +76,16 @@ class MemoryFolder : FolderTarget {
         buf = b
         cur = name
         calls += "begin:$name:$resumeAt"
+    }
+
+    /** v0.36.640 r2: tiru FolderSink.beginFresh: sisa hanya dipakai ulang kalau prefix persis hasil gabungan. */
+    override fun beginFresh(name: String, whole: ByteArray) {
+        val have = partials[name]
+        val reuse = have != null && have.size <= whole.size && whole.copyOf(have.size).contentEquals(have)
+        if (!reuse) partials.remove(name)?.let { if (it.isNotEmpty()) asides["$name (lama)"] = it }
+        buf = ByteArrayOutputStream()
+        cur = name
+        calls += "begin:$name:0"
     }
 
     override fun write(b: ByteArray, off: Int, len: Int) {

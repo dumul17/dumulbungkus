@@ -18,6 +18,9 @@ interface EntrySink {
     /** Besar sisa unduhan file [name] dari sesi sebelumnya (0 = mulai dari awal). Hanya mode folder yang menyimpan sisa. */
     fun partialSize(name: String, size: Long): Long = 0L
 
+    /** v0.36.640: identitas tujuan resume (folder+link+nama); kosong = hanya nama/playlist yang membedakan catatan HLS. */
+    fun resumeIdentity(name: String): String = ""
+
     /** Masih bisakah file [name] dilanjutkan dari byte [at]? Mode folder: .part harus ada dan tidak lebih pendek dari [at]. Mode zip: selalu ya. */
     fun validResume(name: String, at: Long): Boolean = true
 
@@ -41,6 +44,9 @@ interface EntrySink {
      * v0.36.626: mulai ulang file yang isi utuhnya sudah di memori ([whole], mis. VTT gabungan).
      * Sisa lama yang terbukti prefix persis dari [whole] dipakai ulang (dipotong, ditulis ulang)
      * tanpa disisihkan jadi `(lama)`; beda isi tetap disisihkan seperti [begin] dari 0.
+     * v0.36.640 r2: sisa `.vtt` yang diterima partialSize tidak pernah dipercaya dari ukurannya
+     * saja; implementasi wajib memverifikasi prefix itu lawan [whole] atau menulis [whole] utuh
+     * dari nol, tidak menyambung suffix baru ke prefix lama yang belum terbukti.
      */
     fun beginFresh(name: String, whole: ByteArray) = begin(name, 0L)
     fun write(b: ByteArray, off: Int, len: Int)

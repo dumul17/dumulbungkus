@@ -95,13 +95,47 @@ internal class HlsTransport(
             return Pump.FATAL
         }
 
+        // v0.36.640: identitas playlist terikat byte sesi terbuka. Playlist berubah di tengah
+        // sesi (varian terbaik berganti, iklan disisipkan, trek DASH berganti, kunci/IV rotasi)
+        // dulu membuang e.done byte playlist baru lalu menyambung ekornya ke prefix lama.
+        // Sink terbuka tidak bisa dipotong di sini, jadi gagal terang; sesi baru mulai ulang
+        // lewat kunci catatan yang berbeda dan .part lama disisihkan, bukan disambung.
+        val resumeIdentity = c.sink.resumeIdentity(e.name)
+        val idxKey = HlsIndex.keyOf(e.name, media.units, resumeIdentity)
+        // r3: tanda varian master ikut; DASH tidak punya playlist/varian, jadi jalur longgar
+        // token path tidak berlaku untuknya (path trek berubah = trek lain, bukan token).
+        val tokenKey = HlsIndex.tokenKeyOf(e.name, media.units, resumeIdentity, loaded.variantSign)
+        if (e.open && e.done > 0L && e.hlsIdentity != null && e.hlsIdentity != idxKey) {
+            // v0.36.640 r2: token CDN di path berganti saat playlist dimuat ulang untuk retry
+            // bukan playlist lain selama jumlah/nama/range/IV sama. Catatan dipindah ke kunci
+            // baru; CRC prefix di hlsUnit tetap memverifikasi byte batas sebelum ekor ditulis.
+            // r3: varian master yang berganti (tanda di tokenKey beda) dan DASH yang path-nya
+            // berubah tidak ikut longgar: keduanya FATAL, bukan campuran dua varian/trek.
+            if (!src.dash && e.hlsTokenIdentity == tokenKey) {
+                HlsIndex.migrate(e.hlsIdentity!!, idxKey, media.units.size)
+                e.hlsIdentity = idxKey
+            } else {
+                note(e, "hls", "playlist berubah di tengah unduhan, sisa tidak disambung ke playlist baru")
+                return Pump.FATAL
+            }
+        }
+        if (!e.open || e.done == 0L || e.hlsIdentity == null || e.hlsIdentity == idxKey) {
+            e.hlsIdentity = idxKey
+            e.hlsTokenIdentity = tokenKey
+        }
+
         // v0.36.132: playlist subtitle WebVTT: potongan kecil, disambung di memori jadi satu file .vtt
         // v0.36.157: nama .vtt juga cukup (segmen subtitle tanpa ekstensi dikira .ts dan dulu disambung mentah, header WEBVTT dobel)
         if (media.ext == "vtt" || e.name.endsWith(".vtt", ignoreCase = true)) return pumpVtt(c, e, src, media, loaded.mediaUrl)
 
         val units = media.units
         val host = loaded.mediaUrl.toHttpUrlOrNull()?.host
-        val idxKey = HlsIndex.keyOf(e.name, units)
+        // v0.36.640 r2: unduhan dijeda dari versi sebelum 640 catatannya masih di kunci lama
+        // (tanpa tujuan/kunci/IV). Kalau kunci baru kosong dan sisa byte memang ada, baca kunci
+        // lama sekali lalu migrasikan; tanpa sisa, catatan lama tidak dicuri unduhan baru.
+        if (e.done > 0L && !HlsIndex.hasRecord(idxKey)) {
+            HlsIndex.migrate(HlsIndex.legacyKeyOf(e.name, units), idxKey, units.size)
+        }
         val sizes = HlsIndex.load(idxKey, units.size)
         // v0.36.572: CRC prefix potongan batas yang sudah tertulis; diperbarui selagi menulis, disimpan di finally
         // dan berkala (proses dimatikan paksa), dicocokkan saat potongan itu diunduh ulang untuk dilanjutkan.
@@ -439,6 +473,27 @@ internal class HlsTransport(
                 // berikutnya. Catatan yang panjangnya melebihi [already] tidak dipakai: byte di tujuan lebih
                 // pendek dari catatan (sisa dipotong/direset), mencocokkannya berarti menilai byte yang tidak ada.
                 val recorded = prefix.get()?.takeIf { it.index == unitIndex && it.len in 1..already }
+                // v0.36.640: prefix CRC tidak dimajukan sebelum EOF membuktikan ukuran potongan
+                // ini masih versi yang tercatat. Dulu segmen berubah ukuran (AES/chunked tanpa
+                // deklarasi yang bisa dicek di depan) menulis ekor versi baru, prefix ikut
+                // teracuni CRC versi baru, lalu resume berikutnya FATAL selamanya walau server
+                // kembali ke versi lama. Jeda/putus sebelum EOF mempertahankan prefix lama;
+                // ekor tak terverifikasi dipotong sesi berikutnya.
+                // r2: Content-Length/range sekarang yang sama dengan ukuran tercatat adalah
+                // bukti versi ukuran yang sama, jadi prefix boleh maju selagi menulis. Tanpa
+                // itu jeda kedua pada potongan besar (DASH) tidak pernah memajukan catatan:
+                // sesi berikut memotong balik ke jeda pertama selamanya. Ukuran tidak diketahui
+                // atau beda tetap ditunda sampai EOF. Terenkripsi: yang dibandingkan panjang
+                // ciphertext-nya (ukuran terbukti hasil dekripsi dibulatkan ke blok AES + padding).
+                val declared = if (cipher == null) {
+                    if (u.rangeLen >= 0L) u.rangeLen else body.contentLength()
+                } else if (knownSize >= 0L) {
+                    val cipherLen = if (u.rangeLen >= 0L) u.rangeLen else body.contentLength()
+                    if (cipherLen == (knownSize / 16L + 1L) * 16L) knownSize else -1L
+                } else {
+                    -1L
+                }
+                val deferPrefix = deferHlsPrefix(already, knownSize, provisional, declared)
                 val crc = java.util.zip.CRC32()
                 var crcChecked = recorded == null
                 var toSkip = already
@@ -495,7 +550,7 @@ internal class HlsTransport(
                         c.sink.write(c.buf, off, len)
                         e.done += len
                         // prefix di tujuan sekarang [total] byte dengan CRC ini; dicatat untuk resume berikutnya
-                        prefix.set(HlsIndex.Prefix(unitIndex, total, crc.value))
+                        if (!deferPrefix) prefix.set(HlsIndex.Prefix(unitIndex, total, crc.value))
                         noteWritten(len.toLong()) // DM1: simpan berkala lintas potongan, bukan per potongan
                         val now = System.currentTimeMillis()
                         if (now - e.emitAt > 200) {
@@ -528,6 +583,8 @@ internal class HlsTransport(
                     }
                     throw HlsFatal("potongan berubah ukuran: dulu $knownSize byte, sekarang $total byte")
                 }
+                // EOF terbukti dan semua cek ukuran/CRC lolos: prefix versi ini sah dicatat.
+                if (deferPrefix) prefix.set(HlsIndex.Prefix(unitIndex, total, crc.value))
                 total
             }
         } finally {
@@ -906,6 +963,16 @@ private class HlsLimit(private val inp: InputStream, private var left: Long) : I
     }
 
     override fun close() = inp.close()
+}
+
+/**
+ * v0.36.640 r2: tunda majunya prefix CRC hanya kalau potongan ini sudah punya byte/catatan
+ * ukuran dan deklarasi sekarang tidak membuktikan ukuran yang sama. [declared] -1 = tidak
+ * diketahui (chunked); [knownSize] terbukti menang atas [provisional] deklarasi lama.
+ */
+internal fun deferHlsPrefix(already: Long, knownSize: Long, provisional: Long, declared: Long): Boolean {
+    val recorded = if (knownSize >= 0L) knownSize else provisional
+    return (already > 0L || recorded >= 0L) && declared != recorded
 }
 
 /** v0.36.8: potongan HLS kebesaran untuk ditahan di memori (jalur paralel turun ke satu per satu). */

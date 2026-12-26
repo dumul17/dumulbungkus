@@ -215,13 +215,17 @@ class FolderSink(
         if (tracked) untracked.remove(name) else untracked.add(name)
     }
 
+    override fun resumeIdentity(name: String): String = "$treeUri|$linkKey|$name"
+
     /**
      * Besar sisa unduhan ([name].part) yang bisa diteruskan; 0 kalau tidak ada atau tidak boleh diteruskan.
      * v0.35.43: tidak pernah menghapus `.part`. Yang kosong dibuang [begin] (tidak ada isinya); yang identitasnya beda
      * atau lebih besar dari file aslinya disisihkan [begin] (diganti nama), bukan dihapus.
      */
     override fun partialSize(name: String, size: Long): Long {
-        if (size <= 0L) return 0L
+        // v0.36.640: ukuran HLS/DASH hanya perkiraan (playlist media/audio/subtitle bahkan 0);
+        // .part sehatnya dulu selalu ditolak di sini lalu disisihkan (lama) saat begin dari nol.
+        if (size <= 0L && name !in estimates) return 0L
         val parts = split(name)
         if (parts.isEmpty()) return 0L
         val dir = existingDir(parts.dropLast(1))
@@ -238,11 +242,11 @@ class FolderSink(
             Log.i(TAG, "identitas beda, .part tidak disambung: $name (${len}B)")
             return 0L
         }
-        if (len > size) {
+        if (len > size && name !in estimates) {
             Log.i(TAG, ".part lebih besar dari file asli, tidak disambung: $name (${len}B > ${size}B)")
             return 0L
         }
-        return len
+        return partialAccepted(len, size, name in estimates, verdict == PartIdentity.Verdict.DIFFERENT)
     }
 
     /** Nama `.part` cadangan yang masih bebas: `05.mp4` jadi `05 (lama).mp4.part`, lalu `05 (lama 2).mp4.part`, dst. */
@@ -316,18 +320,22 @@ class FolderSink(
     }
 
     private fun prefixMatches(f: DocumentFile, whole: ByteArray): Boolean = try {
+        // v0.36.640 r2: verifikasi isi sisa VTT persis sepanjang .part saat dicek; lebih panjang
+        // dari hasil gabungan atau terbaca lebih pendek/0 byte = bukan prefix terbukti.
+        val len = f.length()
+        if (len < 0L || len > whole.size.toLong()) return false
         val input = ctx.contentResolver.openInputStream(f.uri) ?: return false
         input.use {
             val buf = ByteArray(64 * 1024)
             var at = 0
-            var left = minOf(f.length(), whole.size.toLong())
+            var left = len
             var same = true
             while (same && left > 0L) {
                 val n = minOf(left, buf.size.toLong()).toInt()
                 var got = 0
                 while (got < n) {
                     val r = it.read(buf, got, n - got)
-                    if (r < 0) { same = false; break }
+                    if (r <= 0) { same = false; break }
                     got += r
                 }
                 if (same) for (k in 0 until n) if (buf[k] != whole[at + k]) { same = false; break }
@@ -541,6 +549,14 @@ class FolderSink(
 
         /** v0.36.626 r2: .part hanya dipakai ulang beginFresh bila tidak lebih panjang dari hasil gabungan. */
         internal fun reusePart(existingLength: Long, wholeSize: Int): Boolean = existingLength <= wholeSize
+
+        /** v0.36.640: .part ukuran perkiraan/tidak diketahui diteruskan; ukuran pasti tetap jadi batas. */
+        internal fun partialAccepted(len: Long, size: Long, estimated: Boolean, different: Boolean): Long = when {
+            len <= 0L || different -> 0L
+            estimated -> len
+            size <= 0L || len > size -> 0L
+            else -> len
+        }
 
         /** v0.36.159: kunci link untuk [linkKey] dan [FolderLedger]; kosong kalau tidak ada link (tidak ada identitas, tidak ada catatan). */
         fun keyFor(link: String): String = Sources.keyOf(link).takeIf { link.isNotBlank() }.orEmpty()

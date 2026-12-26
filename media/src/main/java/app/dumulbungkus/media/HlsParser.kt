@@ -28,6 +28,18 @@ class HlsVariant(
     val codecs: String,
     val audioSeparate: Boolean,
 ) {
+    /**
+     * v0.36.640 r3: tanda identitas varian master (resolusi, bandwidth, codecs, audio terpisah)
+     * untuk [HlsIndex.tokenKeyOf]. Nama segmen yang sama di direktori varian lain (720p vs 1080p)
+     * bukan token CDN: tanpa tanda ini retry yang berganti varian menyambung ekor varian baru ke
+     * prefix varian lama di batas segmen, tempat CRC tidak mengecek apa pun. Urutan/kapitalisasi
+     * codecs dinormalkan supaya master yang sama tidak dianggap varian lain.
+     */
+    fun identitySign(): String =
+        "${width}x$height|$bandwidth|" +
+            codecs.split(',').map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.sorted().joinToString(",") +
+            "|$audioSeparate"
+
     /** Teks pendek untuk daftar pilihan, mis. "720p · 2.4 Mbps". */
     fun label(): String {
         val res = if (height > 0) "${height}p" else "audio/tanpa resolusi"
@@ -368,7 +380,8 @@ object HlsVtt {
 
 /** Memuat playlist [url] sampai ke playlist media: kalau yang didapat master, dipilih kualitas terbaik. */
 object HlsLoader {
-    class Loaded(val mediaUrl: String, val media: HlsMedia)
+    /** [variantSign] = tanda varian master yang dipilih ([HlsVariant.identitySign]); kosong untuk playlist media langsung. */
+    class Loaded(val mediaUrl: String, val media: HlsMedia, val variantSign: String = "")
 
     /** [getText] mengambil isi sebuah alamat (boleh melempar [IOException]). Bagian #fragment pada [url] dibuang. */
     fun load(url: String, getText: (String) -> String): Loaded {
@@ -376,12 +389,15 @@ object HlsLoader {
         var text = getText(cur)
         if (!HlsParser.isPlaylist(text)) throw IOException("isinya bukan playlist HLS")
         val variants = HlsParser.parseMaster(text, cur)
+        var variantSign = ""
         if (variants != null) {
             if (variants.isEmpty()) throw IOException("playlist HLS tanpa pilihan kualitas")
-            cur = HlsParser.best(variants).url
+            val best = HlsParser.best(variants)
+            variantSign = best.identitySign()
+            cur = best.url
             text = getText(cur)
             if (!HlsParser.isPlaylist(text)) throw IOException("playlist kualitas bukan playlist HLS")
         }
-        return Loaded(cur, HlsParser.parseMedia(text, cur))
+        return Loaded(cur, HlsParser.parseMedia(text, cur), variantSign)
     }
 }

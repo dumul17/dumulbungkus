@@ -170,5 +170,12 @@ class AppLinkTest {
         assertTrue(app.dumulbungkus.download.FolderSink.reusePart(100, 100))
         assertTrue(app.dumulbungkus.download.FolderSink.reusePart(0, 100))
         assertFalse(app.dumulbungkus.download.FolderSink.reusePart(101, 100))
+        // v0.36.640: .part HLS ukuran 0/perkiraan diteruskan; ukuran pasti dan identitas beda tetap menolak.
+        val sink = app.dumulbungkus.download.FolderSink
+        assertEquals(123L, sink.partialAccepted(123L, 0L, estimated = true, different = false))
+        assertEquals(123L, sink.partialAccepted(123L, 100L, estimated = true, different = false))
+        assertEquals(0L, sink.partialAccepted(123L, 0L, estimated = false, different = false))
+        assertEquals(0L, sink.partialAccepted(123L, 100L, estimated = false, different = false))
+        assertEquals(0L, sink.partialAccepted(123L, 0L, estimated = true, different = true))
     }
 }
