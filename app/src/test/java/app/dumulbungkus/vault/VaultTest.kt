@@ -179,6 +179,33 @@ class VaultTest {
         assertEquals(Vault.UnlockResult.WrongPassword, bikin().unlock("salah-salah-salah".toCharArray()))
     }
 
+    @Test fun kataSandiUtamaLamaTidakHidupDariCadanganSesudahGanti() {
+        // v0.36.628: ganti kata sandi utama mencerminkan berkas baru ke `.bak`; utama rusak pun yang lama mati
+        val v = bikin()
+        v.create(master)
+        saved(tambah(v))
+        val baru = "kata-sandi-baru-123".toCharArray()
+        assertEquals(Vault.ChangeMasterResult.Changed, v.changeMaster(master, baru))
+        File(dir, "vault.dvlt").writeBytes(ByteArray(40) { 7 })
+        assertFalse(bikin().unlock(master) == Vault.UnlockResult.Unlocked) // utama rusak + cadangan menolak sandi lama
+        val v2 = bikin()
+        assertEquals(Vault.UnlockResult.Unlocked, v2.unlock(baru))
+        assertEquals(listOf("Bank"), v2.entries()!!.map { it.title })
+    }
+
+    @Test fun entriTerhapusTidakHidupDariCadangan() {
+        // v0.36.628: hapus mencerminkan keadaan baru ke `.bak`
+        val v = bikin()
+        v.create(master)
+        val a = saved(tambah(v, judul = "Satu"))
+        saved(tambah(v, judul = "Dua"))
+        saved(v.delete(a.id))
+        File(dir, "vault.dvlt").writeBytes(ByteArray(40) { 7 })
+        val v2 = bikin()
+        assertEquals(Vault.UnlockResult.Unlocked, v2.unlock(master))
+        assertEquals(listOf("Dua"), v2.entries()!!.map { it.title })
+    }
+
     @Test fun gagalTulisTidakMengubahMemoriDanBerkas() {
         val gagal = object : VaultStore(dir) {
             var rusak = false

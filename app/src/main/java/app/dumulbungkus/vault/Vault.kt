@@ -187,7 +187,7 @@ class Vault(
     fun delete(id: String): EditResult {
         if (!ensureOpen()) return EditResult.Locked
         val old = list.firstOrNull { it.id == id } ?: return EditResult.NotFound
-        return if (persist(list.filter { it.id != id })) EditResult.Saved(old) else EditResult.WriteFailed
+        return if (persist(list.filter { it.id != id }, mirror = true)) EditResult.Saved(old) else EditResult.WriteFailed
     }
 
     /**
@@ -210,6 +210,10 @@ class Vault(
             val sealed = VaultFile.wrap(k, new, kdf, iterations, plain, random)
             store.write(sealed.file)
             header = sealed.header
+            // v0.36.628: cerminkan ke `.bak` juga — tanpa ini salinan sebelumnya masih membuka dengan kata
+            // sandi utama LAMA kalau berkas utama rusak/hilang. Gagal cermin tidak membatalkan ganti yang
+            // sudah tersimpan di berkas utama.
+            try { store.write(sealed.file) } catch (_: IOException) { }
             autoLock.touch()
             return ChangeMasterResult.Changed
         } catch (e: GeneralSecurityException) {
@@ -240,7 +244,7 @@ class Vault(
         return true
     }
 
-    private fun persist(newList: List<VaultEntry>): Boolean {
+    private fun persist(newList: List<VaultEntry>, mirror: Boolean = false): Boolean {
         val k = key ?: return false
         val h = header ?: return false
         val plain = VaultCodec.encode(newList)
@@ -248,6 +252,10 @@ class Vault(
             val sealed = VaultFile.reseal(h, k, plain, random)
             store.write(sealed.file)
             header = sealed.header
+            // v0.36.628: [mirror] untuk hapus/ganti-isi-impor — `.bak` ikut keadaan baru supaya entri yang
+            // dihapus/diganti tidak hidup lagi dari salinan sebelumnya saat berkas utama rusak. Gagal cermin
+            // tidak membatalkan simpan utama yang sudah jadi.
+            if (mirror) try { store.write(sealed.file) } catch (_: IOException) { }
             list = newList
             true
         } catch (e: IOException) {
@@ -286,15 +294,25 @@ class Vault(
      * menyentuh disk dan tidak mengubah vault. Pemanggil menimpa nol [password] sesudah dipakai.
      */
     fun export(password: CharArray): ExportResult {
-        val snapshot = entries() ?: return ExportResult.Locked
+        // v0.36.628: snapshot TANPA touch (ekspor tidak memperpanjang sesi) + epoch sesi; PBKDF2 jalan di
+        // luar monitor, jadi kunci otomatis/manual bisa jatuh di tengah — hasil segel dari sesi yang sudah
+        // mati dibuang, bukan diserahkan seolah sesi masih hidup.
+        val (snapshot, epochAt) = synchronized(this) { entriesSnapshot() to epoch }
+        if (snapshot == null) return ExportResult.Locked
         if (VaultExport.passwordProblem(password) != null) return ExportResult.TooShort
-        return try {
-            ExportResult.Ok(VaultExport.seal(snapshot, password, kdf, iterations, random))
+        val file = try {
+            VaultExport.seal(snapshot, password, kdf, iterations, random)
         } catch (e: VaultFormatException) {
-            ExportResult.TooBig
+            return ExportResult.TooBig
         } catch (e: GeneralSecurityException) {
-            ExportResult.Unsupported
+            return ExportResult.Unsupported
         }
+        val stillOpen = synchronized(this) { epoch == epochAt && isOpen() }
+        if (!stillOpen) {
+            file.fill(0)
+            return ExportResult.Locked
+        }
+        return ExportResult.Ok(file)
     }
 
     /**
@@ -338,7 +356,7 @@ class Vault(
         if (m.entries.size > VaultCodec.MAX_ENTRIES) return ImportResult.TooMany
         val done = ImportResult.Done(m.added, m.replaced, m.keptBoth, m.keptMine, m.identical)
         if (m.added + m.replaced + m.keptBoth == 0) return done
-        return if (persist(m.entries)) done else ImportResult.WriteFailed
+        return if (persist(m.entries, mirror = m.replaced > 0)) done else ImportResult.WriteFailed
     }
 
     companion object {

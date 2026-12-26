@@ -1,0 +1,1 @@
+Form login yang mengirim password ke origin lain tidak ditangkap/diisi, prompt simpan memperingatkan permintaan palsu, ekspor mengikuti kunci otomatis, salinan vault lama tidak menghidupkan entri terhapus atau kata sandi utama lama, dan cadangan login memakai PBKDF2 sekuat vault.

@@ -100,6 +100,18 @@ class AutofillFillTest {
         assertFalse("if(hasTok(el,'username')||hasTok(el,'email')){user=el;break;}" in js)
     }
 
+    @Test fun formActionLintasOriginTidakDiisi() {
+        // v0.36.628: probe+isi menolak form yang action/formaction-nya ke origin lain
+        val js = AutofillFill.probeScript("https://example.com")
+        assertTrue("function actionOk(el)" in js)
+        assertTrue("if(pw&&!actionOk(pw))return{mode:'none',user:null,pw:null};" in js)
+        assertTrue("getAttribute('formaction')" in js)
+        // r2: relatif lawan document.baseURI (<base href> jahat), tombol luar form form="id" ikut terpindai dokumen
+        assertTrue("new URL(raws[i],document.baseURI).origin!==location.origin" in js)
+        assertTrue("subs=document.querySelectorAll('button,input')" in js)
+        assertTrue("if(subs[i].form!==f)continue;" in js)
+    }
+
     @Test fun parserHasilRusakGagalBersih() {
         assertEquals(AutofillMode.OK, AutofillFill.parseResult("\"ok\""))
         assertEquals(AutofillMode.BOTH, AutofillFill.parseResult("\"both\""))

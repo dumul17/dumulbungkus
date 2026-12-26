@@ -26,7 +26,10 @@ object Backup {
     const val MIN_PASSWORD = 6
     private const val APP = "dumulbungkus-backup"
     private const val SCHEMA = 1
-    private const val ITERATIONS = 120_000
+    // v0.36.628: samakan kekuatan vault (VaultFile 600 ribu SHA-256 / 1,3 juta SHA-1); dulu 120 ribu.
+    // Berkas lama tetap terbuka: iterasi dibaca dari berkasnya sendiri di decrypt.
+    private const val ITERATIONS_SHA256 = 600_000
+    private const val ITERATIONS_SHA1 = 1_300_000
     private const val MAX_BYTES = 1_000_000
 
     /** Isi cadangan yang sudah dibaca, belum diterapkan. */
@@ -75,7 +78,8 @@ object Backup {
         val iv = ByteArray(12).also { rnd.nextBytes(it) }
         // PBKDF2 dengan SHA-256 baru ada sejak Android 8; HP lebih lama memakai SHA-1 (nama algoritma ikut tersimpan)
         val kdf = if (Build.VERSION.SDK_INT >= 26) Envelope.KDF_SHA256 else Envelope.KDF_SHA1
-        val data = Envelope.seal(Envelope.deriveKey(password, salt, kdf, ITERATIONS), iv, plain.toByteArray(Charsets.UTF_8))
+        val iterations = if (kdf == Envelope.KDF_SHA1) ITERATIONS_SHA1 else ITERATIONS_SHA256
+        val data = Envelope.seal(Envelope.deriveKey(password, salt, kdf, iterations), iv, plain.toByteArray(Charsets.UTF_8))
         return JSONObject()
             .put("app", APP)
             .put("schema", SCHEMA)
@@ -83,7 +87,7 @@ object Backup {
                 "enc",
                 JSONObject()
                     .put("kdf", kdf)
-                    .put("iter", ITERATIONS)
+                    .put("iter", iterations)
                     .put("salt", b64(salt))
                     .put("iv", b64(iv)),
             )
@@ -105,7 +109,7 @@ object Backup {
         val o = JSONObject(envelope)
         val enc = o.getJSONObject("enc")
         val iter = enc.getInt("iter")
-        require(iter in 10_000..1_000_000) { "parameter enkripsi tidak wajar" }
+        require(iter in 100_000..2_000_000) { "parameter enkripsi tidak wajar" } // bawah: berkas lama 120 ribu; atas: SHA-1 baru 1,3 juta
         val kdf = enc.getString("kdf")
         require(Envelope.isKnownKdf(kdf)) { "algoritma tidak dikenal" }
         require(!(kdf == Envelope.KDF_SHA256 && Build.VERSION.SDK_INT < 26)) { "berkas ini butuh Android 8 atau lebih baru" }

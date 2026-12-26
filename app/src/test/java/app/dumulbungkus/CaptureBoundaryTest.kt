@@ -115,9 +115,11 @@ class CaptureBoundaryTest {
         assertEquals(5, Regex("isTrusted").findAll(js).count()) // submit, klik, Enter, focusin, focusout (v0.36.407)
         assertFalse("addEventListener('input'" in js)
         assertFalse("addEventListener(\"input\"" in js)
-        // payload tanpa origin/URL: native yang menentukan origin dari sourceOrigin
-        assertFalse("location.href" in js)
-        assertFalse("location.origin" in js)
+        // payload tanpa origin/URL: native yang menentukan origin dari sourceOrigin; location hanya
+        // dipakai membandingkan tujuan submit form (v0.36.628), tidak pernah masuk payload
+        assertTrue("new URL(raw, document.baseURI).origin === location.origin" in js)
+        assertTrue("function actionOk(form, submitter)" in js)
+        assertTrue("if (!actionOk(formOf(pw), submitter)) return;" in js)
         assertTrue(js.contains("JSON.stringify({ k: kind, u: user, p: pass })"))
         // v0.36.407 sinyal fokus tanpa nilai field
         assertTrue(js.contains("send('focus', '', '')"))

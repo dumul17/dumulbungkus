@@ -89,6 +89,16 @@ class VaultImportExportTest {
         assertEquals(entriSebelum, v.entries())
     }
 
+    @Test fun eksporTidakMemperpanjangSesi() {
+        // v0.36.628: ekspor snapshot tanpa touch; batas auto-lock tetap dari aktivitas terakhir sebelum ekspor
+        val v = bikin(dirA, menit = 1)
+        assertEquals(Vault.CreateResult.Created, v.create(masterA))
+        jam += 59_000L
+        assertTrue(v.export(sandiEkspor) is Vault.ExportResult.Ok)
+        jam += 1_000L
+        assertFalse(v.isOpen())
+    }
+
     @Test fun eksporKeVaultLainRoundTripPenuh() {
         val a = vaultA()
         isiBank(a)

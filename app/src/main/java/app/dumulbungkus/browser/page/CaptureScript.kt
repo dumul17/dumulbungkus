@@ -90,6 +90,17 @@ object CaptureScript {
     return 10;
   }
   function formOf(el) { return el.form || (el.closest ? el.closest('form') : null); }
+  // v0.36.628: kredensial hanya ditangkap kalau tujuan submit form se-origin dengan halaman. Form di
+  // halaman bank yang action/formaction-nya ke origin lain mengirim password ke sana; prompt native
+  // yang menyebut origin halaman akan menyesatkan. Atribut dibaca mentah (bukan properti form.action
+  // yang bisa dikelabui field bernama "action"), kosong = halaman ini sendiri. Relatif diselesaikan
+  // lawan document.baseURI seperti browser: <base href> ke origin lain mengubah tujuan action relatif.
+  function actionOk(form, submitter) {
+    var raw = submitter && submitter.getAttribute ? submitter.getAttribute('formaction') : null;
+    if (raw === null && form) raw = form.getAttribute('action');
+    if (raw === null || raw === '') return true;
+    try { return new URL(raw, document.baseURI).origin === location.origin; } catch (e) { return false; }
+  }
   function commonDepth(a, b) {
     var seen = [], n = b;
     while (n) { seen.push(n); n = n.parentElement; }
@@ -193,7 +204,7 @@ object CaptureScript {
     lastKey = key; lastAt = now; sent++;
     try { P.postMessage(JSON.stringify({ k: kind, u: user, p: pass })); } catch (e) {}
   }
-  function collect(scope, trigger) {
+  function collect(scope, trigger, submitter) {
     var pws = inputs(scope, 'input[type="password"]');
     var filled = [];
     for (var i = 0; i < pws.length; i++) if (pws[i].value) filled.push(pws[i]);
@@ -203,6 +214,7 @@ object CaptureScript {
         if (ac(filled[j]).indexOf('new-password') >= 0) { pw = filled[j]; kind = 'new'; break; }
       }
       if (kind === 'login' && pws.length >= 2) kind = 'new'; // dua field password tanpa autocomplete: pola daftar/ganti
+      if (!actionOk(formOf(pw), submitter)) return;
       send(kind, usernameFor(pw), pw.value);
       return;
     }
@@ -211,7 +223,7 @@ object CaptureScript {
     if (inputs(document, 'input[type="password"]').length) return;
     var userEl = pickUserOnly(scope, trigger);
     var user = userEl ? (userEl.value || '') : '';
-    if (user) send('user', user, '');
+    if (user && actionOk(formOf(userEl), submitter)) send('user', user, '');
   }
   function scopeOf(el) {
     if (el && el.closest) { var f = el.closest('form'); if (f) return f; }
@@ -223,7 +235,7 @@ object CaptureScript {
   }
   document.addEventListener('submit', function (e) {
     if (!e.isTrusted) return;
-    collect(e.target && e.target.querySelectorAll ? e.target : document, e.target);
+    collect(e.target && e.target.querySelectorAll ? e.target : document, e.target, e.submitter || null);
   }, true);
   var LOGIN_TEXT = /(masuk|login|log in|sign in|daftar|register|sign up|buat akun|lanjut|continue|next|berikutnya)/i;
   document.addEventListener('click', function (e) {
@@ -239,7 +251,7 @@ object CaptureScript {
       var text = (btn.innerText || btn.value || btn.getAttribute('aria-label') || '').trim();
       if (text.length > 40 || !LOGIN_TEXT.test(text)) return;
     }
-    collect(scopeOf(btn), btn);
+    collect(scopeOf(btn), btn, submitLike ? btn : null);
   }, true);
   // v0.36.407: sinyal fokus field login buat bar native "Isi password". Hanya sinyal: tanpa nilai field, tanpa tahu
   // vault punya entri apa (bar-nya netral; ketuk user baru unlock/pemilih). Halaman bisa memalsukan pesan ini lewat

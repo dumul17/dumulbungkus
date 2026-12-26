@@ -440,8 +440,8 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_capture_new_title">Simpan akun baru untuk %1$s?</string>
     <string name="br_capture_save_title">Simpan untuk %1$s?</string>
     <string name="br_capture_username">Nama pengguna: %1$s\n\n</string>
-    <string name="br_capture_update_msg">Password untuk nama pengguna ini di brankas berbeda dengan yang barusan dipakai. Perbarui yang di brankas?</string>
-    <string name="br_capture_save_msg">Simpan nama pengguna dan password yang barusan dipakai ke brankas terenkripsi di HP ini?</string>
+    <string name="br_capture_update_msg">Password untuk nama pengguna ini di brankas berbeda dengan yang barusan dipakai. Perbarui yang di brankas?\n\nHanya perbarui kalau kamu memang baru saja masuk di situs ini — halaman bisa memalsukan permintaan ini.</string>
+    <string name="br_capture_save_msg">Simpan nama pengguna dan password yang barusan dipakai ke brankas terenkripsi di HP ini?\n\nHanya simpan kalau kamu memang baru saja masuk di situs ini — halaman bisa memalsukan permintaan ini.</string>
     <string name="br_capture_update_btn">Perbarui</string>
     <string name="br_capture_dont_save">Jangan simpan</string>
     <string name="br_capture_unlock_msg">Masukkan kata sandi utama untuk menyimpan login %1$s.</string>

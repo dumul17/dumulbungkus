@@ -3,6 +3,8 @@ package app.dumulbungkus.vault
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 
 /**
  * v0.36.395 (password manager, batch 2): berkas vault di folder privat app, simpan atomik. Urutan simpan: tulis `.tmp` dan
@@ -36,6 +38,7 @@ open class VaultStore(private val dir: File, name: String = "vault") {
                 if (!main.renameTo(bak)) throw IOException("gagal menyimpan salinan vault sebelumnya")
             }
             if (!tmp.renameTo(main)) throw IOException("gagal menyimpan vault")
+            syncDir()
         } catch (e: IOException) {
             tmp.delete()
             throw e
@@ -47,6 +50,19 @@ open class VaultStore(private val dir: File, name: String = "vault") {
         main.delete()
         bak.delete()
         tmp.delete()
+        syncDir()
+    }
+
+    /**
+     * v0.36.628: fsync direktori sesudah rename/hapus, supaya entri nama berkas ikut awet saat listrik mati
+     * (fsync berkas `.tmp` saja tidak menjamin rename-nya tersimpan). `java.nio.file` baru ada Android 8;
+     * di bawahnya panggilan ini gagal dan ditelan (perilaku lama), bukan menggagalkan simpan yang sudah jadi.
+     */
+    private fun syncDir() {
+        try {
+            FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
+        } catch (_: Throwable) {
+        }
     }
 
     private fun readCapped(f: File): ByteArray? {

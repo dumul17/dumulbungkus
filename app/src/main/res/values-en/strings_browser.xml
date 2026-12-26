@@ -440,8 +440,8 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_capture_new_title">Save a new account for %1$s?</string>
     <string name="br_capture_save_title">Save for %1$s?</string>
     <string name="br_capture_username">Username: %1$s\n\n</string>
-    <string name="br_capture_update_msg">The password for this username in the vault differs from the one just used. Update the one in the vault?</string>
-    <string name="br_capture_save_msg">Save the username and password just used to the encrypted vault on this phone?</string>
+    <string name="br_capture_update_msg">The password for this username in the vault differs from the one just used. Update the one in the vault?\n\nOnly update if you really just signed in on this site — a page can fake this request.</string>
+    <string name="br_capture_save_msg">Save the username and password just used to the encrypted vault on this phone?\n\nOnly save if you really just signed in on this site — a page can fake this request.</string>
     <string name="br_capture_update_btn">Update</string>
     <string name="br_capture_dont_save">Do not save</string>
     <string name="br_capture_unlock_msg">Enter the master password to save the login for %1$s.</string>

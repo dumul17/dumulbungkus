@@ -1,0 +1,1 @@
+Login forms sending passwords to another origin are not captured or filled, the save prompt warns about fake requests, export follows auto-lock, the old vault copy no longer revives deleted entries or the old master password, and login backups use vault-strength PBKDF2.
