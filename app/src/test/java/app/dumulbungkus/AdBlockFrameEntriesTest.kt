@@ -151,7 +151,7 @@ class AdBlockFrameEntriesTest {
     fun pemburuBerhentiSetelahStopTidakMenjadwalPindaiBaru() {
         val push = build(cosmetic = true)[1].js
         assertTrue(push.contains("if (off || timer) return;"))
-        assertTrue(push.contains("iv = setInterval("))
+        assertTrue(push.contains("iv = setTimeout("))
     }
 
     @Test

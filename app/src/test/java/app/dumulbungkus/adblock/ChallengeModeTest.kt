@@ -111,9 +111,9 @@ class ChallengeModeTest {
         assertTrue(p.contains("if (!isiIklan(root)) return 'tanpa isi iklan';"))
         assertTrue(p.contains("tag === 'img'"))
         assertTrue("cangkang iframe kosong bukan bukti", p.contains("about:blank(?:[?#].*)?"))
-        assertTrue(p.contains("tag === 'a' && e.hasAttribute('href')"))
+        assertTrue(p.contains("tag === 'a' && el.hasAttribute('href')"))
         // r2: kotak itu sendiri dan shadow root terbuka ikut dinilai
-        assertTrue(p.contains("var all = [el]"))
+        assertTrue(p.contains("if (!el || budget.n-- <= 0)"))
         assertTrue(p.contains("isiIklan(sh.children[j], budget)"))
         assertTrue("isiIklan berbatas simpul", p.contains("budget = budget || { n: 500 }"))
         // tautan hanya dihitung kalau http(s) dan situsnya lain (base eTLD+1 aproksimasi), bukan host sama/subdomain saudara
