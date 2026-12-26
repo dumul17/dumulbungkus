@@ -554,7 +554,7 @@ class AdScriptsTest {
         val s = AdCosmeticScripts.HIDDEN_LIST_JS
         for (k in listOf("'__dumulCssHidden', '__dumulCss'", "'__dumulSweep', '__dumulSw'", "'__dumulCollapse', '__dumulCol'", "'__dumulFbBox', '__dumulFb'", "'__dumulPushHidden', '__dumulHid'")) assertTrue("tanpa $k", k in s)
         assertFalse("spanduk FB sengaja tidak masuk", "__dumulFbApp" in s)
-        assertTrue("flag 2: truthy (hide() menolak) tapi bukan === 1 (isSlot runtuh tidak menganggapnya slot)", "el[it.srcs[s2].flag] = 2" in s)
+        assertEquals("flag 2 semua skrip: truthy (hide() menolak) tapi bukan === 1 (isSlot runtuh tidak menganggapnya slot)", 1, count(s, "el.__dumulCss = 2; el.__dumulSw = 2; el.__dumulCol = 2; el.__dumulFb = 2; el.__dumulHid = 2;"))
         assertTrue("leluhur ikut dikembalikan", "p = p.parentElement" in s && "n += undo1(items[j])" in s)
         for (k in listOf("'wraps', 'lbox', 'pbox', 'fbox'", "o.nl--", "o.n--", "o.seen.delete(el)", "window.__dumulHiddenRestore = function (i)", "JSON.stringify(out)")) assertTrue("tanpa $k", k in s)
         assertFalse("`$` di raw string Kotlin = templat", s.contains("$"))
@@ -574,7 +574,7 @@ class AdScriptsTest {
         val gate = "window.__dumulKept && window.__dumulKept(el)"
         for (n in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "COSMETIC_JS", "PUSH_JS")) assertEquals("$n: penjaga di hide()", 1, count(all.getValue(n), gate))
         for ((n, js) in all) if (n !in listOf("SWEEP_JS", "COLLAPSE_JS", "FB_BOX_JS", "COSMETIC_JS", "PUSH_JS")) assertEquals("$n memuat penjaga", 0, count(js, gate))
-        assertEquals("flag pemilik tetap menolak lebih dulu", 1, count(AdCosmeticScripts.SWEEP_JS, "if (!el || el.__dumulSw || sudahDisapu(el) || el === document.body"))
+        assertEquals("flag pemilik dan pulih lintas skrip tetap menolak lebih dulu", 1, count(AdCosmeticScripts.SWEEP_JS, "if (!el || el.__dumulSw || pulihDalam(el) || sudahDisapu(el) || el === document.body"))
     }
 
     @Test fun kunciElemenSamaDiDaftarDanDiPenjaga() {
