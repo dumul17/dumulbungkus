@@ -1,0 +1,1 @@
+The Files tab can now share many selected files at once from multi-select mode, including mixed types, sorted by name and capped at 200 files; the selection bar is now two icon rows, folders are excluded, and one file keeps the previous flow.

@@ -465,6 +465,9 @@ internal fun BerkasScreen(
                                 selectable.forEach { picked[it.docId] = it }
                             }
                         },
+                        canShare = shareableEntries(picked.values).isNotEmpty(),
+                        // shareMany memberi toast folder/batas; mode pilih hanya keluar kalau chooser terbuka
+                        onShare = { if (shareMany(ctx, t, picked.values)) exitSelect() },
                         onCopy = {
                             startClip(picked.values.toList(), ClipOp.COPY)
                             exitSelect()

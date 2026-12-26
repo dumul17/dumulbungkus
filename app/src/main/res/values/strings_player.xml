@@ -85,6 +85,8 @@
     <string name="berkas_flat_none">Tidak ada file di folder ini dan subfolder</string>
     <string name="berkas_menu_open">Buka dengan…</string>
     <string name="berkas_menu_share">Bagikan</string>
+    <string name="berkas_share_files_only">Folder tidak ikut dibagikan, hanya file terpilih</string>
+    <string name="berkas_share_too_many">Terlalu banyak file untuk dibagikan sekaligus, maksimal %1$d file</string>
     <string name="berkas_menu_info">Informasi</string>
     <!-- v0.36.123: Verifikasi berkas (CRC32 zip + SHA-256) -->
     <string name="berkas_verify">Verifikasi (CRC, SHA-256)</string>

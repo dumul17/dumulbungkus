@@ -10,8 +10,8 @@ import org.junit.Test
 class BerkasOpsTest {
     private val dir = DocumentsContract.Document.MIME_TYPE_DIR
 
-    private fun f(name: String, parentPath: String = "") =
-        Entry("id-$parentPath/$name", name, "application/octet-stream", 1L, 0L, 0).also { it.parentPath = parentPath }
+    private fun f(name: String, parentPath: String = "", mime: String = "application/octet-stream") =
+        Entry("id-$parentPath/$name", name, mime, 1L, 0L, 0).also { it.parentPath = parentPath }
 
     private fun d(name: String, parentPath: String = "") =
         Entry("id-$parentPath/$name", name, dir, -1L, 0L, 0).also { it.parentPath = parentPath }
@@ -47,6 +47,39 @@ class BerkasOpsTest {
         val lain = f("c.mp4", "Musik")
         val out = pruneNested(listOf(film, anak, cucu, lain))
         assertEquals(listOf(film, lain), out)
+    }
+
+    @Test fun shareableEntriesHanyaFileSekaliAnakFolderTetapIkut() {
+        val film = d("Film")
+        val anak = f("a.mp4", "Film")
+        val part = f("b.mp4.part")
+        val lain = f("c.jpg")
+        // folder dan .part tidak ikut; anak folder yang ikut terpilih tetap dibagikan; duplikat docId sekali
+        assertEquals(listOf(anak, lain), shareableEntries(listOf(film, anak, part, lain, anak)))
+        assertEquals(emptyList<Entry>(), shareableEntries(listOf(film, part)))
+    }
+
+    @Test fun shareableEntriesUrutNamaDeterministikDanBatasDuaRatus() {
+        val b = f("b.jpg")
+        val a2 = f("A.jpg", "Z")
+        val a1 = f("a.jpg", "A")
+        val c = f("c.jpg")
+        // urutan pilihan acak tidak menentukan urutan kirim; nama sama diurut jalur induk lalu docId
+        assertEquals(listOf(a1, a2, b, c), shareableEntries(listOf(c, b, a2, a1)))
+        assertEquals(200, MAX_SHARE_FILES)
+        // batas ditegakkan shareMany dengan toast, bukan memotong diam-diam di saringan
+        assertEquals(201, shareableEntries((1..201).map { f("f$it.jpg") }).size)
+    }
+
+    @Test fun commonShareMimeSamaSekeluargaCampuran() {
+        assertEquals("image/png", commonShareMime(listOf("image/png", "IMAGE/PNG")))
+        assertEquals("image/*", commonShareMime(listOf("image/png", "image/jpeg")))
+        assertEquals("text/plain", commonShareMime(listOf("text/plain; charset=utf-8")))
+        assertEquals("*/*", commonShareMime(listOf("image/png", "video/mp4")))
+        assertEquals("*/*", commonShareMime(listOf("image/png", "")))
+        assertEquals("*/*", commonShareMime(listOf("image/png", "*/*")))
+        assertEquals("*/*", commonShareMime(listOf("bukan-mime", "image/png")))
+        assertEquals("*/*", commonShareMime(emptyList()))
     }
 
     @Test fun pruneNestedMenjagaFolderAnakYangFolderIndukTakTerpilih() {

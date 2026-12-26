@@ -70,7 +70,15 @@ class BerkasBarsTest {
         val t = bars()
         // salin, potong, hapus baru aktif kalau ada yang dipilih
         assertEquals(3, Regex("""IconButton\(onClick = on(Copy|Cut|Delete), enabled = count > 0\)""").findAll(t).count())
+        // v0.36.637: Bagikan hanya aktif kalau ada file yang bisa dibagikan (folder saja tidak cukup)
+        assertEquals(1, Regex("""IconButton\(onClick = onShare, enabled = canShare\)""").findAll(t).count())
         assertTrue("if (allPicked) R.string.berkas_select_none else R.string.berkas_select_all" in t)
+        // v0.36.637 r2: dua baris dan Pilih semua/Kosongkan ikon, bukan teks yang menggencet judul/aksi
+        assertTrue("Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))" in t)
+        assertEquals(1, Regex("""IconButton\(onClick = onAll\)""").findAll(t).count())
+        assertFalse("TextButton(onClick = onAll)" in t)
+        assertTrue("if (allPicked) R.drawable.ic_deselect else R.drawable.ic_select_all" in t)
+        assertTrue("horizontalArrangement = Arrangement.End" in t)
     }
 
     @Test fun bilahTempelDanPanelTampilanTetap() {

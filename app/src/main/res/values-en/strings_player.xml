@@ -85,6 +85,8 @@
     <string name="berkas_flat_none">No files in this folder or its subfolders</string>
     <string name="berkas_menu_open">Open with…</string>
     <string name="berkas_menu_share">Share</string>
+    <string name="berkas_share_files_only">Folders are not shared, only the selected files</string>
+    <string name="berkas_share_too_many">Too many files to share at once, maximum %1$d files</string>
     <string name="berkas_menu_info">Info</string>
     <!-- v0.36.123: File verification (zip CRC32 + SHA-256) -->
     <string name="berkas_verify">Verify (CRC, SHA-256)</string>

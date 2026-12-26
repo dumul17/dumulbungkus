@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.TransactionTooLargeException
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
 import android.widget.Toast
@@ -12,7 +13,7 @@ import app.dumulbungkus.R
 /*
  * v0.36.323 (bedah BerkasScreen batch 3): operasi SAF dan buka/bagikan dipindah verbatim dari BerkasScreen.kt
  * ([docUri], [OpResult], [deleteEntry], [renameEntry], [under], [pruneNested], [BatchResult], [deleteMany],
- * [createEntry], [openWith], [openDefault], [share]). Satu-satunya ubahan: `private` jadi `internal` untuk semua itu;
+ * [createEntry], [openWith], [openDefault], [share], [shareMany]). Satu-satunya ubahan: `private` jadi `internal` untuk semua itu;
  * [viewIntent] dan [pathOf] tetap private (hanya dipakai di sini).
  */
 
@@ -121,17 +122,86 @@ internal fun openDefault(ctx: Context, tree: Uri, e: Entry) {
     }
 }
 
-internal fun share(ctx: Context, tree: Uri, e: Entry) {
-    try {
-        val uri = docUri(tree, e)
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = e.mime.ifEmpty { "*/*" }
-            putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = ClipData.newRawUri("", uri)
+internal fun share(ctx: Context, tree: Uri, e: Entry): Boolean = try {
+    val uri = docUri(tree, e)
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = e.mime.ifEmpty { "*/*" }
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = ClipData.newRawUri("", uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    ctx.startActivity(Intent.createChooser(send, null))
+    true
+} catch (ex: Exception) {
+    GlassToast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
+    false
+}
+
+/** Batas file dalam satu intent bagikan; URI masuk EXTRA_STREAM dan ClipData, jadi pilihan ratusan bisa melewati batas binder. */
+internal const val MAX_SHARE_FILES = 200
+
+/**
+ * File yang bisa ikut dibagikan dari pilihan: folder dan `.part` tidak, duplikat docId sekali saja, urut nama
+ * (lalu jalur induk dan docId supaya seri tetap deterministik). Anak folder terpilih tetap ikut.
+ */
+internal fun shareableEntries(sel: Collection<Entry>): List<Entry> =
+    sel.filter { !it.isDir && !it.isPart }.distinctBy { it.docId }
+        .sortedWith(compareBy<Entry> { it.name.lowercase() }.thenBy { it.parentPath.lowercase() }.thenBy { it.docId })
+
+private fun cleanMime(mime: String): String? {
+    val m = mime.substringBefore(';').trim().lowercase()
+    val slash = m.indexOf('/')
+    if (slash <= 0 || slash == m.lastIndex || m == "*/*") return null
+    return m
+}
+
+/** MIME bersama untuk ACTION_SEND_MULTIPLE: sama persis, sekeluarga jadi `keluarga/*`, campuran/aneh jadi `*/*`. */
+internal fun commonShareMime(mimes: Collection<String>): String {
+    val clean = mimes.map { cleanMime(it) }
+    if (clean.isEmpty() || clean.any { it == null }) return "*/*"
+    val distinct = clean.filterNotNull().distinct()
+    if (distinct.size == 1) return distinct.single()
+    val families = distinct.map { it.substringBefore('/') }.distinct()
+    return if (families.size == 1 && families.single() != "*") families.single() + "/*" else "*/*"
+}
+
+/**
+ * v0.36.637: bagikan banyak file terpilih sekaligus. Satu file tetap jalur [share] lama persis; banyak file memakai
+ * ACTION_SEND_MULTIPLE, semua URI masuk EXTRA_STREAM dan ClipData supaya izin baca menjangkau semuanya, bukan cuma yang pertama.
+ */
+internal fun shareMany(ctx: Context, tree: Uri, sel: Collection<Entry>): Boolean {
+    val entries = shareableEntries(sel)
+    if (entries.isEmpty()) return false
+    if (entries.size > MAX_SHARE_FILES) {
+        GlassToast.makeText(ctx, ctx.getString(R.string.berkas_share_too_many, MAX_SHARE_FILES), Toast.LENGTH_LONG).show()
+        return false
+    }
+    if (sel.any { it.isDir }) {
+        GlassToast.makeText(ctx, R.string.berkas_share_files_only, Toast.LENGTH_SHORT).show()
+    }
+    if (entries.size == 1) return share(ctx, tree, entries.single())
+    return try {
+        val uris = ArrayList(entries.map { docUri(tree, it) })
+        val common = commonShareMime(entries.map { it.mime })
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = common
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            if ('*' in common) {
+                val actual = entries.mapNotNull { cleanMime(it.mime) }.distinct()
+                if (actual.isNotEmpty()) putExtra(Intent.EXTRA_MIME_TYPES, actual.toTypedArray())
+            }
+            clipData = ClipData.newRawUri("", uris.first()).apply {
+                for (uri in uris.drop(1)) addItem(ClipData.Item(uri))
+            }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         ctx.startActivity(Intent.createChooser(send, null))
+        true
+    } catch (ex: TransactionTooLargeException) {
+        GlassToast.makeText(ctx, ctx.getString(R.string.berkas_share_too_many, MAX_SHARE_FILES), Toast.LENGTH_LONG).show()
+        false
     } catch (ex: Exception) {
         GlassToast.makeText(ctx, R.string.berkas_no_app, Toast.LENGTH_SHORT).show()
+        false
     }
 }

@@ -239,32 +239,46 @@ private fun OptCell(@DrawableRes icon: Int?, @StringRes label: Int, on: Boolean,
     }
 }
 
-/** Bilah atas mode Pilih-Banyak: keluar (X), jumlah dipilih, Pilih semua / Kosongkan, Hapus. */
+/** Bilah atas mode Pilih-Banyak dua baris: keluar/jumlah/Pilih semua di atas, aksi ikon di bawah. */
 @Composable
 internal fun SelectBar(
     count: Int,
     allPicked: Boolean,
     onExit: () -> Unit,
     onAll: () -> Unit,
+    canShare: Boolean,
+    onShare: () -> Unit,
     onCopy: () -> Unit,
     onCut: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onExit) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.berkas_select_exit)) }
-        Text(
-            text = stringResource(R.string.berkas_selected, count),
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = onAll) { Text(stringResource(if (allPicked) R.string.berkas_select_none else R.string.berkas_select_all)) }
-        IconButton(onClick = onCopy, enabled = count > 0) { Icon(painterResource(R.drawable.ic_content_copy), stringResource(R.string.berkas_copy)) }
-        IconButton(onClick = onCut, enabled = count > 0) { Icon(painterResource(R.drawable.ic_content_cut), stringResource(R.string.berkas_cut)) }
-        IconButton(onClick = onDelete, enabled = count > 0) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.berkas_delete)) }
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onExit) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.berkas_select_exit)) }
+            Text(
+                text = stringResource(R.string.berkas_selected, count),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onAll) {
+                Icon(
+                    painterResource(if (allPicked) R.drawable.ic_deselect else R.drawable.ic_select_all),
+                    stringResource(if (allPicked) R.string.berkas_select_none else R.string.berkas_select_all),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onShare, enabled = canShare) { Icon(painterResource(R.drawable.ic_share), stringResource(R.string.berkas_menu_share)) }
+            IconButton(onClick = onCopy, enabled = count > 0) { Icon(painterResource(R.drawable.ic_content_copy), stringResource(R.string.berkas_copy)) }
+            IconButton(onClick = onCut, enabled = count > 0) { Icon(painterResource(R.drawable.ic_content_cut), stringResource(R.string.berkas_cut)) }
+            IconButton(onClick = onDelete, enabled = count > 0) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.berkas_delete)) }
+        }
     }
 }
 

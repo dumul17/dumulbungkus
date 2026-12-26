@@ -1,0 +1,1 @@
+Tab Berkas kini bisa membagikan banyak file terpilih sekaligus dari mode Pilih-Banyak, termasuk campuran jenis file, terurut nama dan maksimal 200 file; bilah pilih dua baris berisi ikon, folder tidak ikut, dan satu file tetap memakai cara lama.
