@@ -115,7 +115,9 @@ object SniffHeaders {
     @Synchronized
     fun ownerOf(ctx: Context, url: String, memoryOnly: Boolean = false): String {
         val k = keyOf(url)
-        val alias = if (memoryOnly) memAlias[k] else readAliases(ctx).optString(k).takeIf { it.isNotEmpty() }
+        // orEmpty: optString bisa null (mockable android.jar di unit test mengembalikan nilai bawaan);
+        // tanpa itu isNotEmpty melempar NPE padahal alias memang tidak ada.
+        val alias = if (memoryOnly) memAlias[k] else readAliases(ctx).optString(k).orEmpty().takeIf { it.isNotEmpty() }
         return alias ?: k
     }
 
@@ -129,7 +131,7 @@ object SniffHeaders {
         if (memoryOnly) return mem[ownerOf(ctx, url, memoryOnly = true)] ?: emptyMap()
         val o = readAll(ctx).optJSONObject(ownerOf(ctx, url)) ?: return emptyMap()
         val out = LinkedHashMap<String, String>()
-        for (n in o.keys()) out[n] = o.optString(n)
+        for (n in o.keys()) out[n] = o.optString(n).orEmpty()
         return out
     }
 

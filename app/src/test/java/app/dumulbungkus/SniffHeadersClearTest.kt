@@ -77,6 +77,8 @@ class SniffHeadersClearTest {
         // JSONObject android.jar di unit test JVM mengembalikan nilai bawaan, jadi isi persisten
         // tidak bisa dibuktikan di sini; yang dikunci: get biasa tidak membaca memori penyamaran.
         assertTrue(SniffHeaders.get(ctx(prefs), url).isEmpty())
+        // v0.36.646: ownerOf persisten tanpa alias = alamat sendiri, bukan NPE dari optString stub
+        assertEquals(url, SniffHeaders.ownerOf(ctx(prefs), url))
         // put persisten sesudahnya tidak boleh menghapus titipan penyamaran (dulu `mem.remove(k)`)
         SniffHeaders.put(ctx(prefs), url, mapOf("Cookie" to "biasa=1"))
         assertEquals("samaran=1", SniffHeaders.get(ctx(prefs), url, memoryOnly = true)["Cookie"])
