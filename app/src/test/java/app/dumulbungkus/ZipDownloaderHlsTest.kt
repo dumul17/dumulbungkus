@@ -7,6 +7,7 @@ import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.EngineWire
 import app.dumulbungkus.download.ZipDownloader
 import app.dumulbungkus.download.deferHlsPrefix
+import app.dumulbungkus.download.hlsLeaseEstimate
 import app.dumulbungkus.download.ZipProgress
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.core.HeadProbe
@@ -756,6 +757,54 @@ class ZipDownloaderHlsTest {
         assertTrue(deferHlsPrefix(already = 90_000L, knownSize = -1L, provisional = 300_000L, declared = -1L))
         assertTrue(deferHlsPrefix(already = 90_000L, knownSize = 300_000L, provisional = -1L, declared = 280_000L))
         assertTrue(deferHlsPrefix(already = 90_000L, knownSize = -1L, provisional = -1L, declared = 300_000L))
+        // v0.36.645: chunked/AES tanpa deklarasi dan tanpa catatan ukuran tetap ditunda
+        assertTrue(deferHlsPrefix(already = 90_000L, knownSize = -1L, provisional = -1L, declared = -1L))
+        // sesi pertama chunked: prefix awal tetap dicatat selagi menulis
+        assertTrue(!deferHlsPrefix(already = 0L, knownSize = -1L, provisional = -1L, declared = -1L))
+    }
+
+    /** v0.36.645: lease paralel tidak boleh di bawah rangeLen yang dialokasikan BAOS di muka. */
+    @Test fun leaseEstimateCountsRangeLen() {
+        assertEquals(20_000_000L, hlsLeaseEstimate(known = -1L, seenMax = 0L, rangeLen = 20_000_000L))
+        assertEquals(20_000_000L, hlsLeaseEstimate(known = 3_000_000L, seenMax = 0L, rangeLen = 20_000_000L))
+        assertEquals(3_000_000L, hlsLeaseEstimate(known = 3_000_000L, seenMax = 0L, rangeLen = -1L))
+        assertEquals(2L * 1024 * 1024, hlsLeaseEstimate(known = -1L, seenMax = 0L, rangeLen = -1L))
+    }
+
+    /**
+     * v0.36.645: resume chunked tanpa catatan ukuran, ekor versi lain putus sebelum EOF:
+     * prefix CRC tidak teracuni, run berikutnya versi lama pulih dan COMPLETE.
+     */
+    @Test fun chunkedChangedTailDropDoesNotPoisonPrefixCrc() {
+        val changed = seg1.copyOf(100_000) + FakeServer.pattern(50_000, 44)
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/hls/seg1.ts") { ex, n ->
+            if (n <= 3) FakeServer.serveChunkedCut(ex, changed, 110_000)
+            else FakeServer.serveData(ex, seg1, honorRange = false)
+        }
+        server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val key = HlsIndex.keyOf(name, HlsParser.parseMedia(playlistText, "${server.base}/hls/index.m3u8").units)
+        HlsIndex.save(key, longArrayOf(seg0.size.toLong(), -1L, -1L))
+        HlsIndex.savePrefix(key, HlsIndex.Prefix(1, 100_000L, crcOf(seg1, 100_000)))
+        val folder = MemoryFolder()
+        folder.partials[name] = seg0 + seg1.copyOf(100_000)
+        try {
+            val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertEquals(1, failed.size)
+            val prefix = HlsIndex.loadPrefix(key)!!
+            assertEquals(100_000L, prefix.len)
+            assertEquals(crcOf(seg1, 100_000), prefix.crc)
+            val failed2 = runBlocking { dl.downloadToFolder(plan, folder) { } }
+            assertTrue(failed2.isEmpty())
+            assertTrue(joined.contentEquals(folder.finals.getValue(name)))
+        } finally {
+            HlsIndex.clear(key)
+        }
     }
 
     /**

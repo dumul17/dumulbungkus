@@ -225,6 +225,18 @@ class FakeServer : AutoCloseable {
             ex.endChunks()
         }
 
+        /** v0.36.645: chunked tanpa terminator lalu putus: klien melihat galat transport, bukan EOF bersih. */
+        fun serveChunkedCut(ex: Exchange, data: ByteArray, cutAt: Int) {
+            ex.beginChunked(200, "Content-Type" to "application/octet-stream")
+            var off = 0
+            while (off < cutAt) {
+                val n = minOf(64 * 1024, cutAt - off)
+                ex.chunk(data, off, n)
+                off += n
+            }
+            ex.drop()
+        }
+
         /** Balas hanya status [code] tanpa badan. */
         fun serveStatus(ex: Exchange, code: Int) {
             ex.begin(code, 0)

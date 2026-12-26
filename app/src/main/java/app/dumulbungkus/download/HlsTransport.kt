@@ -851,8 +851,9 @@ internal class HlsTransport(
                     // v0.36.111: pesan byte SEBELUM mengklaim (atomik). Potongan yang paling dekat ditulis (ahead == 0) selalu lolos,
                     // jadi tidak mungkin saling menunggu selamanya; yang lain menunggu sampai anggaran global longgar.
                     val known = sizes[first + next]
-                    // provisional negatif (NB-M2) tetap berguna sebagai perkiraan anggaran, bukan pembanding
-                    val est = if (known > 0L) known else if (known < -1L) -known - 1L else maxOf(seenMax.get(), HLS_UNIT_GUESS_BYTES)
+                    // v0.36.645: rangeLen playlist ikut perkiraan: BAOS dialokasikan sebesar
+                    // itu di muka, lease tebakan 2 MB tidak boleh meloloskannya dari cap.
+                    val est = hlsLeaseEstimate(known, seenMax.get(), units[first + next].rangeLen)
                     // v0.36.642: yang ditahan bukan cuma isi potongan: ByteArrayOutputStream
                     // menumbuhkan array dalamnya sampai ~2x isi dan toByteArray() menyalin
                     // sekali lagi, jadi pesanan dihitung 2x perkiraan supaya cap jujur.
@@ -1178,7 +1179,22 @@ private class HlsLimit(private val inp: InputStream, private var left: Long) : I
  */
 internal fun deferHlsPrefix(already: Long, knownSize: Long, provisional: Long, declared: Long): Boolean {
     val recorded = if (knownSize >= 0L) knownSize else provisional
-    return (already > 0L || recorded >= 0L) && declared != recorded
+    // v0.36.645: chunked/AES tanpa deklarasi DAN tanpa catatan ukuran bukan bukti versi
+    // sama (dulu -1 == -1 dianggap sama): prefix resume tidak maju sebelum EOF, supaya
+    // ekor versi lain yang putus di tengah tidak mengacuni CRC dan memblokir versi lama.
+    // Harga sadar: jeda berulang di potongan chunked besar tidak memajukan catatan
+    // sampai satu sesi mencapai EOF potongan itu.
+    return (already > 0L && declared < 0L) || ((already > 0L || recorded >= 0L) && declared != recorded)
+}
+
+/**
+ * v0.36.645: perkiraan lease satu potongan paralel. Ukuran terbukti/provisional menang,
+ * tapi rentang playlist ([rangeLen]) adalah alokasi BAOS di muka yang persis, jadi
+ * perkiraan tidak boleh di bawahnya; tanpa ketiganya tebakan/terbesar yang terlihat.
+ */
+internal fun hlsLeaseEstimate(known: Long, seenMax: Long, rangeLen: Long): Long {
+    val base = if (known > 0L) known else if (known < -1L) -known - 1L else maxOf(seenMax, HLS_UNIT_GUESS_BYTES)
+    return maxOf(base, rangeLen)
 }
 
 /** v0.36.8: potongan HLS kebesaran untuk ditahan di memori (jalur paralel turun ke satu per satu). */

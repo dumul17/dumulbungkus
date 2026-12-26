@@ -140,6 +140,16 @@ object FolderLedger {
     fun estimated(f: RemoteFile): Boolean = f.sizeUnknown || f.kind.sizeIsEstimate
 
     /**
+     * v0.36.645: hanya HLS/DASH yang sisa `.part`-nya boleh disambung tanpa ukuran pasti
+     * hanya dari jenisnya. File plain ukuran-tak-diketahui (chunked tanpa Content-Length)
+     * tanpa validator kuat tidak punya bukti versi: menyambungnya menempel ekor versi baru
+     * ke prefix lama, jadi mulai dari nol dan sisa lama disisihkan `(lama)`, sejalan
+     * [trackable]. Pengecualian plain bervalidator kuat dinilai [FolderSink.partialSize]
+     * dari catatan `.part`-nya, lalu dibuktikan lagi lewat `If-Range` saat request jalan.
+     */
+    fun resumeEstimated(f: RemoteFile): Boolean = f.kind.sizeIsEstimate
+
+    /**
      * v0.36.178: bolehkah file ini punya catatan? Tidak untuk file biasa (bukan HLS/DASH) yang ukurannya belum diketahui. Kunci
      * ber-"?" tidak membedakan versi: zip repo GitHub (`codeload`, tanpa Content-Length) bernama dan berlink sama walau isinya sudah
      * berganti, sehingga catatan lama dianggap bukti file sudah ada dan unduhan dilewati diam-diam. Tanpa catatan, unduhan jalan dan

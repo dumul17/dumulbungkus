@@ -82,6 +82,14 @@ object ResumeCheck {
     fun ifRangeValidator(v: String?): String? = v?.takeUnless { isWeak(it) }
 
     /**
+     * v0.36.645 r2: validator tersimpan benar-benar kuat (ETag kuat atau tanggal HTTP sah),
+     * bukan sekadar bukan-lemah. Bentuk rusak dari catatan lama tidak boleh jadi izin
+     * menyambung sisa plain ukuran-tak-diketahui.
+     */
+    fun strongValidator(v: String?): Boolean =
+        v != null && !isWeak(v) && (validator(v, null) == v || validator(null, v) == v)
+
+    /**
      * v0.36.587 (M11): validator `If-Range`: ETag kuat atau tanggal Last-Modified.
      * v0.36.594: tanpa keduanya, ETag lemah tetap dicatat sebagai validator lunak. Ia tidak
      * membuktikan byte sama dan tidak dikirim sebagai `If-Range` (perbandingan kuatnya tidak

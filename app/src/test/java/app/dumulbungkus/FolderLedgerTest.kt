@@ -53,6 +53,21 @@ class FolderLedgerTest {
         assertTrue(FolderLedger.done(st, k2) { if (it == "v (720p).mp4") 4_800_000L else null })
     }
 
+    @Test fun resumeEstimatedOnlyHlsDashNotPlainUnknown() {
+        // v0.36.645: plain chunked tanpa ukuran tidak disambung; HLS/DASH tetap perkiraan sah
+        val plain = RemoteFile("/a.zip", "a.zip", 0L, "https://x.example/a.zip", sizeUnknown = true)
+        val plainKnown = RemoteFile("/a.zip", "a.zip", 1000L, "https://x.example/a.zip")
+        val hls = RemoteFile("/v.ts", "v.ts", 0L, HlsMark.mark("https://x.example/v.m3u8"), sizeUnknown = true)
+        val dash = RemoteFile("/v.mp4", "v.mp4", 0L, "https://x.example/v.mp4#dash=%7B%7D", sizeUnknown = true)
+        assertFalse(FolderLedger.resumeEstimated(plain))
+        assertFalse(FolderLedger.resumeEstimated(plainKnown))
+        assertTrue(FolderLedger.resumeEstimated(hls))
+        assertTrue(FolderLedger.resumeEstimated(dash))
+        // estimated ledger lama tidak berubah: plain-unknown tetap tanpa bukti ukuran
+        assertTrue(FolderLedger.estimated(plain))
+        assertFalse(FolderLedger.trackable(plain))
+    }
+
     @Test fun differentFilesQualitiesLinksAndFoldersDoNotClaimEachOther() {
         val base = key()
         assertNotEquals(base, key(path = "/b.mp4"))

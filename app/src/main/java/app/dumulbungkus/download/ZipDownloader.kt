@@ -993,7 +993,7 @@ class ZipDownloader(
      * Jeda dari user tidak menghabiskan percobaan. Mode folder: sisa dari sesi lalu (.part) diteruskan.
      */
     private fun copyOne(c: Ctx, f: RemoteFile, e: Entry): Boolean {
-        c.sink.tag(e.name, f.path, f.size, FolderLedger.estimated(f), FolderLedger.variant(f), FolderLedger.trackable(f))
+        c.sink.tag(e.name, f.path, f.size, FolderLedger.resumeEstimated(f), FolderLedger.variant(f), FolderLedger.trackable(f)) // v0.36.645: plain-unknown hanya disambung bila FolderSink punya validator kuat
         if (!e.open && e.done == 0L) e.done = c.sink.partialSize(e.name, f.size)
         if (e.done > 0L && e.validator == null) {
             c.sink.partialValidator(e.name)?.let { (v, src) -> e.validator = v; e.validatorSource = src }

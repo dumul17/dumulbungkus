@@ -178,4 +178,28 @@ class AppLinkTest {
         assertEquals(0L, sink.partialAccepted(123L, 100L, estimated = false, different = false))
         assertEquals(0L, sink.partialAccepted(123L, 0L, estimated = true, different = true))
     }
+
+    // v0.36.645 r2: plain ukuran-tak-diketahui (size=0) hanya lanjut dengan validator kuat
+    // tersimpan; tanpa/lemah/rusak mulai dari nol. Ukuran pasti dan HLS/DASH tidak berubah.
+    @Test fun folderSinkPlainUnknownNeedsStrongValidator() {
+        val sink = app.dumulbungkus.download.FolderSink
+        val check = app.dumulbungkus.download.ResumeCheck
+        assertTrue(check.strongValidator("\"v1\""))
+        assertTrue(check.strongValidator("Wed, 21 Oct 2015 07:28:00 GMT"))
+        assertFalse(check.strongValidator("W/\"v1\""))
+        assertFalse(check.strongValidator("v1"))
+        assertFalse(check.strongValidator(""))
+        assertFalse(check.strongValidator(null))
+        // size=0 + kuat: len>size bukan penolakan, sisa diteruskan untuk dibuktikan If-Range
+        assertEquals(123L, sink.partialAccepted(123L, 0L, estimated = false, different = false, strongValidator = true))
+        // size=0 tanpa kuat: tidak disambung buta
+        assertEquals(0L, sink.partialAccepted(123L, 0L, estimated = false, different = false, strongValidator = false))
+        // identitas beda tetap menang atas validator kuat
+        assertEquals(0L, sink.partialAccepted(123L, 0L, estimated = false, different = true, strongValidator = true))
+        // ukuran pasti: validator kuat tidak mengizinkan sisa melewati ukuran asli
+        assertEquals(0L, sink.partialAccepted(123L, 100L, estimated = false, different = false, strongValidator = true))
+        assertEquals(100L, sink.partialAccepted(100L, 100L, estimated = false, different = false, strongValidator = false))
+        // HLS/DASH perkiraan tetap jalan tanpa validator kuat
+        assertEquals(123L, sink.partialAccepted(123L, 0L, estimated = true, different = false, strongValidator = false))
+    }
 }

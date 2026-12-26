@@ -36,5 +36,11 @@ class ValidatorBoundaryTest {
         // begin tetap satu-satunya penulis catatan sesudah .part dibuka/disisihkan
         val begin = body(src, "override fun begin", "override fun write")
         assertTrue(begin.indexOf("setAside") in 0 until begin.indexOf("PartIdentity.put"))
+        // v0.36.645 r2: izin plain-unknown hanya dari validator tags (identitas SAME di tag),
+        // bukan baca prefs langsung; size=0 tidak kena cek len>size.
+        val partialSize = body(src, "override fun partialSize", "private fun asideName")
+        assertTrue("ResumeCheck.strongValidator(tags[name]?.validator)" in partialSize)
+        assertTrue("size > 0L && len > size" in partialSize)
+        assertEquals(emptyList<String>(), partialSize.lines().filter { "strongValidator(PartIdentity.get" in it })
     }
 }

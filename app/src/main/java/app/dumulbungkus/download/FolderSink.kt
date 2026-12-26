@@ -223,9 +223,16 @@ class FolderSink(
      * atau lebih besar dari file aslinya disisihkan [begin] (diganti nama), bukan dihapus.
      */
     override fun partialSize(name: String, size: Long): Long {
+        val estimated = name in estimates
+        // v0.36.645 r2: plain ukuran-tak-diketahui boleh lanjut hanya kalau catatan .part
+        // (sudah disaring identitas SAME di tag) membawa validator kuat/tanggal. Validator
+        // itu dikirim sebagai If-Range oleh transport sekuensial; versi beda dijawab 200/
+        // validator beda dan diulang dari awal sebelum byte disambung. Tanpa/lemah/rusak:
+        // mulai dari nol, sisa lama disisihkan begin().
+        val strongValidator = ResumeCheck.strongValidator(tags[name]?.validator)
         // v0.36.640: ukuran HLS/DASH hanya perkiraan (playlist media/audio/subtitle bahkan 0);
         // .part sehatnya dulu selalu ditolak di sini lalu disisihkan (lama) saat begin dari nol.
-        if (size <= 0L && name !in estimates) return 0L
+        if (size <= 0L && !estimated && !strongValidator) return 0L
         val parts = split(name)
         if (parts.isEmpty()) return 0L
         val dir = existingDir(parts.dropLast(1))
@@ -242,11 +249,13 @@ class FolderSink(
             Log.i(TAG, "identitas beda, .part tidak disambung: $name (${len}B)")
             return 0L
         }
-        if (len > size && name !in estimates) {
+        // size=0 pada plain-unknown bukan ukuran asli: len>0 tidak boleh ditolak sebagai
+        // "lebih besar" kalau validator kuat di atas sudah mengizinkan penilaian lanjut.
+        if (size > 0L && len > size && !estimated) {
             Log.i(TAG, ".part lebih besar dari file asli, tidak disambung: $name (${len}B > ${size}B)")
             return 0L
         }
-        return partialAccepted(len, size, name in estimates, verdict == PartIdentity.Verdict.DIFFERENT)
+        return partialAccepted(len, size, estimated, verdict == PartIdentity.Verdict.DIFFERENT, strongValidator)
     }
 
     /** Nama `.part` cadangan yang masih bebas: `05.mp4` jadi `05 (lama).mp4.part`, lalu `05 (lama 2).mp4.part`, dst. */
@@ -550,11 +559,21 @@ class FolderSink(
         /** v0.36.626 r2: .part hanya dipakai ulang beginFresh bila tidak lebih panjang dari hasil gabungan. */
         internal fun reusePart(existingLength: Long, wholeSize: Int): Boolean = existingLength <= wholeSize
 
-        /** v0.36.640: .part ukuran perkiraan/tidak diketahui diteruskan; ukuran pasti tetap jadi batas. */
-        internal fun partialAccepted(len: Long, size: Long, estimated: Boolean, different: Boolean): Long = when {
+        /**
+         * v0.36.640: .part ukuran perkiraan diteruskan; ukuran pasti tetap jadi batas.
+         * v0.36.645 r2: plain size=0 hanya diteruskan dengan validator kuat tersimpan.
+         */
+        internal fun partialAccepted(
+            len: Long,
+            size: Long,
+            estimated: Boolean,
+            different: Boolean,
+            strongValidator: Boolean = false,
+        ): Long = when {
             len <= 0L || different -> 0L
             estimated -> len
-            size <= 0L || len > size -> 0L
+            size <= 0L -> if (strongValidator) len else 0L
+            len > size -> 0L
             else -> len
         }
 
