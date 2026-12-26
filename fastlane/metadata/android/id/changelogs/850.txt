@@ -1,0 +1,1 @@
+Playlist HLS dengan offset BYTERANGE atau IV AES-128 yang rusak kini gagal terang, bukan mengunduh byte yang salah lalu menyatakannya selesai. BYTERANGE dan IV yang valid tetap jalan seperti biasa.

@@ -147,6 +147,20 @@ class ResumeCheckTest {
         assertTrue(media("0@0").problem!!.contains("BYTERANGE"))
         assertTrue(media("-5@0").problem!!.contains("BYTERANGE"))
         assertTrue(media("abc").problem!!.contains("BYTERANGE"))
+        // v0.36.639: offset ada tapi rusak bukan lanjutan diam-diam
+        for (bad in listOf("100@abc", "100@-5", "100@5@6", "100@", "100@99999999999999999999")) {
+            assertTrue(bad, media(bad).problem!!.contains("BYTERANGE"))
+        }
+        fun playlist(extra: String) = HlsParser.parseMedia(
+            "#EXTM3U\n$extra\n#EXTINF:6.0,\nseg.ts\n#EXT-X-ENDLIST\n", base,
+        )
+        assertNull(playlist("#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"100@0\"").problem)
+        assertTrue(playlist("#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"100@xyz\"").problem!!.contains("BYTERANGE"))
+        assertNull(playlist("#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"").problem)
+        assertNull(playlist("#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\",IV=0x0123456789abcdef0123456789abcdef").problem)
+        for (badIv in listOf("0xzz", "0x", "", "0x0123456789abcdef0123456789abcdef00")) {
+            assertTrue(badIv, playlist("#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\",IV=$badIv").problem!!.contains("IV"))
+        }
     }
 
     @Test fun endProofMatrix() {

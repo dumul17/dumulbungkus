@@ -1,0 +1,1 @@
+HLS playlists with a malformed BYTERANGE offset or AES-128 IV now fail clearly instead of downloading the wrong bytes and calling them complete. Valid BYTERANGE and IV values still work as before.

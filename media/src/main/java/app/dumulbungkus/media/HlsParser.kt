@@ -202,7 +202,11 @@ object HlsParser {
                     val method = a["METHOD"].orEmpty().uppercase(Locale.ROOT)
                     key = when (method) {
                         "", "NONE" -> null
-                        "AES-128" -> HlsKey(method, resolve(base, a["URI"].orEmpty()), ivOf(a["IV"]))
+                        "AES-128" -> {
+                            val iv = ivOf(a["IV"])
+                            if (a["IV"] != null && iv == null && problem == null) problem = "IV AES-128 tidak valid: ${a["IV"]}"
+                            HlsKey(method, resolve(base, a["URI"].orEmpty()), iv)
+                        }
                         else -> {
                             problem = "terenkripsi $method (DRM), tidak bisa diunduh"
                             null
@@ -239,6 +243,7 @@ object HlsParser {
                     if (r != null) {
                         len = r.first
                         start = if (r.second >= 0) r.second else if (lastEndUrl == url) lastEnd else 0L
+                        if (len > Long.MAX_VALUE - start && problem == null) problem = "EXT-X-BYTERANGE tidak valid: lanjutan melewati batas"
                         lastEnd = start + len
                         lastEndUrl = url
                     }
@@ -264,17 +269,20 @@ object HlsParser {
         return HlsMedia(units, !ended, dur, problem, ext, firstSegExt)
     }
 
-    /** "len@off" atau "len" -> (len, off atau -1). */
+    /** "len@off" atau "len" -> (len, off atau -1); offset yang ada tapi rusak = null, bukan lanjutan diam-diam. */
     private fun byteRange(s: String): Pair<Long, Long>? {
-        val len = s.substringBefore('@').trim().toLongOrNull()?.takeIf { it > 0L } ?: return null // v0.36.104: panjang 0 atau negatif ditolak
-        val off = if (s.contains('@')) s.substringAfter('@').trim().toLongOrNull()?.takeIf { it >= 0L } ?: -1L else -1L
+        val parts = s.trim().split('@')
+        if (parts.size > 2) return null
+        val len = parts[0].trim().toLongOrNull()?.takeIf { it > 0L } ?: return null // v0.36.104: panjang 0 atau negatif ditolak
+        val off = if (parts.size == 2) parts[1].trim().toLongOrNull()?.takeIf { it >= 0L } ?: return null else -1L
+        if (off >= 0L && len > Long.MAX_VALUE - off) return null
         return Pair(len, off)
     }
 
     /** "0x0123..." -> 16 byte (diisi nol di depan kalau lebih pendek); null kalau tidak ada atau tidak valid. */
     private fun ivOf(s: String?): ByteArray? {
         if (s.isNullOrEmpty()) return null
-        var h = s.removePrefix("0x").removePrefix("0X")
+        var h = s.trim().removePrefix("0x").removePrefix("0X")
         if (h.length % 2 != 0) h = "0$h"
         if (h.isEmpty() || h.length > 32 || !h.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
         val raw = ByteArray(h.length / 2) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
