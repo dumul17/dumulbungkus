@@ -65,6 +65,19 @@ class HlsIoTest {
         assertFalse(HlsIo.headersFor(hdr, "https://www.example.com/m.m3u8", "bukan-url").containsKey("Cookie"))
     }
 
+    @Test fun jalurAbaCookieHanyaDiSitusPemilik() {
+        // v0.36.646: saring per tujuan dari pemilik asal yang sama; lompatan ke B tidak
+        // menghapus cookie untuk tujuan berikutnya yang kembali ke A.
+        val owner = "https://www.example.com/master.m3u8"
+        assertEquals("s=1", HlsIo.headersFor(hdr, owner, "https://cdn.example.com/variant.m3u8")["Cookie"])
+        assertFalse(HlsIo.headersFor(hdr, owner, "https://cdn.other.net/variant.m3u8").containsKey("Cookie"))
+        assertEquals("s=1", HlsIo.headersFor(hdr, owner, "https://www.example.com/seg.ts")["Cookie"])
+        assertEquals("s=1", HlsIo.headersFor(hdr, owner, "https://www.example.com/key.bin")["Cookie"])
+        // turun HTTPS->HTTP di situs sama tetap tanpa rahasia, kembali HTTPS dapat lagi
+        assertFalse(HlsIo.headersFor(hdr, owner, "http://www.example.com/seg.ts").containsKey("Cookie"))
+        assertEquals("s=1", HlsIo.headersFor(hdr, owner, "https://www.example.com/seg2.ts")["Cookie"])
+    }
+
     @Test fun loaderRelatifDariAlamatFinalRedirect() {
         val loaded = HlsLoader.load("https://a.example/master.m3u8") { u ->
             if (u.contains("master")) {

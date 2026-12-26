@@ -199,6 +199,37 @@ class ZipDownloaderHlsTest {
         assertEquals("https://contoh.example/tonton", refererByPath["/final/seg0.ts"])
     }
 
+    @Test fun masterVariantCdnSegmentsBackToOriginKeepCookie() {
+        // v0.36.646 jalur A->B->A: master localhost, varian 127.0.0.1 (beda situs, tanpa
+        // Cookie), segmen absolut kembali ke localhost wajib membawa Cookie lagi. Dulu
+        // ownedHeaders ditimpa hasil saringan di varian, segmen A kehilangan cookie (403).
+        val cookies = CopyOnWriteArrayList<Pair<String, String?>>()
+        fun capture(path: String, ex: Exchange) { cookies += path to ex.header("Cookie") }
+        val port = server.base.substringAfterLast(':')
+        val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nhttp://127.0.0.1:$port/variant.m3u8\n"
+        server.route("/aba/master.m3u8") { ex, _ -> capture("/aba/master.m3u8", ex); FakeServer.serveData(ex, master.toByteArray(), honorRange = false) }
+        val media = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nhttp://localhost:$port/aba/seg0.ts\n#EXTINF:4.0,\nhttp://localhost:$port/aba/seg1.ts\n#EXT-X-ENDLIST\n"
+        server.route("/variant.m3u8") { ex, _ -> capture("/variant.m3u8", ex); FakeServer.serveData(ex, media.toByteArray(), honorRange = false) }
+        server.route("/aba/seg0.ts") { ex, _ -> capture("/aba/seg0.ts", ex); FakeServer.serveData(ex, seg0, honorRange = false) }
+        server.route("/aba/seg1.ts") { ex, _ -> capture("/aba/seg1.ts", ex); FakeServer.serveData(ex, seg1, honorRange = false) }
+        val file = RemoteFile(
+            path = "/Album/video.ts",
+            name = "video.ts",
+            size = 500_000L,
+            dlink = HlsMark.mark("http://localhost:$port/aba/master.m3u8"),
+        )
+        val extractor = HlsFakeExtractor(headers = mapOf("Cookie" to "sesi=rahasia", "Referer" to "https://contoh.example/tonton"))
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val out = ByteArrayOutputStream()
+        val failed = runBlocking { dl.downloadToZip(share(file), out) {} }
+        assertTrue(failed.isEmpty())
+        val cookieByPath = cookies.toMap()
+        assertEquals("sesi=rahasia", cookieByPath["/aba/master.m3u8"])
+        assertNull(cookieByPath["/variant.m3u8"])
+        assertEquals("sesi=rahasia", cookieByPath["/aba/seg0.ts"])
+        assertEquals("sesi=rahasia", cookieByPath["/aba/seg1.ts"])
+    }
+
     @Test fun emptySegment200FailsInsteadOfCompletingZeroBytes() {
         // v0.36.581: segmen membalas 200 tanpa isi (token kedaluwarsa) tidak boleh jadi COMPLETE 0 byte
         server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }

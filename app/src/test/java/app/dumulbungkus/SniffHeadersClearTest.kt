@@ -83,8 +83,45 @@ class SniffHeadersClearTest {
         SniffHeaders.clearMemory()
         assertTrue(SniffHeaders.get(ctx(prefs), url, memoryOnly = true).isEmpty())
         val get = badan(src("storage/SniffHeaders.kt"), "fun get(ctx: Context")
-        assertTrue("get penyamaran harus hanya memori", "if (memoryOnly) return mem[keyOf(url)]" in get)
+        assertTrue("get penyamaran harus hanya memori", "if (memoryOnly) return mem[ownerOf(ctx, url, memoryOnly = true)]" in get)
         assertFalse("get biasa membaca memori penyamaran", "mem[keyOf(url)]?.let" in get)
+    }
+
+    @Test fun aliasVarianMengikutiMasterTerbaruDanTidakMenggusur() {
+        // v0.36.646: 21 varian/rendition satu master = 21 alias, bukan 21 salinan cookie;
+        // titipan unduhan lain tidak tergusur dan cookie berotasi langsung terbaca varian.
+        val prefs = PrefsPalsu()
+        val ctx = ctx(prefs)
+        SniffHeaders.clearMemory()
+        val master = "https://a.example/master.m3u8"
+        SniffHeaders.put(ctx, master, mapOf("Cookie" to "sesi=lama", "Referer" to "https://a.example/tonton"), memoryOnly = true)
+        for (i in 0 until 21) SniffHeaders.putAlias(ctx, "https://cdn.other.net/v$i.m3u8", master, memoryOnly = true)
+        for (i in 0 until 29) SniffHeaders.put(ctx, "https://lain$i.example/f.mp4", mapOf("Cookie" to "x=$i"), memoryOnly = true)
+        assertEquals("sesi=lama", SniffHeaders.get(ctx, "https://cdn.other.net/v0.m3u8", memoryOnly = true)["Cookie"])
+        assertEquals(master, SniffHeaders.ownerOf(ctx, "https://cdn.other.net/v0.m3u8", memoryOnly = true))
+        // cookie master berotasi: alias membaca yang baru, bukan salinan basi
+        SniffHeaders.put(ctx, master, mapOf("Cookie" to "sesi=baru"), memoryOnly = true)
+        assertEquals("sesi=baru", SniffHeaders.get(ctx, "https://cdn.other.net/v20.m3u8", memoryOnly = true)["Cookie"])
+        // master tanpa header lagi: alias dibuang, titipan basi tidak bangkit
+        SniffHeaders.putAlias(ctx, "https://cdn.other.net/v0.m3u8", "", memoryOnly = true)
+        assertTrue(SniffHeaders.get(ctx, "https://cdn.other.net/v0.m3u8", memoryOnly = true).isEmpty())
+        // put kosong membuang entri basi di alamat itu sendiri
+        SniffHeaders.put(ctx, master, emptyMap(), memoryOnly = true)
+        assertTrue(SniffHeaders.get(ctx, "https://cdn.other.net/v1.m3u8", memoryOnly = true).isEmpty())
+        SniffHeaders.clearMemory()
+    }
+
+    @Test fun aliasKeDiriSendiriTidakMenghapusHeaderMaster() {
+        // v0.36.646: putAlias(url, url) dulu menghapus entri header di alamat itu sendiri.
+        val prefs = PrefsPalsu()
+        val ctx = ctx(prefs)
+        SniffHeaders.clearMemory()
+        val master = "https://a.example/master.m3u8"
+        SniffHeaders.put(ctx, master, mapOf("Cookie" to "sesi=1"), memoryOnly = true)
+        SniffHeaders.putAlias(ctx, master, master, memoryOnly = true)
+        assertEquals("sesi=1", SniffHeaders.get(ctx, master, memoryOnly = true)["Cookie"])
+        assertEquals(master, SniffHeaders.ownerOf(ctx, master, memoryOnly = true))
+        SniffHeaders.clearMemory()
     }
 
     private fun src(jalur: String) = AkarSumber.berkas(jalur).readText()

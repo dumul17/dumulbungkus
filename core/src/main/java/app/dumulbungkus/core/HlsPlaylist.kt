@@ -13,4 +13,6 @@ class HlsPlaylist(
     val type: String = "",
     /** Tinggi video terbesar yang tertulis di playlist (RESOLUTION=WxH); 0 = playlist tidak menyebutnya. */
     val height: Int = 0,
+    /** v0.36.646: pemilik [headers] kalau beda dari [url] final redirect; disaring per tujuan dari sini. Null = [url]. */
+    val headerOwner: String? = null,
 )

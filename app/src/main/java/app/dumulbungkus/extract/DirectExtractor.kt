@@ -73,10 +73,12 @@ object DirectLanes {
 class DirectExtractor(
     /** v0.36.5: jalur yang dilayani instance ini ([DirectSource.id] = jalur utama, atau salah satu [DirectLanes.extra]). */
     private val laneId: String = DirectSource.id,
-    /** v0.36.643: titipkan header master ke alamat varian/rendition (sudah disaring per tujuan oleh pemanggil). */
-    private val rememberHeaders: (from: String, to: String, base: String) -> Unit = { _, _, _ -> },
+    /** v0.36.646: alamat turunan (varian/rendition) jadi alias header pemilik [from], tanpa salinan cookie. */
+    private val rememberHeaders: (from: String, to: String) -> Unit = { _, _ -> },
     /** v0.36.0: header titipan browser mini (`SniffHeaders`) untuk sebuah alamat; kosong = tidak ada (link biasa). */
     private val headersFor: (String) -> Map<String, String> = { emptyMap() },
+    /** v0.36.646: alamat pemilik header titipan [headersFor] (target alias); null = alamat itu sendiri. */
+    private val ownerFor: (String) -> String? = { null },
 ) : Extractor {
 
     override val id: String get() = laneId
@@ -93,6 +95,10 @@ class DirectExtractor(
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
+
+    /** v0.36.646: header titipan [from] disaring per tujuan dari pemilik asalnya, tidak pernah ditimpa hasil saringan. */
+    private fun headersTo(from: String, target: String): Map<String, String> =
+        HlsIo.headersFor(headersFor(from), ownerFor(from) ?: from, target)
 
     private class Probe(
         val size: Long, // 0 = tidak diketahui
@@ -114,7 +120,7 @@ class DirectExtractor(
         // v0.36.7: playlist HLS yang jelas (penanda #hls atau ujung .m3u8) langsung dibaca, tanpa Cek ukuran
         if (HlsMark.isMarked(url) || isPlaylistPath(u)) return@withContext fetchHls(u, null, scope)
 
-        val p = probe(u, headersFor(u.toString()), scope)
+        val p = probe(u, headersTo(u.toString(), u.toString()), scope)
 
         val type = p.type.substringBefore(';').trim().lowercase(Locale.ROOT)
         val attachment = p.disposition?.contains("attachment", ignoreCase = true) == true
@@ -126,7 +132,7 @@ class DirectExtractor(
         // jenis isi yang umum dipakai server untuk playlist yang salah label, dan kecil: intip isinya
         if (!attachment && mightBePlaylist(u, p, type)) {
             val got = try {
-                getText(plainUrl(u), headersFor(u.toString()), scope)
+                getText(plainUrl(u), headersTo(u.toString(), plainUrl(u)), scope)
             } catch (_: IOException) {
                 scope.check() // dibatalkan bukan "bukan playlist": jangan lanjut membangun hasil Cek
                 null
@@ -157,17 +163,18 @@ class DirectExtractor(
             val parts = DashMark.parse(file.dlink)
             if (parts != null) {
                 val hdr = headersFor(file.dlink) + mapOf("Accept-Encoding" to "identity")
-                return listOf(DownloadSource("dash", parts.video, hdr, null, dash = true, dashAudio = parts.audio))
+                return listOf(DownloadSource("dash", parts.video, hdr, null, dash = true, dashAudio = parts.audio, headerOwner = ownerFor(file.dlink)))
             }
         }
         // v0.36.7: playlist HLS: alamat dasar tanpa penanda, header browser mini tetap ikut (Referer dan cookie sering wajib)
         if (file.kind == MediaKind.HLS) {
             val hdr = headersFor(file.dlink) + mapOf("Accept-Encoding" to "identity")
-            return listOf(DownloadSource("hls", HlsMark.plain(file.dlink), hdr, null, hls = true))
+            return listOf(DownloadSource("hls", HlsMark.plain(file.dlink), hdr, null, hls = true, headerOwner = ownerFor(file.dlink)))
         }
         // identity: OkHttp tidak menambah gzip sendiri, jadi ukuran dan Range selalu menyangkut byte file yang asli
         // header browser mini (UA, Referer, Cookie) lebih dulu; identity tetap menang supaya ukuran dan Range menyangkut byte asli
-        val headers = headersFor(file.dlink) + mapOf("Accept-Encoding" to "identity")
+        // v0.36.646: file biasa satu tujuan: saring sekarang dari pemilik asal (alias varian CDN tidak membawa cookie master)
+        val headers = headersTo(file.dlink, file.dlink) + mapOf("Accept-Encoding" to "identity")
         // file yang memang .html tidak ditolak sebagai "halaman web"
         val html = file.name.endsWith(".html", ignoreCase = true) || file.name.endsWith(".htm", ignoreCase = true)
         return listOf(DownloadSource("langsung", file.dlink, headers, if (html) null else DirectSource::explainHtml))
@@ -182,9 +189,10 @@ class DirectExtractor(
     private fun fetchDash(full: String, scope: ExtractScope): ShareInfo {
         val parts = DashMark.parse(full) ?: throw FriendlyException(R.string.err_fb_video_invalid)
         val headers = headersFor(full)
+        val owner = ownerFor(full) ?: full
         val vUrl = DirectLinks.parse(parts.video) ?: throw FriendlyException(R.string.err_fb_video_invalid)
         if (vUrl.scheme != "https") throw FriendlyException(R.string.err_http_unsupported)
-        val pv = probe(vUrl, headers, scope)
+        val pv = probe(vUrl, HlsIo.headersFor(headers, owner, vUrl.toString()), scope)
         if (pv.type.substringBefore(';').trim().lowercase(Locale.ROOT) == "text/html") throw FriendlyException(R.string.err_html_direct)
         var total = pv.size
         var unknown = pv.size <= 0L
@@ -193,7 +201,7 @@ class DirectExtractor(
         if (aRaw != null) {
             val aUrl = DirectLinks.parse(aRaw) ?: throw FriendlyException(R.string.err_fb_audio_invalid)
             if (aUrl.scheme != "https") throw FriendlyException(R.string.err_http_unsupported)
-            val pa = probe(aUrl, headers, scope)
+            val pa = probe(aUrl, HlsIo.headersFor(headers, owner, aUrl.toString()), scope)
             if (pa.type.substringBefore(';').trim().lowercase(Locale.ROOT) == "text/html") throw FriendlyException(R.string.err_html_direct)
             audioSize = pa.size
             if (pa.size <= 0L) unknown = true else total += pa.size
@@ -298,7 +306,8 @@ class DirectExtractor(
     private fun fetchHls(u: HttpUrl, preloaded: Pair<String, String>?, scope: ExtractScope): ShareInfo {
         val url = plainUrl(u)
         val headers = headersFor(u.toString())
-        val (text, finalUrl) = preloaded ?: getText(url, headers, scope)
+        val owner = ownerFor(u.toString()) ?: url
+        val (text, finalUrl) = preloaded ?: getText(url, HlsIo.headersFor(headers, owner, url), scope)
         if (!HlsParser.isPlaylist(text)) throw FriendlyException(R.string.err_not_hls)
         val base = hlsBaseName(u)
 
@@ -322,12 +331,12 @@ class DirectExtractor(
             )
         }
 
-        val owned = HlsIo.headersFor(headers, url, finalUrl) // r2: saring dari alamat asal sebelum pemilik berpindah ke final
-        val choices = loadChoices(variants, finalUrl, owned, scope)
+        // v0.36.646: varian/rendition disaring per tujuan dari pemilik asal, bukan dari final redirect
+        val choices = loadChoices(variants, finalUrl, headers, owner, scope)
         val used = HashSet<String>()
         val files = choices.mapIndexed { i, ch ->
             val v = ch.variant
-            rememberHeaders(u.toString(), v.url, finalUrl) // v0.36.643: unduhan varian Beranda tidak lagi kehilangan titipan master
+            rememberHeaders(u.toString(), v.url) // v0.36.646: alias ke pemilik master, bukan salinan cookie per varian
             val tag = when {
                 v.height > 0 -> "${v.height}p"
                 v.bandwidth > 0L -> "${v.bandwidth / 1000}k"
@@ -345,9 +354,9 @@ class DirectExtractor(
             )
         }
         // v0.36.132: trek suara terpisah (hanya audio) dan subtitle WebVTT ikut jadi baris file; tidak tercentang bawaannya
-        val extras = renditionChoices(text, finalUrl, owned, scope)
+        val extras = renditionChoices(text, finalUrl, headers, owner, scope)
         val extraFiles = extras.map { ch ->
-            rememberHeaders(u.toString(), ch.variant.url, finalUrl)
+            rememberHeaders(u.toString(), ch.variant.url)
             val ext = if (ch.kind == "sub") "vtt" else if (ch.media?.ext == "mp4") "m4a" else (ch.media?.ext ?: "m4a")
             val tag = if (ch.kind == "sub") "sub" else "audio"
             val label = ch.extraLabel.orEmpty().substringAfter("· ", "").substringBeforeLast(" (.").trim()
@@ -370,8 +379,8 @@ class DirectExtractor(
      * durasi); yang DRM, live, atau gagal dimuat dilewati diam-diam, karena ini hanya tambahan. Subtitle tidak dimuat dulu
      * (isinya baru dibaca waktu diunduh). Tidak pernah melempar kecuali dibatalkan.
      */
-    private fun renditionChoices(text: String, base: String, headers: Map<String, String>, scope: ExtractScope): List<HlsChoice> {
-        val host = base // v0.36.643 r2: alamat final master pemilik header yang sudah disaring dari alamat asal
+    private fun renditionChoices(text: String, base: String, headers: Map<String, String>, owner: String, scope: ExtractScope): List<HlsChoice> {
+        val host = owner // v0.36.646: pemilik header asal; base final hanya dasar relatif
         val out = ArrayList<HlsChoice>()
         var audio = 0
         var subs = 0
@@ -422,8 +431,8 @@ class DirectExtractor(
      * Muat playlist media tiap kualitas (paling banyak [MAX_VARIANTS]) untuk durasi dan jenis isinya. Yang tidak bisa diunduh
      * (DRM, live, gagal dimuat) dibuang; terurut dari yang terbaik. Tidak ada yang tersisa = [FriendlyException] dengan alasannya.
      */
-    private fun loadChoices(variants: List<HlsVariant>, base: String, headers: Map<String, String>, scope: ExtractScope): List<HlsChoice> {
-        val host = base // v0.36.643 r2: alamat final master pemilik header yang sudah disaring dari alamat asal
+    private fun loadChoices(variants: List<HlsVariant>, base: String, headers: Map<String, String>, owner: String, scope: ExtractScope): List<HlsChoice> {
+        val host = owner // v0.36.646: pemilik header asal; base final hanya dasar relatif
         val sorted = variants.distinctBy { it.url }
             .sortedWith(compareByDescending<HlsVariant> { it.height }.thenByDescending { it.bandwidth })
             .take(MAX_VARIANTS)
@@ -461,13 +470,13 @@ class DirectExtractor(
         }
         val plain = plainUrl(u)
         val headers = headersFor(u.toString())
-        val (text, finalUrl) = getText(plain, headers, scope)
+        val owner = ownerFor(u.toString()) ?: plain
+        val (text, finalUrl) = getText(plain, HlsIo.headersFor(headers, owner, plain), scope)
         if (!HlsParser.isPlaylist(text)) throw FriendlyException(R.string.err_not_hls)
         val variants = HlsParser.parseMaster(text, finalUrl) ?: return@withContext null
-        val owned = HlsIo.headersFor(headers, plain, finalUrl) // r2: saring dari alamat asal sebelum pemilik berpindah ke final
-        val choices = loadChoices(variants, finalUrl, owned, scope) + renditionChoices(text, finalUrl, owned, scope)
-        for (ch in choices) rememberHeaders(u.toString(), ch.variant.url, finalUrl)
-        choices // v0.36.132: hanya audio dan subtitle di bawah kualitas video
+        // v0.36.646: jangan titipkan semua pilihan sebelum dialog; yang dipilih saja dialiaskan pemanggil
+        // (chooseHls), dialog batal tidak meninggalkan titipan persisten.
+        loadChoices(variants, finalUrl, headers, owner, scope) + renditionChoices(text, finalUrl, headers, owner, scope)
     }
 
     /** Satu permintaan `Range: bytes=0-0`. Server yang menolak Range (416) diulang tanpa Range; isinya tidak pernah dibaca. */

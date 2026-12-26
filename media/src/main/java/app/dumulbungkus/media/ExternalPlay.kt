@@ -48,7 +48,18 @@ object ExternalPlay {
      * urut dari yang dicoba lebih dulu. Panggil dari thread IO. v0.36.363: tidak lagi menerima `Extractor` (media tidak mengimpor extract).
      */
     fun resolveAll(resolve: (HeadProbe) -> List<DownloadSource>): List<DownloadSource> =
-        resolve(probe).filter { it.url.startsWith("http", ignoreCase = true) }
+        resolve(probe)
+            .filter { it.url.startsWith("http", ignoreCase = true) }
+            // v0.36.646: sumber HLS membawa header pemilik asal utuh (alias varian tidak menyalin
+            // cookie); saring ke alamat tujuan di sini supaya mode Proxy/Langsung tidak mengirim
+            // cookie situs master ke varian CDN lain atau menyerahkannya ke pemutar luar.
+            .map { s ->
+                DownloadSource(
+                    s.tag, s.url,
+                    HlsIo.headersFor(s.headers, s.headerOwner ?: s.url, s.url),
+                    s.explainHtml, s.hls, s.dash, s.dashAudio,
+                )
+            }
 
     /** Jenis media dari nama file; bawaan video/mp4. */
     fun mimeOf(name: String): String =

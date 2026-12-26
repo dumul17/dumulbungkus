@@ -5,7 +5,6 @@ import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.storage.Prefs
-import app.dumulbungkus.media.HlsIo
 import app.dumulbungkus.storage.SniffHeaders
 import java.io.IOException
 import app.dumulbungkus.core.LinkSource
@@ -88,21 +87,19 @@ interface Extractor : LinkSource {
  */
 /** v0.36.633: [privateHeaders] = unduhan tab penyamaran, header titipan diambil dari memori saja. */
 class Extractors(ctx: Context, onProgress: (String) -> Unit = {}, privateHeaders: Boolean = false) {
-    // v0.36.643 r2: titipan master diteruskan ke varian/rendition, disaring dua tahap asal->final->tujuan (cookie tidak bocor lintas situs);
-    // titipan tujuan yang sudah ada tidak ditimpa titipan master.
-    private val remember: (String, String, String) -> Unit = { from, to, base ->
+    // v0.36.646: varian/rendition jadi alias ke pemilik header master, selalu menimpa titipan basi
+    // (cookie berotasi/akun lain tidak dipertahankan); master tanpa header membuang alias lama.
+    private val remember: (String, String) -> Unit = { from, to ->
         val src = SniffHeaders.get(ctx, from, memoryOnly = privateHeaders)
-        if (src.isNotEmpty() && SniffHeaders.get(ctx, to, memoryOnly = privateHeaders).isEmpty()) {
-            SniffHeaders.put(ctx, to, HlsIo.headersFor(HlsIo.headersFor(src, from, base), base, to), memoryOnly = privateHeaders)
-        }
+        SniffHeaders.putAlias(ctx, to, if (src.isEmpty()) "" else SniffHeaders.ownerOf(ctx, from, memoryOnly = privateHeaders), memoryOnly = privateHeaders)
     }
     private val all: List<Extractor> = listOf(
         TeraBoxExtractor(parallelOptIn = { Prefs.teraParallel(ctx) }, cookieProvider = { CookieStore.load(ctx) }),
         // login Google (Drive privat): status dan token dibaca lewat ctx hanya saat dipakai, bukan saat dibuat
         DriveExtractor(signedIn = { DriveAuth.signedIn(ctx) }, token = { DriveAuth.accessToken(ctx) }, onProgress = onProgress), // v0.36.227: progres Cek diteruskan dari pemakai (ViewModel), bukan global
         PixeldrainExtractor(), // v0.36.130: API JSON publik, tanpa login; harus sebelum DirectExtractor (yang menerima alamat http(s) apa saja)
-        DirectExtractor(rememberHeaders = remember) { SniffHeaders.get(ctx, it, memoryOnly = privateHeaders) }, // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja). v0.36.0: header titipan browser mini
-    ) + DirectLanes.extra.map { lane -> DirectExtractor(lane.id, remember) { SniffHeaders.get(ctx, it, memoryOnly = privateHeaders) } } // v0.36.5: jalur tambahan
+        DirectExtractor(rememberHeaders = remember, ownerFor = { SniffHeaders.ownerOf(ctx, it, memoryOnly = privateHeaders) }) { SniffHeaders.get(ctx, it, memoryOnly = privateHeaders) }, // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja). v0.36.0: header titipan browser mini
+    ) + DirectLanes.extra.map { lane -> DirectExtractor(lane.id, remember, ownerFor = { SniffHeaders.ownerOf(ctx, it, memoryOnly = privateHeaders) }) { SniffHeaders.get(ctx, it, memoryOnly = privateHeaders) } } // v0.36.5: jalur tambahan
 
     fun forUrl(url: String): Extractor? = all.firstOrNull { it.canHandle(url) }
 

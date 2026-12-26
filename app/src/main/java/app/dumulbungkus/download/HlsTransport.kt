@@ -77,9 +77,11 @@ internal class HlsTransport(
         // pendek dari probe (termasuk chunked yang ditutup bersih di tengah) dulu diterima
         // utuh dan dilaporkan COMPLETE.
         val dashPlanned = if (src.dash) e.expected else 0L
-        // v0.36.643 r2: header yang masih sah sesudah redirect playlist; cookie pemilik alamat
-        // asal tidak menjadi milik alamat final hanya karena master/media dialihkan ke situs lain.
-        var ownedHeaders = src.headers
+        // v0.36.646: header + pemilik asal tidak pernah ditimpa hasil saringan. Dulu ownedHeaders
+        // menyusut tiap lompatan (master A -> varian CDN B membuang cookie), jadi segmen/kunci yang
+        // kembali ke A kehilangan cookie dan 403; sekarang tiap permintaan disaring dari asal.
+        val ownedHeaders = src.headers
+        val headerOwner = src.headerOwner ?: src.url
         val loaded = if (src.dash) {
             // v0.36.25: tanpa playlist: dua "potongan" tanpa Range (seluruh trek video, lalu seluruh trek suara kalau ada)
             val tracks = ArrayList<HlsUnit>()
@@ -87,15 +89,11 @@ internal class HlsTransport(
             src.dashAudio?.let { tracks.add(HlsUnit(it, 0L, -1L, null, null)) }
             HlsLoader.Loaded(src.url, HlsMedia(tracks, false, 0.0, null, DashMark.EXT))
         } else try {
-            // v0.36.643: header disaring per tujuan (master -> varian lintas situs tidak membawa cookie master),
-            // dan alamat final redirect jadi dasar relatif. r2: sebelum pemilik berpindah ke alamat
-            // final, saring dulu dari alamat asal; sesudah itu hanya ownedHeaders yang dipakai
-            // untuk varian, segmen, kunci, dan VTT (bukan src.headers lagi).
-            var headerBase = src.url
+            // v0.36.643: alamat final redirect jadi dasar relatif playlist. v0.36.646: header
+            // disaring per tujuan dari pemilik asal (headerOwner), bukan dari alamat final:
+            // varian di B tanpa cookie, segmen yang kembali ke A tetap membawa cookie.
             HlsLoader.load(src.url) { u ->
-                val (bytes, finalUrl) = hlsGet(u, HlsIo.headersFor(ownedHeaders, headerBase, u), HLS_PLAYLIST_MAX)
-                ownedHeaders = HlsIo.headersFor(ownedHeaders, headerBase, finalUrl)
-                headerBase = finalUrl
+                val (bytes, finalUrl) = hlsGet(u, HlsIo.headersFor(ownedHeaders, headerOwner, u), HLS_PLAYLIST_MAX)
                 HlsLoader.Fetched(String(bytes, Charsets.UTF_8), finalUrl)
             }
         } catch (ex: IOException) {
@@ -145,10 +143,10 @@ internal class HlsTransport(
 
         // v0.36.132: playlist subtitle WebVTT: potongan kecil, disambung di memori jadi satu file .vtt
         // v0.36.157: nama .vtt juga cukup (segmen subtitle tanpa ekstensi dikira .ts dan dulu disambung mentah, header WEBVTT dobel)
-        if (media.ext == "vtt" || e.name.endsWith(".vtt", ignoreCase = true)) return pumpVtt(c, e, src, media, loaded.headerBase, ownedHeaders)
+        if (media.ext == "vtt" || e.name.endsWith(".vtt", ignoreCase = true)) return pumpVtt(c, e, src, media, headerOwner, ownedHeaders)
 
         val units = media.units
-        val host = loaded.headerBase // v0.36.643 r2: pemilik ownedHeaders = alamat final, isinya sudah disaring dari alamat asal
+        val host = headerOwner // v0.36.646: pemilik header asal; alamat final hanya dasar relatif di HlsLoader
         // v0.36.640 r2: unduhan dijeda dari versi sebelum 640 catatannya masih di kunci lama
         // (tanpa tujuan/kunci/IV). Kalau kunci baru kosong dan sisa byte memang ada, baca kunci
         // lama sekali lalu migrasikan; tanpa sisa, catatan lama tidak dicuri unduhan baru.
@@ -483,7 +481,7 @@ internal class HlsTransport(
             note(e, "hls", "subtitle terlalu banyak potongan (${units.size})")
             return Pump.FATAL
         }
-        val host = mediaUrl // v0.36.643 r2: alamat final playlist subtitle, ownedHeaders sudah disaring dari alamat asal
+        val host = mediaUrl // v0.36.646: pemilik header asal playlist subtitle (pemanggil meneruskan headerOwner)
         val parts = ArrayList<ByteArray>(units.size)
         // v0.36.135: total yang ditahan di memori dibatasi ([HlsVtt.TOTAL_MAX_BYTES]) dan progres jalan selama mengambil potongan
         // (lewat Entry.ahead, byte yang sudah sampai tapi belum tertulis); playlist subtitle jahat tidak lagi bisa membuat OOM.

@@ -1,0 +1,1 @@
+Header HLS: cookie pemilik asal tidak lagi hilang di jalur master ke CDN lalu kembali ke situs asal, dan tidak bocor ke CDN. Titipan varian/rendition sekarang alias ke header master yang selalu terbaru, bukan salinan cookie per varian yang basi dan menggusur titipan unduhan lain; dialog kualitas batal tidak meninggalkan titipan. Jalur Putar ikut menyaring cookie ke alamat tujuan.

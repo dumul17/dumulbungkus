@@ -281,7 +281,7 @@ object PlayProxy {
             if (rest.startsWith("p?")) {
                 // playlist anak (kualitas, audio): ambil lalu tulis ulang seperti playlist utama
                 val r = try {
-                    call(DownloadSource("hls", u, HlsIo.headersFor(h.headers, h.url, u)), null, false)
+                    call(DownloadSource("hls", u, HlsIo.headersFor(h.headers, h.headerOwner ?: h.url, u)), null, false)
                 } catch (e: IOException) {
                     Log.w("BungkusHls", "playlist anak galat host=${hostOf(u)}: ${e.message}")
                     null
@@ -301,7 +301,7 @@ object PlayProxy {
             }
             // segmen atau kunci: diteruskan apa adanya (Range ikut)
             // v0.36.643: kebijakan sama dengan pengunduh: rahasia hanya se-situs playlist, Referer/UA tetap lintas host
-            val segHeaders = HlsIo.headersFor(h.headers, h.url, u)
+            val segHeaders = HlsIo.headersFor(h.headers, h.headerOwner ?: h.url, u) // v0.36.646: dari pemilik asal, anak B tidak menghapus cookie untuk segmen yang kembali ke A
             val r = try {
                 call(DownloadSource("seg", u, segHeaders), range, head)
             } catch (e: IOException) {

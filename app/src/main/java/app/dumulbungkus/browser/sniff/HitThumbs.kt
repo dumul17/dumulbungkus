@@ -168,10 +168,10 @@ object HitThumbs {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HLS_MS)
         val start = url.substringBefore('#')
         var cur = start
-        // v0.36.643 r2: dasar relatif = alamat final redirect master, tapi header disaring
-        // dulu dari alamat asal sebelum pemilik berpindah ke final.
+        // v0.36.643: dasar relatif = alamat final redirect master. v0.36.646: header disaring
+        // per tujuan dari pemilik asal (start) dan tidak ditimpa, jadi segmen yang kembali ke
+        // situs asal sesudah varian CDN tetap membawa cookie.
         var (text, baseHost) = fetchText(client, cur, HlsIo.headersFor(headers, start, cur), deadline, spend)
-        var owned = HlsIo.headersFor(headers, start, baseHost)
         cur = baseHost
         if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L, 0L, "bukan playlist")
         val variants = HlsParser.parseMaster(text, cur)
@@ -181,9 +181,8 @@ object HitThumbs {
                 .minByOrNull { if (it.bandwidth > 0L) it.bandwidth else Long.MAX_VALUE }
                 ?: return Thumb(null, 0L, 0L, "tanpa pilihan video")
             cur = pick.url
-            val got = fetchText(client, cur, HlsIo.headersFor(owned, baseHost, cur), deadline, spend)
+            val got = fetchText(client, cur, HlsIo.headersFor(headers, start, cur), deadline, spend)
             text = got.first
-            owned = HlsIo.headersFor(owned, baseHost, got.second)
             baseHost = got.second
             cur = got.second
             if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L, 0L, "playlist kualitas tidak valid")
@@ -202,15 +201,15 @@ object HitThumbs {
         var keyBytes: ByteArray? = null
         if (segKey != null) {
             if (segUnit.rangeLen >= 0L && segUnit.rangeStart > 0L) return Thumb(null, durMs, 0L, "terenkripsi + byterange")
-            keyBytes = fetchBytes(client, segKey.url, HlsIo.headersFor(owned, baseHost, segKey.url), deadline, spend, 256L).first
+            keyBytes = fetchBytes(client, segKey.url, HlsIo.headersFor(headers, start, segKey.url), deadline, spend, 256L).first
             if (keyBytes.size != 16) return Thumb(null, durMs, 0L, "kunci bukan 16 byte")
         }
         val head = if (initUnit != null) {
-            slice(client, initUnit, HlsIo.headersFor(owned, baseHost, initUnit.url), deadline, spend, INIT_CAP)
+            slice(client, initUnit, HlsIo.headersFor(headers, start, initUnit.url), deadline, spend, INIT_CAP)
         } else {
             ByteArray(0)
         }
-        var body = slice(client, segUnit, HlsIo.headersFor(owned, baseHost, segUnit.url), deadline, spend, HLS_CAP - head.size)
+        var body = slice(client, segUnit, HlsIo.headersFor(headers, start, segUnit.url), deadline, spend, HLS_CAP - head.size)
         if (keyBytes != null) {
             val n = body.size / 16 * 16
             if (n == 0) return Thumb(null, durMs, 0L, "data terenkripsi kosong")

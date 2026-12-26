@@ -21,4 +21,11 @@ class DownloadSource(
      */
     val dash: Boolean = false,
     val dashAudio: String? = null,
+    /**
+     * v0.36.646: alamat pemilik [headers] (asal cookie/Referer), kalau beda dari [url] (mis. varian
+     * HLS di CDN lain yang segmennya kembali ke situs master). Header disaring per tujuan dari
+     * pemilik ini dan tidak pernah ditimpa hasil saringan, jadi jalur A->B->A tetap membawa cookie
+     * di A dan tidak membocorkannya di B. Null = pemiliknya [url] sendiri.
+     */
+    val headerOwner: String? = null,
 )
