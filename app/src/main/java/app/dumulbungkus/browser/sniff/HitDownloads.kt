@@ -207,7 +207,7 @@ internal class HitDownloads(
             val extractor = DirectExtractor(rememberHeaders = { from, to ->
                 val src = SniffHeaders.get(app, from, memoryOnly = incog)
                 SniffHeaders.putAlias(app, to, if (src.isEmpty()) "" else SniffHeaders.ownerOf(app, from, memoryOnly = incog), memoryOnly = incog)
-            }, ownerFor = { SniffHeaders.ownerOf(app, it, memoryOnly = incog) }) { SniffHeaders.get(app, it, memoryOnly = incog) }
+            }, headersFor = { SniffHeaders.get(app, it, memoryOnly = incog) }, ownerFor = { SniffHeaders.ownerOf(app, it, memoryOnly = incog) })
             for (h in todo) {
                 try {
                     var link = fbLinks[h.key] ?: h.url

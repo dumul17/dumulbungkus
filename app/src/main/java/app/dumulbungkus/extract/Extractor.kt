@@ -98,8 +98,8 @@ class Extractors(ctx: Context, onProgress: (String) -> Unit = {}, privateHeaders
         // login Google (Drive privat): status dan token dibaca lewat ctx hanya saat dipakai, bukan saat dibuat
         DriveExtractor(signedIn = { DriveAuth.signedIn(ctx) }, token = { DriveAuth.accessToken(ctx) }, onProgress = onProgress), // v0.36.227: progres Cek diteruskan dari pemakai (ViewModel), bukan global
         PixeldrainExtractor(), // v0.36.130: API JSON publik, tanpa login; harus sebelum DirectExtractor (yang menerima alamat http(s) apa saja)
-        DirectExtractor(rememberHeaders = remember, ownerFor = { SniffHeaders.ownerOf(ctx, it, memoryOnly = privateHeaders) }) { SniffHeaders.get(ctx, it, memoryOnly = privateHeaders) }, // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja). v0.36.0: header titipan browser mini
-    ) + DirectLanes.extra.map { lane -> DirectExtractor(lane.id, remember, ownerFor = { SniffHeaders.ownerOf(ctx, it, memoryOnly = privateHeaders) }) { SniffHeaders.get(ctx, it, memoryOnly = privateHeaders) } } // v0.36.5: jalur tambahan
+        DirectExtractor(rememberHeaders = remember, headersFor = { SniffHeaders.get(ctx, it, memoryOnly = privateHeaders) }, ownerFor = { SniffHeaders.ownerOf(ctx, it, memoryOnly = privateHeaders) }), // v0.35.110: link langsung ke satu file; paling akhir (menerima alamat http(s) apa saja). v0.36.0: header titipan browser mini
+    ) + DirectLanes.extra.map { lane -> DirectExtractor(lane.id, remember, headersFor = { SniffHeaders.get(ctx, it, memoryOnly = privateHeaders) }, ownerFor = { SniffHeaders.ownerOf(ctx, it, memoryOnly = privateHeaders) }) } // v0.36.5: jalur tambahan
 
     fun forUrl(url: String): Extractor? = all.firstOrNull { it.canHandle(url) }
 
