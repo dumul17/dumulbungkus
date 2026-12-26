@@ -425,6 +425,8 @@ class ZipDownloaderHlsTest {
             assertTrue(failed[0].reason.contains("menyusut"))
             assertTrue(folder.finals.isEmpty()) // tidak diresmikan
             assertTrue(partial.contentEquals(folder.partials.getValue(name))) // sisa utuh, tidak disambung segmen berikut
+            assertTrue(folder.asides.isEmpty()) // fix CI 644: pemotongan ke batas bukan restart, sisa tidak disisihkan
+            assertTrue(server.hitsOn("/hls/seg0.ts").isEmpty()) // segmen selesai tidak diunduh ulang
             assertTrue(server.hitsOn("/hls/seg2.ts").isEmpty()) // berhenti di segmen yang menyusut
         } finally {
             HlsIndex.clear(key)
@@ -1862,14 +1864,15 @@ class ZipDownloaderHlsTest {
             assertTrue(folder.finals.isEmpty())
             assertTrue(video.contentEquals(folder.partials.getValue(name)))
             assertTrue(server.hitsOn("/dash/video.mp4").isEmpty()) // kuota video tidak dibakar
-            assertEquals(1, server.hitsOn("/dash/audio.mp4").size) // probe 1 byte saja
+            // INTERRUPTED diulang loop percobaan file (MAX_ATTEMPTS=3): probe 1 byte per percobaan, video tetap 0 hit
+            assertEquals(3, server.hitsOn("/dash/audio.mp4").size)
             server.route("/dash/audio.mp4") { ex, _ -> FakeServer.serveData(ex, audio) }
             val retryPlan = dl.plan(share(file), keepFolders = true, reserveReport = false)
             val retryFailed = runBlocking { dl.downloadToFolder(retryPlan, folder) { } }
             assertTrue(retryFailed.isEmpty())
             assertTrue((video + audio).contentEquals(folder.finals.getValue(name)))
             assertEquals(1, server.hitsOn("/dash/video.mp4").size) // verifikasi CRC sekali
-            assertEquals(3, server.hitsOn("/dash/audio.mp4").size) // probe gagal + probe lolos + unduh
+            assertEquals(5, server.hitsOn("/dash/audio.mp4").size) // 3x probe gagal + probe lolos + unduh
         } finally {
             HlsIndex.clear(key)
         }

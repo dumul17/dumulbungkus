@@ -182,6 +182,7 @@ internal class HlsTransport(
         // tiap tulisan, dan memotong di tengah sink terbuka justru menggeser posisi tulis.
         var resumeBoundary = -1 // potongan pertama yang diunduh ulang sesudah pemotongan
         var resumeWritten = 0L // byte potongan batas yang tadinya sudah tertulis sebelum dipotong
+        var truncatedUnverified = false // e.done sesi ini dimundurkan ke batas terverifikasi; .part aslinya bukan persis di batas
         val prefilledBytes = e.prefilled && e.done > 0L // byte salinan zip lama sudah di dalam zip, tidak bisa dipotong/di-restart
         if (prefilledBytes) {
             // byte salinan zip lama sudah di dalam zip baru dan tidak bisa dipotong: hanya boleh diteruskan
@@ -206,6 +207,7 @@ internal class HlsTransport(
                     }
                 }
                 Log.i("BungkusHls", "sisa tak terverifikasi ${e.done - verified} byte dipotong, diunduh ulang dari byte $verified n=${e.name}")
+                truncatedUnverified = true
                 e.done = verified
             }
         }
@@ -254,7 +256,16 @@ internal class HlsTransport(
                         it.index == boundary && it.len == e.done - cumBefore && sizes[boundary] == it.len
                     }
                     if (recorded == null) {
-                        if (!e.open && !prefilledBytes) {
+                        if (!e.open && !prefilledBytes && truncatedUnverified) {
+                            // Fix CI 644: e.done terlihat persis di batas hanya karena sisa
+                            // tak terverifikasi baru saja dipotong ke sini; .part aslinya
+                            // berhenti di tengah potongan berikut. Restart di sini membuang
+                            // ukuran terbukti + resumeWritten, jadi potongan yang menyusut/
+                            // berubah ukuran diterima sebagai versi baru dan sisa lama
+                            // disisihkan, padahal perilaku terkunci (562/570) FATAL dan sisa
+                            // utuh. Jatuh ke loop biasa: potongan berikut diunduh ulang dan
+                            // dinilai lawan ukuran terbukti + byte yang tadinya tertulis.
+                        } else if (!e.open && !prefilledBytes) {
                             // r3: proses dimatikan paksa bisa meninggalkan .part persis di
                             // batas sementara catatan CRC masih menunjuk potongan lain.
                             // Sink belum dibuka, jadi sisa lama belum masuk tujuan sesi
