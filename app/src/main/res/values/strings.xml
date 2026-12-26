@@ -151,7 +151,7 @@
     <string name="tab_lainnya">Lainnya</string>
     <string name="antrean_empty">Belum ada unduhan. Cek link dan pilih file di Beranda, lalu tekan Download. Progres, hasil, dan Coba ulang muncul di sini.</string>
     <string name="antrean_interrupted_title">Unduhan terputus</string>
-    <string name="antrean_interrupted_desc">App tertutup atau diperbarui saat unduhan ini berjalan. Lanjutkan mengecek link-nya lagi lalu melengkapi sisanya: file yang sudah utuh dilewati, sisa unduhan diteruskan.</string>
+    <string name="antrean_interrupted_desc">App tertutup atau diperbarui saat unduhan ini berjalan. Lanjutkan mengecek link-nya lagi lalu melengkapi sisanya: bagian yang terbukti masih sama dilewati atau diteruskan, yang tidak terbukti diunduh ulang.</string>
     <string name="antrean_interrupted_need_zip">Unduhan ini ke zip. Matikan Simpan ke folder di Opsi dulu untuk melanjutkannya.</string>
     <string name="antrean_interrupted_ignore">Abaikan</string>
     <string name="home_running_hint">Ada unduhan berjalan; unduhan baru masuk antrean. Lihat Antrean</string>
@@ -370,11 +370,11 @@
     <string name="resume_zip_title">Lanjutkan dari zip lama</string>
     <string name="resume_zip_msg">Pilih zip hasil unduhan yang gagal atau terpotong, termasuk karena app ditutup paksa. Kalau zip itu dibuat oleh app ini (mulai v0.23), app mengenali daftar unduhannya: kamu tidak perlu Cek dan mencentang file lagi, app mengecek link-nya sendiri lalu melengkapi zip. Kalau kamu sudah Cek dan mencentang file di Beranda, kamu bisa memilih daftar lama, centanganmu, atau gabungan keduanya (mis. untuk menambah file yang kurang).
 
-App menyalin isi zip ke zip baru, meneruskan file yang terpotong dari byte terakhir, dan mengunduh yang belum ada. Pilih zip yang paling baru supaya tidak ada zip lama yang menumpuk. Ruang kosong yang dibutuhkan sebesar zip baru. Setelah selesai, app menawarkan menghapus zip lama.</string>
+App menyalin isi zip ke zip baru. File yang validatornya terbukti masih sama dengan server disalin atau diteruskan dari byte terakhir tanpa mengunduh ulang; file yang tidak terbukti (termasuk dari zip lama sebelum v0.36.623) diunduh ulang, dan kalau unduh ulangnya gagal isi lamanya disimpan sebagai salinan "(lama)". Pilih zip yang paling baru supaya tidak ada zip lama yang menumpuk. Ruang kosong yang dibutuhkan sebesar zip baru. Setelah selesai, app menawarkan menghapus zip lama.</string>
     <string name="resume_zip_pick">Pilih zip</string>
     <string name="resume_zip_not_zip">File itu bukan zip yang bisa dibaca (kosong atau rusak dari awal).</string>
     <string name="btn_retry">Coba ulang %1$d file gagal</string>
-    <string name="retry_hint">App menyalin isi zip tadi ke zip baru, meneruskan file yang terpotong dari byte terakhir, lalu mengunduh yang belum ada. Setelah selesai, app menawarkan menghapus zip lama. Selama prosesnya ruang kosong yang dibutuhkan sebesar zip lama.</string>
+    <string name="retry_hint">App menyalin isi zip tadi ke zip baru. File yang validatornya terbukti masih sama disalin atau diteruskan dari byte terakhir; yang tidak terbukti diunduh ulang, dan isi lamanya disimpan sebagai salinan "(lama)" kalau unduh ulangnya gagal. Setelah selesai, app menawarkan menghapus zip lama. Selama prosesnya ruang kosong yang dibutuhkan sebesar zip lama.</string>
     <string name="msg_done_merged">Selesai. %1$d file gagal berhasil dilengkapi di zip baru.</string>
     <string name="err_cannot_read">Tidak bisa membaca zip sebelumnya (mungkin sudah dipindah atau dihapus)</string>
     <string name="err_source_gone">Zip sumber sudah tidak ada (dipindah atau dihapus), jadi tidak bisa digabung. Tidak ada yang diunduh. Tekan Cek lalu Download dari Beranda untuk mengunduh ulang.</string>

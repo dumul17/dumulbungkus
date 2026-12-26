@@ -216,4 +216,42 @@ class ResumeCheckTest {
         assertNull(ResumeCheck.tiedWeakProof("W/\"v1\"", "W/\"v1\"", null, null))
         assertNull(ResumeCheck.tiedWeakProof(null, "W/\"v1\"", null, tgl))
     }
+
+    @Test fun zipProbeVerdictTigaHasil() {
+        val tgl = "Wed, 21 Oct 2015 07:28:00 GMT"
+        val proven = ResumeCheck.ZipProbe.PROVEN
+        val changed = ResumeCheck.ZipProbe.CHANGED
+        val unchecked = ResumeCheck.ZipProbe.UNCHECKED
+        fun v(saved: String?, code: Int, cr: String?, cl: Long, done: Long, at: Long, etag: String?, lm: String? = null) =
+            ResumeCheck.zipProbeVerdict(saved, code, cr, cl, done, 100, at, etag, lm)
+        // entry utuh diprobe di byte terakhir: 206 total persis + validator sama
+        assertEquals(proven, v("\"v1\"", 206, "bytes 99-99/100", 1, 100, 99, "\"v1\""))
+        assertEquals(proven, v(tgl, 206, "bytes 99-99/100", 1, 100, 99, null, tgl))
+        // 416 ke permintaan dalam rentang bukan bukti (server tidak cek If-Range bisa meloloskan)
+        assertEquals(changed, v("\"v1\"", 416, "bytes */100", 0, 100, 99, "\"v1\""))
+        // validator berubah / total beda / rentang beda: berubah
+        assertEquals(changed, v("\"v1\"", 206, "bytes 99-99/100", 1, 100, 99, "\"v2\""))
+        assertEquals(changed, v("\"v1\"", 206, "bytes 99-99/90", 1, 100, 99, "\"v1\""))
+        assertEquals(changed, v("\"v1\"", 206, "bytes 98-98/100", 1, 100, 99, "\"v1\""))
+        // lemah wajib sama persis; header hilang bukan bukti
+        assertEquals(proven, v("W/\"v1\"", 206, "bytes 99-99/100", 1, 100, 99, "W/\"v1\""))
+        assertEquals(changed, v("W/\"v1\"", 206, "bytes 99-99/100", 1, 100, 99, null))
+        // entry sebagian: 206 mulai persis + total persis; If-Range kuat yang dihormati membuktikan
+        assertEquals(proven, v("\"v1\"", 206, "bytes 40-40/100", 1, 40, 40, null))
+        assertEquals(changed, v("\"v1\"", 206, "bytes 40-40/*", 1, 40, 40, "\"v1\""))
+        assertEquals(changed, v("W/\"v1\"", 206, "bytes 40-40/100", 1, 40, 40, null))
+        // 200: validator sejenis sama persis + ukuran persis saja
+        assertEquals(proven, v("\"v1\"", 200, null, 100, 40, 40, "\"v1\""))
+        assertEquals(changed, v("\"v1\"", 200, null, 100, 40, 40, null, tgl))
+        assertEquals(changed, v("\"v1\"", 200, null, -1, 40, 40, "\"v1\""))
+        // gangguan sesaat bukan bukti berubah: belum bisa dicek
+        for (code in listOf(403, 410, 408, 429, 500, 503)) {
+            assertEquals("kode $code", unchecked, v("\"v1\"", code, null, 0, 100, 99, null))
+        }
+        // validator berubah tetap berubah walau kodenya gangguan
+        assertEquals(changed, v("\"v1\"", 503, null, 0, 100, 99, "\"v2\""))
+        // tanpa validator / 404: berubah (unduh ulang yang menentukan)
+        assertEquals(changed, v(null, 206, "bytes 99-99/100", 1, 100, 99, "\"v1\""))
+        assertEquals(changed, v("\"v1\"", 404, null, 0, 100, 99, null))
+    }
 }

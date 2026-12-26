@@ -455,6 +455,13 @@ class DownloadService : Service() {
                 return
             }
             discard(p)
+            if (e is MergeOfflineException) {
+                val m = p.merge
+                val redo = if (m != null) RetryPlan(m.source, m.failed, full = m.full, link = p.link, title = p.label) else null
+                finish(lane, item, DownloadUi.Failed(e.message ?: "offline", null, redo))
+                Notifications.done(this, getString(R.string.notif_failed_title), withLabel(p, e.message ?: "offline"), doneId(item))
+                return
+            }
             if (e is SourceGoneException) {
                 // zip sumber hilang: gagal dengan pesan jelas, tanpa mengunduh apa pun. Unduh penuh ulang ditawarkan hanya
                 // kalau rencananya lengkap (full); rencana sebagian tidak punya daftar file seluruh share

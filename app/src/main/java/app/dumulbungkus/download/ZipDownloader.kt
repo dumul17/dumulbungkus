@@ -403,9 +403,17 @@ class ZipDownloader(
      * lama bisa terhapus otomatis. Sekarang entry rencana yang korup atau kepanjangan tidak disalin sama sekali dan
      * diunduh ulang penuh; entry luar rencana yang korup tidak disalin dan dilaporkan di [MergeResult.brokenExtra]
      * (ikut `_gagal.txt` dan hitungan gagal, jadi zip lama tidak terhapus otomatis).
-     * [failed] bisa hanya file yang gagal, atau seluruh rencana unduhan (melanjutkan dari zip lama): entry yang sudah
-     * utuh cukup disalin tanpa mengunduh. File yang tadinya terpotong tidak dibuang, tapi diteruskan dari byte
-     * terakhir (header Range); file yang tidak ada sama sekali diunduh penuh di akhir.
+     * [failed] bisa hanya file yang gagal, atau seluruh rencana unduhan (melanjutkan dari zip lama).
+     * v0.36.623 (M-C): entry rencana hanya disalin/diteruskan kalau validator di komentar/extra entry-nya
+     * terbukti masih satu versi dengan server (probe satu byte sebelum byte lama masuk zip baru). Entry
+     * tanpa validator (zip sebelum 623) atau validator berubah disisihkan dan diunduh ulang penuh; kalau
+     * unduh ulangnya gagal, isi lama diselamatkan sebagai "(lama)" (tidak beranak kalau salinan "(lama)"
+     * berukuran+CRC sama persis sudah ada; beda isi disimpan "(lama 2)") dan file tetap dilaporkan gagal.
+     * v0.36.623 r3: probe belum bisa dicek karena offline menghentikan merge sebelum zip baru ditulis
+     * (zip lama utuh). Online tapi satu file tetap belum bisa dicek sesudah retry/refresh (403 kuota,
+     * 410, 500 terus): isi lamanya dipertahankan dengan nama+validator asli (belum terverifikasi,
+     * diprobe lagi di Lanjutkan berikutnya), file itu dilaporkan gagal, file lain tetap digabung.
+     * File yang tidak ada sama sekali diunduh penuh di akhir.
      * Zip yang terpotong (mis. app ditutup paksa) dibaca sampai bagian yang rusak; sisanya diunduh.
      * Zip lama tidak diubah.
      */
@@ -426,7 +434,7 @@ class ZipDownloader(
         // v0.36.601: nama yang sudah/akan tertulis di zip baru; entry luar rencana yang namanya
         // dibersihkan ("../a.txt" -> "a.txt") tidak boleh bentrok dengan rencana/laporan.
         val usedOut = HashSet<String>(byName.keys).apply { add(FAIL_REPORT) }
-        val setAsideOld = LinkedHashSet<String>() // v0.36.580 r4: entry HLS/DASH lama yang tidak disalin di lintasan utama
+        val setAsideOld = LinkedHashSet<String>() // v0.36.580 r4 + v0.36.623: entry lama yang tidak disalin di lintasan utama (HLS/DASH, tanpa bukti validator)
         val total = failed.size
         val overallTotal = failed.sumOf { it.file.size }
         var completed = 0L
@@ -449,6 +457,31 @@ class ZipDownloader(
         if (scan.damaged) {
             val badName = scan.entries.entries.firstOrNull { it.value.broken }?.key
             if (badName == null || badName in byName) brokenExtra += "(sisa isi zip lama tidak terbaca)"
+        }
+
+        // v0.36.623 r2: semua probe validator dijalankan SEBELUM zip baru dibuka. Hasil belum-bisa-dicek
+        // (offline/gangguan sesaat) menghentikan merge di sini; zip lama tidak diubah dan tidak ada
+        // entry sehat yang berubah jadi "(lama)" hanya karena jaringan sedang jelek.
+        val probeVerdicts = HashMap<String, ResumeCheck.ZipProbe>()
+        val uncheckedKeep = HashSet<String>() // r3: online tapi belum bisa dicek; isi lama dipertahankan apa adanya
+        var probeIndex = 0
+        for (ff in failed) {
+            val state = scan.entries[ff.name] ?: continue
+            if (ff.file.kind.sizeIsEstimate || state.broken || state.done <= 0L ||
+                ff.file.size <= 0L || state.done > ff.file.size ||
+                (state.truncated && state.done == ff.file.size)
+            ) continue
+            probeIndex++
+            onProgress(ZipProgress(0, total, "memeriksa validator $probeIndex/$total ${ff.name}", 0, 0, completed, overallTotal))
+            val (verdict, offline) = if (state.validator == null) ResumeCheck.ZipProbe.CHANGED to false
+                else probeZipValidator(ff, state, allowed) { ensureActive() }
+            if (verdict == ResumeCheck.ZipProbe.UNCHECKED && offline) {
+                throw MergeOfflineException(
+                    "validator ${ff.name} belum bisa dicek karena offline; zip lama tidak diubah, coba lagi nanti",
+                )
+            }
+            if (verdict == ResumeCheck.ZipProbe.UNCHECKED) uncheckedKeep += ff.name
+            probeVerdicts[ff.name] = verdict
         }
 
         ZipOutputStream(BufferedOutputStream(out, 64 * 1024)).use { zip ->
@@ -488,7 +521,7 @@ class ZipDownloader(
                         val outName = ZipNames.unique(ZipNames.safeEntryPath(name), usedOut) +
                             if (name.endsWith('/') || name.endsWith('\\')) "/" else ""
                         onProgress(ZipProgress(0, total, "${labels.copyZip} $outName", 0, 0, completed, overallTotal))
-                        zip.putNextEntry(ZipEntry(outName))
+                        sink.beginRaw(outName, src.extra) // v0.36.623: extra/komentar validator diteruskan
                         var broken = false
                         while (true) {
                             ensureActive()
@@ -499,9 +532,9 @@ class ZipDownloader(
                                 -1
                             }
                             if (n == -1) break
-                            zip.write(buf, 0, n)
+                            sink.write(buf, 0, n)
                         }
-                        zip.closeEntry()
+                        sink.end()
                         if (broken) {
                             brokenExtra += "$name — isi zip lama rusak, tidak disalin"
                             break
@@ -525,13 +558,46 @@ class ZipDownloader(
                     // Aliran memang habis di entry ini, jadi berhenti membaca; file diunduh ulang penuh di bawah.
                     if (state != null && state.truncated && ff.file.size > 0 && state.done == ff.file.size) {
                         Log.w("ZipDownloader", "entry zip lama terpotong persis di ukuran rencana, unduh ulang: $name")
+                        if (state.done > 0L) setAsideOld += name // v0.36.623: gagal unduh ulang = diselamatkan "(lama)"
                         break
                     }
-                    if (state == null || state.broken || (ff.file.size > 0 && state.done > ff.file.size)) {
-                        // korup atau lebih panjang dari rencana: byte lamanya tidak dipercaya, file diunduh ulang penuh
+                    if (state == null || state.broken) {
+                        // korup: byte lamanya tidak dipercaya dan tidak diselamatkan, file diunduh ulang penuh
                         // di bawah (tidak ditandai handled). Alirannya dikuras supaya entry berikutnya tetap terbaca;
                         // kalau pengurasan ikut gagal, sisanya memang tidak terbaca dan file rencana diunduh di bawah.
                         Log.w("ZipDownloader", "entry zip lama tidak dipakai, unduh ulang: $name")
+                        if (drainEntry(zin, buf) { ensureActive() } != DRAIN_OK) break
+                        continue
+                    }
+                    // v0.36.623 (M-C): entry kosong tidak disalin: entry barunya dibuka sesudah validator
+                    // tertangkap, jadi komentarnya ikut tertulis untuk Lanjutkan berikutnya.
+                    if (state.done == 0L && ff.file.size > 0L) {
+                        if (drainEntry(zin, buf) { ensureActive() } != DRAIN_OK) break
+                        continue
+                    }
+                    // r3: belum bisa dicek padahal online: salin isi lama nama+validator asli, laporkan gagal,
+                    // jangan unduh ulang buta dan jangan kunci file lain. Probe lagi di Lanjutkan berikutnya.
+                    if (name in uncheckedKeep) {
+                        handled += name; index++
+                        sink.beginWithValidator(name, state.validator, state.validatorSource)
+                        var copied = 0L; var brokenKeep = false
+                        while (true) { ensureActive(); val n = try { zin.read(buf) } catch (_: Exception) { brokenKeep = true; -1 }
+                            if (n == -1) break; sink.write(buf, 0, n); copied += n; copyProgress(name, copied, ff.file.size) }
+                        sink.end()
+                        still += FailedFile(ff.name, ff.file, if (brokenKeep) "isi zip lama rusak" else "validator belum bisa dicek; isi lama dipertahankan belum terverifikasi")
+                        completed += copied; lost += (ff.file.size - copied).coerceAtLeast(0L)
+                        if (brokenKeep) break
+                        continue
+                    }
+                    // v0.36.623 (M-C): kepanjangan, ukuran rencana tidak diketahui, atau validator tidak
+                    // terbukti satu versi = byte lama tidak disalin/disambung. Disisihkan, diunduh ulang
+                    // penuh di bawah, dan diselamatkan "(lama)" kalau unduh ulangnya gagal. Entry kosong
+                    // tidak punya byte yang perlu dibuktikan, jalurnya seperti dulu.
+                    if (state.done > 0L && (ff.file.size <= 0L || state.done > ff.file.size ||
+                            probeVerdicts[name] != ResumeCheck.ZipProbe.PROVEN)
+                    ) {
+                        Log.i("ZipDownloader", "entry zip lama tanpa bukti validator, unduh ulang: $name")
+                        setAsideOld += name
                         if (drainEntry(zin, buf) { ensureActive() } != DRAIN_OK) break
                         continue
                     }
@@ -540,10 +606,12 @@ class ZipDownloader(
                     handled += name
                     index++
                     val entry = Entry(name, ff.file.size)
+                    entry.validator = state.validator // v0.36.623: terbukti probe; resume menilai lagi di copyOne
+                    entry.validatorSource = state.validatorSource
                     var broken = false
                     var streamDead = false // zip lama habis di tengah entry ini: sesudah file ini tidak ada entry lagi
                     if (ff.file.size > 0) {
-                        zip.putNextEntry(ZipEntry(ZipNames.safeEntryPath(name))) // v0.36.601: pertahanan terakhir, nama rencana sudah aman
+                        sink.beginWithValidator(name, state.validator, state.validatorSource)
                         entry.open = true
                         entry.prefilled = true // byte salinan zip lama; pumpHls wajib memverifikasinya dulu (580 r3)
                         while (true) {
@@ -555,21 +623,21 @@ class ZipDownloader(
                                 -1
                             }
                             if (n == -1) break
-                            zip.write(buf, 0, n)
+                            sink.write(buf, 0, n)
                             entry.done += n
                             copyProgress(name, entry.done, ff.file.size)
                         }
                     } // ukuran tidak diketahui: bagian lama dibuang, unduh ulang dari awal
                     val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, onProgress, allowed) { ensureActive() }
                     val ok = if (!broken && !streamDead && entry.open && entry.done == ff.file.size) {
-                        zip.closeEntry()
+                        sink.end()
                         true
                     } else if (broken || (streamDead && entry.done == ff.file.size)) {
                         // v0.36.570 (NB-M3): aliran habis persis di ukuran rencana (berubah sejak lintasan
                         // pemeriksaan): CRC tidak terbukti, jangan dinyatakan utuh seperti di atas.
                         // berubah sejak lintasan pemeriksaan: jangan dinyatakan utuh, jangan disambung dari byte korup
                         entry.lastError = "isi zip lama rusak"
-                        if (entry.open) zip.closeEntry()
+                        if (entry.open) sink.end()
                         false
                     } else {
                         copyOne(ctx, ff.file, entry)
@@ -604,9 +672,19 @@ class ZipDownloader(
                 }
             }
 
-            // v0.36.580 r4: unduh ulang HLS/DASH gagal = zip baru tidak boleh kehilangan yang sudah ada di zip lama
-            // (bisa jadi video utuh). Disalin terpisah bernama "(lama)", tidak pernah disambung ke unduhan baru.
-            val rescue = setAsideOld.filterTo(HashSet()) { it !in okNames }
+            // v0.36.580 r4 + v0.36.623: unduh ulang gagal = zip baru tidak boleh kehilangan yang sudah ada
+            // di zip lama (bisa jadi file utuh). Disalin terpisah bernama "(lama)", tidak pernah disambung
+            // ke unduhan baru. Rescue hanya dilewati kalau salinan "(lama)" yang sudah ikut tersalin
+            // berukuran+CRC sama persis dengan isi yang mau diselamatkan (tidak beranak); beda isi
+            // (mis. "(lama)" versi v0, entry rencana v1) tetap diselamatkan sebagai "(lama 2)".
+            val rescue = setAsideOld.filterTo(HashSet()) { name ->
+                if (name in okNames) return@filterTo false
+                val lama = lamaName(name)
+                val lamaState = scan.entries[lama]
+                val state = scan.entries[name]
+                lama in byName || lamaState == null || lamaState.broken || lamaState.truncated ||
+                    state == null || lamaState.done != state.done || lamaState.crc != state.crc
+            }
             if (rescue.isNotEmpty()) {
                 val used = usedOut // v0.36.601: bentrok dinilai terhadap nama yang benar-benar tertulis
                 ZipInputStream(BufferedInputStream(source(), 64 * 1024)).use { zin ->
@@ -618,7 +696,7 @@ class ZipDownloader(
                             null
                         } ?: break
                         if (!rescue.remove(src.name)) continue
-                        zip.putNextEntry(ZipEntry(oldCopyName(src.name, used)))
+                        sink.beginRaw(oldCopyName(src.name, used), src.extra)
                         while (true) {
                             ensureActive()
                             val n = try {
@@ -627,9 +705,9 @@ class ZipDownloader(
                                 -1
                             }
                             if (n == -1) break
-                            zip.write(buf, 0, n)
+                            sink.write(buf, 0, n)
                         }
-                        zip.closeEntry()
+                        sink.end()
                     }
                 }
             }
@@ -648,9 +726,16 @@ class ZipDownloader(
         MergeResult(still, brokenExtra)
     }
 
+    /** v0.36.623: nama salinan lama pertama `a/v.ts` -> `a/v (lama).ts` (tanpa memeriksa bentrok). */
+    private fun lamaName(rawName: String): String {
+        val name = ZipNames.safeEntryPath(rawName) // v0.36.601: salinan lama tidak meneruskan zip-slip
+        val dot = name.lastIndexOf('.').takeIf { it > name.lastIndexOf('/') + 1 } ?: name.length
+        return name.substring(0, dot) + " (lama)" + name.substring(dot)
+    }
+
     /** v0.36.580 r4: `a/v.ts` jadi `a/v (lama).ts`, lalu `(lama 2)`, dst; nama yang sudah dipakai dilewati. */
     private fun oldCopyName(rawName: String, used: MutableSet<String>): String {
-        val name = ZipNames.safeEntryPath(rawName) // v0.36.601: salinan lama tidak meneruskan zip-slip
+        val name = ZipNames.safeEntryPath(rawName)
         val dot = name.lastIndexOf('.').takeIf { it > name.lastIndexOf('/') + 1 } ?: name.length
         var n = 1
         while (true) {
@@ -662,11 +747,131 @@ class ZipDownloader(
     }
 
     /**
+     * v0.36.623 (M-C) r2: buktikan validator entry zip lama masih satu versi dengan server, SEBELUM
+     * byte lamanya masuk zip baru dan sebelum zip baru dibuka. Probe satu byte: byte terakhir untuk
+     * entry utuh (206, bukan 416 yang sering tanpa ETag dan bisa dijawab tanpa cek If-Range), byte
+     * pertama yang belum ada untuk entry sebagian. Vonisnya [ResumeCheck.zipProbeVerdict] tiga macam:
+     * terbukti, berubah (unduh ulang), belum bisa dicek. Yang belum bisa dicek di-retry sampai
+     * [MAX_ATTEMPTS] kali dan alamatnya di-refresh dulu kalau ditolak 403/410; Jeda/waiting-gate yang
+     * memutus probe ditunggu lalu probe diulangi tanpa menghabiskan percobaan. Tetap belum bisa dicek
+     * Hasil kedua true hanya bila offline: pemanggil menghentikan merge; UNCHECKED online per file saja.
+     * Tanpa extractor/sumber pemilik validator = berubah: unduh ulang yang menentukan, seperti dulu.
+     */
+    private fun probeZipValidator(
+        ff: FailedFile, state: OldEntry, allowed: () -> Boolean, check: () -> Unit,
+    ): Pair<ResumeCheck.ZipProbe, Boolean> {
+        val saved = state.validator ?: return ResumeCheck.ZipProbe.CHANGED to false
+        val extractor = extractorFor(ff.file) ?: return ResumeCheck.ZipProbe.CHANGED to false
+        val probeAt = if (state.done == ff.file.size) state.done - 1 else state.done
+        var cur = latest(ff.file)
+        var refreshes = 0
+        var refreshWaits = 0
+        var attempt = 0
+        while (true) {
+            // Jeda / menunggu Wi-Fi ditahan seperti unduhan biasa, bukan dianggap tidak terbukti
+            quiet {
+                while (isPaused() || !allowed()) {
+                    check()
+                    Thread.sleep(500)
+                }
+            }
+            check()
+            if (!awaitProbeOnline(allowed, check)) return ResumeCheck.ZipProbe.UNCHECKED to true
+            val sources = try {
+                quiet { extractor.resolveDownload(cur, headProbe) }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                check()
+                if (isPaused() || !allowed()) continue // Jeda memutus pembacaan: ulangi sesudah lanjut
+                if (++attempt >= MAX_ATTEMPTS) return ResumeCheck.ZipProbe.UNCHECKED to false
+                Thread.sleep(1500L * attempt)
+                continue
+            }
+            val src = sources.firstOrNull {
+                !it.hls && !it.dash && ResumeCheck.sameValidatorSource(state.validatorSource, it.tag)
+            } ?: return ResumeCheck.ZipProbe.CHANGED to false
+            check()
+            val req = Request.Builder().url(src.url)
+                .header("User-Agent", UA)
+                .apply {
+                    for ((name, value) in src.headers) header(name, value)
+                    header("Range", "bytes=$probeAt-$probeAt")
+                    ResumeCheck.ifRangeValidator(saved)?.let { header("If-Range", it) }
+                }
+                .build()
+            val call = wire.client.newCall(req)
+            activeCalls.add(call) // Jeda/Batal ikut memutus probe
+            val verdict = try {
+                quiet { call.execute() }.use { r ->
+                    ResumeCheck.zipProbeVerdict(
+                        saved, r.code, r.header("Content-Range"), r.body?.contentLength() ?: -1L,
+                        state.done, ff.file.size, probeAt, r.header("ETag"), r.header("Last-Modified"),
+                    ) to r.code
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                check() // Batal yang memutus probe dilempar di sini, bukan dianggap belum bisa dicek
+                if (isPaused() || !allowed()) continue // Jeda memutus probe: tunggu, ulangi, percobaan utuh
+                if (++attempt >= MAX_ATTEMPTS) return ResumeCheck.ZipProbe.UNCHECKED to false
+                Thread.sleep(1500L * attempt)
+                continue
+            } finally {
+                activeCalls.remove(call)
+            }
+            if (verdict.first != ResumeCheck.ZipProbe.UNCHECKED) return verdict.first to false
+            // alamat kedaluwarsa: baca ulang share dulu, probe lagi dengan alamat segar
+            if (LinkRefresh.isExpiry(verdict.second) && LinkRefresh.mayRefresh(refreshes)) {
+                val probeEntry = Entry(ff.name, ff.file.size)
+                val fresh = refreshedFile(extractor, ff.file, cur, probeEntry)
+                check()
+                if (fresh != null) {
+                    cur = fresh
+                    refreshes++
+                    continue
+                }
+                if (isPaused() || !allowed()) continue
+                if (probeEntry.refetchBlocked && LinkRefresh.mayWait(refreshWaits)) {
+                    // r3: refresh ketahan jeda minimum bukan kegagalan probe; tunggu jeda, percobaan utuh
+                    refreshWaits++
+                    Thread.sleep(LinkRefresh.gapLeft(System.currentTimeMillis(), lastRefetch).coerceAtLeast(500L))
+                    continue
+                }
+            }
+            if (++attempt >= MAX_ATTEMPTS) return ResumeCheck.ZipProbe.UNCHECKED to false
+            Thread.sleep(1500L * attempt)
+        }
+    }
+
+    /** Tunggu koneksi untuk probe sampai [OFFLINE_GRACE_MS]; Jeda/gate tidak menghabiskan waktu tunggu. */
+    private fun awaitProbeOnline(allowed: () -> Boolean, check: () -> Unit): Boolean {
+        if (isOnline()) return true
+        var until = System.currentTimeMillis() + OFFLINE_GRACE_MS
+        while (System.currentTimeMillis() < until) {
+            check()
+            if (isPaused() || !allowed()) until = System.currentTimeMillis() + OFFLINE_GRACE_MS
+            Thread.sleep(500)
+            if (isOnline()) return true
+        }
+        return false
+    }
+
+    /**
      * Keadaan satu entry zip lama sesudah dibaca di lintasan pemeriksaan: [done] byte terbaca, [broken] = korup di
      * tengah (CRC tidak cocok dsb), [truncated] = berkas berhenti di tengah entry (app ditutup paksa; byte yang
      * terbaca adalah awalan yang sah, jadi entry rencana diteruskan dari byte terakhir seperti dulu).
      */
-    private class OldEntry(val done: Long, val broken: Boolean, val truncated: Boolean = false)
+    private class OldEntry(
+        val done: Long,
+        /** v0.36.623 r2: CRC32 byte yang terbaca; pembanding rescue "(lama)" beda isi. */
+        val crc: Long = 0L,
+        val broken: Boolean,
+        val truncated: Boolean = false,
+        /** v0.36.623 (M-C): validator dari komentar/extra entry, null = zip sebelum 623 / alat lain. */
+        val validator: String? = null,
+        val validatorSource: String? = null,
+    )
 
     /** Hasil lintasan pemeriksaan zip lama: entry pertama per nama + [damaged] = ada bagian yang tidak terbaca. */
     private class OldScan(val entries: Map<String, OldEntry>, val damaged: Boolean)
@@ -701,6 +906,7 @@ class ZipDownloader(
                     }
                 }
                 var done = 0L
+                val crc = java.util.zip.CRC32()
                 var broken = false
                 var truncated = false
                 while (true) {
@@ -712,9 +918,11 @@ class ZipDownloader(
                         -1
                     }
                     if (n == -1) break
+                    crc.update(buf, 0, n)
                     done += n
                 }
-                entries[name] = OldEntry(done, broken, truncated)
+                val v = ZipEntryValidator.decode(src.extra)
+                entries[name] = OldEntry(done, crc.value, broken, truncated, v?.first, v?.second)
                 if (broken) {
                     damaged = true
                     break
@@ -787,6 +995,7 @@ class ZipDownloader(
             // Tanpa validator tidak ada bukti yang bisa dicek, perilaku lama tetap jalan.
             // sisa dari sesi lalu ternyata sudah penuh: tinggal diresmikan
             try {
+                c.sink.saveValidator(e.name, e.validator, e.validatorSource) // v0.36.623: komentar entry zip
                 c.sink.begin(e.name, e.done)
                 e.open = true
                 e.complete = true

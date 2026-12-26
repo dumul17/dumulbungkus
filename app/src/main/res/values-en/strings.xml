@@ -151,7 +151,7 @@
     <string name="tab_lainnya">More</string>
     <string name="antrean_empty">No downloads yet. Check a link and pick files on Home, then tap Download. Progress, results, and Retry appear here.</string>
     <string name="antrean_interrupted_title">Download interrupted</string>
-    <string name="antrean_interrupted_desc">The app was closed or updated while this download was running. Resume by checking its link again and completing the rest: complete files are skipped, the rest of the download continues.</string>
+    <string name="antrean_interrupted_desc">The app was closed or updated while this download was running. Resume by checking its link again and completing the rest: parts that provably still match are skipped or continued, and anything unproven is downloaded again.</string>
     <string name="antrean_interrupted_need_zip">This download goes to a zip. Turn off Save to folder in Options first to resume it.</string>
     <string name="antrean_interrupted_ignore">Dismiss</string>
     <string name="home_running_hint">A download is running; new downloads go to the queue. See Queue</string>
@@ -370,11 +370,11 @@
     <string name="resume_zip_title">Resume from an old zip</string>
     <string name="resume_zip_msg">Choose a zip from a failed or cut-off download, including one caused by the app being force-closed. If that zip was created by this app (from v0.23), the app recognizes its download list: you don\'t need to check and select files again; the app checks the link itself and completes the zip. If you\'ve already checked and selected files on Home, you can choose the old list, your selection, or a combination of both (e.g. to add missing files).
 
-The app copies the zip\'s contents into a new zip, continues cut-off files from the last byte, and downloads what\'s missing. Choose the newest zip so old zips don\'t pile up. The free space needed equals the new zip\'s size. When done, the app offers to delete the old zip.</string>
+The app copies the zip\'s contents into a new zip. Files whose validator still provably matches the server are copied or continued from the last byte without re-downloading; files that can\'t be proven (including from zips older than v0.36.623) are downloaded again, and if that fails their old contents are kept as a "(lama)" copy. Choose the newest zip so old zips don\'t pile up. The free space needed equals the new zip\'s size. When done, the app offers to delete the old zip.</string>
     <string name="resume_zip_pick">Choose zip</string>
     <string name="resume_zip_not_zip">That file isn\'t a readable zip (empty or corrupted from the start).</string>
     <string name="btn_retry">Retry %1$d failed files</string>
-    <string name="retry_hint">The app copies that zip\'s contents into a new zip, continues cut-off files from the last byte, then downloads what\'s missing. When done, the app offers to delete the old zip. During the process, the free space needed equals the old zip\'s size.</string>
+    <string name="retry_hint">The app copies that zip\'s contents into a new zip. Files whose validator still provably matches are copied or continued from the last byte; files that can\'t be proven are downloaded again, and their old contents are kept as a "(lama)" copy if that fails. When done, the app offers to delete the old zip. During the process, the free space needed equals the old zip\'s size.</string>
     <string name="msg_done_merged">Done. %1$d failed files were completed in the new zip.</string>
     <string name="err_cannot_read">Couldn\'t read the previous zip (it may have been moved or deleted)</string>
     <string name="err_source_gone">The source zip no longer exists (moved or deleted), so it can\'t be merged. Nothing was downloaded. Tap Check then Download from Home to download again.</string>

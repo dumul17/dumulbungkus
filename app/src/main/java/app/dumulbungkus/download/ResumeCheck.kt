@@ -231,6 +231,42 @@ object ResumeCheck {
         }
     }
 
+    /** v0.36.623 r2 (M-C): tiga hasil probe validator zip lama. */
+    enum class ZipProbe { PROVEN, CHANGED, UNCHECKED }
+
+    /**
+     * v0.36.623 (M-C) r2: probe satu byte di [probeAt] (byte terakhir entry utuh, atau byte pertama
+     * yang belum ada pada entry sebagian) + `If-Range` validator kuat/tanggal membuktikan entry zip
+     * lama ([done] byte dari [expected]) masih satu versi dengan server?
+     * [ZipProbe.PROVEN] hanya bukti positif: 206 mulai tepat di [probeAt] dengan total persis, atau
+     * 200 dengan validator sejenis sama persis dan ukuran persis. Validator lemah wajib sama persis
+     * di balasan (header hilang bukan bukti). Validator/total/rentang beda = [ZipProbe.CHANGED]
+     * (unduh ulang). 403/410 (alamat mungkin kedaluwarsa), 408/429/5xx = [ZipProbe.UNCHECKED]:
+     * gangguan sesaat bukan bukti versi berubah, pemanggil me-retry/refresh dan menghentikan merge
+     * bila tetap tidak bisa dicek, bukan mengubah entry sehat jadi "(lama)".
+     */
+    fun zipProbeVerdict(
+        saved: String?, code: Int, contentRange: String?, contentLength: Long,
+        done: Long, expected: Long, probeAt: Long, etag: String?, lastModified: String?,
+    ): ZipProbe {
+        if (saved == null || done <= 0L || expected <= 0L || done > expected) return ZipProbe.CHANGED
+        val now = validatorSameKind(saved, etag, lastModified)
+        if (now != null && now != saved) return ZipProbe.CHANGED // bukti positif versi berubah, kode apa pun
+        return when (code) {
+            206 -> {
+                val r = parse(contentRange) ?: return ZipProbe.CHANGED
+                // 206 menjawab If-Range kuat/tanggal = server sendiri yang membuktikan kecocokan;
+                // lemah tidak dikirim If-Range, jadi headernya wajib ada dan sama persis.
+                if (r.start == probeAt && r.end >= r.start && r.total == expected && (!isWeak(saved) || now == saved))
+                    ZipProbe.PROVEN else ZipProbe.CHANGED
+            }
+            200 -> if (now == saved && contentLength == expected) ZipProbe.PROVEN else ZipProbe.CHANGED
+            403, 410, 408, 429 -> ZipProbe.UNCHECKED
+            in 500..599 -> ZipProbe.UNCHECKED
+            else -> ZipProbe.CHANGED
+        }
+    }
+
     /** Total terbukti dari balasan probe [endProof] yang [EndProof.MORE], 0 kalau server tidak menyebutnya. */
     fun endProofTotal(code: Int, contentRange: String?, contentLength: Long): Long = when (code) {
         416 -> unsatisfiedTotal(contentRange) ?: 0L
