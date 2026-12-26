@@ -780,7 +780,10 @@ class ZipDownloaderHlsTest {
         server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
         server.route("/hls/seg0.ts") { ex, _ -> FakeServer.serveData(ex, seg0, honorRange = false) }
         server.route("/hls/seg1.ts") { ex, n ->
-            if (n <= 3) FakeServer.serveChunkedCut(ex, changed, 110_000)
+            // fix CI 645: putus harus menutup semua percobaan run pertama:
+            // retry potongan 3x di dalam retry file 3x = 9 hit, bukan 3.
+            // Dulu hit ke-4 sudah versi lama utuh, run pertama COMPLETE.
+            if (n <= 9) FakeServer.serveChunkedCut(ex, changed, 110_000)
             else FakeServer.serveData(ex, seg1, honorRange = false)
         }
         server.route("/hls/seg2.ts") { ex, _ -> FakeServer.serveData(ex, seg2, honorRange = false) }
@@ -796,11 +799,13 @@ class ZipDownloaderHlsTest {
         try {
             val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
             assertEquals(1, failed.size)
+            assertEquals(9, server.hitsOn("/hls/seg1.ts").size)
             val prefix = HlsIndex.loadPrefix(key)!!
             assertEquals(100_000L, prefix.len)
             assertEquals(crcOf(seg1, 100_000), prefix.crc)
             val failed2 = runBlocking { dl.downloadToFolder(plan, folder) { } }
             assertTrue(failed2.isEmpty())
+            assertEquals(10, server.hitsOn("/hls/seg1.ts").size)
             assertTrue(joined.contentEquals(folder.finals.getValue(name)))
         } finally {
             HlsIndex.clear(key)
