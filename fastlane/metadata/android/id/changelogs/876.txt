@@ -1,0 +1,1 @@
+Unit test CI kini dijalankan paralel di beberapa proses untuk diukur. Semua test tetap dijalankan, tidak ada yang dilewati.

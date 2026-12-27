@@ -1,0 +1,1 @@
+CI unit tests now run in parallel across several processes for measurement. Every test still runs; none are skipped.

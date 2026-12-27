@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.Test
+
 // Override transitive classpath plugin (dulu AGP 8.13.2 menarik versi lama yang
 // kena alert Dependabot, semuanya build-only, nol runtime APK). Mekanismenya
 // buildscript configurations force di root: terbukti eksperimen lokal mengubah
@@ -65,5 +67,18 @@ subprojects {
             force("org.bitbucket.b_c:jose4j:0.9.6")
             force("org.jdom:jdom2:2.0.6.1")
         }
+    }
+
+    // v0.36.665: unit test jalan di beberapa proses JVM sekaligus (satu pintu di root,
+    // semua modul ikut, termasuk modul masa depan). Kelas test dibagi ke fork-fork ini;
+    // tidak ada test yang disaring/dilewati, perintah CI tetap testDebugUnitTest penuh.
+    // Aman karena test tidak berbagi sumber daya tetap: server loopback memakai port
+    // ephemeral (ServerSocket(0)), berkas sementara di folder temp unik per test, dan
+    // pagar boundary hanya membaca teks sumber. Batas 4 fork + heap 1536m per fork
+    // menjaga total memori di runner CI (Gradle sendiri 4 GB) tetap jauh dari habis,
+    // walau modul lain ikut mengompilasi bersamaan (org.gradle.parallel sudah menyala).
+    tasks.withType<Test>().configureEach {
+        maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+        maxHeapSize = "1536m"
     }
 }

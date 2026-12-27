@@ -239,4 +239,124 @@ class ReleaseFailClosedTest {
             sha256(File(akar, "gradlew.bat")),
         )
     }
+
+    @Test fun unitTestParalelTanpaMenyaringTest() {
+        // v0.36.665 r3: fork paralel satu pintu di root, bukan menyaring test.
+        // Pagar ini sengaja tidak cukup dengan mencari kata maxParallelForks:
+        // komentar dan isi string dibuang dulu, lalu blok aktifnya wajib persis
+        // rumus fork 1..4 + heap 1536m, tepat satu kali. Baris yang dikomentari,
+        // diganti = 1, atau disembunyikan di string karena itu merah. Build file
+        // modul juga tidak boleh menimpa setelan root diam-diam.
+        fun aktif(teks: String): String {
+            val hasil = StringBuilder()
+            var i = 0
+            var kedalamanKomentar = 0
+            while (i < teks.length) {
+                val sisa = teks.substring(i)
+                when {
+                    kedalamanKomentar > 0 -> {
+                        when {
+                            sisa.startsWith("/*") -> { kedalamanKomentar++; i += 2 }
+                            sisa.startsWith("*/") -> { kedalamanKomentar--; i += 2 }
+                            else -> { if (teks[i] == '\n') hasil.append('\n'); i++ }
+                        }
+                    }
+                    sisa.startsWith("//") -> {
+                        while (i < teks.length && teks[i] != '\n') i++
+                    }
+                    sisa.startsWith("/*") -> { kedalamanKomentar = 1; i += 2 }
+                    sisa.startsWith("\"\"\"") -> {
+                        i += 3
+                        val awal = i
+                        while (i < teks.length && !teks.startsWith("\"\"\"", i)) i++
+                        val isi = teks.substring(awal, i)
+                        // Nilai heap dipertahankan supaya mutasi 1536m ikut merah;
+                        // isi string lain dibuang supaya blok palsu tidak lolos.
+                        hasil.append('"')
+                        if (isi.matches(Regex("""\d+[mMgG]"""))) hasil.append(isi)
+                        hasil.append('"')
+                        i = minOf(i + 3, teks.length)
+                    }
+                    teks[i] == '"' || teks[i] == '\'' -> {
+                        val kutip = teks[i]
+                        i++
+                        val awal = i
+                        while (i < teks.length && teks[i] != kutip && teks[i] != '\n') {
+                            i += if (teks[i] == '\\') 2 else 1
+                        }
+                        val isi = teks.substring(awal, minOf(i, teks.length))
+                        hasil.append(kutip)
+                        if (isi.matches(Regex("""\d+[mMgG]"""))) hasil.append(isi)
+                        hasil.append(kutip)
+                        if (i < teks.length && teks[i] == kutip) i++
+                    }
+                    else -> { hasil.append(teks[i]); i++ }
+                }
+            }
+            return hasil.toString()
+        }
+
+        val akar = repo()
+        val root = aktif(File(akar, "build.gradle.kts").readText())
+        val blokFork = Regex(
+            """tasks\.withType<Test>\(\)\.configureEach\s*\{\s*""" +
+                """maxParallelForks\s*=\s*Runtime\.getRuntime\(\)""" +
+                """\.availableProcessors\(\)\.coerceIn\(1,\s*4\)\s*""" +
+                """maxHeapSize\s*=\s*"1536m"\s*\}""",
+        )
+        assertEquals(
+            "blok fork paralel aktif di root harus tepat satu dan persis rumus 1..4",
+            1,
+            blokFork.findAll(root).count(),
+        )
+        assertEquals(
+            "maxParallelForks di root tidak boleh ada di luar blok yang dipagari",
+            1,
+            Regex("""\bmaxParallelForks\b""").findAll(root).count(),
+        )
+        // Penyaringan test lewat Gradle juga dilarang, bukan cuma --tests di CI:
+        // filter { excludeTestsMatching(...) } / includeTestsMatching / setExcludes
+        // bisa membuang test diam-diam walau perintah CI penuh. Teks yang diperiksa
+        // sudah bebas komentar dan isi string, jadi kata filter/exclude di komentar
+        // atau string tidak ikut merah.
+        val saring = Regex(
+            """\bfilter\b|\bexclude\w*|\bincludeTestsMatching\b|""" +
+                """\bsetIncludes\b|\bsetExcludes\b""",
+        )
+        assertTrue("root menyaring test lewat filter/exclude Gradle", !saring.containsMatchIn(root))
+        val modul = akar.walkTopDown().maxDepth(4)
+            .filter {
+                it.isFile && it.name == "build.gradle.kts" &&
+                    it.parentFile.canonicalFile != akar.canonicalFile &&
+                    "/.git/" !in it.path && "/build/" !in it.path
+            }
+            .toList()
+        assertTrue("build file modul tidak ketemu", modul.isNotEmpty())
+        for (berkas in modul) {
+            val isi = aktif(berkas.readText())
+            assertTrue(
+                "modul ${berkas.parentFile.name} menimpa fork/heap test root",
+                "maxParallelForks" !in isi && "maxHeapSize" !in isi,
+            )
+            assertTrue(
+                "modul ${berkas.parentFile.name} menyaring test lewat filter/exclude Gradle",
+                !saring.containsMatchIn(isi),
+            )
+        }
+        val barisWf = workflow().lineSequence()
+            .map { it.trim() }
+            .filterNot { it.startsWith("#") }
+            .toList()
+        assertEquals(
+            "perintah unit test CI harus tepat satu testDebugUnitTest penuh",
+            1,
+            barisWf.count { it == "run: ./gradlew testDebugUnitTest --no-daemon" },
+        )
+        assertTrue("CI menyaring test dengan --tests", barisWf.none { "--tests" in it })
+        val barisProps = File(akar, "gradle.properties").readLines()
+            .map { it.trim() }
+            .filterNot { it.startsWith("#") }
+        assertEquals("org.gradle.parallel harus tepat satu baris true", 1, barisProps.count { it == "org.gradle.parallel=true" })
+        assertEquals("org.gradle.caching harus tepat satu baris true", 1, barisProps.count { it == "org.gradle.caching=true" })
+    }
 }
