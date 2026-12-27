@@ -310,7 +310,7 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_menu_find_in_page">Cari di halaman</string>
     <string name="br_menu_net_log">Log jaringan</string>
     <string name="br_browser_folder_toast">Folder simpan: %1$s</string>
-    <string name="br_browser_incognito_unavailable">Penyamaran tidak bisa dipakai di WebView ini. Tab dibuka sebagai tab biasa (riwayat dan cookie tersimpan).</string>
+    <string name="br_browser_incognito_unavailable">Penyamaran tidak bisa dipakai di WebView ini, jadi tab penyamaran tidak dibuka.</string>
     <string name="br_browser_sniffer_on_toast">Pengintai media nyala di tab ini. Putar videonya; kalau belum muncul, muat ulang halaman.</string>
     <string name="br_browser_sniffer_off_toast">Pengintai media mati</string>
     <string name="br_browser_folder_picker_fail">Tidak bisa membuka pemilih folder</string>
@@ -535,8 +535,7 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_grab_link_on_page">Link %1$s di halaman ini</string>
     <string name="br_tabs_max_close_one">Maksimal %1$d tab, tutup satu dulu</string>
     <string name="br_incognito_title">Mode penyamaran</string>
-    <string name="br_incognito_cookie_msg">WebView di HP ini belum bisa memisahkan cookie. Tab penyamaran tetap tanpa riwayat dan tidak disimpan, tapi cookie dan login-nya tercampur dengan tab biasa. Perbarui Android System WebView supaya terpisah sepenuhnya.</string>
-    <string name="br_incognito_continue">Lanjut</string>
+    <string name="br_incognito_cookie_msg">WebView di HP ini belum bisa memisahkan cookie, jadi tab penyamaran tidak dibuka supaya alamatnya tidak tercatat di tab biasa. Perbarui Android System WebView supaya mode penyamaran bisa dipakai.</string>
     <string name="br_incognito_close_all_title">Tutup semua tab penyamaran?</string>
     <string name="br_incognito_close_all_msg">Semua tab penyamaran ditutup dan cookie serta data situsnya dihapus.</string>
     <string name="br_tabs_max">Maksimal %1$d tab</string>

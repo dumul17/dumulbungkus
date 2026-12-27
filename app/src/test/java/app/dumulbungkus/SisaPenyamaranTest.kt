@@ -103,4 +103,43 @@ class SisaPenyamaranTest {
         assertTrue(inc.contains("fun wipe(ctx: Context? = null): Boolean"))
         assertTrue(inc.contains("it.name.startsWith(\"diagnosa-penyamaran-\")"))
     }
+
+    // v0.36.657 (M7): tanpa MULTI_PROFILE tab penyamaran ditolak di semua pintu, tidak diturunkan jadi tab
+    // biasa dan alamat privatnya tidak dimuat/dicatat
+    @Test fun tabPenyamaranTanpaProfilDitolak() {
+        val tabs = AkarSumber.berkas("browser/tab/IncognitoTabs.kt").readText()
+        assertTrue(tabs.contains("if (Incognito.supported())"))
+        assertTrue(tabs.contains("R.string.br_incognito_cookie_msg"))
+        assertFalse("dialog tanpa profil tidak boleh menawarkan lanjut", tabs.contains("br_incognito_continue"))
+        assertFalse(tabs.contains("cookie-nya tercampur"))
+        // gerbang tengah: popup/link warisan mode/popup ditahan ikut tertolak, alamat tidak jatuh ke tab biasa
+        val ops = AkarSumber.berkas("browser/tab/TabOps.kt").readText()
+        val guard = ops.indexOf("if (incognito && !Incognito.supported())")
+        assertTrue(guard >= 0 && guard < ops.indexOf("BrowserStore.tabs.add", guard))
+        assertTrue(ops.contains("R.string.br_browser_incognito_unavailable"))
+        // r2: profil ditolak saat WebView dibuat = balik ke tab pembuka dan newTab lapor gagal,
+        // supaya alamat "Buka popup yang diblokir" tidak ikut terbuang
+        val asal = ops.indexOf("val asal = host.curTab()")
+        assertTrue(asal >= 0 && asal < ops.indexOf("host.freezeCurrent", asal))
+        assertTrue(ops.contains("val jadi = baru in BrowserStore.tabs"))
+        assertTrue(ops.contains("if (!jadi) switchTab(BrowserStore.tabs.indexOf(asal))"))
+        assertTrue(ops.contains("return jadi"))
+        // tab hidup yang profilnya gagal ditutup tanpa memuat alamat/keadaan beku, bukan dibalik jadi biasa
+        val act = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        assertFalse(act.contains("downgradeIncognito"))
+        assertFalse(act.contains("t.incognito = false"))
+        assertTrue(act.contains("if (t.incognito && !Incognito.supported())"))
+        assertTrue(act.contains("rejectIncognitoTab(t, null)"))
+        assertTrue(act.contains("onNoProfile = { profileRejected = true }"))
+        assertTrue(act.contains("rejectIncognitoTab(t, w)"))
+        assertTrue(act.contains("onNoProfile = { rejectStartupIncognito(curTab()) }"))
+        // startup membuang tab penyamaran sisa versi lama dan alamat luar tidak melahirkan tab penyamaran baru
+        val startup = AkarSumber.berkas("browser/BrowserStartup.kt").readText()
+        assertTrue(startup.contains("if (!Incognito.supported() && BrowserStore.tabs.any { it.incognito })"))
+        assertTrue(startup.contains("BrowserStore.tabs.removeAll { it.incognito }"))
+        assertTrue(startup.contains("val inc = if (forceNormal || !Incognito.supported()) false else host.curTab().incognito"))
+        // popup sementara tetap preseden yang sama: profil gagal = ditolak
+        val win = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
+        assertTrue(win.contains("if (openerIncognito && !Incognito.attach(tmp))"))
+    }
 }

@@ -18,7 +18,8 @@ import java.io.File
  * Profilnya dihapus ([wipe]) begitu tab penyamaran terakhir ditutup, saat browser ditutup lewat X, dan saat browser dibuka
  * kalau tidak ada tab penyamaran yang hidup (sisa proses yang dimatikan sistem).
  * Profil terpisah butuh WebView yang mendukung [WebViewFeature.MULTI_PROFILE] ([supported]); kalau tidak, tab penyamaran
- * tetap tanpa riwayat tapi cookie-nya tercampur dengan tab biasa.
+ * ditolak dibuka (v0.36.657, M7): tidak ada mode tanpa-riwayat ber-cookie tercampur, dan alamat privat tidak pernah
+ * dimuat di profil biasa.
  */
 object Incognito {
     const val PROFILE = "penyamaran"

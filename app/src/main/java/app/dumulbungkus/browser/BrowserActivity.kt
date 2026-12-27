@@ -749,7 +749,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         override fun curTab(): BrowserStore.Tab = this@BrowserActivity.curTab()
         override fun createWeb(): WebView =
-            webFactory.create(curTab().incognito, onNoProfile = { downgradeIncognito(curTab()) })
+            webFactory.create(curTab().incognito, onNoProfile = { rejectStartupIncognito(curTab()) })
         override fun applyAgent() { tabAgent.applyAgent(this@BrowserActivity.web, curTab()) }
         override fun attach() {
             AutoUnmute.permit.set(tapOk) // v0.36.144: WebView titipan dari activity lama ikut memakai izin activity ini
@@ -956,12 +956,43 @@ class BrowserActivity : AppCompatActivity() {
     private fun curTab(): BrowserStore.Tab = BrowserStore.tabs[BrowserStore.cur]
 
     /**
-     * WebView menolak profil penyamaran: tab ini sebenarnya berjalan di profil biasa. Jangan ditampilkan sebagai penyamaran
-     * (cookie dan riwayatnya akan bercampur dengan tab biasa sementara user mengira terpisah); jadikan tab biasa dan beri tahu.
+     * v0.36.657 (M7): WebView menolak profil penyamaran saat browser dibuka. Tab penyamaran aktif dibuang dan tab
+     * biasa terdekat dipilih (ditambah kalau tidak ada), supaya rute awal tidak memuat alamat privatnya di profil
+     * biasa. Tab penyamaran lain dibiarkan; membuka tab itu nanti mencoba profilnya lagi lewat [openCurrent].
      */
-    private fun downgradeIncognito(t: BrowserStore.Tab) {
-        t.incognito = false
+    private fun rejectStartupIncognito(t: BrowserStore.Tab) {
+        val tabs = BrowserStore.tabs
+        val i = tabs.indexOf(t)
+        if (i >= 0) tabs.removeAt(i)
+        tabHijack.forgetParked(System.identityHashCode(t)); tahanSusulan.forgetParked(System.identityHashCode(t))
+        tabHijack.destinationClosed(System.identityHashCode(t))
+        val normal = tabs.indices.filter { !tabs[it].incognito }
+        BrowserStore.cur = when {
+            normal.isEmpty() -> { tabs.add(BrowserStore.Tab()); tabs.lastIndex }
+            else -> normal.lastOrNull { it < i } ?: normal.first()
+        }
+        if (tabs.none { it.incognito }) { Incognito.wipe(this); forgetIncognitoPopup() }
         BrowserToast.makeText(this, this.getString(R.string.br_browser_incognito_unavailable), Toast.LENGTH_LONG).show()
+    }
+
+    /**
+     * v0.36.657 (M7): profil penyamaran tab aktif ditolak ([rejected] WebView profil biasa yang baru dibuat, atau
+     * null kalau WebView tanpa MULTI_PROFILE). Tabnya ditutup tanpa memuat alamat/keadaan bekunya dan tanpa
+     * membaliknya jadi tab biasa; kembali ke tab sebelumnya (pembukanya) atau tab biasa baru kalau habis.
+     */
+    private fun rejectIncognitoTab(t: BrowserStore.Tab, rejected: WebView?) {
+        try { rejected?.destroy() } catch (_: Exception) { }
+        val tabs = BrowserStore.tabs
+        val i = tabs.indexOf(t)
+        if (i >= 0) tabs.removeAt(i)
+        tabHijack.forgetParked(System.identityHashCode(t)); tahanSusulan.forgetParked(System.identityHashCode(t))
+        tabHijack.destinationClosed(System.identityHashCode(t))
+        if (tabs.isEmpty()) tabs.add(BrowserStore.Tab())
+        BrowserStore.cur = (i - 1).coerceIn(0, tabs.lastIndex)
+        if (tabs.none { it.incognito }) { Incognito.wipe(this); forgetIncognitoPopup() }
+        BrowserToast.makeText(this, this.getString(R.string.br_browser_incognito_unavailable), Toast.LENGTH_LONG).show()
+        openCurrent(null)
+        persistTabs()
     }
 
     /** v0.36.44: popup skrip terakhir yang ditahan (untuk "Buka popup yang diblokir" di menu Adblock). Utas utama. */
@@ -1137,6 +1168,12 @@ class BrowserActivity : AppCompatActivity() {
         zoomPanel.dismiss() // panel zoom milik tab sebelumnya
         translator.reset()
         val t = curTab()
+        // v0.36.657 (M7): tab penyamaran sisa di WebView tanpa profil terpisah ditutup, alamatnya tidak dimuat
+        if (t.incognito && !Incognito.supported()) {
+            heldWebs.of(t)?.let { heldWebs.drop(it) }
+            rejectIncognitoTab(t, null)
+            return
+        }
         recovery.cancel() // pengawas pemulihan tab sebelumnya tidak berlaku lagi
         fbHome.cancel() // v0.36.240: watchdog tab sebelumnya tidak berlaku lagi
         // v0.36.98: tab ini ditahan hidup waktu ditinggalkan: pakai WebView-nya lagi, tanpa muat ulang atau pulihkan riwayat
@@ -1147,11 +1184,13 @@ class BrowserActivity : AppCompatActivity() {
             heldWebs.release(reuse)
         }
         val keepAlive = reuse?.takeIf { !it.dead && url == null }
-        val wasIncognito = t.incognito
-        val w = keepAlive?.web ?: webFactory.create(t.incognito, onNoProfile = { downgradeIncognito(t) })
-        // v0.36.652: profil penyamaran ditolak = tab diturunkan jadi biasa; keadaan beku penyamaran
-        // tidak boleh dipulihkan ke WebView profil biasa itu.
-        val profileMatches = t.incognito == wasIncognito
+        var profileRejected = false
+        val w = keepAlive?.web ?: webFactory.create(t.incognito, onNoProfile = { profileRejected = true })
+        // v0.36.657 (M7): profil penyamaran ditolak = tab ditutup; alamat/keadaan bekunya tidak dimuat di profil biasa
+        if (profileRejected) {
+            rejectIncognitoTab(t, w)
+            return
+        }
         NetLog.off = t.incognito // log jaringan tidak mencatat tab penyamaran
         NetLog.clear()
         if (keepAlive == null && (t.desktop || t.ua != 0)) tabAgent.applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
@@ -1186,7 +1225,7 @@ class BrowserActivity : AppCompatActivity() {
                 fbHome.arm(w) // v0.36.240: tab ditahan hidup balik tanpa cek apa pun sebelumnya
             }
             url != null -> go(url)
-            st != null && profileMatches && w.restoreState(st) != null -> {
+            st != null && w.restoreState(st) != null -> {
                 PageAutoplay.forCurrent(w) // v0.36.169 (audit #10): halaman yang dipulihkan bukan lewat go()
                 markRestoredAssessed(w, t.url) // v0.36.621 r2: restoreState pilihan user, bukan POST BLOK/pola
                 recovery.armRestore(w, t.snap)

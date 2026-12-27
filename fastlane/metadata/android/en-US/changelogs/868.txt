@@ -1,0 +1,1 @@
+Private tabs are now refused when the phone WebView cannot separate cookies, so a private address is never loaded or recorded in a regular tab. Update Android System WebView to use private mode.

@@ -32,8 +32,10 @@ class BrowserStartupBoundaryTest {
         assertTrue(act.contains("if (normal) web.saveState(outState)"))
         assertTrue(startup.contains("savedInstanceState.getBoolean(StartRoute.STATE_WEB_STATE_NORMAL, false)"))
         assertTrue(startup.contains("host.curTab().incognito"))
-        assertTrue(act.contains("val profileMatches = t.incognito == wasIncognito"))
-        assertTrue(act.contains("st != null && profileMatches && w.restoreState(st) != null"))
+        // v0.36.657 (M7): profil ditolak = tab ditutup sebelum keadaan bekunya dipulihkan, bukan diturunkan jadi biasa
+        assertTrue(act.contains("if (profileRejected) {"))
+        assertTrue(act.contains("rejectIncognitoTab(t, w)"))
+        assertTrue(act.contains("st != null && w.restoreState(st) != null"))
         assertTrue(act.contains("val given = if (savedInstanceState != null) null else"))
     }
 

@@ -46,6 +46,12 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
      * jadi tab penuh (alamat dimuat di tab yang sama) tidak pernah menempelkan penanda ke tab user.
      */
     fun newTab(url: String? = null, fromLink: Boolean = false, incognito: Boolean = host.curTab().incognito, popup: Boolean = false, forceNew: Boolean = false): Boolean {
+        // v0.36.657 (M7): gerbang tengah semua pintu tab penyamaran (tombol, tahan-link, popup, popup ditahan,
+        // link warisan mode, alamat luar warisan mode): tanpa profil terpisah ditolak, alamat tidak jatuh ke tab biasa
+        if (incognito && !Incognito.supported()) {
+            BrowserToast.makeText(a, a.getString(R.string.br_browser_incognito_unavailable), Toast.LENGTH_LONG).show()
+            return false
+        }
         // v0.36.647 r3: [forceNew] (login Drive) melewati batas tab: halaman user tidak ditimpa dan
         // login tidak mendarat di profil penyamaran hanya karena tab penuh
         if (!forceNew && BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
@@ -56,16 +62,23 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
             BrowserToast.makeText(a, a.getString(R.string.br_tabs_max, BrowserStore.MAX_TABS), Toast.LENGTH_SHORT).show()
             return false
         }
+        val asal = host.curTab() // v0.36.657 r2: tab pembuka, dibaca sebelum dibekukan/diganti tab baru
         host.freezeCurrent(keep = true, hold = fromLink) // v0.36.98: tab pembuka ditahan hidup supaya Kembali ke sana instan
-        BrowserStore.tabs.add(BrowserStore.Tab().also {
+        val baru = BrowserStore.Tab().also {
             it.fromLink = fromLink
             it.incognito = incognito // tab baru dari tab penyamaran (tombol +, link) ikut penyamaran
             if (popup) it.popupBornAt = SystemClock.elapsedRealtime() // v0.36.437
-        })
+        }
+        BrowserStore.tabs.add(baru)
         BrowserStore.cur = BrowserStore.tabs.lastIndex
         host.openCurrent(url)
+        // v0.36.657 r2: profil penyamaran bisa ditolak saat WebView dibuat walau MULTI_PROFILE didukung;
+        // tab baru itu ditutup openCurrent dan mendarat di tab terakhir, jadi balik ke pembukanya dan
+        // laporkan gagal supaya alamat popup ditahan tidak dibuang pemanggil
+        val jadi = baru in BrowserStore.tabs
+        if (!jadi) switchTab(BrowserStore.tabs.indexOf(asal))
         host.persistTabs()
-        return true
+        return jadi
     }
 
     /**

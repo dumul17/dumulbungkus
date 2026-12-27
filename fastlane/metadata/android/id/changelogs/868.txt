@@ -1,0 +1,1 @@
+Tab penyamaran sekarang ditolak dibuka kalau WebView HP tidak bisa memisahkan cookie, supaya alamat privat tidak termuat atau tercatat di tab biasa. Perbarui Android System WebView untuk memakai mode penyamaran.

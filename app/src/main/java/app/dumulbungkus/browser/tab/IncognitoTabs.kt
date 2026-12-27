@@ -31,7 +31,7 @@ internal class IncognitoTabs(
 
     // ---------- mode penyamaran (v0.36.41) ----------
 
-    /** Tombol Penyamaran di daftar tab: buka tab penyamaran baru (di HP tanpa profil WebView terpisah, tanya dulu). */
+    /** Tombol Penyamaran di daftar tab: buka tab penyamaran baru; tanpa profil WebView terpisah, ditolak (M7). */
     fun open(url: String? = null) {
         // v0.36.79: dengan [url] (tahan link > Buka di tab Privat). Tab penuh: jangan jatuh ke tab biasa, karena itu membocorkan penyamaran
         if (url != null && BrowserStore.tabs.size >= BrowserStore.MAX_TABS) {
@@ -42,11 +42,11 @@ internal class IncognitoTabs(
             host.newTab(url, fromLink = url != null, incognito = true)
             return
         }
+        // v0.36.657 (M7): tanpa MULTI_PROFILE tidak ada tab penyamaran sama sekali; alamat [url] tidak dibuka di tab biasa
         MaterialAlertDialogBuilder(activity)
             .setTitle(activity.getString(R.string.br_incognito_title))
             .setMessage(activity.getString(R.string.br_incognito_cookie_msg))
-            .setPositiveButton(activity.getString(R.string.br_incognito_continue)) { _, _ -> host.newTab(url, fromLink = url != null, incognito = true) }
-            .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)
+            .setPositiveButton(activity.getString(R.string.br_ok), null)
             .show()
     }
 

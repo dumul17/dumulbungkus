@@ -29,7 +29,7 @@ internal class WebFactory(private val app: () -> Context, private val host: Host
     /** WebView baru dengan setelan browser. Konteksnya pembungkus yang bisa ditukar (lihat [attachWeb]). */
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     fun create(incognito: Boolean = false, onNoProfile: (() -> Unit)? = null) = WebView(MutableContextWrapper(app())).apply {
-        // sebelum apa pun, WebView belum boleh memuat. Ditolak = tab tidak boleh berpura-pura penyamaran (lihat [downgradeIncognito])
+        // sebelum apa pun, WebView belum boleh memuat. Ditolak = pemanggil menutup tabnya, alamat tidak dimuat (M7)
         if (incognito && !Incognito.attach(this)) onNoProfile?.invoke()
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -76,7 +76,7 @@ internal class WebFactory(private val app: () -> Context, private val host: Host
         // v0.36.144: izinnya dipasang activity yang tampil lewat [tapOk] (bukan ditangkap di sini), supaya WebView titipan tetap bekerja.
         AutoUnmute.install(this)
         // v0.36.400 (password manager, batch 5 capture): deteksi form login + jembatan satu arah. Dipasang juga di tab
-        // penyamaran (flag bisa flip saat profil ditolak, lihat downgradeIncognito); penolakan penyamaran yang menentukan
+        // penyamaran (tab ditutup pemanggil saat profil ditolak, M7); penolakan penyamaran yang menentukan
         // adalah cek saat pesan tiba di host activity, bukan saat install.
         CaptureScript.install(this)
     }

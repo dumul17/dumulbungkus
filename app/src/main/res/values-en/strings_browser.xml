@@ -310,7 +310,7 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_menu_find_in_page">Find in page</string>
     <string name="br_menu_net_log">Network log</string>
     <string name="br_browser_folder_toast">Save folder: %1$s</string>
-    <string name="br_browser_incognito_unavailable">Private browsing is not available in this WebView. The tab was opened as a regular tab (history and cookies are saved).</string>
+    <string name="br_browser_incognito_unavailable">Private browsing is not available in this WebView, so the private tab was not opened.</string>
     <string name="br_browser_sniffer_on_toast">Media sniffer is on in this tab. Play the video; if it does not appear yet, reload the page.</string>
     <string name="br_browser_sniffer_off_toast">Media sniffer off</string>
     <string name="br_browser_folder_picker_fail">Could not open the folder picker</string>
@@ -535,8 +535,7 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_grab_link_on_page">A %1$s link is on this page</string>
     <string name="br_tabs_max_close_one">Maximum of %1$d tabs, close one first</string>
     <string name="br_incognito_title">Private mode</string>
-    <string name="br_incognito_cookie_msg">The WebView on this phone cannot separate cookies yet. Private tabs still keep no history and are not saved, but their cookies and logins are mixed with regular tabs. Update Android System WebView for full separation.</string>
-    <string name="br_incognito_continue">Continue</string>
+    <string name="br_incognito_cookie_msg">The WebView on this phone cannot separate cookies yet, so the private tab was not opened and its address will not be recorded in a regular tab. Update Android System WebView to use private mode.</string>
     <string name="br_incognito_close_all_title">Close all private tabs?</string>
     <string name="br_incognito_close_all_msg">All private tabs will be closed and their cookies and site data deleted.</string>
     <string name="br_tabs_max">Maximum of %1$d tabs</string>

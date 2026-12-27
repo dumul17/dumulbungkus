@@ -99,11 +99,23 @@ internal class BrowserStartup(private val context: Context, private val host: Ho
     fun attach(forceNormal: Boolean = false): Attached {
         // v0.36.6: WebView hidup lebih lama dari activity (dititipkan saat diminimalkan), jadi dibuat dengan konteks pembungkus
         // yang bisa ditukar: activity dipasang saat browser tampil, dilepas saat dititipkan (tidak membocorkan activity)
-        val parked = host.takeParked()
+        var parked = host.takeParked()
         (parked?.parent as? ViewGroup)?.removeView(parked)
         // v0.36.14: memori kosong (app dimatikan sistem, atau browser ditutup lewat X) -> pulihkan tab dari simpanan
         val restored = BrowserStore.restoreTabs(context)
         if (BrowserStore.tabs.isEmpty()) BrowserStore.tabs.add(BrowserStore.Tab())
+        // v0.36.657 (M7): WebView tanpa profil terpisah tidak boleh menghidupkan tab penyamaran sisa versi lama;
+        // tabnya dibuang sebelum alamatnya dimuat/ditulis, WebView titipannya ikut dibuang kalau milik tab penyamaran aktif
+        if (!Incognito.supported() && BrowserStore.tabs.any { it.incognito }) {
+            val before = BrowserStore.tabs.take(BrowserStore.cur + 1).count { !it.incognito }
+            if (parked != null && host.curTab().incognito) {
+                try { parked.destroy() } catch (_: Exception) { }
+                parked = null
+            }
+            BrowserStore.tabs.removeAll { it.incognito }
+            if (BrowserStore.tabs.isEmpty()) BrowserStore.tabs.add(BrowserStore.Tab())
+            BrowserStore.cur = (before - 1).coerceIn(0, BrowserStore.tabs.lastIndex)
+        }
         // v0.36.41: tidak ada tab penyamaran yang hidup = sisa profil penyamaran (proses dimatikan sistem) dibuang sebelum dipakai lagi
         if (BrowserStore.tabs.none { it.incognito }) Incognito.wipe(context)
         // v0.36.647: profil WebView ditentukan saat dibuat. Permintaan "tab biasa" (login Drive) harus pindah tab dulu,
@@ -168,7 +180,7 @@ internal class BrowserStartup(private val context: Context, private val host: Ho
                 if (reuse >= 0) {
                     BrowserStore.cur = reuse
                 } else if (next.newTab || (forceNormal && host.curTab().url.isNotEmpty())) {
-                    val inc = if (forceNormal) false else host.curTab().incognito
+                    val inc = if (forceNormal || !Incognito.supported()) false else host.curTab().incognito // M7: alamat luar tidak melahirkan tab penyamaran tanpa profil
                     BrowserStore.tabs.add(BrowserStore.Tab().also { it.incognito = inc })
                     BrowserStore.cur = BrowserStore.tabs.lastIndex
                 }
