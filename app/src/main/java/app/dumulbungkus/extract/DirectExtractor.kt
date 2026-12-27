@@ -34,6 +34,7 @@ import app.dumulbungkus.core.DirectLaneSource
 import app.dumulbungkus.core.DirectLaneSet
 import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.core.HeadProbe
+import app.dumulbungkus.core.ProbeReading
 
 object DirectLanes {
     /** Jumlah jalur yang didaftarkan (batas atas pilihan user), termasuk jalur utama. */
@@ -528,11 +529,7 @@ class DirectExtractor(
                     throw FriendlyException(R.string.err_server_http, code)
             }
             val ranges = code == 206
-            val total = if (code == 206) {
-                r.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: 0L
-            } else {
-                r.body?.contentLength()?.coerceAtLeast(0L) ?: 0L
-            }
+            val total = ProbeReading.probeSize(code, r.header("Content-Range"), r.body?.contentLength())
             return Probe(
                 size = total,
                 ranges = ranges,
@@ -564,8 +561,8 @@ class DirectExtractor(
     }
 
     companion object {
-        /** Sama dengan ZipDownloader.UA (di sana private). */
-        private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        /** Satu sumber dengan jalur unduhan/play: [ProbeReading.UA_WINDOWS]. */
+        private val UA = ProbeReading.UA_WINDOWS
 
         /** Batas atas koneksi per file; pilihan user di Lainnya tidak boleh melewatinya. Sama dengan Drive. */
         const val MAX_CONNECTIONS = 6

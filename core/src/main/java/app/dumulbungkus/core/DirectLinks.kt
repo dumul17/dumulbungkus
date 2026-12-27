@@ -2,7 +2,6 @@ package app.dumulbungkus.core
 
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import java.net.URLDecoder
 import java.util.Locale
 
 /**
@@ -70,20 +69,8 @@ object DirectLinks {
     fun extFor(contentType: String): String =
         TYPE_EXT[contentType.substringBefore(';').trim().lowercase(Locale.ROOT)].orEmpty()
 
-    /** Nama file dari header Content-Disposition (filename* lebih diutamakan), atau null. */
-    fun filenameFrom(cd: String?): String? {
-        if (cd.isNullOrBlank()) return null
-        Regex("filename\\*\\s*=\\s*([^']*)'[^']*'([^;]+)", RegexOption.IGNORE_CASE).find(cd)?.let {
-            return try {
-                URLDecoder.decode(it.groupValues[2].trim().replace("+", "%2B"), it.groupValues[1].ifBlank { "UTF-8" })
-            } catch (_: Exception) {
-                null
-            }
-        }
-        Regex("filename\\s*=\\s*\"([^\"]*)\"", RegexOption.IGNORE_CASE).find(cd)?.let { return it.groupValues[1] }
-        Regex("filename\\s*=\\s*([^;]+)", RegexOption.IGNORE_CASE).find(cd)?.let { return it.groupValues[1].trim() }
-        return null
-    }
+    /** Nama file dari header Content-Disposition (filename* lebih diutamakan), atau null. Satu parser di [ProbeReading]. */
+    fun filenameFrom(cd: String?): String? = ProbeReading.dispositionName(cd)
 
     /** Nama aman untuk file di zip atau folder: tanpa pemisah path dan karakter yang ditolak penyimpanan, panjangnya dibatasi. */
     fun cleanName(raw: String): String {

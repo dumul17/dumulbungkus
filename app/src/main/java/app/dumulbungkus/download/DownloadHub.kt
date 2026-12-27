@@ -298,6 +298,21 @@ object DownloadHub {
     }
 
     /**
+     * v0.36.664 (refactor jalur kembar batch 2): keep-set izin SAF satu pintu — tujuan semua unduhan
+     * berjalan/antre (termasuk penyamaran tanpa catatan sesi) + sumber gabungannya, ditambah [extra]
+     * rujukan pemanggil yang belum tercatat (mis. sumber retry). Dulu dibangun ulang di lima pemilih
+     * folder/zip; rujukan baru cukup ditambah di sini supaya izinnya tidak ikut terlepas SafPerms.
+     */
+    fun keepUris(extra: Collection<String> = emptyList()): HashSet<String> {
+        val keep = HashSet<String>(extra)
+        for (p in inFlight()) {
+            keep.add(p.uri.toString())
+            p.merge?.let { keep.add(it.source.toString()) }
+        }
+        return keep
+    }
+
+    /**
      * Zip yang sedang dipakai unduhan aktif atau yang menunggu (v0.35.30): zip yang ditulis, dan zip lama yang jadi
      * sumber gabungan (akan diganti saat item itu selesai). Dipakai untuk tidak memilih zip itu sebagai zip lama
      * Download baru dan untuk label chip "sedang diunduh". Folder tujuan tidak termasuk (mode folder hanya membaca daftar).

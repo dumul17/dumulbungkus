@@ -17,7 +17,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
-import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import app.dumulbungkus.core.BODY_PARSE_MAX
@@ -27,6 +26,7 @@ import app.dumulbungkus.core.DriveLinks
 import app.dumulbungkus.core.DriveSource
 import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.core.HeadProbe
+import app.dumulbungkus.core.ProbeReading
 import app.dumulbungkus.core.RedirectGuard
 
 /** Galat yang pesannya sudah ramah dan boleh ditampilkan apa adanya (tanpa diterjemahkan [ErrorMessages]). */
@@ -357,12 +357,8 @@ class DriveExtractor(
                         return Probe(0L, "", DriveSource.explainHtml(page))
                     }
                     if (r.code != 200 && r.code != 206) return Probe(0L, "", "HTTP ${r.code}")
-                    val total = if (r.code == 206) {
-                        r.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: 0L
-                    } else {
-                        r.body?.contentLength()?.coerceAtLeast(0L) ?: 0L
-                    }
-                    return Probe(total, filenameFrom(r.header("Content-Disposition")).orEmpty(), "")
+                    val total = ProbeReading.probeSize(r.code, r.header("Content-Range"), r.body?.contentLength())
+                    return Probe(total, ProbeReading.dispositionName(r.header("Content-Disposition")).orEmpty(), "")
                 }
             } catch (e: IOException) {
                 scope.check() // dibatalkan: jangan tidur lalu mencoba lagi, dan jangan menyamar jadi "gagal diukur"
@@ -405,16 +401,6 @@ class DriveExtractor(
         val name = cleanName(p.name).ifEmpty { ref.id }
         val file = RemoteFile(path = "/$name", name = name, size = p.size, dlink = url, source = DriveSource.id)
         return ShareInfo(title = "/$name", files = listOf(file), debug = "[drive: file tunggal, ukuran=${p.size}]")
-    }
-
-    private fun filenameFrom(cd: String?): String? {
-        if (cd == null) return null
-        Regex("filename\\*\\s*=\\s*UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(cd)?.let {
-            return try { URLDecoder.decode(it.groupValues[1].trim().replace("+", "%2B"), "UTF-8") } catch (_: Exception) { null }
-        }
-        Regex("filename\\s*=\\s*\"([^\"]*)\"", RegexOption.IGNORE_CASE).find(cd)?.let { return it.groupValues[1] }
-        Regex("filename\\s*=\\s*([^;]+)", RegexOption.IGNORE_CASE).find(cd)?.let { return it.groupValues[1].trim() }
-        return null
     }
 
     companion object {

@@ -213,12 +213,7 @@ internal class AutoZipFlow(
     /** Pemilih folder zip selesai: ingat folder itu (izin persisten), lalu lanjutkan unduhan yang menunggu. */
     fun onZipFolderPicked(tree: Uri) {
         // v0.36.629: SafPerms (kuota izin persisten); gagal = folder dianggap tidak bisa dipakai di bawah, lalu dilupakan
-        val keep = HashSet<String>()
-        retryState.retryInfo?.let { keep.add(it.source.toString()) }
-        for (p in DownloadHub.inFlight()) {
-            keep.add(p.uri.toString())
-            p.merge?.let { keep.add(it.source.toString()) }
-        }
+        val keep = DownloadHub.keepUris(listOfNotNull(retryState.retryInfo?.source?.toString()))
         SafPerms.take(ctx, tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep)
         Prefs.setZipFolder(ctx, tree.toString())
         startZipAuto { }

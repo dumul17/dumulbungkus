@@ -7,6 +7,7 @@ import android.webkit.MimeTypeMap
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.DriveLinks
 import app.dumulbungkus.core.HeadProbe
+import app.dumulbungkus.core.ProbeReading
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -21,7 +22,7 @@ import java.util.concurrent.TimeUnit
 enum class PlayMode { HLS, PROXY, DIRECT }
 
 object ExternalPlay {
-    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+    private val UA = ProbeReading.UA_WINDOWS
 
     private val noRedirect: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -38,7 +39,7 @@ object ExternalPlay {
                 .header("User-Agent", UA)
                 .apply { for ((k, v) in headers) header(k, v) }
                 .build()
-            noRedirect.newCall(req).execute().use { r -> r.header("Location")?.takeIf { it.isNotEmpty() } }
+            noRedirect.newCall(req).execute().use { r -> ProbeReading.resolveLocation(r.request.url, r.header("Location")) }
         } catch (_: Exception) {
             null
         }

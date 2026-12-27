@@ -6,6 +6,7 @@ import android.media.MediaMetadataRetriever
 import android.util.Log
 import android.util.LruCache
 import app.dumulbungkus.core.PrivateNet
+import app.dumulbungkus.core.ProbeReading
 import app.dumulbungkus.extract.WebGet
 import app.dumulbungkus.media.HlsIo
 import app.dumulbungkus.media.HlsParser
@@ -410,7 +411,7 @@ object HitThumbs {
                 if (r.header("Content-Type").orEmpty().lowercase(Locale.ROOT).startsWith("text/html")) throw IOException("bukan media")
                 val body = r.body ?: throw IOException("balasan kosong")
                 when (r.code) {
-                    206 -> total = r.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: -1L
+                    206 -> total = ProbeReading.total206(r.header("Content-Range"), unknown = -1L)
                     200 -> {
                         if (pos != 0L) throw IOException("server tanpa Range")
                         noRange = true

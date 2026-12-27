@@ -1,5 +1,7 @@
 package app.dumulbungkus.browser.sniff
 
+import app.dumulbungkus.core.ProbeReading
+
 /**
  * v0.36.252 (pecah BrowserActivity, langkah 3): penafsiran hasil pengukuran temuan sniffer (`Range: bytes=0-0`), dipindah dari
  * [BrowserActivity.probe] jadi fungsi murni (tanpa jaringan dan WebView) supaya bisa dites. Perilaku tidak berubah.
@@ -17,11 +19,7 @@ internal object HitProbe {
      */
     fun read(code: Int, contentType: String?, contentRange: String?, bodyLength: Long?): Reading {
         val bad = contentType.orEmpty().lowercase().startsWith("text/html")
-        val size = if (code == 206) {
-            contentRange?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: 0L
-        } else {
-            bodyLength?.coerceAtLeast(0L) ?: 0L
-        }
+        val size = ProbeReading.probeSize(code, contentRange, bodyLength)
         return Reading(size, bad)
     }
 

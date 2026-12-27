@@ -6,6 +6,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.core.HeadProbe
+import app.dumulbungkus.core.ProbeReading
 import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.core.textCapped
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,7 @@ object SpeedTest {
     private const val TARGET_MB = 20L // sampel yang dituju (rencana: sekitar 20 MB)
     private const val MAX_MB = 64L // batas atas sampel kalau potongan besar
     private const val READ_BUF = 64 * 1024
-    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" // sama dengan ZipDownloader (di sana private)
+    private val UA = ProbeReading.UA_WINDOWS // satu sumber dengan jalur unduhan
     private const val NOISY_RATIO = 1.25 // dua tes satu koneksi berbeda lebih dari ini = hasilnya tidak bisa dipercaya
     private const val FASTER_RATIO = 1.25
     private const val SLOWER_RATIO = 0.85

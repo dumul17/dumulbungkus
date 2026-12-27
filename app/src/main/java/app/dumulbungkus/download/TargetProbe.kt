@@ -23,12 +23,21 @@ internal class TargetProbe(private val ctx: Context) {
     private val resolver get() = ctx.contentResolver
 
     /** Folder zip [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. Blokir: thread IO. */
-    internal fun usableZipDir(tree: Uri): DocumentFile? = try {
-        val granted = resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission }
-        val dir = if (granted) DocumentFile.fromTreeUri(ctx, tree) else null
-        dir?.takeIf { it.exists() && it.canWrite() }
-    } catch (_: Exception) {
-        null
+    internal fun usableZipDir(tree: Uri): DocumentFile? = usableDir(ctx, tree)
+
+    companion object {
+        /**
+         * v0.36.664 (refactor jalur kembar batch 2): satu badan "folder masih bisa dipakai" untuk folder zip,
+         * folder tujuan, dan pindai chip (ShareScan) yang dulu tiga salinan persis.
+         */
+        internal fun usableDir(ctx: Context, tree: Uri): DocumentFile? = try {
+            val granted = ctx.contentResolver.persistedUriPermissions
+                .any { it.uri == tree && it.isReadPermission && it.isWritePermission }
+            val dir = if (granted) DocumentFile.fromTreeUri(ctx, tree) else null
+            dir?.takeIf { it.exists() && it.canWrite() }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /**
@@ -85,13 +94,7 @@ internal class TargetProbe(private val ctx: Context) {
     }
 
     /** Nama folder [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. Blokir: thread IO. */
-    internal fun usableFolderName(tree: Uri): String? = try {
-        val granted = resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission }
-        val dir = if (granted) DocumentFile.fromTreeUri(ctx, tree) else null
-        if (dir != null && dir.exists() && dir.canWrite()) dir.name.orEmpty() else null
-    } catch (_: Exception) {
-        null
-    }
+    internal fun usableFolderName(tree: Uri): String? = usableDir(ctx, tree)?.let { it.name.orEmpty() }
 
     /**
      * Byte yang masih akan ditulis unduhan aktif (sisanya) dan yang menunggu di antrean, pada volume yang sama dengan

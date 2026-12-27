@@ -64,12 +64,7 @@ internal class SubmitFlow(
         }
         // v0.36.629: lewat SafPerms supaya izin lama yang tidak dirujuk dilepas sebelum kuota Android penuh;
         // sumber gabungan + antrean yang berjalan tidak boleh ikut terlepas
-        val keep = HashSet<String>()
-        retry?.let { keep.add(it.source.toString()) }
-        for (p in DownloadHub.inFlight()) {
-            keep.add(p.uri.toString())
-            p.merge?.let { keep.add(it.source.toString()) }
-        }
+        val keep = DownloadHub.keepUris(listOfNotNull(retry?.source?.toString()))
         SafPerms.take(
             this.ctx, uri,
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep,

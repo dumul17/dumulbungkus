@@ -9,6 +9,7 @@ import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.core.HeadProbe
+import app.dumulbungkus.core.ProbeReading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -1305,7 +1306,7 @@ class ZipDownloader(
             try {
                 call.execute().use { r ->
                     // Location bisa relatif ("/dl/abc"): jadikan mutlak terhadap alamat yang diminta, kalau tidak Request.Builder.url() melempar
-                    r.header("Location")?.takeIf { it.isNotEmpty() }?.let { loc -> r.request.url.resolve(loc)?.toString() ?: loc }
+                    ProbeReading.resolveLocation(r.request.url, r.header("Location"))
                 }
             } finally {
                 activeCalls.remove(call)

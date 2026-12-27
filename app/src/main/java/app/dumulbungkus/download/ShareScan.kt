@@ -164,15 +164,8 @@ object ShareScan {
         return ScanRaw.FolderFound(states)
     }
 
-    /** Folder [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. */
-    private fun usableDir(ctx: Context, tree: Uri): DocumentFile? = try {
-        val granted = ctx.contentResolver.persistedUriPermissions
-            .any { it.uri == tree && it.isReadPermission && it.isWritePermission }
-        val dir = if (granted) DocumentFile.fromTreeUri(ctx, tree) else null
-        dir?.takeIf { it.exists() && it.canWrite() }
-    } catch (_: Exception) {
-        null
-    }
+    /** Folder [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. Satu badan di [TargetProbe.usableDir]. */
+    private fun usableDir(ctx: Context, tree: Uri): DocumentFile? = TargetProbe.usableDir(ctx, tree)
 
     /** Isi zip di [uri] lewat central directory; null kalau tidak terbuka (dihapus, izin hilang). */
     private fun readZip(ctx: Context, uri: Uri): ZipRead? = try {

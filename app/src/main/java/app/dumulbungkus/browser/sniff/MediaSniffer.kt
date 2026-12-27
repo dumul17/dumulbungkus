@@ -1,6 +1,7 @@
 package app.dumulbungkus.browser.sniff
 
 import app.dumulbungkus.core.UrlFast
+import app.dumulbungkus.core.ProbeReading
 import app.dumulbungkus.storage.SniffHeaders
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -75,21 +76,11 @@ object MediaSniffer {
     private val MEDIA_MIME = setOf(
         "application/vnd.apple.mpegurl", "application/x-mpegurl", "application/mpegurl", "application/dash+xml", "application/ogg",
     )
-    private val CD_STAR = Regex("""filename\*\s*=\s*[^']*'[^']*'([^;]+)""", RegexOption.IGNORE_CASE)
-    private val CD_PLAIN = Regex("""filename\s*=\s*(?:"([^"]*)"|([^;]+))""", RegexOption.IGNORE_CASE)
-
-    /** v0.36.101: nama file dari header Content-Disposition (filename* menang atas filename), tanpa path; null kalau tidak ada. */
-    fun dispositionName(contentDisposition: String?): String? {
-        val cd = contentDisposition?.takeIf { it.isNotBlank() } ?: return null
-        val raw = CD_STAR.find(cd)?.groupValues?.get(1)?.trim()?.let {
-            try {
-                URLDecoder.decode(it.replace("+", "%2B"), "UTF-8")
-            } catch (_: Exception) {
-                it
-            }
-        } ?: CD_PLAIN.find(cd)?.let { m -> m.groupValues[1].ifEmpty { m.groupValues[2] }.trim() }
-        return raw?.substringAfterLast('/')?.substringAfterLast('\\')?.takeIf { it.isNotEmpty() }
-    }
+    /** v0.36.101: nama file dari header Content-Disposition (filename* menang atas filename), tanpa path; null kalau tidak ada. Satu parser di [ProbeReading]; pemotongan path hanya di pintu ini, jalur Direct/Drive mempertahankan `/` untuk cleanName. */
+    fun dispositionName(contentDisposition: String?): String? =
+        ProbeReading.dispositionName(contentDisposition)
+            ?.substringAfterLast('/')?.substringAfterLast('\\')
+            ?.takeIf { it.isNotEmpty() }
 
     /**
      * v0.36.101: apakah unduhan dari halaman ini media (video, audio, HLS/DASH), jadi boleh langsung masuk antrean tanpa

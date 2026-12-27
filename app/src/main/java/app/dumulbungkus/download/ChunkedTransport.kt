@@ -2,6 +2,7 @@ package app.dumulbungkus.download
 
 import android.util.Log
 import app.dumulbungkus.core.DownloadSource
+import app.dumulbungkus.core.ProbeReading
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.textCapped
 import okhttp3.Request
@@ -26,7 +27,7 @@ internal const val CHUNK_BYTES = 4L * 1024 * 1024 // ukuran potongan terkecil/ba
 // HP RAM kecil punya heap sempit, jadi tidak dibiarkan menimbun 64 MB potongan (OutOfMemory)
 internal val BUFFER_CAP_BYTES: Long = (Runtime.getRuntime().maxMemory() / 4).coerceIn(16L * 1024 * 1024, 64L * 1024 * 1024)
 internal const val WRITE_STEP = 64 * 1024
-internal const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+internal val UA = ProbeReading.UA_WINDOWS // satu sumber konstanta UA request (batch refactor 2)
 private const val LIMIT_READ_STEP = 32 * 1024 // baca per sekian byte kalau ada batas laju, supaya jedanya halus
 private const val CHUNK_TRIES = 2
 // v0.36.624: tenggat menunggu bukti terikat potongan lain sebelum vonis lemah berubah.

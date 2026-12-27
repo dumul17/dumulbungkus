@@ -54,11 +54,7 @@ internal class ResumeFlow(
     /** Zip lama sudah dipilih: simpan izinnya, pastikan benar zip, lalu tentukan daftar file yang dilanjutkan. */
     fun onOldZipPicked(old: Uri) {
         // v0.36.629: SafPerms (kuota izin persisten); penyedia yang menolak tulis dicoba baca saja seperti dulu
-        val keep = HashSet<String>()
-        for (p in DownloadHub.inFlight()) {
-            keep.add(p.uri.toString())
-            p.merge?.let { keep.add(it.source.toString()) }
-        }
+        val keep = DownloadHub.keepUris()
         if (!SafPerms.take(ctx, old, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep)) {
             SafPerms.take(ctx, old, Intent.FLAG_GRANT_READ_URI_PERMISSION, keep)
         }

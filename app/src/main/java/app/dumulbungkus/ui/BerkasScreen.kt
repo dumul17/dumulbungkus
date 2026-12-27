@@ -327,11 +327,7 @@ internal fun BerkasScreen(
         if (uri != null) {
             // baca + tulis (hapus dan ganti nama); kalau penyedia menolak tulis, simpan baca saja.
             // v0.36.629: SafPerms (kuota izin persisten); antrean berjalan tidak boleh ikut terlepas
-            val keep = HashSet<String>()
-            for (p in DownloadHub.inFlight()) {
-                keep.add(p.uri.toString())
-                p.merge?.let { keep.add(it.source.toString()) }
-            }
+            val keep = DownloadHub.keepUris()
             if (!SafPerms.take(ctx, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep)) {
                 SafPerms.take(ctx, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION, keep)
             }

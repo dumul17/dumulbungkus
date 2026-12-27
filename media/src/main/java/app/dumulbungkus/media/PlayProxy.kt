@@ -8,6 +8,7 @@ import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.core.HlsPlaylist
 import app.dumulbungkus.core.PrivateNet
+import app.dumulbungkus.core.ProbeReading
 import app.dumulbungkus.core.textCapped
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -36,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * lewat proxy ini juga (pemutar tidak perlu header apa pun).
  */
 object PlayProxy {
-    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+    private val UA = ProbeReading.UA_WINDOWS
     private const val IDLE_MS = 15 * 60_000L
     private const val HLS_REFRESH_MS = 8 * 60_000L
     private const val BUF = 64 * 1024

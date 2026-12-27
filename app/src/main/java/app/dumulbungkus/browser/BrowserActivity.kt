@@ -378,11 +378,7 @@ class BrowserActivity : AppCompatActivity() {
         if (uri != null) {
             // v0.36.629: SafPerms (kuota izin persisten); gagal pun izin sementara cukup untuk sesi ini
             // tujuan unduhan yang berjalan/antre (mis. tab penyamaran, tanpa catatan sesi) tidak boleh ikut terlepas
-            val keep = HashSet<String>()
-            for (p in DownloadHub.inFlight()) {
-                keep.add(p.uri.toString())
-                p.merge?.let { keep.add(it.source.toString()) }
-            }
+            val keep = DownloadHub.keepUris()
             SafPerms.take(this, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep)
             Prefs.setLastFolder(this, uri.toString())
             BrowserToast.makeText(this, this.getString(R.string.br_browser_folder_toast, SaveFolder.name(this, uri)), Toast.LENGTH_SHORT).show()
