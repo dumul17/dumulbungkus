@@ -94,6 +94,67 @@ object PlayProxy {
         }
     }
 
+
+    // Batch refactor 1: fungsi murni sesi diangkat apa adanya supaya bisa dikarakterisasi test.
+    internal fun hostOf(url: String): String? = try { url.toHttpUrl().host } catch (_: Exception) { null }
+
+    /** Tulis ulang playlist: setiap alamat (relatif atau absolut) menjadi alamat proxy ini. */
+    internal fun rewrite(text: String, baseUrl: String, route: (String, String) -> String): String {
+        val base = try { baseUrl.toHttpUrl() } catch (_: Exception) { null }
+        fun abs(ref: String): String = base?.resolve(ref.trim())?.toString() ?: ref.trim()
+        val uriAttr = Regex("URI=\"([^\"]+)\"")
+        val sb = StringBuilder()
+        var nextIsPlaylist = false
+        for (raw in text.lines()) {
+            val line = raw.trimEnd('\r')
+            when {
+                line.startsWith("#EXT-X-STREAM-INF") -> {
+                    nextIsPlaylist = true
+                    sb.append(line)
+                }
+                line.startsWith("#") -> {
+                    val kind = if (line.startsWith("#EXT-X-MEDIA") || line.startsWith("#EXT-X-I-FRAME")) "p" else "s"
+                    sb.append(uriAttr.replace(line) { m -> "URI=\"" + route(kind, abs(m.groupValues[1])) + "\"" })
+                }
+                line.isBlank() -> sb.append(line)
+                else -> {
+                    val a = abs(line)
+                    val kind = if (nextIsPlaylist || a.substringBefore('?').endsWith(".m3u8")) "p" else "s"
+                    sb.append(route(kind, a))
+                    nextIsPlaylist = false
+                }
+            }
+            sb.append('\n')
+        }
+        return sb.toString()
+    }
+
+    internal fun playlistReply(out: OutputStream, text: String, head: Boolean) {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        out.write(
+            ("HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\n" +
+                "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray(Charsets.ISO_8859_1),
+        )
+        if (!head) out.write(bytes)
+        out.flush()
+    }
+
+    internal fun readHead(input: InputStream): String? {
+        val sb = StringBuilder()
+        while (sb.length < 16 * 1024) {
+            val b = input.read()
+            if (b < 0) return null
+            sb.append(b.toChar())
+            if (sb.length >= 4 && sb.endsWith("\r\n\r\n")) return sb.toString()
+        }
+        return null
+    }
+
+    internal fun reply(out: OutputStream, status: String) {
+        out.write("HTTP/1.1 $status\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+        out.flush()
+    }
+
     private class Session(
         sources: List<DownloadSource>,
         private val refresh: () -> List<DownloadSource>,
@@ -264,7 +325,7 @@ object PlayProxy {
             if (rest.startsWith("index.m3u8")) {
                 val firstRef = h.text.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
                 Log.i("BungkusHls", "index.m3u8 diminta: ${h.text.length}B, ref pertama=${firstRef?.substringBefore('?')?.take(90)}")
-                playlistReply(out, rewrite(h.text, h.url), head)
+                playlistReply(out, rewrite(h.text, h.url, ::route), head)
                 return
             }
             val u = Uri.parse("http://x/$rest").getQueryParameter("u")
@@ -296,7 +357,7 @@ object PlayProxy {
                     reply(out, "502 Bad Gateway")
                     return
                 }
-                playlistReply(out, rewrite(text, finalUrl), head)
+                playlistReply(out, rewrite(text, finalUrl, ::route), head)
                 return
             }
             // segmen atau kunci: diteruskan apa adanya (Range ikut)
@@ -337,55 +398,12 @@ object PlayProxy {
             }
         }
 
-        private fun hostOf(url: String): String? = try { url.toHttpUrl().host } catch (_: Exception) { null }
-
         private fun route(kind: String, abs: String): String {
             synchronized(allowed) {
                 allowed.add(abs)
                 while (allowed.size > 20_000) allowed.remove(allowed.first()) // sesi live panjang: yang tertua gugur
             }
             return "http://127.0.0.1:$port/$token/$kind?u=${URLEncoder.encode(abs, "UTF-8")}"
-        }
-
-        /** Tulis ulang playlist: setiap alamat (relatif atau absolut) menjadi alamat proxy ini. */
-        private fun rewrite(text: String, baseUrl: String): String {
-            val base = try { baseUrl.toHttpUrl() } catch (_: Exception) { null }
-            fun abs(ref: String): String = base?.resolve(ref.trim())?.toString() ?: ref.trim()
-            val uriAttr = Regex("URI=\"([^\"]+)\"")
-            val sb = StringBuilder()
-            var nextIsPlaylist = false
-            for (raw in text.lines()) {
-                val line = raw.trimEnd('\r')
-                when {
-                    line.startsWith("#EXT-X-STREAM-INF") -> {
-                        nextIsPlaylist = true
-                        sb.append(line)
-                    }
-                    line.startsWith("#") -> {
-                        val kind = if (line.startsWith("#EXT-X-MEDIA") || line.startsWith("#EXT-X-I-FRAME")) "p" else "s"
-                        sb.append(uriAttr.replace(line) { m -> "URI=\"" + route(kind, abs(m.groupValues[1])) + "\"" })
-                    }
-                    line.isBlank() -> sb.append(line)
-                    else -> {
-                        val a = abs(line)
-                        val kind = if (nextIsPlaylist || a.substringBefore('?').endsWith(".m3u8")) "p" else "s"
-                        sb.append(route(kind, a))
-                        nextIsPlaylist = false
-                    }
-                }
-                sb.append('\n')
-            }
-            return sb.toString()
-        }
-
-        private fun playlistReply(out: OutputStream, text: String, head: Boolean) {
-            val bytes = text.toByteArray(Charsets.UTF_8)
-            out.write(
-                ("HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\n" +
-                    "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray(Charsets.ISO_8859_1),
-            )
-            if (!head) out.write(bytes)
-            out.flush()
         }
 
         // ---------- file biasa ----------
@@ -425,20 +443,5 @@ object PlayProxy {
             return client.newCall(req).execute()
         }
 
-        private fun readHead(input: InputStream): String? {
-            val sb = StringBuilder()
-            while (sb.length < 16 * 1024) {
-                val b = input.read()
-                if (b < 0) return null
-                sb.append(b.toChar())
-                if (sb.length >= 4 && sb.endsWith("\r\n\r\n")) return sb.toString()
-            }
-            return null
-        }
-
-        private fun reply(out: OutputStream, status: String) {
-            out.write("HTTP/1.1 $status\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
-            out.flush()
-        }
     }
 }

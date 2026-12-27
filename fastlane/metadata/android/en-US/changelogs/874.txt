@@ -1,0 +1,1 @@
+Refactor batch 1: PlayProxy, thumbnail, and direct-link behavior locked by characterization tests. No behavior change.

@@ -1,0 +1,1 @@
+Batch refactor 1: perilaku PlayProxy, thumbnail, dan link langsung dikunci test karakterisasi. Tidak ada perubahan perilaku.
