@@ -1,7 +1,6 @@
 package app.dumulbungkus.download
 
 import app.dumulbungkus.core.HttpClients
-import app.dumulbungkus.core.RedirectGuard
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
