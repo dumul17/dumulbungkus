@@ -1,0 +1,1 @@
+Segmen HLS samaran terenkripsi atau potongan BYTERANGE yang awal byte acaknya kebetulan mirip tag HTML tidak lagi ditolak sebagai halaman web, jadi unduhan dan pemutaran tidak lagi gagal permanen di segmen yang sama. Halaman login atau challenge text/html asli tetap ditolak sebelum byte-nya ditulis, dan blok NOTE/STYLE subtitle WebVTT panjang tetap bisa diunduh.

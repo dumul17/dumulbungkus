@@ -1,0 +1,1 @@
+Disguised encrypted HLS segments or BYTERANGE slices whose random first bytes happen to look like an HTML tag are no longer rejected as a web page, so downloads and playback no longer fail permanently on the same segment. Real text/html login or challenge pages are still rejected before their bytes are written, and long WebVTT NOTE/STYLE subtitle blocks still download.

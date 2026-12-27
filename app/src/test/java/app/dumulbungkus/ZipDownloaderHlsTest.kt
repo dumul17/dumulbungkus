@@ -2333,6 +2333,24 @@ class ZipDownloaderHlsTest {
         assertTrue(joined.contentEquals(folder.finals.getValue(name)))
     }
 
+    /** v0.36.651: segmen samaran berkepala acak `<a` + byte biner (ciphertext/BYTERANGE) tetap COMPLETE. */
+    @Test fun randomTagHeadBinarySegmentMislabeledHtmlStillCompletes() {
+        val acak = ByteArray(30_000) { i -> ((i * 137 + 61) % 256).toByte() }
+        acak[0] = '<'.code.toByte(); acak[1] = 'a'.code.toByte()
+        server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }
+        server.route("/hls/seg0.ts") { ex, _ -> serveBinaryHtmlLabel(ex, acak) }
+        server.route("/hls/seg1.ts") { ex, _ -> serveBinaryHtmlLabel(ex, seg1) }
+        server.route("/hls/seg2.ts") { ex, _ -> serveBinaryHtmlLabel(ex, seg2) }
+        val extractor = HlsFakeExtractor()
+        val dl = ZipDownloader(extractorFor = { extractor })
+        val plan = dl.plan(share(hlsFile()), keepFolders = true, reserveReport = false)
+        val name = plan.single().name
+        val folder = MemoryFolder()
+        val failed = runBlocking { dl.downloadToFolder(plan, folder) { } }
+        assertTrue(failed.isEmpty())
+        assertTrue((acak + seg1 + seg2).contentEquals(folder.finals.getValue(name)))
+    }
+
     /** v0.36.650 r2: teks polos galat berlabel text/html tetap ditolak, bukan lolos lagi. */
     @Test fun plainTextSegmentMislabeledHtmlFails() {
         server.route("/hls/index.m3u8") { ex, _ -> FakeServer.serveData(ex, playlistText.toByteArray(), honorRange = false) }

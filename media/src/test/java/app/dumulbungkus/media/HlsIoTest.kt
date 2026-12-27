@@ -136,4 +136,77 @@ class HlsIoTest {
         assertFalse(HlsIo.isHtmlPage(html, "0123456789abcdef".toByteArray(), strictText = false))
         assertFalse(HlsIo.isHtmlPage(html, "Access denied".toByteArray(), strictText = false))
     }
+
+    // v0.36.651: kepala acak ciphertext/BYTERANGE bukan vonis halaman
+    @Test fun kepalaAcakTagBinerBukanHalaman() {
+        val html = "text/html; charset=utf-8"
+        // deterministik quasi-acak: byte kontrol dan byte tinggi tersebar seperti ciphertext
+        fun acak(awal: String): ByteArray {
+            val out = ByteArray(512) { i -> ((i * 137 + 61) % 256).toByte() }
+            awal.toByteArray().copyInto(out)
+            return out
+        }
+        for (awal in listOf("<a", "<p", "</p", "<!x", "<?x", "<Z")) {
+            assertFalse(awal, HlsIo.isHtmlPage(html, acak(awal)))
+            assertFalse(awal, HlsIo.isHtmlPage(html, acak(awal), strictText = false))
+        }
+        // kunci 16 byte yang kebetulan mulai <a + byte biner juga bukan halaman
+        val kunci = byteArrayOf('<'.code.toByte(), 'a'.code.toByte(), 0, 1, -1, 2, -2, 3, 0, 4, -3, 5, 6, 0, 7, -4)
+        assertFalse(HlsIo.isHtmlPage(html, kunci, strictText = false))
+        // BOM UTF-16 acak di kepala ciphertext bukan vonis
+        val bomAcak = acak("")
+        bomAcak[0] = 0xFF.toByte(); bomAcak[1] = 0xFE.toByte()
+        assertFalse(HlsIo.isHtmlPage(html, bomAcak))
+        assertFalse(HlsIo.isHtmlPage(html, bomAcak, strictText = false))
+        val bomAcakBe = acak("")
+        bomAcakBe[0] = 0xFE.toByte(); bomAcakBe[1] = 0xFF.toByte()
+        assertFalse(HlsIo.isHtmlPage(html, bomAcakBe))
+    }
+
+    @Test fun halamanAsliTetapDitolakSesudahPengetatan() {
+        val html = "text/html; charset=utf-8"
+        // tag kuat persis dan tag generik berteks tetap halaman di kedua jalur
+        for (page in listOf(
+            "<!DOCTYPE html><html><body>login</body></html>",
+            "<!-- challenge --><html><body>cek</body></html>",
+            "<html lang=\"id\"><head><title>Login</title></head></html>",
+            "<body>cookie kedaluwarsa, login lagi</body>",
+            "<div class=\"x\">challenge, tunggu sebentar</div>",
+            "<x-custom>login dulu ya</x-custom>",
+            "</div>halaman galat",
+            "<script>location.href='/login'</script>",
+        )) {
+            assertTrue(page, HlsIo.isHtmlPage(html, page.toByteArray()))
+            assertTrue(page, HlsIo.isHtmlPage(html, page.toByteArray(), strictText = false))
+        }
+        // halaman UTF-16 asli (LE dan BE) tetap tertangkap, teks polos UTF-16 juga
+        val utf16Le = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) +
+            "<html><body>login</body></html>".toByteArray(Charsets.UTF_16LE)
+        assertTrue(HlsIo.isHtmlPage(html, utf16Le))
+        assertTrue(HlsIo.isHtmlPage(html, utf16Le, strictText = false))
+        val utf16Be = byteArrayOf(0xFE.toByte(), 0xFF.toByte()) +
+            "<html><body>login</body></html>".toByteArray(Charsets.UTF_16BE)
+        assertTrue(HlsIo.isHtmlPage(html, utf16Be))
+        val utf16Teks = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) +
+            "Access denied, login dulu".toByteArray(Charsets.UTF_16LE)
+        assertTrue(HlsIo.isHtmlPage(html, utf16Teks))
+        // tag kuat persis tetap vonis walau sisa kepalanya biner
+        val htmlBiner = ByteArray(512) { i -> ((i * 137 + 61) % 256).toByte() }
+        "<html>".toByteArray().copyInto(htmlBiner)
+        assertTrue(HlsIo.isHtmlPage(html, htmlBiner))
+        assertTrue(HlsIo.isHtmlPage(html, htmlBiner, strictText = false))
+    }
+
+    @Test fun blokWebVttPanjangBukanHalaman() {
+        val html = "text/html; charset=utf-8"
+        // NOTE/STYLE lebih panjang dari kepala yang diintip, cue belum terlihat
+        val note = ("NOTE " + "komentar panjang ".repeat(60)).toByteArray()
+        assertFalse(HlsIo.isHtmlPage(html, note.copyOf(512), subtitle = true))
+        val style = ("STYLE\n" + "::cue { color: white } ".repeat(40)).toByteArray()
+        assertFalse(HlsIo.isHtmlPage(html, style.copyOf(512), subtitle = true))
+        val region = ("REGION id=fred width=40%\n" + "baris ".repeat(100)).toByteArray()
+        assertFalse(HlsIo.isHtmlPage(html, region.copyOf(512), subtitle = true))
+        // kata yang hanya mirip blok bukan pengecualian
+        assertTrue(HlsIo.isHtmlPage(html, "NOTEXYZ login dulu".toByteArray(), subtitle = true))
+    }
 }
