@@ -118,7 +118,9 @@ internal class HlsTransport(
         // Sink terbuka tidak bisa dipotong di sini, jadi gagal terang; sesi baru mulai ulang
         // lewat kunci catatan yang berbeda dan .part lama disisihkan, bukan disambung.
         val resumeIdentity = c.sink.resumeIdentity(e.name)
-        val idxKey = HlsIndex.keyOf(e.name, media.units, resumeIdentity)
+        // v0.36.660: penyamaran memakai namespace catatan sendiri yang hanya memori
+        val privateResume = c.sink.resumePrivate()
+        val idxKey = HlsIndex.keyOf(e.name, media.units, resumeIdentity).let { if (privateResume) HlsIndex.privateKey(it) else it }
         // r3: tanda varian master ikut; DASH tidak punya playlist/varian, jadi jalur longgar
         // token path tidak berlaku untuknya (path trek berubah = trek lain, bukan token).
         val tokenKey = HlsIndex.tokenKeyOf(e.name, media.units, resumeIdentity, loaded.variantSign)
@@ -150,7 +152,7 @@ internal class HlsTransport(
         // v0.36.640 r2: unduhan dijeda dari versi sebelum 640 catatannya masih di kunci lama
         // (tanpa tujuan/kunci/IV). Kalau kunci baru kosong dan sisa byte memang ada, baca kunci
         // lama sekali lalu migrasikan; tanpa sisa, catatan lama tidak dicuri unduhan baru.
-        if (e.done > 0L && !HlsIndex.hasRecord(idxKey)) {
+        if (!privateResume && e.done > 0L && !HlsIndex.hasRecord(idxKey)) { // penyamaran tidak mewarisi catatan lama/biasa
             HlsIndex.migrate(HlsIndex.legacyKeyOf(e.name, units), idxKey, units.size)
         }
         val sizes = HlsIndex.load(idxKey, units.size)

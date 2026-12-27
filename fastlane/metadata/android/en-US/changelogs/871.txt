@@ -1,0 +1,1 @@
+Incognito downloads no longer reuse normal downloads old zip, existing files, or HLS records; results are always new files and incognito HLS records stay in memory only.

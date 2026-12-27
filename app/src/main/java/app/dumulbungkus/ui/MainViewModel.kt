@@ -730,13 +730,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val toFolder = Prefs.toFolder(app)
         val keep = Prefs.keepFolders(app)
         val askZip = Prefs.askZipLocation(app)
+        val incognito = _check.value.incognito // v0.36.660: ditangkap sebelum coroutine pindai
         scanJob = viewModelScope.launch {
             val busy = launch {
                 delay(300)
                 _scan.value = ScanUi.Busy
             }
             val raw = try {
-                withContext(Dispatchers.IO) { ShareScan.scan(app, info, link, zipName, toFolder, keep, askZip, busyZips) }
+                withContext(Dispatchers.IO) { ShareScan.scan(app, info, link, zipName, toFolder, keep, askZip, busyZips, incognito) }
             } finally {
                 busy.cancel()
             }

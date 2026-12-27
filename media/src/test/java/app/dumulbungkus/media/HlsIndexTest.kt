@@ -211,4 +211,23 @@ class HlsIndexTest {
         assertEquals(100_000L, ok.len)
         assertEquals(4_294_967_295L, ok.crc)
     }
+
+    /** v0.36.660: kunci penyamaran namespace sendiri; catatan biasa bernama sama tidak terbaca/terhapus. */
+    @Test fun privateKeyIsSeparateNamespace() {
+        val normal = HlsIndex.keyOf("v.ts", listOf(unit("https://x/1.ts")))
+        val priv = HlsIndex.privateKey(normal)
+        assertEquals(priv, HlsIndex.privateKey(priv)) // idempoten
+        HlsIndex.save(normal, longArrayOf(10L))
+        HlsIndex.savePrefix(normal, HlsIndex.Prefix(0, 4L, 7L))
+        // penyamaran mulai kosong walau catatan biasa ada
+        assertArrayEquals(longArrayOf(-1L), HlsIndex.load(priv, 1))
+        assertNull(HlsIndex.loadPrefix(priv))
+        HlsIndex.save(priv, longArrayOf(3L))
+        assertArrayEquals(longArrayOf(3L), HlsIndex.load(priv, 1))
+        // menyelesaikan penyamaran tidak menghapus bukti resume biasa
+        HlsIndex.clear(priv)
+        assertArrayEquals(longArrayOf(10L), HlsIndex.load(normal, 1))
+        assertEquals(4L, HlsIndex.loadPrefix(normal)?.len)
+        HlsIndex.clear(normal)
+    }
 }

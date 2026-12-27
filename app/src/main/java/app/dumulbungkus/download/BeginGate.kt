@@ -69,7 +69,7 @@ internal class BeginGate(
         }
         // v0.36.126: setelan nama bentrok = Tanya: periksa folder dulu, tanya hanya kalau ada file yang bentrok. Urutan dialog:
         // ruang, MP4, nama bentrok, Wi-Fi; jawabannya ikut sampai unduhan masuk antrean
-        if (toFolder && !clashAsked && NameClashSetting.chosen(this.ctx) == NameClash.ASK) {
+        if (toFolder && !incognito && !clashAsked && NameClashSetting.chosen(this.ctx) == NameClash.ASK) { // v0.36.660: penyamaran selalu nama bebas, dialog timpa tidak ditawarkan
             askClash(uri, info, retry, items, ctx, convertMp4, incognito)
             return
         }

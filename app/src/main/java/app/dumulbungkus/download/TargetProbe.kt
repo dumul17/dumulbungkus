@@ -152,9 +152,9 @@ internal class TargetProbe(private val ctx: Context) {
     }
 
     /** Ruang yang masih dibutuhkan di folder [tree]: file yang sudah utuh di sana tidak dihitung. Null kalau tidak terbaca. */
-    internal fun remainingBytes(tree: Uri, info: ShareInfo, link: String): Long? = try {
+    internal fun remainingBytes(tree: Uri, info: ShareInfo, link: String, incognito: Boolean = false): Long? = try {
         // v0.36.126: yang dihitung sudah ada mengikuti setelan nama bentrok (Lewati / Ganti nama menganggap lebih banyak file selesai)
-        val sink = FolderSink(ctx, tree, FolderSink.keyFor(link), clash = NameClashSetting.chosen(ctx).resolved())
+        val sink = FolderSink(ctx, tree, FolderSink.keyFor(link), clash = NameClashSetting.chosen(ctx).resolved(), ledger = !incognito) // v0.36.660: file lama tidak mengurangi kebutuhan penyamaran
         ZipDownloader().plan(info, Prefs.keepFolders(ctx), reserveReport = false)
             .filter { !sink.alreadyThere(it.name, it.file) }
             .sumOf { it.file.size } + 64L * 1024

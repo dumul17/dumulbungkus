@@ -131,6 +131,7 @@ class FolderSink(
      * Versi tanpa [RemoteFile] ini tidak punya identitas sumber, jadi hanya [has] dan Lewati.
      */
     fun alreadyThere(name: String, size: Long): Boolean {
+        if (!ledger) return false // v0.36.660: penyamaran tidak dinyatakan selesai oleh file lama
         if (has(name, size)) return true
         return clash == NameClash.SKIP && existsNonEmpty(name)
     }
@@ -142,6 +143,7 @@ class FolderSink(
      * menumpuk salinan.
      */
     override fun alreadyThere(name: String, f: RemoteFile): Boolean {
+        if (!ledger) return false // v0.36.660: sama seperti di atas, semua bentuk file
         val p = proofOf(name, f)
         return FolderLedger.skip(
             clash, p.state, p.targetOk,
@@ -240,6 +242,7 @@ class FolderSink(
     }
 
     override fun resumeIdentity(name: String): String = "$treeUri|$linkKey|$name"
+    override fun resumePrivate(): Boolean = !ledger // v0.36.660: ledger=false = penyamaran
 
     /**
      * Besar sisa unduhan ([name].part) yang bisa diteruskan; 0 kalau tidak ada atau tidak boleh diteruskan.
@@ -465,7 +468,12 @@ class FolderSink(
         var target = finalName
         if (old != null) {
             if (!old.isFile) throw failure() // folder bernama sama: jangan disentuh
-            if (old.length() <= 0L || sameContent(old, f)) {
+            if (!ledger) {
+                // v0.36.660: hasil penyamaran tidak menghapus/menyisihkan file lama bernama sama;
+                // file lama utuh di tempatnya, hasil baru memakai nama bebas berikutnya
+                target = freeNumbered(dir, finalName)
+                Log.i(TAG, "penyamaran, nama sudah dipakai, file baru: $curName -> $target")
+            } else if (old.length() <= 0L || sameContent(old, f)) {
                 if (!old.delete()) throw failure()
             } else if (clash.keepsExisting()) {
                 // v0.36.124: yang lama tidak disentuh, yang baru memakai nama bebas. v0.36.151: juga untuk Lewati (bentrok yang muncul

@@ -254,14 +254,14 @@ internal class StartFlow(
                 val total = sized.files.sumOf { it.size } + 64L * 1024 + reserve
                 prepare.stage(pid, R.string.prepare_stage_folder)
                 // v0.35.24: isi folder ternyata memakai struktur yang berlawanan dengan setelan sekarang: beri tahu (mode zip punya toast serupa)
-                val other = withContext(Dispatchers.IO) { probe.otherStructureCount(tree, sized) }
+                val other = if (checkIncognito) 0 else withContext(Dispatchers.IO) { probe.otherStructureCount(tree, sized) } // v0.36.660
                 if (other > 0) say(this@StartFlow.ctx.getString(R.string.folder_structure_differs, other), long = true)
                 val free = withContext(Dispatchers.IO) { probe.freeBytesAtFolder(tree) }
                 if (free == null || free >= total) {
                     gate.begin(tree, sized, toFolder = true, ctx = frozen, incognito = checkIncognito)
                     return@launch
                 }
-                val needed = withContext(Dispatchers.IO) { probe.remainingBytes(tree, sized, frozen.link) }?.plus(reserve) ?: total
+                val needed = withContext(Dispatchers.IO) { probe.remainingBytes(tree, sized, frozen.link, checkIncognito) }?.plus(reserve) ?: total
                 if (free >= needed) {
                     gate.begin(tree, sized, toFolder = true, ctx = frozen, incognito = checkIncognito)
                 } else {

@@ -390,7 +390,7 @@ class DownloadService : Service() {
                     if (m == null) {
                         val os = contentResolver.openOutputStream(p.uri, "wt") // "wt": potong dulu, sisa byte file lama tidak menempel di ekor
                             ?: throw IOException(getString(R.string.err_cannot_write))
-                        downloader.downloadToZip(p.info, os, allowed = gate::allowed, keepFolders = p.keepFolders, smallFirst = p.smallFirst, onProgress = onProg)
+                        downloader.downloadToZip(p.info, os, allowed = gate::allowed, keepFolders = p.keepFolders, smallFirst = p.smallFirst, privateResume = DownloadHub.planIncognito(p.ledger, p.merge?.incognito), onProgress = onProg)
                     } else {
                         // v0.35.29: zip sumber diperiksa SEBELUM zip tujuan dibuka, dan hilangnya dibedakan dari galat lain
                         if (TargetProbe(this@DownloadService).sameDocument(m.source, p.uri)) throw IOException(getString(R.string.err_cannot_write)) // buka tujuan dengan "wt" akan menghapus sumbernya (termasuk representasi Uri lain untuk dokumen yang sama)
@@ -415,7 +415,7 @@ class DownloadService : Service() {
                                 contentResolver.openInputStream(m.source)
                                     ?: throw IOException(getString(R.string.err_source_gone))
                             }
-                        }, os, gate::allowed, onProg)
+                        }, os, gate::allowed, privateResume = DownloadHub.planIncognito(p.ledger, m.incognito), onProgress = onProg)
                         brokenExtra = merged.brokenExtra.size
                         merged.still
                     }

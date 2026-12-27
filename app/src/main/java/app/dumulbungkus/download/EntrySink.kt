@@ -21,6 +21,9 @@ interface EntrySink {
     /** v0.36.640: identitas tujuan resume (folder+link+nama); kosong = hanya nama/playlist yang membedakan catatan HLS. */
     fun resumeIdentity(name: String): String = ""
 
+    /** v0.36.660: unduhan penyamaran; catatan resume HLS-nya hanya memori, tidak berbagi dengan biasa. */
+    fun resumePrivate(): Boolean = false
+
     /** Masih bisakah file [name] dilanjutkan dari byte [at]? Mode folder: .part harus ada dan tidak lebih pendek dari [at]. Mode zip: selalu ya. */
     fun validResume(name: String, at: Long): Boolean = true
 
@@ -114,7 +117,8 @@ internal object ZipEntryValidator {
 }
 
 /** Menulis ke satu zip yang sedang dialirkan. */
-class ZipSink(private val zip: ZipOutputStream) : EntrySink {
+class ZipSink(private val zip: ZipOutputStream, private val privateResume: Boolean = false) : EntrySink {
+    override fun resumePrivate(): Boolean = privateResume
     // v0.36.623 (M-C): validator yang tertangkap transport sebelum begin (sekuensial/paralel
     // mencatatnya lewat saveValidator sebelum entry dibuka) menunggu di sini per nama.
     private val pendingValidator = HashMap<String, Pair<String?, String?>>()

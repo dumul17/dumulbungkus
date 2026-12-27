@@ -165,4 +165,32 @@ class SisaPenyamaranTest {
         val win = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
         assertTrue(win.contains("{ AdBlock.spamSite(openerHost) }"))
     }
+
+    // v0.36.660: artefak biasa tidak dipakai penyamaran — AutoZip tidak memakai zip lama catatan
+    // biasa, chip Beranda tidak menilainya, folder tidak melewati/memindah file lama, catatan
+    // HLS penyamaran namespace memori saja dan tidak mewarisi catatan lama
+    @Test fun artefakBiasaTidakDipakaiPenyamaran() {
+        val auto = AkarSumber.berkas("download/AutoZipFlow.kt").readText()
+        assertTrue(auto.contains("prepareAutoZip(dir, name, link, sized, keep, privateGrab)"))
+        assertTrue(auto.contains("if (incognito) emptyList() else Sessions.load(ctx)"))
+        val scan = AkarSumber.berkas("download/ShareScan.kt").readText()
+        assertTrue(scan.contains("if (incognito) ScanRaw.Empty"))
+        val vm = AkarSumber.berkas("ui/MainViewModel.kt").readText()
+        assertTrue(vm.contains("busyZips, incognito)"))
+        val sink = AkarSumber.berkas("download/FolderSink.kt").readText()
+        assertTrue(sink.contains("override fun resumePrivate(): Boolean = !ledger"))
+        assertEquals2(sink, "if (!ledger) return false")
+        assertTrue(sink.contains("target = freeNumbered(dir, finalName)"))
+        val gate = AkarSumber.berkas("download/BeginGate.kt").readText()
+        assertTrue(gate.contains("toFolder && !incognito && !clashAsked"))
+        val hls = AkarSumber.berkas("download/HlsTransport.kt").readText()
+        assertTrue(hls.contains("if (privateResume) HlsIndex.privateKey(it) else it"))
+        assertTrue(hls.contains("if (!privateResume && e.done > 0L"))
+        val svc = AkarSumber.berkas("download/DownloadService.kt").readText()
+        assertEquals2(svc, "privateResume = DownloadHub.planIncognito")
+    }
+
+    private fun assertEquals2(text: String, needle: String) {
+        assertTrue(needle, text.split(needle).size - 1 >= 2)
+    }
 }

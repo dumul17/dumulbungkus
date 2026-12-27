@@ -255,6 +255,7 @@ class ZipDownloader(
         allowed: () -> Boolean = { true },
         keepFolders: Boolean = true,
         smallFirst: Boolean = false,
+        privateResume: Boolean = false,
         onProgress: (ZipProgress) -> Unit,
     ): List<FailedFile> = withContext(Dispatchers.IO) {
         val failedFiles = mutableListOf<FailedFile>()
@@ -269,7 +270,7 @@ class ZipDownloader(
 
         ZipOutputStream(BufferedOutputStream(out, 64 * 1024)).use { zip ->
             zip.setLevel(Deflater.NO_COMPRESSION)
-            val sink = ZipSink(zip)
+            val sink = ZipSink(zip, privateResume)
 
             try {
             ordered.forEachIndexed { i, item ->
@@ -424,6 +425,7 @@ class ZipDownloader(
         source: () -> InputStream,
         out: OutputStream,
         allowed: () -> Boolean = { true },
+        privateResume: Boolean = false,
         onProgress: (ZipProgress) -> Unit,
     ): MergeResult = withContext(Dispatchers.IO) {
         val byName = failed.associateBy { it.name }
@@ -502,7 +504,7 @@ class ZipDownloader(
 
         ZipOutputStream(BufferedOutputStream(out, 64 * 1024)).use { zip ->
             zip.setLevel(Deflater.NO_COMPRESSION)
-            val sink = ZipSink(zip)
+            val sink = ZipSink(zip, privateResume)
 
             try {
             ZipInputStream(BufferedInputStream(source(), 64 * 1024)).use { zin ->

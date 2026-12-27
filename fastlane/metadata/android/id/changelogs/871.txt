@@ -1,0 +1,1 @@
+Unduhan penyamaran tidak lagi memakai zip lama, file lama, atau catatan HLS unduhan biasa; hasilnya selalu berkas baru dan catatan HLS penyamaran hanya di memori.

@@ -75,8 +75,11 @@ object ShareScan {
         keep: Boolean,
         askZip: Boolean,
         busyZips: Set<String> = emptySet(),
+        incognito: Boolean = false,
     ): ScanRaw = try {
-        if (toFolder) scanFolder(ctx, info, keep) else scanZip(ctx, link, zipName, askZip, keep, busyZips)
+        // v0.36.660: chip penyamaran tidak menilai zip/folder artefak biasa (sejalan AutoZip tidak memakainya)
+        if (incognito) ScanRaw.Empty
+        else if (toFolder) scanFolder(ctx, info, keep) else scanZip(ctx, link, zipName, askZip, keep, busyZips)
     } catch (_: Exception) {
         ScanRaw.Empty
     }

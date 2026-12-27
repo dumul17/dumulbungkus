@@ -33,6 +33,19 @@ object HlsIndex {
     internal const val PERSIST_MAX = 200
     private const val USED_SUFFIX = ":used"
 
+    /**
+     * v0.36.660: awalan kunci catatan HLS penyamaran. Kunci berawalan ini hanya hidup di memori:
+     * tidak pernah ditulis/dibaca SharedPreferences, tidak berbagi catatan dengan unduhan biasa
+     * bernama/link sama, dan penyelesaian penyamaran tidak menghapus bukti resume biasa.
+     * Jeda/lanjut dalam proses yang sama tetap jalan; proses mati = catatan hilang, sejalan
+     * identitas `.ppart` penyamaran yang juga hanya memori (654/659).
+     */
+    const val PRIVATE_PREFIX = "penyamaran:"
+
+    fun privateKey(key: String): String = if (key.startsWith(PRIVATE_PREFIX)) key else PRIVATE_PREFIX + key
+
+    private fun isPrivate(key: String): Boolean = key.startsWith(PRIVATE_PREFIX)
+
     /** v0.36.109: LRU berbatas. Isinya juga penanda "dipakai sesi ini" yang melindungi catatan dari pembersihan di [save]. */
     private val mem: MutableMap<String, LongArray> = java.util.Collections.synchronizedMap(
         object : java.util.LinkedHashMap<String, LongArray>(16, 0.75f, true) {
@@ -124,7 +137,7 @@ object HlsIndex {
     /** Ada catatan ukuran atau CRC untuk [key] (di memori sesi ini atau persisten). */
     fun hasRecord(key: String): Boolean =
         mem.containsKey(key) || memPrefix.containsKey(key) ||
-            prefs?.contains(key) == true || prefs?.contains(key + CRC_SUFFIX) == true
+            (!isPrivate(key) && (prefs?.contains(key) == true || prefs?.contains(key + CRC_SUFFIX) == true))
 
     /**
      * v0.36.640 r2: pindahkan catatan [from] ke [to] sekali, tanpa menimpa catatan tujuan yang
@@ -144,7 +157,7 @@ object HlsIndex {
 
     fun load(key: String, size: Int): LongArray {
         val out = LongArray(size) { -1L }
-        val saved = mem[key] ?: prefs?.getString(key, null)?.let { s ->
+        val saved = mem[key] ?: (if (isPrivate(key)) null else prefs?.getString(key, null))?.let { s ->
             s.split(',').map { it.toLongOrNull() ?: -1L }.toLongArray()
         }?.also { mem[key] = it } // v0.36.108: dibaca = dipakai sesi ini, dilindungi dari pembersihan di save()
         if (saved != null) {
@@ -156,6 +169,7 @@ object HlsIndex {
 
     fun save(key: String, sizes: LongArray) {
         mem[key] = sizes.copyOf()
+        if (isPrivate(key)) return // v0.36.660: catatan penyamaran tidak masuk disk
         val p = prefs ?: return
         // catatan baru ikut dihitung sebelum dibuang, supaya sesudah simpan jumlahnya tidak cap+1
         val all: Map<String, *> = if (p.contains(key)) p.all else p.all + (key to "")
@@ -174,11 +188,12 @@ object HlsIndex {
     fun clear(key: String) {
         mem.remove(key)
         memPrefix.remove(key)
-        prefs?.edit()?.remove(key)?.remove(key + CRC_SUFFIX)?.remove(key + USED_SUFFIX)?.apply()
+        if (!isPrivate(key)) prefs?.edit()?.remove(key)?.remove(key + CRC_SUFFIX)?.remove(key + USED_SUFFIX)?.apply()
     }
 
     /** Cap waktu pakai terakhir [key] diperbarui; hanya untuk catatan yang memang ada, jangan bikin kunci yatim. */
     private fun touch(key: String) {
+        if (isPrivate(key)) return
         val p = prefs ?: return
         if (!p.contains(key)) return
         p.edit().putLong(key + USED_SUFFIX, nextUsed(p.all)).apply()
@@ -245,18 +260,18 @@ object HlsIndex {
 
     /** Catatan prefix tersimpan, atau null (catatan lama sebelum v0.36.572, atau belum ada byte tertulis). */
     fun loadPrefix(key: String): Prefix? =
-        (memPrefix[key] ?: prefs?.getString(key + CRC_SUFFIX, null)?.let { parsePrefix(it) }?.also { memPrefix[key] = it })
+        (memPrefix[key] ?: (if (isPrivate(key)) null else prefs?.getString(key + CRC_SUFFIX, null))?.let { parsePrefix(it) }?.also { memPrefix[key] = it })
             ?.also { touch(key) }
 
     /** Simpan catatan prefix; null = hapus (tidak ada prefix yang perlu diverifikasi). */
     fun savePrefix(key: String, prefix: Prefix?) {
         if (prefix == null || prefix.len <= 0L) {
             memPrefix.remove(key)
-            prefs?.edit()?.remove(key + CRC_SUFFIX)?.apply()
+            if (!isPrivate(key)) prefs?.edit()?.remove(key + CRC_SUFFIX)?.apply()
             return
         }
         memPrefix[key] = prefix
-        prefs?.edit()?.putString(key + CRC_SUFFIX, "${prefix.index}:${prefix.len}:${prefix.crc}")?.apply()
+        if (!isPrivate(key)) prefs?.edit()?.putString(key + CRC_SUFFIX, "${prefix.index}:${prefix.len}:${prefix.crc}")?.apply()
         touch(key)
     }
 

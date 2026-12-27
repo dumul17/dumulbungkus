@@ -110,7 +110,7 @@ internal class AutoZipFlow(
                 }
                 val keep = Prefs.keepFolders(ctx)
                 prepare.stage(pid, R.string.prepare_stage_zip)
-                when (val t = withContext(Dispatchers.IO) { prepareAutoZip(dir, name, link, sized, keep) }) {
+                when (val t = withContext(Dispatchers.IO) { prepareAutoZip(dir, name, link, sized, keep, privateGrab) }) {
                     is AutoZip.Complete -> {
                         if (resumeState.resumeCtx === mine.ctx) resumeState.resumeCtx = null
                         if (retryState.retryInfo === mine.retry) retryState.retryInfo = null
@@ -231,9 +231,12 @@ internal class AutoZipFlow(
      * nama entry beda, penggabungan akan menyalin yang lama dan mengunduh semuanya lagi (isi dobel), jadi dipisah.
      * "Sudah lengkap" dinilai dari nama entry (tanpa laporan gagal), bukan jumlah entry.
      */
-    private fun prepareAutoZip(dir: DocumentFile, name: String, link: String, info: ShareInfo, keep: Boolean): AutoZip = try {
+    private fun prepareAutoZip(dir: DocumentFile, name: String, link: String, info: ShareInfo, keep: Boolean, incognito: Boolean = false): AutoZip = try {
         // v0.35.25: pilihan zip lama ada di satu tempat ([ZipTargets]), dipakai juga oleh chip di Beranda ([ShareScan])
-        val m = ZipTargets.match(dir, name, Sessions.load(ctx).filter { !it.folder }, link, keep) { probe.looksLikeZip(it.uri) }
+        // v0.36.660: Grab penyamaran tidak memakai zip lama catatan biasa: tidak dinyatakan
+        // sudah lengkap, tidak digabung, zip+catatan sesi biasa tidak diganti/dihapus.
+        // Kandidat nama tetap dicek supaya zip penyamaran lahir dengan nama bebas berikutnya.
+        val m = ZipTargets.match(dir, name, if (incognito) emptyList() else Sessions.load(ctx).filter { !it.folder }, link, keep) { probe.looksLikeZip(it.uri) }
         val usable = m.usable
         // v0.35.30: zip itu sedang ditulis atau akan diganti oleh unduhan lain: dipakai ulang sekarang berarti sumber
         // gabungan hilang saat giliran ini tiba. Aturan yang sama dengan chip Beranda (ShareScan)
