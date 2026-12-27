@@ -232,7 +232,7 @@ object ShareScan {
         }
 
         private companion object {
-            const val PART = ".part"
+            const val PART = PartNames.PART
             val COLS = arrayOf(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,

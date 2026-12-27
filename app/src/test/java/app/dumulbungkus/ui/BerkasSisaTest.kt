@@ -16,6 +16,9 @@ class BerkasSisaTest {
 
     @Test fun namaJadiDariPartBiasa() {
         assertEquals(listOf("a.mp4"), finalNamesFor(part("a.mp4.part")))
+        assertEquals(listOf("a.mp4"), finalNamesFor(part("a.mp4.ppart")))
+        // warisan .p.part ambigu: part normal a.p atau part privat lama a
+        assertEquals(listOf("a.p", "a"), finalNamesFor(part("a.p.part")))
     }
 
     @Test fun namaJadiDariPartYangDisisihkan() {
@@ -39,6 +42,8 @@ class BerkasSisaTest {
         assertFalse("film (1).mp4" in hls || "film (2).mp4" in hls)
         assertFalse("film.m4a" in hls)
         assertTrue("a" in asideSisaNames(part("a (lama).part")))
+        assertEquals(listOf("a (lama).mp4", "a.mp4"), asideSisaNames(part("a (lama).mp4.ppart")))
+        assertTrue("a.mp4" in asideSisaNames(part("a (lama).mp4.p.part")))
         assertTrue("a.b.mp4" in asideSisaNames(part("a.b (lama).ts.part")))
     }
 

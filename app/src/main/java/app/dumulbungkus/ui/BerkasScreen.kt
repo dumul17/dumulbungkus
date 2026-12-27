@@ -100,6 +100,7 @@ import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.R
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.download.ZipProgress
+import app.dumulbungkus.download.PartNames
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
@@ -180,8 +181,8 @@ private fun tap(
 /** Progres jalur yang sedang menulis `.part` ini (nama cocok), atau null kalau tidak ada yang menulisnya (v0.35.72). */
 internal fun writingNow(e: Entry, active: List<ZipProgress>): ZipProgress? {
     if (!e.isPart) return null
-    val base = e.name.dropLast(".part".length)
-    return active.firstOrNull { base.equals(it.name.substringAfterLast('/'), ignoreCase = true) }
+    val bases = PartNames.baseCandidates(e.name)
+    return active.firstOrNull { p -> bases.any { it.equals(p.name.substringAfterLast('/'), ignoreCase = true) } }
 }
 
 /**

@@ -27,5 +27,7 @@ class BerkasModelTest {
         assertTrue(part.isPart)
         assertEquals(false, part.isZip)
         assertEquals(false, part.isMedia)
+        assertTrue(entry("a.mp4.ppart").isPart)
+        assertEquals(false, entry("a.mp4.ppart").isMedia)
     }
 }

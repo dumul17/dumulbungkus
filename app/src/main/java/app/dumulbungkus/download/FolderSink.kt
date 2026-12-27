@@ -43,10 +43,12 @@ class FolderSink(
     private val estimates = HashSet<String>() // v0.36.159: nama file yang ukuran sumbernya cuma perkiraan (HLS/DASH)
     private val variants = HashMap<String, String>() // v0.36.159: pembeda isi per nama file ([FolderLedger.variant])
     private val store: FolderLedger.Store? by lazy { if (ledger && linkKey.isNotEmpty()) FolderLedger.prefsStore(ctx) else null }
-    // v0.36.654 r2: part penyamaran memakai akhiran sendiri. Nama yang sama dengan part
-    // normal tidak pernah disentuh/disisihkan, jadi identitas persisten normal tidak bisa
-    // tertinggal menunjuk byte penyamaran lalu menyambungnya sebagai milik link normal.
-    private val suffix = if (ledger) PART else PRIVATE_PART
+    // v0.36.654 r2 + v0.36.659: part penyamaran memakai akhiran sendiri lewat
+    // PartNames (.ppart, tidak bisa alias dengan part normal mana pun). Nama
+    // yang sama/alias dengan part normal tidak pernah disentuh/disisihkan, jadi
+    // identitas persisten normal tidak bisa tertinggal menunjuk byte penyamaran
+    // lalu menyambungnya sebagai milik link normal.
+    private val suffix = PartNames.suffix(private = !ledger)
 
     private fun failure() = IOException(ctx.getString(R.string.err_cannot_write))
 
@@ -196,8 +198,8 @@ class FolderSink(
         var n = 2
         while (n < 1000) {
             val candidate = NameClash.numbered(fileName, n)
-            if (dir.findFile(candidate) == null && dir.findFile(candidate + PART) == null &&
-                dir.findFile(candidate + PRIVATE_PART) == null) return candidate
+            if (dir.findFile(candidate) == null &&
+                PartNames.reservedNames(candidate).all { dir.findFile(it) == null }) return candidate
             n++
         }
         throw failure()
@@ -292,8 +294,8 @@ class FolderSink(
         while (n < 1000) {
             val tagText = if (n == 1) "lama" else "lama $n"
             val candidate = "$base ($tagText)$ext"
-            if (dir.findFile(candidate) == null && dir.findFile(candidate + PART) == null &&
-                dir.findFile(candidate + PRIVATE_PART) == null) return candidate
+            if (dir.findFile(candidate) == null &&
+                PartNames.reservedNames(candidate).all { dir.findFile(it) == null }) return candidate
             n++
         }
         throw failure()
@@ -423,12 +425,9 @@ class FolderSink(
         // Nama final diturunkan dari nama .part aktual, supaya rename penutup dan catatan ledger
         // menunjuk berkas yang benar-benar ada, bukan nama rencana.
         val actualPart = file.name?.takeIf { it.isNotEmpty() }
-        // finalLeaf hanya mengenal .part normal; normalkan hanya akhiran privat di ujung,
-        // bukan replace semua kemunculan (nama rencana bisa memuat ".p.part" di tengah).
-        val normalizedPart = actualPart?.let {
-            if (it.endsWith(PRIVATE_PART)) it.removeSuffix(PRIVATE_PART) + PART else it
-        }
-        finalName = ZipNames.finalLeaf(parts.last(), normalizedPart)
+        // finalLeaf mengenal part normal dan privat lewat PartNames; nama rencana
+        // yang memuat suffix di tengah tidak ikut berubah.
+        finalName = ZipNames.finalLeaf(parts.last(), actualPart)
         if (actualPart != null && actualPart != partName) {
             Log.i(TAG, "nama aktual .part beda dari rencana: $partName -> $actualPart")
         }
@@ -587,8 +586,6 @@ class FolderSink(
     }
 
     companion object {
-        private const val PART = ".part"
-        private const val PRIVATE_PART = ".p.part"
         private const val TAG = "PartId"
 
         /** v0.36.626 r2: .part hanya dipakai ulang beginFresh bila tidak lebih panjang dari hasil gabungan. */

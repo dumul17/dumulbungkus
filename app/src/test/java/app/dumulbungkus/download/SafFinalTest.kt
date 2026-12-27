@@ -96,6 +96,8 @@ class SafFinalTest {
         assertEquals("video.mp4", SafFinal.freeFinalName("video.mp4", emptySet()))
         assertEquals("video (2).mp4", SafFinal.freeFinalName("video.mp4", setOf("video.mp4")))
         assertEquals("video (2).mp4", SafFinal.freeFinalName("video.mp4", setOf("video.mp4.part")))
+        assertEquals("video (2).mp4", SafFinal.freeFinalName("video.mp4", setOf("video.mp4.ppart")))
+        assertEquals("video (2).mp4", SafFinal.freeFinalName("video.mp4", setOf("video.mp4.p.part")))
         assertEquals("video (3).mp4", SafFinal.freeFinalName("video.mp4", setOf("video.mp4", "video (2).mp4.part")))
         assertEquals(".hidden (2)", SafFinal.freeFinalName(".hidden", setOf(".hidden")))
         assertTrue(SafFinal.writtenSizeOk(10L, 10L))

@@ -166,7 +166,7 @@ object ZipNames {
      * Nama aktual yang tidak berakhiran `.part` (mis. terpotong) tidak dipercaya: pakai [planned].
      */
     fun finalLeaf(planned: String, actualPart: String?): String {
-        val stem = actualPart?.takeIf { it.endsWith(".part") }?.removeSuffix(".part")
+        val stem = actualPart?.takeIf { PartNames.isPart(it) }?.let { PartNames.baseName(it) }
         if (stem.isNullOrEmpty()) return planned
         val n = stem.removePrefix("$planned (").takeIf { it != stem && it.endsWith(")") }?.dropLast(1)?.toIntOrNull()
         return if (n == null) stem else NameClash.numbered(planned, n)

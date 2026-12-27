@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import app.dumulbungkus.R
 import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.download.ZipProgress
+import app.dumulbungkus.download.PartNames
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.core.formatSize
 import kotlinx.coroutines.CoroutineScope
@@ -320,7 +321,7 @@ internal fun launchRename(
     onRenamed: (String?) -> Unit,
 ) {
     when {
-        n.endsWith(".part", ignoreCase = true) ->
+        PartNames.isPart(n) ->
             GlassToast.makeText(ctx, R.string.berkas_name_part, Toast.LENGTH_SHORT).show()
         e.parentPath.isEmpty() && entries?.any { it.docId != e.docId && it.name.equals(n, ignoreCase = true) } == true ->
             GlassToast.makeText(ctx, R.string.berkas_name_exists, Toast.LENGTH_SHORT).show()
@@ -350,7 +351,7 @@ internal fun launchCreate(
 ) {
     when {
         parent == null -> {}
-        n.endsWith(".part", ignoreCase = true) ->
+        PartNames.isPart(n) ->
             GlassToast.makeText(ctx, R.string.berkas_name_part, Toast.LENGTH_SHORT).show()
         entries?.any { it.name.equals(n, ignoreCase = true) } == true ->
             GlassToast.makeText(ctx, R.string.berkas_name_exists, Toast.LENGTH_SHORT).show()

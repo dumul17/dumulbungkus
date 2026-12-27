@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import app.dumulbungkus.R
+import app.dumulbungkus.download.PartNames
 import app.dumulbungkus.media.AudioExtract
 
 /*
@@ -116,7 +117,7 @@ internal class Entry(
 
     val canThumb: Boolean get() = !isDir && (flags and DocumentsContract.Document.FLAG_SUPPORTS_THUMBNAIL) != 0
     val isDir: Boolean get() = mime == DocumentsContract.Document.MIME_TYPE_DIR
-    val isPart: Boolean get() = !isDir && name.endsWith(".part", ignoreCase = true)
+    val isPart: Boolean get() = !isDir && PartNames.isPart(name)
     val cat: Cat
         get() {
             if (isDir) return Cat.Semua

@@ -1,0 +1,59 @@
+package app.dumulbungkus.download
+
+/**
+ * v0.36.659: satu-satunya penafsir nama berkas sisa unduhan.
+ *
+ * Suffix privat lama `.p.part` bisa alias dengan part normal: privat `a`
+ * dan normal `a.p` sama-sama menghasilkan `a.p.part`, jadi resume normal
+ * bisa menyambung byte penyamaran. Suffix privat sekarang `.ppart`:
+ * satu ekstensi yang tidak berakhiran `.part`, jadi dua jalur tidak
+ * pernah berbagi berkas fisik yang sama dan penomoran penyedia berkas
+ * (`a.mp4 (1).ppart`) tetap dikenali sebagai part privat.
+ *
+ * Berkas `.p.part` warisan versi lama tetap dikenali sebagai part oleh
+ * Berkas (bisa dilihat/dihapus manual). Sink privat tidak lagi
+ * membuatnya; pemiliknya tidak bisa dibedakan dari part normal `a.p`,
+ * yang memang masih mencari nama itu.
+ */
+internal object PartNames {
+    const val PART = ".part"
+    const val PRIVATE_PART = ".ppart"
+    const val LEGACY_PRIVATE_PART = ".p.part"
+
+    fun suffix(private: Boolean): String = if (private) PRIVATE_PART else PART
+
+    fun partName(finalName: String, private: Boolean = false): String = finalName + suffix(private)
+
+    /** Semua nama sisa yang memesan [finalName]: normal, privat, dan warisan privat lama. */
+    fun reservedNames(finalName: String): List<String> =
+        listOf(finalName + PART, finalName + PRIVATE_PART, finalName + LEGACY_PRIVATE_PART)
+
+    fun isPart(name: String): Boolean =
+        name.endsWith(PART, ignoreCase = true) || name.endsWith(PRIVATE_PART, ignoreCase = true)
+
+    /** Part privat bentuk baru saja; warisan `.p.part` ambigu dengan part normal `a.p`. */
+    fun isPrivatePart(name: String): Boolean = name.endsWith(PRIVATE_PART, ignoreCase = true)
+
+    /** Nama final dari nama part; warisan `.p.part` dibaca sebagai part normal `a.p`. */
+    fun baseName(name: String): String = when {
+        name.endsWith(PRIVATE_PART, ignoreCase = true) -> name.dropLast(PRIVATE_PART.length)
+        name.endsWith(PART, ignoreCase = true) -> name.dropLast(PART.length)
+        else -> name
+    }
+
+    /**
+     * Calon nama final untuk pencocokan Berkas. Warisan `.p.part` ambigu:
+     * bisa part normal `a.p` atau part privat lama `a`, jadi dua-duanya
+     * dicoba untuk mengenali berkas yang sedang ditulis/sisa, bukan untuk
+     * melanjutkan unduhan normal.
+     */
+    fun baseCandidates(name: String): List<String> {
+        val out = ArrayList<String>()
+        out.add(baseName(name))
+        if (name.endsWith(LEGACY_PRIVATE_PART, ignoreCase = true)) {
+            val legacy = name.dropLast(LEGACY_PRIVATE_PART.length)
+            if (legacy !in out) out.add(legacy)
+        }
+        return out
+    }
+}

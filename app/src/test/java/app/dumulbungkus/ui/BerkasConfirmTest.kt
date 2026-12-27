@@ -186,11 +186,11 @@ class BerkasConfirmTest {
         val k = c.substringAfter("fun launchCreate(")
         // ganti nama: kembar hanya diperiksa di tingkat folder yang terbuka (bukan hasil cari rekursif) dan mengabaikan dirinya sendiri
         assertTrue("e.parentPath.isEmpty() && entries?.any { it.docId != e.docId && it.name.equals(n, ignoreCase = true) } == true" in r)
-        assertTrue("n.endsWith(\".part\", ignoreCase = true)" in r)
+        assertTrue("PartNames.isPart(n)" in r)
         // buat baru: semua nama di folder dihitung, folder induk null = diam
         assertTrue("parent == null -> {}" in k)
         assertTrue("entries?.any { it.name.equals(n, ignoreCase = true) } == true" in k)
-        assertTrue("n.endsWith(\".part\", ignoreCase = true)" in k)
+        assertTrue("PartNames.isPart(n)" in k)
         assertEquals(1, Regex("""scope\.launch \{""").findAll(r).count())
         assertEquals(1, Regex("""scope\.launch \{""").findAll(k).count())
     }

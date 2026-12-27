@@ -1,0 +1,1 @@
+Sisa unduhan penyamaran kini memakai akhiran .ppart yang tidak bisa tertukar dengan sisa unduhan biasa bernama mirip, jadi byte keduanya tidak tercampur. Sisa lama .p.part tetap terlihat di Berkas dan perlu dihapus manual.

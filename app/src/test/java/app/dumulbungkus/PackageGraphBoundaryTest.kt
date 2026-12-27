@@ -84,7 +84,7 @@ class PackageGraphBoundaryTest {
         "storage>core" to 12, // v0.36.477: TemaStore +TemaMode, +paletBawaan; v0.36.476: 10 TemaStore (ActivePalette, ThemeJson, ThemePalette)
         "ui>backup" to 1,
         "ui>core" to 43, // v0.36.647: MainViewModel +DriveLinks; v0.36.647: LainnyaScreen +ActivityTargets, SpeedTest +RedirectGuard; // v0.36.477: TemaAktif +TemaMode, TemaCard +TemaMode; // v0.36.476: kartu Tema ekspor-impor (TemaCard 3, TemaAktif 2); v0.36.475: 36: palet tema (DumulBungkusTheme 1, GlassSurface 1, GlassToast 1, TemaAktif 3); v0.36.474: 35
-        "ui>download" to 67, // v0.36.585: BerkasClip salin/pindah mengumumkan hasil final (SafFinal); v0.36.583: BerkasConvert mengumumkan MP4/M4A manual (SafFinal); v0.36.563 (M9): ComposeHostActivity memanggil DownloadLauncher.resumeQueued
+        "ui>download" to 71, // v0.36.659: BerkasModel/BerkasScreen/BerkasSisa/BerkasConfirm +PartNames (satu penafsir nama part); // v0.36.585: BerkasClip salin/pindah mengumumkan hasil final (SafFinal); v0.36.583: BerkasConvert mengumumkan MP4/M4A manual (SafFinal); v0.36.563 (M9): ComposeHostActivity memanggil DownloadLauncher.resumeQueued
         "ui>extract" to 15, // v0.36.647: DriveAuth dicabut dari ComposeHostActivity + LainnyaScreen
         "ui>media" to 13, // v0.36.457: BerkasConvert mengimpor RemuxLog (failAlert + log remux)
         "ui>storage" to 40, // v0.36.629: BerkasScreen, BackupCard, TemaCard, VaultTransfer +SafPerms; // v0.36.476: TemaAktif (TemaStore) + GlassToast (TemaStore); v0.36.475: 35

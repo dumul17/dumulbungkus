@@ -61,14 +61,11 @@ class ValidatorBoundaryTest {
         // r2: part penyamaran berakhiran sendiri, tidak pernah menyentuh/menyisihkan
         // .part normal bernama sama (identitas persistennya bisa tertinggal menunjuk
         // byte penyamaran dan menyambungnya sebagai milik link normal).
-        assertTrue("private val suffix = if (ledger) PART else PRIVATE_PART" in src)
-        assertTrue("private const val PRIVATE_PART = \".p.part\"" in src)
-        assertTrue("if (it.endsWith(PRIVATE_PART)) it.removeSuffix(PRIVATE_PART) + PART else it" in src)
-        // Nama bebas/aside menghormati part kedua jalur, bukan hanya jalur sendiri.
-        assertEquals(2, src.lines().count { "dir.findFile(candidate + PRIVATE_PART) == null" in it })
-        // Di badan class, PART hanya untuk cek dua-suffix dan normalisasi nama final;
-        // semua akses part jalur sendiri lewat suffix.
+        assertTrue("private val suffix = PartNames.suffix(private = !ledger)" in src)
+        // Nama bebas/aside menghormati part semua jalur (normal, privat, warisan).
+        assertEquals(2, src.lines().count { "PartNames.reservedNames(candidate).all" in it })
+        // Semua akses part jalur sendiri lewat suffix dari PartNames.
         assertTrue("val partName = parts.last() + suffix" in src)
-        assertEquals(emptyList<String>(), src.lines().filter { "parts.last() + PART" in it })
+        assertEquals(emptyList<String>(), src.lines().filter { "parts.last() + PartNames.PART" in it })
     }
 }

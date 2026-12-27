@@ -1,0 +1,1 @@
+Incognito download leftovers now use a .ppart suffix that cannot be confused with a similarly named normal leftover, so their bytes never mix. Old .p.part leftovers stay visible in Files and need manual deletion.

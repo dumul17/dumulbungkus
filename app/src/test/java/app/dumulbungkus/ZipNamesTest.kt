@@ -140,6 +140,8 @@ class ZipNamesTest {
     @Test fun finalLeafMemindahAngkaKembarKeDepanEkstensi() {
         assertEquals("a.mp4", ZipNames.finalLeaf("a.mp4", "a.mp4.part"))
         assertEquals("a (1).mp4", ZipNames.finalLeaf("a.mp4", "a.mp4 (1).part"))
+        assertEquals("a.mp4", ZipNames.finalLeaf("a.mp4", "a.mp4.ppart"))
+        assertEquals("a (1).mp4", ZipNames.finalLeaf("a.mp4", "a.mp4 (1).ppart"))
         assertEquals("a.mp4", ZipNames.finalLeaf("a.mp4", "a.mp4.pa"))
         assertEquals("a.mp4", ZipNames.finalLeaf("a.mp4", null))
     }

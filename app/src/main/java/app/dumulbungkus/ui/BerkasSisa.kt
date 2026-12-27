@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
 import app.dumulbungkus.download.PartIdentity
+import app.dumulbungkus.download.PartNames
 import app.dumulbungkus.core.Sources
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.Prefs
@@ -135,10 +136,10 @@ internal class PartSisa(val e: Entry)
 internal val partPrefixCache = LruCache<String, Boolean>(128)
 
 /** Nama file jadi yang mungkin untuk `.part` [e]: nama tanpa `.part`, dan untuk yang disisihkan juga tanpa `(lama)`. */
-internal fun finalNamesFor(e: Entry): List<String> {
-    val base = e.name.dropLast(".part".length)
-    return listOf(base, ASIDE_NAME.replace(base) { it.groupValues[2] }).distinct()
-}
+internal fun finalNamesFor(e: Entry): List<String> =
+    PartNames.baseCandidates(e.name).flatMap { base ->
+        listOf(base, ASIDE_NAME.replace(base) { it.groupValues[2] })
+    }.distinct()
 
 /** True hanya kalau [part] tidak kosong dan tiap byte-nya sama dengan awal [full]; ragu atau gagal baca = false. */
 private suspend fun isPrefixOf(ctx: Context, tree: Uri, part: Entry, full: Entry): Boolean {
@@ -180,20 +181,21 @@ private suspend fun isPrefixOf(ctx: Context, tree: Uri, part: Entry, full: Entry
  */
 internal fun asideSisaNames(e: Entry): List<String> {
     if (!e.isPart) return emptyList()
-    val base = e.name.dropLast(".part".length)
-    val m = ASIDE_NAME.find(base) ?: return emptyList()
-    val num = m.groupValues[1].trim().toIntOrNull()
-    if (num != null && num < 2) return emptyList()
-    val stem = base.substring(0, m.range.first)
-    val ext = m.groupValues[2]
     val out = ArrayList<String>()
     fun add(name: String) {
         if (name !in out) out.add(name)
     }
-    add(base)
-    add(stem + ext)
-    if (ext.lowercase() == ".ts" || ext.lowercase() == ".dash") {
-        add("$stem.mp4")
+    for (base in PartNames.baseCandidates(e.name)) {
+        val m = ASIDE_NAME.find(base) ?: continue
+        val num = m.groupValues[1].trim().toIntOrNull()
+        if (num != null && num < 2) continue
+        val stem = base.substring(0, m.range.first)
+        val ext = m.groupValues[2]
+        add(base)
+        add(stem + ext)
+        if (ext.lowercase() == ".ts" || ext.lowercase() == ".dash") {
+            add("$stem.mp4")
+        }
     }
     return out
 }
@@ -251,12 +253,13 @@ internal suspend fun findSisaPart(
 
 /** Buang identitas ([PartIdentity]) `.part` [e] yang baru dihapus. */
 internal fun forgetPartIdentity(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSession>) {
+    if (PartNames.isPrivatePart(e.name)) return // identitas privat hanya memori, jangan sentuh catatan normal
     for (s in sessions) {
         if (!s.folder) continue
         val id = treeIdOf(s, tree) ?: continue
         val prefix = if (id.endsWith("/") || id.endsWith(":")) id else "$id/"
         if (!e.docId.startsWith(prefix)) continue
-        PartIdentity.remove(ctx, "${s.zipUri}|${e.docId.removePrefix(prefix).removeSuffix(".part")}")
+        PartIdentity.remove(ctx, "${s.zipUri}|${e.docId.removePrefix(prefix).removeSuffix(PartNames.PART)}")
     }
 }
 
@@ -301,12 +304,13 @@ private fun treeIdOf(s: DlSession, tree: Uri): String? = try {
  * sudah disisihkan `(lama)` tidak ikut: unduhan memakai nama normal, jadi akan mulai dari 0.
  */
 internal fun partRecById(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSession>): DlSession? {
+    if (PartNames.isPrivatePart(e.name)) return null // part privat tidak dilanjutkan lewat catatan normal
     for (s in sessions) {
         if (!s.folder) continue
         val id = treeIdOf(s, tree) ?: continue
         val prefix = if (id.endsWith("/") || id.endsWith(":")) id else "$id/"
         if (!e.docId.startsWith(prefix)) continue
-        val rel = e.docId.removePrefix(prefix).removeSuffix(".part")
+        val rel = e.docId.removePrefix(prefix).removeSuffix(PartNames.PART)
         val rec = PartIdentity.get(ctx, "${s.zipUri}|$rel") ?: continue
         if (rec.link != Sources.keyOf(s.link)) continue
         if (s.paths.any { it == rec.path }) return s
@@ -326,7 +330,8 @@ private val ASIDE_NAME = Regex(""" \(lama( \d+)?\)(\.[^.]*)?$""")
  * melihat judul dan link; app tidak menebak (menggantikan pilihan otomatis v0.35.36 yang bisa salah share).
  */
 internal fun partCandidates(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSession>): List<DlSession> {
-    val base = e.name.dropLast(".part".length)
+    if (PartNames.isPrivatePart(e.name)) return emptyList()
+    val base = PartNames.baseName(e.name)
     val seen = HashSet<String>()
     val out = ArrayList<DlSession>()
     for (s in sessions) {
