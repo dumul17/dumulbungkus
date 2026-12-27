@@ -28,6 +28,7 @@ internal class AdPicker(
     private val web: () -> WebView,
     private val pageUrl: () -> String,
     private val onStart: () -> Boolean,
+    private val incognito: () -> Boolean = { false },
 ) {
     private var pickDialog: android.app.Dialog? = null
 
@@ -97,7 +98,7 @@ internal class AdPicker(
                 val fy = (e.rawY - loc[1]) / wh
                 dlg.dismiss()
                 pickDialog = null
-                if (fx in 0f..1f && fy in 0f..1f) pickAt(w, fx, fy)
+                if (fx in 0f..1f && fy in 0f..1f) pickAt(w, fx, fy, incognito())
             }
             true
         }
@@ -119,7 +120,7 @@ internal class AdPicker(
     }
 
     /** Tanya halaman elemen apa di titik ketukan ([AdRules.pickAtJs]); jawabannya diteruskan ke [onPicked]. */
-    private fun pickAt(w: WebView, fx: Float, fy: Float) {
+    private fun pickAt(w: WebView, fx: Float, fy: Float, incognito: Boolean) {
         stop()
         // v0.36.566: konteks ditangkap saat ketuk; jawaban yang tiba sesudah pindah tab/halaman
         // atau sesudah pemilih dibatalkan dibuang, aturannya tidak ditempel ke situs yang salah
@@ -135,13 +136,13 @@ internal class AdPicker(
             if (payload == null) {
                 info(activity.getString(R.string.br_pick_fail_no_answer))
             } else {
-                onPicked(payload, w, hostKetuk)
+                onPicked(payload, w, hostKetuk, incognito)
             }
         }
     }
 
     /** Ringkas hasil ketukan jadi pilihan: blokir sumbernya (host pihak ketiga) dan/atau sembunyikan kotaknya di situs ini. */
-    private fun onPicked(payload: String, w: WebView, pageHost: String) {
+    private fun onPicked(payload: String, w: WebView, pageHost: String, incognito: Boolean) {
         if (payload == "x") return // batal
         val o = try {
             JSONObject(payload)
@@ -217,32 +218,49 @@ internal class AdPicker(
             .setTitle(activity.getString(R.string.br_pick_remove_title))
             .setMultiChoiceItems(labels.toTypedArray(), checked) { _, i, on -> checked[i] = on }
             .setPositiveButton(activity.getString(R.string.br_pick_save)) { _, _ ->
-                var n = 0
-                var reload = false
-                for (i in kinds.indices) {
-                    if (!checked[i]) continue
-                    if (kinds[i] != 'c') {
-                        n += when (kinds[i]) {
-                            'p' -> AdRules.addUser(activity, emptyList(), null, paths)
-                                .also { saveSidik(familyHost, paths.first(), o.optInt("w"), o.optInt("h"), pageHost, pathCount) }
-                            't' -> AdRules.addUser(activity, twins, null)
-                            else -> AdRules.addUser(activity, hosts, null)
-                        }
-                        reload = true
-                    } else {
-                        n += AdRules.addUser(activity, emptyList(), pageHost to sel)
-                        if (web() === w && AdBlock.hostOf(pageUrl()) == pageHost) web().evaluateJavascript(
-                            "(function(){try{var q=document.querySelectorAll(" + JSONObject.quote(sel) +
-                                ");for(var i=0;i<q.length;i++)q[i].style.setProperty('display','none','important');}catch(e){}})()",
-                            null,
-                        )
-                    }
+                // v0.36.656 (M5): aturan dari tab penyamaran disimpan permanen; wajib disetujui eksplisit dulu
+                if (incognito && checked.any { it }) {
+                    MaterialAlertDialogBuilder(activity)
+                        .setTitle(activity.getString(R.string.br_ad_permanent_title))
+                        .setMessage(activity.getString(R.string.br_ad_permanent_pick_msg))
+                        .setPositiveButton(activity.getString(R.string.br_ad_permanent_save)) { _, _ -> savePicked(checked, kinds, hosts, twins, paths, pathCount, familyHost, o, sel, pageHost, w) }
+                        .setNegativeButton(activity.getString(R.string.br_cancel), null)
+                        .show()
+                } else {
+                    savePicked(checked, kinds, hosts, twins, paths, pathCount, familyHost, o, sel, pageHost, w)
                 }
-                BrowserToast.makeText(activity, if (n > 0) activity.getString(R.string.br_pick_saved, n) else activity.getString(R.string.br_pick_already), Toast.LENGTH_SHORT).show()
-                if (reload && n > 0 && !onStart() && web() === w && AdBlock.hostOf(pageUrl()) == pageHost && web().url != null) web().reload()
             }
             .setNegativeButton(activity.getString(R.string.br_cancel), null)
             .show()
+    }
+
+    private fun savePicked(
+        checked: BooleanArray, kinds: List<Char>, hosts: Set<String>, twins: Set<String>, paths: Set<String>,
+        pathCount: Int, familyHost: String, o: JSONObject, sel: String, pageHost: String, w: WebView,
+    ) {
+        var n = 0
+        var reload = false
+        for (i in kinds.indices) {
+            if (!checked[i]) continue
+            if (kinds[i] != 'c') {
+                n += when (kinds[i]) {
+                    'p' -> AdRules.addUser(activity, emptyList(), null, paths)
+                        .also { saveSidik(familyHost, paths.first(), o.optInt("w"), o.optInt("h"), pageHost, pathCount) }
+                    't' -> AdRules.addUser(activity, twins, null)
+                    else -> AdRules.addUser(activity, hosts, null)
+                }
+                reload = true
+            } else {
+                n += AdRules.addUser(activity, emptyList(), pageHost to sel)
+                if (web() === w && AdBlock.hostOf(pageUrl()) == pageHost) web().evaluateJavascript(
+                    "(function(){try{var q=document.querySelectorAll(" + JSONObject.quote(sel) +
+                        ");for(var i=0;i<q.length;i++)q[i].style.setProperty('display','none','important');}catch(e){}})()",
+                    null,
+                )
+            }
+        }
+        BrowserToast.makeText(activity, if (n > 0) activity.getString(R.string.br_pick_saved, n) else activity.getString(R.string.br_pick_already), Toast.LENGTH_SHORT).show()
+        if (reload && n > 0 && !onStart() && web() === w && AdBlock.hostOf(pageUrl()) == pageHost && web().url != null) web().reload()
     }
 
     /** v0.36.517: hanya keluarga (awalan bersama) yang tersimpan sebagai aturan; tab penyamaran tidak mencatat. */

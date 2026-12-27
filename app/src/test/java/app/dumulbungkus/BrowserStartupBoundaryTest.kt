@@ -9,7 +9,7 @@ import org.junit.Test
  * [app.dumulbungkus.browser.BrowserStartup]. Kalau merah: jangan pilih rute awal di Activity lagi, taruh di BrowserStartup.
  */
 class BrowserStartupBoundaryTest {
-    private val parts = listOf("restoreTabs(", "Incognito.wipe()", "SniffHeaders.lastPage(")
+    private val parts = listOf("restoreTabs(", "Incognito.wipe(context)", "SniffHeaders.lastPage(")
 
     private fun code(name: String): List<String> {
         val d = AkarSumber.folderOrNull("browser")

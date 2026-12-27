@@ -163,6 +163,12 @@ Per-site allowances, My ad rules, exceptions, and the host list are not changed.
     <string name="br_ad_desc">Block requests to ad and tracker hosts, plus popups from scripts. Applies to all sites.</string>
     <string name="br_ad_allow_host">Allow ads on %1$s</string>
     <string name="br_ad_allow_host_desc">Turn adblock off for this site only. Other sites stay blocked.</string>
+    <string name="br_ad_allow_host_desc_incognito">Turn adblock off for this site only. In an incognito tab, this allowance is saved permanently and also applies in normal tabs.</string>
+    <string name="br_ad_permanent_title">Save permanently?</string>
+    <string name="br_ad_permanent_allow_msg">You are in an incognito tab. Allowing ads on %1$s will be saved permanently and will also apply in normal tabs, not just this session.</string>
+    <string name="br_ad_permanent_keep_msg">You are in an incognito tab. The “Always” exception on %1$s will be saved permanently and will also apply in normal tabs, not just this session.</string>
+    <string name="br_ad_permanent_pick_msg">You are in an incognito tab. These Mark-ad rules will be saved permanently and will also apply in normal tabs, not just this session.</string>
+    <string name="br_ad_permanent_save">Save permanently</string>
     <string name="br_ad_cosmetic">Hide ad elements (CSS)</string>
     <string name="br_ad_cosmetic_desc">Hide ad boxes that slip past host blocking, including empty boxes and leftover “Ad” labels. Sometimes it also hides parts of a site that aren\'t ads.</string>
     <string name="br_ad_nav_guard">Hold page redirects from scripts</string>
@@ -234,6 +240,9 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_ad_diag_clip_label">diagnosis</string>
     <string name="br_ad_diag_copied">Report copied, paste it into the chat</string>
     <string name="br_ad_diag_share">Share diagnosis report</string>
+    <string name="br_ad_diag_preview_title">Diagnosis preview</string>
+    <string name="br_ad_diag_preview_incognito">You are in an incognito tab. This report contains the page address and snippets of page content. Check it first; the file is only written if you tap Share.</string>
+    <string name="br_ad_diag_share_btn">Share</string>
     <string name="br_rule_label_host">Block source: %1$s</string>
     <string name="br_rule_label_path">Block addresses containing: %1$s</string>
     <string name="br_rule_label_empty">Answer empty on %1$s: %2$s</string>
@@ -578,4 +587,5 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_backup_write_fail">could not write the file</string>
     <string name="br_inline_fallback_name">download</string>
     <string name="br_check_web_fail_msg">%1$s | windowless web failed (%2$s)</string>
+    <string name="br_ad_diag_stale">Diagnosis cancelled because the page changed, try again</string>
 </resources>

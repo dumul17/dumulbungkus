@@ -60,6 +60,21 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
     private fun startPickAd() = page.startPickAd()
     private fun pickInfo(msg: String) = page.info(msg)
 
+    /**
+     * v0.36.656 (M5): memori adblock per situs yang lahir dari tab penyamaran tidak lagi diam-diam permanen.
+     * Di tab biasa [then] langsung jalan; di penyamaran user harus menyetujui penyimpanan permanennya dulu.
+     * Mencabut izin/pengecualian yang sudah ada tidak lewat sini: menghapus simpanan selalu aman.
+     */
+    private fun confirmPermanent(incognito: Boolean, msgRes: Int, host: String, then: () -> Unit) {
+        if (!incognito) { then(); return }
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(activity.getString(R.string.br_ad_permanent_title))
+            .setMessage(activity.getString(msgRes, host))
+            .setPositiveButton(activity.getString(R.string.br_ad_permanent_save)) { _, _ -> then() }
+            .setNegativeButton(activity.getString(R.string.br_cancel), null)
+            .show()
+    }
+
     /** v0.36.67: apa saja yang disapu penyapu otomatis di halaman ini, dengan tombol untuk mengurungkan semuanya. */
     private fun showSweepLog() {
         web.evaluateJavascript("(function(){var s=window.__dumulSweep;return s?JSON.stringify({n:s.n,log:s.log}):''})()") { raw ->
@@ -116,7 +131,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
      * v0.36.433 (patch B): "Selalu di [host]" menyimpan pengecualian permanen per situs ([AdBlock.setKeep]); [onKeepChanged] memberi tahu
      * panel supaya memasang ulang skrip dan memuat ulang halaman saat ditutup. v0.36.434 (patch C): yang disembunyikan aturan CSS ikut tercantum dan bisa dikembalikan/dikecualikan permanen.
      */
-    private fun showHiddenHere(host: String, onKeepChanged: () -> Unit) {
+    private fun showHiddenHere(host: String, incognito: Boolean, onKeepChanged: () -> Unit) {
         evalTop(AdBlock.hiddenListJs()) { raw ->
             val txt = try {
                 JSONTokener(raw ?: "null").nextValue() as? String
@@ -157,7 +172,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                     fun restoreNow(done: String) {
                         evalTop(AdBlock.hiddenRestoreJs(i)) { r ->
                             BrowserToast.makeText(activity, done.replace("%n", r ?: "0"), Toast.LENGTH_SHORT).show()
-                            showHiddenHere(host, onKeepChanged)
+                            showHiddenHere(host, incognito, onKeepChanged)
                         }
                     }
                     val dlg = MaterialAlertDialogBuilder(activity)
@@ -170,16 +185,18 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                             },
                         )
                         .setPositiveButton(activity.getString(R.string.br_restore)) { _, _ -> restoreNow(activity.getString(R.string.br_hidden_restored, "%n")) }
-                        .setNegativeButton(activity.getString(R.string.br_cancel)) { _, _ -> showHiddenHere(host, onKeepChanged) }
-                        .setOnCancelListener { showHiddenHere(host, onKeepChanged) }
+                        .setNegativeButton(activity.getString(R.string.br_cancel)) { _, _ -> showHiddenHere(host, incognito, onKeepChanged) }
+                        .setOnCancelListener { showHiddenHere(host, incognito, onKeepChanged) }
                     if (key.isNotEmpty() && host.isNotEmpty()) {
                         dlg.setNeutralButton(activity.getString(R.string.br_hidden_always, host)) { _, _ ->
-                            if (AdBlock.setKeep(activity, host, key, true)) {
-                                onKeepChanged()
-                                restoreNow(activity.getString(R.string.br_hidden_restored_keep, "%n", host))
-                            } else {
-                                BrowserToast.makeText(activity, activity.getString(R.string.br_hidden_keep_full), Toast.LENGTH_SHORT).show()
-                                showHiddenHere(host, onKeepChanged)
+                            confirmPermanent(incognito, R.string.br_ad_permanent_keep_msg, host) {
+                                if (AdBlock.setKeep(activity, host, key, true)) {
+                                    onKeepChanged()
+                                    restoreNow(activity.getString(R.string.br_hidden_restored_keep, "%n", host))
+                                } else {
+                                    BrowserToast.makeText(activity, activity.getString(R.string.br_hidden_keep_full), Toast.LENGTH_SHORT).show()
+                                    showHiddenHere(host, incognito, onKeepChanged)
+                                }
                             }
                         }
                     }
@@ -226,6 +243,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
      * dan saklar (atau panah kalau membuka layar lain). Saklar tidak memuat ulang satu per satu; halaman dimuat ulang sekali saat panel ditutup.
      */
     fun show() {
+        val incognito = page.incognito // v0.36.656 (M5): mode ditangkap saat panel dibuka, bukan dibaca ulang saat saklar diketuk
         val host = AdBlock.hostOf(pageUrl)
         fun allowed() = host.isNotEmpty() && AdBlock.isAllowed(host)
         var needReload = false
@@ -315,14 +333,18 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         AdblockPanel.Row(
                             icon = R.drawable.ic_public,
                             title = activity.getString(R.string.br_ad_allow_host, host),
-                            desc = activity.getString(R.string.br_ad_allow_host_desc),
+                            desc = activity.getString(if (incognito) R.string.br_ad_allow_host_desc_incognito else R.string.br_ad_allow_host_desc),
                             checked = allowed(),
                             enabled = on,
                         ) { c ->
-                            AdBlock.setAllowed(activity, host, !allowed())
-                            AdBlock.installFrames(web)
-                            needReload = true
-                            c.refresh()
+                            val apply = {
+                                AdBlock.setAllowed(activity, host, !allowed())
+                                AdBlock.installFrames(web)
+                                needReload = true
+                                c.refresh()
+                            }
+                            // menyalakan izin dari penyamaran = simpanan permanen baru; mematikannya hanya menghapus
+                            if (allowed()) apply() else confirmPermanent(incognito, R.string.br_ad_permanent_allow_msg, host, apply)
                         },
                     )
                 }
@@ -548,7 +570,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                             title = activity.getString(R.string.br_hidden_here),
                             desc = activity.getString(R.string.br_ad_hidden_desc),
                             enabled = on,
-                        ) { showHiddenHere(host, keepChanged) },
+                        ) { showHiddenHere(host, incognito, keepChanged) },
                     )
                     val kn = AdBlock.keepFor(host).size
                     if (kn > 0) {
@@ -728,38 +750,67 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
      */
     private fun adReport() {
         val w = web
+        // v0.36.656 (M6): mode+host ditangkap saat Diagnosa diketuk; pindah tab/halaman selagi menunggu membatalkan laporan,
+        // supaya isi tab lain tidak ikut dan memori tab biasa tidak bocor ke laporan penyamaran (atau sebaliknya)
+        val incognito = page.incognito
+        val host = pageHost
         w.evaluateJavascript(AdBlock.diagPingJs(), null)
+        // v0.36.656 r2: batal karena halaman/tab berubah diberi tahu, bukan diam seperti tombol rusak
+        fun stale(): Boolean {
+            val berubah = w !== web || page.incognito != incognito || pageHost != host
+            if (berubah && !activity.isFinishing) {
+                BrowserToast.makeText(activity, activity.getString(R.string.br_ad_diag_stale), Toast.LENGTH_LONG).show()
+            }
+            return berubah || activity.isFinishing
+        }
         w.postDelayed({
-            if (w !== web || activity.isFinishing) return@postDelayed
+            if (stale()) return@postDelayed
             w.evaluateJavascript(AdBlock.diagJs()) { raw ->
-                val requests = NetLog.snapshot()
-                val hits = DiagReport.firstParty(requests, pageHost)
+                if (stale()) return@evaluateJavascript
+                val requests = if (incognito) emptyList() else NetLog.snapshot()
+                val hits = DiagReport.firstParty(requests, host)
                 w.evaluateJavascript(AdFirstParty.slotJs(hits.map { it.first })) { slotRaw ->
+                    if (stale()) return@evaluateJavascript
                     val report = DiagReport.build(
                         url = w.url,
-                        fbReport = FbSkeleton.report(),
+                        // v0.36.656 r2: memori global tab biasa (watchdog FB + navigasi) tidak ikut laporan penyamaran
+                        fbReport = if (incognito) "(disembunyikan di penyamaran)" else FbSkeleton.report(),
                         jsReport = BrowserTools.decodeJsString(raw),
-                        navReport = AdBlock.navReport(),
+                        navReport = if (incognito) "(disembunyikan di penyamaran)" else AdBlock.navReport(),
                         requests = requests,
-                        pageHost = pageHost,
-                        watch = if (NetLog.off) emptyList() else HostWatch.snapshot(), // v0.36.425: tab penyamaran tidak menampilkan memori tab biasa
-                        sidik = if (NetLog.off) "" else PickSidik.report(),
+                        pageHost = host,
+                        watch = if (incognito) emptyList() else HostWatch.snapshot(), // v0.36.425: tab penyamaran tidak menampilkan memori tab biasa
+                        sidik = if (incognito) "" else PickSidik.report(),
                         slots = BrowserTools.decodeJsString(slotRaw)?.split('\n') ?: emptyList(),
                         listTest = AdBlock.listTest,
                     )
-                    shareReport(report)
+                    previewReport(report, host, incognito)
                 }
             }
         }, 900)
     }
 
+    /**
+     * v0.36.656 (M6): isi laporan ditampilkan dulu; berkas baru ditulis sesudah user menekan Bagikan.
+     * Batal di pratinjau = tidak ada berkas yang tertinggal di cache, termasuk dari tab penyamaran.
+     */
+    private fun previewReport(report: String, host: String, incognito: Boolean) {
+        val msg = if (incognito) activity.getString(R.string.br_ad_diag_preview_incognito) + "\n\n" + report else report
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(activity.getString(R.string.br_ad_diag_preview_title))
+            .setMessage(msg)
+            .setPositiveButton(activity.getString(R.string.br_ad_diag_share_btn)) { _, _ -> shareReport(report, host, incognito) }
+            .setNegativeButton(activity.getString(R.string.br_cancel), null)
+            .show()
+    }
+
     /** v0.36.537: tulis [report] jadi .txt bernama host+stempel (tanpa query) dan bagikan; berkas diag lama dibuang. */
-    private fun shareReport(report: String) {
+    private fun shareReport(report: String, host: String, incognito: Boolean) {
         try {
             val dir = File(activity.cacheDir, "diag").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
             val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-            val file = File(dir, DiagReport.fileName(pageHost, stamp))
+            val file = File(dir, DiagReport.fileName(host, stamp, incognito))
             file.writeText(report)
             val uri = FileProvider.getUriForFile(activity, activity.packageName + ".updates", file)
             val send = Intent(Intent.ACTION_SEND).apply {

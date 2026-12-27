@@ -36,10 +36,15 @@ internal object DiagReport {
         u.substring(0, schemeEnd) + auth + tail
     }
 
-    /** v0.36.537: nama berkas laporan .txt dari host halaman + stempel waktu pemanggil; tanpa path/query, karakter asing jadi '-'. */
-    fun fileName(host: String, stamp: String): String {
-        val h = host.lowercase().replace(Regex("[^a-z0-9.-]"), "-").trim('-', '.').take(60).ifEmpty { "halaman" }
+    /**
+     * v0.36.537: nama berkas laporan .txt dari host halaman + stempel waktu pemanggil; tanpa path/query, karakter asing jadi '-'.
+     * v0.36.656 (M6): diagnosa penyamaran memakai nama generik tanpa host, supaya nama berkasnya sendiri tidak membocorkan
+     * situsnya ke pemilih bagikan dan sisa cache-nya bisa dikenali [app.dumulbungkus.browser.tab.Incognito.wipe].
+     */
+    fun fileName(host: String, stamp: String, incognito: Boolean = false): String {
         val t = stamp.replace(Regex("[^0-9-]"), "")
+        if (incognito) return "diagnosa-penyamaran-$t.txt"
+        val h = host.lowercase().replace(Regex("[^a-z0-9.-]"), "-").trim('-', '.').take(60).ifEmpty { "halaman" }
         return "diagnosa-$h-$t.txt"
     }
 

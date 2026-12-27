@@ -154,7 +154,7 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
             BrowserStore.cur = TabPlan.curAfterCloseOther(i, BrowserStore.cur)
             host.updateTabCount()
         }
-        if (tabs.none { it.incognito }) { Incognito.wipe(); host.incognitoWiped() } // tab penyamaran terakhir tertutup: cookie dan data situsnya ikut hilang
+        if (tabs.none { it.incognito }) { Incognito.wipe(a); host.incognitoWiped() } // tab penyamaran terakhir tertutup: cookie dan data situsnya ikut hilang
         host.tabClosed(gone, goneWeb) // v0.36.523: pengawasan bajak tab asal untuk tab ini selesai
         host.persistTabs()
     }

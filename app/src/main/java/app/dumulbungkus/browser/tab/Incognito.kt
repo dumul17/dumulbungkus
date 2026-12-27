@@ -1,5 +1,6 @@
 package app.dumulbungkus.browser.tab
 
+import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -9,6 +10,7 @@ import androidx.webkit.WebViewFeature
 import app.dumulbungkus.browser.ads.AdServiceWorker
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.storage.SniffHeaders
+import java.io.File
 
 /**
  * v0.36.41: mode penyamaran browser mini. Tab penyamaran ([BrowserStore.Tab.incognito]) memakai profil WebView sendiri
@@ -70,9 +72,16 @@ object Incognito {
      * penyimpanan situs) dikosongkan dulu supaya tidak hidup lagi di sesi berikutnya, dan false dikembalikan; dicoba lagi
      * di kesempatan berikutnya.
      */
-    fun wipe(): Boolean {
+    fun wipe(ctx: Context? = null): Boolean {
         SniffHeaders.clearMemory()
         NetLog.clear()
+        // v0.36.656 (M6): sisa berkas diagnosa penyamaran di cache ikut dibuang; berkas diagnosa tab biasa tidak disentuh
+        if (ctx != null) try {
+            File(ctx.cacheDir, "diag").listFiles()?.forEach {
+                if (it.name.startsWith("diagnosa-penyamaran-")) it.delete()
+            }
+        } catch (_: Exception) {
+        }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return true
         val store = try {
             ProfileStore.getInstance()

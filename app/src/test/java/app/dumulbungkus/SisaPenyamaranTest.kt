@@ -13,9 +13,9 @@ class SisaPenyamaranTest {
 
     @Test fun wipePenyamaranMelupakanPopupDitahan() {
         val ops = AkarSumber.berkas("browser/tab/TabOps.kt").readText()
-        assertTrue(ops.contains("if (tabs.none { it.incognito }) { Incognito.wipe(); host.incognitoWiped() }"))
+        assertTrue(ops.contains("if (tabs.none { it.incognito }) { Incognito.wipe(a); host.incognitoWiped() }"))
         val tabs = AkarSumber.berkas("browser/tab/IncognitoTabs.kt").readText()
-        val wipe = tabs.indexOf("Incognito.wipe()")
+        val wipe = tabs.indexOf("Incognito.wipe(activity)")
         assertTrue("exit penyamaran memberi tahu activity", wipe >= 0 && tabs.indexOf("host.incognitoWiped(tokens)", wipe) > wipe)
         val act = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
         assertTrue(act.contains("override fun incognitoWiped() = forgetIncognitoPopup()"))
@@ -75,5 +75,32 @@ class SisaPenyamaranTest {
                 assertTrue("$rel: $line", "incognito" in line)
             }
         }
+    }
+
+    // v0.36.656 (M5+M6): memori adblock per situs dari penyamaran wajib persetujuan permanen eksplisit,
+    // diagnosa dipratinjau sebelum berkas ditulis dan sisa cache penyamarannya dibuang saat wipe
+    @Test fun memoriAdblockDanDiagnosaPenyamaranDigebang() {
+        val sheet = AkarSumber.berkas("browser/ads/AdblockSheet.kt").readText()
+        assertTrue(sheet.contains("val incognito = page.incognito"))
+        assertTrue(sheet.contains("confirmPermanent(incognito, R.string.br_ad_permanent_allow_msg, host, apply)"))
+        assertTrue(sheet.contains("confirmPermanent(incognito, R.string.br_ad_permanent_keep_msg, host)"))
+        assertTrue(sheet.contains("previewReport(report, host, incognito)"))
+        // memori global tab biasa tidak ikut laporan penyamaran; halaman berubah = batal dengan toast
+        assertTrue(sheet.contains("navReport = if (incognito) \"(disembunyikan di penyamaran)\" else AdBlock.navReport()"))
+        assertTrue(sheet.contains("fbReport = if (incognito) \"(disembunyikan di penyamaran)\" else FbSkeleton.report()"))
+        assertTrue(sheet.contains("R.string.br_ad_diag_stale"))
+        assertTrue(sheet.contains("DiagReport.fileName(host, stamp, incognito)"))
+        // berkas hanya ditulis dari tombol Bagikan di pratinjau, bukan langsung sesudah laporan jadi
+        val preview = sheet.substring(sheet.indexOf("private fun previewReport"), sheet.indexOf("private fun shareReport"))
+        assertTrue(preview.contains("shareReport(report, host, incognito)"))
+        assertFalse(sheet.contains("shareReport(report)"))
+        val picker = AkarSumber.berkas("browser/ads/AdPicker.kt").readText()
+        assertTrue(picker.contains("if (incognito && checked.any { it })"))
+        assertTrue(picker.contains("R.string.br_ad_permanent_pick_msg"))
+        val act = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        assertTrue(act.contains("AdPicker(this, { web }, { pageUrl }, { onStart }, { curTab().incognito })"))
+        val inc = AkarSumber.berkas("browser/tab/Incognito.kt").readText()
+        assertTrue(inc.contains("fun wipe(ctx: Context? = null): Boolean"))
+        assertTrue(inc.contains("it.name.startsWith(\"diagnosa-penyamaran-\")"))
     }
 }

@@ -415,7 +415,7 @@ class BrowserActivity : AppCompatActivity() {
         download = { downloads.start(it) },
     )
 
-    private val adPicker = AdPicker(this, { web }, { pageUrl }, { onStart })
+    private val adPicker = AdPicker(this, { web }, { pageUrl }, { onStart }, { curTab().incognito })
 
     private val adblockSheet = AdblockSheet(this, object : AdblockSheet.Page {
         override val web: WebView get() = this@BrowserActivity.web

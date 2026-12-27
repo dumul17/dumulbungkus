@@ -58,6 +58,6 @@ class PopupVerdictTest {
         assertFalse("vonis tidak lagi membaca tab aktif", s.contains("shouldBlock(u, page.pageHost)"))
         val picker = AkarSumber.berkas("browser/ads/AdPicker.kt").readText()
         assertTrue(picker.contains("KonteksBasi.pickerSegar(gen, generasi, web() === w, hostKetuk"))
-        assertTrue(picker.contains("onPicked(payload, w, hostKetuk)"))
+        assertTrue(picker.contains("onPicked(payload, w, hostKetuk, incognito)"))
     }
 }

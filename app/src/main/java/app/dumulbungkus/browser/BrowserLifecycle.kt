@@ -105,7 +105,7 @@ internal class BrowserLifecycle(
         if (host.closing) {
             host.resetStore()
             web.destroy()
-            Incognito.wipe() // ditutup lewat X: sesi penyamaran berakhir
+            Incognito.wipe(web.context) // ditutup lewat X: sesi penyamaran berakhir
         } else {
             // minimalkan: WebView dititipkan hidup; klien dan konteks activity dilepas supaya activity ini bisa dibuang
             heldWebs.park(web) { v ->

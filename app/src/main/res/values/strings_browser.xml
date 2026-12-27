@@ -163,6 +163,12 @@ Izin per situs, Aturan iklan saya, pengecualian, dan daftar host tidak diubah.</
     <string name="br_ad_desc">Blokir permintaan ke host iklan dan pelacak, juga popup dari skrip. Berlaku di semua situs.</string>
     <string name="br_ad_allow_host">Izinkan iklan di %1$s</string>
     <string name="br_ad_allow_host_desc">Matikan adblock hanya untuk situs ini. Situs lain tetap diblokir.</string>
+    <string name="br_ad_allow_host_desc_incognito">Matikan adblock hanya untuk situs ini. Di tab penyamaran, izin ini disimpan permanen dan berlaku juga di tab biasa.</string>
+    <string name="br_ad_permanent_title">Simpan permanen?</string>
+    <string name="br_ad_permanent_allow_msg">Kamu di tab penyamaran. Mengizinkan iklan di %1$s akan disimpan permanen dan berlaku juga di tab biasa, bukan hanya sesi ini.</string>
+    <string name="br_ad_permanent_keep_msg">Kamu di tab penyamaran. Pengecualian “Selalu” di %1$s akan disimpan permanen dan berlaku juga di tab biasa, bukan hanya sesi ini.</string>
+    <string name="br_ad_permanent_pick_msg">Kamu di tab penyamaran. Aturan Tandai iklan ini akan disimpan permanen dan berlaku juga di tab biasa, bukan hanya sesi ini.</string>
+    <string name="br_ad_permanent_save">Simpan permanen</string>
     <string name="br_ad_cosmetic">Sembunyikan elemen iklan (CSS)</string>
     <string name="br_ad_cosmetic_desc">Sembunyikan kotak iklan yang lolos dari blokir host, termasuk kotak kosong dan label \"Iklan\" yang tersisa. Kadang ikut menyembunyikan bagian situs yang bukan iklan.</string>
     <string name="br_ad_nav_guard">Tahan pengalihan halaman dari skrip</string>
@@ -234,6 +240,9 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_ad_diag_clip_label">diagnosa</string>
     <string name="br_ad_diag_copied">Laporan disalin, tempel ke chat</string>
     <string name="br_ad_diag_share">Bagikan laporan diagnosa</string>
+    <string name="br_ad_diag_preview_title">Pratinjau diagnosa</string>
+    <string name="br_ad_diag_preview_incognito">Kamu di tab penyamaran. Laporan ini memuat alamat halaman dan cuplikan isi halaman. Periksa dulu; berkas baru ditulis kalau kamu menekan Bagikan.</string>
+    <string name="br_ad_diag_share_btn">Bagikan</string>
     <string name="br_rule_label_host">Blokir sumber: %1$s</string>
     <string name="br_rule_label_path">Blokir alamat berisi: %1$s</string>
     <string name="br_rule_label_empty">Jawab kosong di %1$s: %2$s</string>
@@ -578,4 +587,5 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_backup_write_fail">tidak bisa menulis berkas</string>
     <string name="br_inline_fallback_name">unduhan</string>
     <string name="br_check_web_fail_msg">%1$s | web tanpa jendela gagal (%2$s)</string>
+    <string name="br_ad_diag_stale">Diagnosa dibatalkan karena halaman berubah, coba lagi</string>
 </resources>

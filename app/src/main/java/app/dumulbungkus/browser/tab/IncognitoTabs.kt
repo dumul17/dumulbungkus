@@ -73,7 +73,7 @@ internal class IncognitoTabs(
         if (wasIncognito) host.openCurrent(null) else host.updateTabCount()
         // WebView penyamaran yang masih dititipkan menahan profilnya: tanpa dibuang dulu, deleteProfile gagal dan cookie hidup lagi
         for (h in heldWebs.incognito()) heldWebs.drop(h)
-        Incognito.wipe()
+        Incognito.wipe(activity)
         host.incognitoWiped(tokens)
         host.persistTabs()
     }

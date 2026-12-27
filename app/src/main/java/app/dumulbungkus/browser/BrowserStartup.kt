@@ -105,7 +105,7 @@ internal class BrowserStartup(private val context: Context, private val host: Ho
         val restored = BrowserStore.restoreTabs(context)
         if (BrowserStore.tabs.isEmpty()) BrowserStore.tabs.add(BrowserStore.Tab())
         // v0.36.41: tidak ada tab penyamaran yang hidup = sisa profil penyamaran (proses dimatikan sistem) dibuang sebelum dipakai lagi
-        if (BrowserStore.tabs.none { it.incognito }) Incognito.wipe()
+        if (BrowserStore.tabs.none { it.incognito }) Incognito.wipe(context)
         // v0.36.647: profil WebView ditentukan saat dibuat. Permintaan "tab biasa" (login Drive) harus pindah tab dulu,
         // kalau tidak halaman login termuat di WebView profil penyamaran dan cookie-nya tidak terbaca Cek.
         if (parked == null && forceNormal && host.curTab().incognito) {

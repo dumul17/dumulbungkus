@@ -331,5 +331,7 @@ class DiagReportTest {
         assertEquals("diagnosa-www.kompas.com-20261222-224400.txt", DiagReport.fileName("www.kompas.com", "20261222-224400"))
         assertEquals("diagnosa-halaman-20261222-224400.txt", DiagReport.fileName("", "20261222-224400"))
         assertEquals("diagnosa-a-b.test-x-1-20261222.txt", DiagReport.fileName("A/B.test?x=1", "20261222"))
+        // v0.36.656 (M6): nama berkas diagnosa penyamaran tidak memuat host
+        assertEquals("diagnosa-penyamaran-20261222-224400.txt", DiagReport.fileName("www.kompas.com", "20261222-224400", incognito = true))
     }
 }
