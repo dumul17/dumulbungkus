@@ -348,7 +348,9 @@ class ComposeHostActivity : ComponentActivity() {
             GlassToast.makeText(this, R.string.share_no_link, Toast.LENGTH_LONG).show()
             return
         }
-        if (vm.useLink(link)) {
+        val incognitoGrab = i.getBooleanExtra(ActivityTargets.EXTRA_INCOGNITO_GRAB, false)
+        i.removeExtra(ActivityTargets.EXTRA_INCOGNITO_GRAB) // sekali pakai; recreate tidak menghidupkan mode lama
+        if (vm.useLink(link, incognitoGrab)) {
             vm.tabRequest = TabRequest(HostTab.Beranda.ordinal)
         } else {
             GlassToast.makeText(this, R.string.busy_check, Toast.LENGTH_SHORT).show()

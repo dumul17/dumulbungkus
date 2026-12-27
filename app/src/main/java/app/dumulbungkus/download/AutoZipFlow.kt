@@ -79,6 +79,7 @@ internal class AutoZipFlow(
         }
         val name = retryState.pendingName
         val link = checkState.currentLink
+        val privateGrab = checkState.incognito // v0.36.653 r2: tangkap sebelum coroutine, Cek bisa berganti selagi zip disiapkan
         uiScope.launch {
             // v0.35.57: kartu persiapan tanpa Batal (job null): zip kosong dibuat di tengah tahap ini, jadi tidak aman dibatalkan
             val pid = prepare.begin(info.title, R.string.prepare_stage_target, null)
@@ -103,7 +104,7 @@ internal class AutoZipFlow(
                         say(ctx.getString(R.string.zip_folder_use, dir.name.orEmpty()))
                         if (t.structureDiffers) say(R.string.zip_structure_differs, long = true)
                         if (t.old != null && t.finalName != null) {
-                            retryState.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep, reserveReport = true), full = true)
+                            retryState.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep, reserveReport = true), full = true, incognito = privateGrab)
                             retryState.autoMerge = t.uri to t.finalName
                         }
                         startZip(t.uri) // kartunya diambil alih startZip (id baru), jadi finally di bawah tidak menutupnya

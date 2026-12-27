@@ -29,6 +29,7 @@ internal class BrowserContent(
     interface Host {
         val web: WebView
         val pageUrl: String
+        val incognito: Boolean
         val blockedPopup: String?
         val blockedPopupIncognito: Boolean
 
@@ -40,6 +41,8 @@ internal class BrowserContent(
         fun openBlockedPopup()
 
         fun download(hit: SniffHit)
+
+        fun headersFor(url: String, referer: String): Map<String, String>
     }
 
     class Built(
@@ -60,7 +63,7 @@ internal class BrowserContent(
         val closeButton = { onClose: () -> Unit -> iconButton(R.drawable.ic_close, act.getString(R.string.br_browser_close), 12, onClose) }
         val downloadBanner = DownloadBanner(act, ink, closeButton) { host.download(it) }
         // spanduk "Ambil file" di atas halaman: link share yang dikenal ekstraktor dioper ke Cek di Beranda (seperti menu Bagikan)
-        val grabBanner = GrabBanner(act, ink, closeButton, pageUrl = { host.pageUrl })
+        val grabBanner = GrabBanner(act, ink, closeButton, pageUrl = { host.pageUrl }, incognito = { host.incognito }, headersFor = { url, referer -> host.headersFor(url, referer) })
 
         val popupBar = PopupBar(act, ink, banner = { downloadBanner.view }, blocked = { host.blockedPopup }, blockedIncognito = { host.blockedPopupIncognito }, onOpen = { host.openBlockedPopup() })
 

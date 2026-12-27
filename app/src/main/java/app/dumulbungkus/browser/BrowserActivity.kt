@@ -858,6 +858,7 @@ class BrowserActivity : AppCompatActivity() {
             object : BrowserContent.Host {
                 override val web: WebView get() = this@BrowserActivity.web
                 override val pageUrl: String get() = this@BrowserActivity.pageUrl
+                override val incognito: Boolean get() = curTab().incognito
                 override val blockedPopup: String? get() = this@BrowserActivity.lastBlockedPopup
                 override val blockedPopupIncognito: Boolean get() = this@BrowserActivity.lastBlockedPopupIncognito
                 override fun wrappedWeb(): View {
@@ -872,6 +873,7 @@ class BrowserActivity : AppCompatActivity() {
                 override fun download(hit: Hit) {
                     downloads.enqueue(listOf(hit))
                 }
+                override fun headersFor(url: String, referer: String) = this@BrowserActivity.headersFor(url, referer)
             },
             urlBox, ink,
         ) { res, desc, pad, onClick -> iconButton(res, desc, pad, onClick) }.build()

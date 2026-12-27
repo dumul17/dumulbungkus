@@ -21,6 +21,9 @@ interface CheckState {
     /** Link dari Cek terakhir. */
     val currentLink: String
 
+    /** Cek terakhir berasal dari Grab tab penyamaran: unduhan segarnya tidak dicatat permanen. */
+    val incognito: Boolean
+
     /** Link dari clipboard yang ditawarkan ke user; null = tidak ada tawaran. */
     var clipOffer: String?
 

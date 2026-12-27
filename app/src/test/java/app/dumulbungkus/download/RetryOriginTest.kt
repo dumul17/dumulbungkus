@@ -58,6 +58,8 @@ class RetryOriginTest {
         assertTrue(DownloadHub.submitIncognito(retryIncognito = null, retryDoneIncognito = true))
         assertFalse(DownloadHub.submitIncognito(retryIncognito = false, retryDoneIncognito = false))
         assertFalse(DownloadHub.submitIncognito(retryIncognito = null, retryDoneIncognito = null))
+        // unduhan segar dari Cek Grab penyamaran juga penyamaran
+        assertTrue(DownloadHub.submitIncognito(retryIncognito = null, retryDoneIncognito = null, checkIncognito = true))
     }
 
     @Test
@@ -74,7 +76,7 @@ class RetryOriginTest {
         assertTrue("gate.begin(plan.source, info, retry = plan" in start)
         // submit: tanpa sesi/folder terakhir, pesanan ledger=false
         val submit = src("SubmitFlow.kt")
-        assertTrue("val incognito = DownloadHub.submitIncognito(retry?.incognito, retryDone?.incognito)" in submit)
+        assertTrue("DownloadHub.submitIncognito(retry?.incognito, retryDone?.incognito, freshCheckIncognito)" in submit)
         assertTrue("ledger = !incognito" in submit)
         // coba ulang folder tidak boleh menjadi pesanan gabungan
         assertTrue("val merge = retry?.takeIf { !toFolder }" in submit)
@@ -82,4 +84,36 @@ class RetryOriginTest {
         // pintu antrean terakhir juga menolak menulis sesi penyamaran
         assertTrue("pending.ledger && pending.merge?.incognito != true && session != null" in src("DownloadLauncher.kt"))
     }
+    @Test
+    fun grabPenyamaranTerusSampaiBerandaDanAntrean() {
+        // banner + panel tahan-link sama-sama lewat GrabBanner.open: mode tab dan header memori ikut
+        val banner = src("SniffViews.kt")
+        assertTrue("val privateGrab = incognito()" in banner)
+        assertTrue("memoryOnly = true" in banner)
+        assertTrue("EXTRA_INCOGNITO_GRAB, privateGrab" in banner)
+        // Beranda menerima sekali pakai lalu meneruskan ke Cek
+        val host = src("ComposeHostActivity.kt")
+        assertTrue("getBooleanExtra(ActivityTargets.EXTRA_INCOGNITO_GRAB, false)" in host)
+        assertTrue("vm.useLink(link, incognitoGrab)" in host)
+        // Cek penyamaran: ekstraktor privat dan riwayat tidak ditulis
+        val vm = src("MainViewModel.kt")
+        assertTrue("privateHeaders = true" in vm)
+        assertTrue("if (!incognito && url.isNotEmpty())" in vm)
+        assertTrue("VerifyException && !incognito" in vm)
+        // Cek ulang link yang sama tetap penyamaran; Lanjutkan lewat CheckState eksplisit tidak mewarisi
+        assertTrue("val incognito = fromGrab ||" in vm)
+        assertTrue("Sources.keyOf(url) == Sources.keyOf(lastUrl)" in vm)
+        assertTrue("check(url, inheritIncognito = false)" in vm)
+        // zip otomatis yang menggabung zip lama membawa flag yang ditangkap sebelum coroutine
+        val autoZip = src("AutoZipFlow.kt")
+        assertTrue("val privateGrab = checkState.incognito" in autoZip)
+        assertTrue("incognito = privateGrab" in autoZip)
+        // hanya unduhan segar yang mewarisi Cek; Lanjutkan/catatan lama tidak
+        val submit = src("SubmitFlow.kt")
+        assertTrue("retry == null && retryDone == null && ctx == null && checkIncognito" in submit)
+        // flag ditangkap StartFlow dan dibawa dialog, bukan dibaca ulang sesudah Cek berganti
+        assertTrue("val checkIncognito = retry == null && ctx == null && checkState.incognito" in src("StartFlow.kt"))
+        assertTrue("incognito = d.incognito" in src("BeginGate.kt"))
+    }
+
 }

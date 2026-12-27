@@ -53,6 +53,7 @@ internal class StartFlow(
         // v0.36.344: kartu gagal Unduh penuh ulang dibawa sampai masuk antrean lalu dibuang di sana;
         // rencana gabungan yang baru dibuat alur Lanjutkan bukan kartu itu, jadi identitasnya tidak cukup
         val redoPlan = if (redo) retryState.redoPlan else null
+        val checkIncognito = retry == null && ctx == null && checkState.incognito
         retryState.redoName = null
         retryState.redoSource = null
         retryState.redoPlan = null
@@ -80,9 +81,9 @@ internal class StartFlow(
                     (if (merge != null && !merge.full) withContext(Dispatchers.IO) { probe.sizeOf(merge.source) } else 0L)
                 val free = withContext(Dispatchers.IO) { probe.freeBytesAt(uri) }
                 if (free == null || free >= needed) {
-                    gate.begin(uri, info, merge, ctx = ctx, retryDone = redoPlan)
+                    gate.begin(uri, info, merge, ctx = ctx, retryDone = redoPlan, incognito = checkIncognito)
                 } else {
-                    dialogs.offer(PendingDialog.Space(uri, info, merge, needed, free, ctx = ctx, retryDone = redoPlan)) // v0.36.166: hasil async, tidak menimpa dialog lain
+                    dialogs.offer(PendingDialog.Space(uri, info, merge, needed, free, ctx = ctx, retryDone = redoPlan, incognito = checkIncognito)) // v0.36.166: hasil async, tidak menimpa dialog lain
                 }
             } catch (e: CancellationException) {
                 // v0.35.55: Batal di kartu persiapan (atau layar ditutup): zip kosong buatan pemilih dibuang
@@ -191,6 +192,7 @@ internal class StartFlow(
         val ctx = resumeState.resumeCtx
         resumeState.resumeCtx = null
         // v0.36.629: proses mati selagi pemilih folder terbuka = bahan hilang; beri tahu, jangan diam
+        val checkIncognito = ctx == null && checkState.incognito
         val info = ctx?.info ?: checkState.selectedInfo() ?: run {
             say(R.string.picker_state_lost, long = true)
             return
@@ -206,14 +208,14 @@ internal class StartFlow(
                 if (other > 0) say(this@StartFlow.ctx.getString(R.string.folder_structure_differs, other), long = true)
                 val free = withContext(Dispatchers.IO) { probe.freeBytesAtFolder(tree) }
                 if (free == null || free >= total) {
-                    gate.begin(tree, info, toFolder = true, ctx = ctx)
+                    gate.begin(tree, info, toFolder = true, ctx = ctx, incognito = checkIncognito)
                     return@launch
                 }
                 val needed = withContext(Dispatchers.IO) { probe.remainingBytes(tree, info, ctx?.link ?: checkState.currentLink) }?.plus(reserve) ?: total
                 if (free >= needed) {
-                    gate.begin(tree, info, toFolder = true, ctx = ctx)
+                    gate.begin(tree, info, toFolder = true, ctx = ctx, incognito = checkIncognito)
                 } else {
-                    dialogs.offer(PendingDialog.Space(tree, info, null, needed, free, toFolder = true, ctx = ctx)) // v0.36.166
+                    dialogs.offer(PendingDialog.Space(tree, info, null, needed, free, toFolder = true, ctx = ctx, incognito = checkIncognito)) // v0.36.166
                 }
             } finally {
                 prepare.end(pid)

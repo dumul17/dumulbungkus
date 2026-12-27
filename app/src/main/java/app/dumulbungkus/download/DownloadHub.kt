@@ -415,9 +415,9 @@ object DownloadHub {
     internal fun planIncognito(ledger: Boolean, mergeIncognito: Boolean?): Boolean =
         !ledger || mergeIncognito == true
 
-    /** Murni, diuji v0.36.634: pesanan hasil coba ulang penyamaran kalau rencana gabungan atau kartu redo-nya penyamaran. */
-    internal fun submitIncognito(retryIncognito: Boolean?, retryDoneIncognito: Boolean?): Boolean =
-        retryIncognito == true || retryDoneIncognito == true
+    /** Murni, diuji v0.36.634/653: pesanan penyamaran kalau coba ulang/redo-nya penyamaran, atau unduhan segar dari Cek Grab penyamaran. */
+    internal fun submitIncognito(retryIncognito: Boolean?, retryDoneIncognito: Boolean?, checkIncognito: Boolean = false): Boolean =
+        retryIncognito == true || retryDoneIncognito == true || checkIncognito
 
     /**
      * Coba ulang [plan] sudah diantrekan: kartu hasil asalnya tidak perlu tampil lagi. v0.36.344: kartu gagal

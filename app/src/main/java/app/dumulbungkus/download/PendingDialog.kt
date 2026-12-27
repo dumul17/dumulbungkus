@@ -26,6 +26,7 @@ sealed interface PendingDialog {
         val toFolder: Boolean = false, // [uri] adalah folder pilihan user, bukan zip kosong buatan pemilih lokasi
         val ctx: ResumeCtx? = null, // v0.35.50: bahan Lanjutkan (link catatan), dibawa sampai unduhan masuk antrean
         val retryDone: RetryPlan? = null, // v0.36.344: kartu Unduh penuh ulang yang dibuang saat masuk antrean
+        val incognito: Boolean = false, // v0.36.653: Grab penyamaran, ditangkap sebelum dialog
     ) : PendingDialog
 
     /** Opsi "hanya Wi-Fi" aktif tapi sedang di data seluler. */
@@ -39,6 +40,7 @@ sealed interface PendingDialog {
         val convertMp4: Boolean = true,
         val clash: NameClash? = null, // v0.36.126: jawaban dialog Clash, dibawa sampai unduhan masuk antrean
         val retryDone: RetryPlan? = null, // v0.36.344: kartu Unduh penuh ulang yang dibuang saat masuk antrean
+        val incognito: Boolean = false,
     ) : PendingDialog
 
     /**
@@ -54,6 +56,7 @@ sealed interface PendingDialog {
         val convertMp4: Boolean = true,
         val count: Int,
         val sample: List<String>,
+        val incognito: Boolean = false,
     ) : PendingDialog
 
     /** v0.36.24: unduhan ini memuat video HLS (.ts) yang akan diubah ke MP4 otomatis; beri tahu akibatnya sebelum jalan. */
@@ -64,6 +67,7 @@ sealed interface PendingDialog {
         val toFolder: Boolean,
         val items: List<FailedFile>?,
         val ctx: ResumeCtx? = null,
+        val incognito: Boolean = false,
     ) : PendingDialog
 
     /** Layar Compose: penjelasan Lanjutkan dari zip lama, sebelum pemilih zip dibuka. */

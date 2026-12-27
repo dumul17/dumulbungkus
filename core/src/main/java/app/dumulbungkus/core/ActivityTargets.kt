@@ -36,4 +36,7 @@ object ActivityTargets {
 
     /** Penanda di intent ke [BROWSER]: alamat dibuka di tab biasa, jangan warisi penyamaran (login Drive v0.36.647). */
     const val EXTRA_FORCE_NORMAL_TAB = "force_normal_tab"
+
+    /** Penanda di intent ke [COMPOSE_HOST]: Grab berasal dari tab penyamaran; Cek/antrean tidak dicatat (v0.36.653). */
+    const val EXTRA_INCOGNITO_GRAB = "incognito_grab"
 }

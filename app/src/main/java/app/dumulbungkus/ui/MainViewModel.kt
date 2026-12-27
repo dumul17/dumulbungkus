@@ -108,6 +108,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val checkProgress: StateFlow<String> = _checkProgress
 
     private val extractors = Extractors(app, onProgress = { _checkProgress.value = it })
+    private val privateExtractors = Extractors(app, onProgress = { _checkProgress.value = it }, privateHeaders = true)
+
+    private fun extractorsFor(incognito: Boolean): Extractors = if (incognito) privateExtractors else extractors
 
     private val _check = MutableStateFlow(CheckUi())
     val check: StateFlow<CheckUi> = _check
@@ -134,6 +137,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var query: String = "" // kata kunci cari; kosong = tampil pohon biasa
 
     private var lastUrl: String = "" // link dari Cek terakhir, untuk riwayat
+    private var checkIncognito: Boolean = false // v0.36.653: Cek terakhir dari Grab tab penyamaran
 
     /** Rencana coba ulang yang menunggu lokasi zip baru dipilih (di sini supaya selamat dari recreate Activity). */
     var retryInfo: RetryPlan? = null
@@ -202,11 +206,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Pakai [link] (dari Riwayat, clipboard, atau menu Bagikan): isi kolom lalu langsung Cek.
      * @return false kalau Cek sedang berjalan (tidak diganggu). Unduhan yang berjalan tidak menghalangi (v0.35.14).
      */
-    fun useLink(link: String): Boolean {
+    fun useLink(link: String, incognito: Boolean = false): Boolean {
         if (_check.value.loading) return false
         clipOffer = null
         linkText = link
-        check(link)
+        check(link, fromGrab = incognito, inheritIncognito = incognito)
         return true
     }
 
@@ -428,7 +432,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (r != null) {
             startResumeJob(r, null)
         } else if (!_check.value.loading && lastUrl.isNotBlank()) {
-            check(lastUrl)
+            check(lastUrl, fromGrab = checkIncognito)
         }
     }
 
@@ -530,6 +534,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         override val currentLink: String
             get() = this@MainViewModel.currentLink
 
+        override val incognito: Boolean
+            get() = this@MainViewModel.checkIncognito
+
         override var clipOffer: String?
             get() = this@MainViewModel.clipOffer
             set(v) {
@@ -548,7 +555,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         override fun selectOnly(paths: Collection<String>, add: Boolean): Int = this@MainViewModel.selectOnly(paths, add)
 
-        override fun check(url: String) = this@MainViewModel.check(url)
+        override fun check(url: String) = this@MainViewModel.check(url, inheritIncognito = false) // Lanjutkan/catatan lama tetap normal
 
         override fun rescan() = this@MainViewModel.rescan()
     }
@@ -573,34 +580,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return (selected + paths.filter { it in known }).size
     }
 
-    private fun remember(url: String, info: ShareInfo) {
-        if (url.isNotEmpty()) runCatching { History.add(getApplication<Application>(), url, info) }
+    private fun remember(url: String, info: ShareInfo, incognito: Boolean = checkIncognito) {
+        if (!incognito && url.isNotEmpty()) runCatching { History.add(getApplication<Application>(), url, info) }
     }
 
-    fun check(url: String) {
+    fun check(url: String, fromGrab: Boolean = false, inheritIncognito: Boolean = true) {
         if (_check.value.loading) return
+        // v0.36.653 r2: menekan Cek lagi untuk link yang sama tidak membatalkan penyamaran Grab;
+        // link lain yang diketik manual tetap Cek biasa. Dihitung sebelum lastUrl ditimpa.
+        val incognito = fromGrab || (inheritIncognito && checkIncognito && url.isNotBlank() && lastUrl.isNotBlank() &&
+            Sources.keyOf(url) == Sources.keyOf(lastUrl))
         reselect = null
         clearTree()
         lastUrl = url
+        checkIncognito = incognito
         _check.value = CheckUi(loading = true)
         viewModelScope.launch {
             _checkProgress.value = ""
             _check.value = try {
                 // link yang tidak dikenali tetap dicoba lewat sumber bawaan, supaya pesan galatnya sama seperti dulu
-                val info = (extractors.forUrl(url.trim()) ?: extractors.fallback).fetch(url)
+                val sources = extractorsFor(incognito)
+                val info = (sources.forUrl(url.trim()) ?: sources.fallback).fetch(url)
                 setInfo(info)
-                remember(url, info)
+                remember(url, info, incognito)
                 CheckUi(info = info)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (e is VerifyException) headlessCheck(url, e) else {
+                if (e is VerifyException && !incognito) headlessCheck(url, e) else {
                     val f = ErrorMessages.from(getApplication<Application>(), e)
                     CheckUi(error = f.message, detail = f.detail)
                 }
             }
             _checkProgress.value = ""
-            _check.value.info?.let { startSizing(url, it) }
+            _check.value.info?.let { startSizing(url, it, incognito) }
             rescan()
         }
     }
@@ -639,10 +652,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Ukur file yang ukurannya belum diketahui (folder Drive) di latar, sambil daftar sudah bisa dipakai. Hasil
      * dikumpulkan lalu diterapkan tiap ±0,8 dtk (bukan per file) supaya daftar tidak dibangun ulang ribuan kali.
      */
-    private fun startSizing(url: String, info: ShareInfo) {
+    private fun startSizing(url: String, info: ShareInfo, incognito: Boolean) {
         sizingJob?.cancel()
         val todo = info.files.filter { it.sizeUnknown }
-        val extractor = extractors.forUrl(url.trim())
+        val extractor = extractorsFor(incognito).forUrl(url.trim())
         if (todo.isEmpty() || extractor == null) {
             _sizing.value = null
             return
@@ -779,7 +792,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (row.isFolder) return
         val file = _check.value.info?.files?.firstOrNull { it.path == row.key } ?: return
         val url = lastUrl.trim()
-        val extractor = extractors.forUrl(url) ?: extractors.fallback
+        val sources = extractorsFor(checkIncognito)
+        val extractor = sources.forUrl(url) ?: sources.fallback
         viewModelScope.launch {
             toast(R.string.play_resolving)
             val ctx = getApplication<Application>()

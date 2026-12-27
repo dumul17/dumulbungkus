@@ -43,6 +43,7 @@ internal class SubmitFlow(
         convertMp4: Boolean = true,
         clash: NameClash? = null,
         retryDone: RetryPlan? = null, // v0.36.344: kartu Unduh penuh ulang, bukan bahan gabungan
+        checkIncognito: Boolean = false, // v0.36.653: ditangkap sebelum dialog, bukan dibaca ulang dari Cek
     ) {
         // v0.35.50: Lanjutkan dari ResumeJob memakai link catatan, bukan link Cek terakhir di Beranda
         val curLink = ctx?.link ?: checkState.currentLink
@@ -74,8 +75,10 @@ internal class SubmitFlow(
             this.ctx, uri,
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep,
         )
-        // v0.36.634: coba ulang penyamaran tidak menulis catatan sesi/folder terakhir permanen
-        val incognito = DownloadHub.submitIncognito(retry?.incognito, retryDone?.incognito)
+        // v0.36.634/653: coba ulang dan unduhan segar dari Grab penyamaran tidak menulis catatan sesi/folder
+        // terakhir permanen. Cek penyamaran tidak diwarisi Lanjutkan/catatan lama (ctx/retry bukan null).
+        val freshCheckIncognito = retry == null && retryDone == null && ctx == null && checkIncognito
+        val incognito = DownloadHub.submitIncognito(retry?.incognito, retryDone?.incognito, freshCheckIncognito)
         val session = if (incognito) {
             null
         } else if (!toFolder) {
