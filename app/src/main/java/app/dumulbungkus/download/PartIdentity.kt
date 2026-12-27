@@ -19,7 +19,7 @@ object PartIdentity {
     // dibaca, ditimpa, dipindah, atau dihapus oleh unduhan penyamaran.
     private val memory = LinkedHashMap<String, Id>()
 
-    private fun copy(id: Id) = Id(id.link, id.path, id.size, id.validator, id.validatorSource)
+    private fun copy(id: Id) = Id(id.link, id.path, id.size, id.validator, id.validatorSource, id.trusted)
 
     @Synchronized
     fun getMemory(key: String): Id? = memory[key]?.let { copy(it) }
@@ -43,7 +43,20 @@ object PartIdentity {
         memory[to] = id
     }
 
-    class Id(val link: String, val path: String, val size: Long, var validator: String? = null, var validatorSource: String? = null)
+    class Id(
+        val link: String,
+        val path: String,
+        val size: Long,
+        var validator: String? = null,
+        var validatorSource: String? = null,
+        /**
+         * v0.36.662: catatan ditulis sesudah karantina warisan `.p.part` ada,
+         * jadi byte part bentuk ambigu yang menunjuk catatan ini terbukti
+         * ditulis jalur normal, bukan sisa privat lama. Catatan lama tanpa
+         * penanda tidak dipercaya untuk bentuk ambigu itu saja.
+         */
+        val trusted: Boolean = false,
+    )
 
     enum class Verdict { SAME, DIFFERENT, UNKNOWN }
 
@@ -53,14 +66,14 @@ object PartIdentity {
         val raw = prefs(ctx).getString(key, null) ?: return null
         return try {
             val o = JSONObject(raw)
-            Id(o.getString("link"), o.getString("path"), o.optLong("size", 0L), o.optString("validator").takeIf { it.isNotEmpty() }, o.optString("validatorSource").takeIf { it.isNotEmpty() })
+            Id(o.getString("link"), o.getString("path"), o.optLong("size", 0L), o.optString("validator").takeIf { it.isNotEmpty() }, o.optString("validatorSource").takeIf { it.isNotEmpty() }, o.optInt("v", 0) >= 2)
         } catch (_: Exception) {
             null
         }
     }
 
     fun put(ctx: Context, key: String, id: Id) {
-        val o = JSONObject().put("link", id.link).put("path", id.path).put("size", id.size)
+        val o = JSONObject().put("link", id.link).put("path", id.path).put("size", id.size).put("v", 2)
         id.validator?.let { o.put("validator", it) }
         id.validatorSource?.let { o.put("validatorSource", it) }
         prefs(ctx).edit().putString(key, o.toString()).apply()

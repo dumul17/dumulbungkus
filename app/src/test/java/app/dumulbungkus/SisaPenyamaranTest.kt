@@ -286,6 +286,28 @@ class SisaPenyamaranTest {
         override var autoMerge: Pair<Uri, String>? = null
     }
 
+    // v0.36.662: karantina warisan .p.part di semua pintu normal + saring nama final
+    @Test fun warisanAmbiguDikarantinaSemuaPintuNormal() {
+        val sink = AkarSumber.berkas("download/FolderSink.kt").readText()
+        assertTrue(sink.contains("private fun legacyQuarantined(name: String): Boolean"))
+        assertTrue(sink.contains("identityGet(name)?.trusted != true"))
+        // partialSize, validResume, beginFresh, begin, deletePartials semua lewat predikat yang sama
+        assertMunculMinimalDuaKali(sink, "legacyQuarantined(name)")
+        assertTrue(sink.contains("if (legacyQuarantined(name)) continue"))
+        val id = AkarSumber.berkas("download/PartIdentity.kt").readText()
+        assertTrue(id.contains(".put(\"v\", 2)"))
+        assertTrue(id.contains("o.optInt(\"v\", 0) >= 2"))
+        val scan = AkarSumber.berkas("download/ShareScan.kt").readText()
+        assertTrue(scan.contains("PartNames.planLegacyAmbiguous(last)"))
+        val sisa = AkarSumber.berkas("ui/BerkasSisa.kt").readText()
+        assertTrue(sisa.contains("if (PartNames.isLegacyAmbiguous(e.name) && !rec.trusted) continue"))
+        assertTrue(sisa.contains("if (PartNames.isLegacyAmbiguous(e.name)) return emptyList()"))
+        assertTrue(sisa.contains("if (PartNames.isLegacyAmbiguous(e.name)) continue"))
+        val zip = AkarSumber.berkas("download/ZipNames.kt").readText()
+        assertTrue(zip.contains("PartNames.safeFinalLeaf"))
+        assertTrue(zip.contains("PartNames.reservedNames(n)"))
+    }
+
     // v0.36.661: nama lama assertEquals2 menipu (isinya cek minimal dua kali, bukan sama dengan dua)
     private fun assertMunculMinimalDuaKali(text: String, needle: String) {
         assertTrue(needle, text.split(needle).size - 1 >= 2)

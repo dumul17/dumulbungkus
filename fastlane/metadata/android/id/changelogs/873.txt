@@ -1,0 +1,1 @@
+Sisa unduhan lama yang pemiliknya ambigu tidak lagi disambung atau dihapus otomatis; berkas bernama akhiran sisa unduhan disimpan dengan penanda (berkas) supaya tidak tertukar sisa unduhan.

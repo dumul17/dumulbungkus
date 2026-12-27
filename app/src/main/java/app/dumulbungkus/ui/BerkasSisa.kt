@@ -232,6 +232,9 @@ internal suspend fun findSisaPart(
     val hits = ArrayList<PartSisa>()
     for (e in list) {
         if (!e.isPart) continue
+        // v0.36.662: sisa warisan ambigu tidak ikut chip Sisa; bisa salinan
+        // satu-satunya sisa privat lama, hapusnya manual saja.
+        if (PartNames.isLegacyAmbiguous(e.name)) continue
         // v0.36.589: .part penyisihan (lama) yang punya file jadi saudara lebih baru = sisa, tanpa banding isi
         if (hasNewerSibling(e, files)) {
             hits.add(PartSisa(e))
@@ -312,6 +315,9 @@ internal fun partRecById(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSes
         if (!e.docId.startsWith(prefix)) continue
         val rel = e.docId.removePrefix(prefix).removeSuffix(PartNames.PART)
         val rec = PartIdentity.get(ctx, "${s.zipUri}|$rel") ?: continue
+        // v0.36.662: sisa warisan ambigu hanya dilanjutkan lewat catatan yang
+        // terbukti ditulis jalur normal sesudah karantina ada.
+        if (PartNames.isLegacyAmbiguous(e.name) && !rec.trusted) continue
         if (rec.link != Sources.keyOf(s.link)) continue
         if (s.paths.any { it == rec.path }) return s
         if (ASIDE_NAME.containsMatchIn(rel.substringAfterLast('/'))) continue
@@ -331,6 +337,9 @@ private val ASIDE_NAME = Regex(""" \(lama( \d+)?\)(\.[^.]*)?$""")
  */
 internal fun partCandidates(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSession>): List<DlSession> {
     if (PartNames.isPrivatePart(e.name)) return emptyList()
+    // v0.36.662: tanpa identitas terbukti, sisa warisan ambigu tidak ditawari
+    // Lanjutkan sebagai part normal a.p (bisa sisa privat lama a).
+    if (PartNames.isLegacyAmbiguous(e.name)) return emptyList()
     val base = PartNames.baseName(e.name)
     val seen = HashSet<String>()
     val out = ArrayList<DlSession>()

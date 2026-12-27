@@ -222,6 +222,20 @@ class FolderSink(
         if (ledger) PartIdentity.remove(ctx, idKey(name)) else PartIdentity.removeMemory(idKey(name))
     }
 
+    /**
+     * v0.36.662: part normal bentuk warisan ambigu (`a.p.part`) hanya boleh
+     * disambung/dipakai ulang/dihapus kalau catatan identitasnya terbukti
+     * ditulis jalur normal sesudah karantina ada. Stok lama tanpa penanda
+     * bisa sisa privat `a` dari 654-658: disisihkan utuh oleh begin, tidak
+     * pernah disambung atau dihapus buta.
+     */
+    private fun legacyQuarantined(name: String): Boolean {
+        if (!ledger) return false // sink privat tidak pernah mencari bentuk warisan
+        val leaf = split(name).lastOrNull() ?: return false
+        if (!PartNames.planLegacyAmbiguous(leaf)) return false
+        return identityGet(name)?.trusted != true
+    }
+
     private fun identityMove(from: String, to: String) {
         if (ledger) PartIdentity.move(ctx, idKey(from), idKey(to)) else PartIdentity.moveMemory(idKey(from), idKey(to))
     }
@@ -270,6 +284,10 @@ class FolderSink(
         }
         val len = f.length()
         if (len <= 0L) return 0L
+        if (legacyQuarantined(name)) {
+            Log.i(TAG, "sisa warisan ambigu dikarantina, tidak disambung: $name (${len}B)")
+            return 0L
+        }
         val now = tags[name]
         val verdict = if (now == null) PartIdentity.Verdict.UNKNOWN else PartIdentity.verdict(identityGet(name), now)
         // v0.36.654: penyamaran tidak membaca identitas persisten, jadi .part tanpa identitas
@@ -338,6 +356,7 @@ class FolderSink(
 
     override fun validResume(name: String, at: Long): Boolean {
         if (at <= 0L) return true
+        if (legacyQuarantined(name)) return false // v0.36.662: jangan sambung stok warisan ambigu
         val parts = split(name)
         if (parts.isEmpty()) return false
         val dir = existingDir(parts.dropLast(1)) ?: return false
@@ -354,7 +373,7 @@ class FolderSink(
         val existing = dir?.findFile(parts.last() + suffix)?.takeIf { it.isFile }
         // r2: .part lebih panjang dari hasil gabungan tidak dipakai ulang (ekornya isi lama
         // yang akan terpotong hilang); disisihkan jadi (lama) lewat jalur biasa.
-        val reuse = existing != null && reusePart(existing.length(), whole.size) &&
+        val reuse = existing != null && !legacyQuarantined(name) && reusePart(existing.length(), whole.size) &&
             (existing.length() == 0L || prefixMatches(existing, whole))
         beginInternal(name, 0L, reuse)
     }
@@ -398,7 +417,7 @@ class FolderSink(
         val existing = dir.findFile(partName)?.takeIf { it.isFile }
         // lanjutan hanya sah kalau .part ada dan panjangnya persis resumeAt: kalau hilang atau lebih pendek, position(resumeAt)
         // meninggalkan lubang nol di awal dan file tampak berukuran benar padahal korup. Gagal supaya jalur coba-ulang mulai dari awal.
-        if (resumeAt > 0L && (existing == null || existing.length() < resumeAt)) {
+        if (resumeAt > 0L && (existing == null || existing.length() < resumeAt || legacyQuarantined(name))) {
             Log.w(TAG, "resume ditolak: $partName ada=${existing != null} panjang=${existing?.length()} minta=$resumeAt")
             throw ResumeLostException("$partName ${if (existing == null) "hilang" else "hanya ${existing.length()} byte"}, diminta lanjut dari $resumeAt")
         }
@@ -572,6 +591,9 @@ class FolderSink(
             // v0.36.654: batal-hapus penyamaran hanya menghapus .part yang identitas memorinya
             // memang link ini; .part profil biasa bernama sama tidak ikut terhapus.
             if (!ledger && identityGet(name)?.link != linkKey) continue
+            // v0.36.662: batal-hapus normal tidak menghapus stok warisan ambigu
+            // yang belum terbukti milik jalur normal (bisa sisa privat lama).
+            if (legacyQuarantined(name)) continue
             try {
                 if (f.delete()) {
                     n++

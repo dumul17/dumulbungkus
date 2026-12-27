@@ -206,7 +206,9 @@ object ShareScan {
             val last = parts.last()
             val f = kids[last]
             if (f != null && !f.isDir && f.size == size) return FileState.DONE
-            val p = kids[last + PART]
+            // v0.36.662: sisa bentuk warisan ambigu (a.p.part) tidak menyalakan
+            // chip Sebagian; pemiliknya belum terbukti jalur normal.
+            val p = if (PartNames.planLegacyAmbiguous(last)) null else kids[last + PART]
             if (p != null && !p.isDir && p.size in 1L..size) return FileState.PART
             return FileState.NONE
         }

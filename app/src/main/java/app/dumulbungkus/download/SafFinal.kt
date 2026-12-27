@@ -31,6 +31,9 @@ internal object SafFinal {
 
     /** Nama final bebas yang nama `.part`-nya juga bebas, supaya sisa lama tidak ditimpa penyedia. */
     internal fun freeFinalName(name: String, taken: Set<String>): String {
+        // v0.36.662: nama final berbentuk sisa unduhan disaring dulu (satu
+        // pintu PartNames), sama seperti rencana folder ZipNames.
+        val name = PartNames.safeFinalLeaf(name)
         if (name !in taken && PartNames.reservedNames(name).none { it in taken }) return name
         val dot = name.lastIndexOf('.')
         val base = if (dot > 0) name.substring(0, dot) else name

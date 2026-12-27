@@ -40,6 +40,25 @@ class PartNamesTest {
         assertEquals(listOf("a.mp4"), PartNames.baseCandidates("a.mp4.ppart"))
     }
 
+    @Test fun karantinaWarisanDanSaringNamaFinal() {
+        // v0.36.662: bentuk warisan ambigu dan daun rencana yang part-nya begitu
+        assertTrue(PartNames.isLegacyAmbiguous("a.p.part"))
+        assertTrue(PartNames.isLegacyAmbiguous("A.P.PART"))
+        assertFalse(PartNames.isLegacyAmbiguous("a.mp4.part"))
+        assertFalse(PartNames.isLegacyAmbiguous("a.ppart"))
+        assertTrue(PartNames.planLegacyAmbiguous("a.p"))
+        assertTrue(PartNames.planLegacyAmbiguous("a.P"))
+        assertFalse(PartNames.planLegacyAmbiguous("a.mp4"))
+        assertFalse(PartNames.planLegacyAmbiguous("ap"))
+        // nama final berbentuk sisa disaring, nama sah tidak disentuh
+        assertEquals("x.ppart (berkas)", PartNames.safeFinalLeaf("x.ppart"))
+        assertEquals("x.part (berkas)", PartNames.safeFinalLeaf("x.part"))
+        assertEquals("x.p.part (berkas)", PartNames.safeFinalLeaf("x.p.part"))
+        assertEquals("x.mp4", PartNames.safeFinalLeaf("x.mp4"))
+        assertEquals("x.p", PartNames.safeFinalLeaf("x.p"))
+        assertFalse(PartNames.isPart(PartNames.safeFinalLeaf("x.ppart")))
+    }
+
     @Test fun namaCadanganMemesanSemuaSuffix() {
         assertEquals(
             listOf("a.mp4.part", "a.mp4.ppart", "a.mp4.p.part"),

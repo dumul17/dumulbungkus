@@ -5,6 +5,7 @@ import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.ZipDirectory
 import app.dumulbungkus.download.ZipNames
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** v0.36.106: [ZipNames]. */
@@ -112,20 +113,25 @@ class ZipNamesTest {
     @Test fun folderTargetsDashSelaluMengunciMp4DanPecahan() {
         // .dash jadi MP4 tanpa saklar convert/autoMp4 (FolderRemux.afterDash tidak ikut gerbang ts)
         val t = ZipNames.folderTargets(listOf("Film.dash"), convertMp4 = false, autoMp4 = false)
-        assertEquals(setOf("Film.dash", "Film.mp4", "Film video.mp4", "Film suara.m4a"), t)
+        assertEquals(
+            setOf(
+                "Film.dash", "Film.dash.part", "Film.dash.ppart", "Film.dash.p.part",
+                "Film.mp4", "Film video.mp4", "Film suara.m4a",
+            ), t,
+        )
     }
 
     @Test fun folderTargetsTsHanyaKalauConvertDanAutoMp4() {
         assertEquals(
-            setOf("Seri/ep.ts"),
+            setOf("Seri/ep.ts", "Seri/ep.ts.part", "Seri/ep.ts.ppart", "Seri/ep.ts.p.part"),
             ZipNames.folderTargets(listOf("Seri/ep.ts"), convertMp4 = true, autoMp4 = false),
         )
         assertEquals(
-            setOf("Seri/ep.ts"),
+            setOf("Seri/ep.ts", "Seri/ep.ts.part", "Seri/ep.ts.ppart", "Seri/ep.ts.p.part"),
             ZipNames.folderTargets(listOf("Seri/ep.ts"), convertMp4 = false, autoMp4 = true),
         )
         assertEquals(
-            setOf("Seri/ep.ts", "Seri/ep.mp4"),
+            setOf("Seri/ep.ts", "Seri/ep.ts.part", "Seri/ep.ts.ppart", "Seri/ep.ts.p.part", "Seri/ep.mp4"),
             ZipNames.folderTargets(listOf("Seri/ep.ts"), convertMp4 = true, autoMp4 = true),
         )
     }
@@ -135,6 +141,23 @@ class ZipNamesTest {
         assertEquals(listOf("a:b.mp4", "a?b (2).mp4"), ZipNames.planNames(info, keepFolders = false, reserveReport = false))
         // tujuan zip tidak berubah
         assertEquals(listOf("a:b.mp4", "a?b.mp4"), ZipNames.planNames(info, keepFolders = false, reserveReport = true))
+    }
+
+    @Test fun rencanaFolderMenyaringNamaFinalBentukSisa() {
+        // v0.36.662: final x.ppart/x.part di folder diberi penanda, entri zip tetap
+        val info = ShareInfo("s", listOf(f("x.ppart"), f("y.part"), f("z.mp4")))
+        assertEquals(
+            listOf("x.ppart (berkas)", "y.part (berkas)", "z.mp4"),
+            ZipNames.planNames(info, keepFolders = false, reserveReport = false),
+        )
+        assertEquals(
+            listOf("x.ppart", "y.part", "z.mp4"),
+            ZipNames.planNames(info, keepFolders = false, reserveReport = true),
+        )
+        // kunci target: privat x memesan x.ppart, jadi final x.ppart bentrok
+        val privat = ZipNames.folderTargets(listOf("x"), convertMp4 = false, autoMp4 = false)
+        val finalPpart = ZipNames.folderTargets(listOf("x.ppart"), convertMp4 = false, autoMp4 = false)
+        assertTrue(privat.intersect(finalPpart).isNotEmpty())
     }
 
     @Test fun finalLeafMemindahAngkaKembarKeDepanEkstensi() {
@@ -183,7 +206,7 @@ class ZipNamesTest {
         assertEquals("_/x.txt", ZipNames.safPath("../x.txt"))
         assertEquals("_", ZipNames.safSegment(".."))
         assertEquals("_", ZipNames.safSegment("."))
-        assertEquals(setOf("_/x.ts", "_/x.mp4"), ZipNames.folderTargets(listOf("../x.ts"), true, true))
+        assertEquals(setOf("_/x.ts", "_/x.ts.part", "_/x.ts.ppart", "_/x.ts.p.part", "_/x.mp4"), ZipNames.folderTargets(listOf("../x.ts"), true, true))
         // nama zip dari judul ".." jatuh ke id sumber, bukan "...zip"
         assertEquals("terabox.zip", ZipNames.fileName(ShareInfo("..", listOf(f("a.jpg"), f("b.jpg")))))
         assertEquals("", ZipNames.shareName(ShareInfo("002.mp4", listOf(f("../001.mp4"), f("../002.mp4")))))
@@ -192,7 +215,7 @@ class ZipNamesTest {
     @Test fun folderTargetsNamaAktualBentrokTertangkap() {
         val a = ZipNames.folderTargets(listOf("a:b.mp4"), convertMp4 = true, autoMp4 = true)
         val b = ZipNames.folderTargets(listOf("a?b.mp4"), convertMp4 = true, autoMp4 = true)
-        assertEquals(setOf("a_b.mp4"), a)
+        assertEquals(setOf("a_b.mp4", "a_b.mp4.part", "a_b.mp4.ppart", "a_b.mp4.p.part"), a)
         assertEquals(a, b)
     }
 }

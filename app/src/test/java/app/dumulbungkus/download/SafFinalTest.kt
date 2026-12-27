@@ -100,6 +100,9 @@ class SafFinalTest {
         assertEquals("video (2).mp4", SafFinal.freeFinalName("video.mp4", setOf("video.mp4.p.part")))
         assertEquals("video (3).mp4", SafFinal.freeFinalName("video.mp4", setOf("video.mp4", "video (2).mp4.part")))
         assertEquals(".hidden (2)", SafFinal.freeFinalName(".hidden", setOf(".hidden")))
+        // v0.36.662: nama final bentuk sisa disaring sebelum dicari bebasnya
+        assertEquals("x.ppart (berkas)", SafFinal.freeFinalName("x.ppart", emptySet()))
+        assertEquals("x.part (berkas)", SafFinal.freeFinalName("x.part", emptySet()))
         assertTrue(SafFinal.writtenSizeOk(10L, 10L))
         assertTrue(SafFinal.writtenSizeOk(10L, null))
         assertFalse(SafFinal.writtenSizeOk(10L, 9L))

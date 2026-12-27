@@ -34,6 +34,25 @@ internal object PartNames {
     /** Part privat bentuk baru saja; warisan `.p.part` ambigu dengan part normal `a.p`. */
     fun isPrivatePart(name: String): Boolean = name.endsWith(PRIVATE_PART, ignoreCase = true)
 
+    /**
+     * v0.36.662: berkas sisa bentuk warisan `.p.part` ambigu pemiliknya: bisa
+     * sisa privat lama `a` (654-658) atau part normal `a.p`. Pintu normal
+     * mengarantinanya (tidak disambung/dihapus buta) kecuali identitasnya
+     * terbukti ditulis sesudah karantina ini ada ([PartIdentity.Id.trusted]).
+     */
+    fun isLegacyAmbiguous(name: String): Boolean = name.endsWith(LEGACY_PRIVATE_PART, ignoreCase = true)
+
+    /** Daun rencana normal yang part-nya berbentuk warisan ambigu (`a.p` -> `a.p.part`). */
+    fun planLegacyAmbiguous(leaf: String): Boolean = leaf.endsWith(".p", ignoreCase = true)
+
+    /**
+     * v0.36.662: nama final folder tidak boleh masuk namespace sisa unduhan.
+     * Final asli `x.ppart`/`x.part` tertukar dengan part privat/normal `x`
+     * (dinyatakan utuh oleh part orang, diusir penyisihan, tidak bisa dibuka
+     * di Berkas), jadi daunnya diberi penanda `(berkas)` di belakang.
+     */
+    fun safeFinalLeaf(leaf: String): String = if (isPart(leaf)) "$leaf (berkas)" else leaf
+
     /** Nama final dari nama part; warisan `.p.part` dibaca sebagai part normal `a.p`. */
     fun baseName(name: String): String = when {
         name.endsWith(PRIVATE_PART, ignoreCase = true) -> name.dropLast(PRIVATE_PART.length)

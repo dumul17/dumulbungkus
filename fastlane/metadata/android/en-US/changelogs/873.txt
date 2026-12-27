@@ -1,0 +1,1 @@
+Old download leftovers with an ambiguous owner are no longer resumed or deleted automatically; files named like download leftovers are saved with a (berkas) marker so they are not mistaken for leftovers.

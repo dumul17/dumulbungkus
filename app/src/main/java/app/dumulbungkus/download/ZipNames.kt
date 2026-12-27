@@ -69,7 +69,17 @@ object ZipNames {
         val prefix = info.title.replace('\\', '/').trimEnd('/')
         val root = prefix.substringAfterLast('/').takeUnless { dotOnly(it) }
             ?.let { if (it.matches(DRIVE)) it.replace(':', '_') else it }.orEmpty()
-        fun nameOf(f: RemoteFile) = if (keepFolders) entryName(f, prefix, root) else flatName(f)
+        fun nameOf(f: RemoteFile): String {
+            val raw = if (keepFolders) entryName(f, prefix, root) else flatName(f)
+            // v0.36.662: tujuan folder (reserveReport=false) daun final yang
+            // berbentuk sisa unduhan (x.ppart/x.part) disaring satu pintu di
+            // sini, supaya tidak tertukar part privat/normal x. Entri di
+            // dalam zip tidak berubah (nama di dalam arsip bukan berkas SAF).
+            if (reserveReport) return raw
+            val slash = raw.lastIndexOf('/')
+            return if (slash >= 0) raw.substring(0, slash + 1) + PartNames.safeFinalLeaf(raw.substring(slash + 1))
+            else PartNames.safeFinalLeaf(raw)
+        }
         val stable = HashMap<String, String>()
         // v0.36.575 r2 (M13): tujuan folder (tanpa cadangan laporan) membedakan nama menurut bentuk yang mendarat di
         // penyedia: `a:b.mp4` dan `a?b.mp4` sama-sama `a_b.mp4`, jadi yang kedua harus dapat `(2)`, kalau tidak ia
@@ -184,6 +194,11 @@ object ZipNames {
         for (raw in names) {
             val n = safPath(raw)
             out.add(n)
+            // v0.36.662: kunci target ikut memesan nama sisanya, jadi unduhan
+            // privat `x` dan unduhan lain bernama final `x.ppart` (atau part
+            // normal `x` lawan final `x.part`) tidak jalan bersamaan menulis
+            // berkas fisik yang sama.
+            for (r in PartNames.reservedNames(n)) out.add(r)
             val slash = n.lastIndexOf('/')
             val dir = if (slash >= 0) n.substring(0, slash + 1) else ""
             val leaf = if (slash >= 0) n.substring(slash + 1) else n
