@@ -1,9 +1,9 @@
 package app.dumulbungkus.extract
 
+import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.UrlFast
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.util.Locale
 
 /**
@@ -91,11 +91,7 @@ object DisguisedHls {
 
     /** Satu pemeriksaan: 128 byte awal alamat [c] dengan [headers]. Memblokir (utas latar). */
     fun isPlaylist(client: OkHttpClient, c: Cand, headers: Map<String, String>): Boolean = try {
-        val req = Request.Builder().url(c.url)
-            .apply { for ((n, v) in headers) header(n, v) }
-            .header("Accept-Encoding", "identity")
-            .header("Range", "bytes=0-127")
-            .build()
+        val req = RequestSpec(c.url, owned = headers, identity = RequestSpec.Identity.AFTER_OWNED, range = "bytes=0-127").build()
         client.newCall(req).execute().use { r ->
             if (r.code != 200 && r.code != 206) {
                 false

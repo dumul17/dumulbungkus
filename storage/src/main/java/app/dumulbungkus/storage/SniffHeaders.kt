@@ -1,6 +1,7 @@
 package app.dumulbungkus.storage
 
 import android.content.Context
+import app.dumulbungkus.core.OwnedHeaders
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
@@ -14,12 +15,12 @@ import org.json.JSONObject
  *
  * v0.36.646: alamat turunan (varian/rendition HLS) tidak lagi menyalin header master jadi entri sendiri: satu Cek master
  * dulu menitipkan sampai 21 salinan cookie melawan [MAX]=30 dan menggusur titipan antre/jeda lain, dan salinan itu basi
- * saat cookie master berotasi. Sekarang turunan hanya alias ([putAlias]) ke alamat pemilik header; [get] mengikuti alias
- * ke entri pemilik yang selalu paling baru, dan [ownerOf] memberi alamat pemilik untuk menyaring header per tujuan
+ * saat cookie master berotasi. Sekarang turunan hanya alias ([rememberAlias]) ke alamat pemilik header; [snapshot] mengikuti alias
+ * ke entri pemilik yang selalu paling baru, dan pemilik di [OwnedHeaders] memberi alamat pemilik untuk menyaring header per tujuan
  * (jalur A->B->A: cookie hanya dikirim ke situs pemilik). Alias dibatasi [MAX_ALIAS], jauh lebih longgar karena isinya
  * hanya pasangan alamat, tanpa cookie.
  *
- * Penutup Medium sweep v646 (siklus alias): header+pemilik dibaca sebagai satu snapshot atomik ([headersAndOwner], satu
+ * Penutup Medium sweep v646 (siklus alias): header+pemilik dibaca sebagai satu snapshot atomik ([snapshot], satu
  * kunci) supaya cookie pemilik lama tidak pernah dipasangkan dengan pemilik baru hasil Cek bersamaan; alias tidak lagi
  * destruktif — entri langsung di alamat varian dan alias hidup ke pemilik lain tidak ditimpa Cek master lain yang
  * spekulatif (semua varian dialiaskan sebelum user memilih), hanya pilihan eksplisit ([rememberAlias] `force`) yang
@@ -67,6 +68,7 @@ object SniffHeaders {
     private class State(
         val headers: LinkedHashMap<String, Map<String, String>>,
         val aliases: LinkedHashMap<String, String>,
+        var purged: Boolean = false,
     )
 
     private fun load(ctx: Context, memoryOnly: Boolean): State {
@@ -95,7 +97,11 @@ object SniffHeaders {
             val v = aliasJson.optString(k).orEmpty()
             if (v.isNotEmpty()) aliases[k] = v
         }
-        return State(headers, aliases).also { purgeAliases(it) }
+        val state = State(headers, aliases).also { purgeAliases(it) }
+        // Batch refactor 6: hasil purge warisan ditulis balik sekali, bukan dibiarkan
+        // di disk sampai tulisan berikutnya (alias menggantung tidak hidup lagi di load berikut).
+        if (state.purged) save(ctx, state, memoryOnly = false)
+        return state
     }
 
     /**
@@ -108,10 +114,17 @@ object SniffHeaders {
         for (k in state.aliases.keys.toList()) {
             if (k in state.headers) {
                 state.aliases.remove(k)
+                state.purged = true
                 continue
             }
             val (headers, ultimate) = resolve(state, k)
-            if (headers.isEmpty() || ultimate == k) state.aliases.remove(k) else state.aliases[k] = ultimate
+            if (headers.isEmpty() || ultimate == k) {
+                state.aliases.remove(k)
+                state.purged = true
+            } else if (state.aliases[k] != ultimate) {
+                state.aliases[k] = ultimate
+                state.purged = true
+            }
         }
     }
 
@@ -164,7 +177,7 @@ object SniffHeaders {
     }
 
     /**
-     * Inti [putAlias] atas [state]; true bila keadaan berubah. Anti-destruktif: entri langsung di [k] tidak pernah
+     * Inti [rememberAlias] atas [state]; true bila keadaan berubah. Anti-destruktif: entri langsung di [k] tidak pernah
      * dihapus/ditimpa alias, alias hidup ke pemilik lain hanya dipindah bila [force] (pilihan eksplisit user), dan
      * alias ke pemilik tanpa entri langsung ditolak (menggantung = bisa bangkit ke cookie akun lain nanti). Alias
      * disimpan rata ke pemilik akhir, bukan ke perantara, jadi pemilik berubah jadi alias tidak menggantungkan turunan.
@@ -210,19 +223,11 @@ object SniffHeaders {
         save(ctx, state, memoryOnly)
     }
 
-    /**
-     * v0.36.646: [url] turunan (varian/rendition) memakai header pemilik di [ownerUrl] tanpa menyalinnya.
-     * [ownerUrl] kosong membuang alias di alamat ini saja (entri langsung tidak disentuh). Selain itu anti-destruktif
-     * seperti [putAliasState]: Cek master lain tidak menghapus titipan varian yang sudah antre/jeda; [force] hanya
-     * untuk pilihan yang benar-benar diantrekan user.
-     */
+    /** Batch refactor 6: buang alias di [url] saja; entri langsung tidak disentuh. Pengganti putAlias(url, ""). */
     @Synchronized
-    fun putAlias(ctx: Context, url: String, ownerUrl: String, memoryOnly: Boolean = false, force: Boolean = false) {
-        val k = keyOf(url)
+    fun forgetAlias(ctx: Context, url: String, memoryOnly: Boolean = false) {
         val state = load(ctx, memoryOnly)
-        val changed = if (ownerUrl.isEmpty()) state.aliases.remove(k) != null
-            else putAliasState(state, k, keyOf(ownerUrl), force)
-        if (changed) save(ctx, state, memoryOnly)
+        if (state.aliases.remove(keyOf(url)) != null) save(ctx, state, memoryOnly)
     }
 
     /**
@@ -245,27 +250,19 @@ object SniffHeaders {
     }
 
     /**
-     * Snapshot atomik header titipan [url] + alamat pemilik akhirnya, dibaca di bawah satu kunci dari keadaan yang
-     * sama. Semua jalur yang menyaring header per tujuan wajib memakai ini, bukan [get] lalu [ownerOf] terpisah:
-     * di antara dua panggilan itu Cek bersamaan bisa memindah alias, dan cookie pemilik lama lolos ke host pemilik
-     * baru yang se-situs dengan alamat tujuan. Profil penyamaran ([memoryOnly]) hanya membaca memori, profil biasa
-     * hanya persisten — cookie satu profil tidak pernah dipakai unduhan profil lain untuk URL yang sama.
+     * Snapshot atomik header titipan [url] + alamat pemilik akhirnya sebagai [OwnedHeaders],
+     * dibaca di bawah satu kunci dari keadaan yang sama. Semua jalur yang menyaring header
+     * per tujuan wajib memakai ini, bukan membaca header lalu pemilik terpisah: di antara dua
+     * panggilan itu Cek bersamaan bisa memindah alias, dan cookie pemilik lama lolos ke host
+     * pemilik baru. Profil penyamaran ([memoryOnly]) hanya membaca memori, profil biasa hanya
+     * persisten — cookie satu profil tidak pernah dipakai unduhan profil lain untuk URL sama.
+     * Batch refactor 6: get/ownerOf/headersAndOwner (Pair) dihapus, ini satu-satunya pintu baca.
      */
     @Synchronized
-    fun headersAndOwner(ctx: Context, url: String, memoryOnly: Boolean = false): Pair<Map<String, String>, String> {
+    fun snapshot(ctx: Context, url: String, memoryOnly: Boolean = false): OwnedHeaders {
         val (headers, owner) = resolve(load(ctx, memoryOnly), keyOf(url))
-        return LinkedHashMap(headers) to owner
+        return OwnedHeaders(LinkedHashMap(headers), owner)
     }
-
-    /** Alamat pemilik header untuk [url]: pemilik akhir aliasnya, atau [url] sendiri kalau entri langsung/tidak ada. */
-    @Synchronized
-    fun ownerOf(ctx: Context, url: String, memoryOnly: Boolean = false): String =
-        headersAndOwner(ctx, url, memoryOnly).second
-
-    /** Header yang dititipkan untuk [url] dari profil yang sama, atau kosong. */
-    @Synchronized
-    fun get(ctx: Context, url: String, memoryOnly: Boolean = false): Map<String, String> =
-        headersAndOwner(ctx, url, memoryOnly).first
 
     /** Halaman terakhir yang dibuka di browser mini, supaya kembali ke sana setelah menyerahkan link ke antrean. */
     fun lastPage(ctx: Context): String = prefs(ctx).getString(KEY_LAST, "") ?: ""

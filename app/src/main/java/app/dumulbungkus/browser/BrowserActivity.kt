@@ -30,7 +30,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdRules
 import app.dumulbungkus.adblock.Privacy
-import app.dumulbungkus.core.PrivateNet
+import app.dumulbungkus.core.HttpClients
 import app.dumulbungkus.browser.ads.AdPicker
 import app.dumulbungkus.browser.ads.AdServiceWorker
 import app.dumulbungkus.browser.ads.AdblockSheet
@@ -104,7 +104,6 @@ import app.dumulbungkus.browser.tools.RequestHeaders
 import app.dumulbungkus.browser.tools.TabHijack
 import app.dumulbungkus.browser.tools.TahanSusulan
 import app.dumulbungkus.core.ActivePalette
-import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.SafPerms
@@ -124,9 +123,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 private typealias Hit = SniffHit
 
@@ -455,11 +452,7 @@ class BrowserActivity : AppCompatActivity() {
 
     /** v0.36.43: penerjemah halaman ([PageTranslate]); keadaannya per halaman, dibuang tiap halaman atau tab berganti. */
     private val translator = PageTranslate(this) { web }
-    private val probeClient = PrivateNet.install(RedirectGuard.install(OkHttpClient.Builder())) // v0.36.102: tidak menjangkau jaringan lokal
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val probeClient = HttpClients.of(HttpClients.Preset.PRIVATE_NET_PROBE) // v0.36.102: tidak menjangkau jaringan lokal
 
     /** v0.36.279: Mode malam, Hapus data, dan Terjemahkan dari menu (dipindah ke [PageModes]). */
     private val pageModes = PageModes(this, web = { web }, context = { tabContext() }, onStart = { onStart }, translator = translator, applyNight = { w, on -> webFactory.applyNight(w, on) })

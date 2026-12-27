@@ -14,6 +14,7 @@ import org.junit.Test
  * jadi public, karena `internal` tidak tembus modul. `HlsBudget.Lease` tetap `internal constructor` (hanya dibuat HlsBudget sendiri).
  * v0.36.386: test subjek media sudah pindah ke `:media` (v0.36.385), jadi kelima anggota di atas kembali `internal`.
  * v0.36.664 (batch refactor 2): ExternalPlay/PlayProxy memakai `core.ProbeReading` (UA + Location satu pintu).
+ * v0.36.669 (batch refactor 6): HlsIo/PlayProxy/ExternalPlay memakai OwnedHeaders/RequestSpec/HttpClients.
  */
 class MediaPackageBoundaryTest {
     private fun files() = AkarSumber.kt("media").toList()
@@ -24,7 +25,7 @@ class MediaPackageBoundaryTest {
     }
 
     @Test fun imporRootTidakBertambah() {
-        val boleh = setOf("core.RedirectGuard", "core.PrivateNet", "core.BODY_PARSE_MAX", "core.BodyVerdict", "core.ExtractScope", "core.HeadProbe", "core.HlsPlaylist", "core.formatSize", "core.textCapped", "core.DownloadSource", "core.DriveLinks", "core.RemoteFile", "core.ProbeReading")
+        val boleh = setOf("core.RedirectGuard", "core.PrivateNet", "core.BODY_PARSE_MAX", "core.BodyVerdict", "core.ExtractScope", "core.HeadProbe", "core.HlsPlaylist", "core.formatSize", "core.textCapped", "core.DownloadSource", "core.DriveLinks", "core.RemoteFile", "core.ProbeReading", "core.OwnedHeaders", "core.RequestSpec", "core.HttpClients")
         val pakai = files().flatMap { it.readLines() }
             .filter { it.startsWith("import app.dumulbungkus.") && !it.startsWith("import app.dumulbungkus.media.") }
             .map { it.removePrefix("import app.dumulbungkus.").trim() }.toSet()

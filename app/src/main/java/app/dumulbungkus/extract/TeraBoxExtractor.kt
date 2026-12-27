@@ -1,8 +1,8 @@
 package app.dumulbungkus.extract
 
+import app.dumulbungkus.core.HttpClients
 import app.dumulbungkus.core.BODY_PARSE_MAX
 import app.dumulbungkus.core.DownloadSource
-import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.textCapped
@@ -16,7 +16,6 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 import app.dumulbungkus.core.TeraBoxLinks
 import app.dumulbungkus.core.TeraBoxSource
 import app.dumulbungkus.core.ExtractScope
@@ -61,12 +60,7 @@ class TeraBoxExtractor(
     override fun canHandle(url: String): Boolean = TeraBoxSource.canHandle(url)
     override fun keyOf(url: String): String = TeraBoxSource.keyOf(url)
 
-    private val client: OkHttpClient = RedirectGuard.install(OkHttpClient.Builder())
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
+    private val client: OkHttpClient = HttpClients.of(HttpClients.Preset.DOWNLOAD)
 
     private val noRedirectClient: OkHttpClient = client.newBuilder()
         .followRedirects(false)

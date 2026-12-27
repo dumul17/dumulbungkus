@@ -5,6 +5,8 @@ import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.util.Log
 import android.util.LruCache
+import app.dumulbungkus.core.OwnedHeaders
+import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.PrivateNet
 import app.dumulbungkus.core.ProbeReading
@@ -14,7 +16,6 @@ import app.dumulbungkus.media.HlsParser
 import app.dumulbungkus.media.HlsUnit
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.IOException
 import java.io.InputStream
 import java.util.Locale
@@ -184,7 +185,7 @@ object HitThumbs {
         // v0.36.643: dasar relatif = alamat final redirect master. v0.36.646: header disaring
         // per tujuan dari pemilik asal (start) dan tidak ditimpa, jadi segmen yang kembali ke
         // situs asal sesudah varian CDN tetap membawa cookie.
-        var (text, baseHost) = fetchText(client, cur, HlsIo.headersFor(headers, start, cur), deadline, spend, incognito)
+        var (text, baseHost) = fetchText(client, cur, OwnedHeaders(headers, start).forUrl(cur), deadline, spend, incognito)
         cur = baseHost
         if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L, 0L, "bukan playlist")
         val variants = HlsParser.parseMaster(text, cur)
@@ -194,7 +195,7 @@ object HitThumbs {
                 .minByOrNull { if (it.bandwidth > 0L) it.bandwidth else Long.MAX_VALUE }
                 ?: return Thumb(null, 0L, 0L, "tanpa pilihan video")
             cur = pick.url
-            val got = fetchText(client, cur, HlsIo.headersFor(headers, start, cur), deadline, spend, incognito)
+            val got = fetchText(client, cur, OwnedHeaders(headers, start).forUrl(cur), deadline, spend, incognito)
             text = got.first
             baseHost = got.second
             cur = got.second
@@ -214,15 +215,15 @@ object HitThumbs {
         var keyBytes: ByteArray? = null
         if (segKey != null) {
             if (segUnit.rangeLen >= 0L && segUnit.rangeStart > 0L) return Thumb(null, durMs, 0L, "terenkripsi + byterange")
-            keyBytes = fetchBytes(client, segKey.url, HlsIo.headersFor(headers, start, segKey.url), deadline, spend, 256L, incognito).first
+            keyBytes = fetchBytes(client, segKey.url, OwnedHeaders(headers, start).forUrl(segKey.url), deadline, spend, 256L, incognito).first
             if (keyBytes.size != 16) return Thumb(null, durMs, 0L, "kunci bukan 16 byte")
         }
         val head = if (initUnit != null) {
-            slice(client, initUnit, HlsIo.headersFor(headers, start, initUnit.url), deadline, spend, INIT_CAP, incognito)
+            slice(client, initUnit, OwnedHeaders(headers, start).forUrl(initUnit.url), deadline, spend, INIT_CAP, incognito)
         } else {
             ByteArray(0)
         }
-        var body = slice(client, segUnit, HlsIo.headersFor(headers, start, segUnit.url), deadline, spend, HLS_CAP - head.size, incognito)
+        var body = slice(client, segUnit, OwnedHeaders(headers, start).forUrl(segUnit.url), deadline, spend, HLS_CAP - head.size, incognito)
         if (keyBytes != null) {
             val n = body.size / 16 * 16
             if (n == 0) return Thumb(null, durMs, 0L, "data terenkripsi kosong")
@@ -237,10 +238,7 @@ object HitThumbs {
     private fun fetchBytes(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend, max: Long, incognito: Boolean): Pair<ByteArray, String> {
         val left = TimeUnit.NANOSECONDS.toMillis(deadline + spend.extraNs - System.nanoTime())
         if (left <= 0L) throw IOException("waktu habis")
-        val req = Request.Builder().url(url)
-            .apply { for ((n, v) in headers) header(n, v) }
-            .header("Accept-Encoding", "identity")
-            .build()
+        val req = RequestSpec(url, owned = headers, identity = RequestSpec.Identity.AFTER_OWNED).build()
         client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req).execute().use { r ->
             if (r.code == 403 && !incognito) return webBytes(url, deadline, spend, max) to url // v0.36.53: ditolak klien biasa: coba lewat WebView; v0.36.658 penyamaran tidak memakai profil biasa
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
@@ -263,11 +261,7 @@ object HitThumbs {
         val from = if (u.rangeLen >= 0L) u.rangeStart.coerceAtLeast(0L) else 0L
         val want = if (u.rangeLen >= 0L) minOf(u.rangeLen, cap.toLong()) else cap.toLong()
         if (want <= 0L) throw IOException("potongan kosong")
-        val req = Request.Builder().url(u.url)
-            .apply { for ((n, v) in headers) header(n, v) }
-            .header("Accept-Encoding", "identity")
-            .header("Range", "bytes=$from-${from + want - 1L}")
-            .build()
+        val req = RequestSpec(u.url, owned = headers, identity = RequestSpec.Identity.AFTER_OWNED, range = "bytes=$from-${from + want - 1L}").build()
         client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req).execute().use { r ->
             if (r.code == 403 && !incognito) return webSlice(u.url, from, want, deadline, spend) // v0.36.53: ditolak klien biasa: coba lewat WebView; v0.36.658 penyamaran tidak memakai profil biasa
             if (BodyVerdict.classify(r.code, r.header("Content-Type"), konteks = BodyVerdict.Konteks.THUMB) == BodyVerdict.Halaman) throw IOException("bukan media")
@@ -401,11 +395,7 @@ object HitThumbs {
             if (spend.bytes >= BUDGET) throw IOException("melebihi batas data")
             if (noRange && pos != 0L) throw IOException("server tanpa Range")
             val last = if (total > 0L) minOf(pos + CHUNK - 1, total - 1) else pos + CHUNK - 1
-            val req = Request.Builder().url(url)
-                .apply { for ((n, v) in headers) header(n, v) }
-                .header("Accept-Encoding", "identity")
-                .header("Range", "bytes=$pos-$last")
-                .build()
+            val req = RequestSpec(url, owned = headers, identity = RequestSpec.Identity.AFTER_OWNED, range = "bytes=$pos-$last").build()
             val c = client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req)
             call = c
             c.execute().use { r ->

@@ -207,7 +207,7 @@ internal class HitDownloads(
             val extractor = DirectExtractor(rememberHeaders = { from, to ->
                 // spekulatif (semua varian master): anti-destruktif, titipan antre/jeda tidak ditimpa
                 SniffHeaders.rememberAlias(app, from, to, memoryOnly = incog)
-            }, snapshotFor = { SniffHeaders.headersAndOwner(app, it, memoryOnly = incog) })
+            }, snapshotFor = { SniffHeaders.snapshot(app, it, memoryOnly = incog) })
             for (h in todo) {
                 try {
                     var link = fbLinks[h.key] ?: h.url

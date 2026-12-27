@@ -1,4 +1,5 @@
 package app.dumulbungkus.browser.sniff
+import app.dumulbungkus.core.RequestSpec
 
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
@@ -13,7 +14,6 @@ import app.dumulbungkus.browser.tools.PageQuota
 import app.dumulbungkus.extract.DisguisedHls
 import app.dumulbungkus.media.FbDash
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONTokener
 import java.util.concurrent.ExecutorService
@@ -208,11 +208,7 @@ internal class SniffCollector(
                 var size = 0L
                 var bad = false
                 try {
-                    val req = Request.Builder().url(h.url)
-                        .apply { for ((n, v) in headers) header(n, v) }
-                        .header("Accept-Encoding", "identity")
-                        .header("Range", "bytes=0-0")
-                        .build()
+                    val req = RequestSpec(h.url, owned = headers, identity = RequestSpec.Identity.AFTER_OWNED, range = "bytes=0-0").build()
                     probeClient.newCall(req).execute().use { r ->
                         val rd = HitProbe.read(r.code, r.header("Content-Type"), r.header("Content-Range"), r.body?.contentLength())
                         bad = rd.bad

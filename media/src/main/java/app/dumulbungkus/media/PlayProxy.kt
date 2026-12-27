@@ -2,10 +2,11 @@ package app.dumulbungkus.media
 
 import android.net.Uri
 import android.util.Log
+import app.dumulbungkus.core.HttpClients
+import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.BODY_PARSE_MAX
 import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DownloadSource
-import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.core.HlsPlaylist
 import app.dumulbungkus.core.PrivateNet
@@ -25,7 +26,6 @@ import java.net.Socket
 import java.net.URLEncoder
 import java.security.SecureRandom
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -45,12 +45,7 @@ object PlayProxy {
 
     private val client: OkHttpClient by lazy {
         // v0.36.643: pemegang token tidak boleh menjangkau jaringan lokal lewat proxy, termasuk lewat redirect
-        PrivateNet.install(RedirectGuard.install(OkHttpClient.Builder()))
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
+        HttpClients.of(HttpClients.Preset.PLAY)
     }
 
     private var current: Session? = null
@@ -344,7 +339,7 @@ object PlayProxy {
             if (rest.startsWith("p?")) {
                 // playlist anak (kualitas, audio): ambil lalu tulis ulang seperti playlist utama
                 val r = try {
-                    call(DownloadSource("hls", u, HlsIo.headersFor(h.headers, h.headerOwner ?: h.url, u)), null, false)
+                    call(DownloadSource("hls", u, h.owned.forUrl(u)), null, false)
                 } catch (e: IOException) {
                     Log.w("BungkusHls", "playlist anak galat host=${hostOf(u)}: ${e.message}")
                     null
@@ -364,7 +359,7 @@ object PlayProxy {
             }
             // segmen atau kunci: diteruskan apa adanya (Range ikut)
             // v0.36.643: kebijakan sama dengan pengunduh: rahasia hanya se-situs playlist, Referer/UA tetap lintas host
-            val segHeaders = HlsIo.headersFor(h.headers, h.headerOwner ?: h.url, u) // v0.36.646: dari pemilik asal, anak B tidak menghapus cookie untuk segmen yang kembali ke A
+            val segHeaders = h.owned.forUrl(u) // v0.36.646: dari pemilik asal, anak B tidak menghapus cookie untuk segmen yang kembali ke A
             val r = try {
                 call(DownloadSource("seg", u, segHeaders), range, head)
             } catch (e: IOException) {
@@ -432,15 +427,8 @@ object PlayProxy {
         }
 
         private fun call(src: DownloadSource, range: String?, head: Boolean): Response {
-            val req = Request.Builder().url(src.url)
-                .header("User-Agent", UA)
-                .header("Accept-Encoding", "identity")
-                .apply {
-                    for ((k, v) in src.headers) header(k, v)
-                    if (range != null) header("Range", range)
-                    if (head) head()
-                }
-                .build()
+            // identity sebelum owned: header sumber boleh menimpanya (perilaku lama PlayProxy)
+            val req = RequestSpec(src.url, UA, src.headers, identity = RequestSpec.Identity.BEFORE_OWNED, range = range, head = head).build()
             return client.newCall(req).execute()
         }
 

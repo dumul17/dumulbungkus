@@ -2,12 +2,14 @@ package app.dumulbungkus.extract
 
 import app.dumulbungkus.R
 
+import app.dumulbungkus.core.HttpClients
+import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.HlsMark
 import app.dumulbungkus.core.MediaKind
-import app.dumulbungkus.core.RedirectGuard
+import app.dumulbungkus.core.OwnedHeaders
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.media.HlsChoice
@@ -22,7 +24,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.IOException
 import java.net.URLDecoder
 import java.net.UnknownServiceException
@@ -82,7 +83,7 @@ class DirectExtractor(
      * ada (link biasa), pemilik null = alamat itu sendiri. Jangan dipecah jadi baca header lalu baca pemilik:
      * Cek bersamaan bisa memindah alias di antaranya dan cookie pemilik lama lolos ke host pemilik baru.
      */
-    private val snapshotFor: (String) -> Pair<Map<String, String>, String?> = { emptyMap<String, String>() to null },
+    private val snapshotFor: (String) -> OwnedHeaders = { OwnedHeaders.EMPTY },
 ) : Extractor {
 
     override val id: String get() = laneId
@@ -93,17 +94,12 @@ class DirectExtractor(
     override fun canHandle(url: String): Boolean = laneId == DirectSource.id && DirectSource.canHandle(url)
     override fun keyOf(url: String): String = DirectSource.keyOf(url)
 
-    private val client: OkHttpClient = RedirectGuard.install(OkHttpClient.Builder())
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
+    private val client: OkHttpClient = HttpClients.of(HttpClients.Preset.PROBE)
 
     /** v0.36.646: header titipan [from] disaring per tujuan dari pemilik asalnya, tidak pernah ditimpa hasil saringan. */
     private fun headersTo(from: String, target: String): Map<String, String> {
-        val (headers, owner) = snapshotFor(from)
-        return HlsIo.headersFor(headers, owner ?: from, target)
+        val snap = snapshotFor(from)
+        return OwnedHeaders(snap.headers, snap.owner ?: from).forUrl(target)
     }
 
     private class Probe(
@@ -168,16 +164,16 @@ class DirectExtractor(
         if (file.kind == MediaKind.DASH) {
             val parts = DashMark.parse(file.dlink)
             if (parts != null) {
-                val (titipan, owner) = snapshotFor(file.dlink)
-                val hdr = titipan + mapOf("Accept-Encoding" to "identity")
-                return listOf(DownloadSource("dash", parts.video, hdr, null, dash = true, dashAudio = parts.audio, headerOwner = owner))
+                val snap = snapshotFor(file.dlink)
+                val hdr = snap.headers + mapOf("Accept-Encoding" to "identity")
+                return listOf(DownloadSource("dash", parts.video, hdr, null, dash = true, dashAudio = parts.audio, headerOwner = snap.owner))
             }
         }
         // v0.36.7: playlist HLS: alamat dasar tanpa penanda, header browser mini tetap ikut (Referer dan cookie sering wajib)
         if (file.kind == MediaKind.HLS) {
-            val (titipan, owner) = snapshotFor(file.dlink)
-            val hdr = titipan + mapOf("Accept-Encoding" to "identity")
-            return listOf(DownloadSource("hls", HlsMark.plain(file.dlink), hdr, null, hls = true, headerOwner = owner))
+            val snap = snapshotFor(file.dlink)
+            val hdr = snap.headers + mapOf("Accept-Encoding" to "identity")
+            return listOf(DownloadSource("hls", HlsMark.plain(file.dlink), hdr, null, hls = true, headerOwner = snap.owner))
         }
         // identity: OkHttp tidak menambah gzip sendiri, jadi ukuran dan Range selalu menyangkut byte file yang asli
         // header browser mini (UA, Referer, Cookie) lebih dulu; identity tetap menang supaya ukuran dan Range menyangkut byte asli
@@ -196,11 +192,12 @@ class DirectExtractor(
      */
     private fun fetchDash(full: String, scope: ExtractScope): ShareInfo {
         val parts = DashMark.parse(full) ?: throw FriendlyException(R.string.err_fb_video_invalid)
-        val (headers, ownerTitipan) = snapshotFor(full)
-        val owner = ownerTitipan ?: full
+        val snap = snapshotFor(full)
+        val headers = snap.headers
+        val owner = snap.owner ?: full
         val vUrl = DirectLinks.parse(parts.video) ?: throw FriendlyException(R.string.err_fb_video_invalid)
         if (vUrl.scheme != "https") throw FriendlyException(R.string.err_http_unsupported)
-        val pv = probe(vUrl, HlsIo.headersFor(headers, owner, vUrl.toString()), scope)
+        val pv = probe(vUrl, OwnedHeaders(headers, owner).forUrl(vUrl.toString()), scope)
         if (BodyVerdict.classify(0, pv.type, konteks = BodyVerdict.Konteks.CEK_PERSIS) == BodyVerdict.Halaman) throw FriendlyException(R.string.err_html_direct)
         var total = pv.size
         var unknown = pv.size <= 0L
@@ -209,7 +206,7 @@ class DirectExtractor(
         if (aRaw != null) {
             val aUrl = DirectLinks.parse(aRaw) ?: throw FriendlyException(R.string.err_fb_audio_invalid)
             if (aUrl.scheme != "https") throw FriendlyException(R.string.err_http_unsupported)
-            val pa = probe(aUrl, HlsIo.headersFor(headers, owner, aUrl.toString()), scope)
+            val pa = probe(aUrl, OwnedHeaders(headers, owner).forUrl(aUrl.toString()), scope)
             if (BodyVerdict.classify(0, pa.type, konteks = BodyVerdict.Konteks.CEK_PERSIS) == BodyVerdict.Halaman) throw FriendlyException(R.string.err_html_direct)
             audioSize = pa.size
             if (pa.size <= 0L) unknown = true else total += pa.size
@@ -249,11 +246,7 @@ class DirectExtractor(
     /** GET sebuah playlist sebagai teks. Galat HTTP dijelaskan dengan bahasa yang sama dengan [probeOnce]. */
     private fun getText(url: String, headers: Map<String, String>, scope: ExtractScope, callTimeoutMs: Long = 0L): Pair<String, String> {
         val httpUrl = url.toHttpUrlOrNull() ?: throw FriendlyException(R.string.err_playlist_invalid)
-        val req = Request.Builder().url(httpUrl)
-            .header("User-Agent", UA)
-            .apply { for ((n, v) in headers) header(n, v) }
-            .header("Accept-Encoding", "identity")
-            .build()
+        val req = RequestSpec(httpUrl.toString(), UA, headers, identity = RequestSpec.Identity.AFTER_OWNED).build()
         val call = client.newCall(req)
         // v0.36.169 (audit #10): [callTimeoutMs] > 0 = batas keras seluruh permintaan (menghubungi + membaca isi), jadi isi yang menetes
         // pelan tidak bisa menahan Cek melewati anggarannya; habis waktu = IOException biasa ([renditionChoices] melewatinya)
@@ -313,9 +306,10 @@ class DirectExtractor(
      */
     private fun fetchHls(u: HttpUrl, preloaded: Pair<String, String>?, scope: ExtractScope): ShareInfo {
         val url = plainUrl(u)
-        val (headers, ownerTitipan) = snapshotFor(u.toString())
-        val owner = ownerTitipan ?: url
-        val (text, finalUrl) = preloaded ?: getText(url, HlsIo.headersFor(headers, owner, url), scope)
+        val snap = snapshotFor(u.toString())
+        val headers = snap.headers
+        val owner = snap.owner ?: url
+        val (text, finalUrl) = preloaded ?: getText(url, OwnedHeaders(headers, owner).forUrl(url), scope)
         if (!HlsParser.isPlaylist(text)) throw FriendlyException(R.string.err_not_hls)
         val base = hlsBaseName(u)
 
@@ -408,7 +402,7 @@ class DirectExtractor(
                 scope.check()
                 // v0.36.169 (audit #10): sisa anggaran jadi batas keras permintaan ini
                 val left = ((deadline - System.nanoTime()) / 1_000_000L).coerceAtLeast(1L)
-                val (body, finalUrl) = getText(r.url, HlsIo.headersFor(headers, host, r.url), scope, left)
+                val (body, finalUrl) = getText(r.url, OwnedHeaders(headers, host).forUrl(r.url), scope, left)
                 if (!HlsParser.isPlaylist(body)) { failed++; continue }
                 val media = HlsParser.parseMedia(body, finalUrl)
                 if (media.problem != null || media.live) { failed++; continue }
@@ -448,7 +442,7 @@ class DirectExtractor(
         var firstProblem: String? = null
         for (v in sorted) {
             try {
-                val (text, finalUrl) = getText(v.url, HlsIo.headersFor(headers, host, v.url), scope)
+                val (text, finalUrl) = getText(v.url, OwnedHeaders(headers, host).forUrl(v.url), scope)
                 if (!HlsParser.isPlaylist(text)) throw IOException("bukan playlist HLS")
                 val media = HlsParser.parseMedia(text, finalUrl)
                 val why = media.problem ?: if (media.live) "siaran langsung (live)" else null
@@ -477,9 +471,10 @@ class DirectExtractor(
             throw FriendlyException(R.string.err_http_unsupported_hint)
         }
         val plain = plainUrl(u)
-        val (headers, ownerTitipan) = snapshotFor(u.toString())
-        val owner = ownerTitipan ?: plain
-        val (text, finalUrl) = getText(plain, HlsIo.headersFor(headers, owner, plain), scope)
+        val snap = snapshotFor(u.toString())
+        val headers = snap.headers
+        val owner = snap.owner ?: plain
+        val (text, finalUrl) = getText(plain, OwnedHeaders(headers, owner).forUrl(plain), scope)
         if (!HlsParser.isPlaylist(text)) throw FriendlyException(R.string.err_not_hls)
         val variants = HlsParser.parseMaster(text, finalUrl) ?: return@withContext null
         // v0.36.646: jangan titipkan semua pilihan sebelum dialog; yang dipilih saja dialiaskan pemanggil
@@ -510,12 +505,7 @@ class DirectExtractor(
 
     /** Null = 416 saat memakai Range (ulangi tanpa Range). Galat HTTP lain dilempar sebagai [FriendlyException]. */
     private fun probeOnce(u: HttpUrl, extra: Map<String, String>, withRange: Boolean, scope: ExtractScope): Probe? {
-        val req = Request.Builder().url(u)
-            .header("User-Agent", UA)
-            .apply { for ((n, v) in extra) header(n, v) }
-            .header("Accept-Encoding", "identity")
-            .apply { if (withRange) header("Range", "bytes=0-0") }
-            .build()
+        val req = RequestSpec(u.toString(), UA, extra, identity = RequestSpec.Identity.AFTER_OWNED, range = if (withRange) "bytes=0-0" else null).build()
         scope.withCall(client.newCall(req)) { r ->
             val code = r.code
             if (code == 416 && withRange) return null

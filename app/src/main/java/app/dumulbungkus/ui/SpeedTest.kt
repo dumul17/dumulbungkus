@@ -3,12 +3,13 @@ package app.dumulbungkus.ui
 import android.content.Context
 import android.util.Log
 import app.dumulbungkus.R
+import app.dumulbungkus.core.HttpClients
+import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.core.HeadProbe
 import app.dumulbungkus.core.ProbeReading
-import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.core.textCapped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,7 +19,6 @@ import okhttp3.Call
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
-import okhttp3.Request
 import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -81,12 +81,7 @@ object SpeedTest {
 
     private val client: OkHttpClient by lazy {
         // v0.36.647: cookie Drive browser mini tidak boleh ikut redirect beda situs/HTTP.
-        RedirectGuard.install(OkHttpClient.Builder())
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
+        HttpClients.of(HttpClients.Preset.PROBE)
     }
 
     /** Hanya HTTP/1.1 dan kolam koneksi sendiri, supaya tiap pekerja benar-benar punya koneksi TCP sendiri. */
@@ -263,11 +258,7 @@ object SpeedTest {
         halt: AtomicBoolean,
         proto: AtomicReference<String>,
     ) {
-        val req = Request.Builder().url(src.url)
-            .header("User-Agent", UA)
-            .apply { for ((name, value) in src.headers) header(name, value) }
-            .header("Range", "bytes=$a-$b")
-            .build()
+        val req = RequestSpec(src.url, UA, src.headers, range = "bytes=$a-$b").build()
         val call = http.newCall(req)
         ctl.calls.add(call)
         try {

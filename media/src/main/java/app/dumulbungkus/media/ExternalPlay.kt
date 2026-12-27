@@ -4,12 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
+import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.DriveLinks
 import app.dumulbungkus.core.HeadProbe
 import app.dumulbungkus.core.ProbeReading
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /**
@@ -35,10 +35,7 @@ object ExternalPlay {
 
     private val probe = HeadProbe { url, headers ->
         try {
-            val req = Request.Builder().url(url).head()
-                .header("User-Agent", UA)
-                .apply { for ((k, v) in headers) header(k, v) }
-                .build()
+            val req = RequestSpec(url, UA, headers, head = true).build()
             noRedirect.newCall(req).execute().use { r -> ProbeReading.resolveLocation(r.request.url, r.header("Location")) }
         } catch (_: Exception) {
             null
@@ -58,7 +55,7 @@ object ExternalPlay {
             .map { s ->
                 DownloadSource(
                     s.tag, s.url,
-                    HlsIo.headersFor(s.headers, s.headerOwner ?: s.url, s.url),
+                    s.owned.forUrl(s.url),
                     s.explainHtml, s.hls, s.dash, s.dashAudio,
                 )
             }

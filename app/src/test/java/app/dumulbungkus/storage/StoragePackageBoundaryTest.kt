@@ -15,7 +15,7 @@ import org.junit.Test
  * v0.36.477 (tema mode sistem): `TemaStore` membaca `core.TemaMode`/`core.paletBawaan`; storage>core 10 -> 12.
  */
 class StoragePackageBoundaryTest {
-    private val bolehDariLuar = setOf("core.ActivePalette", "core.BODY_PARSE_MAX", "core.LinkFinder", "core.ShareInfo", "core.Sources", "core.TemaMode", "core.ThemeJson", "core.ThemePalette", "core.paletBawaan", "core.textCapped")
+    private val bolehDariLuar = setOf("core.ActivePalette", "core.BODY_PARSE_MAX", "core.LinkFinder", "core.OwnedHeaders", "core.ShareInfo", "core.Sources", "core.TemaMode", "core.ThemeJson", "core.ThemePalette", "core.paletBawaan", "core.textCapped")
 
     private fun files() = AkarSumber.kt("storage").toList()
 

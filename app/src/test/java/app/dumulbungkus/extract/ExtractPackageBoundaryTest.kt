@@ -15,9 +15,10 @@ import org.junit.Test
  * v0.36.474 (tema): `LoginActivity` membaca palet aktif untuk toast kaca (`core.ActivePalette`).
  * v0.36.476 (tema): `LoginActivity` memuat tema tersimpan lewat `storage.TemaStore` (bisa jadi layar pertama proses).
  * v0.36.664 (batch refactor 2): Direct/Drive memakai `core.ProbeReading` satu penafsir probe.
+ * v0.36.669 (batch refactor 6): Direct/DisguisedHls/Drive/TeraBox memakai OwnedHeaders/RequestSpec/HttpClients.
  */
 class ExtractPackageBoundaryTest {
-    private val bolehDariLuar = setOf("R", "core.ActivePalette", "core.BODY_PARSE_MAX", "core.BodyVerdict", "core.DashMark", "core.DirectLaneSet", "core.DirectLaneSource", "core.DirectLinks", "core.DirectSource", "core.DownloadSource", "core.DriveLinks", "core.DriveRef", "core.DriveSource", "core.ExtractScope", "core.HeadProbe", "core.HlsMark", "core.HlsPlaylist", "core.LinkSource", "core.MediaKind", "core.PixeldrainLinks", "core.PixeldrainSource", "core.ProbeReading", "core.RedirectGuard", "core.RemoteFile", "core.ShareInfo", "core.Sources", "core.TeraBoxLinks", "core.TeraBoxSource", "core.UrlFast", "core.UrlHost", "core.textCapped", "media.HlsChoice", "media.HlsIo", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "storage.Prefs", "storage.SniffHeaders", "storage.TemaStore")
+    private val bolehDariLuar = setOf("R", "core.ActivePalette", "core.BODY_PARSE_MAX", "core.BodyVerdict", "core.DashMark", "core.DirectLaneSet", "core.DirectLaneSource", "core.DirectLinks", "core.DirectSource", "core.DownloadSource", "core.DriveLinks", "core.DriveRef", "core.DriveSource", "core.ExtractScope", "core.HeadProbe", "core.HlsMark", "core.HttpClients", "core.HlsPlaylist", "core.LinkSource", "core.MediaKind", "core.OwnedHeaders", "core.PixeldrainLinks", "core.PixeldrainSource", "core.ProbeReading", "core.RedirectGuard", "core.RemoteFile", "core.RequestSpec", "core.ShareInfo", "core.Sources", "core.TeraBoxLinks", "core.TeraBoxSource", "core.UrlFast", "core.UrlHost", "core.textCapped", "media.HlsChoice", "media.HlsIo", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "storage.Prefs", "storage.SniffHeaders", "storage.TemaStore")
 
     private fun files() = AkarSumber.kt("extract").toList()
 

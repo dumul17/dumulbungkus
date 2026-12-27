@@ -2,6 +2,7 @@ package app.dumulbungkus.extract
 
 import app.dumulbungkus.R
 
+import app.dumulbungkus.core.HttpClients
 import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RemoteFile
@@ -18,7 +19,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import app.dumulbungkus.core.BODY_PARSE_MAX
 import app.dumulbungkus.core.textCapped
@@ -28,7 +28,6 @@ import app.dumulbungkus.core.DriveSource
 import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.core.HeadProbe
 import app.dumulbungkus.core.ProbeReading
-import app.dumulbungkus.core.RedirectGuard
 
 /** Galat yang pesannya sudah ramah dan boleh ditampilkan apa adanya (tanpa diterjemahkan [ErrorMessages]). */
 class FriendlyException(message: String) : IOException(message) {
@@ -124,12 +123,7 @@ class DriveExtractor(
     override fun canHandle(url: String): Boolean = DriveSource.canHandle(url)
     override fun keyOf(url: String): String = DriveSource.keyOf(url)
 
-    private val client: OkHttpClient = RedirectGuard.install(OkHttpClient.Builder())
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
+    private val client: OkHttpClient = HttpClients.of(HttpClients.Preset.DOWNLOAD)
 
     private fun cookieHeaders(url: String, useCookie: Boolean = true): Map<String, String> {
         if (!useCookie || !DriveLinks.cookieAllowed(url)) return emptyMap()

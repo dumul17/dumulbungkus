@@ -1,6 +1,8 @@
 package app.dumulbungkus.download
 
 import android.util.Log
+import app.dumulbungkus.core.OwnedHeaders
+import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DownloadSource
@@ -14,7 +16,6 @@ import app.dumulbungkus.media.HlsVtt
 import app.dumulbungkus.media.ResponseTooLargeException
 import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.Request
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -81,8 +82,9 @@ internal class HlsTransport(
         // v0.36.646: header + pemilik asal tidak pernah ditimpa hasil saringan. Dulu ownedHeaders
         // menyusut tiap lompatan (master A -> varian CDN B membuang cookie), jadi segmen/kunci yang
         // kembali ke A kehilangan cookie dan 403; sekarang tiap permintaan disaring dari asal.
-        val ownedHeaders = src.headers
-        val headerOwner = src.headerOwner ?: src.url
+        val owned = src.owned
+        val ownedHeaders = owned.headers
+        val headerOwner = owned.owner ?: src.url
         val loaded = if (src.dash) {
             // v0.36.25: tanpa playlist: dua "potongan" tanpa Range (seluruh trek video, lalu seluruh trek suara kalau ada)
             val tracks = ArrayList<HlsUnit>()
@@ -94,7 +96,7 @@ internal class HlsTransport(
             // disaring per tujuan dari pemilik asal (headerOwner), bukan dari alamat final:
             // varian di B tanpa cookie, segmen yang kembali ke A tetap membawa cookie.
             HlsLoader.load(src.url) { u ->
-                val (bytes, finalUrl) = hlsGet(u, HlsIo.headersFor(ownedHeaders, headerOwner, u), HLS_PLAYLIST_MAX)
+                val (bytes, finalUrl) = hlsGet(u, owned.forUrl(u), HLS_PLAYLIST_MAX)
                 HlsLoader.Fetched(String(bytes, Charsets.UTF_8), finalUrl)
             }
         } catch (ex: IOException) {
@@ -440,14 +442,12 @@ internal class HlsTransport(
             note(e, "hls", "alamat trek suara tidak valid, verifikasi video ditunda")
             return Pump.INTERRUPTED
         }
-        val hdr = HlsIo.headersFor(headers, host, tail.url)
+        val hdr = OwnedHeaders(headers, host).forUrl(tail.url)
         for (withRange in listOf(true, false)) {
             c.check()
             if (isPaused()) return Pump.PAUSED
-            val rb = Request.Builder().url(httpUrl).header("User-Agent", UA)
-            for ((n, v) in hdr) rb.header(n, v)
-            if (withRange) rb.header("Range", "bytes=0-511") // r2: cukup untuk mengintip awal isi
-            val call = wire.segmentClient.newCall(rb.build())
+            val req = RequestSpec(httpUrl.toString(), UA, hdr, range = if (withRange) "bytes=0-511" else null).build()
+            val call = wire.segmentClient.newCall(req)
             wire.activeCalls.add(call)
             try {
                 val (code, html) = call.execute().use {
@@ -510,7 +510,7 @@ internal class HlsTransport(
                     try {
                         val got = hlsGet(
                             u.url,
-                            HlsIo.headersFor(ownedHeaders, host, u.url),
+                            OwnedHeaders(ownedHeaders, host).forUrl(u.url),
                             HlsVtt.UNIT_MAX_BYTES,
                             rejectHtml = true,
                         ).first
@@ -614,21 +614,19 @@ internal class HlsTransport(
         onSize: (Long) -> Unit = {},
     ): Long {
         val httpUrl = u.url.toHttpUrlOrNull() ?: throw IOException("alamat potongan tidak valid")
-        val hdr = HlsIo.headersFor(headers, host, u.url)
+        val hdr = OwnedHeaders(headers, host).forUrl(u.url)
 
         val cipher: Cipher? = u.key?.let { k ->
             val iv = u.iv ?: throw IOException("IV enkripsi tidak ada")
-            val kb = keys.getOrPut(k.url) { hlsGet(k.url, HlsIo.headersFor(headers, host, k.url), HLS_KEY_MAX).first }
+            val kb = keys.getOrPut(k.url) { hlsGet(k.url, OwnedHeaders(headers, host).forUrl(k.url), HLS_KEY_MAX).first }
             if (kb.size != 16) throw IOException("kunci enkripsi bukan 16 byte (${kb.size})")
             val ci = Cipher.getInstance("AES/CBC/PKCS5Padding")
             ci.init(Cipher.DECRYPT_MODE, SecretKeySpec(kb, "AES"), IvParameterSpec(iv))
             ci
         }
 
-        val rb = Request.Builder().url(httpUrl).header("User-Agent", UA)
-        for ((n, v) in hdr) rb.header(n, v)
-        if (u.rangeLen >= 0L) rb.header("Range", "bytes=${u.rangeStart}-${u.rangeStart + u.rangeLen - 1}")
-        val call = wire.segmentClient.newCall(rb.build())
+        val req = RequestSpec(httpUrl.toString(), UA, hdr, range = if (u.rangeLen >= 0L) "bytes=${u.rangeStart}-${u.rangeStart + u.rangeLen - 1}" else null).build()
+        val call = wire.segmentClient.newCall(req)
         wire.activeCalls.add(call) // supaya Jeda/Batal memutusnya
         try {
             return call.execute().use { r ->
@@ -1109,7 +1107,7 @@ internal class HlsTransport(
         priority: () -> Boolean = { true },
     ): ByteArray {
         val httpUrl = u.url.toHttpUrlOrNull() ?: throw IOException("alamat potongan tidak valid")
-        val hdr = HlsIo.headersFor(headers, host, u.url)
+        val hdr = OwnedHeaders(headers, host).forUrl(u.url)
         var last: IOException? = null
         for (attempt in 0 until HLS_UNIT_TRIES) {
             if (stop.get() || isPaused()) throw IOException("dihentikan")
@@ -1119,17 +1117,15 @@ internal class HlsTransport(
                 val cipher: Cipher? = u.key?.let { k ->
                     val iv = u.iv ?: throw HlsFatal("IV enkripsi tidak ada")
                     val kb = synchronized(keys) {
-                        keys[k.url] ?: hlsGet(k.url, HlsIo.headersFor(headers, host, k.url), HLS_KEY_MAX).first.also { keys[k.url] = it }
+                        keys[k.url] ?: hlsGet(k.url, OwnedHeaders(headers, host).forUrl(k.url), HLS_KEY_MAX).first.also { keys[k.url] = it }
                     }
                     if (kb.size != 16) throw HlsFatal("kunci enkripsi bukan 16 byte (${kb.size})")
                     val ci = Cipher.getInstance("AES/CBC/PKCS5Padding")
                     ci.init(Cipher.DECRYPT_MODE, SecretKeySpec(kb, "AES"), IvParameterSpec(iv))
                     ci
                 }
-                val rb = Request.Builder().url(httpUrl).header("User-Agent", UA)
-                for ((n, v) in hdr) rb.header(n, v)
-                if (u.rangeLen >= 0L) rb.header("Range", "bytes=${u.rangeStart}-${u.rangeStart + u.rangeLen - 1}")
-                val cl = wire.segmentClient.newCall(rb.build())
+                val req = RequestSpec(httpUrl.toString(), UA, hdr, range = if (u.rangeLen >= 0L) "bytes=${u.rangeStart}-${u.rangeStart + u.rangeLen - 1}" else null).build()
+                val cl = wire.segmentClient.newCall(req)
                 call = cl
                 wire.activeCalls.add(cl)
                 return cl.execute().use { r ->
@@ -1192,9 +1188,7 @@ internal class HlsTransport(
         rejectHtml: Boolean = false,
     ): Pair<ByteArray, String> {
         val httpUrl = url.toHttpUrlOrNull() ?: throw IOException("alamat tidak valid: ${url.take(80)}")
-        val req = Request.Builder().url(httpUrl).header("User-Agent", UA)
-            .apply { for ((n, v) in headers) header(n, v) }
-            .build()
+        val req = RequestSpec(httpUrl.toString(), UA, headers).build()
         val call = wire.client.newCall(req)
         wire.activeCalls.add(call)
         try {

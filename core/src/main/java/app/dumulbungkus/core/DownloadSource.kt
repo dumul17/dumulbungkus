@@ -28,4 +28,7 @@ class DownloadSource(
      * di A dan tidak membocorkannya di B. Null = pemiliknya [url] sendiri.
      */
     val headerOwner: String? = null,
-)
+) {
+    /** Batch refactor 6: [headers]+pemilik sebagai satu nilai; pemilik null = [url] sendiri. */
+    val owned: OwnedHeaders get() = OwnedHeaders(headers, headerOwner ?: url)
+}

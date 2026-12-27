@@ -1,6 +1,7 @@
 package app.dumulbungkus.download
 
 import android.util.Log
+import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.MediaKind
@@ -813,14 +814,7 @@ class ZipDownloader(
                 !it.hls && !it.dash && ResumeCheck.sameValidatorSource(state.validatorSource, it.tag)
             } ?: return ResumeCheck.ZipProbe.CHANGED to false
             check()
-            val req = Request.Builder().url(src.url)
-                .header("User-Agent", UA)
-                .apply {
-                    for ((name, value) in src.headers) header(name, value)
-                    header("Range", "bytes=$probeAt-$probeAt")
-                    ResumeCheck.ifRangeValidator(saved)?.let { header("If-Range", it) }
-                }
-                .build()
+            val req = RequestSpec(src.url, UA, src.headers, range = "bytes=$probeAt-$probeAt", ifRange = ResumeCheck.ifRangeValidator(saved)).build()
             val call = wire.client.newCall(req)
             activeCalls.add(call) // Jeda/Batal ikut memutus probe
             val verdict = try {
@@ -1280,27 +1274,18 @@ class ZipDownloader(
     }
 
     private fun buildRequest(src: DownloadSource, e: Entry): Request =
-        Request.Builder().url(src.url)
-            .header("User-Agent", UA)
-            .apply {
-                for ((name, value) in src.headers) header(name, value)
-                if (e.done > 0) {
-                    header("Range", "bytes=${e.done}-")
-                    // v0.36.587 (M11): hanya validator dari sumber yang sama; alamat segar sesudah
-                    // kedaluwarsa tetap tag sumber yang sama, sumber lain tidak ditebak validatornya.
-                    val v = e.validator
-                    ResumeCheck.ifRangeValidator(v)?.takeIf { ResumeCheck.sameValidatorSource(e.validatorSource, src.tag) }?.let { header("If-Range", it) }
-                }
-            }
-            .build()
+        // v0.36.587 (M11): If-Range hanya validator dari sumber yang sama.
+        RequestSpec(
+            src.url, UA, src.headers,
+            range = if (e.done > 0) "bytes=${e.done}-" else null,
+            ifRange = if (e.done > 0) ResumeCheck.ifRangeValidator(e.validator)
+                ?.takeIf { ResumeCheck.sameValidatorSource(e.validatorSource, src.tag) } else null,
+        ).build()
 
     /** HEAD tanpa auto-redirect -> ambil header Location (mis. link CDN bertanda tangan). Gagal = null. */
     private val headProbe = HeadProbe { url, headers ->
         try {
-            val req = Request.Builder().url(url).head()
-                .header("User-Agent", UA)
-                .apply { for ((name, value) in headers) header(name, value) }
-                .build()
+            val req = RequestSpec(url, UA, headers, head = true).build()
             val call = noRedirectClient.newCall(req)
             activeCalls.add(call) // supaya Jeda/Batal yang datang saat menghubungi server ikut memutusnya
             try {

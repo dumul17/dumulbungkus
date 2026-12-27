@@ -1,12 +1,12 @@
 package app.dumulbungkus.download
 
+import app.dumulbungkus.core.HttpClients
 import app.dumulbungkus.core.RedirectGuard
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -18,12 +18,7 @@ import java.util.concurrent.atomic.AtomicLong
  * lewat properti pendelegasi supaya titik pakainya tidak berubah.
  */
 internal class EngineWire {
-    val client: OkHttpClient = RedirectGuard.install(OkHttpClient.Builder())
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
+    val client: OkHttpClient = HttpClients.of(HttpClients.Preset.DOWNLOAD)
 
     /**
      * v0.36.642 r2: badan segmen/trek HLS-DASH selalu HTTP/1.1. Pekerja paralel bisa berhenti

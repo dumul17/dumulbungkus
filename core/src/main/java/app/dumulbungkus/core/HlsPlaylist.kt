@@ -15,4 +15,7 @@ class HlsPlaylist(
     val height: Int = 0,
     /** v0.36.646: pemilik [headers] kalau beda dari [url] final redirect; disaring per tujuan dari sini. Null = [url]. */
     val headerOwner: String? = null,
-)
+) {
+    /** Batch refactor 6: [headers]+pemilik sebagai satu nilai; pemilik null = [url] sendiri. */
+    val owned: OwnedHeaders get() = OwnedHeaders(headers, headerOwner ?: url)
+}

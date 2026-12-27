@@ -1,12 +1,12 @@
 package app.dumulbungkus.download
 
 import android.util.Log
+import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.ProbeReading
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.textCapped
-import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -219,17 +219,11 @@ internal class ChunkedTransport(
         for (attempt in 0 until CHUNK_TRIES) {
             if (stop.get() || isPaused()) throw IOException("dihentikan")
             if (attempt > 0) Thread.sleep(800L * attempt)
-            val req = Request.Builder().url(src.url)
-                .header("User-Agent", UA)
-                .apply { for ((name, value) in src.headers) header(name, value) }
-                .header("Range", "bytes=$a-$b")
-                .apply {
-                    // validator hanya dikirim ke sumber pemiliknya
-                    if (ResumeCheck.sameValidatorSource(e.validatorSource, src.tag)) {
-                        (chunkEtag.get() ?: chunkDate.get())?.let { header("If-Range", it) }
-                    }
-                }
-                .build()
+            // validator hanya dikirim ke sumber pemiliknya
+            val req = RequestSpec(
+                src.url, UA, src.headers, range = "bytes=$a-$b",
+                ifRange = if (ResumeCheck.sameValidatorSource(e.validatorSource, src.tag)) chunkEtag.get() ?: chunkDate.get() else null,
+            ).build()
             val call = wire.client.newCall(req)
             wire.activeCalls.add(call)
             var counted = 0 // byte percobaan ini yang sudah dilaporkan; ditarik lagi kalau percobaannya putus
