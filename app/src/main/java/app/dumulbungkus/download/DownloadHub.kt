@@ -415,6 +415,30 @@ object DownloadHub {
     internal fun planIncognito(ledger: Boolean, mergeIncognito: Boolean?): Boolean =
         !ledger || mergeIncognito == true
 
+    /**
+     * Murni, diuji v0.36.655: gabungan centangan beku + daftar catatan dari info beku yang sama ([ShareInfo.all]),
+     * bukan dari pohon Cek Beranda yang bisa sudah berganti link selagi dialog Lanjutkan menggantung.
+     */
+    internal fun unionInfo(info: ShareInfo, paths: Collection<String>): ShareInfo {
+        val keep = info.files.mapTo(HashSet()) { it.path } + paths
+        val all = info.all ?: info.files
+        return info.copy(files = all.filter { it.path in keep }, all = all)
+    }
+
+    /**
+     * Murni, diuji v0.36.655: segarkan hanya ukuran yang selesai diukur ([ShareInfo] Cek yang sama) ke info beku;
+     * daftar file, dlink, dan identitas beku tidak berubah. Pemanggil wajib memastikan link+penyamaran sama.
+     */
+    internal fun refreshSizes(frozen: ShareInfo, current: ShareInfo?): ShareInfo {
+        if (current == null) return frozen
+        val sizes = current.files.filter { !it.sizeUnknown }.associate { it.path to it.size }
+        if (sizes.isEmpty()) return frozen
+        return frozen.copy(
+            files = frozen.files.map { f -> sizes[f.path]?.let { f.copy(size = it, sizeUnknown = false) } ?: f },
+            all = frozen.all?.map { f -> sizes[f.path]?.let { f.copy(size = it, sizeUnknown = false) } ?: f },
+        )
+    }
+
     /** Murni, diuji v0.36.634/653: pesanan penyamaran kalau coba ulang/redo-nya penyamaran, atau unduhan segar dari Cek Grab penyamaran. */
     internal fun submitIncognito(retryIncognito: Boolean?, retryDoneIncognito: Boolean?, checkIncognito: Boolean = false): Boolean =
         retryIncognito == true || retryDoneIncognito == true || checkIncognito

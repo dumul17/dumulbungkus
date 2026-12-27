@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
  * v0.36.313 (bedah [DownloadFlow] batch 3): mode zip tanpa pemilih lokasi (zip di folder zip tersimpan) dipindah verbatim
  * dari [DownloadFlow]. Pintu publik `DownloadFlow.startZipAuto`/`startZipRetryAuto`/`onZipFolderPicked` tetap sebagai
  * penerus, jadi `ComposeHostActivity` tidak berubah. Tiga hal yang masih milik [DownloadFlow] masuk lewat lambda:
- * [ignoreWhileChecking], [startZip] (urutan baca-kosongkan `retryInfo`/`autoMerge` tetap di sana), dan [retryZipName].
+ * [ignoreWhileChecking], [startZip] (identitas tangkapan alur ini dioper ke sana), dan [retryZipName].
  * Kartu persiapan di kedua jalur sengaja `job = null` (zip kosong dibuat di tengah tahap, tidak aman dibatalkan).
  */
 internal class AutoZipFlow(
@@ -31,7 +31,7 @@ internal class AutoZipFlow(
     private val uiScope: CoroutineScope,
     private val onNotice: (text: CharSequence, long: Boolean) -> Unit,
     private val ignoreWhileChecking: () -> Boolean,
-    private val startZip: (Uri) -> Unit,
+    private val startZip: (Uri, CapturedStart) -> Unit,
     private val retryZipName: (Uri) -> String,
 ) {
     private fun say(res: Int, long: Boolean = false) = onNotice(ctx.getText(res), long)
@@ -67,8 +67,11 @@ internal class AutoZipFlow(
      */
     fun startZipAuto(pick: () -> Unit) {
         if (ignoreWhileChecking()) return
+        // v0.36.655 (M4): identitas beku dari onDownload menang atas Cek Beranda sekarang; pemilih folder zip
+        // dan coroutine persiapan tidak boleh mengganti link/info/penyamaran unduhan yang sudah diputuskan
+        val frozen = resumeState.resumeCtx
         // v0.36.629: sesudah pemilih folder zip, proses yang sempat mati kehilangan bahan Cek; beri tahu
-        val info = checkState.selectedInfo() ?: run {
+        val info = frozen?.info ?: checkState.selectedInfo() ?: run {
             say(R.string.picker_state_lost, long = true)
             return
         }
@@ -78,36 +81,69 @@ internal class AutoZipFlow(
             return
         }
         val name = retryState.pendingName
-        val link = checkState.currentLink
-        val privateGrab = checkState.incognito // v0.36.653 r2: tangkap sebelum coroutine, Cek bisa berganti selagi zip disiapkan
+        val link = frozen?.link ?: checkState.currentLink
+        val privateGrab = frozen?.incognito ?: checkState.incognito // v0.36.653 r2: tangkap sebelum coroutine
+        if (frozen == null) resumeState.resumeCtx = ResumeCtx(link, info, info.title, privateGrab)
+        // v0.36.655 r2: tangkap sesudah slot diisi, sebelum coroutine; kartu persiapan tidak memblokir layar,
+        // jadi Download B bisa menimpa slot selagi A disiapkan dan A tetap harus memakai identitas A
+        val mine = CapturedStart(resumeState.resumeCtx, retryState.retryInfo, retryState.redoName, retryState.redoSource, retryState.redoPlan)
+        val sized = if (Sessions.sameLink(link, checkState.currentLink) && privateGrab == checkState.incognito) {
+            DownloadHub.refreshSizes(info, checkState.selectedInfo())
+        } else {
+            info
+        }
         uiScope.launch {
             // v0.35.57: kartu persiapan tanpa Batal (job null): zip kosong dibuat di tengah tahap ini, jadi tidak aman dibatalkan
-            val pid = prepare.begin(info.title, R.string.prepare_stage_target, null)
+            val pid = prepare.begin(sized.title, R.string.prepare_stage_target, null)
             try {
                 val dir = withContext(Dispatchers.IO) { probe.usableZipDir(tree) }
                 if (dir == null) {
                     if (Prefs.zipFolder(ctx) == tree.toString()) Prefs.setZipFolder(ctx, null)
                     say(R.string.folder_saved_gone, long = true)
+                    resumeState.resumeCtx = mine.ctx // pemilih folder zip berikutnya milik alur ini
+                    retryState.retryInfo = mine.retry
+                    retryState.redoName = mine.redoName
+                    retryState.redoSource = mine.redoSource
+                    retryState.redoPlan = mine.redoPlan
                     pick()
                     return@launch
                 }
                 val keep = Prefs.keepFolders(ctx)
                 prepare.stage(pid, R.string.prepare_stage_zip)
-                when (val t = withContext(Dispatchers.IO) { prepareAutoZip(dir, name, link, info, keep) }) {
-                    is AutoZip.Complete ->
+                when (val t = withContext(Dispatchers.IO) { prepareAutoZip(dir, name, link, sized, keep) }) {
+                    is AutoZip.Complete -> {
+                        if (resumeState.resumeCtx === mine.ctx) resumeState.resumeCtx = null
+                        if (retryState.retryInfo === mine.retry) retryState.retryInfo = null
                         say(ctx.getString(R.string.zip_exists_complete, t.count), long = true)
-                    AutoZip.Failed ->
+                    }
+                    AutoZip.Failed -> {
+                        if (resumeState.resumeCtx === mine.ctx) resumeState.resumeCtx = null
+                        if (retryState.retryInfo === mine.retry) retryState.retryInfo = null
                         say(R.string.zip_create_fail, long = true)
-                    AutoZip.Busy ->
+                    }
+                    AutoZip.Busy -> {
+                        if (resumeState.resumeCtx === mine.ctx) resumeState.resumeCtx = null
+                        if (retryState.retryInfo === mine.retry) retryState.retryInfo = null
                         say(R.string.zip_target_busy, long = true)
+                    }
                     is AutoZip.Ready -> {
                         say(ctx.getString(R.string.zip_folder_use, dir.name.orEmpty()))
                         if (t.structureDiffers) say(R.string.zip_structure_differs, long = true)
-                        if (t.old != null && t.finalName != null) {
-                            retryState.retryInfo = RetryPlan(t.old, ZipDownloader().plan(info, keep, reserveReport = true), full = true, incognito = privateGrab)
+                        val mergePlan = if (t.old != null && t.finalName != null) {
                             retryState.autoMerge = t.uri to t.finalName
+                            RetryPlan(
+                                t.old, ZipDownloader().plan(sized, keep, reserveReport = true), full = true,
+                                link = link, title = sized.title, incognito = privateGrab,
+                            )
+                        } else {
+                            mine.retry
                         }
-                        startZip(t.uri) // kartunya diambil alih startZip (id baru), jadi finally di bawah tidak menutupnya
+                        // rencana gabungan dioper langsung, bukan lewat slot yang bisa milik unduhan lain;
+                        // kartunya diambil alih startZip (id baru), jadi finally di bawah tidak menutupnya
+                        startZip(
+                            t.uri,
+                            if (mergePlan === mine.retry) mine else CapturedStart(mine.ctx, mergePlan, null, null, null),
+                        )
                     }
                 }
             } finally {
@@ -130,15 +166,22 @@ internal class AutoZipFlow(
             return
         }
         val name = retryState.pendingName
+        // v0.36.655 r2: ctx + rencana coba ulang ditangkap sebelum coroutine, termasuk kalau salah satunya kosong
+        val mine = CapturedStart(resumeState.resumeCtx, retryState.retryInfo, retryState.redoName, retryState.redoSource, retryState.redoPlan)
         uiScope.launch {
             // v0.35.57: kartu persiapan tanpa Batal (zip kosong dibuat di tengah tahap ini)
-            val label = resumeState.resumeCtx?.title ?: checkState.check.value.info?.title.orEmpty()
+            val label = mine.ctx?.title ?: mine.retry?.title.orEmpty()
             val pid = prepare.begin(label, R.string.prepare_stage_target, null)
             try {
                 val dir = withContext(Dispatchers.IO) { probe.usableZipDir(tree) }
                 if (dir == null) {
                     if (Prefs.zipFolder(ctx) == tree.toString()) Prefs.setZipFolder(ctx, null)
                     say(R.string.folder_saved_gone, long = true)
+                    resumeState.resumeCtx = mine.ctx // pemilih biasa berikutnya milik alur ini
+                    retryState.retryInfo = mine.retry
+                    retryState.redoName = mine.redoName
+                    retryState.redoSource = mine.redoSource
+                    retryState.redoPlan = mine.redoPlan
                     fallback()
                     return@launch
                 }
@@ -152,13 +195,13 @@ internal class AutoZipFlow(
                     }
                 }
                 if (fresh == null) {
-                    retryState.retryInfo = null
-                    resumeState.resumeCtx = null
+                    if (retryState.retryInfo === mine.retry) retryState.retryInfo = null
+                    if (resumeState.resumeCtx === mine.ctx) resumeState.resumeCtx = null
                     say(R.string.zip_create_fail, long = true)
                     return@launch
                 }
                 say(ctx.getString(R.string.zip_folder_use, dir.name.orEmpty()))
-                startZip(fresh)
+                startZip(fresh, mine)
             } finally {
                 prepare.end(pid)
             }

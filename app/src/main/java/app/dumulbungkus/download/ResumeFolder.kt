@@ -164,6 +164,10 @@ internal class ResumeFolder(
     internal fun continueResume(old: Uri, forceKeep: Boolean? = null, ctx: ResumeCtx? = null) {
         // v0.35.50: ctx (ResumeJob) membawa file catatan sendiri; tanpa ctx = centangan Beranda seperti dulu
         val info = ctx?.info ?: checkState.selectedInfo() ?: return
+        // v0.36.655 (M3+M4): bekukan link+info+penyamaran satu kesatuan sebelum coroutine/dialog/pemilih.
+        // Lanjutkan zip lama dari centangan Grab penyamaran tetap penyamaran (tanpa sesi/ledger), dan Cek lain
+        // yang masuk selagi menunggu tidak mengganti link unduhan ini. ctx catatan biasa incognito=false.
+        val frozen = ctx ?: ResumeCtx(checkState.currentLink, info, info.title, checkState.incognito)
         if (forceKeep != null) applyKeepFromSession(forceKeep)
         uiScope.launch {
             val dl = ZipDownloader()
@@ -171,7 +175,7 @@ internal class ResumeFolder(
             val plan = dl.plan(info, keep, reserveReport = true)
             if (plan.isEmpty()) return@launch
             if (forceKeep != null) {
-                resumeWithPlan(old, plan, ctx)
+                resumeWithPlan(old, plan, frozen)
                 return@launch
             }
             // nama entry di zip lama lebih cocok dengan setelan struktur folder yang berlawanan? Kasih tahu, user yang memilih
@@ -186,16 +190,20 @@ internal class ResumeFolder(
             val here = plan.map { it.name }.toSet()
             val there = other.map { it.name }.toSet()
             if (names.count { it in there } > names.count { it in here }) {
-                dialogs.offer(PendingDialog.Structure(old, plan, other, keep, ctx)) // v0.36.166
+                dialogs.offer(PendingDialog.Structure(old, plan, other, keep, frozen)) // v0.36.166
             } else {
-                resumeWithPlan(old, plan, ctx)
+                resumeWithPlan(old, plan, frozen)
             }
         }
     }
 
     /** Lanjutkan dari zip lama dengan rencana [plan] (nama entry sudah mengikuti setelan struktur folder yang dipilih). */
     private fun resumeWithPlan(old: Uri, plan: List<FailedFile>, ctx: ResumeCtx? = null) {
-        retryState.retryInfo = RetryPlan(old, plan, full = true)
+        // v0.36.655: rencana membawa identitas beku yang sama (link/judul/penyamaran), bukan dibaca ulang dari Cek
+        retryState.retryInfo = RetryPlan(
+            old, plan, full = true,
+            link = ctx?.link.orEmpty(), title = ctx?.title.orEmpty(), incognito = ctx?.incognito == true,
+        )
         resumeState.resumeCtx = ctx // v0.35.50: link dan judul catatan dipakai startZip sesudah pemilih
         retryState.pendingName = retryState.redoName?.takeIf { retryState.redoSource == old }?.let { redoZipName(it) } ?: retryZipName(old)
         askThenPick()

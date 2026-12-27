@@ -339,6 +339,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     var resumeCtx: ResumeCtx? = null
 
+    /** v0.36.655 (M4): bekukan identitas unduhan segar (link+centangan+penyamaran) saat tombol Download ditekan. */
+    fun freezeDownloadIdentity(selected: ShareInfo, title: String) {
+        resumeCtx = ResumeCtx(currentLink, selected, title, checkIncognito)
+    }
+
     /** Pilih ulang yang menunggu Cek link-nya di Beranda (link catatan belum dimuat di Beranda). */
     var pendingReselect: ResumeRequest? = null
 

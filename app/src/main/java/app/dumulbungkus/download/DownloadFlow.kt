@@ -63,7 +63,7 @@ class DownloadFlow(
 
     private val autoZip = AutoZipFlow(
         ctx, probe, prepare, retryState, resumeState, checkState, uiScope, onNotice,
-        ::ignoreWhileChecking, ::startZip, ::retryZipName,
+        ::ignoreWhileChecking, ::startZipCaptured, ::retryZipName,
     )
 
     private val folderResume = ResumeFolder(
@@ -71,7 +71,7 @@ class DownloadFlow(
         onNotice, onSessionsChanged, ::redoZipName, ::retryZipName,
     )
 
-    private val submit = SubmitFlow(ctx, probe, queue, retryState, checkState, onNotice, onSessionsChanged)
+    private val submit = SubmitFlow(ctx, probe, queue, retryState, onNotice, onSessionsChanged)
 
     private val gate = BeginGate(
         ctx, probe, dialogs, prepare, retryState, uiScope,
@@ -109,6 +109,9 @@ class DownloadFlow(
     // ---------- mulai unduhan + coba ulang: lihat [StartFlow] (v0.36.318) ----------
 
     fun startZip(uri: Uri) = start.startZip(uri)
+
+    /** v0.36.655 r2: jalan AutoZip membawa identitas tangkapannya sendiri, bukan membaca slot bersama. */
+    private fun startZipCaptured(uri: Uri, mine: CapturedStart) = start.startZip(uri, mine)
 
     fun startFolderAt(saved: Uri?, pick: () -> Unit) = start.startFolderAt(saved, pick)
 

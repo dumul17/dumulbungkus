@@ -22,7 +22,6 @@ internal class SubmitFlow(
     private val probe: TargetProbe,
     private val queue: QueueControl,
     private val retryState: RetryState,
-    private val checkState: CheckState,
     private val onNotice: (text: CharSequence, long: Boolean) -> Unit,
     private val onSessionsChanged: () -> Unit,
 ) {
@@ -45,14 +44,14 @@ internal class SubmitFlow(
         retryDone: RetryPlan? = null, // v0.36.344: kartu Unduh penuh ulang, bukan bahan gabungan
         checkIncognito: Boolean = false, // v0.36.653: ditangkap sebelum dialog, bukan dibaca ulang dari Cek
     ) {
-        // v0.35.50: Lanjutkan dari ResumeJob memakai link catatan, bukan link Cek terakhir di Beranda
-        val curLink = ctx?.link ?: checkState.currentLink
+        // v0.36.655: link hanya dari identitas beku unduhan ini (ctx/rencana), tidak pernah Cek Beranda sekarang
+        val curLink = ctx?.link?.ifBlank { null } ?: retry?.link?.ifBlank { null } ?: retryDone?.link?.ifBlank { null } ?: ""
         // v0.35.35: pintu terakhir mode zip (ketuk dua kali cepat, atau dua pintu sekaligus): link dan file sudah tercakup
         // item lain, jadi zip kosong yang baru dibuat pemilih dibuang. Coba ulang sebagian (retry bukan full) tidak dicek.
         if (!toFolder && (retry == null || retry.full)) {
             val dup = queue.zipDuplicateOf(curLink, info.files.mapTo(HashSet()) { it.path }, Prefs.keepFolders(this.ctx))
             if (dup != null) {
-                retryState.autoMerge = null
+                if (retryState.autoMerge?.first == uri) retryState.autoMerge = null
                 probe.discardEmptyZip(uri)
                 queue.toastZipDuplicate(dup)
                 return
@@ -75,22 +74,22 @@ internal class SubmitFlow(
             this.ctx, uri,
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, keep,
         )
-        // v0.36.634/653: coba ulang dan unduhan segar dari Grab penyamaran tidak menulis catatan sesi/folder
-        // terakhir permanen. Cek penyamaran tidak diwarisi Lanjutkan/catatan lama (ctx/retry bukan null).
-        val freshCheckIncognito = retry == null && retryDone == null && ctx == null && checkIncognito
-        val incognito = DownloadHub.submitIncognito(retry?.incognito, retryDone?.incognito, freshCheckIncognito)
+        // v0.36.634/653/655: flag yang sampai sini sudah identitas beku unduhan ini (StartFlow/dialog), bukan
+        // Cek Beranda sekarang. Lanjutkan catatan biasa membawa false; Lanjutkan zip lama dari centangan Grab
+        // penyamaran membawa true lewat rencana+ctx beku, jadi sama-sama tidak menulis sesi/folder terakhir.
+        val incognito = DownloadHub.submitIncognito(retry?.incognito, retryDone?.incognito, checkIncognito)
         val session = if (incognito) {
             null
         } else if (!toFolder) {
-            zipSessionOf(uri, info, retry, ctx)
+            zipSessionOf(uri, info, retry, ctx, curLink)
         } else {
             Prefs.setLastFolder(this.ctx, uri.toString())
             // coba ulang folder hanya membawa file yang gagal: daftar lengkapnya tidak ditimpa
-            if (items == null) folderSessionOf(uri, info, ctx) else null
+            if (items == null) folderSessionOf(uri, info, curLink) else null
         }
         onSessionsChanged()
         val finalName = retryState.autoMerge?.takeIf { it.first == uri }?.second
-        retryState.autoMerge = null
+        if (retryState.autoMerge?.first == uri) retryState.autoMerge = null
         // v0.35.14 (Fase 5b): masuk antrean; service mengambilnya satu per satu. Lokasi simpan sudah dipilih di sini
         // coba ulang membawa bahan share lamanya sendiri: link dan judul diambil dari catatannya, bukan dari Cek terakhir
         val prev = if (!incognito && retry != null && !retry.full) Sessions.find(this.ctx, retry.source.toString(), null) else null
@@ -135,16 +134,17 @@ internal class SubmitFlow(
      * Catatan unduhan zip ini supaya "Lanjutkan dari zip lama" mengenalinya tanpa Cek dan memilih file lagi. Ditulis oleh
      * [DownloadLauncher.submit] (v0.36.185); null kalau menyusunnya gagal.
      */
-    private fun zipSessionOf(uri: Uri, info: ShareInfo, retry: RetryPlan?, ctx: ResumeCtx?): DlSession? {
+    private fun zipSessionOf(uri: Uri, info: ShareInfo, retry: RetryPlan?, ctx: ResumeCtx?, frozenLink: String): DlSession? {
         // coba ulang biasa hanya membawa file yang gagal: daftar lengkapnya diwarisi dari catatan zip lama
         val prev = retry?.takeIf { !it.incognito }?.let { Sessions.find(this.ctx, it.source.toString(), null) }
         val full = retry == null || retry.full
         val paths = if (full || prev == null) info.files.map { it.path } else prev.paths
-        val link = if (full) (ctx?.link ?: checkState.currentLink) else prev?.link ?: checkState.currentLink
+        // v0.36.655: link/judul sesi dari identitas beku unduhan ini, tidak pernah Cek Beranda saat dialog dijawab
+        val link = if (full) frozenLink else prev?.link ?: retry?.link?.ifBlank { null } ?: frozenLink
         val keep = if (full) Prefs.keepFolders(this.ctx) else prev?.keepFolders ?: Prefs.keepFolders(this.ctx)
         val title = when {
             retry == null -> info.title
-            retry.full -> ctx?.title ?: checkState.check.value.info?.title.orEmpty()
+            retry.full -> ctx?.title ?: retry.title.ifBlank { info.title }
             else -> prev?.title.orEmpty()
         }
         return runCatching {
@@ -153,13 +153,13 @@ internal class SubmitFlow(
     }
 
     /** Catatan unduhan mode folder supaya bisa dilanjutkan dari kartu Data (Cek link, centang file, unduh ke folder yang sama). */
-    private fun folderSessionOf(tree: Uri, info: ShareInfo, ctx: ResumeCtx?): DlSession? =
+    private fun folderSessionOf(tree: Uri, info: ShareInfo, frozenLink: String): DlSession? =
         runCatching {
             val name = DocumentFile.fromTreeUri(this.ctx, tree)?.name.orEmpty()
             DlSession(
                 zipUri = tree.toString(),
                 zipName = name,
-                link = ctx?.link ?: checkState.currentLink,
+                link = frozenLink,
                 title = info.title,
                 paths = info.files.map { it.path },
                 keepFolders = Prefs.keepFolders(this.ctx),

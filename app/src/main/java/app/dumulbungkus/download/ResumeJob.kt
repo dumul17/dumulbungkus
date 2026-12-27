@@ -10,7 +10,13 @@ import app.dumulbungkus.storage.ResumeRequest
  * link (sama bentuknya dengan `MainViewModel.selectedInfo`). Disimpan sementara di `MainViewModel.resumeCtx` dari
  * titik keputusan user (Lanjutkan atau Pilih folder lain, Lanjutkan zip) sampai unduhan masuk antrean.
  */
-class ResumeCtx(val link: String, val info: ShareInfo, val title: String)
+class ResumeCtx(
+    val link: String,
+    val info: ShareInfo,
+    val title: String,
+    /** v0.36.655: identitas beku satu unduhan; true = asal Grab penyamaran, tidak dicatat permanen. */
+    val incognito: Boolean = false,
+)
 
 /**
  * Keadaan panel proses Lanjutkan (`MainViewModel.resumeUi`). Null = tidak ada. Selama tidak null, panel modal tampil

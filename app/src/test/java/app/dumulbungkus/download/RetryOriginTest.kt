@@ -1,6 +1,8 @@
 package app.dumulbungkus.download
 
 import app.dumulbungkus.AkarSumber
+import app.dumulbungkus.core.RemoteFile
+import app.dumulbungkus.core.ShareInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,7 +32,7 @@ class RetryOriginTest {
     fun cobaUlangFolderMembawaKonteksAsal() {
         val start = src("StartFlow.kt")
         assertTrue("originLink(plan.link" in start)
-        assertTrue("ctx = ResumeCtx(link, info, title)" in start)
+        assertTrue("ctx = ResumeCtx(link, info, title, plan.incognito)" in start)
         // service mengisi asal rencana dari pesanan yang barusan jalan
         assertTrue("link = p.link, title = p.label" in src("DownloadService.kt"))
     }
@@ -76,7 +78,7 @@ class RetryOriginTest {
         assertTrue("gate.begin(plan.source, info, retry = plan" in start)
         // submit: tanpa sesi/folder terakhir, pesanan ledger=false
         val submit = src("SubmitFlow.kt")
-        assertTrue("DownloadHub.submitIncognito(retry?.incognito, retryDone?.incognito, freshCheckIncognito)" in submit)
+        assertTrue("DownloadHub.submitIncognito(retry?.incognito, retryDone?.incognito, checkIncognito)" in submit)
         assertTrue("ledger = !incognito" in submit)
         // coba ulang folder tidak boleh menjadi pesanan gabungan
         assertTrue("val merge = retry?.takeIf { !toFolder }" in submit)
@@ -107,13 +109,13 @@ class RetryOriginTest {
         assertTrue("check(url, inheritIncognito = false)" in vm)
         // zip otomatis yang menggabung zip lama membawa flag yang ditangkap sebelum coroutine
         val autoZip = src("AutoZipFlow.kt")
-        assertTrue("val privateGrab = checkState.incognito" in autoZip)
+        assertTrue("val privateGrab = frozen?.incognito ?: checkState.incognito" in autoZip)
         assertTrue("incognito = privateGrab" in autoZip)
-        // hanya unduhan segar yang mewarisi Cek; Lanjutkan/catatan lama tidak
+        // flag beku yang sampai SubmitFlow yang menentukan; SubmitFlow tidak membaca Cek Beranda lagi
         val submit = src("SubmitFlow.kt")
-        assertTrue("retry == null && retryDone == null && ctx == null && checkIncognito" in submit)
-        // flag ditangkap StartFlow dan dibawa dialog, bukan dibaca ulang sesudah Cek berganti
-        assertTrue("val checkIncognito = retry == null && ctx == null && checkState.incognito" in src("StartFlow.kt"))
+        assertTrue("checkState" !in submit)
+        // flag dari identitas beku StartFlow dan dibawa dialog, bukan dibaca ulang sesudah Cek berganti
+        assertTrue("val checkIncognito = frozen?.incognito ?: checkState.incognito" in src("StartFlow.kt"))
         assertTrue("incognito = d.incognito" in src("BeginGate.kt"))
     }
 
@@ -124,5 +126,59 @@ class RetryOriginTest {
         assertTrue("cookieProvider = { if (privateHeaders) \"\" else CookieStore.load(ctx) }" in extractor)
         // M2: batal-hapus membawa ledger rencana, jadi sink penyamaran tidak menghapus catatan persisten.
         assertTrue("FolderSink(this@DownloadService, p.uri, FolderSink.keyFor(p.link), ledger = p.ledger).deletePartials(names)" in src("DownloadService.kt"))
+    }
+
+    @Test
+    fun identitasUnduhanBekuSampaiAntrean() {
+        fun f(path: String, size: Long = 1, unknown: Boolean = false) =
+            RemoteFile(path = path, name = path, size = size, dlink = "x-$path", sizeUnknown = unknown)
+        // gabungan Lanjutkan dari info beku: centangan a + catatan b, c tidak ikut, urutan share dipertahankan
+        val frozen = ShareInfo("Album", listOf(f("a")), all = listOf(f("a"), f("b"), f("c")))
+        assertEquals(listOf("a", "b"), DownloadHub.unionInfo(frozen, listOf("b", "hilang")).files.map { it.path })
+        // segar ukuran hanya ukuran: file/dlink beku tidak diganti info Cek lain
+        val sized = DownloadHub.refreshSizes(
+            ShareInfo("Album", listOf(f("a", 0, unknown = true), f("b", 5))),
+            ShareInfo("Lain", listOf(f("a", 99), f("b", 0, unknown = true))),
+        )
+        assertEquals(listOf(99L, 5L), sized.files.map { it.size })
+        assertEquals("Album", sized.title)
+        // M3: Lanjutkan zip lama dari centangan penyamaran membawa flag+link beku ke rencana dan ctx
+        val resumeFolder = src("ResumeFolder.kt")
+        assertTrue("val frozen = ctx ?: ResumeCtx(checkState.currentLink, info, info.title, checkState.incognito)" in resumeFolder)
+        assertTrue("link = ctx?.link.orEmpty(), title = ctx?.title.orEmpty(), incognito = ctx?.incognito == true" in resumeFolder)
+        // M4: dialog pilihan Lanjutkan membekukan centangan saat dialog dibuat, gabungan dari info beku itu
+        val resumeFlow = src("ResumeFlow.kt")
+        assertTrue("ResumeCtx(checkState.currentLink, it, it.title, checkState.incognito)" in resumeFlow)
+        assertTrue("DownloadHub.unionInfo(it.info, d.session.paths)" in resumeFlow)
+        assertTrue("!checkState.incognito && Sessions.sameLink(session.link, checkState.currentLink)" in resumeFlow)
+        // M4: tombol Download membekukan identitas; AutoZip mengutamakan bekunya atas Cek sekarang
+        assertTrue("vm.freezeDownloadIdentity(selected, info.title)" in src("ComposeHostActivity.kt"))
+        assertTrue("resumeCtx = ResumeCtx(currentLink, selected, title, checkIncognito)" in src("MainViewModel.kt"))
+        val autoZip = src("AutoZipFlow.kt")
+        assertTrue("val info = frozen?.info ?: checkState.selectedInfo()" in autoZip)
+        assertTrue("link = link, title = sized.title, incognito = privateGrab" in autoZip)
+        // r2 lubang 1: Buka di Beranda yang menunggu verifikasi tidak memakai hasil Grab penyamaran
+        assertTrue("c.info.takeIf { !checkState.incognito }" in resumeFlow)
+        // r2 lubang 2: persiapan AutoZip/folder menangkap identitas sebelum coroutine, termasuk yang kosong;
+        // Download B yang menimpa slot selagi A disiapkan tidak mengganti ctx/retry A
+        assertEquals(2, Regex("val mine = CapturedStart\\(resumeState\\.resumeCtx, retryState\\.retryInfo").findAll(autoZip).count())
+        assertTrue("startZip(fresh, mine)" in autoZip)
+        assertTrue("if (mergePlan === mine.retry) mine else CapturedStart(mine.ctx, mergePlan, null, null, null)" in autoZip)
+        val start = src("StartFlow.kt")
+        assertTrue("fun startZip(uri: Uri, mine: CapturedStart? = null)" in start)
+        assertTrue("val retry = if (mine != null) mine.retry else retryState.retryInfo" in start)
+        assertTrue("val ctx = if (mine != null) mine.ctx else resumeState.resumeCtx" in start)
+        assertTrue("if (retryState.retryInfo === retry) retryState.retryInfo = null" in start)
+        assertTrue("if (resumeState.resumeCtx === ctx) resumeState.resumeCtx = null" in start)
+        assertTrue("startFolder(saved, mine)" in start)
+        assertTrue("fun startFolder(tree: Uri, mine: CapturedStart? = null)" in start)
+        assertTrue("::startZipCaptured" in src("DownloadFlow.kt"))
+        // slot autoMerge hanya dibersihkan pemilik Uri-nya, bukan unduhan lain yang sedang menunggu dialog
+        assertTrue("if (retryState.autoMerge?.first == d.uri) retryState.autoMerge = null" in src("BeginGate.kt"))
+        assertTrue("if (retryState.autoMerge?.first == uri) retryState.autoMerge = null" in src("SubmitFlow.kt"))
+        // sesi dari link beku, bukan Cek saat dialog dijawab
+        val submit = src("SubmitFlow.kt")
+        assertTrue("val link = if (full) frozenLink" in submit)
+        assertTrue("link = frozenLink," in submit)
     }
 }

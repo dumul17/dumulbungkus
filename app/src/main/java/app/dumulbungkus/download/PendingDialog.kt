@@ -83,7 +83,14 @@ sealed interface PendingDialog {
      * Layar Compose: zip dikenali dan sudah ada centangan, jadi user memilih daftar lama, centangannya, atau gabungan.
      * [bothCount] null = gabungan tidak ditawarkan (link catatan beda dengan hasil Cek sekarang).
      */
-    class ResumeChoice(val old: Uri, val session: DlSession, val mineCount: Int, val bothCount: Int?) : PendingDialog
+    class ResumeChoice(
+        val old: Uri,
+        val session: DlSession,
+        val mineCount: Int,
+        val bothCount: Int?,
+        /** v0.36.655: centangan saat dialog dibuat (link+info+penyamaran beku), bukan Cek Beranda saat dialog dijawab. */
+        val ctx: ResumeCtx? = null,
+    ) : PendingDialog
 
     /** Layar Compose: Lanjutkan dari catatan zip, tapi zip-nya tidak ditemukan atau izinnya hilang. */
     class ResumeGone(val session: DlSession) : PendingDialog

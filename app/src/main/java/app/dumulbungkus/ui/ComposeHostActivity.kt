@@ -234,9 +234,11 @@ class ComposeHostActivity : ComponentActivity() {
     private fun onDownload() {
         // v0.35.14: Download tidak lagi terkunci saat ada unduhan; yang baru masuk antrean (lokasi dipilih sekarang)
         val info = vm.check.value.info ?: return
-        if (vm.selectedInfo() == null) return
+        val selected = vm.selectedInfo() ?: return
         vm.retryInfo = null // unduhan baru, bukan coba ulang
-        vm.resumeCtx = null // dan bukan Lanjutkan dari catatan (v0.35.50)
+        // v0.36.655 (M4): bekukan link+centangan+penyamaran saat tombol Download ditekan; pemilih/dialog
+        // dan Grab/Cek lain sesudahnya tidak mengganti identitas unduhan ini
+        vm.freezeDownloadIdentity(selected, info.title)
         // v0.35.16: zip yang sama sudah berjalan atau menunggu: tahan sebelum pemilih lokasi (tidak ada zip kembar)
         if (vm.reselect?.let { Sessions.sameLink(it.session.link, vm.currentLink) } != true && flow.isZipDuplicate()) {
             GlassToast.makeText(this, R.string.queue_duplicate_zip, Toast.LENGTH_SHORT).show()

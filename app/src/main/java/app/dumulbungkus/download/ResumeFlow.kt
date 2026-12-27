@@ -126,7 +126,11 @@ internal class ResumeFlow(
             return
         }
         val both = if (Sessions.sameLink(session.link, checkState.currentLink)) checkState.unionCount(session.paths) else null
-        dialogs.current = PendingDialog.ResumeChoice(old, session, checkState.selectedCount, both)
+        // v0.36.655: bekukan centangan sekarang; Grab/Cek lain selagi dialog menggantung tidak mengganti identitasnya
+        val frozen = checkState.selectedInfo()?.let {
+            ResumeCtx(checkState.currentLink, it, it.title, checkState.incognito)
+        }
+        dialogs.current = PendingDialog.ResumeChoice(old, session, checkState.selectedCount, both, frozen)
     }
 
     fun resumeKnownGo(d: PendingDialog.ResumeKnown) {
@@ -139,10 +143,14 @@ internal class ResumeFlow(
         dialogs.current = null
         when (which) {
             0 -> startAutoResume(d.old, d.session)
-            1 -> folderResume.continueResume(d.old)
+            1 -> folderResume.continueResume(d.old, ctx = d.ctx)
             else -> {
-                checkState.selectOnly(d.session.paths, add = true)
-                folderResume.continueResume(d.old, d.session.keepFolders)
+                // v0.36.655: gabungan dari info beku dialog, bukan pohon Cek yang mungkin sudah link lain
+                val frozen = d.ctx
+                val union = frozen?.let {
+                    ResumeCtx(it.link, DownloadHub.unionInfo(it.info, d.session.paths), it.title, it.incognito)
+                }
+                folderResume.continueResume(d.old, d.session.keepFolders, union)
             }
         }
     }
@@ -156,7 +164,9 @@ internal class ResumeFlow(
         if (resumeState.resumeUi != null) return
         val c = checkState.check.value
         // hasil Cek Beranda untuk link yang sama sudah ada: dipakai langsung, tanpa Cek ulang
-        val known = c.info?.takeIf { !c.loading && Sessions.sameLink(session.link, checkState.currentLink) }
+        // v0.36.655: hasil Cek Grab penyamaran tidak dipakai ulang untuk Lanjutkan catatan biasa (header memori
+        // penyamaran tidak boleh masuk pesanan tercatat); Cek ulang link catatan sebagai profil biasa
+        val known = c.info?.takeIf { !c.loading && !checkState.incognito && Sessions.sameLink(session.link, checkState.currentLink) }
         resumeState.startResumeJob(ResumeRequest(old, session), known)
     }
 
@@ -198,7 +208,11 @@ internal class ResumeFlow(
             when {
                 c.info != null && !c.loading -> {
                     resumeState.pendingResume = null
-                    if (Sessions.sameLink(req.session.link, checkState.currentLink)) resumeState.startResumeJob(req, c.info)
+                    // v0.36.655 r2: Grab penyamaran link sama yang masuk selagi verifikasi web menunggu
+                    // tidak boleh jadi bahan Lanjutkan catatan biasa; Cek ulang sebagai profil biasa
+                    if (Sessions.sameLink(req.session.link, checkState.currentLink)) {
+                        resumeState.startResumeJob(req, c.info.takeIf { !checkState.incognito })
+                    }
                 }
                 c.error != null && !c.needsWeb && !c.loading -> resumeState.pendingResume = null // Cek gagal: pesannya sudah tampil
             }

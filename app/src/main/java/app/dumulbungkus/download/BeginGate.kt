@@ -91,7 +91,7 @@ internal class BeginGate(
             val clashing = try {
                 withContext(Dispatchers.IO) { probe.clashingNames(uri, info, items) }
             } catch (e: CancellationException) {
-                retryState.autoMerge = null
+                if (retryState.autoMerge?.first == uri) retryState.autoMerge = null
                 throw e
             } finally {
                 prepare.end(pid)
@@ -113,7 +113,7 @@ internal class BeginGate(
     /** Batal dari dialog nama bentrok (mode folder: folder pilihan user tidak pernah dihapus). */
     fun clashCancel(d: PendingDialog.Clash) {
         dialogs.current = null
-        retryState.autoMerge = null
+        if (retryState.autoMerge?.first == d.uri) retryState.autoMerge = null
     }
 
     // ---------- keputusan dari dialog ----------
@@ -125,7 +125,7 @@ internal class BeginGate(
 
     fun spaceCancel(d: PendingDialog.Space) {
         dialogs.current = null
-        retryState.autoMerge = null
+        if (retryState.autoMerge?.first == d.uri) retryState.autoMerge = null
         // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
         if (!d.toFolder) probe.discardEmptyZip(d.uri)
     }
@@ -146,12 +146,12 @@ internal class BeginGate(
     /** Batal dari dialog MP4 (hanya mode folder, folder pilihan user tidak pernah dihapus). */
     fun mp4Cancel(d: PendingDialog.Mp4) {
         dialogs.current = null
-        retryState.autoMerge = null
+        if (retryState.autoMerge?.first == d.uri) retryState.autoMerge = null
     }
 
     fun wifiCancel(d: PendingDialog.Wifi) {
         dialogs.current = null
-        retryState.autoMerge = null
+        if (retryState.autoMerge?.first == d.uri) retryState.autoMerge = null
         // folder pilihan user jangan pernah dihapus; hanya zip kosong buatan pemilih lokasi yang dibuang
         if (!d.toFolder) probe.discardEmptyZip(d.uri)
     }
