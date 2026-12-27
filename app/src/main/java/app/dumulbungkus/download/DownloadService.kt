@@ -431,7 +431,7 @@ class DownloadService : Service() {
                     throw IOException("zip hasil tidak terbukti utuh atau kosong")
                 }
                 // v0.36.582: zip terbukti utuh; umumkan supaya app lain tidak membaca ukuran basi 0 B
-                SafFinal.announce(this@DownloadService, p.uri, mime = "application/zip")
+                SafFinal.publish(this@DownloadService, p.uri, null, null, "application/zip", null)
             }
             // v0.36.562 (H4): entry luar rencana yang korup ikut hitungan gagal (gabungan tidak lengkap, zip lama tidak
             // terhapus otomatis), tapi bukan bahan coba ulang: tidak ada sumber unduhnya
@@ -661,7 +661,7 @@ class DownloadService : Service() {
         finish(lane, item, DownloadUi.Cancelled(p.toFolder, kept = keep))
         if (keep) {
             // v0.36.630: zip setengah jadi yang disimpan diumumkan ukuran sebenarnya ke app lain
-            if (!p.toFolder) SafFinal.announce(this, p.uri, mime = "application/zip")
+            if (!p.toFolder) SafFinal.publish(this, p.uri, null, null, "application/zip", null)
             return
         }
         if (p.toFolder) {
@@ -698,7 +698,7 @@ class DownloadService : Service() {
                 false
             }
             // v0.36.630: zip yang dibuang diumumkan hilang; kalau gagal dihapus, umumkan ukuran sebenarnya
-            SafFinal.announce(this@DownloadService, p.uri, mime = "application/zip", removed = deleted)
+            if (deleted) SafFinal.removed(this@DownloadService, p.uri, mime = "application/zip") else SafFinal.publish(this@DownloadService, p.uri, null, null, "application/zip", null)
         }
     }
 

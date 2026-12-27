@@ -40,13 +40,19 @@ object SafPerms {
      * Buang berkas buatan pemilih HANYA kalau benar-benar 0 B. Pemilih "simpan" juga bisa mengembalikan berkas lama
      * yang dipilih untuk ditimpa; berkas berisi (atau ukurannya tidak terbaca) dibiarkan. Blokir: thread IO.
      */
-    fun discardIfEmpty(ctx: Context, uri: Uri) {
-        try {
+    /**
+     * Hasil: true hanya kalau berkas kosong benar-benar terhapus. Pemanggil di app wajib
+     * mengumumkan penghapusan itu (SafFinal.removed); storage tidak bisa mengimpor SafFinal
+     * (arah modul), jadi keputusan mengumumkan tidak boleh hilang diam-diam di sini.
+     */
+    fun discardIfEmpty(ctx: Context, uri: Uri): Boolean {
+        return try {
             val size = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
                 ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
-            if (size == 0L) DocumentsContract.deleteDocument(ctx.contentResolver, uri)
+            size == 0L && DocumentsContract.deleteDocument(ctx.contentResolver, uri)
         } catch (_: Exception) {
             // gagal dibuang tidak masalah, berkas kosong saja
+            false
         }
     }
 

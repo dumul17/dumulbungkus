@@ -48,6 +48,7 @@ import app.dumulbungkus.vault.VaultExport
 import app.dumulbungkus.vault.VaultFormatException
 import app.dumulbungkus.vault.VaultMerge
 import app.dumulbungkus.vault.VaultSearch
+import app.dumulbungkus.download.SafFinal
 import app.dumulbungkus.storage.SafPerms
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -172,7 +173,7 @@ internal class VaultTransfer(
             // v0.36.629: proses mati selagi pemilih terbuka = cipherteks hilang; berkas .dbvx kosong
             // buatan pemilih dibuang dan user diberi tahu, bukan diam
             scope.launch(Dispatchers.IO) {
-                SafPerms.discardIfEmpty(ctx, uri)
+                if (SafPerms.discardIfEmpty(ctx, uri)) SafFinal.removed(ctx, uri)
             }
             toast(ctx.getString(R.string.picker_state_lost))
             return

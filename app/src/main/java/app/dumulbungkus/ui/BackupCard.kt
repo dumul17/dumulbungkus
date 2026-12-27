@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.backup.Backup
 import app.dumulbungkus.R
+import app.dumulbungkus.download.SafFinal
 import app.dumulbungkus.storage.SafPerms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -75,7 +76,7 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
                 // v0.36.629: proses mati selagi pemilih terbuka = isi segel hilang. Berkas kosong buatan
                 // pemilih dibuang dan user diberi tahu; tidak pernah menulis cadangan polos pengganti
                 scope.launch(Dispatchers.IO) {
-                    SafPerms.discardIfEmpty(ctx, uri)
+                    if (SafPerms.discardIfEmpty(ctx, uri)) SafFinal.removed(ctx, uri)
                 }
                 say(R.string.picker_state_lost)
             } else {

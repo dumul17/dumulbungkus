@@ -112,7 +112,7 @@ internal class StartFlow(
             // v0.36.629: proses mati selagi pemilih terbuka = bahan Cek hilang; zip kosong buatan pemilih
             // dibuang dan user diberi tahu, bukan diam meninggalkan zip 0 B yatim
             (frozen?.info ?: checkState.selectedInfo() ?: run {
-                uiScope.launch(Dispatchers.IO) { SafPerms.discardIfEmpty(this@StartFlow.ctx, uri) }
+                uiScope.launch(Dispatchers.IO) { if (SafPerms.discardIfEmpty(this@StartFlow.ctx, uri)) SafFinal.removed(this@StartFlow.ctx, uri) }
                 say(R.string.picker_state_lost, long = true)
                 return
             }).also { selected ->

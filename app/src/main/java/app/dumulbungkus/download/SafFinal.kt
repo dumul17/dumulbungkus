@@ -105,7 +105,46 @@ internal object SafFinal {
         return oldPath.takeIf { it != path }
     }
 
-    fun announce(
+    /**
+     * v0.36.666 (batch refactor 3, O1): satu pintu pengumuman mutasi SAF.
+     * [publish] untuk berkas/folder yang sesudah mutasi ada (final, rename, buat, pindah masuk);
+     * [oldDisplayName] wajib disebut eksplisit (null = memang tidak ada nama lama) supaya
+     * entri hantu nama `.part`/nama sebelum rename tidak tertinggal karena pemanggil lupa.
+     * [removed] untuk yang sesudah mutasi hilang. Panggil hanya sesudah mutasi terbukti
+     * sukses (close + rename/hapus selesai), tidak untuk `.part` yang masih ditulis.
+     */
+    fun publish(
+        ctx: Context,
+        uri: Uri,
+        parentUri: Uri?,
+        displayName: String?,
+        mime: String?,
+        oldDisplayName: String?,
+    ) = announce(ctx, uri, parentUri, displayName, mime, oldDisplayName, removed = false)
+
+    fun removed(
+        ctx: Context,
+        uri: Uri,
+        parentUri: Uri? = null,
+        displayName: String? = null,
+        mime: String? = null,
+    ) = announce(ctx, uri, parentUri, displayName, mime, oldDisplayName = null, removed = true)
+
+    /** Pengumuman ditunda sampai seluruh operasi terbukti sukses (salin/pindah Berkas). */
+    class Pending(
+        val uri: Uri,
+        val parent: Uri?,
+        val name: String?,
+        val mime: String? = null,
+        val oldName: String? = null,
+        val removed: Boolean = false,
+    ) {
+        fun fire(ctx: Context) =
+            if (removed) removed(ctx, uri, parent, name, mime)
+            else publish(ctx, uri, parent, name, mime, oldName)
+    }
+
+    private fun announce(
         ctx: Context,
         uri: Uri,
         parentUri: Uri? = null,

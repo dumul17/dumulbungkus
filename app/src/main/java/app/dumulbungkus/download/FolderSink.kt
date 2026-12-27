@@ -81,9 +81,13 @@ class FolderSink(
                         // berkas): jangan tulis ke sana, hasil akan yatim dari resume/
                         // ledger yang mencari nama rencana. Buang folder kosong alias.
                         Log.w(TAG, "folder dibuat dengan nama alias: $seg -> $actual")
-                        runCatching { created.delete() }
+                        if (runCatching { created.delete() }.getOrDefault(false)) {
+                            SafFinal.removed(ctx, created.uri, parent.uri, actual)
+                        }
                         throw (blockingFile(parent, seg)?.let { blockedFailure(it) } ?: failure())
                     }
+                    // v0.36.666 (O1): folder baru diumumkan sesudah benar-benar dibuat
+                    SafFinal.publish(ctx, created.uri, parent.uri, created.name ?: seg, null, null)
                     created
                 }
             }
@@ -324,8 +328,9 @@ class FolderSink(
 
     /** `.part` lama yang tidak boleh disambung: kosong = dibuang, ada isinya = diganti nama (tidak pernah dihapus). */
     private fun setAside(dir: DocumentFile, existing: DocumentFile, fileName: String, fullName: String) {
+        val oldPartName = existing.name ?: (fileName + suffix)
         if (existing.length() <= 0L) {
-            existing.delete()
+            if (existing.delete()) SafFinal.removed(ctx, existing.uri, dir.uri, oldPartName)
             identityRemove(fullName)
             return
         }
@@ -333,6 +338,8 @@ class FolderSink(
         if (!existing.renameTo(newFile + suffix)) throw failure() // gagal ganti nama: berhenti, jangan hapus
         // v0.36.575 (M13): nama aktual sesudah rename yang dicatat, bukan yang diminta
         val actual = existing.name?.removeSuffix(suffix)?.takeIf { it.isNotEmpty() } ?: newFile
+        // v0.36.666 (O1): sisa yang disisihkan diumumkan nama barunya, nama lama dibersihkan
+        SafFinal.publish(ctx, existing.uri, dir.uri, actual + suffix, null, oldPartName)
         val prefix = fullName.substringBeforeLast('/', "")
         val newFull = if (prefix.isEmpty()) actual else "$prefix/$actual"
         identityMove(fullName, newFull)
@@ -482,6 +489,7 @@ class FolderSink(
         val f = part ?: return null
         val dir = partDir ?: return null
         part = null
+        val partActual = f.name ?: (finalName + suffix) // v0.36.666 (O1): tangkap sebelum rename
         val old = dir.findFile(finalName)
         var aside: DocumentFile? = null
         var target = finalName
@@ -494,6 +502,7 @@ class FolderSink(
                 Log.i(TAG, "penyamaran, nama sudah dipakai, file baru: $curName -> $target")
             } else if (old.length() <= 0L || sameContent(old, f)) {
                 if (!old.delete()) throw failure()
+                SafFinal.removed(ctx, old.uri, dir.uri, finalName)
             } else if (clash.keepsExisting()) {
                 // v0.36.124: yang lama tidak disentuh, yang baru memakai nama bebas. v0.36.151: juga untuk Lewati (bentrok yang muncul
                 // selama unduhan jalan; datanya sudah terunduh, jadi disimpan dengan nama bebas, bukan membuang atau mengganti nama yang lama)
@@ -504,23 +513,29 @@ class FolderSink(
                 val newName = asideName(dir, finalName)
                 if (!old.renameTo(newName)) throw failure()
                 aside = old
+                SafFinal.publish(ctx, old.uri, dir.uri, old.name ?: newName, null, finalName)
                 Log.i(TAG, "file lama disisihkan: $curName -> $newName")
             }
         }
         if (!f.renameTo(target)) {
-            aside?.renameTo(finalName) // kembalikan nama file lama
+            val asideNameBefore = aside?.name
+            if (aside?.renameTo(finalName) == true) {
+                SafFinal.publish(ctx, aside.uri, dir.uri, finalName, null, asideNameBefore)
+            }
             throw failure()
         }
         // v0.36.575 (M13): nama aktual sesudah rename yang dilaporkan dan dicatat. Penyedia yang
         // mengubah nama diam-diam dulu membuat ledger/remux mencari nama rencana yang tidak ada.
         val actual = f.name?.takeIf { it.isNotEmpty() } ?: target
         if (actual != target) Log.i(TAG, "nama aktual beda dari rencana: $curName -> $actual")
-        if (clash == NameClash.OVERWRITE && aside != null && !aside.delete()) {
-            Log.w(TAG, "file lama tidak bisa dihapus setelah ditimpa, dibiarkan sebagai ${aside.name}")
+        if (clash == NameClash.OVERWRITE && aside != null) {
+            val asideName = aside.name
+            if (aside.delete()) SafFinal.removed(ctx, aside.uri, dir.uri, asideName)
+            else Log.w(TAG, "file lama tidak bisa dihapus setelah ditimpa, dibiarkan sebagai ${aside.name}")
         }
         identityRemove(curName) // utuh: identitas tidak diperlukan lagi
         // v0.36.582: rename final selesai; umumkan supaya app lain tidak membaca ukuran basi 0 B
-        SafFinal.announce(ctx, f.uri, dir.uri, actual)
+        SafFinal.publish(ctx, f.uri, dir.uri, actual, null, partActual)
         return CompletedFile(dir, actual, recordLedger(curName, dir, actual))
     }
 
@@ -595,9 +610,11 @@ class FolderSink(
             // yang belum terbukti milik jalur normal (bisa sisa privat lama).
             if (legacyQuarantined(name)) continue
             try {
+                val partName = f.name ?: (parts.last() + suffix)
                 if (f.delete()) {
                     n++
                     identityRemove(name)
+                    SafFinal.removed(ctx, f.uri, dir.uri, partName)
                 }
             } catch (_: Exception) {
                 // sisa yang tidak bisa dihapus dibiarkan

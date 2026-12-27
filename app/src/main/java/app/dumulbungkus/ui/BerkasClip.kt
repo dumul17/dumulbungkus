@@ -76,10 +76,8 @@ internal fun freePasteName(name: String, usedLower: Set<String>): String {
     return "$base ($i)$ext"
 }
 
-/** v0.36.585: pengumuman ditunda sampai seluruh salin/pindah terbukti sukses, supaya kegagalan tidak meninggalkan entri hantu. */
-private class PendingAnnounce(val uri: Uri, val parent: Uri?, val name: String?, val oldName: String? = null, val removed: Boolean = false) {
-    fun fire(ctx: Context) = SafFinal.announce(ctx, uri, parent, name, oldDisplayName = oldName, removed = removed)
-}
+// v0.36.666 (O1): pengumuman ditunda memakai SafFinal.Pending satu pintu, mime ikut dibawa
+// (dulu mime salin/pindah dibuang di announceTree/PendingAnnounce lama).
 
 private fun actualPasteName(ctx: Context, uri: Uri, fallback: String): String = runCatching {
     ctx.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
@@ -99,8 +97,8 @@ private fun usedNames(ctx: Context, destParent: Uri): Set<String> {
 }
 
 /** Umumkan hasil bawaan penyedia; folder ikut isinya satu-satu supaya file media di dalamnya terindeks. */
-private fun announceTree(ctx: Context, tree: Uri, uri: Uri, parent: Uri, name: String, mime: String) {
-    SafFinal.announce(ctx, uri, parent, actualPasteName(ctx, uri, name))
+internal fun announceTree(ctx: Context, tree: Uri, uri: Uri, parent: Uri?, name: String, mime: String) {
+    SafFinal.publish(ctx, uri, parent, actualPasteName(ctx, uri, name), mime.takeIf { it != DocumentsContract.Document.MIME_TYPE_DIR }, null)
     if (mime != DocumentsContract.Document.MIME_TYPE_DIR) return
     val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return
     for (k in listDir(ctx, tree, id).orEmpty()) {
@@ -109,8 +107,8 @@ private fun announceTree(ctx: Context, tree: Uri, uri: Uri, parent: Uri, name: S
 }
 
 /** v0.36.585: kumpulkan pohon asal sebelum pindah/hapus, supaya entri lama anak folder ikut dibersihkan dari indeks. */
-private fun collectRemoved(ctx: Context, tree: Uri, uri: Uri, parent: Uri?, name: String, mime: String, out: MutableList<PendingAnnounce>) {
-    out.add(PendingAnnounce(uri, parent, name, removed = true))
+internal fun collectRemoved(ctx: Context, tree: Uri, uri: Uri, parent: Uri?, name: String, mime: String, out: MutableList<SafFinal.Pending>) {
+    out.add(SafFinal.Pending(uri, parent, name, mime.takeIf { it != DocumentsContract.Document.MIME_TYPE_DIR }, removed = true))
     if (mime != DocumentsContract.Document.MIME_TYPE_DIR) return
     val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return
     for (k in listDir(ctx, tree, id).orEmpty()) {
@@ -132,14 +130,14 @@ private fun copyManual(
     name: String,
     mime: String,
     destParent: Uri,
-    pending: MutableList<PendingAnnounce>,
+    pending: MutableList<SafFinal.Pending>,
 ): Uri? {
     val r = ctx.contentResolver
     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
         val dirName = freePasteName(name, usedNames(ctx, destParent))
         val dir = DocumentsContract.createDocument(r, destParent, mime, dirName) ?: return null
         var ok = false
-        val mine = ArrayList<PendingAnnounce>()
+        val mine = ArrayList<SafFinal.Pending>()
         try {
             val kids = listDir(ctx, tree, srcId)
             if (kids != null) {
@@ -155,7 +153,7 @@ private fun copyManual(
             if (!ok) runCatching { DocumentsContract.deleteDocument(r, dir) } // juga kalau izin ditolak di tengah jalan
         }
         if (!ok) return null
-        pending.add(PendingAnnounce(dir, destParent, actualPasteName(ctx, dir, dirName)))
+        pending.add(SafFinal.Pending(dir, destParent, actualPasteName(ctx, dir, dirName)))
         pending.addAll(mine)
         return dir
     }
@@ -174,7 +172,7 @@ private fun copyManual(
             val partActual = actualPasteName(ctx, dst, SafFinal.partName(finalName))
             done = DocumentsContract.renameDocument(r, dst, finalName)
             if (done != null) {
-                pending.add(PendingAnnounce(done, destParent, actualPasteName(ctx, done, finalName), oldName = partActual))
+                pending.add(SafFinal.Pending(done, destParent, actualPasteName(ctx, done, finalName), mime, oldName = partActual))
             }
         }
     } catch (e: SecurityException) {
@@ -193,9 +191,9 @@ private fun copyManual(
  * satu-satunya yang utuh. Jalankan di IO.
  */
 private fun moveByCopy(ctx: Context, tree: Uri, item: ClipItem, src: Uri, dest: Uri): Boolean {
-    val pending = ArrayList<PendingAnnounce>()
+    val pending = ArrayList<SafFinal.Pending>()
     val copy = copyManual(ctx, tree, item.docId, item.name, item.mime, dest, pending) ?: return false
-    val gone = ArrayList<PendingAnnounce>()
+    val gone = ArrayList<SafFinal.Pending>()
     val srcParent = item.parentId.takeIf { it.isNotEmpty() }
         ?.let { DocumentsContract.buildDocumentUriUsingTree(tree, it) }
     collectRemoved(ctx, tree, src, srcParent, item.name, item.mime, gone)
@@ -235,7 +233,7 @@ internal fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, ite
                     skipped++
                     continue
                 }
-                val gone = ArrayList<PendingAnnounce>()
+                val gone = ArrayList<SafFinal.Pending>()
                 if (it.parentId.isNotEmpty()) {
                     collectRemoved(
                         ctx, tree, src,
@@ -278,7 +276,7 @@ internal fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, ite
                     announceTree(ctx, tree, copied, dest, it.name, it.mime) // v0.36.585
                     ok++
                 } else {
-                    val pending = ArrayList<PendingAnnounce>()
+                    val pending = ArrayList<SafFinal.Pending>()
                     if (copyManual(ctx, tree, it.docId, it.name, it.mime, dest, pending) != null) {
                         pending.forEach { p -> p.fire(ctx) }
                         ok++

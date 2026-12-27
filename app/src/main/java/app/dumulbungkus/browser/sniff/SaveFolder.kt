@@ -71,7 +71,7 @@ internal object SaveFolder {
             } catch (_: Exception) {
                 null
             } ?: finalName
-            SafFinal.announce(app, done, root.uri, actual, oldDisplayName = partActual)
+            SafFinal.publish(app, done, root.uri, actual, null, partActual)
             return actual
         } catch (_: Exception) {
             if (done == null) {
@@ -80,7 +80,7 @@ internal object SaveFolder {
                 } catch (_: Exception) {
                     false
                 }
-                SafFinal.announce(app, doc.uri, root.uri, partActual, removed = deleted)
+                if (deleted) SafFinal.removed(app, doc.uri, root.uri, partActual) else SafFinal.publish(app, doc.uri, root.uri, partActual, null, null)
             }
             return null
         }

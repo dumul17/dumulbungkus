@@ -229,7 +229,7 @@ internal class TargetProbe(private val ctx: Context) {
         } catch (_: Exception) {
             false
         }
-        SafFinal.announce(ctx, uri, mime = "application/zip", removed = deleted)
+        if (deleted) SafFinal.removed(ctx, uri, mime = "application/zip") else SafFinal.publish(ctx, uri, null, null, "application/zip", null)
     }
 
     /** Ukuran file [uri] dalam byte; 0 kalau tidak terbaca. */

@@ -1,0 +1,1 @@
+Batch refactor 3: pengumuman berkas satu pintu. Hapus, ganti nama, dan buat berkas atau folder manual kini diumumkan ke app lain, dan nama sementara lama dibersihkan supaya tidak ada entri hantu.

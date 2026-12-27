@@ -43,6 +43,7 @@ import app.dumulbungkus.core.TemaMode
 import app.dumulbungkus.core.ThemeContrast
 import app.dumulbungkus.core.ThemeJson
 import app.dumulbungkus.core.ThemePalette
+import app.dumulbungkus.download.SafFinal
 import app.dumulbungkus.storage.SafPerms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -97,7 +98,7 @@ internal fun TemaCard() {
         if (uri != null && teks == null) {
             // v0.36.629: proses mati selagi pemilih terbuka; berkas kosong dibuang, user diberi tahu
             scope.launch(Dispatchers.IO) {
-                SafPerms.discardIfEmpty(ctx, uri)
+                if (SafPerms.discardIfEmpty(ctx, uri)) SafFinal.removed(ctx, uri)
             }
             say(R.string.picker_state_lost)
         } else if (uri != null && teks != null) {

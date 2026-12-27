@@ -146,9 +146,12 @@ internal fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
     }
     return try {
         TsRemux.remux(ctx, docUri(tree, e), dst, e.size, onPct) { job?.isActive == false }
+        // v0.36.666 (O1): nama .part aktual ditangkap SEBELUM rename; sesudah rename
+        // actualName(dst) membaca nama final, hantu .part tidak pernah dibersihkan
+        val partActual = actualName(ctx, dst, SafFinal.partName(outName))
         val done = DocumentsContract.renameDocument(ctx.contentResolver, dst, outName) // v0.36.584
             ?: throw java.io.IOException("ganti nama .part gagal")
-        SafFinal.announce(ctx, done, parent, outName, "video/mp4", oldDisplayName = actualName(ctx, dst, SafFinal.partName(outName))) // v0.36.583: MP4 manual final diumumkan
+        SafFinal.publish(ctx, done, parent, actualName(ctx, done, outName), "video/mp4", partActual) // v0.36.583: MP4 manual final diumumkan
         RemuxOutcome(true)
     } catch (c: TsRemux.Cancelled) {
         dropDst()
@@ -182,9 +185,10 @@ internal fun audioEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
     }
     return try {
         AudioExtract.extract(ctx, docUri(tree, e), dst, onPct) { job?.isActive == false }
+        val partActual = actualName(ctx, dst, SafFinal.partName(outName)) // v0.36.666 (O1): sebelum rename
         val done = DocumentsContract.renameDocument(ctx.contentResolver, dst, outName) // v0.36.584
             ?: throw java.io.IOException("ganti nama .part gagal")
-        SafFinal.announce(ctx, done, parent, outName, "audio/mp4", oldDisplayName = actualName(ctx, dst, SafFinal.partName(outName))) // v0.36.583: M4A manual final diumumkan
+        SafFinal.publish(ctx, done, parent, actualName(ctx, done, outName), "audio/mp4", partActual) // v0.36.583: M4A manual final diumumkan
         RemuxOutcome(true)
     } catch (c: AudioExtract.Cancelled) {
         dropDst()

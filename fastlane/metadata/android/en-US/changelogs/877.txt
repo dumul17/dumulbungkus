@@ -1,0 +1,1 @@
+Refactor batch 3: one door for file announcements. Manual delete, rename, and create now notify other apps, and old temporary names are cleaned up so no ghost entries remain.
