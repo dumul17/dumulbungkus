@@ -45,8 +45,8 @@ class BeginGateBoundaryTest {
         }
         // urutan dialog dan flag penjaga pertanyaan ganda ikut apa adanya
         val src = g.joinToString("\n")
-        assertTrue(src.indexOf("PendingDialog.Mp4(") < src.indexOf("askClash(uri, info, retry, items, ctx, convertMp4)"))
-        assertTrue(src.indexOf("askClash(uri, info, retry, items, ctx, convertMp4)") < src.indexOf("PendingDialog.Wifi(uri"))
+        assertTrue(src.indexOf("PendingDialog.Mp4(") < src.indexOf("askClash(uri, info, retry, items, ctx, convertMp4, incognito)"))
+        assertTrue(src.indexOf("askClash(uri, info, retry, items, ctx, convertMp4, incognito)") < src.indexOf("PendingDialog.Wifi(uri"))
         assertTrue(g.any { "!mp4Asked" in it } && g.any { "!clashAsked" in it })
         // kalau batal: autoMerge dikosongkan, zip kosong dibuang hanya di mode zip
         assertEquals(5, g.count { "retryState.autoMerge = null" in it })

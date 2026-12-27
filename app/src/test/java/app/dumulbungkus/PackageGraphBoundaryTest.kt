@@ -71,7 +71,7 @@ class PackageGraphBoundaryTest {
         "browser>script" to 16,
         "browser>vault" to 18, // v0.36.405 batch 6: AutofillPrompt 4 + VaultUnlockDialog 1; v0.36.407 BrowserActivity +CaptureKind
         "browser>vaultsession" to 5, // v0.36.622: BrowserActivity +VaultClip (fokus browser membersihkan clipboard); v0.36.405: CapturePrompt + AutofillPrompt + VaultUnlockDialog; v0.36.407 BrowserLifecycle latar vault
-        "browser>storage" to 19, // v0.36.629: BrowserActivity +SafPerms; // v0.36.612: BrowserStore membersihkan SniffHeaders ikut riwayat/cookie; v0.36.476: BrowserActivity + SearchWidgetActivity memuat tema (TemaStore)
+        "browser>storage" to 20, // v0.36.653: SniffViews menitipkan header Grab penyamaran memori saja (SniffHeaders); v0.36.629: BrowserActivity +SafPerms; // v0.36.612: BrowserStore membersihkan SniffHeaders ikut riwayat/cookie; v0.36.476: BrowserActivity + SearchWidgetActivity memuat tema (TemaStore)
         "download>core" to 51, // v0.36.563 (H6): ZipNames.planNames memakai core.RemoteFile
         "download>extract" to 7,
         "download>media" to 12,
