@@ -2288,7 +2288,9 @@ class ZipDownloaderHlsTest {
         val dl = ZipDownloader(extractorFor = { extractor })
         val file = RemoteFile(
             path = "/Album/video.dash", name = "video.dash",
-            size = video.size.toLong(), dlink = "${server.base}/dash/video.mp4",
+            // total probe = video + suara; kalau hanya video, sisa sebesar video
+            // sudah sama dengan total rencana dan engine selesai tanpa probe suara
+            size = video.size.toLong() + 50_000L, dlink = "${server.base}/dash/video.mp4",
         )
         val plan = dl.plan(share(file), keepFolders = true, reserveReport = false)
         val name = plan.single().name
