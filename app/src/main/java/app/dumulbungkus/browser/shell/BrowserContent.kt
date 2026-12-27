@@ -12,6 +12,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.browser.sniff.DownloadBanner
 import app.dumulbungkus.browser.sniff.GrabBanner
 import app.dumulbungkus.browser.tab.SniffHit
+import app.dumulbungkus.browser.tab.TabContext
 
 /**
  * v0.36.290: lapisan konten halaman (spanduk "Ambil file"/"Unduh"/popup, cari di halaman, saran alamat, halaman tab baru, dan
@@ -29,7 +30,7 @@ internal class BrowserContent(
     interface Host {
         val web: WebView
         val pageUrl: String
-        val incognito: Boolean
+        val context: TabContext
         val blockedPopup: String?
         val blockedPopupIncognito: Boolean
 
@@ -63,7 +64,7 @@ internal class BrowserContent(
         val closeButton = { onClose: () -> Unit -> iconButton(R.drawable.ic_close, act.getString(R.string.br_browser_close), 12, onClose) }
         val downloadBanner = DownloadBanner(act, ink, closeButton) { host.download(it) }
         // spanduk "Ambil file" di atas halaman: link share yang dikenal ekstraktor dioper ke Cek di Beranda (seperti menu Bagikan)
-        val grabBanner = GrabBanner(act, ink, closeButton, pageUrl = { host.pageUrl }, incognito = { host.incognito }, headersFor = { url, referer -> host.headersFor(url, referer) })
+        val grabBanner = GrabBanner(act, ink, closeButton, pageUrl = { host.pageUrl }, context = { host.context }, headersFor = { url, referer -> host.headersFor(url, referer) })
 
         val popupBar = PopupBar(act, ink, banner = { downloadBanner.view }, blocked = { host.blockedPopup }, blockedIncognito = { host.blockedPopupIncognito }, onOpen = { host.openBlockedPopup() })
 

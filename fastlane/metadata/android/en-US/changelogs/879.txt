@@ -1,0 +1,1 @@
+Internal tidy-up: foundation for incognito tab context. Behavior unchanged.

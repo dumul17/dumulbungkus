@@ -6,6 +6,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.tab.BrowserStore
+import app.dumulbungkus.browser.tab.TabContext
 import app.dumulbungkus.browser.tools.BrowserTools
 
 /**
@@ -15,7 +16,7 @@ import app.dumulbungkus.browser.tools.BrowserTools
 internal class PageActions(
     private val activity: AppCompatActivity,
     private val web: () -> WebView,
-    private val incognito: () -> Boolean,
+    private val context: () -> TabContext,
 ) {
     /** v0.36.29: sumber HTML halaman aktif ([BrowserTools.showSource]); DOM dipakai kalau pengambilan ulang gagal. */
     fun showSource() {
@@ -24,7 +25,7 @@ internal class PageActions(
             BrowserToast.makeText(activity, activity.getString(R.string.br_browser_no_page), Toast.LENGTH_SHORT).show()
             return
         }
-        BrowserTools.showSource(activity, url, web().settings.userAgentString.orEmpty(), incognito()) { cb ->
+        BrowserTools.showSource(activity, url, web().settings.userAgentString.orEmpty(), context().incognito) { cb ->
             web().evaluateJavascript("document.documentElement.outerHTML") { cb(BrowserTools.decodeJsString(it)) }
         }
     }

@@ -91,6 +91,7 @@ import app.dumulbungkus.browser.tab.Incognito
 import app.dumulbungkus.browser.tab.IncognitoTabs
 import app.dumulbungkus.browser.tab.SniffHit
 import app.dumulbungkus.browser.tab.TabAgent
+import app.dumulbungkus.browser.tab.TabContext
 import app.dumulbungkus.browser.tab.TabOps
 import app.dumulbungkus.browser.tab.TabPlan
 import app.dumulbungkus.browser.tools.AdShape
@@ -411,7 +412,7 @@ class BrowserActivity : AppCompatActivity() {
         download = { downloads.start(it) },
     )
 
-    private val adPicker = AdPicker(this, { web }, { pageUrl }, { onStart }, { curTab().incognito })
+    private val adPicker = AdPicker(this, { web }, { pageUrl }, { onStart }, { tabContext() })
 
     private val adblockSheet = AdblockSheet(this, object : AdblockSheet.Page {
         override val web: WebView get() = this@BrowserActivity.web
@@ -461,13 +462,13 @@ class BrowserActivity : AppCompatActivity() {
         .build()
 
     /** v0.36.279: Mode malam, Hapus data, dan Terjemahkan dari menu (dipindah ke [PageModes]). */
-    private val pageModes = PageModes(this, web = { web }, incognito = { curTab().incognito }, onStart = { onStart }, translator = translator, applyNight = { w, on -> webFactory.applyNight(w, on) })
+    private val pageModes = PageModes(this, web = { web }, context = { tabContext() }, onStart = { onStart }, translator = translator, applyNight = { w, on -> webFactory.applyNight(w, on) })
 
     /** v0.36.278: Mode desktop dan Agen pengguna per tab (dipindah ke [TabAgent]). */
     private val tabAgent = TabAgent(this, web = { web }, curTab = { curTab() }, onStart = { onStart }, chromeUa = { webFactory.chromeUa() }, persistTabs = { persistTabs() })
 
     /** v0.36.276: bookmark, pintasan, dan lihat sumber halaman aktif (dipindah ke [PageActions]). */
-    private val pageActions = PageActions(this, web = { web }, incognito = { curTab().incognito })
+    private val pageActions = PageActions(this, web = { web }, context = { tabContext() })
 
     /** v0.36.282: mode penyamaran di daftar tab (dipindah ke [IncognitoTabs]); tab dan penyimpanannya tetap di sini lewat Host. */
     private val incognitoTabs = IncognitoTabs(
@@ -664,7 +665,7 @@ class BrowserActivity : AppCompatActivity() {
         this, probePool, probeClient,
         web = { web },
         headersFor = { url, referer -> headersFor(url, referer) },
-        incognito = { curTab().incognito },
+        context = { tabContext() },
         enqueue = { downloads.enqueue(it) },
     )
 
@@ -855,7 +856,7 @@ class BrowserActivity : AppCompatActivity() {
             object : BrowserContent.Host {
                 override val web: WebView get() = this@BrowserActivity.web
                 override val pageUrl: String get() = this@BrowserActivity.pageUrl
-                override val incognito: Boolean get() = curTab().incognito
+                override val context: TabContext get() = tabContext()
                 override val blockedPopup: String? get() = this@BrowserActivity.lastBlockedPopup
                 override val blockedPopupIncognito: Boolean get() = this@BrowserActivity.lastBlockedPopupIncognito
                 override fun wrappedWeb(): View {
@@ -1004,6 +1005,9 @@ class BrowserActivity : AppCompatActivity() {
      * berakhir, alamat sesi lama dibuang walau sesi penyamaran baru sudah lahir.
      */
     private var incognitoGen: Int = 0
+
+    /** v0.36.668 (batch 5): tangkapan konteks tab aktif untuk aksi keluar tab; lihat [TabContext]. */
+    private fun tabContext(): TabContext = TabContext.capture(curTab(), incognitoGen)
 
     private fun rememberBlockedPopup(url: String, incognito: Boolean = curTab().incognito, gen: Int = incognitoGen) {
         if (!KonteksBasi.sesiSegar(incognito, gen, incognitoGen)) return // v0.36.574 (BV1): sesi asal sudah berakhir

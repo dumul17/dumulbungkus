@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.shell.BrowserDialogs
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tab.Incognito
+import app.dumulbungkus.browser.tab.TabContext
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
@@ -18,7 +19,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 internal class PageModes(
     private val activity: AppCompatActivity,
     private val web: () -> WebView,
-    private val incognito: () -> Boolean,
+    private val context: () -> TabContext,
     private val onStart: () -> Boolean,
     private val translator: PageTranslate,
     private val applyNight: (WebView, Boolean) -> Unit,
@@ -54,7 +55,7 @@ internal class PageModes(
     /** [c] searah dengan daftar di [BrowserDialogs.clearData]. Cache, penyimpanan web, dan cookie mengikuti profil tab aktif (penyamaran punya profil sendiri). */
     @Suppress("DEPRECATION")
     private fun clearData(c: BooleanArray) {
-        val inc = incognito()
+        val inc = context().incognito // v0.36.668: profil mengikuti konteks tab saat dialog dijawab
         if (c[0]) web().clearCache(true)
         if (c[1]) web().clearFormData()
         if (c[2]) BrowserStore.clear(activity)

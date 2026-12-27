@@ -12,6 +12,7 @@ import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tab.SniffHit
+import app.dumulbungkus.browser.tab.TabContext
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.extract.WebGet
 import app.dumulbungkus.core.formatSize
@@ -29,7 +30,7 @@ internal class HitListDialog(
     private val probeClient: OkHttpClient,
     private val web: () -> WebView,
     private val headersFor: (url: String, referer: String) -> Map<String, String>,
-    private val incognito: () -> Boolean,
+    private val context: () -> TabContext,
     private val enqueue: (List<SniffHit>) -> Unit,
 ) {
     private val hits = BrowserStore.hits
@@ -43,7 +44,7 @@ internal class HitListDialog(
             BrowserToast.makeText(activity, activity.getString(R.string.br_hit_none_detected), Toast.LENGTH_LONG).show()
             return
         }
-        val incognito = incognito() // v0.36.658: mode ditangkap saat daftar dibuka, bukan dibaca ulang saat thumbnail selesai
+        val incognito = context().incognito // v0.36.658/668: konteks ditangkap saat daftar dibuka, bukan dibaca ulang saat thumbnail selesai
         val adapter = HitListAdapter(
             activity,
             list,

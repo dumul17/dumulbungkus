@@ -13,6 +13,7 @@ import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdRules
 import app.dumulbungkus.adblock.PickChoice
 import app.dumulbungkus.adblock.PickSidik
+import app.dumulbungkus.browser.tab.TabContext
 import app.dumulbungkus.browser.tools.KonteksBasi
 import app.dumulbungkus.browser.tools.NetLog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -28,7 +29,7 @@ internal class AdPicker(
     private val web: () -> WebView,
     private val pageUrl: () -> String,
     private val onStart: () -> Boolean,
-    private val incognito: () -> Boolean = { false },
+    private val context: () -> TabContext = { TabContext(false, 0) },
 ) {
     private var pickDialog: android.app.Dialog? = null
 
@@ -98,7 +99,7 @@ internal class AdPicker(
                 val fy = (e.rawY - loc[1]) / wh
                 dlg.dismiss()
                 pickDialog = null
-                if (fx in 0f..1f && fy in 0f..1f) pickAt(w, fx, fy, incognito())
+                if (fx in 0f..1f && fy in 0f..1f) pickAt(w, fx, fy, context().incognito)
             }
             true
         }

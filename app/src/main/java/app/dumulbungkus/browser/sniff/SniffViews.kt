@@ -17,6 +17,7 @@ import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tab.SniffHit
+import app.dumulbungkus.browser.tab.TabContext
 import app.dumulbungkus.core.SourceRouter
 import app.dumulbungkus.core.ActivityTargets
 import app.dumulbungkus.core.formatSize
@@ -145,7 +146,7 @@ internal class GrabBanner(
     ink: Int,
     closeButton: (onClose: () -> Unit) -> ImageButton,
     private val pageUrl: () -> String,
-    private val incognito: () -> Boolean,
+    private val context: () -> TabContext,
     private val headersFor: (String, String) -> Map<String, String>,
 ) {
     private var grabMatch: SourceRouter.Match? = null
@@ -200,7 +201,7 @@ internal class GrabBanner(
         if (m == null) return
         // v0.36.653: mode tab saat Grab diketuk ikut ke Beranda. Header link langsung dari penyamaran
         // hanya dititipkan di memori, sama seperti temuan media; Beranda tidak meminjam profil biasa.
-        val privateGrab = incognito()
+        val privateGrab = context().incognito // v0.36.668: konteks ditangkap sekali saat Grab diketuk
         if (privateGrab) {
             SniffHeaders.put(activity.applicationContext, m.link, headersFor(m.link, pageUrl()), memoryOnly = true)
         }

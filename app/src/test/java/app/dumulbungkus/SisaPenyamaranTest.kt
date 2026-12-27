@@ -110,7 +110,7 @@ class SisaPenyamaranTest {
         assertTrue(picker.contains("if (incognito && checked.any { it })"))
         assertTrue(picker.contains("R.string.br_ad_permanent_pick_msg"))
         val act = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
-        assertTrue(act.contains("AdPicker(this, { web }, { pageUrl }, { onStart }, { curTab().incognito })"))
+        assertTrue(act.contains("AdPicker(this, { web }, { pageUrl }, { onStart }, { tabContext() })"))
         val inc = AkarSumber.berkas("browser/tab/Incognito.kt").readText()
         assertTrue(inc.contains("fun wipe(ctx: Context? = null): Boolean"))
         assertTrue(inc.contains("it.name.startsWith(\"diagnosa-penyamaran-\")"))
@@ -159,7 +159,7 @@ class SisaPenyamaranTest {
     // terpisah dan dibuang saat wipe; thumbnail Grab penyamaran tidak masuk cache Coil
     @Test fun thumbnailPenyamaranTidakMemakaiProfilBiasaAtauCachePermanen() {
         val dialog = AkarSumber.berkas("browser/sniff/HitListDialog.kt").readText()
-        assertTrue(dialog.contains("val incognito = incognito()"))
+        assertTrue(dialog.contains("val incognito = context().incognito"))
         assertTrue(dialog.contains("if (!incognito) WebGet.attach"))
         assertTrue(dialog.contains("HitThumbs.load(probeClient, h.key, h.url, headers, h.kind == SniffKind.HLS, incognito)"))
         val thumbs = AkarSumber.berkas("browser/sniff/HitThumbs.kt").readText()
