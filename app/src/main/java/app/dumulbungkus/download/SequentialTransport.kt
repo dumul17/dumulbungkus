@@ -1,6 +1,7 @@
 package app.dumulbungkus.download
 
 import android.util.Log
+import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.textCapped
 import okhttp3.Call
 import okhttp3.Request
@@ -131,13 +132,13 @@ internal class SequentialTransport(
             if (!okCode || body == null) {
                 var why = "HTTP ${r.code}" + if (resuming) " (minta lanjut dari byte ${e.done})" else ""
                 // sumber yang memeriksa (Drive): halaman galatnya memuat alasan (tidak publik, dihapus, kuota)
-                if (explainHtml != null && body != null && (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)) {
+                if (body != null && BodyVerdict.classify(r.code, r.header("Content-Type"), konteks = BodyVerdict.Konteks.PLAIN, explainAda = explainHtml != null) == BodyVerdict.Halaman) {
                     val page = try {
                         body.textCapped()
                     } catch (_: IOException) {
                         ""
                     }
-                    why += ": " + explainHtml(page)
+                    why += ": " + explainHtml!!(page)
                 }
                 ukur(c, e, "bad", "code=${r.code} ra=${r.header("Retry-After") ?: "-"} resume=${if (resuming) 1 else 0}")
                 if (LinkRefresh.isExpiry(r.code)) e.sawExpiry = true
@@ -200,13 +201,13 @@ internal class SequentialTransport(
             }
 
             // sumber yang memeriksa: halaman web (peringatan, kuota, tidak publik) bukan file, jangan ditulis ke zip
-            if (explainHtml != null && (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)) {
+            if (BodyVerdict.classify(r.code, r.header("Content-Type"), konteks = BodyVerdict.Konteks.PLAIN, explainAda = explainHtml != null) == BodyVerdict.Halaman) {
                 val page = try {
                     body.textCapped()
                 } catch (_: IOException) {
                     ""
                 }
-                note(e, tag, explainHtml(page))
+                note(e, tag, explainHtml!!(page))
                 return@use
             }
 
@@ -382,7 +383,7 @@ internal class SequentialTransport(
                 val cl = r.body?.contentLength() ?: -1L
                 val saved = if (e.validator != null && ResumeCheck.sameValidatorSource(e.validatorSource, tag)) e.validator else null
                 // halaman web dari sumber yang memeriksa bukan isi file: panjangnya tidak dinilai
-                val page = explainHtml != null && r.isSuccessful && (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)
+                val page = r.isSuccessful && BodyVerdict.classify(r.code, r.header("Content-Type"), konteks = BodyVerdict.Konteks.PLAIN, explainAda = explainHtml != null) == BodyVerdict.Halaman
                 val proof = if (page) ResumeCheck.EndProof.UNPROVEN else ResumeCheck.endProof(r.code, cr, cl, e.done, saved, r.header("ETag"), r.header("Last-Modified"), e.expected)
                 ukur(c, e, "probe", "code=${r.code} cr=$cr cl=$cl done=${e.done} proof=$proof")
                 return when (proof) {

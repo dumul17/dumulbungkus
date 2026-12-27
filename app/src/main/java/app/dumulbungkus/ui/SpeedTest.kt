@@ -3,6 +3,7 @@ package app.dumulbungkus.ui
 import android.content.Context
 import android.util.Log
 import app.dumulbungkus.R
+import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.core.HeadProbe
@@ -273,7 +274,7 @@ object SpeedTest {
             call.execute().use { r ->
                 proto.compareAndSet("", r.protocol.toString())
                 val body = r.body
-                val html = (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)
+                val html = BodyVerdict.classify(r.code, r.header("Content-Type"), konteks = BodyVerdict.Konteks.PLAIN, explainAda = src.explainHtml != null) == BodyVerdict.Halaman
                 val explain = src.explainHtml
                 if (r.code != 206 || body == null) {
                     var why = "HTTP ${r.code}"

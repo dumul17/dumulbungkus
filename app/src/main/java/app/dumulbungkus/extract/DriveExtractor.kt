@@ -2,6 +2,7 @@ package app.dumulbungkus.extract
 
 import app.dumulbungkus.R
 
+import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
@@ -352,7 +353,7 @@ class DriveExtractor(
                         return Probe(0L, "", "terlalu banyak permintaan, Drive membatasi")
                     }
                     val type = r.header("Content-Type").orEmpty()
-                    if (type.startsWith("text/html", ignoreCase = true)) {
+                    if (BodyVerdict.classify(r.code, type, konteks = BodyVerdict.Konteks.CEK_AWALAN) == BodyVerdict.Halaman) {
                         val page = try { r.body?.textCapped().orEmpty() } catch (_: IOException) { "" }
                         return Probe(0L, "", DriveSource.explainHtml(page))
                     }

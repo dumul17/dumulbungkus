@@ -1,5 +1,6 @@
 package app.dumulbungkus.browser.sniff
 
+import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.ProbeReading
 
 /**
@@ -18,7 +19,7 @@ internal object HitProbe {
      * ([bodyLength], null kalau tanpa badan; negatif dianggap 0). Yang tak terbaca jadi 0.
      */
     fun read(code: Int, contentType: String?, contentRange: String?, bodyLength: Long?): Reading {
-        val bad = contentType.orEmpty().lowercase().startsWith("text/html")
+        val bad = BodyVerdict.classify(code, contentType, konteks = BodyVerdict.Konteks.PROBE) == BodyVerdict.Halaman
         val size = ProbeReading.probeSize(code, contentRange, bodyLength)
         return Reading(size, bad)
     }

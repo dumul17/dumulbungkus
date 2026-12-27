@@ -2,6 +2,7 @@ package app.dumulbungkus.extract
 
 import app.dumulbungkus.R
 
+import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.HlsMark
@@ -129,7 +130,7 @@ class DirectExtractor(
 
         val type = p.type.substringBefore(';').trim().lowercase(Locale.ROOT)
         val attachment = p.disposition?.contains("attachment", ignoreCase = true) == true
-        if (!attachment && type == "text/html") {
+        if (!attachment && BodyVerdict.classify(0, p.type, konteks = BodyVerdict.Konteks.CEK_PERSIS) == BodyVerdict.Halaman) {
             throw FriendlyException(R.string.err_html_direct)
         }
         // alamat playlist tanpa ekstensi dikenali dari Content-Type-nya
@@ -200,7 +201,7 @@ class DirectExtractor(
         val vUrl = DirectLinks.parse(parts.video) ?: throw FriendlyException(R.string.err_fb_video_invalid)
         if (vUrl.scheme != "https") throw FriendlyException(R.string.err_http_unsupported)
         val pv = probe(vUrl, HlsIo.headersFor(headers, owner, vUrl.toString()), scope)
-        if (pv.type.substringBefore(';').trim().lowercase(Locale.ROOT) == "text/html") throw FriendlyException(R.string.err_html_direct)
+        if (BodyVerdict.classify(0, pv.type, konteks = BodyVerdict.Konteks.CEK_PERSIS) == BodyVerdict.Halaman) throw FriendlyException(R.string.err_html_direct)
         var total = pv.size
         var unknown = pv.size <= 0L
         var audioSize = -1L
@@ -209,7 +210,7 @@ class DirectExtractor(
             val aUrl = DirectLinks.parse(aRaw) ?: throw FriendlyException(R.string.err_fb_audio_invalid)
             if (aUrl.scheme != "https") throw FriendlyException(R.string.err_http_unsupported)
             val pa = probe(aUrl, HlsIo.headersFor(headers, owner, aUrl.toString()), scope)
-            if (pa.type.substringBefore(';').trim().lowercase(Locale.ROOT) == "text/html") throw FriendlyException(R.string.err_html_direct)
+            if (BodyVerdict.classify(0, pa.type, konteks = BodyVerdict.Konteks.CEK_PERSIS) == BodyVerdict.Halaman) throw FriendlyException(R.string.err_html_direct)
             audioSize = pa.size
             if (pa.size <= 0L) unknown = true else total += pa.size
         }

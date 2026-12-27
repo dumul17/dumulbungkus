@@ -1,6 +1,7 @@
 package app.dumulbungkus.download
 
 import android.util.Log
+import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.media.HlsBudget
@@ -451,7 +452,7 @@ internal class HlsTransport(
             try {
                 val (code, html) = call.execute().use {
                     val page = (it.code == 200 || it.code == 206) && it.body != null &&
-                        HlsIo.isHtmlPage(it.header("Content-Type"), it.peekBody(512).bytes())
+                        BodyVerdict.classify(it.code, it.header("Content-Type"), peek = { it.peekBody(512).bytes() }, konteks = BodyVerdict.Konteks.DASH_TAIL) == BodyVerdict.Halaman
                     it.code to page
                 }
                 if ((code == 200 || code == 206) && html) {
@@ -1216,16 +1217,14 @@ internal class HlsTransport(
      * membalas 200 `text/html`. Byte halaman itu bukan segmen/trek/subtitle: tolak sebelum
      * dibaca, ditulis, dicatat ukuran/CRC-nya, atau diterima chunk paralel. r2: label saja
      * tidak cukup — segmen samaran `.html` berisi byte media biner tetap jalan, yang ditolak
-     * hanya yang awal isinya memang halaman/teks galat ([HlsIo.isHtmlPage]). Label sah lain
+     * hanya yang awal isinya memang halaman/teks galat ([BodyVerdict]). Label sah lain
      * (termasuk `application/octet-stream` yang salah label dan `text/vtt`) tetap jalan;
      * galat `application/json` berlabel jujur tidak tertangkap cek ini.
      * [okhttp3.Response.peekBody] tidak menghabiskan badan, pembacaan sesudahnya utuh.
      */
     private fun rejectHtmlUnit(r: okhttp3.Response, subtitle: Boolean = false) {
-        val type = r.header("Content-Type")
         if (r.body == null) return // badan kosong dinilai jalur kosong sesudah ini
-        if (!type.orEmpty().substringBefore(';').trim().equals("text/html", ignoreCase = true)) return
-        if (HlsIo.isHtmlPage(type, r.peekBody(512).bytes(), subtitle = subtitle)) {
+        if (BodyVerdict.classify(r.code, r.header("Content-Type"), peek = { r.peekBody(512).bytes() }, konteks = if (subtitle) BodyVerdict.Konteks.VTT else BodyVerdict.Konteks.HLS) == BodyVerdict.Halaman) {
             throw HlsFatal("dibalas halaman web (text/html), bukan isi media; login/cookie mungkin kedaluwarsa")
         }
     }

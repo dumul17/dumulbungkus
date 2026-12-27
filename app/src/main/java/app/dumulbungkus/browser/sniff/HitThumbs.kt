@@ -5,6 +5,7 @@ import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.util.Log
 import android.util.LruCache
+import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.PrivateNet
 import app.dumulbungkus.core.ProbeReading
 import app.dumulbungkus.extract.WebGet
@@ -269,7 +270,7 @@ object HitThumbs {
             .build()
         client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req).execute().use { r ->
             if (r.code == 403 && !incognito) return webSlice(u.url, from, want, deadline, spend) // v0.36.53: ditolak klien biasa: coba lewat WebView; v0.36.658 penyamaran tidak memakai profil biasa
-            if (r.header("Content-Type").orEmpty().lowercase(Locale.ROOT).startsWith("text/html")) throw IOException("bukan media")
+            if (BodyVerdict.classify(r.code, r.header("Content-Type"), konteks = BodyVerdict.Konteks.THUMB) == BodyVerdict.Halaman) throw IOException("bukan media")
             val body = r.body ?: throw IOException("balasan kosong")
             when (r.code) {
                 206 -> {}
@@ -408,7 +409,7 @@ object HitThumbs {
             val c = client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req)
             call = c
             c.execute().use { r ->
-                if (r.header("Content-Type").orEmpty().lowercase(Locale.ROOT).startsWith("text/html")) throw IOException("bukan media")
+                if (BodyVerdict.classify(r.code, r.header("Content-Type"), konteks = BodyVerdict.Konteks.THUMB) == BodyVerdict.Halaman) throw IOException("bukan media")
                 val body = r.body ?: throw IOException("balasan kosong")
                 when (r.code) {
                     206 -> total = ProbeReading.total206(r.header("Content-Range"), unknown = -1L)

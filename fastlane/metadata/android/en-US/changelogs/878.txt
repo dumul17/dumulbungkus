@@ -1,0 +1,1 @@
+Web-page vs file verdicts now share one contextual classifier across downloads, HLS, playback, and Check; each path keeps its strictness.

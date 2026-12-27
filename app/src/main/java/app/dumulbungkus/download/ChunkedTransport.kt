@@ -1,6 +1,7 @@
 package app.dumulbungkus.download
 
 import android.util.Log
+import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.ProbeReading
 import app.dumulbungkus.core.RemoteFile
@@ -235,7 +236,7 @@ internal class ChunkedTransport(
             try {
                 call.execute().use { r ->
                     val body = r.body
-                    val html = (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)
+                    val html = BodyVerdict.classify(r.code, r.header("Content-Type"), konteks = BodyVerdict.Konteks.PLAIN, explainAda = src.explainHtml != null) == BodyVerdict.Halaman
                     val explain = src.explainHtml
                     if (r.code != 206 || body == null) {
                         var why = "HTTP ${r.code}"

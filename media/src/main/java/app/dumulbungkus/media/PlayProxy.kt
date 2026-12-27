@@ -3,6 +3,7 @@ package app.dumulbungkus.media
 import android.net.Uri
 import android.util.Log
 import app.dumulbungkus.core.BODY_PARSE_MAX
+import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RedirectGuard
 import app.dumulbungkus.core.ExtractScope
@@ -380,10 +381,9 @@ object PlayProxy {
                 // pemutar menelan HTML sebagai segmen. Segmen samaran .html berisi byte
                 // media tetap diteruskan, labelnya diganti mime sesi supaya pemutar tidak
                 // menolak dari Content-Type. HEAD tidak diintip (badannya kosong).
-                val htmlLabel = it.header("Content-Type").orEmpty()
-                    .substringBefore(';').trim().equals("text/html", ignoreCase = true)
+                val htmlLabel = BodyVerdict.mimePersisHtml(it.header("Content-Type"))
                 val page = !head && it.code in 200..299 && htmlLabel && it.body != null && try {
-                    HlsIo.isHtmlPage(it.header("Content-Type"), it.peekBody(512).bytes(), strictText = false)
+                    BodyVerdict.classify(it.code, it.header("Content-Type"), peek = { it.peekBody(512).bytes() }, konteks = BodyVerdict.Konteks.PLAY) == BodyVerdict.Halaman
                 } catch (_: IOException) {
                     true // badan putus saat diintip: 502 terang, bukan diteruskan setengah
                 }
@@ -415,7 +415,7 @@ object PlayProxy {
             for (attempt in 0..1) {
                 for (src in list) {
                     val r = try { call(src, range, head) } catch (_: IOException) { null } ?: continue
-                    val html = (r.header("Content-Type") ?: "").startsWith("text/html", ignoreCase = true)
+                    val html = BodyVerdict.classify(r.code, r.header("Content-Type"), konteks = BodyVerdict.Konteks.PLAY_PLAIN) == BodyVerdict.Halaman
                     if (r.code == 416 || (r.code in 200..299 && !html)) {
                         srcs = listOf(src) + list.filter { it !== src }
                         return r
