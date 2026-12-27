@@ -84,6 +84,7 @@ class RetryOriginTest {
         // pintu antrean terakhir juga menolak menulis sesi penyamaran
         assertTrue("pending.ledger && pending.merge?.incognito != true && session != null" in src("DownloadLauncher.kt"))
     }
+
     @Test
     fun grabPenyamaranTerusSampaiBerandaDanAntrean() {
         // banner + panel tahan-link sama-sama lewat GrabBanner.open: mode tab dan header memori ikut
@@ -116,4 +117,12 @@ class RetryOriginTest {
         assertTrue("incognito = d.incognito" in src("BeginGate.kt"))
     }
 
+    @Test
+    fun penyamaranTidakMeminjamCookieTeraBoxDanIdentitasPartPersisten() {
+        // M1: ekstraktor privat memberi cookie kosong ke TeraBox, sama seperti Drive.
+        val extractor = src("Extractor.kt")
+        assertTrue("cookieProvider = { if (privateHeaders) \"\" else CookieStore.load(ctx) }" in extractor)
+        // M2: batal-hapus membawa ledger rencana, jadi sink penyamaran tidak menghapus catatan persisten.
+        assertTrue("FolderSink(this@DownloadService, p.uri, FolderSink.keyFor(p.link), ledger = p.ledger).deletePartials(names)" in src("DownloadService.kt"))
+    }
 }

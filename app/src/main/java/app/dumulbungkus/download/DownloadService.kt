@@ -668,7 +668,7 @@ class DownloadService : Service() {
             withContext(NonCancellable + Dispatchers.IO) {
                 try {
                     val names = (p.items ?: lane.downloader.plan(p.info, p.keepFolders, reserveReport = false)).map { it.name }
-                    FolderSink(this@DownloadService, p.uri).deletePartials(names)
+                    FolderSink(this@DownloadService, p.uri, FolderSink.keyFor(p.link), ledger = p.ledger).deletePartials(names) // v0.36.654: batal-hapus penyamaran tidak menyentuh identitas persisten
                 } catch (e: Exception) {
                     Log.w(TAG, "hapus sisa .part gagal", e)
                 }

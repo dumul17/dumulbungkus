@@ -86,7 +86,7 @@ interface Extractor : LinkSource {
  * [Extractor] yang siap pakai, satu per sumber. Dibuat per pemakai (ViewModel, service); tidak menyentuh [ctx] saat dibuat.
  * v0.36.227: [onProgress] = teks progres Cek yang lama (Drive), diisi pemakai yang menampilkannya (ViewModel); bawaan: diabaikan.
  */
-/** v0.36.633: [privateHeaders] = unduhan tab penyamaran, header titipan diambil dari memori saja. */
+/** v0.36.633: [privateHeaders] = unduhan tab penyamaran, header titipan diambil dari memori saja. v0.36.654: cookie login TeraBox profil biasa juga tidak dipinjam. */
 class Extractors(ctx: Context, onProgress: (String) -> Unit = {}, privateHeaders: Boolean = false) {
     // Varian/rendition jadi alias ke pemilik header master dalam satu kunci (rememberAlias). Ini jalur spekulatif
     // Cek Beranda (semua varian dialiaskan sebelum user memilih), jadi anti-destruktif: titipan varian yang sudah
@@ -95,7 +95,7 @@ class Extractors(ctx: Context, onProgress: (String) -> Unit = {}, privateHeaders
         SniffHeaders.rememberAlias(ctx, from, to, memoryOnly = privateHeaders)
     }
     private val all: List<Extractor> = listOf(
-        TeraBoxExtractor(parallelOptIn = { Prefs.teraParallel(ctx) }, cookieProvider = { CookieStore.load(ctx) }),
+        TeraBoxExtractor(parallelOptIn = { Prefs.teraParallel(ctx) }, cookieProvider = { if (privateHeaders) "" else CookieStore.load(ctx) }), // v0.36.654: Grab penyamaran tidak memakai cookie login profil biasa
         // v0.36.647: Drive privat memakai cookie login browser mini, bukan Drive API/OAuth. Tab penyamaran tidak
         // meminjam cookie profil biasa.
         DriveExtractor(

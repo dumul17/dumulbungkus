@@ -12,6 +12,36 @@ import org.json.JSONObject
  */
 object PartIdentity {
     private const val FILE = "part_identity"
+    private const val MAX_MEMORY = 300
+
+    // v0.36.654: identitas .part penyamaran hanya hidup di memori proses. Kuncinya sama
+    // bentuknya dengan catatan persisten, tetapi ruangnya terpisah: catatan normal tidak
+    // dibaca, ditimpa, dipindah, atau dihapus oleh unduhan penyamaran.
+    private val memory = LinkedHashMap<String, Id>()
+
+    private fun copy(id: Id) = Id(id.link, id.path, id.size, id.validator, id.validatorSource)
+
+    @Synchronized
+    fun getMemory(key: String): Id? = memory[key]?.let { copy(it) }
+
+    @Synchronized
+    fun putMemory(key: String, id: Id) {
+        memory.remove(key)
+        memory[key] = copy(id)
+        while (memory.size > MAX_MEMORY) memory.remove(memory.keys.first())
+    }
+
+    @Synchronized
+    fun removeMemory(key: String) {
+        memory.remove(key)
+    }
+
+    @Synchronized
+    fun moveMemory(from: String, to: String) {
+        val id = memory.remove(from) ?: return
+        memory.remove(to)
+        memory[to] = id
+    }
 
     class Id(val link: String, val path: String, val size: Long, var validator: String? = null, var validatorSource: String? = null)
 

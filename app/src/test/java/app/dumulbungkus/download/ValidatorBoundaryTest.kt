@@ -30,17 +30,45 @@ class ValidatorBoundaryTest {
     @Test fun saveValidatorMemoryOnlyBeginPersists() {
         val src = code("FolderSink.kt")
         val save = body(src, "override fun saveValidator", "override fun validResume")
-        assertEquals(emptyList<String>(), save.lines().filter { "PartIdentity.put" in it || "PartIdentity.remove" in it })
+        assertEquals(emptyList<String>(), save.lines().filter { "identityPut" in it || "identityRemove" in it })
         val partial = body(src, "override fun partialValidator", "override fun saveValidator")
-        assertEquals(emptyList<String>(), partial.lines().filter { "PartIdentity.get" in it })
+        assertEquals(emptyList<String>(), partial.lines().filter { "identityGet" in it })
         // begin tetap satu-satunya penulis catatan sesudah .part dibuka/disisihkan
         val begin = body(src, "override fun begin", "override fun write")
-        assertTrue(begin.indexOf("setAside") in 0 until begin.indexOf("PartIdentity.put"))
+        assertTrue(begin.indexOf("setAside") in 0 until begin.indexOf("identityPut"))
         // v0.36.645 r2: izin plain-unknown hanya dari validator tags (identitas SAME di tag),
         // bukan baca prefs langsung; size=0 tidak kena cek len>size.
         val partialSize = body(src, "override fun partialSize", "private fun asideName")
         assertTrue("ResumeCheck.strongValidator(tags[name]?.validator)" in partialSize)
         assertTrue("size > 0L && len > size" in partialSize)
-        assertEquals(emptyList<String>(), partialSize.lines().filter { "strongValidator(PartIdentity.get" in it })
+        assertEquals(emptyList<String>(), partialSize.lines().filter { "strongValidator(identityGet" in it })
+    }
+
+    @Test fun identitasPenyamaranHanyaMemori() {
+        val src = code("FolderSink.kt")
+        // Semua akses identitas lewat helper; helper memilih persisten hanya untuk ledger normal.
+        assertTrue("if (ledger) PartIdentity.get(ctx, idKey(name)) else PartIdentity.getMemory(idKey(name))" in src)
+        assertTrue("if (ledger) PartIdentity.put(ctx, idKey(name), id) else PartIdentity.putMemory(idKey(name), id)" in src)
+        assertTrue("if (ledger) PartIdentity.remove(ctx, idKey(name)) else PartIdentity.removeMemory(idKey(name))" in src)
+        assertTrue("if (ledger) PartIdentity.move(ctx, idKey(from), idKey(to)) else PartIdentity.moveMemory(idKey(from), idKey(to))" in src)
+        // Di luar helper tidak ada akses persisten langsung yang bisa bocor dari jalur penyamaran.
+        val outsideHelpers = src.lines().filter { "PartIdentity.get(ctx" in it || "PartIdentity.put(ctx" in it || "PartIdentity.remove(ctx" in it || "PartIdentity.move(ctx" in it }
+        assertEquals(4, outsideHelpers.size)
+        // .part tanpa identitas memori yang sama tidak disambung penyamaran.
+        assertTrue("if (!ledger && verdict != PartIdentity.Verdict.SAME) return 0L" in src)
+        // Batal-hapus penyamaran hanya menghapus .part milik link itu sendiri.
+        assertTrue("if (!ledger && identityGet(name)?.link != linkKey) continue" in src)
+        // r2: part penyamaran berakhiran sendiri, tidak pernah menyentuh/menyisihkan
+        // .part normal bernama sama (identitas persistennya bisa tertinggal menunjuk
+        // byte penyamaran dan menyambungnya sebagai milik link normal).
+        assertTrue("private val suffix = if (ledger) PART else PRIVATE_PART" in src)
+        assertTrue("private const val PRIVATE_PART = \".p.part\"" in src)
+        assertTrue("if (it.endsWith(PRIVATE_PART)) it.removeSuffix(PRIVATE_PART) + PART else it" in src)
+        // Nama bebas/aside menghormati part kedua jalur, bukan hanya jalur sendiri.
+        assertEquals(2, src.lines().count { "dir.findFile(candidate + PRIVATE_PART) == null" in it })
+        // Di badan class, PART hanya untuk cek dua-suffix dan normalisasi nama final;
+        // semua akses part jalur sendiri lewat suffix.
+        assertTrue("val partName = parts.last() + suffix" in src)
+        assertEquals(emptyList<String>(), src.lines().filter { "parts.last() + PART" in it })
     }
 }

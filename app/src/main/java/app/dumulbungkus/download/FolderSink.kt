@@ -43,6 +43,10 @@ class FolderSink(
     private val estimates = HashSet<String>() // v0.36.159: nama file yang ukuran sumbernya cuma perkiraan (HLS/DASH)
     private val variants = HashMap<String, String>() // v0.36.159: pembeda isi per nama file ([FolderLedger.variant])
     private val store: FolderLedger.Store? by lazy { if (ledger && linkKey.isNotEmpty()) FolderLedger.prefsStore(ctx) else null }
+    // v0.36.654 r2: part penyamaran memakai akhiran sendiri. Nama yang sama dengan part
+    // normal tidak pernah disentuh/disisihkan, jadi identitas persisten normal tidak bisa
+    // tertinggal menunjuk byte penyamaran lalu menyambungnya sebagai milik link normal.
+    private val suffix = if (ledger) PART else PRIVATE_PART
 
     private fun failure() = IOException(ctx.getString(R.string.err_cannot_write))
 
@@ -192,7 +196,8 @@ class FolderSink(
         var n = 2
         while (n < 1000) {
             val candidate = NameClash.numbered(fileName, n)
-            if (dir.findFile(candidate) == null && dir.findFile(candidate + PART) == null) return candidate
+            if (dir.findFile(candidate) == null && dir.findFile(candidate + PART) == null &&
+                dir.findFile(candidate + PRIVATE_PART) == null) return candidate
             n++
         }
         throw failure()
@@ -200,10 +205,27 @@ class FolderSink(
 
     private fun idKey(name: String) = "$treeUri|$name"
 
+    // v0.36.654: ledger=false adalah unduhan penyamaran. Identitas .part-nya hanya di
+    // memori proses; catatan persisten profil biasa tidak dibaca/ditulis/dihapus/dipindah.
+    private fun identityGet(name: String): PartIdentity.Id? =
+        if (ledger) PartIdentity.get(ctx, idKey(name)) else PartIdentity.getMemory(idKey(name))
+
+    private fun identityPut(name: String, id: PartIdentity.Id) {
+        if (ledger) PartIdentity.put(ctx, idKey(name), id) else PartIdentity.putMemory(idKey(name), id)
+    }
+
+    private fun identityRemove(name: String) {
+        if (ledger) PartIdentity.remove(ctx, idKey(name)) else PartIdentity.removeMemory(idKey(name))
+    }
+
+    private fun identityMove(from: String, to: String) {
+        if (ledger) PartIdentity.move(ctx, idKey(from), idKey(to)) else PartIdentity.moveMemory(idKey(from), idKey(to))
+    }
+
     override fun tag(name: String, path: String, size: Long, estimated: Boolean, variant: String, tracked: Boolean) {
         if (linkKey.isNotEmpty()) {
             val id = PartIdentity.Id(linkKey, path, size)
-            val saved = PartIdentity.get(ctx, idKey(name))
+            val saved = identityGet(name)
             if (saved != null && PartIdentity.verdict(saved, id) == PartIdentity.Verdict.SAME) {
                 id.validator = saved.validator
                 id.validatorSource = saved.validatorSource
@@ -236,15 +258,18 @@ class FolderSink(
         val parts = split(name)
         if (parts.isEmpty()) return 0L
         val dir = existingDir(parts.dropLast(1))
-        val f = dir?.findFile(parts.last() + PART)?.takeIf { it.isFile }
+        val f = dir?.findFile(parts.last() + suffix)?.takeIf { it.isFile }
         if (f == null) {
-            PartIdentity.remove(ctx, idKey(name)) // tidak ada .part: catatannya basi
+            identityRemove(name) // tidak ada .part: catatannya basi
             return 0L
         }
         val len = f.length()
         if (len <= 0L) return 0L
         val now = tags[name]
-        val verdict = if (now == null) PartIdentity.Verdict.UNKNOWN else PartIdentity.verdict(PartIdentity.get(ctx, idKey(name)), now)
+        val verdict = if (now == null) PartIdentity.Verdict.UNKNOWN else PartIdentity.verdict(identityGet(name), now)
+        // v0.36.654: penyamaran tidak membaca identitas persisten, jadi .part tanpa identitas
+        // memori yang sama tidak disambung (bisa sisa profil biasa/link lain); begin menyisihkannya.
+        if (!ledger && verdict != PartIdentity.Verdict.SAME) return 0L
         if (verdict == PartIdentity.Verdict.DIFFERENT) {
             Log.i(TAG, "identitas beda, .part tidak disambung: $name (${len}B)")
             return 0L
@@ -267,7 +292,8 @@ class FolderSink(
         while (n < 1000) {
             val tagText = if (n == 1) "lama" else "lama $n"
             val candidate = "$base ($tagText)$ext"
-            if (dir.findFile(candidate) == null && dir.findFile(candidate + PART) == null) return candidate
+            if (dir.findFile(candidate) == null && dir.findFile(candidate + PART) == null &&
+                dir.findFile(candidate + PRIVATE_PART) == null) return candidate
             n++
         }
         throw failure()
@@ -277,17 +303,17 @@ class FolderSink(
     private fun setAside(dir: DocumentFile, existing: DocumentFile, fileName: String, fullName: String) {
         if (existing.length() <= 0L) {
             existing.delete()
-            PartIdentity.remove(ctx, idKey(fullName))
+            identityRemove(fullName)
             return
         }
         val newFile = asideName(dir, fileName)
-        if (!existing.renameTo(newFile + PART)) throw failure() // gagal ganti nama: berhenti, jangan hapus
+        if (!existing.renameTo(newFile + suffix)) throw failure() // gagal ganti nama: berhenti, jangan hapus
         // v0.36.575 (M13): nama aktual sesudah rename yang dicatat, bukan yang diminta
-        val actual = existing.name?.removeSuffix(PART)?.takeIf { it.isNotEmpty() } ?: newFile
+        val actual = existing.name?.removeSuffix(suffix)?.takeIf { it.isNotEmpty() } ?: newFile
         val prefix = fullName.substringBeforeLast('/', "")
         val newFull = if (prefix.isEmpty()) actual else "$prefix/$actual"
-        PartIdentity.move(ctx, idKey(fullName), idKey(newFull))
-        Log.i(TAG, ".part lama disisihkan: $fullName -> $actual$PART")
+        identityMove(fullName, newFull)
+        Log.i(TAG, ".part lama disisihkan: $fullName -> $actual$suffix")
     }
 
     // Hanya dari tags (sudah disaring verdict SAME di tag); jangan fallback ke prefs, catatan
@@ -310,7 +336,7 @@ class FolderSink(
         val parts = split(name)
         if (parts.isEmpty()) return false
         val dir = existingDir(parts.dropLast(1)) ?: return false
-        val f = dir.findFile(parts.last() + PART)?.takeIf { it.isFile } ?: return false
+        val f = dir.findFile(parts.last() + suffix)?.takeIf { it.isFile } ?: return false
         return f.length() >= at
     }
 
@@ -320,7 +346,7 @@ class FolderSink(
         // dipakai ulang, dipotong, ditulis ulang dari 0. Beda isi = jalur lama, disisihkan utuh.
         val parts = split(name)
         val dir = if (parts.isEmpty()) null else existingDir(parts.dropLast(1))
-        val existing = dir?.findFile(parts.last() + PART)?.takeIf { it.isFile }
+        val existing = dir?.findFile(parts.last() + suffix)?.takeIf { it.isFile }
         // r2: .part lebih panjang dari hasil gabungan tidak dipakai ulang (ekornya isi lama
         // yang akan terpotong hilang); disisihkan jadi (lama) lewat jalur biasa.
         val reuse = existing != null && reusePart(existing.length(), whole.size) &&
@@ -362,7 +388,7 @@ class FolderSink(
         val parts = split(name)
         if (parts.isEmpty()) throw failure()
         val dir = dirFor(parts.dropLast(1))
-        val partName = parts.last() + PART
+        val partName = parts.last() + suffix
 
         val existing = dir.findFile(partName)?.takeIf { it.isFile }
         // lanjutan hanya sah kalau .part ada dan panjangnya persis resumeAt: kalau hilang atau lebih pendek, position(resumeAt)
@@ -377,7 +403,7 @@ class FolderSink(
             if (existing != null) setAside(dir, existing, parts.last(), name) // mulai dari awal: sisa lama disisihkan, bukan dihapus
             dir.createFile("application/octet-stream", partName) ?: throw failure()
         }
-        tags[name]?.let { PartIdentity.put(ctx, idKey(name), it) } // catat identitas (juga untuk .part lama yang tadinya tanpa catatan)
+        tags[name]?.let { identityPut(name, it) } // catat identitas (juga untuk .part lama yang tadinya tanpa catatan)
 
         val pfd = ctx.contentResolver.openFileDescriptor(file.uri, "rw") ?: throw failure()
         val stream = ParcelFileDescriptor.AutoCloseOutputStream(pfd)
@@ -397,7 +423,12 @@ class FolderSink(
         // Nama final diturunkan dari nama .part aktual, supaya rename penutup dan catatan ledger
         // menunjuk berkas yang benar-benar ada, bukan nama rencana.
         val actualPart = file.name?.takeIf { it.isNotEmpty() }
-        finalName = ZipNames.finalLeaf(parts.last(), actualPart)
+        // finalLeaf hanya mengenal .part normal; normalkan hanya akhiran privat di ujung,
+        // bukan replace semua kemunculan (nama rencana bisa memuat ".p.part" di tengah).
+        val normalizedPart = actualPart?.let {
+            if (it.endsWith(PRIVATE_PART)) it.removeSuffix(PRIVATE_PART) + PART else it
+        }
+        finalName = ZipNames.finalLeaf(parts.last(), normalizedPart)
         if (actualPart != null && actualPart != partName) {
             Log.i(TAG, "nama aktual .part beda dari rencana: $partName -> $actualPart")
         }
@@ -461,7 +492,7 @@ class FolderSink(
         if (clash == NameClash.OVERWRITE && aside != null && !aside.delete()) {
             Log.w(TAG, "file lama tidak bisa dihapus setelah ditimpa, dibiarkan sebagai ${aside.name}")
         }
-        PartIdentity.remove(ctx, idKey(curName)) // utuh: identitas tidak diperlukan lagi
+        identityRemove(curName) // utuh: identitas tidak diperlukan lagi
         // v0.36.582: rename final selesai; umumkan supaya app lain tidak membaca ukuran basi 0 B
         SafFinal.announce(ctx, f.uri, dir.uri, actual)
         return CompletedFile(dir, actual, recordLedger(curName, dir, actual))
@@ -530,11 +561,14 @@ class FolderSink(
             val parts = split(name)
             if (parts.isEmpty()) continue
             val dir = existingDir(parts.dropLast(1)) ?: continue
-            val f = dir.findFile(parts.last() + PART)?.takeIf { it.isFile } ?: continue
+            val f = dir.findFile(parts.last() + suffix)?.takeIf { it.isFile } ?: continue
+            // v0.36.654: batal-hapus penyamaran hanya menghapus .part yang identitas memorinya
+            // memang link ini; .part profil biasa bernama sama tidak ikut terhapus.
+            if (!ledger && identityGet(name)?.link != linkKey) continue
             try {
                 if (f.delete()) {
                     n++
-                    PartIdentity.remove(ctx, idKey(name))
+                    identityRemove(name)
                 }
             } catch (_: Exception) {
                 // sisa yang tidak bisa dihapus dibiarkan
@@ -554,6 +588,7 @@ class FolderSink(
 
     companion object {
         private const val PART = ".part"
+        private const val PRIVATE_PART = ".p.part"
         private const val TAG = "PartId"
 
         /** v0.36.626 r2: .part hanya dipakai ulang beginFresh bila tidak lebih panjang dari hasil gabungan. */
