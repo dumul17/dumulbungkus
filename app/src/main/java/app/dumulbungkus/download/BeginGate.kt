@@ -20,8 +20,11 @@ import kotlinx.coroutines.withContext
  * jadi `DownloadDialogs` tidak berubah.
  *
  * Urutan dialog (ruang di `startZip`/`startFolder`, lalu MP4, nama bentrok, Wi-Fi) dan flag `mp4Asked`/`clashAsked` yang
- * mencegah dialog sama ditanya dua kali saat jawaban masuk lagi ke [begin] dipindah apa adanya. `dialogs.current =`
- * (menimpa) dan `dialogs.offer` (antre) sengaja tidak diseragamkan. `DownloadFlow.launch` tetap milik [DownloadFlow] dan masuk lewat lambda [launchNow]
+ * mencegah dialog sama ditanya dua kali saat jawaban masuk lagi ke [begin] dipindah apa adanya. Sejak v0.36.661
+ * semua dialog keputusan baru masuk lewat `dialogs.offer` (antre): persiapan unduhan B yang selesai selagi
+ * dialog A menunggu tidak lagi menimpa dan menghilangkan keputusan A diam-diam; jawaban dialog mengosongkan
+ * `current` dulu, jadi dialog lanjutan alur yang sama tetap tampil sesudah antrean yang lebih dulu datang.
+ * `DownloadFlow.launch` tetap milik [DownloadFlow] dan masuk lewat lambda [launchNow]
  * dengan tanda tangan persis `DownloadFlow.launch`.
  */
 internal class BeginGate(
@@ -64,7 +67,7 @@ internal class BeginGate(
         if (toFolder && !mp4Asked && Prefs.autoMp4(this.ctx) && !Prefs.mp4Informed(this.ctx) &&
             (items?.map { it.file } ?: info.files).any { it.kind == MediaKind.HLS && it.name.endsWith(".ts", ignoreCase = true) }
         ) {
-            dialogs.current = PendingDialog.Mp4(uri, info, retry, toFolder, items, ctx, incognito)
+            dialogs.offer(PendingDialog.Mp4(uri, info, retry, toFolder, items, ctx, incognito)) // v0.36.661: antre, tidak menimpa dialog lain
             return
         }
         // v0.36.126: setelan nama bentrok = Tanya: periksa folder dulu, tanya hanya kalau ada file yang bentrok. Urutan dialog:
@@ -78,7 +81,7 @@ internal class BeginGate(
             launchNow(uri, info, wifiOnly, retry, toFolder, items, ctx, convertMp4, clash, retryDone, incognito)
             return
         }
-        dialogs.current = PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx, convertMp4, clash, retryDone, incognito)
+        dialogs.offer(PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx, convertMp4, clash, retryDone, incognito)) // v0.36.661: antre, tidak menimpa dialog lain
     }
 
     /**

@@ -1,0 +1,3 @@
+• A download whose preparation fails no longer swaps identity with a later download; the loser is cancelled with a notice
+• Decision dialogs queue instead of overwriting each other
+• A new incognito session no longer inherits the previous session profile leftovers

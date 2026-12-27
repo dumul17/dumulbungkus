@@ -75,15 +75,17 @@ internal class AutoZipFlow(
             say(R.string.picker_state_lost, long = true)
             return
         }
+        val name = retryState.pendingName
+        val link = frozen?.link ?: checkState.currentLink
+        val privateGrab = frozen?.incognito ?: checkState.incognito // v0.36.653 r2: tangkap sebelum coroutine
+        // v0.36.661: identitas dibekukan ke slot sebelum pemilih folder zip pertama juga; callback pemilih
+        // masuk lagi ke sini dan tidak boleh membaca Cek yang sudah berganti selagi pemilih terbuka
+        if (frozen == null) resumeState.resumeCtx = ResumeCtx(link, info, info.title, privateGrab)
         val tree = Prefs.zipFolder(ctx)?.let { Uri.parse(it) }
         if (tree == null) {
             pick()
             return
         }
-        val name = retryState.pendingName
-        val link = frozen?.link ?: checkState.currentLink
-        val privateGrab = frozen?.incognito ?: checkState.incognito // v0.36.653 r2: tangkap sebelum coroutine
-        if (frozen == null) resumeState.resumeCtx = ResumeCtx(link, info, info.title, privateGrab)
         // v0.36.655 r2: tangkap sesudah slot diisi, sebelum coroutine; kartu persiapan tidak memblokir layar,
         // jadi Download B bisa menimpa slot selagi A disiapkan dan A tetap harus memakai identitas A
         val mine = CapturedStart(resumeState.resumeCtx, retryState.retryInfo, retryState.redoName, retryState.redoSource, retryState.redoPlan)
@@ -99,12 +101,12 @@ internal class AutoZipFlow(
                 val dir = withContext(Dispatchers.IO) { probe.usableZipDir(tree) }
                 if (dir == null) {
                     if (Prefs.zipFolder(ctx) == tree.toString()) Prefs.setZipFolder(ctx, null)
+                    // v0.36.661: tulis-balik wajib cek kepemilikan slot (lihat CapturedStart.tulisBalikSlot)
+                    if (!mine.tulisBalikSlot(resumeState, retryState)) {
+                        say(R.string.prepare_superseded, long = true)
+                        return@launch
+                    }
                     say(R.string.folder_saved_gone, long = true)
-                    resumeState.resumeCtx = mine.ctx // pemilih folder zip berikutnya milik alur ini
-                    retryState.retryInfo = mine.retry
-                    retryState.redoName = mine.redoName
-                    retryState.redoSource = mine.redoSource
-                    retryState.redoPlan = mine.redoPlan
                     pick()
                     return@launch
                 }
@@ -176,12 +178,12 @@ internal class AutoZipFlow(
                 val dir = withContext(Dispatchers.IO) { probe.usableZipDir(tree) }
                 if (dir == null) {
                     if (Prefs.zipFolder(ctx) == tree.toString()) Prefs.setZipFolder(ctx, null)
+                    // v0.36.661: tulis-balik wajib cek kepemilikan slot (lihat CapturedStart.tulisBalikSlot)
+                    if (!mine.tulisBalikSlot(resumeState, retryState)) {
+                        say(R.string.prepare_superseded, long = true)
+                        return@launch
+                    }
                     say(R.string.folder_saved_gone, long = true)
-                    resumeState.resumeCtx = mine.ctx // pemilih biasa berikutnya milik alur ini
-                    retryState.retryInfo = mine.retry
-                    retryState.redoName = mine.redoName
-                    retryState.redoSource = mine.redoSource
-                    retryState.redoPlan = mine.redoPlan
                     fallback()
                     return@launch
                 }

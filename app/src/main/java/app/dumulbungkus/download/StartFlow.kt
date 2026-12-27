@@ -27,6 +27,28 @@ internal class CapturedStart(
 )
 
 /**
+ * v0.36.661: persiapan gagal (folder/zip tersimpan rusak) mengembalikan identitas alur ini ke slot bersama
+ * sebelum pemilih dibuka, karena callback pemilih membaca slot. Tulis-balik hanya boleh kalau tiap isi slot
+ * masih milik alur ini atau sudah kosong (unduhan lain selesai mengonsumsinya); isi milik unduhan lain yang
+ * mulai selagi alur ini disiapkan tidak boleh ditimpa, dan pemilih alur ini tidak boleh dibuka membaca
+ * identitas orang lain. False = slot sudah diambil alur lain; pemanggil membatalkan alur ini dengan toast,
+ * unduhan lain utuh. Dulu tulis-balik tanpa cek menukar identitas+flag penyamaran dua unduhan.
+ */
+internal fun CapturedStart.tulisBalikSlot(resumeState: ResumeState, retryState: RetryState): Boolean {
+    if (resumeState.resumeCtx !== ctx && resumeState.resumeCtx != null) return false
+    if (retryState.retryInfo !== retry && retryState.retryInfo != null) return false
+    if (retryState.redoName != redoName && retryState.redoName != null) return false
+    if (retryState.redoSource != redoSource && retryState.redoSource != null) return false
+    if (retryState.redoPlan !== redoPlan && retryState.redoPlan != null) return false
+    resumeState.resumeCtx = ctx
+    retryState.retryInfo = retry
+    retryState.redoName = redoName
+    retryState.redoSource = redoSource
+    retryState.redoPlan = redoPlan
+    return true
+}
+
+/**
  * v0.36.318 (bedah [DownloadFlow] batch 7): mulai unduhan (zip dan folder) dan coba ulang dipindah verbatim dari
  * [DownloadFlow]; pintu publik di sana tetap sebagai penerus. Satu-satunya ubahan isi: `this@DownloadFlow.ctx` di
  * [startFolder] jadi `this@StartFlow.ctx`. `launch` dan penyusunan sesi sengaja tetap di [DownloadFlow] (batch 8).
@@ -154,8 +176,13 @@ internal class StartFlow(
                 val name = withContext(Dispatchers.IO) { probe.usableFolderName(saved) }
                 if (name == null) {
                     if (Prefs.lastFolder(ctx) == saved.toString()) Prefs.setLastFolder(ctx, null)
+                    // v0.36.661: slot sudah diambil unduhan lain selagi folder diperiksa: batalkan alur ini,
+                    // jangan timpa identitasnya dan jangan buka pemilih yang membaca identitas orang lain
+                    if (!mine.tulisBalikSlot(resumeState, retryState)) {
+                        say(R.string.prepare_superseded, long = true)
+                        return@launch
+                    }
                     say(R.string.folder_saved_gone, long = true)
-                    resumeState.resumeCtx = mine.ctx // pemilih folder berikutnya milik alur ini
                     pick()
                 } else {
                     say(ctx.getString(R.string.folder_saved_use, name))

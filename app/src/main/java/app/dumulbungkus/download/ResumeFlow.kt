@@ -43,7 +43,7 @@ internal class ResumeFlow(
     /** Tombol Lanjutkan dari zip lama: jelaskan dulu; pemilih zip dibuka dari dialognya. */
     fun showResumeIntro() {
         if (DownloadHub.isRunning) return
-        dialogs.current = PendingDialog.ResumeIntro
+        dialogs.offer(PendingDialog.ResumeIntro) // v0.36.661: antre, tidak menimpa dialog lain
     }
 
     fun resumeIntroPick() {
@@ -103,7 +103,7 @@ internal class ResumeFlow(
         uiScope.launch {
             val ok = withContext(Dispatchers.IO) { probe.looksLikeZip(old) }
             if (!ok) {
-                dialogs.current = PendingDialog.ResumeGone(s)
+                dialogs.offer(PendingDialog.ResumeGone(s)) // v0.36.661: hasil async, tidak menimpa dialog lain
                 return@launch
             }
             decideResume(old, s.zipName)
@@ -118,11 +118,11 @@ internal class ResumeFlow(
         val session = Sessions.find(ctx, old.toString(), name)
         val hasSelection = checkState.selectedInfo() != null
         if (session == null) {
-            if (hasSelection) folderResume.continueResume(old) else dialogs.current = PendingDialog.UnknownZip
+            if (hasSelection) folderResume.continueResume(old) else dialogs.offer(PendingDialog.UnknownZip) // v0.36.661
             return
         }
         if (!hasSelection) {
-            dialogs.current = PendingDialog.ResumeKnown(old, session)
+            dialogs.offer(PendingDialog.ResumeKnown(old, session)) // v0.36.661
             return
         }
         val both = if (Sessions.sameLink(session.link, checkState.currentLink)) checkState.unionCount(session.paths) else null
@@ -130,7 +130,7 @@ internal class ResumeFlow(
         val frozen = checkState.selectedInfo()?.let {
             ResumeCtx(checkState.currentLink, it, it.title, checkState.incognito)
         }
-        dialogs.current = PendingDialog.ResumeChoice(old, session, checkState.selectedCount, both, frozen)
+        dialogs.offer(PendingDialog.ResumeChoice(old, session, checkState.selectedCount, both, frozen)) // v0.36.661
     }
 
     fun resumeKnownGo(d: PendingDialog.ResumeKnown) {

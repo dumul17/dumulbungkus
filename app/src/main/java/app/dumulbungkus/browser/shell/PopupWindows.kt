@@ -84,7 +84,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         tmp.settings.saveFormData = false // v0.36.397
         // popup dari tab penyamaran: WebView sementara ini memuat alamat popup (dan menerima cookie-nya), jadi harus di profil
         // penyamaran juga; kalau profilnya tidak bisa dipasang, popup ditolak daripada dimuat di profil biasa
-        if (openerIncognito && !Incognito.attach(tmp)) {
+        if (openerIncognito && !Incognito.attachTmp(tmp)) { // v0.36.661: tercatat, ikut dibuang wipe sesi ini
             // v0.36.635: popup ditolak sebelum lahir juga bukti percobaan popunder (kembar popup kosong)
             if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(openerHost)) susulan.noteTahan(openerKey, openerHost)
             tmp.destroy()
@@ -109,9 +109,13 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
         fun killTmp() {
             if (gone) return
             gone = true
+            Incognito.forgetTmp(tmp) // v0.36.661: sudah dibuang di sini, wipe tidak perlu menunggu
             runCatching { tmp.stopLoading() }
             runCatching { tmp.destroy() }
         }
+        // v0.36.661: sesi penyamaran berakhir selagi popup ditunggu = popup dibuang lewat sini (done
+        // ditandai, jadi handler popup-kosong tidak mencatat/mengonfirmasi pengawasan sesudah wipe)
+        if (openerIncognito) Incognito.onWipeTmp(tmp) { done = true; killTmp() }
         fun take(u: String?) {
             if (done || u.isNullOrEmpty() || !u.startsWith("http", ignoreCase = true)) return
             done = true

@@ -8,9 +8,12 @@ package app.dumulbungkus.download
  * `offerDialog`, perilaku tak berubah); tes boleh memakai isi palsu.
  */
 interface DialogSlot {
-    /** Dialog yang sedang menunggu keputusan (null = tidak ada). Menulis menimpa isinya langsung, persis `pendingDialog` dulu. */
+    /** Dialog yang sedang menunggu keputusan (null = tidak ada). Hanya dikosongkan jawaban dialog itu sendiri. */
     var current: PendingDialog?
 
-    /** Tampilkan [d] dari hasil kerja async tanpa menimpa dialog yang sedang terbuka (ikut antre), persis `offerDialog` dulu. */
+    /**
+     * Tampilkan [d] tanpa menimpa dialog yang sedang terbuka (ikut antre urut datang), persis `offerDialog` dulu.
+     * v0.36.661: satu-satunya pintu dialog keputusan baru, sinkron maupun async.
+     */
     fun offer(d: PendingDialog)
 }

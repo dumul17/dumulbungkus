@@ -214,7 +214,7 @@ class ComposeHostActivity : ComponentActivity() {
             flow.startFolder(uri)
         } else {
             vm.resumeCtx = null
-            if (back != null) vm.pendingDialog = back
+            if (back != null) vm.offerDialog(back) // v0.36.661: dialog ringkasan balik lewat antrean, tidak menimpa dialog yang muncul selagi pemilih terbuka
         }
     }
 

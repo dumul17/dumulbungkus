@@ -1,6 +1,18 @@
 package app.dumulbungkus
 
+import android.net.Uri
+import app.dumulbungkus.core.ShareInfo
+import app.dumulbungkus.download.CapturedStart
+import app.dumulbungkus.download.PendingDialog
+import app.dumulbungkus.download.ResumeCtx
+import app.dumulbungkus.download.ResumeState
+import app.dumulbungkus.download.ResumeUi
+import app.dumulbungkus.download.RetryPlan
+import app.dumulbungkus.download.RetryState
+import app.dumulbungkus.download.tulisBalikSlot
+import app.dumulbungkus.storage.ResumeRequest
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -140,7 +152,7 @@ class SisaPenyamaranTest {
         assertTrue(startup.contains("val inc = if (forceNormal || !Incognito.supported()) false else host.curTab().incognito"))
         // popup sementara tetap preseden yang sama: profil gagal = ditolak
         val win = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
-        assertTrue(win.contains("if (openerIncognito && !Incognito.attach(tmp))"))
+        assertTrue(win.contains("if (openerIncognito && !Incognito.attachTmp(tmp))"))
     }
 
     // v0.36.658: thumbnail temuan penyamaran tidak fallback ke WebGet profil biasa, cache memorinya
@@ -179,7 +191,7 @@ class SisaPenyamaranTest {
         assertTrue(vm.contains("busyZips, incognito)"))
         val sink = AkarSumber.berkas("download/FolderSink.kt").readText()
         assertTrue(sink.contains("override fun resumePrivate(): Boolean = !ledger"))
-        assertEquals2(sink, "if (!ledger) return false")
+        assertMunculMinimalDuaKali(sink, "if (!ledger) return false")
         assertTrue(sink.contains("target = freeNumbered(dir, finalName)"))
         val gate = AkarSumber.berkas("download/BeginGate.kt").readText()
         assertTrue(gate.contains("toFolder && !incognito && !clashAsked"))
@@ -187,10 +199,95 @@ class SisaPenyamaranTest {
         assertTrue(hls.contains("if (privateResume) HlsIndex.privateKey(it) else it"))
         assertTrue(hls.contains("if (!privateResume && e.done > 0L"))
         val svc = AkarSumber.berkas("download/DownloadService.kt").readText()
-        assertEquals2(svc, "privateResume = DownloadHub.planIncognito")
+        assertMunculMinimalDuaKali(svc, "privateResume = DownloadHub.planIncognito")
     }
 
-    private fun assertEquals2(text: String, needle: String) {
+    // v0.36.661: batch slot+dialog+wipe — tulis-balik slot gagal persiapan wajib cek kepemilikan,
+    // dialog keputusan baru semuanya lewat antrean offer, wipe profil yang ditolak ganti nama generasi
+    @Test fun slotDialogWipeTidakSalingTimpa() {
+        // tiga situs tulis-balik memakai satu helper bercek kepemilikan, tidak ada tulis slot mentah lagi
+        val start = AkarSumber.berkas("download/StartFlow.kt").readText()
+        assertTrue(start.contains("fun CapturedStart.tulisBalikSlot(resumeState: ResumeState, retryState: RetryState): Boolean"))
+        assertTrue(start.contains("if (!mine.tulisBalikSlot(resumeState, retryState))"))
+        assertFalse(start.contains("resumeState.resumeCtx = mine.ctx"))
+        val auto = AkarSumber.berkas("download/AutoZipFlow.kt").readText()
+        assertMunculMinimalDuaKali(auto, "if (!mine.tulisBalikSlot(resumeState, retryState))")
+        assertFalse(auto.contains("resumeState.resumeCtx = mine.ctx"))
+        assertFalse(auto.contains("retryState.retryInfo = mine.retry"))
+        // dialog keputusan baru tidak ada yang menimpa current, di semua berkas alur
+        for (rel in listOf(
+            "download/BeginGate.kt", "download/ResumeFlow.kt", "download/ResumeFolder.kt",
+            "download/StartFlow.kt", "download/OldZipCleanup.kt", "download/QueueControl.kt",
+        )) {
+            val code = AkarSumber.berkas(rel).readText()
+            assertFalse(rel, code.contains("dialogs.current = PendingDialog"))
+        }
+        val gate = AkarSumber.berkas("download/BeginGate.kt").readText()
+        assertTrue(gate.contains("dialogs.offer(PendingDialog.Mp4("))
+        assertTrue(gate.contains("dialogs.offer(PendingDialog.Wifi("))
+        val host = AkarSumber.berkas("ui/ComposeHostActivity.kt").readText()
+        assertTrue(host.contains("vm.offerDialog(back)"))
+        // wipe ditolak tidak menolak tab berikutnya: generasi nama naik, sesi baru profil bersih
+        val inc = AkarSumber.berkas("browser/tab/Incognito.kt").readText()
+        assertTrue(inc.contains("gen++"))
+        assertFalse(inc.contains("wipeDebt"))
+        assertTrue(inc.contains("getOrCreateProfile(nama())"))
+        assertTrue(inc.contains("setProfile(w, nama())"))
+        assertTrue(inc.contains("fun attachTmp(w: WebView): Boolean"))
+        assertTrue(inc.contains("for (kill in tmpViews.values.toList())"))
+        val win = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
+        assertTrue(win.contains("Incognito.onWipeTmp(tmp) { done = true; killTmp() }"))
+        assertTrue(win.contains("Incognito.forgetTmp(tmp)"))
+    }
+
+    // perilaku tulis-balik slot: milik sendiri/kosong boleh, milik unduhan lain tidak ditimpa
+    @Test fun tulisBalikSlotHanyaMilikSendiriAtauKosong() {
+        val info = ShareInfo("judul", emptyList())
+        val ctxA = ResumeCtx("link-a", info, "judul", incognito = true)
+        val ctxB = ResumeCtx("link-b", info, "judul", incognito = false)
+        val mine = CapturedStart(ctxA, null, "a.zip", null, null)
+
+        val masihMilik = SlotPalsu().apply { resumeCtx = ctxA; redoName = "a.zip" }
+        assertTrue(mine.tulisBalikSlot(masihMilik, masihMilik))
+        assertSame(ctxA, masihMilik.resumeCtx)
+
+        val sudahKosong = SlotPalsu()
+        assertTrue(mine.tulisBalikSlot(sudahKosong, sudahKosong))
+        assertSame(ctxA, sudahKosong.resumeCtx)
+        assertTrue(sudahKosong.redoName == "a.zip")
+
+        val diambilB = SlotPalsu().apply { resumeCtx = ctxB }
+        assertFalse(mine.tulisBalikSlot(diambilB, diambilB))
+        assertSame("identitas B tidak ditimpa", ctxB, diambilB.resumeCtx)
+
+        val redoB = SlotPalsu().apply { resumeCtx = ctxA; redoName = "b.zip" }
+        assertFalse(mine.tulisBalikSlot(redoB, redoB))
+        assertTrue(redoB.redoName == "b.zip")
+    }
+
+    /** Slot bersama palsu: satu objek memegang ResumeState+RetryState seperti ViewModel produksi. */
+    private class SlotPalsu : ResumeState, RetryState {
+        override var resumeCtx: ResumeCtx? = null
+        override var resumeUi: ResumeUi? = null
+        override var pendingResume: ResumeRequest? = null
+        override var pendingReselect: ResumeRequest? = null
+        override var resumeBack: PendingDialog.ResumeFolder? = null
+        override var reselect: ResumeRequest? = null
+        override var resumeFolder: Uri? = null
+        override var reselectFolder: String = ""
+        override var forcePickFolder: Boolean = false
+        override fun startResumeJob(req: ResumeRequest, known: ShareInfo?) = Unit
+        override fun cancelResumeJob() = Unit
+        override var retryInfo: RetryPlan? = null
+        override var pendingName: String = ""
+        override var redoName: String? = null
+        override var redoSource: Uri? = null
+        override var redoPlan: RetryPlan? = null
+        override var autoMerge: Pair<Uri, String>? = null
+    }
+
+    // v0.36.661: nama lama assertEquals2 menipu (isinya cek minimal dua kali, bukan sama dengan dua)
+    private fun assertMunculMinimalDuaKali(text: String, needle: String) {
         assertTrue(needle, text.split(needle).size - 1 >= 2)
     }
 }

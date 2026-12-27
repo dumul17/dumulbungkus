@@ -56,7 +56,7 @@ internal object SwKonteks {
  */
 internal object AdServiceWorker {
     private var installed = false
-    private var incognitoInstalled = false
+    private var incognitoInstalledName: String? = null
 
     private fun supported(): Boolean =
         WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) &&
@@ -103,18 +103,19 @@ internal object AdServiceWorker {
      * bawaan, jadi tanpa ini fetch SW tab penyamaran lolos seluruh vonis. Controller profil adalah framework
      * [android.webkit.ServiceWorkerController] (bukan Compat), kliennya framework [ServiceWorkerClient]
      * (minSdk 24, API-nya ada sejak 24). Pencatatan dimatikan eksplisit di sini, tidak mengandalkan [NetLog.off]
-     * yang mengikuti tab aktif. Dipanggil tiap profil dibuat; sekali pasang cukup untuk umur proses, profil yang
-     * dihapus lalu dibuat lagi memakai controller yang sama.
+     * yang mengikuti tab aktif. Dipanggil tiap profil dibuat; sekali pasang cukup per nama profil, profil yang
+     * dihapus lalu dibuat lagi dengan nama sama memakai controller yang sama. Nama generasi baru (wipe ditolak,
+     * v0.36.661 r2) adalah profil lain dan wajib dipasang lagi, jadi benderanya dikunci nama, bukan boolean.
      */
-    fun installIncognito(profile: Profile) {
-        if (incognitoInstalled) return
+    fun installIncognito(profile: Profile, name: String) {
+        if (incognitoInstalledName == name) return
         try {
             if (!supported()) return
             profile.serviceWorkerController.setServiceWorkerClient(object : ServiceWorkerClient() {
                 override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
                     intercept(request, record = false)
             })
-            incognitoInstalled = true
+            incognitoInstalledName = name
         } catch (_: Throwable) {
         }
     }

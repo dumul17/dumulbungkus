@@ -133,6 +133,8 @@ class SwKonteksTest {
             app.dumulbungkus.AkarSumber.akar(),
             "browser/tab/Incognito.kt",
         ).readText()
-        assertTrue(incognito.contains("AdServiceWorker.installIncognito(profile)"))
+        assertTrue(incognito.contains("AdServiceWorker.installIncognito(profile, nama())"))
+        // bendera pasang dikunci nama profil: generasi baru sesudah wipe ditolak wajib dipasang lagi
+        assertTrue(sw.contains("if (incognitoInstalledName == name) return"))
     }
 }

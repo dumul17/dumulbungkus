@@ -1,0 +1,3 @@
+• Unduhan yang persiapannya gagal tidak lagi menukar identitas dengan unduhan lain yang mulai belakangan; yang kalah dibatalkan dengan pemberitahuan
+• Dialog keputusan mengantre, tidak saling menimpa
+• Sesi penyamaran baru tidak mewarisi sisa profil sesi sebelumnya
