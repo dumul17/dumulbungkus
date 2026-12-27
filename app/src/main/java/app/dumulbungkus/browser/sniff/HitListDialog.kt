@@ -29,6 +29,7 @@ internal class HitListDialog(
     private val probeClient: OkHttpClient,
     private val web: () -> WebView,
     private val headersFor: (url: String, referer: String) -> Map<String, String>,
+    private val incognito: () -> Boolean,
     private val enqueue: (List<SniffHit>) -> Unit,
 ) {
     private val hits = BrowserStore.hits
@@ -42,9 +43,11 @@ internal class HitListDialog(
             BrowserToast.makeText(activity, activity.getString(R.string.br_hit_none_detected), Toast.LENGTH_LONG).show()
             return
         }
+        val incognito = incognito() // v0.36.658: mode ditangkap saat daftar dibuka, bukan dibaca ulang saat thumbnail selesai
         val adapter = HitListAdapter(
             activity,
             list,
+            incognito,
             { "[${it.kind.label}] ${HitNames.name(it)}" },
         ) { h, t ->
             val sz = if (h.size > 0) " · ${formatSize(h.size)}" else ""
@@ -81,7 +84,7 @@ internal class HitListDialog(
                 go.text = if (n > 0) activity.getString(R.string.br_hit_download_count, n) else activity.getString(R.string.br_browser_download)
                 go.isEnabled = n > 0
             }
-            loadThumbs(list, adapter)
+            loadThumbs(list, adapter, incognito)
             go.setOnClickListener {
                 val picked = list.filterIndexed { i, _ -> checked[i] }
                 dialog.dismiss()
@@ -123,18 +126,19 @@ internal class HitListDialog(
     @Volatile
     private var thumbGen = 0
 
-    private fun loadThumbs(list: List<SniffHit>, adapter: BaseAdapter) {
+    private fun loadThumbs(list: List<SniffHit>, adapter: BaseAdapter, incognito: Boolean) {
         val gen = ++thumbGen
         HitThumbs.forgetFailed() // v0.36.65: yang gagal dicoba lagi tiap daftar dibuka
-        WebGet.attach(activity.applicationContext, web().settings.userAgentString) // v0.36.53: cadangan lewat WebView tersembunyi kalau permintaan biasa 403
+        // v0.36.658: WebGet berjalan di profil biasa; temuan penyamaran tidak boleh memakai cadangannya
+        if (!incognito) WebGet.attach(activity.applicationContext, web().settings.userAgentString) // v0.36.53: cadangan lewat WebView tersembunyi kalau permintaan biasa 403
         for (h in list) {
             if (h.kind != SniffKind.VIDEO && h.kind != SniffKind.FBDASH && h.kind != SniffKind.HLS) continue
-            if (HitThumbs.peek(h.key) != null) continue
+            if (HitThumbs.peek(h.key, incognito) != null) continue
             val headers = headersFor(h.url, h.referer) // utas utama: cookie paling baru
             try {
                 probePool.execute {
                     if (gen != thumbGen || activity.isFinishing || activity.isDestroyed) return@execute
-                    HitThumbs.load(probeClient, h.key, h.url, headers, h.kind == SniffKind.HLS)
+                    HitThumbs.load(probeClient, h.key, h.url, headers, h.kind == SniffKind.HLS, incognito)
                     activity.runOnUiThread {
                         if (gen == thumbGen && !activity.isFinishing && !activity.isDestroyed) adapter.notifyDataSetChanged()
                     }

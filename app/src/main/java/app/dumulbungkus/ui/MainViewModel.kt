@@ -599,7 +599,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         clearTree()
         lastUrl = url
         checkIncognito = incognito
-        _check.value = CheckUi(loading = true)
+        _check.value = CheckUi(loading = true, incognito = incognito)
         viewModelScope.launch {
             _checkProgress.value = ""
             _check.value = try {
@@ -608,13 +608,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val info = (sources.forUrl(url.trim()) ?: sources.fallback).fetch(url)
                 setInfo(info)
                 remember(url, info, incognito)
-                CheckUi(info = info)
+                CheckUi(info = info, incognito = incognito)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (e is VerifyException && !incognito) headlessCheck(url, e) else {
                     val f = ErrorMessages.from(getApplication<Application>(), e)
-                    CheckUi(error = f.message, detail = f.detail)
+                    CheckUi(error = f.message, detail = f.detail, incognito = incognito)
                 }
             }
             _checkProgress.value = ""
@@ -771,7 +771,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         clearTree()
         setInfo(info)
         remember(lastUrl, info)
-        _check.value = CheckUi(info = info)
+        _check.value = CheckUi(info = info, incognito = checkIncognito)
         rescan()
     }
 

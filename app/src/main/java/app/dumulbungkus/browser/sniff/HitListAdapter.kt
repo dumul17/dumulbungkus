@@ -28,6 +28,7 @@ import com.google.android.material.color.MaterialColors
 class HitListAdapter(
     private val ctx: Context,
     private val list: List<SniffHit>,
+    private val incognito: Boolean,
     private val title: (SniffHit) -> String,
     private val subtitle: (SniffHit, HitThumbs.Thumb?) -> String,
 ) : BaseAdapter() {
@@ -41,7 +42,7 @@ class HitListAdapter(
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
         val row = (convertView as? Row) ?: Row(ctx)
         val h = list[position]
-        val t = HitThumbs.peek(h.key)
+        val t = HitThumbs.peek(h.key, incognito)
         row.bind(title(h), subtitle(h, t), t?.bitmap, h.kind == SniffKind.AUDIO)
         return row
     }

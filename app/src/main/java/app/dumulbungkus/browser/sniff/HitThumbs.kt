@@ -71,6 +71,15 @@ object HitThumbs {
         override fun sizeOf(key: String, value: Thumb): Int = ((value.bitmap?.byteCount ?: 0) / 1024).coerceAtLeast(1)
     }
     private val inflight = HashSet<String>()
+    @Volatile private var incognitoGen = 0 // v0.36.658: wipe membatalkan hasil thumbnail penyamaran yang masih berjalan
+
+    private fun cacheKey(key: String, incognito: Boolean): String = if (incognito) "penyamaran:$key" else key
+
+    /** v0.36.658: buang thumbnail penyamaran dari memori; hasil yang tiba sesudah wipe tidak disimpan lagi. */
+    fun clearIncognito() {
+        incognitoGen++
+        cache.snapshot().keys.filter { it.startsWith("penyamaran:") }.forEach { cache.remove(it) }
+    }
 
     /**
      * v0.36.65: buang hasil yang gagal (tanpa gambar) supaya dicoba lagi; dipanggil tiap daftar temuan dibuka.
@@ -82,15 +91,17 @@ object HitThumbs {
     }
 
     /** Hasil yang sudah ada untuk temuan [key], atau null kalau belum pernah diambil. */
-    fun peek(key: String): Thumb? = cache.get(key)
+    fun peek(key: String, incognito: Boolean = false): Thumb? = cache.get(cacheKey(key, incognito))
 
     /**
      * Ambil (memblokir; jangan di utas utama). Sudah ada hasilnya atau sedang diambil utas lain = langsung kembali.
      * [hls] = [url] adalah playlist .m3u8 (master atau media).
      */
-    fun load(client: OkHttpClient, key: String, url: String, headers: Map<String, String>, hls: Boolean = false) {
+    fun load(client: OkHttpClient, key: String, url: String, headers: Map<String, String>, hls: Boolean = false, incognito: Boolean = false) {
+        val ck = cacheKey(key, incognito)
+        val gen = incognitoGen
         synchronized(inflight) {
-            if (cache.get(key) != null || !inflight.add(key)) return
+            if (cache.get(ck) != null || !inflight.add(ck)) return
         }
         val spend = Spend()
         val t0 = System.nanoTime()
@@ -98,7 +109,7 @@ object HitThumbs {
         try {
             // v0.36.102: cadangan WebView ([WebGet]) tidak lewat klien OkHttp yang dijaga, jadi host lokal ditolak di sini juga
             if (url.toHttpUrlOrNull()?.host?.let { PrivateNet.isPrivateHost(it) } != false) throw IOException("host jaringan lokal")
-            out = if (hls) grabHls(client, url, headers, spend) else grab(client, url, headers, spend)
+            out = if (hls) grabHls(client, url, headers, spend, incognito) else grab(client, url, headers, spend)
         } catch (e: Exception) {
             // gagal: dicatat sebagai "tanpa gambar" supaya tidak dicoba lagi
             out = Thumb(null, 0L, 0L, (e.message ?: e.javaClass.simpleName).take(50))
@@ -106,8 +117,8 @@ object HitThumbs {
             out = Thumb(null, 0L, 0L, "RAM sempit")
         } finally {
             out = Thumb(out.bitmap, out.durationMs, spend.bytes, out.why)
-            cache.put(key, out)
-            synchronized(inflight) { inflight.remove(key) }
+            if (!incognito || gen == incognitoGen) cache.put(ck, out)
+            synchronized(inflight) { inflight.remove(ck) }
         }
         val ms = (System.nanoTime() - t0) / 1_000_000L
         Log.d(
@@ -164,14 +175,14 @@ object HitThumbs {
      * [HLS_CAP] byte), lalu satu frame dari situ. Durasi diambil dari jumlah EXTINF playlist (kosong untuk siaran langsung).
      * Segmen terenkripsi (AES-128), DRM, playlist subtitle, dan audio saja: tanpa gambar.
      */
-    private fun grabHls(client: OkHttpClient, url: String, headers: Map<String, String>, spend: Spend): Thumb {
+    private fun grabHls(client: OkHttpClient, url: String, headers: Map<String, String>, spend: Spend, incognito: Boolean): Thumb {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HLS_MS)
         val start = url.substringBefore('#')
         var cur = start
         // v0.36.643: dasar relatif = alamat final redirect master. v0.36.646: header disaring
         // per tujuan dari pemilik asal (start) dan tidak ditimpa, jadi segmen yang kembali ke
         // situs asal sesudah varian CDN tetap membawa cookie.
-        var (text, baseHost) = fetchText(client, cur, HlsIo.headersFor(headers, start, cur), deadline, spend)
+        var (text, baseHost) = fetchText(client, cur, HlsIo.headersFor(headers, start, cur), deadline, spend, incognito)
         cur = baseHost
         if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L, 0L, "bukan playlist")
         val variants = HlsParser.parseMaster(text, cur)
@@ -181,7 +192,7 @@ object HitThumbs {
                 .minByOrNull { if (it.bandwidth > 0L) it.bandwidth else Long.MAX_VALUE }
                 ?: return Thumb(null, 0L, 0L, "tanpa pilihan video")
             cur = pick.url
-            val got = fetchText(client, cur, HlsIo.headersFor(headers, start, cur), deadline, spend)
+            val got = fetchText(client, cur, HlsIo.headersFor(headers, start, cur), deadline, spend, incognito)
             text = got.first
             baseHost = got.second
             cur = got.second
@@ -201,15 +212,15 @@ object HitThumbs {
         var keyBytes: ByteArray? = null
         if (segKey != null) {
             if (segUnit.rangeLen >= 0L && segUnit.rangeStart > 0L) return Thumb(null, durMs, 0L, "terenkripsi + byterange")
-            keyBytes = fetchBytes(client, segKey.url, HlsIo.headersFor(headers, start, segKey.url), deadline, spend, 256L).first
+            keyBytes = fetchBytes(client, segKey.url, HlsIo.headersFor(headers, start, segKey.url), deadline, spend, 256L, incognito).first
             if (keyBytes.size != 16) return Thumb(null, durMs, 0L, "kunci bukan 16 byte")
         }
         val head = if (initUnit != null) {
-            slice(client, initUnit, HlsIo.headersFor(headers, start, initUnit.url), deadline, spend, INIT_CAP)
+            slice(client, initUnit, HlsIo.headersFor(headers, start, initUnit.url), deadline, spend, INIT_CAP, incognito)
         } else {
             ByteArray(0)
         }
-        var body = slice(client, segUnit, HlsIo.headersFor(headers, start, segUnit.url), deadline, spend, HLS_CAP - head.size)
+        var body = slice(client, segUnit, HlsIo.headersFor(headers, start, segUnit.url), deadline, spend, HLS_CAP - head.size, incognito)
         if (keyBytes != null) {
             val n = body.size / 16 * 16
             if (n == 0) return Thumb(null, durMs, 0L, "data terenkripsi kosong")
@@ -221,7 +232,7 @@ object HitThumbs {
     }
 
     /** Isi sebuah alamat (paling banyak [max] byte), memakai sisa waktu dari [deadline]. */
-    private fun fetchBytes(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend, max: Long): Pair<ByteArray, String> {
+    private fun fetchBytes(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend, max: Long, incognito: Boolean): Pair<ByteArray, String> {
         val left = TimeUnit.NANOSECONDS.toMillis(deadline + spend.extraNs - System.nanoTime())
         if (left <= 0L) throw IOException("waktu habis")
         val req = Request.Builder().url(url)
@@ -229,7 +240,7 @@ object HitThumbs {
             .header("Accept-Encoding", "identity")
             .build()
         client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req).execute().use { r ->
-            if (r.code == 403) return webBytes(url, deadline, spend, max) to url // v0.36.53: ditolak klien biasa: coba lewat WebView
+            if (r.code == 403 && !incognito) return webBytes(url, deadline, spend, max) to url // v0.36.53: ditolak klien biasa: coba lewat WebView; v0.36.658 penyamaran tidak memakai profil biasa
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             val body = r.body ?: throw IOException("balasan kosong")
             val bytes = HlsIo.readLimited(body.byteStream(), max)
@@ -239,11 +250,11 @@ object HitThumbs {
     }
 
     /** Isi sebuah playlist (paling banyak [PLAYLIST_MAX] byte). */
-    private fun fetchText(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend): Pair<String, String> =
-        fetchBytes(client, url, headers, deadline, spend, PLAYLIST_MAX).let { String(it.first, Charsets.UTF_8) to it.second }
+    private fun fetchText(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend, incognito: Boolean): Pair<String, String> =
+        fetchBytes(client, url, headers, deadline, spend, PLAYLIST_MAX, incognito).let { String(it.first, Charsets.UTF_8) to it.second }
 
     /** Awal sebuah potongan HLS ([u]): paling banyak [cap] byte (permintaan Range; server tanpa Range hanya cocok untuk awal file). */
-    private fun slice(client: OkHttpClient, u: HlsUnit, headers: Map<String, String>, deadline: Long, spend: Spend, cap: Int): ByteArray {
+    private fun slice(client: OkHttpClient, u: HlsUnit, headers: Map<String, String>, deadline: Long, spend: Spend, cap: Int, incognito: Boolean): ByteArray {
         if (cap <= 0) throw IOException("melebihi batas data")
         val left = TimeUnit.NANOSECONDS.toMillis(deadline + spend.extraNs - System.nanoTime())
         if (left <= 0L) throw IOException("waktu habis")
@@ -256,7 +267,7 @@ object HitThumbs {
             .header("Range", "bytes=$from-${from + want - 1L}")
             .build()
         client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req).execute().use { r ->
-            if (r.code == 403) return webSlice(u.url, from, want, deadline, spend) // v0.36.53: ditolak klien biasa: coba lewat WebView
+            if (r.code == 403 && !incognito) return webSlice(u.url, from, want, deadline, spend) // v0.36.53: ditolak klien biasa: coba lewat WebView; v0.36.658 penyamaran tidak memakai profil biasa
             if (r.header("Content-Type").orEmpty().lowercase(Locale.ROOT).startsWith("text/html")) throw IOException("bukan media")
             val body = r.body ?: throw IOException("balasan kosong")
             when (r.code) {

@@ -63,6 +63,9 @@ object AdBlock {
     fun setWodPersist(ctx: Context, on: Boolean) = AdPrefs.setWodPersist(ctx, on)
     fun wodMarked(site: String): Boolean = AdPrefs.wodMarked(site)
 
+    /** v0.36.658: halaman pembuka [host] situs bertanda spam popup (kunci eTLD+1 yang sama dengan WOD). */
+    fun spamSite(host: String): Boolean = wodSite(host).let { it.isNotEmpty() && wodMarked(it) }
+
     /** Tandai atau perpanjang [site] ([wodSite]); true = tanda BARU (daftar situs bertanda bertambah). */
     fun markWod(ctx: Context, site: String): Boolean = AdPrefs.markWod(ctx, site)
     fun clearWod(ctx: Context) = AdPrefs.clearWod(ctx)
@@ -270,7 +273,7 @@ object AdBlock {
      * [NavHold.decide], dipindah v0.36.297).
      */
     fun shouldHoldNav(url: String, pageHost: String, onLink: Boolean, gesture: Boolean, redirect: Boolean): Boolean =
-        NavHold.decide(url, pageHost, onLink, gesture, redirect, enabled, navGuard, navEnv)
+        NavHold.decide(url, pageHost, onLink, gesture, redirect, enabled, navGuard, navEnv, spamSite = spamSite(pageHost))
 
     /** v0.36.445: [host] layanan login/pembayaran tepercaya jalur tahan-pengalihan ([NavHold.trusted]); dipakai pagar konteks `AdShape`. */
     fun isTrustedNav(host: String): Boolean = NavHold.trusted(host, navEnv)

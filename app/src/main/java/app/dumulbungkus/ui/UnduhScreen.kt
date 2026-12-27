@@ -282,6 +282,7 @@ fun UnduhScreen(
                                         onClick = onRowClick,
                                         onCheck = onRowCheck,
                                         state = if (cell.isFolder) null else fileStates?.get(cell.key),
+                                        incognito = chk.incognito,
                                     )
                                 }
                             }
@@ -298,6 +299,7 @@ fun UnduhScreen(
                         onCheck = onRowCheck,
                         onPlay = onRowPlay,
                         state = if (row.isFolder) null else fileStates?.get(row.key),
+                        incognito = chk.incognito,
                     )
                 }
             }

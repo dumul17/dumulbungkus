@@ -50,6 +50,8 @@ import app.dumulbungkus.R
 import app.dumulbungkus.ui.Row as TreeRow
 import app.dumulbungkus.core.formatSizePartial
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 
 // v0.36.308: baris dan sel grid daftar file Beranda, dipindah verbatim dari UnduhScreen.kt (batch 4).
 
@@ -74,7 +76,7 @@ private fun iconForRow(row: TreeRow): Int {
 
 /** Isi kotak gambar: ikon jenis (folder hijau), ditimpa thumbnail kalau sumbernya menyediakan. */
 @Composable
-private fun HomeTile(row: TreeRow, iconSize: Int) {
+private fun HomeTile(row: TreeRow, iconSize: Int, incognito: Boolean = false) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Icon(
             painter = painterResource(iconForRow(row)),
@@ -84,7 +86,12 @@ private fun HomeTile(row: TreeRow, iconSize: Int) {
         )
         if (!row.isFolder && row.thumb.isNotEmpty()) {
             AsyncImage(
-                model = row.thumb,
+                // v0.36.658: thumbnail Grab penyamaran tidak dibaca/ditulis cache Coil (disk maupun memori)
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(row.thumb)
+                    .diskCachePolicy(if (incognito) CachePolicy.DISABLED else CachePolicy.ENABLED)
+                    .memoryCachePolicy(if (incognito) CachePolicy.DISABLED else CachePolicy.ENABLED)
+                    .build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -136,6 +143,7 @@ internal fun TreeRowItem(
     onCheck: (TreeRow) -> Unit,
     state: FileState? = null,
     onPlay: ((TreeRow, PlayMode) -> Unit)? = null,
+    incognito: Boolean = false,
 ) {
     val subtitle = rowSubtitle(row, state)
     Row(
@@ -152,7 +160,7 @@ internal fun TreeRowItem(
                 .clip(RoundedCornerShape(10.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
-            HomeTile(row, iconSize = if (row.isFolder) 36 else 30)
+            HomeTile(row, iconSize = if (row.isFolder) 36 else 30, incognito = incognito)
         }
         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp)) {
             Text(
@@ -238,7 +246,7 @@ internal fun gridColumns(): Int {
  * subjudul (sama dengan baris daftar). Ketuk sel: folder dimasuki, file dicentang; ketuk checkbox: centang.
  */
 @Composable
-internal fun TreeCellItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (TreeRow) -> Unit, state: FileState? = null) {
+internal fun TreeCellItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (TreeRow) -> Unit, state: FileState? = null, incognito: Boolean = false) {
     val subtitle = rowSubtitle(row, state)
     Column(modifier = Modifier.fillMaxWidth().clickable { onClick(row) }) {
         Box(
@@ -248,7 +256,7 @@ internal fun TreeCellItem(row: TreeRow, onClick: (TreeRow) -> Unit, onCheck: (Tr
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
-            HomeTile(row, iconSize = if (row.isFolder) 56 else 40)
+            HomeTile(row, iconSize = if (row.isFolder) 56 else 40, incognito = incognito)
             // alas tipis di belakang checkbox supaya tetap terlihat di atas thumbnail terang
             Box(
                 modifier = Modifier

@@ -8,6 +8,7 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.dumulbungkus.browser.ads.AdServiceWorker
+import app.dumulbungkus.browser.sniff.HitThumbs
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.storage.SniffHeaders
 import java.io.File
@@ -75,6 +76,7 @@ object Incognito {
      */
     fun wipe(ctx: Context? = null): Boolean {
         SniffHeaders.clearMemory()
+        HitThumbs.clearIncognito() // v0.36.658: thumbnail temuan penyamaran hanya hidup selama sesi
         NetLog.clear()
         // v0.36.656 (M6): sisa berkas diagnosa penyamaran di cache ikut dibuang; berkas diagnosa tab biasa tidak disentuh
         if (ctx != null) try {

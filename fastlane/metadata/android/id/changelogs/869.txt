@@ -1,0 +1,1 @@
+Thumbnail penyamaran tidak lagi memakai profil browser biasa atau cache gambar permanen. Di situs yang terbukti spam popup, tautan lintas situs ditahan dan tetap bisa dibuka manual.

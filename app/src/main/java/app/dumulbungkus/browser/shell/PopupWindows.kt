@@ -130,7 +130,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             // v0.36.618: onLink generik tidak cukup (sebokep -> kykay POPUP-TAB): anchor yang diketuk
             // harus se-situs dengan tujuan popup; anchor satu situs + window.open lintas situs = skrip.
             val genuine = hit != null && TapTarget.genuineLink(hit.type, hitExtra, u, AdBlock::hostOf, AdBlock::sameSite)
-            val verdict = PopupVerdict.of(ad, AdBlock.enabled, genuine, { AdBlock.isAllowed(openerHost) }, { popupOk(u, openerHost) && wrapped.all { popupOk(it, openerHost) } })
+            val verdict = PopupVerdict.of(ad, AdBlock.enabled, genuine, { AdBlock.isAllowed(openerHost) }, { popupOk(u, openerHost) && wrapped.all { popupOk(it, openerHost) } }, { AdBlock.spamSite(openerHost) }) // v0.36.658 anchor overlay situs spam
             // v0.36.445: bentuk redirector `/4/<hex32>` beda situs (araplhn.org/4/<hex>?refer=...) ditahan jadi spanduk Buka walau ketukannya di tautan
             // (vonis TAB); dinilai sesudah vonis iklan, SEBELUM burst, dan menang atas SCRIPT supaya Diagnosa mengukur polanya
             val shapeHeld = !ad && (NavGuard.shapeHeld(u, openerHost, AdBlock.enabled) || wrapped.any { NavGuard.shapeHeld(it, openerHost, AdBlock.enabled) })
@@ -143,7 +143,9 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             // v0.36.447: bukti kelebihan popup -> situs pembuka ditandai (window-open-defuser dari dokumen berikutnya). Gerbang: adblock nyala, situs
             // tidak diizinkan, bukan penyamaran; di luar gerbang kunci kosong, jadi pelacak hanya melupakan peristiwa sebelumnya
             val wodSite = if (AdBlock.enabled && !openerIncognito && !AdBlock.isAllowed(openerHost)) AdBlock.wodSite(openerHost) else ""
-            val wodMark = trail.note(wodSite, ad || verdict == PopupVerdict.SCRIPT || shapeHeld, burstHeld, wodSite.isNotEmpty() && AdBlock.wodMarked(wodSite), SystemClock.elapsedRealtime())
+            // v0.36.658 r2: tahanan khusus anchor asli di situs bertanda bukan bukti spam baru;
+            // kalau dihitung buruk, tanda memperpanjang dirinya tiap tautan keluar diketuk.
+            val wodMark = trail.note(wodSite, ad || (verdict == PopupVerdict.SCRIPT && !genuine) || shapeHeld, burstHeld, wodSite.isNotEmpty() && AdBlock.wodMarked(wodSite), SystemClock.elapsedRealtime())
             val wodFresh = wodMark && AdBlock.markWod(activity, wodSite)
             AdBlock.noteNav(u, true, false, onLink, (if (shapeHeld) AdShape.POPUP_LABEL else if (burstHeld) PopupBurst.LABEL else verdict.label) + (if (wodFresh) "+WOD-TANDA" else ""), incognito = openerIncognito) // v0.36.88
             // v0.36.447: skrip awal-dokumen hanya berlaku dokumen berikutnya; pasang ulang di tab pembuka SEKARANG supaya muat ulang pertama sudah bersenjata
@@ -233,7 +235,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                             val backShape = back != null && !backAd && NavGuard.shapeHeld(back, openerHost, AdBlock.enabled)
                             val backVerdict = if (back == null) null else PopupVerdict.of(
                                 backAd, AdBlock.enabled, true,
-                                { AdBlock.isAllowed(openerHost) }, { popupOk(back, openerHost) },
+                                { AdBlock.isAllowed(openerHost) }, { popupOk(back, openerHost) }, { AdBlock.spamSite(openerHost) },
                             )
                             val burstHeld = back != null && !backAd && !backShape && backVerdict == PopupVerdict.TAB &&
                                 AdBlock.enabled && !AdBlock.isAllowed(openerHost) &&

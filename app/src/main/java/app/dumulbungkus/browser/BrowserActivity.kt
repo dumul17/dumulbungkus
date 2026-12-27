@@ -668,6 +668,7 @@ class BrowserActivity : AppCompatActivity() {
         this, probePool, probeClient,
         web = { web },
         headersFor = { url, referer -> headersFor(url, referer) },
+        incognito = { curTab().incognito },
         enqueue = { downloads.enqueue(it) },
     )
 

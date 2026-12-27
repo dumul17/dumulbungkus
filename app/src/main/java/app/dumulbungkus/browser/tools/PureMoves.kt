@@ -557,10 +557,22 @@ internal enum class PopupVerdict(val label: String) {
     ;
 
     companion object {
-        /** [siteAllowed] dan [sameSiteOrLogin] hanya ditanya kalau syarat di depannya lolos. */
-        fun of(ad: Boolean, adblockOn: Boolean, onLink: Boolean, siteAllowed: () -> Boolean, sameSiteOrLogin: () -> Boolean): PopupVerdict = when {
+        /**
+         * [siteAllowed], [sameSiteOrLogin], dan [spamSite] hanya ditanya kalau syarat di depannya lolos.
+         * v0.36.658: di situs bertanda spam popup, anchor lintas situs tidak lagi bukti pilihan user
+         * (anchor overlay transparan di atas player href-nya langsung ke iklan); tujuan se-situs/login
+         * tetap lolos lewat [sameSiteOrLogin], situs diizinkan tetap lolos lewat [siteAllowed].
+         */
+        fun of(
+            ad: Boolean,
+            adblockOn: Boolean,
+            onLink: Boolean,
+            siteAllowed: () -> Boolean,
+            sameSiteOrLogin: () -> Boolean,
+            spamSite: () -> Boolean = { false },
+        ): PopupVerdict = when {
             ad -> AD
-            adblockOn && !onLink && !siteAllowed() && !sameSiteOrLogin() -> SCRIPT
+            adblockOn && !siteAllowed() && !sameSiteOrLogin() && (!onLink || spamSite()) -> SCRIPT
             else -> TAB
         }
     }

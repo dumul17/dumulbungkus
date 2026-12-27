@@ -59,8 +59,9 @@ internal object NavHold {
      * (`location.href = ...`) tanpa popup, jadi daftar host dan pemblokir popup tidak kena. Ciri yang bisa dibedakan dari tautan sungguhan:
      * ada ketukan ([gesture]) tapi bukan pada tautan ([onLink] = hasil hitTest SRC_ANCHOR/SRC_IMAGE_ANCHOR), dan tujuannya situs lain.
      * Lompatan lanjutan dari server ([redirect]), tujuan/asal layanan login, link share yang dikenal ekstraktor, dan situs yang
-     * diizinkan tidak ditahan. Hanya tautan berupa `<a>` yang ditutup transparan di atas video yang lolos dari sini; itu urusan daftar
-     * host dan aturan CSS. [enabled] dan [navGuard] = saklar [AdBlock.enabled] dan [AdBlock.navGuard].
+     * diizinkan tidak ditahan. v0.36.658: di situs bertanda spam popup ([spamSite]), anchor overlay transparan di atas video
+     * ikut ditahan walau [onLink] benar; tujuan se-situs/login/share/diizinkan tetap lolos lewat pagar di bawah.
+     * [enabled] dan [navGuard] = saklar [AdBlock.enabled] dan [AdBlock.navGuard].
      */
     fun decide(
         url: String,
@@ -71,8 +72,9 @@ internal object NavHold {
         enabled: Boolean,
         navGuard: Boolean,
         env: Env,
+        spamSite: Boolean = false,
     ): Boolean {
-        if (!enabled || !navGuard || onLink || redirect || !gesture) return false
+        if (!enabled || !navGuard || (onLink && !spamSite) || redirect || !gesture) return false
         val h = env.hostOf(url)
         if (h.isEmpty() || pageHost.isEmpty() || env.sameSite(h, pageHost) || env.isAllowed(pageHost)) return false
         if (env.isShare(url)) return false

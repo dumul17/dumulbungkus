@@ -142,4 +142,27 @@ class SisaPenyamaranTest {
         val win = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
         assertTrue(win.contains("if (openerIncognito && !Incognito.attach(tmp))"))
     }
+
+    // v0.36.658: thumbnail temuan penyamaran tidak fallback ke WebGet profil biasa, cache memorinya
+    // terpisah dan dibuang saat wipe; thumbnail Grab penyamaran tidak masuk cache Coil
+    @Test fun thumbnailPenyamaranTidakMemakaiProfilBiasaAtauCachePermanen() {
+        val dialog = AkarSumber.berkas("browser/sniff/HitListDialog.kt").readText()
+        assertTrue(dialog.contains("val incognito = incognito()"))
+        assertTrue(dialog.contains("if (!incognito) WebGet.attach"))
+        assertTrue(dialog.contains("HitThumbs.load(probeClient, h.key, h.url, headers, h.kind == SniffKind.HLS, incognito)"))
+        val thumbs = AkarSumber.berkas("browser/sniff/HitThumbs.kt").readText()
+        assertTrue(thumbs.contains("if (r.code == 403 && !incognito) return webBytes"))
+        assertTrue(thumbs.contains("if (r.code == 403 && !incognito) return webSlice"))
+        assertTrue(thumbs.contains("private fun cacheKey(key: String, incognito: Boolean)"))
+        assertTrue(thumbs.contains("if (!incognito || gen == incognitoGen) cache.put(ck, out)"))
+        val inc = AkarSumber.berkas("browser/tab/Incognito.kt").readText()
+        assertTrue(inc.contains("HitThumbs.clearIncognito()"))
+        val tree = AkarSumber.berkas("ui/TreeItems.kt").readText()
+        assertTrue(tree.contains(".diskCachePolicy(if (incognito) CachePolicy.DISABLED else CachePolicy.ENABLED)"))
+        assertTrue(tree.contains(".memoryCachePolicy(if (incognito) CachePolicy.DISABLED else CachePolicy.ENABLED)"))
+        val screen = AkarSumber.berkas("ui/UnduhScreen.kt").readText()
+        assertTrue(screen.contains("incognito = chk.incognito"))
+        val win = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
+        assertTrue(win.contains("{ AdBlock.spamSite(openerHost) }"))
+    }
 }

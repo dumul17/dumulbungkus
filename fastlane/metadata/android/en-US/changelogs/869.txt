@@ -1,0 +1,1 @@
+Incognito thumbnails no longer use the regular browser profile or permanent image cache. On sites proven to spam popups, cross-site links are held and can still be opened manually.

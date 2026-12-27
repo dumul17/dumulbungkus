@@ -9,8 +9,8 @@ import org.junit.Test
 
 /** v0.36.274: nasib popup dikunci, supaya pemindahan dari BrowserActivity tidak mengubah hasilnya. */
 class PopupVerdictTest {
-    private fun of(ad: Boolean = false, on: Boolean = true, link: Boolean = false, allowed: Boolean = false, same: Boolean = false) =
-        PopupVerdict.of(ad, on, link, { allowed }, { same })
+    private fun of(ad: Boolean = false, on: Boolean = true, link: Boolean = false, allowed: Boolean = false, same: Boolean = false, spam: Boolean = false) =
+        PopupVerdict.of(ad, on, link, { allowed }, { same }, { spam })
 
     @Test fun hostIklanSelaluDibuang() {
         assertEquals(PopupVerdict.AD, of(ad = true, on = false, link = true, allowed = true, same = true))
@@ -25,6 +25,17 @@ class PopupVerdictTest {
         assertEquals(PopupVerdict.TAB, of(link = true))
         assertEquals(PopupVerdict.TAB, of(allowed = true))
         assertEquals(PopupVerdict.TAB, of(same = true))
+    }
+
+    // v0.36.658: anchor overlay di situs bertanda spam kehilangan hak tautan sungguhan lintas situs;
+    // situs bersih, tujuan se-situs/login, situs diizinkan, dan adblock mati tidak berubah
+    @Test fun anchorOverlaySitusSpamDitahan() {
+        assertEquals(PopupVerdict.SCRIPT, of(link = true, spam = true))
+        assertEquals(PopupVerdict.TAB, of(link = true, spam = false))
+        assertEquals(PopupVerdict.TAB, of(link = true, spam = true, same = true))
+        assertEquals(PopupVerdict.TAB, of(link = true, spam = true, allowed = true))
+        assertEquals(PopupVerdict.TAB, of(link = true, spam = true, on = false))
+        assertEquals(PopupVerdict.AD, of(ad = true, link = true, spam = true))
     }
 
     @Test fun labelDiagnosaTetap() {
@@ -55,6 +66,9 @@ class PopupVerdictTest {
         assertTrue(s.contains("val ad = AdBlock.shouldBlock(u, openerHost)"))
         assertTrue(s.contains("page.openTab(u, openerKey, openerIncognito, openerGen)"))
         assertTrue(s.contains("page.rememberBlocked(u, openerIncognito, openerGen)"))
+        // v0.36.658 r2: anchor asli yang ditahan karena situs sudah bertanda tidak jadi bukti
+        // perpanjangan tanda; popup skrip bukan-anchor, iklan, dan pola tetap bukti buruk
+        assertTrue(s.contains("trail.note(wodSite, ad || (verdict == PopupVerdict.SCRIPT && !genuine) || shapeHeld"))
         assertFalse("vonis tidak lagi membaca tab aktif", s.contains("shouldBlock(u, page.pageHost)"))
         val picker = AkarSumber.berkas("browser/ads/AdPicker.kt").readText()
         assertTrue(picker.contains("KonteksBasi.pickerSegar(gen, generasi, web() === w, hostKetuk"))

@@ -34,7 +34,8 @@ class NavHoldTest {
         enabled: Boolean = true,
         guard: Boolean = true,
         env: Env = Env(),
-    ) = NavHold.decide(url, page, onLink, gesture, redirect, enabled, guard, env)
+        spam: Boolean = false,
+    ) = NavHold.decide(url, page, onLink, gesture, redirect, enabled, guard, env, spamSite = spam)
 
     @Test fun ketukanBukanTautanKeSitusLainDitahan() {
         assertTrue(hold())
@@ -49,6 +50,20 @@ class NavHoldTest {
         assertFalse(hold(onLink = true))
         assertFalse(hold(redirect = true))
         assertFalse(hold(gesture = false))
+    }
+
+    // v0.36.658: saudara satu tab anchor overlay; situs spam menahan tautan lintas situs,
+    // pagar se-situs/diizinkan/share/tepercaya tetap menang
+    @Test fun anchorOverlaySitusSpamSatuTabDitahan() {
+        assertTrue(hold(onLink = true, spam = true))
+        assertFalse(hold(onLink = true, spam = false))
+        assertFalse(hold(url = "https://cdn.situs.test/x", onLink = true, spam = true))
+        assertFalse(hold(onLink = true, spam = true, env = Env(allowed = setOf("video.situs.test"))))
+        assertFalse(hold(url = "https://accounts.google.com/o/oauth", onLink = true, spam = true))
+        val u = "https://share.example/s/abc"
+        assertFalse(hold(url = u, onLink = true, spam = true, env = Env(share = setOf(u))))
+        assertFalse(hold(onLink = true, spam = true, redirect = true))
+        assertFalse(hold(onLink = true, spam = true, gesture = false))
     }
 
     @Test fun cekAwalHubungSingkatTanpaMembacaEnv() {
