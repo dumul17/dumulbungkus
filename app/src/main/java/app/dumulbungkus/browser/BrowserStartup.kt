@@ -22,6 +22,18 @@ internal sealed class StartRoute {
     object Blank : StartRoute()
 
     companion object {
+        /** Penanda Bundle sistem: keadaan WebView di dalamnya milik tab biasa, bukan penyamaran. */
+        const val STATE_WEB_STATE_NORMAL = "webStateNormal"
+
+        /** Keadaan WebView tab penyamaran tidak boleh masuk Bundle sistem: Bundle selamat dari kematian proses. */
+        fun canSaveWebState(incognito: Boolean): Boolean = !incognito
+
+        /**
+         * Bundle hanya dipulihkan bila penandanya membuktikan tab biasa dan tab aktif sekarang juga biasa.
+         * Bundle warisan tanpa penanda ditolak: isinya bisa keadaan penyamaran dari versi lama.
+         */
+        fun canRestoreWebState(normalMarker: Boolean, incognito: Boolean): Boolean = normalMarker && !incognito
+
         /** [restoreState] dicoba paling dulu; [lastPage] hanya dibaca kalau memang tidak ada tab tersimpan. */
         fun pick(
             restoreState: () -> Boolean,
@@ -127,7 +139,14 @@ internal class BrowserStartup(private val context: Context, private val host: Ho
             return
         }
         val next = StartRoute.pick(
-            restoreState = { savedInstanceState != null && host.web.restoreState(savedInstanceState) != null },
+            restoreState = {
+                savedInstanceState != null &&
+                    StartRoute.canRestoreWebState(
+                        savedInstanceState.getBoolean(StartRoute.STATE_WEB_STATE_NORMAL, false),
+                        host.curTab().incognito,
+                    ) &&
+                    host.web.restoreState(savedInstanceState) != null
+            },
             given = given,
             tabUrl = host.curTab().url,
             tabCount = BrowserStore.tabs.size,

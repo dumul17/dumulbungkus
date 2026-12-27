@@ -918,7 +918,10 @@ class BrowserActivity : AppCompatActivity() {
             },
         ).install()
 
-        val given = ExternalLink.urlOf(intent.action, intent.dataString, intent.getStringExtra(EXTRA_URL)) // v0.36.449: link dari app lain (peran browser) ikut
+        // recreate = intent-nya sudah pernah diproses; link baru datang lewat onNewIntent.
+        // Tanpa ini, restoreState yang dilewati (tab penyamaran/Bundle warisan) membuat link lama dibuka lagi.
+        val given = if (savedInstanceState != null) null else
+            ExternalLink.urlOf(intent.action, intent.dataString, intent.getStringExtra(EXTRA_URL)) // v0.36.449: link dari app lain (peran browser) ikut
         startup.route(attached, given, savedInstanceState, intent.getBooleanExtra(ActivityTargets.EXTRA_FORCE_NORMAL_TAB, false))
         updateTabCount()
     }
@@ -1142,7 +1145,11 @@ class BrowserActivity : AppCompatActivity() {
             heldWebs.release(reuse)
         }
         val keepAlive = reuse?.takeIf { !it.dead && url == null }
+        val wasIncognito = t.incognito
         val w = keepAlive?.web ?: webFactory.create(t.incognito, onNoProfile = { downgradeIncognito(t) })
+        // v0.36.652: profil penyamaran ditolak = tab diturunkan jadi biasa; keadaan beku penyamaran
+        // tidak boleh dipulihkan ke WebView profil biasa itu.
+        val profileMatches = t.incognito == wasIncognito
         NetLog.off = t.incognito // log jaringan tidak mencatat tab penyamaran
         NetLog.clear()
         if (keepAlive == null && (t.desktop || t.ua != 0)) tabAgent.applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
@@ -1177,7 +1184,7 @@ class BrowserActivity : AppCompatActivity() {
                 fbHome.arm(w) // v0.36.240: tab ditahan hidup balik tanpa cek apa pun sebelumnya
             }
             url != null -> go(url)
-            st != null && w.restoreState(st) != null -> {
+            st != null && profileMatches && w.restoreState(st) != null -> {
                 PageAutoplay.forCurrent(w) // v0.36.169 (audit #10): halaman yang dipulihkan bukan lewat go()
                 markRestoredAssessed(w, t.url) // v0.36.621 r2: restoreState pilihan user, bukan POST BLOK/pola
                 recovery.armRestore(w, t.snap)
@@ -1512,7 +1519,12 @@ class BrowserActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         folderPickManual?.let { outState.putBoolean(STATE_FOLDER_PICK_MANUAL, it) }
-        web.saveState(outState)
+        // v0.36.652: Bundle sistem selamat dari kematian proses, sedangkan tab penyamaran tidak dipulihkan
+        // dari disk. Menyimpan keadaannya di sini membuat halaman penyamaran termuat di profil biasa
+        // sesudah proses mati. Tab penyamaran cukup dimuat ulang dari alamat tab di memori saat recreate.
+        val normal = StartRoute.canSaveWebState(curTab().incognito)
+        outState.putBoolean(StartRoute.STATE_WEB_STATE_NORMAL, normal)
+        if (normal) web.saveState(outState)
     }
 
     // v0.36.287: isi onPause/onResume/onTrimMemory/onDestroy dipindah ke [BrowserLifecycle]; urutan dengan super tetap di sini

@@ -2,6 +2,8 @@ package app.dumulbungkus
 
 import app.dumulbungkus.browser.StartRoute
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** v0.36.291: urutan pilihan rute awal dikunci, supaya pemindahan dari BrowserActivity tidak mengubah hasilnya. */
@@ -29,6 +31,18 @@ class StartRouteTest {
     }
 
     @Test fun tabTersimpanDimuat() = assertEquals("muat https://b", pick(tabUrl = "https://b", last = "https://c"))
+
+    @Test fun keadaanPenyamaranTidakDisimpanKeBundleSistem() {
+        assertTrue(StartRoute.canSaveWebState(incognito = false))
+        assertFalse(StartRoute.canSaveWebState(incognito = true))
+    }
+
+    @Test fun bundleHanyaDipulihkanUntukTabBiasaBerpenanda() {
+        assertTrue(StartRoute.canRestoreWebState(normalMarker = true, incognito = false))
+        assertFalse(StartRoute.canRestoreWebState(normalMarker = false, incognito = false))
+        assertFalse(StartRoute.canRestoreWebState(normalMarker = true, incognito = true))
+        assertFalse(StartRoute.canRestoreWebState(normalMarker = false, incognito = true))
+    }
 
     @Test fun halamanTerakhirHanyaTanpaTabTersimpan() {
         assertEquals("muat https://c", pick(last = "https://c"))

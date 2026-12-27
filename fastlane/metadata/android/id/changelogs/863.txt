@@ -1,0 +1,1 @@
+Halaman tab penyamaran tidak lagi bisa muncul di profil biasa sesudah Android mematikan proses di latar belakang. Keadaan WebView penyamaran tidak disimpan ke Bundle sistem, dan Bundle lama tanpa penanda tab biasa tidak dipulihkan; tab biasa tetap memulihkan riwayat Kembali/Maju seperti sebelumnya. Link luar yang sudah dibuka juga tidak dibuka lagi saat layar dibuat ulang.

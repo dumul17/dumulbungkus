@@ -24,6 +24,19 @@ class BrowserStartupBoundaryTest {
         for (k in parts) assertTrue("BrowserActivity masih memuat $k", src.none { k in it })
     }
 
+    @Test fun keadaanPenyamaranTidakMasukBundleSistem() {
+        val act = code("BrowserActivity.kt").joinToString("\n")
+        val startup = code("BrowserStartup.kt").joinToString("\n")
+        assertTrue(act.contains("StartRoute.canSaveWebState(curTab().incognito)"))
+        assertTrue(act.contains("outState.putBoolean(StartRoute.STATE_WEB_STATE_NORMAL, normal)"))
+        assertTrue(act.contains("if (normal) web.saveState(outState)"))
+        assertTrue(startup.contains("savedInstanceState.getBoolean(StartRoute.STATE_WEB_STATE_NORMAL, false)"))
+        assertTrue(startup.contains("host.curTab().incognito"))
+        assertTrue(act.contains("val profileMatches = t.incognito == wasIncognito"))
+        assertTrue(act.contains("st != null && profileMatches && w.restoreState(st) != null"))
+        assertTrue(act.contains("val given = if (savedInstanceState != null) null else"))
+    }
+
     @Test fun ruteAwalAdaDiBrowserStartup() {
         val src = code("BrowserStartup.kt")
         for (k in parts) assertTrue("BrowserStartup tanpa $k", src.any { k in it })
