@@ -1,0 +1,1 @@
+The save-password prompt and autofill picker now recheck their tab context before appearing; usernames in dialogs are cleaned to one line.

@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import app.dumulbungkus.browser.page.CaptureScript
+import app.dumulbungkus.browser.shell.PromptText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -72,7 +73,7 @@ class CaptureBoundaryTest {
         val k = kode(prompt)
         val confirm = k.substringAfter("private fun showConfirm").substringBefore("private fun showUnlock")
         assertFalse("if (cls == null) showUnlock" in confirm)
-        assertTrue(confirm.indexOf("main.post {") in 0 until confirm.indexOf("showUnlock(origin"))
+        assertTrue(confirm.indexOf("main.post {") in 0 until confirm.indexOf("showUnlock(tabKey, origin"))
         // H2: dismiss selagi PBKDF2 jalan membatalkan hasil IO, sesi yang keburu terbuka dikunci lagi
         val h = kode("browser/shell/VaultUnlockDialog.kt")
         assertTrue("var cancelled = false" in h)
@@ -155,5 +156,44 @@ class CaptureBoundaryTest {
         assertTrue("msisdn|hp|ponsel" in js)
         assertTrue("n === el && (st.visibility === 'hidden'" in js)
         assertTrue("(user|account)([^a-z]|$)/.test(meta(el))) return 75" in js)
+    }
+
+    @Test fun teksPromptSatuBarisBersih() {
+        // v0.36.692: username dari halaman tidak boleh menyelipkan baris/kontrol/bidi ke dialog native
+        assertEquals("dumul@example.com", PromptText.oneLine("dumul@example.com"))
+        assertEquals("a Simpan password bank", PromptText.oneLine("a\nSimpan password bank"))
+        assertEquals("a b c", PromptText.oneLine("a\u0000\u202E b\u200B\u2066c\u2069"))
+        assertEquals("", PromptText.oneLine("\n\u0007\u202E"))
+        // karakter format di luar BMP (tag U+E0041, tak kelihatan) ikut dilipat, bukan lolos per Char
+        assertEquals("a b", PromptText.oneLine("a\uDB40\uDC41b"))
+        // spasi non-breaking ikut dilipat seperti versi per Char lama
+        assertEquals("a b", PromptText.oneLine("a\u00A0\u202Fb"))
+        assertEquals("x".repeat(79) + "…", PromptText.oneLine("x".repeat(200)))
+        // pasangan surrogate tidak dibelah di batas potong
+        assertEquals("x".repeat(78) + "…", PromptText.oneLine("x".repeat(78) + "\uD83D\uDE00" + "y".repeat(50)))
+    }
+
+    @Test fun alurCaptureTerikatTabAsal() {
+        val k = kode(prompt)
+        fun posisi(penanda: String): Int {
+            val i = k.indexOf(penanda)
+            assertTrue("penanda hilang: $penanda", i >= 0)
+            return i
+        }
+        assertTrue("activeTab() == tabKey" in k)
+        // cek konteks sebelum prompt pertama, sebelum unlock, dan di pintu simpan
+        assertTrue(posisi("if (!contextStill(tabKey))") < posisi("showConfirm(tabKey, origin"))
+        assertTrue(posisi("showUnlock(tabKey, origin") > posisi("main.post {"))
+        val simpan = k.substringAfter("private fun save(tabKey")
+        assertTrue("penanda hilang: contextStill di save", simpan.indexOf("if (!contextStill(tabKey))") >= 0)
+        assertTrue(simpan.indexOf("if (!contextStill(tabKey))") < simpan.indexOf("io.execute"))
+        // username yang ditampilkan hasil pembersihan, bukan mentah dari halaman
+        // konteks hilang sesudah user setuju wajib berkabar (4 cabang), sebelum dialog pertama tetap diam
+        assertEquals(4, Regex("batalSetelahSetuju\\(gen\\)").findAll(k).count())
+        assertTrue("PromptText.oneLine(username)" in k)
+        assertFalse("br_capture_username, username" in k)
+        // host memasang kunci tab aktif yang tampil, bukan tab sembarang
+        val host = kode("browser/BrowserActivity.kt")
+        assertTrue("if (webReady() && tapOk() && !curTab().incognito) curTab().key else null" in host)
     }
 }

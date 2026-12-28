@@ -258,7 +258,9 @@ class BrowserActivity : AppCompatActivity() {
 
     /** v0.36.400 (password manager, batch 5 capture): prompt simpan login; keadaan tab dibaca saat pesan tiba, bukan saat install. */
     private val vaultUnlock = VaultUnlockDialog(this)
-    private val capturePrompt = CapturePrompt(this, vaultUnlock)
+    private val capturePrompt = CapturePrompt(this, vaultUnlock) {
+        if (webReady() && tapOk() && !curTab().incognito) curTab().key else null
+    }
     private val autofillPrompt = AutofillPrompt(this, vaultUnlock, object : AutofillPrompt.Host {
         override val web: WebView get() = this@BrowserActivity.web
         override val tabKey: Long get() = curTab().key

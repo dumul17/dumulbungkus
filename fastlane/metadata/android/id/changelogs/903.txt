@@ -1,0 +1,1 @@
+Prompt simpan password dan pemilih autofill kini dicek ulang konteks tabnya sebelum muncul; nama pengguna di dialog dibersihkan jadi satu baris.

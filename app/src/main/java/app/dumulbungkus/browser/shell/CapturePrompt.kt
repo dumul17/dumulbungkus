@@ -40,7 +40,13 @@ import java.util.concurrent.Executors
  * memori saja ([CapturePromptGate]). Password kandidat adalah `String` dari pesan jembatan dan tidak bisa di-wipe;
  * umurnya dibuat sependek mungkin dan tidak pernah di-log/disimpan ke saved state.
  */
-internal class CapturePrompt(private val activity: Activity, private val unlock: VaultUnlockDialog) {
+internal class CapturePrompt(
+    private val activity: Activity,
+    private val unlock: VaultUnlockDialog,
+    // v0.36.692: kunci tab aktif yang sedang tampil (null = tertutup Beranda/penyamaran/belum siap);
+    // alur capture terikat ke tab asal kandidat, bukan tab apa pun yang aktif saat dialog muncul
+    private val activeTab: () -> Long?,
+) {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var busy = false // slot terisi: dialog tampil atau klasifikasi/unlock/simpan sedang jalan
@@ -89,8 +95,8 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
             }
             main.post {
                 if (gen != generation) return@post
-                if (activity.isFinishing || activity.isDestroyed) {
-                    endFlow(gen)
+                if (!contextStill(tabKey)) {
+                    endFlow(gen) // tab berganti/tertutup selagi klasifikasi: batal diam, bukan penolakan user
                     return@post
                 }
                 when (cls) {
@@ -100,7 +106,7 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
                             endFlow(gen)
                             return@post
                         }
-                        showConfirm(origin, username, candidate, cls, gen)
+                        showConfirm(tabKey, origin, username, candidate, cls, gen)
                     }
                 }
             }
@@ -161,14 +167,29 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
         unlock.releaseFlow()
     }
 
-    private fun showConfirm(origin: String, username: String, candidate: CaptureCandidate, cls: CaptureClass?, gen: Long) {
+    /** Konteks alur masih sah: tab asal kandidat masih tab aktif yang tampil. Redirect login/SSO di tab yang sama tetap sah. */
+    private fun contextStill(tabKey: Long): Boolean =
+        !activity.isFinishing && !activity.isDestroyed && activeTab() == tabKey
+
+    /**
+     * v0.36.692 r2: konteks hilang sesudah user pencet Simpan (mis. link luar membuka tab baru selagi
+     * dialog tampil) wajib berkabar; diam hanya wajar sebelum dialog pertama, bukan sesudah persetujuan.
+     */
+    private fun batalSetelahSetuju(gen: Long) {
+        if (!endFlow(gen)) return
+        if (activity.isFinishing || activity.isDestroyed) return
+        BrowserToast.makeText(activity, activity.getString(R.string.br_capture_save_fail), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showConfirm(tabKey: Long, origin: String, username: String, candidate: CaptureCandidate, cls: CaptureClass?, gen: Long) {
         val update = cls is CaptureClass.Update
         val title = when {
             update -> activity.getString(R.string.br_capture_update_title, origin)
             candidate.kind == CaptureKind.NEW -> activity.getString(R.string.br_capture_new_title, origin)
             else -> activity.getString(R.string.br_capture_save_title, origin)
         }
-        val who = if (username.isNotEmpty()) activity.getString(R.string.br_capture_username, username) else ""
+        val shownUser = PromptText.oneLine(username)
+        val who = if (shownUser.isNotEmpty()) activity.getString(R.string.br_capture_username, shownUser) else ""
         val msg = who + if (update) {
             activity.getString(R.string.br_capture_update_msg)
         } else {
@@ -186,14 +207,14 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
                     // Tunda satu putaran main sesudah dismiss; busy bersama tetap dipegang selama menunggu.
                     main.post {
                         if (gen != generation) return@post
-                        if (activity.isFinishing || activity.isDestroyed) {
-                            endFlow(gen)
+                        if (!contextStill(tabKey)) {
+                            batalSetelahSetuju(gen)
                             return@post
                         }
-                        showUnlock(origin, username, candidate, gen)
+                        showUnlock(tabKey, origin, username, candidate, gen)
                     }
                 } else {
-                    if (gen == generation) save(origin, username, candidate, cls, gen)
+                    if (gen == generation) save(tabKey, origin, username, candidate, cls, gen)
                 }
             }
             .setNegativeButton(activity.getString(R.string.br_capture_dont_save), null)
@@ -210,14 +231,15 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
         }
     }
 
-    private fun showUnlock(origin: String, username: String, candidate: CaptureCandidate, gen: Long) {
+    private fun showUnlock(tabKey: Long, origin: String, username: String, candidate: CaptureCandidate, gen: Long) {
         // v0.36.405: dialog unlock bersama autofill (VaultUnlockDialog); sesudah terbuka klasifikasi jalan di IO
         unlock.showUnlock(
             io,
             activity.getString(R.string.br_capture_unlock_msg, origin),
             activity.getString(R.string.br_capture_unlock_btn),
             onUnlocked = {
-                if (gen == generation) io.execute {
+                if (gen == generation && !contextStill(tabKey)) batalSetelahSetuju(gen)
+                else if (gen == generation) io.execute {
                     val cls = try {
                         VaultHolder.get(activity).entriesSnapshot() // M1: sesudah unlock pun tanpa touch ekstra
                             ?.let { CaptureClassify.classify(it, origin, username, candidate.password) }
@@ -227,8 +249,8 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
                     }
                     main.post {
                         if (gen != generation) return@post
-                        if (activity.isFinishing || activity.isDestroyed) {
-                            endFlow(gen)
+                        if (!contextStill(tabKey)) {
+                            batalSetelahSetuju(gen)
                             return@post
                         }
                         when (cls) {
@@ -237,8 +259,8 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
                                 BrowserToast.makeText(activity, activity.getString(R.string.br_capture_already_saved), Toast.LENGTH_SHORT).show()
                             }
                             // user sudah setuju simpan; kalau ternyata bentrok password, tanya perbarui secara eksplisit
-                            is CaptureClass.Update -> showConfirm(origin, username, candidate, cls, gen)
-                            else -> save(origin, username, candidate, CaptureClass.New, gen)
+                            is CaptureClass.Update -> showConfirm(tabKey, origin, username, candidate, cls, gen)
+                            else -> save(tabKey, origin, username, candidate, CaptureClass.New, gen)
                         }
                     }
                 }
@@ -252,7 +274,11 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
         )
     }
 
-    private fun save(origin: String, username: String, candidate: CaptureCandidate, cls: CaptureClass, gen: Long) {
+    private fun save(tabKey: Long, origin: String, username: String, candidate: CaptureCandidate, cls: CaptureClass, gen: Long) {
+        if (!contextStill(tabKey)) {
+            batalSetelahSetuju(gen) // tab sudah berganti: jangan simpan dari konteks yang salah, tanpa mute, tapi berkabar
+            return
+        }
         io.execute {
             val vault = VaultHolder.get(activity)
             // NB-L6: exception simpan tetap memposting pelepasan klaim + toast gagal, bukan bocor busy
@@ -287,5 +313,42 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
         val pending = PendingUsernames()
         val gate = CapturePromptGate()
         var hintShown = false
+    }
+}
+
+/**
+ * v0.36.692: teks dari halaman/entri (username, judul) yang masuk dialog native wajib satu baris bersih.
+ * Karakter kontrol, format (termasuk bidi override/isolate dan zero-width), dan pemisah baris/paragraf
+ * dilipat jadi satu spasi, lalu dipotong dengan elipsis. Yang disimpan tetap nilai aslinya; ini hanya
+ * tampilan, supaya halaman tidak bisa menyelipkan baris perintah palsu ke prompt resmi.
+ */
+internal object PromptText {
+    fun oneLine(raw: String, max: Int = 80): String {
+        val sb = StringBuilder()
+        var pendingSpace = false
+        var i = 0
+        while (i < raw.length) {
+            // per code point, bukan per Char: karakter format di luar BMP (mis. tag U+E0041) ikut dibuang
+            val cp = Character.codePointAt(raw, i)
+            i += Character.charCount(cp)
+            val type = Character.getType(cp)
+            // isSpaceChar ikut: Character.isWhitespace saja meloloskan spasi non-breaking (U+00A0/U+2007/U+202F),
+            // padahal Char.isWhitespace versi lama melipatnya
+            val junk = Character.isWhitespace(cp) || Character.isSpaceChar(cp) ||
+                type == Character.CONTROL.toInt() ||
+                type == Character.FORMAT.toInt() || type == Character.LINE_SEPARATOR.toInt() ||
+                type == Character.PARAGRAPH_SEPARATOR.toInt()
+            if (junk) {
+                pendingSpace = sb.isNotEmpty()
+            } else {
+                if (pendingSpace) sb.append(' ')
+                pendingSpace = false
+                sb.appendCodePoint(cp)
+            }
+        }
+        if (sb.length <= max) return sb.toString()
+        var cut = max - 1
+        if (sb[cut - 1].isHighSurrogate()) cut-- // jangan belah pasangan surrogate di batas potong
+        return sb.substring(0, cut).trimEnd() + "…"
     }
 }

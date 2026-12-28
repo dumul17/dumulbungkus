@@ -48,7 +48,8 @@ class AutofillBoundaryTest {
         // sebagian identityHashCode membuat username tertahan tidak ketemu lagi.
         val k = kode("browser/BrowserActivity.kt")
         assertFalse("identityHashCode(curTab())" in k)
-        assertEquals(3, Regex("curTab\\(\\)\\.key").findAll(k).count())
+        // v0.36.692: +1 activeTab capture (kunci tab aktif yang tampil)
+        assertEquals(4, Regex("curTab\\(\\)\\.key").findAll(k).count())
     }
 
     @Test fun cekUlangSebelumIsiDanDuaEvaluate() {
@@ -108,5 +109,23 @@ class AutofillBoundaryTest {
         assertTrue("exists()" in fokus)
         // bar ketuk memakai alur menu yang sama, bukan jalur isi kedua
         assertTrue("setOnClickListener { start() }" in k)
+    }
+
+    @Test fun konteksDicekSebelumUnlockDanPemilih() {
+        // v0.36.692: tab/origin berganti selagi baca entri = unlock/pemilih tidak muncul di konteks salah
+        val k = kode(prompt)
+        val muat = k.substringAfter("private fun loadEntries").substringBefore("private fun showPicker")
+        fun posisi(penanda: String): Int {
+            val i = muat.indexOf(penanda)
+            assertTrue("penanda hilang: $penanda", i >= 0)
+            return i
+        }
+        assertTrue(posisi("if (!contextStill(origin))") < posisi("unlock.showUnlock("))
+        assertTrue(posisi("if (!contextStill(origin))") < posisi("showPicker(origin"))
+        assertTrue("host.tabKey == pendingTab" in k)
+        // label pemilih dibersihkan satu baris; bar terikat tab asal sinyal fokus
+        assertTrue("PromptText.oneLine(e.username)" in k)
+        assertTrue("PromptText.oneLine(e.title)" in k)
+        assertTrue("barTab != host.tabKey" in k)
     }
 }

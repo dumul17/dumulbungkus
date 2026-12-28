@@ -65,6 +65,7 @@ internal class AutofillPrompt(
     private var bar: LinearLayout? = null
     private var barLabel: TextView? = null
     private var barOrigin: String? = null
+    private var barTab: Long = 0L // v0.36.692: bar terikat tab asal sinyal fokus; label basi di tab lain tidak boleh diketuk
     private var barDismissedOrigin: String? = null
     private var transitions = 0
     private var transitionsSince = 0L
@@ -73,6 +74,10 @@ internal class AutofillPrompt(
 
     /** Ketukan bar "Isi password" (v0.36.413: menu tidak lagi punya item ini). Penolakan penyamaran/http terjadi sebelum master password diminta. */
     fun start() {
+        if (barOrigin != null && barTab != host.tabKey) {
+            hideBar() // label bar dari tab lain: sembunyikan, jangan mulai alur dari konteks yang salah baca
+            return
+        }
         if (activity.isFinishing || activity.isDestroyed || busy || unlock.flowBusy || unlock.isShowing) return
         if (!host.tapOk()) return // v0.36.407: Beranda menutupi/activity pause = diam, bukan pemilih sia-sia
         if (host.incognito) {
@@ -163,6 +168,7 @@ internal class AutofillPrompt(
     private fun hideBar() {
         bar?.visibility = View.GONE
         barOrigin = null
+        barTab = 0L
     }
 
     /**
@@ -178,9 +184,13 @@ internal class AutofillPrompt(
         hideLater?.let { main.removeCallbacks(it) }
         hideLater = null
         if (barDismissedOrigin == origin || SystemClock.elapsedRealtime() < mutedUntil) return
-        if (barOrigin == origin && bar?.visibility == View.VISIBLE) return
+        if (barOrigin == origin && bar?.visibility == View.VISIBLE) {
+            barTab = host.tabKey // fokus origin sama di tab lain: bar yang sama kini milik tab ini
+            return
+        }
         if (!allowTransition()) return
         barOrigin = origin
+        barTab = host.tabKey
         barLabel?.text = shown(origin)
         bar?.visibility = View.VISIBLE
     }
@@ -236,6 +246,11 @@ internal class AutofillPrompt(
         io.shutdown()
     }
 
+    /** Konteks alur masih persis: tab sama, bukan penyamaran, masih tampil, origin halaman masih sama. */
+    private fun contextStill(origin: String): Boolean =
+        !host.incognito && host.tapOk() && host.tabKey == pendingTab &&
+            host.web.url?.let { VaultOrigin.of(it) } == origin
+
     private fun loadEntries(origin: String, gen: Long) {
         io.execute {
             // v0.36.569 (NB-L6): exception IO tetap memposting pelepasan klaim, flowBusy tidak bocor
@@ -247,6 +262,11 @@ internal class AutofillPrompt(
             }
             main.post {
                 if (activity.isFinishing || activity.isDestroyed || !busy || gen != generation) return@post
+                if (!contextStill(origin)) {
+                    finish(gen) // tab/origin berganti selagi baca entri: unlock/pemilih tidak muncul di konteks salah
+                    toast(activity.getString(R.string.br_autofill_page_changed))
+                    return@post
+                }
                 if (entries == null) {
                     unlock.showUnlock(
                         io,
@@ -269,8 +289,9 @@ internal class AutofillPrompt(
             return
         }
         val labels = matches.map { e ->
-            val who = e.username.ifEmpty { activity.getString(R.string.br_autofill_no_username) }
-            if (e.title.isNotBlank()) "$who — ${e.title}" else who
+            val who = PromptText.oneLine(e.username).ifEmpty { activity.getString(R.string.br_autofill_no_username) }
+            val title = PromptText.oneLine(e.title)
+            if (title.isNotEmpty()) "$who — $title" else who
         }.toTypedArray()
         var decided = false
         val dialog = MaterialAlertDialogBuilder(activity)
