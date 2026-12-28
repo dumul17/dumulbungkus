@@ -570,6 +570,12 @@ App menyalin isi zip ke zip baru. File yang validatornya terbukti masih sama den
     <string name="lainnya_kat_unduhan">Unduhan</string>
     <string name="lainnya_kat_browser">Browser</string>
     <string name="lainnya_kat_data">Data &amp; cadangan</string>
+    <string name="log_debug_title">Log debug</string>
+    <string name="log_debug_ringkas">%1$d kejadian di memori</string>
+    <string name="log_debug_desc">Kejadian terakhir di memori saja, hilang saat app ditutup. Isinya kategori dan jenis galat; tanpa URL lengkap, cookie, atau isi vault, jadi aman dibagikan buat laporan bug.</string>
+    <string name="log_debug_copy">Salin</string>
+    <string name="log_debug_share">Bagikan</string>
+    <string name="log_debug_clear">Hapus</string>
     <string name="lainnya_kat_tentang">Dukungan &amp; tentang</string>
     <!-- v0.36.480: baris ringkas Akun dan Tampilan -->
     <string name="account_status_in">Login tersimpan</string>

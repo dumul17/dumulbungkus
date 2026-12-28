@@ -1,0 +1,1 @@
+Log debug baru di Pengaturan: kejadian terakhir di memori, aman dibagikan buat laporan bug.

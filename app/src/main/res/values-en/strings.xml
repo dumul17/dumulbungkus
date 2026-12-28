@@ -570,6 +570,12 @@ The app copies the zip\'s contents into a new zip. Files whose validator still p
     <string name="lainnya_kat_unduhan">Downloads</string>
     <string name="lainnya_kat_browser">Browser</string>
     <string name="lainnya_kat_data">Data &amp; backup</string>
+    <string name="log_debug_title">Debug log</string>
+    <string name="log_debug_ringkas">%1$d events in memory</string>
+    <string name="log_debug_desc">Recent events kept in memory only, gone when the app closes. It holds categories and error kinds; no full URLs, cookies, or vault contents, so it is safe to share in a bug report.</string>
+    <string name="log_debug_copy">Copy</string>
+    <string name="log_debug_share">Share</string>
+    <string name="log_debug_clear">Clear</string>
     <string name="lainnya_kat_tentang">Support &amp; about</string>
     <!-- v0.36.480: compact Account and Appearance rows -->
     <string name="account_status_in">Sign-in saved</string>

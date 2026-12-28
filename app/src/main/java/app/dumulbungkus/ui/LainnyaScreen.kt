@@ -63,6 +63,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import app.dumulbungkus.ui.BubbleService
 import app.dumulbungkus.extract.CookieStore
 import app.dumulbungkus.core.ActivityTargets
+import app.dumulbungkus.core.CatatanDebug
 import app.dumulbungkus.extract.Extractors
 import app.dumulbungkus.storage.History
 import app.dumulbungkus.extract.LoginActivity
@@ -256,6 +257,8 @@ fun LainnyaScreen(
                 },
             )
             LainnyaGaris()
+            LogDebugSection()
+            LainnyaGaris()
             UpdateSection(checkingUpdate, onCheckUpdate)
         }
         LainnyaKategori(R.string.lainnya_kat_tentang) {
@@ -367,6 +370,59 @@ private fun TentangKaki() {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
             )
+        }
+    }
+}
+
+/** v0.36.699: log debug aman-bagikan (ring buffer memori, kolom daftar putih). */
+@Composable
+private fun LogDebugSection() {
+    val ctx = LocalContext.current
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    var rev by remember { mutableIntStateOf(0) }
+    val jumlah = remember(rev, terbuka) { CatatanDebug.jumlah() }
+    LainnyaBaris(R.drawable.ic_bug_report, stringResource(R.string.log_debug_title), stringResource(R.string.log_debug_ringkas, jumlah), { terbuka = !terbuka }, Modifier.padding(horizontal = 16.dp)) {
+        LainnyaPanah(terbuka)
+    }
+    LainnyaRincian(terbuka) {
+        Text(
+            text = stringResource(R.string.log_debug_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val isi = remember(rev, terbuka) { CatatanDebug.teks() }
+        if (isi.isNotEmpty()) {
+            Text(
+                text = isi,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("log", CatatanDebug.teks()))
+                },
+                enabled = jumlah > 0,
+            ) { Text(stringResource(R.string.log_debug_copy)) }
+            OutlinedButton(
+                onClick = {
+                    val kirim = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, CatatanDebug.teks())
+                    }
+                    try {
+                        ctx.startActivity(Intent.createChooser(kirim, null))
+                    } catch (_: Exception) {
+                    }
+                },
+                enabled = jumlah > 0,
+            ) { Text(stringResource(R.string.log_debug_share)) }
+            OutlinedButton(
+                onClick = { CatatanDebug.hapus(); rev++ },
+                enabled = jumlah > 0,
+            ) { Text(stringResource(R.string.log_debug_clear)) }
         }
     }
 }

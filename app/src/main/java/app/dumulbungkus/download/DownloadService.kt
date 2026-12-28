@@ -437,6 +437,9 @@ class DownloadService : Service() {
             // v0.36.562 (H4): entry luar rencana yang korup ikut hitungan gagal (gabungan tidak lengkap, zip lama tidak
             // terhapus otomatis), tapi bukan bahan coba ulang: tidak ada sumber unduhnya
             val failedCount = failed.size + brokenExtra
+            if (failedCount > 0) app.dumulbungkus.core.CatatanDebug.catat(
+                app.dumulbungkus.core.CatatanDebug.Kategori.UNDUHAN, "sebagian_gagal",
+            )
             val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed, folder = p.toFolder, link = p.link, title = p.label, incognito = DownloadHub.planIncognito(p.ledger, p.merge?.incognito)) // v0.36.344/634: asal + profil coba ulang
             finish(lane, item, DownloadUi.Finished(total, failedCount, retry, merged = p.merge != null, toFolder = p.toFolder))
             val text = if (failedCount == 0) {
@@ -456,6 +459,25 @@ class DownloadService : Service() {
             settleCancelled(lane, item, p)
         } catch (e: Throwable) {
             Log.w(TAG, "run: galat (userCancelled=${lane.userCancelled})", e)
+            if (!lane.userCancelled) {
+                // nama kelas buatan app teracak minify di rilis, jadi jenisnya dipetakan tetap
+                val jenis = when (e) {
+                    is MergeOfflineException -> "MergeOffline"
+                    is SourceGoneException -> "SourceGone"
+                    is java.net.SocketTimeoutException -> "Timeout"
+                    is java.net.UnknownHostException -> "UnknownHost"
+                    is app.dumulbungkus.extract.FriendlyException -> "Friendly"
+                    is app.dumulbungkus.extract.NoFilesException -> "NoFiles"
+                    is app.dumulbungkus.extract.VerifyException -> "Verify"
+                    is app.dumulbungkus.extract.NoSessionException -> "NoSession"
+                    is ResumeLostException -> "ResumeLost"
+                    is java.io.IOException -> "IO"
+                    else -> "lain"
+                }
+                app.dumulbungkus.core.CatatanDebug.catat(
+                    app.dumulbungkus.core.CatatanDebug.Kategori.UNDUHAN, jenis,
+                )
+            }
             if (lane.userCancelled) {
                 // koneksi diputus oleh Batal sendiri: bukan galat jaringan
                 settleCancelled(lane, item, p)
