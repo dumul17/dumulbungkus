@@ -13,7 +13,12 @@ import android.provider.DocumentsContract
 import androidx.core.app.ServiceCompat
 import app.dumulbungkus.R
 import app.dumulbungkus.extract.Extractors
+import app.dumulbungkus.core.CatatanDebug
 import app.dumulbungkus.core.Sources
+import FriendlyException
+import NoFilesException
+import NoSessionException
+import VerifyException
 import app.dumulbungkus.media.HlsIndex
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.SessionStatus
@@ -437,8 +442,7 @@ class DownloadService : Service() {
             // v0.36.562 (H4): entry luar rencana yang korup ikut hitungan gagal (gabungan tidak lengkap, zip lama tidak
             // terhapus otomatis), tapi bukan bahan coba ulang: tidak ada sumber unduhnya
             val failedCount = failed.size + brokenExtra
-            if (failedCount > 0) app.dumulbungkus.core.CatatanDebug.catat(
-                app.dumulbungkus.core.CatatanDebug.Kategori.UNDUHAN, "sebagian_gagal",
+            if (failedCount > 0) CatatanDebug.catat(CatatanDebug.Kategori.UNDUHAN, "sebagian_gagal")
             )
             val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed, folder = p.toFolder, link = p.link, title = p.label, incognito = DownloadHub.planIncognito(p.ledger, p.merge?.incognito)) // v0.36.344/634: asal + profil coba ulang
             finish(lane, item, DownloadUi.Finished(total, failedCount, retry, merged = p.merge != null, toFolder = p.toFolder))
@@ -466,17 +470,15 @@ class DownloadService : Service() {
                     is SourceGoneException -> "SourceGone"
                     is java.net.SocketTimeoutException -> "Timeout"
                     is java.net.UnknownHostException -> "UnknownHost"
-                    is app.dumulbungkus.extract.FriendlyException -> "Friendly"
-                    is app.dumulbungkus.extract.NoFilesException -> "NoFiles"
-                    is app.dumulbungkus.extract.VerifyException -> "Verify"
-                    is app.dumulbungkus.extract.NoSessionException -> "NoSession"
+                    is FriendlyException -> "Friendly"
+                    is NoFilesException -> "NoFiles"
+                    is VerifyException -> "Verify"
+                    is NoSessionException -> "NoSession"
                     is ResumeLostException -> "ResumeLost"
                     is java.io.IOException -> "IO"
                     else -> "lain"
                 }
-                app.dumulbungkus.core.CatatanDebug.catat(
-                    app.dumulbungkus.core.CatatanDebug.Kategori.UNDUHAN, jenis,
-                )
+                CatatanDebug.catat(CatatanDebug.Kategori.UNDUHAN, jenis)
             }
             if (lane.userCancelled) {
                 // koneksi diputus oleh Batal sendiri: bukan galat jaringan
