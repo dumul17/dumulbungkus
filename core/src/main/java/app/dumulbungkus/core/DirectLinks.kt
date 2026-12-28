@@ -72,6 +72,53 @@ object DirectLinks {
     /** Nama file dari header Content-Disposition (filename* lebih diutamakan), atau null. Satu parser di [ProbeReading]. */
     fun filenameFrom(cd: String?): String? = ProbeReading.dispositionName(cd)
 
+    /**
+     * v0.36.680: hasil Cek dari info DownloadListener WebView saja, tanpa probe ulang. WebView sudah menerima
+     * balasan aslinya dan membuktikan ini attachment; probe `Range: bytes=0-0` sesudahnya bisa ditolak
+     * dan dulu membunuh unduhan yang sebenarnya sah (ekspor Meta `file.php:`). Null = bukan attachment
+     * terbukti, pemanggil wajib Cek seperti biasa: jenis disposition bukan persis attachment, alamat
+     * bukan https (aturan link langsung tetap sama), playlist HLS, atau alamat berpenanda HLS/DASH
+     * (kualitas dan segmennya tetap harus dibaca lewat Cek). Nama dihitung dengan aturan yang sama
+     * seperti probe (`pickName` DirectExtractor): nama disposition, ujung alamat, host, ekstensi dari
+     * MIME bila belum ada. [length] dari listener sengaja tidak dipercaya sebagai ukuran rencana: itu
+     * ukuran yang dilaporkan server untuk balasan WebView (bisa terkompres gzip), sedangkan mesin
+     * mengunduh identity dan menolak FATAL balasan yang lebih besar dari rencana. Ukuran selalu belum
+     * diketahui di sini dan diukur dari balasan unduhan asli; harganya unduhan ini tidak paralel.
+     */
+    fun attachmentInfo(url: String, disposition: String?, mime: String?, length: Long): ShareInfo? {
+        val jenis = disposition?.substringBefore(';')?.trim()
+        if (!jenis.equals("attachment", ignoreCase = true)) return null
+        val u = parse(url) ?: return null
+        if (u.scheme != "https") return null
+        val type = mime.orEmpty().substringBefore(';').trim().lowercase(Locale.ROOT)
+        val seg = u.pathSegments.lastOrNull { it.isNotEmpty() }.orEmpty()
+        val fromDisposition = filenameFrom(disposition).orEmpty()
+        fun extOf(s: String) = s.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (type.contains("mpegurl") || extOf(seg) in setOf("m3u8", "m3u") || extOf(fromDisposition) in setOf("m3u8", "m3u")) return null
+        fun hasExt(s: String) = s.substringAfterLast('.', "").let { it.isNotEmpty() && it.length <= 8 }
+        val candidates = listOf(fromDisposition, seg.takeIf(::hasExt).orEmpty(), seg)
+        var name = candidates.map { cleanName(it) }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        if (name.isEmpty()) name = cleanName(u.host)
+        if (!hasExt(name)) {
+            val ext = extFor(type)
+            if (ext.isNotEmpty()) name += ".$ext"
+        }
+        val file = RemoteFile(
+            path = "/$name",
+            name = name,
+            size = 0L,
+            dlink = u.toString(),
+            source = DirectSource.id,
+            sizeUnknown = true,
+        )
+        if (file.kind != MediaKind.PLAIN) return null
+        return ShareInfo(
+            title = "/$name",
+            files = listOf(file),
+            debug = "[attachment: ukuran=?, dilaporkanListener=$length, tipe=$type, host=${u.host}]",
+        )
+    }
+
     /** Nama aman untuk file di zip atau folder: tanpa pemisah path dan karakter yang ditolak penyimpanan, panjangnya dibatasi. */
     fun cleanName(raw: String): String {
         var s = raw.replace(Regex("[/\\\\:*?\"<>|\\u0000-\\u001f]"), "_").trim().trimStart('.').trim()

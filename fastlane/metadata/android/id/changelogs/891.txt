@@ -1,0 +1,1 @@
+Unduhan attachment dari halaman tidak lagi di-probe ulang sebelum antre dan ukurannya diukur dari balasan unduhan asli, jadi ekspor yang menolak probe tetap bisa diunduh; pesan galat Cek kini menyebut penyebab aslinya.

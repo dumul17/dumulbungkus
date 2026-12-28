@@ -11,10 +11,12 @@ import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tab.SniffHit
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.core.DashMark
+import app.dumulbungkus.core.DirectLinks
 import app.dumulbungkus.core.HlsMark
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.Site
 import app.dumulbungkus.download.DownloadLauncher
+import app.dumulbungkus.download.ErrorMessages
 import app.dumulbungkus.extract.DirectExtractor
 import app.dumulbungkus.media.HlsChoice
 import app.dumulbungkus.storage.Prefs
@@ -55,7 +57,7 @@ internal class HitDownloads(
     private var qualityDialog: androidx.appcompat.app.AlertDialog? = null
 
     /** v0.36.101: dialog tanya unduhan file dari halaman yang sedang tampil (ditutup di [dismiss]). */
-    private val downloadPrompt = DownloadPrompt(activity, pageUrl = { page.pageUrl }, download = { start(it) })
+    private val downloadPrompt = DownloadPrompt(activity, pageUrl = { page.pageUrl }, download = { u, d, m, l -> start(u, d, m, l) })
 
     /** v0.36.602: dialog pilihan file `.torrent` yang sedang tampil (satu sekali waktu, seperti [downloadPrompt]). */
     private var torrentDialog: androidx.appcompat.app.AlertDialog? = null
@@ -90,7 +92,7 @@ internal class HitDownloads(
         // v0.36.602: file .torrent selalu ditanya dulu, walau situs tepercaya/media: DownloadListener tidak membawa
         // bukti ketukan, jadi skrip tidak boleh melempar user ke app torrent (atau mengunduh diam-diam) sendiri.
         if (MediaSniffer.isTorrentDownload(url, mime, disposition)) {
-            showTorrentChoice(url, disposition)
+            showTorrentChoice(url, disposition, mime, length)
             return
         }
         val incog = page.incognito
@@ -98,7 +100,7 @@ internal class HitDownloads(
         val direct = MediaSniffer.isMediaDownload(url, mime, disposition) || (!incog && Prefs.dlTrusted(activity, site))
         // v0.36.102: batas unduhan tanpa tanya per halaman; lewat itu (skrip yang menembakkan unduhan terus-menerus) ditanya juga
         if (direct && page.takeAutoStart()) {
-            start(url)
+            start(url, disposition, mime, length)
             return
         }
         downloadPrompt.show(url, disposition, mime, length, site, incog)
@@ -129,7 +131,7 @@ internal class HitDownloads(
      * biasa. Tidak ada app torrent = toast lalu filenya diunduh, supaya klik user tidak hilang begitu saja.
      * Bungkus sendiri tidak mengunduh isi torrent-nya (bukan mesin torrent).
      */
-    private fun showTorrentChoice(url: String, disposition: String?) {
+    private fun showTorrentChoice(url: String, disposition: String?, mime: String?, length: Long) {
         if (activity.isFinishing || activity.isDestroyed || torrentDialog?.isShowing == true) return
         // v0.36.626: skrip bisa menembakkan unduhan .torrent berulang; dialog dibatasi per host
         // (3 per menit, lalu diam 5 menit) supaya tidak jadi spam dialog sesudah user menutupnya.
@@ -147,10 +149,10 @@ internal class HitDownloads(
                 chosen = true; torrentGate.chosen(gateHost)
                 if (!AppLink.openTorrentFile(activity, url)) {
                     BrowserToast.makeText(activity, activity.getString(R.string.br_browser_torrent_missing), Toast.LENGTH_SHORT).show()
-                    start(url)
+                    start(url, disposition, mime, length)
                 }
             }
-            .setNegativeButton(R.string.br_browser_download) { _, _ -> chosen = true; torrentGate.chosen(gateHost); start(url) }
+            .setNegativeButton(R.string.br_browser_download) { _, _ -> chosen = true; torrentGate.chosen(gateHost); start(url, disposition, mime, length) }
             .setNeutralButton(R.string.br_browser_cancel, null)
             .create()
         dialog.setOnDismissListener {
@@ -161,21 +163,23 @@ internal class HitDownloads(
         dialog.show()
     }
 
-    fun start(url: String) {
+    fun start(url: String, disposition: String? = null, mime: String? = null, length: Long = -1L) {
         val key = MediaSniffer.keyOf(url)
         val kind = if (MediaSniffer.classify(url) == SniffKind.HLS) SniffKind.HLS else SniffKind.VIDEO
         val h = hits[key] ?: SniffHit(url, kind, page.pageUrl, key, page.nextSeq())
-        enqueue(listOf(h))
+        // v0.36.680: attachment terbukti dari DownloadListener tidak di-probe ulang (probe bisa ditolak
+        // padahal unduhan aslinya sah); info listener diteruskan apa adanya ke antrean
+        enqueue(listOf(h), DirectLinks.attachmentInfo(url, disposition, mime, length))
     }
 
     /**
      * Masukkan temuan ke antrean unduhan app (folder simpan, satu per satu di latar). Browser tetap terbuka: progres dan
      * Jeda/Batal lewat notifikasi dan tab Antrean. Cek link (satu permintaan Range) dilakukan di latar untuk nama dan ukuran asli.
      */
-    fun enqueue(list: List<SniffHit>) {
+    fun enqueue(list: List<SniffHit>, attachment: ShareInfo? = null) {
         val folder = SaveFolder.current(activity)
         if (folder == null) {
-            page.pickFolder { enqueue(list) }
+            page.pickFolder { enqueue(list, attachment) }
             return
         }
         val todo = list.filter { !it.queued }
@@ -223,13 +227,18 @@ internal class HitDownloads(
                         }
                         link = picked
                     }
-                    val info = extractor.fetch(link)
+                    // attachment listener hanya untuk file biasa satu ini; HLS/DASH tetap lewat Cek
+                    val info = if (attachment != null && todo.size == 1 && (h.kind == SniffKind.VIDEO || h.kind == SniffKind.AUDIO)) {
+                        attachment
+                    } else {
+                        extractor.fetch(link)
+                    }
                     withContext(Dispatchers.Main) { queueOne(app, folder, link, info, keep, wifi, incog) }
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
                         h.queued = false // boleh dicoba lagi
                         refreshIfAlive()
-                        BrowserToast.makeText(app, app.getString(R.string.br_hit_check_fail, HitNames.name(h), e.message ?: app.getString(R.string.br_hit_check_fail_reason)), Toast.LENGTH_LONG).show()
+                        BrowserToast.makeText(app, app.getString(R.string.br_hit_check_fail, HitNames.name(h), ErrorMessages.from(app, e).message), Toast.LENGTH_LONG).show()
                     }
                 }
             }

@@ -17,7 +17,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 internal class DownloadPrompt(
     private val activity: Activity,
     private val pageUrl: () -> String,
-    private val download: (String) -> Unit,
+    // v0.36.680: info DownloadListener (disposition/mime/ukuran) ikut diteruskan, bukan dibuang di dialog
+    private val download: (String, String?, String?, Long) -> Unit,
 ) {
     private var current: AlertDialog? = null
 
@@ -61,7 +62,7 @@ internal class DownloadPrompt(
             .setMessage(msg)
             .setPositiveButton(activity.getString(R.string.br_browser_download)) { _, _ ->
                 if (remember?.isChecked == true) Prefs.trustDownloads(activity, site)
-                if (start != null) start() else download(url)
+                if (start != null) start() else download(url, disposition, mime, length)
             }
             .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)
         if (remember != null) {

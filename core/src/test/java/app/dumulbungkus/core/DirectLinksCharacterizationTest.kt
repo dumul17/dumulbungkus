@@ -60,4 +60,62 @@ class DirectLinksCharacterizationTest {
             DirectLaneSet.ids,
         )
     }
+
+    // v0.36.680: attachment terbukti dari DownloadListener jadi hasil Cek tanpa probe ulang
+    @Test fun attachmentInfoDariListenerTanpaProbe() {
+        val info = DirectLinks.attachmentInfo(
+            "https://x.test/file.php?id=1",
+            "attachment; filename=\"ekspor meta.zip\"",
+            "application/zip",
+            123_456L,
+        )!!
+        assertEquals("/ekspor meta.zip", info.title)
+        assertEquals(1, info.files.size)
+        val f = info.files[0]
+        assertEquals("ekspor meta.zip", f.name)
+        // ukuran listener tidak dipercaya (bisa terkompres, mesin identity): selalu belum diketahui,
+        // diukur dari balasan unduhan asli, walau listener melaporkan 123_456
+        assertEquals(0L, f.size)
+        assertTrue(f.sizeUnknown)
+        assertEquals("https://x.test/file.php?id=1", f.dlink)
+        assertEquals("direct", f.source)
+    }
+
+    @Test fun attachmentInfoNamaDanUkuranCadangan() {
+        // tanpa nama disposition: ujung alamat dipakai apa adanya seperti probe (file.php tetap file.php)
+        val php = DirectLinks.attachmentInfo("https://x.test/file.php?id=1", "attachment", "application/zip", -1L)!!
+        assertEquals("file.php", php.files[0].name)
+        assertEquals(0L, php.files[0].size)
+        assertTrue(php.files[0].sizeUnknown)
+        // nama tanpa ekstensi dilengkapi dari MIME; ukuran 0 = tidak diketahui, bukan file kosong
+        val tanpaExt = DirectLinks.attachmentInfo(
+            "https://x.test/unduh", "attachment; filename=\"laporan\"", "application/pdf; charset=binary", 0L,
+        )!!
+        assertEquals("laporan.pdf", tanpaExt.files[0].name)
+        assertTrue(tanpaExt.files[0].sizeUnknown)
+        // nama disposition berpath dibersihkan dengan aturan probe yang sama (garis miring jadi garis bawah)
+        val berpath = DirectLinks.attachmentInfo(
+            "https://x.test/dl", "attachment; filename=\"AC/DC.zip\"", "application/zip", 10L,
+        )!!
+        assertEquals("AC_DC.zip", berpath.files[0].name)
+    }
+
+    @Test fun attachmentInfoMenolakYangBukanAttachmentTerbukti() {
+        // bukan attachment / tanpa disposition: pemanggil wajib Cek seperti biasa
+        assertNull(DirectLinks.attachmentInfo("https://x.test/a.zip", "inline; filename=\"a.zip\"", "application/zip", 10L))
+        // kata attachment di nama file bukan jenis disposition
+        assertNull(DirectLinks.attachmentInfo("https://x.test/a.pdf", "inline; filename=\"attachment.pdf\"", "application/pdf", 10L))
+        assertNull(DirectLinks.attachmentInfo("https://x.test/a.zip", "attachmentx; filename=\"a.zip\"", "application/zip", 10L))
+        assertNull(DirectLinks.attachmentInfo("https://x.test/a.zip", null, "application/zip", 10L))
+        // aturan https link langsung tidak dilompati
+        assertNull(DirectLinks.attachmentInfo("http://x.test/a.zip", "attachment; filename=\"a.zip\"", "application/zip", 10L))
+        assertNull(DirectLinks.attachmentInfo("bukan alamat", "attachment; filename=\"a.zip\"", "application/zip", 10L))
+        // playlist HLS tetap lewat Cek (kualitas/segmen), dari alamat, MIME, maupun nama disposition
+        assertNull(DirectLinks.attachmentInfo("https://x.test/live.m3u8", "attachment", "application/octet-stream", 10L))
+        assertNull(DirectLinks.attachmentInfo("https://x.test/dl", "attachment", "application/vnd.apple.mpegurl", 10L))
+        assertNull(DirectLinks.attachmentInfo("https://x.test/dl", "attachment; filename=\"live.m3u8\"", "application/octet-stream", 10L))
+        // alamat berpenanda HLS/DASH tetap lewat Cek, bukan file plain
+        assertNull(DirectLinks.attachmentInfo("https://x.test/dl#hls", "attachment; filename=\"a.zip\"", "application/zip", 10L))
+        assertNull(DirectLinks.attachmentInfo("https://x.test/dl#dash=https://x.test/a.m4s", "attachment; filename=\"a.zip\"", "application/zip", 10L))
+    }
 }

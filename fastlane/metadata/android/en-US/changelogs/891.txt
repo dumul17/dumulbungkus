@@ -1,0 +1,1 @@
+Page attachment downloads are no longer re-probed before queueing and their size is measured from the real download response, so exports that refuse the probe can still download; check errors now name the real cause.

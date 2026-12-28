@@ -55,4 +55,27 @@ class MediaDownloadTest {
         assertNull(MediaSniffer.dispositionName("attachment"))
         assertNull(MediaSniffer.dispositionName(null))
     }
+
+    // v0.36.680: info listener diteruskan sampai antrean dan toast galat Cek tidak menelan penyebab.
+    // Pagar posisi: penanda wajib ada dulu (posisi), bukan indexOf mentah yang hijau diam-diam saat -1.
+    @Test fun attachmentListenerDiteruskanDanToastTidakMenelanPenyebab() {
+        val dl = AkarSumber.berkas("browser/sniff/HitDownloads.kt").readText()
+        fun posisi(sumber: String, s: String): Int {
+            val i = sumber.indexOf(s)
+            assertTrue("hilang: $s", i >= 0)
+            return i
+        }
+        // tiga pintu start membawa disposition/mime/length: langsung, torrent (2x), dialog tanya
+        assertEquals(3, Regex("""start\(url, disposition, mime, length\)""").findAll(dl).count())
+        posisi(dl, "download = { u, d, m, l -> start(u, d, m, l) }")
+        posisi(dl, "enqueue(listOf(h), DirectLinks.attachmentInfo(url, disposition, mime, length))")
+        // attachment hanya menggantikan Cek untuk satu file biasa; HLS/DASH tetap fetch
+        posisi(dl, "attachment != null && todo.size == 1 && (h.kind == SniffKind.VIDEO || h.kind == SniffKind.AUDIO)")
+        posisi(dl, "extractor.fetch(link)")
+        // toast lewat ErrorMessages, bukan e.message mentah yang kosong untuk FriendlyException resource
+        posisi(dl, "ErrorMessages.from(app, e).message")
+        assertFalse(dl.contains("e.message ?:"))
+        val prompt = AkarSumber.berkas("browser/sniff/DownloadPrompt.kt").readText()
+        posisi(prompt, "download(url, disposition, mime, length)")
+    }
 }
