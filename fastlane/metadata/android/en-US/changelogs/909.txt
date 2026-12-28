@@ -1,0 +1,1 @@
+CSV import now skips a truncated quoted row and repeated identical rows.

@@ -35,7 +35,7 @@ object VaultCsv {
     /** Kenali + uraikan [bytes] sebagai CSV password; null kalau bukan. [now] jadi createdAt/updatedAt semua entri. */
     fun parse(bytes: ByteArray, now: Long, idOf: () -> String = ::newId): Result? {
         val text = decodeUtf8(bytes) ?: return null
-        val rows = rows(text)
+        val (rows, terpotong) = rows(text)
         val head = rows.firstOrNull { it.any { c -> c.isNotBlank() } } ?: return null
         val cols = head.map { it.trim().lowercase() }
         val iUrl = cols.indexOf("url")
@@ -49,7 +49,14 @@ object VaultCsv {
         val entries = ArrayList<VaultEntry>()
         var skipped = 0
         var seenHeader = false
-        for (row in rows) {
+        val terlihat = HashSet<List<String?>>()
+        for ((indeks, row) in rows.withIndex()) {
+            // v0.36.698: kutip tak tertutup di akhir berkas = baris terakhir terpotong;
+            // kata sandinya bisa salah tanpa kelihatan, jadi baris itu dilewati terhitung
+            if (terpotong && indeks == rows.lastIndex) {
+                if (row.any { it.isNotBlank() }) skipped++
+                continue
+            }
             if (!seenHeader) {
                 if (row === head) seenHeader = true
                 continue
@@ -83,7 +90,9 @@ object VaultCsv {
                 }
             }
             val e = VaultEntry(idOf(), title, origin, row[iUser].trim(), password, notes, now, now)
-            if (e.problem() != null) skipped++ else entries.add(e)
+            // baris identik persis di berkas yang sama masuk sekali saja, sisanya terhitung
+            val kunci = listOf(e.title, e.origin, e.username, e.password, e.notes)
+            if (e.problem() != null || !terlihat.add(kunci)) skipped++ else entries.add(e)
         }
         return Result(entries, skipped)
     }
@@ -101,8 +110,8 @@ object VaultCsv {
         }
     }
 
-    /** Pecah teks jadi baris/kolom RFC 4180. Kutip tak tertutup di akhir berkas: sisa teks jadi satu kolom apa adanya. */
-    private fun rows(text: String): List<List<String>> {
+    /** Pecah teks jadi baris/kolom RFC 4180. Boolean kedua: kutip tak tertutup di akhir berkas (baris terakhir terpotong). */
+    private fun rows(text: String): Pair<List<List<String>>, Boolean> {
         val out = ArrayList<List<String>>()
         var row = ArrayList<String>()
         val cell = StringBuilder()
@@ -139,7 +148,7 @@ object VaultCsv {
             }
             i++
         }
-        if (cell.isNotEmpty() || row.isNotEmpty()) endRow()
-        return out
+        if (cell.isNotEmpty() || row.isNotEmpty() || quoted) endRow()
+        return out to quoted
     }
 }

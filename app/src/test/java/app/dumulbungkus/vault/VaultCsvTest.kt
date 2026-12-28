@@ -82,4 +82,32 @@ class VaultCsvTest {
         assertEquals(2, r.entries.map { it.id }.toSet().size)
         assertTrue(r.entries.all { it.problem() == null })
     }
+
+    @Test fun kutipTakTertutupBarisTerakhirDilewati() {
+        val r = parse(
+            "name,url,username,password\n" +
+                "A,https://a.example,u1,sandi-a\n" +
+                "B,https://b.example,u2,\"sandi-terpotong"
+        )!!
+        assertEquals(1, r.entries.size)
+        assertEquals("sandi-a", r.entries[0].password)
+        assertEquals(1, r.skipped)
+    }
+
+    @Test fun barisIdentikMasukSekali() {
+        val r = parse(
+            "name,url,username,password\n" +
+                "A,https://a.example,u1,sandi-a\n" +
+                "A,https://a.example,u1,sandi-a\n" +
+                "A,https://a.example,u1,sandi-beda\n"
+        )!!
+        assertEquals(2, r.entries.size)
+        assertEquals(1, r.skipped)
+    }
+
+    @Test fun kutipSendirianDiAkhirTidakMembuangBarisBagus() {
+        val r = parse("name,url,username,password\nA,https://a.example,u1,sandi-a\n\"")!!
+        assertEquals(1, r.entries.size)
+        assertEquals(0, r.skipped)
+    }
 }

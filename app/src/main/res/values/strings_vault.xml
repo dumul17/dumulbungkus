@@ -129,6 +129,6 @@
     <string name="vault_diff_notes">catatan</string>
     <string name="vault_xfer_imported">Impor selesai: %1$d baru, %2$d diganti, %3$d disimpan keduanya, %4$d milikmu dipertahankan, %5$d sama.</string>
     <string name="vault_csv_warn">Berkas CSV berisi semua password dalam teks polos. Hapus berkas CSV itu sesudah impor selesai.</string>
-    <string name="vault_preview_skipped">Baris rusak/kosong dilewati: %1$d</string>
+    <string name="vault_preview_skipped">Baris rusak/kosong/ganda dilewati: %1$d</string>
     <string name="vault_xfer_imported_none">Impor selesai, tidak ada yang berubah.</string>
 </resources>
