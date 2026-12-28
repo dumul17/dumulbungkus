@@ -1,0 +1,1 @@
+Deskripsi singkat etalase diperbarui untuk pengajuan F-Droid: Bungkus kini diperkenalkan sebagai browser mini bersih dengan adblock, pengunduh TeraBox/Drive, dan vault lokal.
