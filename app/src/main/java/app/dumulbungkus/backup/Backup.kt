@@ -38,6 +38,8 @@ object Backup {
         val historyCount: Int,
         val teraCookie: String?,
         val teraSnap: String?,
+        // v0.36.693: berkas polos membawa login yang sengaja dibuang; dialog impor wajib mengabarkannya
+        val loginDropped: Boolean = false,
     ) {
         val hasTera: Boolean get() = !teraCookie.isNullOrEmpty()
     }
@@ -126,21 +128,28 @@ object Backup {
         }
     }
 
-    /** Baca JSON polos jadi [Payload]; melempar kalau bukan cadangan Bungkus atau versinya tidak dikenal. */
-    fun parse(plain: String): Payload {
+    /**
+     * Baca JSON polos jadi [Payload]; melempar kalau bukan cadangan Bungkus atau versinya tidak dikenal.
+     * v0.36.693: [allowLogin] hanya true untuk isi yang baru dibuka dari berkas terenkripsi. Berkas polos
+     * yang menyelipkan login tidak boleh menanam sesi TeraBox; loginnya dibuang dan ditandai
+     * [Payload.loginDropped] supaya dialog impor mengabarkannya, isi lain tetap diterima.
+     */
+    fun parse(plain: String, allowLogin: Boolean): Payload {
         val o = JSONObject(plain)
         require(o.optString("app") == APP) { "bukan berkas cadangan Bungkus" }
         require(o.optInt("schema") in 1..SCHEMA) { "versi berkas cadangan tidak dikenal" }
         val hist = o.optJSONArray("history") ?: JSONArray()
         val login = o.optJSONObject("login")
         val tera = login?.optJSONObject("terabox")
+        val cookie = tera?.optString("cookie")
         // v0.36.647: field google di cadangan lama sengaja diabaikan; token OAuth tidak dipasang lagi.
         return Payload(
             settings = o.optJSONObject("settings") ?: JSONObject(),
             historyJson = hist.toString(),
             historyCount = hist.length(),
-            teraCookie = tera?.optString("cookie"),
-            teraSnap = tera?.optString("snap"),
+            teraCookie = if (allowLogin) cookie else null,
+            teraSnap = if (allowLogin) tera?.optString("snap") else null,
+            loginDropped = !allowLogin && !cookie.isNullOrEmpty(),
         )
     }
 

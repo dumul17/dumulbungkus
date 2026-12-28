@@ -1,0 +1,1 @@
+TeraBox sign-in is now only accepted from encrypted backups; a sign-in in a plain file is dropped and reported in the import dialog.

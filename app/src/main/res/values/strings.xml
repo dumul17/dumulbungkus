@@ -348,10 +348,11 @@
     <string name="backup_import_pass_msg">Masukkan kata sandi yang dipakai saat ekspor.</string>
     <string name="backup_wrong_pass">Kata sandi salah atau berkas rusak.</string>
     <string name="backup_import_title">Impor cadangan?</string>
-    <string name="backup_import_msg">Isi berkas:\n%1$s\n\nPengaturan menimpa yang sekarang, riwayat digabung, dan login menimpa akun yang tersimpan di HP ini.</string>
+    <string name="backup_import_msg">Isi berkas:\n%1$s\n\nPengaturan menimpa yang sekarang, riwayat digabung, dan login yang diterima menimpa akun yang tersimpan di HP ini.</string>
     <string name="backup_has_settings">Pengaturan unduhan</string>
     <string name="backup_has_history">Riwayat link (%1$d)</string>
     <string name="backup_has_tera">Login TeraBox</string>
+    <string name="backup_login_plain_dropped">Login di berkas tanpa enkripsi dibuang demi keamanan</string>
     <string name="backup_apply">Terapkan</string>
     <string name="backup_import_busy">Impor tidak bisa selama ada unduhan berjalan atau dijeda.</string>
     <string name="backup_export_ok">Cadangan tersimpan</string>

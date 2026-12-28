@@ -348,10 +348,11 @@
     <string name="backup_import_pass_msg">Enter the password used when exporting.</string>
     <string name="backup_wrong_pass">Wrong password or corrupted file.</string>
     <string name="backup_import_title">Import backup?</string>
-    <string name="backup_import_msg">File contents:\n%1$s\n\nSettings overwrite the current ones, history is merged, and sign-ins overwrite the accounts saved on this phone.</string>
+    <string name="backup_import_msg">File contents:\n%1$s\n\nSettings overwrite the current ones, history is merged, and an accepted sign-in replaces the account saved on this phone.</string>
     <string name="backup_has_settings">Download settings</string>
     <string name="backup_has_history">Link history (%1$d)</string>
     <string name="backup_has_tera">TeraBox sign-in</string>
+    <string name="backup_login_plain_dropped">Sign-in in an unencrypted file was dropped for safety</string>
     <string name="backup_apply">Apply</string>
     <string name="backup_import_busy">Import isn\'t possible while a download is running or paused.</string>
     <string name="backup_export_ok">Backup saved</string>

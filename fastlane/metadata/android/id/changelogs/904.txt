@@ -1,0 +1,1 @@
+Login TeraBox kini hanya diterima dari cadangan terenkripsi; login di berkas polos dibuang dan dikabarkan di dialog impor.

@@ -144,7 +144,7 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
                     encryptedText = text
                 } else {
                     try {
-                        pending = Backup.parse(text)
+                        pending = Backup.parse(text, allowLogin = false)
                     } catch (e: Exception) {
                         say(R.string.backup_import_invalid, e.message ?: "")
                     }
@@ -245,7 +245,7 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
                             } else {
                                 encryptedText = null
                                 try {
-                                    pending = Backup.parse(plain)
+                                    pending = Backup.parse(plain, allowLogin = true)
                                 } catch (e: Exception) {
                                     say(R.string.backup_import_invalid, e.message ?: "")
                                 }
@@ -265,6 +265,7 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
             add(ctx.getString(R.string.backup_has_settings))
             if (p.historyCount > 0) add(ctx.getString(R.string.backup_has_history, p.historyCount))
             if (p.hasTera) add(ctx.getString(R.string.backup_has_tera))
+            if (p.loginDropped) add(ctx.getString(R.string.backup_login_plain_dropped))
         }
         AlertDialog(
             onDismissRequest = { pending = null },
