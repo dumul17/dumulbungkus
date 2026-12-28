@@ -4,6 +4,7 @@ import app.dumulbungkus.R
 
 import app.dumulbungkus.core.HttpClients
 import app.dumulbungkus.core.BodyVerdict
+import app.dumulbungkus.core.FailureKind
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
@@ -326,7 +327,7 @@ class DriveExtractor(
             } catch (e: IOException) {
                 last = e
                 scope.check() // call diputus karena dibatalkan bukan kegagalan yang perlu diulang
-                if (attempt < 2) scope.sleep(1500L * (attempt + 1))
+                if (attempt < 2) scope.sleep(FailureKind.backoffMs(attempt + 1))
             }
         }
         throw last ?: IOException("Gagal membaca folder Drive")

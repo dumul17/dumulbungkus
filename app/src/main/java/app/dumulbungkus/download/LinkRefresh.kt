@@ -1,5 +1,6 @@
 package app.dumulbungkus.download
 
+import app.dumulbungkus.core.FailureKind
 import app.dumulbungkus.core.RemoteFile
 
 
@@ -20,7 +21,8 @@ object LinkRefresh {
     const val CACHE_TTL_MS = 20L * 60_000L
 
     /** Balasan yang berarti "alamat ini sudah tidak berlaku" (bukan 401/429/5xx: itu urusan percobaan ulang biasa). */
-    fun isExpiry(code: Int): Boolean = code == 403 || code == 410
+    fun isExpiry(code: Int): Boolean =
+        FailureKind.ofHttp(code, FailureKind.Konteks.UNDUH) == FailureKind.Jenis.KEDALUWARSA
 
     /** Boleh membaca ulang daftar share sekarang? [lastAt] = kapan terakhir dibaca (0 = belum pernah). */
     fun mayRefetch(now: Long, lastAt: Long): Boolean = lastAt == 0L || now - lastAt >= MIN_GAP_MS

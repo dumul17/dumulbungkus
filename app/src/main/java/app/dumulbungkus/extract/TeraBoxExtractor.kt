@@ -3,6 +3,7 @@ package app.dumulbungkus.extract
 import app.dumulbungkus.core.HttpClients
 import app.dumulbungkus.core.BODY_PARSE_MAX
 import app.dumulbungkus.core.DownloadSource
+import app.dumulbungkus.core.FailureKind
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.textCapped
@@ -159,7 +160,7 @@ class TeraBoxExtractor(
                 if (e.message?.startsWith("fs_id") == true) throw e
                 // v0.35.108: mode ketat (tanpa turun otomatis): server sudah menolak resolusi itu, mengulang tidak ada gunanya
                 if (!fallback && e.message?.startsWith("HLS ditolak") == true) throw e
-                if (attempt < 3) scope.sleep(1500L * attempt)
+                if (attempt < 3) scope.sleep(FailureKind.backoffMs(attempt))
             }
         }
         throw last ?: IOException("HLS gagal")

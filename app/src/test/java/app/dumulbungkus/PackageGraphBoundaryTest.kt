@@ -72,14 +72,14 @@ class PackageGraphBoundaryTest {
         "browser>vault" to 18, // v0.36.405 batch 6: AutofillPrompt 4 + VaultUnlockDialog 1; v0.36.407 BrowserActivity +CaptureKind
         "browser>vaultsession" to 5, // v0.36.622: BrowserActivity +VaultClip (fokus browser membersihkan clipboard); v0.36.405: CapturePrompt + AutofillPrompt + VaultUnlockDialog; v0.36.407 BrowserLifecycle latar vault
         "browser>storage" to 20, // v0.36.653: SniffViews menitipkan header Grab penyamaran memori saja (SniffHeaders); v0.36.629: BrowserActivity +SafPerms; // v0.36.612: BrowserStore membersihkan SniffHeaders ikut riwayat/cookie; v0.36.476: BrowserActivity + SearchWidgetActivity memuat tema (TemaStore)
-        "download>core" to 60, // v0.36.669 fix-test: impor mati core.RedirectGuard di EngineWire dibuang (preset HttpClients yang memasangnya); v0.36.669: OwnedHeaders/RequestSpec/HttpClients batch refactor 6; v0.36.667: Sequential/Chunked/HlsTransport +core.BodyVerdict; v0.36.664: ChunkedTransport/ZipDownloader +core.ProbeReading; // v0.36.563 (H6): ZipNames.planNames memakai core.RemoteFile
+        "download>core" to 63, // v0.36.672: ZipDownloader FailureKind/SourcePlan + LinkRefresh FailureKind batch refactor 9; v0.36.669 fix-test: impor mati core.RedirectGuard di EngineWire dibuang (preset HttpClients yang memasangnya); v0.36.669: OwnedHeaders/RequestSpec/HttpClients batch refactor 6; v0.36.667: Sequential/Chunked/HlsTransport +core.BodyVerdict; v0.36.664: ChunkedTransport/ZipDownloader +core.ProbeReading; // v0.36.563 (H6): ZipNames.planNames memakai core.RemoteFile
         "download>extract" to 7,
         "download>media" to 12,
         "download>storage" to 41, // v0.36.629: Submit/Resume/AutoZip +SafPerms; // v0.36.575 (NB-L7): DownloadLauncher membaca Prefs.autoMp4 untuk kunci target
-        "extract>core" to 65, // v0.36.669: OwnedHeaders/RequestSpec/HttpClients batch refactor 6; v0.36.667: Direct/Drive +core.BodyVerdict; v0.36.664: Direct/Drive +core.ProbeReading; // v0.36.647: DriveAuth pergi, DriveExtractor +RedirectGuard
+        "extract>core" to 69, // v0.36.672: Direct/Pixeldrain/Drive/TeraBox +core.FailureKind batch refactor 9; v0.36.669: OwnedHeaders/RequestSpec/HttpClients batch refactor 6; v0.36.667: Direct/Drive +core.BodyVerdict; v0.36.664: Direct/Drive +core.ProbeReading; // v0.36.647: DriveAuth pergi, DriveExtractor +RedirectGuard
         "extract>media" to 5, // v0.36.646: TeraBoxExtractor/Extractor tidak lagi menyaring header (pemilik asal + alias)
         "extract>storage" to 4, // v0.36.647: DriveAuth/AppPrefs pergi; v0.36.476: LoginActivity memuat tema (TemaStore)
-        "media>core" to 19, // v0.36.669: OwnedHeaders/RequestSpec/HttpClients batch refactor 6; v0.36.667: HlsIo/PlayProxy +core.BodyVerdict; v0.36.664: ExternalPlay/PlayProxy +core.ProbeReading; // v0.36.647: ExternalPlay +DriveLinks; v0.36.643: HlsIo core.RedirectGuard + PlayProxy core.PrivateNet
+        "media>core" to 20, // v0.36.672: PlayProxy +core.SourcePlan batch refactor 9; v0.36.669: OwnedHeaders/RequestSpec/HttpClients batch refactor 6; v0.36.667: HlsIo/PlayProxy +core.BodyVerdict; v0.36.664: ExternalPlay/PlayProxy +core.ProbeReading; // v0.36.647: ExternalPlay +DriveLinks; v0.36.643: HlsIo core.RedirectGuard + PlayProxy core.PrivateNet
         "root>browser" to 1,
         "storage>core" to 13, // v0.36.669: SniffHeaders snapshot OwnedHeaders batch refactor 6; v0.36.477: TemaStore +TemaMode, +paletBawaan; v0.36.476: 10 TemaStore (ActivePalette, ThemeJson, ThemePalette)
         "ui>backup" to 1,

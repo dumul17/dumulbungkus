@@ -5,6 +5,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.core.HttpClients
 import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.BodyVerdict
+import app.dumulbungkus.core.FailureKind
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.HlsMark
@@ -254,14 +255,14 @@ class DirectExtractor(
         val got = try {
             scope.withCall(call) { r ->
                 val code = r.code
-                when {
-                    code == 401 || code == 403 ->
+                when (FailureKind.ofHttp(code, FailureKind.Konteks.CEK)) {
+                    FailureKind.Jenis.DITOLAK ->
                         throw FriendlyException(R.string.err_playlist_refused, code)
-                    code == 404 || code == 410 ->
+                    FailureKind.Jenis.TIDAK_ADA ->
                         throw FriendlyException(R.string.err_playlist_not_found, code)
-                    code == 429 ->
+                    FailureKind.Jenis.TERLALU_SERING ->
                         throw FriendlyException(R.string.err_rate_limited)
-                    !r.isSuccessful -> throw FriendlyException(R.string.err_server_http, code)
+                    else -> if (!r.isSuccessful) throw FriendlyException(R.string.err_server_http, code)
                 }
                 val body = r.body ?: throw FriendlyException(R.string.err_playlist_empty_reply)
                 // v0.36.643: alamat final redirect ikut pulang, dasar relatif playlist ini
@@ -509,15 +510,14 @@ class DirectExtractor(
         scope.withCall(client.newCall(req)) { r ->
             val code = r.code
             if (code == 416 && withRange) return null
-            when {
-                code == 401 || code == 403 ->
+            when (FailureKind.ofHttp(code, FailureKind.Konteks.CEK)) {
+                FailureKind.Jenis.DITOLAK ->
                     throw FriendlyException(R.string.err_file_refused, code)
-                code == 404 || code == 410 ->
+                FailureKind.Jenis.TIDAK_ADA ->
                     throw FriendlyException(R.string.err_file_not_found, code)
-                code == 429 ->
+                FailureKind.Jenis.TERLALU_SERING ->
                     throw FriendlyException(R.string.err_rate_limited)
-                code != 200 && code != 206 ->
-                    throw FriendlyException(R.string.err_server_http, code)
+                else -> if (code != 200 && code != 206) throw FriendlyException(R.string.err_server_http, code)
             }
             val ranges = code == 206
             val total = ProbeReading.probeSize(code, r.header("Content-Range"), r.body?.contentLength())

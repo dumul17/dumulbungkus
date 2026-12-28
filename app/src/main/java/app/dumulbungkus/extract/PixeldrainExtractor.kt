@@ -3,6 +3,7 @@ package app.dumulbungkus.extract
 import app.dumulbungkus.R
 
 import app.dumulbungkus.core.DownloadSource
+import app.dumulbungkus.core.FailureKind
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import kotlinx.coroutines.Dispatchers
@@ -165,7 +166,7 @@ class PixeldrainExtractor : Extractor {
                     val body = r.body?.textCapped(BODY_PARSE_MAX).orEmpty()
                     when {
                         r.isSuccessful -> return JSONObject(body)
-                        r.code == 429 || r.code >= 500 -> {
+                        FailureKind.bolehUlangApi(r.code) -> {
                             waitMs = PixeldrainLinks.retryAfterMs(r.header("Retry-After"))
                             throw IOException("HTTP ${r.code}") // dicoba lagi di bawah
                         }
@@ -185,7 +186,7 @@ class PixeldrainExtractor : Extractor {
             } catch (e: IOException) {
                 last = e
                 scope.check() // call diputus karena dibatalkan bukan kegagalan yang perlu diulang
-                if (attempt < 2) scope.sleep(if (waitMs > 0L) waitMs else 1500L * (attempt + 1))
+                if (attempt < 2) scope.sleep(if (waitMs > 0L) waitMs else FailureKind.backoffMs(attempt + 1))
             }
         }
         throw last ?: IOException("Gagal menghubungi Pixeldrain")

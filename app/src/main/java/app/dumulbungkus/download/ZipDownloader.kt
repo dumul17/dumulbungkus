@@ -10,7 +10,9 @@ import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.core.HeadProbe
+import app.dumulbungkus.core.FailureKind
 import app.dumulbungkus.core.ProbeReading
+import app.dumulbungkus.core.SourcePlan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -807,7 +809,7 @@ class ZipDownloader(
                 check()
                 if (isPaused() || !allowed()) continue // Jeda memutus pembacaan: ulangi sesudah lanjut
                 if (++attempt >= maxAttempts) return ResumeCheck.ZipProbe.UNCHECKED to false
-                Thread.sleep(1500L * attempt)
+                Thread.sleep(FailureKind.backoffMs(attempt))
                 continue
             }
             val src = sources.firstOrNull {
@@ -830,14 +832,14 @@ class ZipDownloader(
                 check() // Batal yang memutus probe dilempar di sini, bukan dianggap belum bisa dicek
                 if (isPaused() || !allowed()) continue // Jeda memutus probe: tunggu, ulangi, percobaan utuh
                 if (++attempt >= maxAttempts) return ResumeCheck.ZipProbe.UNCHECKED to false
-                Thread.sleep(1500L * attempt)
+                Thread.sleep(FailureKind.backoffMs(attempt))
                 continue
             } finally {
                 activeCalls.remove(call)
             }
             if (verdict.first != ResumeCheck.ZipProbe.UNCHECKED) return verdict.first to false
             // alamat kedaluwarsa: baca ulang share dulu, probe lagi dengan alamat segar
-            if (!singleAttempt && LinkRefresh.isExpiry(verdict.second) && LinkRefresh.mayRefresh(refreshes)) {
+            if (SourcePlan.probeBolehRefresh(singleAttempt, verdict.second, LinkRefresh.mayRefresh(refreshes))) {
                 val probeEntry = Entry(ff.name, ff.file.size)
                 val fresh = refreshedFile(extractor, ff.file, cur, probeEntry)
                 check()
@@ -855,7 +857,7 @@ class ZipDownloader(
                 }
             }
             if (++attempt >= maxAttempts) return ResumeCheck.ZipProbe.UNCHECKED to false
-            Thread.sleep(1500L * attempt)
+            Thread.sleep(FailureKind.backoffMs(attempt))
         }
     }
 
@@ -1036,7 +1038,7 @@ class ZipDownloader(
                 break
             }
             if (attempt > 0 && !resumed) {
-                Thread.sleep(1500L * attempt)
+                Thread.sleep(FailureKind.backoffMs(attempt))
                 c.check()
             }
             resumed = false
@@ -1068,19 +1070,23 @@ class ZipDownloader(
             // v0.36.8: jumlah koneksi mengikuti setelan paralel (dibatasi sumbernya); 1 = satu per satu seperti v0.36.7
             // v0.36.25: DASH Facebook memakai jalur yang sama (dua potongan: video, lalu suara), selalu satu koneksi: potongannya seluruh file
             val hlsSrc = sources.firstOrNull { it.hls || it.dash }
-            if (hlsSrc != null) {
+            if (hlsSrc != null && SourcePlan.langkah(adaHls = true, koneksiParalel = null) == SourcePlan.Langkah.HLS) {
                 val r = hls.pumpHls(c, e, hlsSrc, if (hlsSrc.dash) 1 else hlsConnections(extractor))
-                if (r == Pump.COMPLETE) {
-                    e.complete = true
-                    break
+                when (SourcePlan.sesudahHls(r.keHasil())) {
+                    SourcePlan.Aksi.SELESAI -> {
+                        e.complete = true
+                        break
+                    }
+                    SourcePlan.Aksi.ULANG_GRATIS -> {
+                        resumed = true
+                        continue
+                    }
+                    SourcePlan.Aksi.BERHENTI -> break
+                    else -> { // COBA_LAGI
+                        attempt++
+                        continue
+                    }
                 }
-                if (r == Pump.PAUSED) {
-                    resumed = true
-                    continue
-                }
-                if (r == Pump.FATAL) break
-                attempt++
-                continue
             }
 
             // v0.35.92 (Paralel Drive, P3): beberapa koneksi untuk satu file kalau user memintanya dan sumbernya mengizinkan.
@@ -1103,7 +1109,7 @@ class ZipDownloader(
             val chunkSourceOk = e.done == 0L || e.validator == null || ResumeCheck.isWeak(e.validator) ||
                 sources.firstOrNull()?.let { ResumeCheck.sameValidatorSource(e.validatorSource, it.tag) } == true
             val conns = if (chunkedOk && chunkSourceOk) connectionsFor(extractor, cur, e) else 1
-            if (conns > 1 && sources.isNotEmpty()) {
+            if (SourcePlan.langkah(adaHls = false, koneksiParalel = conns) == SourcePlan.Langkah.PARALEL_LALU_SEKUENSIAL && sources.isNotEmpty()) {
                 val r = chunked.pumpChunked(c, cur, e, sources[0], conns) { why ->
                     // sumber opt-in (TeraBox): cooldown hanya kalau sumbernya yang menolak (balasan salah: 403, 429, 200 tanpa Range,
                     // halaman verifikasi). Putus jaringan biasa tidak: file ini sudah turun ke satu koneksi, file berikutnya boleh mencoba lagi
@@ -1112,15 +1118,17 @@ class ZipDownloader(
                         Log.i(PARALEL, "sinyal sumber menolak paralel, cooldown ${ParallelCooldown.MS / 60000} menit id=${extractor.id} alasan=${why?.message.orEmpty()} n=${e.name}")
                     }
                 }
-                if (r == Pump.COMPLETE) {
-                    e.complete = true
-                    break
+                when (SourcePlan.sesudahParalel(r.keHasil())) {
+                    SourcePlan.Aksi.SELESAI -> {
+                        e.complete = true
+                        break
+                    }
+                    SourcePlan.Aksi.ULANG_GRATIS -> {
+                        resumed = true
+                        continue
+                    }
+                    else -> chunkedOk = false // JATUH_SEKUENSIAL: attempt yang sama
                 }
-                if (r == Pump.PAUSED) {
-                    resumed = true
-                    continue
-                }
-                chunkedOk = false
             }
 
             var result = Pump.BAD
@@ -1140,47 +1148,49 @@ class ZipDownloader(
                 val before = e.done
                 result = sequential.pump(c, buildRequest(src, e), e, src.tag, src.explainHtml)
                 // byte dari sumber yang ternyata salah sudah tertulis: sumber lain tidak boleh menyambung di atasnya
-                if (result == Pump.FATAL && e.done != before) break
-                if (result != Pump.BAD && result != Pump.FATAL) break
+                if (!SourcePlan.lanjutSumberBerikutnya(result.keHasil(), byteTertulis = e.done != before)) break
             }
-            if (result == Pump.COMPLETE) {
-                e.complete = true
-                break
-            }
-            if (result == Pump.PAUSED) {
-                resumed = true
-                continue
-            }
-            if (result == Pump.FATAL) break // semua sumber oversize (M11/NB-L1); mengulang tidak menolong
-            // v0.36.125: semua alamat dijawab 403/410 = kemungkinan kedaluwarsa. Baca ulang share, lanjut dari byte terakhir dengan
-            // alamat baru; ini tidak menghabiskan jatah percobaan dan tidak menunggu jeda. Tanpa alamat yang lebih baru: seperti biasa.
-            if (result == Pump.BAD && e.sawExpiry && LinkRefresh.mayRefresh(refreshes)) {
-                val fresh = refreshedFile(extractor, f, cur, e)
-                c.check() // Batal yang memutus pembacaan ulang dilempar di sini, bukan dianggap gagal biasa
-                if (fresh != null) {
-                    cur = fresh
-                    refreshes++
+            // v0.36.672 (batch refactor 9): aksi sesudah sekuensial diputuskan SourcePlan; FATAL semua
+            // sumber oversize (M11/NB-L1) berhenti, refresh kedaluwarsa (v0.36.125) tidak makan jatah.
+            when (SourcePlan.sesudahSekuensial(result.keHasil(), e.sawExpiry, LinkRefresh.mayRefresh(refreshes))) {
+                SourcePlan.Aksi.SELESAI -> {
+                    e.complete = true
+                    break
+                }
+                SourcePlan.Aksi.ULANG_GRATIS -> {
                     resumed = true
-                    note(e, "alamat", "diperbarui setelah ditolak server ($refreshes)")
                     continue
                 }
-                if (isPaused()) {
-                    resumed = true // Jeda memutus pembacaan ulang tadi: bukan kegagalan, ulangi setelah dilanjutkan
-                    continue
+                SourcePlan.Aksi.BERHENTI -> break
+                SourcePlan.Aksi.REFRESH -> {
+                    val fresh = refreshedFile(extractor, f, cur, e)
+                    c.check() // Batal yang memutus pembacaan ulang dilempar di sini, bukan dianggap gagal biasa
+                    if (fresh != null) {
+                        cur = fresh
+                        refreshes++
+                        resumed = true
+                        note(e, "alamat", "diperbarui setelah ditolak server ($refreshes)")
+                        continue
+                    }
+                    if (isPaused()) {
+                        resumed = true // Jeda memutus pembacaan ulang tadi: bukan kegagalan, ulangi setelah dilanjutkan
+                        continue
+                    }
+                    // v0.36.150 (audit #3): dulu pembacaan ulang yang gagal atau tertunda jeda 15 dtk langsung memakai satu jatah percobaan;
+                    // percobaan berikutnya (backoff 1,5 dtk lalu 3 dtk) kena 403 lagi sebelum jeda lewat, dan 3 jatah habis tanpa pernah
+                    // sempat membaca ulang. Sekarang tunggu sisa jeda (paling banyak MAX_WAITS kali) lalu coba lagi tanpa memakai jatah.
+                    if (e.refetchBlocked && LinkRefresh.mayWait(refreshWaits)) {
+                        refreshWaits++
+                        val ms = LinkRefresh.gapLeft(System.currentTimeMillis(), lastRefetch)
+                        note(e, "alamat", "menunggu ${(ms + 999L) / 1000L} dtk sebelum membaca ulang daftar share")
+                        sleepChecked(c, ms, isPaused)
+                        resumed = true // Jeda memutus tunggu = ulangi setelah dilanjutkan; selesai tunggu = langsung coba lagi
+                        continue
+                    }
+                    attempt++
                 }
-                // v0.36.150 (audit #3): dulu pembacaan ulang yang gagal atau tertunda jeda 15 dtk langsung memakai satu jatah percobaan;
-                // percobaan berikutnya (backoff 1,5 dtk lalu 3 dtk) kena 403 lagi sebelum jeda lewat, dan 3 jatah habis tanpa pernah
-                // sempat membaca ulang. Sekarang tunggu sisa jeda (paling banyak MAX_WAITS kali) lalu coba lagi tanpa memakai jatah.
-                if (e.refetchBlocked && LinkRefresh.mayWait(refreshWaits)) {
-                    refreshWaits++
-                    val ms = LinkRefresh.gapLeft(System.currentTimeMillis(), lastRefetch)
-                    note(e, "alamat", "menunggu ${(ms + 999L) / 1000L} dtk sebelum membaca ulang daftar share")
-                    sleepChecked(c, ms, isPaused)
-                    resumed = true // Jeda memutus tunggu = ulangi setelah dilanjutkan; selesai tunggu = langsung coba lagi
-                    continue
-                }
+                else -> attempt++ // COBA_LAGI
             }
-            attempt++
             } catch (x: ResumeLostException) {
                 // v0.36.104: sisa (.part) hilang atau terpotong tepat saat dibuka: ulang file ini dari awal, bukan batalkan batch
                 Log.w("ZipDownloader", "sisa ${e.name} hilang saat dibuka, mulai dari awal: ${x.message}")
@@ -1346,4 +1356,13 @@ internal class RateLimiter(private val bytesPerSec: Long) {
             waitMs -= s
         }
     }
+}
+
+/** Cermin Pump ke [SourcePlan.Hasil] (core tidak mengimpor download). */
+internal fun Pump.keHasil(): SourcePlan.Hasil = when (this) {
+    Pump.COMPLETE -> SourcePlan.Hasil.SELESAI
+    Pump.BAD -> SourcePlan.Hasil.BURUK
+    Pump.INTERRUPTED -> SourcePlan.Hasil.PUTUS
+    Pump.PAUSED -> SourcePlan.Hasil.JEDA
+    Pump.FATAL -> SourcePlan.Hasil.FATAL
 }

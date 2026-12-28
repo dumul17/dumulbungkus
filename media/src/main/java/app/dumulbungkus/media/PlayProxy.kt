@@ -11,6 +11,7 @@ import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.core.HlsPlaylist
 import app.dumulbungkus.core.PrivateNet
 import app.dumulbungkus.core.ProbeReading
+import app.dumulbungkus.core.SourcePlan
 import app.dumulbungkus.core.textCapped
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -417,7 +418,7 @@ object PlayProxy {
                     }
                     r.close()
                 }
-                if (attempt == 0) {
+                if (SourcePlan.putarBolehRefresh(attempt)) {
                     list = try { refresh() } catch (_: Exception) { emptyList() }
                     if (list.isEmpty()) return null
                     srcs = list

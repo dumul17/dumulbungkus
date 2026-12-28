@@ -52,11 +52,8 @@ object PixeldrainLinks {
         return if (n.all { it == '.' }) "" else n
     }
 
-    /** Lama tunggu (md) dari header `Retry-After` berbentuk detik, dibatasi 1..30 detik; selain itu 0 (pakai jeda bawaan). */
-    fun retryAfterMs(header: String?): Long {
-        val sec = header?.trim()?.toLongOrNull() ?: return 0L
-        return if (sec <= 0L) 0L else minOf(sec, 30L) * 1000L
-    }
+    /** Lama tunggu dari header `Retry-After`: satu pintu [FailureKind.retryAfterMs]. */
+    fun retryAfterMs(header: String?): Long = FailureKind.retryAfterMs(header)
 
     /**
      * v0.36.155 (audit #6): alamat unduh membalas halaman web. Pixeldrain menjawab captcha/kuota dengan halaman HTML berstatus 200;

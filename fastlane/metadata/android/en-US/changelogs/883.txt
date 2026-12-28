@@ -1,0 +1,1 @@
+Internal cleanup: failure taxonomy and source attempt policy in one place. No behavior change.
