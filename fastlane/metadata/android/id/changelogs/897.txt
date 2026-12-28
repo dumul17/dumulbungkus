@@ -1,0 +1,1 @@
+Alasan gagal unduhan kini menyertakan ringkasan diagnosa aman: host dan status tiap redirect, jumlah cookie yang terkirim, ada/tidaknya header browser, dan tipe isi akhir, tanpa nilai cookie atau query alamat.

@@ -6,7 +6,9 @@ import app.dumulbungkus.core.CompletionProof
 import app.dumulbungkus.core.textCapped
 import okhttp3.Call
 import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
+import java.util.Locale
 
 // v0.36.199 (Fase 3b-4): transport sekuensial (satu koneksi, satu respons dialirkan ke EntrySink) dipindah verbatim dari
 // ZipDownloader. Hanya tanda tangan, awalan `wire.` dan argumen tunggu yang berubah; isi fungsi sama. Fungsi tunggu/progres/catat
@@ -36,6 +38,60 @@ internal fun ukur(c: Ctx, e: Entry, kind: String, extra: String) {
 internal fun note(e: Entry, tag: String, msg: String) {
     val line = "$tag: $msg"
     e.lastError = if (e.lastError.isEmpty()) line else e.lastError + "; " + line
+}
+
+/**
+ * v0.36.686: ringkasan diagnosa balasan gagal untuk alasan gagal di kartu Antrean/`_gagal.txt`.
+ * Hanya host, status, jumlah nama/entri Cookie yang benar-benar ada di request tiap hop,
+ * ada/tidaknya Accept/Sec-Fetch-*, kelas Accept-Encoding, dan media type akhir tanpa parameter.
+ * Path, query, fragment, userinfo, nama/nilai cookie, dan nilai header lain tidak pernah dibaca
+ * untuk keluaran ini, jadi aman ditempel ke alasan gagal tab biasa maupun penyamaran. Request
+ * dibaca dari `networkResponse` bila ada: `Response.request` adalah request sebelum interceptor
+ * jaringan, sedangkan request pada `networkResponse` adalah yang benar-benar terkirim sesudah
+ * header jaringan ditambah dan header rahasia dibuang RedirectGuard, sehingga penurunan jumlah
+ * cookie di hop redirect terlihat apa adanya. Tanpa `networkResponse` (mis. balasan cache),
+ * request luar dipakai sebagai cadangan.
+ */
+internal object DownloadDiag {
+    fun ringkas(r: Response): String {
+        val hops = ArrayList<Response>()
+        var cur: Response? = r
+        while (cur != null) {
+            hops += cur
+            cur = cur.priorResponse
+        }
+        hops.reverse()
+        val chain = hops.mapIndexed { i, hop -> hop(i + 1, hop) }.joinToString(" -> ")
+        return "diag686[$chain; ct=${contentType(r.header("Content-Type"))}]"
+    }
+
+    private fun hop(n: Int, r: Response): String {
+        // networkResponse.request = request terkirim; r.request belum melewati interceptor jaringan.
+        val req = (r.networkResponse ?: r).request
+        val cookieNames = req.headers("Cookie").flatMap { it.split(';') }.mapNotNull { pair ->
+            val p = pair.trim()
+            val eq = p.indexOf('=')
+            if (eq <= 0) null else p.substring(0, eq).trim().takeIf { it.isNotEmpty() }
+        }
+        val accept = if (req.header("Accept") != null) 1 else 0
+        val secFetch = if (req.headers.names().any { it.startsWith("Sec-Fetch-", ignoreCase = true) }) 1 else 0
+        val encoding = when (req.header("Accept-Encoding")?.trim()?.lowercase(Locale.ROOT)) {
+            null -> "-"
+            "identity" -> "identity"
+            "gzip" -> "gzip"
+            else -> "lain"
+        }
+        return "$n:${req.url.host.take(96)} ${r.code} cookie=${cookieNames.toSet().size}/${cookieNames.size} " +
+            "accept=$accept secFetch=$secFetch encoding=$encoding"
+    }
+
+    /** Media type saja: parameter (charset/nama/token) dibuang, bentuk tak dikenal jadi `lain`. */
+    fun contentType(raw: String?): String {
+        val type = raw.orEmpty().substringBefore(';').trim().lowercase(Locale.ROOT)
+        if (type.isEmpty()) return "-"
+        val valid = type.length <= 64 && type.matches(Regex("[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+"))
+        return if (valid) type else "lain"
+    }
 }
 
 /**
@@ -146,7 +202,7 @@ internal class SequentialTransport(
                 }
                 ukur(c, e, "bad", "code=${r.code} ra=${r.header("Retry-After") ?: "-"} resume=${if (resuming) 1 else 0}")
                 if (LinkRefresh.isExpiry(r.code)) e.sawExpiry = true
-                note(e, tag, why)
+                note(e, tag, why + " " + DownloadDiag.ringkas(r))
                 return@use
             }
 
@@ -216,7 +272,7 @@ internal class SequentialTransport(
                 } catch (_: IOException) {
                     ""
                 }
-                note(e, tag, explainHtml!!(page))
+                note(e, tag, explainHtml!!(page) + " " + DownloadDiag.ringkas(r))
                 return@use
             }
 

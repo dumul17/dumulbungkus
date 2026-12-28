@@ -1,0 +1,1 @@
+Download failure reasons now include a safe diagnostic summary: host and status for each redirect, how many cookies were sent, whether browser headers were present, and the final content type, without cookie values or URL queries.
