@@ -1,0 +1,1 @@
+Ekspor lewat pemilih berkas kini dibaca balik dan wajib sama persis sebelum dilaporkan berhasil; berkas yang terbukti terpotong dibuang.

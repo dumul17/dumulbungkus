@@ -1,0 +1,1 @@
+Exports through the file picker are now read back and must match exactly before being reported successful; files proven truncated are removed.

@@ -3,6 +3,7 @@ package app.dumulbungkus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import app.dumulbungkus.ui.PickerExport
 import java.io.File
 import org.junit.Test
 
@@ -51,5 +52,26 @@ class PickerExportBoundaryTest {
         val skrip = File(repo, "scripts/cek-rilis.sh").readText()
         assertTrue(skrip.contains("changelogs/\${VC}.txt"))
         assertTrue(skrip.contains("-ge 500"))
+    }
+
+    @Test fun eksporDibacaBalikDanParsialDibuang() {
+        // v0.36.694: berhasil hanya kalau isi tujuan terbukti sama persis; gagal sesudah
+        // stream dibuka membuang berkas parsial bernama final
+        assertTrue(PickerExport.isiSama(byteArrayOf(1, 2, 3), byteArrayOf(1, 2, 3)))
+        assertFalse(PickerExport.isiSama(byteArrayOf(1, 2, 3), byteArrayOf(1, 2)))
+        assertFalse(PickerExport.isiSama(byteArrayOf(1, 2, 3), byteArrayOf(1, 2, 3, 4)))
+        assertFalse(PickerExport.isiSama(byteArrayOf(1, 2, 3), byteArrayOf(1, 2, 4)))
+        assertFalse(PickerExport.isiSama(byteArrayOf(1, 2, 3), null))
+        val k = kode("ui/PickerExport.kt")
+        fun posisi(penanda: String): Int {
+            val i = k.indexOf(penanda)
+            assertTrue("penanda hilang: $penanda", i >= 0)
+            return i
+        }
+        assertTrue(posisi("isiSama(bytes, balik)") < posisi("SafFinal.publish("))
+        assertTrue(posisi("mulaiTulis = true") < posisi("stream.use { it.write(bytes) }"))
+        assertTrue("if (mulaiTulis) hapusParsial(ctx, uri)" in k)
+        assertTrue(posisi("mulaiTulis = false") < posisi("SafFinal.publish("))
+        assertTrue("DocumentsContract.deleteDocument" in k)
     }
 }
