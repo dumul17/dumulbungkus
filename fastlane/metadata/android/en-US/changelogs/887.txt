@@ -1,0 +1,1 @@
+Internal cleanup: plain and HLS parallel fetching share one ordered frame. No behavior change.

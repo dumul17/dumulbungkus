@@ -8,10 +8,7 @@ import app.dumulbungkus.core.ProbeReading
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.textCapped
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -84,11 +81,6 @@ internal class ChunkedTransport(
         val chunkBytes = chunkBytesFor(conns)
         val limiter = rateLimiter()
         val count = ((size - start + chunkBytes - 1) / chunkBytes).toInt()
-        val window = conns + 1
-        val ready = ConcurrentHashMap<Int, ByteArray>()
-        val nextClaim = AtomicInteger(0)
-        val written = AtomicInteger(0)
-        val stop = AtomicBoolean(false)
         val failure = AtomicReference<String?>(null)
         val failureEx = AtomicReference<Throwable?>(null) // penyebab pertama, untuk membedakan sumber menolak dan jaringan putus
         // v0.36.587 (M11): semua potongan wajib satu versi; ETag dan tanggal dilacak terpisah
@@ -121,49 +113,38 @@ internal class ChunkedTransport(
         val b0 = e.done
         Log.i(PARALEL, "mulai conns=$conns potongan=$count mb=${chunkBytes shr 20} batas=${limiter?.mbPerSec ?: 0} mulai=$start ukuran=$size tag=${src.tag} n=${e.name}")
 
-        val worker = Runnable {
-            try {
-                while (!stop.get()) {
-                    val k = nextClaim.get()
-                    if (k >= count) break
-                    if (k - written.get() >= window) {
-                        Thread.sleep(30) // jangan menarik terlalu jauh di depan penulis
-                        continue
-                    }
-                    if (!nextClaim.compareAndSet(k, k + 1)) continue
-                    val a = start + k.toLong() * chunkBytes
-                    val b = minOf(a + chunkBytes, size) - 1
-                    ready[k] = fetchChunk(c, e, src, start, size, a, b, stop, limiter, chunkEtag, chunkDate, chunkWeak, tiedEtag, tiedDate) { n -> fetched.addAndGet(n.toLong()) }
-                }
-            } catch (t: Throwable) {
+        var lastWait = 0L
+        // v0.36.676: klaim berjendela + penulis berurutan satu pintu OrderedParallelFetcher;
+        // rasa plain (tanpa izin sebelum klaim, progres saat menunggu, onFail penyebab
+        // pertama) tetap di hook sini, urutan persis lama.
+        val hasil = OrderedParallelFetcher<Unit, Pump>(
+            count = count,
+            workers = conns,
+            sebelumKlaim = { _, _ -> Unit },
+            klaimBatal = {},
+            ambil = { k, _, stop, _ ->
+                val a = start + k.toLong() * chunkBytes
+                val b = minOf(a + chunkBytes, size) - 1
+                fetchChunk(c, e, src, start, size, a, b, stop, limiter, chunkEtag, chunkDate, chunkWeak, tiedEtag, tiedDate) { n -> fetched.addAndGet(n.toLong()) }
+            },
+            simpan = { _, _, _, publish -> publish(); true },
+            permitGagal = {},
+            onGagal = { _, t, stop ->
                 if (!stop.get() && failure.compareAndSet(null, "${t.javaClass.simpleName} ${t.message.orEmpty()}".trim())) failureEx.set(t)
-                stop.set(true)
-            }
-        }
-        val pool = Executors.newFixedThreadPool(conns)
-        try {
-            repeat(conns) { pool.execute(worker) }
-            var k = 0
-            var lastWait = 0L
-            while (k < count) {
-                var data = ready.remove(k)
-                while (data == null) {
-                    c.check()
-                    if (isPaused()) return Pump.PAUSED
-                    if (stop.get()) {
-                        data = ready.remove(k)
-                        break
-                    }
-                    val nowW = System.currentTimeMillis()
-                    if (nowW - lastWait > 200) {
-                        lastWait = nowW
-                        syncAhead()
-                        emit(c, e)
-                    }
-                    Thread.sleep(40)
-                    data = ready.remove(k)
+            },
+            cekTunggu = {
+                c.check()
+                if (isPaused()) Pump.PAUSED else null
+            },
+            saatTunggu = {
+                val nowW = System.currentTimeMillis()
+                if (nowW - lastWait > 200) {
+                    lastWait = nowW
+                    syncAhead()
+                    emit(c, e)
                 }
-                val chunk = data ?: break // potongan k gagal: yang sudah tertulis tetap dipakai, sisanya satu koneksi
+            },
+            tulis = { _, chunk, _ ->
                 waitUntilAllowed(c, e, wire, isPaused, labels)
                 if (!e.open) {
                     // validator potongan pertama sudah tertangkap sebelum ready; catat ke memori
@@ -196,20 +177,33 @@ internal class ChunkedTransport(
                 }
                 syncAhead()
                 emit(c, e)
-                written.incrementAndGet()
-                k++
-            }
-            if (e.done >= size) return Pump.COMPLETE
-            note(e, "paralel", failure.get() ?: "berhenti di ${e.done} dari $size byte")
-            onFail(failureEx.get())
-            return Pump.INTERRUPTED
-        } finally {
-            e.ahead = 0L
-            stop.set(true)
-            abortActive()
-            pool.shutdownNow()
-            Log.i(PARALEL, "akhir tag=${src.tag} conns=$conns b=${e.done - b0} ms=${System.currentTimeMillis() - t0} gagal=${failure.get() ?: "-"} n=${e.name}")
+                null
+            },
+            sesudahTertulis = {},
+            sebelumBersih = { e.ahead = 0L },
+            abort = abortActive,
+            bersihAkhir = {
+                Log.i(PARALEL, "akhir tag=${src.tag} conns=$conns b=${e.done - b0} ms=${System.currentTimeMillis() - t0} gagal=${failure.get() ?: "-"} n=${e.name}")
+            },
+        ).run()
+        return when (hasil) {
+            is OrderedParallelFetcher.Hasil.Awal -> hasil.nilai
+            OrderedParallelFetcher.Hasil.Semua ->
+                if (e.done >= size) Pump.COMPLETE else gagalParalel(e, size, failure, failureEx, onFail)
+            is OrderedParallelFetcher.Hasil.Gagal -> gagalParalel(e, size, failure, failureEx, onFail)
         }
+    }
+
+    private fun gagalParalel(
+        e: Entry,
+        size: Long,
+        failure: AtomicReference<String?>,
+        failureEx: AtomicReference<Throwable?>,
+        onFail: (Throwable?) -> Unit,
+    ): Pump {
+        note(e, "paralel", failure.get() ?: "berhenti di ${e.done} dari $size byte")
+        onFail(failureEx.get())
+        return Pump.INTERRUPTED
     }
 
     /** Tarik byte [a]..[b] (termasuk) lewat header Range. Diulang [CHUNK_TRIES] kali untuk putus di tengah; balasan yang salah langsung menyerah. */

@@ -20,9 +20,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.Cipher
@@ -868,15 +866,10 @@ internal class HlsTransport(
         if (count <= 0) return Pump.COMPLETE
         val workers = minOf(conns, count)
         val limiter = rateLimiter()
-        val window = workers + 1
-        val ready = ConcurrentHashMap<Int, ByteArray>()
         // v0.36.111: anggaran memori global antar-jalur ([HLS_BUDGET]); tiap potongan memegang satu Lease dari dipesan sampai tertulis
         val leases = ConcurrentHashMap<Int, HlsBudget.Lease>()
         val leaseLock = Any()
         val seenMax = AtomicLong(0L) // potongan terbesar yang sudah terbaca di unduhan ini: perkiraan untuk potongan yang ukurannya belum diketahui
-        val nextClaim = AtomicInteger(0)
-        val written = AtomicInteger(0)
-        val stop = AtomicBoolean(false)
         val tooBig = AtomicBoolean(false)
         val failure = AtomicReference<String?>(null)
         val fatalFailure = AtomicReference<String?>(null)
@@ -885,97 +878,75 @@ internal class HlsTransport(
         val b0 = e.done
         Log.i(PARALEL, "mulai hls conns=$workers potongan=$count dari=$first mulai=${e.done} n=${e.name}")
 
-        val worker = Runnable {
-            var k = -1
-            var lease: HlsBudget.Lease? = null
-            try {
-                while (!stop.get()) {
-                    val next = nextClaim.get()
-                    if (next >= count) break
-                    val ahead = next - written.get()
-                    if (ahead >= window) {
-                        Thread.sleep(30)
-                        continue
-                    }
-                    // v0.36.111: pesan byte SEBELUM mengklaim (atomik). Potongan yang paling dekat ditulis (ahead == 0) selalu lolos,
-                    // jadi tidak mungkin saling menunggu selamanya; yang lain menunggu sampai anggaran global longgar.
-                    val known = sizes[first + next]
-                    // v0.36.645: rangeLen playlist ikut perkiraan: BAOS dialokasikan sebesar
-                    // itu di muka, lease tebakan 2 MB tidak boleh meloloskannya dari cap.
-                    val est = hlsLeaseEstimate(known, seenMax.get(), units[first + next].rangeLen)
-                    // v0.36.642: yang ditahan bukan cuma isi potongan: ByteArrayOutputStream
-                    // menumbuhkan array dalamnya sampai ~2x isi dan toByteArray() menyalin
-                    // sekali lagi, jadi pesanan dihitung 2x perkiraan supaya cap jujur.
-                    val l = HLS_BUDGET.open(minOf(est, HLS_UNIT_MAX_BYTES) * 2L, force = ahead <= 0)
-                    if (l == null) {
-                        Thread.sleep(30)
-                        continue
-                    }
-                    if (!nextClaim.compareAndSet(next, next + 1)) {
-                        l.close()
-                        continue
-                    }
-                    lease = l
-                    k = next
-                    val claimed = k
-                    // v0.36.642: prioritas pertumbuhan = potongan yang sedang ditunggu penulis;
-                    // dinilai ulang selagi menunggu di growTo, bukan dibekukan saat klaim.
-                    val data = hlsFetchUnit(units[first + k], ownedHeaders, host, keys, limiter, stop, l) { written.get() == claimed }
-                    l.settle(data.size.toLong())
-                    var seen = seenMax.get()
-                    while (data.size > seen && !seenMax.compareAndSet(seen, data.size.toLong())) seen = seenMax.get()
-                    synchronized(leaseLock) {
-                        // unduhan sudah berakhir (finally di bawah sudah melepas semuanya): jangan tinggalkan pesanan yatim
-                        if (stop.get()) return@synchronized
-                        leases[k] = l
-                        ready[k] = data
-                        lease = null
-                    }
-                    k = -1
-                }
-            } catch (t: HlsTooBig) {
-                tooBig.set(true)
-                stop.set(true)
-            } catch (t: HlsFatal) {
-                // v0.36.650: galat potongan yang tidak ada gunanya diulang (halaman HTML,
-                // kunci/IV salah) tetap FATAL di jalur paralel, sama seperti sekuensial;
-                // dulu semuanya jatuh ke INTERRUPTED lewat failure umum.
-                if (!stop.get()) {
-                    fatalFailure.compareAndSet(null, "potongan ${first + k + 1} dari ${units.size}: ${t.message.orEmpty()}".trim())
-                }
-                stop.set(true)
-            } catch (t: Throwable) {
-                if (!stop.get()) {
-                    failure.compareAndSet(null, "potongan ${first + k + 1} dari ${units.size}: ${t.message.orEmpty()}".trim())
-                }
-                stop.set(true)
-            } finally {
-                lease?.close() // gagal/dihentikan sebelum potongan sampai ke penulis
-            }
-        }
-        val pool = Executors.newFixedThreadPool(workers)
         var finished = first
         // Lanjutkan: perkiraan total dari potongan yang sudah tertulis, sebelum potongan baru selesai (persen tidak loncat turun)
         if (finished >= 3 && finished < units.size) e.expected = maxOf(e.done, cum * units.size / finished)
-        try {
-            repeat(workers) { pool.execute(worker) }
-            var k = 0
-            while (k < count) {
-                var data = ready.remove(k)
-                while (data == null) {
-                    c.check()
-                    if (isPaused()) return Pump.PAUSED
+        // v0.36.676: klaim berjendela + penulis berurutan satu pintu OrderedParallelFetcher;
+        // rasa HLS (lease anggaran sebelum klaim, klasifikasi kebesaran/fatal/umum, vonis
+        // UnitValidator konteks PARALEL di penulis) tetap di hook sini, urutan persis lama.
+        val hasil = OrderedParallelFetcher<HlsBudget.Lease, Pump>(
+            count = count,
+            workers = workers,
+            sebelumKlaim = { next, ahead ->
+                // v0.36.111: pesan byte SEBELUM mengklaim (atomik). Potongan yang paling dekat ditulis (ahead == 0) selalu lolos,
+                // jadi tidak mungkin saling menunggu selamanya; yang lain menunggu sampai anggaran global longgar.
+                val known = sizes[first + next]
+                // v0.36.645: rangeLen playlist ikut perkiraan: BAOS dialokasikan sebesar
+                // itu di muka, lease tebakan 2 MB tidak boleh meloloskannya dari cap.
+                val est = hlsLeaseEstimate(known, seenMax.get(), units[first + next].rangeLen)
+                // v0.36.642: yang ditahan bukan cuma isi potongan: ByteArrayOutputStream
+                // menumbuhkan array dalamnya sampai ~2x isi dan toByteArray() menyalin
+                // sekali lagi, jadi pesanan dihitung 2x perkiraan supaya cap jujur.
+                HLS_BUDGET.open(minOf(est, HLS_UNIT_MAX_BYTES) * 2L, force = ahead <= 0)
+            },
+            klaimBatal = { it.close() },
+            ambil = { k, l, stop, written ->
+                // v0.36.642: prioritas pertumbuhan = potongan yang sedang ditunggu penulis;
+                // dinilai ulang selagi menunggu di growTo, bukan dibekukan saat klaim.
+                val data = hlsFetchUnit(units[first + k], ownedHeaders, host, keys, limiter, stop, l) { written() == k }
+                l.settle(data.size.toLong())
+                var seen = seenMax.get()
+                while (data.size > seen && !seenMax.compareAndSet(seen, data.size.toLong())) seen = seenMax.get()
+                data
+            },
+            simpan = { k, l, stop, publish ->
+                synchronized(leaseLock) {
+                    // unduhan sudah berakhir (finally di bawah sudah melepas semuanya): jangan tinggalkan pesanan yatim
                     if (stop.get()) {
-                        data = ready.remove(k)
-                        break
+                        false
+                    } else {
+                        leases[k] = l
+                        publish()
+                        true
                     }
-                    Thread.sleep(40)
-                    data = ready.remove(k)
                 }
-                val chunk = data ?: break // potongan k gagal atau kebesaran: yang sebelumnya sudah tertulis tetap dipakai
+            },
+            permitGagal = { it.close() },
+            onGagal = { k, t, stop ->
+                when (t) {
+                    is HlsTooBig -> tooBig.set(true)
+                    is HlsFatal -> {
+                        // v0.36.650: galat potongan yang tidak ada gunanya diulang (halaman HTML,
+                        // kunci/IV salah) tetap FATAL di jalur paralel, sama seperti sekuensial;
+                        // dulu semuanya jatuh ke INTERRUPTED lewat failure umum.
+                        if (!stop.get()) {
+                            fatalFailure.compareAndSet(null, "potongan ${first + k + 1} dari ${units.size}: ${t.message.orEmpty()}".trim())
+                        }
+                    }
+                    else -> if (!stop.get()) {
+                        failure.compareAndSet(null, "potongan ${first + k + 1} dari ${units.size}: ${t.message.orEmpty()}".trim())
+                    }
+                }
+            },
+            cekTunggu = {
+                c.check()
+                if (isPaused()) Pump.PAUSED else null
+            },
+            saatTunggu = {},
+            tulis = tulis@{ k, chunk, _ ->
                 if (chunk.isEmpty()) {
                     note(e, "hls", "potongan ${first + k + 1} dari ${units.size} kosong: server membalas 200 tanpa isi")
-                    return Pump.FATAL
+                    return@tulis Pump.FATAL
                 }
                 waitUntilAllowed(c, e, wire, isPaused, labels)
                 // v0.36.562 (H5): sama seperti jalur satu koneksi — potongan yang sebagian sudah tertulis tidak boleh
@@ -1007,7 +978,7 @@ internal class HlsTransport(
                 )) {
                     is UnitValidator.Vonis.Menyusut -> {
                         note(e, "hls", "potongan ${first + k + 1} dari ${units.size} menyusut: sudah tertulis ${v.tertulis} byte, sekarang hanya ${v.sekarang} byte")
-                        return Pump.FATAL
+                        return@tulis Pump.FATAL
                     }
                     is UnitValidator.Vonis.BerubahUkuran -> {
                         // provisional: pesan lama tanpa "dari <dulu>"; terbukti: dengan
@@ -1016,7 +987,7 @@ internal class HlsTransport(
                         } else {
                             note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah ukuran: sudah tertulis ${v.tertulis} byte, sekarang ${v.sekarang} byte")
                         }
-                        return Pump.FATAL
+                        return@tulis Pump.FATAL
                     }
                     else -> {}
                 }
@@ -1027,12 +998,12 @@ internal class HlsTransport(
                 for (check in crcChecks) {
                     if (UnitValidator.crc(already, check.len, chunk.size.toLong(), cocok = true) is UnitValidator.Vonis.Menyusut) {
                         note(e, "hls", "potongan ${first + k + 1} dari ${units.size} menyusut: sudah tertulis $already byte, sekarang hanya ${chunk.size} byte")
-                        return Pump.FATAL
+                        return@tulis Pump.FATAL
                     }
                     crc.update(chunk, crcPos, check.len.toInt() - crcPos)
                     if (UnitValidator.crc(already, check.len, chunk.size.toLong(), crc.value == check.crc) == UnitValidator.Vonis.BerubahIsi) {
                         note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah isi: byte yang sudah tertulis tidak sama dengan versi sekarang")
-                        return Pump.FATAL
+                        return@tulis Pump.FATAL
                     }
                     crcPos = check.len.toInt()
                 }
@@ -1065,34 +1036,39 @@ internal class HlsTransport(
                 leases.remove(k)?.close() // v0.36.111: sudah tertulis, memorinya boleh dipakai potongan lain
                 cum += chunk.size
                 finished++
-                written.incrementAndGet()
-                k++
+                null
+            },
+            sesudahTertulis = {
                 if (finished >= 3 && finished < units.size) {
                     e.expected = maxOf(e.done, cum * units.size / finished)
                 }
                 emit(c, e)
+            },
+            sebelumBersih = {},
+            abort = abortActive,
+            bersihAkhir = {
+                synchronized(leaseLock) {
+                    for (l in leases.values) l.close()
+                    leases.clear()
+                }
+                Log.i(PARALEL, "akhir hls conns=$workers b=${e.done - b0} ms=${System.currentTimeMillis() - t0} gagal=${failure.get() ?: "-"} n=${e.name}")
+            },
+        ).run()
+        return when (hasil) {
+            is OrderedParallelFetcher.Hasil.Awal -> hasil.nilai
+            OrderedParallelFetcher.Hasil.Semua -> Pump.COMPLETE
+            is OrderedParallelFetcher.Hasil.Gagal -> {
+                fatalFailure.get()?.let {
+                    note(e, "hls", it)
+                    return Pump.FATAL
+                }
+                if (tooBig.get()) {
+                    note(e, "hls", "ada potongan lebih besar dari ${HLS_UNIT_MAX_BYTES shr 20} MB, lanjut satu koneksi")
+                    return null
+                }
+                note(e, "hls", failure.get() ?: "berhenti di potongan ${first + hasil.k + 1} dari ${units.size}")
+                Pump.INTERRUPTED
             }
-            if (k >= count) return Pump.COMPLETE
-            fatalFailure.get()?.let {
-                note(e, "hls", it)
-                return Pump.FATAL
-            }
-            if (tooBig.get()) {
-                note(e, "hls", "ada potongan lebih besar dari ${HLS_UNIT_MAX_BYTES shr 20} MB, lanjut satu koneksi")
-                return null
-            }
-            note(e, "hls", failure.get() ?: "berhenti di potongan ${first + k + 1} dari ${units.size}")
-            return Pump.INTERRUPTED
-        } finally {
-            stop.set(true)
-            abortActive()
-            pool.shutdownNow()
-            synchronized(leaseLock) {
-                for (l in leases.values) l.close()
-                leases.clear()
-                ready.clear()
-            }
-            Log.i(PARALEL, "akhir hls conns=$workers b=${e.done - b0} ms=${System.currentTimeMillis() - t0} gagal=${failure.get() ?: "-"} n=${e.name}")
         }
     }
 
