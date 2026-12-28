@@ -1,0 +1,1 @@
+Rilis penuh v0.36.689: README etalase kini menunjuk rilis penuh terbaru ini. Isi rilisnya tab penyamaran utuh, ekspor yang butuh sesi login, peringatan hasil Cek terpotong, dan integritas unduhan yang diperkeras sejak v0.36.577.

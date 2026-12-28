@@ -1,0 +1,1 @@
+Full release v0.36.689: the storefront README now points to this latest full release. It brings complete incognito tabs, downloads that need a login session, truncated-check warnings, and hardened download integrity since v0.36.577.
