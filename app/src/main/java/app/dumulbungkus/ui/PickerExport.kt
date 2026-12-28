@@ -2,6 +2,7 @@ package app.dumulbungkus.ui
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import app.dumulbungkus.download.SafFinal
 import app.dumulbungkus.storage.SafPerms
 import java.io.IOException
@@ -12,8 +13,9 @@ import java.io.IOException
  *
  * Beda rasa lama dipertahankan: cadangan/tema menyebut pesan galat saat stream kosong
  * ([galatStreamKosong] terisi), vault cukup tahu gagal ([galatStreamKosong] null, pesan
- * galat tidak ditampilkan). Tidak ada verifikasi ukuran/announce baru di pintu ini;
- * menambahkannya adalah ubah perilaku, bukan refactor.
+ * galat tidak ditampilkan). v0.36.684: sesudah stream ditutup ukuran tujuan yang
+ * dilaporkan penyedia wajib sama dengan byte yang ditulis, lalu hasil final
+ * diumumkan lewat SafFinal; ukuran tidak terbaca tidak dijadikan bukti gagal.
  */
 internal object PickerExport {
 
@@ -31,6 +33,20 @@ internal object PickerExport {
                 HasilTulis.Gagal(null)
             } else {
                 stream.use { it.write(bytes) }
+                val actualSize = runCatching {
+                    ctx.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                        if (c.moveToFirst() && !c.isNull(0)) c.getLong(0).takeIf { it >= 0L } else null
+                    }
+                }.getOrNull()
+                if (!SafFinal.writtenSizeOk(bytes.size.toLong(), actualSize)) {
+                    throw IOException("ukuran ekspor tidak cocok")
+                }
+                val displayName = runCatching {
+                    ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() } else null
+                    }
+                }.getOrNull()
+                SafFinal.publish(ctx, uri, null, displayName, runCatching { ctx.contentResolver.getType(uri) }.getOrNull(), null)
                 HasilTulis.Ok
             }
         } catch (e: Exception) {

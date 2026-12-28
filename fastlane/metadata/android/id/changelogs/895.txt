@@ -1,0 +1,1 @@
+Salin dan Potong manual Berkas kini memverifikasi ukuran salinan sebelum asal dihapus, dan ekspor lewat pemilih berkas diverifikasi ukurannya lalu diumumkan ke app lain.

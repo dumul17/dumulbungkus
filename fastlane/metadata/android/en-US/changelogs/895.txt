@@ -1,0 +1,1 @@
+Manual copy and cut in Files now verify the copy size before deleting the source, and picker exports are size-verified and announced to other apps.

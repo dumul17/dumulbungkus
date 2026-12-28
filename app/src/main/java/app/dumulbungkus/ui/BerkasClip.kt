@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import app.dumulbungkus.R
 import app.dumulbungkus.core.FreeName
 import app.dumulbungkus.download.SafFinal
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -109,12 +110,21 @@ internal fun collectRemoved(ctx: Context, tree: Uri, uri: Uri, parent: Uri?, nam
     }
 }
 
+/** Ukuran dokumen dari penyedia; null = tidak dilaporkan/tidak terbaca, bukan bukti nol. */
+private fun documentSize(ctx: Context, uri: Uri): Long? = runCatching {
+    ctx.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { c ->
+        if (c.moveToFirst() && !c.isNull(0)) c.getLong(0).takeIf { it >= 0L } else null
+    }
+}.getOrNull()
+
 /**
  * Salin isi satu dokumen ke [destParent] lewat baca-tulis biasa (folder ikut isinya). v0.36.585: file ditulis sebagai
  * ".part" octet-stream lalu di-rename ke nama final bebas sesudah stream ditutup (pelajaran 584: dokumen final tidak
  * lahir 0 byte yang diindeks MediaStore), pengumumannya ditunda ke [pending]. Hasil: Uri salinan, atau null kalau
  * gagal. Gagal = tidak ada sisa: file separuh dihapus, dan folder yang salah satu isinya gagal ditarik seluruhnya
- * (semua atau tidak sama sekali). Jalankan di IO.
+ * (semua atau tidak sama sekali). v0.36.684: byte yang terbaca wajib sama dengan ukuran asal yang diketahui dan
+ * ukuran tujuan sesudah ditutup wajib sama dengan byte itu, sebelum rename/announce; Potong karena itu tidak
+ * menghapus asal di atas salinan yang terpotong diam-diam. Jalankan di IO.
  */
 private fun copyManual(
     ctx: Context,
@@ -151,6 +161,7 @@ private fun copyManual(
         return dir
     }
     val src = DocumentsContract.buildDocumentUriUsingTree(tree, srcId)
+    val srcSize = documentSize(ctx, src)
     val finalName = freePasteName(name, usedNames(ctx, destParent))
     val dst = DocumentsContract.createDocument(r, destParent, "application/octet-stream", SafFinal.partName(finalName)) ?: return null
     var done: Uri? = null
@@ -161,7 +172,9 @@ private fun copyManual(
             input?.close()
             output?.close()
         } else {
-            input.use { i -> output.use { o -> i.copyTo(o, 256 * 1024) } }
+            val copied = input.use { i -> output.use { o -> i.copyTo(o, 256 * 1024) } }
+            if (srcSize != null && copied != srcSize) throw IOException("salinan terpotong")
+            if (!SafFinal.writtenSizeOk(copied, documentSize(ctx, dst))) throw IOException("ukuran salinan tidak cocok")
             val partActual = SafFinal.actualName(ctx, dst, SafFinal.partName(finalName))
             done = SafFinal.pendingPart(ctx, dst, destParent, finalName, mime, partActual, pending)
         }
