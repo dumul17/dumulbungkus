@@ -30,6 +30,8 @@ private class Stats {
     var noDlink = 0
     var firstKeys = ""
     val dirErrors = mutableListOf<String>()
+    var folderFailed = 0 // folder yang gagal dibaca (errno/galau), isinya tidak masuk daftar
+    var skippedDirs = 0 // folder dilewati karena batas kedalaman/jumlah, bukan karena berulang
     var truncated = false // v0.36.109: batas file tercapai, seluruh penelusuran berhenti (bukan hanya loop terdalam)
     val seenDirs = HashSet<String>() // v0.36.108: path folder yang sudah dibuka (balasan berputar tidak membuat rekursi tanpa ujung)
 }
@@ -344,7 +346,17 @@ class TeraBoxExtractor(
 
         val debug = "[item=${stats.items}, folder=${stats.dirs}, tanpa dlink=${stats.noDlink}, " +
             "field=${stats.firstKeys}, error folder=${stats.dirErrors}, cookie=${cookie.isNotEmpty()}]"
-        return ShareInfo(title = title, files = files, debug = debug)
+        return ShareInfo(
+            title = title,
+            files = files,
+            debug = debug,
+            warnings = ShareInfo.warningsOf(
+                if (stats.truncated) ShareInfo.Warning(ShareInfo.Warning.Kind.TRUNCATED) else null,
+                ShareInfo.Warning(ShareInfo.Warning.Kind.FOLDER_FAILED, stats.folderFailed),
+                ShareInfo.Warning(ShareInfo.Warning.Kind.SKIPPED, stats.skippedDirs),
+                ShareInfo.Warning(ShareInfo.Warning.Kind.NO_LINK, stats.noDlink),
+            ),
+        )
     }
 
     /** Telusuri item; folder dibuka rekursif, file dikumpulkan lengkap dengan path-nya. */
@@ -370,8 +382,13 @@ class TeraBoxExtractor(
             }
 
             if (node.optString("isdir", "0") == "1") {
-                if (depth >= TB_MAX_DIR_DEPTH || stats.seenDirs.size >= TB_MAX_DIRS || !stats.seenDirs.add(path)) {
-                    stats.dirErrors += "folder dilewati (batas atau berulang)"
+                if (depth >= TB_MAX_DIR_DEPTH || stats.seenDirs.size >= TB_MAX_DIRS) {
+                    stats.skippedDirs++
+                    stats.dirErrors += "folder dilewati (batas)"
+                    continue
+                }
+                if (!stats.seenDirs.add(path)) {
+                    stats.dirErrors += "folder dilewati (berulang)"
                     continue
                 }
                 stats.dirs++
@@ -385,12 +402,14 @@ class TeraBoxExtractor(
                     if (errno == 0) {
                         collect(resp.optJSONArrayOrEmpty("list"), shorturl, jsToken, logid, cookie, out, stats, depth + 1, scope)
                     } else {
+                        stats.folderFailed++
                         stats.dirErrors += "errno=$errno"
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    // satu folder gagal jangan menggagalkan semuanya
+                    // satu folder gagal jangan menggagalkan semuanya, tapi jangan senyap juga
+                    stats.folderFailed++
                     stats.dirErrors += (e.message ?: "error")
                 }
                 continue

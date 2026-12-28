@@ -21,6 +21,14 @@
     <string name="paste_empty">Clipboard is empty</string>
     <string name="err_empty_link">Enter a link first</string>
     <string name="selected_fmt">%1$d of %2$d files · %3$s of %4$s</string>
+    <string name="share_warn_title">This list may be incomplete:</string>
+    <string name="share_warn_truncated">Some contents were not loaded because of a list limit.</string>
+    <string name="share_warn_truncated_fmt">%1$d entries were not loaded because of a list limit.</string>
+    <string name="share_warn_folder_failed_fmt">%1$d folders could not be read; their contents are not listed.</string>
+    <string name="share_warn_skipped_fmt">%1$d entries were skipped and are not listed.</string>
+    <string name="share_warn_blocked_fmt">%1$d files are held by the server (captcha/virus) and are not offered.</string>
+    <string name="share_warn_no_link_fmt">%1$d files got no download link and are not listed.</string>
+    <string name="share_warn_native_fmt">%1$d Google documents were skipped because they cannot be downloaded as-is.</string>
     <string name="sizing_progress">Measuring file sizes… %1$d/%2$d</string>
     <string name="folder_meta">%1$d files · %2$s</string>
     <string name="select_all">Select all</string>

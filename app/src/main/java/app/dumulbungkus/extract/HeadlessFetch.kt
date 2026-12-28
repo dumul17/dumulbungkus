@@ -94,7 +94,7 @@ object HeadlessFetch {
                 if (files.isEmpty()) {
                     done(Outcome(null, "tidak ada file"))
                 } else {
-                    done(Outcome(ShareInfo(o.optString("title"), files, "[via web tanpa jendela, file=${files.size}]"), ""))
+                    done(Outcome(ShareInfo(o.optString("title"), files, "[via web tanpa jendela, file=${files.size}]", warnings = parseWebWarnings(o)), ""))
                 }
                 return
             }

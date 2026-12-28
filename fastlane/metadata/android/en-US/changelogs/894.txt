@@ -1,0 +1,1 @@
+Drive, TeraBox, and Pixeldrain lists that are truncated or partly failed now warn in the check result instead of looking complete while some files are missing.

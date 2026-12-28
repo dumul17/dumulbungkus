@@ -237,6 +237,7 @@ class WebFetchActivity : AppCompatActivity() {
                 title = o.optString("title"),
                 files = files,
                 debug = "[via halaman web, file=${files.size}]",
+                warnings = parseWebWarnings(o),
             )
             saveCookies()
             setResult(RESULT_OK)
@@ -340,6 +341,13 @@ class WebFetchActivity : AppCompatActivity() {
         super.onDestroy()
     }
 }
+
+/** Peringatan daftar sebagian dari balasan SCRIPT; dipakai layar web dan [HeadlessFetch] supaya jalurnya tidak beda. */
+internal fun parseWebWarnings(o: JSONObject): List<ShareInfo.Warning> = ShareInfo.warningsOf(
+    if (o.optInt("warnPage", 0) > 0) ShareInfo.Warning(ShareInfo.Warning.Kind.TRUNCATED) else null,
+    ShareInfo.Warning(ShareInfo.Warning.Kind.FOLDER_FAILED, o.optInt("warnDir", 0).coerceAtLeast(0)),
+    ShareInfo.Warning(ShareInfo.Warning.Kind.NO_LINK, o.optInt("warnNoLink", 0).coerceAtLeast(0)),
+)
 
 /** Daftar file dari balasan SCRIPT (`files`); dipakai layar web dan [HeadlessFetch]. */
 internal fun parseWebFiles(o: JSONObject): List<RemoteFile> {
@@ -536,17 +544,18 @@ internal const val SCRIPT = """
         page++;
         var v = new URL(u.href); v.searchParams.set('page', String(page));
         var j = await getJson(v);
-        if (j.errno !== 0) break;
+        if (j.errno !== 0) { stats.pageBad++; break; }
         var it = j.list || [];
         out = out.concat(it);
         last = it.length;
       }
+      if (last >= num && page >= 200) stats.pageBad++;
       return out;
     }
 
     var files = [];
     var dirErrors = [];
-    var stats = { items: 0, dirs: 0, nodl: 0, keys: '' };
+    var stats = { items: 0, dirs: 0, nodl: 0, keys: '', pageBad: 0 };
     async function walk(items) {
       for (var k = 0; k < items.length; k++) {
         var n = items[k];
@@ -580,7 +589,8 @@ internal const val SCRIPT = """
       info.itemKeys = stats.keys; info.rootKeys = Object.keys(rootJson).join(',');
       info.stats = 'item=' + stats.items + ', folder=' + stats.dirs + ', tanpa dlink=' + stats.nodl;
       send(info); return; }
-    send({ ok: true, title: rootJson.title || '', files: files });
+    send({ ok: true, title: rootJson.title || '', files: files,
+      warnDir: dirErrors.length, warnNoLink: stats.nodl, warnPage: stats.pageBad });
   } catch (e) {
     send({ error: 'js', msg: String(e) });
   }

@@ -66,6 +66,7 @@ import app.dumulbungkus.download.ScanUi
 import app.dumulbungkus.ui.TreeUi
 import app.dumulbungkus.download.ZipKind
 import app.dumulbungkus.core.formatSize
+import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.formatSizePartial
 import kotlinx.coroutines.delay
 
@@ -87,7 +88,7 @@ private fun kindLabel(kind: FileKind): Int = when (kind) {
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: ScanUi) {
+internal fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: ScanUi, warnings: List<ShareInfo.Warning> = emptyList()) {
     val focus = LocalFocusManager.current
     var searchOpen by rememberSaveable { mutableStateOf(vm.searchText.isNotEmpty()) }
     // Naik tiap kali user membuka kolom cari (bukan saat layar dibuat ulang), jadi hanya itu yang meminta fokus + keyboard.
@@ -164,6 +165,7 @@ internal fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: 
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    WarningLines(warnings)
                     ScanLine(scan)
                     LimitLine(tree, onDrop = { vm.dropLimited() })
                 }
@@ -339,6 +341,32 @@ internal fun ResultHeader(vm: MainViewModel, tree: TreeUi, title: String, scan: 
                     }
                 }
             }
+        }
+    }
+}
+
+/** v0.36.683: daftar hasil Cek tidak lengkap wajib terlihat, bukan hanya hidup di debug extractor. */
+@Composable
+private fun WarningLines(warnings: List<ShareInfo.Warning>) {
+    if (warnings.isEmpty()) return
+    Column(modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) {
+        Text(
+            text = stringResource(R.string.share_warn_title),
+            style = MaterialTheme.typography.bodySmall,
+            color = Cyber.Warn,
+        )
+        for (w in warnings) {
+            val line = when (w.kind) {
+                ShareInfo.Warning.Kind.TRUNCATED ->
+                    if (w.count > 0) stringResource(R.string.share_warn_truncated_fmt, w.count)
+                    else stringResource(R.string.share_warn_truncated)
+                ShareInfo.Warning.Kind.FOLDER_FAILED -> stringResource(R.string.share_warn_folder_failed_fmt, w.count)
+                ShareInfo.Warning.Kind.SKIPPED -> stringResource(R.string.share_warn_skipped_fmt, w.count)
+                ShareInfo.Warning.Kind.BLOCKED -> stringResource(R.string.share_warn_blocked_fmt, w.count)
+                ShareInfo.Warning.Kind.NO_LINK -> stringResource(R.string.share_warn_no_link_fmt, w.count)
+                ShareInfo.Warning.Kind.NATIVE -> stringResource(R.string.share_warn_native_fmt, w.count)
+            }
+            Text(text = line, style = MaterialTheme.typography.bodySmall, color = Cyber.Warn)
         }
     }
 }

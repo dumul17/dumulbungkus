@@ -21,6 +21,14 @@
     <string name="paste_empty">Clipboard kosong</string>
     <string name="err_empty_link">Isi link dulu</string>
     <string name="selected_fmt">%1$d dari %2$d file · %3$s dari %4$s</string>
+    <string name="share_warn_title">Daftar ini mungkin tidak lengkap:</string>
+    <string name="share_warn_truncated">Sebagian isi tidak dimuat karena batas daftar.</string>
+    <string name="share_warn_truncated_fmt">%1$d entri tidak dimuat karena batas daftar.</string>
+    <string name="share_warn_folder_failed_fmt">%1$d folder gagal dibaca, isinya tidak masuk daftar.</string>
+    <string name="share_warn_skipped_fmt">%1$d entri dilewati dan tidak masuk daftar.</string>
+    <string name="share_warn_blocked_fmt">%1$d file ditahan server (captcha/virus) dan tidak ditawarkan.</string>
+    <string name="share_warn_no_link_fmt">%1$d file tidak diberi link unduhan dan tidak masuk daftar.</string>
+    <string name="share_warn_native_fmt">%1$d dokumen Google dilewati karena tidak bisa diunduh apa adanya.</string>
     <string name="sizing_progress">Mengukur ukuran file… %1$d/%2$d</string>
     <string name="folder_meta">%1$d file · %2$s</string>
     <string name="select_all">Pilih semua</string>

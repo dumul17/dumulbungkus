@@ -91,7 +91,8 @@ class PixeldrainExtractor : Extractor {
         var firstWhy = ""
         val count = minOf(arr.length(), PixeldrainLinks.MAX_LIST_ENTRIES)
         for (i in 0 until count) {
-            val e = arr.optJSONObject(i) ?: continue
+            val e = arr.optJSONObject(i)
+            if (e == null) { skipped++; continue }
             val fid = e.optString("id")
             // v0.36.155 (audit #13): ID dari server dipasang ke alamat API, jadi harus lolos aturan ID yang sama dengan link
             if (!PixeldrainLinks.validId(fid) || e.has("success") && !e.optBoolean("success", true)) {
@@ -125,6 +126,11 @@ class PixeldrainExtractor : Extractor {
             files = files,
             debug = "[pixeldrain: daftar, file=${files.size}, entri gagal=$skipped, ditahan captcha/virus=$blocked" +
                 (if (arr.length() > count) ", dipotong dari ${arr.length()}" else "") + "]",
+            warnings = ShareInfo.warningsOf(
+                if (arr.length() > count) ShareInfo.Warning(ShareInfo.Warning.Kind.TRUNCATED, arr.length() - count) else null,
+                ShareInfo.Warning(ShareInfo.Warning.Kind.SKIPPED, skipped),
+                ShareInfo.Warning(ShareInfo.Warning.Kind.BLOCKED, blocked),
+            ),
         )
     }
 

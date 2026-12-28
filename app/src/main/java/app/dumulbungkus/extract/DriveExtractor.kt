@@ -54,7 +54,7 @@ class DriveEntry(
     val thumb: String,
 )
 
-class DriveListing(val title: String, val entries: List<DriveEntry>)
+class DriveListing(val title: String, val entries: List<DriveEntry>, val bodyTruncated: Boolean = false)
 
 /**
  * Membaca halaman `embeddedfolderview`. Murni (tanpa jaringan), jadi gampang diuji. Bentuk halamannya tidak resmi:
@@ -212,6 +212,7 @@ class DriveExtractor(
         val queue = ArrayDeque<Triple<String, String, Int>>() // id folder, path, kedalaman
 
         fun process(listing: DriveListing, prefix: String, depth: Int) {
+            if (listing.bodyTruncated) crawl.truncated = true
             crawl.folders++
             onProgress("Membaca folder Drive… ${crawl.folders} folder, ${crawl.files.size} file")
             for (e in listing.entries) {
@@ -270,7 +271,16 @@ class DriveExtractor(
 
         val debug = "[drive: folder=${crawl.folders}, file=${crawl.files.size}, ukuran diukur menyusul, " +
             "dokumen Google dilewati=${crawl.natives}, folder gagal dibaca=${crawl.errors}, dipotong=${crawl.truncated}, folder kembar dilewati=${crawl.dups}]"
-        return ShareInfo(title = rootPath, files = crawl.files, debug = debug)
+        return ShareInfo(
+            title = rootPath,
+            files = crawl.files,
+            debug = debug,
+            warnings = ShareInfo.warningsOf(
+                if (crawl.truncated) ShareInfo.Warning(ShareInfo.Warning.Kind.TRUNCATED) else null,
+                ShareInfo.Warning(ShareInfo.Warning.Kind.FOLDER_FAILED, crawl.errors),
+                ShareInfo.Warning(ShareInfo.Warning.Kind.NATIVE, crawl.natives),
+            ),
+        )
     }
 
     /** Nama unik di dalam satu daftar: kembar diberi " (2)", " (3)" sebelum ekstensi. */
@@ -310,7 +320,12 @@ class DriveExtractor(
                     if (r.request.url.host.startsWith("accounts.google")) throw FriendlyException(R.string.err_drive_private)
                     if (r.code == 401 || r.code == 403 || r.code == 404) throw FriendlyException(R.string.err_drive_private)
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-                    return DriveParser.parse(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
+                    val body = r.body
+                    // true kalau isi body lebih dari batas, dihitung dalam byte (html.length menghitung karakter UTF-16)
+                    val cut = body?.source()?.request(BODY_PARSE_MAX + 1L) == true
+                    val html = body?.textCapped(BODY_PARSE_MAX).orEmpty()
+                    val listing = DriveParser.parse(html)
+                    return DriveListing(listing.title, listing.entries, bodyTruncated = cut)
                 }
             } catch (e: FriendlyException) {
                 throw e
