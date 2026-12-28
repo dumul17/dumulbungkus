@@ -40,12 +40,7 @@ jobs:
       # Tag harus sama dengan versionName, dicek sebelum build mahal (dicek ulang di job release).
       - name: Cek tag sama dengan versionName
         if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          VN=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          if [ "${GITHUB_REF_NAME}" != "v${VN}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} tidak sama dengan versionName v${VN}; app akan terus menawarkan update yang sama."
-            exit 1
-          fi
+        run: bash scripts/cek-rilis.sh "${GITHUB_REF_NAME}"
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -207,11 +202,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VN=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          if [ "${GITHUB_REF_NAME}" != "v${VN}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} tidak sama dengan versionName v${VN}; app akan terus menawarkan update yang sama."
-            exit 1
-          fi
+          bash scripts/cek-rilis.sh "${GITHUB_REF_NAME}"
           # v0.36.577 (AB1): cek pin lagi di job yang menerbitkan, lawan APK artefak apa adanya.
           bash scripts/sidik-jari.sh apk/app-release.apk --pin scripts/sidik-jari-rilis.txt
           cp apk/app-release.apk "Bungkus-${GITHUB_REF_NAME}.apk"

@@ -130,26 +130,18 @@ object Updater {
     suspend fun check(ctx: Context, includeBeta: Boolean): UpdateCheck = withContext(Dispatchers.IO) {
         val installed = installedVersion(ctx)
         try {
-            val req = Request.Builder()
-                .url(API)
-                .header("Accept", "application/vnd.github+json")
-                .header("X-GitHub-Api-Version", "2022-11-28")
-                .build()
-            http.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) return@withContext UpdateCheck.Failed("HTTP ${r.code}")
-                val arr = JSONArray(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
-                var best: UpdateInfo? = null
-                for (i in 0 until arr.length()) {
-                    val info = toInfo(arr.getJSONObject(i), includeBeta) ?: continue
-                    val cur = best
-                    if (cur == null || compareVersions(info.version, cur.version) > 0) best = info
-                }
-                val found = best
-                if (found != null && compareVersions(found.version, installed) > 0) {
-                    UpdateCheck.Available(found)
-                } else {
-                    UpdateCheck.UpToDate
-                }
+            val arr = fetchReleases()
+            var best: UpdateInfo? = null
+            for (i in 0 until arr.length()) {
+                val info = toInfo(arr.getJSONObject(i), includeBeta) ?: continue
+                val cur = best
+                if (cur == null || compareVersions(info.version, cur.version) > 0) best = info
+            }
+            val found = best
+            if (found != null && compareVersions(found.version, installed) > 0) {
+                UpdateCheck.Available(found)
+            } else {
+                UpdateCheck.UpToDate
             }
         } catch (e: CancellationException) {
             throw e
@@ -166,30 +158,19 @@ object Updater {
      */
     suspend fun releaseNotes(includeBeta: Boolean): List<ReleaseNote>? = withContext(Dispatchers.IO) {
         try {
-            val req = Request.Builder()
-                .url(API)
-                .header("Accept", "application/vnd.github+json")
-                .header("X-GitHub-Api-Version", "2022-11-28")
-                .build()
-            http.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) return@withContext null
-                val arr = JSONArray(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
-                val out = ArrayList<ReleaseNote>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    if (o.optBoolean("draft")) continue
-                    val beta = o.optBoolean("prerelease")
-                    if (beta && !includeBeta) continue
-                    val version = versionFromTag(o.optString("tag_name")) ?: continue
-                    out += ReleaseNote(
-                        version = version,
-                        date = o.optString("published_at").take(10),
-                        notes = if (o.isNull("body")) "" else o.optString("body").trim(),
-                        beta = beta,
-                    )
-                }
-                out.sortedWith { a, b -> compareVersions(b.version, a.version) }
+            val arr = fetchReleases()
+            val out = ArrayList<ReleaseNote>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val (version, beta) = kepalaRilis(o, includeBeta) ?: continue
+                out += ReleaseNote(
+                    version = version,
+                    date = o.optString("published_at").take(10),
+                    notes = catatanRilis(o),
+                    beta = beta,
+                )
             }
+            out.sortedWith { a, b -> compareVersions(b.version, a.version) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -197,12 +178,34 @@ object Updater {
         }
     }
 
-    private fun toInfo(o: JSONObject, includeBeta: Boolean): UpdateInfo? {
+    /** Satu ambil daftar rilis untuk cek pembaruan + lonceng. HTTP gagal = IOException("HTTP <kode>"). */
+    private fun fetchReleases(): JSONArray {
+        val req = Request.Builder()
+            .url(API)
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .build()
+        return http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            JSONArray(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
+        }
+    }
+
+    /** Kepala satu rilis yang boleh ditampilkan: (versi bersih, beta), atau null (draft/beta disembunyikan/tag tidak sah). */
+    private fun kepalaRilis(o: JSONObject, includeBeta: Boolean): Pair<String, Boolean>? {
         if (o.optBoolean("draft")) return null
         val beta = o.optBoolean("prerelease")
         if (beta && !includeBeta) return null
+        val version = versionFromTag(o.optString("tag_name")) ?: return null
+        return version to beta
+    }
+
+    private fun catatanRilis(o: JSONObject): String =
+        if (o.isNull("body")) "" else o.optString("body").trim()
+
+    private fun toInfo(o: JSONObject, includeBeta: Boolean): UpdateInfo? {
+        val (version, beta) = kepalaRilis(o, includeBeta) ?: return null
         val tag = o.optString("tag_name")
-        val version = versionFromTag(tag) ?: return null
         val assets = o.optJSONArray("assets") ?: return null
         for (i in 0 until assets.length()) {
             val a = assets.getJSONObject(i)
@@ -218,7 +221,7 @@ object Updater {
                 apkUrl = url,
                 size = a.optLong("size"),
                 sha256 = digest.removePrefix("sha256:").takeIf { digest.startsWith("sha256:") && it.length == 64 },
-                notes = if (o.isNull("body")) "" else o.optString("body").trim(),
+                notes = catatanRilis(o),
                 beta = beta,
             )
         }

@@ -30,12 +30,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.backup.Backup
 import app.dumulbungkus.R
-import app.dumulbungkus.download.SafFinal
-import app.dumulbungkus.storage.SafPerms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -75,21 +72,15 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
             if (out == null) {
                 // v0.36.629: proses mati selagi pemilih terbuka = isi segel hilang. Berkas kosong buatan
                 // pemilih dibuang dan user diberi tahu; tidak pernah menulis cadangan polos pengganti
-                scope.launch(Dispatchers.IO) {
-                    if (SafPerms.discardIfEmpty(ctx, uri)) SafFinal.removed(ctx, uri)
-                }
+                scope.launch(Dispatchers.IO) { PickerExport.buangSisaPemilih(ctx, uri) }
                 say(R.string.picker_state_lost)
             } else {
                 scope.launch {
                     working = true
                     val err: String? = withContext(Dispatchers.IO) {
-                        try {
-                            val stream = ctx.contentResolver.openOutputStream(uri, "wt")
-                                ?: throw IOException(ctx.getString(R.string.br_backup_write_fail))
-                            stream.use { it.write(out.toByteArray(Charsets.UTF_8)) }
-                            null
-                        } catch (e: Exception) {
-                            e.message ?: e.javaClass.simpleName
+                        when (val h = PickerExport.tulis(ctx, uri, out.toByteArray(Charsets.UTF_8), ctx.getString(R.string.br_backup_write_fail))) {
+                            PickerExport.HasilTulis.Ok -> null
+                            is PickerExport.HasilTulis.Gagal -> h.pesan
                         }
                     }
                     working = false

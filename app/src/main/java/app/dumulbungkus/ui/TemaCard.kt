@@ -43,12 +43,9 @@ import app.dumulbungkus.core.TemaMode
 import app.dumulbungkus.core.ThemeContrast
 import app.dumulbungkus.core.ThemeJson
 import app.dumulbungkus.core.ThemePalette
-import app.dumulbungkus.download.SafFinal
-import app.dumulbungkus.storage.SafPerms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 /**
  * v0.36.475 (tema ekspor-impor, patch 2): kartu Tema di tab Lainnya, sejajar [BackupCard]: nama tema aktif dan "Kembali ke bawaan".
@@ -97,20 +94,15 @@ internal fun TemaCard() {
         pendingExport = null
         if (uri != null && teks == null) {
             // v0.36.629: proses mati selagi pemilih terbuka; berkas kosong dibuang, user diberi tahu
-            scope.launch(Dispatchers.IO) {
-                if (SafPerms.discardIfEmpty(ctx, uri)) SafFinal.removed(ctx, uri)
-            }
+            scope.launch(Dispatchers.IO) { PickerExport.buangSisaPemilih(ctx, uri) }
             say(R.string.picker_state_lost)
         } else if (uri != null && teks != null) {
             scope.launch {
                 working = true
                 val err: String? = withContext(Dispatchers.IO) {
-                    try {
-                        val stream = ctx.contentResolver.openOutputStream(uri, "wt") ?: throw IOException(ctx.getString(R.string.br_tema_write_fail))
-                        stream.use { it.write(teks.toByteArray(Charsets.UTF_8)) }
-                        null
-                    } catch (e: Exception) {
-                        e.message ?: e.javaClass.simpleName
+                    when (val h = PickerExport.tulis(ctx, uri, teks.toByteArray(Charsets.UTF_8), ctx.getString(R.string.br_tema_write_fail))) {
+                        PickerExport.HasilTulis.Ok -> null
+                        is PickerExport.HasilTulis.Gagal -> h.pesan
                     }
                 }
                 working = false
