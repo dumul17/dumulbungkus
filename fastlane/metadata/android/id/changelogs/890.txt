@@ -1,0 +1,1 @@
+Validator unduhan diperketat: label versi lama dibuang bila validator baru kepanjangan, dan balasan yang ditolak tidak lagi meninggalkan validatornya.

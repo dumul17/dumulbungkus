@@ -2,7 +2,9 @@ package app.dumulbungkus.download
 
 import app.dumulbungkus.AkarSumber
 import java.io.File
+import java.util.zip.ZipEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,5 +69,40 @@ class ValidatorBoundaryTest {
         // Semua akses part jalur sendiri lewat suffix dari PartNames.
         assertTrue("val partName = parts.last() + suffix" in src)
         assertEquals(emptyList<String>(), src.lines().filter { "parts.last() + PartNames.PART" in it })
+    }
+
+    @Test fun validatorKepanjanganMembuangLabelLama() {
+        // v0.36.679: entry berlabel versi A belum tertulis, validator B kepanjangan
+        // tidak muat jadi label; label A wajib ikut dibuang, bukan tertinggal.
+        val e = ZipEntry("a.bin")
+        ZipEntryValidator.applyTo(e, "\"v1\"", "fake")
+        assertTrue(e.comment != null && e.extra != null)
+        ZipEntryValidator.applyTo(e, "\"" + "x".repeat(600) + "\"", "fake")
+        assertNull(e.comment)
+        assertNull(e.extra)
+        // validator normal sesudahnya tetap bisa jadi label lagi
+        ZipEntryValidator.applyTo(e, "\"v2\"", "fake")
+        assertEquals("\"v2\"" to "fake", ZipEntryValidator.decode(e.extra))
+    }
+
+    @Test fun validatorDitangkapSesudahVonisBalasan() {
+        // v0.36.679: balasan yang ditolak tidak boleh menyumbang validatornya.
+        val chunked = code("ChunkedTransport.kt")
+        val fetch = body(chunked, "private fun fetchChunk", "val buf = ByteArray(len)")
+        assertTrue(fetch.indexOf("ResumeCheck.rangeProblem") in 0 until fetch.indexOf("checkValidator(chunkEtag"))
+        assertTrue(fetch.indexOf("ResumeCheck.rangeProblem") in 0 until fetch.indexOf("c.sink.saveValidator"))
+        val seq = code("SequentialTransport.kt")
+        val pump = body(seq, "private fun pumpCall", "val input = body.byteStream()")
+        // Penanda yang hilang/berganti nama harus memerahkan test, bukan lolos sebagai
+        // indexOf == -1 yang selalu lebih kecil dari posisi tangkapan.
+        fun posisi(s: String): Int {
+            val i = pump.lastIndexOf(s)
+            assertTrue("hilang: $s", i >= 0)
+            return i
+        }
+        val capture = posisi("e.validator = ResumeCheck.validator")
+        assertTrue(capture > posisi("BodyVerdict.Halaman"))
+        assertTrue(capture > posisi("body.contentLength() > e.expected"))
+        assertTrue(capture > posisi("ResumeCheck.freshProblem"))
     }
 }

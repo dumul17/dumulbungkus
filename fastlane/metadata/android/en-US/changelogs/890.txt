@@ -1,0 +1,1 @@
+Download validators tightened: stale version labels are dropped when a new validator is oversized, and rejected responses no longer leave their validator behind.

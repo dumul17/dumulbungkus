@@ -78,7 +78,10 @@ internal object ZipEntryValidator {
         // v0.36.623 r2: validator dikosongkan sebelum byte pertama tertulis = label lama ikut dibuang
         val v = validator?.takeIf { it.isNotEmpty() } ?: run { entry.comment = null; entry.extra = null; return }
         val payload = (PREFIX + source.orEmpty() + "\n" + v).toByteArray(Charsets.UTF_8)
-        if (payload.size > MAX_PAYLOAD) return
+        // v0.36.679: validator kepanjangan tidak muat jadi label; label versi lama wajib
+        // ikut dibuang, kalau tidak byte versi baru tertulis berlabel versi lama dan
+        // flip-back validator bisa menyatakan file campuran utuh.
+        if (payload.size > MAX_PAYLOAD) { entry.comment = null; entry.extra = null; return }
         entry.comment = String(payload, Charsets.UTF_8)
         val extra = ByteArray(4 + payload.size)
         extra[0] = (EXTRA_ID and 0xFF).toByte()

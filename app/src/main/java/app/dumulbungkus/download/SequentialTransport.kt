@@ -195,12 +195,6 @@ internal class SequentialTransport(
                     return@use
                 }
             }
-            if (e.done == 0L) {
-                e.validator = ResumeCheck.validator(r.header("ETag"), r.header("Last-Modified"))
-                e.validatorSource = tag
-                c.sink.saveValidator(e.name, e.validator, tag)
-            }
-
             if (resuming) {
                 val problem = ResumeCheck.resumeProblem(r.code, r.header("Content-Range"), body.contentLength(), e.done, e.expected)
                 if (problem != null) {
@@ -243,6 +237,15 @@ internal class SequentialTransport(
                 note(e, tag, "server mengirim lebih dari ukuran rencana (${e.expected} byte)")
                 result = Pump.FATAL
                 return@use
+            }
+
+            // v0.36.679: validator ditangkap sesudah vonis halaman dan cek oversize header.
+            // Balasan yang ditolak (halaman galat / lebih besar dari rencana) tidak boleh
+            // meninggalkan label versinya untuk byte percobaan berikutnya.
+            if (e.done == 0L) {
+                e.validator = ResumeCheck.validator(r.header("ETag"), r.header("Last-Modified"))
+                e.validatorSource = tag
+                c.sink.saveValidator(e.name, e.validator, tag)
             }
 
             val input = body.byteStream()

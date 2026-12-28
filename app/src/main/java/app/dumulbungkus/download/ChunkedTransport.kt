@@ -235,6 +235,11 @@ internal class ChunkedTransport(
                         throw ChunkFatal(why)
                     }
                     if (html && explain != null) throw ChunkFatal(explain(body.textCapped()))
+                    // v0.36.679: Content-Range dinilai sebelum validator balasan ini ditangkap.
+                    // Respons 206 menyimpang (node versi lain) tidak boleh menyumbang
+                    // validatornya untuk byte versi lama yang sudah tertulis.
+                    val cr = r.header("Content-Range") ?: ""
+                    ResumeCheck.rangeProblem(cr, body.contentLength(), a, len.toLong(), size)?.let { throw ChunkFatal("Content-Range tidak cocok: $cr ($it)") }
                     // CAS kalah bukan berarti cocok: putar lagi dan bandingkan dengan pemenang,
                     // kalau tidak validator beda lolos diam-diam dan potongan tercampur.
                     fun checkValidator(ref: AtomicReference<String?>, now: String?): Boolean {
@@ -299,8 +304,6 @@ internal class ChunkedTransport(
                             }
                         }
                     }
-                    val cr = r.header("Content-Range") ?: ""
-                    ResumeCheck.rangeProblem(cr, body.contentLength(), a, len.toLong(), size)?.let { throw ChunkFatal("Content-Range tidak cocok: $cr ($it)") }
                     val buf = ByteArray(len)
                     var off = 0
                     val input = body.byteStream()
