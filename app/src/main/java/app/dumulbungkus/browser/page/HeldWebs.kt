@@ -8,6 +8,17 @@ import android.webkit.WebViewClient
 import app.dumulbungkus.browser.tab.BrowserStore
 
 /**
+ * v0.36.678 (batch refactor 15): mode WebView latar dinyatakan eksplisit, harganya dicatat apa adanya.
+ * [DITAHAN] tab pembuka hidup: navigasi halaman utama diawasi pemanggil (bajak latar), tapi permintaan
+ * subresource TIDAK lewat intercept adblock selagi ditahan — klien pengaman tidak memasang
+ * shouldInterceptRequest, dan memasangnya butuh konteks tab pemilik yang keputusan perilakunya
+ * belum diambil Dumul. [PARKIR] titipan activity hancur: polos seluruhnya, tanpa vonis navigasi
+ * maupun intercept, karena tidak ada tab pemilik yang bisa menilai. Mengubah salah satu mode
+ * adalah ubah perilaku, bukan refactor; pagar PlaylistHeldBoundaryTest mengunci bentuk ini.
+ */
+internal enum class HeldMode { DITAHAN, PARKIR }
+
+/**
  * v0.36.281: WebView tab pembuka yang ditahan hidup, dipindah apa adanya dari [BrowserActivity] (pecah BrowserActivity):
  * kelas [Held], daftarnya, batas [MAX_HELD], dan titip/buang. [appContext] berupa lambda karena Activity membuatnya di
  * inisialisasi field, sebelum `applicationContext` ada. Pemakaiannya (kapan menahan, kapan memakai lagi, kapan
@@ -58,7 +69,7 @@ internal class HeldWebs(private val appContext: () -> Context) {
     ) {
         held.firstOrNull { it.tab === t }?.let { drop(it) }
         val h = Held(t, w)
-        w.webViewClient = safeClient({ h.dead = true }, onNav, onStarted) // klien pengaman: tanpa ini proses render yang mati menjatuhkan seluruh app
+        w.webViewClient = safeClient(HeldMode.DITAHAN, { h.dead = true }, onNav, onStarted) // klien pengaman: tanpa ini proses render yang mati menjatuhkan seluruh app
         unhook(w)
         MediaHold.pause(w) // sebelum onPause: tab pembuka yang ditahan tidak boleh terus berbunyi
         w.onPause()
@@ -79,7 +90,7 @@ internal class HeldWebs(private val appContext: () -> Context) {
      * [onGone] dipanggil kalau proses render WebView titipan itu mati.
      */
     fun park(w: WebView, onGone: (WebView?) -> Unit) {
-        w.webViewClient = safeClient(onGone)
+        w.webViewClient = safeClient(HeldMode.PARKIR, onGone)
         unhook(w)
         w.clearMatches()
         (w.context as? MutableContextWrapper)?.baseContext = appContext() // activity ini bisa dibuang
@@ -96,8 +107,10 @@ internal class HeldWebs(private val appContext: () -> Context) {
     /**
      * WebViewClient polos membalas false di onRenderProcessGone = proses app dimatikan sistem; ini membalas true dan menyerahkan ke [onGone].
      * v0.36.527: [onNav]/[onStarted] hanya untuk tab ditahan ([hold]); titipan parkir ([park]) tetap polos karena activity-nya sudah hancur.
+     * v0.36.678: [mode] wajib eksplisit di tiap pintu; mode parkir menolak callback navigasi walau pemanggil memberikannya.
      */
     private fun safeClient(
+        mode: HeldMode,
         onGone: (WebView?) -> Unit,
         onNav: ((WebView?, String, Boolean, Boolean) -> Boolean)? = null,
         onStarted: ((WebView?, String?) -> Unit)? = null,
@@ -109,12 +122,12 @@ internal class HeldWebs(private val appContext: () -> Context) {
 
         override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
             val u = request?.url?.toString().orEmpty()
-            if (onNav == null || request?.isForMainFrame != true || !(u.startsWith("http://") || u.startsWith("https://"))) return false
+            if (mode != HeldMode.DITAHAN || onNav == null || request?.isForMainFrame != true || !(u.startsWith("http://") || u.startsWith("https://"))) return false
             return onNav(view, u, request.hasGesture(), request.isRedirect)
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-            onStarted?.invoke(view, url)
+            if (mode == HeldMode.DITAHAN) onStarted?.invoke(view, url)
         }
     }
 

@@ -170,11 +170,11 @@ class NavGuardTest {
         // pengaman sekarang meneruskan navigasi halaman utama + onPageStarted ke penilai bajakan activity,
         // sisanya tetap polos; titipan parkir (activity hancur) tidak ikut menilai.
         val h = AkarSumber.berkas("browser/page/HeldWebs.kt").readText()
-        assertTrue(h.contains("w.webViewClient = safeClient({ h.dead = true }, onNav, onStarted)"))
+        assertTrue(h.contains("w.webViewClient = safeClient(HeldMode.DITAHAN, { h.dead = true }, onNav, onStarted)"))
         assertTrue(h.contains("override fun shouldOverrideUrlLoading"))
         assertTrue(h.contains("override fun onPageStarted"))
         assertTrue(h.contains("request?.isForMainFrame != true"))
-        assertTrue(h.contains("w.webViewClient = safeClient(onGone)")) // park tetap polos
+        assertTrue(h.contains("w.webViewClient = safeClient(HeldMode.PARKIR, onGone)")) // park tetap polos
         val a = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
         assertTrue(a.contains("heldWebs.hold(t, web, onNav = ::heldNav, onStarted = ::heldStarted)"))
         val nav = a.indexOf("private fun heldNav(")

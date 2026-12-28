@@ -323,7 +323,7 @@ object PlayProxy {
             if (rest.startsWith("index.m3u8")) {
                 val firstRef = h.text.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
                 Log.i("BungkusHls", "index.m3u8 diminta: ${h.text.length}B, ref pertama=${firstRef?.substringBefore('?')?.take(90)}")
-                playlistReply(out, rewrite(h.text, h.url, ::route), head)
+                playlistReply(out, PlaylistSession.open(h.text, h.url, h.owned.owner ?: h.url).rewriteAll(::route), head)
                 return
             }
             val u = Uri.parse("http://x/$rest").getQueryParameter("u")
@@ -355,7 +355,7 @@ object PlayProxy {
                     reply(out, "502 Bad Gateway")
                     return
                 }
-                playlistReply(out, rewrite(text, finalUrl, ::route), head)
+                playlistReply(out, PlaylistSession.open(text, finalUrl, h.owned.owner ?: finalUrl).rewriteAll(::route), head)
                 return
             }
             // segmen atau kunci: diteruskan apa adanya (Range ikut)

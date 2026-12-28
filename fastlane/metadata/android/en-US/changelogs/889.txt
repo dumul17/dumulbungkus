@@ -1,0 +1,1 @@
+Internal cleanup: playlist session and background WebView modes unified, behavior unchanged. More screenshot refreshed.

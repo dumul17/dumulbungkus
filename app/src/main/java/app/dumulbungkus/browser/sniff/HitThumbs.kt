@@ -14,6 +14,7 @@ import app.dumulbungkus.extract.WebGet
 import app.dumulbungkus.media.HlsIo
 import app.dumulbungkus.media.HlsParser
 import app.dumulbungkus.media.HlsUnit
+import app.dumulbungkus.media.PlaylistSession
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.io.IOException
@@ -193,11 +194,10 @@ object HitThumbs {
         var (text, baseHost) = fetchText(client, cur, owned.forUrl(cur), deadline, spend, incognito)
         cur = baseHost
         if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L, 0L, "bukan playlist")
-        val variants = HlsParser.parseMaster(text, cur)
-        if (variants != null) {
-            val pick = variants.filter { it.height > 0 }
-                .ifEmpty { variants.filter { !it.codecs.startsWith("mp4a") } }
-                .minByOrNull { if (it.bandwidth > 0L) it.bandwidth else Long.MAX_VALUE }
+        // v0.36.678: dasar relatif = final redirect, pemilik header tetap alamat asal (start)
+        val sesi = PlaylistSession.open(text, relativeBase = cur, headerOwner = start)
+        if (sesi.variants != null) {
+            val pick = sesi.lowestThumb()
                 ?: return Thumb(null, 0L, 0L, "tanpa pilihan video")
             cur = pick.url
             val got = fetchText(client, cur, owned.forUrl(cur), deadline, spend, incognito)
@@ -206,7 +206,7 @@ object HitThumbs {
             cur = got.second
             if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L, 0L, "playlist kualitas tidak valid")
         }
-        val media = HlsParser.parseMedia(text, cur)
+        val media = PlaylistSession.open(text, relativeBase = cur, headerOwner = start).media()
         val durMs = if (!media.live && media.durationSec > 0.0) (media.durationSec * 1000.0).toLong() else 0L
         val prob = media.problem
         if (prob != null) return Thumb(null, durMs, 0L, prob.take(50))

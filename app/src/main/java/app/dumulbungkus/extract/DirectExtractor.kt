@@ -18,6 +18,7 @@ import app.dumulbungkus.media.HlsIo
 import app.dumulbungkus.media.HlsMedia
 import app.dumulbungkus.media.HlsParser
 import app.dumulbungkus.media.HlsVariant
+import app.dumulbungkus.media.PlaylistSession
 import app.dumulbungkus.storage.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -316,9 +317,10 @@ class DirectExtractor(
         if (!HlsParser.isPlaylist(text)) throw FriendlyException(R.string.err_not_hls)
         val base = hlsBaseName(u)
 
-        val variants = HlsParser.parseMaster(text, finalUrl)
-        if (variants == null) {
-            val media = HlsParser.parseMedia(text, finalUrl)
+        // v0.36.678: dasar relatif = final redirect, pemilik header = asal; dipisah di tipe sesi
+        val sesi = PlaylistSession.open(text, relativeBase = finalUrl, headerOwner = owner)
+        if (sesi.variants == null) {
+            val media = sesi.media()
             requirePlayable(media)
             val name = DirectLinks.cleanName("$base.${media.ext}")
             val file = RemoteFile(
@@ -337,7 +339,7 @@ class DirectExtractor(
         }
 
         // v0.36.646: varian/rendition disaring per tujuan dari pemilik asal, bukan dari final redirect
-        val choices = loadChoices(variants, finalUrl, headers, owner, scope)
+        val choices = loadChoices(sesi, headers, scope)
         val used = HashSet<String>()
         val files = choices.mapIndexed { i, ch ->
             val v = ch.variant
@@ -359,7 +361,7 @@ class DirectExtractor(
             )
         }
         // v0.36.132: trek suara terpisah (hanya audio) dan subtitle WebVTT ikut jadi baris file; tidak tercentang bawaannya
-        val extras = renditionChoices(text, finalUrl, headers, owner, scope)
+        val extras = renditionChoices(sesi, headers, scope)
         val extraFiles = extras.map { ch ->
             rememberHeaders(u.toString(), ch.variant.url)
             val ext = if (ch.kind == "sub") "vtt" else if (ch.media?.ext == "mp4") "m4a" else (ch.media?.ext ?: "m4a")
@@ -379,13 +381,13 @@ class DirectExtractor(
     }
 
     /**
-     * v0.36.132: trek suara terpisah (AUDIO dengan URI) dan subtitle (SUBTITLES) di playlist master [text] sebagai pilihan
-     * tambahan, paling banyak [MAX_AUDIO_TRACKS] suara dan [MAX_SUBTITLES] subtitle. Suara dimuat playlistnya (jenis isi dan
-     * durasi); yang DRM, live, atau gagal dimuat dilewati diam-diam, karena ini hanya tambahan. Subtitle tidak dimuat dulu
-     * (isinya baru dibaca waktu diunduh). Tidak pernah melempar kecuali dibatalkan.
+     * v0.36.132: trek suara terpisah (AUDIO dengan URI) dan subtitle (SUBTITLES) di playlist master [sesi] sebagai pilihan
+     * tambahan, paling banyak [MAX_AUDIO_TRACKS] suara dan [MAX_SUBTITLES] subtitle. Playlist tiap trek dimuat untuk
+     * validasi (jenis isi, vonis, gerbang subtitle); yang DRM, live, atau gagal dimuat dilewati diam-diam, karena ini
+     * hanya tambahan. Isi segmennya sendiri baru dibaca waktu diunduh. Tidak pernah melempar kecuali dibatalkan.
      */
-    private fun renditionChoices(text: String, base: String, headers: Map<String, String>, owner: String, scope: ExtractScope): List<HlsChoice> {
-        val host = owner // v0.36.646: pemilik header asal; base final hanya dasar relatif
+    private fun renditionChoices(sesi: PlaylistSession, headers: Map<String, String>, scope: ExtractScope): List<HlsChoice> {
+        val host = sesi.headerOwner // v0.36.646: pemilik header asal; dasar relatif sesi hanya untuk alamat
         val out = ArrayList<HlsChoice>()
         var audio = 0
         var subs = 0
@@ -394,7 +396,7 @@ class DirectExtractor(
         val deadline = System.nanoTime() + RENDITION_BUDGET_MS * 1_000_000L
         var tried = 0
         var failed = 0
-        for ((i, r) in HlsParser.parseRenditions(text, base).withIndex()) {
+        for ((i, r) in sesi.renditions().withIndex()) {
             val isSub = r.type == "SUBTITLES"
             if (if (isSub) subs >= MAX_SUBTITLES else audio >= MAX_AUDIO_TRACKS) continue
             if (tried >= MAX_RENDITION_TRIES || failed >= MAX_RENDITION_FAILS || System.nanoTime() > deadline) break
@@ -407,7 +409,7 @@ class DirectExtractor(
                 val left = ((deadline - System.nanoTime()) / 1_000_000L).coerceAtLeast(1L)
                 val (body, finalUrl) = getText(r.url, OwnedHeaders(headers, host).forUrl(r.url), scope, left)
                 if (!HlsParser.isPlaylist(body)) { failed++; continue }
-                val media = HlsParser.parseMedia(body, finalUrl)
+                val media = PlaylistSession.open(body, finalUrl, host).media()
                 if (media.vonisUnduh() != null) { failed++; continue }
                 if (isSub) {
                     // subtitle: hanya segmen WebVTT (atau tanpa ekstensi; diunduh lewat [HlsVtt] karena namanya .vtt). Segmen .ts/.mp4 dsb.
@@ -436,18 +438,16 @@ class DirectExtractor(
      * Muat playlist media tiap kualitas (paling banyak [MAX_VARIANTS]) untuk durasi dan jenis isinya. Yang tidak bisa diunduh
      * (DRM, live, gagal dimuat) dibuang; terurut dari yang terbaik. Tidak ada yang tersisa = [FriendlyException] dengan alasannya.
      */
-    private fun loadChoices(variants: List<HlsVariant>, base: String, headers: Map<String, String>, owner: String, scope: ExtractScope): List<HlsChoice> {
-        val host = owner // v0.36.646: pemilik header asal; base final hanya dasar relatif
-        val sorted = variants.distinctBy { it.url }
-            .sortedWith(compareByDescending<HlsVariant> { it.height }.thenByDescending { it.bandwidth })
-            .take(MAX_VARIANTS)
+    private fun loadChoices(sesi: PlaylistSession, headers: Map<String, String>, scope: ExtractScope): List<HlsChoice> {
+        val host = sesi.headerOwner // v0.36.646: pemilik header asal; dasar relatif sesi hanya untuk alamat
+        val sorted = sesi.choices(MAX_VARIANTS)
         val out = ArrayList<HlsChoice>()
         var firstProblem: String? = null
         for (v in sorted) {
             try {
                 val (text, finalUrl) = getText(v.url, OwnedHeaders(headers, host).forUrl(v.url), scope)
                 if (!HlsParser.isPlaylist(text)) throw IOException("bukan playlist HLS")
-                val media = HlsParser.parseMedia(text, finalUrl)
+                val media = PlaylistSession.open(text, finalUrl, host).media()
                 val why = when (val v = media.vonisUnduh()) {
                     is HlsMedia.Vonis.Masalah -> v.problem
                     HlsMedia.Vonis.Live -> "siaran langsung (live)"
@@ -483,10 +483,11 @@ class DirectExtractor(
         val owner = snap.owner ?: plain
         val (text, finalUrl) = getText(plain, OwnedHeaders(headers, owner).forUrl(plain), scope)
         if (!HlsParser.isPlaylist(text)) throw FriendlyException(R.string.err_not_hls)
-        val variants = HlsParser.parseMaster(text, finalUrl) ?: return@withContext null
+        val sesi = PlaylistSession.open(text, relativeBase = finalUrl, headerOwner = owner)
+        if (sesi.variants == null) return@withContext null
         // v0.36.646: jangan titipkan semua pilihan sebelum dialog; yang dipilih saja dialiaskan pemanggil
         // (chooseHls), dialog batal tidak meninggalkan titipan persisten.
-        loadChoices(variants, finalUrl, headers, owner, scope) + renditionChoices(text, finalUrl, headers, owner, scope)
+        loadChoices(sesi, headers, scope) + renditionChoices(sesi, headers, scope)
     }
 
     /** Satu permintaan `Range: bytes=0-0`. Server yang menolak Range (416) diulang tanpa Range; isinya tidak pernah dibaca. */

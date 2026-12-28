@@ -67,7 +67,7 @@ class PackageGraphBoundaryTest {
         "browser>core" to 36, // v0.36.669: OwnedHeaders/RequestSpec/HttpClients batch refactor 6; v0.36.667: HitProbe/HitThumbs +core.BodyVerdict (batch refactor 4); v0.36.664: HitProbe/HitThumbs/MediaSniffer +core.ProbeReading (batch refactor 2); // v0.36.643: PrivateNet dari adblock; // v0.36.478: tinta navbar dari palet aktif (BrowserActivity, BrowserBar, BottomBar +ActivePalette; BrowserGlass +ThemePalette); v0.36.425: HostWatch core.Site; v0.36.450: core.TeraBoxLinks
         "browser>download" to 7, // v0.36.630: InlineSaver lewat SaveFolder.writeFinal, tepi SafFinal-nya hilang; v0.36.629: BrowserActivity +DownloadHub; v0.36.583: SaveFolder mengumumkan berkas final (SafFinal); v0.36.563 (M9): BrowserLifecycle memanggil DownloadLauncher.resumeQueued
         "browser>extract" to 6,
-        "browser>media" to 6, // v0.36.646: HitDownloads tidak lagi menyaring titipan (alias SniffHeaders)
+        "browser>media" to 7, // v0.36.678: HitThumbs +media.PlaylistSession batch refactor 15; v0.36.646: HitDownloads tidak lagi menyaring titipan (alias SniffHeaders)
         "browser>script" to 16,
         "browser>vault" to 18, // v0.36.405 batch 6: AutofillPrompt 4 + VaultUnlockDialog 1; v0.36.407 BrowserActivity +CaptureKind
         "browser>vaultsession" to 5, // v0.36.622: BrowserActivity +VaultClip (fokus browser membersihkan clipboard); v0.36.405: CapturePrompt + AutofillPrompt + VaultUnlockDialog; v0.36.407 BrowserLifecycle latar vault
@@ -77,7 +77,7 @@ class PackageGraphBoundaryTest {
         "download>media" to 12,
         "download>storage" to 41, // v0.36.629: Submit/Resume/AutoZip +SafPerms; // v0.36.575 (NB-L7): DownloadLauncher membaca Prefs.autoMp4 untuk kunci target
         "extract>core" to 71, // v0.36.673: Drive/Pixeldrain +core.FreeName batch refactor 10; v0.36.672: Direct/Pixeldrain/Drive/TeraBox +core.FailureKind batch refactor 9; v0.36.669: OwnedHeaders/RequestSpec/HttpClients batch refactor 6; v0.36.667: Direct/Drive +core.BodyVerdict; v0.36.664: Direct/Drive +core.ProbeReading; // v0.36.647: DriveAuth pergi, DriveExtractor +RedirectGuard
-        "extract>media" to 5, // v0.36.646: TeraBoxExtractor/Extractor tidak lagi menyaring header (pemilik asal + alias)
+        "extract>media" to 6, // v0.36.678: DirectExtractor +media.PlaylistSession batch refactor 15; v0.36.646: TeraBoxExtractor/Extractor tidak lagi menyaring header (pemilik asal + alias)
         "extract>storage" to 4, // v0.36.647: DriveAuth/AppPrefs pergi; v0.36.476: LoginActivity memuat tema (TemaStore)
         "media>core" to 20, // v0.36.672: PlayProxy +core.SourcePlan batch refactor 9; v0.36.669: OwnedHeaders/RequestSpec/HttpClients batch refactor 6; v0.36.667: HlsIo/PlayProxy +core.BodyVerdict; v0.36.664: ExternalPlay/PlayProxy +core.ProbeReading; // v0.36.647: ExternalPlay +DriveLinks; v0.36.643: HlsIo core.RedirectGuard + PlayProxy core.PrivateNet
         "root>browser" to 1,

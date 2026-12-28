@@ -571,18 +571,19 @@ object HlsLoader {
         var cur = url.substringBefore('#')
         var got = getText(cur)
         if (!HlsParser.isPlaylist(got.text)) throw IOException("isinya bukan playlist HLS")
-        // v0.36.643: relatif diselesaikan dari alamat final redirect, bukan alamat pra-redirect
-        val headerBase = got.finalUrl
-        val variants = HlsParser.parseMaster(got.text, got.finalUrl)
+        // v0.36.643: relatif diselesaikan dari alamat final redirect, bukan alamat pra-redirect.
+        // v0.36.678: sesi memisahkan dasar relatif itu dari pemilik header; di jalur unduh keduanya
+        // memang alamat final master yang sama, dinyatakan eksplisit di sini.
+        val sesi = PlaylistSession.open(got.text, relativeBase = got.finalUrl, headerOwner = got.finalUrl)
+        val headerBase = sesi.headerOwner
         var variantSign = ""
-        if (variants != null) {
-            if (variants.isEmpty()) throw IOException("playlist HLS tanpa pilihan kualitas")
-            val best = HlsParser.best(variants)
+        if (sesi.variants != null) {
+            val best = sesi.best() ?: throw IOException("playlist HLS tanpa pilihan kualitas")
             variantSign = best.identitySign()
             cur = best.url
             got = getText(cur)
             if (!HlsParser.isPlaylist(got.text)) throw IOException("playlist kualitas bukan playlist HLS")
         }
-        return Loaded(got.finalUrl, HlsParser.parseMedia(got.text, got.finalUrl), variantSign, headerBase)
+        return Loaded(got.finalUrl, PlaylistSession.open(got.text, got.finalUrl, headerBase).media(), variantSign, headerBase)
     }
 }
