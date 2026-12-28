@@ -1,0 +1,1 @@
+Header berkas vault utama yang rusak kini jatuh ke cadangan sehat dengan kata sandi yang sama, bukan menolak kata sandi yang benar.

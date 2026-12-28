@@ -110,9 +110,12 @@ class Vault(
         // (entri terhapus/sandi utama lama) dan tidak boleh hidup lagi.
         val bakTrusted = bak != null && (pendingHash == null || VaultStore.hashOf(bak) == pendingHash)
         var fromBak = false
-        // berkas utama hilang/rusak (bukan kata sandi salah): coba salinan sebelumnya yang terpercaya.
-        // `.tmp` cocok penanda tidak pernah jatuh ke `.bak`: gagal sandi/rusak di `.tmp` adalah vonisnya.
-        if (!tmpTrusted && (r == null || r is VaultFile.OpenResult.Malformed || r === VaultFile.OpenResult.Corrupt) && bak != null && bakTrusted) {
+        // berkas utama hilang/rusak: coba salinan sebelumnya yang terpercaya. v0.36.695: header utama
+        // yang diubah satu byte terbaca sebagai WrongPassword (GCM tidak bisa membedakannya dari sandi
+        // salah), jadi WrongPassword dari utama ikut mencoba `.bak`; hanya `.bak` yang terbuka dengan
+        // sandi yang sama yang dipakai, sandi yang memang salah tetap gagal di dua-duanya dan utama
+        // tidak disentuh. `.tmp` cocok penanda tidak pernah jatuh ke `.bak`: vonisnya tetap di `.tmp`.
+        if (!tmpTrusted && (r == null || r is VaultFile.OpenResult.Malformed || r === VaultFile.OpenResult.Corrupt || (r === VaultFile.OpenResult.WrongPassword && main != null && sekerabat(main, bak))) && bak != null && bakTrusted) {
             val rb = VaultFile.open(bak, master)
             if (rb is VaultFile.OpenResult.Ok) { r = rb; fromBak = true } else if (r == null) r = rb
         }
@@ -178,6 +181,18 @@ class Vault(
             else -> UnlockResult.Corrupt
         }
     }
+
+    /**
+     * v0.36.695 r2: utama dan `.bak` masih satu pembungkus yang sama (garam, IV bungkus, atau kunci
+     * terbungkus salah satunya utuh sama). Ganti sandi mengacak ketiganya sekaligus, jadi `.bak` basi
+     * dari sebelum cermin ada (versi lama) tidak sekerabat dan sandi lama tidak hidup lagi lewat
+     * fallback header rusak; rusak sebagian menyisakan minimal satu yang utuh.
+     */
+    private fun sekerabat(a: ByteArray, b: ByteArray?): Boolean =
+        b != null && a.size >= 86 && b.size >= 86 &&
+            listOf(10 to 26, 26 to 38, 38 to 86).any { (i, j) ->
+                a.copyOfRange(i, j).contentEquals(b.copyOfRange(i, j))
+            }
 
     /** Epoch sesi sekarang; bandingkan dengan epoch hasil [unlockEpoch] sebelum mengunci dari callback basi. */
     @Synchronized fun sessionEpoch(): Long = epoch

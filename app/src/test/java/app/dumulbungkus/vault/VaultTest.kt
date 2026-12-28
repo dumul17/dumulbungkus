@@ -187,6 +187,53 @@ class VaultTest {
         assertEquals(listOf("Satu", "Tiga"), bikin().apply { unlock(master) }.entries()!!.map { it.title })
     }
 
+    @Test fun headerUtamaDiubahJatuhKeCadanganSehat() {
+        // v0.36.695: satu byte header utama diubah terbaca WrongPassword; sandi benar membuka
+        // `.bak` terpercaya, utama dipulihkan darinya, salinan yang diubah disisakan sebagai rusak.
+        val v = bikin()
+        v.create(master)
+        saved(tambah(v, judul = "Satu"))
+        saved(tambah(v, judul = "Dua"))
+        val bakSehat = File(dir, "vault.dvlt.bak").readBytes()
+        val diubah = File(dir, "vault.dvlt").readBytes()
+        diubah[38] = (diubah[38].toInt() xor 1).toByte() // byte kunci terbungkus di header
+        File(dir, "vault.dvlt").writeBytes(diubah)
+        val v2 = bikin()
+        assertEquals(Vault.UnlockResult.Unlocked, v2.unlock(master))
+        assertEquals(listOf("Satu"), v2.entries()!!.map { it.title })
+        assertTrue(bakSehat.contentEquals(File(dir, "vault.dvlt").readBytes()))
+        assertTrue(diubah.contentEquals(File(dir, "vault.dvlt.rusak").readBytes()))
+    }
+
+    @Test fun sandiSalahHeaderDiubahTetapDitolakUtamaUtuh() {
+        val v = bikin()
+        v.create(master)
+        saved(tambah(v, judul = "Satu"))
+        saved(tambah(v, judul = "Dua"))
+        val diubah = File(dir, "vault.dvlt").readBytes()
+        diubah[38] = (diubah[38].toInt() xor 1).toByte()
+        File(dir, "vault.dvlt").writeBytes(diubah)
+        assertEquals(Vault.UnlockResult.WrongPassword, bikin().unlock("salah-salah-salah".toCharArray()))
+        assertTrue(diubah.contentEquals(File(dir, "vault.dvlt").readBytes()))
+        assertFalse(File(dir, "vault.dvlt.rusak").exists())
+    }
+
+    @Test fun sandiLamaTidakHidupDariBakBasiVersiLama() {
+        // v0.36.695 r2: `.bak` basi sandi lama (ganti sandi sebelum cermin ada, belum simpan lagi)
+        // tidak sekerabat dengan utama baru; fallback header rusak tidak menghidupkan sandi lama.
+        val v = bikin()
+        v.create(master)
+        saved(tambah(v))
+        val lama = File(dir, "vault.dvlt").readBytes()
+        val baru = "kata-sandi-baru-123".toCharArray()
+        assertEquals(Vault.ChangeMasterResult.Changed, v.changeMaster(master, baru))
+        val utamaBaru = File(dir, "vault.dvlt").readBytes()
+        File(dir, "vault.dvlt.bak").writeBytes(lama)
+        assertEquals(Vault.UnlockResult.WrongPassword, bikin().unlock(master))
+        assertTrue(utamaBaru.contentEquals(File(dir, "vault.dvlt").readBytes()))
+        assertEquals(Vault.UnlockResult.Unlocked, bikin().unlock(baru))
+    }
+
     @Test fun pulihUtamaGagalSimpanDitolakCadanganUtuh() {
         val store = object : VaultStore(dir) {
             var gagalPulih = false
