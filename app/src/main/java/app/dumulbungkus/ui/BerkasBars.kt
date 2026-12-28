@@ -26,7 +26,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -299,7 +298,7 @@ internal fun PasteBar(cut: Boolean, count: Int, canPaste: Boolean, onPaste: () -
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onPaste, enabled = canPaste) { Text(stringResource(R.string.berkas_paste)) }
+            IconButton(onClick = onPaste, enabled = canPaste) { Icon(painterResource(R.drawable.ic_paste), stringResource(R.string.berkas_paste)) }
             IconButton(onClick = onClear) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.berkas_clip_clear)) }
         }
     }

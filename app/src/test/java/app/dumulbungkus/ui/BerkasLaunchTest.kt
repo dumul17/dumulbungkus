@@ -80,11 +80,20 @@ class BerkasLaunchTest {
         assertTrue("items.any { it.isDir && (it.docId == dest || stack.any { s -> s.first == it.docId }) }" in p)
         assertTrue("R.string.berkas_paste_into_self" in p)
         assertTrue("PasteResult(0, items.size, 0, false)" in p)
-        // papan klip yang diganti selagi menempel (gen berubah) tidak disentuh
-        assertTrue("if (op == ClipOp.CUT && gen == BerkasClip.gen) BerkasClip.drop(res.movedIds)" in p)
+        // v0.36.688: Salin maupun Potong yang sukses keluar dari papan klip; papan klip yang diganti
+        // selagi menempel (gen berubah) tidak disentuh
+        assertTrue("if (gen == BerkasClip.gen) BerkasClip.drop(res.doneIds)" in p)
+        assertFalse("op == ClipOp.CUT && gen == BerkasClip.gen" in p)
         assertEquals(1, Regex("""onFinished\(\)""").findAll(p).count())
-        assertTrue(Regex("""BerkasClip\.drop\(res\.movedIds\)\s+val kept = op == ClipOp\.CUT && res\.failed > 0\s+onFinished\(\)""").containsMatchIn(p))
+        assertTrue(Regex("""BerkasClip\.drop\(res\.doneIds\)\s+val kept = res\.failed > 0\s+onFinished\(\)""").containsMatchIn(p))
         assertTrue(p.indexOf("BerkasClip.pasting = true") < p.indexOf("BerkasClip.scope.launch"))
         assertTrue("BerkasClip.pasting = false" in p)
+    }
+
+    /** v0.36.688: empat pintu sukses (Potong bawaan/manual, Salin bawaan/manual) sama-sama mencatat doneIds. */
+    @Test fun tempelEmpatPintuSuksesMencatatSelesai() {
+        val c = code("BerkasClip.kt")
+        assertEquals(4, Regex("""doneIds\.add\(it\.docId\)""").findAll(c).count())
+        assertFalse("movedIds" in c)
     }
 }

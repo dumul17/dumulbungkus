@@ -1,0 +1,1 @@
+Tempel di Berkas kini sekali jalan: item Salin maupun Potong yang berhasil langsung keluar dari papan klip dan bilah Tempel hilang, jadi tidak ada salinan (1), (2) dari ketukan berulang. Item yang gagal atau dilewati tetap di papan klip untuk dicoba lagi. Tombol Tempel kini ikon.

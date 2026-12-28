@@ -57,15 +57,15 @@ internal object BerkasClip {
         treeKey = ""
     }
 
-    /** Buang hanya item yang sudah berhasil dipindah ([ids] = docId saat dimasukkan ke papan klip); yang gagal atau dilewati tetap. */
+    /** Buang hanya item yang sudah berhasil ditempel ([ids] = docId saat dimasukkan ke papan klip); yang gagal atau dilewati tetap. */
     fun drop(ids: Set<String>) {
         items.removeAll { it.docId in ids }
         if (items.isEmpty()) clear()
     }
 }
 
-/** [movedIds] = docId (di papan klip) item Potong yang benar-benar sudah pindah; item gagal dan dilewati tidak ada di sini. */
-internal class PasteResult(val ok: Int, val failed: Int, val skipped: Int, val noPermission: Boolean, val movedIds: Set<String> = emptySet())
+/** [doneIds] = docId (di papan klip) item yang benar-benar sudah ditempel, Salin maupun Potong; item gagal dan dilewati tidak ada di sini. */
+internal class PasteResult(val ok: Int, val failed: Int, val skipped: Int, val noPermission: Boolean, val doneIds: Set<String> = emptySet())
 
 /** v0.36.585: nama bebas di folder tujuan; bentrok jadi "nama (1).ext", "nama (2).ext", dst (tanpa ekstensi: di ekor). */
 internal fun freePasteName(name: String, usedLower: Set<String>): String {
@@ -218,7 +218,7 @@ private fun moveByCopy(ctx: Context, tree: Uri, item: ClipItem, src: Uri, dest: 
 /**
  * Tempel [items] ke folder [destId]. Salin: coba salin bawaan penyedia (cepat), kalau gagal (termasuk nama sudah ada)
  * salin manual dengan nama unik "nama (1)". Potong: coba pindah bawaan penyedia, kalau gagal salin manual lalu hapus asal.
- * Potong ke folder asal sendiri dilewati. Berhenti di izin tulis yang ditolak. Hasilnya memuat [PasteResult.movedIds]:
+ * Potong ke folder asal sendiri dilewati. Berhenti di izin tulis yang ditolak. Hasilnya memuat [PasteResult.doneIds]:
  * hanya item itu yang boleh keluar dari papan klip. Jalankan di IO.
  */
 internal fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, items: List<ClipItem>): PasteResult {
@@ -227,7 +227,7 @@ internal fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, ite
     var ok = 0
     var failed = 0
     var skipped = 0
-    val movedIds = HashSet<String>()
+    val doneIds = HashSet<String>()
     for ((idx, it) in items.withIndex()) {
         val src = DocumentsContract.buildDocumentUriUsingTree(tree, it.docId)
         try {
@@ -260,10 +260,10 @@ internal fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, ite
                     announceTree(ctx, tree, moved, dest, it.name, it.mime)
                     gone.forEach { g -> g.fire(ctx) }
                     ok++
-                    movedIds.add(it.docId)
+                    doneIds.add(it.docId)
                 } else if (moveByCopy(ctx, tree, it, src, dest)) {
                     ok++
-                    movedIds.add(it.docId)
+                    doneIds.add(it.docId)
                 } else {
                     failed++
                 }
@@ -278,23 +278,25 @@ internal fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, ite
                 if (copied != null) {
                     announceTree(ctx, tree, copied, dest, it.name, it.mime) // v0.36.585
                     ok++
+                    doneIds.add(it.docId)
                 } else {
                     val pending = ArrayList<SafFinal.Pending>()
                     if (copyManual(ctx, tree, it.docId, it.name, it.mime, dest, pending) != null) {
                         pending.forEach { p -> p.fire(ctx) }
                         ok++
+                        doneIds.add(it.docId)
                     } else {
                         failed++
                     }
                 }
             }
         } catch (e: SecurityException) {
-            return PasteResult(ok, failed + (items.size - idx), skipped, true, movedIds)
+            return PasteResult(ok, failed + (items.size - idx), skipped, true, doneIds)
         } catch (e: Exception) {
             failed++
         }
     }
-    return PasteResult(ok, failed, skipped, false, movedIds)
+    return PasteResult(ok, failed, skipped, false, doneIds)
 }
 
 /**
@@ -323,10 +325,11 @@ internal fun launchPaste(ctx: Context, t: Uri, dest: String, stack: List<Pair<St
         }
         withContext(Dispatchers.Main) {
             BerkasClip.pasting = false
-            // yang sudah pindah keluar dari papan klip; yang gagal atau dilewati tetap di sana untuk dicoba lagi.
+            // v0.36.688: yang sudah ditempel keluar dari papan klip, Salin maupun Potong (sekali tempel langsung
+            // bersih); yang gagal atau dilewati tetap di sana untuk dicoba lagi.
             // Papan klip yang diganti selagi menempel (gen berubah) tidak disentuh.
-            if (op == ClipOp.CUT && gen == BerkasClip.gen) BerkasClip.drop(res.movedIds)
-            val kept = op == ClipOp.CUT && res.failed > 0
+            if (gen == BerkasClip.gen) BerkasClip.drop(res.doneIds)
+            val kept = res.failed > 0
             onFinished()
             val denied = res.ok == 0 && res.noPermission
             val msg = when {

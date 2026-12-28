@@ -1,0 +1,1 @@
+Paste in Files is now one-shot: successfully pasted Copy and Cut items leave the clipboard at once and the Paste bar disappears, so repeated taps no longer breed (1), (2) copies. Failed or skipped items stay on the clipboard to retry. The Paste button is now an icon.

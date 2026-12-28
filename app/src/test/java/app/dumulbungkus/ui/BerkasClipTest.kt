@@ -13,18 +13,42 @@ class BerkasClipTest {
         assertFalse(ClipItem("2", "0", "a.mp4", "video/mp4").isDir)
     }
 
-    @Test fun hasilTempelBawaanTanpaItemPindah() {
+    @Test fun hasilTempelBawaanTanpaItemSelesai() {
         val r = PasteResult(1, 2, 3, false)
         assertEquals(1, r.ok)
         assertEquals(2, r.failed)
         assertEquals(3, r.skipped)
         assertFalse(r.noPermission)
-        assertTrue(r.movedIds.isEmpty())
+        assertTrue(r.doneIds.isEmpty())
     }
 
-    @Test fun hasilTempelMembawaIdYangPindah() {
+    @Test fun hasilTempelMembawaIdYangSelesai() {
         val r = PasteResult(2, 0, 0, false, setOf("a", "b"))
-        assertEquals(setOf("a", "b"), r.movedIds)
+        assertEquals(setOf("a", "b"), r.doneIds)
+    }
+
+    /** v0.36.688: Salin sukses semua keluar dari papan klip (bilah hilang, tempel kedua tidak bisa jalan). */
+    @Test fun tempelSalinSuksesSemuaPapanKlipBersih() {
+        BerkasClip.set(ClipOp.COPY, "tree", listOf(
+            ClipItem("a", "0", "a.mp4", "video/mp4"),
+            ClipItem("b", "0", "b.mp4", "video/mp4"),
+        ))
+        BerkasClip.drop(setOf("a", "b"))
+        assertTrue(BerkasClip.items.isEmpty())
+        assertEquals("", BerkasClip.treeKey)
+    }
+
+    /** v0.36.688: yang gagal/dilewati tetap di papan klip buat dicoba lagi, yang sukses saja yang keluar. */
+    @Test fun tempelSebagianGagalMenyisakanYangGagal() {
+        BerkasClip.set(ClipOp.COPY, "tree", listOf(
+            ClipItem("a", "0", "a.mp4", "video/mp4"),
+            ClipItem("b", "0", "b.mp4", "video/mp4"),
+            ClipItem("c", "0", "c.mp4", "video/mp4"),
+        ))
+        BerkasClip.drop(setOf("a", "c"))
+        assertEquals(listOf("b"), BerkasClip.items.map { it.docId })
+        assertEquals("tree", BerkasClip.treeKey)
+        BerkasClip.clear()
     }
 
     @Test fun jenisOperasiTetap() {

@@ -84,7 +84,9 @@ class BerkasBarsTest {
     @Test fun bilahTempelDanPanelTampilanTetap() {
         val t = bars()
         assertTrue("if (cut) R.string.berkas_clip_cut else R.string.berkas_clip_copy" in t)
-        assertTrue("TextButton(onClick = onPaste, enabled = canPaste)" in t)
+        // v0.36.688: Tempel ikon ic_paste seragam tombol X, contentDescription tetap teks Tempel
+        assertTrue("IconButton(onClick = onPaste, enabled = canPaste) { Icon(painterResource(R.drawable.ic_paste), stringResource(R.string.berkas_paste)) }" in t)
+        assertFalse("TextButton(onClick = onPaste" in t)
         // panel tampilan: Daftar, Grid, saklar Subfolder, lalu urutan dari semua Sort + Menurun
         assertTrue("Sort.values().forEach { o -> OptCell(null, o.label, sort == o) { onSort(o) } }" in t)
         assertTrue("OptCell(null, R.string.berkas_sort_desc, desc, onDesc)" in t)
