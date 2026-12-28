@@ -430,6 +430,36 @@ class SisaPenyamaranTest {
         assertFalse(modes.contains("context().incognito // v0.36.668"))
     }
 
+    // v0.36.685: rantai cookie unduhan penyamaran utuh — tangkapan tujuan+asal sesama situs dari
+    // profil penyamaran, titipan memori saja, mesin memakai extractor privat. Nilai cookie
+    // tidak pernah masuk log di jalur ini.
+    @Test fun rantaiCookiePenyamaran685() {
+        fun posisi(teks: String, penanda: String): Int {
+            val i = teks.indexOf(penanda)
+            assertTrue("hilang: $penanda", i >= 0)
+            return i
+        }
+        val act = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        val headers = act.substring(posisi(act, "private fun headersFor(url: String, referer: String)"))
+        assertTrue(headers.contains("val cm = Incognito.cookies(incognito)"))
+        assertTrue(headers.contains("RequestHeaders.cookieAsalBoleh(url, it, AdBlock::sameSite)"))
+        assertTrue(headers.contains("RequestHeaders.cookieGabungan(listOf(cm.getCookie(url)) + asal.map { cm.getCookie(it) })"))
+        assertFalse("tangkapan tujuan saja adalah bug 685", headers.contains("Incognito.cookies(curTab().incognito).getCookie(url),"))
+        val inc = AkarSumber.berkas("browser/tab/Incognito.kt").readText()
+        // attach + cookies + webStorage: profil penyamaran dibuat/dipakai, bukan jatuh ke biasa
+        assertTrue(inc.split("getOrCreateProfile(nama())").size - 1 == 3)
+        assertFalse(inc.contains("getProfile(nama())?.cookieManager"))
+        assertFalse(inc.contains("getProfile(nama())?.webStorage"))
+        val hit = AkarSumber.berkas("browser/sniff/HitDownloads.kt").readText()
+        assertTrue(hit.contains("if (sesiSama) SniffHeaders.put(app, h.url, page.headersFor(h.url, h.referer.ifEmpty { asalUrl }), memoryOnly = incog)"))
+        assertTrue(hit.contains("snapshotFor = { SniffHeaders.snapshot(app, it, memoryOnly = incog) }"))
+        val svc = AkarSumber.berkas("download/DownloadService.kt").readText()
+        assertTrue(svc.contains("private val privateExtractors = Extractors(this, privateHeaders = true)"))
+        assertTrue(svc.contains("if (incogItem.get()) privateExtractors else extractors"))
+        val ext = AkarSumber.berkas("extract/Extractor.kt").readText()
+        assertTrue(ext.contains("snapshotFor = { SniffHeaders.snapshot(ctx, it, memoryOnly = privateHeaders) }"))
+    }
+
     // v0.36.661: nama lama assertEquals2 menipu (isinya cek minimal dua kali, bukan sama dengan dua)
     private fun assertMunculMinimalDuaKali(text: String, needle: String) {
         assertTrue(needle, text.split(needle).size - 1 >= 2)

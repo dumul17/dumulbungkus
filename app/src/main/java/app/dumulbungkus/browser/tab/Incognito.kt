@@ -97,11 +97,17 @@ object Incognito {
         tmpViews.remove(w)
     }
 
-    /** CookieManager milik tab: profil penyamaran untuk tab penyamaran (kalau didukung), selain itu yang biasa. */
+    /**
+     * CookieManager milik tab: profil penyamaran untuk tab penyamaran (kalau didukung), selain itu yang biasa.
+     * v0.36.685: profilnya dibuat bila belum ada ([ProfileStore.getOrCreateProfile], sama seperti
+     * [attach]), jadi profil yang sekadar belum ketemu tidak lagi diam-diam jatuh ke manajer
+     * cookie profil biasa. Kalau pembuatan profilnya sendiri melempar error, fallback lama ke
+     * profil biasa masih berlaku (jarang, dan tangkapan cookie lalu bisa membaca sesi yang salah).
+     */
     fun cookies(incognito: Boolean): CookieManager {
         if (incognito && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             try {
-                ProfileStore.getInstance().getProfile(nama())?.cookieManager?.let { return it }
+                return ProfileStore.getInstance().getOrCreateProfile(nama()).cookieManager
             } catch (_: Exception) {
             }
         }
@@ -112,7 +118,7 @@ object Incognito {
     fun webStorage(incognito: Boolean): WebStorage {
         if (incognito && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             try {
-                ProfileStore.getInstance().getProfile(nama())?.webStorage?.let { return it }
+                return ProfileStore.getInstance().getOrCreateProfile(nama()).webStorage
             } catch (_: Exception) {
             }
         }

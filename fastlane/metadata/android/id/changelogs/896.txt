@@ -1,0 +1,1 @@
+Unduhan dan pengecekan temuan dari tab biasa maupun penyamaran kini menangkap cookie halaman asal sesama situs juga, jadi ekspor yang butuh sesi login (mis. ekspor Meta) tidak lagi ditolak server.

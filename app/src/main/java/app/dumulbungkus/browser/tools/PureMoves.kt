@@ -118,6 +118,47 @@ internal object HitBook {
 /** Header yang dititipkan ke pengunduh untuk satu alamat temuan. */
 internal object RequestHeaders {
     /**
+     * v0.36.685: cookie halaman asal boleh melengkapi cookie alamat tujuan hanya bila keduanya
+     * sesama situs (eTLD+1, dinilai [sameSite]) dan tidak turun HTTPS ke HTTP. Cookie sesi yang
+     * host-only di halaman asal (mis. Accounts Center) tidak dikembalikan `getCookie` untuk
+     * subdomain unduhannya, padahal saringan pengiriman ([app.dumulbungkus.core.OwnedHeaders])
+     * memang mengizinkan cookie sesama situs; tanpa tangkapan asal ini GET asli ditolak server.
+     */
+    fun cookieAsalBoleh(targetUrl: String, originUrl: String, sameSite: (String, String) -> Boolean): Boolean {
+        val targetHost = PageHost.of(targetUrl)
+        val originHost = PageHost.of(originUrl)
+        if (targetHost.isEmpty() || originHost.isEmpty()) return false
+        val downgrade = originUrl.startsWith("https://", ignoreCase = true) &&
+            !targetUrl.startsWith("https://", ignoreCase = true)
+        return !downgrade && sameSite(targetHost, originHost)
+    }
+
+    /**
+     * Gabung string cookie urut prioritas (tujuan dulu, lalu asal). Isi tiap sumber dibiarkan
+     * utuh dan urutannya tidak diubah: urutan cookie browser menaruh path paling spesifik di
+     * depan, jadi duplikat nama dalam satu string tidak boleh dirapikan jadi yang terakhir
+     * menang. Sumber berikutnya hanya menambahkan nama yang belum ada dari sumber sebelumnya.
+     * Cookie `__Host-` dari halaman asal dilewati karena awalan itu mengikatnya ke host asal;
+     * cookie `__Host-` milik tujuan sendiri tetap utuh. Hasil kosong = null (tidak ada header
+     * Cookie). Nilai cookie tidak pernah dicatat di log.
+     */
+    fun cookieGabungan(priorityRaws: List<String?>): String? {
+        val seen = HashSet<String>()
+        val out = ArrayList<String>()
+        for ((index, raw) in priorityRaws.withIndex()) {
+            val baru = raw.orEmpty().split(";").map { it.trim() }
+                .filter { pair ->
+                    val name = pair.substringBefore('=').trim()
+                    pair.indexOf('=') > 0 && name.isNotEmpty() && name !in seen &&
+                        !(index > 0 && name.startsWith("__Host-"))
+                }
+            out += baru
+            seen += baru.map { it.substringBefore('=').trim() }
+        }
+        return out.joinToString("; ").ifEmpty { null }
+    }
+
+    /**
      * User-Agent, lalu Referer ([referer], kosong = [pageUrl], keduanya kosong = tanpa Referer), lalu [frame] (Referer/Origin milik frame
      * player, menimpa Referer di tempatnya), lalu Cookie kalau [cookie] tidak kosong. Urutan kunci dijaga.
      */

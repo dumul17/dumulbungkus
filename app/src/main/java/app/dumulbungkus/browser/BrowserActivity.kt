@@ -1777,13 +1777,22 @@ class BrowserActivity : AppCompatActivity() {
 
     // ---------- antrean langsung dari browser (v0.36.4) ----------
 
-    private fun headersFor(url: String, referer: String): Map<String, String> = RequestHeaders.compose(
-        web.settings.userAgentString,
-        referer,
-        pageUrl,
-        FrameRef.headersFor(url, pageUrl, curTab().incognito), // v0.36.48: iframe lintas situs: Referer/Origin milik frame player, bukan halaman utama
-        Incognito.cookies(curTab().incognito).getCookie(url),
-    )
+    private fun headersFor(url: String, referer: String): Map<String, String> {
+        val incognito = curTab().incognito
+        val cm = Incognito.cookies(incognito)
+        // v0.36.685: tangkap cookie tujuan DAN halaman asal (referer beku pemanggil, lalu halaman
+        // aktif) dari profil tab yang sama; asal hanya melengkapi bila sesama situs dengan tujuan
+        // dan tidak turun HTTPS ke HTTP (cookie host-only asal tidak terbaca dari subdomain tujuan).
+        val asal = listOf(referer, pageUrl).filter { it.isNotEmpty() }.distinct()
+            .filter { RequestHeaders.cookieAsalBoleh(url, it, AdBlock::sameSite) }
+        return RequestHeaders.compose(
+            web.settings.userAgentString,
+            referer,
+            pageUrl,
+            FrameRef.headersFor(url, pageUrl, incognito), // v0.36.48: iframe lintas situs: Referer/Origin milik frame player, bukan halaman utama
+            RequestHeaders.cookieGabungan(listOf(cm.getCookie(url)) + asal.map { cm.getCookie(it) }),
+        )
+    }
 
     /** Buka pemilih folder; [then] dijalankan kalau user memilih. */
     private fun choosePickFolder(then: (() -> Unit)?) {

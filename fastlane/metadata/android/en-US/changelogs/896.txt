@@ -1,0 +1,1 @@
+Downloads and hit checks from normal and incognito tabs now also capture same-site cookies from the origin page, so exports that need a login session (such as Meta exports) are no longer rejected by the server.

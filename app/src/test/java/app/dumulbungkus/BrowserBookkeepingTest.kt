@@ -132,4 +132,46 @@ class BrowserBookkeepingTest {
         assertFalse(RequestHeaders.compose("UA", "r", "p", emptyMap(), null).containsKey("Cookie"))
         assertFalse(RequestHeaders.compose("UA", "r", "p", emptyMap(), "").containsKey("Cookie"))
     }
+
+    // v0.36.685: isi tiap sumber utuh (duplikat nama dalam satu string tidak dirapikan,
+    // urutan path spesifik browser dijaga), asal hanya menambah nama yang belum ada,
+    // __Host- asal dilewati, nilai ber-"=" utuh
+    @Test fun cookieGabunganTujuanMenangAsalMelengkapi() {
+        assertEquals(
+            "sesi=lama; sesi=tujuan; lain=asal; token=a=b=c",
+            RequestHeaders.cookieGabungan(listOf("sesi=lama; sesi=tujuan", "sesi=asal; lain=asal; token=a=b=c")),
+        )
+        assertEquals("sesi=asal", RequestHeaders.cookieGabungan(listOf(null, "", "sesi=asal")))
+        assertEquals(
+            "sesi=tujuan",
+            RequestHeaders.cookieGabungan(listOf("sesi=tujuan", "__Host-sesi=asal; sesi=asal")),
+        )
+        assertEquals(
+            "__Host-sesi=tujuan",
+            RequestHeaders.cookieGabungan(listOf("__Host-sesi=tujuan", "__Host-sesi=asal")),
+        )
+        assertNull(RequestHeaders.cookieGabungan(listOf(null, "", "tanpa-sama-dengan")))
+    }
+
+    // v0.36.685: asal hanya boleh sesama situs dan tidak turun HTTPS ke HTTP
+    @Test fun cookieAsalHanyaSesamaSitusTanpaDowngrade() {
+        val sesama: (String, String) -> Boolean = { a, b -> (a == "meta.com" || a.endsWith(".meta.com")) && (b == "meta.com" || b.endsWith(".meta.com")) }
+        assertTrue(RequestHeaders.cookieAsalBoleh(
+            "https://bigzipfiles.accountscenter.meta.com/file.zip",
+            "https://accountscenter.meta.com/download",
+            sesama,
+        ))
+        assertFalse(RequestHeaders.cookieAsalBoleh(
+            "https://bigzipfiles.accountscenter.meta.com/file.zip",
+            "https://situs-lain.example/download",
+            sesama,
+        ))
+        assertFalse(RequestHeaders.cookieAsalBoleh(
+            "http://bigzipfiles.accountscenter.meta.com/file.zip",
+            "https://accountscenter.meta.com/download",
+            sesama,
+        ))
+        assertFalse(RequestHeaders.cookieAsalBoleh("https://meta.com/file.zip", "", sesama))
+        assertFalse(RequestHeaders.cookieAsalBoleh("", "https://accountscenter.meta.com/", sesama))
+    }
 }
